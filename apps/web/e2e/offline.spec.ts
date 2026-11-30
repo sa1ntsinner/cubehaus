@@ -134,13 +134,11 @@ test("after one load, offline: an edit, a puzzle never opened, Progress, files, 
   await expect(page.locator("html")).toHaveAttribute("data-offline", "ready");
   await inspectionOff(page);
   await context.setOffline(true);
-  // A hard reload (the cache bypassed, as Shift+Reload does): the worker still answers.
-  const cdp = await context.newCDPSession(page);
-  await Promise.all([
-    page.waitForEvent("load"),
-    cdp.send("Page.reload", { ignoreCache: true }),
-  ]);
-  await expect(sessionButton(page)).toBeEnabled({ timeout: 20_000 });
+  // A plain reload. A forced one (Shift+Reload) goes past the service worker by the
+  // browser's own rule and is not the app's to answer: on a Linux runner it ends in
+  // ERR_INTERNET_DISCONNECTED.
+  await page.reload();
+  await expect(sessionButton(page)).toBeEnabled();
   const first = ((await sessionButton(page).textContent()) ?? "").trim();
   const rows = page.locator('[data-part="solves"] [data-solve-id]');
   const newest = page.locator('[data-part="solves"] li[data-newest]');

@@ -20,6 +20,8 @@ export default defineConfig({
   testDir: "./e2e",
   // Two at most on the dev Mac: Chromium's tests beside WebKit's one.
   workers: 2,
+  // A hosted runner has two slow cores: a step that takes 5 s there is retried, never here.
+  retries: process.env.CI ? 2 : 0,
   // English unless a spec names another: the first run takes the browser's language.
   use: { baseURL: origin, locale: "en-US", trace: "retain-on-failure" },
   projects: [

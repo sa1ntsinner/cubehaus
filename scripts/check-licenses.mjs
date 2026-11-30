@@ -118,6 +118,10 @@ export function licenseReport(filter) {
     execFileSync("pnpm", [...scope, "licenses", "list", "--json", "--prod"], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
       encoding: "utf8",
+      // On Windows pnpm is a .cmd file, which only a shell can start. The arguments are
+      // fixed words, none from outside.
+      shell: process.platform === "win32",
+      maxBuffer: 64 * 1024 * 1024,
     }),
   );
 }

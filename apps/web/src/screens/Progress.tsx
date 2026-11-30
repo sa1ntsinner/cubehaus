@@ -52,6 +52,25 @@ function revisionFor(view: AppView): number {
   return latestRevision;
 }
 
+/** What a read of the model was asked; `revision` and `now` aside, the question itself. */
+type Question = {
+  scope: unknown;
+  stat: unknown;
+  width: number;
+  timeZone: string;
+  precision: unknown;
+};
+
+function sameQuestion(a: Question, b: Question): boolean {
+  return (
+    a.width === b.width &&
+    a.stat === b.stat &&
+    a.timeZone === b.timeZone &&
+    a.precision === b.precision &&
+    JSON.stringify(a.scope) === JSON.stringify(b.scope)
+  );
+}
+
 function sampleWidth() {
   const viewport = document.documentElement.clientWidth;
   return Math.max(1, Math.min(960, viewport) - (viewport < 700 ? 32 : 48) - 52);
@@ -113,7 +132,7 @@ export function Progress({
     values: Record<string, number>;
   }>();
   const [loaded, setLoaded] = useState<{
-    request: object;
+    request: Question;
     model: ProgressModel | null;
   }>();
 
@@ -317,7 +336,15 @@ export function Progress({
   }, [store, splitRequest]);
   const parts =
     loadedSplits?.request === splitRequest ? loadedSplits.parts : undefined;
-  const result = loaded?.request === request ? loaded : undefined;
+  // The last model stands while the same question is read again (the history's revision
+  // moved under an open screen): dropping it put the whole page back to "loading" for a
+  // moment, which closed the spread, forgot the picked day and redrew the chart.
+  const result =
+    loaded &&
+    (loaded.request === request ||
+      (loaded.model !== null && sameQuestion(loaded.request, request)))
+      ? loaded
+      : undefined;
   const details = result?.model;
   const modelKey = details?.key;
   const getPoint = useCallback(
@@ -687,7 +714,9 @@ export function Progress({
             details.count - current.first >= 2 && (
               <ProgressTrend
                 keymap={view.keymap}
-                key={details.key}
+                // The question, not the model's key: that holds the history's revision,
+                // and a second read of the same chart would draw it anew under the pointer.
+                key={`${JSON.stringify(request.scope)}-${width}-${stat}-${details.count}`}
                 name={text[current.name]}
                 series={details.series}
                 trend={current}

@@ -1,0 +1,3 @@
+# One line ending everywhere: the page's inline script is hashed for the security policy,
+# and a Windows checkout would otherwise change its bytes.
+* text=auto eol=lf

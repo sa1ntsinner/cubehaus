@@ -107,9 +107,8 @@ for (const wait of [0, 40, 120, 400]) {
       mimeType: "text/plain",
       buffer: big,
     });
-    const confirm = page.locator('[data-action="import-confirm"]');
-    await expect(confirm).toHaveText(/^Import 6.?000 solves$/);
-    await confirm.click();
+    // Nothing is written before the preview's button.
+    await page.locator('[data-action="import-confirm"]').click();
     if (wait) await page.waitForTimeout(wait);
     await crash(page);
     const context = await launch(profile, baseURL);

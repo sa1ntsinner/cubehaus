@@ -23,7 +23,34 @@ test("practice counts only whole days between sessions", () => {
     activeDays: 2,
     longestBreak: { days: 241, from: "2026-03-14", to: "2026-11-11" },
     longestRun: { days: 1, from: "2026-03-14", to: "2026-03-14" },
+    currentRun: null,
   });
+});
+
+test("G3: the run still going ends today or yesterday; the longest is kept apart", () => {
+  const days = [
+    "2026-11-01",
+    "2026-11-02",
+    "2026-11-03",
+    "2026-11-04",
+    "2026-11-05",
+    "2026-11-06",
+    "2026-11-07",
+    "2026-11-20",
+    "2026-11-21",
+    "2026-11-22",
+  ];
+  const today = practice(days, "2026-11-22");
+  expect(today.longestRun?.days).toBe(7);
+  expect(today.currentRun).toEqual({
+    days: 3,
+    from: "2026-11-20",
+    to: "2026-11-22",
+  });
+  // Not yet practised today: yesterday's run still counts.
+  expect(practice(days, "2026-11-23").currentRun?.days).toBe(3);
+  // A day missed: the run is over.
+  expect(practice(days, "2026-11-24").currentRun).toBeNull();
 });
 
 test("practice counts February 29 in a consecutive run", () => {
@@ -31,6 +58,7 @@ test("practice counts February 29 in a consecutive run", () => {
     activeDays: 3,
     longestRun: { days: 3, from: "2024-02-28", to: "2024-03-01" },
     longestBreak: null,
+    currentRun: null,
   });
 });
 

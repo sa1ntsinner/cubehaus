@@ -505,6 +505,7 @@ test.describe("touch phone timer controls", () => {
   }) => {
     const fixture = new URLSearchParams({
       state: "event-333",
+      algorithms: "1",
       lang: "en",
       "test-scramble": "R U2 F' D R2 B U' L F2 D' R B' L2 U F' R2 D2 B2 L U'",
     });
@@ -518,17 +519,40 @@ test.describe("touch phone timer controls", () => {
       )),
       "this browser does not report a touch screen",
     );
-    const lines = await scramble
+    const { lines, gaps, centerOffset } = await scramble
       .locator("[data-move]")
-      .evaluateAll((moves) =>
-        Array.from(
-          new Set(moves.map((move) => move.getBoundingClientRect().top)),
-          (top) =>
-            moves.filter((move) => move.getBoundingClientRect().top === top)
-              .length,
-        ),
-      );
-    expect(lines).toEqual([10, 10]);
+      .evaluateAll((moves) => {
+        const rows = new Map<number, DOMRect[]>();
+        for (const move of moves) {
+          const box = move.getBoundingClientRect();
+          const line = rows.get(box.top) ?? [];
+          line.push(box);
+          rows.set(box.top, line);
+        }
+        return {
+          lines: rows.size,
+          centerOffset: Math.abs(
+            (Math.min(
+              ...Array.from(rows.values()).map((row) => row[0]?.left ?? 0),
+            ) +
+              Math.max(
+                ...Array.from(rows.values()).map(
+                  (row) => row.at(-1)?.right ?? 0,
+                ),
+              )) /
+              2 -
+              innerWidth / 2,
+          ),
+          gaps: Array.from(rows.values()).flatMap((row) =>
+            row
+              .slice(1)
+              .map((box, index) => box.left - (row[index]?.right ?? 0)),
+          ),
+        };
+      });
+    expect(lines).toBe(2);
+    expect(centerOffset).toBeLessThan(1);
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
     const picture = page.locator('main > [data-part="scramble-picture"]');
     const boxes = async () => {
       const time = await page.locator('output[data-part="time"]').boundingBox();
@@ -552,6 +576,8 @@ test.describe("touch phone timer controls", () => {
     expect(portrait.time.y + portrait.time.height).toBeLessThan(
       portrait.drawing.y,
     );
+    const sessionRow = await sessionButton(page).boundingBox();
+    if (!sessionRow) throw new Error("Session has no box");
     for (const name of ["Algorithms", "Progress", "Settings"]) {
       const link = page.getByRole("link", { name, exact: true });
       await expect(link.locator("svg")).toBeVisible();
@@ -559,6 +585,7 @@ test.describe("touch phone timer controls", () => {
       if (!box) throw new Error("Phone action has no box");
       expect(box.width).toBe(44);
       expect(box.height).toBe(44);
+      expect(box.y).toBeCloseTo(sessionRow.y, 0);
       for (const other of Object.values(portrait))
         expect(apart(box, other)).toBe(true);
     }
@@ -577,3 +604,222 @@ test.describe("touch phone timer controls", () => {
       .toBe(true);
   });
 });
+
+// 320 px wide, Russian too: the account page's form and its two words under it stay in
+// the page, and nothing scrolls sideways.
+test("the account page fits 320 px in both languages", async ({
+  browser,
+  browserName,
+}, testInfo) => {
+  test.skip(browserName !== "chromium", "one engine is enough");
+  const { baseURL } = testInfo.project.use;
+  if (!baseURL) throw new Error("The layout tests require a base URL");
+  const page = await browser.newPage({
+    baseURL,
+    viewport: { width: 320, height: 640 },
+    ...mobile,
+  });
+  for (const language of ["en", "ru"]) {
+    await page.goto("/#/settings/look");
+    await page.locator("#setting-language").selectOption(language);
+    await page.goto("/#/settings/account");
+    await expect(page.locator('[data-part="account-form"]')).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const overflow = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth - innerWidth,
+      cut: [...document.querySelectorAll('[data-part="provider-title"]')]
+        .filter((title) => title.scrollWidth > title.clientWidth)
+        .map((title) => title.textContent),
+    }));
+    expect(overflow, language).toEqual({ page: 0, cut: [] });
+  }
+  await page.close();
+});
+// Algorithms on a phone: no set, mode or tile reaches past the screen's edge, so the page
+// never scrolls sideways and the timer asleep under the screen never shows at its edge.
+const trainSets = [
+  "pll",
+  "oll",
+  "coll",
+  "f2l",
+  "ls",
+  "two-oll",
+  "two-pbl",
+  "two-cll",
+] as const;
+const trainModes = ["learn", "drill"] as const;
+
+for (const width of [320, 393, 430]) {
+  stored.describe(`algorithms at ${width} px`, () => {
+    stored.use({
+      viewport: { width, height: 852 },
+      hasTouch: true,
+      isMobile: true,
+    });
+
+    stored(
+      "every set stays inside the screen",
+      async ({ page, browserName }) => {
+        test.skip(
+          browserName === "webkit" && width !== 393,
+          "WebKit checks the common phone",
+        );
+        test.setTimeout(120_000);
+        const problems: string[] = [];
+        for (const lang of ["en", "ru"]) {
+          for (const set of trainSets) {
+            for (const mode of trainModes) {
+              await page.goto(
+                `/?state=train-${mode}&lang=${lang}&theme=light&test-turn=0#/train/${set}/${mode}`,
+              );
+              await expect(
+                page.locator('main[data-part="train"]'),
+              ).toHaveAttribute("data-mode", mode);
+              await page.evaluate(() =>
+                document.fonts.ready.then(() => undefined),
+              );
+              const found = await page.evaluate(() => {
+                const out: string[] = [];
+                const width = window.innerWidth;
+                const scroller = document.scrollingElement;
+                if (scroller && scroller.scrollWidth > width)
+                  out.push(`the page is ${scroller.scrollWidth} px wide`);
+                const screen = document.querySelector(
+                  'main[data-part="train"]',
+                );
+                if (!screen) return ["no Algorithms screen"];
+                // A part inside its own sideways scroller may run past the edge; that one
+                // scrolls, not the page.
+                const scrolls = (element: Element) => {
+                  for (
+                    let at = element.parentElement;
+                    at && at !== screen;
+                    at = at.parentElement
+                  ) {
+                    const x = getComputedStyle(at).overflowX;
+                    if (
+                      x === "auto" ||
+                      x === "scroll" ||
+                      x === "hidden" ||
+                      x === "clip"
+                    )
+                      return true;
+                  }
+                  return false;
+                };
+                for (const element of screen.querySelectorAll(
+                  "h1, h2, button, a, li, [data-part]",
+                )) {
+                  const style = getComputedStyle(element);
+                  if (style.visibility === "hidden" || style.display === "none")
+                    continue;
+                  const box = element.getBoundingClientRect();
+                  if (box.width === 0 || box.height === 0) continue;
+                  if (box.right > width + 0.5 && !scrolls(element))
+                    out.push(
+                      `${element.tagName.toLowerCase()}${
+                        element.getAttribute("data-part")
+                          ? `[${element.getAttribute("data-part")}]`
+                          : ""
+                      } "${(element.textContent ?? "").trim().slice(0, 20)}" ends at ${Math.round(box.right)}`,
+                    );
+                }
+                return out;
+              });
+              for (const problem of found.slice(0, 3))
+                problems.push(`${lang} ${set} ${mode}: ${problem}`);
+            }
+          }
+        }
+        expect(problems).toEqual([]);
+      },
+    );
+  });
+}
+
+// A very wide window keeps the stage at most the width of a 16:9 screen as tall as the
+// window (at least 1920 px), centred: the file stands near the time, not at the far edge.
+for (const viewport of [
+  { width: 2560, height: 1080 },
+  { width: 3440, height: 1440 },
+]) {
+  test(`the file stays near the time at ${viewport.width}×${viewport.height}`, async ({
+    browser,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "chromium", "One engine is enough");
+    const page = await browser.newPage({ viewport });
+    await page.goto("/?state=stopped");
+    const time = page.locator('[data-part="time"]');
+    const file = page.locator('[data-part="solves"]');
+    await expect(file).toBeVisible();
+    const [timeBox, fileBox] = await Promise.all([
+      time.boundingBox(),
+      file.boundingBox(),
+    ]);
+    if (!timeBox || !fileBox) throw new Error("No time or file on screen");
+    const gap = fileBox.x - (timeBox.x + timeBox.width);
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThanOrEqual(viewport.width * 0.2);
+    const stage = Math.max(1920, (viewport.height * 16) / 9);
+    expect(fileBox.x + fileBox.width).toBeLessThanOrEqual(
+      (viewport.width + stage) / 2,
+    );
+    await page.close();
+  });
+}
+
+// On touch the session's name is at least 44 × 44 however short, and a file line is the
+// time's target across its whole width (its 26-27 px pitch stays, DESIGN.md section 4).
+for (const viewport of [
+  { width: 393, height: 852 },
+  { width: 1180, height: 820 },
+]) {
+  test(`touch targets at ${viewport.width}×${viewport.height}`, async ({
+    browser,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "chromium", "One engine is enough");
+    const page = await browser.newPage({
+      viewport,
+      hasTouch: true,
+      isMobile: true,
+    });
+    await page.goto("/?state=event-333&rows=12");
+    await expect(
+      page.locator('[data-part="solves"] > li').first(),
+    ).toBeAttached();
+    const session = await sessionButton(page).boundingBox();
+    if (!session) throw new Error("No session name on screen");
+    expect(session.width).toBeGreaterThanOrEqual(44);
+    expect(session.height).toBeGreaterThanOrEqual(44);
+    const hits = await page.evaluate(() => {
+      const out: string[] = [];
+      let checked = 0;
+      for (const line of document.querySelectorAll<HTMLElement>(
+        '[data-part="solves"] > li',
+      )) {
+        const box = line.getBoundingClientRect();
+        if (box.top < 0 || box.bottom > innerHeight || box.height === 0)
+          continue;
+        const list = line.parentElement?.getBoundingClientRect();
+        if (!list || box.top < list.top || box.bottom > list.bottom) continue;
+        checked++;
+        for (const x of [
+          box.left + 4,
+          box.left + box.width / 2,
+          box.right - 4,
+        ]) {
+          const at = document.elementFromPoint(x, box.top + box.height / 2);
+          const action = at?.closest("button")?.getAttribute("data-action");
+          if (action !== "solve-show" && action !== "comment-edit")
+            out.push(
+              `${line.getAttribute("value")} at ${Math.round(x)}: ${action}`,
+            );
+        }
+      }
+      return { out, checked };
+    });
+    expect(hits.checked).toBeGreaterThan(0);
+    expect(hits.out).toEqual([]);
+    await page.close();
+  });
+}

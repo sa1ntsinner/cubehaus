@@ -1,5 +1,5 @@
 import { eventInfo } from "./events";
-import { formatTime } from "./format";
+import { countedMs, formatTime } from "./format";
 import { effectiveMs, type Solve } from "./solve";
 
 const faceOrWide = /^(?:[rludfb]|2?[rludfb]w)(?:2'?|')?$/i;
@@ -75,7 +75,10 @@ export function formatMoves(
 ): string {
   if (value === Infinity) return "DNF";
   if (!Number.isFinite(value)) return "";
-  return value.toFixed(options?.mean ? 2 : 0);
+  if (!options?.mean) return value.toFixed(0);
+  // Half up on the decimal value: 5001 / 200 is 25.005 and shows 25.01, where toFixed
+  // would round the binary 25.00499… down.
+  return (Math.round(Number((value * 100).toPrecision(12))) / 100).toFixed(2);
 }
 
 export function formatSolve(
@@ -99,7 +102,11 @@ export function formatSolve(
   );
 }
 
-export function resultValue(solve: Solve): number {
+/**
+ * The value a solve counts with in every statistic: a time as countedMs at the
+ * precision on show, a move count, or a Multi-Blind score.
+ */
+export function resultValue(solve: Solve, precision: 2 | 3 = 2): number {
   if (solve.dnf) return Infinity;
   switch (eventInfo(solve.event).kind) {
     case "moves":
@@ -111,6 +118,6 @@ export function resultValue(solve: Solve): number {
         effectiveMs(solve),
       );
     case "time":
-      return effectiveMs(solve);
+      return countedMs(effectiveMs(solve), precision);
   }
 }

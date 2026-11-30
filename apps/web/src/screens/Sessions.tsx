@@ -1,9 +1,20 @@
-import { memo, useRef } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { AppState, AppView } from "../app-state";
 import type { GestureId } from "../gesture-hints";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import { listed } from "../session-order";
 import type { Text } from "../text";
+
+/** What a phone's long press on the session name offers (DESIGN.md section 18a). */
+export interface SessionMenu {
+  /** The whole session, line by line (screens/SolveHistory.tsx). */
+  history(opener: HTMLElement): void;
+  rename(opener: HTMLElement): void;
+  /** The drill sheet, for a 3×3 session. */
+  scrambles?: ((opener: HTMLElement) => void) | undefined;
+  /** The scramble picture shown or not, and the word that switches it. */
+  picture?: { shown: boolean; toggle(): void } | undefined;
+}
 
 /**
  * The open session's name on the status line. A tap or click (or S) opens the switch;
@@ -18,6 +29,7 @@ export const Sessions = memo(function Sessions({
   onOpen,
   ready,
   onLearned,
+  menu,
 }: {
   app: AppState;
   view: AppView;
@@ -26,6 +38,8 @@ export const Sessions = memo(function Sessions({
   /** Whether a gesture may act now (between solves, nothing open). */
   ready?(): boolean;
   onLearned?(id: GestureId): void;
+  /** A phone: a long press opens a few words over the name. */
+  menu?: SessionMenu | undefined;
 }) {
   const enabled =
     view.dbState?.kind === "persistent" || view.dbState?.kind === "memory";
@@ -53,8 +67,60 @@ export const Sessions = memo(function Sessions({
       onLearned?.("session");
     },
   });
+  // A phone's long press (450 ms, the finger still) opens the menu; the release that
+  // ends it opens nothing else.
+  const [open, setOpen] = useState(false);
+  const press = useRef<{
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const swallow = useRef(false);
+  const endPress = () => {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  useEffect(
+    () => () => {
+      if (press.current) clearTimeout(press.current.timer);
+    },
+    [],
+  );
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>("button")?.focus({
+      preventScroll: true,
+    });
+    // A touch beside the menu closes it and nothing else: the timer under it never sees
+    // that touch, so it starts no solve.
+    const away = (down: PointerEvent) => {
+      if (box.current?.contains(down.target as Node)) return;
+      down.stopPropagation();
+      down.preventDefault();
+      setOpen(false);
+    };
+    const key = (down: KeyboardEvent) => {
+      if (down.key !== "Escape") return;
+      down.preventDefault();
+      down.stopPropagation();
+      setOpen(false);
+      name.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [open]);
+  const choose = (act: (opener: HTMLElement) => void) => {
+    setOpen(false);
+    if (name.current) act(name.current);
+  };
   return (
-    <nav data-part="sessions" data-no-timer aria-label={text.sessions}>
+    // The name is the control; the rest of the row is the timer's, as the screen is.
+    <nav data-part="sessions" aria-label={text.sessions}>
       <button
         ref={name}
         type="button"
@@ -67,10 +133,96 @@ export const Sessions = memo(function Sessions({
           current ? `${text.sessions}: ${current.name}` : text.sessions
         }
         disabled={!enabled || !current}
-        onClick={(click) => onOpen(click.currentTarget)}
+        onPointerDown={(down) => {
+          endPress();
+          swallow.current = false;
+          if (!menu || down.pointerType === "mouse") return;
+          press.current = {
+            x: down.clientX,
+            y: down.clientY,
+            timer: setTimeout(() => {
+              press.current = null;
+              if (!(ready?.() ?? true)) return;
+              swallow.current = true;
+              setOpen(true);
+            }, 450),
+          };
+        }}
+        onPointerMove={(move) => {
+          const start = press.current;
+          if (
+            start &&
+            Math.hypot(move.clientX - start.x, move.clientY - start.y) > 8
+          )
+            endPress();
+        }}
+        onPointerUp={endPress}
+        onPointerCancel={endPress}
+        onContextMenu={(event) => {
+          if (menu) event.preventDefault();
+        }}
+        onClick={(click) => {
+          if (swallow.current) {
+            swallow.current = false;
+            return;
+          }
+          onOpen(click.currentTarget);
+        }}
       >
         {current?.name}
       </button>
+      {open && menu && (
+        <div
+          ref={box}
+          data-part="session-menu"
+          role="menu"
+          aria-label={current?.name}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            data-action="session-history"
+            onClick={() => choose(menu.history)}
+          >
+            {text.sessionMenu.history}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-action="session-rename"
+            onClick={() => choose(menu.rename)}
+          >
+            {text.sessionMenu.rename}
+          </button>
+          {menu.scrambles && (
+            <button
+              type="button"
+              role="menuitem"
+              data-action="session-scrambles"
+              onClick={() => {
+                if (menu.scrambles) choose(menu.scrambles);
+              }}
+            >
+              {text.sessionMenu.scrambles}
+            </button>
+          )}
+          {menu.picture && (
+            <button
+              type="button"
+              role="menuitem"
+              data-action="session-picture"
+              onClick={() => {
+                setOpen(false);
+                menu.picture?.toggle();
+              }}
+            >
+              {menu.picture.shown
+                ? text.sessionMenu.hidePicture
+                : text.sessionMenu.showPicture}
+            </button>
+          )}
+        </div>
+      )}
     </nav>
   );
 });

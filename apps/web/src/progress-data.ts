@@ -9,11 +9,16 @@ const averages = [
   { name: "ao100", n: 100 },
 ] as const;
 
+/**
+ * The sessions Progress offers, in view order: every session in use (an empty one too, so
+ * it can be chosen), an archived one only with solves or when it is the one on show.
+ */
 export function progressEvents<
-  T extends { session: { id: string }; count: number },
+  T extends { session: { id: string; archived?: boolean }; count: number },
 >(sessions: readonly T[], selectedId: string | undefined): T[] {
   return sessions.filter(
-    ({ session, count }) => count > 0 || session.id === selectedId,
+    ({ session, count }) =>
+      count > 0 || session.id === selectedId || !session.archived,
   );
 }
 
@@ -44,9 +49,11 @@ type Best = {
   index: number;
 };
 
-// Use the same rounding at both precisions as the figures shown in Progress.
-function displayedAverageMs(value: number): number {
-  const [whole = "", fraction = ""] = formatAverage(value).split(".");
+// Compare the figures as Progress shows them, at the precision on show.
+function displayedAverageMs(value: number, precision: 2 | 3 = 2): number {
+  const [whole = "", fraction = ""] = formatAverage(value, { precision }).split(
+    ".",
+  );
   const seconds = whole
     .split(":")
     .reduce((total, unit) => total * 60 + Number(unit), 0);
@@ -56,13 +63,16 @@ function displayedAverageMs(value: number): number {
 export function formatProgressDifference(
   delta: number,
   kind: ResultKind = "time",
+  precision: 2 | 3 = 2,
 ) {
   const sign = delta === 0 ? "same" : delta < 0 ? "faster" : "slower";
-  const prefix = sign === "faster" ? "−" : sign === "slower" ? "+" : "";
+  // Always signed, the same as ± (DESIGN.md section 14): a bare 0.00 beside an average
+  // read as a 0.00 solve.
+  const prefix = sign === "faster" ? "−" : sign === "slower" ? "+" : "±";
   const magnitude =
     kind === "moves"
       ? formatMoves(Math.abs(delta), { mean: true })
-      : formatAverage(Math.abs(delta));
+      : formatAverage(Math.abs(delta), { precision });
   return { sign, label: prefix + magnitude };
 }
 
@@ -73,6 +83,7 @@ export function progressDetails(
     kind?: ResultKind;
     stat?: ProgressStat | null;
     timeZone?: string;
+    precision?: 2 | 3;
   } = {},
 ) {
   const kind = opts.kind ?? "time";
@@ -90,7 +101,7 @@ export function progressDetails(
   const displayed =
     kind === "moves"
       ? (value: number) => Number(formatMoves(value, { mean: true }))
-      : displayedAverageMs;
+      : (value: number) => displayedAverageMs(value, opts.precision);
   const pbs: Best[] = [];
   const single = best(values);
   if (single)
@@ -119,7 +130,12 @@ export function progressDetails(
       return { name, first: n - 1, series, record };
     });
 
-  const main = windows.find(({ name }) => name === opts.stat) ?? windows.at(-1);
+  // Automatic: the longest average with a value to draw; one that has only ever been DNF
+  // would leave the chart empty.
+  const main =
+    windows.find(({ name }) => name === opts.stat) ??
+    windows.findLast(({ record }) => record !== undefined) ??
+    windows.at(-1);
   const value = main?.series.at(-1) ?? NaN;
   const comparisons: { key: 30 | 365 | "best"; delta: number }[] = [];
   if (main && Number.isFinite(value)) {
@@ -164,6 +180,6 @@ export function progressDetails(
     today,
     windows,
     days,
-    practice: practice([...days.keys()].sort()),
+    practice: practice([...days.keys()].sort(), today),
   };
 }

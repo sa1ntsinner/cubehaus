@@ -6,7 +6,7 @@ import "../design/welcome.css";
 
 /**
  * The controls as small moving pictures (DESIGN.md section 18d): on a touch screen's
- * first visit over the timer, and from Settings › More as `Guide`. Each picture is a
+ * first visit over the timer, and from Settings › More as `Controls`. Each picture is a
  * phone or the time with a finger dot that does the gesture; one or two words name what
  * it does, the gesture's full wording is read to a screen reader.
  */
@@ -25,7 +25,8 @@ export function Welcome({
   }, []);
   const phone = isTouchPhone();
   const how = gestureList(words, true).map(([gesture]) => gesture);
-  // The list's rows: hold, touch, ←, →, ↓, ↑ (the phone's), scramble, …, the session name.
+  // The list's rows: hold, touch, ←, →, ↓, ↑ (the phone's), scramble, its moves, …, the
+  // session name.
   const said = [
     how[0],
     how[1],
@@ -34,7 +35,7 @@ export function Welcome({
     how[4],
     how[5],
     how[6],
-    how[10],
+    how[11],
   ];
   const name = words.gestures.welcome.words;
   return (
@@ -46,6 +47,16 @@ export function Welcome({
       aria-label={words.gestures.welcome.title}
       tabIndex={-1}
       onBlur={keepFocusInside}
+      // The pictures show; they are not controls. A tap anywhere is "got it", so the
+      // screen never waits on its one small button.
+      onClick={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[data-action="welcome-close"]')
+        )
+          return;
+        onClose();
+      }}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
@@ -66,7 +77,13 @@ export function Welcome({
           ),
         )}
       </ul>
-      <button type="button" data-action="welcome-close" onClick={onClose}>
+      {/* On a phone its one action is the capsule (DESIGN.md section 17a); elsewhere a word. */}
+      <button
+        type="button"
+        data-action="welcome-close"
+        data-look={phone ? "capsule" : undefined}
+        onClick={onClose}
+      >
         {closeLabel}
       </button>
     </dialog>

@@ -34,9 +34,10 @@ describe("text", () => {
         "ao5",
         "commentPrefix",
         "defaultSession",
+        "drill.kind.official",
+        "drill.official",
         "mo3",
         "penaltyDnf",
-        "penaltyOk",
         "penaltyPlus2",
         "progress.dnf",
         "settings.languages.en",
@@ -90,45 +91,64 @@ describe("text", () => {
       "сборок",
     ]);
     const ru = textFor("ru").settings;
-    expect(ru.imported({ added: 6722, skipped: 0, created: 1 })).toBe(
-      "Добавлены 6722 сборки.",
-    );
-    expect(ru.imported({ added: 21, skipped: 5, created: 0 })).toBe(
-      "Добавлена 21 сборка. Ещё 5 уже было здесь.",
-    );
-    expect(ru.imported({ added: 0, skipped: 1, created: 0 })).toBe(
-      "Ничего нового: 1 сборка уже была здесь.",
-    );
-    expect(ru.importConfirm(3)).toBe("Импортировать 3 сборки");
-  });
-
-  test("unreadable rows are listed by number, the rest counted", () => {
     const en = textFor("en").settings;
-    const ru = textFor("ru").settings;
-    expect(en.importUnreadRows("Main", [4])).toBe(
-      "“Main”: row 4 can’t be read and will stay out.",
+    const counts = (added: number, skipped = 0, created = 0) => ({
+      added,
+      skipped,
+      created,
+    });
+    expect(ru.imported(counts(1, 0, 1))).toBe(
+      "Добавлена 1 сборка в 1 новую сессию.",
     );
-    expect(en.importUnreadRows("Main", [4, 9])).toBe(
-      "“Main”: rows 4 and 9 can’t be read and will stay out.",
+    expect(ru.imported(counts(2, 0, 2))).toBe(
+      "Добавлены 2 сборки в 2 новые сессии.",
     );
-    expect(en.importUnreadRows("Main", [1, 2, 3, 4, 5, 6])).toBe(
-      "“Main”: rows 1, 2, 3, 4, 5 and 6 can’t be read and will stay out.",
+    expect(ru.imported(counts(5, 21, 5))).toBe(
+      "Добавлено 5 сборок в 5 новых сессий. Уже здесь: 21.",
     );
-    expect(en.importUnreadRows("Main", [1, 2, 3, 4, 5, 6, 7, 8])).toBe(
-      "“Main”: rows 1, 2, 3, 4, 5 and 3 more can’t be read and will stay out.",
+    expect(ru.imported(counts(21, 0, 21))).toBe(
+      "Добавлена 21 сборка в 21 новую сессию.",
     );
-    expect(ru.importUnreadRows("Основная", [2])).toBe(
-      "«Основная»: строка 2 не читается и не войдёт.",
+    expect(ru.imported(counts(1240))).toBe("Добавлено 1\u00a0240 сборок.");
+    expect(ru.imported(counts(0, 1))).toBe("Ничего нового: сборка уже здесь.");
+    expect(ru.imported(counts(0, 2))).toBe(
+      "Ничего нового: все 2 сборки уже здесь.",
     );
-    expect(ru.importUnreadRows("Основная", [2, 3, 4, 5, 6, 7, 8])).toBe(
-      "«Основная»: строки 2, 3, 4, 5, 6 и ещё 2 не читаются и не войдут.",
+    expect(ru.imported(counts(0, 21))).toBe(
+      "Ничего нового: все 21 сборка уже здесь.",
     );
-    // A name two sessions in the file share gets its puzzle.
-    expect(en.importUnreadRows("Normal", [1], "2×2")).toBe(
-      "“Normal” (2×2): row 1 can’t be read and will stay out.",
+    expect(ru.imported(counts(0, 45))).toBe(
+      "Ничего нового: все 45 сборок уже здесь.",
     );
-    expect(ru.importUnreadRows("Normal", [1], "2×2")).toBe(
-      "«Normal» (2×2): строка 1 не читается и не войдёт.",
+    expect(en.imported(counts(45, 0, 3))).toBe(
+      "Added 45 solves in 3 new sessions.",
+    );
+    expect(en.imported(counts(1, 44, 0))).toBe(
+      "Added 1 solve. Already here: 44.",
+    );
+    expect(en.imported(counts(0, 45))).toBe(
+      "Nothing new: all 45 solves are already here.",
+    );
+    // English groups thousands with a comma, as the import's table beside it does.
+    expect(en.imported(counts(15639, 1240, 4))).toBe(
+      "Added 15,639 solves in 4 new sessions. Already here: 1,240.",
+    );
+    expect(en.importConfirm(15639)).toBe("Import 15,639 solves");
+    // A restore counts solves and sessions, never settings rows.
+    expect(en.restored({ ...counts(45, 0, 3), updated: 0 })).toBe(
+      "Restored. Added 45 solves in 3 new sessions.",
+    );
+    expect(ru.restored({ ...counts(0, 52), updated: 2 })).toBe(
+      "Восстановлено. Ничего нового: все 52 сборки уже здесь. Обновлено: 2.",
+    );
+    expect(ru.importConfirm(21)).toBe("Импортировать 21 сборку");
+    expect(ru.importConfirm(5)).toBe("Импортировать 5 сборок");
+    expect(ru.importAllHere(21)).toBe("Все 21 сборка уже здесь.");
+    expect(ru.importUndated(2)).toBe(
+      "Дат в файле нет: 2 сборки получат сегодняшнюю дату по порядку.",
+    );
+    expect(ru.importUndated(21)).toBe(
+      "Дат в файле нет: 21 сборка получит сегодняшнюю дату по порядку.",
     );
   });
 });

@@ -68,10 +68,13 @@
   position: absolute;
   width: 1px;
   height: 1px;
+  /* WebKit draws the field's button past its box (settings.css). */
+  overflow: hidden;
+  clip-path: inset(50%);
   opacity: 0;
 }
 [data-part="theme-picture-actions"] label:has(input:focus-visible) {
-  outline: 2px solid var(--double);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: 4px;
 }

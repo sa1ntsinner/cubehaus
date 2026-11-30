@@ -29,6 +29,13 @@ fn main() {
             "check_update",
             "apply_update_when_idle",
             "widget_snapshot",
+            "auth_request",
+            "auth_browser",
+            "auth_forget",
+            "set_language",
+            "set_appearance",
+            "quit_watch",
+            "quit_settled",
         ]),
     ))
     .expect("failed to run tauri-build");

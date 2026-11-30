@@ -167,7 +167,7 @@ p[data-part="switch-find"] {
   line-height: 1.25;
 }
 [data-part="switch-list"] button:active:not(:disabled) {
-  transform: none;
+  --press: 1;
 }
 [data-action="switch-pick"]:focus-visible {
   outline-offset: -2px;
@@ -297,6 +297,44 @@ li[data-row="trashed"] [data-part="switch-note"] {
   padding-inline: calc(var(--s3) + 21px + var(--s2)) var(--s3);
   font-size: 15px;
   color: var(--gutter);
+}
+/* Empty trash under the trash's note, and its question once asked, set as the app's other
+   confirms are (Settings' Reset, a session's Delete): the question in `ink`, then the
+   words on the ground, the one that removes for good in `error`, Cancel in `dim`. */
+[data-part="switch-empty-trash"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s5);
+  min-width: 0;
+  margin: var(--s1) 0 0;
+  padding: 0 var(--s3) 0 calc(var(--s3) + 21px + var(--s2));
+  border: 0;
+  font-size: 15px;
+}
+/* Floated, the legend is a plain line of the row: the question over its two words. */
+[data-part="switch-empty-trash"] > legend {
+  float: left;
+  flex-basis: 100%;
+  margin: var(--s2) 0 0;
+  padding: 0;
+  color: var(--ink);
+}
+[data-part="switch-empty-trash"] > button {
+  min-height: 44px;
+  color: var(--dim);
+}
+[data-part="switch-empty-trash"]
+  > :is(
+    [data-action="switch-empty-trash"],
+    [data-action="switch-empty-confirm"]
+  ) {
+  color: var(--error);
+}
+@media (hover: hover) {
+  [data-part="switch-empty-trash"] > [data-action="switch-empty-cancel"]:hover {
+    color: var(--ink);
+  }
 }
 
 /* ---- moving a row: it stays in place, faded, while a line shows where it lands, or a
@@ -540,8 +578,12 @@ li[data-renaming] {
   [data-part="switch-left"] {
     font-size: 16px;
   }
-  [data-part="switch-foot"] {
+  [data-part="switch-foot"],
+  [data-part="switch-empty-trash"] {
     padding-inline-start: calc(var(--s3) + 24px + var(--s2));
+  }
+  [data-part="switch-empty-trash"] {
+    font-size: 16px;
   }
   /* On a phone the actions stand one a line, each a finger tall. */
   [data-part="switch-menu"] {
@@ -553,5 +595,27 @@ li[data-renaming] {
     min-height: 44px;
     font-size: 16px;
     text-align: start;
+  }
+}
+
+/* The find line's way out with keys at hand: the key itself, quiet, at the line's end. */
+[data-action="switch-find-clear"] {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin-inline-end: calc(-1 * var(--s3));
+  padding-inline: var(--s3);
+  border: 0;
+  background: none;
+  color: var(--gutter);
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+[data-action="switch-find-clear"] kbd {
+  font: 500 13px / 1 var(--font-mono);
+}
+@media (hover: hover) {
+  [data-action="switch-find-clear"]:hover {
+    color: var(--ink);
   }
 }

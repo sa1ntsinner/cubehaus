@@ -159,3 +159,38 @@ export function cubeDrawing(size: number, alg: string): TileDrawing {
     ),
   };
 }
+
+/** A face that turns: which, and by how many quarters clockwise as it is seen. */
+export type Turn = { face: Face; quarters: -2 | -1 | 1 | 2 };
+
+/**
+ * The face a cube's move turns, for the picture's motion: `R`, `R'`, `R2`, and the outer
+ * face of a wide move (`Rw`, `3Rw'`, `r`). Null for what turns no single face (a rotation,
+ * a slice). `back`: the move is being taken off, so the face goes the other way.
+ */
+export function turnOf(move: string, back = false): Turn | null {
+  const match = /^\d*([UDLRFBudlrfb])w?(2|')?$/.exec(move);
+  if (!match?.[1]) return null;
+  const forward = match[2] === "2" ? 2 : match[2] === "'" ? -1 : 1;
+  return {
+    face: match[1].toUpperCase() as Face,
+    quarters: (back ? -forward : forward) as Turn["quarters"],
+  };
+}
+
+/** A face of the net: its middle, and its ground in the core's colour. */
+export function netFace(size: number, face: Face) {
+  let net = nets.get(size);
+  if (!net) {
+    net = buildNet(size);
+    nets.set(size, net);
+  }
+  const slot = slots.find(([name]) => name === face);
+  const body = net.find((one) => one.face === face)?.body;
+  if (!slot || !body) return null;
+  return {
+    body,
+    cx: pad + slot[1] * (faceSize + gap) + faceSize / 2,
+    cy: pad + slot[2] * (faceSize + gap) + faceSize / 2,
+  };
+}

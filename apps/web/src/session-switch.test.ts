@@ -91,7 +91,7 @@ test("aliases in both languages and both x signs", () => {
   expect(first("часы", "ru")).toMatchObject({ id: "clock" });
   expect(first("кубик 4", "ru")).toMatchObject({
     id: "444",
-    label: "Кубик 4x4x4",
+    label: "Кубик 4×4×4",
     marks: [[0, 7]],
   });
   // Sessions of the puzzle answer to its alias too.
@@ -127,7 +127,7 @@ test("with no query every session comes first, then the puzzles without one", ()
     ].map((id) => `event:${id}`),
   ]);
   expect(rows.find(({ id }) => id === "666")).toMatchObject({
-    label: "6x6x6 Cube",
+    label: "6×6×6 Cube",
   });
 });
 
@@ -147,43 +147,43 @@ test("every event's official name in both languages, in WCA order, with no sessi
   const names = (language: "en" | "ru") =>
     findSwitchRows("", [], null, language, "333").map(({ label }) => label);
   expect(names("en")).toEqual([
-    "3x3x3 Cube",
-    "2x2x2 Cube",
-    "4x4x4 Cube",
-    "5x5x5 Cube",
-    "6x6x6 Cube",
-    "7x7x7 Cube",
-    "3x3x3 Blindfolded",
-    "3x3x3 Fewest Moves",
-    "3x3x3 One-Handed",
+    "3×3×3 Cube",
+    "2×2×2 Cube",
+    "4×4×4 Cube",
+    "5×5×5 Cube",
+    "6×6×6 Cube",
+    "7×7×7 Cube",
+    "3×3×3 Blindfolded",
+    "3×3×3 Fewest Moves",
+    "3×3×3 One-Handed",
     "Clock",
     "Megaminx",
     "Pyraminx",
     "Skewb",
     "Square-1",
-    "4x4x4 Blindfolded",
-    "5x5x5 Blindfolded",
-    "3x3x3 Multi-Blind",
+    "4×4×4 Blindfolded",
+    "5×5×5 Blindfolded",
+    "3×3×3 Multi-Blind",
     "Face Turning Octahedron",
   ]);
   // WCA Russian locale (research A2); FTO has no Russian name and keeps the app's own.
   expect(names("ru")).toEqual([
-    "Кубик 3x3x3",
-    "Кубик 2x2x2",
-    "Кубик 4x4x4",
-    "Кубик 5x5x5",
-    "Кубик 6x6x6",
-    "Кубик 7x7x7",
-    "3x3x3 вслепую",
-    "Сборка 3x3x3 на количество ходов",
-    "3x3x3 одной рукой",
+    "Кубик 3×3×3",
+    "Кубик 2×2×2",
+    "Кубик 4×4×4",
+    "Кубик 5×5×5",
+    "Кубик 6×6×6",
+    "Кубик 7×7×7",
+    "3×3×3 вслепую",
+    "Сборка 3×3×3 на количество ходов",
+    "3×3×3 одной рукой",
     "Clock",
     "Мегаминкс",
     "Пираминкс",
     "Скьюб",
     "Square-1",
-    "4x4x4 вслепую",
-    "5x5x5 вслепую",
+    "4×4×4 вслепую",
+    "5×5×5 вслепую",
     "Мульти-блайнд",
     "FTO",
   ]);

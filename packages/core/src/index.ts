@@ -18,6 +18,8 @@ export {
   type RoundFormat,
 } from "./events";
 export {
+  countedMs,
+  countedSeries,
   formatAverage,
   formatPenaltySum,
   formatTime,

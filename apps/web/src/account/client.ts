@@ -1,0 +1,765 @@
+import { accountRows, type Change, type Page, scheduler } from "@cubehaus/sync";
+import type { SourceDecision, SourcePlan } from "@cubehaus/sync/choice";
+import { deriveClientKey, passwordProblem } from "@cubehaus/sync/credential";
+import { backupFileName, download } from "../backup-file";
+import type { SyncDb } from "../db/client";
+import { type DeviceKind, givenByApp, kindOf, platformOf } from "./device-name";
+import { accountBackup } from "./download";
+import {
+  apiFetch,
+  type BrowserResult,
+  deviceLabel,
+  nativeAccount,
+} from "./transport";
+
+export type Device = {
+  id: string;
+  name: string;
+  current: boolean;
+  /** The device's sync id, which every change it made carries (older servers: absent). */
+  device?: string;
+};
+export type Provider = "apple" | "google" | "github" | "wca";
+export type Method =
+  | { provider: "email" }
+  | { provider: "passkey"; id: string; created: number }
+  | {
+      provider: Provider;
+      email: string | null;
+      name: string | null;
+      wcaId: string | null;
+    };
+export type Account = {
+  id: string;
+  /** Null when the account signs in only through a provider that gave no email. */
+  email: string | null;
+  methods?: Method[];
+  device: string;
+  devices: Device[];
+};
+type Status = "waiting" | "synced" | "offline" | "error";
+type Snapshot = {
+  account: Account | null;
+  status: Status;
+  changed: number;
+  merged: number;
+  available: boolean;
+  /** Local history belongs to another account: add it to this one or start clean. */
+  question: boolean;
+  /** This device and the account both hold solves: which to keep (account/SourceSheet). */
+  sources: SourcePlan | null;
+};
+
+const marker = "cubehaus.account.v1";
+
+export class AccountError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+export async function accountRequest<T>(
+  path: string,
+  input?: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await apiFetch(
+    `/api/auth/${path}`,
+    input
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        }
+      : signal
+        ? { signal }
+        : {},
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new AccountError(
+      typeof body.error === "string" ? body.error : "server_error",
+    );
+  }
+  return response.json();
+}
+
+/**
+ * The key sent in place of the password, after the rules the server can no longer check.
+ * WebCrypto runs PBKDF2 off the main thread, so typing stays smooth while it works.
+ */
+export async function passwordKey(
+  password: string,
+  email: string,
+  purpose: "new" | "current",
+) {
+  const problem = passwordProblem(password, purpose);
+  if (problem) throw new AccountError(problem);
+  return deriveClientKey(password, email);
+}
+
+/** A mailed link sets a new password: its key is derived from the address it went to. */
+export async function linkRequest(
+  purpose: "verify" | "reset",
+  token: string,
+  password: string,
+) {
+  const problem = passwordProblem(password, "new");
+  if (problem) throw new AccountError(problem);
+  const { email } = await accountRequest<{ email: string }>("link", {
+    purpose,
+    token,
+  });
+  await accountRequest(purpose, {
+    token,
+    key: await passwordKey(password, email, "new"),
+  });
+}
+
+async function syncRequest(path: string, signal: AbortSignal, value?: unknown) {
+  const response = await apiFetch(
+    `/api/sync/${path}`,
+    value
+      ? {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Content-Encoding": "gzip",
+          },
+          body: await new Response(
+            new Blob([JSON.stringify(value)])
+              .stream()
+              .pipeThrough(new CompressionStream("gzip")),
+          ).blob(),
+          signal,
+        }
+      : { signal },
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new AccountError(
+      typeof body.error === "string" ? body.error : "server_error",
+    );
+  }
+  return response;
+}
+
+async function pullPage(cursor: number, signal: AbortSignal): Promise<Page> {
+  signal.throwIfAborted();
+  const response = await syncRequest(`pull?cursor=${cursor}`, signal);
+  if (!response.body) throw new AccountError("server_error");
+  const page: Page = await new Response(
+    response.body.pipeThrough(new DecompressionStream("gzip")),
+  ).json();
+  signal.throwIfAborted();
+  return page;
+}
+
+function cached(): Account | null {
+  try {
+    return JSON.parse(localStorage.getItem(marker) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+export function createAccountClient(onRemoteChange: () => Promise<void>) {
+  let snapshot: Snapshot = {
+    account: null,
+    status: "waiting",
+    changed: 0,
+    merged: 0,
+    available: false,
+    question: false,
+    sources: null,
+  };
+  let db: SyncDb | undefined;
+  let refresh = false;
+  let refreshDevices = false;
+  let mergeCount = 0;
+  let choice: "ask" | "merge" | "clean" = "ask";
+  // After a failure the next try waits longer, up to 15 minutes; any event still wakes it.
+  let backoff = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  function stopRetry() {
+    if (retryTimer !== undefined) clearTimeout(retryTimer);
+    retryTimer = undefined;
+  }
+  const listeners = new Set<() => void>();
+
+  /** The address a password of this account is derived with. */
+  function ownEmail() {
+    const email = snapshot.account?.email;
+    if (!email) throw new AccountError("invalid_email");
+    return email;
+  }
+
+  function publish(patch: Partial<Snapshot>) {
+    snapshot = { ...snapshot, ...patch };
+    for (const listener of listeners) listener();
+  }
+
+  function remember(account: Account | null) {
+    try {
+      if (account)
+        localStorage.setItem(
+          marker,
+          JSON.stringify({ ...account, devices: [] }),
+        );
+      else localStorage.removeItem(marker);
+    } catch {
+      /* Cookies still work when localStorage is unavailable. */
+    }
+    publish({
+      account,
+      ...(account
+        ? {}
+        : {
+            status: "waiting",
+            changed: 0,
+            merged: 0,
+            question: false,
+            sources: null,
+          }),
+    });
+    if (!account) {
+      void nativeAccount()
+        ?.forget()
+        .catch(() => {});
+      mergeCount = 0;
+      refresh = false;
+      choice = "ask";
+      stopRetry();
+      jobs.enable(false);
+    }
+  }
+
+  async function work(signal: AbortSignal) {
+    const database = db;
+    const account = snapshot.account;
+    if (!database || !account) return;
+    try {
+      if (!navigator.onLine) {
+        publish({ status: "offline" });
+        return;
+      }
+      if (refreshDevices || account.devices.length === 0) {
+        const current = await accountRequest<Account>(
+          "account",
+          undefined,
+          signal,
+        );
+        signal.throwIfAborted();
+        refreshDevices = false;
+        remember(current);
+        // A name the app gave follows the platform (an older client named a Mac `PC`);
+        // a name the person typed stays.
+        const own = current.devices.find((device) => device.current);
+        const name = deviceName();
+        if (
+          own &&
+          own.name !== name &&
+          givenByApp(own.name) &&
+          current.id === account.id
+        )
+          await accountRequest("rename", { id: own.id, name })
+            .then(() => {
+              own.name = name;
+              publish({});
+            })
+            .catch(() => undefined);
+        if (current.id !== account.id) {
+          jobs.wake();
+          return;
+        }
+      }
+      signal.throwIfAborted();
+      const attached = await database.attach(account.id, choice);
+      if (attached.ask) {
+        publish({ question: true, status: "waiting" });
+        return;
+      }
+      if (snapshot.question) publish({ question: false });
+      if (attached.cleaned) refresh = true;
+      let { info } = attached;
+      let cursor = info.cursor;
+      if (attached.stage !== undefined) {
+        // A first sign-in with history here: the account's pages are held, not applied,
+        // so nothing changes until the person has chosen (or nothing needs choosing).
+        cursor = attached.stage;
+        while (true) {
+          const page = await pullPage(cursor, signal);
+          await database.stage(account.id, page);
+          cursor = page.cursor;
+          if (!page.more) break;
+        }
+        signal.throwIfAborted();
+        const result = await database.commit(account.id, null);
+        if (!("count" in result)) {
+          publish({ sources: result.plan, status: "waiting" });
+          return;
+        }
+        // Said once: how many solves the account holds now, this device's among them.
+        if (result.count) mergeCount = result.total;
+        refresh = true;
+        info = await database.info();
+        cursor = info.cursor;
+      }
+      async function pull() {
+        if (!database) return;
+        while (true) {
+          const page = await pullPage(cursor, signal);
+          refresh = (await database.apply(account?.id ?? "", page)) || refresh;
+          cursor = page.cursor;
+          if (!page.more) break;
+        }
+      }
+      await pull();
+      signal.throwIfAborted();
+      if (!info.attached) {
+        await database.prune();
+        refresh = true;
+      }
+      if (await database.fold()) refresh = true;
+      // A bounded run: a long history goes up over several runs, never in a hot loop.
+      for (let round = 0; ; round++) {
+        signal.throwIfAborted();
+        const changes = await database.pending();
+        signal.throwIfAborted();
+        if (changes.length === 0) break;
+        if (round === 40) {
+          jobs.change();
+          break;
+        }
+        try {
+          const response = await syncRequest("push", signal, {
+            changes,
+            ...(!info.attached && { base: cursor }),
+          });
+          const { rejected } = (await response.json()) as {
+            rejected?: unknown;
+          };
+          // Changes the server cannot take wait aside so the rest still syncs.
+          if (Array.isArray(rejected) && rejected.length)
+            await database.refuse(
+              rejected.filter((stamp) => typeof stamp === "string"),
+            );
+        } catch (error) {
+          if (!(error instanceof AccountError && error.code === "pull_first"))
+            throw error;
+        }
+        await pull();
+      }
+      signal.throwIfAborted();
+      if (!info.attached) await database.finish();
+      if (refresh) {
+        await onRemoteChange();
+        refresh = false;
+      }
+      publish({
+        status: "synced",
+        changed: Date.now(),
+        ...(mergeCount ? { merged: mergeCount } : {}),
+      });
+      mergeCount = 0;
+      backoff = 0;
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof AccountError && error.code === "signed_out") {
+        remember(null);
+        return;
+      }
+      publish({ status: !navigator.onLine ? "offline" : "error" });
+      backoff = Math.min(Math.max(backoff * 2, 30_000), 15 * 60_000);
+      stopRetry();
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        jobs.wake();
+      }, backoff);
+    }
+  }
+  // One run at a time, whether the scheduler or a flush on leaving started it.
+  let chain: Promise<void> = Promise.resolve();
+  const exclusive = (signal: AbortSignal) => {
+    const run = chain.then(() => work(signal));
+    chain = run.catch(() => {});
+    return run;
+  };
+  let timing = false;
+  const jobs = scheduler(exclusive);
+
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    snapshot: () => snapshot,
+    busy(value: boolean) {
+      timing = value;
+      jobs.busy(value);
+    },
+    /**
+     * Before the phone app is suspended: one run now, within the time iOS gives. Never
+     * while a solve is being timed.
+     */
+    async flush(ms = 20_000) {
+      if (!snapshot.account || !db || timing || snapshot.question) return;
+      await exclusive(AbortSignal.timeout(ms)).catch(() => {});
+    },
+    retry() {
+      refreshDevices = true;
+      jobs.wake();
+    },
+    /** The answer to the question: add this browser's history, or start clean. */
+    decide(answer: "merge" | "clean") {
+      choice = answer;
+      publish({ question: false });
+      jobs.wake();
+    },
+    /**
+     * The choice of a first sign-in: applied here in one transaction, online or not; what
+     * it changed goes up through the outbox like any edit.
+     */
+    async keepSources(decision: SourceDecision) {
+      const account = snapshot.account;
+      if (!db || !account || !snapshot.sources) return;
+      const result = await db.commit(account.id, decision);
+      if (!("count" in result)) return;
+      publish({ sources: null });
+      await onRemoteChange();
+      jobs.wake();
+    },
+    /** Cancel on the choice: this device signs out again and its history stays as it was. */
+    async cancelSources() {
+      jobs.enable(false);
+      stopRetry();
+      await db?.cancel();
+      try {
+        await accountRequest("logout", {});
+      } catch {
+        /* Offline or already out: this device forgets the account all the same. */
+      }
+      remember(null);
+    },
+    /** Settings › Account › Devices and solves: every source in the account. */
+    async sources(signal?: AbortSignal) {
+      if (!db) throw new AccountError("db_unavailable");
+      // Pages pulled before origins were kept are read once more for them.
+      const until = await db.originsWanted();
+      for (let cursor = 0; until > 0; ) {
+        const page = await pullPage(
+          cursor,
+          signal ?? new AbortController().signal,
+        );
+        await db.origins(page);
+        if (!page.more || page.cursor >= until) break;
+        cursor = page.cursor;
+      }
+      return db.plan();
+    },
+    async chooseSources(decision: SourceDecision) {
+      if (!db) throw new AccountError("db_unavailable");
+      await db.choose(decision);
+      await onRemoteChange();
+      jobs.change();
+    },
+    dismissMerged() {
+      publish({ merged: 0 });
+    },
+    connect(database: SyncDb | undefined) {
+      db = database;
+      if (!db) return;
+      publish({ available: true });
+      const previous = cached();
+      if (previous) {
+        publish({
+          account: previous,
+          status: navigator.onLine ? "waiting" : "offline",
+        });
+        jobs.enable(true);
+      }
+      const unsubscribe = db.subscribe(jobs.change);
+      const wake = () => {
+        if (document.visibilityState === "visible") {
+          refreshDevices = true;
+          jobs.wake();
+        }
+      };
+      const offline = () => {
+        if (snapshot.account) publish({ status: "offline" });
+      };
+      window.addEventListener("focus", wake);
+      window.addEventListener("online", wake);
+      window.addEventListener("offline", offline);
+      document.addEventListener("visibilitychange", wake);
+      return () => {
+        jobs.enable(false);
+        stopRetry();
+        unsubscribe();
+        document.removeEventListener("visibilitychange", wake);
+        window.removeEventListener("focus", wake);
+        window.removeEventListener("online", wake);
+        window.removeEventListener("offline", offline);
+        db = undefined;
+      };
+    },
+    async login(email: string, password: string) {
+      if (!db) throw new AccountError("db_unavailable");
+      const { device } = await db.info();
+      const key = await passwordKey(password, email, "current");
+      await accountRequest("login", {
+        email,
+        key,
+        device,
+        ...(nativeAccount() && { native: true, name: deviceName() }),
+      });
+      choice = "ask";
+      remember(await accountRequest<Account>("account"));
+      jobs.enable(true);
+    },
+    /** Everything the account holds, saved as the app's own backup file. */
+    async download() {
+      const signal = AbortSignal.timeout(5 * 60_000);
+      const account = await accountRequest<Account>(
+        "account",
+        undefined,
+        signal,
+      );
+      const changes: Change[] = [];
+      for (let cursor = 0; ; ) {
+        const response = await syncRequest(`pull?cursor=${cursor}`, signal);
+        if (!response.body) throw new AccountError("server_error");
+        const page: Page = await new Response(
+          response.body.pipeThrough(new DecompressionStream("gzip")),
+        ).json();
+        for (const change of page.changes) changes.push(change);
+        if (!page.more || page.cursor <= cursor) break;
+        cursor = page.cursor;
+      }
+      const file = accountBackup(accountRows(changes), account);
+      await download(
+        backupFileName(new Date(), "account"),
+        JSON.stringify(file),
+      );
+    },
+    /**
+     * Leaves for the provider; the Worker sends the browser back to Settings › Account.
+     * In the apps the system browser (or Apple's sheet) opens and its result comes back.
+     */
+    async provider(
+      provider: Provider | "passkey",
+      link = false,
+    ): Promise<BrowserResult | undefined> {
+      let device: string | undefined;
+      if (!link) {
+        if (!db) throw new AccountError("db_unavailable");
+        device = (await db.info()).device;
+      }
+      const native = nativeAccount();
+      if (native) {
+        const options = { link, device, name: deviceName() };
+        return provider === "apple" && native.appleSheet
+          ? native.apple(options)
+          : native.browser({ ...options, provider });
+      }
+      if (provider === "passkey") {
+        await passkeySignIn(device ?? "");
+        return "ok";
+      }
+      const { url } = await accountRequest<{ url: string }>("oauth", {
+        provider,
+        ...(link ? { link: true } : { device }),
+      });
+      location.assign(url);
+      return undefined;
+    },
+    /** Adds a passkey to the signed-in account (on the web). */
+    async addPasskey() {
+      const options = await accountRequest<CreationJson>("passkey/options", {
+        purpose: "register",
+      });
+      const credential = await navigator.credentials.create({
+        publicKey: creationOptions(options),
+      });
+      if (!(credential instanceof PublicKeyCredential))
+        throw new AccountError("cancelled");
+      const response = credential.response as AuthenticatorAttestationResponse;
+      await accountRequest("passkey/register", {
+        id: credential.id,
+        clientDataJSON: encode(response.clientDataJSON),
+        attestationObject: encode(response.attestationObject),
+      });
+      remember(await accountRequest<Account>("account"));
+    },
+    async removePasskey(id: string) {
+      await accountRequest("passkey/remove", { id });
+      remember(await accountRequest<Account>("account"));
+    },
+    /** In a browser the app opened: a passkey signs the app in; returns its address. */
+    async passkeyForApp() {
+      const assertion = await passkeyAssertion();
+      const { url } = await accountRequest<{ url: string }>("passkey/login", {
+        ...assertion,
+        handoff: true,
+      });
+      return url;
+    },
+    /** After a provider sent the browser back signed in. */
+    async adopt() {
+      choice = "ask";
+      remember(await accountRequest<Account>("account"));
+      jobs.enable(true);
+    },
+    async methods(path: "unlink" | "password", value: string) {
+      await accountRequest(
+        path,
+        path === "unlink"
+          ? { provider: value }
+          : { key: await passwordKey(value, ownEmail(), "new") },
+      );
+      remember(await accountRequest<Account>("account"));
+    },
+    async devices(path: "revoke" | "rename", id: string, name?: string) {
+      await accountRequest(path, { id, name });
+      try {
+        remember(await accountRequest<Account>("account"));
+      } catch (error) {
+        if (error instanceof AccountError && error.code === "signed_out")
+          remember(null);
+        else throw error;
+      }
+    },
+    async leave(path: "logout" | "delete", password?: string) {
+      const key =
+        password === undefined
+          ? undefined
+          : await passwordKey(password, ownEmail(), "current");
+      jobs.enable(false);
+      stopRetry();
+      // A first sign-in still choosing leaves nothing behind.
+      if (snapshot.sources) await db?.cancel();
+      // What waits to go up still goes before signing out; offline it stays for next time.
+      if (path === "logout" && !snapshot.question && !snapshot.sources)
+        await work(AbortSignal.timeout(10_000));
+      try {
+        await accountRequest(path, { key });
+        remember(null);
+      } catch (error) {
+        if (error instanceof AccountError && error.code === "signed_out")
+          remember(null);
+        else {
+          jobs.enable(true);
+          throw error;
+        }
+      }
+    },
+  };
+}
+
+export type AccountClient = ReturnType<typeof createAccountClient>;
+
+type CreationJson = {
+  challenge: string;
+  rp: { id: string; name: string };
+  user: { id: string; name: string; displayName: string };
+  pubKeyCredParams: { type: "public-key"; alg: number }[];
+  excludeCredentials: { type: "public-key"; id: string }[];
+  authenticatorSelection: AuthenticatorSelectionCriteria;
+  attestation: AttestationConveyancePreference;
+  timeout: number;
+};
+type RequestJson = {
+  challenge: string;
+  rpId: string;
+  timeout: number;
+  userVerification: UserVerificationRequirement;
+};
+
+function decode(value: string) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(
+    atob(padded + "=".repeat((4 - (padded.length % 4)) % 4)),
+    (char) => char.charCodeAt(0),
+  );
+}
+
+function encode(buffer: ArrayBuffer | null) {
+  if (!buffer) return null;
+  let binary = "";
+  for (const byte of new Uint8Array(buffer))
+    binary += String.fromCharCode(byte);
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function creationOptions(
+  json: CreationJson,
+): PublicKeyCredentialCreationOptions {
+  return {
+    ...json,
+    challenge: decode(json.challenge),
+    user: { ...json.user, id: decode(json.user.id) },
+    excludeCredentials: json.excludeCredentials.map((item) => ({
+      ...item,
+      id: decode(item.id),
+    })),
+  };
+}
+
+/** Whether this browser can use a passkey (never inside the apps' own page). */
+export function passkeysHere() {
+  return (
+    !nativeAccount() &&
+    typeof globalThis.PublicKeyCredential === "function" &&
+    !!globalThis.navigator?.credentials
+  );
+}
+
+async function passkeyAssertion() {
+  const options = await accountRequest<RequestJson>("passkey/options", {
+    purpose: "login",
+  });
+  const credential = await navigator.credentials.get({
+    publicKey: {
+      challenge: decode(options.challenge),
+      rpId: options.rpId,
+      timeout: options.timeout,
+      userVerification: options.userVerification,
+      allowCredentials: [],
+    },
+  });
+  if (!(credential instanceof PublicKeyCredential))
+    throw new AccountError("cancelled");
+  const response = credential.response as AuthenticatorAssertionResponse;
+  return {
+    id: credential.id,
+    clientDataJSON: encode(response.clientDataJSON),
+    authenticatorData: encode(response.authenticatorData),
+    signature: encode(response.signature),
+    userHandle: encode(response.userHandle),
+  };
+}
+
+async function passkeySignIn(device: string) {
+  const assertion = await passkeyAssertion();
+  await accountRequest("passkey/login", { ...assertion, device });
+}
+
+/** This device's kind and name, from the browser it runs in. */
+function agent() {
+  return {
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints ?? 0,
+  };
+}
+export function deviceKind(): DeviceKind {
+  return kindOf(agent());
+}
+export function devicePlatform() {
+  return platformOf(agent());
+}
+export function deviceName() {
+  return deviceLabel();
+}

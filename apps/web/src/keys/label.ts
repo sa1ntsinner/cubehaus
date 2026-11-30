@@ -18,6 +18,14 @@ const keys: Record<string, string> = {
   NumpadSubtract: "Num -",
   Space: "Space",
   Enter: "Enter",
+  ContextMenu: "Menu",
+};
+
+// Russian keyboards print these in Russian or not at all; Enter, Esc, Del, Home and End
+// stay as on the keycaps.
+const russianKeys: Record<string, string> = {
+  Space: "Пробел",
+  ContextMenu: "Меню",
 };
 
 // Keys whose shifted character is what a person looks for.
@@ -54,7 +62,9 @@ function keyName(code: string, language: "en" | "ru"): string {
   if (letter) return letter[1] as string;
   const digit = /^Digit(\d)$/.exec(code);
   if (digit) return digit[1] as string;
-  return keys[code] ?? code;
+  return (
+    (language === "ru" ? russianKeys[code] : undefined) ?? keys[code] ?? code
+  );
 }
 
 export function keyLabel(

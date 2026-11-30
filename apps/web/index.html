@@ -3,10 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffffff" />
-    <!-- Home Screen app: "default" lets the status bar take theme-color, so it is the
-         ground of the chosen theme, light or dark (DESIGN.md section 4). -->
+    <!-- The ground of each system theme, right before any script runs. The script below
+         keeps the first one, without its media, for the chosen theme, and removes the
+         other: theme.ts and the phone app update that one tag. -->
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <!-- Home Screen app: opens on its own, without the browser's bars. "default" lets the
+         status bar take theme-color, so it is the ground of the chosen theme, light or
+         dark (DESIGN.md section 4), and the page starts below it. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- The script is allowed by its hash (server/site.ts); vite.config.ts fails the build
+         when the two differ. -->
     <script>
       (() => {
         let choice;
@@ -40,7 +49,10 @@
           for (const name of names.split(" "))
             if (name in tokens) root.style.setProperty(`--${name}`, tokens[name]);
         if (valid && tokens.ground) ground = tokens.ground;
-        document.querySelector('meta[name="theme-color"]').content = ground;
+        const [meta, ...others] = document.querySelectorAll('meta[name="theme-color"]');
+        for (const other of others) other.remove();
+        meta.removeAttribute("media");
+        meta.content = ground;
       })();
     </script>
     <link rel="preload" href="/fonts/roboto-solid.woff2" as="font" type="font/woff2" crossorigin />
@@ -56,12 +68,13 @@
     <!-- The link's preview in a chat (Telegram, WhatsApp) and in search. A preview needs
          the image's full address. -->
     <meta name="description" content="A speedcubing timer for the browser." />
+    <link rel="canonical" href="https://cubehaus.app/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="cubehaus" />
     <meta property="og:title" content="cubehaus" />
     <meta property="og:description" content="A speedcubing timer for the browser." />
-    <meta property="og:url" content="https://cubehaus.imslide.workers.dev/" />
-    <meta property="og:image" content="https://cubehaus.imslide.workers.dev/social.png" />
+    <meta property="og:url" content="https://cubehaus.app/" />
+    <meta property="og:image" content="https://cubehaus.app/social.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="The cubehaus house: a 3×3 cube under a roof" />

@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.1
+
+### Accounts and sync
+
+- An account is optional. With one, your solves, sessions and settings are the same on the web, the iPhone and iPad app and the desktop apps. Sync is free.
+- Sign in with an email and password, a passkey, Google, GitHub, Apple or your WCA account.
+- The first sign-in on a device asks which devices' solves to keep.
+- Download everything the account holds, or delete the account and its data, from Settings.
+- Official WCA records show under your bests in Progress when a WCA account is linked.
+
+### Timers and the phone as a pad
+
+- Stackmat timers through the microphone input, and GAN and QiYi Bluetooth timers.
+- A phone can be paired with the timer on a computer and used as a touch pad to start and stop.
+
+### On a phone
+
+- Rest a finger on the scramble's moves and slide: the picture shows the puzzle after that move. It stays for three seconds after the finger lifts.
+- Settings, Progress and Algorithms slide in over the timer and swipe back. Sheets pull down and away.
+- Undo after a delete, a penalty or a reset. A hold on inspection's Cancel arms the timer.
+- A second tap is no longer needed to stop the timer.
+- The session list keeps the timer in view behind it.
+
+### Timer, sessions and trainer
+
+- Divide a session at a solve. A new session of the same puzzle gets a number.
+- Averages count each single as it is shown, as the WCA does, and match csTimer.
+- Import reads any table or list of times, shows every file before writing it and names the session it goes to.
+- The trainer is on by default, opens on the timer's puzzle and shows each case's attempts, average and best.
+- Skewb, 2×2×2 and Pyraminx scrambles come with moves in a random order.
+- The first run starts in the browser's language.
+
+### Desktop
+
+- Quitting while the timer runs keeps the solve.
+- The window follows the app's theme. Links that leave the app open in the browser.
+- The version and its build show in Settings.
+
 ## 1.0
 
 The first release.
@@ -52,6 +90,6 @@ The first release.
 - iPhone and iPad: the same timer as an app, with haptics, the share sheet for files, and Home Screen widgets for your times and an algorithm set's progress.
 - Windows and Linux: installers on the releases page that update themselves (Windows builds are not code-signed yet).
 - macOS widgets for your times and an algorithm set's progress.
-- No account. Your solves stay on your device.
+- No account needed. Your solves stay on your device.
 - Dark and light themes, your own theme with a background picture, and three layouts for the timer screen.
 - English, with Russian as a choice in Settings.

@@ -107,15 +107,23 @@ export function isAllowed(expression, extra = new Set()) {
   }
 }
 
-if (import.meta.main) {
+/**
+ * pnpm's licence report of the production dependencies, by licence: of every workspace
+ * package, or of those `filter` names (apps/web's notices page takes the web app's).
+ */
+export function licenseReport(filter) {
   // pnpm 12 lists only the root's dependencies unless recursive is explicit.
-  const report = JSON.parse(
-    execFileSync(
-      "pnpm",
-      ["licenses", "list", "--json", "--prod", "--recursive"],
-      { encoding: "utf8" },
-    ),
+  const scope = filter ? ["--filter", filter] : ["--recursive"];
+  return JSON.parse(
+    execFileSync("pnpm", [...scope, "licenses", "list", "--json", "--prod"], {
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      encoding: "utf8",
+    }),
   );
+}
+
+if (import.meta.main) {
+  const report = licenseReport();
   let count = 0;
   for (const [license, packages] of Object.entries(report)) {
     for (const pkg of packages) {

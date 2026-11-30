@@ -1,0 +1,164 @@
+/*
+ * The scramble under a finger (DESIGN.md section 18a): the move it is on stands on a
+ * lighter ground and is shown again beside the fingertip that hides it; the picture comes
+ * up under the scramble, and what it then stands over steps back. input/use-scrub.ts
+ * places the parts; only transform and opacity move.
+ */
+main > [data-part="scramble"] {
+  /* The mark lies behind the letters, inside the scramble's own layer. */
+  isolation: isolate;
+}
+
+/* ---- the ground behind the current move ---- */
+[data-part="scrub-mark"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  box-sizing: content-box;
+  margin-inline-start: -0.24em;
+  padding-inline: 0.24em;
+  border-radius: 0.3em;
+  background: var(--scrub-ground);
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    transform var(--spring-press-ms) var(--spring-press);
+}
+[data-part="scrub-mark"][data-on] {
+  opacity: 1;
+}
+/* Onto another line it does not fly across the page: it is there. */
+[data-part="scrub-mark"][data-jump] {
+  transition: opacity 120ms ease;
+}
+/* The look goes: quietly, as the moves take their colours back. */
+[data-part="scrub-mark"]:not([data-on]) {
+  transition: opacity 240ms ease;
+}
+
+/* ---- the move again, where the finger does not hide it ---- */
+[data-part="scrub-lens"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  min-width: 2.4em;
+  padding: 0.14em 0.42em 0.16em;
+  border-radius: 0.36em;
+  background: var(--scrub-lens);
+  box-shadow:
+    0 0 0 1px var(--scrub-edge),
+    0 6px 18px rgb(0 0 0 / 18%);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: max(26px, 1.15em);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  word-spacing: 0;
+  pointer-events: none;
+  opacity: 0;
+  scale: 0.82;
+  /* It hangs from the edge nearer the finger, its middle on the line's. */
+  translate: 0 -50%;
+  transform-origin: 0 50%;
+  transition:
+    opacity 100ms ease,
+    scale 100ms ease,
+    transform var(--spring-press-ms) var(--spring-press);
+}
+[data-part="scrub-lens"][data-at="left"] {
+  translate: -100% -50%;
+  transform-origin: 100% 50%;
+}
+[data-part="scrub-lens"][data-on] {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity 90ms ease-out,
+    scale var(--spring-press-ms) var(--spring-press),
+    transform var(--spring-press-ms) var(--spring-press);
+}
+/* It comes up where the finger is, not from where it last stood. */
+[data-part="scrub-lens"][data-jump] {
+  transition:
+    opacity 90ms ease-out,
+    scale var(--spring-press-ms) var(--spring-press);
+}
+[data-part="scrub-lens"][data-kind="prime"] {
+  color: var(--prime);
+}
+[data-part="scrub-lens"][data-kind="double"] {
+  color: var(--double);
+}
+[data-part="scrub-lens"][data-kind="wide"] {
+  color: var(--wide);
+}
+[data-part="scrub-lens"][data-kind="rotation"] {
+  color: var(--gutter);
+}
+
+:root {
+  --scrub-ground: color-mix(in srgb, var(--ink) 16%, var(--ground));
+  --scrub-lens: color-mix(in srgb, var(--ink) 13%, var(--ground));
+  --scrub-edge: color-mix(in srgb, var(--ink) 20%, var(--ground));
+}
+
+/* Once the stay is over the moves to come take their colours back on a slower ease. */
+[data-part="scramble"][data-scrub-return] [data-move] {
+  transition: color 240ms ease;
+}
+
+/* ---- the picture under the scramble, and what it stands over ---- */
+main > [data-part="scramble-picture"][data-scrub-raised] {
+  position: relative;
+  z-index: 2;
+}
+main > [data-scrub-over][data-scrub-over] {
+  transition: opacity var(--stage-ms) ease;
+}
+main > [data-scrub-over="in"][data-scrub-over] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The sheen as its own layer over the drawing, exactly where the drawing's own lay: the
+   compositor keeps it while the tiles under it are painted again and again. */
+[data-part="scramble-picture"] > [data-action="picture-enlarge"] {
+  position: relative;
+}
+[data-part="scramble-picture"] svg[data-part="picture-sheen-layer"] {
+  /* Placed over the drawing by scramble/Picture.tsx. */
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translateZ(0);
+  pointer-events: none;
+}
+
+/* A run of moves under a fast finger: each state is there at once. */
+[data-stepping="jump"] [data-sticker] {
+  transition: none;
+}
+
+/* ---- one move on or back: its face turns over the core (scramble/Picture.tsx) ---- */
+[data-part="picture-turn"] {
+  pointer-events: none;
+}
+[data-part="picture-turn"] [data-sticker] {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-part="scrub-mark"],
+  [data-part="scrub-lens"],
+  [data-part="scrub-lens"][data-on] {
+    scale: 1;
+    transition: opacity 90ms linear;
+  }
+}

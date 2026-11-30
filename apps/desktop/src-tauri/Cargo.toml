@@ -1,6 +1,6 @@
 [package]
 name = "cubehaus"
-version = "1.0.0"
+version = "1.1.0"
 description = "cubehaus, a speedcubing timer"
 license = "MPL-2.0"
 edition = "2024"
@@ -22,9 +22,28 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 # The native folder picker for where backups go (MIT OR Apache-2.0).
 tauri-plugin-dialog = "=2.8.4"
+# Links that leave the app open in the system's browser (MIT OR Apache-2.0).
+tauri-plugin-opener = "=2.7.2"
 # A second launch brings the running window forward instead of opening the file twice
 # (MIT OR Apache-2.0).
-tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-single-instance = { version = "=2.5.5", features = ["deep-link"] }
+# `cubehaus://auth` back from the system browser after a sign-in, registered on macOS,
+# Windows and Linux (MIT OR Apache-2.0).
+tauri-plugin-deep-link = "=2.6.3"
+# The account's session token in the OS keyring: Keychain, Credential Manager, Secret
+# Service (MIT OR Apache-2.0).
+keyring = "=4.2.0"
+# The account's requests to https://cubehaus.app/api, made here so the token never
+# reaches the page; the system's TLS, as the updater's (MIT OR Apache-2.0).
+reqwest = { version = "=0.13.5", default-features = false, features = ["native-tls"] }
+# The hash of the sign-in secret (MIT OR Apache-2.0).
+sha2 = "=0.10.9"
+# The sign-in secret (MIT OR Apache-2.0).
+getrandom = "=0.3.4"
+# Request and answer bodies cross to the page as base64 (MIT OR Apache-2.0).
+base64 = "=0.23.1"
+# Waiting for the browser to come back (MIT).
+tokio = { version = "=1.54.1", features = ["sync", "time"] }
 # Signed updates (MIT OR Apache-2.0); loaded only when a release build is given a key.
 # The system's TLS (native-tls): the default rustls route brings a root store under a
 # licence outside the allowed list (webpki-root-certs, CDLA-Permissive-2.0).
@@ -32,6 +51,16 @@ tauri-plugin-updater = { version = "=2.14.1", default-features = false, features
 # The window opens where and as large as it was left, full screen included
 # (MIT OR Apache-2.0).
 tauri-plugin-window-state = "=2.5.0"
+
+# The Mac's quit asks the page first (quit.rs): a method added to the app's delegate.
+# Already in the build through Tauri, tao and wry (MIT).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.5"
+
+# Linux: WebKitGTK's settings, to turn on the microphone input (getUserMedia) that wry
+# leaves off. The same crate and version Tauri builds with (MIT).
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "=2.0.2", features = ["v2_40"] }
 
 [features]
 # Lets the updater take a plain-HTTP address on 127.0.0.1, for the local update rehearsal

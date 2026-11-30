@@ -251,3 +251,26 @@ for (const viewport of [{ width: 390, height: 844 }]) {
     });
   });
 }
+
+test("a new session's puzzles say each name once, to sight and to a screen reader", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openSwitch(page);
+  await part(page, "switch-grid").locator('li[data-tile="add"] button').click();
+  await expect(part(page, "switch")).toHaveAttribute("data-view", "new");
+  for (const [event, name] of [
+    ["333fm", "FMC"],
+    ["333oh", "OH"],
+    ["333bf", "3BLD"],
+  ] as const) {
+    const tile = part(page, "switch-grid").locator(
+      `li[data-tile="event"][data-event="${event}"]`,
+    );
+    await expect(tile.locator('[data-part="glyph-mark"]')).toHaveCount(0);
+    await expect(tile.locator('[data-part="switch-label"]')).toHaveText(name);
+    await expect(tile.getByRole("button")).toHaveAccessibleName(
+      new RegExp(`^${name}, `),
+    );
+  }
+});

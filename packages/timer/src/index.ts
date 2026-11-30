@@ -1,4 +1,9 @@
 export {
+  createExternalGuard,
+  type ExternalEvent,
+  type ExternalGuard,
+} from "./external";
+export {
   createTimerState,
   DEFAULT_TIMER_CONFIG,
   OFFICIAL_TIMER_CONFIG,

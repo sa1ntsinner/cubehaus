@@ -183,12 +183,13 @@ function checkDom(ast, filename) {
   visit(ast);
 }
 
-function importsOf(ast, filename) {
+function importsOf(ast, filename, lenient = false) {
   const imports = new Set();
   function visit(node) {
     if (!node || typeof node !== "object") return;
     if (node.type === "ImportExpression") {
       const specifier = staticString(node.source);
+      if (specifier === undefined && lenient) return;
       if (specifier === undefined)
         throw new Error(
           `${filename}: dynamic import cannot be checked: ${node.source.type} at ${node.start}`,
@@ -256,13 +257,72 @@ export function checkWorkerGraph(directory) {
   return { entries: entries.length, files: visited.size };
 }
 
+/**
+ * No file a worker loads may import the worker's own entry file. WebKit runs the entry a
+ * second time in the same worker when one of its chunks imports it back: a second copy
+ * of the worker, with its own state and its own message handler, answering every message
+ * beside the first (2026-11-27: the database worker, whose second copy had no database
+ * open). An entry is a file some script starts a Worker from.
+ */
+export function checkWorkerEntries(directory) {
+  const root = resolve(directory);
+  const scripts = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".js"))
+    .map((entry) => join(entry.parentPath, entry.name));
+  const entries = new Set();
+  for (const file of scripts)
+    for (const [, name] of readFileSync(file, "utf8").matchAll(
+      /new Worker\(\s*new URL\(\s*(?:new URL\(\s*)?[`"']([^`"']+\.js)[`"']/g,
+    ))
+      entries.add(resolve(dirname(file), name));
+  if (!entries.size) throw new Error("No worker entry found in build");
+  const imported = new Map();
+  function importsFrom(file) {
+    if (!imported.has(file)) {
+      const ast = parse(readFileSync(file, "utf8"), {
+        ecmaVersion: "latest",
+        sourceType: "module",
+      });
+      imported.set(
+        file,
+        [...importsOf(ast, relative(root, file), true)]
+          .filter((specifier) => specifier.startsWith("."))
+          .map((specifier) =>
+            resolve(dirname(file), specifier.split(/[?#]/)[0]),
+          )
+          .filter((dependency) => existsSync(dependency)),
+      );
+    }
+    return imported.get(file);
+  }
+  for (const entry of entries) {
+    if (!existsSync(entry))
+      throw new Error(`Missing worker entry: ${relative(root, entry)}`);
+    const seen = new Set([entry]);
+    const queue = [entry];
+    while (queue.length) {
+      const file = queue.pop();
+      for (const dependency of importsFrom(file)) {
+        if (dependency === entry)
+          throw new Error(
+            `${relative(root, file)} imports the worker entry ${relative(root, entry)}: WebKit would run the worker twice`,
+          );
+        if (seen.has(dependency)) continue;
+        seen.add(dependency);
+        queue.push(dependency);
+      }
+    }
+  }
+  return { entries: entries.size };
+}
+
 if (import.meta.main) {
   try {
-    const result = checkWorkerGraph(
-      fileURLToPath(new URL("../dist/", import.meta.url)),
-    );
+    const directory = fileURLToPath(new URL("../dist/", import.meta.url));
+    const result = checkWorkerGraph(directory);
+    const started = checkWorkerEntries(directory);
     console.log(
-      `Worker check passed (${result.entries} entries, ${result.files} files).`,
+      `Worker check passed (${result.entries} entries, ${result.files} files; ${started.entries} worker entries imported by nothing they load).`,
     );
   } catch (error) {
     console.error(error.message);

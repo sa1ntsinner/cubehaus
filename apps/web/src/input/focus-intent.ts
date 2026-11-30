@@ -1,0 +1,103 @@
+/**
+ * Whose Space it is (DESIGN.md section 18, *Space is the timer's*). A control on the timer
+ * screen that a pointer pressed, or that a closing sheet (or Escape) handed the focus back
+ * to, keeps the focus for the next Tab, but Space and Enter on it time the next solve as on
+ * the bare screen. A control the keyboard walked to (Tab, an arrow in a group), or that
+ * the page focused on purpose, presses with Space and Enter as any control does.
+ */
+
+/** Keys that move the focus on purpose. */
+const WALK = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+]);
+/** A focus change this soon after a walking key was that key's. */
+const WINDOW_MS = 400;
+/** A press or Escape that closes a sheet gives the focus back after its exit (feel/sheet.ts). */
+const HANDBACK_MS = 700;
+/** Where a sheet or a screen of its own stands over the timer. */
+const OVER = 'dialog, [data-part="screen-layer"]';
+
+const stray = new WeakSet<Element>();
+let walkedAt = Number.NEGATIVE_INFINITY;
+let pressed: { at: number; target: Element } | null = null;
+let handedAt = Number.NEGATIVE_INFINITY;
+
+const related = (a: Element, b: Element) => a.contains(b) || b.contains(a);
+
+export function installFocusIntent(doc: Document): () => void {
+  const key = (event: KeyboardEvent) => {
+    if (WALK.has(event.key)) walkedAt = performance.now();
+    else if (event.key === "Escape") handedAt = performance.now();
+  };
+  const press = (event: PointerEvent) => {
+    if (event.target instanceof Element)
+      pressed = { at: performance.now(), target: event.target };
+  };
+  // A dialog's close does not bubble; the capture phase still passes the document.
+  const closed = () => {
+    handedAt = performance.now();
+  };
+  const focus = (event: FocusEvent) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const now = performance.now();
+    const from =
+      event.relatedTarget instanceof Element
+        ? event.relatedTarget.closest(OVER)
+        : null;
+    const recent = pressed && now - pressed.at <= HANDBACK_MS ? pressed : null;
+    const isStray =
+      now - walkedAt > WINDOW_MS &&
+      // Pressed itself, as a click focuses the button under it.
+      ((recent !== null && related(recent.target, target)) ||
+        // Left behind by a sheet or a screen: its way out, Escape or its close.
+        (from !== null && !from.contains(target)) ||
+        now - handedAt <= HANDBACK_MS ||
+        (recent !== null &&
+          event.relatedTarget === null &&
+          recent.target.closest(OVER) !== null &&
+          !recent.target.closest(OVER)?.contains(target)));
+    if (isStray) stray.add(target);
+    else stray.delete(target);
+    // A hand-back places the focus once; a later move is someone else's.
+    handedAt = Number.NEGATIVE_INFINITY;
+  };
+  doc.addEventListener("keydown", key, true);
+  doc.addEventListener("pointerdown", press, true);
+  doc.addEventListener("close", closed, true);
+  doc.addEventListener("focusin", focus, true);
+  return () => {
+    doc.removeEventListener("keydown", key, true);
+    doc.removeEventListener("pointerdown", press, true);
+    doc.removeEventListener("close", closed, true);
+    doc.removeEventListener("focusin", focus, true);
+  };
+}
+
+const CONTROL = 'button, a[href], summary, [role="button"], [role="tab"]';
+
+/**
+ * A control that holds the focus only because a pointer pressed it or a sheet gave it
+ * back: Space and Enter on it are the timer's, not the control's. Fields and choices
+ * (inputs, selects) always keep their keys.
+ */
+export function strayControl(target: EventTarget | null): HTMLElement | null {
+  if (typeof Element === "undefined" || !(target instanceof Element))
+    return null;
+  const control = target.closest<HTMLElement>(CONTROL);
+  if (!control || !(stray.has(control) || stray.has(target))) return null;
+  return control;
+}
+
+/** For tests: forget the last key, press and hand-back. */
+export function resetFocusIntent() {
+  walkedAt = Number.NEGATIVE_INFINITY;
+  pressed = null;
+  handedAt = Number.NEGATIVE_INFINITY;
+}

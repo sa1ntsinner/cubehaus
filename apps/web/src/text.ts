@@ -1,6 +1,5 @@
 import { EVENTS, eventInfo, type RoundFormat } from "@cubehaus/core";
-import type { ImportFormatProblem } from "@cubehaus/importers";
-import type { CsvIssueCode } from "./import";
+import type { CsvIssueCode, FileProblem } from "./import";
 
 const en = {
   language: "en" as "en" | "ru",
@@ -8,6 +7,8 @@ const en = {
   defaultSession: eventInfo("333").label,
   noScramble: "No scramble",
   pictureEnlarge: "Enlarge the scramble picture",
+  pictureClose: "Close the picture",
+  close: "Close",
   retry: "Retry",
   sessions: "Sessions",
   newSession: "New session",
@@ -22,7 +23,7 @@ const en = {
   commentPrefix: "// ",
   solveNo: (n: number) => `No. ${n}`,
   repeat: {
-    action: "Again",
+    action: "Solve again",
     of: (n: number) => `No. ${n} again`,
     leave: "Back to new scrambles",
     attempts: "Attempts on this scramble",
@@ -30,18 +31,34 @@ const en = {
     first: "This is the first attempt",
     last: "This is the last attempt",
   },
-  spokenRecord: "new record",
+  spokenRecord: "new PB",
+  spokenDeleted: "Deleted.",
   noSolve: "No solve yet",
   noEarlier: "No earlier solve",
   noEarlierScramble: "No earlier scramble",
   solveHistory: "Solve history",
+  // A phone's long press on the session name (screens/Sessions.tsx).
+  sessionMenu: {
+    history: "All solves",
+    rename: "Rename",
+    scrambles: "Scrambles",
+    hidePicture: "Hide picture",
+    showPicture: "Show picture",
+  },
+  // A phone's whole session, opened from the file's strip (screens/SolveHistory.tsx).
+  history: {
+    back: "Solves",
+    copyScramble: "Copy scramble",
+    copied: "Copied",
+    copyFailed: "Not copied",
+  },
   averageDetail: {
-    inspect: "Show attempts",
-    inspectBest: "Show best window",
-    loading: "Loading attempts…",
-    unavailable: "These attempts are unavailable.",
-    previous: "Previous attempts",
-    next: "Next attempts",
+    inspect: "Show solves",
+    inspectBest: "Show best average",
+    loading: "Loading solves…",
+    unavailable: "These solves are unavailable.",
+    previous: "Earlier solves",
+    next: "Later solves",
     copy: "Copy average",
     copied: "Average copied",
     fallback: "Copy the selected text",
@@ -60,27 +77,26 @@ const en = {
   notMoved: {
     missing: "Not moved: a solve is no longer here.",
     destination: "Not moved: that session is gone.",
-    event: "Not moved: that session is another puzzle.",
+    event: "Not moved: that session is another event.",
     changed: "Not moved: the solves changed meanwhile. Try again.",
   },
   moveCount: (n: number) => `Move ${n}`,
-  splitHere: "Split here",
+  splitHere: "Divide session here",
   splitName: (name: string, at: number) =>
     `${name} until ${dayOf("en-GB", at)}`,
   splitDone: (n: number, name: string) =>
     n === 1
-      ? `1 earlier solve is now in ${name}`
-      : `${n} earlier solves are now in ${name}`,
+      ? `1 earlier solve is now in “${name}”`
+      : `${n} earlier solves are now in “${name}”`,
   notSplit: {
-    missing: "Not split: that solve is no longer here.",
+    missing: "Not divided: that solve is no longer here.",
     first: "No earlier solve",
-    changed: "Not split: the solves changed meanwhile. Try again.",
-    gone: "Not split.",
+    changed: "Not divided: the solves changed meanwhile. Try again.",
+    gone: "Not divided.",
   },
   deleteCount: (n: number) => `Delete ${n}`,
   clearSelection: "Cancel",
-  moreSolves: "Load more solves",
-  penaltyOk: "OK",
+  penaltyOk: "No penalty",
   penaltyPlus2: "+2",
   penaltyDnf: "DNF",
   // The status line's action (DESIGN.md section 17): the solve is the one on screen.
@@ -91,8 +107,8 @@ const en = {
   customAverage: "Custom average",
   averageLength: "Number of solves",
   averageLengthError: "Enter a whole number of at least 5",
-  resetAverages: "Reset averages",
-  count: "Count",
+  resetAverages: "Show default statistics",
+  count: "Solves",
   best: "best",
   mean: "mean",
   ao5: "ao5",
@@ -108,7 +124,7 @@ const en = {
   undoSolves: "Delete solves",
   undoMove: "Move solves",
   undoMerge: "Merge sessions",
-  undoSplit: "Split session",
+  undoSplit: "Divide session",
   timer: "Timer",
   // The way back from Progress, Settings, the palette and the key list.
   backToTimer: "Timer",
@@ -122,8 +138,6 @@ const en = {
     widgetRemove: "Remove from widget",
     // The narrowest phone: the sets' list opened from the open set's word.
     sets: "Sets",
-    // The status line's word on the narrowest phones, where the session's name needs room.
-    short: "Algs",
     modes: { learn: "Learn", drill: "Drill", review: "Review" },
     all: "All",
     twoLook: "2-look",
@@ -169,7 +183,9 @@ const en = {
     // OLLCP's group with nothing to orient, and its cases (`Skip 1`).
     skip: "Skip",
     add: "Add to drills",
-    remove: "Take out of drills",
+    remove: "Remove from drills",
+    // Learn with nothing drilled, on a screen with a pointer: the first step.
+    firstPick: "Click a case's name to add it to drills",
     moves: (n: number) => `${n} ${n === 1 ? "move" : "moves"}`,
     picture: "Picture",
     scramble: "Scramble",
@@ -192,16 +208,23 @@ const en = {
       [
         due > 0 && `${due} due`,
         slow > 0 && `${slow} slow`,
-        missed > 0 && `${missed} missed`,
+        missed > 0 && `${missed} often missed`,
       ]
         .filter(Boolean)
         .join(", "),
     noAlg: "No algorithm yet.",
     more: (n: number) => `${n} more`,
-    use: "Use",
+    use: "Learn this one",
     preparing: "// preparing a scramble",
     recognition: "recognition",
     median: "median",
+    // A case's own figures in Learn, one line once it has an attempt.
+    figures: {
+      attempts: (n: number) => `${n} ${n === 1 ? "attempt" : "attempts"}`,
+      mean: "avg",
+      best: "best",
+      missed: (n: number) => `${n} missed`,
+    },
     next: "Next",
     missed: "Missed",
     afterKeys: "Space next · M missed",
@@ -222,22 +245,37 @@ const en = {
       ["Space Enter", "Next case"],
       ["KeyM", "Missed"],
       ["Escape", "Back"],
-      ["Shift+Slash", "Keys"],
+      ["Shift+Slash", "Keyboard shortcuts"],
     ] as readonly (readonly [string, string])[],
   },
   progress: {
     // DESIGN.md section 14, the calm view: names, numbers and the trend, no sentences.
     title: "Progress",
     solves: "Solves",
-    // The signed differences after the current average.
-    since: { 30: "30 d", 365: "1 y", best: "best" } as Record<
+    // The signed differences after the current average: what each is measured against.
+    since: { 30: "in 30 days", 365: "in a year", best: "from best" } as Record<
       30 | 365 | "best",
       string
     >,
+    /** The native tip on a difference: the value it is measured against. */
+    against: (key: 30 | 365 | "best", name: string, value: string) =>
+      key === "best"
+        ? `Best ${name}: ${value}`
+        : `${name} ${key === 30 ? "30 days" : "a year"} ago: ${value}`,
     single: "single",
-    days: "days",
-    run: "in a row",
+    official: { single: "WCA single", average: "WCA average" },
+    /** Practice's three figures, each named over its number. */
+    practice: {
+      days: (n: number): string => (n === 1 ? "day" : "days"),
+      run: (_n: number): string => "in a row",
+      today: (_n: number): string => "today",
+    },
+    longestRun: "longest",
+    /** Under the trend: averages that are DNF and so left out of the line. */
+    trendDnf: (n: number) =>
+      `${n.toLocaleString("en-GB")} DNF ${n === 1 ? "average" : "averages"} left out`,
     needs: (n: number) => `An average needs ${n} solves.`,
+    trendNeeds: (n: number) => `The trend line needs ${n} solves.`,
     colours: "By cross colour",
     colourNeeds: (n: number) => `An average needs ${n} solves of the colour`,
     none: "Times show here after the first solve.",
@@ -247,7 +285,7 @@ const en = {
     calendar: "Days with solves",
     today: "today",
     distribution: "Distribution",
-    views: { trend: "Trend", bests: "Bests", days: "Days" },
+    views: { trend: "Trend", bests: "PBs", days: "Days" },
     dnf: "DNF",
     mean: "mean",
     solveCount: (n: number) =>
@@ -263,9 +301,9 @@ const en = {
       perWeek: (change: string) => `${change} a week`,
       perMonth: (change: string) => `${change} a month`,
       basis: (days: number, solves: number) =>
-        `from ${days} ${days === 1 ? "day" : "days"}, ${solves.toLocaleString("en-GB")} ${solves === 1 ? "solve" : "solves"}`,
+        `estimated from ${days} ${days === 1 ? "day" : "days"}, ${solves.toLocaleString("en-GB")} ${solves === 1 ? "solve" : "solves"}`,
       reasons: {
-        already: "already under it",
+        already: "reached",
         sparse: "needs 7 days of 5 solves in the last 90",
         flat: "no change lately",
         stale: "no practice in 30 days",
@@ -276,14 +314,19 @@ const en = {
     loading: "Loading progress…",
     failed: "Progress could not be loaded.",
     scope: {
-      options: "Scope and averages",
-      scope: "Scope",
+      options: "Sessions and average",
+      scope: "Solves",
       session: "One session",
       folder: "Folder",
+      /** Folder in the list while there is none: why it cannot be chosen. */
+      noFolder: "Folder · no folder yet",
       selection: "Selected sessions",
-      puzzle: "Puzzle",
+      puzzle: "Event",
       average: "Average",
-      auto: "Automatic",
+      auto: "Longest",
+      /** An average the solves are too few for, in the list: why it cannot be chosen. */
+      needs: (name: string, n: number) => `${name} · needs ${n} solves`,
+      noneTicked: "Tick a session to count its solves.",
       count: (n: number) =>
         `${n.toLocaleString("en-GB")} ${n === 1 ? "solve" : "solves"}`,
     },
@@ -296,13 +339,26 @@ const en = {
   dbEarlier:
     "Solves from the earlier version are kept apart. Settings › Data can add them.",
   dbCopy:
-    "A copy of your solves is on this device: Settings › Data › Restore from a file.",
+    "A backup of your solves is on this device: Settings › Data › Restore from backup.",
+  siteMove: {
+    moved: "cubehaus moved to cubehaus.app",
+    action: "Move my solves",
+    sending: "Moving solves…",
+    done: "Done.",
+    open: "Open cubehaus.app",
+    save: "Save backup",
+    saved: "Backup saved.",
+    openRestore: "cubehaus.app › Settings › Data",
+    saveFailed: "Backup could not be saved.",
+    restoreFile: "Restore at cubehaus.app › Settings › Data.",
+    received: (n: number) => `Moved ${n} ${n === 1 ? "solve" : "solves"}`,
+  },
   safety: {
     copy: "Your solves are kept only in this browser.",
     home: "Safari may clear your solves after 7 days away. Add cubehaus to the Home Screen to keep them.",
-    save: "Save a copy",
+    save: "Save backup",
     wiped:
-      "The browser cleared the solves kept here. A saved copy brings them back: Settings › Data › Restore from a file.",
+      "The browser cleared the solves kept here. A saved backup brings them back: Settings › Data › Restore from backup.",
   },
   unsaved: (n: number) =>
     n === 1
@@ -310,18 +366,18 @@ const en = {
       : `${n} solves are not saved anywhere: the browser refused to store them.`,
   unsavedDownload: "Download",
   dbBusy:
-    "Open in another tab. Solves made here are saved when that tab closes.",
+    "Open in another tab that is not answering. Solves made here are saved as soon as it answers or closes.",
   dbOpenFailed: "Your solve history would not open. New solves wait here.",
   dbNewer: "Your solve history needs a newer version of cubehaus.",
-  dbRestoreLatest: "Restore the newest copy",
-  dbRestoreFile: "Restore from a file",
+  dbRestoreLatest: "Restore the latest backup",
+  dbRestoreFile: "Restore from backup",
   dbSaveReadable: "Save what can be read",
   dbRestoring: "Restoring…",
   dbRecoveryFeedback: {
-    newer: "This copy needs a newer version of cubehaus.",
-    format: "This file is not a cubehaus copy.",
-    reference: "This copy is incomplete.",
-    restore: "The copy could not be restored.",
+    newer: "This backup needs a newer version of cubehaus.",
+    format: "This file is not a cubehaus backup.",
+    reference: "This backup is incomplete.",
+    restore: "The backup could not be restored.",
     save: "Nothing could be read.",
   },
   dbFailed:
@@ -347,12 +403,24 @@ const en = {
   /** The start keys when they are not Space alone. */
   emptyHintKeys: (keys: string) => `Hold ${keys}, let go to start`,
   emptyHintHands: "Hold both keys, let go to start",
+  /** The first solves on a device (DESIGN.md section 7): one quiet line under the count. */
+  cue: {
+    inspection: "Inspection",
+    letGo: "Let go",
+    /** The start key in a sentence: Space, or the key the person chose. */
+    space: "Space",
+    bothKeys: "both keys",
+    press: (key: string) => `Press ${key}`,
+    hold: (key: string) => `hold ${key}, let go to start`,
+    holdTouch: "hold, let go to start",
+    overTime: "DNF: over 17 seconds",
+  },
   drill: {
-    title: "Drill scrambles",
+    title: "Scrambles",
     kind: {
-      official: "Official 3×3",
-      "easy-cross": "Cross in a few turns",
-      "easy-xcross": "Xcross in a few turns",
+      official: "WCA",
+      "easy-cross": "Cross in a few moves",
+      "easy-xcross": "Xcross in a few moves",
       "cross-solved": "Cross solved",
       "edges-only": "Edges only",
       "corners-only": "Corners only",
@@ -363,7 +431,7 @@ const en = {
       ll: "Last-layer cases",
       "cross-choice": "Choosing the cross",
     },
-    turns: "Turns",
+    turns: "Moves",
     cross: "Cross",
     colour: {
       U: "white",
@@ -374,12 +442,12 @@ const en = {
       L: "orange",
     },
     crossIn: (n: number, colour: string) =>
-      `${colour} cross in ${n} ${n === 1 ? "turn" : "turns"}`,
+      `${colour} cross in ${n} ${n === 1 ? "move" : "moves"}`,
     xcrossIn: (n: number, colour: string) =>
-      `${colour} xcross in ${n} ${n === 1 ? "turn" : "turns"}`,
+      `${colour} xcross in ${n} ${n === 1 ? "move" : "moves"}`,
     crossSolvedOn: (colour: string) => `${colour} cross solved`,
-    anyCrossIn: (n: number) => `cross in ${n} ${n === 1 ? "turn" : "turns"}`,
-    anyXcrossIn: (n: number) => `xcross in ${n} ${n === 1 ? "turn" : "turns"}`,
+    anyCrossIn: (n: number) => `cross in ${n} ${n === 1 ? "move" : "moves"}`,
+    anyXcrossIn: (n: number) => `xcross in ${n} ${n === 1 ? "move" : "moves"}`,
     anyCrossSolved: "cross solved",
     choose: "choose the cross",
     edgesOnly: "edges only",
@@ -399,15 +467,15 @@ const en = {
     solution: "Solution",
     hide: "Hide",
     searching: "searching",
-    notFound: "none within 14 turns",
+    notFound: "none within 14 moves",
     failed: "Not found.",
     retry: "Try again",
     slotOf: (slot: string) => `${slot} slot`,
     solved: "already solved",
-    open: "Drill scrambles",
+    open: "Scrambles",
     showSolution: "Show the cross solution",
     setting: "Scrambles",
-    official: "Official",
+    official: "WCA",
   },
   cross: {
     name: {
@@ -423,7 +491,9 @@ const en = {
     /** The line after a solve: `cross  white 6 · yellow 4`. */
     line: "cross",
     lineLabel: "Shortest cross by colour",
-    alwaysShown: "The cross lengths show after every solve",
+    alwaysShown: "Cross lengths stay on while the app sets the cross colour",
+    /** V outside a cross drill: why nothing came. */
+    solutionDrill: "The cross solution comes with a cross drill",
     // Said once when the plan changes: a block of the colour furthest behind begins, or
     // every colour is close enough to the best to mix.
     nextBlock: (cross: string) => `Next 12: ${cross}`,
@@ -432,15 +502,17 @@ const en = {
     overTip: (n: number) =>
       n === 0
         ? "The shortest cross"
-        : `${n} ${n === 1 ? "turn" : "turns"} longer than the shortest`,
+        : `${n} ${n === 1 ? "move" : "moves"} longer than the shortest`,
   },
   waiting: (event: string) => `// preparing a ${event} scramble`,
   toGo: (n: number) => `in ${n}`,
+  /** The waiting count's tip: what the number counts. */
+  toGoTip: (n: number) => `After ${n} more ${n === 1 ? "solve" : "solves"}`,
   themeEditor: {
     title: "Custom theme",
     base: "Based on",
     token: {
-      ground: "Ground",
+      ground: "Background",
       ink: "Text",
       dim: "Secondary text",
       gutter: "Muted text",
@@ -450,7 +522,7 @@ const en = {
       wide: "Wide moves",
       warn: "+2 and warnings",
       error: "DNF and errors",
-      pb: "Records",
+      pb: "PBs",
     },
     picture: "Background picture",
     choose: "Choose",
@@ -474,7 +546,7 @@ const en = {
       picture: "Picture",
       time: "Time",
       averages: "Averages",
-      times: "Times",
+      times: "Solve list",
     },
     note: (part: string, percent: number) => `${part} ${percent} %`,
     where: "Point at what to resize",
@@ -484,15 +556,15 @@ const en = {
   inspectionOn: "Inspection on",
   inspectionOff: "Inspection off",
   inspectionCancelled: "Inspection cancelled",
+  solveDiscarded: "Solve discarded",
   tooShort: "Under 0.06 s: not a solve. Try again",
   plus2Sum: (raw: string, added: number, result: string) =>
-    `Hatched: ${raw} + ${added} = ${result}`,
+    `+2: ${raw} + ${added} = ${result}`,
   inspectionPenalty: (penalty: "+2" | "DNF", seconds: string) =>
     `${penalty}: inspection ran ${seconds} s`,
   handPlus2: "+2 set by hand",
   dnfAt: (raw: string) => `DNF. Stopped at ${raw}`,
   entry: {
-    mode: "Result entry",
     typing: "Typing",
     solution: "Solution",
     time: "Time",
@@ -500,10 +572,12 @@ const en = {
     solved: "Cubes solved",
     scrambles: "Show scrambles",
     check: "Check solution",
-    startClock: "Start clock",
-    invalidTime: "Enter a valid positive time, such as 12.34.",
+    startClock: "Start timer",
+    invalidTime: "Enter a time, such as 12.34.",
     invalidCount: "Enter a whole number from zero to the number attempted.",
     invalidAttempted: "Enter at least two cubes.",
+    countFirst: (shown: number, typed: number) =>
+      `The scrambles shown are for ${shown} cubes. Press Show scrambles for ${typed}.`,
     invalidMove: (move: string) => `Invalid move: ${move}`,
     unsolved: "Solution does not solve the cube",
     checkFailed: "The solution could not be checked. Try again.",
@@ -515,15 +589,16 @@ const en = {
   mbfPoints: (points: number) =>
     `${points} ${points === 1 ? "point" : "points"}`,
   mbfDnf: "DNF: fewer than 2 solved, or more unsolved than solved",
-  notYet: (title: string) => `${title}: not yet`,
+  notYet: (title: string) => `${title} is not available yet`,
   paletteTitle: "Commands",
   palettePlaceholder: "Type a command",
-  keysTitle: "Keys",
+  paletteEmpty: "No such command",
+  keysTitle: "Keyboard shortcuts",
   /** Touch gestures: the hint said where each works, and the list in place of the keys. */
   gestures: {
     title: "Gestures",
     /** Settings › More: the first-run pictures again (the key list where there are keys). */
-    guide: "Guide",
+    guide: "Controls",
     /** The first run on a touch screen: the controls as small moving pictures. */
     welcome: {
       title: "Controls",
@@ -541,21 +616,38 @@ const en = {
       ] as readonly string[],
     },
     deleted: "Deleted.",
+    /** Beside Undo on a phone, after a swipe or a tap changed the solve on show. */
+    offer: {
+      deleted: "Deleted.",
+      plus2: "Marked +2.",
+      dnf: "Marked DNF.",
+      "plus2-off": "+2 removed.",
+      "dnf-off": "DNF removed.",
+      clean: "Penalty removed.",
+    },
     undo: "Undo",
     comment: ["Swipe the time ↑", "Comment on the solve"] as readonly [
       string,
       string,
     ],
+    phoneList: ["Tap a time in the list", "All solves"] as readonly [
+      string,
+      string,
+    ],
+    phoneSession: [
+      "Hold the session name",
+      "All solves, rename, scrambles, picture",
+    ] as readonly [string, string],
     hint: {
       "time-left": "Swipe the time left to delete it",
       "time-right": "Swipe the time right for +2",
       "time-down": "Swipe the time down for DNF",
       "time-up": "Swipe the time up to comment",
       scramble: "Swipe the scramble for the next one",
-      "row-left": "Swipe a line left to delete it",
+      "row-left": "Swipe a time in the list left to delete it",
       session: "Swipe the session name for the next session",
       drill: "Swipe left for the next case, right for missed",
-      learn: "Swipe a case to add it to drills or take it out",
+      learn: "Swipe a case to add it to drills or remove it",
     },
     /** The rows of the list: what to do, what it does. */
     list: [
@@ -565,17 +657,21 @@ const en = {
       ["Swipe the time →", "+2 on or off"],
       ["Swipe the time ↓", "DNF on or off"],
       ["Swipe the scramble ← →", "Next or previous scramble"],
-      ["Tap a line's time", "Show that solve"],
-      ["Hold a line's time", "Pick lines"],
-      ["Swipe a line ←", "Delete it"],
+      [
+        "Touch a move of the scramble, slide along it",
+        "The cube after that move",
+      ],
+      ["Tap a time in the list", "Show that solve"],
+      ["Hold a time in the list", "Select solves"],
+      ["Swipe a time in the list ←", "Delete the solve"],
       ["Tap the session name", "All sessions"],
       ["Swipe the session name ← →", "Next or previous session"],
+    ] as readonly (readonly [string, string])[],
+    algorithms: [
       ["Algorithms: swipe ← after a case", "Next case"],
       ["Algorithms: swipe → after a case", "Missed"],
-      ["Algorithms: swipe a case in Learn", "Add to drills or take out"],
+      ["Algorithms: swipe a case in Learn", "Add to drills or remove"],
     ] as readonly (readonly [string, string])[],
-    next: "Next",
-    previous: "Previous",
   },
   switcher: {
     newSession: "New session",
@@ -586,15 +682,17 @@ const en = {
     folderTile: (name: string, n: number) =>
       `${name}, folder of ${n} ${n === 1 ? "session" : "sessions"}`,
     query: "Find or create",
+    clearFind: "Clear · Esc",
     create: (name: string) => `Create “${name}”`,
     rename: "Rename",
     delete: "Delete",
     event: (label: string) => `Event: ${label}. Next event`,
     folder: "Folder",
     newFolder: "New folder",
-    moveOut: "Out of folder",
+    moveOut: "Remove from folder",
     folderActions: "Folder actions",
     moved: "Order changed.",
+    folderMade: "Folder made.",
     undo: "Undo",
     archive: "Archive",
     unarchive: "Unarchive",
@@ -607,11 +705,17 @@ const en = {
     back: "Back to sessions",
     restored: (name: string) => `Restored: ${name}`,
     trashEmpty: "The trash is empty.",
-    trashNote:
-      "Deleted sessions and solves stay here for 30 days. Pick one to put it back.",
+    trashNote: "Deleted sessions and solves stay here for 30 days.",
     solves: (n: number) => `${n} ${n === 1 ? "solve" : "solves"}`,
     left: (span: string) => `${span} left`,
     restore: "Restore",
+    deleteForever: "Delete forever",
+    deleteForeverQuestion: (name: string) =>
+      `Delete “${name}” forever? This cannot be undone.`,
+    emptyTrash: "Empty trash",
+    emptyTrashQuestion:
+      "Delete everything in the trash forever? This cannot be undone.",
+    deletedForever: "Deleted forever.",
     moveTitle: "Move solves",
     moveQuery: (n: number) =>
       n === 1 ? "Move this solve to…" : `Move ${n} solves to…`,
@@ -629,7 +733,7 @@ const en = {
     notMerged: {
       missing: "Not merged: a session is no longer here.",
       target: "Not merged: that session is gone.",
-      event: "Only sessions of one puzzle merge.",
+      event: "Only sessions of the same event can be merged.",
       changed: "Not merged: a session changed meanwhile. Try again.",
       gone: "Not merged.",
       nothing: "Not merged.",
@@ -649,16 +753,25 @@ const en = {
   settings: {
     data: "Data",
     privacy: "Privacy",
+    licences: "Licences",
     support: "Support",
+    supportProblem: "Report a problem or idea",
+    supportStar: "Star on GitHub",
+    supportCoffee: "Buy me a coffee",
     version: "Version",
-    backup: "All data as one file",
+    backup: "Backup",
     backupSave: "Save",
     backupFailed: "The file could not be saved.",
-    restore: "Restore from a file",
-    restoreChoose: "Choose",
+    restore: "Restore from backup",
+    restoreChoose: "Choose file",
     restoring: "Restoring…",
-    restored: (r: { inserted: number; updated: number; unchanged: number }) =>
-      `Restored: ${r.inserted} added, ${r.updated} updated, ${r.unchanged} already here.`,
+    restored: (r: {
+      added: number;
+      skipped: number;
+      updated: number;
+      created: number;
+    }) =>
+      `Restored. ${importedEn(r)}${r.updated > 0 ? ` Updated: ${countEn(r.updated)}.` : ""}`,
     restoreProblem: {
       format: "This file is not a cubehaus backup. Nothing was changed.",
       newer:
@@ -675,18 +788,68 @@ const en = {
     backupFolder: "Folder",
     backupFolderChange: "Change",
     backupFolderFailed: "That folder could not be used.",
-    backupLast: "Newest copy",
+    backupLast: "Latest backup",
     backupNone: "None yet",
-    backupNow: "Copy now",
+    backupNow: "Back up now",
     backupRetry: "Try again",
-    backupDone: "Copied.",
-    backupError: (reason: string) => `The last copy failed: ${reason}`,
+    backupDone: "Backed up.",
+    backupError: (reason: string) => `The last backup failed: ${reason}`,
     backupRestore: "Restore",
     backupConfirm: (when: string) =>
-      `Replace the history with the copy of ${when}? The current history is copied first.`,
+      `Replace the history with the backup from ${when}? The current history is backed up first.`,
     backupCancel: "Cancel",
     importFrom: "Solves from another timer",
-    importOneKind: "Choose one file, or CubeTime’s CSV files.",
+    importReading: "Reading the file…",
+    importing: "Importing…",
+    importFailed: "The import could not finish. Nothing was changed.",
+    importProblem: {
+      empty: "The file is empty.",
+      "no-times": "No times were found in the file.",
+      "too-large": "The file is too large: cubehaus reads up to 256 MB.",
+      "unsupported-shape":
+        "cubehaus can’t read this file. It reads its own backups and exports, files from csTimer, CubeTime, Twisty Timer and CubeDesk, and tables or lists of times.",
+      json: "The file looks like JSON but can’t be read.",
+      object: "The file has no csTimer sessions.",
+      sessions: "The file has no csTimer sessions.",
+      "cubetime-csv":
+        "This CubeTime CSV can’t be read. Check the header and quoting.",
+      "cubetime-selection": "Choose CSV files with distinct names.",
+      "twisty-backup": "This Twisty Timer backup can’t be read.",
+      cubedesk: "This CubeDesk export can’t be read.",
+      newer:
+        "This backup comes from a newer cubehaus. Update the app, then restore it.",
+      reference: "The backup is damaged: some solves have no session in it.",
+      damaged: "This backup is damaged and can’t be read.",
+    } as Record<FileProblem, string>,
+    importSessions: "Sessions in the file",
+    importConfirm: (n: number, penalized = 0) =>
+      n > 0
+        ? `Import ${countEn(n)} ${n === 1 ? "solve" : "solves"}`
+        : penalized > 0
+          ? `Add ${penalized} ${penalized === 1 ? "penalty" : "penalties"}`
+          : "Import",
+    importCancel: "Cancel",
+    importClose: "Close",
+    importHere: (n: number) =>
+      n === 1
+        ? "1 of them is already here."
+        : `${countEn(n)} of them are already here.`,
+    importAllHere: (n: number) =>
+      n === 1
+        ? "This solve is already here."
+        : `All ${countEn(n)} solves are already here.`,
+    importInto: (session: string, already: boolean) =>
+      `${already ? "already in" : "into"} “${session}”`,
+    importPenalized: (n: number) =>
+      `${n} of them ${n === 1 ? "gets" : "get"} the +2 or DNF the CSV left out.`,
+    importIsBackup:
+      "This is a cubehaus backup. Restoring it also brings its settings.",
+    importIsSolves: (from: string | undefined) =>
+      `This is ${from ? `a ${from} file` : "a table of times"}, not a backup. Its solves can be imported.`,
+    importNamed: (name: string) =>
+      `The file names no session: its solves go into “${name}”, named after the file.`,
+    importUndated: (n: number) =>
+      `The file has no dates: ${n === 1 ? "the solve gets" : `${countEn(n)} solves get`} today’s, in the file’s order.`,
     importCsvPenalties:
       "CubeTime’s CSV keeps no +2 or DNF. Its export for csTimer keeps them.",
     importCsvZone: (zone: string) =>
@@ -709,45 +872,22 @@ const en = {
           "ambiguous-plus2": "A +2 in CSV can’t be split from the time.",
         }[code]
       }`,
-    importChoose: "Choose",
-    importReading: "Reading the file…",
-    importing: "Importing…",
-    importFailed: "The import could not finish. Nothing was changed.",
-    importProblem: {
-      json: "This file can’t be read. Choose the file csTimer exports.",
-      object: "This file has no csTimer sessions.",
-      sessions: "This file has no csTimer sessions.",
-      "cubetime-csv":
-        "This file can’t be read as a CubeTime CSV. Check the header and quoting.",
-      "cubetime-selection":
-        "Choose CSV files with distinct filenames and give each session a name.",
-      "twisty-backup":
-        "This Twisty Timer backup can’t be read. Nothing was imported.",
-      cubedesk: "This CubeDesk export can’t be read. Nothing was imported.",
-      "unsupported-shape":
-        "cubehaus can’t read this file. It reads csTimer exports, CubeTime’s CSV files, Twisty Timer backups and CubeDesk exports.",
-    } as Record<ImportFormatProblem, string>,
-    importSessions: "Sessions in the file",
-    importConfirm: (n: number, penalized = 0) =>
-      n > 0
-        ? `Import ${n} ${n === 1 ? "solve" : "solves"}`
-        : penalized > 0
-          ? `Add ${penalized} ${penalized === 1 ? "penalty" : "penalties"}`
-          : "Import the sessions",
-    importCancel: "Cancel",
-    importClose: "Close",
-    importHere: (n: number) =>
-      n === 1 ? "1 of them is already here." : `${n} of them are already here.`,
-    importAllHere: (n: number) =>
-      n === 1
-        ? "This solve is already here."
-        : `All ${n} solves are already here.`,
-    importPenalized: (n: number) =>
-      `${n} of them ${n === 1 ? "gets" : "get"} the +2 or DNF the CSV left out.`,
-    exportCsTimer: "Solves for csTimer",
-    exportCsv: "Solves as a table",
+    importUnknownEvent: (
+      name: string,
+      type: string | undefined,
+      from: string,
+    ) =>
+      type
+        ? `“${name}” becomes a 3×3 session: cubehaus has no puzzle for ${from}’s “${type}”.`
+        : `“${name}” names no puzzle, so it becomes a 3×3 session.`,
+    importMissingSession: (name: string, puzzle?: string) =>
+      `“${name}”${aside(puzzle)} is not among the file’s sessions: its solves come in under that name.`,
+    importUnreadRows: (name: string, rows: number[], puzzle?: string) =>
+      `“${name}”${aside(puzzle)}: ${rowList(rows, "row", "rows", "and", (n) => `${n} more`)} can’t be read and will stay out.`,
+    exportCsTimer: "Export as JSON",
+    exportCsv: "Export as CSV",
     exportSession: "This session",
-    exportAll: "All",
+    exportAll: "All sessions",
     savedToDownloads: "Saved to Downloads.",
     exported: (r: { solves: number; fields: string[] }, saved = "Saved.") =>
       r.solves === 0
@@ -763,40 +903,8 @@ const en = {
               import_extra: "split times",
             }),
             "and",
-          )}. “All data as one file” keeps everything.`,
-    importUnknownEvent: (
-      name: string,
-      type: string | undefined,
-      from: string,
-    ) =>
-      type
-        ? `“${name}” becomes a 3×3 session: cubehaus has no puzzle for ${from}’s “${type}”.`
-        : `“${name}” names no puzzle, so it becomes a 3×3 session.`,
-    importMissingSession: (name: string, puzzle?: string) =>
-      `“${name}”${aside(puzzle)} is not among the file’s sessions: its solves come in under that name.`,
-    importUnreadRows: (name: string, rows: number[], puzzle?: string) =>
-      `“${name}”${aside(puzzle)}: ${rowList(rows, "row", "rows", "and", (n) => `${n} more`)} can’t be read and will stay out.`,
-    imported: (r: {
-      added: number;
-      skipped: number;
-      created: number;
-      penalized?: number;
-    }) => {
-      const penalized = r.penalized ?? 0;
-      const result =
-        r.added > 0
-          ? `Added ${r.added} ${r.added === 1 ? "solve" : "solves"}.${r.skipped > 0 ? ` ${r.skipped} ${r.skipped === 1 ? "was" : "were"} already here.` : ""}`
-          : r.skipped > 0 && penalized === 0
-            ? `Nothing new: ${r.skipped} ${r.skipped === 1 ? "solve was" : "solves were"} already here.`
-            : r.created > 0
-              ? `Added ${r.created} ${r.created === 1 ? "session" : "sessions"} with no solves.`
-              : penalized === 0
-                ? "Nothing new."
-                : "";
-      if (penalized === 0) return result;
-      const penalties = `Added ${penalized} ${penalized === 1 ? "penalty" : "penalties"}.`;
-      return result ? `${result} ${penalties}` : penalties;
-    },
+          )}. A backup keeps everything.`,
+    imported: (r: ImportCounts) => importedEn(r),
     theme: "Theme",
     themeChoices: {
       system: "System",
@@ -805,7 +913,7 @@ const en = {
       custom: "Custom",
     },
     title: "Settings",
-    busy: "Open in another tab. Settings can be changed there, or here once it closes.",
+    busy: "Open in another tab that is not answering. Settings can be changed there, or here once it answers or closes.",
     language: "Language",
     languages: { en: "English", ru: "Русский" },
     inspection: "Inspection",
@@ -813,18 +921,18 @@ const en = {
       official: "15 seconds",
       off: "Off",
     },
-    calls: "Calls at 8 and 12 seconds",
-    callChoices: { tick: "Tick", voice: "Voice", off: "Off" },
-    keysTitle: "Shortcuts",
+    calls: "Inspection calls at 8 and 12 seconds",
+    callChoices: { tick: "Click", voice: "Voice", off: "Off" },
     keysChange: "Change",
-    keysRemove: "Unbind",
+    keysRemove: "Remove",
     keysReset: "Reset",
+    keysResetDone: "Shortcuts are back to their defaults.",
     keysAll: "All shortcuts",
     keysOpen: "Open",
     keysDone: "Done",
     keysPress: "Press a key",
-    keysCancel: "Capture cancelled",
-    keysUnbound: "Unbound",
+    keysCancel: "Not changed",
+    keysUnbound: "None",
     keysReserved: "Reserved by the system or browser",
     keysInvalid: "Choose a different key",
     keysFailed: "Could not save shortcuts",
@@ -832,10 +940,11 @@ const en = {
       `${binding} is used by ${names}`,
     startMode: "Start key",
     startSpace: "Space",
-    startTwoHand: "Two hands",
-    holdMs: "Hold",
+    startTwoHandKeys: (left: string, right: string) =>
+      `Two hands: ${left} and ${right}`,
+    holdMs: "Hold to start",
     holdValue: (ms: number) => `${(ms / 1000).toFixed(2)} s`,
-    running: "While solving",
+    running: "Time while solving",
     runningChoices: {
       tenths: "Tenths",
       hundredths: "Hundredths",
@@ -843,31 +952,40 @@ const en = {
       hidden: "Hidden",
     },
     precision: "Decimal places",
-    holdingTop: "Colour on top",
-    holdingFront: "Colour in front",
+    holdingTop: "Colour on top while solving",
+    holdingFront: "Colour in front while solving",
     cross: "Cross colour",
     thisSession: "This session",
+    sessionOnly: "Only for the session",
     sections: {
       session: "Session",
       timer: "Timer",
-      look: "Look",
-      keys: "Keys",
+      look: "Appearance",
+      keys: "Shortcuts",
       data: "Data",
       more: "More",
     },
     everySession: "Every session",
-    crossChoices: { any: "Any", assigned: "Assigned" },
-    crossColours: "Colours in play",
+    crossChoices: { any: "Any", assigned: "Set by the app" },
+    crossColours: "Colours to practise",
     layout: "Layout",
-    layouts: { lift: "Lift", times: "Times", focus: "Focus" },
-    recordCue: "Highlight records",
-    recordCueChoices: { on: "On", off: "Off" },
+    layouts: { lift: "Detailed", times: "Compact", focus: "Focus" },
+    recordCue: "Highlight PBs",
+    onOff: { on: "On", off: "Off" },
     today: "Solves today",
     awake: "Keep the screen on",
-    entry: "Result entry",
+    vibration: "Vibration",
+    /** The last settings row: every setting back to its default, after a question. */
+    resetAll: "All settings",
+    resetAllAction: "Reset",
+    resetAllAsk: "Every setting goes back to its default. Solves stay.",
+    resetAllCancel: "Cancel",
+    resetAllDone: "Settings are back to their defaults.",
+    algorithmsRow: "Algorithm trainer",
+    entry: "Time entry",
   },
-  officialFrom: (date: string) => `official from ${date}`,
-  officialUntil: (date: string) => `official until ${date}`,
+  officialFrom: (date: string) => `Joins the WCA events on ${date}`,
+  officialUntil: (date: string) => `WCA event until ${date}`,
 };
 
 export type Text = typeof en;
@@ -900,6 +1018,62 @@ function joinList(items: readonly string[], and: string) {
   return `${items.slice(0, -1).join(", ")} ${and} ${items.at(-1)}`;
 }
 
+/** What an import or restore came to: solves added and already here, sessions made. */
+interface ImportCounts {
+  added: number;
+  skipped: number;
+  created: number;
+  penalized?: number;
+}
+
+function importedEn(r: ImportCounts): string {
+  const penalized = r.penalized ?? 0;
+  const here = r.skipped > 0 ? ` Already here: ${countEn(r.skipped)}.` : "";
+  const solves =
+    r.added > 0
+      ? `Added ${countEn(r.added)} ${r.added === 1 ? "solve" : "solves"}${
+          r.created > 0
+            ? ` in ${r.created} new ${r.created === 1 ? "session" : "sessions"}`
+            : ""
+        }.${here}`
+      : r.created > 0
+        ? `Added ${r.created} empty ${r.created === 1 ? "session" : "sessions"}.${here}`
+        : penalized > 0
+          ? here.trim()
+          : r.skipped === 1
+            ? "Nothing new: the solve is already here."
+            : r.skipped > 1
+              ? `Nothing new: all ${countEn(r.skipped)} solves are already here.`
+              : "Nothing new.";
+  if (penalized === 0) return solves;
+  const penalties = `Added ${penalized} ${penalized === 1 ? "penalty" : "penalties"}.`;
+  return solves ? `${solves} ${penalties}` : penalties;
+}
+
+function importedRu(r: ImportCounts): string {
+  const penalized = r.penalized ?? 0;
+  const here = r.skipped > 0 ? ` Уже здесь: ${groupedCount(r.skipped)}.` : "";
+  const solves =
+    r.added > 0
+      ? `${plural(r.added, "Добавлена", "Добавлены", "Добавлено")} ${groupedCount(r.added)} ${plural(r.added, "сборка", "сборки", "сборок")}${
+          r.created > 0
+            ? ` в ${r.created} ${plural(r.created, "новую сессию", "новые сессии", "новых сессий")}`
+            : ""
+        }.${here}`
+      : r.created > 0
+        ? `${plural(r.created, "Добавлена", "Добавлены", "Добавлено")} ${r.created} ${plural(r.created, "пустая сессия", "пустые сессии", "пустых сессий")}.${here}`
+        : penalized > 0
+          ? here.trim()
+          : r.skipped === 1
+            ? "Ничего нового: сборка уже здесь."
+            : r.skipped > 1
+              ? `Ничего нового: все ${groupedCount(r.skipped)} ${plural(r.skipped, "сборка", "сборки", "сборок")} уже здесь.`
+              : "Ничего нового.";
+  if (penalized === 0) return solves;
+  const penalties = `${plural(penalized, "Добавлен", "Добавлены", "Добавлено")} ${penalized} ${plural(penalized, "штраф", "штрафа", "штрафов")}.`;
+  return solves ? `${solves} ${penalties}` : penalties;
+}
+
 /** " (2×2)" after a session name that another session in the same file also has. */
 function aside(puzzle: string | undefined) {
   return puzzle ? ` (${puzzle})` : "";
@@ -920,6 +1094,19 @@ function rowList(
   return `${several} ${shown.join(", ")} ${and} ${tail}`;
 }
 
+/**
+ * "1,240": the English counts as the rest of the English text writes them (Progress, the
+ * solve counts in the import's table), not with the Russian space.
+ */
+function countEn(n: number) {
+  return n.toLocaleString("en-GB");
+}
+
+/** "1 240": thousands apart by a no-break space, as Russian writes them. */
+function groupedCount(n: number) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+}
+
 export function plural(n: number, one: string, few: string, many: string) {
   const tens = Math.abs(n) % 100;
   const ones = tens % 10;
@@ -935,6 +1122,8 @@ const ru: Text = {
   defaultSession: eventInfo("333").label,
   noScramble: "Нет скрамбла",
   pictureEnlarge: "Увеличить картинку скрамбла",
+  pictureClose: "Закрыть картинку",
+  close: "Закрыть",
   retry: "Ещё раз",
   sessions: "Сессии",
   newSession: "Новая сессия",
@@ -958,11 +1147,25 @@ const ru: Text = {
     last: "Это последняя попытка",
   },
   spokenRecord: "новый рекорд",
+  spokenDeleted: "Удалено.",
   noSolve: "Сборок ещё нет",
   noEarlier: "Раньше сборок нет",
   noEarlierScramble: "Раньше скрамблов нет",
   previousScramble: "Предыдущий скрамбл",
   solveHistory: "История сборок",
+  sessionMenu: {
+    history: "Все сборки",
+    rename: "Переименовать",
+    scrambles: "Скрамблы",
+    hidePicture: "Скрыть картинку",
+    showPicture: "Показать картинку",
+  },
+  history: {
+    back: "Сборки",
+    copyScramble: "Копировать скрамбл",
+    copied: "Скопировано",
+    copyFailed: "Не скопировано",
+  },
   averageDetail: {
     inspect: "Показать сборки",
     inspectBest: "Показать лучшее среднее",
@@ -989,11 +1192,11 @@ const ru: Text = {
   notMoved: {
     missing: "Не перенесено: одной из сборок уже нет.",
     destination: "Не перенесено: этой сессии уже нет.",
-    event: "Не перенесено: в этой сессии другая головоломка.",
+    event: "Не перенесено: в этой сессии другая дисциплина.",
     changed: "Не перенесено: сборки успели измениться. Попробуйте ещё раз.",
   },
-  moveCount: (n) => `Перенести ${n}`,
-  splitHere: "Разделить здесь",
+  moveCount: (n) => `Перенести: ${n}`,
+  splitHere: "Разделить сессию здесь",
   splitName: (name, at) => `${name} по ${dayOf("ru-RU", at)}`,
   splitDone: (n, name) =>
     `${n} ${plural(n, "ранняя сборка", "ранние сборки", "ранних сборок")} теперь в «${name}»`,
@@ -1003,10 +1206,9 @@ const ru: Text = {
     changed: "Не разделено: сборки успели измениться. Попробуйте ещё раз.",
     gone: "Не разделено.",
   },
-  deleteCount: (n) => `Удалить ${n}`,
+  deleteCount: (n) => `Удалить: ${n}`,
   clearSelection: "Отмена",
-  moreSolves: "Показать ещё",
-  penaltyOk: "OK",
+  penaltyOk: "Без штрафа",
   penaltyPlus2: "+2",
   penaltyDnf: "DNF",
   deleteSolve: "Удалить",
@@ -1016,10 +1218,10 @@ const ru: Text = {
   customAverage: "Своё среднее",
   averageLength: "Число сборок",
   averageLengthError: "Введите целое число от 5",
-  resetAverages: "Сбросить средние",
+  resetAverages: "Показать стандартные показатели",
   count: "Сборок",
-  best: "мин",
-  mean: "ср",
+  best: "лучшее",
+  mean: "среднее",
   ao5: "ao5",
   ao12: "ao12",
   mo3: "mo3",
@@ -1043,8 +1245,7 @@ const ru: Text = {
     widgetShow: "Показывать в виджете",
     widgetRemove: "Убрать из виджета",
     sets: "Наборы",
-    short: "Алги",
-    modes: { learn: "Учить", drill: "Отработка", review: "Повтор" },
+    modes: { learn: "Изучение", drill: "Отработка", review: "Повтор" },
     all: "Все",
     twoLook: "В два этапа",
     puzzles: { "333": "3×3", "222": "2×2" },
@@ -1084,15 +1285,16 @@ const ru: Text = {
     skip: "Пропуск",
     add: "В отработку",
     remove: "Убрать из отработки",
+    firstPick: "Нажмите на название случая, чтобы добавить его в отработку",
     moves: (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`,
     picture: "Картинка",
     scramble: "Скрамбл",
-    nothing: "Отрабатывать пока нечего. Отметьте случаи во вкладке «Учить».",
+    nothing: "Пока нечего отрабатывать. Добавьте случаи в режиме «Изучение».",
     drillAll: "Отрабатывать все случаи",
     mine: "Мои",
     everyCase: "Все",
     noWeak:
-      "Повторять пока нечего. Случай попадает сюда, когда подошёл его срок, когда он медленнее ваших остальных или когда в пяти последних попытках две ошибки.",
+      "Пока нечего повторять. Сюда попадают случаи, у которых пришёл срок, которые медленнее остальных или где в пяти последних попытках две ошибки.",
     today: ({
       due,
       slow,
@@ -1106,21 +1308,28 @@ const ru: Text = {
         due > 0 && `${due} к повтору`,
         slow > 0 &&
           `${slow} ${plural(slow, "медленный", "медленных", "медленных")}`,
-        missed > 0 && `${missed} с ошибками`,
+        missed > 0 && `${missed} с частыми ошибками`,
       ]
         .filter(Boolean)
         .join(", "),
     noAlg: "Алгоритма пока нет.",
     more: (n: number) => `Ещё ${n}`,
-    use: "Выбрать",
+    use: "Учить этот",
     preparing: "// готовлю скрамбл",
     recognition: "распознавание",
     median: "медиана",
+    figures: {
+      attempts: (n: number) =>
+        `${n} ${plural(n, "попытка", "попытки", "попыток")}`,
+      mean: "среднее",
+      best: "лучшее",
+      missed: (n: number) => `${n} ${plural(n, "ошибка", "ошибки", "ошибок")}`,
+    },
     next: "Дальше",
     missed: "Ошибка",
     afterKeys: "Пробел — дальше · M — ошибка",
     back: "Случаи",
-    split: "Отсечка",
+    split: "Сплит",
     execution: "исполнение",
     splitHint: {
       pictureKey: "Пробел, когда узнали случай, ещё раз — стоп",
@@ -1130,7 +1339,7 @@ const ru: Text = {
     },
     keys: [
       ["Space", "Зажать и отпустить: старт"],
-      ["Space", "Отсечка: случай узнан"],
+      ["Space", "Сплит: случай узнан"],
       ["Space", "Стоп"],
       ["Space Enter", "Следующий случай"],
       ["KeyM", "Ошибка"],
@@ -1141,15 +1350,29 @@ const ru: Text = {
   progress: {
     title: "Прогресс",
     solves: "Сборки",
-    since: { 30: "30 д", 365: "1 г", best: "лучшее" },
-    single: "сборка",
-    days: "дней",
-    run: "подряд",
+    since: { 30: "за 30 дней", 365: "за год", best: "от рекорда" },
+    against: (key: 30 | 365 | "best", name: string, value: string) =>
+      key === "best"
+        ? `Рекорд ${name}: ${value}`
+        : `${name} ${key === 30 ? "30 дней" : "год"} назад: ${value}`,
+    single: "сингл",
+    official: { single: "WCA сингл", average: "WCA среднее" },
+    practice: {
+      days: (n) => plural(n, "день", "дня", "дней"),
+      run: (n) => plural(n, "день подряд", "дня подряд", "дней подряд"),
+      today: (n) =>
+        plural(n, "сборка сегодня", "сборки сегодня", "сборок сегодня"),
+    },
+    longestRun: "лучшая серия",
+    trendDnf: (n: number) =>
+      `${n.toLocaleString("ru-RU")} ${plural(n, "среднее", "средних", "средних")} с DNF не ${plural(n, "показано", "показаны", "показаны")}`,
     colours: "По цвету креста",
     colourNeeds: (n: number) =>
       `Для среднего нужно ${n} ${plural(n, "сборка", "сборки", "сборок")} этого цвета`,
     needs: (n: number) =>
       `Для среднего ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")}.`,
+    trendNeeds: (n: number) =>
+      `Для линии тренда ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")}.`,
     none: "Здесь появится время после первой сборки.",
     solveAt: (solve: string, date: string) => `Сборка ${solve} · ${date}`,
     trend: (average: string, from: string, to: string, best: string | null) =>
@@ -1159,7 +1382,7 @@ const ru: Text = {
     distribution: "Разброс",
     views: { trend: "Тренд", bests: "Рекорды", days: "Дни" },
     dnf: "DNF",
-    mean: "ср",
+    mean: "среднее",
     solveCount: (n: number) =>
       `${n.toLocaleString("ru-RU")} ${plural(n, "сборка", "сборки", "сборок")}`,
     dayCount: (n: number) => `${n} ${plural(n, "день", "дня", "дней")}`,
@@ -1168,14 +1391,14 @@ const ru: Text = {
       title: "Цель",
       input: "Быстрее",
       under: (time: string) => `Быстрее ${time}`,
-      about: (date: string) => `примерно ${date}`,
+      about: (date: string) => `примерно к ${date}`,
       perDay: (change: string) => `${change} в день`,
       perWeek: (change: string) => `${change} в неделю`,
       perMonth: (change: string) => `${change} в месяц`,
       basis: (days: number, solves: number) =>
-        `по ${days} ${plural(days, "дню", "дням", "дням")} и ${solves.toLocaleString("ru-RU")} ${plural(solves, "сборке", "сборкам", "сборкам")}`,
+        `оценка по ${days} ${plural(days, "дню", "дням", "дням")} и ${solves.toLocaleString("ru-RU")} ${plural(solves, "сборке", "сборкам", "сборкам")}`,
       reasons: {
-        already: "уже быстрее",
+        already: "уже достигнуто",
         sparse: "нужно 7 дней по 5 сборок за 90 дней",
         flat: "без изменений",
         stale: "30 дней без тренировок",
@@ -1186,14 +1409,18 @@ const ru: Text = {
     loading: "Загрузка прогресса…",
     failed: "Не удалось загрузить прогресс.",
     scope: {
-      options: "Что считать",
+      options: "Сессии и среднее",
       scope: "Сборки",
       session: "Одна сессия",
       folder: "Папка",
+      noFolder: "Папка · папок пока нет",
       selection: "Выбранные сессии",
-      puzzle: "Головоломка",
+      puzzle: "Дисциплина",
       average: "Среднее",
-      auto: "Автоматически",
+      auto: "Самое длинное",
+      needs: (name: string, n: number) =>
+        `${name} · нужно ${n} ${plural(n, "сборка", "сборки", "сборок")}`,
+      noneTicked: "Отметьте сессию, чтобы посчитать её сборки.",
       count: (n: number) =>
         `${n.toLocaleString("ru-RU")} ${plural(n, "сборка", "сборки", "сборок")}`,
     },
@@ -1205,25 +1432,39 @@ const ru: Text = {
   dbEarlier:
     "Сборки из прежней версии хранятся отдельно. Добавить их можно в Настройках › Данные.",
   dbCopy:
-    "На устройстве есть копия сборок: Настройки › Данные › Восстановить из файла.",
+    "На устройстве есть копия сборок: Настройки › Данные › Восстановить из копии.",
+  siteMove: {
+    moved: "cubehaus переехал на cubehaus.app",
+    action: "Перенести сборки",
+    sending: "Перенос сборок…",
+    done: "Готово.",
+    open: "Открыть cubehaus.app",
+    save: "Сохранить копию",
+    saved: "Копия сохранена.",
+    openRestore: "cubehaus.app › Настройки › Данные",
+    saveFailed: "Не удалось сохранить копию.",
+    restoreFile: "Восстановите на cubehaus.app › Настройки › Данные.",
+    received: (n: number) =>
+      `Перенесено ${n} ${plural(n, "сборка", "сборки", "сборок")}`,
+  },
   safety: {
     copy: "Сборки хранятся только в этом браузере.",
     home: "Safari может удалить сборки, если не открывать сайт 7 дней. Добавьте cubehaus на экран «Домой», чтобы их сохранить.",
     save: "Сохранить копию",
     wiped:
-      "Браузер удалил сборки, хранившиеся здесь. Сохранённая копия вернёт их: Настройки › Данные › Восстановить из файла.",
+      "Браузер удалил сборки, хранившиеся здесь. Сохранённая копия вернёт их: Настройки › Данные › Восстановить из копии.",
   },
   unsaved: (n: number) =>
     `${n} ${plural(n, "сборка", "сборки", "сборок")} пока нигде не ${plural(n, "сохранена", "сохранены", "сохранены")}: браузер отказался ${plural(n, "её", "их", "их")} записать.`,
   unsavedDownload: "Скачать",
   dbBusy:
-    "Открыто в другой вкладке. Сборки отсюда сохранятся, когда та вкладка закроется.",
+    "Открыто в другой вкладке, которая не отвечает. Сборки отсюда сохранятся, как только она ответит или закроется.",
   dbOpenFailed: "История сборок не открылась. Новые сборки ждут здесь.",
   dbNewer: "Для этой истории сборок нужна новая версия cubehaus.",
   dbRestoreLatest: "Восстановить последнюю копию",
-  dbRestoreFile: "Восстановить из файла",
+  dbRestoreFile: "Восстановить из копии",
   dbSaveReadable: "Сохранить то, что читается",
-  dbRestoring: "Восстанавливаю…",
+  dbRestoring: "Восстановление…",
   dbRecoveryFeedback: {
     newer: "Для этой копии нужна новая версия cubehaus.",
     format: "Это не копия cubehaus.",
@@ -1252,10 +1493,20 @@ const ru: Text = {
   emptyHintTouch: "Зажмите экран и отпустите",
   emptyHintKeys: (keys: string) => `Зажмите ${keys} и отпустите`,
   emptyHintHands: "Зажмите обе клавиши и отпустите",
+  cue: {
+    inspection: "Инспекция",
+    letGo: "Отпустите",
+    space: "пробел",
+    bothKeys: "обе клавиши",
+    press: (key: string) => `Нажмите ${key}`,
+    hold: (key: string) => `зажмите ${key} и отпустите`,
+    holdTouch: "зажмите и отпустите",
+    overTime: "DNF: больше 17 секунд",
+  },
   drill: {
-    title: "Тренировочные скрамблы",
+    title: "Скрамблы",
     kind: {
-      official: "Обычные 3×3",
+      official: "WCA",
       "easy-cross": "Крест за несколько ходов",
       "easy-xcross": "Икс-крест за несколько ходов",
       "cross-solved": "Крест собран",
@@ -1305,16 +1556,16 @@ const ru: Text = {
     group: { cross: "Крест", dot: "Точка", line: "Линия", L: "Уголок" },
     solution: "Решение",
     hide: "Скрыть",
-    searching: "ищу",
+    searching: "поиск…",
     notFound: "нет за 14 ходов",
     failed: "Не найдено.",
     retry: "Ещё раз",
     slotOf: (slot: string) => `слот ${slot}`,
     solved: "уже собран",
-    open: "Тренировочные скрамблы",
+    open: "Скрамблы",
     showSolution: "Показать решение креста",
     setting: "Скрамблы",
-    official: "Обычные",
+    official: "WCA",
   },
   cross: {
     name: {
@@ -1328,7 +1579,8 @@ const ru: Text = {
     mark: (colour: string) => `${colour} крест`,
     line: "крест",
     lineLabel: "Самый короткий крест по цветам",
-    alwaysShown: "Длины крестов видны после каждой сборки",
+    alwaysShown: "Длины крестов видны, пока цвет креста задаёт приложение",
+    solutionDrill: "Решение креста показывается в тренировке креста",
     nextBlock: (cross: string) => `Следующие 12: ${cross}`,
     mixed: "Дальше цвета вперемешку",
     pickLabel: "Цвет, с которого начать",
@@ -1338,7 +1590,9 @@ const ru: Text = {
         : `На ${n} ${plural(n, "ход", "хода", "ходов")} длиннее самого короткого`,
   },
   waiting: (event: string) => `// готовлю скрамбл: ${event}`,
-  toGo: (n: number) => `ещё ${n}`,
+  toGo: (n: number) => `через ${n}`,
+  toGoTip: (n: number) =>
+    `Ещё через ${n} ${plural(n, "сборку", "сборки", "сборок")}`,
   themeEditor: {
     title: "Своя тема",
     base: "Основа",
@@ -1377,7 +1631,7 @@ const ru: Text = {
       picture: "Картинка",
       time: "Время",
       averages: "Средние",
-      times: "Времена",
+      times: "Список сборок",
     },
     note: (part: string, percent: number) => `${part} ${percent} %`,
     where: "Наведите на то, что изменить",
@@ -1387,27 +1641,28 @@ const ru: Text = {
   inspectionOn: "Инспекция включена",
   inspectionOff: "Инспекция выключена",
   inspectionCancelled: "Инспекция отменена",
-  tooShort: "Меньше 0,06 с: не сборка. Ещё раз",
+  solveDiscarded: "Сборка отменена",
+  tooShort: "Меньше 0.06 с: не сборка. Ещё раз",
   plus2Sum: (raw: string, added: number, result: string) =>
-    `Штриховка: ${raw} + ${added} = ${result}`,
+    `+2: ${raw} + ${added} = ${result}`,
   inspectionPenalty: (penalty: "+2" | "DNF", seconds: string) =>
     `${penalty}: инспекция длилась ${seconds} с`,
   handPlus2: "+2 поставлен вручную",
   dnfAt: (raw: string) => `DNF. Остановлено на ${raw}`,
   entry: {
-    mode: "Ввод результата",
-    typing: "Ввод вручную",
+    typing: "Вручную",
     solution: "Решение",
     time: "Время",
-    attempted: "В попытке",
-    solved: "Собрано",
+    attempted: "Кубиков в попытке",
+    solved: "Кубиков собрано",
     scrambles: "Показать скрамблы",
     check: "Проверить решение",
-    startClock: "Запустить отсчёт",
-    invalidTime:
-      "Введите положительное время в верном формате, например 12.34.",
+    startClock: "Запустить таймер",
+    invalidTime: "Введите время, например 12.34.",
     invalidCount: "Введите целое число от нуля до числа кубиков в попытке.",
     invalidAttempted: "Введите число кубиков, не меньше двух.",
+    countFirst: (shown: number, typed: number) =>
+      `Скрамблы на экране для ${shown} ${plural(shown, "кубика", "кубиков", "кубиков")}. Нажмите «Показать скрамблы» для ${typed}.`,
     invalidMove: (move: string) => `Недопустимый ход: ${move}`,
     unsolved: "Решение не собирает кубик",
     checkFailed: "Не удалось проверить решение. Попробуйте ещё раз.",
@@ -1419,13 +1674,14 @@ const ru: Text = {
   mbfPoints: (points: number) =>
     `${points} ${plural(points, "очко", "очка", "очков")}`,
   mbfDnf: "DNF: собрано меньше 2 или несобранных больше, чем собранных",
-  notYet: (title: string) => `${title}: пока нет`,
+  notYet: (title: string) => `${title}: пока недоступно`,
   paletteTitle: "Команды",
   palettePlaceholder: "Введите команду",
+  paletteEmpty: "Такой команды нет",
   keysTitle: "Клавиши",
   gestures: {
     title: "Жесты",
-    guide: "Как пользоваться",
+    guide: "Управление",
     welcome: {
       title: "Управление",
       start: "Начать",
@@ -1442,18 +1698,31 @@ const ru: Text = {
       ],
     },
     deleted: "Удалено.",
-    undo: "Вернуть",
+    offer: {
+      deleted: "Удалено.",
+      plus2: "Отмечено +2.",
+      dnf: "Отмечено DNF.",
+      "plus2-off": "+2 снят.",
+      "dnf-off": "DNF снят.",
+      clean: "Штраф снят.",
+    },
+    undo: "Отменить",
     comment: ["Смахните время ↑", "Оставить комментарий к сборке"] as const,
+    phoneList: ["Коснитесь времени в списке", "Все сборки"] as const,
+    phoneSession: [
+      "Зажмите название сессии",
+      "Все сборки, имя, скрамблы, картинка",
+    ] as const,
     hint: {
       "time-left": "Смахните время влево, чтобы удалить",
       "time-right": "Смахните время вправо: +2",
       "time-down": "Смахните время вниз: DNF",
       "time-up": "Смахните время вверх, чтобы оставить комментарий",
       scramble: "Смахните скрамбл, чтобы сменить его",
-      "row-left": "Смахните строку влево, чтобы удалить её",
+      "row-left": "Смахните время в списке влево, чтобы удалить",
       session: "Смахните название сессии, чтобы перейти к соседней",
       drill: "Смахните влево — следующий случай, вправо — ошибка",
-      learn: "Смахните случай, чтобы добавить в отработку или убрать",
+      learn: "Смахните случай вбок, чтобы добавить его в отработку или убрать",
     },
     list: [
       [
@@ -1465,17 +1734,18 @@ const ru: Text = {
       ["Смахните время →", "+2 или снять"],
       ["Смахните время ↓", "DNF или снять"],
       ["Смахните скрамбл ← →", "Следующий или предыдущий скрамбл"],
-      ["Коснитесь времени в строке", "Показать эту сборку"],
-      ["Зажмите время в строке", "Выбрать строки"],
-      ["Смахните строку ←", "Удалить её"],
+      ["Коснитесь хода в скрамбле, ведите по ходам", "Куб после этого хода"],
+      ["Коснитесь времени в списке", "Показать эту сборку"],
+      ["Зажмите время в списке", "Выбрать сборки"],
+      ["Смахните время в списке ←", "Удалить сборку"],
       ["Коснитесь названия сессии", "Все сессии"],
       ["Смахните название сессии ← →", "Следующая или предыдущая сессия"],
+    ] as readonly (readonly [string, string])[],
+    algorithms: [
       ["Алгоритмы: смахните ← после случая", "Следующий случай"],
       ["Алгоритмы: смахните → после случая", "Ошибка"],
-      ["Алгоритмы: смахните случай в «Учить»", "В отработку или убрать"],
+      ["Алгоритмы: смахните случай в «Изучении»", "В отработку или убрать"],
     ],
-    next: "Дальше",
-    previous: "Назад",
   },
   switcher: {
     newSession: "Новая сессия",
@@ -1486,15 +1756,17 @@ const ru: Text = {
     folderTile: (name, n) =>
       `${name}, папка: ${n} ${n % 10 === 1 && n % 100 !== 11 ? "сессия" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "сессии" : "сессий"}`,
     query: "Найти или создать",
+    clearFind: "Очистить · Esc",
     create: (name) => `Создать «${name}»`,
     rename: "Переименовать",
     delete: "Удалить",
     event: (label) => `Дисциплина: ${label}. Следующая`,
     folder: "Папка",
     newFolder: "Новая папка",
-    moveOut: "Из папки",
+    moveOut: "Убрать из папки",
     folderActions: "Действия с папкой",
     moved: "Порядок изменён.",
+    folderMade: "Папка создана.",
     undo: "Отменить",
     archive: "В архив",
     unarchive: "Вернуть из архива",
@@ -1507,11 +1779,16 @@ const ru: Text = {
     back: "Назад к сессиям",
     restored: (name) => `Восстановлено: ${name}`,
     trashEmpty: "Корзина пуста.",
-    trashNote:
-      "Удалённые сессии и сборки лежат здесь 30 дней. Выберите, чтобы вернуть.",
+    trashNote: "Удалённые сессии и сборки лежат здесь 30 дней.",
     solves: (n) => `${n} ${plural(n, "сборка", "сборки", "сборок")}`,
     left: (span) => `ещё ${span}`,
     restore: "Восстановить",
+    deleteForever: "Удалить навсегда",
+    deleteForeverQuestion: (name) =>
+      `Удалить «${name}» навсегда? Это нельзя отменить.`,
+    emptyTrash: "Очистить корзину",
+    emptyTrashQuestion: "Удалить всё из корзины навсегда? Это нельзя отменить.",
+    deletedForever: "Удалено навсегда.",
     moveTitle: "Перенос сборок",
     moveQuery: (n) =>
       n === 1
@@ -1523,41 +1800,45 @@ const ru: Text = {
     mergeTitle: "Объединить сессии",
     mergeQuery: (names) =>
       names.length === 1
-        ? `Влить «${names[0]}» в…`
-        : `Влить ${names.length} ${plural(names.length, "сессию", "сессии", "сессий")} в…`,
-    mergePicked: (n) => (n === 1 ? "Влить в…" : `Влить ${n} в…`),
-    mergeNone: (event) => `Другой сессии ${event}, куда влить, нет.`,
-    merged: (name) => `Влито в сессию «${name}».`,
+        ? `Объединить «${names[0]}» с…`
+        : `Объединить ${names.length} ${plural(names.length, "сессию", "сессии", "сессий")} с…`,
+    mergePicked: (n) => (n === 1 ? "Объединить с…" : `Объединить ${n} с…`),
+    mergeNone: (event) => `Нет другой сессии ${event} для объединения.`,
+    merged: (name) => `Объединено с «${name}».`,
     notMerged: {
       missing: "Не объединено: одной из сессий уже нет.",
       target: "Не объединено: этой сессии уже нет.",
-      event: "Объединяются только сессии одной головоломки.",
+      event: "Объединить можно только сессии одной дисциплины.",
       changed: "Не объединено: сессии изменились. Попробуйте ещё раз.",
       gone: "Не объединено.",
       nothing: "Не объединено.",
     },
   },
   splits: {
-    title: "Секции",
+    title: "Сплиты",
     off: "Выкл.",
     custom: "Свои",
-    part: (number) => `Секция ${number}`,
-    add: "Добавить секцию",
-    remove: (number) => `Удалить секцию ${number}`,
+    part: (number) => `Этап ${number}`,
+    add: "Добавить этап",
+    remove: (number) => `Удалить этап ${number}`,
   },
   settings: {
     data: "Данные",
     privacy: "Приватность",
+    licences: "Лицензии",
     support: "Поддержка",
+    supportProblem: "Сообщить о проблеме или предложить идею",
+    supportStar: "Поставить звезду на GitHub",
+    supportCoffee: "Угостить кофе",
     version: "Версия",
-    backup: "Все данные одним файлом",
+    backup: "Резервная копия",
     backupSave: "Сохранить",
     backupFailed: "Не удалось сохранить файл.",
-    restore: "Восстановить из файла",
-    restoreChoose: "Выбрать",
+    restore: "Восстановить из копии",
+    restoreChoose: "Выбрать файл",
     restoring: "Восстановление…",
     restored: (r) =>
-      `Восстановлено: добавлено ${r.inserted}, обновлено ${r.updated}, уже было ${r.unchanged}.`,
+      `Восстановлено. ${importedRu(r)}${r.updated > 0 ? ` Обновлено: ${groupedCount(r.updated)}.` : ""}`,
     restoreProblem: {
       format: "Это не файл копии cubehaus. Ничего не изменено.",
       newer:
@@ -1577,16 +1858,66 @@ const ru: Text = {
     backupFolderFailed: "Эту папку не удалось использовать.",
     backupLast: "Последняя копия",
     backupNone: "Пока нет",
-    backupNow: "Сделать сейчас",
+    backupNow: "Создать копию",
     backupRetry: "Ещё раз",
-    backupDone: "Копия сделана.",
+    backupDone: "Копия создана.",
     backupError: (reason) => `Последняя копия не удалась: ${reason}`,
     backupRestore: "Восстановить",
     backupConfirm: (when) =>
       `Заменить историю копией от ${when}? Сначала текущая история сохранится в копию.`,
     backupCancel: "Отмена",
     importFrom: "Сборки из другого таймера",
-    importOneKind: "Выберите один файл или CSV-файлы CubeTime.",
+    importReading: "Чтение файла…",
+    importing: "Импорт…",
+    importFailed: "Не удалось завершить импорт. Ничего не изменено.",
+    importProblem: {
+      empty: "Файл пуст.",
+      "no-times": "В файле не нашлось ни одного времени.",
+      "too-large": "Файл слишком большой: cubehaus читает до 256 МБ.",
+      "unsupported-shape":
+        "Файл не читается. cubehaus понимает свои копии, файлы csTimer, CubeTime, Twisty Timer, CubeDesk, таблицы и списки времён.",
+      json: "Файл похож на JSON, но не читается.",
+      object: "В файле нет сессий csTimer.",
+      sessions: "В файле нет сессий csTimer.",
+      "cubetime-csv":
+        "Не удалось прочитать CSV из CubeTime. Проверьте заголовок и кавычки.",
+      "cubetime-selection": "Выберите CSV-файлы с разными именами.",
+      "twisty-backup": "Резервная копия Twisty Timer не читается.",
+      cubedesk: "Экспорт CubeDesk не читается.",
+      newer:
+        "Копия сделана в более новой версии cubehaus. Обновите приложение и восстановите её.",
+      reference: "Файл копии повреждён: у части сборок в нём нет сессий.",
+      damaged: "Файл копии повреждён и не читается.",
+    },
+    importSessions: "Сессии в файле",
+    importConfirm: (n, penalized = 0) =>
+      n > 0
+        ? `Импортировать ${groupedCount(n)} ${plural(n, "сборку", "сборки", "сборок")}`
+        : penalized > 0
+          ? `Добавить ${penalized} ${plural(penalized, "штраф", "штрафа", "штрафов")}`
+          : "Импортировать",
+    importCancel: "Отмена",
+    importClose: "Закрыть",
+    importHere: (n) => `Из них ${groupedCount(n)} уже здесь.`,
+    importAllHere: (n) =>
+      n === 1
+        ? "Эта сборка уже здесь."
+        : `Все ${groupedCount(n)} ${plural(n, "сборка", "сборки", "сборок")} уже здесь.`,
+    importInto: (session, already) => `${already ? "уже в" : "в"} «${session}»`,
+    importPenalized: (n) =>
+      `${n} из них ${plural(n, "получит", "получат", "получат")} +2 или DNF, которых не было в CSV.`,
+    importIsBackup:
+      "Это резервная копия cubehaus. Вместе со сборками восстановятся её настройки.",
+    importIsSolves: (from) =>
+      from
+        ? `Это файл ${from}, а не резервная копия. Его сборки можно импортировать.`
+        : "Это таблица времён, а не резервная копия. Её сборки можно импортировать.",
+    importNamed: (name) =>
+      `В файле нет сессий: сборки войдут в «${name}», по имени файла.`,
+    importUndated: (n) =>
+      n === 1
+        ? "Дат в файле нет: сборка получит сегодняшнюю дату."
+        : `Дат в файле нет: ${groupedCount(n)} ${plural(n, "сборка получит", "сборки получат", "сборок получат")} сегодняшнюю дату по порядку.`,
     importCsvPenalties:
       "В CSV из CubeTime нет +2 и DNF. Экспорт CubeTime для csTimer их сохраняет.",
     importCsvZone: (zone) => `Время без пояса читается как ${zone}.`,
@@ -1603,60 +1934,6 @@ const ru: Text = {
           "ambiguous-plus2": "В CSV +2 не отделить от времени.",
         }[code]
       }`,
-    importChoose: "Выбрать",
-    importReading: "Чтение файла…",
-    importing: "Импорт…",
-    importFailed: "Импорт не завершился. Ничего не изменено.",
-    importProblem: {
-      json: "Файл не читается. Выберите файл, который выгружает csTimer.",
-      object: "В этом файле нет сессий csTimer.",
-      sessions: "В этом файле нет сессий csTimer.",
-      "cubetime-csv":
-        "Не удалось прочитать CSV из CubeTime. Проверьте заголовок и кавычки.",
-      "cubetime-selection":
-        "Выберите CSV-файлы с разными именами и укажите название каждой сессии.",
-      "twisty-backup":
-        "Резервная копия Twisty Timer не читается. Ничего не импортировано.",
-      cubedesk: "Экспорт CubeDesk не читается. Ничего не импортировано.",
-      "unsupported-shape":
-        "Этот файл не читается. cubehaus читает экспорт csTimer, CSV-файлы CubeTime, резервные копии Twisty Timer и экспорт CubeDesk.",
-    },
-    importSessions: "Сессии в файле",
-    importConfirm: (n, penalized = 0) =>
-      n > 0
-        ? `Импортировать ${n} ${plural(n, "сборку", "сборки", "сборок")}`
-        : penalized > 0
-          ? `Добавить ${penalized} ${plural(penalized, "штраф", "штрафа", "штрафов")}`
-          : "Импортировать сессии",
-    importCancel: "Отмена",
-    importClose: "Закрыть",
-    importHere: (n) => `Из них ${n} уже здесь.`,
-    importAllHere: (n) =>
-      n === 1
-        ? "Эта сборка уже здесь."
-        : `Все ${n} ${plural(n, "сборка", "сборки", "сборок")} уже здесь.`,
-    importPenalized: (n) =>
-      `${n} из них ${plural(n, "получит", "получат", "получат")} +2 или DNF, которых не было в CSV.`,
-    exportCsTimer: "Сборки для csTimer",
-    exportCsv: "Сборки таблицей",
-    exportSession: "Эта сессия",
-    exportAll: "Все",
-    savedToDownloads: "Сохранено в Загрузки.",
-    exported: (r, saved = "Сохранено.") =>
-      r.solves === 0
-        ? saved
-        : `${saved} У ${r.solves} ${plural(r.solves, "сборки", "сборок", "сборок")} в файл не вошли ${joinList(
-            lost(r.fields, {
-              started_at: "миллисекунды даты",
-              inspection_ms: "время осмотра",
-              moves: "число ходов",
-              solution: "решения",
-              cubes_solved: "число кубиков",
-              cubes_attempted: "число кубиков",
-              import_extra: "сплиты",
-            }),
-            "и",
-          )}. «Все данные одним файлом» сохраняет всё.`,
     importUnknownEvent: (name, type, from) =>
       type
         ? `«${name}» станет сессией 3×3: в cubehaus нет головоломки для «${type}» из ${from}.`
@@ -1665,22 +1942,27 @@ const ru: Text = {
       `«${name}»${aside(puzzle)} нет среди сессий файла: её сборки войдут под этим названием.`,
     importUnreadRows: (name, rows, puzzle) =>
       `«${name}»${aside(puzzle)}: ${rowList(rows, "строка", "строки", "и", (n) => `ещё ${n}`)} не ${rows.length === 1 ? "читается и не войдёт" : "читаются и не войдут"}.`,
-    imported: (r) => {
-      const penalized = r.penalized ?? 0;
-      const result =
-        r.added > 0
-          ? `${plural(r.added, "Добавлена", "Добавлены", "Добавлено")} ${r.added} ${plural(r.added, "сборка", "сборки", "сборок")}.${r.skipped > 0 ? ` Ещё ${r.skipped} уже ${plural(r.skipped, "была", "были", "было")} здесь.` : ""}`
-          : r.skipped > 0 && penalized === 0
-            ? `Ничего нового: ${r.skipped} ${plural(r.skipped, "сборка", "сборки", "сборок")} уже ${plural(r.skipped, "была", "были", "было")} здесь.`
-            : r.created > 0
-              ? `${plural(r.created, "Добавлена", "Добавлены", "Добавлено")} ${r.created} ${plural(r.created, "сессия", "сессии", "сессий")} без сборок.`
-              : penalized === 0
-                ? "Ничего нового."
-                : "";
-      if (penalized === 0) return result;
-      const penalties = `${plural(penalized, "Добавлен", "Добавлено", "Добавлено")} ${penalized} ${plural(penalized, "штраф", "штрафа", "штрафов")}.`;
-      return result ? `${result} ${penalties}` : penalties;
-    },
+    exportCsTimer: "Экспорт в JSON",
+    exportCsv: "Экспорт в CSV",
+    exportSession: "Эта сессия",
+    exportAll: "Все сессии",
+    savedToDownloads: "Сохранено в Загрузки.",
+    exported: (r, saved = "Сохранено.") =>
+      r.solves === 0
+        ? saved
+        : `${saved} У ${r.solves} ${plural(r.solves, "сборки", "сборок", "сборок")} в файл не вошли ${joinList(
+            lost(r.fields, {
+              started_at: "миллисекунды даты",
+              inspection_ms: "время инспекции",
+              moves: "число ходов",
+              solution: "решения",
+              cubes_solved: "число кубиков",
+              cubes_attempted: "число кубиков",
+              import_extra: "сплиты",
+            }),
+            "и",
+          )}. Резервная копия хранит всё.`,
+    imported: (r) => importedRu(r),
     theme: "Тема",
     themeChoices: {
       system: "Системная",
@@ -1689,25 +1971,25 @@ const ru: Text = {
       custom: "Своя",
     },
     title: "Настройки",
-    busy: "Открыто в другой вкладке. Настройки можно изменить там или здесь, когда она закроется.",
+    busy: "Открыто в другой вкладке, которая не отвечает. Настройки можно изменить там или здесь, когда она ответит или закроется.",
     language: "Язык",
     languages: { en: "English", ru: "Русский" },
     inspection: "Инспекция",
     inspectionChoices: {
       official: "15 секунд",
-      off: "Выключена",
+      off: "Выкл.",
     },
-    calls: "Сигналы на 8 и 12 секундах",
-    callChoices: { tick: "Щелчок", voice: "Голос", off: "Выключены" },
-    keysTitle: "Горячие клавиши",
+    calls: "Сигналы инспекции на 8 и 12 секундах",
+    callChoices: { tick: "Щелчок", voice: "Голос", off: "Выкл." },
     keysChange: "Изменить",
     keysRemove: "Убрать",
     keysReset: "Сбросить",
+    keysResetDone: "Клавиши сброшены.",
     keysAll: "Все клавиши",
     keysOpen: "Открыть",
     keysDone: "Готово",
     keysPress: "Нажмите клавишу",
-    keysCancel: "Запись отменена",
+    keysCancel: "Не изменено",
     keysUnbound: "Не назначено",
     keysReserved: "Занято системой или браузером",
     keysInvalid: "Выберите другую клавишу",
@@ -1716,10 +1998,11 @@ const ru: Text = {
       `${binding} уже используется: ${names}`,
     startMode: "Клавиша старта",
     startSpace: "Пробел",
-    startTwoHand: "Две руки",
-    holdMs: "Удержание",
-    holdValue: (ms: number) => `${(ms / 1000).toFixed(2).replace(".", ",")} с`,
-    running: "Во время сборки",
+    startTwoHandKeys: (left: string, right: string) =>
+      `Две руки: ${midSentence(left)} и ${midSentence(right)}`,
+    holdMs: "Удержание до старта",
+    holdValue: (ms: number) => `${(ms / 1000).toFixed(2)} с`,
+    running: "Время при сборке",
     runningChoices: {
       tenths: "Десятые",
       hundredths: "Сотые",
@@ -1727,51 +2010,65 @@ const ru: Text = {
       hidden: "Скрыто",
     },
     precision: "Знаков после точки",
-    holdingTop: "Цвет сверху",
-    holdingFront: "Цвет спереди",
+    holdingTop: "Цвет сверху при сборке",
+    holdingFront: "Цвет спереди при сборке",
     cross: "Цвет креста",
     thisSession: "Эта сессия",
+    sessionOnly: "Только для сессии",
     sections: {
       session: "Сессия",
       timer: "Таймер",
-      look: "Вид",
+      look: "Оформление",
       keys: "Клавиши",
       data: "Данные",
       more: "Ещё",
     },
     everySession: "Все сессии",
-    crossChoices: { any: "Любой", assigned: "Назначенный" },
-    crossColours: "Цвета в игре",
-    layout: "Раскладка",
-    layouts: { lift: "Журнал", times: "Времена", focus: "Фокус" },
+    crossChoices: { any: "Любой", assigned: "Задаёт приложение" },
+    crossColours: "Цвета для тренировки",
+    layout: "Вид",
+    layouts: { lift: "Подробный", times: "Компактный", focus: "Фокус" },
     recordCue: "Выделять рекорды",
-    recordCueChoices: { on: "Да", off: "Нет" },
+    onOff: { on: "Вкл.", off: "Выкл." },
     today: "Сборки за сегодня",
     awake: "Не гасить экран",
-    entry: "Ввод результата",
+    vibration: "Вибрация",
+    resetAll: "Все настройки",
+    resetAllAction: "Сбросить",
+    resetAllAsk:
+      "Все настройки вернутся к значениям по умолчанию. Сборки останутся.",
+    resetAllCancel: "Отмена",
+    resetAllDone: "Настройки сброшены.",
+    algorithmsRow: "Тренажёр алгоритмов",
+    entry: "Ввод времени",
   },
-  officialFrom: (date: string) => `официальна с ${date}`,
-  officialUntil: (date: string) => `официальна до ${date}`,
+  officialFrom: (date: string) => `войдёт в программу WCA ${date}`,
+  officialUntil: (date: string) => `в программе WCA до ${date}`,
 };
 
 export const texts: Record<"en" | "ru", Text> = { en, ru };
 
-export function textFor(language: "en" | "ru"): Text {
-  return texts[language];
+/** A key's side (`Левый Ctrl`) inside a sentence: `левый Ctrl`. */
+function midSentence(key: string): string {
+  return key.replace(/^(Левый|Правый) /, (side) => side.toLowerCase());
 }
 
-export function eventName(
-  event: { name: string; nameRu: string },
-  language: "en" | "ru",
-): string {
-  return language === "ru" ? event.nameRu : event.name;
+export function textFor(language: "en" | "ru"): Text {
+  return texts[language];
 }
 
 // The English table, for code that does not know the language yet.
 export const text: Text = en;
 
 /** The phone has a fourth direction on the time, after the three solve actions. */
-export function gestureList(words: Text, phone: boolean) {
-  const { list, comment } = words.gestures;
-  return phone ? list.toSpliced(5, 0, comment) : list;
+export function gestureList(words: Text, phone: boolean, algorithms = false) {
+  const { list, comment, phoneList, phoneSession } = words.gestures;
+  // A phone's tap on a line opens the whole session; its session name also takes a hold.
+  const timer = phone
+    ? list
+        .map((row, index) => (index === 7 ? phoneList : row))
+        .toSpliced(11, 0, phoneSession)
+        .toSpliced(5, 0, comment)
+    : list;
+  return algorithms ? [...timer, ...words.gestures.algorithms] : timer;
 }

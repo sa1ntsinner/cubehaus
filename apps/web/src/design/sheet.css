@@ -94,6 +94,27 @@ dialog:is(
     color: var(--ink);
   }
 }
+/* Many sessions scroll the switch: its way back stays where it is, on the ground. */
+dialog[data-part="switch"] > [data-action="dialog-close"] {
+  position: fixed;
+  z-index: 2;
+}
+/* Its band, the screen's width: tiles scroll away under it rather than behind the word.
+   It ends above the column's own top room, so at rest it covers nothing. */
+dialog[data-part="switch"] > [data-action="dialog-close"]::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: calc(
+    max(var(--s4), calc(12vh - 44px - var(--s4))) +
+    44px +
+    var(--s2) +
+    env(safe-area-inset-top)
+  );
+  background: var(--ground);
+  pointer-events: none;
+}
 [data-part="palette"] {
   --close-left: max(var(--s5), calc(50% - 280px));
 }

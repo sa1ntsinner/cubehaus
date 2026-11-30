@@ -3,6 +3,16 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
+import { buildCommit } from "./scripts/build-commit.mjs";
+import { licensesPage } from "./scripts/licenses-page.mjs";
+import {
+  headersFile,
+  inlineScriptHashes,
+  redirectsFile,
+  siteHeaders,
+} from "./server/site";
+
+const testApi = process.env.PW_SYNC_API;
 
 const { version } = JSON.parse(
   readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
@@ -35,6 +45,101 @@ function iconVersions(): Plugin {
   };
 }
 
+// The preview the e2e suite runs against sends the live site's headers (server/site.ts),
+// its Content-Security-Policy included, so a test sees what a visitor's browser enforces.
+function previewHeaders(): Plugin {
+  return {
+    name: "cubehaus-preview-headers",
+    configurePreviewServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const url = new URL(request.url ?? "/", "http://127.0.0.1");
+        const writeHead = response.writeHead;
+        response.writeHead = function (
+          this: typeof response,
+          status: number,
+          ...rest: unknown[]
+        ) {
+          const given = rest.find((part) => part && typeof part === "object") as
+            | Record<string, string | undefined>
+            | undefined;
+          for (const [name, value] of Object.entries(siteHeaders(url, status)))
+            if (!given || !(name in given)) response.setHeader(name, value);
+          return writeHead.apply(this, [
+            status,
+            ...rest,
+          ] as unknown as Parameters<typeof writeHead>);
+        } as typeof writeHead;
+        next();
+      });
+    },
+  };
+}
+
+// The policy allows index.html's inline scripts by hash: a changed script without its new
+// hash in server/site.ts would not run on the site, so the build stops instead.
+function inlineScriptPolicy(): Plugin {
+  return {
+    name: "cubehaus-inline-script-policy",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html) {
+        for (const [, attributes, body] of html.matchAll(
+          /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
+        )) {
+          if (/\ssrc\s*=/.test(attributes ?? "")) continue;
+          const hash = integrity(body ?? "");
+          if (!inlineScriptHashes.includes(hash))
+            throw new Error(
+              `index.html has an inline script whose hash, ${hash}, is not in server/site.ts`,
+            );
+        }
+        return html;
+      },
+    },
+  };
+}
+
+// Cloudflare serves the build's files without the Worker; these two files give them the
+// Worker's headers and redirects, from the one source in server/site.ts.
+function staticRules(): Plugin {
+  return {
+    name: "cubehaus-static-rules",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "_headers",
+        source: headersFile(),
+      });
+      this.emitFile({
+        type: "asset",
+        fileName: "_redirects",
+        source: redirectsFile(),
+      });
+      // A missing build file gets the nearest 404.html: under /assets, an empty one, so a
+      // script asked for by an older page fails as a plain 404, not as the HTML page.
+      this.emitFile({ type: "asset", fileName: "assets/404.html", source: "" });
+    },
+  };
+}
+
+// /licenses: made from the production dependency tree on every build, so it lists what
+// this build ships.
+function licenses(): Plugin {
+  return {
+    name: "cubehaus-licenses",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "licenses.html",
+        source: licensesPage(),
+      });
+    },
+  };
+}
+
 function offlinePrecache(): Plugin {
   return {
     name: "cubehaus-offline-precache",
@@ -49,7 +154,20 @@ function offlinePrecache(): Plugin {
         const paths = readdirSync(dir, { recursive: true, withFileTypes: true })
           .filter((entry) => entry.isFile())
           .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
-          .filter((path) => path !== "sw.js") // The browser manages this script itself.
+          // The browser manages this script itself. The not-found page is the server's
+          // answer to a missing address (status 404, which no precache accepts); offline,
+          // the worker opens the app there instead. _headers and _redirects are read by
+          // Cloudflare and never served.
+          .filter(
+            (path) =>
+              ![
+                "sw.js",
+                "404.html",
+                "assets/404.html",
+                "_headers",
+                "_redirects",
+              ].includes(path),
+          )
           .sort();
         let size = 0;
         const files = Object.fromEntries(
@@ -59,26 +177,16 @@ function offlinePrecache(): Plugin {
             return [path.split(sep).join("/"), integrity(bytes)];
           }),
         );
+        const list = JSON.stringify(files);
         const build = createHash("sha256")
           .update(worker)
-          .update(JSON.stringify(files))
+          .update(list)
           .digest("hex");
-        // Derive the build from the unstamped HTML to avoid hashing the ID into itself.
-        // The integrity manifest must still match the final HTML served to the page.
-        const htmlPath = join(dir, "index.html");
-        const original = readFileSync(htmlPath, "utf8");
-        const html = original.replace(
-          "</head>",
-          `<meta name="cubehaus-build" content="${build.slice(0, 7)}">\n</head>`,
-        );
-        writeFileSync(htmlPath, html);
-        files["index.html"] = integrity(html);
-        size += Buffer.byteLength(html) - Buffer.byteLength(original);
         writeFileSync(
           workerPath,
           worker
             .replace("__CUBEHAUS_BUILD__", JSON.stringify(build))
-            .replace("__CUBEHAUS_FILES__", JSON.stringify(files)),
+            .replace("__CUBEHAUS_FILES__", list),
         );
         this.info(`Precached ${paths.length} files (${size} bytes).`);
       },
@@ -88,10 +196,38 @@ function offlinePrecache(): Plugin {
 
 export default defineConfig({
   base: "./",
-  define: { __CUBEHAUS_VERSION__: JSON.stringify(version) },
-  plugins: [iconVersions(), offlinePrecache()],
+  define: {
+    __CUBEHAUS_VERSION__: JSON.stringify(version),
+    __CUBEHAUS_COMMIT__: JSON.stringify(
+      buildCommit(process.env, fileURLToPath(new URL(".", import.meta.url))),
+    ),
+  },
+  plugins: [
+    iconVersions(),
+    inlineScriptPolicy(),
+    licenses(),
+    staticRules(),
+    previewHeaders(),
+    offlinePrecache(),
+  ],
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   worker: { format: "es" },
+  ...(testApi && {
+    preview: {
+      proxy: {
+        "/api": {
+          target: testApi,
+          changeOrigin: true,
+          configure(proxy) {
+            proxy.on("proxyReq", (outgoing, incoming) => {
+              if (incoming.headers.origin === `http://${incoming.headers.host}`)
+                outgoing.setHeader("Origin", testApi);
+            });
+          },
+        },
+      },
+    },
+  }),
   build: {
     target: "es2023",
     modulePreload: {

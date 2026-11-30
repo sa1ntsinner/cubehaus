@@ -3,7 +3,14 @@ import type { EventId } from "./events";
 import type { SplitPart } from "./splits";
 
 export type Penalty = "ok" | "plus2" | "dnf";
-export type InputKind = "keyboard" | "touch" | "manual" | "imported";
+/** Where a result came from; `stackmat` and `bluetooth` are timers outside the app. */
+export type InputKind =
+  | "keyboard"
+  | "touch"
+  | "manual"
+  | "imported"
+  | "stackmat"
+  | "bluetooth";
 
 export interface Solve {
   id: string;

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-quit-settled"
+description = "Enables the quit_settled command without any pre-configured scope."
+commands.allow = ["quit_settled"]
+
+[[permission]]
+identifier = "deny-quit-settled"
+description = "Denies the quit_settled command without any pre-configured scope."
+commands.deny = ["quit_settled"]

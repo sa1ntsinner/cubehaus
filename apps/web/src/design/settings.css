@@ -44,85 +44,107 @@
 }
 
 /*
- * The sections: a row of squares, one section on screen at a time (owner, 2026-11-23).
- * Each square holds a character of the thing itself in the app's own faces; the one in
- * view is inked in, the others stand on the line fill. No icons, no accent.
+ * The header (owner, 2026-11-25, sketch C): three levels told apart by type, not boxes.
+ * The title; beside it the account, the one shaded thing in the header; under them the
+ * sections as plain words, the one in view on a slightly lighter ground.
  */
-[data-part="settings-sections"] {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 72px));
+[data-part="settings-heading"] {
+  container: settings-heading / inline-size;
+  display: flex;
+  /* The row keeps its height without the account (the phone app), so nothing below moves. */
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--s4);
-  margin: 0 0 var(--s6);
+  margin: var(--s4) 0 var(--s5);
 }
-[data-part="settings-sections"] > a {
-  display: grid;
-  justify-items: center;
-  gap: var(--s2);
-  font-size: 14px;
-  line-height: 1.3;
-  color: var(--dim);
-  text-decoration: none;
-  outline-offset: 4px;
-  border-radius: 10px;
-  transition: color 120ms ease;
-}
-[data-part="section-glyph"] {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 22%;
-  background: var(--line);
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-size: 19px;
-  color: var(--dim);
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    scale 120ms ease;
-}
-[data-section="session"] > [data-part="section-glyph"],
-[data-section="timer"] > [data-part="section-glyph"] {
-  font-family: var(--font-solid);
-  font-weight: 700;
+[data-part="settings"] [data-part="settings-heading"] h1 {
+  flex: none;
+  margin: 0;
+  font-size: 32px;
+  line-height: 1.1;
   letter-spacing: -0.02em;
 }
-[data-section="look"] > [data-part="section-glyph"] {
-  font-family: var(--font-ui);
-  font-weight: 600;
-}
-[data-part="settings-sections"] > a[aria-current] {
-  font-weight: 600;
+
+/* The account: a pill on the line fill, its target as tall as a finger. */
+[data-action="settings-account"] {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  /* A long address is cut before the pill outweighs the title. */
+  max-width: min(280px, 100%);
+  min-height: 44px;
   color: var(--ink);
+  text-decoration: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
-[data-part="settings-sections"]
-  > a[aria-current]
-  > [data-part="section-glyph"] {
+[data-part="account-pill"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  height: 36px;
+  box-sizing: border-box;
+  padding-inline: var(--s4);
+  border-radius: 18px;
+  background: var(--line);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 120ms ease;
+}
+[data-signed-in] > [data-part="account-pill"] {
+  padding-inline: 4px 14px;
+}
+/* The first letter, set as the time's ink on the ground: a mark that is the person's own. */
+[data-part="account-initial"] {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
   background: var(--ink);
   color: var(--ground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+[data-part="account-email"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* On the narrowest phones the letter alone stands for the account. */
+@container settings-heading (max-width: 330px) {
+  [data-part="account-email"] {
+    display: none;
+  }
+  [data-signed-in] > [data-part="account-pill"] {
+    padding-inline: 4px;
+  }
+}
+[data-action="settings-account"]:focus-visible > [data-part="account-pill"] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 @media (hover: hover) {
-  [data-part="settings-sections"] > a:not([aria-current]):hover {
-    color: var(--ink);
-  }
-  [data-part="settings-sections"]
-    > a:not([aria-current]):hover
-    > [data-part="section-glyph"] {
-    color: var(--ink);
+  [data-action="settings-account"]:hover > [data-part="account-pill"] {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
   }
 }
-[data-part="settings-sections"] > a:active > [data-part="section-glyph"] {
-  scale: 0.96;
+
+/* The sections: the shared row of tabs (tabs.css), a step above the rows. */
+[data-part="settings-sections"][data-tabs] {
+  margin-bottom: var(--s6);
 }
-/* A section arrives as one piece, 4 px up into place. */
+/* A section changes at once, its rows fading in over a few frames. */
 [data-part="settings-section"] {
-  animation: settings-section-in 160ms var(--ease);
+  animation: settings-section-in 90ms ease-out;
 }
 @keyframes settings-section-in {
   from {
     opacity: 0;
-    translate: 0 4px;
   }
 }
 [data-part="settings-section"] > :is(h2, ul):first-child,
@@ -212,10 +234,10 @@
 [data-part="settings-session"] {
   color: var(--ink);
 }
-[data-part="data"] li > span {
+:is([data-part="data"] li, [data-row-action]) > span {
   color: var(--dim);
 }
-[data-part="data"]
+:is([data-part="data"], [data-row-action])
   :is(
     button,
     [data-action="backup-restore"],
@@ -237,11 +259,13 @@
   cursor: pointer;
 }
 @media (hover: hover) {
-  [data-part="data"] li:hover:has(:is(a, button:enabled, input:enabled)) {
+  :is([data-part="data"] li, [data-row-action]):hover:has(
+    :is(a, button:enabled, input:enabled)
+  ) {
     background: var(--line);
   }
 }
-[data-part="data"] button:disabled,
+:is([data-part="data"], [data-row-action]) button:disabled,
 :is([data-action="backup-restore"], [data-action="import-file"]):has(
   input:disabled
 ) {
@@ -253,19 +277,37 @@
   position: absolute;
   width: 1px;
   height: 1px;
+  /* WebKit draws the field's own button past its 1 px box: clipped, or the page
+     scrolls sideways by that button's width on a phone. */
+  overflow: hidden;
+  clip-path: inset(50%);
   opacity: 0;
 }
 :is([data-action="backup-restore"], [data-action="import-file"]):has(
   input:focus-visible
 ) {
-  outline: 2px solid var(--double);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: 4px;
 }
+/* What a row's file came to, and the file's preview: a line of the list right under the
+   row that asked (2026-11-26: they stood at the list's foot, far from a phone's thumb). */
+[data-part="settings"] li[data-part="data-under"] {
+  display: block;
+  min-height: 0;
+  padding-block: 0 var(--s3);
+}
+@media (hover: hover) {
+  [data-part="settings"] li[data-part="data-under"]:hover {
+    background: none;
+  }
+}
 [data-part="data-result"] {
-  min-height: 1.5em;
-  margin: var(--s3) 0 0;
+  margin: 0;
   color: var(--dim);
+}
+[data-part="data-under"] > [data-part="import-preview"] {
+  margin-top: var(--s2);
 }
 
 @media (max-width: 699px) {
@@ -279,21 +321,29 @@
     margin: var(--s3) 0 var(--s5);
     font-size: 24px;
   }
+  [data-part="settings-heading"] {
+    margin: var(--s2) 0 var(--s4);
+  }
+  [data-part="settings"] [data-part="settings-heading"] h1 {
+    font-size: 28px;
+  }
   [data-part="settings"] li {
     padding-block: var(--s1);
   }
-  [data-part="settings-sections"] {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--s3);
-    margin-bottom: var(--s5);
-    font-size: 13px;
+  /* The row runs to the screen's edges, so a long one scrolls from edge to edge; its
+     first word still starts on the column's line. */
+  [data-part="settings-sections"][data-tabs] {
+    --tab-pad-max: 12px;
+    --page-l: max(var(--s4), env(safe-area-inset-left));
+    --page-r: max(var(--s4), env(safe-area-inset-right));
+    margin: 0 calc(-1 * var(--page-r)) var(--s5) calc(-1 * var(--page-l));
   }
-  [data-part="settings-sections"] > a {
-    font-size: 13px;
+  [data-part="settings-sections"][data-tabs] > [role="tablist"] {
+    padding-inline: calc(var(--page-l) - var(--tab-pad))
+      calc(var(--page-r) - var(--tab-pad));
   }
-  [data-part="section-glyph"] {
-    max-width: 64px;
-    font-size: 17px;
+  [data-part="settings-sections"][data-tabs] [role="tab"] {
+    font-size: 15px;
   }
   /* One line per row, label left and choice right (2026-11-24): a long name takes a
      second line of its own rather than pushing its choice under it. */
@@ -309,6 +359,20 @@
   [data-part="settings"] li > :last-child {
     flex-shrink: 0;
   }
+  /* A timer this device cannot reach: the status is a sentence and the row's last word.
+     It wraps at the right; the name keeps its width. */
+  [data-part="settings"]
+    li[data-setting="hardware"]
+    > [data-part="hardware-status"]:last-child {
+    flex-shrink: 1;
+    min-width: 0;
+    text-align: end;
+  }
+  [data-part="settings"]
+    li[data-setting="hardware"]:has(> [data-part="hardware-status"]:last-child)
+    > :first-child {
+    flex-shrink: 0;
+  }
 }
 /* More (phones): the pages and files after the settings, a step apart. */
 [data-part="settings"] [data-group="about"] {
@@ -320,7 +384,7 @@
  * opens the commands in place and turns into `Done`. While open, that row stays at the top of
  * the window on the ground, so Done is always in reach. Every command is a row: its name in
  * `dim`, its keys in mono `ink` at the right edge (a press records the next key, written like
- * a field with the caret in it), then `Unbind`, which waits for the pointer or the focus on a
+ * a field with the caret in it), then `Remove`, which waits for the pointer or the focus on a
  * computer and is always there on a touch screen. A clash or refusal is a line in `error`
  * under the row it is about; a cancel is the same line in `dim`.
  */
@@ -353,10 +417,7 @@
     background: var(--line);
   }
 }
-[data-part="keymap"] button:disabled {
-  color: var(--gutter);
-  opacity: 1;
-}
+
 [data-part="keymap"][data-open] > ul:first-child {
   position: sticky;
   top: 0;
@@ -674,7 +735,7 @@ li[data-setting="crossColours"] > span:first-child {
   }
 }
 
-/* A phone on its side (2026-11-24): the title and the tiles take less of the short screen,
+/* A phone on its side (2026-11-24): the title and the sections take less of the short screen,
    so the rows start in view. */
 @media (max-height: 430px) and (orientation: landscape) and (pointer: coarse) {
   [data-part="settings"] {
@@ -684,12 +745,14 @@ li[data-setting="crossColours"] > span:first-child {
     margin: 0 0 var(--s3);
     font-size: 20px;
   }
-  [data-part="settings-sections"] {
-    grid-template-columns: repeat(5, 48px);
-    margin-bottom: var(--s4);
+  [data-part="settings-heading"] {
+    margin: 0 0 var(--s2);
   }
-  [data-part="section-glyph"] {
-    font-size: 15px;
+  [data-part="settings"] [data-part="settings-heading"] h1 {
+    font-size: 20px;
+  }
+  [data-part="settings-sections"][data-tabs] {
+    margin-bottom: var(--s3);
   }
 }
 
@@ -726,4 +789,91 @@ li[data-setting="crossColours"] > span:first-child {
 }
 [data-setting="split-add"] button {
   margin-inline-start: auto;
+}
+
+/* Support's heading is the way to its page: the heading's own look, `ink` under the
+   pointer, a 44 px target. */
+[data-part="settings-support"] h2 > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  [data-part="settings-support"] h2 > a:hover {
+    color: var(--ink);
+  }
+}
+[data-part="settings"] [data-part="settings-support"] li {
+  justify-content: start;
+}
+[data-part="settings-support"] li a {
+  display: flex;
+  align-items: center;
+  max-inline-size: 100%;
+  min-height: 44px;
+  font-weight: 500;
+}
+@media (hover: hover) {
+  [data-part="settings-support"] li a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+}
+
+[data-part="pairing-code"] {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--s4);
+  align-items: start;
+}
+
+[data-part="pairing-code"] svg {
+  width: 152px;
+  height: 152px;
+  background: #fff;
+  fill: #000;
+  shape-rendering: crispEdges;
+}
+
+[data-part="settings"] li[data-setting="phone-pad-code"] {
+  align-items: start;
+}
+
+[data-setting="phone-pad-code"][data-row-action] > span,
+[data-part="pairing-code"] code {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+[data-part="pairing-code"] code {
+  font-family: var(--font-mono);
+}
+
+/* Reset all settings: the last row, as `All shortcuts` / `Reset`; its question and what
+   happened each take a line of their own under it. */
+[data-part="settings"] li[data-setting="reset-all"] > p {
+  flex-basis: 100%;
+}
+[data-part="settings"] li[data-setting="reset-all"] > p:empty {
+  display: none;
+}
+[data-part="reset-result"] {
+  margin: 0;
+  color: var(--dim);
+}
+/* Undo after the reset: the line's one action, 600 ink (section 17a). */
+[data-part="reset-result"] button {
+  min-height: 44px;
+  padding-inline: var(--s2);
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+[data-part="settings"]
+  li[data-setting="reset-all"]
+  > [data-part="backup-confirm"] {
+  margin-top: 0;
 }

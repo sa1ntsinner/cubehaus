@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { keepFocusInside } from "../input/tab-loop";
 import type { Action } from "./engine";
 import { isMacPlatform, keyLabel } from "./label";
@@ -31,6 +31,7 @@ export function Help({
   // The list takes focus as it opens, so the keyboard is in it and Escape gives focus
   // back to what opened it; the list itself, not its first button, so Space closes nothing.
   const sheet = useRef<HTMLDialogElement>(null);
+  const heading = useId();
   useEffect(() => {
     sheet.current?.focus({ preventScroll: true });
   }, []);
@@ -40,7 +41,7 @@ export function Help({
       data-part="keys-help"
       data-no-timer
       open
-      aria-label={title}
+      aria-labelledby={heading}
       tabIndex={-1}
       onBlur={keepFocusInside}
     >
@@ -52,6 +53,7 @@ export function Help({
           {commandsLabel}
         </button>
       )}
+      <h1 id={heading}>{title}</h1>
       {gestures ? (
         <dl data-list="gestures">
           {gestures.map(([gesture, does]) => (

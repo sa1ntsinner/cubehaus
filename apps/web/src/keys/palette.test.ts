@@ -37,3 +37,13 @@ test("the palette offers +2 for Multi-Blind and omits it for Fewest Moves", () =
     "solve.plus2",
   ]);
 });
+
+test("the palette finds a command under another ending or a slip at the end", () => {
+  expect(matchActions(actions, "отмена", "ru").map((a) => a.id)).toContain(
+    "undo",
+  );
+  expect(matchActions(actions, "undp", "en").map((a) => a.id)).toContain(
+    "undo",
+  );
+  expect(matchActions(actions, "xyzw", "en")).toEqual([]);
+});

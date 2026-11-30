@@ -60,7 +60,7 @@ function controller() {
   });
   const send = (
     source: "keyboard" | "touch",
-    type: TimerInput["type"],
+    type: Exclude<TimerInput, { type: "deviceStop" }>["type"],
     at: number,
   ) => timer.dispatch({ type, at }, source);
   return { timer, solves, starts, send };
@@ -139,8 +139,10 @@ function officialAttempt({
     solves,
     effects,
     noise,
-    send: (type: TimerInput["type"], at: number) =>
-      timer.dispatch({ type, at }, "keyboard"),
+    send: (
+      type: Exclude<TimerInput, { type: "deviceStop" }>["type"],
+      at: number,
+    ) => timer.dispatch({ type, at }, "keyboard"),
     replace: () => {
       scramble = "F D";
     },
@@ -227,3 +229,22 @@ test.each(["tick", "off"] as const)(
     expect(noise).toEqual(mode === "tick" ? [1, 2] : []);
   },
 );
+
+test("a device timer that starts again from its stopped time still records the solve", () => {
+  // The reset can be missed (a dialog was open, a packet was lost): the timer goes from
+  // stopped to ready or running with no idle in between.
+  const { timer, solves } = controller();
+  timer.dispatch({ type: "deviceStart", at: 0 }, "stackmat");
+  timer.dispatch({ type: "deviceStop", at: 5000, timeMs: 4321 }, "stackmat");
+  timer.dispatch({ type: "deviceReady", at: 6000 }, "stackmat");
+  expect(timer.state.phase).toBe("ready");
+  timer.dispatch({ type: "deviceStart", at: 6500 }, "stackmat");
+  timer.dispatch({ type: "deviceStop", at: 9000, timeMs: 2468 }, "stackmat");
+  timer.dispatch({ type: "deviceStart", at: 10_000 }, "bluetooth");
+  timer.dispatch({ type: "deviceStop", at: 12_000, timeMs: 1999 }, "bluetooth");
+  expect(solves.map((s) => [s.timeMs, s.input])).toEqual([
+    [4321, "stackmat"],
+    [2468, "stackmat"],
+    [1999, "bluetooth"],
+  ]);
+});

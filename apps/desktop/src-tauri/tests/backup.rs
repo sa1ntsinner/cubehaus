@@ -226,16 +226,21 @@ fn backup_restores_last_committed_wal_solve() {
     };
     assert!(backup::create_with(&db, &backups, NOON + 8 * DAY, &full).is_err());
     assert_eq!(backup::list(&backups).unwrap(), before);
-    // A folder that cannot be written: the same.
-    let locked = temp_dir("locked");
-    let mut permissions = std::fs::metadata(&locked).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o555);
-    std::fs::set_permissions(&locked, permissions).unwrap();
-    assert!(backup::create(&db, &locked, NOON + 8 * DAY).is_err());
-    assert!(
-        db.all("SELECT 1", vec![]).is_ok(),
-        "the live file stays usable"
-    );
+    // A folder that cannot be written: the same. (Unix modes; Windows has no read-only
+    // folder of this kind, so it is checked where the mode exists.)
+    #[cfg(unix)]
+    let locked = {
+        let locked = temp_dir("locked");
+        let mut permissions = std::fs::metadata(&locked).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o555);
+        std::fs::set_permissions(&locked, permissions).unwrap();
+        assert!(backup::create(&db, &locked, NOON + 8 * DAY).is_err());
+        assert!(
+            db.all("SELECT 1", vec![]).is_ok(),
+            "the live file stays usable"
+        );
+        locked
+    };
 
     // A second copy the same day replaces that day's first; still seven days kept.
     let again = backup::create(&db, &backups, NOON + 7 * DAY + 60_000).unwrap();
@@ -270,8 +275,11 @@ fn backup_restores_last_committed_wal_solve() {
     for dir in [data, fresh, target] {
         let _ = std::fs::remove_dir_all(dir);
     }
-    let mut permissions = std::fs::metadata(&locked).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-    std::fs::set_permissions(&locked, permissions).unwrap();
-    let _ = std::fs::remove_dir_all(locked);
+    #[cfg(unix)]
+    {
+        let mut permissions = std::fs::metadata(&locked).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+        std::fs::set_permissions(&locked, permissions).unwrap();
+        let _ = std::fs::remove_dir_all(locked);
+    }
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "cubehaus",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "app.cubehaus.desktop",
   "build": {
     "frontendDist": "../../web/dist"
@@ -20,7 +20,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost wss://cubehaus.app"
     }
   },
   "bundle": {
@@ -50,6 +50,11 @@
         "https://github.com/sa1ntsinner/cubehaus/releases/latest/download/latest.json"
       ],
       "requireSignedVersion": true
+    },
+    "deep-link": {
+      "desktop": {
+        "schemes": ["cubehaus"]
+      }
     }
   }
 }

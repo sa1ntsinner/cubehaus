@@ -2,6 +2,26 @@ import { effectiveMs, type Solve } from "./solve";
 
 type Options = { precision?: 2 | 3 };
 
+/**
+ * A single time as it counts, at the precision on show: truncated to hundredths (or
+ * kept in whole milliseconds at 3 places), and to whole seconds from 10:00 (WCA 9f1,
+ * 9f2). Every average, mean and best is formed from these values, so a mean of 9.995
+ * and 9.999 at 2 places is the mean of 9.99 and 9.99. DNF (Infinity) and NaN pass through.
+ */
+export function countedMs(ms: number, precision: 2 | 3 = 2): number {
+  if (!Number.isFinite(ms)) return ms;
+  if (ms >= 600000) return Math.floor(ms / 1000) * 1000;
+  return precision === 3 ? Math.floor(ms) : Math.floor(ms / 10) * 10;
+}
+
+/** countedMs over a series of times, as a new array. */
+export function countedSeries(
+  values: Float64Array,
+  precision: 2 | 3 = 2,
+): Float64Array {
+  return values.map((value) => countedMs(value, precision));
+}
+
 export function formatTime(ms: number, options?: Options): string {
   return formatDuration(ms, options, Math.floor);
 }
@@ -20,7 +40,9 @@ function formatDuration(
   if (!Number.isFinite(ms)) return "";
   const precision = ms >= 600000 ? 0 : (options?.precision ?? 2);
   const unitsPerSecond = 10 ** precision;
-  const units = round(ms / (1000 / unitsPerSecond));
+  // On the decimal value, so an average of exactly x.xx5 rounds up whatever its binary
+  // neighbour is.
+  const units = round(Number((ms / (1000 / unitsPerSecond)).toPrecision(12)));
   const seconds = Math.floor(units / unitsPerSecond);
   const fraction =
     precision === 0

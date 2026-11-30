@@ -254,6 +254,8 @@ export function parseSeed(search: string): Seed | undefined {
             : "Practice",
     settings: {
       ...DEFAULT_SETTINGS,
+      algorithms:
+        params.get("algorithms") === "1" || state.startsWith("train-"),
       theme: customStates.has(state)
         ? "custom"
         : isThemeChoice(theme)

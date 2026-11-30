@@ -1,7 +1,7 @@
 /**
  * The first run on a touch screen: the controls as small moving pictures, once per
  * device (screens/Welcome.tsx). Closed, it never comes back by itself; Settings › More
- * opens the same pictures as `Guide`.
+ * opens the same pictures as `Controls`.
  */
 import { deviceStorage } from "./input/touch-screen";
 

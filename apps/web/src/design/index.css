@@ -1,4 +1,5 @@
 @import "./tokens.css";
+@import "./motion.css";
 @import "./type.css";
 @import "./timer.css";
 @import "./picture.css";
@@ -6,6 +7,7 @@
 @import "./drill.css";
 @import "./status.css";
 @import "./gestures.css";
+@import "./scrub.css";
 
 @keyframes sheet-in {
   from {
@@ -108,4 +110,208 @@
   color: var(--ink);
   font-family: var(--font-ui);
   font-feature-settings: "tnum" 1;
+}
+
+[data-part="pad-message"] {
+  position: absolute;
+  inset-block-start: max(12px, env(safe-area-inset-top));
+  inset-inline: 18px;
+  margin: 0;
+  text-align: center;
+  color: var(--dim);
+  font-size: 15px;
+  pointer-events: none;
+}
+
+main[data-part="phone-pad"] {
+  position: relative;
+  display: grid;
+  grid-template: "time" 1fr / minmax(0, 1fr);
+  place-items: center;
+  min-height: 100dvh;
+  padding: 0;
+  overflow: clip;
+}
+
+main[data-part="phone-pad"] > output[data-part="time"] {
+  font-size: min(23vw, 30dvh);
+}
+
+main[data-part="phone-pad"] > output[data-part="time"][data-wide-time] {
+  font-size: min(17vw, 28dvh);
+}
+
+[data-part="pad-entry"] {
+  width: min(100% - 36px, 320px);
+  display: grid;
+  gap: 12px;
+}
+
+[data-part="pad-entry"] h1 {
+  font-size: 24px;
+}
+
+[data-part="pad-entry"] label {
+  display: grid;
+  gap: var(--s2);
+}
+[data-part="pad-entry"] input,
+[data-part="pad-entry"] button {
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+
+[data-part="pad-entry"] input {
+  border: 0;
+  border-block-end: 1px solid var(--gutter);
+  font-family: var(--font-mono);
+}
+
+[data-part="pad-refused"] {
+  margin: 0;
+  color: var(--dim);
+  font-size: 15px;
+}
+
+[data-part="pad-entry"] button {
+  justify-self: start;
+  border: 0;
+  padding: 0;
+}
+
+main[data-part="phone-pad"]
+  > :is([data-action="pad-back"], [data-action="pad-disconnect"]) {
+  position: absolute;
+  inset-block-end: max(12px, env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--dim);
+  font-weight: 500;
+}
+
+main[data-part="phone-pad"] > [data-action="pad-disconnect"] {
+  inset-inline-end: max(18px, env(safe-area-inset-right));
+}
+
+main[data-part="phone-pad"] > [data-action="pad-back"] {
+  inset-inline-start: max(18px, env(safe-area-inset-left));
+}
+
+[data-part="pad-raw"],
+[data-part="pad-penalty-mark"] {
+  margin-inline-start: 0.2em;
+  letter-spacing: 0;
+  -webkit-text-stroke: 0;
+}
+
+[data-part="pad-raw"] {
+  color: var(--dim);
+  font: 500 0.2em var(--font-ui);
+}
+
+[data-part="pad-penalty-mark"] {
+  color: var(--warn);
+  font-size: 0.5em;
+  vertical-align: 0.8em;
+}
+
+main[data-part="phone-pad"][data-phase="running"] > output[data-part="time"] {
+  transform: translateY(-0.26em);
+}
+
+[data-part="pad-entry"] [data-action="pad-language"] {
+  color: var(--dim);
+  font-size: 15px;
+}
+
+[data-part="pad-message"] button {
+  border: 0;
+  background: transparent;
+  font: inherit;
+}
+
+[data-part="pad-message"] :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+/*
+ * The capsule (DESIGN.md section 17a): a screen's one main action on a touch screen, where a
+ * bare word at the foot read as a caption. The account pill's family: the line fill, ink
+ * words, no border, no accent; 48 px tall, wide enough to aim at with a thumb.
+ */
+[data-look="capsule"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 148px;
+  min-height: 48px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 var(--s6);
+  border: 0;
+  border-radius: 24px;
+  background: var(--line);
+  color: var(--ink);
+  font: 600 17px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease,
+    var(--press-t);
+}
+[data-look="capsule"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  [data-look="capsule"]:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+  }
+}
+
+/*
+ * Inspection's Cancel on a phone and on the phone pad: centred at the foot, above the home
+ * indicator. It comes and goes with the screen's own 140 ms fade (and a 6 px rise where
+ * motion is welcome); hidden, a finger passes through it to the timer.
+ */
+:is(main[data-touch-phone], main[data-part="phone-pad"])
+  > [data-action="inspection-cancel"] {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  inset-block-end: calc(var(--phone-foot) + var(--s2));
+  width: max-content;
+  margin-inline: auto;
+  transition:
+    opacity 140ms ease,
+    translate 140ms ease,
+    visibility 0s,
+    background-color 120ms ease,
+    var(--press-t);
+}
+:is(main[data-touch-phone], main[data-part="phone-pad"])
+  > [data-action="inspection-cancel"]:not([data-shown]) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease,
+    translate 140ms ease,
+    visibility 0s 140ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(main[data-touch-phone], main[data-part="phone-pad"])
+    > [data-action="inspection-cancel"]:not([data-shown]) {
+    translate: 0 6px;
+  }
 }

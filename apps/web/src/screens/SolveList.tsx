@@ -48,7 +48,7 @@ const noRecords: Records = {
 
 import { windowOf } from "../list/window";
 import type { SessionStats } from "../session-stats";
-import { formatFileResult } from "./file-result";
+import { formatFileResult, solveTip, spokenResult } from "./file-result";
 
 type InspectAverage = (
   name: StatId,
@@ -68,6 +68,7 @@ export const SolveList = memo(function SolveList({
   gesturesReady,
   onLearned,
   onPhoneComment,
+  onHistory,
 }: {
   app: AppState;
   view: AppView;
@@ -84,6 +85,8 @@ export const SolveList = memo(function SolveList({
   gesturesReady?(): boolean;
   onLearned?(id: GestureId): void;
   onPhoneComment?(solve: Solve): void;
+  /** A phone: a tap on a line opens the whole session on it (screens/SolveHistory.tsx). */
+  onHistory?: ((id: string, opener: HTMLElement) => void) | undefined;
 }) {
   const { layout, precision, recordCue } = view.settings;
   const filesVisible = layout !== "focus";
@@ -120,6 +123,32 @@ export const SolveList = memo(function SolveList({
     filesVisible,
   );
   const file = useRef<HTMLElement>(null);
+  const paging = useRef(false);
+  const cached = view.rows.length;
+  const requestMore = useCallback(() => {
+    if (paging.current || cached >= count) return;
+    paging.current = true;
+    void app.more().finally(() => {
+      paging.current = false;
+    });
+  }, [app, cached, count]);
+
+  const observeOlder = useCallback(
+    (target: HTMLLIElement | null) => {
+      const root = target?.parentElement;
+      if (!target || !root) return;
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting) requestMore();
+        },
+        { root, rootMargin: "240px 0px 0px" },
+      );
+      observer.observe(target);
+      return () => observer.disconnect();
+    },
+    [requestMore],
+  );
+
   const rowHeight = useRef(0);
   const [range, setRange] = useState<ReturnType<typeof windowOf>>();
   const first = range?.first ?? 0;
@@ -150,6 +179,11 @@ export const SolveList = memo(function SolveList({
   const updateRange = useCallback(
     (element: HTMLOListElement) => {
       if (element.clientHeight === 0 || rowHeight.current === 0) return;
+      element.toggleAttribute(
+        "data-file-start",
+        element.scrollTop < -1 &&
+          element.scrollHeight - element.clientHeight + element.scrollTop <= 1,
+      );
       const next = windowOf(
         -element.scrollTop,
         element.clientHeight,
@@ -400,7 +434,17 @@ export const SolveList = memo(function SolveList({
 
   const height = rowHeight.current;
   const newer = shown.first;
-  const older = Math.max(0, count - newer - shown.rows.length);
+  const end = newer + shown.rows.length;
+  const marker =
+    cached < count ? (
+      <li
+        key="older-solves"
+        ref={observeOlder}
+        data-part="solves-sentinel"
+        aria-hidden="true"
+      />
+    ) : null;
+
   // The actions and the slots answer for the solve on show, else the newest.
   const target = enabled
     ? (view.repeat?.shown ?? view.shown?.solve ?? newest)
@@ -413,7 +457,7 @@ export const SolveList = memo(function SolveList({
     event,
     // While a scramble is repeated the newest solve is not the one set large.
     newestIsBest: past
-      ? resultValue(past.solve) === past.stats.best
+      ? resultValue(past.solve, precision) === past.stats.best
       : !view.repeat && view.newestIsBest,
     records: past || view.repeat || !recordCue ? noRecords : view.records,
     precision,
@@ -436,15 +480,32 @@ export const SolveList = memo(function SolveList({
             data-no-timer
             reversed
             start={count - newer}
-            onScroll={(event) => updateRange(event.currentTarget)}
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              updateRange(element);
+              // A fast scroll can jump past the sentinel between observer samples.
+              if (-element.scrollTop >= cached * rowHeight.current)
+                requestMore();
+            }}
+            onFocus={(event) => {
+              if (
+                event.target
+                  .closest("li[data-solve-id]")
+                  ?.getAttribute("aria-posinset") === String(cached)
+              )
+                requestMore();
+            }}
             onKeyDown={walkRow}
             onWheel={handsOn}
             onTouchStart={handsOn}
             onPointerDown={handsOn}
             style={{ overflowAnchor: "none" }}
           >
-            <Spacer count={newer} height={height} />
-            {shown.rows.map(({ solve, no, ao5, ao12, record }) => (
+            <Spacer count={Math.min(newer, cached)} height={height} />
+            {cached < newer && marker}
+            <Spacer count={Math.max(0, newer - cached)} height={height} />
+            {shown.rows.flatMap(({ solve, no, ao5, ao12, record }, index) => [
+              index + newer === cached && marker,
               <li
                 key={solve.id}
                 data-solve-id={solve.id}
@@ -457,7 +518,7 @@ export const SolveList = memo(function SolveList({
                 aria-posinset={count - no + 1}
                 aria-setsize={count}
                 value={no}
-                style={newer || older ? { flexShrink: 0 } : undefined}
+                style={newer || end < count ? { flexShrink: 0 } : undefined}
               >
                 <span data-part="solve-no">{no}</span>{" "}
                 {/* The time shows the solve in the middle; the newest one is the live view. */}
@@ -466,6 +527,10 @@ export const SolveList = memo(function SolveList({
                   data-action="solve-show"
                   tabIndex={solve.id === tabId ? 0 : -1}
                   aria-pressed={solve.id === shownId}
+                  // What a `+` or a bracket stands for, said and as the tip: the line
+                  // itself keeps the file's notation (DESIGN.md section 8).
+                  aria-label={spokenResult(solve, precision)}
+                  title={solveTip(solve, text, precision)}
                   onPointerDown={(down) => {
                     pressedBy.current = down.pointerType;
                     endPress();
@@ -506,6 +571,16 @@ export const SolveList = memo(function SolveList({
                       return;
                     }
                     if (!enabled) return;
+                    if (
+                      onHistory &&
+                      picked.size === 0 &&
+                      !click.shiftKey &&
+                      !click.metaKey &&
+                      !click.ctrlKey
+                    ) {
+                      onHistory(solve.id, click.currentTarget);
+                      return;
+                    }
                     if (click.shiftKey) void app.selectRange(solve.id);
                     else if (
                       click.metaKey ||
@@ -631,28 +706,15 @@ export const SolveList = memo(function SolveList({
                     </button>
                   )
                 )}
-              </li>
-            ))}
-            <Spacer count={older} height={height} />
+              </li>,
+            ])}
+            <Spacer count={Math.max(0, cached - end)} height={height} />
+            {cached >= end && marker}
+            <Spacer count={count - Math.max(end, cached)} height={height} />
           </ol>
           {enabled && count === 0 && emptyHint && (
             // Where the first line will stand, as a comment; one of the two shows (CSS).
             <p data-part="solves-empty">{`// ${emptyHint}`}</p>
-          )}
-          {count > view.rows.length && (
-            <div data-no-timer>
-              <button
-                type="button"
-                data-action="solves-more"
-                disabled={last >= count}
-                onClick={() => {
-                  const element = list.current;
-                  if (element) element.scrollTop -= element.clientHeight;
-                }}
-              >
-                {text.moreSolves}
-              </button>
-            </div>
           )}
           {extendedFile && (
             <Stats
@@ -660,7 +722,7 @@ export const SolveList = memo(function SolveList({
               stats={view.stats}
               newestIsBest={
                 past
-                  ? resultValue(past.solve) === view.stats.best
+                  ? resultValue(past.solve, precision) === view.stats.best
                   : !view.repeat && view.newestIsBest
               }
               part="totals"
@@ -904,7 +966,10 @@ function StatSlots({
                 <span data-part="slot-name">{statLabel(name, words)}</span>{" "}
                 <span data-stat={name} data-record={records[name] || undefined}>
                   {Number.isNaN(stats[name] ?? NaN) && toGo(name) !== null ? (
-                    <span data-part="to-go">
+                    <span
+                      data-part="to-go"
+                      title={words.toGoTip(toGo(name) as number)}
+                    >
                       {words.toGo(toGo(name) as number)}
                     </span>
                   ) : (
@@ -1135,7 +1200,8 @@ function Stats({
   }
   if (stats.count < 2 || kind === "multi") return null;
   const showMean = stats.finiteCount >= 2;
-  const showBest = showMean && !slots.includes("best") && !newestIsBest;
+  // The best stays when the newest solve is it (10.00, 12.00, 9.00 keeps `best 9.00`).
+  const showBest = showMean && !slots.includes("best");
   // Each complete window supplies a value, including DNF. A best itself must be finite.
   const columnBests =
     kind === "time"

@@ -1,13 +1,20 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { chooseDataFile } from "./helpers";
 
 // axe-core (MPL-2.0) over every screen but the timer: Algorithms, Settings, Progress and
 // the sheets. One size per screen, the light theme; serious and critical findings fail.
-const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+// Evaluated, not added as a <script>: the page's Content-Security-Policy refuses inline
+// scripts, and the preview sends the live policy.
+const axeSource = readFileSync(
+  createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+  "utf8",
+);
 
 async function serious(page: Page): Promise<string[]> {
-  await page.addScriptTag({ path: axePath });
+  await page.evaluate(axeSource);
   await page.waitForFunction(() =>
     document
       .getAnimations()
@@ -131,16 +138,16 @@ const screens: Screen[] = [
     },
   },
   {
-    name: "settings, an import's preview",
+    name: "settings, an import result",
     size: phone,
     open: async (page) => {
       await page.goto(at("session", "#/settings/data"));
-      await page.locator('[data-action="import-file"] input').setInputFiles({
+      await chooseDataFile(page, {
         name: "cstimer.txt",
         mimeType: "text/plain",
         buffer: Buffer.from(csTimerFile),
       });
-      await expect(part(page, "import-preview")).toBeVisible();
+      await expect(part(page, "data-result")).toHaveText(/^Added /);
     },
   },
   {

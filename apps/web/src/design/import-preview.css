@@ -1,4 +1,4 @@
-/* What the chosen files will add, before anything is written: their sessions as a plain
+/* What the chosen file will add, before anything is written: their sessions as a plain
    table (name, puzzle, solves in mono), what stays out in `warn`, then go ahead or not. */
 [data-part="import-preview"] {
   margin-top: var(--s4);
@@ -31,50 +31,26 @@
 [data-part="import-sessions"] li > span:nth-child(2) {
   color: var(--dim);
 }
-[data-part="import-sessions"] li > span:last-child {
+[data-part="import-sessions"] li > span:nth-child(3) {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-align: end;
   color: var(--dim);
 }
-/* A CubeTime file names no puzzle: its row is a name to edit, on the hairline every field
-   has, and the puzzle as a choice like the settings above. */
-[data-action="import-session-name"] {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  padding: var(--s1) 0;
-  color: var(--ink);
-  background: none;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  caret-color: var(--prime);
+/* The session here a row goes into, under its name (2026-11-27): an earlier import of the
+   same source session decides it, and the person may not remember that one. */
+[data-part="import-sessions"] [data-part="import-into"] {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--dim);
+  white-space: nowrap;
   text-overflow: ellipsis;
-  transition: border-color 120ms ease;
-}
-[data-action="import-session-name"]::placeholder {
-  color: var(--gutter);
-}
-@media (hover: hover) {
-  [data-action="import-session-name"]:hover:enabled {
-    border-bottom-color: var(--gutter);
-  }
-}
-[data-action="import-session-name"]:focus {
-  outline: none;
-  border-bottom-color: var(--dim);
-}
-[data-action="import-session-name"]:invalid {
-  border-bottom-color: var(--warn);
-}
-/* A phone zooms into a field set smaller than 16px. */
-@media (pointer: coarse) {
-  [data-action="import-session-name"] {
-    font-size: 16px;
-  }
 }
 :is(
+  [data-part="import-kind"],
+  [data-part="import-named"],
+  [data-part="import-undated"],
   [data-part="import-here"],
   [data-part="import-penalized"],
   [data-part="import-csv-penalties"],

@@ -149,6 +149,15 @@ export interface Store {
      * of sessions and solves removed.
      */
     expire(now: number): Promise<number>;
+    /**
+     * Removes for good, now, what is in the trash: the entries named, or everything the
+     * trash lists. They go the way expire takes them (ledger first, so an import does not
+     * bring them back). Resolves to the number of sessions and solves removed.
+     */
+    purge(
+      entries: readonly { kind: "session" | "solve"; id: string }[] | "all",
+      now: number,
+    ): Promise<number>;
   };
   /**
    * Folders and the top level are one order: folders and the sessions outside them share
@@ -713,7 +722,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
     }));
   }
 
-  return {
+  const store: Store = {
     sessions: {
       list: () =>
         run(async () =>
@@ -1196,6 +1205,35 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
                 ],
           ),
         ),
+      purge: async (entries, at) => {
+        // Dated back to the deadline, they are due at once; expire takes them in batches.
+        const due = at - trashMs;
+        const listedSession =
+          "deleted_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM setting WHERE key = 'merged.' || session.id)";
+        const listedSolve =
+          "deleted_at IS NOT NULL AND session_id IN (SELECT id FROM session WHERE deleted_at IS NULL)";
+        const writes =
+          entries === "all"
+            ? [
+                {
+                  sql: `UPDATE session SET deleted_at = ?, updated_at = ? WHERE ${listedSession}`,
+                  params: [due, at],
+                },
+                {
+                  sql: `UPDATE solve SET deleted_at = ?, updated_at = ? WHERE ${listedSolve}`,
+                  params: [due, at],
+                },
+              ]
+            : entries.map(({ kind, id }) => ({
+                sql:
+                  kind === "session"
+                    ? `UPDATE session SET deleted_at = ?, updated_at = ? WHERE id = ? AND ${listedSession}`
+                    : `UPDATE solve SET deleted_at = ?, updated_at = ? WHERE id = ? AND ${listedSolve}`,
+                params: [due, at, id],
+              }));
+        if (writes.length) await run(() => db.batch(writes));
+        return store.trash.expire(at);
+      },
       expire: async (at) => {
         const cutoff = at - trashMs;
         let total = 0;
@@ -1969,4 +2007,5 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
     importBatch: (plan) => run(() => importBatch(db, plan, now())),
     reviewImport: (plan) => run(() => reviewImport(db, plan)),
   };
+  return store;
 }

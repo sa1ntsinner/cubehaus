@@ -5,6 +5,7 @@ import { performanceSolve } from "../src/testing/performance-data";
 import { expect, test } from "./fixtures";
 import {
   action,
+  chooseDataFile,
   createSession,
   deleteCurrentSession,
   inspectionOff,
@@ -12,6 +13,7 @@ import {
   renameCurrentSession,
   sessionButton,
   sessionNames,
+  settledSheet,
   switchRow,
   switchSession,
 } from "./helpers";
@@ -69,7 +71,7 @@ async function solve(page: Page, attempt: number, ms: number) {
   );
 }
 
-test("the switch shows sessions as tiles; + opens a picker of puzzles and names the new tile in place", async ({
+test("the switch shows sessions as tiles; + opens a picker of puzzles and opens the new session", async ({
   page,
 }) => {
   await page.goto("/");
@@ -93,32 +95,26 @@ test("the switch shows sessions as tiles; + opens a picker of puzzles and names 
   // FTO is official from 2 January 2027 (draft 12f), Clock until WC2027: said only here.
   const fto = event("fto").locator('[data-part="switch-note"]');
   if (Date.now() < Date.UTC(2027, 0, 2))
-    await expect(fto).toHaveText("official from 2 January 2027");
+    await expect(fto).toHaveText("Joins the WCA events on 2 January 2027");
   else await expect(fto).toHaveCount(0);
   const clock = event("clock").locator('[data-part="switch-note"]');
   if (Date.now() < Date.UTC(2027, 6, 19))
-    await expect(clock).toHaveText("official until 18 July 2027");
+    await expect(clock).toHaveText("WCA event until 18 July 2027");
   else await expect(clock).toHaveCount(0);
 
-  // A pick: back to the sessions, the new tile last with its name ready to type over;
-  // the open session stays open.
+  // A pick makes the session, last in the grid, and opens it: back on the timer.
   await event("222").locator('[data-action="switch-pick"]').click();
-  await expect(part(page, "switch")).not.toHaveAttribute("data-view");
-  const field = part(page, "switch-rename");
-  await expect(field).toBeFocused();
-  await expect(field).toHaveValue("2×2");
-  await field.fill("  Two   by two ");
-  await field.press("Enter");
-  await expect(switchRow(page, "Two by two")).toHaveAttribute("data-selected");
-  await expect(sessionButton(page)).toHaveText("3×3");
-  // Enter opens the selected tile.
-  await expect(
-    switchRow(page, "Two by two").locator('[data-action="switch-pick"]'),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
   await expect(part(page, "switch")).toHaveCount(0);
-  await expect(sessionButton(page)).toHaveText("Two by two");
+  await expect(sessionButton(page)).toHaveText("2×2");
   await expect(sessionButton(page)).toHaveAttribute("data-event", "222");
+  await openSwitch(page);
+  await expect(
+    part(page, "switch-grid")
+      .locator('li[data-tile="session"]')
+      .last()
+      .locator('[data-part="switch-label"]'),
+  ).toHaveText("2×2");
+  await expect(switchRow(page, "2×2")).toHaveAttribute("data-current");
 });
 
 test("sessions keep their event and solves across reload", async ({ page }) => {
@@ -132,7 +128,8 @@ test("sessions keep their event and solves across reload", async ({ page }) => {
   await createSession(page, "Two", "222");
   await ready(page, "222");
   await expect(part(page, "scramble")).toHaveText(
-    /^(?:[URFDLB][2']?\s+){10}[URFDLB][2']?$/,
+    // A shortest scramble: 4 moves at least (Regulation 4b3b), 11 at most.
+    /^(?:[URFDLB][2']?\s+){3,10}[URFDLB][2']?$/,
   );
   const second = await sessionButton(page).getAttribute("data-id");
   expect(second).not.toBe(first);
@@ -502,6 +499,93 @@ test("Mod+Backspace archives a session out of the grid; search, the archive and 
   expect(await sessionNames(page)).toEqual(["3×3", "B", "C"]);
 });
 
+test("Z5: deleting the archive's last session goes back to the list with its undo, said once", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ready(page, "333");
+  await createSession(page, "B", "222");
+  await createSession(page, "C", "444");
+  await openSwitch(page);
+  await tileNamed(page, "B")
+    .locator('[data-action="switch-pick"]')
+    .click({ button: "right" });
+  await tileNamed(page, "B").locator('[data-action="switch-archive"]').click();
+  await page.locator('[data-action="switch-view"][data-id="archive"]').click();
+  await expect(part(page, "switch")).toHaveAttribute("data-view", "archive");
+  await tileNamed(page, "B")
+    .locator('[data-action="switch-pick"]')
+    .click({ button: "right" });
+  await tileNamed(page, "B").locator('[data-action="switch-delete"]').click();
+  await expect(part(page, "switch")).not.toHaveAttribute("data-view");
+  await expect(part(page, "switch-undo")).toContainText(
+    "In the trash for 30 days.",
+  );
+  // The line under the list is seen; the status above it is what is heard.
+  await expect(
+    part(page, "switch-undo").getByText("In the trash for 30 days."),
+  ).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator('[data-part="switch"] [role="status"]')).toHaveText(
+    "In the trash for 30 days.",
+  );
+  await expect(
+    page.locator('[data-action="switch-view"][data-id="archive"]'),
+  ).toHaveCount(0);
+});
+
+test("a sheet opened in the archive before the sessions load stays there", async ({
+  page,
+}) => {
+  // The fixture opens the grid in the archive at once, while the history still loads;
+  // a slower machine (the CPU throttled) gives the sheet time to see it empty first.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await page.goto("/?state=switch-archive&lang=en&theme=dark");
+  await expect(
+    part(page, "switch-grid").locator('li[data-tile="session"]').first(),
+  ).toBeVisible();
+  await page.waitForTimeout(1_000);
+  await expect(part(page, "switch")).toHaveAttribute("data-view", "archive");
+  await expect.poll(() => layoutRows(page)).toEqual(["Clock", "Pyraminx 2025"]);
+});
+
+test("the archive opens on its sessions after a reload, and leaves only once emptied there", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ready(page, "333");
+  await createSession(page, "B", "222");
+  await createSession(page, "C", "444");
+  await openSwitch(page);
+  await tileNamed(page, "B")
+    .locator('[data-action="switch-pick"]')
+    .click({ button: "right" });
+  await tileNamed(page, "B").locator('[data-action="switch-archive"]').click();
+  await expect.poll(() => layoutRows(page)).toEqual(["3×3", "C"]);
+  await page.keyboard.press("Escape");
+  await expect(part(page, "switch")).toHaveCount(0);
+
+  await page.reload();
+  await ready(page, "444");
+  await openSwitch(page);
+  await page.locator('[data-action="switch-view"][data-id="archive"]').click();
+  await expect(part(page, "switch")).toHaveAttribute("data-view", "archive");
+  await expect.poll(() => layoutRows(page)).toEqual(["B"]);
+  // It stays: nothing was taken out of it.
+  await page.waitForTimeout(500);
+  await expect(part(page, "switch")).toHaveAttribute("data-view", "archive");
+
+  // Brought back from there, the archive is empty and the list comes back.
+  await tileNamed(page, "B")
+    .locator('[data-action="switch-pick"]')
+    .click({ button: "right" });
+  await tileNamed(page, "B")
+    .locator('[data-action="switch-unarchive"]')
+    .click();
+  await expect(part(page, "switch")).not.toHaveAttribute("data-view");
+  await expect.poll(() => layoutRows(page)).toEqual(["3×3", "B", "C"]);
+});
+
 test("the trash keeps a session and a solve 30 days by the clock, then lets them go; an import brings nothing back", async ({
   page,
 }) => {
@@ -610,11 +694,9 @@ test("the trash keeps a session and a solve 30 days by the clock, then lets them
   });
   const input = page.locator('[data-action="import-file"] input');
   await expect(input).toBeEnabled();
-  await input.setInputFiles(exported);
-  await expect(page.locator('[data-part="import-here"]')).toHaveText(
-    "All 5 solves are already here.",
+  expect(await chooseDataFile(page, exported)).toMatch(
+    /^All \d+ solves are already here\.$/,
   );
-  await expect(page.locator('[data-action="import-confirm"]')).toHaveCount(0);
 });
 
 test("M moves the solve on show to another session of its puzzle; undo and a repeat import bring nothing twice", async ({
@@ -721,9 +803,8 @@ test("M moves the solve on show to another session of its puzzle; undo and a rep
   });
   const input = page.locator('[data-action="import-file"] input');
   await expect(input).toBeEnabled();
-  await input.setInputFiles(exported);
-  await expect(page.locator('[data-part="import-here"]')).toHaveText(
-    "All 4 solves are already here.",
+  expect(await chooseDataFile(page, exported)).toMatch(
+    /^All \d+ solves are already here\.$/,
   );
 });
 
@@ -847,7 +928,19 @@ for (const viewport of [{ width: 390, height: 844 }]) {
           'li[data-tile="event"][data-event="222"] [data-action="switch-pick"]',
         )
         .tap();
-      await part(page, "switch-rename").press("Enter");
+      // The new session is open at once, back on the timer.
+      await expect(sheet).toHaveCount(0);
+      await expect(sessionButton(page)).toHaveText("2×2");
+      // A tap on a tile opens it: back to 3×3, then the new one again.
+      await sessionButton(page).tap();
+      await expect(sheet).toBeVisible();
+      await settledSheet(page, sheet);
+      await tileNamed(page, "3×3").locator('[data-action="switch-pick"]').tap();
+      await expect(sheet).toHaveCount(0);
+      await expect(sessionButton(page)).toHaveText("3×3");
+      await sessionButton(page).tap();
+      await expect(sheet).toBeVisible();
+      await settledSheet(page, sheet);
       const two = tileNamed(page, "2×2").locator('[data-action="switch-pick"]');
       const box = await two.boundingBox();
       expect(box?.height).toBeGreaterThanOrEqual(44);
@@ -1034,7 +1127,7 @@ test("sessions picked with Shift merge into another of their puzzle by keyboard;
   ).toBeFocused();
   await action(page, "switch-merge-picked").click();
   await expect(part(page, "switch-undo")).toHaveText(
-    "Only sessions of one puzzle merge.",
+    "Only sessions of the same event can be merged.",
   );
   await expect(picked).toHaveText(["B", "C", "Two"]);
 
@@ -1115,11 +1208,11 @@ test("Shift+S splits the session before the solve on show; undo joins it, and a 
   await page.keyboard.press("Shift+KeyS");
   const notice = part(page, "notice");
   await expect(notice).toHaveText(
-    /^2 earlier solves are now in 3×3 until \d{1,2} [A-Z][a-z]{2}$/,
+    /^2 earlier solves are now in “3×3 until \d{1,2} [A-Z][a-z]{2}”$/,
   );
   const earlier = ((await notice.textContent()) ?? "").replace(
-    /^2 earlier solves are now in /,
-    "",
+    /^2 earlier solves are now in “(.*)”$/,
+    "$1",
   );
   await expect(sessionButton(page)).toHaveText("3×3");
   await expect(rows(page)).toHaveCount(2);
@@ -1182,7 +1275,7 @@ test.describe("splitting on a touch screen", () => {
       ...at,
     });
     const split = action(page, "solve-split");
-    await expect(split).toHaveText("Split here");
+    await expect(split).toHaveText("Divide session here");
     await line.dispatchEvent("pointerup", { pointerType: "touch", ...at });
     await line.dispatchEvent("click");
     // Two picked lines are no single place: the action goes.
@@ -1194,7 +1287,7 @@ test.describe("splitting on a touch screen", () => {
     await first.tap();
     await split.tap();
     await expect(part(page, "notice")).toHaveText(
-      /^1 earlier solve is now in 3×3 until /,
+      /^1 earlier solve is now in “3×3 until /,
     );
     await expect(rows(page)).toHaveCount(2);
     await expect(part(page, "last-actions")).not.toHaveAttribute(
@@ -1316,7 +1409,9 @@ test("timer layouts keep solve identity, display precision and quiet records", a
     await solve(page, attempt, 600990);
     await expect(time).toHaveText("10:00");
   }
-  await expect(stat(page, "ao5")).toHaveText("10:01");
+  // Each 10:00.99 counts as 10:00 (Regulation 9f2 truncates to the second), so the
+  // average is 10:00 too.
+  await expect(stat(page, "ao5")).toHaveText("10:00");
   await expect(stat(page, "best")).toHaveText("12.349");
   // The post-stop key guard also applies to the first history key.
   await page.waitForTimeout(250);
@@ -1339,4 +1434,35 @@ test("timer layouts keep solve identity, display precision and quiet records", a
   await layout("lift");
   await expect(fileTimes.first()).toHaveText("10:00");
   await expect(rows(page)).toHaveCount(7);
+});
+
+test("A3 N6: Tab reaches the New session tile and comes round to Timer, never out of the sheet", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ready(page, "333");
+  await createSession(page, "B", "222");
+  await openSwitch(page);
+  const seen: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press("Tab");
+    const where = await page.evaluate(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body) return "body";
+      if (!at.closest('[data-part="switch"]')) return "outside";
+      return (
+        at.closest("li[data-tile]")?.getAttribute("data-tile") ??
+        at.getAttribute("data-action") ??
+        at.tagName
+      );
+    });
+    seen.push(where);
+  }
+  expect(seen).not.toContain("body");
+  expect(seen).not.toContain("outside");
+  expect(seen).toContain("add");
+  // Round and round: Timer comes again after the last control.
+  expect(
+    seen.filter((where) => where === "dialog-close").length,
+  ).toBeGreaterThan(1);
 });

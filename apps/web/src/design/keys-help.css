@@ -1,3 +1,14 @@
+/* The sheet's name at the head of its column, as Settings' is. */
+[data-part="keys-help"] > h1 {
+  width: min(760px, 100%);
+  margin: 0 auto var(--s5);
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1.15;
+}
+[data-part="keys-help"]:has(> dl[data-list="gestures"]) > h1 {
+  width: min(560px, 100%);
+}
 /* ---- the key list: two columns of key and action on a wide screen ---- */
 [data-part="keys-help"] dl {
   width: min(760px, 100%);

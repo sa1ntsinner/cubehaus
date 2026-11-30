@@ -220,12 +220,15 @@ function readCsv(text: string): string[][] {
 
 test("CSV has one row per live solve with exact strings and integer fields", async () => {
   const backup = await history();
-  const { text, issues } = encodeCsv(backup);
+  const { text: file, issues } = encodeCsv(backup);
+  // Excel reads Cyrillic and emoji right only after a byte order mark.
+  expect(file.startsWith("\uFEFF")).toBe(true);
+  const text = file.slice(1);
   expect(text.endsWith("\r\n")).toBe(true);
   const [head, ...rows] = readCsv(text);
   expect(head).toEqual([...csvHeadings]);
   expect(head?.join(",")).toBe(
-    "session_id,session_name,event,id,time_ms,plus2,dnf,started_at_utc,scramble,comment,inspection_ms,moves,solution,cubes_solved,cubes_attempted,splits",
+    "session_id,session_name,event,id,time_ms,plus2,dnf,started_at_utc,scramble,comment,inspection_ms,moves,solution,cubes_solved,cubes_attempted,splits,final_time",
   );
   expect(rows.map((row) => row[3])).toEqual([
     "a1",
@@ -253,8 +256,12 @@ test("CSV has one row per live solve with exact strings and integer fields", asy
     "",
     "",
     "",
+    "14.34",
   ]);
-  expect(rows[6]?.at(-1)).toBe(
+  // final_time is the single as shown: truncated at the precision on show (countedMs).
+  const three = readCsv(encodeCsv(backup, { precision: 3 }).text.slice(1));
+  expect(three[1]?.at(-1)).toBe("14.345");
+  expect(rows[6]?.at(-2)).toBe(
     '[{"name":"1","durationMs":7000},{"name":"2","durationMs":5345}]',
   );
   expect(rows[3]?.[7]).toBe("2023-11-14T22:13:24.123Z");
@@ -277,7 +284,7 @@ test("a fresh database exports a file csTimer reads with no sessions lost", asyn
     { key: "session1", name: "Only", event: "333", solves: [] },
   ]);
   expect(encodeCsv(await snapshot(db)).text).toBe(
-    `${csvHeadings.join(",")}\r\n`,
+    `\uFEFF${csvHeadings.join(",")}\r\n`,
   );
 });
 
@@ -287,20 +294,24 @@ test("one session alone: csTimer's file holds it as its only session, the table 
   expect(Object.keys(cstimer)).toEqual(["session1", "properties"]);
   expect(cstimer.session1).toHaveLength(4);
   expect(JSON.parse(cstimer.properties.sessionData)).toEqual({
-    1: { name: "A, main", opt: { scrType: "333" } },
+    1: { name: "A, main", opt: { scrType: "333" }, cubehausSession: "a" },
   });
   // csTimer's own reader (ours) takes it back as one session.
   expect(
     parseCsTimer(encodeCsTimer(backup, { sessionId: "a" }).text).sessions,
   ).toHaveLength(1);
   const rows = encodeCsv(backup, { sessionId: "f" })
-    .text.split("\r\n")
+    .text.slice(1)
+    .split("\r\n")
     .filter(Boolean);
   expect(rows).toHaveLength(2);
   expect(rows[1]?.startsWith("f,FTO,fto,f1,")).toBe(true);
   // A session that is not there, or deleted, gives an empty file of that kind.
   expect(
-    encodeCsv(backup, { sessionId: "gone" }).text.split("\r\n").filter(Boolean),
+    encodeCsv(backup, { sessionId: "gone" })
+      .text.slice(1)
+      .split("\r\n")
+      .filter(Boolean),
   ).toEqual([csvHeadings.join(",")]);
 });
 

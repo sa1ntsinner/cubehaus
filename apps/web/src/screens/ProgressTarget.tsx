@@ -24,6 +24,7 @@ export function ProgressTarget({
   settings,
   dates,
   labels,
+  precision = 2,
 }: {
   event: string;
   recent: readonly ForecastDay[];
@@ -31,6 +32,8 @@ export function ProgressTarget({
   settings: SettingStore;
   dates: Intl.DateTimeFormat;
   labels: Text["progress"]["target"];
+  /** Decimal places on show, as everywhere else (Settings › Timer). */
+  precision?: 2 | 3;
 }) {
   const id = useId();
   const [target, setTarget] = useState<number | null>(null);
@@ -47,14 +50,14 @@ export function ProgressTarget({
         if (!live || !stored || !Number.isSafeInteger(value) || value <= 0)
           return;
         setTarget(value);
-        setDraft(formatTime(value));
+        setDraft(formatTime(value, { precision }));
       },
       () => {},
     );
     return () => {
       live = false;
     };
-  }, [event, settings]);
+  }, [event, settings, precision]);
 
   const result = useMemo(
     () => (target === null ? null : forecast(recent, target, today)),
@@ -76,7 +79,7 @@ export function ProgressTarget({
       return;
     }
     setInvalid(false);
-    setDraft(formatTime(parsed.timeMs));
+    setDraft(formatTime(parsed.timeMs, { precision }));
     if (parsed.timeMs === target) return;
     setTarget(parsed.timeMs);
     void settings.set(targetKey(event), String(parsed.timeMs));
@@ -108,7 +111,11 @@ export function ProgressTarget({
     for (const [days, words] of spans) {
       const change = perDay * days;
       if (Math.abs(change) >= 5) {
-        const { sign, label } = formatProgressDifference(change, "time");
+        const { sign, label } = formatProgressDifference(
+          change,
+          "time",
+          precision,
+        );
         return { sign, text: words(label) };
       }
     }
@@ -129,7 +136,8 @@ export function ProgressTarget({
         <span data-part="progress-target-title">{labels.title}</span>
         {target !== null && (
           <span data-part="progress-target-folded">
-            <span>{labels.under(formatTime(target))}</span> {answerLine}
+            <span>{labels.under(formatTime(target, { precision }))}</span>{" "}
+            {answerLine}
           </span>
         )}
       </summary>

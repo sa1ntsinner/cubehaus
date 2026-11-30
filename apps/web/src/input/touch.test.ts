@@ -5,6 +5,8 @@ import {
   type TimerPhase,
 } from "@cubehaus/timer";
 import { expect, test } from "vitest";
+import { createCancelTap } from "./cancel-tap";
+import { claimForScrub } from "./target";
 import { bindTouch } from "./touch";
 
 function setup() {
@@ -33,6 +35,9 @@ function setup() {
     };
     for (const [key, value] of Object.entries(all))
       Object.defineProperty(event, key, { value });
+    // A finger that came down on a move of the scramble (input/use-scrub.ts marks it
+    // on the window, before the timer hears the event).
+    if (fields.look) claimForScrub(event);
     target.dispatchEvent(event);
     return event;
   }
@@ -118,6 +123,52 @@ test("a mouse pointer is not a timer input", () => {
   emit("pointerup", 1, 20, { pointerType: "mouse" });
   expect(down.defaultPrevented).toBe(false);
   expect(inputs).toEqual([]);
+});
+test("the mouse times only from the element it is given, and stops anywhere", () => {
+  const target = new EventTarget();
+  const inputs: TimerInput[] = [];
+  let phase: TimerPhase = "idle";
+  bindTouch(
+    target,
+    (input) => inputs.push(input),
+    () => phase,
+    { mouseOn: "[data-part=time]" },
+  );
+  const element = (onTime: boolean) => ({
+    closest: (selector: string) =>
+      onTime && selector === "[data-part=time]" ? {} : null,
+    hasAttribute: () => false,
+    tagName: "DIV",
+    parentElement: null,
+  });
+  const emit = (type: string, at: number, onTime: boolean, button = 0) => {
+    const event = new Event(type, { cancelable: true });
+    for (const [key, value] of Object.entries({
+      pointerId: 1,
+      timeStamp: at,
+      pointerType: "mouse",
+      button,
+      isPrimary: true,
+      target: element(onTime),
+    }))
+      Object.defineProperty(event, key, { value });
+    target.dispatchEvent(event);
+    return event;
+  };
+  expect(emit("pointerdown", 10, false).defaultPrevented).toBe(false);
+  emit("pointerup", 20, false);
+  emit("pointerdown", 30, true, 2);
+  emit("pointerup", 40, true, 2);
+  expect(inputs).toEqual([]);
+  expect(emit("pointerdown", 50, true).defaultPrevented).toBe(true);
+  emit("pointerup", 60, true);
+  phase = "running";
+  emit("pointerdown", 70, false);
+  expect(inputs).toEqual([
+    { type: "press", at: 50 },
+    { type: "release", at: 60 },
+    { type: "press", at: 70 },
+  ]);
 });
 test("a pen is a timer input", () => {
   const { inputs, emit } = setup();
@@ -234,6 +285,24 @@ test.each(["holding", "ready", "running"] as const)(
   },
 );
 
+test('a finger times on [data-no-timer="mouse"], the scramble\'s text', () => {
+  const { inputs, emit } = setup();
+  const region = {
+    tagName: "P",
+    hasAttribute: (name: string) => name === "data-no-timer",
+    getAttribute: (name: string) => (name === "data-no-timer" ? "mouse" : null),
+    parentElement: null,
+  };
+  const down = emit("pointerdown", 1, 10, { target: region });
+  expect(down.defaultPrevented).toBe(true);
+  expect(emit("contextmenu", 1, 100).defaultPrevented).toBe(true);
+  emit("pointerup", 1, 400);
+  expect(inputs).toEqual([
+    { type: "press", at: 10 },
+    { type: "release", at: 400 },
+  ]);
+});
+
 test("a contact begun inside [data-no-timer] keeps its context menu", () => {
   const { inputs, emit } = setup();
   const region = { hasAttribute: (name: string) => name === "data-no-timer" };
@@ -317,6 +386,40 @@ test("a mouse click is never swallowed", () => {
   emit("pointerup", 1, 20, { pointerType: "mouse" });
   expect(emit("click", 1, 30).defaultPrevented).toBe(false);
 });
+test("a mouse click just after a swallowing touch still goes through", () => {
+  const { emit } = setup();
+  const button = { tagName: "BUTTON" };
+  emit("pointerdown", 1, 10);
+  emit("pointerup", 1, 20);
+  emit("pointerdown", 2, 25, { pointerType: "mouse", target: button });
+  emit("pointerup", 2, 28, { pointerType: "mouse", target: button });
+  expect(emit("click", 2, 30, { pointerType: "mouse" }).defaultPrevented).toBe(
+    false,
+  );
+});
+// Seen in the iPhone app (iOS 27.2 simulator, 2026-11-26): the click a finger leaves
+// behind is a PointerEvent whose pointerType is "mouse". Let through, the click after the
+// release that started a solve opened the session sheet under the thumb, over the running
+// clock, and the next touch closed the sheet instead of stopping.
+test("the click iOS sends after a timing touch says mouse and is still swallowed", () => {
+  const { inputs, emit, setPhase } = setup();
+  setPhase("inspecting");
+  emit("pointerdown", 1, 4_506);
+  setPhase("ready");
+  emit("pointerup", 1, 5_717);
+  setPhase("running");
+  expect(
+    emit("click", 0, 5_733, { pointerType: "mouse" }).defaultPrevented,
+  ).toBe(true);
+  expect(inputs.map(({ type }) => type)).toEqual(["press", "release"]);
+  // The stop's own click, on a control that came back under the finger.
+  emit("pointerdown", 2, 9_115);
+  setPhase("stopped");
+  emit("pointerup", 2, 9_237);
+  expect(
+    emit("click", 0, 9_255, { pointerType: "mouse" }).defaultPrevented,
+  ).toBe(true);
+});
 test("unbind removes the click listener", () => {
   const { emit, unbind } = setup();
   emit("pointerdown", 1, 10);
@@ -343,7 +446,12 @@ function withTimer(inspectionMs: number | null = null) {
     () => state.phase,
   );
   let primaryDown = 0;
-  const emit = (type: string, pointerId: number, at: number) => {
+  const emit = (
+    type: string,
+    pointerId: number,
+    at: number,
+    fields: Record<string, unknown> = {},
+  ) => {
     const event = new Event(type, { cancelable: true });
     const isPrimary = type === "pointerdown" ? primaryDown === 0 : false;
     if (type === "pointerdown") primaryDown += 1;
@@ -355,6 +463,7 @@ function withTimer(inspectionMs: number | null = null) {
       pointerType: "touch",
       button: 0,
       isPrimary,
+      ...fields,
     }))
       Object.defineProperty(event, key, { value });
     target.dispatchEvent(event);
@@ -541,4 +650,466 @@ test("a control tapped just after a stop is still pressed: only timing touches g
   const click = emit("click", 0, 3370);
   expect(click.defaultPrevented).toBe(false);
   expect(inputs.filter((input) => input.type === "press")).toHaveLength(2);
+});
+
+test("a swipe-shaped touch from rest starts nothing, a hold that moves later still times", () => {
+  const { inputs, emit, setPhase } = setup();
+  setPhase("stopped");
+  emit("pointerdown", 1, 1000, { clientX: 100, clientY: 100 });
+  emit("pointermove", 1, 1080, { clientX: 100, clientY: 140 });
+  emit("pointerup", 1, 1200, { clientX: 100, clientY: 220 });
+  expect(inputs).toEqual([
+    { type: "press", at: 1000 },
+    { type: "cancel", at: 1080 },
+  ]);
+  inputs.length = 0;
+  setPhase("idle");
+  emit("pointerdown", 2, 3000, { clientX: 100, clientY: 100 });
+  emit("pointermove", 2, 3400, { clientX: 160, clientY: 100 });
+  emit("pointerup", 2, 3500, { clientX: 160, clientY: 100 });
+  expect(inputs).toEqual([
+    { type: "press", at: 3000 },
+    { type: "release", at: 3500 },
+  ]);
+});
+
+// iOS can lose a touch's end (its pointerup never reaches the window). Nothing it left
+// behind may keep the next touch from the timer.
+test("a swipe whose end was lost does not keep the next touch from the timer", () => {
+  const { target, emit, phase } = withTimer();
+  emit("pointerdown", 1, 0);
+  claim(target, 1, 80);
+  // No pointerup for 1. The next finger down is the only one on the glass.
+  emit("pointerdown", 2, 2_000, { isPrimary: true });
+  expect(phase()).toBe("holding");
+  emit("pointerup", 2, 2_400);
+  expect(phase()).toBe("running");
+});
+
+test("a touch on a running timer stops it whatever was left behind", () => {
+  const { target, inputs, emit, setPhase } = setup();
+  // A swipe that took its touch and never saw it end.
+  emit("pointerdown", 1, 0);
+  claim(target, 1, 80);
+  inputs.length = 0;
+  setPhase("running");
+  emit("pointerdown", 2, 10_400, { isPrimary: false });
+  expect(inputs).toEqual([{ type: "press", at: 10_400 }]);
+});
+
+test("a touch where Cancel stood stops a running timer", () => {
+  const { inputs, emit, setPhase } = setup();
+  const cancel = {
+    tagName: "BUTTON",
+    closest: (selector: string) =>
+      selector === '[data-action="inspection-cancel"]' ? cancel : null,
+  };
+  setPhase("running");
+  emit("pointerdown", 1, 5_000, { target: cancel });
+  expect(inputs).toEqual([{ type: "press", at: 5_000 }]);
+});
+
+// Inspection's Cancel over the real timer: a finger on it holds the timer as anywhere else,
+// and the button (screens/InspectionCancel.tsx, through input/cancel-tap.ts) takes it as a
+// tap when it lets go there before the hold has armed (DESIGN.md section 7, 2026-11-27).
+// React answers the button's events at the root, before the window's binding sees them;
+// `windowFirst` runs them the other way round, which must end the same.
+function withCancel({ windowFirst = false, holdMs = 300 } = {}) {
+  const target = new EventTarget();
+  let state = createTimerState();
+  const effects: string[] = [];
+  const solves: number[] = [];
+  const config = { holdMs, inspectionMs: 15_000, minSolveMs: 60 };
+  const dispatch = (input: TimerInput) => {
+    const result = reduceTimer(state, input, config);
+    state = result.state;
+    for (const effect of result.effects)
+      if (effect.type === "solve") solves.push(effect.timeMs);
+      else effects.push(effect.type);
+  };
+  // 148 x 48 at the foot of a 390 pt wide phone.
+  const box = { left: 121, right: 269, top: 740, bottom: 788 };
+  const button = {
+    tagName: "BUTTON",
+    hasAttribute: (name: string) => name === "data-no-timer",
+    getAttribute: () => "",
+    closest: (selector: string) =>
+      selector === '[data-action="inspection-cancel"]' ? button : null,
+  };
+  const stage = { tagName: "MAIN", closest: () => null };
+  const tap = createCancelTap();
+  const answer = (event: Event) => {
+    const pointer = event as PointerEvent;
+    if (pointer.target !== (button as unknown as EventTarget)) return;
+    const inside = () =>
+      pointer.clientX >= box.left &&
+      pointer.clientX <= box.right &&
+      pointer.clientY >= box.top &&
+      pointer.clientY <= box.bottom;
+    if (event.type === "pointerdown") tap.down(pointer);
+    else if (event.type === "pointermove") tap.move(pointer, inside);
+    else if (event.type === "pointercancel") tap.end(pointer);
+    else if (tap.up(pointer, holdMs, inside))
+      dispatch({ type: "cancel", at: pointer.timeStamp });
+  };
+  const types = ["pointerdown", "pointermove", "pointerup", "pointercancel"];
+  const listen = () => {
+    for (const type of types) target.addEventListener(type, answer);
+  };
+  if (!windowFirst) listen();
+  bindTouch(target, dispatch, () => state.phase, { holdMs: () => holdMs });
+  if (windowFirst) listen();
+  const down = new Set<number>();
+  // `on`: the button (captured from here on, as the button captures its finger) or the
+  // stage. Inside the button's box unless `x` says otherwise.
+  const emit = (
+    type: string,
+    pointerId: number,
+    at: number,
+    on: "button" | "stage",
+    fields: Record<string, unknown> = {},
+  ) => {
+    const event = new Event(type, { cancelable: true });
+    const isPrimary = type === "pointerdown" ? down.size === 0 : false;
+    if (type === "pointerdown") down.add(pointerId);
+    if (type === "pointerup" || type === "pointercancel")
+      down.delete(pointerId);
+    for (const [key, value] of Object.entries({
+      pointerId,
+      timeStamp: at,
+      pointerType: "touch",
+      button: 0,
+      isPrimary,
+      target: on === "button" ? button : stage,
+      clientX: 195,
+      clientY: on === "button" ? 764 : 420,
+      ...fields,
+    }))
+      Object.defineProperty(event, key, { value });
+    target.dispatchEvent(event);
+    return event;
+  };
+  const click = (at: number) => {
+    const event = new Event("click", { cancelable: true });
+    for (const [key, value] of Object.entries({
+      timeStamp: at,
+      pointerType: "mouse",
+    }))
+      Object.defineProperty(event, key, { value });
+    target.dispatchEvent(event);
+    return event;
+  };
+  // Inspection from a tap on the stage, begun at 100.
+  emit("pointerdown", 9, 0, "stage");
+  emit("pointerup", 9, 100, "stage");
+  return {
+    emit,
+    click,
+    tick: (at: number) => dispatch({ type: "tick", at }),
+    effects,
+    solves,
+    state: () => state,
+  };
+}
+
+test("a tap on Cancel ends inspection, and its click goes nowhere", () => {
+  for (const windowFirst of [false, true]) {
+    const { emit, click, effects, state } = withCancel({ windowFirst });
+    expect(state().phase).toBe("inspecting");
+    expect(emit("pointerdown", 1, 2_000, "button").defaultPrevented).toBe(
+      false,
+    );
+    expect(state().phase).toBe("holding");
+    emit("pointerup", 1, 2_120, "button");
+    expect(state().phase).toBe("idle");
+    expect(state().inspectionStartedAt).toBe(null);
+    expect(effects).toEqual(["inspectionStarted", "inspectionCancelled"]);
+    // The click iOS leaves where the button stood, now gone.
+    expect(click(2_130).defaultPrevented).toBe(true);
+  }
+});
+
+test("a hold on Cancel arms the timer as anywhere else, and its release starts the solve", () => {
+  for (const windowFirst of [false, true]) {
+    const { emit, click, tick, effects, solves, state } = withCancel({
+      windowFirst,
+    });
+    emit("pointerdown", 1, 2_000, "button");
+    tick(2_150);
+    expect(state().phase).toBe("holding");
+    tick(2_300);
+    expect(state().phase).toBe("ready");
+    // The count runs on through the hold.
+    expect(state().inspectionStartedAt).toBe(100);
+    emit("pointerup", 1, 2_400, "button");
+    expect(state().phase).toBe("running");
+    expect(state().startedAt).toBe(2_400);
+    expect(state().inspectionMs).toBe(2_300);
+    expect(effects).toEqual(["inspectionStarted"]);
+    // The release brings no click to what lay under the button.
+    expect(click(2_410).defaultPrevented).toBe(true);
+    emit("pointerdown", 2, 9_400, "stage");
+    expect(solves).toEqual([7_000]);
+  }
+});
+
+test("on Cancel, a release just before the hold time cancels and one at it starts", () => {
+  const early = withCancel();
+  early.emit("pointerdown", 1, 2_000, "button");
+  early.emit("pointerup", 1, 2_299.9, "button");
+  expect(early.state().phase).toBe("idle");
+  expect(early.effects.at(-1)).toBe("inspectionCancelled");
+  const armed = withCancel();
+  armed.emit("pointerdown", 1, 2_000, "button");
+  armed.emit("pointerup", 1, 2_300, "button");
+  expect(armed.state().phase).toBe("running");
+  expect(armed.effects).not.toContain("inspectionCancelled");
+  // The person's own hold time, not a fixed one.
+  const long = withCancel({ holdMs: 700 });
+  long.emit("pointerdown", 1, 2_000, "button");
+  long.emit("pointerup", 1, 2_550, "button");
+  expect(long.state().phase).toBe("idle");
+  expect(long.effects.at(-1)).toBe("inspectionCancelled");
+});
+
+test("with a hold time of 0, Cancel is a plain button: a tap cancels, a hold never times", () => {
+  for (const windowFirst of [false, true]) {
+    const tap = withCancel({ windowFirst, holdMs: 0 });
+    tap.emit("pointerdown", 1, 2_000, "button");
+    expect(tap.state().phase).toBe("inspecting");
+    tap.emit("pointerup", 1, 2_080, "button");
+    expect(tap.state().phase).toBe("idle");
+    expect(tap.effects.at(-1)).toBe("inspectionCancelled");
+    expect(tap.solves).toEqual([]);
+    const hold = withCancel({ windowFirst, holdMs: 0 });
+    hold.emit("pointerdown", 1, 2_000, "button");
+    hold.tick(3_000);
+    hold.emit("pointerup", 1, 3_000, "button");
+    expect(hold.state().phase).toBe("idle");
+    expect(hold.state().startedAt).toBe(null);
+    expect(hold.effects.at(-1)).toBe("inspectionCancelled");
+    // Elsewhere on the stage a touch still arms at once.
+    const stage = withCancel({ windowFirst, holdMs: 0 });
+    stage.emit("pointerdown", 1, 2_000, "stage");
+    expect(stage.state().phase).toBe("ready");
+  }
+});
+
+test("a finger that slides off Cancel before arming is a hold like any other", () => {
+  // Let go off the button: a hold let go early, inspection goes on.
+  const off = withCancel();
+  off.emit("pointerdown", 1, 2_000, "button");
+  off.emit("pointermove", 1, 2_080, "button", { clientY: 700 });
+  off.emit("pointerup", 1, 2_150, "button", { clientY: 700 });
+  expect(off.state().phase).toBe("inspecting");
+  expect(off.effects).not.toContain("inspectionCancelled");
+  // Back on the button before letting go: still not a tap.
+  const back = withCancel();
+  back.emit("pointerdown", 1, 2_000, "button");
+  back.emit("pointermove", 1, 2_060, "button", { clientX: 300 });
+  back.emit("pointermove", 1, 2_120, "button");
+  back.emit("pointerup", 1, 2_200, "button");
+  expect(back.state().phase).toBe("inspecting");
+  expect(back.effects).not.toContain("inspectionCancelled");
+  // Held on until armed: its release starts the solve.
+  const held = withCancel();
+  held.emit("pointerdown", 1, 2_000, "button");
+  held.emit("pointermove", 1, 2_100, "button", { clientY: 600 });
+  held.emit("pointerup", 1, 2_500, "button", { clientY: 600 });
+  expect(held.state().phase).toBe("running");
+});
+
+test("a second finger on Cancel neither cancels nor times: the first one's hold goes on", () => {
+  for (const windowFirst of [false, true]) {
+    const { emit, tick, effects, state } = withCancel({ windowFirst });
+    emit("pointerdown", 1, 2_000, "stage");
+    // A tap with the other hand while the hold has not armed.
+    emit("pointerdown", 2, 2_100, "button");
+    emit("pointerup", 2, 2_160, "button");
+    expect(state().phase).toBe("holding");
+    tick(2_300);
+    // And once it has, on the faded button.
+    emit("pointerdown", 3, 2_350, "button");
+    emit("pointerup", 3, 2_380, "button");
+    expect(state().phase).toBe("ready");
+    emit("pointerup", 1, 2_400, "stage");
+    expect(state().phase).toBe("running");
+    expect(effects).not.toContain("inspectionCancelled");
+  }
+  // Two hands down to start, the one on Cancel last and up first: the start still comes.
+  const { emit, state } = withCancel();
+  emit("pointerdown", 1, 2_000, "stage");
+  emit("pointerdown", 2, 2_250, "button");
+  emit("pointerup", 2, 2_390, "button");
+  emit("pointerup", 1, 2_400, "stage");
+  expect(state().phase).toBe("running");
+});
+
+test("a finger that lands on Cancel first is the timer's; a second one beside it changes nothing", () => {
+  const early = withCancel();
+  early.emit("pointerdown", 1, 2_000, "button");
+  early.emit("pointerdown", 2, 2_050, "stage");
+  early.emit("pointerup", 1, 2_150, "button");
+  expect(early.state().phase).toBe("idle");
+  expect(early.effects.at(-1)).toBe("inspectionCancelled");
+  early.emit("pointerup", 2, 2_500, "stage");
+  expect(early.state().phase).toBe("idle");
+  const armed = withCancel();
+  armed.emit("pointerdown", 1, 2_000, "button");
+  armed.emit("pointerdown", 2, 2_050, "stage");
+  armed.emit("pointerup", 2, 2_200, "stage");
+  expect(armed.state().phase).toBe("holding");
+  armed.emit("pointerup", 1, 2_400, "button");
+  expect(armed.state().phase).toBe("running");
+});
+
+test("a hold on Cancel keeps the long press's menu away", () => {
+  const { emit, state } = withCancel();
+  emit("pointerdown", 1, 2_000, "button");
+  expect(emit("contextmenu", 1, 2_500, "button").defaultPrevented).toBe(true);
+  emit("pointerup", 1, 2_600, "button");
+  expect(state().phase).toBe("running");
+});
+
+function lift(target: EventTarget, type: string, at: number, touches = 0) {
+  const event = new Event(type);
+  Object.defineProperty(event, "timeStamp", { value: at });
+  Object.defineProperty(event, "touches", { value: { length: touches } });
+  target.dispatchEvent(event);
+}
+
+test("the last finger leaving the glass lets go of a hold whose pointerup was lost", () => {
+  const { target, emit, phase, state } = withTimer(15_000);
+  emit("pointerdown", 1, 0);
+  emit("pointerup", 1, 100);
+  expect(phase()).toBe("inspecting");
+  emit("pointerdown", 2, 1_000);
+  // Another finger is still down: nothing ends.
+  lift(target, "touchend", 1_200, 1);
+  expect(phase()).toBe("holding");
+  lift(target, "touchend", 1_500);
+  expect(phase()).toBe("running");
+  expect(state().startedAt).toBe(1_500);
+  // The click that follows goes nowhere, and a late pointerup changes nothing.
+  expect(emit("click", 0, 1_510).defaultPrevented).toBe(true);
+  emit("pointerup", 2, 1_500);
+  expect(phase()).toBe("running");
+});
+
+test("a pointerup followed by its touchend is one release", () => {
+  const { target, inputs, emit } = setup();
+  emit("pointerdown", 1, 10);
+  emit("pointerup", 1, 20);
+  lift(target, "touchend", 20);
+  expect(inputs).toEqual([
+    { type: "press", at: 10 },
+    { type: "release", at: 20 },
+  ]);
+});
+
+test("a cancelled touch with no pointercancel cancels the hold", () => {
+  const { target, inputs, emit } = setup();
+  emit("pointerdown", 1, 10);
+  lift(target, "touchcancel", 300);
+  expect(inputs).toEqual([
+    { type: "press", at: 10 },
+    { type: "cancel", at: 300 },
+  ]);
+});
+
+test("the last finger leaving frees a swipe and a quiet touch that lost their end", () => {
+  const { target, emit, phase } = withTimer();
+  emit("pointerdown", 1, 0);
+  claim(target, 1, 80);
+  lift(target, "touchend", 300);
+  // A second finger would be kept quiet while the swipe owned the first.
+  emit("pointerdown", 2, 2_000, { isPrimary: false });
+  expect(phase()).toBe("holding");
+});
+
+test("a mouse's hold is not ended by a finger leaving", () => {
+  const { target, inputs } = setup();
+  const unbind = bindTouch(
+    target,
+    (input) => inputs.push(input),
+    () => "idle",
+    { mouseOn: "output" },
+  );
+  const time = {
+    closest: (selector: string) => (selector === "output" ? time : null),
+  };
+  const down = new Event("pointerdown", { cancelable: true });
+  for (const [key, value] of Object.entries({
+    pointerId: 9,
+    timeStamp: 10,
+    pointerType: "mouse",
+    button: 0,
+    isPrimary: true,
+    target: time,
+  }))
+    Object.defineProperty(down, key, { value });
+  target.dispatchEvent(down);
+  inputs.length = 0;
+  lift(target, "touchend", 50);
+  expect(inputs).toEqual([]);
+  unbind();
+});
+
+// ---- a finger on a move of the scramble looks at it (DESIGN.md section 18a) ----
+
+test("a finger on a move holds nothing: no press, no release, and its click is its own", () => {
+  const { inputs, emit } = setup();
+  expect(emit("pointerdown", 1, 10, { look: true }).defaultPrevented).toBe(
+    false,
+  );
+  emit("pointermove", 1, 400, { clientX: 80, clientY: 0 });
+  emit("pointerup", 1, 900);
+  expect(emit("click", 1, 910).defaultPrevented).toBe(false);
+  expect(inputs).toEqual([]);
+});
+
+test("after a look the next touch on the ground times as ever", () => {
+  const { inputs, emit } = setup();
+  emit("pointerdown", 1, 10, { look: true });
+  emit("pointerup", 1, 300);
+  emit("pointerdown", 2, 400);
+  emit("pointerup", 2, 800);
+  expect(inputs).toEqual([
+    { type: "press", at: 400 },
+    { type: "release", at: 800 },
+  ]);
+});
+
+test("two hands down, the first on a move: the second times, and the first's lift changes nothing", () => {
+  const { inputs, emit, setPhase } = setup();
+  emit("pointerdown", 1, 10, { look: true });
+  emit("pointerdown", 2, 60, { isPrimary: false });
+  setPhase("holding");
+  emit("pointerup", 1, 500);
+  expect(inputs).toEqual([{ type: "press", at: 60 }]);
+  emit("pointerup", 2, 600);
+  expect(inputs).toEqual([
+    { type: "press", at: 60 },
+    { type: "release", at: 600 },
+  ]);
+});
+
+test("while the clock runs a touch on a move stops it like any other", () => {
+  const { inputs, emit, setPhase } = setup();
+  setPhase("running");
+  emit("pointerdown", 1, 10, { look: true });
+  expect(inputs).toEqual([{ type: "press", at: 10 }]);
+});
+
+test("a look's long press opens no menu, and a lost end leaves nothing behind", () => {
+  const { inputs, emit } = setup();
+  emit("pointerdown", 1, 10, { look: true });
+  expect(emit("contextmenu", 1, 520).defaultPrevented).toBe(true);
+  // Its end never came; the next touch starts clean and times.
+  emit("pointerdown", 2, 2000);
+  emit("pointerup", 2, 2400);
+  expect(inputs).toEqual([
+    { type: "press", at: 2000 },
+    { type: "release", at: 2400 },
+  ]);
 });

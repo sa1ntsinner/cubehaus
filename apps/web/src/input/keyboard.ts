@@ -1,10 +1,20 @@
 import type { TimerInput, TimerPhase } from "@cubehaus/timer";
 import type { KeyState } from "../keys/engine";
+import { strayControl } from "./focus-intent";
 import { isInteractive, isTyping } from "./target";
 
 export const defaultHandCodes = ["ControlLeft", "ControlRight"] as const;
 
 const MODIFIER = /^(Meta|OS|Control|Alt)(Left|Right)$/;
+
+/** Quit and Close Window (Cmd on a Mac, Ctrl elsewhere): they stop a solve and still act. */
+function leaves(key: KeyboardEvent): boolean {
+  return (
+    (key.metaKey || key.ctrlKey) &&
+    !key.altKey &&
+    (key.code === "KeyQ" || key.code === "KeyW")
+  );
+}
 
 export function bindKeyboard(
   target: EventTarget,
@@ -14,6 +24,8 @@ export function bindKeyboard(
     handle(key: KeyboardEvent, state: KeyState): boolean;
     modal?(): boolean;
     enabled?(): boolean;
+    /** Another screen is over the timer: every key is that screen's. */
+    asleep?(): boolean;
     inspecting?(): boolean;
     holding?(): boolean;
     startMode?: "space" | "two-hand";
@@ -41,12 +53,14 @@ export function bindKeyboard(
   };
   const down = (event: Event) => {
     const key = event as KeyboardEvent;
+    if (options?.asleep?.()) return;
     const phase = getPhase();
     const running = phase === "running";
     if (key.defaultPrevented && !running) return;
-    // A fresh key marks the timer; Escape discards the attempt.
+    // A fresh key marks the timer; Escape discards the attempt. Quit and Close Window stop
+    // it and go on: the desktop app waits until the solve is written (desktop-quit.ts).
     if (running) {
-      key.preventDefault();
+      if (!leaves(key)) key.preventDefault();
       if (!key.repeat) {
         clearHands();
         if (key.code === "Escape") {
@@ -60,7 +74,23 @@ export function bindKeyboard(
       return;
     }
     const modal = options?.modal?.();
-    const interactive = isInteractive(key.target);
+    // A control a pointer pressed, or one a closing sheet gave the focus back to, does not
+    // take Space or Enter: they are the timer's, and the focus goes to the timer's surface
+    // so the control's own key up presses nothing (input/focus-intent.ts).
+    const startKey =
+      options?.startCode === undefined ? "Space" : options.startCode;
+    const stray =
+      !modal &&
+      (key.code === "Space" || key.code === startKey || key.key === "Enter")
+        ? strayControl(key.target)
+        : null;
+    if (stray) {
+      if (key.key === "Enter") key.preventDefault();
+      const surface = stray.closest<HTMLElement>("[data-timer-surface]");
+      if (surface) surface.focus({ preventScroll: true });
+      else stray.blur();
+    }
+    const interactive = !stray && isInteractive(key.target);
     const allowed = !modal && !interactive && options?.enabled?.() !== false;
     const twoHand = options?.startMode === "two-hand";
     const hand = twoHand ? handBit(key.code) : 0;
@@ -130,6 +160,7 @@ export function bindKeyboard(
   };
   const up = (event: Event) => {
     const key = event as KeyboardEvent;
+    if (options?.asleep?.()) return;
     if (options?.startMode === "two-hand" && hands !== 0) {
       const hand = handBit(key.code);
       if (!(hands & hand)) return;

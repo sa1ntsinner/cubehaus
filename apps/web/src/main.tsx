@@ -1,15 +1,34 @@
+import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { inDesktopApp } from "./db/native";
+import { installFeel } from "./feel/install";
+import { installScreens } from "./feel/screens";
 import { closeOnBack } from "./input/back-field";
+import { installFocusIntent } from "./input/focus-intent";
 import { startHardwareKeys } from "./input/hardware-keys";
 import { trackKeyboardInset } from "./input/keyboard-inset";
 import { watchOffline } from "./offline";
-import { followThemeColor, followWidgetRoute, inPhoneApp } from "./phone-app";
+import {
+  followAppRoute,
+  followReducedTransparency,
+  followThemeColor,
+  inPhoneApp,
+} from "./phone-app";
 import { type LoadedSeed, loadSeed } from "./testing/load";
 import "./design/index.css";
 
 trackKeyboardInset(window);
+installFeel(document);
+installFocusIntent(document);
+// The left edge takes a screen back off the timer where no browser claims it first: the
+// app and a Home Screen web app (feel/screens.ts).
+installScreens(document, {
+  ownsEdge:
+    inPhoneApp() ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    window.matchMedia("(display-mode: standalone)").matches,
+});
 startHardwareKeys();
 // Android: Back closes the comment line or a panel instead of leaving the app.
 if (!inPhoneApp() && window.matchMedia("(pointer: coarse)").matches)
@@ -18,8 +37,9 @@ if (inPhoneApp()) {
   // input/behavior.css: in the app a long press selects nothing and opens no callout.
   document.documentElement.dataset.shell = "phone";
   followThemeColor(document);
-  // A widget's link (the trainer's Drill) opens the app on that screen.
-  void followWidgetRoute((hash) => {
+  followReducedTransparency(document);
+  // Native links open their own screen in the app.
+  void followAppRoute((hash) => {
     location.hash = hash;
   }).catch(() => {});
 }
@@ -27,6 +47,19 @@ if (inPhoneApp()) {
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
 const app = createRoot(root);
+const PadScreen = lazy(() =>
+  import("./pad/PadScreen").then(({ PadScreen }) => ({ default: PadScreen })),
+);
+const padRoute = () =>
+  location.pathname === "/pad"
+    ? location.hash.slice(1).toUpperCase()
+    : inPhoneApp() && /^#\/pad(?:\/([A-Z0-9]+))?$/.exec(location.hash)?.[0]
+      ? (location.hash.split("/")[2] ?? "")
+      : null;
+let renderedPad: string | null = null;
+window.addEventListener("hashchange", () => {
+  if (renderedPad !== null || padRoute() !== null) renderApp?.();
+});
 let renderApp: (() => void) | undefined;
 // Only the offline specs opt in so other specs can intercept network requests. The desktop
 // app runs from its bundled files and updates through its own signed updater, never the
@@ -79,7 +112,17 @@ const offline = offlineEnabled
     )
   : undefined;
 const render = (seed?: LoadedSeed) => {
-  renderApp = () =>
+  renderApp = () => {
+    const code = padRoute();
+    renderedPad = code;
+    if (code !== null) {
+      app.render(
+        <Suspense fallback={null}>
+          <PadScreen code={code} />
+        </Suspense>,
+      );
+      return;
+    }
     app.render(
       <App
         seed={seed}
@@ -93,6 +136,7 @@ const render = (seed?: LoadedSeed) => {
         }
       />,
     );
+  };
   renderApp();
 };
 const seed = loadSeed(location.search);

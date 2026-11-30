@@ -2,18 +2,26 @@ import type { EventId } from "@cubehaus/core";
 import { clockDials } from "@cubehaus/cube";
 import {
   type CSSProperties,
+  memo,
   type Ref,
   type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { Clock, type ClockState, clockBox } from "./Clock";
 import { polygonPoints } from "./geometry";
-import { PictureZoom, type ZoomState } from "./PictureZoom";
-import { cubeDrawing, cubeSizes, type TileDrawing } from "./picture";
+import { PictureZoom, reducedMotion, type ZoomState } from "./PictureZoom";
+import {
+  cubeDrawing,
+  cubeSizes,
+  netFace,
+  type TileDrawing,
+  type Turn,
+} from "./picture";
 import { squareDrawing } from "./square1";
 
 type PictureDrawing =
@@ -25,10 +33,13 @@ export function Drawing({
   drawing,
   scramble,
   svgRef,
+  sheen = true,
 }: {
   drawing: PictureDrawing;
   scramble: string;
   svgRef?: Ref<SVGSVGElement>;
+  /** False where the sheen is drawn apart, over the picture (`Sheen`). */
+  sheen?: boolean;
 }) {
   const gradient = `picture-sheen-${useId()}`;
   return (
@@ -66,20 +77,55 @@ export function Drawing({
             <path
               key={id}
               data-sticker={colour}
+              data-tile={id}
               d={path}
               style={{ "--d": `${delay}ms` } as StickerStyle}
             />
           ))}
-          <g data-part="picture-sheen" fill={`url(#${gradient})`}>
-            {drawing.stickers.map(({ id, path }) => (
-              <path key={id} d={path} />
-            ))}
-          </g>
+          {sheen && (
+            <g data-part="picture-sheen" fill={`url(#${gradient})`}>
+              {drawing.stickers.map(({ id, path }) => (
+                <path key={id} d={path} />
+              ))}
+            </g>
+          )}
         </>
       )}
     </svg>
   );
 }
+
+/**
+ * The tiles' sheen as a layer of its own over the picture. It is the same from one state
+ * to the next, so while a finger walks the scramble it is drawn once and kept: WebKit
+ * paints a 7×7's 294 shaded tiles again for every change in the drawing they lie in,
+ * which cost a frame or two a move in the iPhone app (2026-11-30).
+ */
+const Sheen = memo(
+  function Sheen({ viewBox, paths }: { viewBox: string; paths: string[] }) {
+    const gradient = `picture-sheen-${useId()}`;
+    return (
+      <svg data-part="picture-sheen-layer" viewBox={viewBox} aria-hidden="true">
+        <defs>
+          <linearGradient id={gradient} x1="0" y1="0" x2="0.35" y2="1">
+            <stop offset="0" stopColor="#fff" stopOpacity="0.12" />
+            <stop offset="0.45" stopColor="#fff" stopOpacity="0" />
+            <stop offset="1" stopColor="#000" stopOpacity="0.08" />
+          </linearGradient>
+        </defs>
+        <g data-part="picture-sheen" fill={`url(#${gradient})`}>
+          {paths.map((path) => (
+            <path key={path} d={path} />
+          ))}
+        </g>
+      </svg>
+    );
+  },
+  (before, after) =>
+    before.viewBox === after.viewBox &&
+    before.paths.length === after.paths.length &&
+    before.paths.every((path, index) => path === after.paths[index]),
+);
 
 async function otherDrawing(
   event: EventId,
@@ -92,7 +138,7 @@ async function otherDrawing(
   return flatDrawing(event, alg);
 }
 
-function useDrawing(event: EventId, alg: string) {
+export function useDrawing(event: EventId, alg: string) {
   const size = cubeSizes[event];
   const net = useMemo(
     () => (size === undefined ? null : cubeDrawing(size, alg)),
@@ -117,14 +163,73 @@ function useDrawing(event: EventId, alg: string) {
   return net ?? loaded;
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+/** A quarter turn, and a half: brisk, most of the way in the first third. */
+const TURN_MS = 200;
+const HALF_TURN_MS = 260;
+
+/**
+ * One move on or back under a finger: the face turns into its new state over the core,
+ * above its neighbours, while the strips beside it change colour in place. Drawn as a
+ * copy over the picture, which already shows the new state, and gone when it has turned.
+ */
+function playTurn(svg: SVGSVGElement, size: number, turn: Turn) {
+  svg.querySelector('[data-part="picture-turn"]')?.remove();
+  const face = netFace(size, turn.face);
+  if (!face || typeof svg.animate !== "function") return;
+  const path = (name: string) => {
+    const one = document.createElementNS(SVG, "path");
+    one.setAttribute("d", face.body);
+    one.dataset.part = name;
+    return one;
+  };
+  const group = document.createElementNS(SVG, "g");
+  group.dataset.part = "picture-turn";
+  group.setAttribute("aria-hidden", "true");
+  const layer = document.createElementNS(SVG, "g");
+  layer.dataset.part = "picture-layer";
+  layer.append(path("picture-body"));
+  const tiles = [...svg.querySelectorAll<SVGPathElement>("[data-sticker]")];
+  const sheens = svg.querySelector('[data-part="picture-sheen"]');
+  const sheen = sheens?.cloneNode(false) as SVGGElement | undefined;
+  for (const [index, tile] of tiles.entries()) {
+    if (!tile.dataset.tile?.startsWith(`${turn.face}-`)) continue;
+    layer.append(tile.cloneNode(false));
+    const shine = sheens?.children[index];
+    if (shine) sheen?.append(shine.cloneNode(false));
+  }
+  if (sheen) layer.append(sheen);
+  layer.style.transformOrigin = `${face.cx}px ${face.cy}px`;
+  // The well the layer turns in: the core, over the tiles that have already changed.
+  group.append(path("picture-body"), layer);
+  svg.append(group);
+  const half = Math.abs(turn.quarters) === 2;
+  const spin = layer.animate(
+    [
+      { transform: `rotate(${-90 * turn.quarters}deg)` },
+      { transform: "rotate(0deg)" },
+    ],
+    {
+      duration: half ? HALF_TURN_MS : TURN_MS,
+      easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+    },
+  );
+  const done = () => group.remove();
+  spin.finished.then(done, done);
+}
+
 export function Picture({
   event,
   scramble,
   alg,
   stepping,
+  touch = false,
+  turn,
   buttonRef,
   lineRef,
   label,
+  closeLabel = "Close",
+  closeWord = "Close",
   zoom,
   onOpen,
   onClosed,
@@ -133,10 +238,17 @@ export function Picture({
   event: EventId;
   scramble: string;
   alg: string;
-  stepping: boolean;
+  /** The picture follows a pointer or a finger; `jump`: at once, with no fade at all. */
+  stepping: boolean | "jump";
+  /** A finger is walking the scramble, or its step still stands. */
+  touch?: boolean;
+  /** Under a finger, one move on or back: its face turns (a new `id` is a new turn). */
+  turn?: (Turn & { id: number }) | undefined;
   buttonRef: Ref<HTMLButtonElement>;
   lineRef: RefObject<HTMLParagraphElement | null>;
   label: string;
+  closeLabel?: string;
+  closeWord?: string;
   zoom: ZoomState;
   onOpen: () => void;
   onClosed: () => void;
@@ -145,6 +257,44 @@ export function Picture({
 }) {
   const source = useRef<SVGSVGElement>(null);
   const drawing = useDrawing(event, alg);
+  const turnId = turn?.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one id is one turn.
+  useLayoutEffect(() => {
+    const svg = source.current;
+    const size = cubeSizes[event];
+    if (!svg || !turn || size === undefined) {
+      svg?.querySelector('[data-part="picture-turn"]')?.remove();
+      return;
+    }
+    if (reducedMotion()) {
+      svg.querySelector('[data-part="picture-turn"]')?.remove();
+      return;
+    }
+    playTurn(svg, size, turn);
+  }, [turnId]);
+  // Under a finger the picture changes many times a second: its sheen stands apart.
+  const apart = touch && drawing !== null && "stickers" in drawing;
+  // Exactly over the drawing, wherever the layout put it: measured, not laid out again
+  // (WebKit and Chromium place an absolute svg of automatic width differently). Both
+  // boxes are read at one moment, so the flight the picture may be in cancels out.
+  useLayoutEffect(() => {
+    const svg = source.current;
+    const button = svg?.parentElement;
+    const layer = button?.querySelector<SVGSVGElement>(
+      '[data-part="picture-sheen-layer"]',
+    );
+    if (!apart || !svg || !button || !layer) return;
+    const outer = button.getBoundingClientRect();
+    const inner = svg.getBoundingClientRect();
+    // The button's own width, before any transform and unrounded.
+    const own = Number.parseFloat(getComputedStyle(button).width);
+    const scale = own > 0 ? outer.width / own : 1;
+    if (!(scale > 0)) return;
+    layer.style.left = `${(inner.left - outer.left) / scale}px`;
+    layer.style.top = `${(inner.top - outer.top) / scale}px`;
+    layer.style.width = `${inner.width / scale}px`;
+    layer.style.height = `${inner.height / scale}px`;
+  }, [apart]);
   if (drawing === null) return null;
   const [, , width, height] = drawing.viewBox;
 
@@ -156,7 +306,7 @@ export function Picture({
         data-size={size}
         data-event={event}
         data-no-timer
-        data-stepping={stepping ? "" : undefined}
+        data-stepping={stepping === "jump" ? "jump" : stepping ? "" : undefined}
       >
         <button
           ref={buttonRef}
@@ -166,7 +316,18 @@ export function Picture({
           aria-expanded={zoom === "open"}
           onClick={onOpen}
         >
-          <Drawing drawing={drawing} scramble={scramble} svgRef={source} />
+          <Drawing
+            drawing={drawing}
+            scramble={scramble}
+            svgRef={source}
+            sheen={!apart}
+          />
+          {apart && "stickers" in drawing && (
+            <Sheen
+              viewBox={drawing.viewBox.join(" ")}
+              paths={drawing.stickers.map(({ path }) => path)}
+            />
+          )}
         </button>
       </figure>
       {zoom !== null && (
@@ -175,6 +336,8 @@ export function Picture({
           line={lineRef}
           aspect={width / height}
           label={label}
+          closeLabel={closeLabel}
+          closeWord={closeWord}
           closing={zoom === "closing"}
           onClosed={onClosed}
         >

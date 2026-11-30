@@ -1,0 +1,61 @@
+/**
+ * Haptics on the moments that mean something (DESIGN.md section 16): the timer starting
+ * and stopping, a new best, a toggle, a destructive action, a part pulled past the point
+ * where letting go acts, a tile lifted. Only the iPhone app plays them, through UIKit's
+ * own generators; a web page on iOS has none, and other phones keep their vibration for
+ * the inspection calls alone (calls.ts). Every call returns at once: the bridge message
+ * goes out after the caller's work, never in its way.
+ */
+import { callPhone, inPhoneApp, type NativeHaptic } from "../phone-app";
+
+export type Haptic =
+  | "start"
+  | "stop"
+  | "best"
+  | "toggle"
+  | "detent"
+  | "step"
+  | "lift"
+  | "destroy";
+
+/** Which feedback each moment plays. */
+export const HAPTICS: Record<Haptic, NativeHaptic> = {
+  // The hands leave the screen: a light tap says the clock runs.
+  start: "light",
+  // The hand comes down: a firmer one, the solve is done.
+  stop: "medium",
+  best: "success",
+  toggle: "selection",
+  detent: "rigid",
+  // The finger passes onto the next move of the scramble: the picker's tick.
+  step: "selection",
+  lift: "medium",
+  destroy: "warning",
+};
+
+type Native = (style: NativeHaptic) => void;
+let native: Native | null | undefined;
+/** Settings › Timer › Vibration: off, nothing plays. */
+let allowed = true;
+
+export function allowHaptics(on: boolean): void {
+  allowed = on;
+}
+
+/** Plays a moment's feedback in the phone app; nothing anywhere else. */
+export function haptic(moment: Haptic): void {
+  if (!allowed) return;
+  if (native === undefined) native = inPhoneApp() ? send : null;
+  if (!native) return;
+  const play = native;
+  queueMicrotask(() => play(HAPTICS[moment]));
+}
+
+function send(style: NativeHaptic) {
+  void callPhone("haptic", { style }).catch(() => {});
+}
+
+/** For tests: plays through `play` instead of the app. */
+export function playHapticsWith(play: Native | null): void {
+  native = play;
+}

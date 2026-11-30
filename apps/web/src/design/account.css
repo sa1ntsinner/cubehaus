@@ -1,0 +1,510 @@
+/*
+ * Settings › Account (DESIGN.md section 5, 2026-11-25): one narrow column, the way back,
+ * the title and everything under it on one left edge. Signed out it is a stack of sign-in
+ * buttons, a quiet "or", the two fields, one main button and two quiet words; signed in,
+ * the rows of Settings at the same width.
+ */
+
+[data-part="settings"][data-screen="account"] {
+  width: min(448px, 100%);
+}
+[data-screen="account"] h1 {
+  margin: var(--s4) 0 var(--s6);
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+@media (max-width: 699px) {
+  [data-screen="account"] h1 {
+    margin: var(--s2) 0 var(--s5);
+    font-size: 28px;
+  }
+}
+
+/* Signed out, one plain line under the title: what an account is for. */
+[data-part="account-lead"] {
+  margin: calc(var(--s2) - var(--s6)) 0 var(--s5);
+  color: var(--dim);
+  font-size: 16px;
+  line-height: 1.4;
+}
+@media (max-width: 699px) {
+  [data-part="account-lead"] {
+    margin-top: calc(var(--s1) - var(--s5));
+  }
+}
+
+/*
+ * The controls' one shape. Sign-in buttons follow the theme as the providers' rules allow:
+ * Google's light button (white, a 1 px #747775 edge) on a light ground, its dark one
+ * (#131314, a 1 px #8E918F edge) on a dark ground. Apple's is white in both: with the
+ * same edge on a light ground ("white with outline"), and as the one bright button on a
+ * dark ground, where Apple's black button may not stand. Fields and the main button take
+ * the same height and corners.
+ */
+[data-screen="account"] {
+  --control-h: 44px;
+  --control-r: 22px;
+  --control-pad: 18px;
+  --sign-ground: #ffffff;
+  --sign-edge: #747775;
+  --sign-ink: #000000;
+  --sign-veil: rgb(0 0 0 / 5%);
+}
+:root[data-theme="dark"] [data-screen="account"] {
+  --sign-ground: #131314;
+  --sign-edge: #8e918f;
+  --sign-ink: #ffffff;
+  --sign-veil: rgb(255 255 255 / 7%);
+}
+/* Apple's own artwork has a white ground of its own, so its button is white throughout. */
+[data-screen="account"] [data-provider="apple"] {
+  /* The file's square ground stops at the button's round ends; the logo is not touched. */
+  overflow: clip;
+  --sign-ground: #ffffff;
+  --sign-ink: #000000;
+  --sign-veil: rgb(0 0 0 / 6%);
+}
+:root[data-theme="dark"] [data-screen="account"] [data-provider="apple"] {
+  --sign-edge: #ffffff;
+}
+/* With a fine pointer the controls need no finger's height. */
+@media (hover: hover) and (pointer: fine) {
+  [data-screen="account"] {
+    --control-h: 40px;
+    --control-r: 20px;
+  }
+}
+
+/* Marks: 20 px; the WCA's cube fills its square edge to edge, so 22 px weighs the same. */
+[data-part="provider-mark"] {
+  display: inline-flex;
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+[data-part="provider-mark"] > :is(img, svg) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+[data-part="provider-mark"]:is([data-mark="wca"], [data-mark="passkey"]) {
+  width: 22px;
+  height: 22px;
+}
+:root[data-theme="dark"] [data-part="provider-mark"] > [data-ground="light"],
+:root:not([data-theme="dark"])
+  [data-part="provider-mark"]
+  > [data-ground="dark"] {
+  display: none;
+}
+
+/* The sign-in buttons: one column, Apple first; the words centred with or without a mark. */
+[data-part="account-providers"] {
+  display: grid;
+  gap: 10px;
+}
+[data-part="provider-button"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: var(--control-h);
+  padding-inline: 46px;
+  border-radius: var(--control-r);
+  background: var(--sign-ground);
+  color: var(--sign-ink);
+  /* Apple's proportion: the words 43 % of the height. */
+  font-size: 19px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  --press: 0.98;
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease,
+    var(--press-t);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-part="provider-button"] {
+    font-size: 17px;
+  }
+}
+/* The narrowest phones keep every title whole. */
+@media (max-width: 359px) {
+  [data-part="provider-button"] {
+    padding-inline: 42px;
+    font-size: 18px;
+  }
+}
+/* The edge and the hover's veil lie over the button, Apple's file included. */
+[data-part="provider-button"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--sign-edge);
+  pointer-events: none;
+  transition: background-color 120ms ease;
+}
+[data-part="provider-title"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity 120ms ease;
+}
+[data-part="provider-button"] > [data-part="provider-mark"] {
+  position: absolute;
+  inset-inline-start: var(--control-pad);
+  top: 50%;
+  translate: 0 -50%;
+}
+/*
+ * Apple's left-aligned file, whole and as tall as the button: it carries its own room
+ * above and below the logo. Moved in so the logo's middle stands where the other marks'
+ * do (20 px wide at the button's padding; the file is 31 x 44 with the logo centred).
+ */
+[data-part="apple-logo"] {
+  position: absolute;
+  top: 0;
+  inset-inline-start: calc(
+    var(--control-pad) +
+    10px -
+    var(--control-h) *
+    15.5 / 44
+  );
+  width: auto;
+  height: var(--control-h);
+  max-width: none;
+}
+[data-part="provider-button"]:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+/* The one being opened stays whole while the others step back. */
+[data-part="provider-button"][aria-busy="true"] {
+  opacity: 1;
+  cursor: progress;
+}
+[data-part="provider-button"][aria-busy="true"] [data-part="provider-title"] {
+  opacity: 0.55;
+}
+@media (hover: hover) {
+  [data-part="provider-button"]:hover:enabled::after {
+    background: var(--sign-veil);
+  }
+}
+
+/* "or": room and a quiet word, no rule. */
+[data-part="account-or"] {
+  margin: var(--s3) 0 var(--s2);
+  color: var(--gutter);
+  font-size: 14px;
+  text-align: center;
+}
+
+/*
+ * Signed in: the rows of Settings at the column's width. A row's name in `dim` at the left,
+ * its detail in `dim` and its action in `ink` at the right edge.
+ */
+[data-screen="account"] li button {
+  min-width: 44px;
+  min-height: 44px;
+  white-space: nowrap;
+  text-underline-offset: 0.2em;
+}
+[data-screen="account"] [data-part="account-value"] {
+  overflow-wrap: anywhere;
+}
+[data-screen="account"]
+  :is([data-part="account-inline"], [data-part="account-actions"]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+/* A sign-in method's detail (its email or WCA ID) stands on the line of its action. */
+[data-screen="account"] span[data-part="account-actions"] {
+  align-items: center;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+[data-screen="account"] [data-part="account-inline"] {
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 100%;
+}
+/* The fields of a row (a device's name, a new password) on the row's hairline. */
+[data-screen="account"] li input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  margin-inline-end: auto;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--gutter);
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+}
+@media (pointer: coarse) {
+  [data-screen="account"] li input {
+    font-size: 16px;
+  }
+}
+[data-screen="account"]
+  :is(li > span:first-child, [data-part="account-value"]):not([data-error]) {
+  color: var(--dim);
+}
+[data-screen="account"] [data-error] {
+  color: var(--error);
+}
+[data-screen="account"] li[data-part="account-actions"] {
+  justify-content: flex-end;
+}
+[data-screen="account"] li[data-part="account-actions"] button[type="submit"] {
+  font-weight: 600;
+}
+/* The question's action pair: the main answer 600 ink, the other 500 dim. */
+[data-screen="account"] [data-action="account-merge"] {
+  font-weight: 600;
+}
+[data-screen="account"] [data-action="account-clean"] {
+  color: var(--dim);
+}
+@media (hover: hover) {
+  [data-screen="account"] [data-action="account-clean"]:hover {
+    color: var(--ink);
+  }
+  [data-screen="account"] li button:hover:enabled {
+    text-decoration: underline;
+  }
+}
+/* A wrapped question's answers start at its edge, as the database's ways out do. */
+[data-screen="account"] li[data-setting="sync-question"] {
+  padding-block: 8px;
+}
+[data-screen="account"]
+  [data-setting="sync-question"]
+  [data-action="account-merge"] {
+  padding-inline-start: 0;
+}
+/* Link and Unlink end on the same edge as every other row's word. */
+[data-screen="account"] [data-part="account-methods"] li button {
+  text-align: end;
+}
+/* A sign-in method's mark stands before its name; names share one edge. */
+[data-part="account-methods"] li > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s3);
+}
+[data-part="account-methods"] [data-part="provider-mark"] {
+  width: 18px;
+  height: 18px;
+}
+/*
+ * Apple's logo-only file is 56 px square around a 15 x 19 logo on its own black or white
+ * ground, the page's own: drawn whole at 48 px so the logo weighs as the others, its
+ * room spilling past the 18 px place.
+ */
+[data-part="account-methods"] [data-mark="apple"] > img {
+  width: 48px;
+  height: 48px;
+  max-width: none;
+  margin: -15px;
+}
+[data-part="account-methods"]
+  li:not(:has([data-part="provider-mark"]))
+  > span:first-child {
+  padding-inline-start: 30px;
+}
+/* The account's own actions stand apart from the device list; deleting comes last, quiet. */
+[data-screen="account"] section > ul + ul {
+  margin-top: var(--s7);
+}
+[data-screen="account"] li > [data-action="account-delete"] {
+  color: var(--dim);
+}
+
+/*
+ * The form: each field a filled capsule with its name inside at the leading edge and the
+ * value after it, the names in one column so the values start on one line, as the rows of
+ * Settings read. Under the fields one line that is always there for what the form says
+ * back, then the main button and two quiet words.
+ */
+[data-part="account-form"] {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--s4);
+  row-gap: 10px;
+  animation: account-form-in 120ms ease-out;
+}
+@keyframes account-form-in {
+  from {
+    opacity: 0;
+  }
+}
+[data-part="account-form"] > * {
+  grid-column: 1 / -1;
+}
+[data-screen="account"] [data-part="account-field"] {
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  height: var(--control-h);
+  padding-inline: var(--control-pad);
+  border-radius: var(--control-r);
+  background: var(--line);
+  font-size: 16px;
+  cursor: text;
+  transition: background-color 120ms ease;
+}
+[data-part="account-field"] > span {
+  color: var(--dim);
+}
+[data-screen="account"] [data-part="account-field"] > input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  /* 16 px: iOS zooms the page into a smaller field. */
+  font: inherit;
+  font-size: 16px;
+}
+/* The browser's own fill keeps the field's ground. */
+[data-part="account-field"] > input:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  box-shadow: 0 0 0 100px var(--line) inset;
+}
+[data-part="account-field"]:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  [data-part="account-field"]:hover:not(:focus-within) {
+    background: color-mix(in srgb, var(--line), var(--ink) 4%);
+  }
+}
+
+/* What the form says back: one line kept in place, so nothing under it moves. */
+[data-part="account-message"] {
+  min-height: 20px;
+  padding-inline: var(--control-pad);
+  color: var(--dim);
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-part="account-message"] > p {
+  margin: 0;
+}
+
+/* The one main action: the page's ink as its ground. */
+[data-part="account-submit"] {
+  height: var(--control-h);
+  border-radius: var(--control-r);
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  --press: 0.98;
+  transition:
+    background-color 120ms ease,
+    opacity 120ms ease,
+    color 120ms ease,
+    var(--press-t);
+}
+[data-part="account-submit"]:disabled {
+  background: var(--line);
+}
+[data-part="account-submit"][aria-busy="true"] {
+  opacity: 1;
+  color: color-mix(in srgb, var(--ground), var(--ink) 40%);
+  cursor: progress;
+}
+@media (hover: hover) {
+  [data-part="account-submit"]:hover:enabled {
+    background: color-mix(in srgb, var(--ink), var(--ground) 14%);
+  }
+}
+
+/* Two quiet words under it, one at each edge of the fields' text. */
+[data-part="account-links"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 2px 0 0;
+}
+[data-screen="account"]
+  [data-part="account-form"]
+  > [data-part="account-links"]
+  > button {
+  min-height: 44px;
+  /* The outer side lines the words up with the fields' text; the inner sides are the
+     room between the two, so both fit side by side at 320 px (Russian included). */
+  padding-inline: var(--control-pad) var(--s2);
+  color: var(--dim);
+  font-size: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    var(--press-t);
+}
+[data-screen="account"]
+  [data-part="account-form"]
+  > [data-part="account-links"]
+  > button:last-child:not(:first-child) {
+  padding-inline: var(--s2) var(--control-pad);
+}
+[data-screen="account"]
+  [data-part="account-form"]
+  > [data-part="account-links"]
+  > button:disabled {
+  color: var(--gutter);
+  cursor: default;
+}
+@media (hover: hover) {
+  [data-part="account-form"]
+    > [data-part="account-links"]
+    > button:hover:enabled {
+    color: var(--ink);
+  }
+}
+
+/* The page the apps open for a passkey: its one button, then the way back to the app. */
+[data-part="account-providers"] > [data-action="account-open-app"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+/* Forced colours drop the fills that draw these boxes: a system border keeps each one a
+   visible button or field (A6, 2026-11-26). */
+@media (forced-colors: active) {
+  [data-part="provider-button"],
+  [data-part="account-submit"] {
+    border: 1px solid ButtonText;
+  }
+  [data-screen="account"] [data-part="account-field"] {
+    border: 1px solid CanvasText;
+  }
+  [data-part="account-field"]:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  /* A provider's mark is its own picture, drawn as the provider gives it. */
+  [data-part="provider-mark"] {
+    forced-color-adjust: none;
+  }
+}

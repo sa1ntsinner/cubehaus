@@ -1,0 +1,274 @@
+import { formatTime } from "@cubehaus/core";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import type { Settings } from "../settings";
+import { bluetoothReach } from "./bluetooth";
+import { connectHardware, disconnectHardware } from "./connect";
+import { type HardwareKind, linkState, watchLink } from "./link";
+import { hardwareWords, statusWord } from "./words";
+import "./hardware.css";
+
+/** Settings › Timer: what starts the timer, and the connection when it is outside. */
+export function HardwareRows({
+  values,
+  enabled,
+  set,
+  sheet,
+  onSheet,
+}: {
+  values: Pick<Settings, "timerInput" | "language" | "precision">;
+  enabled: boolean;
+  set: (value: Settings["timerInput"]) => void;
+  sheet: boolean;
+  onSheet: (open: boolean) => void;
+}) {
+  const words = hardwareWords(values.language);
+  const link = useSyncExternalStore(watchLink, linkState);
+  const kind = values.timerInput === "keys" ? null : values.timerInput;
+  // Where this browser cannot reach a Bluetooth timer at all, the row says so before
+  // anyone taps; the iPhone app reaches one through its own plugin ("app").
+  const reach = kind === "bluetooth" ? bluetoothReach() : null;
+  const blocked =
+    reach === "needsApp" || reach === "unsupported" ? reach : null;
+  const live =
+    link.kind === kind &&
+    (link.status === "asking" ||
+      link.status === "listening" ||
+      link.status === "connected");
+  return (
+    <>
+      <li data-setting="timerInput">
+        <label htmlFor="setting-timerInput">{words.input}</label>{" "}
+        <select
+          id="setting-timerInput"
+          value={values.timerInput}
+          disabled={!enabled}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            disconnectHardware();
+            set(value === "stackmat" || value === "bluetooth" ? value : "keys");
+          }}
+        >
+          <option value="keys">{words.inputs.keys}</option>
+          <option value="stackmat">{words.inputs.stackmat}</option>
+          <option value="bluetooth">{words.inputs.bluetooth}</option>
+        </select>
+      </li>
+      {kind && (
+        <li data-setting="hardware" data-row-action>
+          <span id="hardware-label">{words.timer}</span>
+          <span data-part="hardware-status" role="status">
+            {blocked
+              ? blocked === "unsupported"
+                ? words.bluetoothUnavailable
+                : words.status.needsApp
+              : statusWord(
+                  words,
+                  kind,
+                  link.kind === kind ? link.status : "off",
+                )}
+          </span>
+          {!blocked && (
+            <button
+              type="button"
+              data-action="hardware-connect"
+              aria-describedby="hardware-label"
+              disabled={!enabled}
+              onClick={() => {
+                if (live) disconnectHardware();
+                else onSheet(true);
+              }}
+            >
+              {live ? words.disconnect : words.connect}
+            </button>
+          )}
+        </li>
+      )}
+      {kind &&
+        sheet &&
+        createPortal(
+          <ConnectSheet
+            kind={kind}
+            language={values.language}
+            precision={values.precision}
+            onClose={() => onSheet(false)}
+          />,
+          document.body,
+        )}
+    </>
+  );
+}
+
+/**
+ * One sheet: what to plug in or switch on, a live status line, and a test that asks for
+ * one start and stop and shows the time the app heard.
+ */
+function ConnectSheet({
+  kind,
+  language,
+  precision,
+  onClose,
+}: {
+  kind: HardwareKind;
+  language: "en" | "ru";
+  precision: 2 | 3;
+  onClose: () => void;
+}) {
+  const words = hardwareWords(language);
+  const link = useSyncExternalStore(watchLink, linkState);
+  const modal = useRef<HTMLDialogElement>(null);
+  const [microphones, setMicrophones] = useState<MediaDeviceInfo[]>([]);
+  const [deviceId, setDeviceId] = useState("");
+  const [mac, setMac] = useState("");
+  const macValid = !mac || /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac);
+  useEffect(() => {
+    if (kind !== "stackmat" || link.status === "asking") return;
+    let active = true;
+    void navigator.mediaDevices
+      ?.enumerateDevices()
+      .then((devices) => {
+        if (active)
+          setMicrophones(
+            devices.filter(
+              (device) =>
+                device.kind === "audioinput" &&
+                device.deviceId &&
+                device.deviceId !== "default",
+            ),
+          );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [kind, link.status]);
+  const reach = kind === "bluetooth" ? bluetoothReach() : null;
+  const blocked = reach === "needsApp" || reach === "unsupported";
+
+  useEffect(() => {
+    const dialog = modal.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  const status = blocked
+    ? reach === "unsupported"
+      ? words.bluetoothUnavailable
+      : words.status.needsApp
+    : link.kind !== kind
+      ? words.status.off
+      : link.status === "listening" && kind === "bluetooth"
+        ? words.searching
+        : statusWord(words, kind, link.status);
+  const live = link.kind === kind && link.status !== "off";
+  const failed =
+    link.kind === kind &&
+    (link.status === "denied" ||
+      link.status === "failed" ||
+      link.status === "notChosen" ||
+      link.status === "noInput" ||
+      link.status === "busy" ||
+      link.status === "unsupported" ||
+      link.status === "lost");
+
+  return (
+    <dialog
+      ref={modal}
+      data-part="hardware-sheet"
+      data-no-timer
+      aria-labelledby="hardware-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      // Escape closes this sheet only: Settings and the timer listen for it on the window.
+      onKeyDown={(event) => {
+        if (event.key === "Escape") event.stopPropagation();
+      }}
+    >
+      <section>
+        <button type="button" data-action="dialog-close" onClick={onClose}>
+          {words.back}
+        </button>
+        <h1 id="hardware-title">{words.title[kind]}</h1>
+        {!blocked && <p data-part="hardware-plug">{words.plug[kind]}</p>}
+        {microphones.length > 0 && (
+          <div data-part="hardware-microphone">
+            <label htmlFor="hardware-microphone">{words.microphone}</label>
+            <select
+              id="hardware-microphone"
+              value={deviceId}
+              onChange={(event) => {
+                const deviceId = event.currentTarget.value;
+                setDeviceId(deviceId);
+                if (live) void connectHardware(kind, { deviceId });
+              }}
+            >
+              <option value="">{words.defaultMic}</option>
+              {microphones.map((device, index) => (
+                <option key={device.deviceId} value={device.deviceId}>
+                  {device.label || `${words.microphone} ${index + 1}`}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <p
+          data-part="hardware-line"
+          role="status"
+          data-status={blocked ? reach : live ? link.status : "off"}
+        >
+          {status}
+          {live && link.device ? ` · ${link.device}` : ""}
+        </p>
+        {kind === "stackmat" &&
+          live &&
+          link.health &&
+          link.health.packets > 0 && (
+            <p data-part="hardware-line">
+              {words.health(
+                link.health.packetsPerSecond,
+                link.health.failures,
+                link.health.polarity,
+              )}
+            </p>
+          )}
+        {kind === "bluetooth" && failed && (
+          <div data-part="hardware-microphone">
+            <label htmlFor="hardware-mac">{words.mac}</label>
+            <input
+              id="hardware-mac"
+              maxLength={17}
+              value={mac}
+              onChange={(event) => setMac(event.currentTarget.value)}
+            />
+          </div>
+        )}
+        {link.kind === kind && link.status === "connected" && (
+          <p data-part="hardware-test" role="status">
+            {link.lastStop === null
+              ? words.test
+              : words.heard(formatTime(link.lastStop, { precision }))}
+          </p>
+        )}
+        <nav>
+          {!blocked && (!live || failed) && (
+            <button
+              type="button"
+              data-action="hardware-start"
+              disabled={!macValid}
+              onClick={() => void connectHardware(kind, { deviceId, mac })}
+            >
+              {words.connect}
+            </button>
+          )}
+          {link.kind === kind && link.status === "connected" && (
+            <button type="button" data-action="hardware-done" onClick={onClose}>
+              {words.done}
+            </button>
+          )}
+        </nav>
+      </section>
+    </dialog>
+  );
+}

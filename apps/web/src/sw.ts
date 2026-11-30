@@ -18,10 +18,10 @@ const shell = new URL("index.html", scope).href;
 const buildsName = `${cachePrefix}builds`;
 const servingKey = new URL("cubehaus-serving", scope).href;
 const assets = new URL("assets/", scope).href;
-// The static pages beside the app answer a page load as themselves, under either address:
-// the host redirects `privacy.html` to `privacy`. Every other page load is the app.
+// The static pages beside the app answer a page load as themselves, under either address
+// (server/site.ts serves both).
 const pages = new Map(
-  ["privacy", "support"].flatMap((name) => {
+  ["privacy", "support", "licenses"].flatMap((name) => {
     const file = new URL(`${name}.html`, scope).href;
     return [
       [file, file],
@@ -29,6 +29,10 @@ const pages = new Map(
     ];
   }),
 );
+// The app's own addresses. A page load of any other address goes to the server, which
+// answers a screen's name with its address and anything else with the not-found page;
+// offline, the app opens instead.
+const app = new Set([scope, shell, new URL("pad", scope).href]);
 
 // Every file is fetched and checked before any is stored, so an install with a missing or
 // altered file leaves no cache. A host may answer `index.html` with a redirect to `/`; a
@@ -95,16 +99,31 @@ worker.addEventListener("activate", (event) => {
 worker.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
+  // The server answers its own addresses: a provider returns a sign-in to /api by a page
+  // load, and the app's page there would swallow it.
+  const { pathname } = new URL(request.url);
+  if (pathname.startsWith("/api/") || pathname.startsWith("/.well-known/"))
+    return;
   // A precached file is the same file under any query: the icons are addressed with their
   // hash (vite.config.ts). A page load of a file's own address is that file, an icon for
   // example, never the app.
   const bare = request.url.replace(/[?#].*$/, "");
-  const key =
-    request.mode === "navigate" && request.url.startsWith(scope)
-      ? (pages.get(bare) ?? (files.has(bare) ? bare : shell))
-      : files.has(bare)
-        ? bare
-        : request.url;
+  const navigate = request.mode === "navigate" && request.url.startsWith(scope);
+  if (navigate && !pages.has(bare) && !files.has(bare) && !app.has(bare)) {
+    event.respondWith(
+      fetch(request).catch(async () => {
+        const response = await caches.match(shell, { cacheName });
+        if (!response || response.redirected) throw new TypeError("Offline");
+        return response;
+      }),
+    );
+    return;
+  }
+  const key = navigate
+    ? (pages.get(bare) ?? (files.has(bare) ? bare : shell))
+    : files.has(bare)
+      ? bare
+      : request.url;
   if (!files.has(key)) {
     if (request.url.startsWith(assets))
       event.respondWith(

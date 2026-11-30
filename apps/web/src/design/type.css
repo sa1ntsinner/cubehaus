@@ -21,13 +21,21 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--double);
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
   border-radius: 2px;
 }
 /* A click focuses the calendar and the trend for their arrow keys; only the keyboard rings. */
 :focus:not(:focus-visible) {
   outline: none;
+}
+/* Nor does a finger: focus a touch moved (a sheet handing it back) shows no ring until a
+   key is pressed (feel/install.ts). Every ring takes its colour from `--ring`. */
+:root {
+  --ring: var(--double);
+}
+:root[data-input="touch"] {
+  --ring: transparent;
 }
 
 /* Buttons and fields are words on the ground: no boxes, no fills. */
@@ -47,20 +55,26 @@ button {
   transition:
     color 120ms ease,
     opacity 120ms ease,
-    transform 120ms ease;
+    var(--press-t);
 }
-button:disabled {
+/*
+ * Unavailable, one look everywhere (DESIGN.md section 17a): a control that cannot act now
+ * keeps its place and its shape, and its words or glyph turn `gutter`, in every theme and
+ * in a custom one. Never faded with opacity, never a press, never a hover. A filled
+ * control (the account's main button) takes the `line` fill under the same `gutter`.
+ */
+:is(button, select, a[href], [role="button"], [role="tab"]):is(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  color: var(--gutter);
   cursor: default;
-  opacity: 0.4;
+  text-decoration: none;
 }
-/* One press for every control a finger presses: buttons and the links that stand as
-   words of their own (the status line, the way back); a link inside a sentence is text. */
-button:active:not(:disabled),
-a[href]:is([data-action], [data-part]):active {
-  transform: scale(0.96);
-}
-a[href]:is([data-action], [data-part]) {
-  transition: transform 120ms ease;
+/* The press itself is design/motion.css's, one for every control. */
+a[href]:is([data-action], [data-part]),
+[role="tab"] {
+  transition: var(--press-t);
 }
 select {
   appearance: none;
@@ -94,7 +108,9 @@ output,
   *,
   *::before,
   *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every animation rule */
     transition-duration: 1ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion has to beat every animation rule */
     animation-duration: 1ms !important;
   }
 }

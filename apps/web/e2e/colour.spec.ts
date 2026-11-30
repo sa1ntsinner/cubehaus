@@ -2,7 +2,14 @@ import { readFile } from "node:fs/promises";
 import { crossLengths, solveCross } from "@cubehaus/cube";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, inspectionOff, keyboardSolve, sessionButton } from "./helpers";
+import {
+  action,
+  chooseDataFile,
+  enableAlgorithms,
+  inspectionOff,
+  keyboardSolve,
+  sessionButton,
+} from "./helpers";
 
 // Colour neutrality: the cross colour assigned per scramble, kept with the solve, the
 // shortest cross of each colour after it, drills on the colour, choosing the cross, and
@@ -96,11 +103,9 @@ test("an assigned colour is shown, kept with the solve, and survives reload and 
     await fresh.goto("/");
     await expect(sessionButton(fresh)).toBeEnabled();
     await fresh.goto("/#/settings/data");
-    await fresh
-      .locator('[data-action="backup-restore"] input')
-      .setInputFiles(file);
+    await chooseDataFile(fresh, file, "backup-restore");
     await expect(fresh.locator('[data-part="data-result"]')).toHaveText(
-      /^Restored: \d+ added/,
+      /^Restored\. Added \d+ solve/,
     );
     await fresh.goto("/#/");
     await expect(sessionButton(fresh)).toBeEnabled();
@@ -162,7 +167,7 @@ test("a cross drill is made for the colour assigned to it", async ({
     const colour = (await mark(page).getAttribute("data-colour")) as Colour;
     expect(Object.keys(FACE)).toContain(colour);
     await expect(page.locator('[data-part="drill"]')).toContainText(
-      "Drill: cross in 3 turns",
+      "Drill: cross in 3 moves",
     );
     expect(solveCross(made, FACE[colour]).length).toBe(3);
     // The solution is for the assigned colour's cross.
@@ -240,6 +245,7 @@ test("choosing the cross: a colour key in inspection, then every colour's shorte
 test("F2L pictures turn to another cross colour, remembered", async ({
   page,
 }) => {
+  await enableAlgorithms(page);
   await page.goto("/#/train/f2l/learn", { waitUntil: "domcontentloaded" });
   const first = page.locator('[data-part="train-case-list"] li').first();
   // The colour is said and changed in the open case, under its name.

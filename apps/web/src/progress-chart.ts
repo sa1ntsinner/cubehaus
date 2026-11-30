@@ -50,6 +50,8 @@ export function xTicks(
 }
 
 export function formatAxisTime(ms: number): string {
+  // Below the axis's zero: the real minus sign, as every signed figure on Progress.
+  if (ms < 0) return `−${formatAxisTime(-ms)}`;
   const seconds = ms / 1000;
   if (seconds < 60) return String(Number(seconds.toPrecision(12)));
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
@@ -358,7 +360,8 @@ export function monthLayout(
   const months: { month: number; x: number }[] = [];
   const pitch = Math.min(28, Math.floor((width - MONTH_LABEL_WIDTH) / 12));
   const first = firstDay(days, today);
-  if (!first || pitch <= 2) return { cells, years, months, cell: 0, height: 0 };
+  if (!first || pitch <= 2)
+    return { cells, years, months, cell: 0, cellHeight: 0, height: 0 };
   const every = pitch >= MONTH_NAME_PITCH ? 1 : 2;
   for (let month = 0; month < 12; month += every)
     months.push({ month, x: MONTH_LABEL_WIDTH + (month + 0.5) * pitch });
@@ -374,9 +377,12 @@ export function monthLayout(
     byMonth.set(key, (byMonth.get(key) ?? 0) + count);
   }
   const level = calendarLevel(byMonth.values());
+  // A narrow phone's months stand taller than wide, a finger's row each (2026-11-26: at
+  // 320 px a year was an 18 px strip of squares).
+  const rowPitch = Math.max(pitch, Math.min(36, Math.round(pitch * 1.6)));
   for (let year = firstYear; year <= lastYear; year++) {
-    const y = CALENDAR_HEADER + (year - firstYear) * pitch;
-    years.push({ year, y: y + (pitch - 2) / 2 });
+    const y = CALENDAR_HEADER + (year - firstYear) * rowPitch;
+    years.push({ year, y: y + (rowPitch - 2) / 2 });
     const start = year === firstYear ? firstMonth : 0;
     const end = year === lastYear ? lastMonth : 11;
     for (let month = start; month <= end; month++) {
@@ -397,6 +403,7 @@ export function monthLayout(
     years,
     months,
     cell: pitch - 2,
-    height: CALENDAR_HEADER + years.length * pitch,
+    cellHeight: rowPitch - 2,
+    height: CALENDAR_HEADER + years.length * rowPitch,
   };
 }

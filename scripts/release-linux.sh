@@ -70,6 +70,7 @@ build() {
     -v "cubehaus-linux-pnpm-$arch:/pnpm-store" \
     ${target[@]+"${target[@]}"} \
     -e SOURCE_DATE_EPOCH="$epoch" -e CARGO_BUILD_JOBS="$jobs" -e npm_config_store_dir=/pnpm-store \
+    -e CUBEHAUS_COMMIT="$(git -C "$root" rev-parse HEAD)" \
     "$image" bash -euo pipefail -c '
       mkdir -p /build && tar -xf /in/source.tar -C /build && cd /build
       pnpm install --frozen-lockfile

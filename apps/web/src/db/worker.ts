@@ -4,6 +4,9 @@ import {
   type SqlValue,
   type Statement,
 } from "@cubehaus/storage";
+import type { Page } from "@cubehaus/sync";
+import type { SourceDecision } from "@cubehaus/sync/choice";
+import { repairOrphans } from "@cubehaus/sync/local";
 import sqlite3InitModule, {
   type Database,
   type PreparedStatement,
@@ -12,10 +15,59 @@ import sqlite3InitModule, {
 import wasmUrl from "@sqlite.org/sqlite-wasm/sqlite3.wasm?url";
 import type { ImportInput } from "../import";
 import type { LegacyOpenResult, OpenResult } from "./client";
+import { installWhileHeld } from "./install-pool";
+import { localSync } from "./local-sync";
 import type { ReadableData, RecoveryResult } from "./recovery";
-import type { DbServices } from "./services";
+import { saveReadable } from "./save-readable";
+// Not loaded when first needed: a chunk of this worker's own would share code with this
+// file and import it back, and WebKit then runs this file a second time in the same
+// worker, a second copy with no database open that answers every request beside the
+// first. Whichever answered first won, so whatever reads a file before it touches the
+// database (import, restore) failed with "Database is not open" once the services had
+// loaded (2026-11-27, in the iPhone app; scripts/check-worker.mjs keeps it so).
+import { createDbServices, type DbServices, restoreFromFile } from "./services";
 
 let database: Database | undefined;
+let syncInstalled = false;
+let syncTransaction = false;
+let lastChange = 0;
+let wrote = false;
+
+async function transaction<T>(operation: () => Promise<T>) {
+  const open = connection();
+  open.exec("BEGIN IMMEDIATE; PRAGMA defer_foreign_keys = ON");
+  syncTransaction = true;
+  try {
+    const result = await operation();
+    try {
+      open.exec("COMMIT");
+    } catch (error) {
+      // A deferred foreign key keeps the transaction open: drop the orphans, then commit.
+      if (!String(error).includes("FOREIGN KEY")) throw error;
+      await repairOrphans(db);
+      open.exec("COMMIT");
+    }
+    return result;
+  } catch (error) {
+    open.exec("ROLLBACK");
+    throw error;
+  } finally {
+    syncTransaction = false;
+  }
+}
+
+function notifySync() {
+  if (!syncInstalled || !database) return;
+  const current = Number(
+    database.selectValue(
+      "SELECT coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'sync_outbox'), 0)",
+    ),
+  );
+  if (current !== lastChange) {
+    lastChange = current;
+    self.postMessage({ syncDirty: true });
+  }
+}
 
 function connection(): Database {
   if (!database) throw new Error("Database is not open");
@@ -52,7 +104,7 @@ const db: Db = {
     const open = connection();
     // An import repeats one INSERT many thousand times: prepare each text once.
     const prepared = new Map<string, PreparedStatement>();
-    open.exec("BEGIN IMMEDIATE");
+    if (!syncTransaction) open.exec("BEGIN IMMEDIATE");
     try {
       for (const { sql, params = [] } of statements) {
         if (params.length === 0) {
@@ -66,9 +118,10 @@ const db: Db = {
         }
         statement.bind([...params]).stepReset();
       }
-      open.exec("COMMIT");
+      if (!syncTransaction) open.exec("COMMIT");
+      wrote = true;
     } catch (error) {
-      open.exec("ROLLBACK");
+      if (!syncTransaction) open.exec("ROLLBACK");
       throw error;
     } finally {
       for (const statement of prepared.values()) statement.finalize();
@@ -138,9 +191,7 @@ async function activeFile(pool: SAHPoolUtil) {
 
 async function saveWebReadable(): Promise<ReadableData | null> {
   if (database) {
-    const logical = await import("./save-readable")
-      .then(({ saveReadable }) => saveReadable(db))
-      .catch(() => null);
+    const logical = await saveReadable(db).catch(() => null);
     if (logical) return logical;
   }
   if (!pool || !filename || !pool.getFileNames().includes(filename))
@@ -153,7 +204,6 @@ async function saveWebReadable(): Promise<ReadableData | null> {
 
 /** Validate and build away from the damaged file. Publish the new name last. */
 async function restoreDamaged(file: File): Promise<RecoveryResult> {
-  const { restoreFromFile } = await import("./services");
   const sqlite = await initialize();
   const source = database;
   const replacement = new sqlite.oo1.DB(":memory:");
@@ -275,8 +325,15 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
     const sqlite = await initialize();
     if (options.opfs) {
       try {
-        pool = await sqlite.installOpfsSAHPoolVfs({
-          preserveOnInitFailure: true,
+        pool = await installWhileHeld((again) => {
+          // forceReinitIfPreviouslyFailed is in the library, not yet in its types.
+          const options: Parameters<typeof sqlite.installOpfsSAHPoolVfs>[0] & {
+            forceReinitIfPreviouslyFailed: boolean;
+          } = {
+            preserveOnInitFailure: true,
+            forceReinitIfPreviouslyFailed: again,
+          };
+          return sqlite.installOpfsSAHPoolVfs(options);
         });
       } catch (error) {
         database = new sqlite.oo1.DB(":memory:");
@@ -314,8 +371,34 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
     return db.batch(args[0] as Statement[]);
   }
   if (method === "close") return db.close();
+  const sync = localSync(db, transaction);
+  if (method === "sync.init") {
+    const info = await sync.init();
+    syncInstalled = true;
+    return info;
+  }
+  if (method === "sync.info") return sync.info();
+  if (method === "sync.attach")
+    return sync.attach(args[0] as string, args[1] as "ask" | "merge" | "clean");
+  if (method === "sync.stage")
+    return sync.stage(args[0] as string, args[1] as Page);
+  if (method === "sync.commit")
+    return sync.commit(args[0] as string, args[1] as SourceDecision | null);
+  if (method === "sync.fold") return sync.fold();
+  if (method === "sync.cancel") return sync.cancel();
+  if (method === "sync.plan") return sync.plan();
+  if (method === "sync.choose") return sync.choose(args[0] as SourceDecision);
+  if (method === "sync.originsWanted") return sync.originsWanted();
+  if (method === "sync.origins") return sync.origins(args[0] as Page);
+  if (method === "sync.pending") return sync.pending();
+  if (method === "sync.refuse") return sync.refuse(args[0] as string[]);
+  if (method === "sync.apply")
+    return sync.apply(args[0] as string, args[1] as Page);
+  if (method === "sync.prune") return sync.prune();
+  if (method === "sync.finish") return sync.finish();
+
   // The worker's queue serializes requests. Keep one reader for Progress's cache.
-  services ??= (await import("./services")).createDbServices(db);
+  services ??= createDbServices(db);
   const {
     previewImport,
     importFile,
@@ -331,6 +414,7 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
     return exportFile(
       args[0] === "csv" ? "csv" : "cstimer",
       typeof args[1] === "string" ? args[1] : undefined,
+      args[2] === 3 ? 3 : 2,
     );
   if (method === "restoreBackup") return restoreBackup(args[0] as File);
   if (method === "progress.counts") return progress.counts(args[0] as number);
@@ -352,11 +436,18 @@ self.addEventListener("message", (event: MessageEvent) => {
   queue = queue.then(async () => {
     try {
       const result = await execute(method, args);
+      // Said with the answer, so the tabs that show the history read it again (tabs.ts).
+      const changed = wrote;
+      if (wrote) notifySync();
+      wrote = false;
       const transfer =
         method === "columns"
           ? (result as Float64Array[]).map((column) => column.buffer)
           : [];
-      self.postMessage({ id, result }, { transfer });
+      self.postMessage(
+        { id, result, ...(changed && { wrote: true }) },
+        { transfer },
+      );
     } catch (error) {
       self.postMessage({
         id,

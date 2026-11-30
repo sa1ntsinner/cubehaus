@@ -3,9 +3,10 @@ import UIKit
 import WidgetKit
 
 /// What the page cannot do in a WKWebView, called from apps/web/src/phone-app.ts:
-/// haptics for the inspection calls and the session grid, keeping the screen on, the
+/// haptics (feel/haptics.ts and the inspection calls), keeping the screen on, the
 /// status bar and the ground following the theme, a file handed to the share sheet, the
-/// copy of the history in Documents, and what the Home Screen widgets show.
+/// copy of the history in Documents, what the Home Screen widgets show, and the account
+/// (AccountBridge.swift).
 @objc(CubehausPlugin)
 public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "CubehausPlugin"
@@ -14,17 +15,60 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "appearance", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "reducedTransparency", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepCopy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copySettled", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copyInfo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "widgetSnapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openedRoute", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "apiRequest", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "signInBrowser", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "signInApple", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "signOut", returnType: CAPPluginReturnPromise),
     ]
 
-    /// A vibration pattern as the web writes it (on, off, on… in ms): one tap at the start
-    /// of each "on" step. A step of 15 ms or less is a light tap, a longer one a firm one.
+    /// UIKit's own feedback for one moment (apps/web/src/feel/haptics.ts), or a vibration
+    /// pattern as the web writes it (on, off, on… in ms): one tap at the start of each "on"
+    /// step, a light one for 15 ms or less, a firm one above. Each generator is kept and
+    /// prepared again after it plays, so the next tap lands on the frame it is asked for.
+    private var impacts: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [:]
+    private lazy var selection = UISelectionFeedbackGenerator()
+    private lazy var notification = UINotificationFeedbackGenerator()
+
+    private func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        let generator = impacts[style] ?? UIImpactFeedbackGenerator(style: style)
+        impacts[style] = generator
+        generator.impactOccurred()
+        generator.prepare()
+    }
+
+    private func play(_ style: String) {
+        switch style {
+        case "selection":
+            selection.selectionChanged()
+            selection.prepare()
+        case "success":
+            notification.notificationOccurred(.success)
+            notification.prepare()
+        case "warning":
+            notification.notificationOccurred(.warning)
+            notification.prepare()
+        case "medium": impact(.medium)
+        case "rigid": impact(.rigid)
+        case "soft": impact(.soft)
+        default: impact(.light)
+        }
+    }
+
     @objc func haptic(_ call: CAPPluginCall) {
+        if let style = call.getString("style") {
+            DispatchQueue.main.async {
+                self.play(style)
+                call.resolve()
+            }
+            return
+        }
         let pattern = (call.getArray("pattern") as? [NSNumber] ?? []).map(\.doubleValue)
         DispatchQueue.main.async {
             var at = 0.0
@@ -32,8 +76,7 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
                 if index % 2 == 0 {
                     let style: UIImpactFeedbackGenerator.FeedbackStyle = ms <= 15 ? .light : .medium
                     DispatchQueue.main.asyncAfter(deadline: .now() + at / 1000) {
-                        let generator = UIImpactFeedbackGenerator(style: style)
-                        generator.impactOccurred()
+                        self.impact(style)
                     }
                 }
                 at += max(ms, 0)
@@ -65,15 +108,41 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Whether Reduce Transparency is on (Settings › Accessibility › Display & Text Size).
+    /// The WKWebView never matches `prefers-reduced-transparency`, so the page asks here
+    /// and marks itself (`data-reduced-transparency`); a change while the app is open is
+    /// written to the page at once.
+    @objc func reducedTransparency(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(["on": UIAccessibility.isReduceTransparencyEnabled])
+        }
+    }
+
+    @objc private func reducedTransparencyChanged() {
+        let on = UIAccessibility.isReduceTransparencyEnabled
+        bridge?.webView?.evaluateJavaScript(
+            "document.documentElement.toggleAttribute('data-reduced-transparency', \(on))")
+    }
+
     /// Writes the file to the app's temporary folder and opens the share sheet on it, so it
-    /// can go to Files, AirDrop or a cloud drive. Resolves when the sheet closes.
+    /// can go to Files, AirDrop or a cloud drive. Resolves when the sheet closes, with
+    /// `completed`: whether the sheet sent the file somewhere (false when it was closed),
+    /// so the page says "Saved." only then.
     @objc func share(_ call: CAPPluginCall) {
         let name = (call.getString("name") ?? "cubehaus.json")
             .replacingOccurrences(of: "/", with: "-")
         let text = call.getString("text") ?? ""
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
+            if call.getBool("base64") == true {
+                guard let data = Data(base64Encoded: text) else {
+                    call.reject("could not decode the file")
+                    return
+                }
+                try data.write(to: url, options: .atomic)
+            } else {
+                try text.write(to: url, atomically: true, encoding: .utf8)
+            }
         } catch {
             call.reject("could not write the file")
             return
@@ -84,9 +153,13 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            sheet.completionWithItemsHandler = { _, _, _, _ in
+            sheet.completionWithItemsHandler = { _, completed, _, error in
                 try? FileManager.default.removeItem(at: url)
-                call.resolve()
+                if let error {
+                    call.reject("could not share the file", nil, error)
+                    return
+                }
+                call.resolve(["completed": completed])
             }
             // On an iPad the sheet is a popover and needs a place to point at.
             if let popover = sheet.popoverPresentationController {
@@ -110,9 +183,8 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Time asked of iOS when the app leaves the screen, so the page can export the
-    /// history and the copy can be written before the app is suspended. It ends when the
-    /// page says the copy is settled (written, or nothing to write), or when iOS runs out
-    /// of patience. Main thread only.
+    /// history, write the copy and sync what waits before the app is suspended. It ends
+    /// when the page says it is settled, or when iOS runs out of patience. Main thread only.
     private var leaving = UIBackgroundTaskIdentifier.invalid
 
     override public func load() {
@@ -123,6 +195,9 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         NotificationCenter.default.addObserver(
             self, selector: #selector(willEnterForeground),
             name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(reducedTransparencyChanged),
+            name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
     }
 
     @objc private func willEnterForeground() {
@@ -131,7 +206,7 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc private func didEnterBackground() {
         guard leaving == .invalid else { return }
-        leaving = UIApplication.shared.beginBackgroundTask(withName: "cubehaus copy") { [weak self] in
+        leaving = UIApplication.shared.beginBackgroundTask(withName: "cubehaus leaving") { [weak self] in
             self?.endLeaving()
         }
     }
@@ -193,10 +268,79 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// A widget's link (`cubehaus://train/<set>/drill`) as the page's route, or nil for
-    /// anything else: the trainer's drill is the only screen a widget opens.
+    // MARK: Account
+
+    /// A request to https://cubehaus.app/api, made here with the Keychain's token.
+    @objc func apiRequest(_ call: CAPPluginCall) {
+        var body: Data?
+        if let text = call.getString("body") {
+            guard let data = Data(base64Encoded: text) else {
+                call.reject("body is not base64")
+                return
+            }
+            body = data
+        }
+        AccountBridge.shared.request(
+            method: call.getString("method") ?? "GET",
+            path: call.getString("path") ?? "",
+            body: body,
+            type: call.getString("type"),
+            encoding: call.getString("encoding")
+        ) { result in
+            switch result {
+            case let .success(answer):
+                call.resolve([
+                    "status": answer.status,
+                    "body": answer.body.base64EncodedString(),
+                    "type": answer.type ?? "application/json",
+                ])
+            case .failure(.notAllowed):
+                call.reject("not an account request")
+            case .failure:
+                call.reject("network")
+            }
+        }
+    }
+
+    @objc func signInBrowser(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            AccountBridge.shared.signInBrowser(
+                provider: call.getString("provider") ?? "",
+                link: call.getBool("link") ?? false,
+                device: call.getString("device"),
+                name: call.getString("name") ?? "iPhone",
+                anchor: self.bridge?.viewController?.view.window
+            ) { result in call.resolve(["result": result]) }
+        }
+    }
+
+    @objc func signInApple(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            AccountBridge.shared.signInApple(
+                link: call.getBool("link") ?? false,
+                device: call.getString("device"),
+                name: call.getString("name") ?? "iPhone",
+                anchor: self.bridge?.viewController?.view.window
+            ) { result in call.resolve(["result": result]) }
+        }
+    }
+
+    @objc func signOut(_ call: CAPPluginCall) {
+        AccountBridge.shared.signOut()
+        call.resolve()
+    }
+
+    /// Pad, widget and capture links as routes in the bundled web app.
     static func route(of url: URL) -> String? {
-        guard url.scheme == "cubehaus", url.host == "train" else { return nil }
+        let webPad = url.scheme == "https" && url.host == "cubehaus.app" && url.path == "/pad"
+        let nativePad = url.scheme == "cubehaus" && url.host == "pad" && url.path.isEmpty
+        if (webPad || nativePad), let code = url.fragment,
+           code.range(of: "^[A-HJ-NP-Z2-9]{6}$", options: .regularExpression) != nil {
+            return "#/pad/" + code
+        }
+        guard url.scheme == "cubehaus" else { return nil }
+        if url.host == "capture", url.path.isEmpty { return "#/capture" }
+        guard url.host == "train" else { return nil }
         let route = "#/train" + url.path
         return route.range(of: "^#/train/[a-z0-9-]+/drill$", options: .regularExpression) == nil
             ? nil : route
@@ -207,7 +351,7 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
     private static var waiting: String?
     private var pageAsked = false
 
-    /// The app was opened by a widget's link (SceneDelegate). A page already running
+    /// The app was opened by a deep link (SceneDelegate). A page already running
     /// goes there now; one still loading asks with `openedRoute`.
     static func open(route: String) {
         guard let plugin = live, plugin.pageAsked else {

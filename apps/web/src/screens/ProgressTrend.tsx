@@ -27,6 +27,7 @@ export function ProgressTrend({
   trend,
   count,
   moves,
+  precision = 2,
   getPoint,
   dates,
   numbers,
@@ -38,6 +39,7 @@ export function ProgressTrend({
   trend: NonNullable<ProgressModel["trend"]>;
   count: number;
   moves: boolean;
+  precision?: 2 | 3;
   getPoint(index: number): Promise<ProgressPoint | null>;
   dates: Intl.DateTimeFormat;
   numbers: Intl.NumberFormat;
@@ -52,7 +54,9 @@ export function ProgressTrend({
   } | null>(null);
   const position = useRef<{ width: number; x: number } | null>(null);
   const { first, record, start, end } = trend;
-  const format = moves ? formatMovesAverage : formatAverage;
+  const format = moves
+    ? formatMovesAverage
+    : (value: number) => formatAverage(value, { precision });
   const plot = useMemo(
     () =>
       sampledTrendGeometry(
@@ -135,7 +139,9 @@ export function ProgressTrend({
                 textAnchor="end"
                 dominantBaseline="middle"
               >
-                {moves ? value : formatAxisTime(value)}
+                {moves
+                  ? String(value).replace("-", "−")
+                  : formatAxisTime(value)}
               </text>
             </g>
           );

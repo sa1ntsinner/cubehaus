@@ -113,8 +113,12 @@ async function scrollList(page: Page) {
     element.scrollTop = -element.scrollHeight / 2;
   });
   const first = async () => Number(await firstNumber.textContent());
+  // The waits on the rows drawn after a jump or a scroll are not budgets (the frames
+  // are): the page reading 100,000 rows under the throttle catches up later than 5 s
+  // when the machine is busy.
+  const caughtUp = { timeout: 30_000 };
   await expect
-    .poll(async () => Math.abs((await first()) - count / 2))
+    .poll(async () => Math.abs((await first()) - count / 2), caughtUp)
     .toBeLessThan(100);
   const before = await first();
   const elapsed = await list.evaluate(
@@ -135,7 +139,7 @@ async function scrollList(page: Page) {
         });
       }),
   );
-  await expect.poll(first).toBeLessThan(before - 100);
+  await expect.poll(first, caughtUp).toBeLessThan(before - 100);
   expect(await page.locator(rowSelector).count()).toBeLessThan(200);
   await list.evaluate((element) => {
     element.scrollTop = -element.scrollHeight;
@@ -394,8 +398,11 @@ async function benchmark(
 
       // The next pass, or the 4× one, starts from the same 100,000 solves.
       await page.locator('[data-action="solve-delete"]').click();
+      // Not a budget: the list of 100,000 drawn again under the throttle, which on a
+      // busy machine takes longer than the default 5 s.
       await expect(page.locator(numberSelector).first()).toHaveText(
         String(count),
+        { timeout: 30_000 },
       );
       if (within(best)) break;
     }

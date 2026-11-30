@@ -1,5 +1,6 @@
 import type { OllcpEntry } from "@cubehaus/algs/ollcp";
 import {
+  type AttemptLike,
   type F2lSection,
   type F2lSetId,
   f2lGroups,
@@ -28,6 +29,11 @@ import {
  * and execution are two parts of one run. With a picture the clock starts at the frame
  * that shows it and there is no hold; with a scramble the hold and release start it as
  * usual (the case is on the cube by then).
+ *
+ * Without split, a case that came up without the person asking for it (the first of a
+ * sitting, shown on arrival) or that waited while the page was hidden has no recognition
+ * to measure: the time it stood there is a wait, not reading. (In a split the clock is on
+ * screen from the frame, so the wait is seen as it runs.)
  */
 export const HOLD_MS = 300;
 
@@ -43,6 +49,8 @@ export type Drill = {
   phase: DrillPhase;
   picture: boolean;
   split: boolean;
+  /** False when the time the case stood shown is not recognition (see above). */
+  measured: boolean;
   shownAt: number | null;
   firstDownAt: number | null;
   downAt: number | null;
@@ -57,10 +65,15 @@ export type DrillEvent =
   | { type: "down"; at: number }
   | { type: "up"; at: number };
 
-export const showCase = (picture: boolean, split = false): Drill => ({
+export const showCase = (
+  picture: boolean,
+  split = false,
+  measured = true,
+): Drill => ({
   phase: "shown",
   picture,
   split,
+  measured,
   shownAt: null,
   firstDownAt: null,
   downAt: null,
@@ -112,7 +125,10 @@ export function drillStep(state: Drill, event: DrillEvent): Drill {
           };
         }
         const recogMs =
-          state.picture && state.shownAt !== null && state.firstDownAt !== null
+          state.picture &&
+          state.measured &&
+          state.shownAt !== null &&
+          state.firstDownAt !== null
             ? ms(state.shownAt, state.firstDownAt)
             : null;
         return {
@@ -132,6 +148,13 @@ export function drillStep(state: Drill, event: DrillEvent): Drill {
         startAt: event.at,
       };
   }
+}
+
+/** The case stood shown through a wait (the page hidden): its recognition is not read. */
+export function unmeasured(state: Drill): Drill {
+  return state.phase === "shown" && state.measured
+    ? { ...state, measured: false }
+    : state;
 }
 
 /**
@@ -374,6 +397,26 @@ export function caseLabels(
   );
 }
 
+/**
+ * The names cubers give the seven OLL cases that orient corners only (OCLL), said after
+ * the number in the open case. The other OLL cases have no name everyone shares.
+ */
+const OLL_NAMES: Readonly<Record<string, string>> = {
+  "OLL 21": "H",
+  "OLL 22": "Pi",
+  "OLL 23": "U",
+  "OLL 24": "T",
+  "OLL 25": "L",
+  "OLL 26": "Antisune",
+  "OLL 27": "Sune",
+};
+
+/** A case's common name beside its number, where cubers share one. */
+export const caseNickname = (
+  set: TrainSet,
+  c: TrainerCaseData,
+): string | undefined => (set === "oll" ? OLL_NAMES[c.label] : undefined);
+
 /** F2L's list in Learn: the learner's order in four groups. Other sets: one list. */
 export function learnGroups(set: TrainSet): F2lSection[] | null {
   return slotOf(set) !== null ? f2lGroups(set as F2lSetId) : null;
@@ -402,4 +445,39 @@ export function ollcpGroupOf(segment: string | undefined): number | null {
   if (segment === undefined || !/^\d{1,2}$/.test(segment)) return null;
   const oll = Number(segment);
   return oll <= 57 ? oll : null;
+}
+
+/** A case's own figures in Learn: every attempt counts, the clean ones are timed. */
+export type CaseFigures = {
+  attempts: number;
+  /** Mean and best execution of the clean attempts; null when every one was missed. */
+  mean: number | null;
+  best: number | null;
+  missed: number;
+  /** Mean recognition where it was timed (a picture, or a split drill); else null. */
+  recog: number | null;
+};
+
+export function caseFigures(
+  attempts: readonly AttemptLike[],
+  caseId: string,
+): CaseFigures | null {
+  const own = attempts.filter((a) => a.caseId === caseId);
+  if (own.length === 0) return null;
+  const clean = own.filter((a) => !a.missed);
+  const exec = clean.map((a) => a.execMs);
+  const recog = clean
+    .map((a) => a.recogMs)
+    .filter((ms): ms is number => typeof ms === "number");
+  const mean = (values: readonly number[]) =>
+    values.length === 0
+      ? null
+      : Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
+  return {
+    attempts: own.length,
+    mean: mean(exec),
+    best: exec.length === 0 ? null : Math.min(...exec),
+    missed: own.length - clean.length,
+    recog: mean(recog),
+  };
 }

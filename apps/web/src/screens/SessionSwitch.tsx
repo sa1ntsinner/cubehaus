@@ -50,13 +50,18 @@ export function officialNote(
   text: Text,
   today = new Date(),
 ): string | null {
+  // The day stays with its month, so a narrow tile breaks only before the year;
+  // Russian drops the `г.`, which the year does not need.
   const day = (iso: string) =>
     new Intl.DateTimeFormat(text.language === "en" ? "en-GB" : "ru", {
       day: "numeric",
       month: "long",
       year: "numeric",
       timeZone: "UTC",
-    }).format(new Date(`${iso}T00:00:00Z`));
+    })
+      .format(new Date(`${iso}T00:00:00Z`))
+      .replace(/\s*г\.$/, "")
+      .replace(/^(\d+)\s+/, "$1\u00a0");
   const now = today.toISOString().slice(0, 10);
   if (info.officialFrom && now < info.officialFrom)
     return text.officialFrom(day(info.officialFrom));

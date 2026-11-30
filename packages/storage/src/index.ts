@@ -40,3 +40,4 @@ export {
   type TrashEntry,
   trashMs,
 } from "./store";
+export { installSyncJournal, seedSyncJournal } from "./sync-journal";

@@ -160,11 +160,16 @@ test("best and mean appear once there are two finite results", () => {
   expect(html).not.toContain('data-total="count"');
 });
 
-test.each([12_000, 10_000])(
-  "the newest best single is left out of totals with an earlier %i",
-  (earlier) => {
-    const html = totals([earlier, 10_000]);
-    expect(html).not.toContain('data-total="best"');
+test.each([
+  [[12_000, 10_000], "10.00"],
+  [[10_000, 10_000], "10.00"],
+  [[10_000, 12_000, 9_000], "9.00"],
+])(
+  "the best stays in totals when the newest solve is it (%j)",
+  (values, best) => {
+    const html = totals(values);
+    expect(html).toContain('data-total="best"');
+    expect(html).toContain(`data-stat="best">${best}</dd>`);
     expect(html).toContain('data-total="mean"');
   },
 );

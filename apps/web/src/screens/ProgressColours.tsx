@@ -1,6 +1,7 @@
 import {
   CROSS_COLOURS,
   type CrossColour,
+  countedMs,
   faceOfCrossColour,
   formatAverage,
 } from "@cubehaus/core";
@@ -28,13 +29,18 @@ const HEIGHT = 28;
 export function ProgressColours({
   series,
   words,
+  precision = 2,
 }: {
   series: ColourSeries;
   words: Text;
+  precision?: 2 | 3;
 }) {
   const model = useMemo(() => {
     const history: ColourEntry<CrossColour>[] = series.colours.map(
-      (colour, index) => ({ colour, value: series.values[index] as number }),
+      (colour, index) => ({
+        colour,
+        value: countedMs(series.values[index] as number, precision),
+      }),
     );
     const colours = CROSS_COLOURS.filter((colour) =>
       series.colours.includes(colour),
@@ -46,7 +52,7 @@ export function ProgressColours({
         colours.map((colour) => [colour, line(trend.get(colour) ?? [])]),
       ),
     };
-  }, [series]);
+  }, [series, precision]);
   if (model.standings.length === 0) return null;
   return (
     <dl data-part="progress-colours" aria-label={words.progress.colours}>
@@ -65,7 +71,7 @@ export function ProgressColours({
             <dd>
               {n > 0 && Number.isFinite(average) ? (
                 <data value={average} title={`ao${n}`}>
-                  {formatAverage(average)}
+                  {formatAverage(average, { precision })}
                 </data>
               ) : (
                 <data

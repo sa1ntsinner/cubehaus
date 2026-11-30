@@ -108,9 +108,12 @@ test("click enlarges, and Escape, a click and Space close without timing", async
   ).toBeLessThanOrEqual(2);
 
   // With a clear top edge, the full-sized box is centered on both axes.
-  await page.addStyleTag({
-    content: `main > ${scramble} { position: fixed !important; top: 0; font-size: 16px; }`,
-  });
+  // A constructed sheet: the page's Content-Security-Policy refuses an inline <style>.
+  await page.evaluate((css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, `main > ${scramble} { position: fixed !important; top: 0; font-size: 16px; }`);
   await expect
     .poll(async () => {
       const rect = await box.boundingBox();
@@ -123,9 +126,14 @@ test("click enlarges, and Escape, a click and Space close without timing", async
     })
     .toBeLessThanOrEqual(2);
   expect((await box.boundingBox())?.height).toBeGreaterThanOrEqual(630);
+  // Tab stays in the overlay: on it and its visible way out (picture-close).
   for (const key of ["Tab", "Shift+Tab", "Tab"]) {
     await page.keyboard.press(key);
-    await expect(overlay).toBeFocused();
+    await expect
+      .poll(() =>
+        overlay.evaluate((element) => element.contains(document.activeElement)),
+      )
+      .toBe(true);
   }
   await page.keyboard.press("Escape");
   await expect(overlay).toHaveCount(0);

@@ -128,7 +128,7 @@
   color: var(--ink);
 }
 [data-part="training-case-list"] button:active {
-  transform: none;
+  --press: 1;
 }
 /* Not picked: grey, so a dimmed colour never turns muddy (yellow on black went olive). */
 [data-part="training-case-list"]

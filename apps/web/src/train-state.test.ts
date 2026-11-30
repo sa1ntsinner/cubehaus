@@ -1,7 +1,8 @@
 import { MAIN_BEFORE_REVIEW, REVIEW_LIVE_AT, trainerSet } from "@cubehaus/algs";
-import { expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { texts } from "./text";
 import {
+  caseFigures,
   caseLabels,
   chooseAlg,
   drillElapsed,
@@ -21,6 +22,7 @@ import {
   showCase,
   storedMember,
   storedSlot,
+  unmeasured,
 } from "./train-state";
 
 test("a picture drill records recognition and execution from input timestamps", () => {
@@ -315,4 +317,60 @@ test("an OLLCP route names a group by its OLL case, 0 for the skip", () => {
   expect(ollcpGroupOf("58")).toBeNull();
   expect(ollcpGroupOf("x")).toBeNull();
   expect(ollcpGroupOf(undefined)).toBeNull();
+});
+
+test("L7: a case shown unasked, or left while the page was hidden, has no recognition", () => {
+  // The first case of a sitting: 30 s on screen before the attempt is a wait.
+  let s = showCase(true, false, false);
+  s = drillStep(s, { type: "shown", at: 1000 });
+  s = drillStep(s, { type: "down", at: 31_000 });
+  s = drillStep(s, { type: "up", at: 31_000 + HOLD_MS });
+  s = drillStep(s, { type: "down", at: 32_500 });
+  expect(s.result).toEqual({ recogMs: null, execMs: 1200, split: false });
+
+  // Hidden while shown: the same.
+  let h = drillStep(showCase(true), { type: "shown", at: 0 });
+  h = unmeasured(h);
+  h = drillStep(h, { type: "down", at: 20_000 });
+  h = drillStep(h, { type: "up", at: 20_000 + HOLD_MS });
+  h = drillStep(h, { type: "down", at: 21_000 });
+  expect(h.result?.recogMs).toBeNull();
+});
+
+describe("a case's own figures", () => {
+  const at = (
+    caseId: string,
+    execMs: number,
+    missed = false,
+    recogMs?: number,
+  ) => ({ caseId, execMs, missed, recogMs: recogMs ?? null, at: 0 }) as const;
+
+  it("say nothing before the first attempt", () => {
+    expect(caseFigures([at("b", 1000)], "a")).toBeNull();
+  });
+
+  it("count every attempt and time the clean ones", () => {
+    expect(
+      caseFigures(
+        [
+          at("a", 2000, false, 500),
+          at("a", 1500),
+          at("a", 900, true),
+          at("b", 100),
+          at("a", 2500, false, 700),
+        ],
+        "a",
+      ),
+    ).toEqual({ attempts: 4, mean: 2000, best: 1500, missed: 1, recog: 600 });
+  });
+
+  it("have no times when every attempt was missed", () => {
+    expect(caseFigures([at("a", 900, true)], "a")).toEqual({
+      attempts: 1,
+      mean: null,
+      best: null,
+      missed: 1,
+      recog: null,
+    });
+  });
 });

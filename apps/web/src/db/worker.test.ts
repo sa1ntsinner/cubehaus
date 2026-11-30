@@ -74,6 +74,15 @@ test("worker imports a file into the open store and reports format errors", asyn
   });
   expect(await store.sessions.list()).toEqual(sessions);
   expect(await store.solves.count(practice.id)).toBe(6);
+  // The same file again names the session each of its sessions went into.
+  await store.sessions.rename(practice.id, "Main");
+  expect(await client.previewImport(file)).toMatchObject({
+    sessions: [
+      { key: "session1", into: { name: "Main", added: 0 } },
+      { key: "session2", into: { name: "OH practice", added: 0 } },
+      { key: "session10", into: { name: "Two", added: 0 } },
+    ],
+  });
 });
 
 test("pool failure opens one memory connection with foreign keys and transactional batches", async () => {

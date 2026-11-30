@@ -3,6 +3,7 @@
   "files": {
     "includes": [
       "**",
+      "!!**/.wrangler",
       "!!**/*.md",
       "!!node_modules",
       "!!pnpm-lock.yaml",
@@ -13,7 +14,8 @@
       "!!packages/algs/src/candidates/*.json",
       "!!apps/desktop/src-tauri/target",
       "!!apps/desktop/src-tauri/gen",
-      "!!apps/mobile/ios"
+      "!!apps/mobile/ios",
+      "!!apps/web/src/account/marks"
     ]
   },
   "formatter": {

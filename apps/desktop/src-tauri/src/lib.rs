@@ -3,15 +3,23 @@
 // not live in the webview's storage; whole copies of that file, kept a week
 // (backup.rs), so a broken disk or a bad restore loses at most a day; signed updates,
 // installed only while the timer is idle and off unless a release build is given a key
-// (update.rs); on a Mac, the widgets' snapshot and a widget's link (widgets.rs).
+// (update.rs); on a Mac, the widgets' snapshot and a widget's link (widgets.rs); the
+// account's requests and its token in the OS keyring, signed in through the system's
+// browser and `cubehaus://auth` (account.rs); the page's language for the menu and the
+// error texts (words.rs); the page's theme for the title bar (appearance.rs); a quit that
+// first lets the page stop a running solve and write it (quit.rs).
+pub mod account;
+pub mod appearance;
 pub mod backup;
 pub mod database;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 mod download;
 #[cfg(target_os = "macos")]
 mod menu;
+pub mod quit;
 pub mod update;
 pub mod widgets;
+pub mod words;
 
 use backup::{BackupMeta, RestoreError, RestoreSource};
 use database::{Database, Error, InstanceLock, Statement};
@@ -21,6 +29,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
+use words::Text;
 
 #[derive(Default)]
 struct Native {
@@ -65,13 +74,114 @@ fn now_ms() -> i64 {
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
 }
 
+/// The app's own pages: `tauri://localhost` on a Mac and Linux, `http://tauri.localhost`
+/// on Windows, and the dev server in a debug build.
+fn own_page(url: &tauri::Url) -> bool {
+    matches!(url.scheme(), "tauri")
+        || matches!(url.host_str(), Some("tauri.localhost"))
+        || (cfg!(debug_assertions) && matches!(url.host_str(), Some("localhost" | "127.0.0.1")))
+}
+
+/// Where the main window may go. Its own pages, and a blob (a file being saved, which the
+/// download handler takes); a link to anywhere else opens in the system's browser (https
+/// and mail only) and the window stays where it is. Without this, a plain link on the
+/// privacy page loaded GitHub into the app's window, with no way back.
+fn navigation(app: &tauri::AppHandle, url: &tauri::Url) -> bool {
+    if own_page(url) || matches!(url.scheme(), "blob" | "about") {
+        return true;
+    }
+    if matches!(url.scheme(), "https" | "mailto") {
+        use tauri_plugin_opener::OpenerExt;
+        let _ = app.opener().open_url(url.as_str(), None::<&str>);
+    }
+    false
+}
+
+/// Runs in the page before its own scripts. A right click on the page itself opened the
+/// web view's browser menu (Back, Forward, Reload): Reload in the middle of a session is
+/// nothing the app offers. The system's menu stays where it is of use: in a text field
+/// (Paste, spelling) and on selected text (Copy, Look Up). On the selection itself, where
+/// the click lands: an element that only holds a selection (the page around a selected
+/// move of the scramble) still got the browser's menu.
+const PAGE_SCRIPT: &str = r#"window.addEventListener("contextmenu", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest("input, textarea, [contenteditable]:not([contenteditable=false])")) return;
+  const selection = window.getSelection();
+  if (selection !== null && !selection.isCollapsed) {
+    for (let index = 0; index < selection.rangeCount; index++) {
+      for (const box of selection.getRangeAt(index).getClientRects()) {
+        if (event.clientX >= box.left && event.clientX <= box.right &&
+          event.clientY >= box.top && event.clientY <= box.bottom) return;
+      }
+    }
+  }
+  event.preventDefault();
+});"#;
+
+/// The page's ground (`--ground` in apps/web/src/design/tokens.css) for the system's
+/// appearance: what the window shows until the page has painted. The system's own window
+/// grey stood there for a frame or two at every launch, lighter than the dark ground.
+fn ground(theme: tauri::Theme) -> tauri::window::Color {
+    match theme {
+        tauri::Theme::Dark => tauri::window::Color(0, 0, 0, 255),
+        _ => tauri::window::Color(255, 255, 255, 255),
+    }
+}
+
+/// Inside a Flatpak the sandbox's exported desktop file registers `cubehaus://` with the
+/// system (apps/desktop/flatpak); a handler written from inside would land in the
+/// sandbox's own data folder, and `xdg-mime` is not in the runtime.
+#[cfg(target_os = "linux")]
+fn in_flatpak() -> bool {
+    std::path::Path::new("/.flatpak-info").exists()
+}
+
+/// WebKitGTK keeps `getUserMedia` off unless the web view's settings turn it on, and wry
+/// does not: without it a wired Stackmat cannot be heard through the microphone input. On
+/// for the main window; the permission itself is given to the app's own page only
+/// (`microphone` below).
+#[cfg(target_os = "linux")]
+fn media_stream_on(window: &WebviewWindow) {
+    let _ = window.with_webview(|page| {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+        if let Some(settings) = WebViewExt::settings(&page.inner()) {
+            settings.set_enable_media_stream(true);
+        }
+    });
+}
+
+/// On Linux the web view asks the app for the microphone (WebKitGTK shows no question of
+/// its own and refuses what nobody answers): yes for the app's own page in the main
+/// window, no for anything else; every other kind is left as it was.
+#[cfg(target_os = "linux")]
+fn microphone(
+    webview: tauri::Webview,
+    kind: tauri::webview::PermissionKind,
+) -> tauri::webview::PermissionResponse {
+    use tauri::webview::{PermissionKind, PermissionResponse};
+    if !matches!(kind, PermissionKind::Microphone) {
+        return PermissionResponse::Default;
+    }
+    let local = webview.url().is_ok_and(|url| own_page(&url));
+    if webview.label() == "main" && local {
+        PermissionResponse::Allow
+    } else {
+        PermissionResponse::Deny
+    }
+}
+
+/// Makes the web view the window's first responder again. Leaving full screen can leave the
+/// window itself holding the keys (seen on macOS 27.2, every other time): Space then timed
+/// nothing until a click on the page.
+#[cfg(target_os = "macos")]
+fn keys_to_page(window: &WebviewWindow) {
+    let page: &tauri::Webview = window.as_ref();
+    let _ = page.set_focus();
+}
+
 /// Only the app's own page in the main window may touch the database.
 fn trusted(window: &WebviewWindow) -> Result<(), Error> {
-    let local = window.url().is_ok_and(|url| {
-        matches!(url.scheme(), "tauri")
-            || matches!(url.host_str(), Some("tauri.localhost"))
-            || (cfg!(debug_assertions) && matches!(url.host_str(), Some("localhost" | "127.0.0.1")))
-    });
+    let local = window.url().is_ok_and(|url| own_page(&url));
     if window.label() == "main" && local {
         Ok(())
     } else {
@@ -83,9 +193,9 @@ fn open_database(state: &State<'_, Native>) -> Result<Arc<Database>, Error> {
     state
         .database
         .lock()
-        .map_err(|_| Error("The database is unavailable".into()))?
+        .map_err(|_| Error(Text::DatabaseUnavailable.into()))?
         .clone()
-        .ok_or_else(|| Error("Database is not open".into()))
+        .ok_or_else(|| Error(Text::DatabaseNotOpen.into()))
 }
 
 async fn blocking<T: Send + 'static>(
@@ -101,7 +211,7 @@ async fn hold_data_dir(dir: PathBuf, state: &State<'_, Native>) -> Result<(), Er
     let held = state
         .instance
         .lock()
-        .map_err(|_| Error("The database is unavailable".into()))?
+        .map_err(|_| Error(Text::DatabaseUnavailable.into()))?
         .is_some();
     if held {
         return Ok(());
@@ -124,9 +234,38 @@ async fn hold_data_dir(dir: PathBuf, state: &State<'_, Native>) -> Result<(), Er
     let mut slot = state
         .instance
         .lock()
-        .map_err(|_| Error("The database is unavailable".into()))?;
+        .map_err(|_| Error(Text::DatabaseUnavailable.into()))?;
     slot.get_or_insert(lock);
     Ok(())
+}
+
+/// Takes the data directory before the window is made. Two copies started at the same
+/// moment both get past the single-instance plugin on a Mac (each finds no socket and
+/// removes the other's), and the second showed the history as one that would not open,
+/// with a restore offered. A copy that finds the directory held by a running one ends here:
+/// that one's window is the app. The wait covers a relaunch after an update, as in
+/// hold_data_dir; any other failure is left to the page, which says so when it opens.
+fn hold_at_start(app: &tauri::AppHandle) {
+    let Ok(dir) = data_dir(app) else {
+        return;
+    };
+    let mut tries = 0;
+    loop {
+        match database::lock_if_free(&dir) {
+            Ok(Some(lock)) => {
+                if let Ok(mut slot) = app.state::<Native>().instance.lock() {
+                    slot.get_or_insert(lock);
+                }
+                return;
+            }
+            Ok(None) if tries < 20 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Ok(None) => std::process::exit(0),
+            Err(_) => return,
+        }
+    }
 }
 
 /// Opens the file once; later calls return the same file's path.
@@ -147,7 +286,7 @@ async fn db_open(
     *state
         .database
         .lock()
-        .map_err(|_| Error("The database is unavailable".into()))? = Some(db);
+        .map_err(|_| Error(Text::DatabaseUnavailable.into()))? = Some(db);
     Ok(path)
 }
 
@@ -205,7 +344,7 @@ async fn db_close(window: WebviewWindow, state: State<'_, Native>) -> Result<(),
     let db = state
         .database
         .lock()
-        .map_err(|_| Error("The database is unavailable".into()))?
+        .map_err(|_| Error(Text::DatabaseUnavailable.into()))?
         .take();
     match db {
         Some(db) => blocking(move || db.close()).await,
@@ -227,7 +366,7 @@ async fn backup_now(
     blocking(move || {
         let _one = gate
             .lock()
-            .map_err(|_| Error("Backups are unavailable".into()))?;
+            .map_err(|_| Error(Text::BackupsUnavailable.into()))?;
         backup::create(&db, &dir, now_ms())
     })
     .await
@@ -273,12 +412,12 @@ async fn restore_backup(
     let current = state
         .database
         .lock()
-        .map_err(|_| Error("The database is unavailable".into()))?
+        .map_err(|_| Error(Text::DatabaseUnavailable.into()))?
         .take();
     let (db, restored) = blocking(move || {
         let _one = gate
             .lock()
-            .map_err(|_| Error("Backups are unavailable".into()))?;
+            .map_err(|_| Error(Text::BackupsUnavailable.into()))?;
         Ok(backup::restore_checked(
             current,
             source,
@@ -291,7 +430,7 @@ async fn restore_backup(
     *state
         .database
         .lock()
-        .map_err(|_| Error("The database is unavailable".into()))? = db;
+        .map_err(|_| Error(Text::DatabaseUnavailable.into()))? = db;
     restored
 }
 
@@ -342,7 +481,7 @@ async fn check_update(
     if let Some(waiting) = state
         .update
         .lock()
-        .map_err(|_| Error("The update is unavailable".into()))?
+        .map_err(|_| Error(Text::UpdateUnavailable.into()))?
         .as_ref()
     {
         return Ok(Some(waiting.version.clone()));
@@ -358,7 +497,7 @@ async fn check_update(
     *state
         .update
         .lock()
-        .map_err(|_| Error("The update is unavailable".into()))? = Some(downloaded);
+        .map_err(|_| Error(Text::UpdateUnavailable.into()))? = Some(downloaded);
     Ok(Some(version))
 }
 
@@ -385,7 +524,7 @@ async fn apply_update_when_idle(
     let applied = blocking(move || {
         let _one = gate
             .lock()
-            .map_err(|_| Error("Backups are unavailable".into()))?;
+            .map_err(|_| Error(Text::BackupsUnavailable.into()))?;
         let native = handle.state::<Native>();
         update::apply_when_idle(ready, &pending, &native.database, &data, &dir, now_ms())
     })
@@ -405,6 +544,146 @@ async fn apply_update_when_idle(
 async fn widget_snapshot(window: WebviewWindow, json: String) -> Result<(), Error> {
     trusted(&window)?;
     blocking(move || widgets::publish(&json)).await
+}
+
+/// An account request to https://cubehaus.app/api, with the keyring's token (account.rs).
+#[tauri::command]
+async fn auth_request(
+    window: WebviewWindow,
+    account: State<'_, account::Account>,
+    ask: account::Ask,
+) -> Result<account::Answer, Error> {
+    trusted(&window)?;
+    account.request(ask).await
+}
+
+/// Signs in in the system's browser; resolves with what came back through
+/// `cubehaus://auth` (ok, linked, confirm, taken, failed, cancelled, unavailable).
+#[tauri::command]
+async fn auth_browser(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    account: State<'_, account::Account>,
+    provider: String,
+    link: bool,
+    device: Option<String>,
+    name: String,
+) -> Result<String, Error> {
+    trusted(&window)?;
+    let (url, wait) = match account.start_browser(&provider, link, device, &name).await? {
+        Ok(started) => started,
+        Err(result) => return Ok(result),
+    };
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|error| Error(error.to_string()))?;
+    Ok(account::wait(wait).await)
+}
+
+/// Forgets the token: signed out, or the account was deleted.
+#[tauri::command]
+async fn auth_forget(
+    window: WebviewWindow,
+    account: State<'_, account::Account>,
+) -> Result<(), Error> {
+    trusted(&window)?;
+    account.forget();
+    Ok(())
+}
+
+/// The page's language (`en` or `ru`): kept for the next start, and the menu bar is built
+/// again in it when it changed.
+#[tauri::command]
+async fn set_language(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    language: String,
+) -> Result<(), Error> {
+    trusted(&window)?;
+    let language =
+        words::Language::parse(&language).ok_or_else(|| Error("Not a language".into()))?;
+    let changed = words::set(language);
+    let dir = data_dir(&app)?;
+    let kept = std::fs::read_to_string(dir.join(words::LANGUAGE_FILE)).ok();
+    if kept.as_deref() != Some(language.code()) {
+        blocking(move || words::save(&dir, language).map_err(|error| Error(error.to_string())))
+            .await?;
+    }
+    #[cfg(target_os = "macos")]
+    if changed {
+        let handle = app.clone();
+        app.run_on_main_thread(move || {
+            if let Ok(menu) = menu::build(&handle) {
+                let _ = handle.set_menu(menu);
+            }
+        })
+        .map_err(|error| Error(error.to_string()))?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = changed;
+    Ok(())
+}
+
+/// The theme the page resolved (`dark` or `light`; none for the System theme): the title
+/// bar and the window's ground follow it at once, and it is kept for the next start.
+#[tauri::command]
+async fn set_appearance(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    theme: Option<String>,
+) -> Result<(), Error> {
+    trusted(&window)?;
+    let theme = appearance::parse(theme.as_deref());
+    window
+        .set_theme(theme)
+        .map_err(|error| Error(error.to_string()))?;
+    if let Ok(now) = window.theme() {
+        let _ = window.set_background_color(Some(ground(now)));
+    }
+    let dir = data_dir(&app)?;
+    if appearance::load(&dir) != theme {
+        blocking(move || appearance::save(&dir, theme).map_err(|error| Error(error.to_string())))
+            .await?;
+    }
+    Ok(())
+}
+
+/// The page follows quits (quit.rs): it is asked before the app ends.
+#[tauri::command]
+async fn quit_watch(
+    window: WebviewWindow,
+    quit: State<'_, quit::Quit>,
+    on: bool,
+) -> Result<(), Error> {
+    trusted(&window)?;
+    quit.watch(on);
+    Ok(())
+}
+
+/// The page has stopped a running clock and written what was waiting: the quit goes on.
+#[tauri::command]
+async fn quit_settled(
+    app: tauri::AppHandle,
+    window: WebviewWindow,
+    quit: State<'_, quit::Quit>,
+) -> Result<(), Error> {
+    trusted(&window)?;
+    quit.settled(&app);
+    Ok(())
+}
+
+/// The browser came back from a sign-in: finish it and bring the window forward.
+fn auth_returned(app: &tauri::AppHandle, url: String) {
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        handle.state::<account::Account>().returned(&url).await;
+    });
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 /// Sets the page's route (one widgets::drill_route made, so plain characters only) and
@@ -437,7 +716,7 @@ pub fn run() {
     let context = tauri::generate_context!();
     let updater = update::configured(context.config().plugins.0.get("updater")).is_some();
     // A second launch hands over to the running copy (its window comes to the front) and
-    // ends; database::lock refuses it as well should that hand-over fail.
+    // ends; should that hand-over fail, it ends at hold_at_start, before it has a window.
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
@@ -446,7 +725,16 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        // `cubehaus://auth`, handed over by the single-instance plugin on Windows and Linux.
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        // Only the Rust side opens links (on_new_window below): no script, no command
+        // the page may call.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         // Size, place, maximised and full screen; not visibility or decorations.
         .plugin(
             tauri_plugin_window_state::Builder::new()
@@ -461,7 +749,13 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     {
         builder = builder
-            .menu(|app| menu::build(app))
+            .menu(|app| {
+                // The language the page last chose, before the menu is first built.
+                if let Ok(dir) = app.path().app_data_dir() {
+                    words::load(&dir);
+                }
+                menu::build(app)
+            })
             .on_menu_event(|app, event| menu::handle(app, event.id().as_ref()));
     }
     if updater {
@@ -469,6 +763,23 @@ pub fn run() {
     }
     builder
         .setup(|app| {
+            use tauri_plugin_deep_link::DeepLinkExt;
+            // Installers register the scheme; a build run in place (an AppImage, a
+            // portable copy) registers it here. A Flatpak's desktop file registers it.
+            #[cfg(target_os = "windows")]
+            let _ = app.deep_link().register_all();
+            #[cfg(target_os = "linux")]
+            if !in_flatpak() {
+                let _ = app.deep_link().register_all();
+            }
+            let links = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                for url in event.urls() {
+                    if url.as_str().starts_with("cubehaus://auth?") {
+                        auth_returned(&links, url.to_string());
+                    }
+                }
+            });
             let config = app
                 .config()
                 .app
@@ -476,12 +787,35 @@ pub fn run() {
                 .first()
                 .ok_or("tauri.conf.json has no window")?
                 .clone();
+            let mut theme = None;
+            if let Ok(dir) = app.path().app_data_dir() {
+                words::load(&dir);
+                theme = appearance::load(&dir);
+            }
+            hold_at_start(app.handle());
+            let handle = app.handle().clone();
+            let navigating = app.handle().clone();
             let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                // The page's theme from the last run: its title bar from the first frame.
+                .theme(theme)
+                .initialization_script(PAGE_SCRIPT)
+                .on_navigation(move |url| navigation(&navigating, url))
+                // A link that opens a new window (Support, the pairing page) goes to the
+                // system's browser; only https leaves the app, and no window opens here.
+                .on_new_window(move |url, _features| {
+                    if url.scheme() == "https" {
+                        use tauri_plugin_opener::OpenerExt;
+                        let _ = handle.opener().open_url(url.as_str(), None::<&str>);
+                    }
+                    tauri::webview::NewWindowResponse::Deny
+                })
                 .on_page_load(|webview, payload| {
                     let native = webview.state::<Native>();
                     let finished = payload.event() == tauri::webview::PageLoadEvent::Finished;
                     native.loaded.store(finished, Ordering::SeqCst);
                     if !finished {
+                        // The page that followed quits is going; the next one says so again.
+                        webview.state::<quit::Quit>().watch(false);
                         return;
                     }
                     let pending = native.route.lock().ok().and_then(|mut slot| slot.take());
@@ -494,13 +828,73 @@ pub fn run() {
                 let downloads = download::Downloads::default();
                 window.on_download(move |webview, event| downloads.handle(webview, event))
             };
-            window.build()?;
+            #[cfg(target_os = "linux")]
+            let window = window.on_permission_request(microphone);
+            let window = window.build()?;
+            #[cfg(target_os = "linux")]
+            media_stream_on(&window);
+            // In the same turn of the event loop as the window's making, so its first
+            // frame already has the ground.
+            if let Ok(theme) = window.theme() {
+                let _ = window.set_background_color(Some(ground(theme)));
+            }
+            // The system's appearance changed under the System theme: the ground follows.
+            let grounded = window.clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::ThemeChanged(theme) = event {
+                    let _ = grounded.set_background_color(Some(ground(*theme)));
+                }
+            });
+            // Closing the window ends the app (it is the only one): the page is asked
+            // first, and the window goes once it has answered (quit.rs).
+            let closing = app.handle().clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                    && closing
+                        .state::<quit::Quit>()
+                        .ask(&closing, quit::Ending::Close)
+                        != quit::Asked::Go
+                {
+                    api.prevent_close();
+                }
+            });
+            // Cmd+Q, the menu's and the Dock's Quit, a logout: the same question.
+            #[cfg(target_os = "macos")]
+            quit::mac::install(app.handle());
+            #[cfg(target_os = "macos")]
+            {
+                // Resized is the only event a change of full screen sends. The keys are
+                // handed back at the change and twice more while the system's animation
+                // ends: the moment they go was not found.
+                let page = window.clone();
+                let full = AtomicBool::new(window.is_fullscreen().unwrap_or(false));
+                window.on_window_event(move |event| {
+                    if !matches!(event, tauri::WindowEvent::Resized(_)) {
+                        return;
+                    }
+                    let now = page.is_fullscreen().unwrap_or(false);
+                    if full.swap(now, Ordering::SeqCst) == now {
+                        return;
+                    }
+                    keys_to_page(&page);
+                    let later = page.clone();
+                    tauri::async_runtime::spawn(async move {
+                        for wait in [300, 700] {
+                            tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+                            let page = later.clone();
+                            let _ = later.run_on_main_thread(move || keys_to_page(&page));
+                        }
+                    });
+                });
+            }
             Ok(())
         })
         .manage(Native {
             updater,
             ..Native::default()
         })
+        .manage(account::Account::default())
+        .manage(quit::Quit::default())
         .invoke_handler(tauri::generate_handler![
             db_open,
             db_all,
@@ -515,20 +909,26 @@ pub fn run() {
             choose_backup_directory,
             check_update,
             apply_update_when_idle,
-            widget_snapshot
+            widget_snapshot,
+            auth_request,
+            auth_browser,
+            auth_forget,
+            set_language,
+            set_appearance,
+            quit_watch,
+            quit_settled
         ])
         .build(context)
         .expect("error while running cubehaus")
         .run(|app, event| {
             // A widget's link (Drill), at launch or while running.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Opened { urls } = &event {
-                if let Some(route) = urls
+            if let tauri::RunEvent::Opened { urls } = &event
+                && let Some(route) = urls
                     .iter()
                     .find_map(|url| widgets::drill_route(url.as_str()))
-                {
-                    open_route(app, route);
-                }
+            {
+                open_route(app, route);
             }
             // A quit folds the WAL into the file and closes it, so the history is one file
             // again (what a copy by hand or a sync tool expects). A crash or a kill skips

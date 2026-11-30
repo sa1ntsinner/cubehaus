@@ -21,6 +21,13 @@ export interface RestoreResult {
   updated: number;
   /** Rows already identical, or newer in the target, or a solve already imported. */
   unchanged: number;
+  /**
+   * What a person counts: the backup's live solves (not in the trash) that were added,
+   * that took a newer edit, and that were here already (`updated` among them).
+   */
+  solves: { added: number; updated: number; here: number };
+  /** The backup's live sessions that were added. */
+  sessions: { added: number };
 }
 
 /** The file is not a cubehaus backup, or its rows are malformed. */
@@ -340,9 +347,17 @@ const same = (
  * session the app generates on first start, the backup replaces that state outright.
  * Otherwise rows merge: a missing row is added, an identical one is left, and where both
  * sides changed a row the newer edit (`updated_at`) wins, so nothing newer is lost. A
- * solve already imported here under another ID (same source and hash) is skipped.
+ * solve already here under another ID is skipped: imported from the same source with the
+ * same hash, or brought by a file this app wrote, with the same values to the second.
  */
-export async function restore(db: Db, doc: unknown): Promise<RestoreResult> {
+export async function restore(
+  db: Db,
+  doc: unknown,
+  options?: {
+    /** Read what the restore would do and write nothing. */
+    dryRun?: boolean;
+  },
+): Promise<RestoreResult> {
   const backup = validate(doc);
   const tables = backupTables(backup.schema);
   const rowsOf = (name: string) => backup.tables[name] ?? [];
@@ -394,7 +409,13 @@ export async function restore(db: Db, doc: unknown): Promise<RestoreResult> {
         `Imported session ${mapping.source_key} points to a missing session`,
       );
 
-  const result: RestoreResult = { inserted: 0, updated: 0, unchanged: 0 };
+  const result: RestoreResult = {
+    inserted: 0,
+    updated: 0,
+    unchanged: 0,
+    solves: { added: 0, updated: 0, here: 0 },
+    sessions: { added: 0 },
+  };
   const statements: Statement[] = [];
   // A pristine target's first-start rows go; tables it may already have used (the
   // trainer's, drilled before the restore) merge like any other target.
@@ -444,6 +465,60 @@ export async function restore(db: Db, doc: unknown): Promise<RestoreResult> {
         if (id !== undefined && id !== row.id) duplicates.add(row.id ?? null);
       }
     }
+
+    // A solve that came here through a file this app wrote (a table or csTimer's file)
+    // has another ID: the same puzzle, time, penalties and scramble in the same second
+    // is that solve. Each solve here answers for one row only.
+    const solveTable = tables.find(([name]) => name === "solve")?.[1];
+    const candidates = rowsOf("solve").filter(
+      (row) =>
+        (row.deleted_at === null || row.deleted_at === undefined) &&
+        !duplicates.has(row.id ?? null),
+    );
+    if (solveTable && candidates.length) {
+      const known = await existing(db, "solve", solveTable, candidates);
+      const missing = candidates.filter(
+        (row) => !known.has(keyOf(row, solveTable.key)),
+      );
+      const inBackup = new Set(rowsOf("solve").map((row) => row.id));
+      const valuesOf = (row: Record<string, SqlValue>) =>
+        JSON.stringify([
+          row.event,
+          Number(row.time_ms),
+          Number(row.plus2),
+          Number(row.dnf),
+          row.scramble,
+          Math.floor(Number(row.started_at) / 1000),
+        ]);
+      if (missing.length) {
+        let first = Number.POSITIVE_INFINITY;
+        let last = Number.NEGATIVE_INFINITY;
+        for (const row of missing) {
+          first = Math.min(first, Number(row.started_at));
+          last = Math.max(last, Number(row.started_at));
+        }
+        const here = new Map<string, number>();
+        for (const row of await db.all<Record<string, SqlValue>>(
+          `SELECT id, event, time_ms, plus2, dnf, scramble, started_at FROM solve
+            WHERE deleted_at IS NULL AND started_at >= ? AND started_at < ?`,
+          [
+            Math.floor(first / 1000) * 1000,
+            (Math.floor(last / 1000) + 1) * 1000,
+          ],
+        ))
+          if (!inBackup.has(row.id ?? null)) {
+            const value = valuesOf(row);
+            here.set(value, (here.get(value) ?? 0) + 1);
+          }
+        for (const row of missing) {
+          const value = valuesOf(row);
+          const left = here.get(value) ?? 0;
+          if (left === 0) continue;
+          here.set(value, left - 1);
+          duplicates.add(row.id ?? null);
+        }
+      }
+    }
   }
 
   for (const [name, table] of tables) {
@@ -454,6 +529,12 @@ export async function restore(db: Db, doc: unknown): Promise<RestoreResult> {
     const { key, columns } = table;
     for (const row of rows) {
       const current = here.get(keyOf(row, key));
+      const live = row.deleted_at === null || row.deleted_at === undefined;
+      if (name === "solve" && live) {
+        if (!current && !duplicates.has(row.id ?? null)) result.solves.added++;
+        else result.solves.here++;
+      }
+      if (name === "session" && live && !current) result.sessions.added++;
       if (
         (name === "solve" && duplicates.has(row.id ?? null)) ||
         // A solve here under another ID keeps its own attempts.
@@ -482,11 +563,12 @@ export async function restore(db: Db, doc: unknown): Promise<RestoreResult> {
           ],
         });
         result.updated++;
+        if (name === "solve" && live) result.solves.updated++;
       } else {
         result.unchanged++;
       }
     }
   }
-  if (statements.length) await db.batch(statements);
+  if (statements.length && !options?.dryRun) await db.batch(statements);
   return result;
 }

@@ -61,13 +61,19 @@ export function SafetyLine({
     if (!checked) {
       setChecked(true);
       if (wasWiped(safetyMarks.count(), total)) {
+        // Empty where solves were counted: wiped only if the trash is empty too.
         safetyMarks.setCount(0);
-        setLine("wiped");
+        void app
+          .trash()
+          .then((entries) => {
+            if (wasWiped(1, 0, entries.length)) setLine("wiped");
+          })
+          .catch(() => {});
         return;
       }
     }
     safetyMarks.setCount(total);
-  }, [total, checked]);
+  }, [app, total, checked]);
 
   // Persistence is asked for once there is something to keep; then at most one line.
   useEffect(() => {

@@ -44,15 +44,17 @@ export function closeOnBack(win: Window): () => void {
     if (!guarded || open(event.relatedTarget)) return;
     // The page itself lost the focus (another app, the keys put away): still open.
     if (event.relatedTarget === null && !document.hasFocus()) return;
-    // Focus may come back inside on its own (a panel moving it between its buttons).
-    queueMicrotask(() => {
+    // Focus may come back inside on its own (a panel moving it between its buttons). Wait
+    // for the tap's click as well: a button that leaves the field may move the address
+    // (the pad's Connect), and a Back already sent would then undo that move.
+    setTimeout(() => {
       if (!guarded || open(document.activeElement)) return;
       guarded = false;
       // The address moved on meanwhile (a link): the entry stays behind, harmless.
       if (!ours()) return;
       ignorePop = true;
       history.back();
-    });
+    }, 0);
   };
   const pop = () => {
     if (ignorePop) {

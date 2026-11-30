@@ -169,9 +169,19 @@ export function createPyraminxSolver(moves: PyraminxMoves): PyraminxSolver {
       }
       return state;
     },
-    elevenMoves(target) {
+    elevenMoves(target, random = Math.random) {
       // Search from the target back to solved in exactly 11 moves; the
       // scramble is that path undone, so it reaches the target from solved.
+      // A fixed move order wrote most scrambles alike (one move at the 8th place
+      // in nearly half of them); a fresh order at every step spreads them.
+      const order = () => {
+        const list = [0, 1, 2, 3, 4, 5, 6, 7];
+        for (let i = list.length - 1; i > 0; i--) {
+          const j = Math.floor(random() * (i + 1));
+          [list[i], list[j]] = [list[j] as number, list[i] as number];
+        }
+        return list;
+      };
       const path: number[] = [];
       const search = (
         state: number,
@@ -180,7 +190,7 @@ export function createPyraminxSolver(moves: PyraminxMoves): PyraminxSolver {
       ): boolean => {
         if (left === 0) return state === solved;
         if ((distance[state] as number) > left) return false;
-        for (let m = 0; m < 8; m++) {
+        for (const m of order()) {
           if (m >> 1 === lastFace) continue;
           path.push(m);
           if (search(apply(state, m), left - 1, m >> 1)) return true;

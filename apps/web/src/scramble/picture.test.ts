@@ -10,8 +10,10 @@ import {
   cubeDrawing,
   cubeSizes,
   movesUpTo,
+  netFace,
   pictureSupport,
   placeZoom,
+  turnOf,
 } from "./picture";
 import { squareDrawing } from "./square1";
 
@@ -198,4 +200,44 @@ test("Clock renders two equal faces, rotates their hands and marks only explicit
   expect(
     withPins.match(/data-part="clock-pin" data-side="back" data-up="true"/g),
   ).toHaveLength(3);
+});
+
+// ---- one move under a finger: the face that turns (DESIGN.md section 12) ----
+
+test("a move names the face it turns and which way; rotations and slices turn none", () => {
+  expect(turnOf("R")).toEqual({ face: "R", quarters: 1 });
+  expect(turnOf("U'")).toEqual({ face: "U", quarters: -1 });
+  expect(turnOf("F2")).toEqual({ face: "F", quarters: 2 });
+  expect(turnOf("3Rw'")).toEqual({ face: "R", quarters: -1 });
+  expect(turnOf("Dw2")).toEqual({ face: "D", quarters: 2 });
+  expect(turnOf("r")).toEqual({ face: "R", quarters: 1 });
+  // Taken off again, it goes back the other way.
+  expect(turnOf("R", true)).toEqual({ face: "R", quarters: -1 });
+  expect(turnOf("U'", true)).toEqual({ face: "U", quarters: 1 });
+  for (const move of ["x", "y2", "z'", "M", "R++", "UR3-", "/"])
+    expect(turnOf(move)).toBeNull();
+});
+
+test.each([2, 3, 5, 7])(
+  "on the %i net every face turn is that face's own grid turned clockwise as drawn",
+  (size) => {
+    const before = cubeState(size, "R U2 F' L D B2 Rw");
+    const clockwise = (grid: ArrayLike<string>) =>
+      Array.from({ length: size * size }, (_, index) => {
+        const row = Math.floor(index / size);
+        const col = index % size;
+        // What lands at (row, col) came from (size - 1 - col, row).
+        return grid[(size - 1 - col) * size + row];
+      });
+    for (const face of ["U", "D", "L", "R", "F", "B"] as const) {
+      const after = cubeState(size, `R U2 F' L D B2 Rw ${face}`);
+      expect([...after[face]], face).toEqual(clockwise(before[face]));
+    }
+  },
+);
+
+test("a face of the net has its middle and its ground", () => {
+  expect(netFace(3, "U")).toMatchObject({ cx: 161, cy: 53 });
+  expect(netFace(3, "B")).toMatchObject({ cx: 377, cy: 161 });
+  expect(netFace(3, "F")?.body.startsWith("M")).toBe(true);
 });

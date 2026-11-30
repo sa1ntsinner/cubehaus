@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-auth-forget"
+description = "Enables the auth_forget command without any pre-configured scope."
+commands.allow = ["auth_forget"]
+
+[[permission]]
+identifier = "deny-auth-forget"
+description = "Denies the auth_forget command without any pre-configured scope."
+commands.deny = ["auth_forget"]

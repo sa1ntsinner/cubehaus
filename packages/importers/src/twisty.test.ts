@@ -182,9 +182,11 @@ test("an unknown puzzle becomes a 3×3 session and says so; a broken quote rejec
   ).rejects.toMatchObject({ problem: "twisty-backup" });
 });
 
-test("external share records cannot go through the backup route", async () => {
+test("external share records do not go through the backup route", async () => {
+  // With no date and no heading, they read as a plain table of times.
   const file = new File(['"12.345";"R";"a;b"\n'], "external.txt");
-  await expect(parseImport(file)).rejects.toMatchObject({
-    problem: "unsupported-shape",
+  await expect(parseImport(file)).resolves.toMatchObject({
+    source: "csv",
+    sessions: [{ solves: [{ timeMs: 12345, scramble: "R", undated: true }] }],
   });
 });

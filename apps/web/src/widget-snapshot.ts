@@ -14,6 +14,7 @@
  * newest is one as the timer marks it.
  */
 import {
+  countedSeries,
   type EventId,
   eventInfo,
   formatAverage,
@@ -69,8 +70,10 @@ export function widgetTimes(session: {
   newest?: string | undefined;
   records?: Partial<Record<"best" | WidgetStat, boolean>>;
 }): WidgetTimes {
-  const { values, precision = 2, records = {} } = session;
+  const { precision = 2, records = {} } = session;
   const kind = eventInfo(session.event).kind;
+  const values =
+    kind === "time" ? countedSeries(session.values, precision) : session.values;
   const stats: WidgetTimes["stats"] = {};
   for (const name of widgetStats) {
     // As the timer offers them: Fewest Moves has a mean and no trimmed average, a

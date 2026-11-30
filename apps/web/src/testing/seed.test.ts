@@ -49,7 +49,7 @@ test("the seeded session has 60 repeatable solves with the specified penalties a
   const newest = solves.at(-1);
   if (!newest) throw new Error("Missing newest solve");
   expect(resultValue(newest)).toBeLessThan(
-    Math.min(...solves.slice(0, -1).map(resultValue)),
+    Math.min(...solves.slice(0, -1).map((solve) => resultValue(solve))),
   );
 });
 

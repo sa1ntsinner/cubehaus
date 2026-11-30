@@ -6,7 +6,7 @@
 
 <p align="center">
   A speedcubing timer for the browser.<br>
-  <a href="https://cubehaus.imslide.workers.dev"><b>Open the timer</b></a>
+  <a href="https://cubehaus.app"><b>Open the timer</b></a>
 </p>
 
 <picture>
@@ -25,6 +25,7 @@ It is free and always will be. Use it if you like it. If something is missing or
 - Your history from csTimer, CubeTime, Twisty Timer and CubeDesk, imported without duplicates.
 - An algorithm trainer for the 3×3 and 2×2, drill scrambles, and training for starting on any cross colour.
 - Works offline, needs no account, keeps your solves on your device.
+- An account is optional and sync is free.
 - Keyboard first. Dark, light and custom themes. English and Russian.
 
 <picture>
@@ -34,7 +35,7 @@ It is free and always will be. Use it if you like it. If something is missing or
 
 ## Apps
 
-- **Web:** [cubehaus.imslide.workers.dev](https://cubehaus.imslide.workers.dev). Nothing to install.
+- **Web:** [cubehaus.app](https://cubehaus.app). Nothing to install.
 - **macOS, Windows, Linux:** installers are attached to each release on the [releases page](https://github.com/sa1ntsinner/cubehaus/releases). If the page is empty, the first release is not out yet.
 - **iPhone and iPad:** not in the App Store yet. It can be built from this repository and run in the simulator.
 

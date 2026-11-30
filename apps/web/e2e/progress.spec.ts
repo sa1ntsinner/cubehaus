@@ -1,5 +1,10 @@
 import { expect, test } from "./fixtures";
-import { sessionButton, switchSession } from "./helpers";
+import {
+  chooseDataFile,
+  sessionButton,
+  setResultEntry,
+  switchSession,
+} from "./helpers";
 
 test("progress compares stored solves and shows DNF-only days", async ({
   page,
@@ -17,7 +22,7 @@ test("progress compares stored solves and shows DNF-only days", async ({
   await page.goto("/#/settings/data");
   const input = page.locator('[data-action="import-file"] input');
   await expect(input).toBeEnabled();
-  await input.setInputFiles({
+  await chooseDataFile(page, {
     name: "progress.json",
     mimeType: "application/json",
     buffer: Buffer.from(
@@ -46,9 +51,8 @@ test("progress compares stored solves and shows DNF-only days", async ({
       }),
     ),
   });
-  await page.locator('[data-action="import-confirm"]').click();
   await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    "Added 17 solves.",
+    /^Added 17 solves/,
   );
   await page.goto("/#/");
   await switchSession(page, "Practice");
@@ -76,7 +80,7 @@ test("progress compares stored solves and shows DNF-only days", async ({
   await expect(delta("30").locator("dd")).toHaveText("−1.80");
   await expect(delta("365")).toHaveCount(0);
   await expect(delta("best")).toHaveAttribute("data-sign", "same");
-  await expect(delta("best").locator("dd")).toHaveText("0.00");
+  await expect(delta("best").locator("dd")).toHaveText("±0.00");
 
   for (const [name, value] of [
     ["single", "6.00"],
@@ -93,7 +97,8 @@ test("progress compares stored solves and shows DNF-only days", async ({
   const practice = (key: string) =>
     part("practice-numbers").locator(`[data-key="${key}"] dd`);
   await expect(practice("days")).toHaveText("2");
-  await expect(practice("run")).toHaveText("2");
+  // The run still going (G3): the last solves were weeks before "now", so none.
+  await expect(practice("run")).toHaveText("0");
   await expect(
     part("calendar").locator('rect:not([data-level="0"])'),
   ).toHaveCount(2);
@@ -135,6 +140,14 @@ test("progress compares stored solves and shows DNF-only days", async ({
     "13.00",
   ]);
   await expect(part("distribution-dnf")).toHaveCount(0);
+  // A narrower page (a scrollbar coming in) reads the chart again; the spread stays open.
+  const size = page.viewportSize();
+  if (size) {
+    await page.setViewportSize({ width: size.width - 17, height: size.height });
+    await expect(more).toHaveJSProperty("open", true);
+    await expect(bars).toHaveCount(7);
+    await page.setViewportSize(size);
+  }
 
   const trend = part("trend");
   // The figure carries the chart's name; the drawing itself is hidden from readers.
@@ -222,6 +235,8 @@ test("folder and selected sessions combine one puzzle in chronological order", a
   await expect(part("scope-count")).toHaveText("105 solves");
 
   await page.keyboard.press("Escape");
+  // The timer waits under Progress, so its session word is there before Progress goes.
+  await expect(page.locator('main[data-part="progress"]')).toHaveCount(0);
   await expect(sessionButton(page)).toHaveText("A");
   await page.keyboard.press("ArrowUp");
   await expect(page.locator('[data-part="time"]')).toHaveText("12.00");
@@ -252,7 +267,7 @@ test("on a phone a month opens its days, and today counts in the file", async ({
   await page.goto("/#/settings/data");
   const input = page.locator('[data-action="import-file"] input');
   await expect(input).toBeEnabled();
-  await input.setInputFiles({
+  await chooseDataFile(page, {
     name: "phone.json",
     mimeType: "application/json",
     buffer: Buffer.from(
@@ -272,9 +287,8 @@ test("on a phone a month opens its days, and today counts in the file", async ({
       }),
     ),
   });
-  await page.locator('[data-action="import-confirm"]').click();
   await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    "Added 6 solves.",
+    /^Added 6 solves/,
   );
   await page
     .locator('[data-part="settings-sections"] [data-section="look"]')
@@ -331,7 +345,7 @@ test("a target time gets a rough day, or says why it cannot", async ({
         from + index * day + i * 60,
       ]),
     );
-  await input.setInputFiles({
+  await chooseDataFile(page, {
     name: "target.json",
     mimeType: "application/json",
     buffer: Buffer.from(
@@ -355,9 +369,8 @@ test("a target time gets a rough day, or says why it cannot", async ({
       }),
     ),
   });
-  await page.locator('[data-action="import-confirm"]').click();
   await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    "Added 85 solves.",
+    /^Added 85 solves/,
   );
   await page.goto("/#/");
   await switchSession(page, "Falling");
@@ -381,7 +394,9 @@ test("a target time gets a rough day, or says why it cannot", async ({
   await expect(answer).toHaveText("about 9 Mar 2026");
   await expect(answer).toHaveAttribute("data-reason", "estimate");
   await expect(part("target-slope")).toHaveText("−1.00 a day");
-  await expect(part("target-basis")).toContainText("from 7 days, 35 solves");
+  await expect(part("target-basis")).toContainText(
+    "estimated from 7 days, 35 solves",
+  );
   // T typed in the field stays in the field.
   await field.press("KeyT");
   await expect(page).toHaveURL(/#\/progress$/);
@@ -402,6 +417,15 @@ test("a target time gets a rough day, or says why it cannot", async ({
     useInnerText: true,
   });
   await expect(answer).toHaveText("about 9 Mar 2026");
+
+  // Three decimal places reach the target too, as every other figure on Progress.
+  await page.goto("/#/settings/timer");
+  await page.locator("#setting-precision").selectOption("3");
+  await page.goto("/#/progress");
+  await part("event").filter({ hasText: "Falling" }).click();
+  await expect(target.locator("summary")).toContainText("Under 9.000", {
+    useInnerText: true,
+  });
 });
 
 test("the target layout follows the disclosure before its toggle event", async ({
@@ -436,4 +460,56 @@ test("the target layout follows the disclosure before its toggle event", async (
   await summary.click();
   await expect(folded).toBeVisible();
   await expect(answer).toBeHidden();
+});
+
+test("Z4: the first click on Sessions and average counts while the page is still loading", async ({
+  page,
+}) => {
+  await page.goto("/?seed=20000&history=grouped#/progress");
+  const scope = page.locator('[data-part="progress-scope"]');
+  // At once, before the counts and the chart have come.
+  await scope
+    .locator("summary")
+    .evaluate((summary) => (summary as HTMLElement).click());
+  await expect(scope).toHaveAttribute("open", "");
+  await expect(page.locator('[data-part="progress-loading"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-part="progress-event-count"]').first(),
+  ).toBeVisible();
+  // Whatever loads after it, the line stays open.
+  await page.waitForTimeout(2500);
+  await expect(scope).toHaveAttribute("open", "");
+});
+
+test("Z7: with one average to draw, Progress says when the trend line starts", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await setResultEntry(page, "typing");
+  const add = async (time: string) => {
+    await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    const input = page.locator('[data-part="entry-input"]');
+    await input.fill(time);
+    await input.press("Enter");
+    await expect(page.locator('[data-part="solve-time"]').first()).toHaveText(
+      time,
+    );
+  };
+  for (const time of ["12.10", "11.20", "13.30", "12.40", "11.50"])
+    await add(time);
+  await page.goto("/#/progress");
+  await expect(page.locator('[data-part="progress-average"]')).toBeVisible();
+  await expect(page.locator('[data-part="progress-needs"]')).toHaveText(
+    "The trend line needs 6 solves.",
+  );
+  await expect(page.locator('[data-part="progress-trend"]')).toHaveCount(0);
+
+  await page.goto("/#/");
+  await add("12.60");
+  await page.goto("/#/progress");
+  await expect(page.locator('[data-part="progress-trend"]')).toBeVisible();
+  await expect(page.locator('[data-part="progress-needs"]')).toHaveCount(0);
 });

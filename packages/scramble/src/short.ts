@@ -45,6 +45,8 @@ export interface ShortSolverOptions {
   // can reach.
   rotations: readonly string[];
   ballDepth: number;
+  // Exact distances kept for randomScramble; defaults to ballDepth + 1.
+  scrambleDepth?: number;
   // Orbits whose orientation cannot be seen (Skewb centres).
   hiddenOrientation?: readonly string[];
 }
@@ -55,6 +57,11 @@ export interface ShortSolver {
   solution(scramble: string, maxMoves: number): string | null;
   // States at each distance up to `ballDepth`, for checking the model.
   ballSizes(): number[];
+  // A shortest scramble that reaches the same state as `scramble` (up to how the
+  // puzzle is held), its moves picked in a random order at every step. The library
+  // writes each random state's first solution in a fixed move order, so every Skewb
+  // scramble began "U L"; this keeps the state and spreads the moves.
+  randomScramble(scramble: string, random?: () => number): string;
 }
 
 interface Step {
@@ -189,14 +196,80 @@ export function createShortSolver(options: ShortSolverOptions): ShortSolver {
             : `${name}'`,
       );
 
+  const home = (scramble: string) => {
+    const start = kpuzzle.defaultPattern().applyAlg(scramble);
+    const rotation = orientations.find(({ alg }) =>
+      isHome(alg ? start.applyAlg(alg) : start),
+    );
+    if (!rotation) throw new Error("No rotation puts the fixed piece home");
+    return {
+      rotation,
+      start: rotation.alg ? start.applyAlg(rotation.alg) : start,
+    };
+  };
+
+  // Exact distances from solved up to scrambleDepth, built on the first use.
+  const scrambleDepth = options.scrambleDepth ?? ballDepth + 1;
+  let distances: Map<string, number> | undefined;
+  const distanceOf = (pattern: KPattern): number => {
+    if (!distances) {
+      distances = new Map([[key(solved), 0]]);
+      let frontier = [solved];
+      for (let depth = 1; depth <= scrambleDepth; depth++) {
+        const next: KPattern[] = [];
+        for (const pattern of frontier)
+          for (const move of moves) {
+            const after = pattern.applyTransformation(move.transformation);
+            const k = key(after);
+            if (distances.has(k)) continue;
+            distances.set(k, depth);
+            next.push(after);
+          }
+        frontier = next;
+      }
+    }
+    return distances.get(key(pattern)) ?? scrambleDepth + 1;
+  };
+
   return {
+    randomScramble(scramble, random = Math.random) {
+      const { start } = home(scramble);
+      const shuffled = () => {
+        const list = [...moves];
+        for (let i = list.length - 1; i > 0; i--) {
+          const j = Math.floor(random() * (i + 1));
+          [list[i], list[j]] = [list[j] as Step, list[i] as Step];
+        }
+        return list;
+      };
+      // Iterative deepening with the distances as an exact (inside) or lower (outside)
+      // bound, so the first solution found is a shortest one.
+      const search = (
+        pattern: KPattern,
+        depth: number,
+        last?: string,
+      ): string[] | null => {
+        const bound = distanceOf(pattern);
+        if (bound > depth || (bound === 0 && depth > 0)) return null;
+        if (depth === 0) return [];
+        for (const move of shuffled()) {
+          if (move.family === last) continue;
+          const found = search(
+            pattern.applyTransformation(move.transformation),
+            depth - 1,
+            move.family,
+          );
+          if (found) return [move.name, ...found];
+        }
+        return null;
+      };
+      for (let depth = distanceOf(start); ; depth++) {
+        const found = search(start, depth);
+        if (found) return invert(found).join(" ");
+      }
+    },
     solution(scramble, maxMoves) {
-      let start = kpuzzle.defaultPattern().applyAlg(scramble);
-      const rotation = orientations.find(({ alg }) =>
-        isHome(alg ? start.applyAlg(alg) : start),
-      );
-      if (!rotation) throw new Error("No rotation puts the fixed piece home");
-      if (rotation.alg) start = start.applyAlg(rotation.alg);
+      const { rotation, start } = home(scramble);
       const searchDepth = Math.max(0, maxMoves - ballDepth);
       const ballLimit = Math.min(ballDepth, maxMoves);
 

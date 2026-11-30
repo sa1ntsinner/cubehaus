@@ -17,7 +17,15 @@ function browser(
       removeProperty: (name: string) => props.delete(name),
     },
   };
-  const meta = { content: "" };
+  // index.html has a light and a dark tag; the first-paint script keeps the first.
+  const meta = {
+    content: "",
+    media: "(prefers-color-scheme: light)" as string | null,
+    removeAttribute(name: string) {
+      if (name === "media") this.media = null;
+    },
+  };
+  const other = { removed: false, remove: () => (other.removed = true) };
   const storage = {
     getItem: vi.fn((key: string) =>
       key === "cubehaus.theme.custom" ? custom : stored,
@@ -25,11 +33,15 @@ function browser(
     setItem: vi.fn(),
   };
   const scheme = Object.assign(new EventTarget(), { matches: systemDark });
-  const document = { documentElement: root, querySelector: () => meta };
+  const document = {
+    documentElement: root,
+    querySelector: () => meta,
+    querySelectorAll: () => [meta, other],
+  };
   const window = { localStorage: storage, matchMedia: () => scheme };
   vi.stubGlobal("window", window);
   vi.stubGlobal("document", document);
-  return { root, meta, storage, scheme, window, document };
+  return { root, meta, other, storage, scheme, window, document };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -60,7 +72,7 @@ test.each([
 ] as const)(
   "sets the initial theme from mirror %s",
   (mirror, dark, expected) => {
-    const { root, meta, window, document } = browser(mirror, dark);
+    const { root, meta, other, window, document } = browser(mirror, dark);
     const html = readFileSync(
       new URL("../index.html", import.meta.url),
       "utf8",
@@ -69,6 +81,8 @@ test.each([
     expect(script).toBeDefined();
     runInNewContext(script ?? "", { window, document });
     expect(root.dataset).toEqual({ theme: expected });
+    expect(meta.media).toBeNull();
+    expect(other.removed).toBe(true);
     expect(meta.content).toBe(expected === "dark" ? "#000000" : "#ffffff");
   },
 );

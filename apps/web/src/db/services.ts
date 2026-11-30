@@ -14,6 +14,9 @@ import {
 } from "@cubehaus/storage";
 import type { ExportFileResult, RestoreFileResult } from "../backup-file";
 import {
+  backupSessions,
+  detectImport,
+  type FileProblem,
   type ImportFileResult,
   type ImportInput,
   type ImportPreviewResult,
@@ -27,13 +30,37 @@ import { createProgressReader } from "../progress-worker";
  * Import, export, restore and progress over one database connection. The web runs them
  * in its database worker over SQLite in OPFS; the desktop app over the native file.
  */
-export function createDbServices(db: Db) {
+export function createDbServices(db: Db, afterRestore?: () => Promise<void>) {
   const store = createStore(db);
   const progress = createProgressReader(store);
 
+  /**
+   * What any file holds and what it would add, nothing written: another timer's file or
+   * a table of times read against the database, or a backup restored in a dry run.
+   */
   async function previewFile(file: ImportInput): Promise<ImportPreviewResult> {
     try {
-      return await reviewFile(store, await parseImport(file));
+      const result =
+        file instanceof File
+          ? await detectImport(file)
+          : await parseImport(file);
+      if (result.source !== "cubehaus") return await reviewFile(store, result);
+      const restored = await restoreDocument(db, result.document, true);
+      if ("problem" in restored)
+        return { formatError: backupProblem(restored) };
+      const sessions = backupSessions(result.document);
+      return {
+        source: "cubehaus",
+        backup: true,
+        sessions,
+        solves: restored.solves.added + restored.solves.here,
+        added: restored.solves.added,
+        updated: restored.solves.updated,
+        penalized: 0,
+        created: restored.sessions.added,
+        issues: [],
+        localDates: 0,
+      };
     } catch (error) {
       if (error instanceof ImportFormatError)
         return { formatError: error.problem };
@@ -41,9 +68,25 @@ export function createDbServices(db: Db) {
     }
   }
 
+  /** Writes what `previewFile` showed: solves imported, or a backup restored. */
   async function importFile(file: ImportInput): Promise<ImportFileResult> {
     try {
-      return await runImport(store, await parseImport(file));
+      const result =
+        file instanceof File
+          ? await detectImport(file)
+          : await parseImport(file);
+      if (result.source !== "cubehaus") return await runImport(store, result);
+      const restored = await restoreDocument(db, result.document);
+      if ("problem" in restored)
+        return { formatError: backupProblem(restored) };
+      await afterRestore?.();
+      return {
+        backup: true,
+        added: restored.solves.added,
+        skipped: restored.solves.here,
+        updated: restored.solves.updated,
+        created: restored.sessions.added,
+      };
     } catch (error) {
       if (error instanceof ImportFormatError)
         return { formatError: error.problem };
@@ -60,9 +103,11 @@ export function createDbServices(db: Db) {
   async function exportFile(
     format: "cstimer" | "csv",
     sessionId?: string,
+    precision: 2 | 3 = 2,
   ): Promise<ExportFileResult> {
     const backup = await snapshot(db);
-    const options = sessionId === undefined ? {} : { sessionId };
+    const options =
+      sessionId === undefined ? { precision } : { sessionId, precision };
     const { text, issues } =
       format === "csv"
         ? encodeCsv(backup, options)
@@ -81,7 +126,11 @@ export function createDbServices(db: Db) {
     importFile,
     exportBackup,
     exportFile,
-    restoreBackup: (file: File) => restoreFromFile(db, file),
+    restoreBackup: async (file: File) => {
+      const result = await restoreFromFile(db, file);
+      if (!("problem" in result)) await afterRestore?.();
+      return result;
+    },
   };
 }
 
@@ -95,8 +144,25 @@ export async function restoreFromFile(
   } catch {
     return { problem: "format" };
   }
+  return restoreDocument(db, doc);
+}
+
+/** A backup that says it is one but does not read is damaged, not another format. */
+function backupProblem({
+  problem,
+}: {
+  problem: "format" | "newer" | "reference";
+}): FileProblem {
+  return problem === "format" ? "damaged" : problem;
+}
+
+async function restoreDocument(
+  db: Db,
+  doc: unknown,
+  dryRun = false,
+): Promise<RestoreFileResult> {
   try {
-    return await restore(db, doc);
+    return await restore(db, doc, { dryRun });
   } catch (error) {
     if (error instanceof NewerBackupError) return { problem: "newer" };
     if (error instanceof BackupFormatError) return { problem: "format" };

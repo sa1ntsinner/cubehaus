@@ -7,6 +7,7 @@
 //! blocking thread. Foreign keys on, a bounded busy timeout, WAL journal, no attached
 //! databases and no extensions, so SQL from the page cannot reach another file.
 
+use crate::words::Text;
 use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, params_from_iter};
@@ -66,6 +67,12 @@ pub struct InstanceLock {
 /// or the same app installed twice) is refused here, before it touches the database:
 /// two processes writing, backing up or restoring one file would undo each other.
 pub fn lock(dir: &Path) -> Result<InstanceLock> {
+    lock_if_free(dir)?.ok_or_else(|| Error(Text::AlreadyOpen.into()))
+}
+
+/// `lock`, telling a directory another running copy holds (None) from one that could not
+/// be had at all (an error).
+pub fn lock_if_free(dir: &Path) -> Result<Option<InstanceLock>> {
     std::fs::create_dir_all(dir).map_err(|e| Error(format!("{}: {e}", dir.display())))?;
     let path = dir.join(LOCK_NAME);
     let file = std::fs::OpenOptions::new()
@@ -75,10 +82,8 @@ pub fn lock(dir: &Path) -> Result<InstanceLock> {
         .open(&path)
         .map_err(|e| Error(format!("{}: {e}", path.display())))?;
     match file.try_lock() {
-        Ok(()) => Ok(InstanceLock { _file: file }),
-        Err(std::fs::TryLockError::WouldBlock) => {
-            Err(Error("cubehaus is already open in another window".into()))
-        }
+        Ok(()) => Ok(Some(InstanceLock { _file: file })),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
         Err(std::fs::TryLockError::Error(e)) => Err(Error(format!("{}: {e}", path.display()))),
     }
 }
@@ -146,10 +151,10 @@ impl Database {
         let mut guard = self
             .connection
             .lock()
-            .map_err(|_| Error("The database is unavailable".into()))?;
+            .map_err(|_| Error(Text::DatabaseUnavailable.into()))?;
         let connection = guard
             .as_mut()
-            .ok_or_else(|| Error("Database is not open".into()))?;
+            .ok_or_else(|| Error(Text::DatabaseNotOpen.into()))?;
         run(connection)
     }
 
@@ -214,9 +219,23 @@ impl Database {
         })
     }
 
-    /// All statements in one transaction: every one applies, or none does.
+    /// All statements in one transaction: every one applies, or none does. Inside a
+    /// transaction the page opened (a sync step, native-sync.ts) they join that one.
     pub fn batch(&self, statements: Vec<Statement>) -> Result<()> {
         self.with(|connection| {
+            if !connection.is_autocommit() {
+                for Statement { sql, params } in &statements {
+                    if params.is_empty() {
+                        connection.execute_batch(sql)?;
+                    } else {
+                        let values = params.iter().map(to_sql).collect::<Result<Vec<_>>>()?;
+                        connection
+                            .prepare_cached(sql)?
+                            .execute(params_from_iter(values))?;
+                    }
+                }
+                return Ok(());
+            }
             let transaction =
                 connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             for Statement { sql, params } in &statements {
@@ -269,7 +288,7 @@ impl Database {
         let dir = self
             .path
             .parent()
-            .ok_or_else(|| Error("The database has no directory".into()))?;
+            .ok_or_else(|| Error(Text::DatabaseNoDirectory.into()))?;
         let target = dir.join(SOURCE_NAME);
         let staging = dir.join(format!("{SOURCE_NAME}.partial"));
         let io = |error: std::io::Error| Error(format!("{}: {error}", target.display()));
@@ -292,7 +311,7 @@ impl Database {
         let mut guard = self
             .connection
             .lock()
-            .map_err(|_| Error("The database is unavailable".into()))?;
+            .map_err(|_| Error(Text::DatabaseUnavailable.into()))?;
         if let Some(connection) = guard.take() {
             // Everything in the WAL goes into the file first; closing the last connection
             // then removes the WAL and shared-memory files. A checkpoint that cannot finish

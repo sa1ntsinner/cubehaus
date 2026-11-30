@@ -15,14 +15,48 @@ export interface ExportFileResult {
   fields: string[];
 }
 
-/** The file name a backup is saved under: the app, the word, the local date. */
+/** The local date and minute as `2026-11-26-0231`. */
+function stamp(now: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+}
+
+/** The file name a backup is saved under: the app, the word, the local date and minute. */
 export function backupFileName(
   now = new Date(),
   kind = "backup",
   extension = "json",
 ): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `cubehaus-${kind}-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.${extension}`;
+  return `cubehaus-${kind}-${stamp(now)}.${extension}`;
+}
+
+/**
+ * A session's name as a piece of a file name every system takes: lower case, `×` as
+ * `x`, words joined by `-`, none of `\ / : * ? " < > |`, no control characters and no
+ * dot or dash at either end. Letters of any script stay.
+ */
+export function fileNamePart(name: string): string {
+  const part = name
+    .normalize("NFC")
+    .toLowerCase()
+    .replaceAll("×", "x")
+    .replace(/[\p{Cc}\p{Cf}\\/:*?"<>|.,;'`!#$%&=+@^~[\]{}()]+/gu, " ")
+    .replace(/[\p{Z}\s_-]+/gu, "-")
+    .replace(/^-+|-+$/g, "");
+  return [...part].slice(0, 40).join("").replace(/-+$/, "") || "session";
+}
+
+/**
+ * The file name an export is saved under: what it holds (a session's name, or all
+ * sessions) and the local date and minute, as `cubehaus-3x3-practice-2026-11-26-0231.csv`.
+ */
+export function exportFileName(
+  session: string | null,
+  extension: string,
+  now = new Date(),
+): string {
+  const scope = session === null ? "all-sessions" : fileNamePart(session);
+  return `cubehaus-${scope}-${stamp(now)}.${extension}`;
 }
 
 /**
@@ -58,6 +92,31 @@ async function downloadToDownloads(link: HTMLAnchorElement): Promise<void> {
   } finally {
     URL.revokeObjectURL(link.href);
   }
+}
+
+/**
+ * What became of a file handed off where that can be known: in Downloads (the desktop
+ * app), sent somewhere from the phone app's share sheet, or left there (the sheet closed
+ * with no choice made).
+ */
+export type Handoff = "downloads" | "shared" | "left";
+
+/**
+ * Hands off a file and says what became of it: `download` where the browser takes it
+ * (undefined: nothing comes back), and in the phone app the share sheet, resolved once it
+ * closes. A backup counts as saved only once the sheet sent it.
+ */
+export function handOff(
+  name: string,
+  contents: string | Blob,
+  type = "application/json",
+): Promise<Handoff> | undefined {
+  if (inPhoneApp())
+    return shareFile(name, contents).then((sent) => {
+      if (sent && name.startsWith("cubehaus-backup-")) safetyMarks.noteSaved();
+      return sent ? "shared" : "left";
+    });
+  return download(name, contents, type)?.then(() => "downloads" as const);
 }
 
 /** Hands off a file, or waits for the native download to finish in the desktop app. */

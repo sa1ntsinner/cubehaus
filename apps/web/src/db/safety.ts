@@ -66,9 +66,18 @@ export function safetyLine(facts: SafetyFacts): SafetyLine {
   return null;
 }
 
-/** The database came back empty where this device last counted solves. */
-export function wasWiped(lastCount: number | null, solves: number): boolean {
-  return lastCount !== null && lastCount > 0 && solves === 0;
+/**
+ * The database came back empty where this device last counted solves. Solves the person
+ * deleted wait in the trash for 30 days, and an evicted database has no trash either, so
+ * anything in the trash means the person emptied the history: the count is taken a moment
+ * after a change, and a reload in that moment left the old count behind.
+ */
+export function wasWiped(
+  lastCount: number | null,
+  solves: number,
+  trashed = 0,
+): boolean {
+  return lastCount !== null && lastCount > 0 && solves === 0 && trashed === 0;
 }
 
 /** Which browser this is, as far as the rules above care. */

@@ -9,7 +9,7 @@ import {
   type TimerState,
 } from "./index";
 
-type Step = [TimerInput["type"], number];
+type Step = [Exclude<TimerInput, { type: "deviceStop" }>["type"], number];
 
 function run(steps: Step[], config: TimerConfig = OFFICIAL_TIMER_CONFIG) {
   let state: TimerState = createTimerState();

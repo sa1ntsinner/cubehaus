@@ -1,6 +1,12 @@
-import { type EventId, hasTimePenalty } from "@cubehaus/core";
+import {
+  type EventId,
+  eventInfo,
+  hasTimePenalty,
+  isEventId,
+} from "@cubehaus/core";
 import {
   type CubeTimeOptions,
+  eventOfScrType,
   hasTwistyBackupHeader,
   ImportFormatError,
   type ImportFormatProblem,
@@ -11,6 +17,7 @@ import {
   parseCubeDeskData,
   parseCubeTimeCsv,
   parseTwistyBackup,
+  readDelimited,
 } from "@cubehaus/importers";
 import type {
   ImportPlan,
@@ -18,6 +25,22 @@ import type {
   ImportReview,
   Store,
 } from "@cubehaus/storage";
+
+import { parseTimerTable } from "./import-table";
+import { eventNamed } from "./session-switch";
+
+export type TimerImport = Omit<ImportResult, "source"> & {
+  source: ImportResult["source"] | "prisma" | "csv";
+  /** The file has no session column: its one session is named after the file. */
+  named?: "file";
+  /** Solves with no date in the file, dated at the import in the file's order. */
+  undated?: number;
+};
+
+/** The largest file the app reads: about ten times a 50,000-solve backup. */
+export const maxImportBytes = 256 * 1024 * 1024;
+
+type BackupImport = { source: "cubehaus"; document: Record<string, unknown> };
 
 export type CubeTimeImport = {
   files: readonly File[];
@@ -27,6 +50,7 @@ export type CubeTimeImport = {
 
 export type ImportInput = File | CubeTimeImport;
 
+/** Row issues of a CubeTime CSV, one line each in the preview. */
 export const csvIssueCodes = [
   "invalid-time",
   "invalid-date",
@@ -38,18 +62,95 @@ export const csvIssueCodes = [
 
 export type CsvIssueCode = (typeof csvIssueCodes)[number];
 
-export async function parseImport(input: ImportInput): Promise<ImportResult> {
-  if (input instanceof File) {
-    const text = await input.text();
-    if (text.trimStart().startsWith("{")) {
-      const parsed = parseTimerJson(text);
-      if (parsed) return parsed;
+/**
+ * What a file is, read whole: a cubehaus backup, another timer's file, or a table or list
+ * of times. A file of another timer in which not one solve reads has no times.
+ */
+export async function detectImport(
+  file: File,
+): Promise<TimerImport | BackupImport> {
+  const result = await detectFormat(file);
+  if (
+    result.source !== "cubehaus" &&
+    result.issues.some(({ row }) => row !== null) &&
+    result.sessions.every(({ solves }) => solves.length === 0)
+  )
+    throw new ImportFormatError("no-times", "No solve could be read.");
+  return result;
+}
+
+async function detectFormat(file: File): Promise<TimerImport | BackupImport> {
+  if (file.size > maxImportBytes)
+    throw new ImportFormatError("too-large", "The file is too large.");
+  const text = (await file.text()).replace(/^\uFEFF/, "");
+  if (!text.trim()) throw new ImportFormatError("empty", "The file is empty.");
+  // Pictures, PDFs and other binary files: control characters a text never holds.
+  const head = text.slice(0, 4096);
+  for (let i = 0; i < head.length; i++) {
+    const code = head.charCodeAt(i);
+    if (code < 32 && code !== 9 && code !== 10 && code !== 13 && code !== 12)
+      throw unsupportedFile();
+  }
+  if (text.trimStart().startsWith("{")) {
+    const parsed = parseTimerJson(text);
+    if (parsed) return parsed;
+  } else {
+    if (hasTwistyBackupHeader(text)) {
+      const [header, first] = text.split(/\r\n?|\n/, 2);
+      if (!first || /^(?:"(?:[^"]|"")*"|[^",;]*);/.test(first))
+        return parseTwistyBackup(text);
+      try {
+        const [, ...rows] = readDelimited(text, ",");
+        const encoded = rows.map((row) =>
+          row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(";"),
+        );
+        return parseTwistyBackup([header, ...encoded].join("\n"));
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        throw unsupportedFile();
+      }
     }
-    if (hasTwistyBackupHeader(text)) return parseTwistyBackup(text);
-    throw new ImportFormatError(
-      "unsupported-shape",
-      "No supported timer export shape was found.",
-    );
+    const name =
+      file.name
+        .replace(/\.[^.]+$/, "")
+        .replace(/^CubeTime - /i, "")
+        .trim() || eventInfo("333").label;
+    const guessed = eventNamed(name) ?? eventOfScrType("333", name).id;
+    const event = eventInfo(guessed).kind === "time" ? guessed : "333";
+    if (
+      /^\uFEFF?"?Time"?,"?Comment"?,"?Scramble"?,"?Date"?(?:\r?\n|$)/.test(text)
+    ) {
+      const result = parseCubeTimeCsv(text, {
+        name,
+        event,
+        timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+      });
+      const key = JSON.stringify([file.name, event]);
+      for (const draft of result.sessions) {
+        draft.key = key;
+        draft.meta = { fileName: file.name };
+      }
+      for (const issue of result.issues) issue.sessionKey = key;
+      return result;
+    }
+    const table = parseTimerTable(text, name, event);
+    if (table) return table;
+  }
+  throw unsupportedFile();
+}
+
+function unsupportedFile() {
+  return new ImportFormatError(
+    "unsupported-shape",
+    "No supported export shape was found.",
+  );
+}
+
+export async function parseImport(input: ImportInput): Promise<TimerImport> {
+  if (input instanceof File) {
+    const result = await detectImport(input);
+    if (result.source === "cubehaus") throw unsupportedFile();
+    return result;
   }
 
   const { files, sessions, timeZone } = input;
@@ -88,7 +189,7 @@ export async function parseImport(input: ImportInput): Promise<ImportResult> {
   return result;
 }
 
-function parseTimerJson(text: string): ImportResult | undefined {
+function parseTimerJson(text: string): TimerImport | BackupImport | undefined {
   let data: Record<string, unknown>;
   try {
     // The caller has already checked for an opening object brace.
@@ -96,6 +197,7 @@ function parseTimerJson(text: string): ImportResult | undefined {
   } catch {
     throw new ImportFormatError("json", "This file is not valid JSON.");
   }
+  if (data.format === "cubehaus") return { source: "cubehaus", document: data };
   const sessionKeys = Object.keys(data).filter((key) =>
     /^session[0-9]+$/.test(key),
   );
@@ -115,8 +217,19 @@ function parseTimerJson(text: string): ImportResult | undefined {
 
 /** What a file holds and what importing it would add, read before anything is written. */
 export interface ImportPreview {
-  source: ImportResult["source"];
-  sessions: { key: string; name: string; event: EventId; solves: number }[];
+  source: TimerImport["source"] | "cubehaus";
+  sessions: {
+    key: string;
+    name: string;
+    event: EventId;
+    solves: number;
+    /**
+     * The session here it goes into (one an earlier import of the same source session
+     * went into, or the one holding its solves), and how many of its solves are new
+     * there; absent where it makes its own session.
+     */
+    into?: { name: string; added: number };
+  }[];
   /** Solves in the file. */
   solves: number;
   /** Of them, the ones not here yet. */
@@ -127,6 +240,14 @@ export interface ImportPreview {
   issues: ImportIssue[];
   /** CSV dates with no offset, read in the chosen time zone. */
   localDates: number;
+  /** The file names no session: its solves go into one named after the file. */
+  named?: string;
+  /** Solves the file gives no date, dated at the import. */
+  undated?: number;
+  /** A cubehaus backup: restoring it also brings settings, folders and trash. */
+  backup?: true;
+  /** A backup's solves here already that it holds a newer edit of. */
+  updated?: number;
 }
 
 export interface ImportSummary {
@@ -142,23 +263,51 @@ export interface ImportSummary {
   firstSession: string | null;
 }
 
+/** Why a file was not read, or a backup not restored; nothing was written. */
+export type FileProblem =
+  | ImportFormatProblem
+  /** A backup from a newer cubehaus. */
+  | "newer"
+  /** A backup with solves whose session is in neither it nor here. */
+  | "reference"
+  /** A file that says it is a cubehaus backup but whose rows do not read. */
+  | "damaged";
+
+/** What a restored backup came to, counted as a person counts. */
+export interface BackupSummary {
+  backup: true;
+  /** Live solves added. */
+  added: number;
+  /** Live solves here already. */
+  skipped: number;
+  /** Of those, the ones that took the backup's newer edit. */
+  updated: number;
+  /** Live sessions added. */
+  created: number;
+}
+
 export type ImportFileResult =
   | ImportSummary
-  | { formatError: ImportFormatProblem };
-export type ImportPreviewResult =
-  | ImportPreview
-  | { formatError: ImportFormatProblem };
+  | BackupSummary
+  | { formatError: FileProblem };
+export type ImportPreviewResult = ImportPreview | { formatError: FileProblem };
 
 export function previewImport(
-  result: ImportResult,
+  result: TimerImport,
   review: ImportReview,
 ): ImportPreview {
-  const sessions = result.sessions.map(({ key, name, event, solves }) => ({
-    key,
-    name,
-    event,
-    solves: solves.length,
-  }));
+  const sessions = result.sessions.map(({ key, name, event, solves }, i) => {
+    const goes = review.sessions[i];
+    return {
+      key,
+      name,
+      event,
+      solves: solves.length,
+      ...(goes?.targetName != null
+        ? { into: { name: goes.targetName, added: goes.added } }
+        : {}),
+    };
+  });
   return {
     source: result.source,
     sessions,
@@ -168,13 +317,44 @@ export function previewImport(
     created: review.sessions.filter(({ create }) => create).length,
     issues: result.issues,
     localDates: result.localDates ?? 0,
+    ...(result.named && sessions[0] ? { named: sessions[0].name } : {}),
+    ...(result.undated ? { undated: result.undated } : {}),
   };
+}
+
+/** A backup's live sessions in their order, each with its live solves counted. */
+export function backupSessions(document: Record<string, unknown>) {
+  const tables = (document.tables ?? {}) as Record<
+    string,
+    Record<string, unknown>[] | undefined
+  >;
+  const live = (row: Record<string, unknown>) =>
+    row.deleted_at === null || row.deleted_at === undefined;
+  const counts = new Map<unknown, number>();
+  for (const solve of tables.solve ?? [])
+    if (live(solve))
+      counts.set(solve.session_id, (counts.get(solve.session_id) ?? 0) + 1);
+  return (tables.session ?? [])
+    .filter(live)
+    .sort((a, b) =>
+      String(a.order_key) < String(b.order_key)
+        ? -1
+        : String(a.order_key) > String(b.order_key)
+          ? 1
+          : 0,
+    )
+    .map((row) => ({
+      key: String(row.id),
+      name: String(row.name),
+      event: (isEventId(String(row.event)) ? row.event : "333") as EventId,
+      solves: counts.get(row.id) ?? 0,
+    }));
 }
 
 /** The file read against the database: nothing is written. */
 export async function reviewFile(
   store: Store,
-  result: ImportResult,
+  result: TimerImport,
 ): Promise<ImportPreview> {
   return previewImport(
     result,
@@ -186,7 +366,7 @@ export async function reviewFile(
  * The parsed selection as one write. Hash occurrences across the whole csTimer file
  * to match earlier imports. Other sources count occurrences within each source session.
  */
-export async function importPlan(result: ImportResult): Promise<ImportPlan> {
+export async function importPlan(result: TimerImport): Promise<ImportPlan> {
   const occurrences = new Map<string, number>();
   const sessions: ImportPlan["sessions"][number][] = [];
   for (const { key, name, event, solves, meta } of result.sessions) {
@@ -196,7 +376,9 @@ export async function importPlan(result: ImportResult): Promise<ImportPlan> {
         ? result.source
         : JSON.stringify([result.source, key]);
     const planned: ImportPlanSolve[] = [];
-    for (const solve of solves) {
+    for (const draft of solves) {
+      // A solve with no date in the file is the same solve whenever it is imported.
+      const solve = draft.undated ? { ...draft, startedAt: 0 } : draft;
       const identity = JSON.stringify([
         hashSource,
         event,
@@ -223,8 +405,13 @@ export async function importPlan(result: ImportResult): Promise<ImportPlan> {
         dnf: solve.dnf,
         scramble: solve.scramble,
         comment: solve.comment,
-        startedAt: solve.startedAt,
-        inspectionMs: null,
+        startedAt: draft.startedAt,
+        inspectionMs: solve.inspectionMs ?? null,
+        moves: solve.moves ?? null,
+        solution: solve.solution ?? null,
+        cubesSolved: solve.cubesSolved ?? null,
+        cubesAttempted: solve.cubesAttempted ?? null,
+        ...(solve.id ? { sourceId: solve.id } : {}),
         importHash: await importHash(hashSource, event, solve, occurrence),
         importExtra: Object.keys(extra).length
           ? JSON.stringify({ v: 1, ...extra })
@@ -251,7 +438,7 @@ const pending = new WeakMap<Store, Promise<ImportSummary>>();
 
 export function runImport(
   store: Store,
-  result: ImportResult,
+  result: TimerImport,
 ): Promise<ImportSummary> {
   const previous = pending.get(store);
   const current = (
@@ -267,7 +454,7 @@ export function runImport(
 
 async function writeImport(
   store: Store,
-  result: ImportResult,
+  result: TimerImport,
 ): Promise<ImportSummary> {
   const counts = await store.importBatch(await importPlan(result));
   return {

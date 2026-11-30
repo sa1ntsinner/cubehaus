@@ -1,0 +1,190 @@
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { deriveClientKey } from "../../../packages/sync/src/credential";
+
+const config = fileURLToPath(new URL("./wrangler.json", import.meta.url));
+// biome-ignore lint/suspicious/noControlCharactersInRegex: strips terminal colour codes.
+const ansi = /\x1b\[[0-9;]*m/g;
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const keys = new Map<string, Promise<string>>();
+/** The client key a client sends for this password and email (kept: each costs 600 000 rounds). */
+export function clientKeyOf(password: string, email: string) {
+  const id = JSON.stringify([password, email]);
+  const key = keys.get(id) ?? deriveClientKey(password, email);
+  keys.set(id, key);
+  return key;
+}
+
+export async function localWorker(
+  port = 0,
+  devEmail = true,
+  vars: Record<string, string> = {},
+) {
+  const dir = await mkdtemp(join(tmpdir(), "cubehaus-d1-"));
+  let child: ChildProcess | undefined;
+  let log = "";
+  const taken = new Set<string>();
+  const cli = ["dlx", "wrangler@4.167.0"];
+  async function close() {
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
+      const stopped = new Promise<void>((resolve) =>
+        child?.once("exit", () => resolve()),
+      );
+      const pid = child.pid;
+      const signal = (name: NodeJS.Signals) => {
+        try {
+          process.kill(-pid, name);
+        } catch {
+          /* Already shut down. */
+        }
+      };
+      signal("SIGTERM");
+      // workerd can outlive a polite request; never leave it holding the port.
+      const timer = setTimeout(() => signal("SIGKILL"), 5000);
+      await stopped;
+      clearTimeout(timer);
+      signal("SIGKILL");
+    }
+    await rm(dir, { recursive: true, force: true });
+  }
+  async function until(pattern: RegExp, tries = 200) {
+    for (let i = 0; i < tries; i++) {
+      const result = pattern.exec(log);
+      if (result?.[1]) return result[1];
+      if (child?.exitCode !== null || child.signalCode !== null) break;
+      await delay(50);
+    }
+    throw new Error(
+      `Local Worker did not return the expected response\n${log.slice(-2000)}`,
+    );
+  }
+  try {
+    const migration = spawnSync(
+      "pnpm",
+      [
+        ...cli,
+        "d1",
+        "migrations",
+        "apply",
+        "cubehaus-db",
+        "--local",
+        "--config",
+        config,
+        "--persist-to",
+        dir,
+      ],
+      { encoding: "utf8", timeout: 20000 },
+    );
+    if (migration.status !== 0)
+      throw new Error(migration.stderr || "Local D1 migration failed");
+    child = spawn(
+      "pnpm",
+      [
+        ...cli,
+        "dev",
+        "--config",
+        config,
+        "--port",
+        String(port),
+        "--ip",
+        "127.0.0.1",
+        "--inspector-port",
+        "0",
+        "--persist-to",
+        dir,
+        "--var",
+        `DEV_EMAIL:${devEmail ? 1 : 0}`,
+        ...Object.entries(vars).flatMap(([name, value]) => [
+          "--var",
+          `${name}:${value}`,
+        ]),
+      ],
+      {
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
+        // Test runners force colour; the log is matched as plain text.
+        env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
+      },
+    );
+    const append = (data: Buffer) => {
+      log += String(data).replace(ansi, "");
+    };
+    // A runner that stops on a timeout skips close(); never leave workerd on the port.
+    const pid = child.pid;
+    process.once("exit", () => {
+      try {
+        if (pid) process.kill(-pid, "SIGKILL");
+      } catch {
+        /* Already shut down. */
+      }
+    });
+    child.stdout?.on("data", append);
+    child.stderr?.on("data", append);
+    const origin = await until(/Ready on (http:\/\/127\.0\.0\.1:\d+)/, 1200);
+    return {
+      origin,
+      close,
+      async request(path: string, payload?: object, cookie?: string) {
+        const headers = new Headers();
+        if (cookie) headers.set("Cookie", cookie);
+        if (payload) headers.set("Content-Type", "application/json");
+        return fetch(
+          `${origin}/api/${path}`,
+          payload
+            ? { method: "POST", headers, body: JSON.stringify(payload) }
+            : { headers },
+        );
+      },
+      /** Rows of one read from the local database, for checks the API cannot show. */
+      query(sql: string) {
+        const result = spawnSync(
+          "pnpm",
+          [
+            ...cli,
+            "d1",
+            "execute",
+            "cubehaus-db",
+            "--local",
+            "--config",
+            config,
+            "--persist-to",
+            dir,
+            "--json",
+            "--command",
+            sql,
+          ],
+          { encoding: "utf8", timeout: 30000 },
+        );
+        if (result.status !== 0)
+          throw new Error(result.stderr || "Local D1 query failed");
+        const [first] = JSON.parse(result.stdout) as {
+          results: Record<string, unknown>[];
+        }[];
+        return first?.results ?? [];
+      },
+      /** The next link of this kind the Worker logged that no caller has taken yet. */
+      async token(purpose: "verify" | "reset") {
+        const pattern = new RegExp(
+          `[?]account=${purpose}#token=([a-f0-9]{64})`,
+          "g",
+        );
+        for (let i = 0; i < 200; i++) {
+          for (const [, token] of log.matchAll(pattern))
+            if (token && !taken.has(token)) {
+              taken.add(token);
+              return token;
+            }
+          await delay(50);
+        }
+        throw new Error(`No ${purpose} link in the local Worker log`);
+      },
+    };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}

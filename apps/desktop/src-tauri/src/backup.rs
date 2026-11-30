@@ -9,6 +9,7 @@
 //! one per UTC day, seven days. A failure prunes nothing.
 
 use crate::database::{Database, Error, FILE_NAME, Result};
+use crate::words::Text;
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use std::hash::BuildHasher;
@@ -161,7 +162,7 @@ fn new_id(now_ms: i64, dir: &Path) -> String {
 
 fn meta(dir: &Path, id: &str) -> Result<BackupMeta> {
     let path = dir.join(file_name(id));
-    let created_at = parse_id(id).ok_or_else(|| Error(format!("Not a backup: {id}")))?;
+    let created_at = parse_id(id).ok_or_else(|| Error(format!("{}: {id}", Text::NotABackup.get())))?;
     Ok(BackupMeta {
         id: id.to_string(),
         created_at,
@@ -201,12 +202,12 @@ pub fn list(dir: &Path) -> Result<Vec<BackupMeta>> {
 
 /// The file of copy `id` in `dir`; an ID that is not one of ours is refused.
 pub fn file_of(dir: &Path, id: &str) -> Result<PathBuf> {
-    parse_id(id).ok_or_else(|| Error(format!("Not a backup: {id}")))?;
+    parse_id(id).ok_or_else(|| Error(format!("{}: {id}", Text::NotABackup.get())))?;
     let path = dir.join(file_name(id));
     if path.is_file() {
         Ok(path)
     } else {
-        Err(Error(format!("No backup {id}")))
+        Err(Error(format!("{} {id}", Text::NoBackup.get())))
     }
 }
 
@@ -226,13 +227,14 @@ pub fn verify(path: &Path) -> Result<()> {
         })?;
     if broken > 0 {
         return Err(Error(format!(
-            "{}: {broken} broken references",
-            path.display()
+            "{}: {broken} {}",
+            path.display(),
+            Text::BrokenReferences.get()
         )));
     }
     let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version < 1 {
-        return Err(Error(format!("{}: no schema", path.display())));
+        return Err(Error(format!("{}: {}", path.display(), Text::NoSchema.get())));
     }
     Ok(())
 }
@@ -293,7 +295,7 @@ pub fn create_with(
     let data_dir = db
         .path()
         .parent()
-        .ok_or_else(|| Error("The database has no directory".into()))?
+        .ok_or_else(|| Error(Text::DatabaseNoDirectory.into()))?
         .to_path_buf();
     clear_leftovers(&data_dir, dir);
     std::fs::create_dir_all(dir).map_err(io(dir))?;

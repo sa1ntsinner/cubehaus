@@ -25,6 +25,16 @@
   -webkit-touch-callout: default;
 }
 
+/* Text the mouse may select (the scramble) is still the timer's under a finger. */
+@media (pointer: coarse) {
+  [data-no-timer="mouse"] {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
 [data-action="inspection-cancel"][data-no-timer] {
   touch-action: none;
   user-select: none;
@@ -34,6 +44,16 @@
 
 body {
   margin: 0;
+}
+
+/*
+ * The page never scrolls sideways. A screen that slides in over the timer is wider than
+ * the window for a moment, and WebKit keeps the width it measured then: Settings could be
+ * pushed 156 px to the left with a finger, its title off the screen (2026-11-27, in the
+ * iPhone app). Clipping the root's overflow leaves nothing to scroll to.
+ */
+html {
+  overflow-x: clip;
 }
 
 /*
@@ -102,11 +122,14 @@ dialog:is(
 /*
  * While inspecting, the controls that are faded out (design/timer.css) are not there for a
  * finger: a touch where the status line or the file was is the timer's, never an unseen
- * link or button. While a solve is held or runs, nothing scrolls under a finger, so a
- * stopping hand that slides cannot move the file or the page.
+ * link or button. The scramble picture opens only at rest, so during inspection a hold
+ * on it is the timer's too, wherever it still shows. While a solve is held or runs,
+ * nothing scrolls under a finger, so a stopping hand that slides cannot move the file or
+ * the page.
  */
 main[data-inspecting]
   > :is(
+    [data-part="scramble-picture"],
     [data-part="time-under"],
     [data-part="stats"],
     [data-part="file"],
@@ -115,6 +138,28 @@ main[data-inspecting]
     footer[data-part="status-line"]
   ) {
   pointer-events: none;
+}
+/*
+ * Under a finger they stay away while the timer is armed and while it runs. The release
+ * that starts a solve is followed by a click on whatever lies under the finger at that
+ * moment: the session's name and the screens' pictures stand where a thumb holds, and one
+ * of them opening over a running clock hides it and takes the stop (2026-11-26, owner on
+ * the iPhone). input/touch.ts swallows that click as well; this keeps it off them. A
+ * mouse still reaches them.
+ */
+@media (pointer: coarse) {
+  main:is([data-phase="ready"], [data-phase="running"])
+    > :is(
+      [data-part="scramble-picture"],
+      [data-part="time-under"],
+      [data-part="stats"],
+      [data-part="file"],
+      [data-part="last-actions"],
+      [data-part="focus-history"],
+      footer[data-part="status-line"]
+    ) {
+    pointer-events: none;
+  }
 }
 main:is([data-phase="holding"], [data-phase="ready"], [data-phase="running"])
   [data-no-timer] {
@@ -155,6 +200,18 @@ main:is([data-phase="holding"], [data-phase="ready"], [data-phase="running"])
 }
 
 /*
+ * A control is pressed, not read: on a touch screen a long press on a button or a word
+ * that acts selects no text and opens no callout, in the browser as in the app.
+ */
+@media (pointer: coarse) {
+  :is(button, [role="tab"], a[href]:is([data-action], [data-part])) {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/*
  * The phone app (apps/mobile) is an app, not a page: a long press anywhere selects no text
  * and opens no callout. Fields that take text and the copyable version keep both.
  */
@@ -176,4 +233,24 @@ main[data-touch-phone] > output[data-part="time"] {
 }
 main[data-touch-phone] {
   overscroll-behavior: none;
+}
+
+/*
+ * A phone's message stands over the timer's own ground (design/status.css): a finger
+ * passes through it to the timer, except on its one word, and that only while the screen
+ * is at rest.
+ */
+main[data-touch-phone] > [data-part="message-place"] {
+  pointer-events: none;
+}
+main[data-touch-phone]:not(
+    [data-inspecting],
+    [data-commenting],
+    [data-phase="holding"],
+    [data-phase="ready"],
+    [data-phase="running"]
+  )
+  > [data-part="message-place"]:not([data-leaving])
+  button {
+  pointer-events: auto;
 }

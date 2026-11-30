@@ -69,7 +69,8 @@ test.describe("on a phone", () => {
     const sheet = page.locator('dialog[data-part="switch"]');
     const height = () =>
       sheet.evaluate((element) => element.getBoundingClientRect().bottom);
-    expect(await height()).toBe(844);
+    // The sheet rises from the foot first (design/motion.css).
+    await expect.poll(height).toBe(844);
     // What input/keyboard-inset.ts sets from the visual viewport while the keys show.
     await page.evaluate(() =>
       document.documentElement.style.setProperty("--keyboard-inset", "330px"),
@@ -88,7 +89,7 @@ test.describe("on a phone", () => {
     const main = page.locator("main");
     const touch = await finger(page);
     const time = await centreOf(page, 'main > output[data-part="time"]');
-    const settings = await centreOf(page, '[data-action="settings"]');
+    const session = await centreOf(page, '[data-action="session-switch"]');
     await touch("down", time);
     await touch("up");
     await expect(main).toHaveAttribute("data-phase", "inspecting");
@@ -98,7 +99,7 @@ test.describe("on a phone", () => {
         "0",
       );
     await expect(page.locator('main > [data-part="scramble"]')).toBeHidden();
-    await touch("down", settings);
+    await touch("down", session);
     await expect(main).toHaveAttribute("data-phase", "holding");
     // Holding during inspection keeps the ground clear.
     await expect(page.locator('main > [data-part="file"]')).toHaveCSS(
@@ -109,6 +110,158 @@ test.describe("on a phone", () => {
     await touch("up");
     await expect(main).toHaveAttribute("data-phase", "inspecting");
     await expect(page).not.toHaveURL(/#\/settings/);
+  });
+
+  // In the iPhone app the release that started a solve clicked the session's name under
+  // the thumb: the grid opened over the running clock and took the stop (simulator,
+  // 2026-11-26). Chromium calls that click a touch's and iOS a mouse's, so the click
+  // itself is guarded in touch.test.ts; here, what keeps it off the controls.
+  test("a hold where the session's name stands starts a solve one touch stops", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "needs CDP touch");
+    await keyboardSolve(page);
+    const main = page.locator("main");
+    const touch = await finger(page);
+    const time = await centreOf(page, 'main > output[data-part="time"]');
+    const session = await centreOf(page, '[data-action="session-switch"]');
+    await touch("down", time);
+    await touch("up");
+    await expect(main).toHaveAttribute("data-phase", "inspecting");
+    // The picture opens only at rest: during inspection a hold on it is the timer's.
+    await expect(
+      page.locator('main > [data-part="scramble-picture"]'),
+    ).toHaveCSS("pointer-events", "none");
+    await touch("down", session);
+    await expect(main).toHaveAttribute("data-phase", "ready");
+    await expect(page.locator('main > [data-part="status-line"]')).toHaveCSS(
+      "pointer-events",
+      "none",
+    );
+    await touch("up");
+    await expect(main).toHaveAttribute("data-phase", "running");
+    await expect(page.locator('main > [data-part="status-line"]')).toHaveCSS(
+      "pointer-events",
+      "none",
+    );
+    await page.waitForTimeout(300);
+    await expect(page.locator('dialog[data-part="switch"]')).toHaveCount(0);
+    await touch("down", session);
+    await touch("up");
+    await expect(main).toHaveAttribute("data-phase", "idle");
+    await expect(page.locator('dialog[data-part="switch"]')).toHaveCount(0);
+    await expect(
+      page.locator('[data-part="solves"] > li[data-solve-id]'),
+    ).toHaveCount(2);
+  });
+
+  test("a tap cancels inspection and keeps the scramble without recording a solve", async ({
+    page,
+  }) => {
+    const main = page.locator("main");
+    const scramble = page.locator('main > [data-part="scramble"]');
+    const time = await centreOf(page, 'main > output[data-part="time"]');
+    await expect(scramble).toHaveAttribute("data-ready", "true");
+    const before = await scramble.textContent();
+    const cancel = action(page, "inspection-cancel");
+    await page.touchscreen.tap(time.x, time.y);
+    await expect(main).toHaveAttribute("data-phase", "inspecting");
+    await cancel.tap();
+    await expect(main).toHaveAttribute("data-phase", "idle");
+    await expect(cancel).toHaveCSS("visibility", "hidden");
+    await expect(scramble).toHaveText(before ?? "");
+    await expect(page.locator("li[data-solve-id]")).toHaveCount(0);
+  });
+
+  // Cancel stands where a resting thumb lands (2026-11-27, owner): a hold on it arms the
+  // timer as a hold anywhere else does, and its release starts the solve.
+  test("a hold on Cancel arms the timer and its release starts the solve", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "needs CDP touch");
+    const main = page.locator("main");
+    const count = page.locator('main > output[data-part="time"]');
+    const cancel = action(page, "inspection-cancel");
+    const touch = await finger(page);
+    const time = await centreOf(page, 'main > output[data-part="time"]');
+    await expect(page.locator('main > [data-part="scramble"]')).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    await touch("down", time);
+    await touch("up");
+    await expect(main).toHaveAttribute("data-phase", "inspecting");
+    await expect(cancel).toHaveCSS("opacity", "1");
+    await touch(
+      "down",
+      await centreOf(page, '[data-action="inspection-cancel"]'),
+    );
+    await expect(main).toHaveAttribute("data-phase", "ready");
+    // The count runs on, sunk as a pressed key; the button leaves with the rest.
+    await expect(count).toHaveAttribute("data-phase", "inspecting");
+    await expect(count).toHaveCSS("scale", "0.94");
+    await expect(cancel).toHaveCSS("opacity", "0");
+    await touch("up");
+    await expect(main).toHaveAttribute("data-phase", "running");
+    await expect(cancel).toHaveCSS("visibility", "hidden");
+    // Nothing under the button took the release.
+    await page.waitForTimeout(300);
+    await expect(main).toHaveAttribute("data-phase", "running");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/#\//);
+    await touch("down", time);
+    await touch("up");
+    await expect(main).toHaveAttribute("data-phase", "idle");
+    await expect(page.locator("li[data-solve-id]")).toHaveCount(1);
+  });
+
+  test("a second finger on Cancel neither cancels nor times: the hold goes on", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "needs CDP touch");
+    const main = page.locator("main");
+    const time = await centreOf(page, 'main > output[data-part="time"]');
+    await expect(page.locator('main > [data-part="scramble"]')).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    await page.touchscreen.tap(time.x, time.y);
+    await expect(main).toHaveAttribute("data-phase", "inspecting");
+    const cdp = await page.context().newCDPSession(page);
+    const held = { ...time, id: 1 };
+    const button = {
+      ...(await centreOf(page, '[data-action="inspection-cancel"]')),
+      id: 2,
+    };
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [held],
+    });
+    await expect(main).toHaveAttribute("data-phase", "ready");
+    // The other hand taps where Cancel stood.
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [held, button],
+    });
+    // CDP ends the points a touchEnd names (the first finger stays down).
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [button],
+    });
+    await page.waitForTimeout(100);
+    await expect(main).toHaveAttribute("data-phase", "ready");
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(main).toHaveAttribute("data-phase", "running");
+    await page.waitForTimeout(300);
+    await page.touchscreen.tap(time.x, time.y);
+    await expect(main).toHaveAttribute("data-phase", "idle");
+    await expect(page.locator("li[data-solve-id]")).toHaveCount(1);
   });
 
   test("phone file shows only existing comments, editable on one tap", async ({

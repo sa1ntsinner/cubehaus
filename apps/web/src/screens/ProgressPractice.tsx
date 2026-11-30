@@ -39,6 +39,7 @@ export function ProgressPractice({
   days,
   totals,
   run,
+  longest = 0,
   today,
   locale,
   numbers,
@@ -49,6 +50,8 @@ export function ProgressPractice({
   days: ReadonlyMap<string, number>;
   totals: readonly DailyTotal[];
   run: number;
+  /** The longest run of days in the scope; shown beside the current one when longer. */
+  longest?: number;
   today: string;
   locale: string;
   numbers: Intl.NumberFormat;
@@ -220,15 +223,21 @@ export function ProgressPractice({
     <section ref={ref} data-part="progress-practice">
       <dl data-part="progress-practice-numbers">
         <div data-key="days">
-          <dt>{labels.days}</dt>
+          <dt>{labels.practice.days(days.size)}</dt>
           <dd>{numbers.format(days.size)}</dd>
         </div>
         <div data-key="run">
-          <dt>{labels.run}</dt>
+          <dt>{labels.practice.run(run)}</dt>
           <dd>{numbers.format(run)}</dd>
         </div>
+        {longest > run && (
+          <div data-key="longest">
+            <dt>{labels.longestRun}</dt>
+            <dd>{numbers.format(longest)}</dd>
+          </div>
+        )}
         <div data-key="today">
-          <dt>{labels.today}</dt>
+          <dt>{labels.practice.today(todayCount)}</dt>
           <dd>{numbers.format(todayCount)}</dd>
         </div>
       </dl>
@@ -311,7 +320,7 @@ export function ProgressPractice({
                     x={x}
                     y={y}
                     width={layout.grid.cell}
-                    height={layout.grid.cell}
+                    height={layout.grid.cellHeight}
                   />
                 );
               })}

@@ -101,6 +101,7 @@ main
 }
 
 /* ---- fields ---- */
+/* biome-ignore lint/style/noDescendingSpecificity: the narrower rule above overrides this one on purpose */
 [data-part="entry"] label {
   display: flex;
   flex-direction: column;
@@ -127,6 +128,7 @@ main
 [data-part="entry"] input:disabled {
   color: var(--dim);
 }
+/* biome-ignore lint/style/noDescendingSpecificity: the narrower rule above overrides this one on purpose */
 [data-part="entry-input"] {
   width: min(44ch, 72vw);
 }
@@ -341,6 +343,7 @@ main > [data-part="entry"]:has([data-part="cubes-solved"]) {
     row-gap: var(--s1);
     column-gap: var(--s3);
   }
+  /* biome-ignore lint/style/noDescendingSpecificity: the fm and multi-blind entries never meet */
   [data-part="entry"]:has([data-part="cubes-solved"])
     [data-part="entry-input"] {
     width: 8ch;
@@ -371,4 +374,125 @@ main[data-touch-phone]:has(> output[data-part="time"])
   > [data-part="entry"]:has([data-part="cubes-solved"]) {
   grid-area: air;
   align-self: end;
+}
+
+[data-part="typed-time"] {
+  display: block;
+  position: relative;
+  color: var(--ink);
+  font: 700 min(9cqi, 18vh) / 1 var(--font-solid);
+  letter-spacing: -0.035em;
+}
+
+[data-part="typed-time"] input {
+  display: block;
+  caret-color: var(--ink);
+}
+
+[data-part="typed-caret-track"] {
+  position: absolute;
+  inset: 0 0 2px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  color: transparent;
+  white-space: pre;
+}
+
+[data-part="typed-caret-track"] > span {
+  position: relative;
+}
+
+[data-part="typed-caret"] {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 0.39em;
+  transform: translate(-50%, -50%);
+  background: var(--ink);
+}
+
+@media (forced-colors: none) {
+  [data-part="typed-time"] input[data-draw-caret]:focus {
+    caret-color: transparent;
+  }
+
+  [data-part="typed-time"]
+    input[data-draw-caret]:focus
+    + [data-part="typed-caret-track"] {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-part="typed-caret"] {
+    animation: typed-caret-blink 1s step-end infinite;
+  }
+}
+
+@keyframes typed-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* A phone typing a Fewest Moves solution (DESIGN.md section 13, 2026-11-27): the clock and
+   its word step back and the solution comes to stand under the scramble, which stays in
+   view while it is written. Until the keys are up the form waits unseen at the top of the
+   screen, where iOS finds the field in view and pans nothing, then fades in in its place.
+   What the keys would cover steps back with them. Screens/Entry.tsx sets both marks. */
+main[data-touch-phone][data-entry-typing]:has(
+  > [data-part="entry"] [data-part="fm-clock"]
+) {
+  /* Clear of the scramble's steps, which hang 44 px under its last line. */
+  --phone-air-row: calc(44px - var(--s2));
+}
+main[data-touch-phone]
+  > [data-part="entry"]
+  > :is([data-part="fm-clock"], [data-action="fm-start"]) {
+  transition: opacity 140ms ease;
+}
+main[data-touch-phone][data-entry-typing] > [data-part="entry"] {
+  position: relative;
+  align-self: start;
+  transition: opacity 160ms ease-out;
+}
+main[data-touch-phone][data-entry-waiting] > [data-part="entry"] {
+  position: fixed;
+  top: max(var(--s3), env(safe-area-inset-top));
+  inset-inline: var(--phone-inline);
+  opacity: 0;
+  transition: none;
+}
+main[data-touch-phone][data-entry-typing]
+  > [data-part="entry"]
+  > :is([data-part="fm-clock"], [data-action="fm-start"]) {
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms ease,
+    visibility 0s 120ms;
+}
+main[data-touch-phone][data-entry-typing]
+  > :is(
+    [data-part="file"],
+    [data-part="scramble-picture"],
+    [data-part="last-actions"],
+    [data-part="message-place"],
+    footer[data-part="status-line"]
+  ) {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 140ms ease,
+    visibility 0s 140ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  main[data-touch-phone][data-entry-typing] > [data-part="entry"] {
+    transition: none;
+  }
 }

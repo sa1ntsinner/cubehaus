@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { keyboardSolve } from "./helpers";
+import { keyboardSolve, setResultEntry } from "./helpers";
 
 // Task 12: ↑ ↓ and a tap on a row show a past solve in the middle; every edit goes to it.
 
@@ -145,10 +145,10 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
   page,
 }) => {
   await page.goto("/");
-  await part(page, "entry-mode").selectOption("typing");
+  await setResultEntry(page, "typing");
   for (const value of ["12.34", "10.00", "11.50"])
     await addTypedSolve(page, value);
-  await part(page, "entry-mode").selectOption("timer");
+  await setResultEntry(page, "timer");
   const time = part(page, "time");
   const show = (no: string) =>
     solves(page)
@@ -198,7 +198,7 @@ test("a session picked while a deep page of the file loads stays picked", async 
 }) => {
   test.setTimeout(60_000);
   await page.goto("/");
-  await part(page, "entry-mode").selectOption("typing");
+  await setResultEntry(page, "typing");
   await addTypedSolve(page, "9.87");
   const switcher = page.locator('[data-action="session-switch"]');
   const first = await switcher.getAttribute("data-id");
@@ -299,9 +299,13 @@ test.describe("picking lines on a touch screen", () => {
     await expect(part(page, "last-actions")).not.toHaveAttribute(
       "data-selecting",
     );
-    // With nothing picked a tap shows the solve again.
+    // With nothing picked a tap opens the whole session on that line (DESIGN.md section 8).
     await time("2").tap();
-    await expect(part(page, "time-meta")).toHaveText(/^No\. 2 · /);
+    const sheet = page.locator('dialog[data-part="solve-history"]');
+    await expect(sheet).toBeVisible();
+    await expect(
+      sheet.locator('li[data-shown] [data-part="history-no"]'),
+    ).toHaveText("2");
   });
 });
 
@@ -384,4 +388,68 @@ test("R times a past scramble again; its attempts stay with it and out of the av
   await expect(
     solves(page).first().locator('[data-part="solve-no"]'),
   ).toHaveText("13");
+});
+
+test("scrolling the file brings older solves into view without a button", async ({
+  page,
+}) => {
+  await openHistory(page, 240);
+  const file = part(page, "solves");
+  const oldest = file.locator('li[data-solve-id][aria-posinset="240"]');
+  await expect(oldest).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Load more solves" }),
+  ).toHaveCount(0);
+  await file.hover();
+  const marker = part(page, "solves-sentinel");
+  const nearPage = await marker.evaluate(
+    (element) =>
+      element.getBoundingClientRect().top -
+      (element.parentElement?.getBoundingClientRect().top ?? 0) +
+      80,
+  );
+  await page.mouse.wheel(0, nearPage);
+  await expect(marker).toHaveCount(0);
+  await page.mouse.wheel(0, -50_000);
+  await expect(oldest).toBeInViewport();
+  await expect(page.getByText("Load more solves", { exact: true })).toHaveCount(
+    0,
+  );
+});
+
+test("an older solve opened by a click takes the comment, +2, DNF and delete; the newest keeps nothing", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await setResultEntry(page, "typing");
+  for (const value of ["12.34", "10.00"]) await addTypedSolve(page, value);
+  await setResultEntry(page, "timer");
+  const row = (no: string) =>
+    solves(page).filter({
+      has: page.locator(`[data-part="solve-no"]:text-is("${no}")`),
+    });
+  await row("1").locator('[data-action="solve-show"]').click();
+  await expect(part(page, "time")).toHaveText("12.34");
+  await page.locator("main").focus();
+
+  await page.keyboard.press("KeyC");
+  const field = part(page, "time-comment-input");
+  await expect(field).toBeFocused();
+  await field.pressSequentially("old one");
+  await field.press("Enter");
+  await expect(row("1").locator('[data-part="solve-comment"]')).toHaveText(
+    "// old one",
+  );
+  await expect(row("2").locator('[data-part="solve-comment"]')).toHaveCount(0);
+
+  const actions = part(page, "last-actions");
+  await actions.locator('[data-action="penalty-plus2"]').click();
+  await expect(row("1")).toHaveAttribute("data-penalty", "plus2");
+  await expect(row("2")).toHaveAttribute("data-penalty", "ok");
+  await actions.locator('[data-action="penalty-dnf"]').click();
+  await expect(row("1")).toHaveAttribute("data-penalty", "dnf");
+  await expect(row("2")).toHaveAttribute("data-penalty", "ok");
+  await actions.locator('[data-action="solve-delete"]').click();
+  await expect(solves(page)).toHaveCount(1);
+  await expect(part(page, "solve-time").first()).toHaveText("10.00");
 });

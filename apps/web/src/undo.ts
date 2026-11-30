@@ -1,6 +1,17 @@
+/** What a phone says, with Undo beside it, after the edit (App.tsx). */
+export type UndoOfferKind =
+  | "deleted"
+  | "plus2"
+  | "dnf"
+  | "plus2-off"
+  | "dnf-off"
+  | "clean";
+
 export interface UndoEntry {
   label: string;
   deletedAt?: number;
+  /** An edit to the solve on show that a phone offers to undo, and when it was made. */
+  offer?: { at: number; kind: Exclude<UndoOfferKind, "deleted"> };
   undo(): Promise<void>;
 }
 
@@ -16,12 +27,20 @@ export function createUndoStack(limit = 50) {
     get deletedAt() {
       return entries.at(-1)?.deletedAt;
     },
+    /** The newest edit a phone offers to undo: a delete or a penalty. */
+    get offer(): { at: number; kind: UndoOfferKind } | undefined {
+      const entry = entries.at(-1);
+      if (entry?.deletedAt !== undefined)
+        return { at: entry.deletedAt, kind: "deleted" };
+      return entry?.offer;
+    },
     undo(deletedAt?: number): Promise<string | null> {
       const next = queue.then(async () => {
         const entry = entries.at(-1);
         if (
           !entry ||
-          (deletedAt !== undefined && entry.deletedAt !== deletedAt)
+          (deletedAt !== undefined &&
+            (entry.deletedAt ?? entry.offer?.at) !== deletedAt)
         )
           return null;
         await entry.undo();

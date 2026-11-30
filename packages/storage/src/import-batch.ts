@@ -12,6 +12,8 @@ export type ImportPlanSolve = Omit<
   importHash: string;
   /** Versioned JSON of what the source row held beyond the solve's columns. */
   importExtra: string | null;
+  /** The solve's ID in a file this app wrote: a solve here with it is this one. */
+  sourceId?: string;
 };
 
 export interface ImportPlanSession {
@@ -57,6 +59,8 @@ export interface ImportReview {
    */
   sessions: {
     target: string | null;
+    /** The target's name, to say where the solves go before anything is written. */
+    targetName: string | null;
     create: boolean;
     added: number;
     here: number;
@@ -122,6 +126,7 @@ interface Decision {
   scope: string;
   mapped: Map<string, { session_id: string; source_meta: string }>;
   events: Map<string, string>;
+  names: Map<string, string>;
   orderKey: string | null;
   penalties: { row: Candidate; plus2: number; dnf: boolean }[];
   /**
@@ -153,7 +158,8 @@ async function retired(
 
 /**
  * Reads what the import would do, writing nothing. A solve is already here when its
- * import identity is (hidden or moved, too), or when a solve timed here has the same
+ * import identity is (hidden or moved, too), when a file this app wrote names its ID, or
+ * when a solve timed here has the same
  * puzzle, time, penalties and scramble in the same second: a file this app exported,
  * imported back. Solves from another import source match by raw values, in the same
  * second or an adjacent one. Each solve here answers for one row only.
@@ -161,13 +167,11 @@ async function retired(
  */
 async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
   const scope = plan.scope ?? "";
-  const events = new Map(
-    (
-      await db.all<{ id: string; event: string }>(
-        "SELECT id, event FROM session",
-      )
-    ).map(({ id, event }) => [id, event]),
+  const rows = await db.all<{ id: string; event: string; name: string }>(
+    "SELECT id, event, name FROM session",
   );
+  const events = new Map(rows.map(({ id, event }) => [id, event]));
+  const names = new Map(rows.map(({ id, name }) => [id, name]));
   const [last] = await db.all<{ order_key: string | null }>(
     "SELECT MAX(order_key) AS order_key FROM session",
   );
@@ -195,6 +199,20 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
       [plan.source, ...part],
     ))
       known.set(row.import_hash, row.session_id);
+  }
+
+  // A file this app wrote names its solves: one still here (hidden or moved, too) is it.
+  const byId = new Map<string, string>();
+  const ids = solves.flatMap(({ sourceId }) => (sourceId ? [sourceId] : []));
+  for (let i = 0; i < ids.length; i += chunk) {
+    const part = ids.slice(i, i + chunk);
+    for (const row of await db.all<{ id: string; session_id: string }>(
+      `SELECT id, session_id FROM solve WHERE id IN (${part
+        .map(() => "?")
+        .join(", ")})`,
+      part,
+    ))
+      byId.set(row.id, row.session_id);
   }
 
   // The ledger is read only when it holds anything: nearly always empty for a source.
@@ -284,6 +302,12 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
       seen.add(solve.importHash);
       const imported = known.get(solve.importHash);
       if (imported !== undefined) return imported;
+      const same = solve.sourceId ? byId.get(solve.sourceId) : undefined;
+      if (same !== undefined && solve.sourceId) {
+        // Each solve here answers for one row only.
+        consumed.add(solve.sourceId);
+        return same;
+      }
       if (purged.has(solve.importHash)) return "";
       const second = Math.floor(solve.startedAt / 1000);
       const values = valueKey(draft.event, solve, second);
@@ -341,6 +365,7 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
     scope,
     mapped,
     events,
+    names,
     orderKey: last?.order_key ?? null,
     penalties,
     sessions,
@@ -357,6 +382,8 @@ export async function reviewImport(
     const added = insert.filter(Boolean).length;
     return {
       target: target ?? null,
+      targetName:
+        target === undefined ? null : (decision.names.get(target) ?? null),
       create: target === undefined && !skip,
       added,
       here: insert.length - added,

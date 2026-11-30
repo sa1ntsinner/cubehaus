@@ -14,6 +14,7 @@ import {
   createNativeUpdates,
   LAST_CHANGE_SQL,
 } from "./native";
+import { nativeSync } from "./native-sync";
 import type { SettledDbState } from "./open";
 import type { PendingJournal } from "./pending";
 import { checkIntegrity, readSchema } from "./recovery";
@@ -71,7 +72,7 @@ export async function openNative(
     const { invoke } = await import("@tauri-apps/api/core");
     return invoke(command, args);
   };
-  const db = createNativeDb(call);
+  const { db, sync } = nativeSync(createNativeDb(call));
   let readable = false;
   const backups = createNativeBackups(
     call,
@@ -87,28 +88,27 @@ export async function openNative(
     if (version > 0 && version < SCHEMA_VERSION)
       await backups.now().catch(() => {});
     await migrate(db);
-    const { store, ...services } = createDbServices(db);
+    await sync.init();
+    let handoff: Awaited<ReturnType<typeof handoffDesktop>> | undefined;
+    // A restore into an empty file replaces its settings, the handoff mark with them.
+    const { store, ...services } = createDbServices(db, async () => {
+      if (handoff !== "needs-recovery") await markHandedOff(db);
+    });
     const native = {
       db,
       store,
       keepSource: async (text: string) => void (await db.keepSource(text)),
     };
-    const handoff = journal
+    handoff = journal
       ? await handoffDesktop(webviewHistory, native, journal)
       : undefined;
     return {
       kind: "persistent",
       store,
+      sync,
       ...services,
       backups,
       updates: createNativeUpdates(call),
-      // A restore into an empty file replaces its settings, the handoff mark with them.
-      restoreBackup: async (file) => {
-        const outcome = await services.restoreBackup(file);
-        if (!("problem" in outcome) && handoff !== "needs-recovery")
-          await markHandedOff(db);
-        return outcome;
-      },
       ...(handoff ? { handoff } : {}),
       ...(handoff === "needs-recovery"
         ? { mergeEarlier: () => mergeLegacy(webviewHistory, native) }

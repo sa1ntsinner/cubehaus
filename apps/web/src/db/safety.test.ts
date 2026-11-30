@@ -63,4 +63,6 @@ test("an empty history where this device counted solves was wiped", () => {
   expect(wasWiped(null, 0)).toBe(false);
   expect(wasWiped(0, 0)).toBe(false);
   expect(wasWiped(120, 3)).toBe(false);
+  // Deleted by the person: the solves wait in the trash.
+  expect(wasWiped(120, 0, 2)).toBe(false);
 });

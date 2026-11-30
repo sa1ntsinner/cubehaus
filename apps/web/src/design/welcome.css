@@ -70,7 +70,7 @@ dialog[data-part="welcome"] li > span[aria-hidden] {
   white-space: nowrap;
 }
 
-dialog[data-part="welcome"] [data-action="welcome-close"] {
+dialog[data-part="welcome"] [data-action="welcome-close"]:not([data-look]) {
   min-width: 120px;
   min-height: 44px;
   padding: 0 var(--s5);
@@ -337,6 +337,7 @@ dialog[data-part="welcome"] [data-action="welcome-close"] {
   --dur: 3.6s;
   --end: 0.42;
 }
+/* biome-ignore lint/style/noDescendingSpecificity: the narrower rule above overrides this one on purpose */
 [data-mini="scramble"] [data-g="dot"] {
   animation-name: wl-scramble-finger;
 }
@@ -411,6 +412,7 @@ dialog[data-part="welcome"] [data-action="welcome-close"] {
   --dur: 3.4s;
   --end: 0.5;
 }
+/* biome-ignore lint/style/noDescendingSpecificity: the narrower rule above overrides this one on purpose */
 [data-mini="sessions"] [data-g="dot"] {
   animation-name: wl-tap;
 }
@@ -442,6 +444,7 @@ dialog[data-part="welcome"] [data-action="welcome-close"] {
   }
   /* Held still at the end frame; the page's own rule (type.css) would cut it to 1 ms. */
   [data-part="welcome"] li [data-g] {
+    /* biome-ignore lint/complexity/noImportantStyles: it has to beat the reduced-motion rule in type.css */
     animation-duration: var(--dur) !important;
     animation-delay: calc(var(--dur) * var(--end) * -1);
     animation-play-state: paused;

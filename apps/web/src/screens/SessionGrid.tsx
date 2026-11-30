@@ -12,9 +12,11 @@ import {
   useState,
 } from "react";
 import type { AppState, AppView } from "../app-state";
+import { haptic } from "../feel/haptics";
+import { sheetVeil } from "../feel/sheet";
 import { titleField } from "../input/fields";
+import { isTouchPhone } from "../input/touch-screen";
 import { actionKey } from "../keys/keymap";
-import { vibrate } from "../phone-app";
 import { puzzleGlyph } from "../puzzle-glyph";
 import {
   cleanName,
@@ -35,6 +37,7 @@ import {
   type Mark,
   nextEvent,
   normalizeQuery,
+  officialName,
 } from "../session-switch";
 import type { Text } from "../text";
 import { formatFileResult } from "./file-result";
@@ -101,10 +104,8 @@ const ranked = [...EVENTS].sort((x, y) => x.rank - y.rank);
 /** Up to this many sessions a touch screen's grid shows no `Find`: three phone rows. */
 const FIND_FROM = 12;
 /** The WCA's name of a puzzle in the language in use. */
-const officialName = (event: EventId, language: "en" | "ru") => {
-  const info = eventInfo(event);
-  return language === "ru" ? info.nameRu : info.name;
-};
+const eventOfficialName = (event: EventId, language: "en" | "ru") =>
+  officialName(eventInfo(event), language);
 
 function marked(label: string, marks: readonly Mark[]): ReactNode {
   const [mark] = marks;
@@ -275,6 +276,8 @@ export function SessionGrid({
   const holding = view.settings.holding;
   const faces = useMemo(() => holdingFaces(holding), [holding]);
   const [place, setPlace] = useState<Place>(startIn);
+  // Set when a delete or a restore done in the archive takes its last session out.
+  const archiveEmptied = useRef(false);
   const [query, setQuery] = useState("");
   // On a touch screen the find line shows only after `Find`; with keys, once typed into.
   const [finding, setFinding] = useState(false);
@@ -293,7 +296,16 @@ export function SessionGrid({
   );
   const [menu, setMenu] = useState<{
     key: string;
-    page: "main" | "move";
+    page: "main" | "move" | "forever";
+  } | null>(null);
+  // Empty trash asked for: its question and answers stand in the trash's foot.
+  const [emptying, setEmptying] = useState(false);
+  // A long touch on a trashed tile opens its menu (it is never dragged).
+  const trashPress = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setTimeout>;
   } | null>(null);
   const menuByKeys = useRef(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
@@ -319,6 +331,9 @@ export function SessionGrid({
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const dialog = useRef<HTMLDialogElement>(null);
   const grid = useRef<HTMLUListElement>(null);
+  // Whether the New session tile is out of view (many sessions): a phone then offers its
+  // + in the foot beside the way back, so a new session is never a long scroll away.
+  const [addAway, setAddAway] = useState(false);
   const ghost = useRef<HTMLDivElement>(null);
   const trashTarget = useRef<HTMLParagraphElement>(null);
   const queryInput = useRef<HTMLInputElement>(null);
@@ -568,6 +583,12 @@ export function SessionGrid({
     if (hasKeys()) focusTile.current = true;
     else sheet.focus({ preventScroll: true });
   }, []);
+  // On a phone the timer stays in view behind the sheet, out of focus under a veil.
+  useLayoutEffect(() => {
+    const sheet = dialog.current;
+    if (!sheet || !isTouchPhone()) return;
+    return sheetVeil(sheet);
+  }, []);
   // Columns follow the grid's width.
   useLayoutEffect(() => {
     const list = grid.current;
@@ -614,6 +635,20 @@ export function SessionGrid({
     } else dialog.current?.focus({ preventScroll: true });
   });
   const showFind = place === "list" && (finding || query !== "");
+  useEffect(() => {
+    const sheet = dialog.current;
+    const add = grid.current?.querySelector('li[data-tile="add"]');
+    if (!sheet || !add || typeof IntersectionObserver === "undefined") {
+      setAddAway(false);
+      return;
+    }
+    const watch = new IntersectionObserver(
+      ([entry]) => setAddAway(entry ? !entry.isIntersecting : false),
+      { root: sheet },
+    );
+    watch.observe(add);
+    return () => watch.disconnect();
+  });
   useLayoutEffect(() => {
     if (showFind && document.activeElement !== queryInput.current) {
       const input = queryInput.current;
@@ -655,10 +690,23 @@ export function SessionGrid({
   useEffect(() => {
     if (!menu || !menuByKeys.current) return;
     menuByKeys.current = false;
+    // A question for good starts on its Cancel: Enter twice deletes nothing.
     dialog.current
-      ?.querySelector<HTMLButtonElement>('[data-part="switch-menu"] button')
+      ?.querySelector<HTMLButtonElement>(
+        menu.page === "forever"
+          ? '[data-action="switch-forever-cancel"]'
+          : '[data-part="switch-menu"] button',
+      )
       ?.focus();
   }, [menu]);
+  useEffect(() => {
+    if (emptying)
+      dialog.current
+        ?.querySelector<HTMLButtonElement>(
+          '[data-action="switch-empty-cancel"]',
+        )
+        ?.focus();
+  }, [emptying]);
   // Once a tile is lifted the finger drags it; the sheet does not scroll under it.
   useEffect(() => {
     const sheet = dialog.current;
@@ -696,6 +744,9 @@ export function SessionGrid({
     const sheet = dialog.current;
     if (!sheet) return;
     const scroll = sheet.scrollTop;
+    // Places are read against the sheet, so a sheet still rising or pulled by a finger
+    // (feel/sheet.ts) does not read as every tile moving.
+    const frame = sheet.getBoundingClientRect();
     const next = new Map<string, { x: number; y: number }>();
     const moving = !reduced();
     for (const li of sheet.querySelectorAll<HTMLElement>(
@@ -705,8 +756,8 @@ export function SessionGrid({
       if (!(parent instanceof HTMLElement)) continue;
       const box = parent.getBoundingClientRect();
       const at = {
-        x: box.left + li.offsetLeft,
-        y: box.top + li.offsetTop + scroll,
+        x: box.left - frame.left + li.offsetLeft,
+        y: box.top - frame.top + li.offsetTop + scroll,
       };
       const key = li.dataset.key ?? "places";
       next.set(key, at);
@@ -787,7 +838,9 @@ export function SessionGrid({
 
   function goTo(next: Place) {
     setPlace(next);
+    archiveEmptied.current = false;
     setMenu(null);
+    setEmptying(false);
     setNotice(null);
     clearPicks();
     setQuery("");
@@ -826,14 +879,23 @@ export function SessionGrid({
   async function makeFolder(sessionIds: readonly string[]) {
     const id = await app.groupSessions(sessionIds, t.folder);
     if (id === null) return;
-    say(t.moved);
+    say(t.folderMade);
     setOpenFolder(id);
     setSelectedKey(`folder:${id}`);
     startRename("folder", id, t.folder);
   }
 
+  /** Whether taking these sessions out of the archive, while in it, leaves it empty. */
+  function emptyingArchive(ids: readonly string[]) {
+    return (
+      place === "archive" &&
+      view.sessions.every(({ id, archived }) => !archived || ids.includes(id))
+    );
+  }
+
   function remove(ids: readonly string[]) {
     if (!ids.length) return;
+    if (emptyingArchive(ids)) archiveEmptied.current = true;
     // The tile after the last one goes takes the selection.
     const keys = ids.map((id) => `session:${id}`);
     const after = order.slice(order.indexOf(keys.at(-1) ?? "") + 1);
@@ -852,6 +914,8 @@ export function SessionGrid({
 
   function archive(tile: Extract<Tile, { kind: "session" }>) {
     setMenu(null);
+    if (tile.archived && emptyingArchive([tile.id]))
+      archiveEmptied.current = true;
     changed(
       app.archiveSession(tile.id, !tile.archived),
       tile.archived ? t.unarchived : t.archived,
@@ -878,6 +942,78 @@ export function SessionGrid({
     return view.sessions.some(
       ({ id, event, archived }) =>
         event === tile.event && !archived && !going.has(id),
+    );
+  }
+
+  /** Removes trashed entries for good, after their confirm; no undo. */
+  function deleteForever(entries: readonly TrashEntry[] | "all") {
+    setMenu(null);
+    setEmptying(false);
+    setTrash((now) =>
+      entries === "all"
+        ? []
+        : (now?.filter((item) => !entries.includes(item)) ?? null),
+    );
+    void app.purgeTrash(entries).then(() => {
+      setTrashRead((n) => n + 1);
+      say(t.deletedForever, false);
+    });
+  }
+
+  function renderTrashMenu(tile: Extract<Tile, { kind: "trashed" }>) {
+    if (menu?.key !== tile.key) return null;
+    if (menu.page === "forever")
+      return (
+        <div data-part="switch-menu" role="menu" aria-label={t.deleteForever}>
+          <p data-part="switch-menu-question">
+            {t.deleteForeverQuestion(tile.name)}
+          </p>
+          <button
+            type="button"
+            role="menuitem"
+            data-action="switch-forever-confirm"
+            onClick={() => deleteForever([tile.entry])}
+          >
+            {t.deleteForever}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-action="switch-forever-cancel"
+            onClick={() => {
+              setMenu(null);
+              focusTile.current = true;
+            }}
+          >
+            {words.cancel}
+          </button>
+        </div>
+      );
+    return (
+      <div data-part="switch-menu" role="menu">
+        <button
+          type="button"
+          role="menuitem"
+          data-action="switch-restore"
+          onClick={() => {
+            setMenu(null);
+            restore(tile);
+          }}
+        >
+          {t.restore}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          data-action="switch-forever"
+          onClick={() => {
+            menuByKeys.current = true;
+            setMenu({ key: tile.key, page: "forever" });
+          }}
+        >
+          {t.deleteForever}
+        </button>
+      </div>
     );
   }
 
@@ -916,13 +1052,12 @@ export function SessionGrid({
         return;
       case "event":
         if (place === "new") {
-          // The new tile stands last, its name ready to type over.
+          // A puzzle picked for a new session: the session is made, last, and opened at
+          // once, back on the timer; it is renamed later from its tile like any other.
+          busy.current = true;
+          onClose(true);
           void app.createSession(tile.name, tile.event).then((id) => {
-            if (!id) return;
-            goTo("list");
-            setOpenFolder(null);
-            setSelectedKey(`session:${id}`);
-            startRename("session", id, tile.name);
+            if (id) return app.selectSession(id);
           });
           return;
         }
@@ -1028,7 +1163,7 @@ export function SessionGrid({
       place: { parent, index },
       target: null,
     });
-    vibrate([10]);
+    haptic("lift");
     cancelAnimationFrame(autoScroll.current);
     autoScroll.current = requestAnimationFrame(() => handlers.current.scroll());
   }
@@ -1168,7 +1303,15 @@ export function SessionGrid({
     current.place ? { kind: "place", ...current.place } : null;
 
   function onPointerDown(tile: Movable, down: PointerEvent<HTMLButtonElement>) {
-    if (down.button !== 0 || renaming || !arranging) return;
+    if (down.button !== 0 || renaming) return;
+    // Where tiles do not move (the archive), a long touch still opens the tile's menu:
+    // it is the only way to Unarchive by touch.
+    const menuOnly = !arranging;
+    if (
+      menuOnly &&
+      (down.pointerType === "mouse" || place === "merge" || searching)
+    )
+      return;
     if (down.shiftKey || mod(down)) return;
     swallowClick.current = false;
     endGesture();
@@ -1209,7 +1352,17 @@ export function SessionGrid({
     window.addEventListener("pointercancel", cancel);
     if (press.touch)
       press.timer = setTimeout(() => {
-        if (gesture.current === press && !press.moved) lift(press);
+        if (gesture.current !== press || press.moved) return;
+        if (!menuOnly) {
+          lift(press);
+          return;
+        }
+        // The release that follows must not open the session.
+        gesture.current = null;
+        swallowClick.current = true;
+        setSelectedKey(tile.key);
+        setMenu({ key: tile.key, page: "main" });
+        haptic("lift");
       }, 450);
   }
 
@@ -1289,10 +1442,11 @@ export function SessionGrid({
       : null;
     if (seen) {
       const sheet = dialog.current;
+      const frame = sheet?.getBoundingClientRect();
       landing.current = {
         key: now.key,
-        x: seen.left,
-        y: seen.top + (sheet?.scrollTop ?? 0),
+        x: seen.left - (frame?.left ?? 0),
+        y: seen.top - (frame?.top ?? 0) + (sheet?.scrollTop ?? 0),
       };
     }
     if (!goal) {
@@ -1323,6 +1477,48 @@ export function SessionGrid({
   // ---- keys ----
 
   function onKeys(event: KeyboardEvent) {
+    // Tab stays in the sheet: past its last control it comes round to `Timer`, the first,
+    // instead of dropping out behind it.
+    if (
+      event.key === "Tab" &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      const sheet = dialog.current;
+      const stops = sheet
+        ? [
+            ...sheet.querySelectorAll<HTMLElement>(
+              'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])',
+            ),
+          ].filter(
+            (element) =>
+              element.tabIndex >= 0 &&
+              !(element as HTMLButtonElement).disabled &&
+              element.getClientRects().length > 0 &&
+              element !== sheet,
+          )
+        : [];
+      const first = stops[0];
+      const last = stops.at(-1);
+      const at = document.activeElement;
+      if (first && last) {
+        if (
+          !event.shiftKey &&
+          (at === last || !stops.includes(at as HTMLElement))
+        ) {
+          event.preventDefault();
+          first.focus();
+          return;
+        }
+        if (event.shiftKey && (at === first || at === sheet)) {
+          event.preventDefault();
+          last.focus();
+          return;
+        }
+      }
+      // Otherwise Tab goes on: on the New session tile it steps the event.
+    }
     if (renaming || event.defaultPrevented || event.nativeEvent.isComposing)
       return;
     const inQuery = event.target === queryInput.current;
@@ -1375,7 +1571,11 @@ export function SessionGrid({
     if (key("sheet.close")) {
       handled();
       back();
-    } else if (key("sheet.menu") && movable(tile) && place !== "merge") {
+    } else if (
+      key("sheet.menu") &&
+      (movable(tile) || tile?.kind === "trashed") &&
+      place !== "merge"
+    ) {
       handled();
       menuByKeys.current = true;
       setMenu({ key: tile.key, page: "main" });
@@ -1467,6 +1667,20 @@ export function SessionGrid({
   const archivedCount = view.sessions.filter(
     ({ id, archived }) => archived && id !== currentId,
   ).length;
+  // The archive's last session deleted or brought back there: an empty archive is no
+  // place to stay. The list comes back with the notice (and its Undo) still standing.
+  // Only then: an archive that is empty because the history has not loaded yet (a sheet
+  // opened in it at once) waits for it.
+  const archiveEmpty =
+    place === "archive" && !view.sessions.some(({ archived }) => archived);
+  useEffect(() => {
+    if (!archiveEmpty || !archiveEmptied.current) return;
+    archiveEmptied.current = false;
+    setPlace("list");
+    setMenu(null);
+    setSelectedKey(null);
+    focusTile.current = true;
+  }, [archiveEmpty]);
   const dragged = drag ? byKey.get(drag.key) : undefined;
 
   function tileLabel(tile: Tile): string {
@@ -1480,7 +1694,11 @@ export function SessionGrid({
       case "trashed":
       case "session": {
         const mark = puzzleGlyph(tile.event).mark;
-        const name = mark ? `${mark} ${tile.name}` : tile.name;
+        // The picture's mark is said once: a session called `FMC` is not `FMC FMC`.
+        const name =
+          mark && !tile.name.includes(mark)
+            ? `${mark} ${tile.name}`
+            : tile.name;
         if (tile.kind === "trashed")
           return `${name}, ${tile.note}, ${tile.left}. ${t.restore}`;
         const archived =
@@ -1493,7 +1711,14 @@ export function SessionGrid({
       }
       case "event":
         return place === "new"
-          ? [tile.name, officialName(tile.event, language), tile.note]
+          ? [
+              tile.name,
+              // `Clock, Clock` says the name twice: the WCA's name only where it differs.
+              eventOfficialName(tile.event, language) === tile.name
+                ? null
+                : eventOfficialName(tile.event, language),
+              tile.note,
+            ]
               .filter(Boolean)
               .join(", ")
           : `${t.create(tile.name)}`;
@@ -1505,7 +1730,15 @@ export function SessionGrid({
       return <FolderGlyph events={tile.events} faces={faces} />;
     if (tile.kind === "add" || tile.kind === "create")
       return <span data-part="tile-plus">+</span>;
-    return <PuzzleGlyph event={tile.event} faces={faces} />;
+    // The mark is said once to sight too: `FMC` under a cube marked `FMC` is said twice.
+    const mark = puzzleGlyph(tile.event).mark;
+    return (
+      <PuzzleGlyph
+        event={tile.event}
+        faces={faces}
+        withMark={!mark || !tile.name.includes(mark)}
+      />
+    );
   }
 
   function renderMenu(tile: Movable) {
@@ -1630,7 +1863,6 @@ export function SessionGrid({
     const holdsCurrent =
       tile.kind === "folder" && current?.folderId === tile.id;
     const common = {
-      key: tile.key,
       "data-key": tile.key,
       "data-tile": tile.kind,
       "data-id":
@@ -1646,7 +1878,7 @@ export function SessionGrid({
       renaming.kind === tile.kind
     )
       return (
-        <li {...common} data-renaming>
+        <li key={tile.key} {...common} data-renaming>
           <span data-part="tile-picture">{picture(tile)}</span>
           <input
             ref={renameInput}
@@ -1685,6 +1917,7 @@ export function SessionGrid({
             : tile.name;
     return (
       <li
+        key={tile.key}
         {...common}
         data-picked={
           (tile.kind === "session" && picked.has(tile.id)) || undefined
@@ -1707,7 +1940,9 @@ export function SessionGrid({
         <button
           type="button"
           data-action="switch-pick"
-          tabIndex={isSelected ? 0 : -1}
+          // One tile of the grid takes Tab (arrows move between them); the New session
+          // tile always does too, so it is reached without knowing the arrows.
+          tabIndex={isSelected || tile.kind === "add" ? 0 : -1}
           aria-label={tileLabel(tile)}
           aria-current={isCurrent || undefined}
           aria-expanded={
@@ -1718,9 +1953,71 @@ export function SessionGrid({
             if (!isSelected) setSelectedKey(tile.key);
           }}
           onPointerDown={
-            movable(tile) ? (down) => onPointerDown(tile, down) : undefined
+            movable(tile)
+              ? (down) => onPointerDown(tile, down)
+              : tile.kind === "trashed"
+                ? (down) => {
+                    if (down.pointerType === "mouse" || down.button !== 0)
+                      return;
+                    swallowClick.current = false;
+                    if (trashPress.current)
+                      clearTimeout(trashPress.current.timer);
+                    trashPress.current = {
+                      pointerId: down.pointerId,
+                      x: down.clientX,
+                      y: down.clientY,
+                      timer: setTimeout(() => {
+                        trashPress.current = null;
+                        // The release that follows must not restore it.
+                        swallowClick.current = true;
+                        setSelectedKey(tile.key);
+                        setMenu({ key: tile.key, page: "main" });
+                        haptic("lift");
+                      }, 450),
+                    };
+                  }
+                : undefined
+          }
+          onPointerMove={
+            tile.kind === "trashed"
+              ? (move) => {
+                  const press = trashPress.current;
+                  if (
+                    press?.pointerId === move.pointerId &&
+                    Math.hypot(move.clientX - press.x, move.clientY - press.y) >
+                      8
+                  ) {
+                    clearTimeout(press.timer);
+                    trashPress.current = null;
+                  }
+                }
+              : undefined
+          }
+          onPointerUp={
+            tile.kind === "trashed"
+              ? () => {
+                  if (trashPress.current)
+                    clearTimeout(trashPress.current.timer);
+                  trashPress.current = null;
+                }
+              : undefined
+          }
+          onPointerCancel={
+            tile.kind === "trashed"
+              ? () => {
+                  if (trashPress.current)
+                    clearTimeout(trashPress.current.timer);
+                  trashPress.current = null;
+                }
+              : undefined
           }
           onContextMenu={(event) => {
+            if (tile.kind === "trashed") {
+              event.preventDefault();
+              setSelectedKey(tile.key);
+              setMenu({ key: tile.key, page: "main" });
+              return;
+            }
             if (!movable(tile) || place === "merge" || searching) return;
             event.preventDefault();
             if (gesture.current?.touch) return;
@@ -1785,6 +2082,7 @@ export function SessionGrid({
           </button>
         )}
         {movable(tile) && renderMenu(tile)}
+        {tile.kind === "trashed" && renderTrashMenu(tile)}
       </li>
     );
   }
@@ -1839,6 +2137,17 @@ export function SessionGrid({
       >
         {words.backToTimer}
       </button>
+      {addAway && place === "list" && !showFind && (
+        <button
+          type="button"
+          data-action="switch-new-foot"
+          aria-label={t.newSession}
+          aria-haspopup="dialog"
+          onClick={() => goTo("new")}
+        >
+          <span aria-hidden="true">+</span>
+        </button>
+      )}
       {heading !== null ? (
         <p data-part="switch-find">
           <button
@@ -1880,6 +2189,26 @@ export function SessionGrid({
                 }
               }}
             />
+            {/* How the line goes, where it came from typing: Esc, said as the key and
+                pressable, at the line's far end (DESIGN.md section 10, *Find*). */}
+            {query && hasKeys() && (
+              <button
+                type="button"
+                data-action="switch-find-clear"
+                aria-label={t.clearFind}
+                title={t.clearFind}
+                onClick={(event) => {
+                  event.preventDefault();
+                  setQuery("");
+                  setFinding(false);
+                  if (beforeFind.current) setSelectedKey(beforeFind.current);
+                  beforeFind.current = null;
+                  focusTile.current = true;
+                }}
+              >
+                <kbd>esc</kbd>
+              </button>
+            )}
           </label>
         )
       )}
@@ -1922,6 +2251,50 @@ export function SessionGrid({
       </ul>
       {place === "trash" && (
         <p data-part="switch-foot">{top.length ? t.trashNote : t.trashEmpty}</p>
+      )}
+      {place === "trash" &&
+        top.length > 0 &&
+        (emptying ? (
+          <fieldset data-part="switch-empty-trash">
+            <legend>{t.emptyTrashQuestion}</legend>
+            <button
+              type="button"
+              data-action="switch-empty-confirm"
+              onClick={() => deleteForever("all")}
+            >
+              {t.emptyTrash}
+            </button>
+            <button
+              type="button"
+              data-action="switch-empty-cancel"
+              onClick={() => setEmptying(false)}
+            >
+              {words.cancel}
+            </button>
+          </fieldset>
+        ) : (
+          <p data-part="switch-empty-trash">
+            <button
+              type="button"
+              data-action="switch-empty-trash"
+              onClick={() => setEmptying(true)}
+            >
+              {t.emptyTrash}
+            </button>
+          </p>
+        ))}
+      {/* A session deleted from the archive goes to the trash: its way stands here too. */}
+      {place === "archive" && (trash?.length ?? 0) > 0 && (
+        <p data-part="switch-places">
+          <button
+            type="button"
+            data-action="switch-view"
+            data-id="trash"
+            onClick={() => goTo("trash")}
+          >
+            {t.trashView}
+          </button>
+        </p>
       )}
       {place === "merge" && merging && top.length === 0 && (
         <p data-part="switch-foot">
@@ -2019,7 +2392,8 @@ export function SessionGrid({
       </p>
       {notice && (
         <p data-part="switch-undo">
-          {notice.text}
+          {/* Heard once, from the status line above. */}
+          <span aria-hidden="true">{notice.text}</span>
           {notice.undo && (
             <button type="button" data-action="switch-undo" onClick={undo}>
               {t.undo}

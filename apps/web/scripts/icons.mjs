@@ -2,24 +2,34 @@
 // 3×3 cube under a roof of two bars, on black. One shape, no colour.
 // Run from apps/web: node scripts/icons.mjs [--preview <path prefix>]
 // `node scripts/icons.mjs --ico` only packs public/favicon.ico again from the two PNG cuts.
-// The mark lives in scripts/mark/ as outlines on a 1024 square, in three cuts:
+// The mark lives in scripts/mark/ as outlines in three cuts:
 //   mark.svg     the full mark (window and door), for 64 px and up
-//   mark-32.svg  drawn for the 32 px grid: sticker 6, gap 1, roof 2, no window or door
-//   mark-16.svg  drawn for the 16 px grid: sticker 2, gap 1
+//   mark-32.svg  rounded cubies with the window and door aligned to the pixel grid
+//   mark-16.svg  square cubies with a two-pixel window and a one-pixel door
 // The desktop source (1024 px, macOS plate on a transparent square) then feeds
-// `pnpm --filter @cubehaus/desktop exec tauri icon src-tauri/app-icon.png`.
-// tauri scales the full mark down for the small sizes; afterwards put the pixel cuts into
-// the Mac file: `iconutil -c iconset icons/icon.icns`, copy public/favicon-16.png over
-// icon_16x16.png and public/favicon-32.png over icon_16x16@2x.png and icon_32x32.png (and
-// over icons/32x32.png), then `iconutil -c icns`.
+// `pnpm --filter @cubehaus/desktop tauri icon src-tauri/app-icon.png --ios-color '#000000'`.
+// After Tauri generates the desktop assets, use `node scripts/icons.mjs --desktop-cuts`
+// from apps/web on macOS to apply the pixel cuts at 16 and 32 px.
 // The iPhone app's icons are apps/mobile/icon*.png, written here too.
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
-const cut = (name) =>
-  readFileSync(here(`mark/${name}.svg`), "utf8").match(/ d="([^"]+)"/)[1];
+function cut(name) {
+  const source = readFileSync(here(`mark/${name}.svg`), "utf8");
+  const size = Number(source.match(/viewBox="0 0 (\d+) /)[1]);
+  return { path: source.match(/ d="([^"]+)"/)[1].trim(), size };
+}
 
 // The dark theme's tokens (src/design/tokens.css).
 const colours = { ground: "#000000", ink: "#ffffff" };
@@ -38,9 +48,13 @@ function svg(name, ground, scale = 1) {
         ? `<rect x="100" y="100" width="824" height="824" rx="185" fill="${colours.ground}" stroke="#262626" stroke-width="4"/>`
         : `<rect width="1024" height="1024"${ground === "round" ? ` rx="${CORNER}"` : ""} fill="${colours.ground}"/>`;
   const at = 512 * (1 - scale);
+  const { path, size } = cut(name);
+  const markScale = (1024 / size) * scale;
   const place =
-    scale === 1 ? "" : ` transform="translate(${at} ${at}) scale(${scale})"`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><title>cubehaus</title>${plate}<path${place} fill="${colours.ink}" fill-rule="evenodd" d="${cut(name)}"/></svg>\n`;
+    markScale === 1
+      ? ""
+      : ` transform="translate(${at} ${at}) scale(${markScale})"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><title>cubehaus</title>${plate}<path${place} fill="${colours.ink}" fill-rule="evenodd" d="${path}"/></svg>\n`;
 }
 
 const icons = [
@@ -65,11 +79,9 @@ const icons = [
 // favicon.ico, which a browser asks for by convention whatever the page declares: the 16
 // and 32 px cuts as they are, PNG inside the ICO container (a 6-byte header, a 16-byte
 // entry per image, then the files).
-function packIco() {
-  const cuts = [16, 32].map((size) => ({
-    size,
-    png: readFileSync(here(`../public/favicon-${size}.png`)),
-  }));
+const faviconCut = (size) => here(`../public/favicon-${size}.png`);
+const pixelCuts = [16, 32];
+function packIco(file, cuts) {
   const head = Buffer.alloc(6 + 16 * cuts.length);
   head.writeUInt16LE(1, 2); // an icon
   head.writeUInt16LE(cuts.length, 4);
@@ -84,13 +96,69 @@ function packIco() {
     head.writeUInt32LE(at, entry + 12);
     at += png.length;
   });
-  writeFileSync(
+  writeFileSync(file, Buffer.concat([head, ...cuts.map(({ png }) => png)]));
+}
+function webIco() {
+  packIco(
     here("../public/favicon.ico"),
-    Buffer.concat([head, ...cuts.map(({ png }) => png)]),
+    pixelCuts.map((size) => ({
+      size,
+      png: readFileSync(faviconCut(size)),
+    })),
   );
 }
+function desktopCuts() {
+  const desktop = (name) => here(`../../desktop/src-tauri/icons/${name}`);
+  copyFileSync(faviconCut(32), desktop("32x32.png"));
+
+  // Keep Tauri's other Windows sizes and replace the two smallest cuts.
+  const ico = readFileSync(desktop("icon.ico"));
+  const cuts = Array.from({ length: ico.readUInt16LE(4) }, (_, index) => {
+    const entry = 6 + 16 * index;
+    const size = ico.readUInt8(entry);
+    const offset = ico.readUInt32LE(entry + 12);
+    const length = ico.readUInt32LE(entry + 8);
+    const png = pixelCuts.includes(size)
+      ? readFileSync(faviconCut(size))
+      : ico.subarray(offset, offset + length);
+    return { size, png };
+  });
+  packIco(desktop("icon.ico"), cuts);
+
+  const temp = mkdtempSync(join(tmpdir(), "cubehaus-icons-"));
+  const iconset = join(temp, "icon.iconset");
+  try {
+    execFileSync("iconutil", [
+      "-c",
+      "iconset",
+      "-o",
+      iconset,
+      desktop("icon.icns"),
+    ]);
+    for (const [size, name] of [
+      [16, "icon_16x16.png"],
+      [32, "icon_16x16@2x.png"],
+      [32, "icon_32x32.png"],
+    ]) {
+      copyFileSync(faviconCut(size), join(iconset, name));
+    }
+    execFileSync("iconutil", [
+      "-c",
+      "icns",
+      "-o",
+      desktop("icon.icns"),
+      iconset,
+    ]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
 if (process.argv.includes("--ico")) {
-  packIco();
+  webIco();
+  process.exit(0);
+}
+if (process.argv.includes("--desktop-cuts")) {
+  desktopCuts();
   process.exit(0);
 }
 
@@ -105,7 +173,11 @@ writeFileSync(out("favicon.svg"), svg("mark-32", "round"));
 if (preview === -1)
   writeFileSync(here("../../desktop/icon.svg"), svg("mark", "round"));
 
-const browser = await chromium.launch({ args: ["--use-angle=metal"] });
+const mac = process.platform === "darwin";
+const browser = await chromium.launch({
+  ...(mac ? { channel: "chromium" } : {}),
+  args: ["--use-angle=metal", ...(mac ? ["--enable-gpu"] : [])],
+});
 for (const [name, size, mark, ground, scale] of icons) {
   const tab = await browser.newPage({
     viewport: { width: size, height: size },
@@ -120,4 +192,4 @@ for (const [name, size, mark, ground, scale] of icons) {
   await tab.close();
 }
 await browser.close();
-if (preview === -1) packIco();
+if (preview === -1) webIco();

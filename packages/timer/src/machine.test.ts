@@ -6,7 +6,7 @@ import {
   type TimerInput,
 } from "./index";
 
-type Step = [TimerInput["type"], number];
+type Step = [Exclude<TimerInput, { type: "deviceStop" }>["type"], number];
 function run(steps: Step[], holdMs = 300) {
   let result = { state: createTimerState(), effects: [] } as ReturnType<
     typeof reduceTimer
@@ -92,11 +92,34 @@ test("press after stop and release starts holding", () => {
     resultMs: 12345,
   });
 });
-test("cancel discards a running solve", () => {
+test("cancel discards a running solve and keeps its time for an undo", () => {
   expect(run([...start, ["cancel", 900]])).toEqual({
     state: createTimerState(),
-    effects: [{ type: "discarded" }],
+    effects: [
+      {
+        type: "discarded",
+        kept: {
+          timeMs: 500,
+          startedAt: 400,
+          inspectionMs: null,
+          plus2: 0,
+          dnf: false,
+        },
+      },
+    ],
   });
+});
+test("a solve cancelled under the shortest solve keeps nothing", () => {
+  let result = { state: createTimerState(), effects: [] } as ReturnType<
+    typeof reduceTimer
+  >;
+  for (const [type, at] of [...start, ["cancel", 430]] as Step[])
+    result = reduceTimer(
+      result.state,
+      { type, at },
+      { ...DEFAULT_TIMER_CONFIG, minSolveMs: 60 },
+    );
+  expect(result.effects).toEqual([{ type: "discarded" }]);
 });
 test("cancel during a hold returns to idle without effects", () => {
   expect(
@@ -251,5 +274,67 @@ test("records parts from event timestamps, ignores bounce, and stops on the last
     config,
   );
   expect(cancelled.state).toEqual(createTimerState());
-  expect(cancelled.effects).toEqual([{ type: "discarded" }]);
+  // The undo keeps the time at Esc, without the parts not yet finished.
+  expect(cancelled.effects).toEqual([
+    {
+      type: "discarded",
+      kept: {
+        timeMs: 2599,
+        startedAt: 400.5,
+        inspectionMs: null,
+        plus2: 0,
+        dnf: false,
+      },
+    },
+  ]);
+});
+
+test("a quit stops a running clock as a press would, with the parts begun, and nothing else", () => {
+  const stopAt = (steps: Step[], at: number, config = DEFAULT_TIMER_CONFIG) =>
+    reduceTimer(run(steps).state, { type: "stop", at }, config);
+  expect(stopAt(start, 12745)).toEqual(run(stop));
+  for (const steps of [[], [["press", 0]], start.slice(0, 1)] as Step[][]) {
+    const before = run(steps).state;
+    expect(reduceTimer(before, { type: "stop", at: 900 }).state).toBe(before);
+  }
+  const config = {
+    ...DEFAULT_TIMER_CONFIG,
+    splitNames: ["Cross", "F2L", "LL"],
+  };
+  const began = reduceTimer(
+    reduceTimer(createTimerState(), { type: "press", at: 0 }, config).state,
+    { type: "release", at: 400 },
+    config,
+  ).state;
+  // In the first part: no division to keep.
+  expect(
+    reduceTimer(began, { type: "stop", at: 1400 }, config).effects,
+  ).toEqual([
+    {
+      type: "solve",
+      timeMs: 1000,
+      startedAt: 400,
+      inspectionMs: null,
+      plus2: 0,
+      dnf: false,
+    },
+  ]);
+  // In the second, even within the bounce time of the last press: two parts.
+  const cross = reduceTimer(began, { type: "press", at: 2400 }, config).state;
+  const quit = reduceTimer(cross, { type: "stop", at: 2500 }, config);
+  expect(quit.state.phase).toBe("stopped");
+  expect(quit.effects).toMatchObject([
+    {
+      type: "solve",
+      timeMs: 2100,
+      splits: [
+        { name: "Cross", durationMs: 2000 },
+        { name: "F2L", durationMs: 100 },
+      ],
+    },
+  ]);
+  expect(
+    reduceTimer(began, { type: "stop", at: 430 }, { ...config, minSolveMs: 60 })
+      .effects,
+  ).toEqual([{ type: "tooShort", timeMs: 30 }]);
 });

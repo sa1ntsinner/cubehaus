@@ -1,5 +1,7 @@
 import {
+  countedMs,
   type EventId,
+  eventInfo,
   isEventId,
   readSplitParts,
   splitsFromCsTimer,
@@ -57,6 +59,8 @@ function json(text: Value): Record<string, unknown> | undefined {
 /** What to export: every live session, or one of them. */
 export interface ExportOptions {
   sessionId?: string;
+  /** Decimal places on show; the CSV's final_time is written at it (countedMs). */
+  precision?: 2 | 3;
 }
 
 /** Live sessions in their order, each with its live solves by date. */
@@ -107,6 +111,7 @@ export function encodeCsTimer(
   const issues: ExportIssue[] = [];
   const file: Record<string, unknown> = {};
   const sessionData: Record<string, unknown> = {};
+  const only = options?.sessionId !== undefined;
   sessions(source, options).forEach((session, index) => {
     const n = index + 1;
     const opt = session.meta?.opt;
@@ -122,7 +127,12 @@ export function encodeCsTimer(
       eventOfScrType(original, session.name).id === session.event
         ? original
         : scrTypeOf(session.event);
-    sessionData[n] = { name: session.name, opt: { ...options, scrType } };
+    sessionData[n] = {
+      name: session.name,
+      opt: { ...options, scrType },
+      // A file of one session numbers it 1 whichever it is: its own ID keeps it apart.
+      ...(only ? { cubehausSession: session.id } : {}),
+    };
     file[`session${n}`] = session.solves.map((row) => {
       const id = String(row.id);
       const extra = json(row.import_extra);
@@ -186,7 +196,28 @@ export const csvHeadings = [
   "cubes_solved",
   "cubes_attempted",
   "splits",
+  "final_time",
 ] as const;
+
+/**
+ * The result as a spreadsheet reads it: seconds with a point and the +2 applied, `DNF`
+ * for a DNF, the move count for Fewest Moves. A time counts as the timer shows it
+ * (countedMs at the precision on show), written with that many decimals.
+ */
+function finalTime(
+  event: EventId,
+  row: Row,
+  precision: 2 | 3 = 2,
+): string | null {
+  if (Number(row.dnf)) return "DNF";
+  const kind = eventInfo(event).kind;
+  if (kind === "moves") return row.moves == null ? null : String(row.moves);
+  const total = Number(row.time_ms) + 2000 * Number(row.plus2 ?? 0);
+  if (!Number.isFinite(total)) return null;
+  // Multi-Blind times are whole seconds at any length (9f2).
+  if (kind === "multi") return String(Math.floor(total / 1000));
+  return (countedMs(total, precision) / 1000).toFixed(precision);
+}
 
 /** RFC 4180: quoted when it holds a comma, a quote or a line break. */
 function cell(value: Value): string {
@@ -196,8 +227,9 @@ function cell(value: Value): string {
 }
 
 /**
- * One row per live solve, UTF-8, CRLF lines, dates in RFC 3339 UTC with milliseconds and
- * durations in whole milliseconds. Named splits are a JSON array in the last column.
+ * One row per live solve, UTF-8 with a byte order mark (Excel reads the file as UTF-8
+ * only with one), CRLF lines, dates in RFC 3339 UTC with milliseconds and durations in
+ * whole milliseconds. Named splits are a JSON array; the last column is the final result.
  */
 export function encodeCsv(
   source: ExportSource,
@@ -239,10 +271,11 @@ export function encodeCsv(
           row.cubes_solved ?? null,
           row.cubes_attempted ?? null,
           splits ? JSON.stringify(splits) : null,
+          finalTime(session.event, row, options?.precision),
         ]
           .map(cell)
           .join(","),
       );
     }
-  return { text: `${lines.join("\r\n")}\r\n`, issues };
+  return { text: `\uFEFF${lines.join("\r\n")}\r\n`, issues };
 }

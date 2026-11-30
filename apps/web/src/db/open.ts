@@ -11,21 +11,31 @@ import type {
   ImportPreviewResult,
 } from "../import";
 import type { ProgressReader } from "../progress-worker";
-import { createDbClient } from "./client";
+import { createDbClient, type SyncDb } from "./client";
 import type { HandoffResult } from "./desktop-handoff";
 import { readTestHooks } from "./hooks";
 import { inDesktopApp, type NativeBackups, type NativeUpdates } from "./native";
 import type { PendingJournal } from "./pending";
 import { checkIntegrity, type DbRecovery, readSchema } from "./recovery";
+import {
+  announceChange,
+  type RemotePort,
+  remotePort,
+  serveTabs,
+  tabsAvailable,
+  watchOwner,
+} from "./tabs";
 
 type WritableDb = {
   store: Store;
+  sync?: SyncDb;
   previewImport?: (file: ImportInput) => Promise<ImportPreviewResult>;
   importFile?: (file: ImportInput) => Promise<ImportFileResult>;
   exportBackup?: () => Promise<string>;
   exportFile?: (
     format: "cstimer" | "csv",
     sessionId?: string,
+    precision?: 2 | 3,
   ) => Promise<ExportFileResult>;
   restoreBackup?: (file: File) => Promise<RestoreFileResult>;
   progress?: ProgressReader;
@@ -37,6 +47,11 @@ type WritableDb = {
   backups?: NativeBackups;
   /** Desktop: signed updates, installed only when the timer is safe. */
   updates?: NativeUpdates;
+  /**
+   * The history another tab holds, read and written through it (tabs.ts). Closed once
+   * this tab holds the history itself.
+   */
+  remote?: { close(): void };
 };
 
 export type SettledDbState =
@@ -51,7 +66,33 @@ export const LOCK_GRACE_MS = 1500;
 type DatabaseOpening = {
   initial: Promise<DbState>;
   ready: Promise<SettledDbState>;
+  /**
+   * While another tab holds the history: each time this tab reaches it again (after the
+   * holder went quiet), the state that works through it. Returns a stop.
+   */
+  follow(listener: (state: SettledDbState) => void): () => void;
 };
+
+/** The history held by another tab, worked on through it. */
+function remoteState(port: RemotePort): SettledDbState {
+  const client = createDbClient(port);
+  return {
+    kind: "persistent",
+    store: createStore(client),
+    previewImport: client.previewImport,
+    importFile: client.importFile,
+    exportBackup: client.exportBackup,
+    exportFile: client.exportFile,
+    restoreBackup: client.restoreBackup,
+    progress: client.progress,
+    remote: {
+      close() {
+        port.close();
+        client.dispose();
+      },
+    },
+  };
+}
 
 let opening: DatabaseOpening | undefined;
 
@@ -76,10 +117,59 @@ export function openDatabase({
     const ready = import("./open-native").then(({ openNative }) =>
       openNative(journal),
     );
-    opening = { initial: ready, ready };
+    opening = { initial: ready, ready, follow: () => () => {} };
     return opening;
   }
-  let busy: Promise<{ kind: "busy" }> | undefined;
+  let busy: Promise<DbState> | undefined;
+  // Another tab may hold the history: asked at once, so a tab that waits for the lock
+  // can show it at the end of the grace period instead of the busy line.
+  let lockHeld = false;
+  const followers = new Set<(state: SettledDbState) => void>();
+  let reached: SettledDbState | null = null;
+  let stopWatching = () => {};
+  /**
+   * Until a holder answers: a new one announces itself, and one that went quiet (a tab
+   * the browser froze in the background) is asked again now and then.
+   */
+  function waitForHolder() {
+    stopWatching();
+    const again = () => {
+      stopWatching();
+      stopWatching = () => {};
+      reach();
+    };
+    const unwatch = watchOwner(again);
+    const timer = setTimeout(again, 10_000);
+    stopWatching = () => {
+      unwatch();
+      clearTimeout(timer);
+    };
+  }
+  function reach() {
+    if (lockHeld || !tabsAvailable() || memory || !navigator.locks) return;
+    const port = remotePort({
+      onSilent() {
+        // The holder went quiet: the app shows the journal until it answers again.
+        reached = null;
+        waitForHolder();
+      },
+    });
+    void port.reach(1000).then((answered) => {
+      if (lockHeld) {
+        port.close();
+        return;
+      }
+      if (!answered) {
+        port.close();
+        waitForHolder();
+        return;
+      }
+      const state = remoteState(port);
+      reached = state;
+      for (const listener of followers) listener(state);
+    });
+  }
+  reach();
   const ready = new Promise<SettledDbState>((resolve) => {
     const waiting = new AbortController();
     let grace: ReturnType<typeof setTimeout> | undefined;
@@ -122,6 +212,8 @@ export function openDatabase({
         });
         client = createDbClient(worker, {
           dropSolveOnce: readTestHooks(location.search).drop,
+          // The other tabs read the history again after this one changes it.
+          ...(locked && { onWrite: announceChange }),
         });
         const result = await client.open({
           opfs: locked && typeof navigator.storage?.getDirectory === "function",
@@ -157,10 +249,19 @@ export function openDatabase({
         } else {
           await migrate(client);
         }
+        // The phone app keeps its history here too; the desktop app's is its own file.
+        const sync =
+          result.kind === "persistent" && !inDesktopApp()
+            ? client.sync
+            : undefined;
+        if (sync) await sync.init();
         const store = createStore(client);
+        // The other tabs work on this history through this one from now on.
+        if (locked && result.kind === "persistent" && worker) serveTabs(worker);
         resolve({
           ...result,
           store,
+          ...(sync && { sync }),
           previewImport: client.previewImport,
           importFile: client.importFile,
           exportBackup: client.exportBackup,
@@ -180,12 +281,17 @@ export function openDatabase({
     // The grace period only measures lock acquisition. Opening and migrating
     // the database can take longer once the document has the lock.
     busy = new Promise((report) => {
-      grace = setTimeout(() => report({ kind: "busy" }), LOCK_GRACE_MS);
+      grace = setTimeout(
+        () => report(reached ?? { kind: "busy" }),
+        LOCK_GRACE_MS,
+      );
     });
     try {
       void navigator.locks
         .request("cubehaus-db", { signal: waiting.signal }, async () => {
           clearTimeout(grace);
+          lockHeld = true;
+          stopWatching();
           if (waiting.signal.aborted) return;
           const held = new Promise<void>((done) => {
             release = done;
@@ -198,6 +304,13 @@ export function openDatabase({
       fail(error);
     }
   });
-  opening = { initial: busy ? Promise.race([ready, busy]) : ready, ready };
+  opening = {
+    initial: busy ? Promise.race([ready, busy]) : ready,
+    ready,
+    follow(listener) {
+      followers.add(listener);
+      return () => followers.delete(listener);
+    },
+  };
   return opening;
 }

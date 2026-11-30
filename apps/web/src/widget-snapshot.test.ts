@@ -1,4 +1,4 @@
-import { formatAverage, formatTime } from "@cubehaus/core";
+import { countedSeries, formatAverage, formatTime } from "@cubehaus/core";
 import { best, rolling, statOf } from "@cubehaus/stats";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -16,6 +16,9 @@ const fixture = Float64Array.from({ length: 70 }, (_, i) =>
   i === 63 || i === 65 ? Infinity : 9000 + ((i * 7919) % 6000) + (i % 3) * 7,
 );
 
+// The widget counts singles as the timer does: truncated to hundredths (countedMs).
+const counted = countedSeries(fixture, 2);
+
 describe("widgetTimes", () => {
   const times = widgetTimes({ name: "3×3", event: "333", values: fixture });
 
@@ -27,10 +30,10 @@ describe("widgetTimes", () => {
   it("gives the last 50 singles, a DNF as null", () => {
     const { values } = times.stats.single ?? { values: [] };
     expect(values).toHaveLength(WIDGET_POINTS);
-    expect(values[0]).toBe(fixture[20]);
+    expect(values[0]).toBe(counted[20]);
     expect(values[43]).toBeNull();
     expect(values[45]).toBeNull();
-    expect(values[49]).toBe(fixture[69]);
+    expect(values[49]).toBe(counted[69]);
   });
 
   it.each([
@@ -39,11 +42,11 @@ describe("widgetTimes", () => {
     ["ao12", { kind: "ao", n: 12 }],
   ] as const)("matches packages/stats for %s", (name, stat) => {
     const line = times.stats[name];
-    const series = rolling(fixture, stat);
+    const series = rolling(counted, stat);
     expect(line?.values).toEqual(
       [...series.subarray(20)].map((v) => (v === Infinity ? null : v)),
     );
-    expect(line?.current).toBe(formatAverage(statOf(fixture, stat)));
+    expect(line?.current).toBe(formatAverage(statOf(counted, stat)));
     expect(line?.best).toBe(best(series)?.value);
   });
 

@@ -241,3 +241,38 @@ fn a_closed_database_is_one_file() {
     again.close().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A sync step (native-sync.ts) opens a transaction with plain statements; a batch inside
+/// it joins that transaction, so a rollback undoes both and a commit keeps both.
+#[test]
+fn batch_joins_a_transaction_the_page_opened() {
+    let dir = temp_dir("join");
+    let db = Database::open(&dir).unwrap();
+    db.batch(vec![statement("CREATE TABLE t (v INTEGER NOT NULL) STRICT", vec![])])
+        .unwrap();
+    let count = |db: &Database| {
+        db.all("SELECT count(*) AS n FROM t", vec![]).unwrap()[0]["n"]
+            .as_i64()
+            .unwrap()
+    };
+    db.all("BEGIN IMMEDIATE", vec![]).unwrap();
+    db.batch(vec![statement("INSERT INTO t (v) VALUES (?)", vec![json!(1)])])
+        .unwrap();
+    db.all("ROLLBACK", vec![]).unwrap();
+    assert_eq!(count(&db), 0);
+    db.all("BEGIN IMMEDIATE", vec![]).unwrap();
+    db.batch(vec![statement("INSERT INTO t (v) VALUES (?)", vec![json!(2)])])
+        .unwrap();
+    db.all("COMMIT", vec![]).unwrap();
+    assert_eq!(count(&db), 1);
+    // Outside a transaction a batch is still all or nothing.
+    assert!(
+        db.batch(vec![
+            statement("INSERT INTO t (v) VALUES (?)", vec![json!(3)]),
+            statement("INSERT INTO t (v) VALUES (?)", vec![json!("x")]),
+        ])
+        .is_err()
+    );
+    assert_eq!(count(&db), 1);
+    std::fs::remove_dir_all(dir).ok();
+}

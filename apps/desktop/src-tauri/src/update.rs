@@ -17,6 +17,7 @@
 
 use crate::backup;
 use crate::database::{Database, Error};
+use crate::words::Text;
 use serde_json::Value;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -150,7 +151,7 @@ pub fn apply_when_idle(
     backup_dir: &Path,
     now_ms: i64,
 ) -> Result<UpdateState, Error> {
-    let unavailable = || Error("The update is unavailable".into());
+    let unavailable = || Error(Text::UpdateUnavailable.into());
     let mut pending = pending.lock().map_err(|_| unavailable())?;
     if pending.is_none() {
         return Ok(UpdateState::Current);

@@ -23,6 +23,12 @@ export type HintMemory = Partial<
 
 /** A hint is shown at most this many times. */
 export const MAX_SHOWN = 3;
+/**
+ * Gestures that are the only way on where they work, with no word beside them: hinted
+ * until used, however many times that takes (the drill's Next and Missed, which a phone
+ * keeps off the screen; 2026-11-27).
+ */
+const ONLY_WAY: readonly GestureId[] = ["drill"];
 /** Solves between two hints on the timer: the first comes after the second solve. */
 export const HINT_GAP = 2;
 
@@ -42,7 +48,10 @@ export function nextHint(
   return (
     available.find((id) => {
       const entry = memory[id];
-      return !entry || (!entry.used && entry.shown < MAX_SHOWN);
+      return (
+        !entry ||
+        (!entry.used && (entry.shown < MAX_SHOWN || ONLY_WAY.includes(id)))
+      );
     }) ?? null
   );
 }

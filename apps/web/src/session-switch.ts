@@ -99,6 +99,20 @@ export function eventNamed(name: string): EventId | undefined {
   return ranked.find(({ id }) => terms(id).includes(query))?.id;
 }
 
+/**
+ * The WCA's name of a puzzle in the language in use, its sizes with the sign the tiles
+ * use: `3×3×3 Cube`, never `3x3x3`.
+ */
+export function officialName(
+  info: { name: string; nameRu: string },
+  language: "en" | "ru",
+): string {
+  return (language === "ru" ? info.nameRu : info.name).replace(
+    /(?<=\d)x(?=\d)/g,
+    "×",
+  );
+}
+
 function terms(id: EventId): string[] {
   const info = ranked.find((event) => event.id === id);
   return [
@@ -147,7 +161,7 @@ export function findSwitchRows(
   const q = normalizeQuery(query);
   const official = (id: EventId) => {
     const info = ranked.find((event) => event.id === id);
-    return info ? (language === "ru" ? info.nameRu : info.name) : id;
+    return info ? officialName(info, language) : id;
   };
   // An archived session leaves its puzzle free: picking the puzzle makes a new one.
   const listed = sessions.filter(

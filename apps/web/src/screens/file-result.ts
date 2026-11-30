@@ -1,4 +1,10 @@
-import { formatSolve, formatTime, type Solve } from "@cubehaus/core";
+import {
+  formatSolve,
+  formatTime,
+  inspectionPenalty,
+  type Solve,
+} from "@cubehaus/core";
+import type { Text } from "../text";
 
 export function formatFileResult(solve: Solve, precision: 2 | 3 = 2): string {
   const result = formatSolve(solve, { precision });
@@ -20,4 +26,53 @@ export function spokenResult(solve: Solve, precision: 2 | 3 = 2): string {
   if (solve.plus2 > 0)
     return `${result.replace(/\+$/, "")}, +${2 * solve.plus2}`;
   return result;
+}
+
+/**
+ * A file line's native tip (DESIGN.md section 8, *Tips*): the facts the line does not
+ * show, one a line. When it was timed, then what a `+` or a bracket stands for: the sum a
+ * +2 makes, the inspection that cost it, a +2 set by hand, the time a DNF stopped at.
+ */
+export function solveTip(
+  solve: Solve,
+  words: Pick<
+    Text,
+    "language" | "plus2Sum" | "inspectionPenalty" | "handPlus2" | "dnfAt"
+  >,
+  precision: 2 | 3 = 2,
+): string {
+  const lines = [
+    new Intl.DateTimeFormat(words.language === "en" ? "en-GB" : "ru", {
+      day: "numeric",
+      month: "short",
+      year:
+        new Date(solve.startedAt).getFullYear() === new Date().getFullYear()
+          ? undefined
+          : "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(solve.startedAt)),
+  ];
+  if (solve.event === "333fm" || solve.event === "333mbf")
+    return lines.join("\n");
+  const raw = formatTime(solve.timeMs, { precision });
+  const inspection = inspectionPenalty(solve.inspectionMs);
+  const seconds =
+    solve.inspectionMs === null
+      ? ""
+      : (Math.floor(solve.inspectionMs / 10) / 100).toFixed(2);
+  if (!solve.dnf && solve.plus2 > 0)
+    lines.push(
+      words.plus2Sum(
+        raw,
+        2 * solve.plus2,
+        formatTime(solve.timeMs + 2000 * solve.plus2, { precision }),
+      ),
+    );
+  if (inspection.dnf) lines.push(words.inspectionPenalty("DNF", seconds));
+  else if (inspection.plus2 && !solve.dnf)
+    lines.push(words.inspectionPenalty("+2", seconds));
+  if (!solve.dnf && solve.plus2 > inspection.plus2) lines.push(words.handPlus2);
+  if (solve.dnf && !inspection.dnf) lines.push(words.dnfAt(raw));
+  return lines.join("\n");
 }

@@ -2,14 +2,21 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   The app's privacy manifest. cubehaus tracks
-  nobody, collects nothing (the history stays on the device) and its own code calls no
-  required-reason API: no UserDefaults, file timestamps, disk space, boot time or active
-  keyboards. Capacitor and Cordova carry their own manifests, which declare nothing either.
-  The widget extension carries this same file: the app hands it one file in the App Group
-  container (read and written whole; no UserDefaults, no file metadata), which needs no
-  reason code either.
-  Checked against the imported symbols of the release build; check again when Swift code
-  or a plugin is added.
+  nobody. Without an account nothing leaves the phone. With the optional account
+  (Settings › Account) the app collects, linked to that account and only to run it: the
+  email address (Email Address), the account's ID (User ID), and the synced history,
+  sessions and settings (Other User Content). Nothing is used for tracking, advertising
+  or analytics. The session token lives in the Keychain.
+  What the app does with the hardware collects nothing: a wired timer heard through the
+  microphone is decoded on the device and the sound is neither kept nor sent, and
+  Bluetooth talks only to the timer. Paired as a pad, the phone's presses pass through
+  cubehaus.app in real time and are not kept, which Apple does not count as collection.
+  Required-reason APIs: none in our Swift, the Bluetooth plugin (bluetooth-le 8.3.0) or
+  the widgets: no UserDefaults, file timestamps, disk space, boot time or active keyboards
+  (the Keychain is not one). Capacitor and Cordova carry their own manifests, which
+  declare nothing either. The widget extension carries this same file: the app hands it
+  one file in the App Group container (read and written whole; no UserDefaults, no file
+  metadata). Check again when Swift code or a plugin is added.
 -->
 <plist version="1.0">
 <dict>
@@ -18,7 +25,44 @@
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
-	<array/>
+	<array>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeEmailAddress</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeUserID</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array/>
 </dict>

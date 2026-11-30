@@ -5,7 +5,6 @@ import {
   faceOfCrossColour,
 } from "@cubehaus/core";
 import { type FaceLetter, frontsFor } from "@cubehaus/cube/holding";
-import { eventOfScrType } from "@cubehaus/importers";
 import {
   lazy,
   type ReactNode,
@@ -17,17 +16,19 @@ import {
   useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
+import { AccountPill } from "../account/AccountPill";
+import { AccountSettings } from "../account/AccountSettings";
+import type { AccountClient } from "../account/client";
+import { accountWords } from "../account/words";
 import type { AppState, AppView } from "../app-state";
-import { backupFileName, download } from "../backup-file";
 import type { BackupMeta, NativeBackups } from "../db/native";
+import { HardwareRows } from "../hardware/HardwareRows";
+import { backToTimer, replaceRoute } from "../navigation";
+import type { HostPad } from "../pad/host";
+import { PairingRows } from "../pad/PairingRows";
+import { supportLinks } from "../support-config";
 import "../design/settings.css";
 
-const exportFormats = {
-  cstimer: { kind: "cstimer", extension: "txt", type: "text/plain" },
-  csv: { kind: "solves", extension: "csv", type: "text/csv;charset=utf-8" },
-} as const;
-
-import type { ImportInput, ImportPreview } from "../import";
 import { keysShown, watchKeys } from "../input/hardware-keys";
 import {
   isTouchPhone,
@@ -38,15 +39,15 @@ import { ACTIONS } from "../keys/actions";
 import {
   actionKey,
   captureKey,
+  clashFor,
   type Keymap,
   keysFor,
   validateBindings,
 } from "../keys/keymap";
 import { isMacPlatform, keyLabel } from "../keys/label";
-import { canKeepAwake } from "../phone-app";
+import { canKeepAwake, inPhoneApp } from "../phone-app";
 import { drillName } from "../scramble/training-client";
 import { slotKey } from "../session-stats";
-import { eventNamed } from "../session-switch";
 import {
   allowsSplits,
   coloursInPlay,
@@ -67,7 +68,9 @@ import {
   SIZE_STEP,
   VIEW_PARTS,
 } from "../view-size";
+import { type DataControl, useDataFiles } from "./data-files";
 import { ImportPreviewPanel } from "./Import";
+import { Tabs } from "./Tabs";
 import { ThemeEditor } from "./ThemeEditor";
 
 const sizeChoices = Array.from(
@@ -80,7 +83,8 @@ const GestureHelp = lazy(() =>
 const Welcome = lazy(() =>
   import("./Welcome").then(({ Welcome }) => ({ default: Welcome })),
 );
-const holdChoices = [0, 100, 200, 300, 400, 500, 550, 700, 1000];
+// Every 0.10 s, and 0.55 s, the plan's third named hold.
+const holdChoices = [0, 100, 200, 300, 400, 500, 550, 600, 700, 800, 900, 1000];
 
 function ShortcutSettings({
   app,
@@ -108,15 +112,19 @@ function ShortcutSettings({
   const [capture, setCapture] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  // The shortcuts a reset replaced, while its Undo stands.
+  const [resetFrom, setResetFrom] = useState<Keymap | null>(null);
   const mac = isMacPlatform();
   const label = (binding: string) => keyLabel(binding, mac, language);
-  async function save(next: Keymap, id: string | null) {
-    const conflict = validateBindings(next, mac ? "mac" : "other")[0];
+  async function save(next: Keymap, id: string | null): Promise<boolean> {
+    const clash = clashFor(validateBindings(next, mac ? "mac" : "other"), id);
     setCapture(null);
-    if (conflict) {
+    setResetFrom(null);
+    if (clash) {
+      const { conflict, others } = clash;
       setNoticeFor(id);
       setNoticeKind("error");
-      const names = ACTIONS.filter((spec) => conflict.ids.includes(spec.id))
+      const names = ACTIONS.filter((spec) => others.includes(spec.id))
         .map((spec) => spec.title[language])
         .join(" · ");
       setNotice(
@@ -126,13 +134,14 @@ function ShortcutSettings({
             ? t.keysInvalid
             : t.keysConflict(label(conflict.key), names),
       );
-      return;
+      return false;
     }
     setNotice("");
     setSaving(true);
     const saved = await app.setKeymap(next);
     setSaving(false);
     if (!saved) say(id, t.keysFailed, "error");
+    return saved;
   }
   // The line under the row it is about: a clash or a refusal in `error`, a cancel in `dim`.
   const [noticeFor, setNoticeFor] = useState<string | null>(null);
@@ -218,11 +227,36 @@ function ShortcutSettings({
                   disabled={!enabled}
                   aria-disabled={saving || undefined}
                   onClick={() => {
-                    if (!saving) void save({}, null);
+                    if (saving) return;
+                    // Pressed again while its Undo stands, the keys are already the
+                    // defaults: the Undo keeps the keys from before the first press.
+                    const before = Object.keys(view.keymap).length
+                      ? view.keymap
+                      : (resetFrom ?? view.keymap);
+                    void save({}, null).then((saved) => {
+                      if (saved && Object.keys(before).length) {
+                        setResetFrom(before);
+                        say(null, t.keysResetDone, "note");
+                      }
+                    });
                   }}
                 >
                   {t.keysReset}
                 </button>
+                {resetFrom && (
+                  <button
+                    type="button"
+                    data-action="keyboard-reset-undo"
+                    onClick={() => {
+                      const before = resetFrom;
+                      setResetFrom(null);
+                      setNotice("");
+                      void save(before, null);
+                    }}
+                  >
+                    {words.undo}
+                  </button>
+                )}
                 {noticeLine(null)}
               </li>
             </>
@@ -322,7 +356,7 @@ function ShortcutSettings({
 const COLOUR_ORDER: readonly FaceLetter[] = ["U", "D", "F", "R", "B", "L"];
 
 /**
- * Settings is five short lists, one on screen at a time, picked from a row of tiles. A
+ * Settings is five short lists, one on screen at a time, picked from a row of words. A
  * phone has no keys: its fifth is More, the rows of second rank folded together.
  */
 export const SETTINGS_SECTIONS = [
@@ -334,15 +368,6 @@ export const SETTINGS_SECTIONS = [
   "more",
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
-/** Each tile's picture is a character of the thing itself, in the app's own faces. */
-const SECTION_GLYPH: Record<SettingsSection, string> = {
-  session: "1",
-  timer: "0.0",
-  look: "Aa",
-  keys: "⇧",
-  data: "↓",
-  more: "…",
-};
 
 const SECTION_KEY = "cubehaus.settings.section";
 function lastSection() {
@@ -480,14 +505,26 @@ export function Settings({
   view,
   words,
   route,
+  hostPad,
+  account,
 }: {
   app: AppState;
   view: AppView;
   words: Text;
   route: string;
+  hostPad: HostPad;
+  account: AccountClient;
 }) {
   const phone = useSyncExternalStore(watchTouchPhone, isTouchPhone);
   const keys = useSyncExternalStore(watchKeys, keysShown);
+  const [hardwareSheet, setHardwareSheet] = useState(false);
+  const [resetAsking, setResetAsking] = useState(false);
+  const [resetDone, setResetDone] = useState(false);
+  // What the reset replaced, while its Undo stands.
+  const [resetUndo, setResetUndo] = useState<Record<string, string> | null>(
+    null,
+  );
+  const connectRoute = route === "#/settings/timer/connect";
   const sections = SETTINGS_SECTIONS.filter((id) =>
     id === "session"
       ? !!view.current
@@ -498,7 +535,9 @@ export function Settings({
           : true,
   );
   // Opened without a section, Settings shows the one the person left it on.
-  const asked = route.slice("#/settings/".length) || lastSection();
+  const asked = connectRoute
+    ? "timer"
+    : route.slice("#/settings/".length) || lastSection();
   const section: SettingsSection =
     sections.find((id) => id === asked) ?? sections[0] ?? "timer";
   useEffect(() => {
@@ -516,7 +555,7 @@ export function Settings({
       .querySelector<HTMLInputElement>('[data-action="import-file"] input')
       ?.focus({ preventScroll: true });
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
@@ -525,7 +564,7 @@ export function Settings({
       )
         return;
       event.preventDefault();
-      location.hash = "#/";
+      backToTimer();
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -537,21 +576,23 @@ export function Settings({
   const enabled =
     view.dbState?.kind === "persistent" || view.dbState?.kind === "memory";
   const timed = eventInfo(session?.event ?? "333").kind === "time";
-  const [busy, setBusy] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
-  const ticket = useRef(0);
-  const [result, setResult] = useState("");
-  const [preview, setPreview] = useState<{
-    input: ImportInput;
-    data: ImportPreview;
-  } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const returnFocus = useRef<HTMLInputElement | null>(null);
+  const restorePicker = useRef<HTMLInputElement>(null);
+  // The control a preview or a refused file came from takes the keyboard back once the
+  // controls are enabled again.
+  const returnFocus = useRef<"import" | "restore" | null>(null);
+  const files = useDataFiles(app, words, (control) => {
+    returnFocus.current = control;
+  });
+  const { busy } = files;
   useEffect(() => {
-    if (busy || preview || !returnFocus.current) return;
-    returnFocus.current.focus();
+    if (busy || files.pending || !returnFocus.current) return;
+    (returnFocus.current === "import"
+      ? picker
+      : restorePicker
+    ).current?.focus();
     returnFocus.current = null;
-  }, [busy, preview]);
+  }, [busy, files.pending]);
 
   const dataEnabled =
     enabled && !!(view.dbState as { exportBackup?: unknown }).exportBackup;
@@ -559,160 +600,37 @@ export function Settings({
     enabled && !!(view.dbState as { importFile?: unknown }).importFile;
   const exportEnabled =
     enabled && !!(view.dbState as { exportFile?: unknown }).exportFile;
-  async function saveBackup() {
-    setBusy(true);
-    setResult("");
-    try {
-      const writing = download(backupFileName(), await app.exportBackup());
-      if (writing) {
-        await writing;
-        setResult(t.savedToDownloads);
-      }
-    } catch {
-      setResult(t.backupFailed);
-    } finally {
-      setBusy(false);
-    }
-  }
   const earlier =
     view.dbState?.kind === "persistent" && !!view.dbState.mergeEarlier;
-  async function addEarlier() {
-    setBusy(true);
-    setResult("");
-    try {
-      setResult((await app.mergeEarlier()) ? t.earlierAdded : t.earlierFailed);
-    } catch {
-      setResult(t.earlierFailed);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function restoreFile(file: File) {
-    setBusy(true);
-    setResult(t.restoring);
-    try {
-      const outcome = await app.restoreBackup(file);
-      setResult(
-        "problem" in outcome
-          ? t.restoreProblem[outcome.problem]
-          : t.restored(outcome),
-      );
-    } catch {
-      setResult(t.restoreFailed);
-    } finally {
-      setBusy(false);
-    }
-  }
-  /** Another timer's file: every session, or only the open one. */
-  async function saveExport(
-    format: keyof typeof exportFormats,
-    sessionId?: string,
-  ) {
-    const { kind, extension, type } = exportFormats[format];
-    setBusy(true);
-    setPreview(null);
-    setResult("");
-    try {
-      const saved = await app.exportFile(format, sessionId);
-      const writing = download(
-        backupFileName(new Date(), kind, extension),
-        saved.text,
-        type,
-      );
-      if (writing) await writing;
-      setResult(t.exported(saved, writing ? t.savedToDownloads : undefined));
-    } catch {
-      setResult(t.backupFailed);
-    } finally {
-      setBusy(false);
-    }
-  }
-  // A new puzzle for a CSV file reads the files again while the rows stay editable; only
-  // the latest reading counts.
-  async function readImport(input: ImportInput, review = false) {
-    const own = ++ticket.current;
-    const latest = () => own === ticket.current;
-    if (review) setReviewing(true);
-    else {
-      setBusy(true);
-      setPreview(null);
-      setResult(t.importReading);
-    }
-    try {
-      const outcome = await app.previewImport(input);
-      if (!latest()) return;
-      if ("formatError" in outcome) {
-        if (!review) returnFocus.current = picker.current;
-        setResult(t.importProblem[outcome.formatError]);
-      } else {
-        setResult("");
-        setPreview({ input, data: outcome });
-      }
-    } catch {
-      if (!latest()) return;
-      if (!review) returnFocus.current = picker.current;
-      setResult(t.importFailed);
-    } finally {
-      if (latest()) {
-        setBusy(false);
-        setReviewing(false);
-      }
-    }
-  }
-  function readCsv(files: File[]) {
-    if (files.length === 0) return;
-    const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const sessions = files.map((file) => {
-      const name = file.name
-        .replace(/\.csv$/i, "")
-        .replace(/^CubeTime - /i, "")
-        .trim();
-      const event = eventNamed(name) ?? eventOfScrType("333", name).id;
-      return {
-        name: name || words.defaultSession,
-        event: eventInfo(event).kind === "time" ? event : ("333" as const),
-      };
-    });
-    void readImport({ files, sessions, timeZone });
-  }
-  // One field takes what the person has: a csTimer file (from csTimer, or CubeTime’s
-  // export for it) or CubeTime’s CSV files, one per session.
-  function readFiles(files: File[]) {
-    if (files.length === 0) return;
-    const csv = files.filter(
-      ({ name, type }) => /\.csv$/i.test(name) || type === "text/csv",
-    );
-    const [only] = files;
-    if (csv.length === files.length) readCsv(files);
-    else if (files.length === 1 && only) void readImport(only);
-    else {
-      setPreview(null);
-      setResult(t.importOneKind);
-    }
-  }
-  function closeImport() {
-    ticket.current++;
-    setReviewing(false);
-    returnFocus.current = picker.current;
-    setPreview(null);
-  }
-  async function confirmImport(input: ImportInput) {
-    setBusy(true);
-    setResult(t.importing);
-    try {
-      const outcome = await app.importFile(input);
-      closeImport();
-      setResult(
-        "formatError" in outcome
-          ? t.importProblem[outcome.formatError]
-          : t.imported(outcome),
-      );
-    } catch {
-      setResult(t.importFailed);
-    } finally {
-      setBusy(false);
-    }
-  }
+  // Which export row was pressed: both say what happened as `export`.
+  const [exportedFrom, setExportedFrom] = useState<"cstimer" | "csv">("csv");
+  /**
+   * What a row's file action came to, and the chosen file's preview, as a line of the
+   * list directly under that row (`data-from`), not at the list's foot.
+   */
+  const under = (control: DataControl, own = true) => (
+    <>
+      {own && files.message?.from === control && files.message.text && (
+        <li data-part="data-under">
+          <p data-part="data-result" data-from={control} role="status">
+            {files.message.text}
+          </p>
+        </li>
+      )}
+      {files.pending?.via === control && (
+        <li data-part="data-under">
+          <ImportPreviewPanel
+            preview={files.pending.preview}
+            via={files.pending.via}
+            words={words}
+            busy={busy}
+            onConfirm={() => void files.confirm()}
+            onCancel={files.cancel}
+          />
+        </li>
+      )}
+    </>
+  );
   const set = <K extends keyof Values>(
     key: K,
     value: Values[K],
@@ -773,6 +691,13 @@ export function Settings({
       {control(`setting-${key}`)}
     </li>
   );
+  // The two keys of a two-hand start, as Settings › Shortcuts binds them.
+  const handKey = (id: "timer.handLeft" | "timer.handRight") => {
+    const [binding] = keysFor(view.keymap, id);
+    return binding
+      ? keyLabel(binding, isMacPlatform(), values.language)
+      : t.keysUnbound;
+  };
   const startModeRow = row("startMode", t.startMode, (id) => (
     <select
       id={id}
@@ -786,7 +711,12 @@ export function Settings({
       }
     >
       <option value="space">{t.startSpace}</option>
-      <option value="two-hand">{t.startTwoHand}</option>
+      <option value="two-hand">
+        {t.startTwoHandKeys(
+          handKey("timer.handLeft"),
+          handKey("timer.handRight"),
+        )}
+      </option>
     </select>
   ));
   const precisionRow = row("precision", t.precision, (id) => (
@@ -800,6 +730,19 @@ export function Settings({
       <option value="3">3</option>
     </select>
   ));
+  const algorithmsRow = row("algorithms", t.algorithmsRow, (id) => (
+    <select
+      id={id}
+      value={values.algorithms ? "on" : "off"}
+      disabled={!enabled}
+      onChange={(event) =>
+        set("algorithms", event.currentTarget.value === "on")
+      }
+    >
+      <option value="off">{t.onOff.off}</option>
+      <option value="on">{t.onOff.on}</option>
+    </select>
+  ));
   const awakeRow =
     canKeepAwake() &&
     row("awake", t.awake, (id) => (
@@ -809,10 +752,91 @@ export function Settings({
         disabled={!enabled}
         onChange={(event) => set("awake", event.currentTarget.value === "on")}
       >
-        <option value="on">{t.recordCueChoices.on}</option>
-        <option value="off">{t.recordCueChoices.off}</option>
+        <option value="on">{t.onOff.on}</option>
+        <option value="off">{t.onOff.off}</option>
       </select>
     ));
+  // The phone app's haptics: a row only where there are any (section 15a).
+  const vibrationRow =
+    inPhoneApp() &&
+    row("vibration", t.vibration, (id) => (
+      <select
+        id={id}
+        value={values.vibration ? "on" : "off"}
+        disabled={!enabled}
+        onChange={(event) =>
+          set("vibration", event.currentTarget.value === "on")
+        }
+      >
+        <option value="on">{t.onOff.on}</option>
+        <option value="off">{t.onOff.off}</option>
+      </select>
+    ));
+  // The last row of the list, as `All shortcuts` / `Reset`: one question in a line under
+  // it, then every setting goes back to its default. Solves are not settings.
+  const resetRow = (
+    <li data-setting="reset-all">
+      <span>{t.resetAll}</span>{" "}
+      <button
+        type="button"
+        data-action="reset-all"
+        disabled={!enabled}
+        aria-expanded={resetAsking}
+        onClick={() => {
+          setResetDone(false);
+          setResetUndo(null);
+          setResetAsking(true);
+        }}
+      >
+        {t.resetAllAction}
+      </button>
+      {resetAsking && (
+        <p data-part="backup-confirm" data-for="reset-all">
+          {t.resetAllAsk}{" "}
+          <button
+            type="button"
+            data-action="reset-all-confirm"
+            onClick={() => {
+              setResetAsking(false);
+              void app.resetSettings().then((before) => {
+                setResetUndo(before);
+                setResetDone(true);
+              });
+            }}
+          >
+            {t.resetAllAction}
+          </button>{" "}
+          <button
+            type="button"
+            data-action="reset-all-cancel"
+            onClick={() => setResetAsking(false)}
+          >
+            {t.resetAllCancel}
+          </button>
+        </p>
+      )}
+      <p data-part="reset-result" role="status">
+        {resetDone ? t.resetAllDone : ""}
+        {resetDone && resetUndo && (
+          <>
+            {" "}
+            <button
+              type="button"
+              data-action="reset-all-undo"
+              onClick={() => {
+                const before = resetUndo;
+                setResetUndo(null);
+                setResetDone(false);
+                void app.restoreSettings(before);
+              }}
+            >
+              {words.undo}
+            </button>
+          </>
+        )}
+      </p>
+    </li>
+  );
   const recordCueRow = row("recordCue", t.recordCue, (id) => (
     <select
       id={id}
@@ -820,8 +844,8 @@ export function Settings({
       disabled={!enabled}
       onChange={(event) => set("recordCue", event.currentTarget.value === "on")}
     >
-      <option value="on">{t.recordCueChoices.on}</option>
-      <option value="off">{t.recordCueChoices.off}</option>
+      <option value="on">{t.onOff.on}</option>
+      <option value="off">{t.onOff.off}</option>
     </select>
   ));
   const todayRow = row("today", t.today, (id) => (
@@ -831,8 +855,8 @@ export function Settings({
       disabled={!enabled}
       onChange={(event) => set("today", event.currentTarget.value === "on")}
     >
-      <option value="on">{t.recordCueChoices.on}</option>
-      <option value="off">{t.recordCueChoices.off}</option>
+      <option value="on">{t.onOff.on}</option>
+      <option value="off">{t.onOff.off}</option>
     </select>
   ));
   const holdingTopRow = row("holdingTop", t.holdingTop, (id) => (
@@ -931,7 +955,10 @@ export function Settings({
             data-action="export-cstimer-session"
             aria-describedby="data-export-cstimer"
             disabled={!exportEnabled || busy || !view.current}
-            onClick={() => void saveExport("cstimer", view.current?.id)}
+            onClick={() => {
+              setExportedFrom("cstimer");
+              void files.saveExport("cstimer", view.current ?? undefined);
+            }}
           >
             {t.exportSession}
           </button>
@@ -940,12 +967,16 @@ export function Settings({
             data-action="export-cstimer"
             aria-describedby="data-export-cstimer"
             disabled={!exportEnabled || busy}
-            onClick={() => void saveExport("cstimer")}
+            onClick={() => {
+              setExportedFrom("cstimer");
+              void files.saveExport("cstimer");
+            }}
           >
             {t.exportAll}
           </button>
         </span>
       </li>
+      {under("export", exportedFrom === "cstimer")}
       <li data-setting="export-csv">
         <span id="data-export-csv">{t.exportCsv}</span>{" "}
         <span data-part="export-choice">
@@ -954,7 +985,10 @@ export function Settings({
             data-action="export-csv-session"
             aria-describedby="data-export-csv"
             disabled={!exportEnabled || busy || !view.current}
-            onClick={() => void saveExport("csv", view.current?.id)}
+            onClick={() => {
+              setExportedFrom("csv");
+              void files.saveExport("csv", view.current ?? undefined);
+            }}
           >
             {t.exportSession}
           </button>
@@ -963,20 +997,47 @@ export function Settings({
             data-action="export-csv"
             aria-describedby="data-export-csv"
             disabled={!exportEnabled || busy}
-            onClick={() => void saveExport("csv")}
+            onClick={() => {
+              setExportedFrom("csv");
+              void files.saveExport("csv");
+            }}
           >
             {t.exportAll}
           </button>
         </span>
       </li>
+      {under("export", exportedFrom === "csv")}
     </>
   );
+  const accountTitle = accountWords(words.language).title;
+  const accountRoute =
+    route === "#/settings/account" || route.startsWith("#/settings/account/");
+  // The web keeps a cookie; the apps keep a token in the Keychain or the OS keyring.
+  if (accountRoute) {
+    return (
+      <main data-part="settings" data-screen="account" data-no-timer>
+        <a href="#/settings" data-action="settings-close" data-back>
+          {t.title}
+        </a>
+        <h1>{accountTitle}</h1>
+        <AccountSettings
+          key={route}
+          client={account}
+          language={words.language}
+          route={route}
+        />
+      </main>
+    );
+  }
   return (
     <main data-part="settings" data-no-timer>
-      <a href="#/" data-action="settings-close">
+      <a href="#/" data-action="settings-close" data-back>
         {words.backToTimer}
       </a>
-      <h1>{t.title}</h1>
+      <header data-part="settings-heading">
+        <h1>{t.title}</h1>
+        <AccountPill client={account} language={words.language} />
+      </header>
       {view.dbState?.kind === "busy" && (
         // The rows below are off while another tab holds the database: say why, in the
         // timer's own db-state line.
@@ -984,53 +1045,39 @@ export function Settings({
           {t.busy}
         </p>
       )}
-      <nav
-        data-part="settings-sections"
-        aria-label={t.title}
-        onKeyDown={(event) => {
-          // ← → walk the row, the keyboard staying on the square in view.
-          const step =
-            event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-          const next = sections[sections.indexOf(section) + step];
-          if (!step || !next) return;
-          event.preventDefault();
-          location.replace(`#/settings/${next}`);
-          event.currentTarget
-            .querySelector<HTMLElement>(`[data-section="${next}"]`)
-            ?.focus();
-        }}
+      <Tabs
+        part="settings-sections"
+        ids={sections}
+        selected={section}
+        label={t.title}
+        panel="settings-panel"
+        href={(id) => `#/settings/${id}`}
+        item={(id) => ({ id: `settings-tab-${id}`, "data-section": id })}
+        name={(id) =>
+          id === "keys" && !keys ? words.gestures.title : t.sections[id]
+        }
+        // One screen: Back leaves Settings, it does not walk the sections.
+        choose={(id) => replaceRoute(`#/settings/${id}`)}
+      />
+      <div
+        key={section}
+        id="settings-panel"
+        role="tabpanel"
+        aria-labelledby={`settings-tab-${section}`}
+        data-part="settings-section"
       >
-        {sections.map((id) => (
-          <a
-            key={id}
-            href={`#/settings/${id}`}
-            data-section={id}
-            aria-current={id === section ? "page" : undefined}
-            onClick={(event) => {
-              // One screen: Back leaves Settings, it does not walk the sections.
-              event.preventDefault();
-              location.replace(`#/settings/${id}`);
-            }}
-          >
-            <span data-part="section-glyph" aria-hidden="true">
-              {id === "session" && session
-                ? eventInfo(session.event).label
-                : SECTION_GLYPH[id]}
-            </span>
-            {id === "keys" && !keys ? words.gestures.title : t.sections[id]}
-          </a>
-        ))}
-      </nav>
-      <div key={section} data-part="settings-section">
         {section === "session" && session && (
           // What belongs to the open session first, under its name; then what holds for
           // every session.
           <>
             <h2 data-part="settings-scope">
+              {t.sessionOnly}{" "}
               <span data-part="settings-session">{session.name}</span>
             </h2>
             <ul data-part="settings-session-rows">
+              {/* Blindfolded and Fewest Moves have no inspection to switch. */}
               {session &&
+                eventInfo(session.event).inspectionMs !== null &&
                 row("inspection", t.inspection, (id) => (
                   <select
                     id={id}
@@ -1127,31 +1174,43 @@ export function Settings({
                   </fieldset>
                 </li>
               )}
-              {session &&
-                timed &&
-                row("entry", t.entry, (id) => (
-                  <select
-                    id={id}
-                    value={values.entry}
-                    disabled={!enabled}
-                    onChange={(e) =>
-                      set(
-                        "entry",
-                        e.currentTarget.value === "typing" ? "typing" : "timer",
-                        true,
-                      )
-                    }
-                  >
-                    <option value="timer">{words.timer}</option>
-                    <option value="typing">{words.entry.typing}</option>
-                  </select>
-                ))}
             </ul>
           </>
         )}
         {section === "timer" && (
           <ul>
-            {keys && startModeRow}
+            {session &&
+              timed &&
+              row("entry", t.entry, (id) => (
+                <select
+                  id={id}
+                  value={values.entry}
+                  disabled={!enabled}
+                  onChange={(e) =>
+                    set(
+                      "entry",
+                      e.currentTarget.value === "typing" ? "typing" : "timer",
+                      true,
+                    )
+                  }
+                >
+                  <option value="timer">{words.timer}</option>
+                  <option value="typing">{words.entry.typing}</option>
+                </select>
+              ))}
+            {timed && (
+              <HardwareRows
+                values={values}
+                enabled={enabled}
+                set={(value) => set("timerInput", value)}
+                sheet={hardwareSheet || connectRoute}
+                onSheet={(open) => {
+                  setHardwareSheet(open);
+                  if (!open && connectRoute) replaceRoute("#/settings/timer");
+                }}
+              />
+            )}
+            {keys && values.timerInput === "keys" && startModeRow}
             {row("holdMs", t.holdMs, (id) => (
               <select
                 id={id}
@@ -1216,8 +1275,17 @@ export function Settings({
                 <option value="off">{t.callChoices.off}</option>
               </select>
             ))}
-            {!phone && precisionRow}
-            {!phone && awakeRow}
+            {vibrationRow}
+            {precisionRow}
+            {awakeRow}
+            {algorithmsRow}
+            {!phone && (
+              <PairingRows
+                host={hostPad}
+                enabled={enabled}
+                language={values.language}
+              />
+            )}
           </ul>
         )}
         {section === "look" && (
@@ -1276,12 +1344,12 @@ export function Settings({
                   <option value="focus">{t.layouts.focus}</option>
                 </select>
               ))}
-              {!phone && recordCueRow}
-              {!phone && todayRow}
-              {!phone && holdingTopRow}
-              {!phone && holdingFrontRow}
+              {recordCueRow}
+              {todayRow}
+              {holdingTopRow}
+              {holdingFrontRow}
             </ul>
-            {!phone && resetAveragesButton}
+            {resetAveragesButton}
             {values.theme === "custom" && view.customTheme && (
               <ThemeEditor
                 app={app}
@@ -1290,7 +1358,7 @@ export function Settings({
                 words={words}
               />
             )}
-            {!phone && sizeRows}
+            {sizeRows}
           </>
         )}
         {section === "keys" && (
@@ -1312,18 +1380,7 @@ export function Settings({
               enabled={enabled}
               keys={false}
             />
-            <ul>
-              {precisionRow}
-              {awakeRow}
-              {recordCueRow}
-              {todayRow}
-              {holdingTopRow}
-              {holdingFrontRow}
-            </ul>
-            {resetAveragesButton}
-            {sizeRows}
             <ul data-part="data" data-group="about">
-              {exportRows}
               <AboutRows words={t} />
             </ul>
           </>
@@ -1331,49 +1388,6 @@ export function Settings({
         {section === "data" && (
           <>
             <ul data-part="data">
-              <li data-setting="backup">
-                <span id="data-backup">{t.backup}</span>{" "}
-                <button
-                  type="button"
-                  data-action="backup-save"
-                  aria-describedby="data-backup"
-                  disabled={!dataEnabled || busy}
-                  onClick={() => void saveBackup()}
-                >
-                  {t.backupSave}
-                </button>
-              </li>
-              <li data-setting="restore">
-                <span id="data-restore">{t.restore}</span>{" "}
-                <label data-action="backup-restore">
-                  {t.restoreChoose}
-                  <input
-                    type="file"
-                    accept=".json,application/json"
-                    aria-describedby="data-restore"
-                    disabled={!dataEnabled || busy}
-                    onChange={({ currentTarget }) => {
-                      const file = currentTarget.files?.[0];
-                      currentTarget.value = "";
-                      if (file) void restoreFile(file);
-                    }}
-                  />
-                </label>
-              </li>
-              {earlier && (
-                <li data-setting="earlier">
-                  <span id="data-earlier">{t.earlier}</span>{" "}
-                  <button
-                    type="button"
-                    data-action="earlier-add"
-                    aria-describedby="data-earlier"
-                    disabled={busy}
-                    onClick={() => void addEarlier()}
-                  >
-                    {t.earlierAdd}
-                  </button>
-                </li>
-              )}
               <li
                 data-setting="import"
                 onDragOver={(event) => {
@@ -1386,51 +1400,83 @@ export function Settings({
                 }}
                 onDrop={(event) => {
                   event.preventDefault();
-                  if (importEnabled && !busy)
-                    readFiles(Array.from(event.dataTransfer.files));
+                  const file = event.dataTransfer.files[0];
+                  if (file && importEnabled && !busy)
+                    void files.choose(file, "import");
                 }}
               >
-                <span>{t.importFrom}</span>{" "}
+                <span id="data-import">{t.importFrom}</span>{" "}
                 <label data-action="import-file">
-                  {t.importChoose}
+                  {t.restoreChoose}
                   <input
                     type="file"
-                    accept=".json,.txt,.csv,application/json,text/plain,text/csv"
-                    aria-label={t.importFrom}
+                    accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv"
+                    aria-describedby="data-import"
                     ref={picker}
-                    multiple
                     disabled={!importEnabled || busy}
                     onChange={({ currentTarget }) => {
-                      const files = Array.from(currentTarget.files ?? []);
+                      const file = currentTarget.files?.[0];
                       currentTarget.value = "";
-                      readFiles(files);
+                      if (file) void files.choose(file, "import");
                     }}
                   />
                 </label>
               </li>
-              {!phone && exportRows}
+              {under("import")}
+              <li data-setting="backup">
+                <span id="data-backup">{t.backup}</span>{" "}
+                <button
+                  type="button"
+                  data-action="backup-save"
+                  aria-describedby="data-backup"
+                  disabled={!dataEnabled || busy}
+                  onClick={() => void files.saveBackup()}
+                >
+                  {t.backupSave}
+                </button>
+              </li>
+              {under("backup")}
+              <li data-setting="restore">
+                <span id="data-restore">{t.restore}</span>{" "}
+                <label data-action="backup-restore">
+                  {t.restoreChoose}
+                  <input
+                    type="file"
+                    accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv"
+                    aria-describedby="data-restore"
+                    ref={restorePicker}
+                    disabled={!dataEnabled || busy}
+                    onChange={({ currentTarget }) => {
+                      const file = currentTarget.files?.[0];
+                      currentTarget.value = "";
+                      if (file) void files.choose(file, "restore");
+                    }}
+                  />
+                </label>
+              </li>
+              {under("restore")}
+              {earlier && (
+                <li data-setting="earlier">
+                  <span id="data-earlier">{t.earlier}</span>{" "}
+                  <button
+                    type="button"
+                    data-action="earlier-add"
+                    aria-describedby="data-earlier"
+                    disabled={busy}
+                    onClick={() => void files.addEarlier()}
+                  >
+                    {t.earlierAdd}
+                  </button>
+                </li>
+              )}
+              {earlier && under("earlier")}
+              {exportRows}
+              {resetRow}
               {!phone &&
                 !(
                   view.dbState?.kind === "persistent" && view.dbState.backups
                 ) && <AboutRows words={t} />}
             </ul>
-            {preview && (
-              <ImportPreviewPanel
-                preview={preview.data}
-                words={words}
-                busy={busy}
-                reviewing={reviewing}
-                csv={preview.input instanceof File ? undefined : preview.input}
-                onReview={(input) => void readImport(input, true)}
-                onConfirm={(edited) =>
-                  void confirmImport(edited ?? preview.input)
-                }
-                onCancel={closeImport}
-              />
-            )}
-            <p data-part="data-result" role="status">
-              {result}
-            </p>
             {view.dbState?.kind === "persistent" && view.dbState.backups && (
               <BackupSettings
                 app={app}
@@ -1445,6 +1491,7 @@ export function Settings({
                   <AboutRows words={t} />
                 </ul>
               )}
+            <SupportRows words={t} />
           </>
         )}
       </div>
@@ -1453,15 +1500,14 @@ export function Settings({
 }
 
 /**
- * The last rows of Data: the two pages beside the app (real links: the page has its own
- * way back), then the version.
+ * The privacy and licences pages and the version, ahead of Support.
  */
 function AboutRows({
   words,
 }: {
   words: {
     privacy: string;
-    support: string;
+    licences: string;
     keysOpen: string;
     version: string;
   };
@@ -1478,18 +1524,44 @@ function AboutRows({
           {words.keysOpen}
         </a>
       </li>
-      <li data-setting="support">
-        <span id="data-support">{words.support}</span>{" "}
+      <li data-setting="licences">
+        <span id="data-licences">{words.licences}</span>{" "}
         <a
-          href="support.html"
+          href="licenses.html"
           data-action="page-open"
-          aria-describedby="data-support"
+          aria-describedby="data-licences"
         >
           {words.keysOpen}
         </a>
       </li>
       <VersionRow label={words.version} />
     </>
+  );
+}
+
+function SupportRows({ words }: { words: Text["settings"] }) {
+  const links = supportLinks(words, inPhoneApp());
+  return (
+    <section aria-labelledby="settings-support" data-part="settings-support">
+      {/* The heading is the way to the support page; the lines under it go out. */}
+      <h2 id="settings-support">
+        <a href="support.html" data-action="support-page">
+          {words.support}
+        </a>
+      </h2>
+      <ul>
+        {links.map(
+          ([label, url]) =>
+            url && (
+              <li key={url}>
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  {label}
+                </a>
+              </li>
+            ),
+        )}
+      </ul>
+    </section>
   );
 }
 

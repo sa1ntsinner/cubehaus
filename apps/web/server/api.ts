@@ -1,0 +1,204 @@
+import {
+  type Change,
+  compare,
+  parts,
+  validChange,
+} from "../../../packages/sync/src/index";
+import { auth, cleanup, keepSession, rate, session } from "./auth";
+import {
+  appleNative,
+  browserHop,
+  handoff,
+  nativeCleanup,
+  nativeStart,
+} from "./native";
+import {
+  oauthApi,
+  oauthCallback,
+  oauthEndpoints,
+  type Provider,
+  wcaRecords,
+} from "./oauth";
+import { passkeyApi } from "./passkey";
+import { ApiError, type Context, type Env, json, readBody } from "./platform";
+
+/** Only the site's own host serves accounts; workers.dev and others do not. */
+const apiHosts = ["cubehaus.app", "127.0.0.1", "localhost"];
+
+async function sync(request: Request, env: Env, endpoint: string) {
+  const current = await session(request, env);
+  if (endpoint === "push" && request.method === "POST") {
+    await rate(env, "push", [[`account:${current.account}`, 120]]);
+    const { changes: input, base } = await readBody(request, 1_600_000);
+    if (
+      base !== undefined &&
+      (typeof base !== "number" || !Number.isSafeInteger(base) || base < 0)
+    )
+      throw new ApiError(400, "invalid_cursor");
+    if (!Array.isArray(input) || input.length < 1 || input.length > 500)
+      throw new ApiError(400, "invalid_changes");
+    // A change this server cannot take is named back by its stamp; the rest are kept.
+    const now = Date.now();
+    const changes: Change[] = [];
+    const rejected: string[] = [];
+    for (const change of input as unknown[]) {
+      if (validChange(change, current.device, now)) changes.push(change);
+      else {
+        const stamp = (change as { stamp?: unknown } | null)?.stamp;
+        if (typeof stamp !== "string")
+          throw new ApiError(400, "invalid_changes");
+        rejected.push(stamp);
+      }
+    }
+    if (
+      changes.some((change, i) => {
+        const previous = changes[i - 1];
+        return previous && compare(change.stamp, previous.stamp) <= 0;
+      })
+    )
+      throw new ApiError(400, "invalid_changes");
+    const last = changes.at(-1);
+    if (!last) return keepSession(env, current, json({ rejected }));
+    const [ms, counter] = parts(last.stamp);
+    const ordered = JSON.stringify(
+      changes.map((change) => {
+        const [ms, counter] = parts(change.stamp);
+        return { ms, counter, change };
+      }),
+    );
+    try {
+      const [insert, , latest] = await env.DB.batch([
+        env.DB.prepare(`INSERT INTO sync_batch (account, changes)
+          SELECT ?1, items FROM (
+            SELECT json_group_array(json(c.value->>'change') ORDER BY c.key) AS items, count(*) AS n
+            FROM json_each(?2) c
+            LEFT JOIN sync_device d ON d.account = ?1 AND d.device = ?3
+            WHERE d.device IS NULL OR
+              (c.value->>'ms', c.value->>'counter') > (d.last_ms, d.last_counter)
+          ) WHERE n > 0 AND EXISTS (
+            SELECT 1 FROM auth_session WHERE id = ?4 AND account = ?1
+          ) AND (?5 IS NULL OR ?5 = coalesce(
+            (SELECT max(cursor) FROM sync_batch WHERE account = ?1), 0
+          ))`).bind(
+          current.account,
+          ordered,
+          current.device,
+          current.id,
+          typeof base === "number" ? base : null,
+        ),
+        env.DB.prepare(`INSERT INTO sync_device (account, device, last_ms, last_counter)
+          SELECT ?1, ?2, ?3, ?4 WHERE changes() > 0
+          ON CONFLICT (account, device) DO UPDATE SET last_ms = excluded.last_ms,
+          last_counter = excluded.last_counter`).bind(
+          current.account,
+          current.device,
+          ms,
+          counter,
+        ),
+        env.DB.prepare(
+          "SELECT coalesce(max(cursor), 0) AS cursor FROM sync_batch WHERE account = ?",
+        ).bind(current.account),
+      ]);
+      const newest = (latest?.results[0] as { cursor: number } | undefined)
+        ?.cursor;
+      if (typeof base === "number" && !insert?.meta.changes && newest !== base)
+        throw new ApiError(409, "pull_first");
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("solves <= 1000000"))
+        throw new ApiError(409, "solve_limit");
+      if (error instanceof Error && error.message.includes("bytes <= "))
+        throw new ApiError(409, "storage_limit");
+      throw error;
+    }
+    return keepSession(env, current, json(rejected.length ? { rejected } : {}));
+  }
+  if (endpoint === "pull" && request.method === "GET") {
+    const from = Number(new URL(request.url).searchParams.get("cursor") ?? 0);
+    if (!Number.isSafeInteger(from) || from < 0)
+      throw new ApiError(400, "invalid_cursor");
+    const { results } =
+      await env.DB.prepare(`SELECT cursor, changes FROM sync_batch
+      WHERE account = ? AND cursor > ? ORDER BY cursor LIMIT 2`)
+        .bind(current.account, from)
+        .all<{ cursor: number; changes: string }>();
+    const page = results[0];
+    const body = JSON.stringify({
+      cursor: page?.cursor ?? from,
+      more: results.length > 1,
+      changes: page ? JSON.parse(page.changes) : [],
+    });
+    const stream = new Blob([body])
+      .stream()
+      .pipeThrough(new CompressionStream("gzip"));
+    return keepSession(
+      env,
+      current,
+      new Response(stream, {
+        headers: {
+          "Content-Type": "application/gzip",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      }),
+    );
+  }
+  throw new ApiError(404, "not_found");
+}
+
+export async function handleApi(
+  request: Request,
+  env: Env,
+  context?: Context,
+): Promise<Response> {
+  try {
+    const url = new URL(request.url);
+    if (!apiHosts.includes(url.hostname)) throw new ApiError(404, "not_found");
+    // A provider's answer arrives from its own site; the state and its cookie guard it.
+    const callback = /^\/api\/auth\/(google|github|wca|apple)\/callback$/.exec(
+      url.pathname,
+    );
+    if (callback?.[1])
+      return await oauthCallback(request, env, callback[1] as Provider);
+    // The system browser an app opened, on its way to a provider; the hop token guards it.
+    if (url.pathname === "/api/auth/browser")
+      return await browserHop(request, env);
+    const origin = request.headers.get("origin");
+    if (
+      (origin !== null && origin !== url.origin) ||
+      request.headers.get("sec-fetch-site") === "cross-site"
+    )
+      throw new ApiError(403, "cross_origin");
+    if (url.pathname === "/api/wca/records")
+      return await wcaRecords(request, env);
+    if (url.pathname === "/api/auth/apple/native")
+      return await appleNative(request, env);
+    const passkey = /^\/api\/auth\/passkey\/([a-z]+)$/.exec(url.pathname);
+    if (passkey?.[1]) return await passkeyApi(request, env, passkey[1]);
+    const match = /^\/api\/(auth|sync)\/([a-z]+)$/.exec(url.pathname);
+    if (!match?.[2]) throw new ApiError(404, "not_found");
+    if (match[1] === "auth" && oauthEndpoints.includes(match[2]))
+      return await oauthApi(request, env, match[2]);
+    if (match[1] === "auth" && match[2] === "native")
+      return await nativeStart(request, env);
+    if (match[1] === "auth" && match[2] === "handoff")
+      return await handoff(request, env);
+    return match[1] === "auth"
+      ? await auth(request, env, match[2], context)
+      : await sync(request, env, match[2]);
+  } catch (error) {
+    if (error instanceof ApiError)
+      return json({ error: error.code }, error.status);
+    console.error(
+      "API request failed",
+      error instanceof Error ? error.name : "Error",
+    );
+    return json({ error: "server_error" }, 500);
+  }
+}
+
+export async function scheduled(_event: unknown, env: Env) {
+  await cleanup(env);
+  await nativeCleanup(env);
+}
+
+export default { fetch: handleApi, scheduled };

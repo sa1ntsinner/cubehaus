@@ -1,0 +1,334 @@
+/*
+ * A phone's whole session (DESIGN.md section 8, *The whole session on a phone*). The sheet
+ * rises from the foot like the others (design/motion.css, feel/sheet.ts): the ground, no
+ * box, the way back at the top left with the session's name beside it; the solves as the
+ * file's numbered lines at a finger's height, newest at the foot; a solve opened in place.
+ */
+dialog[data-part="solve-history"] {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) 0 0;
+  border: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  outline: none;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+dialog[data-part="solve-history"][open] {
+  display: flex;
+  flex-direction: column;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[data-part="solve-history"][open] {
+    animation: sheet-in 110ms var(--ease);
+  }
+}
+
+/* The way back and the name: one row, the name centred on the screen as a title is. */
+[data-part="history-head"] {
+  display: grid;
+  /* Room for the longest way back (`← Таймер`) on both sides keeps the name centred. */
+  grid-template-columns: 96px minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  padding: var(--s3) max(var(--s4), env(safe-area-inset-right)) var(--s2)
+    max(var(--s4), env(safe-area-inset-left));
+}
+[data-part="history-head"] > button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: 400 15px var(--font-ui);
+  cursor: pointer;
+  transition: var(--press-t);
+}
+[data-part="history-head"] > button::before {
+  content: "←" / "";
+  margin-inline-end: var(--s2);
+  font-family: var(--font-mono);
+}
+[data-part="history-head"] > h1 {
+  margin: 0;
+  text-align: center;
+  overflow: hidden;
+  font: 600 17px / 1.3 var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The lines: only those in view are built (SolveHistory.tsx), each one 44 px. */
+[data-part="history-scroll"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* A short session stands at the foot, newest last, as the strip does. */
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  -webkit-overflow-scrolling: touch;
+}
+[data-part="history-lines"] {
+  position: relative;
+  flex: none;
+  /* The newest line clears the home indicator. */
+  margin: auto 0 max(var(--s4), env(safe-area-inset-bottom));
+  padding: 0;
+  list-style: none;
+}
+[data-part="history-lines"] > li {
+  position: absolute;
+  inset-inline: 0;
+  height: 44px;
+}
+[data-action="history-show"] {
+  --press: 1;
+  display: grid;
+  grid-template-columns: 5ch 9ch minmax(0, 1fr) auto;
+  align-items: baseline;
+  align-content: center;
+  column-gap: 2ch;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 max(var(--s4), env(safe-area-inset-right)) 0
+    max(var(--s4), env(safe-area-inset-left));
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: start;
+  line-height: 44px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 100ms var(--ease);
+}
+[data-action="history-show"]:active,
+[data-part="history-lines"] > li[data-shown] > [data-action="history-show"] {
+  background: var(--line);
+}
+[data-part="history-no"] {
+  color: var(--gutter);
+  font: 500 13px var(--font-mono);
+  text-align: end;
+}
+[data-part="history-time"] {
+  font: 700 17px var(--font-solid);
+  letter-spacing: -0.01em;
+  text-align: end;
+}
+li[data-penalty="plus2"] [data-part="history-time"] {
+  color: var(--warn);
+}
+li[data-penalty="dnf"] [data-part="history-time"] {
+  color: transparent;
+  -webkit-text-stroke: 1px var(--error);
+}
+[data-part="history-comment"] {
+  overflow: hidden;
+  color: var(--dim);
+  font: 500 14px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-part="history-day"] {
+  color: var(--gutter);
+  font: 13px var(--font-ui);
+  white-space: nowrap;
+}
+
+/* A solve, opened: the result, what it is, its comment, its scramble and picture, then
+   its actions at the foot under the thumb. */
+[data-part="history-solve"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s5) max(var(--s4), env(safe-area-inset-right)) 0
+    max(var(--s4), env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  text-align: center;
+}
+[data-part="history-result"] {
+  --hue: var(--ink);
+  color: var(--hue);
+  font: 700 64px / 1 var(--font-solid);
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+[data-part="history-solve"][data-penalty="plus2"]
+  > [data-part="history-result"] {
+  --hue: var(--warn);
+}
+[data-part="history-solve"][data-penalty="dnf"] > [data-part="history-result"] {
+  color: transparent;
+  -webkit-text-stroke: 1.6px var(--error);
+}
+[data-part="history-solve"] > [data-part="time-note"] {
+  margin: 0;
+  font-size: 15px;
+}
+[data-part="history-meta"] {
+  margin: 0;
+  color: var(--gutter);
+  font: 500 13px var(--font-mono);
+}
+[data-part="history-comment-text"] {
+  max-width: 100%;
+  margin: 0;
+  color: var(--dim);
+  font: 500 16px / 1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+[data-part="history-comment-form"] {
+  width: 100%;
+  margin: 0;
+}
+[data-part="history-comment-input"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--dim);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  caret-color: var(--prime);
+  /* 16 px, so iOS does not zoom into the field. */
+  font: 500 16px var(--font-mono);
+  text-align: center;
+  outline: none;
+}
+[data-part="history-comment-input"]::placeholder {
+  color: var(--gutter);
+}
+[data-part="history-solve"] > [data-part="split-line"] {
+  margin: 0;
+  white-space: normal;
+  flex-wrap: wrap;
+}
+/* The block is centred and its lines start on one edge, as the timer's scramble on a phone. */
+[data-part="history-scramble"] {
+  max-width: 100%;
+  margin: var(--s4) 0 0;
+  width: fit-content;
+  text-align: start;
+  font: 500 17px / 1.45 var(--font-mono);
+  word-spacing: -0.4ch;
+  overflow-wrap: anywhere;
+}
+[data-part="history-scramble"] [data-part="balanced-scramble-break"] {
+  display: initial;
+}
+[data-part="history-scramble"][data-event="minx"],
+[data-part="history-scramble"][data-event="777"],
+[data-part="history-scramble"][data-event="666"] {
+  font-size: 13px;
+}
+[data-part="history-picture"] {
+  display: flex;
+  justify-content: center;
+  height: clamp(96px, 20dvh, 168px);
+  margin-block: var(--s2);
+}
+[data-part="history-picture"] > svg {
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+}
+
+/* The actions: words a finger presses, three to a row, at the foot (section 17a: a word on
+   the ground, `dim` at rest, its meaning's hue only when set). */
+[data-part="history-actions"] {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s2);
+  width: 100%;
+  margin-top: auto;
+  padding: var(--s3) 0 max(var(--s3), env(safe-area-inset-bottom));
+  background: var(--ground);
+}
+[data-part="history-actions"] > button {
+  min-height: 48px;
+  margin: 0;
+  padding: 0 var(--s1);
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: 500 16px / 1.2 var(--font-ui);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    var(--press-t);
+}
+[data-part="history-actions"]
+  > [data-action="penalty-plus2"][aria-pressed="true"] {
+  color: var(--warn);
+  font-weight: 600;
+}
+[data-part="history-actions"]
+  > [data-action="penalty-dnf"][aria-pressed="true"] {
+  color: var(--error);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  [data-part="history-actions"] > button:hover {
+    color: var(--ink);
+  }
+}
+[data-part="history-actions"] > button:focus-visible,
+[data-action="history-show"]:focus-visible,
+[data-part="history-head"] > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* After a delete: what happened and Undo, at the foot over the home indicator. */
+[data-part="history-undo"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+  padding: var(--s1) max(var(--s4), env(safe-area-inset-right))
+    max(var(--s2), env(safe-area-inset-bottom))
+    max(var(--s4), env(safe-area-inset-left));
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+  font: 15px var(--font-ui);
+}
+[data-part="history-undo"] > button {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 15px var(--font-ui);
+  cursor: pointer;
+}

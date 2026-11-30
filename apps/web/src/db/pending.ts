@@ -57,7 +57,14 @@ function isSolve(value: unknown): value is Solve {
       (typeof s.inspectionMs === "number" &&
         Number.isFinite(s.inspectionMs))) &&
     (s.comment === null || typeof s.comment === "string") &&
-    ["keyboard", "touch", "manual", "imported"].includes(String(s.input))
+    [
+      "keyboard",
+      "touch",
+      "manual",
+      "imported",
+      "stackmat",
+      "bluetooth",
+    ].includes(String(s.input))
   );
 }
 

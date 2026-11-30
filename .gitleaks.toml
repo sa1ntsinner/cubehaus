@@ -1,0 +1,9 @@
+# Test vectors, not secrets: a made-up password key and recorded WebAuthn ceremonies.
+[extend]
+useDefault = true
+
+[allowlist]
+paths = [
+  '''apps/web/src/account/password\.test\.ts''',
+  '''apps/web/src/account/webauthn-vectors\.json''',
+]

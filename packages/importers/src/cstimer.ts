@@ -28,6 +28,15 @@ export interface SolveDraft {
   twisty?: string[];
   /** Original object from a CubeDesk solve. */
   cubedesk?: Record<string, unknown>;
+  /** The solve's ID in a file this app wrote: finds it again when it is still here. */
+  id?: string;
+  /** The file gave no date: `startedAt` is the import's, so the identity leaves it out. */
+  undated?: boolean;
+  inspectionMs?: number | null;
+  moves?: number | null;
+  solution?: string | null;
+  cubesSolved?: number | null;
+  cubesAttempted?: number | null;
 }
 
 export interface SessionDraft {
@@ -81,7 +90,13 @@ export type ImportFormatProblem =
   | "cubetime-selection"
   | "twisty-backup"
   | "cubedesk"
-  | "unsupported-shape";
+  | "unsupported-shape"
+  /** Nothing in it but white space. */
+  | "empty"
+  /** A table or list was found, but not one time in it could be read. */
+  | "no-times"
+  /** Over the size the app reads (`maxImportBytes`). */
+  | "too-large";
 
 export class ImportFormatError extends Error {
   constructor(
@@ -191,8 +206,13 @@ export function parseCsTimerData(value: unknown): ImportResult {
 
   const metadata = sessionMetadata(record(data.properties)?.sessionData);
   const issues: ImportIssue[] = [];
-  const sessions = entries.map(([key, rows]): SessionDraft => {
-    const meta = record(metadata?.[key.slice(7)]);
+  const sessions = entries.map(([number, rows]): SessionDraft => {
+    const meta = record(metadata?.[number.slice(7)]);
+    // cubehaus names the session of a one-session file, numbered 1 whichever it was.
+    const key =
+      typeof meta?.cubehausSession === "string"
+        ? `cubehaus:${meta.cubehausSession}`
+        : number;
     const label = meta?.name;
     // csTimer names a new session by its number.
     const name =
@@ -200,7 +220,7 @@ export function parseCsTimerData(value: unknown): ImportResult {
         ? label.replace(/^CubeTime Export - /, "")
         : typeof label === "number" && Number.isFinite(label)
           ? String(label)
-          : key;
+          : number;
     const scrType = scrambleType(meta);
     const event = eventOfScrType(scrType, name);
     if (!event.known)

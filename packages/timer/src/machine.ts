@@ -30,10 +30,20 @@ export interface TimerState {
 
 export type TimerInput =
   | { type: "press"; at: number }
+  // The app is quitting: a running clock stops here, as a press would stop it, even with
+  // parts still to time (only the parts begun are kept). Anything else is left as it is.
+  | { type: "stop"; at: number }
   | { type: "release"; at: number }
   | { type: "tick"; at: number }
   | { type: "cancel"; at: number }
-  | { type: "blur"; at: number };
+  | { type: "blur"; at: number }
+  // A timer outside the app (external.ts): its green light, its start, and its stop
+  // with the time it shows. The device's time is the result.
+  | { type: "deviceReady"; at: number }
+  | { type: "deviceUnready"; at: number }
+  | { type: "deviceStart"; at: number }
+  | { type: "deviceStop"; at: number; timeMs: number }
+  | { type: "deviceReset"; at: number };
 
 export type TimerEffect =
   | { type: "inspectionStarted"; at: number }
@@ -49,7 +59,11 @@ export type TimerEffect =
       splits?: readonly SplitPart[];
     }
   | { type: "tooShort"; timeMs: number }
-  | { type: "discarded" };
+  // Escape during a solve. `kept` is the solve as it stood at that moment, for an undo;
+  // none under the shortest solve.
+  | { type: "discarded"; kept?: Omit<SolveEffectFields, "splits"> };
+
+type SolveEffectFields = Omit<Extract<TimerEffect, { type: "solve" }>, "type">;
 
 export interface TimerConfig {
   holdMs: number;
@@ -122,11 +136,106 @@ export function reduceTimer(
       return state.holdStartedAt === null
         ? unchanged
         : { state: idle, effects: [] };
-    if (state.phase === "running")
-      return input.type === "cancel"
-        ? { state: idle, effects: [{ type: "discarded" }] }
-        : unchanged;
+    if (state.phase === "running") {
+      if (input.type !== "cancel") return unchanged;
+      const timeMs =
+        state.startedAt === null
+          ? 0
+          : Math.max(0, Math.floor(input.at - state.startedAt));
+      const kept =
+        state.startedAt !== null && timeMs >= config.minSolveMs
+          ? {
+              timeMs,
+              startedAt: state.startedAt,
+              inspectionMs: state.inspectionMs,
+              ...inspectionPenalty(
+                state.inspectionMs === null
+                  ? null
+                  : Math.floor(state.inspectionMs / 10) * 10,
+              ),
+            }
+          : undefined;
+      return {
+        state: idle,
+        effects: [{ type: "discarded", ...(kept ? { kept } : {}) }],
+      };
+    }
     return { state: idle, effects: [] };
+  }
+
+  if (input.type === "deviceReady") {
+    // From a stopped time too: a device that went back to zero unseen is ready again.
+    if (state.phase === "stopped")
+      return {
+        state: { ...idle, phase: "ready", holdStartedAt: input.at },
+        effects: [],
+      };
+    if (state.phase !== "idle" && state.phase !== "inspecting")
+      return unchanged;
+    return {
+      state: { ...state, phase: "ready", holdStartedAt: input.at },
+      effects: [],
+    };
+  }
+  if (input.type === "deviceUnready") {
+    if (state.phase !== "ready" && state.phase !== "holding") return unchanged;
+    return inspecting
+      ? {
+          state: { ...state, phase: "inspecting", holdStartedAt: null },
+          effects: [],
+        }
+      : { state: idle, effects: [] };
+  }
+  if (input.type === "deviceReset") {
+    if (state.phase === "running")
+      return { state: idle, effects: [{ type: "discarded" }] };
+    if (state.phase === "stopped") return { state: idle, effects: [] };
+    if (state.phase === "ready")
+      return reduceTimer(
+        state,
+        { type: "deviceUnready", at: input.at },
+        config,
+      );
+    return unchanged;
+  }
+  if (input.type === "deviceStart") {
+    if (state.phase === "running") return unchanged;
+    return {
+      state: {
+        ...idle,
+        phase: "running",
+        startedAt: input.at,
+        resultMs: null,
+        inspectionMs:
+          state.inspectionStartedAt === null
+            ? null
+            : Math.max(0, Math.floor(input.at - state.inspectionStartedAt)),
+      },
+      effects: [],
+    };
+  }
+  if (input.type === "deviceStop") {
+    if (state.phase !== "running" || state.startedAt === null) return unchanged;
+    const timeMs = Math.floor(input.timeMs);
+    if (timeMs < config.minSolveMs)
+      return { state: idle, effects: [{ type: "tooShort", timeMs }] };
+    const penalty = inspectionPenalty(
+      state.inspectionMs === null
+        ? null
+        : Math.floor(state.inspectionMs / 10) * 10,
+    );
+    return {
+      state: { ...state, phase: "stopped", resultMs: timeMs },
+      effects: [
+        {
+          type: "solve",
+          timeMs,
+          startedAt: state.startedAt,
+          inspectionMs: state.inspectionMs,
+          ...penalty,
+        },
+      ],
+    };
   }
 
   const hold = {
@@ -205,7 +314,11 @@ export function reduceTimer(
       };
     }
     case "running": {
-      if (input.type !== "press" || state.startedAt === null) return unchanged;
+      if (
+        (input.type !== "press" && input.type !== "stop") ||
+        state.startedAt === null
+      )
+        return unchanged;
       const startedAt = state.startedAt;
       const elapsed = (at: number) => Math.max(0, Math.floor(at - startedAt));
       const timeMs = elapsed(input.at);
@@ -214,14 +327,18 @@ export function reduceTimer(
       const name = state.splitNames?.[finished.length];
       if (name !== undefined) {
         const last = state.lastSplitAt;
-        if (last !== undefined && input.at - last < 250) return unchanged;
+        const quitting = input.type === "stop";
+        if (!quitting && last !== undefined && input.at - last < 250)
+          return unchanged;
         const durationMs = timeMs - (last === undefined ? 0 : elapsed(last));
         splits = [...finished, { name, durationMs }];
-        if (splits.length < (state.splitNames?.length ?? 0))
+        if (!quitting && splits.length < (state.splitNames?.length ?? 0))
           return {
             state: { ...state, lastSplitAt: input.at, splits },
             effects: [],
           };
+        // A single part is no division of the solve.
+        if (splits.length < 2) splits = undefined;
       }
       if (timeMs < config.minSolveMs)
         return { state: idle, effects: [{ type: "tooShort", timeMs }] };

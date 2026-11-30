@@ -145,16 +145,19 @@ main[data-part="train"] h1 {
   color: var(--ink);
 }
 main[data-part="train"] button:focus-visible {
-  outline: 2px solid var(--double);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
-}
-main[data-part="train"] button:active:not(:disabled) {
-  transform: scale(0.96);
 }
 
 /* ---- Learn: the cases, and the one open beside them ---- */
 [data-part="train-learn"] {
   margin-top: var(--s5);
+}
+/* Learn with nothing drilled, with a pointer: the first step, in the touch hint's voice. */
+[data-part="train-first"] {
+  margin: 0 0 var(--s3);
+  font-size: 14px;
+  color: var(--dim);
 }
 [data-part="train-filter"] {
   margin: 0 0 var(--s2) calc(-1 * var(--s2));
@@ -195,7 +198,9 @@ main[data-part="train"] button:active:not(:disabled) {
   /* The same room above and below, so the open case's fill sits evenly round it. */
   padding: var(--s2) var(--s1);
   border-radius: 6px;
-  transition: background-color 100ms ease;
+  transition:
+    background-color 100ms ease,
+    var(--press-t);
 }
 [data-part="train-case-list"] button[aria-current="true"] {
   background: var(--line);
@@ -272,7 +277,7 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
   background: var(--ink);
 }
 [data-part="train-pick"] input:focus-visible {
-  outline: 2px solid var(--double);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 @media (pointer: coarse) {
@@ -314,6 +319,11 @@ main[data-part="train"]
   align-items: flex-start;
   gap: var(--s1);
 }
+/* OLL's corner cases: the name cubers give them after the number, quieter. */
+[data-part="train-case-nickname"] {
+  font-weight: 400;
+  color: var(--dim);
+}
 [data-action="train-cross"] {
   display: inline-flex;
   align-items: center;
@@ -324,7 +334,9 @@ main[data-part="train"]
   border-radius: 6px;
   font-size: 15px;
   color: var(--dim);
-  transition: color 120ms ease;
+  transition:
+    color 120ms ease,
+    var(--press-t);
 }
 @media (hover: hover) {
   [data-action="train-cross"]:hover {
@@ -465,11 +477,6 @@ main[data-part="train"]
     position: sticky;
     top: var(--s5);
     margin-top: 0;
-  }
-  /* Beside the list the case's own tile, highlighted, already says and switches whether it
-     is drilled; the word under the algorithm would say it twice. */
-  [data-part="train-learn"][data-open] [data-part="train-case-actions"] {
-    display: none;
   }
 }
 @media (max-width: 899px) {
@@ -661,8 +668,12 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
 }
 /* The case's own medians in Learn, under its picture and name. */
 [data-part="train-numbers"][data-case-numbers] {
-  justify-content: flex-start;
+  display: block;
   margin-top: var(--s4);
+  line-height: 1.6;
+}
+[data-part="train-numbers"][data-case-numbers] span {
+  white-space: nowrap;
 }
 [data-part="train-numbers"] b {
   font-weight: 500;
@@ -761,6 +772,12 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   }
   [data-part="train-learn"] {
     margin-top: var(--s4);
+  }
+}
+/* The smallest phones: the three Russian mode names and the puzzle on one line. */
+@media (max-width: 359px) {
+  [data-part="train-modes"] button {
+    padding-inline: var(--s1);
   }
 }
 /* Short on height (a phone on its side, or a 320 × 568 phone): the picture and the time
@@ -904,7 +921,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
     transition: none;
   }
   main[data-part="train"] button:active:not(:disabled) {
-    transform: none;
+    --press: 1;
   }
 }
 /* Running display `hidden`: the clock runs unseen, as on the timer. */
@@ -963,6 +980,17 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* The swipe's hint under the answer, after every stop until the swipe is first used
+     (2026-11-27: with its three showings spent and the swipe never used, a stopped case
+     showed no way on). Out of the flow, so the case and its time stay where they stood. */
+  [data-part="train-after"] {
+    position: relative;
+    align-self: stretch;
+  }
+  [data-part="train-after"] > [data-part="gesture-hint"] {
+    position: absolute;
+    inset: 0 0 auto;
+  }
 }
 
 /* The open set's word, which opens the sets' sheet: only where the row's five words do
@@ -1011,7 +1039,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   color: var(--ink);
 }
 [data-part="train-set-list"] [data-action="train-set"]:focus-visible {
-  outline: 2px solid var(--double);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 [data-part="train-set-list"] [data-part="train-set-item"] {
@@ -1030,4 +1058,23 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   [data-part="train-case-list"]:has(> li:nth-child(6):last-child) {
     grid-template-columns: repeat(6, minmax(84px, 1fr));
   }
+}
+
+/* The modes are the shared row of tabs (tabs.css). The bar's own words stand 8 px in
+   from their row (their padding); a tab's ground reaches past its word, so its letters
+   keep that same edge. */
+[data-part="train-mode-tabs"][data-tabs] {
+  margin-inline: calc(var(--s2) - var(--tab-pad)) 0;
+}
+/* The other puzzle keeps its place on the modes' line: on a narrow phone the tabs give up
+   room round their words, then scroll, instead of pushing the puzzle onto a line of its own. */
+[data-part="train-modes"]:has(> [data-part="train-mode-tabs"]) {
+  flex-wrap: nowrap;
+}
+[data-part="train-mode-tabs"][data-tabs] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+[data-part="train-modes"] > [data-action="train-puzzle"] {
+  flex: none;
 }

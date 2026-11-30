@@ -1,0 +1,779 @@
+import { readFile } from "node:fs/promises";
+import type { Page } from "@playwright/test";
+import cstimer from "../../../packages/importers/src/fixtures/cstimer-small.json" with {
+  type: "json",
+};
+import { appleTestKey, fakeProvider } from "../server/fake-provider";
+import { clientKeyOf, localWorker } from "../server/local-fixture";
+import { expect, test } from "./fixtures";
+import { chooseDataFile, sessionButton, sessionNames } from "./helpers";
+
+const password = "browser-test-password";
+const email = "browser-sync@example.invalid";
+const synced = (page: Page) =>
+  expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
+    timeout: 15000,
+  });
+const solves = (page: Page) =>
+  page.locator('[data-part="solves"] [data-solve-id]');
+
+async function signIn(page: Page, address = email) {
+  await page.goto("/#/settings/account");
+  await page.getByLabel("Email", { exact: true }).fill(address);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
+    timeout: 15000,
+  });
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.locator('[data-action="settings-close"]').click();
+}
+
+async function timeSolve(page: Page) {
+  const phase = page.locator("main[data-phase]");
+  await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  // A comment's button keeps focus after saving; Space there would press it.
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
+  await page.keyboard.press("Space");
+  await expect(phase).toHaveAttribute("data-phase", "inspecting");
+  await page.keyboard.down("Space");
+  await expect(phase).toHaveAttribute("data-phase", "ready");
+  await page.keyboard.up("Space");
+  await expect(phase).toHaveAttribute("data-phase", "running");
+  await page.waitForTimeout(160);
+  await page.keyboard.press("Space");
+}
+
+async function comment(page: Page, text: string) {
+  await solves(page).first().locator('[data-action="comment-edit"]').click();
+  const input = page.locator('[data-part="comment-input"]');
+  await input.fill(text);
+  await page.locator('[data-action="comment-save"]').click();
+  await expect(input).toHaveCount(0);
+  await expect(
+    solves(page).first().locator('[data-word="comment-existing"]'),
+  ).toContainText(text);
+}
+
+/** Each focus asks the recipient to sync; the source pushes after its 2 s debounce. */
+async function sees(recipient: Page, text: string, count?: number) {
+  await expect
+    .poll(
+      async () => {
+        await recipient.evaluate(() =>
+          window.dispatchEvent(new Event("focus")),
+        );
+        const all = await solves(recipient).allTextContents();
+        return (
+          (count === undefined || all.length === count) &&
+          all.some((line) => line.includes(text))
+        );
+      },
+      { timeout: 20000, intervals: [500, 1000, 2000] },
+    )
+    .toBe(true);
+}
+
+async function across(source: Page, recipient: Page, text: string) {
+  await comment(source, text);
+  await sees(recipient, text);
+}
+
+test("two signed-in browsers exchange solves and comments without reloading", async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  if (new URL(baseURL).hostname !== "127.0.0.1")
+    throw new Error("Expected an isolated local origin");
+  test.setTimeout(120000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  try {
+    expect(
+      (
+        await worker.request("auth/register", {
+          email,
+          key: await clientKeyOf(password, email),
+        })
+      ).status,
+    ).toBe(202);
+    expect(
+      (
+        await worker.request("auth/verify", {
+          token: await worker.token("verify"),
+          key: await clientKeyOf(password, email),
+        })
+      ).status,
+    ).toBe(200);
+    const second = await browser.newContext({ baseURL });
+    try {
+      const other = await second.newPage();
+      await signIn(page);
+      await timeSolve(page);
+      await expect(solves(page)).toHaveCount(1);
+      const firstId = await solves(page).first().getAttribute("data-solve-id");
+      await across(page, page, "From the first browser");
+      await signIn(other);
+      await expect(solves(other)).toHaveAttribute(
+        "data-solve-id",
+        firstId ?? "",
+      );
+      await sees(other, "From the first browser");
+      await across(other, page, "Edited on the second browser");
+      await timeSolve(other);
+      await expect(solves(other)).toHaveCount(2);
+      await comment(other, "Second solve");
+      await sees(page, "Second solve", 2);
+      await across(page, other, "Edited on the first browser");
+    } finally {
+      await second.close();
+    }
+  } finally {
+    await worker.close();
+  }
+});
+
+test("signing in to another account asks once, and starting clean leaves the other account's solves out", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(120000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  try {
+    const accounts = [
+      "first-account@example.invalid",
+      "second-account@example.invalid",
+    ];
+    for (const address of accounts) {
+      expect(
+        (
+          await worker.request("auth/register", {
+            email: address,
+            key: await clientKeyOf(password, address),
+          })
+        ).status,
+      ).toBe(202);
+      expect(
+        (
+          await worker.request("auth/verify", {
+            token: await worker.token("verify"),
+            key: await clientKeyOf(password, address),
+          })
+        ).status,
+      ).toBe(200);
+    }
+    await signIn(page, accounts[0]);
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(1);
+    await page.goto("/#/settings/account");
+    await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
+      timeout: 15000,
+    });
+    await page
+      .getByRole("button", { name: "Sign out", exact: true })
+      .last()
+      .click();
+    await page.getByLabel("Email", { exact: true }).fill(accounts[1] ?? "");
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(
+      page.getByText(
+        "This browser has solves from another account. Add them to this account, or remove them from this browser?",
+      ),
+    ).toBeVisible({ timeout: 15000 });
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
+      timeout: 15000,
+    });
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.locator('[data-action="settings-close"]').click();
+    await expect(solves(page)).toHaveCount(0);
+  } finally {
+    await worker.close();
+  }
+});
+
+test("the account's data downloads as a backup file, and nothing is said while sync works", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(120000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  try {
+    const address = "download@example.invalid";
+    expect(
+      (
+        await worker.request("auth/register", {
+          email: address,
+          key: await clientKeyOf(password, address),
+        })
+      ).status,
+    ).toBe(202);
+    expect(
+      (
+        await worker.request("auth/verify", {
+          token: await worker.token("verify"),
+          key: await clientKeyOf(password, address),
+        })
+      ).status,
+    ).toBe(200);
+    await page.goto("/");
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(1);
+    const id = await solves(page).first().getAttribute("data-solve-id");
+    await signIn(page, address);
+    await expect(page.locator('[data-part="notice"]')).toContainText(
+      "Your account has 1 solve",
+    );
+    await page.goto("/#/settings/account");
+    await synced(page);
+    await expect(page.locator('[data-setting="sync-status"]')).toHaveCount(0);
+    const saving = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download my data" }).click();
+    const file = await saving;
+    expect(file.suggestedFilename()).toMatch(
+      /^cubehaus-account-\d{4}-\d{2}-\d{2}-\d{4}\.json$/,
+    );
+    const path = await file.path();
+    const data = JSON.parse(await readFile(path, "utf8"));
+    expect(data).toMatchObject({ format: "cubehaus", version: 1 });
+    expect(data.account.email).toBe(address);
+    expect(data.tables.solve.map((solve: { id: string }) => solve.id)).toEqual([
+      id,
+    ]);
+    await page.context().setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await expect(page.locator('[data-setting="sync-status"]')).toHaveText(
+      "Offline. Syncs when back online",
+    );
+    await page.context().setOffline(false);
+  } finally {
+    await worker.close();
+  }
+});
+
+test("a reset link sets a new password in the browser, and deleting the account asks for it", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(120000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  try {
+    const address = "reset-delete@example.invalid";
+    const replacement = "a-replacement-password";
+    const key = await clientKeyOf(password, address);
+    expect(
+      (await worker.request("auth/register", { email: address, key })).status,
+    ).toBe(202);
+    expect(
+      (
+        await worker.request("auth/verify", {
+          token: await worker.token("verify"),
+          key,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await worker.request("auth/forgot", { email: address })).status,
+    ).toBe(202);
+    // The page learns the address from the link and derives the new key from it.
+    await page.goto(`/#/settings/account/reset/${await worker.token("reset")}`);
+    await page.getByLabel("New password", { exact: true }).fill(replacement);
+    await page.getByRole("button", { name: "Reset password" }).click();
+    await expect(page.getByRole("status")).toHaveText("Password changed");
+    await page.getByLabel("Email", { exact: true }).fill(address);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Check your email and password",
+    );
+    await page.getByLabel("Password", { exact: true }).fill(replacement);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await synced(page);
+    await page.getByRole("button", { name: "Delete account" }).click();
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page
+      .locator("form")
+      .getByRole("button", { name: "Delete account" })
+      .click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Check your email and password",
+    );
+    expect(worker.query("SELECT count(*) AS n FROM account")).toEqual([
+      { n: 1 },
+    ]);
+    await page.getByLabel("Password", { exact: true }).fill(replacement);
+    await page
+      .locator("form")
+      .getByRole("button", { name: "Delete account" })
+      .click();
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+    expect(worker.query("SELECT count(*) AS n FROM account")).toEqual([
+      { n: 0 },
+    ]);
+  } finally {
+    await worker.close();
+  }
+});
+
+test("a provider sign-in asks before linking to the account with its email, links after the password, and signs in after", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(120000);
+  const apple = appleTestKey();
+  const fake = await fakeProvider({
+    publicKey: apple.publicKey,
+    teamId: "TEAM123456",
+    keyId: "KEY1234567",
+  });
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2, true, {
+    OAUTH_TEST_BASE: fake.origin,
+    // The browser sees the preview's origin; /api sits behind its proxy.
+    SITE_ORIGIN: new URL(baseURL).origin,
+    GOOGLE_CLIENT_ID: "google-id",
+    GOOGLE_CLIENT_SECRET: "google-secret",
+  });
+  try {
+    const address = "provider-link@example.invalid";
+    expect(
+      (
+        await worker.request("auth/register", {
+          email: address,
+          key: await clientKeyOf(password, address),
+        })
+      ).status,
+    ).toBe(202);
+    expect(
+      (
+        await worker.request("auth/verify", {
+          token: await worker.token("verify"),
+          key: await clientKeyOf(password, address),
+        })
+      ).status,
+    ).toBe(200);
+    fake.as("google", {
+      sub: "e2e-1",
+      email: address,
+      email_verified: true,
+      hd: "example.invalid",
+    });
+    await page.goto("/#/settings/account");
+    await page.locator('[data-provider="google"]').click();
+    await expect(
+      page.getByText(
+        `${address} already has an account. Sign in to it to add Google.`,
+      ),
+    ).toBeVisible({ timeout: 15000 });
+    await expect(page.getByLabel("Email", { exact: true })).toHaveValue(
+      address,
+    );
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const google = page.locator('[data-method="google"]');
+    await expect(google).toContainText(address, { timeout: 15000 });
+    await expect(
+      google.getByRole("button", { name: "Unlink Google" }),
+    ).toBeVisible();
+    await synced(page);
+
+    await page
+      .getByRole("button", { name: "Sign out", exact: true })
+      .last()
+      .click();
+    await page.locator('[data-provider="google"]').click();
+    await synced(page);
+    await expect(page.locator('[data-method="email"]')).toContainText(
+      "Email and password",
+    );
+    await expect(page).toHaveURL(/#\/settings\/account$/);
+  } finally {
+    await worker.close();
+    await fake.close();
+  }
+});
+
+// The local Worker sits on one port for the preview: this test shares the file, so it
+// never runs beside the others.
+const passkeyPassword = "passkey-test-password";
+const passkeyEmail = "browser-passkey@example.invalid";
+
+test("adds a passkey to a signed-in account and signs in with it", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(120000);
+  const port = Number(new URL(baseURL).port);
+  // A passkey needs a domain: the page opens on localhost, the preview's own address.
+  const origin = `http://localhost:${port}`;
+  const worker = await localWorker(port + 2, true, { WEBAUTHN_ORIGIN: origin });
+  try {
+    expect(
+      (
+        await worker.request("auth/register", {
+          email: passkeyEmail,
+          key: await clientKeyOf(passkeyPassword, passkeyEmail),
+        })
+      ).status,
+    ).toBe(202);
+    expect(
+      (
+        await worker.request("auth/verify", {
+          token: await worker.token("verify"),
+          key: await clientKeyOf(passkeyPassword, passkeyEmail),
+        })
+      ).status,
+    ).toBe(200);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("WebAuthn.enable");
+    await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+
+    await page.goto(`${origin}/#/settings/account`);
+    await page.getByLabel("Email", { exact: true }).fill(passkeyEmail);
+    await page.getByLabel("Password", { exact: true }).fill(passkeyPassword);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
+      timeout: 15000,
+    });
+    await page.getByRole("button", { name: "Add Passkey" }).click();
+    await expect(page.locator('li[data-method="passkey"]')).toHaveCount(1);
+    await expect(
+      page.getByRole("button", { name: "Remove Passkey" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.locator('[data-part="account-providers"]')).toBeVisible();
+    await page.locator('[data-provider="passkey"]').click();
+    await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
+      timeout: 15000,
+    });
+    await expect(
+      page.locator('[data-part="account-value"]').first(),
+    ).toHaveText(passkeyEmail);
+  } finally {
+    await worker.close();
+  }
+});
+
+test("a sign-in where both sides hold solves asks which devices to keep, and the choice can be undone later", async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(150000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  const address = "choice@example.invalid";
+  try {
+    expect(
+      (
+        await worker.request("auth/register", {
+          email: address,
+          key: await clientKeyOf(password, address),
+        })
+      ).status,
+    ).toBe(202);
+    expect(
+      (
+        await worker.request("auth/verify", {
+          token: await worker.token("verify"),
+          key: await clientKeyOf(password, address),
+        })
+      ).status,
+    ).toBe(200);
+    // The first browser brings one solve into an empty account: nothing to choose.
+    await page.goto("/");
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(1);
+    await signIn(page, address);
+    await expect(page.locator('[data-part="source-sheet"]')).toHaveCount(0);
+
+    const second = await browser.newContext({ baseURL });
+    try {
+      const other = await second.newPage();
+      await other.goto("/");
+      await timeSolve(other);
+      await expect(solves(other)).toHaveCount(1);
+      await timeSolve(other);
+      await expect(solves(other)).toHaveCount(2);
+      const sheet = other.locator('[data-part="source-sheet"]');
+      const rows = sheet.locator('[data-part="source-row"]');
+      const outcome = sheet.locator('[data-part="source-live"]');
+      async function signInHere() {
+        await other.goto("/#/settings/account");
+        await other.getByLabel("Email", { exact: true }).fill(address);
+        await other.getByLabel("Password", { exact: true }).fill(password);
+        await other
+          .getByRole("button", { name: "Sign in", exact: true })
+          .click();
+        await expect(sheet).toBeVisible({ timeout: 15000 });
+      }
+      await signInHere();
+      await expect(sheet.getByRole("heading")).toHaveText(
+        "Which solves to keep?",
+      );
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(0)).toContainText("This Mac");
+      await expect(rows.nth(0)).toContainText("2");
+      await expect(rows.nth(1)).toContainText("1");
+      await expect(outcome).toHaveText("3 solves");
+      // Escape cancels: signed out again, the solves here as they were.
+      await other.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+      await expect(
+        other.getByRole("button", { name: "Sign in", exact: true }),
+      ).toBeVisible();
+      await other.goto("/");
+      await expect(solves(other)).toHaveCount(2);
+
+      await signInHere();
+      // Space unticks the first browser's line; the outcome says where its solve goes.
+      await rows.nth(1).locator("input").focus();
+      await other.keyboard.press("Space");
+      await expect(rows.nth(1).locator("input")).not.toBeChecked();
+      await expect(outcome).toHaveText(
+        "2 solves. 1 goes to the Trash for 30 days",
+      );
+      await expect(sheet.locator('[data-action="source-confirm"]')).toHaveText(
+        "Keep",
+      );
+      await other.keyboard.press("Enter");
+      await expect(sheet).toHaveCount(0);
+      await expect(other.locator('[data-sync="synced"]')).toHaveCount(1, {
+        timeout: 15000,
+      });
+
+      // The first browser sees its solve go to the trash through sync.
+      const choice = page.locator('[data-part="source-sheet"]');
+      await expect
+        .poll(
+          async () => {
+            await page.goto("/#/settings/account");
+            await synced(page);
+            await page.locator('[data-action="devices-and-solves"]').click();
+            await expect(choice).toBeVisible();
+            const text = await choice
+              .locator('[data-part="source-row"]')
+              .first()
+              .textContent();
+            await choice.locator('[data-action="source-cancel"]').click();
+            await expect(choice).toHaveCount(0);
+            return text;
+          },
+          { timeout: 30000, intervals: [1000, 2000] },
+        )
+        .toContain("1 in the Trash");
+
+      // Later, the second browser brings it back from the trash.
+      await other.goto("/#/settings/account");
+      await synced(other);
+      await other.locator('[data-action="devices-and-solves"]').click();
+      await expect(rows).toHaveCount(2);
+      await expect(rows.nth(1)).toContainText("1 in the Trash");
+      await rows.nth(1).click();
+      await expect(outcome).toHaveText("3 solves. 1 comes back from the Trash");
+      await sheet.locator('[data-action="source-confirm"]').click();
+      await expect(sheet).toHaveCount(0);
+      await other.locator('[data-action="devices-and-solves"]').click();
+      await expect(rows.nth(1).locator("input")).toBeChecked();
+      await expect(outcome).toHaveText("3 solves");
+    } finally {
+      await second.close();
+    }
+  } finally {
+    await worker.close();
+  }
+});
+
+test("a Mac and a PC signed in with one Google account share one 3×3, every session, and both names", async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.setTimeout(150000);
+  const apple = appleTestKey();
+  const fake = await fakeProvider({
+    publicKey: apple.publicKey,
+    teamId: "TEAM123456",
+    keyId: "KEY1234567",
+  });
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2, true, {
+    OAUTH_TEST_BASE: fake.origin,
+    SITE_ORIGIN: new URL(baseURL).origin,
+    GOOGLE_CLIENT_ID: "google-id",
+    GOOGLE_CLIENT_SECRET: "google-secret",
+  });
+  const devices = (target: Page) =>
+    target.locator(
+      '[data-part="settings-section"] h2:has-text("Devices") + ul li',
+    );
+  async function google(target: Page) {
+    await target.goto("/#/settings/account");
+    await target.locator('[data-provider="google"]').click();
+  }
+  try {
+    fake.as("google", {
+      sub: "owner",
+      email: "owner@example.invalid",
+      email_verified: true,
+    });
+    // The Mac: two solves in the starter 3×3, and three sessions from a file.
+    await page.goto("/");
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(1);
+    await timeSolve(page);
+    await expect(solves(page)).toHaveCount(2);
+    await page.goto("/#/settings/data");
+    const input = page.locator('[data-action="import-file"] input');
+    await expect(input).toBeEnabled();
+    await chooseDataFile(page, {
+      name: "cstimer.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(JSON.stringify(cstimer)),
+    });
+    await expect(page.locator('[data-part="data-result"]')).toHaveText(
+      /^Added 7 solves/,
+    );
+    await google(page);
+    await synced(page);
+    // A name an older client gave corrects itself on the next request.
+    await page.evaluate(async () => {
+      const account = await (await fetch("/api/auth/account")).json();
+      const own = account.devices.find(
+        (device: { current: boolean }) => device.current,
+      );
+      await fetch("/api/auth/rename", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: own.id, name: "PC" }),
+      });
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(devices(page)).toHaveText([
+      "Mac · Chrome · This deviceRename",
+      "Devices and solves",
+    ]);
+
+    // Set once on this page: still there at the end, so nothing reloaded it.
+    await page.evaluate(() => {
+      (window as unknown as { kept?: number }).kept = 1;
+    });
+    const second = await browser.newContext({
+      baseURL,
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+    });
+    try {
+      const other = await second.newPage();
+      await other.goto("/");
+      await timeSolve(other);
+      await expect(solves(other)).toHaveCount(1);
+      await timeSolve(other);
+      await expect(solves(other)).toHaveCount(2);
+      await google(other);
+      const sheet = other.locator('[data-part="source-sheet"]');
+      await expect(sheet).toBeVisible({ timeout: 15000 });
+      await expect(
+        sheet.locator('[data-part="source-row"]').first(),
+      ).toContainText("This PC");
+      await sheet.locator('[data-action="source-confirm"]').click();
+      await synced(other);
+      // The choice was made on the sheet: no line repeats it.
+      await expect(devices(other)).toContainText([
+        "Mac · Chrome",
+        "Windows PC · Chrome · This device",
+      ]);
+      // No reload: one 3×3 holding both devices' solves, and the Mac's other sessions.
+      await other.goto("/#/");
+      await expect(sessionButton(other)).toHaveText("3×3");
+      await expect(solves(other)).toHaveCount(4);
+      expect(await sessionNames(other)).toEqual([
+        "3×3",
+        "Practice",
+        "OH practice",
+        "Two",
+      ]);
+
+      // The Mac, also without a reload: the PC's solves in its 3×3, both devices named.
+      await page.goto("/#/");
+      await expect
+        .poll(
+          async () => {
+            await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+            return solves(page).count();
+          },
+          { timeout: 20000, intervals: [500, 1000, 2000] },
+        )
+        .toBe(4);
+      expect(await sessionNames(page)).toEqual([
+        "3×3",
+        "Practice",
+        "OH practice",
+        "Two",
+      ]);
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { kept?: number }).kept,
+        ),
+      ).toBe(1);
+      await page.goto("/#/settings/account");
+      await expect(devices(page)).toContainText([
+        "Mac · Chrome · This device",
+        "Windows PC · Chrome",
+      ]);
+    } finally {
+      await second.close();
+    }
+  } finally {
+    await worker.close();
+    await fake.close();
+  }
+});
+
+test("offline, the sign-in form's fields and links are disabled with its buttons", async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  try {
+    await page.goto("/#/settings/account");
+    const email = page.getByLabel("Email", { exact: true });
+    const register = page.getByRole("button", { name: "Create account" });
+    await expect(email).toBeEnabled();
+    await expect(register).toBeEnabled();
+    await page.context().setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await expect(page.locator('[data-part="account-submit"]')).toBeDisabled();
+    await expect(email).toBeDisabled();
+    await expect(page.getByLabel("Password", { exact: true })).toBeDisabled();
+    await expect(register).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Forgot password?" }),
+    ).toBeDisabled();
+    await page.context().setOffline(false);
+  } finally {
+    await worker.close();
+  }
+});

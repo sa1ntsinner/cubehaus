@@ -8,6 +8,7 @@ import cubedesk from "../../../packages/importers/src/fixtures/cubedesk.json" wi
 };
 import { expect, test } from "./fixtures";
 import {
+  chooseDataFile,
   renameCurrentSession,
   sessionButton,
   sessionNames,
@@ -33,34 +34,27 @@ async function openImport(page: Page) {
   return input;
 }
 
-test("a csTimer file is shown before import, imported once, and the empty starter goes", async ({
+test("a detected file imports once and retires the empty starter", async ({
   page,
 }) => {
-  const input = await openImport(page);
-  const preview = page.locator('[data-part="import-preview"]');
+  await openImport(page);
   const result = page.locator('[data-part="data-result"]');
-
-  await input.setInputFiles(exportFile);
-  await expect(preview.locator("li")).toHaveText([
-    "Practice3×36",
-    "OH practiceOH1",
-    "Two2×20",
+  // The file is read first: its sessions in its order, and nothing written yet.
+  await page
+    .locator('[data-action="import-file"] input')
+    .setInputFiles(exportFile);
+  const preview = page.locator('[data-part="import-preview"]');
+  await expect(preview.locator('[data-part="import-sessions"] li')).toHaveText([
+    "Practice3×36 solves",
+    "OH practiceOH1 solve",
+    "Two2×20 solves",
   ]);
   await expect(page.locator('[data-action="import-confirm"]')).toBeFocused();
   await expect(page.locator('[data-action="import-confirm"]')).toHaveText(
     "Import 7 solves",
   );
-  // Nothing is written until the import is confirmed.
-  await page.locator('[data-action="import-cancel"]').click();
-  await expect(preview).toHaveCount(0);
-  await page.goto("/#/");
-  expect(await sessionNames(page)).toEqual(["3×3"]);
-
-  await page.goto("/#/settings/data");
-  await input.setInputFiles(exportFile);
   await page.locator('[data-action="import-confirm"]').click();
-  await expect(result).toHaveText("Added 7 solves.");
-  await expect(preview).toHaveCount(0);
+  await expect(result).toHaveText("Added 7 solves in 3 new sessions.");
   await page.goto("/#/");
   expect(await sessionNames(page)).toEqual(["Practice", "OH practice", "Two"]);
   await switchSession(page, "Practice");
@@ -69,15 +63,10 @@ test("a csTimer file is shown before import, imported once, and the empty starte
     elements.map((element) => element.getAttribute("data-solve-id")),
   );
 
-  // A second import of the same file has nothing to add, and says so before writing.
   await page.goto("/#/settings/data");
-  await input.setInputFiles(exportFile);
-  await expect(page.locator('[data-part="import-here"]')).toHaveText(
+  expect(await chooseDataFile(page, exportFile)).toBe(
     "All 7 solves are already here.",
   );
-  await expect(page.locator('[data-action="import-confirm"]')).toHaveCount(0);
-  await page.locator('[data-action="import-cancel"]').click();
-  await expect(preview).toHaveCount(0);
   await page.goto("/#/");
   expect(await sessionNames(page)).toHaveLength(3);
   await expect(sessionButton(page)).toHaveText("Practice");
@@ -93,9 +82,8 @@ test("a bad file explains the failure and leaves existing solves alone", async (
 }) => {
   const input = await openImport(page);
   const result = page.locator('[data-part="data-result"]');
-  await input.setInputFiles(exportFile);
-  await page.locator('[data-action="import-confirm"]').click();
-  await expect(result).toHaveText("Added 7 solves.");
+  await chooseDataFile(page, exportFile);
+  await expect(result).toHaveText(/^Added 7 solves/);
 
   await input.setInputFiles({
     name: "invalid.json",
@@ -103,8 +91,24 @@ test("a bad file explains the failure and leaves existing solves alone", async (
     buffer: Buffer.from("{broken"),
   });
   await expect(result).toHaveText(
-    "This file can’t be read. Choose the file csTimer exports.",
+    "The file looks like JSON but can’t be read.",
   );
+  await expect(input).toBeFocused();
+  for (const [contents, said] of [
+    ["", "The file is empty."],
+    ["time,scramble\nfast,R U\n", "No times were found in the file."],
+    [
+      "lorem ipsum",
+      "cubehaus can’t read this file. It reads its own backups and exports, files from csTimer, CubeTime, Twisty Timer and CubeDesk, and tables or lists of times.",
+    ],
+  ] as const) {
+    await input.setInputFiles({
+      name: "x.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(contents),
+    });
+    await expect(result).toHaveText(said);
+  }
   await expect(page.locator('[data-part="import-preview"]')).toHaveCount(0);
   await expect(input).toBeEnabled();
   await page.goto("/#/");
@@ -119,11 +123,10 @@ test("a native backup restores sessions, solves and order in a fresh profile", a
   browserName,
   baseURL,
 }) => {
-  const importInput = await openImport(page);
-  await importInput.setInputFiles(exportFile);
-  await page.locator('[data-action="import-confirm"]').click();
+  await openImport(page);
+  await chooseDataFile(page, exportFile);
   await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    "Added 7 solves.",
+    /^Added 7 solves/,
   );
   await page.goto("/#/");
   const rows = (p: typeof page) =>
@@ -143,7 +146,7 @@ test("a native backup restores sessions, solves and order in a fresh profile", a
     page.locator('[data-action="backup-save"]').click(),
   ]);
   expect(download.suggestedFilename()).toMatch(
-    /^cubehaus-backup-\d{4}-\d{2}-\d{2}\.json$/,
+    /^cubehaus-backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/,
   );
   const file = (await download.path()) as string;
 
@@ -161,12 +164,17 @@ test("a native backup restores sessions, solves and order in a fresh profile", a
       mimeType: "application/json",
       buffer: Buffer.from('{"format":"cstimer"}'),
     });
-    await expect(result).toHaveText(
-      "This file is not a cubehaus backup. Nothing was changed.",
+    await expect(result).toHaveText(/^cubehaus can’t read this file\./);
+    // The backup chosen at the import says what it is, and restores.
+    await fresh
+      .locator('[data-action="import-file"] input')
+      .setInputFiles(file);
+    await expect(fresh.locator('[data-part="import-kind"]')).toHaveText(
+      "This is a cubehaus backup. Restoring it also brings its settings.",
     );
-    await input.setInputFiles(file);
+    await fresh.locator('[data-action="import-confirm"]').click();
     await expect(result).toHaveText(
-      /^Restored: \d+ added, 0 updated, 0 already here\.$/,
+      "Restored. Added 7 solves in 3 new sessions.",
     );
     await fresh.goto("/#/");
     expect(await sessionNames(fresh)).toEqual(labels);
@@ -175,9 +183,8 @@ test("a native backup restores sessions, solves and order in a fresh profile", a
     expect(await ids(fresh)).toEqual(solveIds);
 
     await fresh.goto("/#/settings/data");
-    await input.setInputFiles(file);
-    await expect(result).toHaveText(
-      /^Restored: 0 added, 0 updated, \d+ already here\.$/,
+    expect(await chooseDataFile(fresh, file, "backup-restore")).toBe(
+      "All 7 solves are already here.",
     );
 
     if (browserName === "chromium") {
@@ -213,15 +220,15 @@ test("three formats save from the keyboard and a csTimer file made here imports 
 
   const backup = await save("backup-save");
   expect(backup.suggestedFilename()).toMatch(
-    /^cubehaus-backup-\d{4}-\d{2}-\d{2}\.json$/,
+    /^cubehaus-backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/,
   );
 
   const cstimer = await save("export-cstimer");
   expect(cstimer.suggestedFilename()).toMatch(
-    /^cubehaus-cstimer-\d{4}-\d{2}-\d{2}\.txt$/,
+    /^cubehaus-all-sessions-\d{4}-\d{2}-\d{2}-\d{4}\.json$/,
   );
   await expect(result).toHaveText(
-    "Saved. For 2 solves the file leaves out inspection times. “All data as one file” keeps everything.",
+    "Saved. For 2 solves the file leaves out inspection times. A backup keeps everything.",
   );
   const cstimerPath = (await cstimer.path()) as string;
   const file = JSON.parse(await readFile(cstimerPath, "utf8")) as {
@@ -235,89 +242,39 @@ test("three formats save from the keyboard and a csTimer file made here imports 
 
   const csv = await save("export-csv");
   expect(csv.suggestedFilename()).toMatch(
-    /^cubehaus-solves-\d{4}-\d{2}-\d{2}\.csv$/,
+    /^cubehaus-all-sessions-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/,
   );
   await expect(result).toHaveText("Saved.");
   const table = await readFile((await csv.path()) as string, "utf8");
   expect(table.split("\r\n")[0]).toBe(
-    "session_id,session_name,event,id,time_ms,plus2,dnf,started_at_utc,scramble,comment,inspection_ms,moves,solution,cubes_solved,cubes_attempted,splits",
+    "\uFEFFsession_id,session_name,event,id,time_ms,plus2,dnf,started_at_utc,scramble,comment,inspection_ms,moves,solution,cubes_solved,cubes_attempted,splits,final_time",
   );
   expect(table.split("\r\n")).toHaveLength(62);
 
-  await page
-    .locator('[data-action="import-file"] input')
-    .setInputFiles(cstimerPath);
-  await expect(page.locator('[data-part="import-here"]')).toHaveText(
+  expect(await chooseDataFile(page, cstimerPath)).toBe(
     "All 60 solves are already here.",
   );
-  await expect(page.locator('[data-action="import-confirm"]')).toHaveCount(0);
-  await expect(page.locator('[data-action="import-cancel"]')).toHaveText(
-    "Close",
+  // The table made here reads back too, every solve already here.
+  expect(await chooseDataFile(page, (await csv.path()) as string)).toBe(
+    "All 60 solves are already here.",
   );
-  await expect(page.locator('[data-action="import-cancel"]')).toBeFocused();
 });
 
-test("two CubeTime CSVs can be mapped, imported and previewed again without duplicates", async ({
+test("CSV imports use the filename to infer the puzzle and keep offsets and quoted fields", async ({
   page,
 }) => {
   await openImport(page);
-  // One picker takes csTimer files and CubeTime’s CSV files alike.
-  const picker = page.locator('[data-action="import-file"] input');
-  const panel = page.locator('[data-part="import-preview"]');
-  const names = panel.locator('[data-action="import-session-name"]');
-  const events = panel.locator('[data-action="import-session-event"]');
-  const confirm = panel.locator('[data-action="import-confirm"]');
-  const header = "Time,Comment,Scramble,Date\n";
-  const files = [
-    {
-      name: "CubeTime - 2x2.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        header +
-          '12.344999999999999,"первая, ""строка""\nsecond",R U,2026-01-02 01:00:00 +0100\n',
-      ),
-    },
-    {
-      name: "CubeTime - OH practice.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        header +
-          "12.345000000000001,,R U,2026-01-02 02:00:00 +0100\n" +
-          "DNF,,R U,2026-01-02 02:00:01 +0100\n",
-      ),
-    },
-  ];
-
-  async function mapFiles() {
-    await picker.setInputFiles(files);
-    await expect(confirm).toBeFocused();
-    await expect(names.first()).toHaveValue("2x2");
-    await expect(events.first()).toHaveValue("222");
-    await expect(events.nth(1)).toHaveValue("333oh");
-    await expect(
-      panel.locator('[data-part="import-csv-penalties"]'),
-    ).toContainText("+2 or DNF");
-    // Every date names its offset, so nothing is said about a time zone.
-    await expect(panel.locator('[data-part="import-csv-zone"]')).toHaveCount(0);
-    await expect(panel.locator('[data-part="import-issue"]')).toHaveText([
-      "“OH practice”: row 2 stays out. A DNF in CSV keeps no time.",
-    ]);
-    await names.first().fill("Тренировка");
-    // A new puzzle reads the files again by itself; the hand stays on the choice.
-    await events.first().focus();
-    await events.first().selectOption("444");
-    await expect(events.first()).toBeFocused();
-  }
-
-  await mapFiles();
-  await expect(confirm).toHaveText("Import 2 solves");
-  await expect(confirm).toBeEnabled();
-  // Enter in the name field imports with the names as typed.
-  await names.first().press("Enter");
-  await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    "Added 2 solves.",
-  );
-  await expect(picker).toBeFocused();
+  const result = page.locator('[data-part="data-result"]');
+  const file = {
+    name: "CubeTime - 2x2.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      'Time,Comment,Scramble,Date\n12.344999999999999,"first, ""line""\nsecond",R U,2026-01-02 01:00:00 +0100\n',
+    ),
+  };
+  await chooseDataFile(page, file);
+  await expect(result).toHaveText("Added 1 solve in 1 new session.");
+  expect(await chooseDataFile(page, file)).toBe("This solve is already here.");
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -325,87 +282,26 @@ test("two CubeTime CSVs can be mapped, imported and previewed again without dupl
   ]);
   const backup = JSON.parse(
     await readFile((await download.path()) as string, "utf8"),
-  ) as {
-    tables: {
-      session: Record<string, unknown>[];
-      solve: Record<string, unknown>[];
-    };
-  };
-  const sessions = backup.tables.session
-    .map(({ id, name, event }) => ({ id, name, event }))
-    .sort((a, b) => String(a.event).localeCompare(String(b.event)));
-  expect(sessions).toEqual([
-    { id: expect.any(String), name: "OH practice", event: "333oh" },
-    { id: expect.any(String), name: "Тренировка", event: "444" },
+  );
+  expect(backup.tables.session).toEqual([
+    expect.objectContaining({ name: "2x2", event: "222" }),
   ]);
-  expect(backup.tables.solve).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        session_id: sessions[1]?.id,
-        event: "444",
-        started_at: 1767312000000,
-        // 12.344999999999999 s: whole milliseconds, the rest dropped, as the timer does.
-        time_ms: 12344,
-        plus2: 0,
-        dnf: 0,
-        scramble: "R U",
-        comment: 'первая, "строка"\nsecond',
-        import_source: "cubetime",
-      }),
-      expect.objectContaining({
-        session_id: sessions[0]?.id,
-        event: "333oh",
-        started_at: 1767315600000,
-        time_ms: 12345,
-        plus2: 0,
-        dnf: 0,
-        scramble: "R U",
-        comment: null,
-        import_source: "cubetime",
-      }),
-    ]),
-  );
-  expect(backup.tables.solve).toHaveLength(2);
-
-  await mapFiles();
-  await expect(panel.locator('[data-part="import-here"]')).toHaveText(
-    "All 2 solves are already here.",
-  );
-  await expect(confirm).toHaveCount(0);
-  await expect(panel.locator('[data-action="import-cancel"]')).toHaveText(
-    "Close",
-  );
-  await page.keyboard.press("Escape");
-  await expect(panel).toHaveCount(0);
-  await expect(picker).toBeFocused();
-
-  // A date with no offset is read in this computer’s zone, and only then is that said.
-  await picker.setInputFiles({
-    name: "CubeTime - 3x3.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from(`${header}9.5,,R U,2026-01-03 10:00:00\n`),
-  });
-  await expect(panel.locator('[data-part="import-csv-zone"]')).toHaveText(
-    /^Times without a zone are read as \S+\.$/,
-  );
-  await page.keyboard.press("Escape");
-
-  // A csTimer file and CSV files at once: one kind at a time.
-  await picker.setInputFiles([files[0] as (typeof files)[number], exportFile]);
-  await expect(panel).toHaveCount(0);
-  await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    "Choose one file, or CubeTime’s CSV files.",
-  );
+  expect(backup.tables.solve).toEqual([
+    expect.objectContaining({
+      event: "222",
+      started_at: 1767312000000,
+      time_ms: 12344,
+      scramble: "R U",
+      comment: 'first, "line"\nsecond',
+      import_source: "cubetime",
+    }),
+  ]);
 });
 
 test("Twisty Timer backup keeps both attempts and the source category after a rename", async ({
   page,
 }) => {
-  const input = await openImport(page);
-  const panel = page.locator(
-    '[data-part="import-preview"][data-import-source="twisty"]',
-  );
-  const confirm = panel.locator('[data-action="import-confirm"]');
+  await openImport(page);
   const result = page.locator('[data-part="data-result"]');
   const buffer = await readFile(
     new URL(
@@ -416,15 +312,8 @@ test("Twisty Timer backup keeps both attempts and the source category after a re
   const file = { name: "Backup.txt", mimeType: "text/plain", buffer };
 
   await expect(page.locator('[data-action="import-file"]')).toHaveCount(1);
-  await input.setInputFiles(file);
-  await expect(panel.locator('[data-part="import-sessions"] li')).toHaveText([
-    "A3×32",
-  ]);
-  await expect(confirm).toHaveText("Import 2 solves");
-  await expect(confirm).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(result).toHaveText("Added 2 solves.");
-  await expect(input).toBeFocused();
+  await chooseDataFile(page, file);
+  await expect(result).toHaveText("Added 2 solves in 1 new session.");
 
   await page.goto("/#/");
   expect(await sessionNames(page)).toEqual(["A"]);
@@ -432,34 +321,19 @@ test("Twisty Timer backup keeps both attempts and the source category after a re
   await renameCurrentSession(page, "Renamed A");
 
   await page.goto("/#/settings/data");
-  await input.setInputFiles(file);
-  await expect(panel.locator('[data-part="import-sessions"] li')).toHaveText([
-    "A3×32",
-  ]);
-  await expect(panel.locator('[data-part="import-here"]')).toHaveText(
+  expect(await chooseDataFile(page, file)).toBe(
     "All 2 solves are already here.",
   );
-  await expect(confirm).toHaveCount(0);
-  await expect(panel.locator('[data-action="import-cancel"]')).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(input).toBeFocused();
 
-  await input.setInputFiles({
-    ...file,
-    buffer: Buffer.concat([
-      buffer,
-      Buffer.from('"333";"A";"12345";"";"R";"0";""\n'),
-    ]),
-  });
-  // A record that cannot be read stays out by its row; the rest is already here.
-  await expect(panel.locator('[data-part="import-issue"]')).toHaveText([
-    "“A”: row 3 can’t be read and will stay out.",
-  ]);
-  await expect(panel.locator('[data-part="import-here"]')).toHaveText(
-    "All 2 solves are already here.",
-  );
-  await page.keyboard.press("Escape");
-  await expect(panel).toHaveCount(0);
+  expect(
+    await chooseDataFile(page, {
+      ...file,
+      buffer: Buffer.concat([
+        buffer,
+        Buffer.from('"333";"A";"12345";"";"R";"0";""\n'),
+      ]),
+    }),
+  ).toBe("All 2 solves are already here.");
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -496,31 +370,15 @@ test("CubeDesk import keeps both sessions and solve provenance after a refused f
   page,
 }) => {
   const input = await openImport(page);
-  const panel = page.locator('[data-part="import-preview"]');
   const result = page.locator('[data-part="data-result"]');
   const file = {
     name: "cubedesk.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(cubedesk)),
   };
-  await input.setInputFiles(file);
-  await expect(panel).toHaveAttribute("data-import-source", "cubedesk");
-  await expect(panel.locator("li")).toHaveText([
-    "Practice3×30",
-    "Practice3×31",
-  ]);
-  await expect(panel.locator('[data-action="import-confirm"]')).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(result).toHaveText("Added 1 solve.");
-  await expect(input).toBeFocused();
-
-  await input.setInputFiles(file);
-  await expect(panel.locator('[data-part="import-here"]')).toHaveText(
-    "This solve is already here.",
-  );
-  await expect(panel.locator('[data-action="import-cancel"]')).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(input).toBeFocused();
+  await chooseDataFile(page, file);
+  await expect(result).toHaveText("Added 1 solve in 2 new sessions.");
+  expect(await chooseDataFile(page, file)).toBe("This solve is already here.");
 
   async function backup() {
     const [download] = await Promise.all([
@@ -570,13 +428,45 @@ test("CubeDesk import keeps both sessions and solve provenance after a refused f
       JSON.stringify({ sessions: cubedesk.sessions, solves: {} }),
     ),
   });
-  await expect(result).toHaveText(
-    "This CubeDesk export can’t be read. Nothing was imported.",
-  );
-  await expect(panel).toHaveCount(0);
-  await expect(input).toBeFocused();
+  await expect(result).toHaveText("This CubeDesk export can’t be read.");
   const after = await backup();
   expect(after.tables.session).toEqual(before.tables.session);
   expect(after.tables.solve).toEqual(before.tables.solve);
   expect(after.tables.import_session).toEqual(before.tables.import_session);
+});
+
+test("a solves file chosen at the restore says what it is, and a plain list imports", async ({
+  page,
+}) => {
+  await openImport(page);
+  const result = page.locator('[data-part="data-result"]');
+  await page
+    .locator('[data-action="backup-restore"] input')
+    .setInputFiles(exportFile);
+  await expect(page.locator('[data-part="import-kind"]')).toHaveText(
+    "This is a csTimer file, not a backup. Its solves can be imported.",
+  );
+  await page.locator('[data-action="import-cancel"]').click();
+  await expect(page.locator('[data-part="import-preview"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-action="backup-restore"] input'),
+  ).toBeFocused();
+
+  const list = {
+    name: "times.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("\uFEFF12.34\n13,10+\nDNF(11.02)\n1:02.50\n"),
+  };
+  await page.locator('[data-action="import-file"] input').setInputFiles(list);
+  await expect(page.locator('[data-part="import-named"]')).toHaveText(
+    "The file names no session: its solves go into “times”, named after the file.",
+  );
+  await expect(page.locator('[data-part="import-undated"]')).toHaveText(
+    "The file has no dates: 4 solves get today’s, in the file’s order.",
+  );
+  await page.locator('[data-action="import-confirm"]').click();
+  await expect(result).toHaveText("Added 4 solves in 1 new session.");
+  expect(await chooseDataFile(page, list)).toBe(
+    "All 4 solves are already here.",
+  );
 });

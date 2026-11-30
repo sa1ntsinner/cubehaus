@@ -7,7 +7,18 @@
  * OPFS, which iOS leaves out of the phone's backups; so a copy of
  * it is kept as a file in the app's Documents folder, which is backed up.
  */
+import type { BrowserResult } from "./account/transport";
 import type { WakeLockHost } from "./wake-lock";
+
+/** UIKit's own feedbacks (apps/mobile/ios/App/App/CubehausPlugin.swift). */
+export type NativeHaptic =
+  | "selection"
+  | "light"
+  | "medium"
+  | "rigid"
+  | "soft"
+  | "success"
+  | "warning";
 
 type Bridge = { isNativePlatform?(): boolean };
 
@@ -18,15 +29,44 @@ export function inPhoneApp(): boolean {
 }
 
 interface CubehausPlugin {
-  haptic(options: { pattern: number[] }): Promise<void>;
+  /** A pattern of taps (on, off, on… in ms), or one of the platform's own feedbacks. */
+  haptic(
+    options: { pattern: number[] } | { style: NativeHaptic },
+  ): Promise<void>;
   keepAwake(options: { on: boolean }): Promise<void>;
   appearance(options: { ground: string }): Promise<void>;
-  share(options: { name: string; text: string }): Promise<void>;
+  reducedTransparency(options: Record<string, never>): Promise<{ on: boolean }>;
+  /** `completed`: the sheet sent the file somewhere; false when it was closed. */
+  share(options: {
+    name: string;
+    text: string;
+    base64?: boolean;
+  }): Promise<{ completed?: boolean }>;
   keepCopy(options: { text: string }): Promise<void>;
   copySettled(options: Record<string, never>): Promise<void>;
   copyInfo(options: Record<string, never>): Promise<{ solves: number }>;
   widgetSnapshot(options: { json: string }): Promise<void>;
   openedRoute(options: Record<string, never>): Promise<{ route: string }>;
+  /** Account requests to https://cubehaus.app/api with the Keychain's token (transport.ts). */
+  apiRequest(options: {
+    method: string;
+    path: string;
+    body?: string;
+    type?: string;
+    encoding?: string;
+  }): Promise<{ status: number; body: string; type?: string }>;
+  signInBrowser(options: {
+    provider: string;
+    link: boolean;
+    device?: string | undefined;
+    name: string;
+  }): Promise<{ result: BrowserResult }>;
+  signInApple(options: {
+    link: boolean;
+    device?: string | undefined;
+    name: string;
+  }): Promise<{ result: BrowserResult }>;
+  signOut(options: Record<string, never>): Promise<void>;
 }
 
 // The plugin is a proxy that answers every property, `then` too: a promise resolved with
@@ -42,6 +82,9 @@ async function callNative<K extends keyof CubehausPlugin>(
   const { cubehaus } = await plugin;
   return (cubehaus[method] as (options: unknown) => Promise<never>)(options);
 }
+
+/** A call into the app's plugin, for the account's transport. */
+export const callPhone = callNative;
 
 /** A vibration pattern (on, off, on… in ms): the phone app plays it as taps. */
 export function vibrate(pattern: number[]): void {
@@ -91,10 +134,51 @@ export function followThemeColor(doc: Document): void {
   send();
 }
 
-/** Hands a file to the share sheet (Save to Files, AirDrop, a cloud drive). */
-export async function shareFile(name: string, contents: string | Blob) {
-  const text = typeof contents === "string" ? contents : await contents.text();
-  await callNative("share", { name, text });
+/**
+ * Marks the page while Reduce Transparency is on in iOS. The WKWebView knows the
+ * `prefers-reduced-transparency` query and never matches it, so the app says it: asked at
+ * the start and each time the app comes back (the setting is changed in Settings), and the
+ * app writes the same attribute itself when it changes while the page is in view. A veil
+ * that blurs what is behind it then stands solid (`:root[data-reduced-transparency]`).
+ */
+export function followReducedTransparency(doc: Document): void {
+  const ask = () =>
+    void callNative("reducedTransparency", {})
+      .then(({ on }) =>
+        doc.documentElement.toggleAttribute("data-reduced-transparency", on),
+      )
+      .catch(() => {});
+  doc.addEventListener("visibilitychange", () => {
+    if (doc.visibilityState === "visible") ask();
+  });
+  ask();
+}
+
+/**
+ * Hands a file to the share sheet (Save to Files, AirDrop, a cloud drive), resolved once
+ * the sheet closes: true when it sent the file somewhere, false when it was closed with
+ * no choice made. An app from before the sheet said so counts every close as sent.
+ */
+export async function shareFile(
+  name: string,
+  contents: string | Blob,
+): Promise<boolean> {
+  if (typeof contents === "string") {
+    const { completed } = await callNative("share", { name, text: contents });
+    return completed !== false;
+  }
+  const encoded = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(contents);
+  });
+  const { completed } = await callNative("share", {
+    name,
+    text: encoded,
+    base64: true,
+  });
+  return completed !== false;
 }
 
 /** Writes the phone app's copy of the history (Documents/cubehaus-backup.json). */
@@ -121,12 +205,17 @@ export async function writeWidgetSnapshot(json: string): Promise<void> {
 const WIDGET_ROUTE = /^#\/train\/[a-z0-9-]+\/drill$/;
 
 /**
- * Follows a widget's link into the app (`cubehaus://train/<set>/drill`): the route it
+ * Follows a pad, widget or capture link into the app: the route it
  * was opened with, and each later one while it runs (the app sets `location.hash` then).
  */
-export async function followWidgetRoute(go: (hash: string) => void) {
+export async function followAppRoute(go: (hash: string) => void) {
   const { route } = await callNative("openedRoute", {});
-  if (WIDGET_ROUTE.test(route)) go(route);
+  if (
+    route === "#/capture" ||
+    WIDGET_ROUTE.test(route) ||
+    /^#\/pad\/[A-HJ-NP-Z2-9]{6}$/.test(route)
+  )
+    go(route);
 }
 
 type CopyHost = {

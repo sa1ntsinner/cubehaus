@@ -3,6 +3,27 @@ import { expect, type Page } from "@playwright/test";
 export const action = (page: Page, name: string) =>
   page.locator(`[data-action="${name}"]`);
 
+/** Opt in through Settings before opening the trainer in a persistent test. */
+export async function enableAlgorithms(page: Page, section = "timer") {
+  await page.goto(`/#/settings/${section}`);
+  const select = page.locator('[data-setting="algorithms"] select');
+  await select.selectOption("on");
+  await action(page, "settings-close").click();
+  await expect(action(page, "train")).toBeVisible();
+}
+
+export async function setResultEntry(page: Page, mode: "typing" | "timer") {
+  await page.evaluate(() => {
+    location.hash = "#/settings/timer";
+  });
+  await page.getByLabel("Time entry").selectOption(mode);
+  await action(page, "settings-close").click();
+  await expect(page.locator("main[data-phase]")).toBeVisible();
+  await expect(page.locator('[data-part="entry-input"]')).toHaveCount(
+    mode === "timer" ? 0 : 1,
+  );
+}
+
 /** The open session's name on the status line; it opens the switch. */
 export const sessionButton = (page: Page) => action(page, "session-switch");
 
@@ -12,6 +33,15 @@ export async function openSwitch(page: Page) {
   await expect(sessionButton(page)).toBeEnabled();
   await sessionButton(page).click();
   await expect(switchSheet(page)).toBeVisible();
+  // On a touch screen the sheet rises from the foot first (design/motion.css).
+  await settledSheet(page, switchSheet(page));
+}
+
+/** Waits until a sheet stands still in its place, so its parts can be measured. */
+export async function settledSheet(page: Page, sheet = switchSheet(page)) {
+  await sheet.evaluate((element) =>
+    Promise.all(element.getAnimations().map(({ finished }) => finished)),
+  );
 }
 
 const escapeRegExp = (text: string) =>
@@ -155,4 +185,30 @@ export async function keyboardSolve(page: Page) {
   await page.keyboard.down("Space");
   await expect(timer).toHaveAttribute("data-phase", "stopped");
   await page.keyboard.up("Space");
+}
+
+type ChosenFile = Parameters<
+  import("@playwright/test").Locator["setInputFiles"]
+>[0];
+
+/**
+ * A file chosen in Settings › Data (at the import, or at the restore) and its preview
+ * read: `Import N solves` pressed when anything is new, else `Close`. Returns the line
+ * saying what is already here, if any.
+ */
+export async function chooseDataFile(
+  page: Page,
+  file: ChosenFile,
+  control: "import-file" | "backup-restore" = "import-file",
+): Promise<string | null> {
+  await page.locator(`[data-action="${control}"] input`).setInputFiles(file);
+  const preview = page.locator('[data-part="import-preview"]');
+  await expect(preview).toBeVisible();
+  const here = preview.locator('[data-part="import-here"]');
+  const said = (await here.count()) ? await here.textContent() : null;
+  const confirm = preview.locator('[data-action="import-confirm"]');
+  if (await confirm.count()) await confirm.click();
+  else await preview.locator('[data-action="import-cancel"]').click();
+  await expect(preview).toHaveCount(0);
+  return said;
 }

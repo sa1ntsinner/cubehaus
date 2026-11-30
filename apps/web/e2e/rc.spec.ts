@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { ACTIONS } from "../src/keys/actions";
 import { expect, test } from "./fixtures";
+import { setResultEntry } from "./helpers";
 
 // Release-candidate walk: every action the timer offers at rest, reached the way a
 // person would, with real key presses. Bound actions use their first default key;
@@ -36,13 +37,14 @@ test.beforeEach(async ({ page, context, browserName }) => {
   if (browserName === "chromium")
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  const mode = part(page, "entry-mode");
-  await mode.selectOption("typing");
+  await setResultEntry(page, "typing");
   await addTypedSolve(page, "12.34");
   await addTypedSolve(page, "10.00");
-  await mode.selectOption("timer");
+  await setResultEntry(page, "timer");
   await expect(part(page, "entry")).toHaveCount(0);
-  await page.locator("main").focus();
+  const timer = page.locator("main[data-phase]");
+  await timer.focus();
+  await expect(timer).toBeFocused();
 });
 
 test("the walk covers every action at rest", () => {
@@ -85,27 +87,26 @@ for (const action of atRest) {
     }
     const open = page.locator("dialog[open], [role='dialog']");
     const main = page.locator("main");
+    // Away from the timer at rest: a sheet asked for (main[data-modal], set as the key
+    // lands, before the sheet's code has loaded), one drawn, another screen's address
+    // (Settings, Progress and Algorithms load their own code and show once it has), or
+    // the timer not at rest. Every one of these is set by the key itself, so nothing
+    // has to be waited for before reading it.
     const away = async () =>
       (await open.count()) > 0 ||
+      (await page.locator("main[data-modal]").count()) > 0 ||
+      !/^#?\/?$/.test(await page.evaluate(() => location.hash)) ||
       !/^(idle|stopped)$/.test(
         (await main
           .getAttribute("data-phase", { timeout: 500 })
           .catch(() => null)) ?? "",
       );
-    // A screen that opens late (Settings, Progress and the drills load their own code)
-    // needs time first: its code can be fetched and still not drawn, so an Escape sent
-    // before it shows closes nothing and the screen comes up after the walk. Once the
-    // network is idle it draws within a few frames; an action that opens nothing waits
-    // out the whole poll, so the poll is short.
-    await page.waitForLoadState("networkidle");
-    await expect
-      .poll(away, { timeout: 500 })
-      .toBe(true)
-      .catch(() => {});
-    for (let i = 0; i < 4 && (await away()); i++) {
+    // An Escape while another screen's code still loads is the timer's, and leaves the
+    // address as it is: each try waits for the screen to come back or for one more.
+    for (let i = 0; i < 6 && (await away()); i++) {
       await page.keyboard.press("Escape");
       await expect
-        .poll(away, { timeout: 1500 })
+        .poll(away, { timeout: 2500 })
         .toBe(false)
         .catch(() => {});
     }
@@ -121,3 +122,29 @@ for (const action of atRest) {
     expect(errors).toEqual([]);
   });
 }
+
+// On a slow device or network a sheet's code arrives after the key that asked for it.
+// An Escape pressed meanwhile is a no: the sheet does not come up afterwards.
+test("an Escape before a sheet's code has arrived keeps the sheet away", async ({
+  page,
+}) => {
+  let held = 0;
+  let letGo = () => {};
+  const arrived = new Promise<void>((done) => {
+    letGo = done;
+  });
+  await page.route("**/assets/*.js", async (route) => {
+    held++;
+    await arrived;
+    await route.continue();
+  });
+  await page.keyboard.press("KeyL");
+  await expect(page.locator("main")).toHaveAttribute("data-modal", "drills");
+  await expect.poll(() => held).toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("main")).not.toHaveAttribute("data-modal");
+  letGo();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator("main")).not.toHaveAttribute("data-modal");
+});

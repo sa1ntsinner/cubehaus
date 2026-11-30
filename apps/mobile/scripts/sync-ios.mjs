@@ -5,6 +5,7 @@
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -29,10 +30,25 @@ rmSync(join(app, "public"), { recursive: true, force: true });
 cpSync(web, join(app, "public"), { recursive: true });
 writeFileSync(
   join(app, "capacitor.config.json"),
-  `${JSON.stringify({ ...config, packageClassList: [] }, null, "\t")}\n`,
+  `${JSON.stringify({ ...config, packageClassList: ["BluetoothLe"] }, null, "\t")}\n`,
 );
 writeFileSync(
   join(app, "config.xml"),
   `<?xml version='1.0' encoding='utf-8'?>\n<widget version="1.0.0" xmlns="http://www.w3.org/ns/widgets" xmlns:cdv="http://cordova.apache.org/ns/1.0">\n  <access origin="*" />\n</widget>\n`,
 );
 console.log(`sync-ios: ${web} -> ${join(app, "public")}`);
+
+// Xcode's derived data (ios/build, an ignored folder) caches absolute paths. After the
+// repository moves, a build against the old cache fails, so the cache is dropped whenever
+// it was made for another folder. The stamp names the folder it was made for.
+const derived = join(root, "ios/build");
+const stamp = join(derived, "cubehaus-source-root");
+const made = existsSync(stamp) ? readFileSync(stamp, "utf8").trim() : null;
+if (existsSync(derived) && made !== root) {
+  rmSync(derived, { recursive: true, force: true });
+  console.log(
+    `sync-ios: removed derived data made for ${made ?? "an unknown folder"}`,
+  );
+}
+mkdirSync(derived, { recursive: true });
+writeFileSync(stamp, `${root}\n`);

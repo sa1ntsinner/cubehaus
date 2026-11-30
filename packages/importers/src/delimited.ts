@@ -1,5 +1,8 @@
-/** Read comma- or semicolon-delimited records, preserving line endings inside quotes. */
-export function readDelimited(text: string, separator: "," | ";"): string[][] {
+/** Read comma-, semicolon- or tab-delimited records, keeping line endings inside quotes. */
+export function readDelimited(
+  text: string,
+  separator: "," | ";" | "\t",
+): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";

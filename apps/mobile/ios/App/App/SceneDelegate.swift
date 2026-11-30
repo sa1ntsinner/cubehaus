@@ -13,6 +13,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
         open(connectionOptions.urlContexts)
+        for activity in connectionOptions.userActivities {
+            open(activity)
+        }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -20,7 +23,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         open(URLContexts)
     }
 
-    /// A widget's link: the trainer's drill for a set (CubehausPlugin.route).
+    /// Custom-scheme links from widgets and the pad.
     private func open(_ contexts: Set<UIOpenURLContext>) {
         guard let route = contexts.lazy.compactMap({ CubehausPlugin.route(of: $0.url) }).first
         else { return }
@@ -29,5 +32,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
+        open(userActivity)
+    }
+    private func open(_ activity: NSUserActivity) {
+        guard activity.activityType == NSUserActivityTypeBrowsingWeb,
+              let url = activity.webpageURL,
+              let route = CubehausPlugin.route(of: url)
+        else { return }
+        CubehausPlugin.open(route: route)
     }
 }

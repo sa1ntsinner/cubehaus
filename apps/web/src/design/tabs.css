@@ -1,0 +1,113 @@
+/*
+ * Tabs (DESIGN.md section 17a): one row and one look for Settings' sections, Progress's
+ * views and the trainer's modes (screens/Tabs.tsx). The words themselves are the control.
+ * The row keeps the first word's letters on the column's edge; the ground reaches past
+ * it. A row too long for the screen scrolls sideways, edge to edge, with no bar.
+ */
+[data-tabs] {
+  /* SettingsTabs narrows the room round each word, down to 8 px, before the row has to
+     scroll; the widest is this one. */
+  --tab-pad-max: 14px;
+  --tab-pad: var(--tab-pad-max);
+  --fade: 28px;
+  margin: 0 calc(-1 * var(--tab-pad));
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+/* A row that scrolls fades out where words go on, so the hidden ones are expected. */
+[data-tabs][data-more-end] {
+  mask-image: linear-gradient(to left, transparent, #000 var(--fade));
+}
+[data-tabs][data-more-start] {
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+}
+[data-tabs][data-more-start][data-more-end] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
+}
+[data-tabs]::-webkit-scrollbar {
+  display: none;
+}
+[data-tabs] > [role="tablist"] {
+  position: relative;
+  display: flex;
+  width: max-content;
+}
+[data-tabs] [role="tab"] {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: var(--tab-pad);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--dim);
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 22px;
+  outline-offset: -4px;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 120ms ease,
+    var(--press-t);
+}
+/* The bolder word in view takes no more room than at rest: each word keeps its bold width. */
+[data-tabs] [role="tab"]::after {
+  content: attr(data-label) / "";
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+}
+[data-tabs] [role="tab"][aria-selected="true"] {
+  font-weight: 600;
+  color: var(--ink);
+}
+@media (hover: hover) {
+  [data-tabs] [role="tab"]:hover {
+    color: var(--ink);
+  }
+}
+/* One ground for the row, cut to the word in view; a new choice moves the cut. */
+[data-part="tab-ground"] {
+  position: absolute;
+  inset: 4px 0;
+  background: var(--line);
+  clip-path: inset(0 var(--tab-r, 100%) 0 var(--tab-l, 0) round 18px);
+  pointer-events: none;
+}
+[role="tablist"]:not([data-placed]) > [data-part="tab-ground"] {
+  visibility: hidden;
+}
+[role="tablist"][data-placed] > [data-part="tab-ground"] {
+  transition: clip-path var(--spring-snappy-ms) var(--spring-snappy);
+}
+@media (prefers-reduced-motion: reduce) {
+  [role="tablist"][data-placed] > [data-part="tab-ground"] {
+    transition: none;
+  }
+}
+@media (max-width: 699px) {
+  [data-tabs] {
+    --tab-pad-max: 12px;
+  }
+  [data-tabs] [role="tab"] {
+    font-size: 15px;
+  }
+}
+/* A tab that is not a place is a button: the same word, nothing of the button's own. */
+[data-tabs] button[role="tab"] {
+  margin: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}

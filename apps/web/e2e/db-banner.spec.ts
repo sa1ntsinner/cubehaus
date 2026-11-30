@@ -24,7 +24,7 @@ test("the failure banner restores the newest desktop backup", async ({
   const banner = page.locator('[data-part="db-state"][data-kind="failed"]');
   await Promise.all([
     page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame()),
-    banner.getByRole("button", { name: "Restore the newest copy" }).click(),
+    banner.getByRole("button", { name: "Restore the latest backup" }).click(),
   ]);
   await page.waitForLoadState("domcontentloaded");
   expect(await page.evaluate(() => sessionStorage.getItem("restored"))).toBe(
@@ -56,7 +56,7 @@ test("a restore under way says so, and a failed one keeps the keyboard on its bu
   await page.goto("/");
   const banner = page.locator('[data-part="db-state"][data-kind="failed"]');
   const restore = banner.getByRole("button", {
-    name: "Restore the newest copy",
+    name: "Restore the latest backup",
   });
   await restore.focus();
   await page.keyboard.press("Enter");
@@ -75,7 +75,7 @@ test("a restore under way says so, and a failed one keeps the keyboard on its bu
     (window as unknown as { releaseRestore: () => void }).releaseRestore(),
   );
   await expect(banner.getByRole("alert")).toHaveText(
-    "The copy could not be restored.",
+    "The backup could not be restored.",
   );
   await expect(restore).not.toHaveAttribute("aria-disabled");
   await expect(restore).toBeFocused();
@@ -100,7 +100,7 @@ test("the desktop banner explains a newer backup", async ({ page }) => {
   const restore = banner.locator('[data-action="restore-latest-backup"]');
   await restore.click();
   await expect(banner.getByRole("alert")).toHaveText(
-    "This copy needs a newer version of cubehaus.",
+    "This backup needs a newer version of cubehaus.",
   );
   await expect(restore).toBeEnabled();
 });
@@ -227,7 +227,7 @@ test("a damaged web database rejects a newer backup, then restores the chosen fi
     });
   await choose(999);
   await expect(banner.getByRole("alert")).toHaveText(
-    "This copy needs a newer version of cubehaus.",
+    "This backup needs a newer version of cubehaus.",
   );
   await page.reload();
   await expect(banner).toHaveAttribute("data-kind", "failed");
@@ -316,7 +316,7 @@ test("an integrity failure can save the tables still readable on desktop", async
   await page.goto("/");
   const banner = page.locator('[data-part="db-state"][data-kind="failed"]');
   await expect(
-    banner.getByRole("button", { name: "Restore the newest copy" }),
+    banner.getByRole("button", { name: "Restore the latest backup" }),
   ).toHaveCount(0);
   const saved = page.waitForEvent("download");
   await banner.getByRole("button", { name: "Save what can be read" }).click();

@@ -10,8 +10,9 @@ import {
   type Solve,
 } from "@cubehaus/core";
 import { checkFewestMoves } from "@cubehaus/scramble/cubing";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { fmClock } from "../entry-clock";
+import { isTouchPhone } from "../input/touch-screen";
 import { actionKey, type Keymap } from "../keys/keymap";
 import type { Text } from "../text";
 
@@ -123,6 +124,59 @@ function FewestClock({ words }: { words: Text }) {
   );
 }
 
+/** "5/7", "5 / 7": solved and attempted; anything else is not a pair. */
+export function splitCount(
+  value: string,
+): { solved: string; attempted: string } | null {
+  const pair = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(value);
+  return pair
+    ? { solved: pair[1] as string, attempted: pair[2] as string }
+    : null;
+}
+
+/**
+ * A phone typing a Fewest Moves solution (DESIGN.md section 13, 2026-11-27): the clock and
+ * its word step back and the solution, with its word, comes to stand under the scramble.
+ * iOS lays its keys over the page and pans it to reveal the field by where the field is
+ * seen when it takes the focus: from its place under the clock it panned the whole page up
+ * 215 pt, the scramble off the top, and even from under the scramble by more than a line.
+ * So, as the comment line does (screens/Timer.tsx), the form waits unseen at the top of the
+ * screen, where iOS pans nothing, until the keys are up (or, with a hardware keyboard,
+ * 900 ms), then fades in under the scramble. Gives what undoes it.
+ */
+function placeForTyping(form: HTMLFormElement | null): () => void {
+  const main = form?.parentElement;
+  if (!form || !main) return () => {};
+  main.setAttribute("data-entry-typing", "");
+  main.setAttribute("data-entry-waiting", "");
+  const viewport = window.visualViewport;
+  const root = document.documentElement;
+  const place = (fallback: boolean) => {
+    const inset = Number.parseFloat(
+      root.style.getPropertyValue("--keyboard-inset"),
+    );
+    if (inset > 0 || fallback) {
+      main.removeAttribute("data-entry-waiting");
+      stop();
+    }
+  };
+  const update = () => place(false);
+  const fallback = window.setTimeout(() => place(true), 900);
+  function stop() {
+    window.clearTimeout(fallback);
+    viewport?.removeEventListener("resize", update);
+    viewport?.removeEventListener("scroll", update);
+  }
+  viewport?.addEventListener("resize", update);
+  viewport?.addEventListener("scroll", update);
+  update();
+  return () => {
+    stop();
+    main.removeAttribute("data-entry-waiting");
+    main.removeAttribute("data-entry-typing");
+  };
+}
+
 export function Entry({
   session,
   scramble,
@@ -130,7 +184,10 @@ export function Entry({
   keymap,
   onSave,
   multi,
+  awake = true,
 }: {
+  /** The timer is the front screen with no sheet over it. */
+  awake?: boolean;
   session: Session;
   scramble: string | null;
   words: Text;
@@ -147,6 +204,8 @@ export function Entry({
     | undefined;
 }) {
   const kind = eventInfo(session.event).kind;
+  const fieldId = useId();
+  const [selection, setSelection] = useState<number | null>(0);
   const [value, setValue] = useState<string | null>(null);
   const [solved, setSolved] = useState("");
   const [attempted, setAttempted] = useState(String(multi?.attempted ?? ""));
@@ -156,6 +215,37 @@ export function Entry({
   const [checking, setChecking] = useState(false);
   const [clockRun, setClockRun] = useState(0);
   const form = useRef<HTMLFormElement>(null);
+  const fieldRef = useRef<HTMLInputElement>(null);
+  // Leaving the field puts the clock back a moment later: a press on Check moves the focus
+  // out and back, and a tap on a word under the field must land where it was pressed.
+  const untype = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const typed = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      clearTimeout(untype.current);
+      typed.current?.();
+    },
+    [],
+  );
+  // Typing is the way in: the field takes the keyboard on arrival, unless the person has
+  // put it somewhere of their own, and keeps it through a check that disables it.
+  const refocus = useRef(false);
+  // The timer stays mounted asleep under other screens: arrival is its waking too, and
+  // nothing is taken while it sleeps or a sheet is open over it.
+  useEffect(() => {
+    if (!awake) return;
+    const active = document.activeElement;
+    if (
+      matchMedia("(hover: hover)").matches &&
+      (!active || active === document.body || active.tagName === "MAIN")
+    )
+      fieldRef.current?.focus({ preventScroll: true });
+  }, [awake]);
+  useEffect(() => {
+    if (checking || !refocus.current) return;
+    refocus.current = false;
+    fieldRef.current?.focus({ preventScroll: true });
+  }, [checking]);
   const measuredMs = multi?.measuredMs;
   const input =
     value ?? (measuredMs === undefined ? "" : (measuredMs / 1000).toFixed(3));
@@ -167,10 +257,20 @@ export function Entry({
   const timerRunning = multi?.locked && measuredMs === undefined;
   const shownPreview = preview?.scramble === scramble ? preview : undefined;
 
+  function updateCaret(field: HTMLInputElement) {
+    const { selectionStart, selectionEnd, scrollWidth, clientWidth } = field;
+    setSelection(
+      selectionStart === selectionEnd && scrollWidth <= clientWidth
+        ? selectionStart
+        : null,
+    );
+  }
+
   function save(solve: Solve) {
     onSave(solve);
     setPreview(undefined);
     setValue(null);
+    setSelection(0);
     setSolved("");
     if (multi) setAttempted(String(multi.attempted));
     setError("");
@@ -178,13 +278,43 @@ export function Entry({
   }
 
   async function submit() {
-    if (scramble === null || checking || countChanged || timerRunning) return;
+    // "5/7" in a count field reads as 5 solved of 7, as a result is written.
+    const pair = multi ? (splitCount(solved) ?? splitCount(attempted)) : null;
+    let solvedNow = solved;
+    let typedCount = attemptedInput;
+    if (pair && !multi?.locked) {
+      solvedNow = pair.solved;
+      typedCount = pair.attempted;
+      setSolved(pair.solved);
+      setAttempted(pair.attempted);
+    } else if (pair) {
+      // The count is fixed while its attempt is timed: "5/7" must name that count.
+      if (Number(pair.attempted) !== multi?.attempted) {
+        setError(words.entry.invalidCount);
+        return;
+      }
+      solvedNow = pair.solved;
+    }
+    const changed =
+      !!multi &&
+      (!/^\d+$/.test(typedCount) || Number(typedCount) !== multi.attempted);
+    if (multi && changed && !checking && !timerRunning) {
+      // The scrambles on show are for the old count: the new one is applied first.
+      setError(
+        /^\d+$/.test(typedCount) && Number(typedCount) >= 2
+          ? words.entry.countFirst(multi.attempted, Number(typedCount))
+          : words.entry.invalidAttempted,
+      );
+      return;
+    }
+    if (scramble === null || checking || changed || timerRunning) return;
     if (shownPreview) {
       save(shownPreview);
       return;
     }
     setError("");
     setFeedback("");
+    refocus.current = document.activeElement === fieldRef.current;
     setChecking(true);
     try {
       const result = await prepareEntry(
@@ -193,7 +323,7 @@ export function Entry({
         input,
         Date.now(),
         words,
-        multi && { solved, attempted: multi.attempted },
+        multi && { solved: solvedNow, attempted: multi.attempted },
       );
       if (!form.current) return;
       if ("error" in result) {
@@ -216,10 +346,64 @@ export function Entry({
       setAttempted(String(multi.attempted));
     }
     setValue(null);
+    setSelection(0);
     setSolved("");
     setError("");
     setFeedback("");
   }
+
+  const field = (
+    <input
+      ref={fieldRef}
+      type="text"
+      id={fieldId}
+      data-part="entry-input"
+      data-draw-caret={kind === "time" && selection !== null ? "" : undefined}
+      placeholder={kind === "multi" ? "–" : undefined}
+      value={input}
+      autoComplete="off"
+      // A time or a solution is not prose: iOS offered words over the keys ("I", "The").
+      autoCorrect="off"
+      spellCheck={false}
+      disabled={checking || timerRunning}
+      onFocus={({ currentTarget }) => {
+        if (kind === "time") updateCaret(currentTarget);
+        if (kind === "moves" && isTouchPhone()) {
+          clearTimeout(untype.current);
+          if (!typed.current) typed.current = placeForTyping(form.current);
+        }
+      }}
+      onBlur={() => {
+        if (kind !== "moves") return;
+        clearTimeout(untype.current);
+        untype.current = setTimeout(() => {
+          typed.current?.();
+          typed.current = null;
+        }, 200);
+      }}
+      onSelect={
+        kind === "time"
+          ? ({ currentTarget }) => updateCaret(currentTarget)
+          : undefined
+      }
+      onCompositionStart={
+        kind === "time" ? () => setSelection(null) : undefined
+      }
+      onCompositionEnd={
+        kind === "time"
+          ? ({ currentTarget }) => updateCaret(currentTarget)
+          : undefined
+      }
+      onChange={(event) => {
+        setValue(event.currentTarget.value);
+        if (kind === "time" && !(event.nativeEvent as InputEvent).isComposing)
+          updateCaret(event.currentTarget);
+        setPreview(undefined);
+        setError("");
+        setFeedback("");
+      }}
+    />
+  );
 
   return (
     <form
@@ -255,9 +439,10 @@ export function Entry({
           <label>
             {words.entry.attempted}
             <input
-              type="number"
-              min={2}
-              step={1}
+              // Text, not number: a number field drops the "/" of "5/7" and keeps 57.
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
               data-part="cubes-attempted"
               placeholder="–"
               value={attemptedInput}
@@ -274,9 +459,15 @@ export function Entry({
             data-action="entry-scrambles"
             disabled={multi.locked || checking || !countChanged}
             onClick={() => {
-              const count = Number(attempted);
+              const pair = splitCount(attempted);
+              if (pair) {
+                setAttempted(pair.attempted);
+                setSolved(pair.solved);
+              }
+              const typed = pair?.attempted ?? attempted;
+              const count = Number(typed);
               if (
-                !/^\d+$/.test(attempted) ||
+                !/^\d+$/.test(typed) ||
                 !Number.isSafeInteger(count) ||
                 count < 2
               ) {
@@ -291,10 +482,9 @@ export function Entry({
           <label>
             {words.entry.solved}
             <input
-              type="number"
-              min={0}
-              step={1}
-              max={multi.attempted}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
               data-part="cubes-solved"
               placeholder="–"
               value={solved}
@@ -308,28 +498,29 @@ export function Entry({
           </label>
         </>
       )}
-      <label>
+      <label htmlFor={fieldId}>
         {kind === "moves" ? words.entry.solution : words.entry.time}
-        <input
-          type="text"
-          data-part="entry-input"
-          placeholder={kind === "moves" ? undefined : "–"}
-          value={input}
-          autoComplete="off"
-          spellCheck={false}
-          disabled={checking || timerRunning}
-          onChange={(event) => {
-            setValue(event.currentTarget.value);
-            setPreview(undefined);
-            setError("");
-            setFeedback("");
-          }}
-        />
+        {kind === "time" ? (
+          <span data-part="typed-time">
+            {field}
+            {selection !== null && (
+              <span data-part="typed-caret-track" aria-hidden="true">
+                <span>
+                  {input.slice(0, selection)}
+                  <i data-part="typed-caret" />
+                  {input.slice(selection)}
+                </span>
+              </span>
+            )}
+          </span>
+        ) : (
+          field
+        )}
       </label>
       <button
         type="submit"
         data-action="entry-save"
-        disabled={scramble === null || checking || countChanged || timerRunning}
+        disabled={scramble === null || checking || timerRunning}
       >
         {kind === "moves" && !shownPreview ? words.entry.check : words.save}
       </button>

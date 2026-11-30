@@ -48,6 +48,66 @@ test("the scramble line stays empty until the first scramble, which comes within
   expect(seen.filter((text) => /No scramble|Retry/.test(text))).toEqual([]);
 });
 
+test("P4: the scramble line keeps its height from the first paint, so the first scramble moves nothing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    const heights: number[] = [];
+    (window as unknown as { heights: number[] }).heights = heights;
+    new MutationObserver(() => {
+      const line = document.querySelector<HTMLElement>(
+        'main > [data-part="scramble"]',
+      );
+      const height = line?.getBoundingClientRect().height;
+      if (height !== undefined && heights.at(-1) !== height)
+        heights.push(height);
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await page.reload();
+  await expect(page.locator('main > [data-part="scramble"]')).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  const heights = await page.evaluate(
+    () => (window as unknown as { heights: number[] }).heights,
+  );
+  expect(new Set(heights).size).toBe(1);
+});
+
+test("Previous is unavailable before a step; Next keeps the scramble until the new one is made", async ({
+  page,
+}) => {
+  const line = page.locator('main > [data-part="scramble"]');
+  const previous = line.locator('[data-action="scramble-previous"]');
+  await expect(line).toHaveAttribute("data-ready", "true");
+  await expect(previous).toHaveAttribute("aria-disabled", "true");
+  // Whatever the line shows from here on, the waiting line must never be one of them.
+  await page.evaluate(() => {
+    const seen = { wait: false };
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    new MutationObserver(() => {
+      if (document.querySelector('main [data-part="scramble-wait"]'))
+        seen.wait = true;
+    }).observe(document, { subtree: true, childList: true });
+  });
+  const first = await line
+    .locator('[data-part="scramble-moves"]')
+    .textContent();
+  await page.locator("main").focus();
+  // Three steps at once: the scramble made ahead runs out after the first.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  await expect(previous).not.toHaveAttribute("aria-disabled", "true");
+  await expect(line.locator('[data-part="scramble-moves"]')).not.toHaveText(
+    first ?? "",
+  );
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { seen: { wait: boolean } }).seen.wait,
+    ),
+  ).toBe(false);
+});
+
 test("holds, readies, runs and stops using Space", async ({ page }) => {
   const timer = page.locator("main");
   await page.keyboard.down("Space");
@@ -183,6 +243,57 @@ test.describe("touch", () => {
     expect(seconds).toBeLessThanOrEqual(0.75);
     await touch("up");
     await expect(timer).toHaveAttribute("data-phase", "idle");
+  });
+
+  test("W2: on a phone a hold beside the scramble's moves or on the session row's empty part starts", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Chromium emulates a coarse pointer");
+    await page.setViewportSize({ width: 393, height: 852 });
+    const timer = page.locator("main");
+    const cdp = await page.context().newCDPSession(page);
+    const hold = async (x: number, y: number) => {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+      });
+      await page.waitForTimeout(400);
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    };
+    const scramble = page.locator('main > [data-part="scramble"]');
+    await expect(scramble).toHaveAttribute("data-ready", "true");
+    const row = page.locator('[data-part="sessions"]');
+    const name = page.locator('[data-action="session-switch"]');
+    const [line, rowBox, nameBox] = await Promise.all([
+      scramble.boundingBox(),
+      row.boundingBox(),
+      name.boundingBox(),
+    ]);
+    if (!line || !rowBox || !nameBox) throw new Error("no box");
+    // On a move a finger looks at the cube after it (gestures.spec.ts); beside the moves,
+    // on the scramble's own height, a hold is the timer's as it was.
+    const places = [
+      [(line.x + line.width + 393) / 2, line.y + line.height / 2],
+      [
+        (nameBox.x + nameBox.width + rowBox.x + rowBox.width) / 2,
+        rowBox.y + rowBox.height / 2,
+      ],
+    ] as const;
+    // The session row's empty part is there to hold on (the name is narrower).
+    expect(
+      rowBox.x + rowBox.width - (nameBox.x + nameBox.width),
+    ).toBeGreaterThan(44);
+    for (const [x, y] of places) {
+      await hold(x, y);
+      await expect(timer).toHaveAttribute("data-phase", "running");
+      await hold(x, y);
+      await expect(timer).toHaveAttribute("data-phase", /stopped|idle/);
+      await page.waitForTimeout(800);
+    }
   });
 
   test("the phone timer runs at the viewport centre in both orientations", async ({

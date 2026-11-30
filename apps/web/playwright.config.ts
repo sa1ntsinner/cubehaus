@@ -20,7 +20,8 @@ export default defineConfig({
   testDir: "./e2e",
   // Two at most on the dev Mac: Chromium's tests beside WebKit's one.
   workers: 2,
-  use: { baseURL: origin, trace: "retain-on-failure" },
+  // English unless a spec names another: the first run takes the browser's language.
+  use: { baseURL: origin, locale: "en-US", trace: "retain-on-failure" },
   projects: [
     {
       name: "chromium",
@@ -45,7 +46,8 @@ export default defineConfig({
       // Only what depends on the engine: touch and gestures, the timer's input, layout,
       // storage, offline and the theme's first paint. The rest is the same code in both,
       // and Chromium runs it (axe and the keyboard walks too: one engine is enough).
-      testMatch: /(ios|gestures|timer|layout|storage|offline|theme)\.spec\.ts$/,
+      testMatch:
+        /(ios|gestures|timer|layout|storage|offline|theme|csp)\.spec\.ts$/,
       use: { browserName: "webkit" },
       // WebKit keeps an origin's file system outside the profile, shared by every WebKit
       // process on the machine (e2e/fixtures.ts): two workers' tests would open, and clear,
@@ -60,10 +62,20 @@ export default defineConfig({
       workers: 1,
     },
   ],
-  webServer: {
-    command: `VITE_TEST_HOOKS=1 pnpm build && pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
-    url: origin,
-    reuseExistingServer: false,
-    timeout: 30_000,
-  },
+  webServer: process.env.PAD_TEST_ORIGIN
+    ? []
+    : [
+        {
+          command: `VITE_TEST_HOOKS=1 pnpm build && PW_SYNC_API=http://127.0.0.1:${port + 2} pnpm exec vite preview --host 127.0.0.1 --port ${port} --strictPort`,
+          url: origin,
+          reuseExistingServer: false,
+          timeout: 60_000,
+        },
+        {
+          command: `until curl -fsS ${origin}/ -o /dev/null; do sleep 1; done; PW_PORT=${port + 1} sh ../../scripts/deploy-web.sh --local-dev`,
+          url: `http://127.0.0.1:${port + 1}/pad`,
+          reuseExistingServer: false,
+          timeout: 60_000,
+        },
+      ],
 });

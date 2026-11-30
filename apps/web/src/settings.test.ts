@@ -7,6 +7,7 @@ import {
   isTrainingProfile,
   loadSettings,
   parseStoredSettings,
+  resetAllSettings,
   resolveSettings,
 } from "./settings";
 
@@ -22,14 +23,44 @@ function memoryStore() {
 }
 
 describe("settings", () => {
+  test("Algorithms is on until a global choice turns it off", async () => {
+    const store = memoryStore();
+    expect((await loadSettings(store, "s1", "333")).algorithms).toBe(true);
+    store.values.set("settings.session.s1", '{"algorithms":false}');
+    expect((await loadSettings(store, "s1", "333")).algorithms).toBe(true);
+    await changeSetting(store, "algorithms", false);
+    expect((await loadSettings(store, "s2", "444")).algorithms).toBe(false);
+    await changeSetting(store, "algorithms", true);
+    expect((await loadSettings(store, "s1", "333")).algorithms).toBe(true);
+  });
+
+  test("reset all settings keeps the language and clears every other choice", async () => {
+    const store = {
+      ...memoryStore(),
+      async setAll(values: Readonly<Record<string, string>>) {
+        for (const [key, value] of Object.entries(values))
+          await store.set(key, value);
+      },
+    };
+    await changeSetting(store, "language", "ru");
+    await changeSetting(store, "layout", "focus");
+    await changeSetting(store, "vibration", false);
+    await changeSetting(store, "inspection", "off", "s1", "333");
+    await resetAllSettings(store, ["s1"]);
+    const after = await loadSettings(store, "s1", "333");
+    expect(after).toEqual({ ...DEFAULT_SETTINGS, language: "ru" });
+  });
+
   test("defaults are the official ones", () => {
     expect(DEFAULT_SETTINGS).toEqual({
       language: "en",
+      algorithms: true,
       theme: "system",
       inspection: "official",
       // Inspection calls are off until chosen (owner, 2026-11-23).
       calls: "off",
       startMode: "space",
+      timerInput: "keys",
       holdMs: 300,
       precision: 2,
       running: "seconds",
@@ -50,6 +81,7 @@ describe("settings", () => {
       },
       holding: "DF",
       awake: true,
+      vibration: true,
       cross: "any",
       crossColours: null,
     });
@@ -158,18 +190,29 @@ describe("settings", () => {
     });
   });
 
-  test("the language is English until Russian is chosen, whatever the browser says", async () => {
+  test("the first run speaks the browser's language; a stored choice wins", async () => {
     const navigator = globalThis.navigator;
     Object.defineProperty(globalThis, "navigator", {
       value: { language: "ru-RU", languages: ["ru-RU"] },
       configurable: true,
     });
     try {
-      expect(defaultSettings().language).toBe("en");
+      expect(defaultSettings().language).toBe("ru");
       const store = memoryStore();
-      expect((await loadSettings(store, "s1")).language).toBe("en");
-      await changeSetting(store, "language", "ru");
       expect((await loadSettings(store, "s1")).language).toBe("ru");
+      await changeSetting(store, "language", "en");
+      expect((await loadSettings(store, "s1")).language).toBe("en");
+      await resetAllSettings(
+        {
+          ...store,
+          setAll: async (values) => {
+            for (const [key, value] of Object.entries(values))
+              await store.set(key, value);
+          },
+        },
+        ["s1"],
+      );
+      expect((await loadSettings(store, "s1")).language).toBe("en");
     } finally {
       Object.defineProperty(globalThis, "navigator", {
         value: navigator,
@@ -279,4 +322,18 @@ describe("settings", () => {
       inspection: "official",
     });
   });
+});
+
+test("G9: Time entry is a session's, and a new session of the same puzzle starts with it", async () => {
+  const store = memoryStore();
+  expect((await loadSettings(store, "a", "333")).entry).toBe("timer");
+  await changeSetting(store, "entry", "typing", "a", "333");
+  expect((await loadSettings(store, "a", "333")).entry).toBe("typing");
+  // A second 3×3 session takes the puzzle's last choice; another puzzle keeps its own.
+  expect((await loadSettings(store, "b", "333")).entry).toBe("typing");
+  expect((await loadSettings(store, "c", "222")).entry).toBe("timer");
+  // A choice in b is b's and the puzzle's from then on; a stays as it was set.
+  await changeSetting(store, "entry", "timer", "b", "333");
+  expect((await loadSettings(store, "a", "333")).entry).toBe("typing");
+  expect((await loadSettings(store, "d", "333")).entry).toBe("timer");
 });

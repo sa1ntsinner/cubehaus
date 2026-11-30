@@ -4,6 +4,8 @@
   --font-mono: "Geist Mono", "Geist Mono Fallback", monospace;
   --font-below: 0.118em;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  /* A phone's ground clearing for an attempt and coming back (DESIGN.md section 15). */
+  --stage-ms: 200ms;
   --s1: 4px;
   --s2: 8px;
   --s3: 12px;

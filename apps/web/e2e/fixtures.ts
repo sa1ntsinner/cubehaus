@@ -1,17 +1,19 @@
-import { rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type BrowserContext, test as base, webkit } from "@playwright/test";
+import { test as base, type Page, type Route, webkit } from "@playwright/test";
 
 // WebKit keeps an origin's file system outside the profile directory, so it
 // outlives the profile. Empty it from a blank page of the same origin before
-// the app opens its database.
-async function clearOriginStorage(context: BrowserContext, baseURL?: string) {
-  const page = await context.newPage();
+// the app opens its database. That page is the one the test then uses: a
+// persistent context whose last page closes is closed with it, and under load
+// WebKit had not always reported its first page by then ("Target page, context
+// or browser has been closed" at the next call).
+async function clearOriginStorage(page: Page, baseURL?: string) {
   const url = new URL("/__blank", baseURL).href;
-  await page.route(url, (route) =>
-    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
-  );
+  const blank = (route: Route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
+  await page.route(url, blank);
   await page.goto(url);
   await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
@@ -22,7 +24,7 @@ async function clearOriginStorage(context: BrowserContext, baseURL?: string) {
     }
     localStorage.clear();
   });
-  await page.close();
+  await page.unroute(url, blank);
 }
 
 // Playwright's WebKit gives ephemeral contexts no origin-private file system
@@ -32,23 +34,38 @@ export const test = base.extend<{ welcome: boolean }>({
   // The first-run pictures cover a touch screen's timer; a spec about them turns this on.
   welcome: [false, { option: true }],
   context: async (
-    { browserName, browser, baseURL, hasTouch, welcome },
+    { browserName, browser, baseURL, hasTouch, locale, welcome },
     use,
     testInfo,
   ) => {
-    const options = { ...(baseURL ? { baseURL } : {}), hasTouch };
+    // English unless a spec names another locale: the first run takes the browser's
+    // language (DESIGN.md 18d), and the machine's own may be anything.
+    const options = {
+      ...(baseURL ? { baseURL } : {}),
+      hasTouch,
+      locale: locale ?? "en-US",
+    };
     // The profile path is ASCII only: test titles carry "§" and "×", and WebKit's
     // launcher on Linux rejects a non-UTF-8-decodable argument under the C locale
     // ("Cannot parse arguments: Invalid byte sequence in conversion input").
-    const profile = join(
-      tmpdir(),
-      `cubehaus-webkit-${testInfo.testId}-${testInfo.retry}`,
-    );
+    // It is unique per launch, not per test: a test's id is the same in every checkout
+    // of the repository, so two runs on one machine (two worktrees) would otherwise open,
+    // and delete, one profile.
+    const profile =
+      browserName === "webkit"
+        ? await mkdtemp(
+            join(tmpdir(), `cubehaus-webkit-${testInfo.testId.slice(0, 8)}-`),
+          )
+        : "";
     const context =
       browserName === "webkit"
         ? await webkit.launchPersistentContext(profile, options)
         : await browser.newContext(options);
-    if (browserName === "webkit") await clearOriginStorage(context, baseURL);
+    if (browserName === "webkit")
+      await clearOriginStorage(
+        context.pages()[0] ?? (await context.newPage()),
+        baseURL,
+      );
     if (!welcome)
       await context.addInitScript(() => {
         try {

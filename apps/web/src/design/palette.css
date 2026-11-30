@@ -46,6 +46,14 @@
 [data-part="palette-query"]::-webkit-search-cancel-button {
   appearance: none;
 }
+/* A query that finds nothing says so, where the first result would stand. */
+[data-part="palette-empty"] {
+  box-sizing: border-box;
+  margin-block: var(--s2) 0;
+  padding-inline: var(--s3);
+  line-height: 40px;
+  color: var(--dim);
+}
 [data-part="palette-results"] {
   margin-block: var(--s2) 0;
   padding: 0;
@@ -77,7 +85,7 @@
   color: var(--ink);
 }
 [data-part="palette-results"] button:active {
-  transform: none;
+  --press: 1;
 }
 
 @media (max-width: 699px) {

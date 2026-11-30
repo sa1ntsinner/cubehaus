@@ -21,16 +21,28 @@ import {
   useState,
 } from "react";
 import type { RepeatView } from "../app-state";
+import { haptic } from "../feel/haptics";
 import { isTouchPhone } from "../input/touch-screen";
+import { useScrub } from "../input/use-scrub";
 import { formatRunning, inspectionDisplay } from "../running";
 import { Picture } from "../scramble/Picture.tsx";
 import type { ZoomState } from "../scramble/PictureZoom";
-import { moveRows, movesUpTo, pictureSupport } from "../scramble/picture";
+import {
+  cubeSizes,
+  moveRows,
+  movesUpTo,
+  pictureSupport,
+  type Turn,
+  turnOf,
+} from "../scramble/picture";
 import type { Settings } from "../settings";
 import { type Text, text } from "../text";
 import { DEFAULT_SIZES, type ViewSizes } from "../view-size";
 import { CrossCells } from "./CrossCells";
 import { formatFileResult, spokenResult } from "./file-result";
+
+/** Moves under a finger closer together than this are a run (DESIGN.md section 12). */
+const TURN_APART_MS = 110;
 
 /**
  * C on a touch phone: the scramble at the top, the figure on the centre of the screen.
@@ -68,6 +80,21 @@ export function usePhoneTimeLayout(
       const scramble = main.querySelector<HTMLElement>(scrambleSelector);
       const room = above - (scramble ? scramble.offsetHeight : 0);
       main.style.setProperty("--phone-time-room", `${Math.max(0, room)}px`);
+      // At large sizes the parts under the figure can need more than the half screen
+      // below its centre: the figure then gives up the centre, rising as far as needed,
+      // so no control leaves the screen (2026-11-26: Focus on its side at 150 % pushed
+      // the session row off).
+      const foot = main.lastElementChild;
+      if (!(foot instanceof HTMLElement) || room <= 0) return;
+      const over =
+        foot.getBoundingClientRect().bottom -
+        (main.getBoundingClientRect().bottom -
+          Number.parseFloat(style.paddingBottom));
+      if (over > 0.5)
+        main.style.setProperty(
+          "--phone-time-room",
+          `${Math.max(0, room - over)}px`,
+        );
     };
     const resize = new ResizeObserver(measure);
     const watch = () => {
@@ -204,6 +231,9 @@ export function Timer({
   retry,
   blocked,
   stepScramble,
+  canStepBack = true,
+  deletedAt,
+  stepTips,
   phase,
   displayMs,
   newest,
@@ -231,6 +261,8 @@ export function Timer({
   markedSplits,
   currentPart,
   recentSplits,
+  cue,
+  scrub,
 }: {
   scramble: string | null;
   event: EventId;
@@ -239,6 +271,12 @@ export function Timer({
   /** Said in place of the scramble when there can be none (a drill with no case). */
   blocked?: string | undefined;
   stepScramble?: ((direction: -1 | 1) => void) | undefined;
+  /** False before the first step forward: Previous has nothing to go back to. */
+  canStepBack?: boolean;
+  /** When the last solve was deleted (performance.now()), for the live region to say so. */
+  deletedAt?: number | undefined;
+  /** Previous's and Next's tips: the name and the key. */
+  stepTips?: readonly [string, string] | undefined;
   phase: TimerPhase;
   reserveSplits?: boolean;
   markedSplits?: readonly SplitPart[] | undefined;
@@ -275,7 +313,7 @@ export function Timer({
         onLeave: () => void;
       }
     | undefined;
-  /** A past solve on show can be timed again (its `Again`). */
+  /** A past solve on show can be timed again (its `Solve again`). */
   onRepeat?: (() => void) | undefined;
   /**
    * The shortest cross of each colour in play on the solve on show, its own colour named;
@@ -284,6 +322,19 @@ export function Timer({
   crossLine?: CrossLine | null;
   /** Each part's size in percent: `data-size` on the scramble, picture and time. */
   sizes?: ViewSizes;
+  /** The first solves' one line under the count (DESIGN.md section 7). */
+  cue?: string | undefined;
+  /**
+   * A finger on a move shows the puzzle after it (DESIGN.md section 18a). `active`: the
+   * screen is at rest with nothing over it; `ready` and `pages` are read as a touch lands.
+   */
+  scrub?:
+    | {
+        active: boolean;
+        ready: () => boolean;
+        pages: (x: number, y: number) => boolean;
+      }
+    | undefined;
 }) {
   const settled = phase === "idle" || phase === "stopped";
   const shown = settled && !justStopped ? newest : undefined;
@@ -318,10 +369,57 @@ export function Timer({
     phase !== "running" &&
     event !== "sq1";
   const stepKey = canStep ? `${event}:${scramble}` : null;
-  const [step, setStep] = useState<{ key: string; upto: number | null }>();
+  const [step, setStep] = useState<{
+    key: string;
+    upto: number | null;
+    /** Under a finger, one move on or back: the face that turns, for the picture. */
+    turn?: (Turn & { id: number }) | undefined;
+    touch?: boolean;
+  }>();
   const currentStep = step?.key === stepKey ? step : undefined;
   if (step && !currentStep) setStep(undefined);
   const upto = currentStep?.upto ?? null;
+  // The finger's way along the scramble. Each step one move from the last turns its face
+  // in the picture; a jump only changes the colours.
+  const shownUpto = useRef(upto);
+  shownUpto.current = upto;
+  const turns = useRef(0);
+  const steppedAt = useRef(Number.NEGATIVE_INFINITY);
+  useScrub(line, {
+    stepKey: scrub?.active ? stepKey : null,
+    ready: () => scrub?.ready() ?? false,
+    pages: (x, y) => scrub?.pages(x, y) ?? false,
+    onStep: (n) => {
+      if (stepKey === null || scramble === null) return;
+      if (n === null) {
+        setStep(undefined);
+        return;
+      }
+      const moves = moveRows(scramble).flat();
+      const before = shownUpto.current ?? moves.length - 1;
+      const size = cubeSizes[event];
+      const move = moves[Math.max(before, n)];
+      // A run of moves, one close on another, only changes the colours: a row of
+      // spins would say less, and cost the frames the finger needs.
+      const now = performance.now();
+      const run = now - steppedAt.current < TURN_APART_MS;
+      steppedAt.current = now;
+      const turn =
+        !run &&
+        size !== undefined &&
+        move !== undefined &&
+        Math.abs(n - before) === 1
+          ? turnOf(move, n < before)
+          : null;
+      turns.current += 1;
+      setStep({
+        key: stepKey,
+        upto: n,
+        turn: turn ? { ...turn, id: turns.current } : undefined,
+        touch: true,
+      });
+    },
+  });
   const time =
     !showTime || inspection
       ? null
@@ -335,7 +433,11 @@ export function Timer({
   // What a screen reader hears: a finished solve, and a penalty set or taken off, once
   // each. The large time itself is not live, so the running figures say nothing.
   const [said, setSaid] = useState("");
-  const heard = useRef<{ id: string; penalty: string } | null>(null);
+  // The solve last on show (null: none, undefined: nothing seen yet, so the solve on
+  // show when the timer appears is not read out as new).
+  const heard = useRef<{ id: string; penalty: string } | null | undefined>(
+    undefined,
+  );
   // A solve was timed since the last one heard: the next new result is its result.
   const timed = useRef(false);
   if (phase === "running") timed.current = true;
@@ -347,23 +449,42 @@ export function Timer({
     if (phase === "running") setSaid("");
   }, [phase]);
   useEffect(() => {
-    if (!shown) return;
-    const penalty = `${shown.plus2}:${shown.dnf}`;
     const before = heard.current;
+    if (!shown) {
+      heard.current = null;
+      // The solve that was read out went (deleted): its time is not left to be read.
+      if (before) setSaid("");
+      return;
+    }
+    const penalty = `${shown.plus2}:${shown.dnf}`;
     heard.current = { id: shown.id, penalty };
-    if (!before) return;
+    if (before === undefined) return;
+    // The first solve of an empty session is new like any other.
     const changed =
-      before.id === shown.id
+      before !== null && before.id === shown.id
         ? before.penalty !== penalty
         : shownNo === undefined && timed.current;
-    if (before.id !== shown.id) timed.current = false;
+    const another = before === null || before.id !== shown.id;
+    if (another) timed.current = false;
+    // A new best is felt as well as seen (feel/haptics.ts).
+    if (changed && another && isRecord.current) haptic("best");
+    // Another solve on show without a new one timed: the one read out went (deleted) or
+    // the person moved; the old words are not left to be read again.
+    else if (another && !changed) setSaid("");
     if (changed)
       setSaid(
-        before.id !== shown.id && isRecord.current
+        another && isRecord.current
           ? `${spokenResult(shown, precision)}, ${words.spokenRecord}`
           : spokenResult(shown, precision),
       );
   }, [shown, shownNo, precision, words]);
+  // A delete is said, after the line above has let go of the time that went.
+  const deletion = useRef(deletedAt);
+  useEffect(() => {
+    if (deletedAt === undefined || deletedAt === deletion.current) return;
+    deletion.current = deletedAt;
+    setSaid(words.spokenDeleted);
+  }, [deletedAt, words]);
   return (
     <>
       {scramble !== null && (
@@ -378,7 +499,8 @@ export function Timer({
         data-size={sizes.scramble}
         data-event={event}
         data-ready={scramble !== null}
-        data-no-timer={stepScramble ? "" : undefined}
+        // The mouse selects its text; a finger holds here as anywhere on the timer.
+        data-no-timer={stepScramble ? "mouse" : undefined}
         data-upto={upto ?? undefined}
         data-over-zoom={pictureZoom !== null && pictureVisible ? "" : undefined}
         onPointerOver={(input) => {
@@ -408,6 +530,10 @@ export function Timer({
             data-no-timer
             data-action="scramble-previous"
             aria-label={words.previousScramble}
+            // Unavailable rather than gone: it keeps its place, is read as dimmed, and a
+            // press says there is no earlier scramble.
+            aria-disabled={canStepBack ? undefined : true}
+            title={stepTips?.[0]}
             onClick={() => stepScramble(-1)}
           />
         )}
@@ -432,12 +558,21 @@ export function Timer({
             </button>
           </>
         )}
+        {scrub && stepKey !== null && (
+          // Under a finger: the ground behind the move it is on, and that move again
+          // beside the fingertip that hides it. Placed by input/use-scrub.ts.
+          <>
+            <span data-part="scrub-mark" aria-hidden="true" />
+            <span data-part="scrub-lens" aria-hidden="true" />
+          </>
+        )}
         {stepScramble && (
           <button
             type="button"
             data-no-timer
             data-action="scramble-next"
             aria-label={words.nextScramble}
+            title={stepTips?.[1]}
             onClick={() => stepScramble(1)}
           />
         )}
@@ -448,10 +583,20 @@ export function Timer({
           event={event}
           scramble={scramble}
           alg={upto === null ? scramble : movesUpTo(scramble, upto)}
-          stepping={currentStep !== undefined}
+          stepping={
+            currentStep === undefined
+              ? false
+              : !currentStep.touch || currentStep.turn
+                ? true
+                : "jump"
+          }
+          touch={currentStep?.touch === true}
+          turn={currentStep?.turn}
           buttonRef={pictureButton}
           lineRef={line}
           label={words.pictureEnlarge}
+          closeLabel={words.pictureClose}
+          closeWord={words.close}
           zoom={pictureZoom}
           onOpen={onPictureOpen}
           onClosed={onPictureClosed}
@@ -468,7 +613,10 @@ export function Timer({
             data-phase="inspecting"
             data-band={inspection.band}
             data-penalty={inspection.penalty}
+            data-armed={phase === "ready" || undefined}
           >
+            {/* Held and armed, the count goes on: inspection ends when the hold lets go
+                (DESIGN.md section 7). The press shows in the figure, not in a new one. */}
             {inspection.text}
           </output>
         ) : (
@@ -511,6 +659,7 @@ export function Timer({
         ) : (
           splitLine && <div data-part="time-under">{splitLine}</div>
         ))}
+      {cue && <p data-part="cue">{cue}</p>}
       <p data-part="time-status" role="status">
         {feedback?.reason}
       </p>
@@ -525,7 +674,7 @@ export function Timer({
  * What a marked result stands for (DESIGN.md section 7): a +2 shows what it adds to
  * (`11.28 + 2`), a DNF the result it voids, without its +2s (`(11.28)`).
  */
-function noteOf(
+export function noteOf(
   solve: Solve,
   precision: Settings["precision"],
 ): { kind: "raw" | "sum"; text: string } | null {
@@ -544,7 +693,7 @@ function noteOf(
 }
 
 /** When a past solve was done: day, month, the year only when it is not this one, time. */
-function solveDate(at: number, language: "en" | "ru") {
+export function solveDate(at: number, language: "en" | "ru") {
   const date = new Date(at);
   return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "ru", {
     day: "numeric",
@@ -556,7 +705,7 @@ function solveDate(at: number, language: "en" | "ru") {
   }).format(date);
 }
 
-function SplitLine({
+export function SplitLine({
   parts,
   current,
   precision,
@@ -959,11 +1108,24 @@ export function moveKind(move: string, event: EventId): MoveKind {
   return "plain";
 }
 
+/** Where to wrap two lines of monospace moves, including the 0.6ch between them. */
+function balancedBreak(moves: readonly string[]): number {
+  const advance = (move: string) => move.length + 0.6;
+  const halfway = moves.reduce((sum, move) => sum + advance(move), 0) / 2;
+  let width = 0;
+  for (const [index, move] of moves.entries()) {
+    const next = advance(move);
+    if (width + next / 2 >= halfway) return index;
+    width += next;
+  }
+  return -1;
+}
+
 /**
  * A scramble as moves; the spaces between them stay text, so it reads and copies as written.
  * The scramble's own line breaks (Megaminx) stay breaks.
  */
-function Moves({
+export function Moves({
   line,
   event,
   upto,
@@ -978,6 +1140,13 @@ function Moves({
       ? line.split("\n").map((row) => row.match(/\([^)]*\)|\S+/g) ?? [])
       : moveRows(line);
   return rows.map((row, rowIndex) => {
+    const phoneBreak =
+      (event === "333" || event === "333oh") &&
+      row.length >= 16 &&
+      row.length <= 21 &&
+      row.every((move) => move.length <= 2)
+        ? balancedBreak(row)
+        : -1;
     const spans = row.map((move) => {
       const n = next++;
       return (
@@ -1001,9 +1170,7 @@ function Moves({
     const moves = units.map((unit, index) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: units keep their order within a row.
       <Fragment key={index}>
-        {(event === "333" || event === "333oh") && index === 10 && (
-          <br data-part="phone-scramble-break" />
-        )}
+        {index === phoneBreak && <br data-part="balanced-scramble-break" />}
         {index > 0 && " "}
         {unit.length > 1 ? <span data-part="move-unit">{unit}</span> : unit}
       </Fragment>

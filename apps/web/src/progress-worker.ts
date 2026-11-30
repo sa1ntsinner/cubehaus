@@ -1,4 +1,4 @@
-import { eventInfo } from "@cubehaus/core";
+import { countedSeries, eventInfo } from "@cubehaus/core";
 import { distribution } from "@cubehaus/stats";
 import type { ProgressScope, ProgressSeries, Store } from "@cubehaus/storage";
 import { type DailyTotal, dailyMedians, dailyTotals, localDayKey } from "./day";
@@ -12,6 +12,8 @@ export type ProgressRequest = {
   timeZone: string;
   width: number;
   stat: ProgressStat | null;
+  /** Decimal places on show: times count as countedMs at this precision. */
+  precision?: 2 | 3;
 };
 
 type Details = ReturnType<typeof progressDetails>;
@@ -29,6 +31,8 @@ export type ProgressModel = {
     start: ProgressPoint | null;
     end: ProgressPoint | null;
     comparisons: NonNullable<Details["current"]>["comparisons"];
+    /** Points of the average that are DNF and so not drawn (the line has a gap there). */
+    dnf: number;
   } | null;
   series: (ProgressPoint | null)[];
   records: Details["pbs"];
@@ -154,6 +158,7 @@ export function createProgressReader(store: Store) {
         scopeKey,
         width,
         options.stat,
+        options.precision ?? 2,
         options.timeZone,
         localDayKey(options.now, options.timeZone),
       ]);
@@ -166,11 +171,18 @@ export function createProgressReader(store: Store) {
         if (inputs.size >= 4) inputs.delete(inputs.keys().next().value ?? "");
         inputs.set(scopeKey, input);
       }
-      const data = await input;
+      const read = await input;
+      const precision = options.precision ?? 2;
+      // The store hands raw times; Progress counts them as the timer does (countedMs).
+      const data =
+        eventInfo(scope.event).kind === "time"
+          ? { ...read, values: countedSeries(read.values, precision) }
+          : read;
       const details = progressDetails(data, options.now, {
         kind: eventInfo(scope.event).kind,
         stat: options.stat,
         timeZone: options.timeZone,
+        precision,
       });
       const selected = details.current;
       const values = selected?.series ?? new Float64Array();
@@ -202,6 +214,9 @@ export function createProgressReader(store: Store) {
           start: at(result.finite[0]),
           end: at(result.finite.at(-1)),
           comparisons: selected.comparisons,
+          dnf: values
+            .subarray(selected.first)
+            .reduce((n, value) => n + (value === Infinity ? 1 : 0), 0),
         },
         series: result.points,
         records: details.pbs,

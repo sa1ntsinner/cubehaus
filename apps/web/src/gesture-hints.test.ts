@@ -53,6 +53,17 @@ describe("which hint, when", () => {
     expect(seen.at(-1)).toBe(null);
   });
 
+  test("the drill's swipe, the only way on, is hinted until it is used", () => {
+    let memory: HintMemory = {};
+    for (let round = 0; round < MAX_SHOWN + 3; round++) {
+      expect(nextHint(memory, ["drill"], HINT_GAP)).toBe("drill");
+      memory = shownHint(memory, "drill");
+    }
+    expect(nextHint(usedGesture(memory, "drill"), ["drill"], HINT_GAP)).toBe(
+      null,
+    );
+  });
+
   test("using a gesture retires its hint for good", () => {
     const memory = usedGesture(shownHint({}, "row-left"), "row-left");
     expect(memory["row-left"]).toEqual({ shown: 1, used: true });

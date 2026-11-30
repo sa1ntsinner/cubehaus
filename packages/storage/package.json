@@ -1,6 +1,6 @@
 {
   "name": "@cubehaus/storage",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "license": "MPL-2.0",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@cubehaus/core": "workspace:*",
+    "@cubehaus/sync": "workspace:*",
     "fractional-indexing": "4.0.0"
   }
 }

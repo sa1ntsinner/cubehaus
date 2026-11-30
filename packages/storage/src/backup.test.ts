@@ -226,13 +226,13 @@ test("native backup restores every persisted row", async () => {
       updated_at: 9999,
     }),
   ]);
-  expect(await restore(target, backup)).toEqual({
+  expect(await restore(target, backup)).toMatchObject({
     inserted: 15,
     updated: 0,
     unchanged: 0,
   });
   expect(await dump(target)).toEqual(await dump(source));
-  expect(await restore(target, backup)).toEqual({
+  expect(await restore(target, backup)).toMatchObject({
     inserted: 0,
     updated: 0,
     unchanged: 15,
@@ -274,7 +274,7 @@ test("restoring into a used database keeps the newer edit of each row", async ()
       sql: "UPDATE import_session SET source_meta = '{}', updated_at = 99 WHERE source_key = 'session3'",
     },
   ]);
-  expect(await restore(target, backup)).toEqual({
+  expect(await restore(target, backup)).toMatchObject({
     inserted: 1,
     updated: 1,
     unchanged: 13,
@@ -360,7 +360,7 @@ test("a backup from schema 3 restores into the current schema", async () => {
     ),
   };
   const target = await fresh();
-  expect(await restore(target, v3)).toEqual({
+  expect(await restore(target, v3)).toMatchObject({
     inserted: 11,
     updated: 0,
     unchanged: 0,
@@ -389,7 +389,7 @@ test("a backup from schema 5 restores, and a repeat of a dangling solve is refus
   };
   expect(v5.tables.solve_repeat).toBeUndefined();
   const target = await fresh();
-  expect(await restore(target, v5)).toEqual({
+  expect(await restore(target, v5)).toMatchObject({
     inserted: 13,
     updated: 0,
     unchanged: 0,
@@ -646,7 +646,7 @@ test("a backup of every older schema restores into the current one", async () =>
     };
     const target = await fresh();
     const rows = Object.values(old.tables).flat().length;
-    expect(await restore(target, old), `schema ${schema}`).toEqual({
+    expect(await restore(target, old), `schema ${schema}`).toMatchObject({
       inserted: rows,
       updated: 0,
       unchanged: 0,

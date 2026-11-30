@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { setResultEntry } from "./helpers";
 
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
@@ -16,11 +17,10 @@ async function addTypedSolve(page: Page, time: string) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  const mode = part(page, "entry-mode");
-  await mode.selectOption("typing");
+  await setResultEntry(page, "typing");
   await addTypedSolve(page, "12.34");
   await addTypedSolve(page, "10.00");
-  await mode.selectOption("timer");
+  await setResultEntry(page, "timer");
   await expect(part(page, "entry")).toHaveCount(0);
   await page.locator("main").focus();
 });
@@ -64,8 +64,7 @@ test("status-line Keys opens help and pointer dismissal restores focus", async (
 test("the palette close button restores the same focus as Escape", async ({
   page,
 }) => {
-  const mode = part(page, "entry-mode");
-  await mode.selectOption("typing");
+  await setResultEntry(page, "typing");
   await page.setViewportSize({ width: 390, height: 844 });
   const input = part(page, "entry-input");
   await input.focus();
@@ -90,6 +89,8 @@ test("scramble history restores the text and picture, copies, and times the show
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // Settings left the pointer over the timer. Keep the picture out of move previews.
+  await page.mouse.move(1, 843);
   await page.keyboard.press("KeyI");
   const scramble = part(page, "scramble");
   const main = page.locator("main");
@@ -145,12 +146,12 @@ test("scramble history restores the text and picture, copies, and times the show
   await expect.poll(stickerColours).toEqual(nextPicture);
   await swipe(40, 130);
   await expect(scramble).toHaveText(first);
-  // A pointer's controls: out of sight until the pointer is over the scramble, and drawn by
-  // CSS, so the line's text stays the moves alone.
+  // The steps stand quiet beside the scramble, always findable (DESIGN.md section 11), and
+  // are drawn by CSS, so the line's text stays the moves alone.
   const nextButton = page.getByRole("button", { name: "Next scramble" });
-  await expect(nextButton).toHaveCSS("opacity", "0");
-  await scramble.hover();
+  await expect(nextButton).toBeVisible();
   await expect(nextButton).toHaveCSS("opacity", "1");
+  await scramble.hover();
   await nextButton.click();
   await expect(scramble).toHaveText(next);
   await page.getByRole("button", { name: "Previous scramble" }).click();
@@ -234,7 +235,7 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await capture("timer.handRight", "ShiftRight", "Right Shift");
   await capture("progress.close", "KeyX", "X");
   await row("palette").locator('[data-action="binding-remove"]').click();
-  await expect(keys("palette")).toHaveText("Unbound");
+  await expect(keys("palette")).toHaveText("None");
 
   await page.reload();
   await expect(keys("solve.dnf")).toHaveText("J");
@@ -330,7 +331,15 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await keymap.locator('[data-action="keyboard-reset"]').click();
   await expect(keys("solve.dnf")).toHaveText("D");
   await expect(keys("timer.start")).toHaveText("Space");
-  await expect(keys("palette")).not.toHaveText("Unbound");
+  await expect(keys("palette")).not.toHaveText("None");
+  // Reset again while its Undo stands: nothing more to reset, and the Undo still
+  // brings back the keys from before the first.
+  await keymap.locator('[data-action="keyboard-reset"]').click();
+  const undo = keymap.locator('[data-action="keyboard-reset-undo"]');
+  await expect(undo).toBeVisible();
+  await undo.click();
+  await expect(keys("solve.dnf")).toHaveText("J");
+  await expect(keys("timer.start")).toHaveText("G");
 });
 
 test("copies an older average with both dropped attempts and a clipboard fallback", async ({
@@ -414,3 +423,96 @@ test("copies an older average with both dropped attempts and a clipboard fallbac
     "average-5",
   );
 });
+
+test("A8: ↓ and ↑ move through the palette's results and Enter runs the one marked", async ({
+  page,
+}) => {
+  await page.locator("main").focus();
+  await page.keyboard.press("ControlOrMeta+KeyK");
+  const query = part(page, "palette-query");
+  await expect(query).toBeFocused();
+  await query.fill("s");
+  const results = part(page, "palette-results").locator("li");
+  await expect(results.first()).toHaveAttribute("data-selected", "true");
+  const count = await results.count();
+  expect(count).toBeGreaterThan(1);
+  await page.keyboard.press("ArrowDown");
+  await expect(results.nth(1)).toHaveAttribute("data-selected", "true");
+  await expect(results.first()).not.toHaveAttribute("data-selected");
+  await page.keyboard.press("ArrowUp");
+  await expect(results.first()).toHaveAttribute("data-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  const marked = await results.nth(1).getAttribute("data-action-id");
+  await page.keyboard.press("Enter");
+  await expect(part(page, "palette")).toHaveCount(0);
+  expect(marked).not.toBeNull();
+});
+
+// The tester's ⌘ was a Mac's: on Windows and Linux the same commands take Ctrl, and ⌘
+// (the Windows key) does nothing.
+for (const [system, platform, agent] of [
+  [
+    "Windows",
+    "Win32",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+  ],
+  [
+    "Linux",
+    "Linux x86_64",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
+  ],
+] as const) {
+  test(`K6: on ${system} Ctrl undoes, opens the palette and copies`, async ({
+    page,
+  }) => {
+    await page.addInitScript(
+      ([platform, agent]) => {
+        Object.defineProperty(Navigator.prototype, "platform", {
+          get: () => platform,
+        });
+        Object.defineProperty(Navigator.prototype, "userAgent", {
+          get: () => agent,
+        });
+      },
+      [platform, agent],
+    );
+    await page.reload();
+    const main = page.locator("main");
+    await expect(solves(page)).toHaveCount(2);
+    await main.focus();
+
+    await page.keyboard.press("Meta+KeyK");
+    await expect(part(page, "palette")).toHaveCount(0);
+    await page.keyboard.press("Control+KeyK");
+    await expect(part(page, "palette-query")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(part(page, "palette")).toHaveCount(0);
+
+    await main.focus();
+    await page.keyboard.press("Delete");
+    await expect(solves(page)).toHaveCount(1);
+    await page.keyboard.press("Meta+KeyZ");
+    await expect(solves(page)).toHaveCount(1);
+    await page.keyboard.press("Control+KeyZ");
+    await expect(solves(page)).toHaveCount(2);
+
+    const scramble = part(page, "scramble");
+    await expect(scramble).toHaveAttribute("data-ready", "true");
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            document.body.setAttribute("data-copied", text);
+          },
+        },
+      });
+    });
+    await main.focus();
+    await page.keyboard.press("Control+KeyC");
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-copied",
+      (await scramble.textContent())?.trim() ?? "",
+    );
+  });
+}

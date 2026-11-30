@@ -67,14 +67,25 @@ export function byDay(
 type DaySpan = { days: number; from: string; to: string };
 const dayMs = 86_400_000;
 
-export function practice(days: readonly string[]): {
+export function practice(
+  days: readonly string[],
+  /** The civil date today: the run still going is the one that ends today or yesterday. */
+  today?: string,
+): {
   activeDays: number;
   longestRun: DaySpan | null;
   longestBreak: DaySpan | null;
+  /** The run that ends today, or yesterday (today's solves may still come); else null. */
+  currentRun: DaySpan | null;
 } {
   const first = days[0];
   if (first === undefined)
-    return { activeDays: 0, longestRun: null, longestBreak: null };
+    return {
+      activeDays: 0,
+      longestRun: null,
+      longestBreak: null,
+      currentRun: null,
+    };
 
   let longestRun = { days: 1, from: first, to: first };
   let longestBreak: DaySpan | null = null;
@@ -100,7 +111,13 @@ export function practice(days: readonly string[]): {
     previous = day;
     previousAt = at;
   }
-  return { activeDays: days.length, longestRun, longestBreak };
+  const behind =
+    today === undefined ? NaN : (Date.parse(today) - previousAt) / dayMs;
+  const currentRun =
+    behind === 0 || behind === 1
+      ? { days: runDays, from: runFrom, to: previous }
+      : null;
+  return { activeDays: days.length, longestRun, longestBreak, currentRun };
 }
 
 export function histogram(

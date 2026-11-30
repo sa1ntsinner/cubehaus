@@ -34,7 +34,7 @@ export function describeStatWindow(
   const kind = eventInfo(event).kind;
   if (kind === "multi" || rows.some((row) => row.event !== event)) return null;
 
-  const values = rows.map(resultValue);
+  const values = rows.map((row) => resultValue(row, precision));
   const value = statOf(values, stat);
   const formatted =
     kind === "moves"

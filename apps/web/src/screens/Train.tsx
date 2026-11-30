@@ -15,7 +15,6 @@ import {
   pllArrows,
   puzzleOf,
   recall,
-  recogMedian,
   recolour,
   review,
   reviewQueue,
@@ -61,13 +60,16 @@ import {
 } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { inMacDesktopApp } from "../desktop-widgets";
+import { haptic } from "../feel/haptics";
 import { HINT_GAP } from "../gesture-hints";
+import { strayControl } from "../input/focus-intent";
 import { learnGesture, nudge, takeHint } from "../input/hint-store";
 import { isTouchScreen } from "../input/touch-screen";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import type { Action } from "../keys/engine";
 import { Help } from "../keys/Help";
-import { inPhoneApp, vibrate } from "../phone-app";
+import { backToTimer, replaceRoute } from "../navigation";
+import { inPhoneApp } from "../phone-app";
 import { formatRunning } from "../running";
 import {
   CaseDiagram,
@@ -85,7 +87,9 @@ import type { Settings } from "../settings";
 import type { Text } from "../text";
 import {
   type AlgChoices,
+  caseFigures,
   caseLabels,
+  caseNickname,
   choiceOf,
   chooseAlg,
   type Drill,
@@ -107,8 +111,10 @@ import {
   showCase,
   storedMember,
   type TrainSet,
+  unmeasured,
 } from "../train-state";
 import { WIDGET_SET_KEY, widgetsChanged } from "../widget-snapshot";
+import { Tabs } from "./Tabs";
 import "../design/safe-area.css";
 import "../design/sheet.css";
 import "../design/train.css";
@@ -383,6 +389,15 @@ export function Train({
 }) {
   const t = words.train;
   const { set, mode, group } = parseTrainRoute(route);
+  // The way in from the timer (`#/train`, no set named) opens on the timer's puzzle where
+  // it has sets: a 2×2 session opens the 2×2's. A set chosen here names itself in the
+  // address, so the choice holds for the rest of the visit.
+  const timerEvent = view.current?.event;
+  const sessionOpening = view.dbState === null;
+  useLayoutEffect(() => {
+    if ((route !== "#/train" && route !== "#/train/") || sessionOpening) return;
+    replaceRoute(`#/train/${timerEvent === "222" ? "two-oll" : "pll"}/learn`);
+  }, [route, timerEvent, sessionOpening]);
   const [loaded, setLoaded] = useState<{
     set: SetId;
     cases: readonly TrainerCaseData[];
@@ -502,7 +517,7 @@ export function Train({
         return;
       }
       if (event.key !== "Escape") return;
-      location.hash = "#/";
+      backToTimer();
     }
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -574,7 +589,7 @@ export function Train({
     const timer = setTimeout(() => {
       stop();
       swallowSetClick.current = true;
-      vibrate([10]);
+      haptic("lift");
       setSetMenu(id);
     }, 450);
     window.addEventListener("pointermove", move);
@@ -748,7 +763,7 @@ export function Train({
     <Held.Provider value={faces}>
       <main data-no-timer data-part="train" data-mode={mode}>
         <nav>
-          <a href="#/" data-action="train-close">
+          <a href="#/" data-action="train-close" data-back>
             {words.timer}
           </a>
         </nav>
@@ -771,19 +786,16 @@ export function Train({
               {setName(family as Tab)}
             </button>
           </p>
-          <p data-part="train-modes">
-            {MODES.map((id) => (
-              <button
-                key={id}
-                type="button"
-                data-action="train-mode"
-                data-mode={id}
-                aria-pressed={id === mode}
-                onClick={() => go({ mode: id })}
-              >
-                {t.modes[id]}
-              </button>
-            ))}
+          <div data-part="train-modes">
+            <Tabs
+              part="train-mode-tabs"
+              ids={MODES}
+              selected={mode}
+              label={t.title}
+              name={(id) => t.modes[id]}
+              choose={(id) => go({ mode: id })}
+              item={(id) => ({ "data-action": "train-mode", "data-mode": id })}
+            />
             {/* The other puzzle, one quiet word at the bar's far end: the sets already say
                 which puzzle is open. */}
             <button
@@ -803,7 +815,7 @@ export function Train({
             >
               {t.puzzles[otherPuzzle]}
             </button>
-          </p>
+          </div>
         </div>
         {cases === null ||
         rows === null ||
@@ -1169,6 +1181,7 @@ function Learn({
     },
   });
   // On a touch screen, a few visits say how, once each.
+  const [touch] = useState(isTouchScreen);
   const [learnHint] = useState(() =>
     isTouchScreen() && !ollcp ? takeHint(["learn"], HINT_GAP) : null,
   );
@@ -1308,6 +1321,11 @@ function Learn({
             {words.gestures.hint.learn}
           </p>
         )}
+        {/* With a pointer and nothing drilled yet, the first step in one line; a touch
+            screen has its gesture's hint instead. */}
+        {!touch && !levelOne && selected.size === 0 && (
+          <p data-part="train-first">{t.firstPick}</p>
+        )}
         {openGroup && (
           // The way back to OLLCP's first list, in the form of the screen's own.
           <a
@@ -1446,6 +1464,8 @@ function Learn({
                       ref={c.id === open ? openPick : undefined}
                       data-action="train-pick"
                       aria-label={ollcp ? labelOf(c) : undefined}
+                      // What a press does, for a pointer's tip and a screen reader.
+                      title={selected.has(c.id) ? t.remove : t.add}
                       checked={selected.has(c.id)}
                       onChange={() => void toggleDrill(c.id)}
                     />
@@ -1479,6 +1499,12 @@ function Learn({
             <div data-part="train-case-title">
               <h2 ref={caseTitle} tabIndex={-1}>
                 {labelOf(current)}
+                {caseNickname(set, current) && (
+                  <span data-part="train-case-nickname">
+                    {" "}
+                    {caseNickname(set, current)}
+                  </span>
+                )}
               </h2>
               {family === "f2l" && cross && (
                 // The cross colour every F2L picture is drawn for, as the timer marks a
@@ -1619,8 +1645,8 @@ const WAITING_ALG = {
 } as TrainerCaseData["algs"][number];
 
 /**
- * The case's own medians where they help: recognition and execution over its last
- * attempts, each once it has three. Nothing before that.
+ * The case's own figures, one quiet line once it has an attempt: how many, the mean and
+ * best clean execution, the misses, and the mean recognition where it was timed.
  */
 function CaseNumbers({
   attempts,
@@ -1633,22 +1659,27 @@ function CaseNumbers({
   words: Text;
   precision: 2 | 3;
 }) {
-  const recog = recogMedian(attempts, caseId);
-  const exec = caseMedian(attempts, caseId);
-  if (recog === null && exec === null) return null;
+  const figures = caseFigures(attempts, caseId);
+  if (!figures) return null;
+  const f = words.train.figures;
   const format = (ms: number) => formatTime(ms, { precision });
+  const parts = [
+    f.attempts(figures.attempts),
+    figures.mean !== null && `${f.mean} ${format(figures.mean)}`,
+    figures.best !== null && `${f.best} ${format(figures.best)}`,
+    figures.missed > 0 && f.missed(figures.missed),
+    figures.recog !== null &&
+      `${words.train.recognition} ${format(figures.recog)}`,
+  ].filter(Boolean);
   return (
     <p data-part="train-numbers" data-case-numbers="">
-      {recog !== null && (
-        <span>
-          {words.train.recognition} <b>{format(recog)}</b>
-        </span>
-      )}
-      {exec !== null && (
-        <span>
-          {words.train.execution} <b>{format(exec)}</b>
-        </span>
-      )}
+      {/* A figure keeps its number and its word together; the line breaks between. */}
+      {parts.map((part, i) => (
+        <Fragment key={String(part)}>
+          {i > 0 && " · "}
+          <span>{part}</span>
+        </Fragment>
+      ))}
     </p>
   );
 }
@@ -1941,7 +1972,8 @@ function Practice({
         scramble: null,
       };
       setShown(picture);
-      moveDrill(showCase(byPicture, split));
+      // The first case of a sitting comes up on arrival, unasked: its wait is not reading.
+      moveDrill(showCase(byPicture, split, last !== null));
       const ask = draw ?? ++sequence.current;
       const showScramble = (text: string) => {
         if (byPicture) setPictureScramble({ picture, text });
@@ -2024,6 +2056,16 @@ function Practice({
     if (empty) setShown(null);
     else void nextRef.current(null);
   }, [empty, byPicture, split]);
+
+  // A case left standing while the page is hidden: the time it stood is not recognition.
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState === "hidden")
+        moveDrill(unmeasured(drillNow.current));
+    };
+    document.addEventListener("visibilitychange", hidden);
+    return () => document.removeEventListener("visibilitychange", hidden);
+  }, [moveDrill]);
 
   // The picture's first frame starts recognition. Keyed on the case shown only: a key
   // pressed before that frame must not cancel it.
@@ -2157,6 +2199,16 @@ function Practice({
       if (paused || event.defaultPrevented) return;
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey)
         return;
+      // A word a pointer pressed (Picture, Mine) does not take Space or Enter: the drill
+      // does, as the timer does (input/focus-intent.ts).
+      const stray =
+        event.code === "Space" || event.key === "Enter"
+          ? strayControl(event.target)
+          : null;
+      if (stray) {
+        if (event.key === "Enter") event.preventDefault();
+        stray.blur();
+      }
       // Any fresh key marks the case recognised or stops the clock, as on the timer.
       if (
         (drill.phase === "running" || drill.phase === "recognising") &&
@@ -2172,6 +2224,7 @@ function Practice({
         // so does Space on Next and Missed themselves. Space elsewhere (a mode word
         // left focused by a click) still goes on, as on the timer.
         const control =
+          !stray &&
           event.target instanceof Element &&
           event.target.closest("button, a, input, select, textarea, summary");
         if (
@@ -2200,6 +2253,7 @@ function Practice({
       // Space is let through to Next and Missed: the button acts on its key up.
       if (
         drill.phase === "stopped" &&
+        !strayControl(event.target) &&
         event.target instanceof Element &&
         event.target.closest('[data-part="train-after"] button')
       )

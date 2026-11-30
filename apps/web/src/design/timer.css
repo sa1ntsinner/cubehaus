@@ -41,11 +41,19 @@ main:has(> [data-part="scramble"]) {
      The foot lets the status line's 44 px targets reach a little into the indicator's
      band, so the words stand just above it rather than floating a band higher. */
   padding: calc(36px + env(safe-area-inset-top))
-    max(var(--s6), env(safe-area-inset-right))
+    max(var(--s6), env(safe-area-inset-right), var(--stage-gutter))
     max(var(--s5), calc(env(safe-area-inset-bottom) - var(--s3)))
-    max(var(--s6), env(safe-area-inset-left));
+    max(var(--s6), env(safe-area-inset-left), var(--stage-gutter));
   container-type: inline-size;
   outline: none;
+}
+/* A very wide window (2026-11-26): the stage keeps the shape of a 16:9 screen as tall as
+   the window, at least 1920 px wide, and stands centred in it, so the file, the picture,
+   the session and the actions stay near the time instead of in far corners. A window up
+   to 1920 px wide is laid out as before. */
+main[data-timer-surface],
+main:has(> [data-part="scramble"]) {
+  --stage-gutter: calc((100% - max(1920px, 100dvh * 16 / 9)) / 2 + var(--s6));
 }
 
 main[data-layout="times"] {
@@ -74,36 +82,42 @@ main > [data-part="focus-history"] {
     color: var(--ink);
   }
 }
-[data-part="focus-history"] button:disabled {
-  opacity: 0.35;
-}
 
 /* ---- the scramble ---- */
 /*
  * Previous and next scramble bracket the scramble as it reads: ‹ in the margin before its
- * first move, › right after its last. They belong to a pointer: they show while it is over
- * the scramble or while one of them has the keyboard's focus, and take no room (› is a
- * zero-width box whose glyph hangs past the last move), so nothing moves when they show. A
- * touch screen swipes the scramble instead and never sees them. The glyphs are drawn by CSS
- * so the scramble's text (copy, selection) stays the moves alone. Each target is 28 px wide
- * and one scramble line tall (the line height is inherited in px).
+ * first line, › in the margin after its last (2026-11-26: they showed only under a hovering
+ * pointer, a phone had none, and › was a zero-width box whose glyph drew over the last
+ * move). They stand whenever the scramble can be stepped, quiet: `dim`, `ink` under the
+ * pointer, and Previous `gutter` (unavailable, section 17a) with nothing before it. They
+ * take no room, so nothing moves when they come and go. A narrow window and a touch screen
+ * have no margin to hold them: both stand under the scramble's right end, 44 px targets on
+ * touch, where a thumb finds them and nothing of the timer's own lies. The glyphs are drawn
+ * by CSS so the scramble's text (copy, selection) stays the moves alone.
  */
 main > [data-part="scramble"] {
   position: relative;
 }
 main > [data-part="scramble"] > [data-action^="scramble-"] {
-  height: max(28px, 1lh);
+  position: absolute;
+  width: 32px;
+  height: max(32px, 1lh);
   font-family: var(--font-mono);
   font-weight: 500;
   font-size: clamp(20px, 0.7em, 30px);
-  color: var(--gutter);
-  opacity: 0;
+  /* The scramble's own line (inherited in px): each glyph centres on its line. */
+  color: var(--dim);
 }
 main > [data-part="scramble"] > [data-action^="scramble-"]::before {
   display: grid;
   place-items: center;
-  width: 28px;
+  width: 100%;
   height: 100%;
+}
+main
+  > [data-part="scramble"]
+  > [data-action^="scramble-"][aria-disabled="true"] {
+  color: var(--gutter);
 }
 /* Only between solves: while holding, inspecting or timing the scramble is not stepped. */
 main:not([data-phase="idle"], [data-phase="stopped"])
@@ -111,104 +125,86 @@ main:not([data-phase="idle"], [data-phase="stopped"])
   > [data-action^="scramble-"] {
   visibility: hidden;
 }
+/* Nor before there is a scramble to step from: its line has no height yet, and the steps,
+   placed from its foot, stood over the time's digits until the moves came (2026-11-27,
+   a 7×7 at launch on the iPhone). */
+main > [data-part="scramble"][data-ready="false"] > [data-action^="scramble-"] {
+  visibility: hidden;
+}
 main > [data-part="scramble"] > [data-action="scramble-previous"] {
-  position: absolute;
   top: 0;
-  left: -32px;
+  left: -44px;
 }
 main > [data-part="scramble"] > [data-action="scramble-previous"]::before {
   content: "‹";
 }
 main > [data-part="scramble"] > [data-action="scramble-next"] {
-  position: relative;
-  display: inline-block;
-  width: 0;
-  vertical-align: top;
+  bottom: 0;
+  right: -44px;
 }
 main > [data-part="scramble"] > [data-action="scramble-next"]::before {
   content: "›";
-  position: absolute;
-  top: 0;
-  left: 4px;
 }
-/* Multi-Blind's cubes are blocks, so › would open a line of its own: it stands at the right
-   end of the last cube's line instead. */
-main
-  > [data-part="scramble"][data-event="333mbf"]
-  > [data-action="scramble-next"] {
-  position: absolute;
-  top: auto;
-  bottom: 0;
-  right: -32px;
-  width: 28px;
-}
-main
-  > [data-part="scramble"][data-event="333mbf"]
-  > [data-action="scramble-next"]::before {
-  position: static;
-}
-/* The global press scale would shift a zero-width box; the glyph gives instead. */
+/* The glyph gives under a press, not the box (it stands by an absolute place). */
 main > [data-part="scramble"] > [data-action^="scramble-"]:active {
-  transform: none;
-}
-main > [data-part="scramble"] > [data-action^="scramble-"]:active::before {
-  scale: 0.9;
-}
-main
-  > [data-part="scramble"]:has(> [data-action^="scramble-"]:focus-visible)
-  > [data-action^="scramble-"] {
-  opacity: 1;
-}
-@media (hover: hover) {
-  main > [data-part="scramble"]:hover > [data-action^="scramble-"] {
-    opacity: 1;
-  }
-}
-@media (hover: hover) {
-  main > [data-part="scramble"] > [data-action^="scramble-"]:hover {
-    color: var(--ink);
-  }
-}
-/* The ring goes round the glyph's target, not the zero-width box. */
-main > [data-part="scramble"] > [data-action^="scramble-"]:focus-visible {
-  outline: none;
+  --press: 1;
 }
 main
   > [data-part="scramble"]
-  > [data-action^="scramble-"]:focus-visible::before {
-  outline: 2px solid var(--double);
-  outline-offset: -4px;
+  > [data-action^="scramble-"]:not([aria-disabled="true"]):active::before {
+  scale: 0.9;
+}
+@media (hover: hover) {
+  main
+    > [data-part="scramble"]
+    > [data-action^="scramble-"]:not([aria-disabled="true"]):hover {
+    color: var(--ink);
+  }
+}
+/* The ring goes round the glyph's target, clear of the moves. */
+main > [data-part="scramble"] > [data-action^="scramble-"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
   border-radius: 4px;
 }
-/* A narrow window with a mouse has no margin to hold them: both stand under the scramble's
-   right end, beside the picture, which keeps to the left. */
-@media (max-width: 699px) {
+/* A narrow window, and any touch screen: both under the scramble's right end. */
+@media (max-width: 699px), (hover: none), (pointer: coarse) {
   main > [data-part="scramble"] > [data-action^="scramble-"] {
-    position: absolute;
-    top: 100%;
-    left: auto;
-    width: 28px;
-    height: 28px;
-    font-size: 20px;
-  }
-  main > [data-part="scramble"] > [data-action^="scramble-"]::before {
-    position: static;
-  }
-  main > [data-part="scramble"] > [data-action="scramble-previous"] {
-    right: 28px;
-  }
-  main > [data-part="scramble"] > [data-action="scramble-next"],
-  main
-    > [data-part="scramble"][data-event="333mbf"]
-    > [data-action="scramble-next"] {
     top: 100%;
     bottom: auto;
+    left: auto;
+    width: 32px;
+    height: 32px;
+    font-size: 20px;
+  }
+  main > [data-part="scramble"] > [data-action="scramble-previous"] {
+    right: 32px;
+  }
+  main > [data-part="scramble"] > [data-action="scramble-next"] {
     right: 0;
+  }
+  /* A drill or cross line under the scramble starts below the steps, not beneath them. */
+  main:has(> [data-part="scramble"] > [data-action^="scramble-"])
+    > :is([data-part="drill"], [data-part="cross"]) {
+    margin-top: 32px;
   }
 }
 @media (hover: none), (pointer: coarse) {
   main > [data-part="scramble"] > [data-action^="scramble-"] {
-    display: none;
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+  }
+  /* The glyphs' ink keeps to the block's right edge; the targets reach past it. */
+  main > [data-part="scramble"] > [data-action="scramble-next"] {
+    right: -12px;
+  }
+  main > [data-part="scramble"] > [data-action="scramble-previous"] {
+    right: 32px;
+  }
+  main:has(> [data-part="scramble"] > [data-action^="scramble-"])
+    > :is([data-part="drill"], [data-part="cross"]) {
+    margin-top: 44px;
   }
 }
 /* Square-1: a turn pair and its slash break as one. */
@@ -217,25 +213,25 @@ main
 }
 
 /*
- * Moves stand in fixed slots like code columns: a slot is the event's widest move plus the
- * space after it, in whole ch, so every column lines up. The box is as wide as --per slots
- * and centred; its lines start at its left edge. The size fills the width up to --max.
+ * A line's measure is budgeted using the widest moves for the event. Within
+ * that measure each move takes its natural width with one gap between moves.
  */
 main > [data-part="scramble"] {
   grid-area: scramble;
   justify-self: center;
   box-sizing: border-box;
   width: fit-content;
-  max-width: calc(var(--per-shown) * var(--slot) * 1ch);
+  max-width: calc(var(--per-shown) * var(--move-measure) * 1ch);
   margin: 0;
   font-family: var(--font-mono);
   font-weight: 500;
   text-align: left;
+  word-spacing: -0.4ch;
   /* Whole pixels: N lines and the reserved N lines are the same height to the pixel. */
   line-height: round(1.35em, 1px);
   /* One 3×3 scramble on one line at a laptop's width. */
   --per: 21;
-  --slot: 3;
+  --move-measure: 3;
   --max: 44px;
   /* --lines: the lines the event reserves, the most its scrambles take at --per (measured);
      the box keeps that height, so nothing below it moves from one scramble to the next.
@@ -260,22 +256,23 @@ main > [data-part="scramble"] {
     var(--plines),
     1px
   );
-  font-size: max(
+  --scramble-size: max(
     var(--text-floor),
     min(
       var(--max) *
       var(--size-scramble, 1),
       100cqi /
-      (var(--per-shown) * var(--slot) * 0.6),
+      (var(--per-shown) * var(--move-measure) * 0.6),
       36vh /
       (var(--lines-shown) * 1.35)
     )
   );
+  font-size: var(--scramble-size);
   min-height: calc(var(--lines-shown) * 1lh);
 }
 main > [data-part="scramble"] [data-move] {
   display: inline-block;
-  min-width: calc((var(--slot) - 1) * 1ch);
+  white-space: nowrap;
 }
 main > [data-part="scramble"][data-event="222"],
 main > [data-part="scramble"][data-event="skewb"] {
@@ -285,7 +282,7 @@ main > [data-part="scramble"][data-event="skewb"] {
 main > [data-part="scramble"][data-event="pyram"] {
   --per: 15;
 }
-/* 21 moves and up to two wide turns that are a character wider than a slot. */
+/* Leave room for the blindfolded orientation suffix. */
 main > [data-part="scramble"][data-event="333bf"] {
   --per: 24;
 }
@@ -296,12 +293,12 @@ main > [data-part="scramble"]:is([data-event="333fm"], [data-event="fto"]) {
 main > [data-part="scramble"]:is([data-event="444"], [data-event="444bf"]) {
   --per: 16;
   --lines: 3;
-  --slot: 4;
+  --move-measure: 4;
 }
 main > [data-part="scramble"]:is([data-event="555"], [data-event="555bf"]) {
   --per: 15;
   --lines: 4;
-  --slot: 5;
+  --move-measure: 5;
 }
 /* The blindfolded orientation suffix can take one more line. */
 main > [data-part="scramble"][data-event="444bf"] {
@@ -313,33 +310,30 @@ main > [data-part="scramble"][data-event="555bf"] {
 main > [data-part="scramble"][data-event="666"] {
   --per: 16;
   --lines: 5;
-  --slot: 5;
+  --move-measure: 5;
 }
 main > [data-part="scramble"][data-event="777"] {
   --per: 17;
   --lines: 6;
-  --slot: 5;
+  --move-measure: 5;
 }
 main > [data-part="scramble"][data-event="minx"] {
   --per: 11;
   --lines: 7;
-  --slot: 4;
+  --move-measure: 4;
   --max: 30px;
   line-height: round(1.5em, 1px);
 }
 main > [data-part="scramble"][data-event="clock"] {
   --per: 8;
   --lines: 2;
-  --slot: 6;
+  --move-measure: 6;
 }
 /* Square-1's turn pairs differ in length; they flow as text. */
 main > [data-part="scramble"][data-event="sq1"] {
   --per: 7;
   --lines: 3;
-  --slot: 8.2;
-}
-main > [data-part="scramble"][data-event="sq1"] [data-move] {
-  min-width: 0;
+  --move-measure: 8.2;
 }
 /* Multi-Blind: one 3×3 scramble with its orientation suffix per line, numbered in the
    gutter like the file's lines; a line that wraps hangs under its cube's first move. */
@@ -348,7 +342,7 @@ main > [data-part="scramble"][data-event="333mbf"] {
   --lines: 3;
   --max: 19px;
   line-height: round(1.6em, 1px);
-  max-width: calc((var(--per) * var(--slot) + 3) * 1ch);
+  max-width: calc((var(--per) * var(--move-measure) + 3) * 1ch);
   counter-reset: cube;
   /* As many lines as cubes: nothing to reserve, and nothing to give either. A grid row may
      squeeze an item down to its min-height, which drew the second cube over the counts on a
@@ -371,6 +365,7 @@ main > [data-part="scramble"][data-event="333mbf"] br {
   text-indent: 0;
   color: var(--gutter);
 }
+/* biome-ignore lint/style/noDescendingSpecificity: the rule above styles a different element */
 [data-part="cube-scramble"] [data-move] {
   text-indent: 0;
 }
@@ -389,12 +384,22 @@ main > [data-part="scramble"][data-event="333mbf"] br {
 }
 main > [data-part="scramble"][data-ready="false"] {
   font-family: var(--font-ui);
+  /* Words, not moves: the scramble's tightened gaps would close up their spaces. */
+  word-spacing: normal;
   font-weight: 400;
   font-size: 15px;
   color: var(--gutter);
 }
 /* Words only once the wait is long enough to notice (a 3×3 scramble takes a tenth of a
    second): hidden, then shown, with no motion. */
+/* Waiting in its small words, the box keeps the lines the scramble will take, so the
+   first scramble moves nothing under it (it shifted the time and the file on load). */
+main:not([data-touch-phone]) > [data-part="scramble"][data-ready="false"] {
+  min-height: calc(
+    var(--lines-shown) *
+    round(1.35 * var(--scramble-size), 1px)
+  );
+}
 main > [data-part="scramble"] [data-part="scramble-wait"] {
   font-family: var(--font-mono);
   animation: scramble-wait 700ms step-end both;
@@ -471,6 +476,12 @@ main > output[data-part="time"][data-phase="inspecting"][data-penalty="plus2"] {
 main > output[data-part="time"][data-phase="inspecting"][data-penalty="dnf"] {
   --hue: var(--error);
 }
+/* Armed during inspection (the hold is long enough, the count still runs): the count
+   turns the colour of a timer's ready light. A price already due keeps its own hue. */
+main
+  > output[data-part="time"][data-phase="inspecting"][data-armed][data-penalty="ok"] {
+  --hue: var(--pb);
+}
 /* The empty zero of a session without solves. */
 main[data-phase="idle"]
   > output[data-part="time"]:not([data-phase], [data-penalty]) {
@@ -514,38 +525,6 @@ main[data-phase="holding"] > output[data-part="time"] {
 @keyframes time-rise {
   to {
     --rise: 100%;
-  }
-}
-
-main[data-touch-phone] > [data-action="inspection-cancel"] {
-  position: absolute;
-  inset-inline-end: var(--phone-rail);
-  inset-block-end: var(--phone-foot);
-  min-width: 44px;
-  min-height: 44px;
-  padding-inline: var(--s2);
-  color: var(--dim);
-  font-weight: 600;
-}
-main[data-touch-phone]
-  > [data-action="inspection-cancel"][data-holding]
-  > span {
-  color: transparent;
-  -webkit-text-stroke: 0.6px var(--ink);
-  background-image: linear-gradient(
-    to top,
-    var(--ink) var(--rise),
-    transparent var(--rise)
-  );
-  background-clip: text;
-  animation: time-rise var(--cancel-hold) linear forwards;
-}
-@media (prefers-reduced-motion: reduce) {
-  main[data-touch-phone]
-    > [data-action="inspection-cancel"][data-holding]
-    > span {
-    color: var(--ink);
-    animation: none;
   }
 }
 
@@ -660,6 +639,27 @@ main > output[data-part="time"][data-feedback="unavailable"] {
   }
 }
 
+/* ---- the first solves (DESIGN.md section 7): one quiet line under the count, in the
+   averages' row, which an empty session, inspection and a hold leave free. It names
+   inspection and, armed, says to let go; it is never there while the clock runs. ---- */
+main > [data-part="cue"] {
+  grid-area: stats;
+  justify-self: center;
+  align-self: start;
+  max-width: 100%;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--dim);
+  text-align: center;
+  text-wrap: balance;
+  pointer-events: none;
+}
+main[data-phase="ready"] > [data-part="cue"] {
+  color: var(--ink);
+}
+
 /* ---- the two stats under the time ---- */
 main > [data-part="stats"] {
   grid-area: stats;
@@ -685,6 +685,12 @@ main > [data-part="stats"] {
 }
 main > [data-part="stats"]:not(:has([data-slot="today"])) {
   width: max-content;
+  /* Wider than a narrow middle column, the pair reaches past it, centred, rather than
+     squeezing one slot's words into the next (720 px: "ao5 in 2ao12 in 9"). */
+  max-width: none;
+}
+[data-part="stats-now"] > [data-slot] {
+  flex-shrink: 0;
 }
 [data-part="stats-now"] [data-part="slot-name"] {
   font-family: var(--font-mono);
@@ -755,11 +761,15 @@ main > [data-part="file"] {
   /* Older lines fade into the file's top edge, so no line ever shows cut in half. The
      fade stops above the newest line (--row, one line as measured, 32 px before it is), so
      a list that short reads whole. */
-  mask-image: linear-gradient(
+  --file-mask: linear-gradient(
     to bottom,
     transparent 0,
     #000 min(var(--row, 32px), max(0px, 100% - var(--row, 32px)))
   );
+  mask-image: var(--file-mask);
+}
+[data-part="solves"][data-file-start] {
+  mask-image: none;
 }
 [data-part="solves"]::-webkit-scrollbar {
   display: none;
@@ -835,7 +845,29 @@ main:not([data-phase="idle"], [data-phase="stopped"])
   border-radius: 3px;
 }
 [data-part="solves"] [data-action="solve-show"]:active:not(:disabled) {
-  transform: none;
+  --press: 1;
+}
+/* On touch the whole line is the time's target, not the 48 px of its figures: the line
+   keeps its 26-27 px pitch (section 4), so the target runs across it instead (2026-11-26).
+   The line's other words stay their own targets above it. */
+@media (pointer: coarse) {
+  [data-part="solves"] > li {
+    position: relative;
+  }
+  [data-part="solves"] [data-action="solve-show"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  [data-part="solves"] > li button:not([data-action="solve-show"]) {
+    position: relative;
+    z-index: 1;
+  }
+  /* The comment word takes the line's height and a little either side. */
+  [data-part="solves"] [data-action="comment-edit"] {
+    margin: -5px calc(-1 * var(--s2));
+    padding: 5px var(--s2);
+  }
 }
 [data-part="solve-time"] {
   font-family: var(--font-solid);
@@ -955,6 +987,7 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
   background: none;
   padding: var(--s2);
 }
+/* biome-ignore lint/style/noDescendingSpecificity: the rule above styles a different element */
 [data-part="comment-form"] button {
   color: var(--dim);
 }
@@ -974,25 +1007,11 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
     color: var(--ink);
   }
 }
-main > [data-part="file"] [data-action="solves-more"] {
-  font-size: max(var(--text-floor), calc(13px * var(--size-times, 1)));
-  color: var(--gutter);
-}
-@media (hover: hover) {
-  /* The wheel scrolls the file; the word is for the keyboard and for whoever looks for
-     it, so it waits for the pointer over the file or the focus, in line with the numbers. */
-  main > [data-part="file"] [data-action="solves-more"] {
-    padding-inline: var(--s2);
-    opacity: 0;
-    transition: opacity 120ms ease;
-  }
-  main > [data-part="file"]:hover [data-action="solves-more"],
-  main > [data-part="file"] [data-action="solves-more"]:focus-visible {
-    opacity: 1;
-  }
-  main > [data-part="file"] [data-action="solves-more"]:hover {
-    color: var(--ink);
-  }
+[data-part="solves"] > [data-part="solves-sentinel"] {
+  padding: 0;
+  flex: 0 0 1px;
+  margin-bottom: -1px;
+  pointer-events: none;
 }
 
 /* The totals at the foot of the file: best and mean; the rest stays for those who look. */
@@ -1042,6 +1061,7 @@ main > [data-part="last-actions"] {
   font-weight: 700;
   font-size: 15px;
 }
+/* biome-ignore lint/style/noDescendingSpecificity: the rule above styles a different element */
 [data-part="last-actions"] button {
   color: var(--dim);
   white-space: nowrap;
@@ -1084,7 +1104,17 @@ main > [data-part="last-actions"] {
 [data-part="last-actions"] [data-action="undo"]:disabled {
   display: none;
 }
+/* `Без штрафа` does not fit beside +2, DNF and Delete in the desktop column: it takes the
+   line above them, so they keep their places instead of Delete dropping alone below. */
+:lang(ru) main > [data-part="last-actions"] > [data-action="penalty-ok"] {
+  flex-basis: 100%;
+  text-align: end;
+}
+/* With no solve to act on (a new session, typing before the first time) the actions are
+   hidden, also from a screen reader, and keep their places so nothing moves when one
+   arrives. */
 [data-part="last-actions"] button:disabled {
+  visibility: hidden;
   opacity: 0;
   pointer-events: none;
 }
@@ -1105,7 +1135,7 @@ main > footer[data-part="status-line"] {
 [data-part="status-line"] > nav:last-child {
   margin-left: auto;
   display: flex;
-  gap: var(--s5);
+  gap: var(--s4);
 }
 /* With a pointer on a wide screen the line has three places, one under each column: the
    session under the picture, the screen's own words on the axis under the time, the last
@@ -1178,35 +1208,6 @@ main > footer[data-part="status-line"] {
     text-underline-offset: 0.25em;
   }
 }
-/* Secondary controls wait until the pointer comes to the line (DESIGN.md section 1). */
-[data-part="status-line"] > label {
-  opacity: 0;
-  transition: opacity 140ms ease;
-}
-/* Focus reveals it only when it is the select's own: a link in the line that takes focus on
-   its way to another screen (Algorithms, Progress) must not light the entry mode up. */
-[data-part="status-line"] > label:focus-within {
-  opacity: 1;
-}
-@media (hover: hover) {
-  [data-part="status-line"]:hover > label {
-    opacity: 1;
-  }
-}
-@media (hover: hover) {
-  [data-part="status-line"] select:hover {
-    color: var(--ink);
-  }
-}
-[data-part="status-line"] > label {
-  display: flex;
-  gap: var(--s2);
-  align-items: baseline;
-}
-[data-part="status-line"] > label select {
-  color: var(--ink);
-}
-
 /* Physical hand keys stand just above the time while the keyboard mode is active. */
 main > [data-part="hand-keys"] {
   grid-column: 2;
@@ -1246,7 +1247,8 @@ main[data-phase="ready"]
   > :not(
     output[data-part="time"],
     [data-part="scramble"],
-    [data-part="hand-keys"]
+    [data-part="hand-keys"],
+    [data-part="cue"]
   ) {
   opacity: 0;
   transition: opacity 140ms ease;
@@ -1261,6 +1263,7 @@ main[data-inspecting]
     [data-part="file"],
     [data-part="last-actions"],
     [data-part="focus-history"],
+    [data-part="message-place"],
     footer[data-part="status-line"]
   ) {
   opacity: 0;
@@ -1272,7 +1275,8 @@ main[data-phase="holding"]:not([data-inspecting])
   > :not(
     output[data-part="time"],
     [data-part="scramble"],
-    [data-part="hand-keys"]
+    [data-part="hand-keys"],
+    [data-part="cue"]
   ) {
   opacity: 0;
   transition: opacity var(--hold, 300ms) linear;
@@ -1285,6 +1289,7 @@ main[data-timer-surface]
     [data-part="file"],
     [data-part="last-actions"],
     [data-part="time-under"],
+    [data-part="message-place"],
     footer[data-part="status-line"]
   ) {
   transition: opacity 140ms ease;
@@ -1298,11 +1303,19 @@ main[data-phase="ready"] > [data-part="scramble"] {
   opacity: 0.3;
   transition: opacity 140ms ease;
 }
-/* Held during inspection the rest of the screen stays as inspection has it: the scramble
-   is still being read (section 7). */
-main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
-  > [data-part="scramble"] {
+/* Held during inspection the scramble is still being read (section 7); armed, it steps
+   back to 0.3 as before any start. */
+main[data-inspecting][data-phase="holding"] > [data-part="scramble"] {
   opacity: 1;
+}
+/* A press on the start key or the screen during inspection shows at once: the count sinks
+   a little, as a pressed key does, and stays down until the hold lets go. */
+main[data-inspecting] > output[data-part="time"][data-phase="inspecting"] {
+  transition: scale 70ms ease-out;
+}
+main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
+  > output[data-part="time"][data-phase="inspecting"] {
+  scale: 0.94;
 }
 
 /* ---- phone: one column, the scramble first, the time and its stats centred, the file,
@@ -1473,7 +1486,7 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
     max-height: round(down, min(30dvh, var(--room, 30dvh)), var(--row, 1px));
     /* No line is cut here, so the one at the top is drawn whole and only dimmed, to say
        there is more above, instead of fading to bits of letters. */
-    mask-image: linear-gradient(
+    --file-mask: linear-gradient(
       to bottom,
       rgb(0 0 0 / 0.3) 0,
       #000 min(var(--row, 32px), max(0px, 100% - var(--row, 32px)))
@@ -1539,10 +1552,6 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
     grid-column: 5;
     justify-self: start;
   }
-  /* The entry mode is a setting; on a phone it lives only in Settings. */
-  [data-part="status-line"] > label {
-    display: none;
-  }
 }
 
 /* A short phone (an SE, a small Android): the scramble keeps to about a quarter of the
@@ -1565,7 +1574,7 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
         var(--max) *
         var(--size-scramble, 1),
         100cqi /
-        (var(--per-shown) * var(--slot) * 0.6),
+        (var(--per-shown) * var(--move-measure) * 0.6),
         var(--cap) /
         (var(--short-lines-shown) * 1.35)
       )
@@ -1664,10 +1673,10 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
   main > [data-part="scramble"][data-event]:is([data-event^="555"]) {
     --plines: 5;
   }
-  main > [data-part="scramble-picture"],
   main > [data-part="file"] [data-part="solves-empty"] {
     display: none;
   }
+  /* biome-ignore lint/style/noDescendingSpecificity: the narrower rule above overrides this one on purpose */
   main > output[data-part="time"] {
     font-size: calc(min(14vw, 20dvh) * var(--size-time, 1));
   }
@@ -1836,6 +1845,7 @@ main [data-part="stat-picker"] [data-part="custom-stat"] button {
   gap: var(--s2) var(--s4);
   grid-column: 1 / -1;
 }
+/* biome-ignore lint/style/noDescendingSpecificity: the rule above styles a different element */
 [data-part="average-picker-actions"] button {
   min-height: 44px;
 }
@@ -1925,7 +1935,9 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
   min-height: 30px;
   padding: 0 var(--s2);
   border-radius: 4px;
-  transition: background-color 100ms var(--ease);
+  transition:
+    background-color 100ms var(--ease),
+    var(--press-t);
 }
 [data-part="attempts"] > li[data-shown] > button {
   background: var(--line);
@@ -2062,21 +2074,19 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
   }
 }
 
-/* Two ways to read the portrait scramble at the same type size. The normal spaces stay
-   in the copyable text; word spacing tightens the fixed columns. */
+/* The portrait scramble keeps its reserved space and type at touch widths. */
 @media (max-width: 699px) and (min-height: 431px) and (hover: none) and (
     pointer: coarse
   ) {
   main > [data-part="scramble"][data-ready="true"] {
     --per: 7;
-    --slot: 2.65;
-    --gap: 0.65;
+    --move-measure: 2.65;
     --max: 24px;
     --plines: 3;
     --cap: 36dvh;
     justify-self: center;
     align-content: end;
-    width: calc(var(--per) * var(--slot) * 1ch + 0.15ch);
+    width: calc(var(--per) * var(--move-measure) * 1ch + 0.15ch);
     max-width: 100%;
     font-size: max(
       var(--text-floor),
@@ -2084,15 +2094,11 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
         var(--max) *
         var(--size-scramble, 1),
         100cqi /
-        ((var(--per) * var(--slot) + 0.15) * 0.601),
+        ((var(--per) * var(--move-measure) + 0.15) * 0.601),
         var(--cap) /
         (var(--plines) * 1.35)
       )
     );
-    word-spacing: calc((var(--gap) - 1) * 1ch);
-  }
-  main > [data-part="scramble"] [data-move] {
-    min-width: calc((var(--slot) - var(--gap, 1)) * 1ch);
   }
   main
     > [data-part="scramble"][data-ready="true"]:is(
@@ -2105,7 +2111,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
   }
   main > [data-part="scramble"][data-ready="true"][data-event="333bf"] {
     --per: 8;
-    --slot: 3.65;
+    --move-measure: 3.65;
   }
   main
     > [data-part="scramble"][data-ready="true"]:is(
@@ -2116,7 +2122,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     --plines: 4;
   }
   main > [data-part="scramble"][data-ready="true"][data-event="fto"] {
-    --slot: 3.65;
+    --move-measure: 3.65;
     --max: 19px;
   }
   main
@@ -2125,7 +2131,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
       [data-event="444bf"]
     ) {
     --per: 9;
-    --slot: 3.65;
+    --move-measure: 3.65;
     --max: 17px;
     --plines: 6;
   }
@@ -2137,7 +2143,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
       [data-event="777"]
     ) {
     --per: 9;
-    --slot: 4.65;
+    --move-measure: 4.65;
     --max: 14px;
     --plines: 7;
   }
@@ -2149,19 +2155,18 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
   }
   main > [data-part="scramble"][data-ready="true"][data-event="minx"] {
     --per: 11;
-    --slot: 3.65;
+    --move-measure: 3.65;
     --max: 15px;
     --plines: 7;
   }
   main > [data-part="scramble"][data-ready="true"][data-event="clock"] {
     --per: 7;
-    --slot: 5.65;
+    --move-measure: 5.65;
     --max: 16px;
   }
   main > [data-part="scramble"][data-ready="true"][data-event="sq1"] {
     --per: 4;
-    --slot: 8.2;
-    --gap: 1;
+    --move-measure: 8.2;
     --max: 17px;
     --plines: 5;
   }
@@ -2169,7 +2174,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     --per: 13;
     --max: 12.5px;
     --plines: 1;
-    width: calc((var(--per) * var(--slot) + 3.15) * 1ch);
+    width: calc((var(--per) * var(--move-measure) + 3.15) * 1ch);
     min-height: min-content;
   }
   main:has(> [data-part="scramble"]) > [data-part="scramble-picture"] {
@@ -2326,6 +2331,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
   main[data-commenting]
     > :is(
       footer[data-part="status-line"],
+      [data-part="message-place"],
       [data-part="file"],
       [data-part="stats"],
       [data-part="last-actions"]
@@ -2359,42 +2365,10 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     transform: translate3d(0, var(--comment-lift, 0px), 0);
     transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  main > footer[data-part="status-line"] > [data-kind="undo-delete"] {
-    display: flex;
-    align-items: center;
-    gap: var(--s2);
-    padding-block: 0;
-  }
-  [data-kind="undo-delete"] > button {
-    min-width: 44px;
-    min-height: 44px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  [data-part="status-line"]:has(> [data-kind="undo-delete"])
-    > [data-part="notice"]:not([data-kind="undo-delete"]) {
+  /* While Undo is offered no other line stands over the row. */
+  [data-part="status-line"]:has([data-action="undo-delete"])
+    > [data-part="notice"] {
     display: none;
-  }
-}
-/* Keep the longer Russian links and the session name legible on the narrowest phones. */
-@media (max-width: 360px) and (min-height: 431px) and (hover: none) and (
-    pointer: coarse
-  ) {
-  :root:lang(ru)
-    main
-    > [data-part="status-line"]
-    > nav
-    [data-action="train"]
-    [data-word="long"] {
-    display: none;
-  }
-  :root:lang(ru)
-    main
-    > [data-part="status-line"]
-    > nav
-    [data-action="train"]
-    [data-word="short"] {
-    display: inline;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2445,10 +2419,54 @@ main[data-touch-phone]:has(> [data-part="last-actions"][data-selecting])
   > [data-part="solves"] {
   mask-image: none;
 }
+/* Before the first solve there is nothing to average: the slots wait unseen, holding
+   their place so nothing moves when the first time arrives. A session with no solve in
+   its file has none, whatever the last time on screen came from. */
+main[data-no-solves] > [data-part="stats"] {
+  visibility: hidden;
+}
 main[data-touch-phone][data-empty-session]
   > :is([data-part="stats"], [data-part="focus-history"]),
 main[data-touch-phone] > [data-part="time-under"]:empty {
   display: none;
+}
+/* A phone's ground clears for the attempt and comes back as one quiet move: the scramble
+   and its picture go and come with the slots, the file and the status row, all on one
+   short fade (`--stage-ms`; owner on the iPhone, 2026-11-26: the two went and came at
+   once, the picture lighting the black ground in a single frame). The phase changes at
+   once and the timer waits for none of it; only the paint eases, and unseen they take
+   no touch. */
+main[data-touch-phone]:is([data-phase="idle"], [data-phase="stopped"]):not(
+    [data-inspecting],
+    [data-commenting]
+  )
+  > :is(
+    [data-part="scramble"],
+    [data-part="scramble-picture"],
+    [data-part="time-under"],
+    [data-part="stats"],
+    [data-part="file"],
+    [data-part="focus-history"],
+    footer[data-part="status-line"]
+  ):not([data-swipe-with], [data-swipe-release]) {
+  transition:
+    opacity var(--stage-ms) ease,
+    visibility 0s;
+}
+main[data-touch-phone]:is(
+    [data-phase="ready"],
+    [data-phase="running"],
+    [data-inspecting]
+  )
+  > :is(
+    [data-part="time-under"],
+    [data-part="stats"],
+    [data-part="file"],
+    [data-part="focus-history"],
+    [data-part="message-place"],
+    footer[data-part="status-line"]
+  ) {
+  transition: opacity var(--stage-ms) ease;
 }
 main[data-touch-phone]:is(
     [data-phase="holding"],
@@ -2457,18 +2475,29 @@ main[data-touch-phone]:is(
     [data-inspecting]
   )
   > :is([data-part="scramble"], [data-part="scramble-picture"]) {
+  opacity: 0;
   visibility: hidden;
+  transition:
+    opacity var(--stage-ms) ease,
+    visibility 0s var(--stage-ms);
 }
-[data-part="phone-scramble-break"] {
-  display: none;
+/* Held with no inspection, they clear in the time the ink takes to rise, as the rest. */
+main[data-touch-phone][data-phase="holding"]:not([data-inspecting])
+  > :is([data-part="scramble"], [data-part="scramble-picture"]) {
+  transition:
+    opacity var(--hold, 300ms) linear,
+    visibility 0s var(--hold, 300ms);
 }
 
+[data-part="balanced-scramble-break"] {
+  display: none;
+}
 /* C on a touch phone (DESIGN.md section 4, 2026-11-24 correction): the scramble's letters
    at the top in both orientations, the figure on the centre of the screen. In portrait the
    picture stands at the foot above the session row; on its side, to the right of the time.
-   The type of the scramble follows the same variables in both: --per moves of --slot ch on
-   a line, --plines lines kept, --max at most, and never taller than the room above the
-   figure (--phone-scramble-room, measured by usePhoneTimeLayout). */
+   Size comes from the line measure, --plines reserved lines, --max, and the room above
+   the figure (--phone-scramble-room, measured by usePhoneTimeLayout). */
+/* biome-ignore lint/style/noDescendingSpecificity: the narrower rule above overrides this one on purpose */
 main[data-touch-phone] > [data-part="scramble"] {
   grid-area: scramble;
   align-self: start;
@@ -2476,16 +2505,14 @@ main[data-touch-phone] > [data-part="scramble"] {
 main[data-touch-phone] > [data-part="scramble"][data-ready="true"] {
   --scramble-width: 100cqi;
   --per: 7;
-  --slot: 2.65;
-  --gap: 0.65;
+  --move-measure: 2.65;
   --max: 24px;
   --plines: 3;
   --cap: 100dvh;
   --row-height: 1.35;
   justify-self: center;
   align-content: start;
-  width: calc(var(--per) * var(--slot) * 1ch + 0.15ch);
-  word-spacing: calc((var(--gap) - 1) * 1ch);
+  width: calc(var(--per) * var(--move-measure) * 1ch + 0.15ch);
   min-height: calc(var(--plines) * 1lh);
   max-width: var(--scramble-width);
   margin: 0;
@@ -2495,7 +2522,7 @@ main[data-touch-phone] > [data-part="scramble"][data-ready="true"] {
       var(--max) *
       var(--size-scramble, 1),
       var(--scramble-width) /
-      ((var(--per) * var(--slot) + 0.15) * 0.601),
+      ((var(--per) * var(--move-measure) + 0.15) * 0.601),
       var(--phone-line-room) /
       var(--row-height)
     )
@@ -2504,27 +2531,30 @@ main[data-touch-phone] > [data-part="scramble"][data-ready="true"] {
 main[data-touch-phone] > [data-part="scramble"][data-ready="false"] {
   justify-self: center;
 }
-main[data-touch-phone] > [data-part="scramble"] [data-move] {
-  min-width: calc((var(--slot) - var(--gap, 1)) * 1ch);
-}
-main[data-touch-phone] > [data-part="scramble"][data-event="sq1"] [data-move] {
-  min-width: 0;
-}
-main[data-touch-phone] [data-part="phone-scramble-break"] {
-  display: inline;
-}
 main[data-touch-phone]
   > [data-part="scramble"][data-ready="true"][data-event="333mbf"] {
   --per: 13;
   --max: 12.5px;
   --plines: 1;
-  width: calc((var(--per) * var(--slot) + 3.15) * 1ch);
+  width: calc((var(--per) * var(--move-measure) + 3.15) * 1ch);
   min-height: min-content;
 }
 main[data-touch-phone]
   > [data-part="scramble"][data-ready="true"][data-event="minx"] {
   --row-height: 1.5;
 }
+@media (min-width: 360px), (orientation: landscape) {
+  main[data-touch-phone] [data-part="balanced-scramble-break"] {
+    display: initial;
+  }
+  main[data-touch-phone]
+    > [data-part="scramble"][data-ready="true"]:has(
+      [data-part="balanced-scramble-break"]
+    ) {
+    width: fit-content;
+  }
+}
+
 /* The drill line and the cross mark: under the scramble, in the free row over the time. */
 main[data-touch-phone] > :is([data-part="drill"], [data-part="cross"]) {
   grid-area: air;
@@ -2564,24 +2594,13 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       "actions"
       "status";
   }
-  /* The three icons stand at the right edge beside the file and the picture, never
-     beside the scramble or the time. */
-  main[data-touch-phone] > [data-phone-nav] {
-    grid-column: 1;
-    grid-row: file-start / status-start;
-    position: absolute;
-    inset-inline-end: var(--phone-rail);
-    inset-block-end: 0;
-    margin-inline-end: 0;
-  }
   main[data-touch-phone] > [data-part="file"] {
-    width: min(280px, calc(100cqi - 2 * (44px + var(--s2))));
+    width: 100%;
     justify-self: center;
   }
-  /* As large as the screen leaves it, and clear of the icons on either side. */
   main[data-touch-phone] > [data-part="scramble-picture"] {
     height: calc(clamp(72px, 19dvh, 180px) * min(var(--size-picture, 1), 1.2));
-    max-width: calc(100cqi - 2 * (44px + var(--s3)));
+    max-width: 100%;
   }
   main[data-touch-phone]:has(> [data-part="last-actions"][data-selecting]) {
     --phone-picture-row: minmax(0, 0.7fr);
@@ -2648,7 +2667,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="333bf"] {
     --per: 8;
-    --slot: 3.65;
+    --move-measure: 3.65;
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"]:is(
@@ -2660,7 +2679,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="fto"] {
-    --slot: 3.65;
+    --move-measure: 3.65;
     --max: 19px;
   }
   main[data-touch-phone]
@@ -2669,8 +2688,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       [data-event="444bf"]
     ) {
     --per: 10;
-    --slot: 3.45;
-    --gap: 0.45;
+    --move-measure: 3.45;
     --max: 20px;
     --plines: 5;
   }
@@ -2680,8 +2698,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       [data-event="555bf"]
     ) {
     --per: 9;
-    --slot: 4.45;
-    --gap: 0.45;
+    --move-measure: 4.45;
     --max: 16px;
     --plines: 7;
   }
@@ -2691,8 +2708,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       [data-event="777"]
     ) {
     --per: 9;
-    --slot: 4.4;
-    --gap: 0.4;
+    --move-measure: 4.4;
     --max: 15px;
     --plines: 9;
   }
@@ -2703,43 +2719,33 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="minx"] {
     --per: 11;
-    --slot: 3.35;
-    --gap: 0.35;
+    --move-measure: 3.5;
     --max: 16px;
     --plines: 7;
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="clock"] {
     --per: 7;
-    --slot: 5.65;
+    --move-measure: 5.65;
     --max: 18px;
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="sq1"] {
     --per: 4;
-    --slot: 8.2;
-    --gap: 1;
+    --move-measure: 8.2;
     --max: 18px;
     --plines: 5;
   }
-  /* 3×3: two lines of ten and eleven, as large as the width between the margins allows. */
+  /* Two lines can take up to eleven two-character moves each. */
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"]:is(
       [data-event="333"],
       [data-event="333oh"]
     ) {
-    --per: 10;
-    --slot: 2.5;
-    --gap: 0.5;
-    --plines: 2;
-    --max: 34px;
-  }
-  main[data-touch-phone]
-    > [data-part="scramble"][data-ready="true"]:is(
-      [data-event="333"],
-      [data-event="333oh"]
-    ):where(:has([data-n="20"])) {
     --per: 11;
+    --move-measure: 2.6;
+    --plines: 2;
+    --max: 24px;
   }
   main[data-touch-phone]:has(
     > [data-part="scramble"]:is([data-event="666"], [data-event="777"])
@@ -2761,16 +2767,12 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     --plines: 3;
     --max: 26px;
   }
-  main[data-touch-phone] [data-part="phone-scramble-break"] {
-    display: none;
-  }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"]:is(
       [data-event="666"],
       [data-event="777"]
     ) {
-    --slot: 4.15;
-    --gap: 0.15;
+    --move-measure: 4.15;
     --row-height: 1.12;
     line-height: round(calc(var(--row-height) * 1em), 1px);
   }
@@ -2847,8 +2849,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   /* Across the width between the safe areas, in two or three lines with real gaps. */
   main[data-touch-phone] > [data-part="scramble"][data-ready="true"] {
     --per: 11;
-    --slot: 2.6;
-    --gap: 0.6;
+    --move-measure: 2.6;
     --max: 28px;
     --plines: 2;
   }
@@ -2870,8 +2871,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       [data-event="fto"]
     ) {
     --per: 12;
-    --slot: 3.6;
-    --gap: 0.6;
+    --move-measure: 3.6;
     --max: 24px;
   }
   main[data-touch-phone]
@@ -2885,16 +2885,14 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event^="444"] {
     --per: 16;
-    --slot: 3.5;
-    --gap: 0.5;
+    --move-measure: 3.5;
     --max: 22px;
     --plines: 3;
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event^="555"] {
     --per: 15;
-    --slot: 4.45;
-    --gap: 0.45;
+    --move-measure: 4.45;
     --max: 18px;
     --plines: 4;
   }
@@ -2904,8 +2902,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       [data-event="777"]
     ) {
     --per: 16;
-    --slot: 4.4;
-    --gap: 0.4;
+    --move-measure: 4.4;
     --max: 17px;
     --plines: 5;
     --row-height: 1.25;
@@ -2918,8 +2915,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="minx"] {
-    --slot: 3.35;
-    --gap: 0.35;
+    --move-measure: 3.5;
     --max: 16px;
     --plines: 7;
     --row-height: 1.3;
@@ -2928,39 +2924,45 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="clock"] {
     --per: 10;
-    --slot: 5.45;
-    --gap: 0.45;
+    --move-measure: 5.45;
     --max: 20px;
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="sq1"] {
     --per: 7;
-    --slot: 8.2;
-    --gap: 1;
+    --move-measure: 8.2;
     --max: 20px;
   }
   main[data-touch-phone] [data-part="stats-now"] {
     font-size: min(25px * var(--size-averages, 1), 3.1dvw);
     gap: var(--s3);
   }
+  /* On its side Focus's four slots and its history chevrons pushed the session row off a
+     393 px high screen at large sizes (2026-11-26): the slots follow the height too, and
+     the chevrons stand in the empty left column, where the file stands in Lift. */
+  main[data-touch-phone]:is([data-layout="times"], [data-layout="focus"])
+    [data-part="stats-now"] {
+    font-size: min(25px * var(--size-averages, 1), 3.1dvw, 5.4dvh);
+    row-gap: 0;
+  }
+  main[data-touch-phone][data-layout="focus"] > [data-part="focus-history"] {
+    grid-area: time / 1 / actions / 2;
+    align-self: center;
+    justify-self: start;
+  }
   /* The two rows of Times slots keep their touch targets. Give them the space
      between grid tracks so the session and navigation still fit below them. */
   main[data-touch-phone][data-layout="times"] {
     row-gap: 0;
-  }
-  main[data-touch-phone] > [data-phone-nav] {
-    grid-area: status;
   }
   main[data-touch-phone] > [data-part="last-actions"][data-selecting] {
     justify-self: end;
     z-index: 1;
   }
   main[data-touch-phone]:has(> [data-part="last-actions"][data-selecting])
+    > [data-part="status-line"]
     > [data-phone-nav] {
     visibility: hidden;
-  }
-  main[data-touch-phone] > footer[data-part="status-line"] {
-    padding-inline-end: 134px;
   }
   /* The file to the left of the figure, the picture to its right: both in the band
      between the scramble and the status row, clear of the figure's middle third. */
@@ -3072,4 +3074,40 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   flex-shrink: 0;
   color: var(--ink);
   font-weight: 600;
+}
+
+/* A tablet (2026-11-26): its file showed its top line faded to bits of letters, read as a
+   line cut in half. As on a phone, the list holds only the whole lines its room takes
+   (SolveList's fit sets --whole-room), the room left over stands above them, and the top
+   line is drawn whole and only dimmed to say there is more above. */
+@media (min-width: 700px) and (min-height: 700px) and (hover: none) and (
+    pointer: coarse
+  ) {
+  main > [data-part="file"] {
+    justify-content: flex-end;
+  }
+  main > [data-part="file"] > [data-part="solves"] {
+    flex: 0 1 auto;
+    max-height: var(--whole-room, none);
+    --file-mask: linear-gradient(
+      to bottom,
+      rgb(0 0 0 / 0.3) 0,
+      #000 min(var(--row, 32px), max(0px, 100% - var(--row, 32px)))
+    );
+  }
+}
+
+/* Escape during a solve: the message and its Undo, the action pair's main word
+   (DESIGN.md section 17a). Two notices at once: the undo stands, the other waits. */
+main
+  > footer[data-part="status-line"]
+  > [data-part="notice"][data-kind="undo-discard"]
+  > button {
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--ink);
+}
+[data-part="status-line"]:has(> [data-kind="undo-discard"])
+  > [data-part="notice"]:not([data-kind="undo-discard"]) {
+  display: none;
 }

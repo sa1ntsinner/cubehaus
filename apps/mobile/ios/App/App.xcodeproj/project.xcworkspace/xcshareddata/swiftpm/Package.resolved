@@ -1,6 +1,15 @@
 {
-  "originHash" : "dd1b48767308e84a9c9f34b656dc581abe5e74c7598739910a88e65c9e4d60bb",
+  "originHash" : "a09372a372fe26e5a7706196753fb49e4e6c5501e36f76ec1c7efa71a39eb093",
   "pins" : [
+    {
+      "identity" : "bluetooth-le",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/capacitor-community/bluetooth-le.git",
+      "state" : {
+        "revision" : "13f2bac3ac0c89a7fe8f8f74afdf69279b408e17",
+        "version" : "8.3.0"
+      }
+    },
     {
       "identity" : "capacitor-swift-pm",
       "kind" : "remoteSourceControl",

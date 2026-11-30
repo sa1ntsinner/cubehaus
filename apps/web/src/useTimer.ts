@@ -15,8 +15,16 @@ import {
   type TimerInput,
   type TimerState,
 } from "@cubehaus/timer";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { browserCallOutputs, createCaller } from "./calls";
+import { haptic } from "./feel/haptics";
+import { linkState, listenLink, stopLink } from "./hardware/link";
 import { bindKeyboard } from "./input/keyboard";
 import { bindTouch } from "./input/touch";
 import { type Action, createKeyEngine, type KeyState } from "./keys/engine";
@@ -101,6 +109,8 @@ export function createTimerController(deps: {
   onChange: (state: TimerState, previous: TimerState) => void;
   onSolve: (solve: Solve) => void;
   onEffect?: (effect: Exclude<TimerEffect, SolveEffect>) => void;
+  /** Escape during a solve: the solve as it stood then, for an undo. */
+  onDiscarded?: (solve: Solve) => void;
 }): TimerController {
   let state = createTimerState();
   let owner: Source | null = null;
@@ -120,7 +130,16 @@ export function createTimerController(deps: {
         (input.type === "press" || input.type === "release")
       )
         return;
-      if (previous.phase === "idle" && input.type === "press" && !active) {
+      // A device can start the next attempt straight from a stopped time, when its
+      // reset went unseen; keys always pass through idle first.
+      const device =
+        input.type === "deviceReady" || input.type === "deviceStart";
+      if (
+        (previous.phase === "idle" ||
+          (previous.phase === "stopped" && device)) &&
+        (input.type === "press" || device) &&
+        !active
+      ) {
         const scramble = deps.scramble();
         if (scramble === null) return;
         const session = deps.session();
@@ -140,6 +159,15 @@ export function createTimerController(deps: {
         active.input = source ?? "keyboard";
       if (state !== previous) deps.onChange(state, previous);
       for (const effect of result.effects) {
+        if (effect.type === "discarded" && effect.kept && active) {
+          const now = deps.clock();
+          deps.onDiscarded?.(
+            solveFromEffect(
+              { type: "solve", ...effect.kept },
+              { ...active, wallNow: now.wall, perfNow: now.perf },
+            ),
+          );
+        }
         if (effect.type !== "solve") {
           deps.onEffect?.(effect);
         } else if (active) {
@@ -168,14 +196,19 @@ export function useTimer(options: {
   scramble: string | null;
   onSolve: (solve: Solve) => void;
   onEffect: (effect: Exclude<TimerEffect, SolveEffect>) => void;
+  onDiscarded?: (solve: Solve) => void;
   session: Pick<Session, "id" | "event"> | null;
   settings: Settings;
   keymap: Keymap;
   enabled: boolean;
   modal: boolean;
+  /** Another screen stands over the timer: no key or touch reaches it, an attempt goes on. */
+  asleep?: boolean;
   actions: () => readonly Action[];
   seed?: TimerSeed | undefined;
 }) {
+  const hardware =
+    options.settings.timerInput === "keys" ? null : options.settings.timerInput;
   const [state, setState] = useState(createTimerState);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [hands, setHands] = useState(0);
@@ -228,10 +261,18 @@ export function useTimer(options: {
         )
           setElapsedMs(0);
         if (next.phase === "stopped") stoppedAt.current = performance.now();
+        // Felt in the phone app, after the input has been timed (feel/haptics.ts).
+        if (next.phase !== previous.phase) {
+          if (next.phase === "running") haptic("start");
+          else if (previous.phase === "running") haptic("stop");
+        }
       },
       onSolve: (solve) => {
         // The fixture's stopped result is already in its seeded history.
         if (!replaying.current) latest.current.onSolve(solve);
+      },
+      onDiscarded: (solve) => {
+        if (!replaying.current) latest.current.onDiscarded?.(solve);
       },
       onEffect: (effect) => {
         if (effect.type === "call") caller.call(effect.seconds);
@@ -242,6 +283,92 @@ export function useTimer(options: {
   );
 
   const { enabled, modal, session } = options;
+  /**
+   * With a timer outside as the input, keys and touch only start inspection (one press
+   * and release while idle) and clear a stopped time; the outside timer starts and stops.
+   * Until that timer is connected, keys and touch time solves as they always do: someone
+   * who chose a device and has not plugged it in yet is never left without a timer.
+   */
+  const [fromKeys] = useState(() => (input: TimerInput): boolean => {
+    const { timerInput } = latest.current.settings;
+    if (timerInput === "keys") return true;
+    const link = linkState();
+    if (link.kind !== timerInput || link.status !== "connected") return true;
+    if (input.type !== "press" && input.type !== "release") return true;
+    const { phase } = timer.state;
+    if (phase === "stopped") return input.type === "release";
+    if (phase !== "idle") return false;
+    const config = sessionTimerConfig(
+      latest.current.session?.event ?? "333",
+      latest.current.settings,
+    );
+    return config.inspectionMs !== null;
+  });
+
+  useEffect(() => {
+    // The input changed some other way than its own row (settings reset, another tab):
+    // let go of the microphone or the device, and of an attempt only it could end.
+    const link = linkState();
+    if (link.kind !== null && link.kind !== hardware && link.status !== "off")
+      stopLink();
+    const { phase } = timer.state;
+    if (!hardware && (phase === "running" || phase === "ready"))
+      timer.dispatch({ type: "cancel", at: performance.now() });
+  }, [hardware, timer]);
+
+  // Under another screen the timer hears no device either: Settings tests the device
+  // there, and its test attempt is not a solve.
+  const covered = options.asleep === true;
+  useEffect(() => {
+    if (!hardware || !enabled || covered) return;
+    return listenLink((event) => {
+      if (linkState().kind !== hardware) return;
+      // A dialog holds back what would start an attempt, as it does for keys; a stop,
+      // a reset and a lost link still reach the timer, so it never misses the end of
+      // a solve it is running or a reset the guard has already taken.
+      if (
+        latest.current.modal &&
+        (event.type === "ready" ||
+          event.type === "unready" ||
+          event.type === "hands" ||
+          event.type === "running")
+      )
+        return;
+      const at = event.at;
+      if (replayed.current) setFrozen(false);
+      switch (event.type) {
+        case "ready":
+          timer.dispatch({ type: "deviceReady", at }, hardware);
+          return;
+        case "unready":
+          timer.dispatch({ type: "deviceUnready", at }, hardware);
+          return;
+        case "running":
+          setHands(0);
+          timer.dispatch({ type: "deviceStart", at }, hardware);
+          return;
+        case "stopped":
+          timer.dispatch(
+            { type: "deviceStop", at, timeMs: event.timeMs },
+            hardware,
+          );
+          return;
+        case "reset":
+          setHands(0);
+          timer.dispatch({ type: "deviceReset", at }, hardware);
+          return;
+        case "disconnected":
+          // A solve the timer can no longer report has no time: it is not recorded.
+          setHands(0);
+          timer.dispatch({ type: "deviceReset", at }, hardware);
+          return;
+        case "hands":
+          setHands((event.left ? 1 : 0) + (event.right ? 1 : 0));
+          return;
+      }
+    });
+  }, [hardware, enabled, covered, timer]);
+
   const { startMode } = options.settings;
   const [startCode = null] = keysFor(options.keymap, "timer.start");
   const [leftCode = ""] = keysFor(options.keymap, "timer.handLeft");
@@ -273,6 +400,7 @@ export function useTimer(options: {
   useEffect(() => {
     const phase = () => timer.state.phase;
     const dispatch = (input: TimerInput, source: Source) => {
+      if (!fromKeys(input)) return;
       if (replayed.current) setFrozen(false);
       if (unlocks(input) && latest.current.settings.calls !== "off")
         outputs.unlock();
@@ -291,6 +419,7 @@ export function useTimer(options: {
         },
         onHands: setHands,
         enabled: () => latest.current.enabled,
+        asleep: () => latest.current.asleep === true,
         modal: () => latest.current.modal,
         inspecting: () => timer.state.inspectionStartedAt !== null,
         holding: () => isHeld(timer.state),
@@ -313,21 +442,51 @@ export function useTimer(options: {
       unbindKeyboard();
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [engine, outputs, timer, startMode, startCode, leftCode, rightCode]);
+  }, [
+    engine,
+    outputs,
+    timer,
+    startMode,
+    startCode,
+    leftCode,
+    rightCode,
+    fromKeys,
+  ]);
 
+  // Covered by another screen: a hold in progress lets go; a running clock runs on, its
+  // stop is the next press back on the timer.
+  const asleep = options.asleep === true;
+  useLayoutEffect(() => {
+    if (!asleep) return;
+    resetKeyboard.current?.();
+    if (isHeld(timer.state))
+      timer.dispatch({ type: "cancel", at: performance.now() });
+  }, [asleep, timer]);
   useEffect(() => {
-    if (!enabled || modal) return;
+    if (!enabled || modal || asleep) return;
     return bindTouch(
       window,
       (input) => {
+        if (!fromKeys(input)) return;
         if (replayed.current) setFrozen(false);
         if (unlocks(input) && latest.current.settings.calls !== "off")
           outputs.unlock();
         timer.dispatch(input, "touch");
       },
       () => timer.state.phase,
+      // A press on the large time with the mouse works as Space (DESIGN.md section 18).
+      {
+        mouseOn: 'main[data-timer-surface] > output[data-part="time"]',
+        holdMs: () => latest.current.settings.holdMs,
+      },
     );
-  }, [enabled, modal, outputs, timer]);
+  }, [enabled, modal, asleep, outputs, timer, fromKeys]);
+
+  /** The app is quitting: a running clock stops now and its solve is handed on. */
+  const stopForQuit = useCallback(
+    () => timer.dispatch({ type: "stop", at: performance.now() }),
+    [timer],
+  );
 
   const running = state.phase === "running";
   const inspecting = state.inspectionStartedAt !== null;
@@ -352,6 +511,7 @@ export function useTimer(options: {
     keyState,
     bindingsFor: engine.bindingsFor,
     cancel: () => timer.dispatch({ type: "cancel", at: performance.now() }),
+    stopForQuit,
     displayMs: running || inspecting ? elapsedMs : (state.resultMs ?? 0),
   };
 }

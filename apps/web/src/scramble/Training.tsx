@@ -5,7 +5,7 @@ import {
   type LastLayerCase,
   lastLayerCases,
 } from "@cubehaus/scramble/last-layer";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { keepFocusInside } from "../input/tab-loop";
 import type { Text } from "../text";
 import { CaseDiagram } from "./TrainingDiagrams";
@@ -71,10 +71,17 @@ export function Training({
   holding,
   colourAssigned = false,
   words,
+  drilled,
   onChange,
   onClose,
 }: {
   profile: TrainingProfile;
+  /**
+   * The names of the cases the trainer drills in a set: OLL or PLL chosen here with no
+   * case picked yet starts from them, so the drill never stands empty when the trainer
+   * has cases.
+   */
+  drilled?(set: "oll" | "pll"): Promise<readonly string[]>;
   holding: string;
   /** The session assigns the cross colour: a cross drill takes it, so it has no colour here. */
   colourAssigned?: boolean;
@@ -85,7 +92,10 @@ export function Training({
   const t = words.drill;
   // The sheet shows each choice at once; the setting is saved behind it.
   const [draft, setDraft] = useState(profile);
+  const latest = useRef(draft);
+  latest.current = draft;
   const change = (next: TrainingProfile) => {
+    latest.current = next;
     setDraft(next);
     onChange(next);
   };
@@ -105,7 +115,31 @@ export function Training({
   const face: Face =
     request && "face" in request ? request.face : (faces.D as Face);
   const [query, setQuery] = useState("");
+  // The chosen kind takes the focus as the sheet opens, without scrolling it: on a touch
+  // screen the sheet is still rising from the foot (design/motion.css).
+  const chosenKind = useRef<HTMLInputElement>(null);
+  useEffect(() => chosenKind.current?.focus({ preventScroll: true }), []);
   const catalogue = useMemo(() => lastLayerCases(), []);
+  // OLL or PLL with no case picked starts from the trainer's own drills, if it has any.
+  const fillFromTrainer = (option: DrillKind) => {
+    if ((option !== "oll" && option !== "pll") || !drilled) return;
+    void drilled(option).then((names) => {
+      const ids = catalogue[option]
+        .filter((c) => names.includes(c.label))
+        .map((c) => c.id);
+      // Only while the choice still stands empty: a pick made meanwhile wins.
+      const r = latest.current.request;
+      if (
+        ids.length > 0 &&
+        r?.kind === option &&
+        "caseIds" in r &&
+        r.caseIds.length === 0
+      )
+        change({ request: { kind: option, caseIds: ids } });
+    });
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the sheet opens.
+  useEffect(() => fillFromTrainer(kind), []);
   const kinds: DrillKind[] = [
     "official",
     "easy-cross",
@@ -163,8 +197,12 @@ export function Training({
                 name="drill"
                 value={option}
                 checked={kind === option}
-                autoFocus={kind === option}
-                onChange={() => change(defaults(option, face))}
+                ref={kind === option ? chosenKind : undefined}
+                onChange={() => {
+                  const next = defaults(option, face);
+                  change(next);
+                  fillFromTrainer(option);
+                }}
               />{" "}
               {t.kind[option]}
             </label>

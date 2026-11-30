@@ -34,6 +34,8 @@ export function drillName(
   words: Text,
   /** The cross colour is assigned and marked beside the line: the line leaves it out. */
   colourless = false,
+  /** Case names by ID, once loaded: a drill of one case says which (`PLL T`, `OLL 31`). */
+  caseNames?: ReadonlyMap<string, string>,
 ): string | null {
   const request = profile.request;
   const t = words.drill;
@@ -61,8 +63,14 @@ export function drillName(
     case "pll":
     case "coll":
     case "ll":
-    case "f2l":
-      return t.cases(request.kind.toUpperCase(), request.caseIds.length);
+    case "f2l": {
+      const set = request.kind.toUpperCase();
+      const [only] = request.caseIds;
+      const name =
+        request.caseIds.length === 1 && only ? caseNames?.get(only) : undefined;
+      if (name) return name.startsWith(set) ? name : `${set} ${name}`;
+      return t.cases(set, request.caseIds.length);
+    }
     // Drilled in the trainer only (Algorithms), never as the timer's drill.
     case "ls-right":
     case "ls-front":
@@ -72,8 +80,10 @@ export function drillName(
 
 /**
  * A drill scramble as the person applies it, in the scrambling orientation. Drills of
- * last-layer and F2L cases and of R and U mean the faces as the person holds them while solving,
- * so their turns are renamed for the holding; cross drills name a colour and stay.
+ * last-layer and F2L cases mean the faces as the person holds them while solving, so their
+ * turns are renamed for the holding; cross drills name a colour and stay. `R and U only`
+ * names its letters and stays too: renamed for yellow on top it read `L D`, which is not
+ * what the drill says, and the R/U practice is solved in the hand it is scrambled in.
  */
 export function heldScramble(
   request: TrainingProfile["request"],
@@ -89,7 +99,6 @@ export function heldScramble(
     case "f2l":
     case "ls-right":
     case "ls-front":
-    case "two-gen":
       return renameTurns(scramble, holdingFaces(holding));
     default:
       return scramble;
@@ -104,6 +113,14 @@ export function isChoosing(profile: TrainingProfile): boolean {
 }
 
 type Reply = { id: number; ok: boolean; value?: unknown; error?: string };
+
+/** The one case a drill holds, when it holds one: its name is worth loading. */
+export function singleCase(profile: TrainingProfile): string | null {
+  const request = profile.request;
+  return request && "caseIds" in request && request.caseIds?.length === 1
+    ? (request.caseIds[0] ?? null)
+    : null;
+}
 
 /** False when a last-layer drill has no case picked: there is nothing to scramble. */
 export function trainingReady(profile: TrainingProfile): boolean {

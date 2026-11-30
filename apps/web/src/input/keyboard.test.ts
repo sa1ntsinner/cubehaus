@@ -134,6 +134,22 @@ test("Space with a modifier held stops a running timer", () => {
   emit("keydown", { code: "Space", metaKey: true, timeStamp: 10 });
   expect(inputs).toEqual([{ type: "press", at: 10 }]);
 });
+test("Quit and Close Window stop a running timer and keep their own action", () => {
+  for (const [code, modifier] of [
+    ["KeyQ", "metaKey"],
+    ["KeyW", "metaKey"],
+    ["KeyQ", "ctrlKey"],
+  ] as const) {
+    const { inputs, emit } = setup("running");
+    const event = emit("keydown", { code, [modifier]: true, timeStamp: 42 });
+    expect(event.defaultPrevented).toBe(false);
+    expect(inputs).toEqual([{ type: "press", at: 42 }]);
+  }
+  expect(
+    setup("running").emit("keydown", { code: "KeyH", metaKey: true })
+      .defaultPrevented,
+  ).toBe(true);
+});
 test("a focused button cannot keep a running timer from stopping", () => {
   const { inputs, emit } = setup("running");
   const event = emit("keydown", {

@@ -1,9 +1,9 @@
 /* The widgets' few words. Stat names (ao5) are not words. */
 "Algorithms" = "Algorithms";
-"One set's progress: the cases in your drills. Choose the set in Algorithms: hold its word." = "One set's progress: the cases in your drills. Choose the set in Algorithms: hold its word.";
+"One set's progress: the cases in your drills. Choose the set in Algorithms: hold its word." = "Progress of one algorithm set. To choose the set, press and hold its name in Algorithms.";
 "Times" = "Times";
-"The open session's recent results as a line, with the current value." = "The open session's recent results as a line, with the current value.";
-"Line" = "Line";
+"The open session's recent results as a line, with the current value." = "Recent times of the open session as a chart.";
+"Line" = "Chart";
 "Single" = "Single";
 "Mean of 3" = "Mean of 3";
 "Average of 5" = "Average of 5";

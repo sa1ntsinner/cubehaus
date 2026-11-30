@@ -1,0 +1,458 @@
+import type { Page } from "@cubehaus/sync";
+import {
+  applyPage,
+  type Database,
+  localInfo,
+  outbox,
+  repairOrphans,
+  startClean,
+} from "@cubehaus/sync/local";
+import { expect, it } from "vitest";
+import type { Db } from "./db";
+import { migrate } from "./migrations";
+import { createNodeDb } from "./node-db";
+import { installSyncJournal } from "./sync-journal";
+
+/** As the browser's database worker runs a page: one transaction, foreign keys at COMMIT. */
+async function apply(db: Db, account: string, page: Page) {
+  const raw: Database = {
+    all: (sql, params) => db.all(sql, params),
+    async batch(statements) {
+      for (const { sql, params } of statements) await db.all(sql, params);
+    },
+  };
+  await db.all("BEGIN IMMEDIATE");
+  await db.all("PRAGMA defer_foreign_keys = ON");
+  try {
+    const visible = await applyPage(raw, account, page);
+    try {
+      await db.all("COMMIT");
+    } catch (error) {
+      if (!String(error).includes("FOREIGN KEY")) throw error;
+      await repairOrphans(raw);
+      await db.all("COMMIT");
+    }
+    return visible;
+  } catch (error) {
+    await db.all("ROLLBACK");
+    throw error;
+  }
+}
+
+async function attached(db: Db) {
+  await migrate(db);
+  await installSyncJournal(db);
+  await db.batch([{ sql: "UPDATE sync_meta SET account = 'account'" }]);
+  return localInfo(db);
+}
+
+const other = "901113d2-d866-4523-992c-dfd866effb9a";
+const session = {
+  table: "session" as const,
+  key: ["s"],
+  fields: {
+    name: "3×3",
+    event: "333",
+    order_key: "a",
+    archived: 0,
+    created_at: 1,
+    folder_id: null,
+  },
+  create: true as const,
+};
+const solveFields = {
+  session_id: "s",
+  event: "333",
+  time_ms: 3456,
+  plus2: 0,
+  dnf: 0,
+  scramble: "R U",
+  started_at: 3000,
+  inspection_ms: null,
+  comment: null,
+  input: "timer",
+  import_source: null,
+  import_hash: null,
+  moves: null,
+  solution: null,
+  cubes_solved: null,
+  cubes_attempted: null,
+  import_extra: null,
+  cross_colour: null,
+  splits: null,
+};
+
+it("snapshots old rows and captures changed fields atomically while keeping device settings local", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    await db.batch([
+      {
+        sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('session', '3×3', '333', 'a', 1, 1)",
+      },
+    ]);
+    await installSyncJournal(db);
+    expect(await outbox(db)).toMatchObject([
+      { table: "session", create: true, key: ["session"] },
+    ]);
+    await expect(
+      db.batch([
+        { sql: "UPDATE session SET name = 'rolled back' WHERE id = 'session'" },
+        { sql: "UPDATE session SET name = NULL WHERE id = 'session'" },
+      ]),
+    ).rejects.toThrow();
+    expect(await outbox(db)).toHaveLength(1);
+    await db.batch([
+      {
+        sql: "UPDATE session SET name = 'Cube', updated_at = 2 WHERE id = 'session'",
+      },
+      {
+        sql: "INSERT INTO setting VALUES ('view.sizes.v1', '{\"file\":3}', 2)",
+      },
+      {
+        sql: 'INSERT INTO setting VALUES (\'settings.global\', \'{"theme":"dark","language":"ru"}\', 2)',
+      },
+      {
+        sql: 'UPDATE setting SET value = \'{"theme":"light","language":"ru"}\' WHERE key = \'settings.global\'',
+      },
+    ]);
+    const changes = await outbox(db);
+    expect(changes).toHaveLength(3);
+    expect(changes[1]?.fields).toEqual({ name: "Cube" });
+    expect(changes[2]?.fields).toEqual({ value: '{"language":"ru"}' });
+    const meta = await localInfo(db);
+    // Another device's clock runs 30 minutes ahead: this device's clock follows it.
+    const ahead = Date.now() + 30 * 60_000;
+    await db.batch([{ sql: "UPDATE sync_meta SET account = 'account'" }]);
+    await apply(db, "account", { cursor: 1, more: false, changes });
+    expect(await outbox(db)).toEqual([]);
+    await apply(db, "account", {
+      cursor: 2,
+      more: false,
+      changes: [
+        {
+          table: "setting",
+          key: ["settings.global"],
+          stamp: `${ahead}:24:${other}`,
+          fields: { value: '{"language":"en"}' },
+        },
+      ],
+    });
+    expect(
+      await db.all("SELECT value FROM setting WHERE key = 'settings.global'"),
+    ).toEqual([{ value: '{"language":"en","theme":"light"}' }]);
+    await apply(db, "account", {
+      cursor: 3,
+      more: false,
+      changes: [
+        {
+          table: "setting",
+          key: ["settings.global"],
+          stamp: `${ahead}:25:${other}`,
+          fields: {},
+          deleted: 100,
+        },
+      ],
+    });
+    expect(
+      await db.all("SELECT value FROM setting WHERE key = 'settings.global'"),
+    ).toEqual([{ value: '{"theme":"light"}' }]);
+    await db.batch([{ sql: "UPDATE session SET name = 'After skew'" }]);
+    expect(await outbox(db)).toMatchObject([
+      { stamp: `${ahead}:26:${meta.device}` },
+    ]);
+  } finally {
+    await db.close();
+  }
+});
+
+it("keeps one solve and moves repeats to the account ID during first sign-in", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    await installSyncJournal(db);
+    await db.batch([
+      { sql: "UPDATE sync_meta SET account = 'account'" },
+      {
+        sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('s', '3×3', '333', 'a', 1, 1)",
+      },
+      {
+        sql: "INSERT INTO solve (id, session_id, event, time_ms, scramble, started_at, input, comment, updated_at) VALUES ('local','s','333',3456,'R U',3000,'timer','local note',1)",
+      },
+      {
+        sql: "INSERT INTO solve_repeat (id, solve_id, time_ms, started_at, input, updated_at) VALUES ('repeat','local',3456,3100,'timer',1)",
+      },
+    ]);
+    const changes = await outbox(db);
+    const solve = changes.find((change) => change.table === "solve");
+    if (!solve) throw new Error("Expected the original solve");
+    await apply(db, "account", {
+      cursor: 1,
+      more: false,
+      changes: [
+        {
+          ...solve,
+          key: ["remote"],
+          stamp: `${Date.now()}:0:${other}`,
+          fields: { ...solve.fields, started_at: 3900, comment: null },
+        },
+      ],
+    });
+    expect(await db.all("SELECT id, comment FROM solve")).toEqual([
+      { id: "remote", comment: "local note" },
+    ]);
+    expect(await db.all("SELECT solve_id FROM solve_repeat")).toEqual([
+      { solve_id: "remote" },
+    ]);
+    expect(
+      (await outbox(db)).find((change) => change.table === "solve_repeat")
+        ?.fields.solve_id,
+    ).toBe("remote");
+  } finally {
+    await db.close();
+  }
+});
+
+it("purges for good: the trash's end removes the row on other devices, and an older edit does not bring it back", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    const meta = await attached(db);
+    await db.batch([
+      {
+        sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('s', '3×3', '333', 'a', 1, 1)",
+      },
+      {
+        sql: "INSERT INTO solve (id, session_id, event, time_ms, scramble, started_at, input, updated_at, deleted_at) VALUES ('x', 's', '333', 3456, 'R U', 3000, 'timer', 1, 5)",
+      },
+      { sql: "DELETE FROM sync_outbox" },
+      { sql: "DELETE FROM solve WHERE id = 'x'" },
+    ]);
+    const [purge] = await outbox(db);
+    expect(purge).toMatchObject({ table: "solve", key: ["x"], purge: true });
+
+    const peer = createNodeDb(":memory:");
+    try {
+      await attached(peer);
+      const now = Date.now();
+      await apply(peer, "account", {
+        cursor: 1,
+        more: false,
+        changes: [
+          { ...session, stamp: `${now}:0:${other}` },
+          {
+            table: "solve",
+            key: ["x"],
+            stamp: `${now}:1:${other}`,
+            fields: solveFields,
+            deleted: 5,
+            create: true,
+          },
+        ],
+      });
+      expect(await peer.all("SELECT id, deleted_at FROM solve")).toEqual([
+        { id: "x", deleted_at: 5 },
+      ]);
+      // The purge arrives with a stamp newer than every edit the peer knows.
+      await apply(peer, "account", {
+        cursor: 2,
+        more: false,
+        changes: [{ ...purge, stamp: `${now}:5:${meta.device}` } as never],
+      });
+      expect(await peer.all("SELECT id FROM solve")).toEqual([]);
+      expect(await outbox(peer)).toEqual([]);
+      await apply(peer, "account", {
+        cursor: 3,
+        more: false,
+        changes: [
+          {
+            table: "solve",
+            key: ["x"],
+            stamp: `${now}:2:${other}`,
+            fields: { comment: "late" },
+          },
+        ],
+      });
+      expect(await peer.all("SELECT id FROM solve")).toEqual([]);
+    } finally {
+      await peer.close();
+    }
+  } finally {
+    await db.close();
+  }
+});
+
+it("sets aside changes that cannot be sent or stored, and the rest still syncs", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    const meta = await attached(db);
+    await db.batch([
+      {
+        sql: "INSERT INTO setting VALUES ('progress.target.333', '9000', 1)",
+      },
+      { sql: "INSERT INTO setting VALUES ('settings.global', '[1]', 1)" },
+      {
+        sql: "INSERT INTO setting VALUES ('progress.target.222', '3000', 1)",
+      },
+    ]);
+    // A global setting that is not an object would stop every push at the server.
+    expect((await outbox(db)).map((change) => change.key[0])).toEqual([
+      "progress.target.333",
+      "progress.target.222",
+    ]);
+    expect(await db.all("SELECT table_name, reason FROM sync_dead")).toEqual([
+      { table_name: "setting", reason: "invalid" },
+    ]);
+
+    const now = Date.now();
+    const visible = await apply(db, "account", {
+      cursor: 1,
+      more: false,
+      changes: [
+        { ...session, stamp: `${now}:0:${other}` },
+        {
+          table: "solve",
+          key: ["bad"],
+          stamp: `${now}:1:${other}`,
+          fields: { ...solveFields, time_ms: -1 },
+          create: true,
+        },
+        {
+          table: "solve",
+          key: ["lost"],
+          stamp: `${now}:2:${other}`,
+          fields: { ...solveFields, session_id: "never-arrives" },
+          create: true,
+        },
+        {
+          table: "solve",
+          key: ["good"],
+          stamp: `${now}:3:${other}`,
+          fields: solveFields,
+          create: true,
+        },
+      ],
+    });
+    expect(visible).toBe(true);
+    expect(await db.all("SELECT id FROM solve")).toEqual([{ id: "good" }]);
+    expect(
+      await db.all(
+        "SELECT row_key, reason FROM sync_dead WHERE table_name = 'solve' ORDER BY seq",
+      ),
+    ).toEqual([
+      { row_key: '["bad"]', reason: expect.stringContaining("CHECK") },
+      { row_key: '["lost"]', reason: "orphan" },
+    ]);
+    expect((await localInfo(db)).cursor).toBe(1);
+    expect(meta.cursor).toBe(0);
+  } finally {
+    await db.close();
+  }
+});
+
+it("does not take a far-future stamp into this device's clock or dates", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    const meta = await attached(db);
+    const far = Date.now() + 2 * 86_400_000;
+    await apply(db, "account", {
+      cursor: 1,
+      more: false,
+      changes: [{ ...session, stamp: `${far}:0:${other}` }],
+    });
+    const [row] = await db.all<{ updated_at: number }>(
+      "SELECT updated_at FROM session",
+    );
+    expect(row?.updated_at).toBeLessThan(far);
+    await db.batch([{ sql: "UPDATE session SET name = 'Cube'" }]);
+    const [edit] = await outbox(db);
+    expect(Number(edit?.stamp.split(":")[0])).toBeLessThan(far);
+    expect(edit?.stamp.endsWith(meta.device)).toBe(true);
+  } finally {
+    await db.close();
+  }
+});
+
+it("keeps both solves on first sign-in when their penalties differ", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await attached(db);
+    await db.batch([
+      {
+        sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('s', '3×3', '333', 'a', 1, 1)",
+      },
+      {
+        sql: "INSERT INTO solve (id, session_id, event, time_ms, plus2, scramble, started_at, input, updated_at) VALUES ('local', 's', '333', 3456, 1, 'R U', 3000, 'timer', 1)",
+      },
+    ]);
+    await apply(db, "account", {
+      cursor: 1,
+      more: false,
+      changes: [
+        {
+          table: "solve",
+          key: ["remote"],
+          stamp: `${Date.now()}:0:${other}`,
+          fields: solveFields,
+          create: true,
+        },
+      ],
+    });
+    expect(await db.all("SELECT id, plus2 FROM solve ORDER BY id")).toEqual([
+      { id: "local", plus2: 1 },
+      { id: "remote", plus2: 0 },
+    ]);
+  } finally {
+    await db.close();
+  }
+});
+
+it("writes this device's own earlier changes when they no longer wait in the outbox", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    const meta = await attached(db);
+    await apply(db, "account", {
+      cursor: 1,
+      more: false,
+      changes: [{ ...session, stamp: `${Date.now()}:0:${meta.device}` }],
+    });
+    expect(await db.all("SELECT id FROM session")).toEqual([{ id: "s" }]);
+  } finally {
+    await db.close();
+  }
+});
+
+it("starts clean for another account but keeps this device's own settings", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await attached(db);
+    await db.batch([
+      {
+        sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('s', '3×3', '333', 'a', 1, 1)",
+      },
+      {
+        sql: "INSERT INTO solve (id, session_id, event, time_ms, scramble, started_at, input, updated_at) VALUES ('x', 's', '333', 3456, 'R U', 3000, 'timer', 1)",
+      },
+      { sql: "INSERT INTO setting VALUES ('keymap.v1', '{}', 1)" },
+      { sql: "INSERT INTO setting VALUES ('progress.target.333', '9000', 1)" },
+      {
+        sql: 'INSERT INTO setting VALUES (\'settings.global\', \'{"theme":"dark","language":"ru"}\', 1)',
+      },
+    ]);
+    await startClean(db, "other-account");
+    expect(await db.all("SELECT id FROM solve")).toEqual([]);
+    expect(await db.all("SELECT id FROM session")).toEqual([]);
+    expect(await db.all("SELECT key, value FROM setting ORDER BY key")).toEqual(
+      [
+        { key: "keymap.v1", value: "{}" },
+        { key: "settings.global", value: '{"theme":"dark"}' },
+      ],
+    );
+    expect(await outbox(db)).toEqual([]);
+    expect(await localInfo(db)).toMatchObject({
+      account: "other-account",
+      cursor: 0,
+    });
+  } finally {
+    await db.close();
+  }
+});

@@ -1,6 +1,13 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
-import { sessionButton } from "./helpers";
+import { test as base, expect } from "./fixtures";
+import { createSession, enableAlgorithms, sessionButton } from "./helpers";
+
+const test = base.extend({
+  page: async ({ page }, use) => {
+    await enableAlgorithms(page);
+    await use(page);
+  },
+});
 
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
@@ -25,6 +32,11 @@ async function addCase(page: Page, label: string) {
 async function attempt(page: Page) {
   const drill = part(page, "train-drill");
   await expect(drill).toHaveAttribute("data-phase", "shown");
+  await expect(
+    part(page, "train-picture").or(
+      page.locator('[data-part="train-scramble"][data-ready="true"]'),
+    ),
+  ).toBeVisible();
   await page.keyboard.down("Space");
   await expect(drill).toHaveAttribute("data-phase", "holding");
   await page.waitForTimeout(400);
@@ -59,7 +71,10 @@ test("a picture drill records recognition and execution apart from solves", asyn
   for (let i = 0; i < 4; i++) {
     await attempt(page);
     const numbers = part(page, "train-numbers");
-    await expect(numbers).toContainText("recognition");
+    // The first case came up on arrival: the time before the attempt is a wait, not
+    // recognition (L7); every case asked for with Space has it.
+    if (i === 0) await expect(numbers).not.toContainText("recognition");
+    else await expect(numbers).toContainText("recognition");
     const time = await part(page, "train-time").textContent();
     // The hold does not count: about the quarter second between start and stop.
     expect(Number(time)).toBeGreaterThanOrEqual(0.2);
@@ -163,7 +178,7 @@ test("review takes what is due, then the missed, each with its look-alike", asyn
   );
   // Y (due again, or missed twice in five), then T, its look-alike among the cases
   // being learnt, back to back; then nothing more today.
-  await expect(part(page, "train-today")).toHaveText(/^1 (due|missed)$/);
+  await expect(part(page, "train-today")).toHaveText(/^1 (due|often missed)$/);
   await attempt(page);
   await expect(part(page, "train-label")).toHaveText("Y");
   await page.keyboard.press("Space");
@@ -616,7 +631,7 @@ test("the 2×2's top in one go: CLL with the bottom solved, swapped side by side
   await expect(page).toHaveURL(/#\/train\/two-adj\/drill$/);
 });
 
-test("a split drill times recognition and execution in one run, and Learn shows their medians", async ({
+test("a split drill times recognition and execution in one run, and Learn shows the case's figures", async ({
   page,
 }) => {
   await page.goto("/");
@@ -676,14 +691,15 @@ test("a split drill times recognition and execution in one run, and Learn shows 
   await page.keyboard.press("Space");
   await expect(part(page, "train-numbers")).toContainText("recognition");
 
-  // Learn: the case's own medians, recognition and execution.
+  // Learn: the case's own figures, one line.
   await action(page, "train-mode").filter({ hasText: "Learn" }).click();
   await part(page, "train-case-list")
     .locator('li button[aria-label="T"]')
     .click();
   const numbers = part(page, "train-case").locator("[data-case-numbers]");
-  await expect(numbers).toContainText("recognition");
-  await expect(numbers).toContainText("execution");
+  await expect(numbers).toHaveText(
+    /^4 attempts · avg \d+\.\d\d · best \d+\.\d\d · recognition \d+\.\d\d$/,
+  );
 
   // ? lists the trainer's keys; Esc closes the list, not the trainer.
   await page.keyboard.press("Shift+Slash");
@@ -716,29 +732,18 @@ test("the drill's clock runs as the timer's does, in whole seconds", async ({
   expect(Number(await time.textContent())).toBeGreaterThanOrEqual(1);
 });
 
-test("opening Algorithms from the keyboard lights nothing else in the status line", async ({
+test("hovering the session offers no result entry choice, and Algorithms opens from the keyboard", async ({
   page,
 }) => {
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
-  await page.evaluate(() => {
-    const seen: string[] = [];
-    (window as unknown as { seen: string[] }).seen = seen;
-    const frame = () => {
-      const label = document.querySelector('[data-part="status-line"] > label');
-      if (label) seen.push(getComputedStyle(label).opacity);
-      requestAnimationFrame(frame);
-    };
-    frame();
-  });
+  await sessionButton(page).hover();
+  await expect(part(page, "status-line").getByLabel("Time entry")).toHaveCount(
+    0,
+  );
   await page.locator('[data-action="train"]').focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("h1")).toHaveText("Algorithms");
-  const seen = await page.evaluate(
-    () => (window as unknown as { seen: string[] }).seen,
-  );
-  expect(seen.length).toBeGreaterThan(0);
-  expect(seen.every((opacity) => opacity === "0")).toBe(true);
 });
 
 test("wide Learn tabs between the picked tile and its case controls", async ({
@@ -766,11 +771,14 @@ test("wide Learn tabs between the picked tile and its case controls", async ({
     name: "Ga",
     exact: true,
   });
+  // Add to drills, the case's last control, then the picked tile's ring.
   await action(page, "train-use").last().focus();
+  await page.keyboard.press("Tab");
+  await expect(action(page, "train-add")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(picks).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(action(page, "train-use").last()).toBeFocused();
+  await expect(action(page, "train-add")).toBeFocused();
 });
 
 test("OLLCP: the OLL tiles open a group, its cases open and go into a drill", async ({
@@ -850,6 +858,9 @@ for (const mode of ["drill", "review"] as const) {
     });
     const files = new Set<string>();
     try {
+      await enableAlgorithms(page);
+      // The first trainer navigation must load a document for the seed script to run.
+      await page.goto("about:blank");
       await page.clock.setFixedTime(new Date("2026-11-24T12:00:00Z"));
       await page.addInitScript(() => {
         let seed = 12345;
@@ -907,3 +918,27 @@ for (const mode of ["drill", "review"] as const) {
     }
   });
 }
+
+test("the way in from a 2×2 session opens the 2×2's sets", async ({ page }) => {
+  await page.goto("/");
+  await createSession(page, "Two", "222");
+  await page.locator('[data-action="train"]').click();
+  await expect(page).toHaveURL(/#\/train\/two-oll\/learn$/);
+});
+
+test("beside the list, the open case says Add to drills and does it", async ({
+  page,
+}) => {
+  await page.goto("/#/train/pll/learn");
+  await part(page, "train-case-list")
+    .locator('li button[aria-label="T"]')
+    .click();
+  const pick = part(page, "train-case-list")
+    .locator("li")
+    .filter({ has: page.locator('button[aria-label="T"]') })
+    .locator('[data-action="train-pick"]');
+  await expect(pick).toHaveAttribute("title", "Add to drills");
+  await action(page, "train-add").click();
+  await expect(pick).toBeChecked();
+  await expect(action(page, "train-remove")).toBeVisible();
+});

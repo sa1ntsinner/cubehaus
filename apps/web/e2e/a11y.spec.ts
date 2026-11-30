@@ -1,10 +1,16 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { inspectionOff } from "./helpers";
+import { enableAlgorithms, inspectionOff } from "./helpers";
 
 // axe-core (MPL-2.0), injected as its own script: every screen, both built-in themes.
-const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+// Evaluated, not added as a <script>: the page's Content-Security-Policy refuses inline
+// scripts, and the preview sends the live policy.
+const axeSource = readFileSync(
+  createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+  "utf8",
+);
 
 type Violation = {
   id: string;
@@ -13,7 +19,7 @@ type Violation = {
 };
 
 async function audit(page: Page): Promise<string[]> {
-  await page.addScriptTag({ path: axePath });
+  await page.evaluate(axeSource);
   // Let fades and the landing finish: contrast is read from what rests on screen.
   await page.waitForFunction(() =>
     document
@@ -318,7 +324,7 @@ test("a finished solve and a penalty are heard once each, the running time never
   await expect(said).toHaveText("");
   await page.keyboard.press("Space");
   // A second and a bit beats the session's best: the hue on screen is said in words.
-  await expect(said).toHaveText(/^\d+\.\d\d, new record$/);
+  await expect(said).toHaveText(/^\d+\.\d\d, new PB$/);
   const result = (await said.textContent())?.split(",")[0];
   // Keys rest for 200 ms after a stop, so a bounce cannot act.
   await page.waitForTimeout(250);
@@ -326,6 +332,23 @@ test("a finished solve and a penalty are heard once each, the running time never
   await expect(said).toHaveText(/, \+2$/);
   await page.keyboard.press("d");
   await expect(said).toHaveText(`DNF, ${result}`);
+  // A4: a delete is said, and the deleted time is not left in the line.
+  await page.keyboard.press("Backspace");
+  await expect(said).toHaveText("Deleted.");
+});
+
+test("A4: the first solve of an empty session is heard", async ({ page }) => {
+  await page.goto("/?lang=en");
+  await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
+  const said = page.locator('[data-part="time-said"]');
+  await inspectionOff(page);
+  await page.locator("main").focus();
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(400);
+  await page.keyboard.up("Space");
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Space");
+  await expect(said).toHaveText(/^\d+\.\d\d/);
 });
 
 test("with reduced motion nothing animates longer than a frame", async ({
@@ -384,7 +407,7 @@ test("with reduced motion nothing animates longer than a frame", async ({
 test("Escape leaves Progress, Settings and Algorithms and the timer takes the keyboard back", async ({
   page,
 }) => {
-  await page.goto("/?state=session&lang=en&theme=dark");
+  await page.goto("/?state=session&lang=en&theme=dark&algorithms=1");
   await ready(page);
   for (const [link, heading] of [
     ["progress", "Progress"],
@@ -407,6 +430,7 @@ test("Escape leaves Progress, Settings and Algorithms and the timer takes the ke
 test("a case opened from the keyboard closes on Escape onto its tile", async ({
   page,
 }) => {
+  await enableAlgorithms(page);
   await page.goto("/#/train/pll/learn");
   // The list is drawn again once the stored cases arrive: wait for them.
   await expect(page.locator('[data-part="train-case-list"] li')).toHaveCount(
@@ -441,6 +465,14 @@ test("a case opened from the keyboard closes on Escape onto its tile", async ({
 test("the page title follows the screen and language", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("cubehaus");
+  // The trainer is on by default; a stored Off sends its links back to the timer.
+  await expect(page.locator('[data-action="train"]')).toHaveCount(1);
+  await page.goto("/#/settings/timer");
+  await page.locator('[data-setting="algorithms"] select').selectOption("off");
+  await page.goto("/#/train/pll/learn");
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveTitle("cubehaus");
+  await enableAlgorithms(page);
   await page.locator('[data-action="progress"]').click();
   await expect(page).toHaveTitle("Progress · cubehaus");
   await page.evaluate(() => {

@@ -46,7 +46,7 @@
   cursor: default;
 }
 [data-part="db-recovery-actions"] > button[aria-disabled="true"]:active {
-  transform: none;
+  --press: 1;
 }
 
 /* A touch screen: every word a finger's target, the ways out on their own line under the

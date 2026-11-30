@@ -1,4 +1,7 @@
 import type { Db } from "@cubehaus/storage";
+import type { Change, Page } from "@cubehaus/sync";
+import type { SourceDecision, SourcePlan } from "@cubehaus/sync/choice";
+import type { localInfo } from "@cubehaus/sync/local";
 import type { ExportFileResult, RestoreFileResult } from "../backup-file";
 import type {
   ImportFileResult,
@@ -21,7 +24,51 @@ export type LegacyOpenResult =
   | { kind: "absent" }
   | { kind: "copy" }
   | { kind: "failed"; reason: string };
+type Info = Awaited<ReturnType<typeof localInfo>>;
+export interface SyncDb {
+  init(): Promise<Info>;
+  info(): Promise<Info>;
+  attach(
+    account: string,
+    choice: "ask" | "merge" | "clean",
+  ): Promise<{
+    info: Info;
+    count: number;
+    ask?: true;
+    cleaned?: true;
+    /** A first sign-in with history here: pages wait in the stage from this cursor. */
+    stage?: number;
+  }>;
+  /** Holds one pulled page of a first sign-in; false when it was already held. */
+  stage(account: string, page: Page): Promise<boolean>;
+  /**
+   * Applies the held pages and the choice in one transaction. Without a choice, when
+   * both sides hold solves, nothing changes and the plan comes back to ask about.
+   */
+  commit(
+    account: string,
+    decision: SourceDecision | null,
+  ): Promise<
+    { count: number; total: number; plan: SourcePlan } | { plan: SourcePlan }
+  >;
+  /** Folds the starters two devices made before either synced; true when it did. */
+  fold(): Promise<boolean>;
+  /** Cancel a first sign-in: the held pages go, nothing else changes. */
+  cancel(): Promise<void>;
+  plan(): Promise<SourcePlan>;
+  choose(decision: SourceDecision): Promise<void>;
+  originsWanted(): Promise<number>;
+  origins(page: Page): Promise<void>;
+  pending(): Promise<Change[]>;
+  refuse(stamps: string[]): Promise<void>;
+  apply(account: string, page: Page): Promise<boolean>;
+  prune(): Promise<void>;
+  finish(): Promise<void>;
+  subscribe(listener: () => void): () => void;
+}
+
 export type DbClient = Db & {
+  sync: SyncDb;
   open(options: { opfs: boolean; delay: number }): Promise<OpenResult>;
   /** Desktop only: opens a copy of the webview's database, never the database itself. */
   openLegacy(): Promise<LegacyOpenResult>;
@@ -31,6 +78,7 @@ export type DbClient = Db & {
   exportFile(
     format: "cstimer" | "csv",
     sessionId?: string,
+    precision?: 2 | 3,
   ): Promise<ExportFileResult>;
   restoreBackup(file: File): Promise<RestoreFileResult>;
   restoreDamaged(file: File): Promise<RecoveryResult>;
@@ -43,7 +91,11 @@ export class DroppedWriteError extends Error {}
 
 export function createDbClient(
   worker: WorkerPort,
-  options: { dropSolveOnce?: boolean } = {},
+  options: {
+    dropSolveOnce?: boolean;
+    /** After an answer to a request of this client's that changed the database. */
+    onWrite?: () => void;
+  } = {},
 ): DbClient {
   let dropSolve = options.dropSolveOnce ?? false;
   let nextId = 0;
@@ -65,11 +117,17 @@ export function createDbClient(
       }
     });
   }
+  const syncListeners = new Set<() => void>();
   const onMessage = (event: Event) => {
     const message = (event as MessageEvent).data;
+    if (message.syncDirty) {
+      for (const listener of syncListeners) listener();
+      return;
+    }
     const call = pending.get(message.id);
     if (!call) return;
     pending.delete(message.id);
+    if (message.wrote) options.onWrite?.();
     if (message.error !== undefined) call.reject(new Error(message.error));
     else call.resolve(message.result);
   };
@@ -83,15 +141,35 @@ export function createDbClient(
   worker.addEventListener("messageerror", onError);
   return {
     open: (options) => request("open", [options]),
+    sync: {
+      init: () => request("sync.init", []),
+      info: () => request("sync.info", []),
+      attach: (account, choice) => request("sync.attach", [account, choice]),
+      stage: (account, page) => request("sync.stage", [account, page]),
+      commit: (account, decision) =>
+        request("sync.commit", [account, decision]),
+      cancel: () => request("sync.cancel", []),
+      fold: () => request("sync.fold", []),
+      plan: () => request("sync.plan", []),
+      choose: (decision) => request("sync.choose", [decision]),
+      originsWanted: () => request("sync.originsWanted", []),
+      origins: (page) => request("sync.origins", [page]),
+      pending: () => request("sync.pending", []),
+      refuse: (stamps) => request("sync.refuse", [stamps]),
+      apply: (account, page) => request("sync.apply", [account, page]),
+      prune: () => request("sync.prune", []),
+      finish: () => request("sync.finish", []),
+      subscribe(listener) {
+        syncListeners.add(listener);
+        return () => syncListeners.delete(listener);
+      },
+    },
     openLegacy: () => request("openLegacy", []),
     previewImport: (file) => request("previewImport", [file]),
     importFile: (file) => request("importFile", [file]),
     exportBackup: () => request("exportBackup", []),
-    exportFile: (format, sessionId) =>
-      request(
-        "exportFile",
-        sessionId === undefined ? [format] : [format, sessionId],
-      ),
+    exportFile: (format, sessionId, precision) =>
+      request("exportFile", [format, sessionId ?? null, precision ?? 2]),
     restoreBackup: (file) => request("restoreBackup", [file]),
     restoreDamaged: (file) => request("restoreDamaged", [file]),
     saveReadable: () => request("saveReadable", []),

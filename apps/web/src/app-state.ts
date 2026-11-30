@@ -1,4 +1,5 @@
 import {
+  countedSeries,
   type EventId,
   eventInfo,
   type Folder,
@@ -31,6 +32,7 @@ import {
 } from "./db/flow";
 import type { DbState } from "./db/open";
 import type { PendingJournal } from "./db/pending";
+import { ownerSilent } from "./db/tabs";
 import type {
   ImportFileResult,
   ImportInput,
@@ -63,12 +65,13 @@ import {
   changeSetting,
   defaultSettings,
   loadSettings,
+  resetAllSettings,
   type Settings,
   sessionSettingsKey,
 } from "./settings";
 import { text } from "./text";
 import { loadTheme, saveTheme, type ThemeDocument } from "./theme-document";
-import { createUndoStack } from "./undo";
+import { createUndoStack, type UndoEntry, type UndoOfferKind } from "./undo";
 
 const defaultPageSize = 200;
 
@@ -97,6 +100,8 @@ export interface AppView {
   records: Records;
   canUndo: boolean;
   undoDeletedAt: number | undefined;
+  /** The newest delete or penalty, which a phone offers to undo for a few seconds. */
+  undoOffer: { at: number; kind: UndoOfferKind } | undefined;
   settings: Settings;
   keymap: Keymap;
   /** The custom theme as stored, or null when none was made. */
@@ -148,6 +153,20 @@ export type SplitResult =
 export type MergeResult =
   | { into: Session }
   | { error: MergeError["reason"] | "nothing" };
+
+type PenaltyState = { plus2: number; dnf: boolean };
+
+/** What a penalty edit did, in the words a phone says beside its Undo. */
+function penaltyOffer(
+  action: Penalty,
+  before: PenaltyState,
+  after: PenaltyState,
+): NonNullable<UndoEntry["offer"]> {
+  const at = performance.now();
+  if (action === "ok") return { at, kind: "clean" };
+  if (action === "dnf") return { at, kind: after.dnf ? "dnf" : "dnf-off" };
+  return { at, kind: after.plus2 > before.plus2 ? "plus2" : "plus2-off" };
+}
 
 export interface ShownSolve {
   solve: Solve;
@@ -267,11 +286,15 @@ export function createAppState(
           .sort(compare);
     const stats = store
       ? series
-      : createSessionStats(Float64Array.from(fallback, resultValue));
+      : createSessionStats(
+          Float64Array.from(fallback, (solve) =>
+            resultValue(solve, settings.precision),
+          ),
+        );
     const visible = store ? rows : fallback.slice(-pageSize).reverse();
     const summary = stats.stats();
     const newest = visible[0];
-    const value = newest ? resultValue(newest) : NaN;
+    const value = newest ? resultValue(newest, settings.precision) : NaN;
     const newestIsBest = Number.isFinite(value) && value === summary.best;
     const records = recordsOf(summary, newestIsBest);
     return {
@@ -288,6 +311,7 @@ export function createAppState(
       records,
       canUndo: history.size > 0,
       undoDeletedAt: history.deletedAt,
+      undoOffer: history.offer,
       settings,
       keymap,
       customTheme,
@@ -339,7 +363,11 @@ export function createAppState(
   }
 
   function fail(error: unknown) {
-    dbState = { kind: "failed", reason: String(error) };
+    // The tab holding the history went quiet: this one shows its own solves from the
+    // journal until it reaches the history again (db/tabs.ts); nothing is broken.
+    dbState = ownerSilent(error)
+      ? { kind: "busy" }
+      : { kind: "failed", reason: String(error) };
     store = undefined;
     series = createSessionStats();
     publish();
@@ -355,7 +383,43 @@ export function createAppState(
     return queue;
   }
 
-  async function select(db: Store, session: Session, pageLimit = pageSize) {
+  async function rereadRestored(db: Store) {
+    keymap = parseKeymap(await db.settings.get(keymapKey));
+    customTheme = await loadTheme(db.settings);
+    ({
+      sessions,
+      folders,
+      current,
+      previous: previousId,
+    } = await loadSessions(db));
+    knownSessions.clear();
+    for (const session of sessions) knownSessions.add(session.id);
+    if (current) await select(db, current);
+  }
+
+  /**
+   * Another tab changed the history: read it again, writing nothing (a write would send
+   * the other tabs reading in turn). This tab keeps its own open session.
+   */
+  async function rereadForTab(db: Store) {
+    keymap = parseKeymap(await db.settings.get(keymapKey));
+    customTheme = await loadTheme(db.settings);
+    const open = current?.id;
+    const loaded = await loadSessions(db);
+    sessions = loaded.sessions;
+    folders = loaded.folders;
+    for (const session of sessions) knownSessions.add(session.id);
+    const keep = sessions.find(({ id }) => id === open) ?? loaded.current;
+    await select(db, keep, limit, false);
+  }
+
+  async function select(
+    db: Store,
+    session: Session,
+    pageLimit = pageSize,
+    /** Stores it as the session open last; a reread for another tab's change does not. */
+    remember = true,
+  ) {
     const loaded = await db.solves.series(session.id);
     markOpenStep("series-read");
     const page = await db.solves.page(session.id, { limit: pageLimit });
@@ -367,11 +431,13 @@ export function createAppState(
     // The one open before is kept with the current one, in one write.
     const previous =
       current && current.id !== session.id ? current.id : previousId;
-    await db.settings.setAll({
-      [currentSessionKey]: session.id,
-      ...(previous ? { [previousSessionKey]: previous } : {}),
-    });
-    previousId = previous;
+    if (remember) {
+      await db.settings.setAll({
+        [currentSessionKey]: session.id,
+        ...(previous ? { [previousSessionKey]: previous } : {}),
+      });
+      previousId = previous;
+    }
     settings = loadedSettings;
     current = session;
     // Another session: back to its newest, nothing picked, no repeat.
@@ -379,7 +445,10 @@ export function createAppState(
     again = null;
     unselect();
     series = createSessionStats(
-      loaded.values,
+      // The store hands raw times; every statistic counts them as shown (countedMs).
+      eventInfo(session.event).kind === "time"
+        ? countedSeries(loaded.values, settings.precision)
+        : loaded.values,
       loaded.startedAt,
       sessionWindows(session.event, settings.statSlots, settings.layout),
     );
@@ -389,6 +458,18 @@ export function createAppState(
     stagedInSeries = false;
     unwrittenIndex = undefined;
     if (staged?.sessionId === session.id) await stage(db, staged);
+  }
+
+  /**
+   * A puzzle's default name, numbered when a session already has it: the second 3×3
+   * session is `3×3 2`, the next free number after that (digits read the same in every
+   * language the app speaks).
+   */
+  function freeName(name: string): string {
+    const taken = new Set(sessions.map((session) => session.name));
+    if (!taken.has(name)) return name;
+    for (let n = 2; ; n++)
+      if (!taken.has(`${name} ${n}`)) return `${name} ${n}`;
   }
 
   async function position(db: Store, solve: Solve) {
@@ -414,7 +495,7 @@ export function createAppState(
 
   async function insert(solve: Solve, index: number) {
     await series.change(index, false, {
-      value: resultValue(solve),
+      value: resultValue(solve, settings.precision),
       at: solve.startedAt,
     });
     const offset = series.count - 1 - index;
@@ -435,6 +516,13 @@ export function createAppState(
 
   async function sessionForPending(db: Store, solve: Solve, selected: Session) {
     if (knownSessions.has(solve.sessionId)) return solve;
+    // The journal is every tab's: a session another tab has just made is read first,
+    // so its solve is not moved to one this tab knows.
+    if (solve.sessionId) {
+      await readLayout(db);
+      for (const session of sessions) knownSessions.add(session.id);
+      if (knownSessions.has(solve.sessionId)) return solve;
+    }
     // A pre-open attempt used the startup puzzle. Replaying it into a
     // different event would pair that event with the wrong scramble.
     let session =
@@ -721,7 +809,7 @@ export function createAppState(
     await db.solves.setPenalty(solve.id, penalty);
     if (location?.exists) {
       await series.change(location.index, true, {
-        value: resultValue({ ...solve, ...penalty }),
+        value: resultValue({ ...solve, ...penalty }, settings.precision),
         at: solve.startedAt,
       });
       rows = rows.map((row) =>
@@ -796,6 +884,22 @@ export function createAppState(
       return published ?? snapshot();
     },
     session: () => current,
+    syncDb: () => (dbState?.kind === "persistent" ? dbState.sync : undefined),
+    syncChanged() {
+      return run(async () => {
+        if (store) {
+          await rereadRestored(store);
+        }
+      });
+    },
+    /** Another tab changed the history (db/tabs.ts): read it again. */
+    otherTabChanged() {
+      return run(async () => {
+        if (!store) return;
+        await flush(store);
+        if (!staged) await rereadForTab(store);
+      });
+    },
     /** The open session's whole series, oldest first (a DNF is Infinity); null without a database. */
     sessionSeries: async () =>
       store && current ? (await store.solves.series(current.id)).values : null,
@@ -807,7 +911,10 @@ export function createAppState(
     pendingSolves: () => journal.all(),
     open(next: DbState): Promise<void> {
       return run(async () => {
-        if (next === dbState || (next.kind === "busy" && dbState)) return;
+        // Busy never replaces an open history, except one held by another tab.
+        const remote = dbState?.kind === "persistent" && !!dbState.remote;
+        if (next === dbState || (next.kind === "busy" && dbState && !remote))
+          return;
         markOpenStep("db-open");
         if (next.kind === "failed" || next.kind === "busy") {
           dbState = next;
@@ -886,6 +993,10 @@ export function createAppState(
         const result = await importFile(file).catch(() => undefined);
         outcome = result;
         if (!result || "formatError" in result) return;
+        if ("backup" in result) {
+          await rereadRestored(db);
+          return;
+        }
         await readLayout(db);
         knownSessions.clear();
         for (const session of sessions) knownSessions.add(session.id);
@@ -931,7 +1042,7 @@ export function createAppState(
       let result: ExportFileResult | undefined;
       await run(async () => {
         if (store) await flush(store);
-        result = await exportFile(format, sessionId);
+        result = await exportFile(format, sessionId, settings.precision);
       });
       if (!result) throw new Error("The export failed");
       return result;
@@ -952,17 +1063,7 @@ export function createAppState(
         await flush(db);
         outcome = await restoreBackup(file);
         if ("problem" in outcome) return;
-        keymap = parseKeymap(await db.settings.get(keymapKey));
-        customTheme = await loadTheme(db.settings);
-        ({
-          sessions,
-          folders,
-          current,
-          previous: previousId,
-        } = await loadSessions(db));
-        knownSessions.clear();
-        for (const session of sessions) knownSessions.add(session.id);
-        if (current) await select(db, current);
+        await rereadRestored(db);
       });
       if (!outcome) throw new Error("The restore failed");
       return outcome;
@@ -1080,6 +1181,31 @@ export function createAppState(
       });
       return saved;
     },
+    /** Settings › Reset all settings (settings.ts `resetAllSettings`); keys included. */
+    resetSettings(): Promise<Record<string, string> | null> {
+      let before: Record<string, string> | null = null;
+      return edit(async (db) => {
+        before = await resetAllSettings(
+          db.settings,
+          sessions.map((session) => session.id),
+          { [keymapKey]: "{}" },
+        );
+        keymap = {};
+        if (current)
+          settings = await loadSettings(db.settings, current.id, current.event);
+      }).then(() => before);
+    },
+    /** Undo of the reset: the stored settings as `resetSettings` found them. */
+    restoreSettings(before: Readonly<Record<string, string>>): Promise<void> {
+      return edit(async (db) => {
+        await db.settings.setAll(before);
+        keymap = parseKeymap(await db.settings.get(keymapKey));
+        if (current) {
+          settings = await loadSettings(db.settings, current.id, current.event);
+          await select(db, current, limit, false);
+        }
+      });
+    },
     // A setting for one session, or for every session without one of its own.
     setSetting<K extends keyof Settings>(
       key: K,
@@ -1098,7 +1224,8 @@ export function createAppState(
         );
         if (current) {
           settings = await loadSettings(db.settings, current.id, current.event);
-          if (key === "statSlots" || key === "layout")
+          if (key === "precision") await select(db, current, limit, false);
+          else if (key === "statSlots" || key === "layout")
             series.request(
               sessionWindows(
                 current.event,
@@ -1149,7 +1276,7 @@ export function createAppState(
           (item) => item.event === event && !item.archived,
         );
         if (!session) {
-          session = await db.sessions.create({ name, event });
+          session = await db.sessions.create({ name: freeName(name), event });
           knownSessions.add(session.id);
           sessions = [...sessions, session];
         }
@@ -1166,15 +1293,19 @@ export function createAppState(
       });
     },
     /**
-     * A new session in the list, last, without opening it (the grid's new tile, named
-     * in place next). Resolves to its id, or null for an empty name.
+     * A new session in the list, last, without opening it (the grid's picker opens it
+     * next), its puzzle's name numbered when taken. Resolves to its id, or null for an
+     * empty name.
      */
     createSession(name: string, event: EventId): Promise<string | null> {
       let id: string | null = null;
       return edit(async (db) => {
         const clean = cleanName(name);
         if (!clean) return;
-        const created = await db.sessions.create({ name: clean, event });
+        const created = await db.sessions.create({
+          name: freeName(clean),
+          event,
+        });
         knownSessions.add(created.id);
         await readLayout(db);
         id = created.id;
@@ -1349,6 +1480,7 @@ export function createAppState(
           await writeRepeat(db, repeat, after);
           history.push({
             label: text.undoPenalty,
+            offer: penaltyOffer(action, before, after),
             undo: () => writeRepeat(db, repeat, before),
           });
           return;
@@ -1367,6 +1499,7 @@ export function createAppState(
         await writePenalty(db, solve, after);
         history.push({
           label: text.undoPenalty,
+          offer: penaltyOffer(action, before, after),
           undo: () => writePenalty(db, solve, before),
         });
       });
@@ -1395,7 +1528,11 @@ export function createAppState(
         });
       });
     },
-    deleteSolve(target: Solve): Promise<void> {
+    /**
+     * Takes a solve away. A solve on show closes, so the timer is live again; walking the
+     * history by keys (`walk`), the one before it shows instead, else the one after.
+     */
+    deleteSolve(target: Solve, walk = false): Promise<void> {
       return edit(async (db) => {
         if (target.repeatOf !== undefined) {
           const rootId = target.repeatOf;
@@ -1421,13 +1558,17 @@ export function createAppState(
         const solve = onScreen(target.id);
         if (!solve || solve.sessionId !== current?.id) return;
         const { index } = await position(db, solve);
-        // A shown solve gives its place to the one before it, else the one after.
+        // Deleting the solve on show closes it: the timer is live again, never a
+        // neighbour's detail the person did not open. A walk by keys goes on to the one
+        // before, else the one after.
         const wasShown = shown?.id === solve.id;
-        const replacement = wasShown
-          ? ((await beside(db, solve, -1)) ??
-            (await beside(db, solve, 1)) ??
-            null)
-          : undefined;
+        const replacement = !wasShown
+          ? undefined
+          : walk
+            ? ((await beside(db, solve, -1)) ??
+              (await beside(db, solve, 1)) ??
+              null)
+            : null;
         const last = rows.at(-1);
         await db.solves.remove(solve.id);
         await series.change(index, true);
@@ -1806,6 +1947,18 @@ export function createAppState(
         } else if (current && entry.solve.sessionId === current.id)
           await select(db, current, limit);
       });
+    },
+    /** Removes for good, now, the entries named or the whole trash (after a confirm). */
+    purgeTrash(entries: readonly TrashEntry[] | "all"): Promise<number> {
+      let removed = 0;
+      return edit(async (db) => {
+        removed = await db.trash.purge(
+          entries === "all"
+            ? "all"
+            : entries.map(({ kind, id }) => ({ kind, id })),
+          Date.now(),
+        );
+      }).then(() => removed);
     },
     /**
      * Removes for good what has been in the trash 30 days. Batches go straight to the

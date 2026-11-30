@@ -90,6 +90,12 @@ for code in "$app" "$widget"; do
     exit 1
   fi
 done
+# Under the hardened runtime the app gets no microphone input without its entitlement: a
+# wired Stackmat timer would read nothing (apps/desktop/widgets/build.sh).
+if ! codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q "com\.apple\.security\.device\.audio-input"; then
+  echo "release-macos: the app does not claim the microphone input" >&2
+  exit 1
+fi
 
 mkdir -p "$out"
 rm -rf "$out/cubehaus.app"

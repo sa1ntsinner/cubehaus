@@ -1,3 +1,10 @@
+import { type AccountClient, createAccountClient } from "./account/client";
+import { SourceChoice } from "./account/SourceChoice";
+import { accountWords } from "./account/words";
+import { hardwareWords } from "./hardware/words";
+import { type HostPad, useHostPad, useHostTimer } from "./pad/host";
+import { PadLine } from "./pad/PadLine";
+import { padWords } from "./pad/words";
 import "./design/safe-area.css";
 import {
   CROSS_COLOURS,
@@ -22,6 +29,7 @@ import {
   type CSSProperties,
   createElement,
   lazy,
+  type ReactNode,
   Suspense,
   startTransition,
   useCallback,
@@ -42,7 +50,15 @@ import { backupDue } from "./db/native";
 import { openDatabase } from "./db/open";
 import { createPendingJournal, memoryStorage } from "./db/pending";
 import { SafetyLine } from "./db/SafetyLine";
+import { watchChanges } from "./db/tabs";
+import { tellDesktopAppearance } from "./desktop-appearance";
+import { tellDesktopLanguage } from "./desktop-language";
+import { followDesktopQuit } from "./desktop-quit";
 import { inMacDesktopApp, writeDesktopWidgetSnapshot } from "./desktop-widgets";
+import { allowHaptics } from "./feel/haptics";
+import { leaveScreen, screenArrived, screenShown } from "./feel/screens";
+import { leaveSheet } from "./feel/sheet";
+import { LEARN_SOLVES, readLearned, writeLearned } from "./first-minute";
 import { canFullscreen, toggleFullscreen } from "./fullscreen";
 import type { GestureId } from "./gesture-hints";
 import { keysShown } from "./input/hardware-keys";
@@ -52,11 +68,12 @@ import {
   isTouchScreen,
   watchTouchPhone,
 } from "./input/touch-screen";
-import { DEFAULT_SWIPE, useSwipe } from "./input/use-swipe";
+import { DEFAULT_SWIPE, nearSystemEdge, useSwipe } from "./input/use-swipe";
 import { actionsForEvent, bindActions } from "./keys/actions";
 import type { Action } from "./keys/engine";
 import { actionKey, keysFor, resolveBindings } from "./keys/keymap";
 import { isMacPlatform, keyLabel } from "./keys/label";
+import { noteRoute, type Screen } from "./navigation";
 import {
   copyOffered,
   copySettled,
@@ -68,6 +85,8 @@ import {
   writeBackupCopy,
   writeWidgetSnapshot,
 } from "./phone-app";
+import { readyLazy } from "./ready-lazy";
+import { useSiteMove } from "./SiteMove";
 import {
   aheadKey,
   keepAhead,
@@ -84,6 +103,7 @@ import {
   drillName,
   heldScramble,
   isChoosing,
+  singleCase,
   type TrainingProfile,
   trainingReady,
   type WorkerLike,
@@ -91,6 +111,7 @@ import {
 import { CrossCells } from "./screens/CrossCells";
 import { Entry } from "./screens/Entry";
 import { InspectionCancel } from "./screens/InspectionCancel";
+import { NavIcon } from "./screens/NavIcon";
 import { Sessions } from "./screens/Sessions";
 import { SolveList } from "./screens/SolveList";
 import {
@@ -111,7 +132,7 @@ import {
   watchTheme,
 } from "./theme";
 import { runUpdates } from "./updates";
-import { useTimer } from "./useTimer";
+import { sessionTimerConfig, useTimer } from "./useTimer";
 import {
   DEFAULT_SIZES,
   partOf,
@@ -158,6 +179,11 @@ const [Help, warmHelp] = warm(() =>
 const [Palette, warmPalette] = warm(() =>
   import("./keys/Palette").then(({ Palette }) => Palette),
 );
+const SolveHistory = lazy(() =>
+  import("./screens/SolveHistory").then(({ SolveHistory }) => ({
+    default: SolveHistory,
+  })),
+);
 const AverageDetail = lazy(() =>
   import("./screens/AverageDetail").then(({ AverageDetail }) => ({
     default: AverageDetail,
@@ -180,18 +206,30 @@ const Training = lazy(() =>
 const loadTrain = () => import("./screens/Train");
 const Train = lazy(() => loadTrain().then(({ Train }) => ({ default: Train })));
 // Settings loads on its own like Progress: the timer's first load does not carry it, and
-// its code starts loading when the pointer or focus reaches the link.
-const loadSettings = () => import("./screens/Settings");
+// its code starts loading when the page is idle, or sooner when the pointer or focus
+// reaches the link.
+const settingsScreen = readyLazy(() =>
+  import("./screens/Settings").then(({ Settings }) => Settings),
+);
+const loadSettings = settingsScreen.preload;
 const Welcome = lazy(() =>
   import("./screens/Welcome").then(({ Welcome }) => ({ default: Welcome })),
 );
-const Settings = lazy(() =>
-  loadSettings().then(({ Settings }) => ({ default: Settings })),
+const SiteMoveReceiver = lazy(() => import("./screens/SiteMoveReceiver"));
+const HardwareLine = lazy(() =>
+  import("./hardware/HardwareLine").then(({ HardwareLine }) => ({
+    default: HardwareLine,
+  })),
 );
-const loadProgress = () => import("./screens/Progress");
-const Progress = lazy(() =>
-  loadProgress().then(({ Progress }) => ({ default: Progress })),
+const Capture = lazy(() =>
+  import("./hardware/Capture").then(({ Capture }) => ({ default: Capture })),
 );
+const Settings = settingsScreen.Component;
+const progressScreen = readyLazy(() =>
+  import("./screens/Progress").then(({ Progress }) => Progress),
+);
+const loadProgress = progressScreen.preload;
+const Progress = progressScreen.Component;
 
 export function App({
   seed: fixture,
@@ -204,6 +242,36 @@ export function App({
 } = {}) {
   const seed = import.meta.env.VITE_TEST_HOOKS === "1" ? fixture : undefined;
   const [initialTheme] = useState(readThemeMirror);
+  const hostPad = useHostPad();
+  // Back to the timer, it wakes as the screen starts to leave, not when it has gone: a
+  // Space pressed while Settings slides off times the solve instead of being lost.
+  const [waking, setWaking] = useState(false);
+  // Settings' and Progress' code comes once the page is idle, so a first open is as quick
+  // as the next.
+  useEffect(() => {
+    const load = () => {
+      void loadSettings().catch(() => {});
+      void loadProgress().catch(() => {});
+    };
+    if (typeof requestIdleCallback !== "function") {
+      const later = setTimeout(load, 3000);
+      return () => clearTimeout(later);
+    }
+    const idle = requestIdleCallback(load, { timeout: 10_000 });
+    return () => cancelIdleCallback(idle);
+  }, []);
+  const [route, setRoute] = useState(() => {
+    const purpose = new URLSearchParams(location.search).get("account");
+    if (
+      location.hash.startsWith("#token=") &&
+      (purpose === "verify" || purpose === "reset")
+    )
+      return `#/settings/account/${purpose}/${location.hash.slice(7)}`;
+    return location.hash;
+  });
+  // A transfer window without an opener offers the file route before holding the
+  // database lock. Taking that route or going to the timer then opens the database.
+  const waitForRoute = route === "#/move" && !window.opener;
   const [snapshot, setSnapshot] = useState<AppView>();
   const [{ app, journal }] = useState(() => {
     // Accessing localStorage itself can throw in restricted contexts.
@@ -221,6 +289,11 @@ export function App({
     });
     return { app: createAppState(journal, setSnapshot), journal };
   });
+  const [account] = useState(() =>
+    createAccountClient(() => app.syncChanged()),
+  );
+  const syncDb = app.syncDb();
+  useEffect(() => account.connect(syncDb), [account, syncDb]);
   const [initialView] = useState(() => app.view);
   const baseView = snapshot ?? initialView;
   const view =
@@ -228,6 +301,7 @@ export function App({
       ? { ...baseView, settings: seed.settings }
       : baseView;
   useEffect(() => {
+    if (waitForRoute) return;
     let active = true;
     async function open() {
       if (seed) {
@@ -235,33 +309,77 @@ export function App({
         if (active) await app.open(state);
         return;
       }
-      const { initial, ready } = openDatabase({ journal });
+      const { initial, ready, follow } = openDatabase({ journal });
+      // Another tab holds the history: this one works on it through that tab, and again
+      // whenever it reaches it after that tab went quiet (db/tabs.ts).
+      const remotes = new Set<{ close(): void }>();
+      stopFollowing = follow((state) => {
+        if (state.kind === "persistent" && state.remote)
+          remotes.add(state.remote);
+        if (active) void app.open(state);
+      });
       const state = await initial;
       if (active) await app.open(state);
-      if (state.kind === "busy") {
+      if (
+        state.kind === "busy" ||
+        (state.kind === "persistent" && state.remote)
+      ) {
         const settled = await ready;
+        stopFollowing();
         if (active) await app.open(settled);
+        if (state.kind === "persistent" && state.remote)
+          remotes.add(state.remote);
+        for (const remote of remotes) remote.close();
       }
     }
+    let stopFollowing = () => {};
     void open().catch((error: unknown) => {
       if (active) return app.open({ kind: "failed", reason: String(error) });
     });
     return () => {
       active = false;
+      stopFollowing();
     };
-  }, [app, journal, seed]);
+  }, [app, journal, seed, waitForRoute]);
 
-  // The trash empties what is 30 days old a while after the history opens, never on the
-  // way to the first paint; a failure leaves it for the next start.
+  // Another tab changed the history: this one reads it again, once a burst has passed.
+  useEffect(() => {
+    // A tab out of sight reads it when it is shown again.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stale = false;
+    const read = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void app.otherTabChanged(), 120);
+    };
+    const stop = watchChanges(() => {
+      if (document.visibilityState === "hidden") stale = true;
+      else read();
+    });
+    const shown = () => {
+      if (document.visibilityState !== "visible" || !stale) return;
+      stale = false;
+      read();
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      clearTimeout(timer);
+      stop();
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [app]);
+
+  const siteMove = useSiteMove(app, view, textFor(view.settings.language));
+  // Keep the previous site's trash available in the backup during the move.
+  // Elsewhere the trash empties a while after the history opens.
   const stored =
     view.dbState?.kind === "persistent" || view.dbState?.kind === "memory";
   useEffect(() => {
-    if (!stored) return;
+    if (!stored || siteMove.moving) return;
     const timer = setTimeout(() => {
       void app.expireTrash().catch(() => {});
     }, 4000);
     return () => clearTimeout(timer);
-  }, [app, stored]);
+  }, [app, stored, siteMove.moving]);
 
   // Desktop: the day's automatic copy, at the first idle moment after the history opens
   // (and each hour, as the day may turn) once it has changed since the newest copy. The
@@ -310,10 +428,14 @@ export function App({
             writeBackupCopy,
             document,
             10_000,
-            copySettled,
+            // What waits to sync goes up too before iOS suspends the app.
+            async () => {
+              await account.flush();
+              await copySettled();
+            },
           )
         : undefined,
-    [app, phoneCopy],
+    [app, account, phoneCopy],
   );
   // Phone app and Mac desktop app: what the widgets show (widget-snapshot.ts), written a
   // moment after the open session's numbers or the trainer's cases change, and on leaving.
@@ -328,7 +450,9 @@ export function App({
               const { current, settings, records, rows } = app.view;
               const newest = rows[0]?.solve;
               const values = await app.sessionSeries();
-              const set = await app.storedSettings()?.get(WIDGET_SET_KEY);
+              const set = settings.algorithms
+                ? await app.storedSettings()?.get(WIDGET_SET_KEY)
+                : null;
               const trainer = app.trainer();
               return widgetSnapshot(
                 set && trainer
@@ -371,6 +495,7 @@ export function App({
     view.stats,
     view.settings.precision,
     view.settings.language,
+    view.settings.algorithms,
   ]);
   // A phone restored from a backup: the webview starts empty while the copy in Documents
   // came back. Said once, while the history is still empty.
@@ -412,27 +537,79 @@ export function App({
     () => watchTheme(theme, mirrorTheme, customColours),
     [theme, mirrorTheme, customColours],
   );
+  // The window's title bar in the page's theme; the System theme leaves it to the system.
+  const windowTheme =
+    theme === "system"
+      ? null
+      : theme === "custom"
+        ? (customColours?.base ?? null)
+        : theme;
+  useEffect(() => tellDesktopAppearance(windowTheme), [windowTheme]);
   const themeImage =
     theme === "custom" ? (view.customTheme?.image ?? null) : null;
   useEffect(() => showThemeImage(themeImage), [themeImage]);
   const language = view.settings.language;
   useLayoutEffect(() => {
     document.documentElement.lang = language;
-  }, [language]);
+    if (!seed && snapshot?.current) {
+      try {
+        localStorage.setItem("cubehaus.language", language);
+      } catch {
+        // The separate pad screen falls back to English when storage is unavailable.
+      }
+    }
+  }, [language, seed, snapshot?.current]);
+  useEffect(() => tellDesktopLanguage(language), [language]);
 
-  const [route, setRoute] = useState(() => location.hash);
   useEffect(() => {
     // Onto another screen, a transition: the one in view stays until the next is ready
     // (its code may still be loading), so no blank frame stands between them. Within a
     // screen the change is at once, so a key that follows it lands on what it shows.
     let shown = location.hash;
+    const url = new URL(location.href);
+    const purpose = url.searchParams.get("account");
+    if (
+      shown.startsWith("#token=") &&
+      (purpose === "verify" || purpose === "reset")
+    ) {
+      url.searchParams.delete("account");
+      url.hash = `#/settings/account/${purpose}/${shown.slice(7)}`;
+      history.replaceState(history.state, "", url);
+      shown = url.hash;
+    }
+    // Each entry a screen over the timer stands on knows how far back the timer is, so
+    // its way back goes back in the history instead of adding to it (navigation.ts).
+    let depth = noteRoute(null, layerOf(shown), 0);
     const update = () => {
       const next = location.hash;
+      const from = layerOf(shown);
+      const to = layerOf(next);
       const same = screenOf(shown) === screenOf(next);
-      if (!same && screenOf(next) === "timer") returnTo = true;
+      depth = noteRoute(from, to, depth);
       shown = next;
-      if (same) setRoute(next);
-      else startTransition(() => setRoute(next));
+      if (same) {
+        setRoute(next);
+        return;
+      }
+      if (to === "timer") returnTo = true;
+      pushed = from === "timer" && to === "over";
+      // Back from a screen over the timer: it slides off unless it already has
+      // (feel/screens.ts). Onto one, it slides in once it is on the page (ScreenLayer).
+      if (from === "over" && to === "timer") {
+        // The leaving screen's control (its way back) lets go of the keyboard at once, so
+        // a Space during the slide reaches the timer instead of that control.
+        const active = document.activeElement;
+        if (
+          active instanceof HTMLElement &&
+          !active.closest('[data-part="timer-layer"]')
+        )
+          active.blur();
+        setWaking(true);
+        leaveScreen(() => startTransition(() => setRoute(next)));
+      } else {
+        setWaking(false);
+        startTransition(() => setRoute(next));
+      }
     };
     window.addEventListener("hashchange", update);
     update();
@@ -447,7 +624,10 @@ export function App({
     welcome &&
     view.current !== null &&
     view.sessions.length <= 1 &&
-    view.rows.length === 0;
+    view.rows.length === 0 &&
+    // The pictures teach the timer's touches: over a typed entry they only cover the field.
+    view.settings.entry !== "typing" &&
+    eventInfo(view.current.event).kind === "time";
   // Solves already here (a restored history): no welcome, now or after they are gone.
   useEffect(() => {
     if (welcome && view.current !== null && !firstRun) setWelcome(false);
@@ -459,15 +639,34 @@ export function App({
 
   const dbKind = view.dbState?.kind;
   const words = textFor(language);
-  const routeScreen = screenOf(route);
+  const trainRoute = screenOf(route) === "train";
+  const trainEnabled = view.settings.algorithms;
+  // Settings › Timer › Vibration (the phone app's haptics).
+  const vibration = view.settings.vibration;
+  useEffect(() => allowHaptics(vibration), [vibration]);
+  useLayoutEffect(() => {
+    if (!trainRoute || trainEnabled || (dbKind !== "failed" && !view.current))
+      return;
+    // Replace a disabled deep link so Back cannot return to it.
+    history.replaceState(history.state, "", "#/");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  }, [trainRoute, trainEnabled, dbKind, view.current]);
+  const routeScreen = trainRoute && !trainEnabled ? "timer" : screenOf(route);
+  // The screen in view is on the page: a move waiting for it can play (feel/screens.ts).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs each time the screen changes.
+  useLayoutEffect(() => screenShown(), [routeScreen]);
   const heading =
-    routeScreen === "#/settings"
-      ? words.settings.title
-      : routeScreen === "#/progress"
-        ? words.progress.title
-        : routeScreen === "train"
-          ? words.train.title
-          : null;
+    route === "#/capture"
+      ? hardwareWords(language).capture.title
+      : route.startsWith("#/settings/account")
+        ? accountWords(language).title
+        : routeScreen === "#/settings"
+          ? words.settings.title
+          : routeScreen === "#/progress"
+            ? words.progress.title
+            : routeScreen === "train"
+              ? words.train.title
+              : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
   }, [heading]);
@@ -483,43 +682,116 @@ export function App({
             ? words.dbBusy
             : null;
 
-  // One boundary for every screen, so a transition keeps the shown one in place.
-  return <Suspense fallback={null}>{screen()}</Suspense>;
+  // One boundary for every screen, so a transition keeps the shown one in place. The
+  // timer stays mounted under Settings, Progress and Algorithms, asleep: it keeps its
+  // state (an attempt, inspection, the scramble) and a finger can pull the screen off it
+  // (feel/screens.ts).
+  const over = routeScreen !== "timer";
+  // Keys reach it again as soon as the screen starts to leave (see `waking`); the focus,
+  // the dim and the layer's look follow the screen itself, so the slide is unchanged.
+  const asleep = over && !waking;
+  useEffect(() => {
+    if (!over) setWaking(false);
+  }, [over]);
+  const page = route === "#/capture" || route === "#/move";
+  return (
+    <Suspense fallback={null}>
+      {!page && (
+        <div
+          data-part="timer-layer"
+          data-covered={over ? "" : undefined}
+          inert={over}
+        >
+          <TimerPage
+            app={app}
+            view={view}
+            dbMessage={dbMessage}
+            seed={seed}
+            covered={over}
+            asleep={asleep}
+            openCommands={route === "#/commands"}
+            openDrills={route === "#/drills"}
+            applyUpdate={applyUpdate}
+            installFailed={installFailed}
+            moveLine={siteMove.line}
+            hostPad={hostPad}
+            account={account}
+          />
+          {over && <div data-part="under-dim" aria-hidden="true" />}
+          {firstRun && (route === "" || route === "#/") && (
+            <Welcome
+              words={words}
+              closeLabel={words.gestures.welcome.start}
+              onClose={closeWelcome}
+            />
+          )}
+        </div>
+      )}
+      {(page || over) && (
+        <div data-part={page ? undefined : "screen-layer"}>
+          <Suspense fallback={null}>
+            {screen()}
+            {!page && <Arrived />}
+          </Suspense>
+        </div>
+      )}
+      <SourceChoice client={account} language={language} />
+    </Suspense>
+  );
   function screen() {
+    if (route === "#/capture") return <Capture language={language} />;
+    if (route === "#/move")
+      return <SiteMoveReceiver app={app} kind={dbKind} words={words} />;
     if (route === "#/progress")
       return <Progress view={view} dbMessage={dbMessage} words={words} />;
-    if (route === "#/train" || route.startsWith("#/train/"))
+    if (trainRoute && trainEnabled)
       return <Train app={app} view={view} words={words} route={route} />;
-    if (route === "#/settings" || route.startsWith("#/settings/"))
-      return <Settings app={app} view={view} words={words} route={route} />;
     return (
-      <>
-        <TimerPage
-          app={app}
-          view={view}
-          dbMessage={dbMessage}
-          seed={seed}
-          openCommands={route === "#/commands"}
-          openDrills={route === "#/drills"}
-          applyUpdate={applyUpdate}
-          installFailed={installFailed}
-        />
-        {firstRun && (route === "" || route === "#/") && (
-          <Welcome
-            words={words}
-            closeLabel={words.gestures.welcome.start}
-            onClose={closeWelcome}
-          />
-        )}
-      </>
+      <Settings
+        app={app}
+        view={view}
+        words={words}
+        route={route}
+        hostPad={hostPad}
+        account={account}
+      />
     );
   }
+}
+
+/** Says when the screen over the timer is on the page, its code loaded (feel/screens.ts). */
+function Arrived() {
+  useLayoutEffect(() => {
+    screenArrived(pushed);
+    pushed = false;
+  }, []);
+  return null;
 }
 
 /** The timer takes focus when it comes back from another screen, once. */
 let returnTo = false;
 
 /** Which screen a route shows. */
+/**
+ * The timer's actions that need nothing from the history: they run at once while it
+ * opens. The others wait for it (TimerPage keeps the last one pressed).
+ */
+const withoutHistory: ReadonlySet<string> = new Set([
+  "escape",
+  "help",
+  "palette",
+  "progress",
+  "settings.open",
+  "scramble.next",
+  "scramble.previous",
+  "scramble.copy",
+  "solve.copy",
+  "picture.zoom",
+  "drill.solution",
+  "cross.lengths",
+  "view.fullscreen",
+]);
+
 const STARTED_KEY = "cubehaus.started";
 /** Whether this device has timed a solve: the first-start hint is not shown again. */
 function readStarted(): boolean {
@@ -533,6 +805,10 @@ function markStarted() {
   try {
     window.localStorage.setItem(STARTED_KEY, "1");
   } catch {}
+}
+
+function capitalise(text: string) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Local storage, or a stand-in that keeps nothing where the page may not use it. */
@@ -550,6 +826,15 @@ function countScramble(key: string) {
   host.cubehausScrambles ??= [];
   host.cubehausScrambles.push(key);
 }
+
+/** Whether a route shows the timer, a screen over it, or a page of its own. */
+function layerOf(route: string): Screen {
+  if (route === "#/capture" || route === "#/move") return "other";
+  return screenOf(route) === "timer" ? "timer" : "over";
+}
+
+/** The screen over the timer came from the timer, and slides in when it is on the page. */
+let pushed = false;
 
 function screenOf(route: string) {
   if (route === "#/train" || route.startsWith("#/train/")) return "train";
@@ -579,19 +864,31 @@ function TimerPage({
   view,
   dbMessage,
   seed: fixture,
+  covered,
+  asleep,
   openCommands,
   openDrills,
   applyUpdate,
   installFailed,
+  moveLine,
+  hostPad,
+  account,
 }: {
   app: AppState;
   view: AppView;
   dbMessage: string | null;
   seed: LoadedSeed | undefined;
+  /** A screen of its own stands over the timer: it keeps its state and takes no input. */
+  covered: boolean;
+  /** Keys and touches do not reach it: covered, and not already on its way back. */
+  asleep: boolean;
   openCommands: boolean;
   openDrills: boolean;
   applyUpdate: (() => void) | undefined;
   installFailed: boolean;
+  moveLine: ReactNode;
+  hostPad: HostPad;
+  account: AccountClient;
 }) {
   const seed = import.meta.env.VITE_TEST_HOOKS === "1" ? fixture : undefined;
   const dbKind = view.dbState?.kind;
@@ -687,6 +984,32 @@ function TimerPage({
     event === "333" ? view.settings.training : { request: null };
   const drill = profile.request;
   const drillBlocked = !trainingReady(profile);
+  // The names of the cases the trainer drills in OLL or PLL: an empty drill starts there.
+  const trainerDrills = async (set: "oll" | "pll") => {
+    const store = app.trainer();
+    if (!store) return [];
+    const [rows, cases] = await Promise.all([
+      store.cases(set),
+      import("@cubehaus/algs/trainer").then((m) => m.loadTrainerSet(set)),
+    ]);
+    const ids = new Set(rows.map((row) => row.caseId));
+    return cases.filter((c) => ids.has(c.id)).map((c) => c.label);
+  };
+  // A drill of one case names it on its line; the names load with the case catalogue.
+  const oneCase = singleCase(profile);
+  const [caseNames, setCaseNames] = useState<ReadonlyMap<string, string>>();
+  useEffect(() => {
+    if (!oneCase || caseNames) return;
+    let live = true;
+    void import("@cubehaus/scramble/last-layer").then(({ lastLayerCases }) => {
+      const { oll, pll } = lastLayerCases();
+      if (live)
+        setCaseNames(new Map([...oll, ...pll].map((c) => [c.id, c.label])));
+    });
+    return () => {
+      live = false;
+    };
+  }, [oneCase, caseNames]);
   // The empty session's hint is for a first start only: gone for good after a solve.
   const [started, setStarted] = useState(() => !seed && readStarted());
   const hasRows = view.rows.length > 0;
@@ -773,9 +1096,13 @@ function TimerPage({
   const request = useRef(0);
   const failNext = useRef(seed?.state === "scramble-failed");
   const awaitingSeed = seed && dbKind === undefined;
-  /** Shows the scramble before or after this one; false when there is none before. */
+  /**
+   * Shows the scramble before or after this one; false when there is none before. A step
+   * the person asked for (`keepShown`) leaves the scramble on screen until the next one
+   * is made, instead of the waiting line; a solve takes the scramble shown when it starts.
+   */
   const stepScramble = useCallback(
-    (direction: -1 | 1): boolean => {
+    (direction: -1 | 1, keepShown = false): boolean => {
       history.reset(historyKey);
       if (direction === -1 && !history.canStepBack()) return false;
       const id = ++request.current;
@@ -784,9 +1111,17 @@ function TimerPage({
         setPrepared({ event, group, value: null, pending: false });
         return true;
       }
-      // A step within the kept scrambles is ready at once; a new one shows the wait.
+      // A step within the kept scrambles is ready at once; a new one shows the wait,
+      // unless a scramble of this puzzle is on screen and the step was asked for.
       if (direction === 1 && !history.hasNext())
-        setPrepared({ event, group, value: null, pending: true });
+        setPrepared((shown) =>
+          keepShown &&
+          shown?.event === event &&
+          shown.group === group &&
+          shown.value !== null
+            ? shown
+            : { event, group, value: null, pending: true },
+        );
       void history.step(direction).then(
         (value) => {
           if (id === request.current && value !== null)
@@ -982,7 +1317,7 @@ function TimerPage({
     !drillBlocked &&
     (!entry || (isMulti && scramble !== null && measuredMs === undefined));
   const [modal, setModal] = useState<
-    "palette" | "help" | "switch" | "average" | "drills" | null
+    "palette" | "help" | "switch" | "average" | "drills" | "history" | null
   >(
     openCommands || seed?.state === "palette"
       ? "palette"
@@ -1004,18 +1339,21 @@ function TimerPage({
   // Back from another screen, the keyboard is on the timer itself (not lost on the page),
   // so Space times the next solve at once.
   useLayoutEffect(() => {
+    if (covered) return;
     const back = returnTo;
     returnTo = false;
     if (back) timerPage.current?.focus({ preventScroll: true });
-  }, []);
+  }, [covered]);
   const dialogOpener = useRef<HTMLElement | null>(null);
   const [average, setAverage] = useState<{
     name: StatId;
     best: boolean;
     solve: Solve;
   } | null>(null);
+  // The line of the strip a phone's whole session opened on.
+  const [historyStart, setHistoryStart] = useState<string>();
   const openDialog = (
-    next: "palette" | "help" | "switch" | "average" | "drills",
+    next: "palette" | "help" | "switch" | "average" | "drills" | "history",
     opener?: HTMLElement,
   ) => {
     const focused = document.activeElement;
@@ -1032,6 +1370,20 @@ function TimerPage({
     setMoveOpen(true);
     setModal("switch");
   }, []);
+  // The address that opens the palette or the drills (Settings › Shortcuts' link): the
+  // timer stays mounted under Settings, so it opens them when the address arrives.
+  useLayoutEffect(() => {
+    if (openCommands) setModal("palette");
+    else if (openDrills) setModal("drills");
+  }, [openCommands, openDrills]);
+  // A screen of its own opened over a sheet (a command, a link): the sheet does not stay
+  // on top of it.
+  useLayoutEffect(() => {
+    if (!covered) return;
+    setModal(null);
+    setMoveOpen(false);
+    setAverage(null);
+  }, [covered]);
   const closeDialog = () => {
     setModal(null);
     if (openCommands || openDrills) location.hash = "#/";
@@ -1047,6 +1399,9 @@ function TimerPage({
         preventScroll: true,
       });
   };
+  // For a close that waits for its sheet to go down: the close as it is by then.
+  const closeNow = useRef(closeDialog);
+  closeNow.current = closeDialog;
   const focusBack = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (modal !== null) return;
@@ -1105,9 +1460,23 @@ function TimerPage({
       current === "open" ? (reducedMotion() ? null : "closing") : current,
     );
   }, []);
-  const { state, hands, displayMs, bindingsFor, cancel } = useTimer({
+  const phonePaired =
+    hostPad.state?.status === "connected" ||
+    hostPad.state?.status === "dropped";
+  // Escape during a solve: the solve as it stood then, with an undo for a few seconds.
+  const [discarded, setDiscarded] = useState<Solve | null>(null);
+  useEffect(() => {
+    if (!discarded) return;
+    const timeout = setTimeout(() => setDiscarded(null), 6000);
+    return () => clearTimeout(timeout);
+  }, [discarded]);
+  const timer = useTimer({
     scramble: view.repeat?.root.scramble ?? scramble,
-    onSolve: onTimedSolve,
+    onSolve: (solve) => {
+      setDiscarded(null);
+      onTimedSolve(solve);
+    },
+    onDiscarded: setDiscarded,
     onEffect: (effect) => {
       // A colour picked in the choosing drill ends inspection; that says nothing.
       if (effect.type === "inspectionCancelled" && quietCancel.current) {
@@ -1121,15 +1490,98 @@ function TimerPage({
     session,
     settings: timerSettings,
     keymap: view.keymap,
-    enabled: timerEnabled,
+    enabled:
+      timerEnabled && (!phonePaired || timerSettings.timerInput !== "keys"),
     modal: modal !== null || zoom !== null || statPicker,
-    actions: () => actionsRef.current,
+    asleep,
+    actions: () => (hostPad.attempt.current ? [] : actionsRef.current),
     seed: seed?.timer,
   });
+  const padScramble = view.repeat?.root.scramble ?? scramble;
+  const canUsePad =
+    timerSettings.timerInput === "keys" &&
+    !!session &&
+    padScramble !== null &&
+    !entry &&
+    !choosing &&
+    timerEnabled &&
+    !modal &&
+    !zoom &&
+    !statPicker &&
+    commenting === null;
+  const padConfig = useMemo(
+    () =>
+      canUsePad
+        ? {
+            holdMs: timerSettings.holdMs,
+            inspectionMs:
+              sessionTimerConfig(event, timerSettings).inspectionMs === 15000
+                ? (15000 as const)
+                : null,
+            precision: timerSettings.precision,
+          }
+        : null,
+    [canUsePad, event, timerSettings],
+  );
+  const remote = useHostTimer(hostPad, {
+    config: padConfig,
+    destination:
+      session && padScramble !== null
+        ? {
+            sessionId: session.id,
+            event,
+            scramble: padScramble,
+          }
+        : null,
+    onSolve: onTimedSolve,
+    onPenalty: (solve, action) => void app.penalty(solve, action),
+  });
+  const { hands, bindingsFor } = timer;
+  const cancel = () => {
+    if (remote.state?.inspectionStartedAt != null) {
+      hostPad.link.current?.send({ type: "cancel-inspection" });
+    } else timer.cancel();
+  };
+  const state = remote.state ?? timer.state;
+  const displayMs = remote.state ? remote.displayMs : timer.displayMs;
   const inspecting =
     state.inspectionStartedAt !== null &&
     state.phase !== "running" &&
     state.phase !== "stopped";
+  // The first solves on a device: the count and the armed moment say what they are
+  // (first-minute.ts). Each stop counts one; seeded test pages start as learnt.
+  const [solvesTimed, setSolvesTimed] = useState(() =>
+    seed ? LEARN_SOLVES : readLearned(readStarted()),
+  );
+  const phaseBefore = useRef(state.phase);
+  useEffect(() => {
+    const was = phaseBefore.current;
+    phaseBefore.current = state.phase;
+    if (seed || was !== "running" || state.phase !== "stopped") return;
+    setSolvesTimed((count) => {
+      if (count >= LEARN_SOLVES) return count;
+      writeLearned(count + 1);
+      return count + 1;
+    });
+  }, [state.phase, seed]);
+  const syncBusy =
+    inspecting ||
+    state.phase === "holding" ||
+    state.phase === "ready" ||
+    state.phase === "running";
+  useLayoutEffect(() => {
+    account.busy(syncBusy);
+    return () => account.busy(false);
+  }, [account, syncBusy]);
+  const merged = useSyncExternalStore(
+    account.subscribe,
+    () => account.snapshot().merged,
+  );
+  useEffect(() => {
+    if (!merged || syncBusy) return;
+    const timeout = window.setTimeout(() => account.dismissMerged(), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [account, merged, syncBusy]);
   // Choosing the cross: in inspection the colour's key (or its word) is the answer; the
   // shortest cross of every colour in play then says how near the pick came.
   const [choice, setChoice] = useState<{
@@ -1218,6 +1670,17 @@ function TimerPage({
       () => setNotice(updateFailed),
     );
   }, [updates, app, updateFailed]);
+  // Desktop: however the app is quit, a running clock stops at that moment, as a press
+  // would stop it, and the app ends once the solve is written (desktop-quit.ts).
+  const { stopForQuit } = timer;
+  useEffect(
+    () =>
+      followDesktopQuit(async () => {
+        stopForQuit();
+        await app.flushPending();
+      }),
+    [app, stopForQuit],
+  );
   // Fixtures for the eyes: a past solve on show, or the comment field open.
   const seeded = useRef(false);
   const seedRows = view.rows.length;
@@ -1478,7 +1941,11 @@ function TimerPage({
     );
   };
   const toggleSolution = () => {
-    if (!solveKind || !settledPhase || shownScramble !== scramble) return;
+    if (!solveKind) {
+      if (event === "333") unavailable(words.cross.solutionDrill);
+      return;
+    }
+    if (!settledPhase || shownScramble !== scramble) return;
     if (solutionFor) {
       if (solutionFor.state === "searching")
         trainer.reset(++trainerSequence.current);
@@ -1530,7 +1997,7 @@ function TimerPage({
       return;
     }
     if (view.browsing) void app.live();
-    if (!stepScramble(direction)) unavailable(words.noEarlierScramble);
+    if (!stepScramble(direction, true)) unavailable(words.noEarlierScramble);
   };
 
   // ---- touch gestures (DESIGN.md section 18a) ----
@@ -1547,6 +2014,9 @@ function TimerPage({
     !statPicker &&
     commenting === null &&
     performance.now() - stoppedAt.current > 700;
+  // A finger can reach this screen (a phone, a tablet, a laptop with a touch screen).
+  const touches =
+    typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
   const learned = learnGesture;
   // For the parts that bind their own gestures (the session name, the file's lines).
   const readyNow = useRef(gestureReady);
@@ -1560,21 +2030,47 @@ function TimerPage({
     // iOS needs the input focused synchronously in the finger's release or tap.
     flushSync(() => setCommenting(solve));
   }, []);
-  const deletedAt = view.undoDeletedAt;
-  const [expiredDeletion, setExpiredDeletion] = useState<number>();
+  // On a phone a delete or a penalty, by swipe or by tap, says what it did with Undo
+  // beside it for 6 s in the message place over the status row: the desktop's Undo in the
+  // actions column is not on a phone's screen (DESIGN.md section 18b).
+  const offer = view.undoOffer;
+  const offeredAt = offer?.at;
+  const [expiredOffer, setExpiredOffer] = useState<number>();
   useEffect(() => {
-    if (!phone || deletedAt === undefined) return;
+    if (!phone || offeredAt === undefined) return;
     const timeout = setTimeout(
-      () => setExpiredDeletion(deletedAt),
-      Math.max(0, deletedAt + 6000 - performance.now()),
+      () => setExpiredOffer(offeredAt),
+      Math.max(0, offeredAt + 6000 - performance.now()),
     );
     return () => clearTimeout(timeout);
-  }, [deletedAt, phone]);
-  const undoDelete =
+  }, [offeredAt, phone]);
+  const undoOffer =
     phone &&
-    deletedAt !== undefined &&
-    deletedAt !== expiredDeletion &&
-    performance.now() - deletedAt < 6000;
+    offer !== undefined &&
+    offer.at !== expiredOffer &&
+    performance.now() - offer.at < 6000
+      ? offer
+      : undefined;
+  const undoDelete = undoOffer !== undefined;
+  // The offer leaves as it came, with a short move: it stays drawn while it goes.
+  const [leavingOffer, setLeavingOffer] = useState<typeof offer>();
+  const standingOffer = useRef(undoOffer);
+  const undoOfferAt = undoOffer?.at;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one offer is one `at`.
+  useEffect(() => {
+    if (undoOffer) {
+      standingOffer.current = undoOffer;
+      setLeavingOffer(undefined);
+      return;
+    }
+    const gone = standingOffer.current;
+    standingOffer.current = undefined;
+    if (!gone) return;
+    setLeavingOffer(gone);
+    const timeout = setTimeout(() => setLeavingOffer(undefined), 220);
+    return () => clearTimeout(timeout);
+  }, [undoOfferAt]);
+  const drawnOffer = undoOffer ?? leavingOffer;
   useSwipe(timerPage, {
     slideOnCommit: phone,
     config: {
@@ -1600,6 +2096,37 @@ function TimerPage({
     },
     enabled: () =>
       gestureReady() && editable && !!target && view.selected.size === 0,
+    // Down, the time comes over what stands under it: its averages and notes go down with
+    // it as its own, and the file steps back as the finger comes (DESIGN.md section 18a).
+    companions: (direction) => {
+      if (direction !== "down") return [];
+      const part = (name: string) =>
+        timerPage.current?.querySelector<HTMLElement>(
+          `:scope > [data-part="${name}"]`,
+        );
+      const under = [part("time-under"), part("stats")].filter(
+        (element): element is HTMLElement =>
+          !!element && element.offsetHeight > 0,
+      );
+      const file = part("file");
+      // Where the picture stands close under them (a small phone), they are gone by the
+      // time they would reach it.
+      const foot = Math.max(
+        0,
+        ...under.map((element) => element.getBoundingClientRect().bottom),
+      );
+      const pictureTop =
+        part("scramble-picture")?.getBoundingClientRect().top ?? 0;
+      const room = pictureTop - foot;
+      const fade =
+        foot > 0 && room >= 0 && room < 96
+          ? { fadePx: Math.max(24, room) }
+          : {};
+      return [
+        ...under.map((element) => ({ element, follow: 1, ...fade })),
+        ...(file ? [{ element: file, follow: 0.25, fadePx: 40 }] : []),
+      ];
+    },
     word: (direction) => {
       if (direction === "up") return words.comment;
       if (direction === "left") return words.deleteSolve;
@@ -1623,13 +2150,25 @@ function TimerPage({
         : app.penalty(target, direction === "right" ? "plus2" : "dnf");
     },
   });
+  // Back leaves a repeated scramble or a past solve on show, else steps back.
+  const canStepBackScramble =
+    !!repeat || view.browsing || history.canStepBackIn(historyKey);
   useSwipe(timerPage, {
-    config: { ...DEFAULT_SWIPE, directions: ["left", "right"] },
+    // No word: the scramble's own steps under it say which way (design/gestures.css).
+    turnOnCommit: true,
+    config: {
+      ...DEFAULT_SWIPE,
+      directions: [
+        "left",
+        ...(canStepBackScramble ? (["right"] as const) : []),
+      ],
+    },
     subject: (element) =>
       element.closest<HTMLElement>('main > [data-part="scramble"]'),
+    // The moves travel; the steps under them stay where a finger finds them.
+    travels: (line) =>
+      line.querySelector<HTMLElement>(':scope > [data-part="scramble-moves"]'),
     enabled: () => gestureReady() && canStepScramble,
-    word: (direction) =>
-      direction === "left" ? words.gestures.next : words.gestures.previous,
     onCommit: (direction) => {
       navigateScramble(direction === "left" ? 1 : -1);
       learned("scramble");
@@ -1744,7 +2283,8 @@ function TimerPage({
       if (!editable) return;
       if (view.selected.size > 0) void app.deleteSelected();
       else if (!target) unavailable(words.noSolve);
-      else void app.deleteSolve(target);
+      // A walk through the history by keys goes on to the solve before.
+      else void app.deleteSolve(target, true);
     },
     "solve.move": () => {
       if (!editable || repeat) return;
@@ -1877,6 +2417,7 @@ function TimerPage({
     "cross.lengths": () => {
       if (event !== "333") return;
       if (crossAssigned) unavailable(words.cross.alwaysShown);
+      else if (!target) unavailable(words.noSolve);
       else setCrossAsked((asked) => !asked);
     },
     "settings.open": () => {
@@ -1915,13 +2456,6 @@ function TimerPage({
       void app.setSetting("inspection", next, session.id);
       setNotice(next === "off" ? words.inspectionOff : words.inspectionOn);
     },
-    "entry.toggle": () => {
-      if (!session || !editable || kind !== "time") return;
-      void app.setEntry(
-        session.id,
-        view.settings.entry === "typing" ? "timer" : "typing",
-      );
-    },
     progress: () => {
       location.hash = "#/progress";
     },
@@ -1946,6 +2480,8 @@ function TimerPage({
   // Only where the browser has a fullscreen: elsewhere the key and its line in Keys go.
   if (canFullscreen(document))
     handlers["view.fullscreen"] = () => toggleFullscreen(document);
+  const historyOpening = dbKind === undefined && !seed;
+  const keptAction = useRef<string | null>(null);
   const actions = bindActions(
     handlers,
     (spec) => setNotice(words.notYet(spec.title[view.settings.language])),
@@ -1953,6 +2489,7 @@ function TimerPage({
       actionsForEvent(event).filter((spec) =>
         spec.input
           ? timerEnabled &&
+            !phonePaired &&
             spec.input ===
               (view.settings.startMode === "two-hand" ? "hand" : "start")
           : Object.hasOwn(handlers, spec.id),
@@ -1965,18 +2502,40 @@ function TimerPage({
     if (action.id === "escape")
       return {
         ...action,
-        acceptsKey: () => modal === null || modal === "help",
+        // A sheet takes its own Escape once drawn. Until its code has loaded (a slow
+        // device, a slow network) nothing would, and the sheet would come up after the
+        // person had already said no: the timer's Escape closes it before it shows.
+        acceptsKey: () =>
+          modal === null ||
+          modal === "help" ||
+          document.querySelector("dialog[open]") === null,
       };
     if (action.id === "scramble.copy")
       return {
         ...action,
         acceptsKey: () => !!shownScramble && !hasTextSelection(),
       };
+    // The history still opening (a reload: the page before lets go of the database a
+    // moment after the timer shows): a key that needs it is kept, not lost, and runs
+    // once it opens.
+    if (historyOpening && !withoutHistory.has(action.id))
+      return {
+        ...action,
+        run: () => {
+          keptAction.current = action.id;
+        },
+      };
     return action;
   });
   useLayoutEffect(() => {
     actionsRef.current = actions;
   });
+  useEffect(() => {
+    if (historyOpening) return;
+    const id = keptAction.current;
+    keptAction.current = null;
+    if (id) void actionsRef.current.find((action) => action.id === id)?.run();
+  }, [historyOpening]);
   const handLabel = (
     id: "timer.handLeft" | "timer.handRight",
     fallback: string,
@@ -1989,12 +2548,53 @@ function TimerPage({
   };
   // No words on an empty session: starting a timer needs none (owner, 2026-11-24).
   const emptyHint: string | undefined = undefined;
+  // The first minute (DESIGN.md section 7): one quiet line under the count. On a keyboard
+  // device before its first solve it walks the start (press, hold, let go); for the first
+  // solves it names inspection and says when to let go. Never while running.
+  // Only where the keys time the solve: not with a device chosen or a phone pad paired,
+  // whose own way to start is not a key.
+  const firstKeys =
+    !started &&
+    !seed &&
+    !phone &&
+    keysShown() &&
+    view.settings.timerInput === "keys" &&
+    !phonePaired;
+  const startKey = (() => {
+    if (view.settings.startMode === "two-hand") return words.cue.bothKeys;
+    const [binding] = keysFor(view.keymap, "timer.start");
+    if (!binding || binding === "Space") return words.cue.space;
+    return keyLabel(binding, isMacPlatform(), view.settings.language);
+  })();
+  const cue = (() => {
+    if (solvesTimed >= LEARN_SOLVES || entry || modal !== null || !timerEnabled)
+      return undefined;
+    if (state.phase === "ready") return words.cue.letGo;
+    if (inspecting) {
+      // Past 17 s a start still times the solve, and it is saved as DNF.
+      if (displayMs >= 17_000) return words.cue.overTime;
+      if (firstKeys)
+        return `${words.cue.inspection} · ${words.cue.hold(startKey)}`;
+      // A phone timed by touch: the same line in the finger's words.
+      if (phone && view.settings.timerInput === "keys" && !phonePaired)
+        return `${words.cue.inspection} · ${words.cue.holdTouch}`;
+      return words.cue.inspection;
+    }
+    if (!firstKeys || hasRows) return undefined;
+    if (
+      state.phase === "holding" ||
+      sessionTimerConfig(event, timerSettings).inspectionMs === null
+    )
+      return capitalise(words.cue.hold(startKey));
+    return state.phase === "idle" || state.phase === "stopped"
+      ? words.cue.press(startKey)
+      : undefined;
+  })();
   const helpState = state.phase === "stopped" ? "stopped" : "idle";
   const timerActive =
     state.phase === "holding" ||
     state.phase === "ready" ||
     state.phase === "running";
-  const canChangeEntry = dbKind === "persistent" || dbKind === "memory";
   const changePointer = useRef<Element | null>(null);
   const stoppingTouch = useRef(false);
   const recentInSession =
@@ -2003,56 +2603,82 @@ function TimerPage({
       ? event === recent.event
       : recent.sessionId === view.current?.id);
 
+  // The pictures' native tip: the name, and the key where one is bound.
+  const navTip = (name: string, id?: string) => {
+    const [binding] = id ? keysFor(view.keymap, id) : [];
+    return binding
+      ? `${name} · ${keyLabel(binding, isMacPlatform(), view.settings.language)}`
+      : name;
+  };
   const statusNav = (
     <nav data-no-timer data-phone-nav={phone || undefined}>
-      <a
-        href="#/train"
-        data-action="train"
-        aria-label={words.train.title}
-        // Its code starts loading at the first sign of intent.
-        onPointerEnter={() => void loadTrain()}
-        onPointerDown={() => void loadTrain()}
-        onFocus={() => void loadTrain()}
-      >
-        {phone ? (
-          <PhoneNavIcon action="train" />
-        ) : (
-          <>
-            <span data-word="long">{words.train.title}</span>
-            <span data-word="short">{words.train.short}</span>
-          </>
-        )}
-      </a>{" "}
+      {drawnOffer && (
+        // After a delete or a penalty on a phone: Undo for six seconds, as a picture
+        // beside the screens' own, in no one's place (DESIGN.md section 18b).
+        <button
+          type="button"
+          data-action="undo-delete"
+          data-offer={drawnOffer.kind}
+          data-leaving={undoOffer ? undefined : ""}
+          data-no-timer
+          aria-label={words.gestures.undo}
+          aria-hidden={undoOffer ? undefined : true}
+          tabIndex={undoOffer ? undefined : -1}
+          onClick={() => {
+            if (undoOffer) void app.undo(undoOffer.at);
+          }}
+        >
+          <NavIcon name="undo" />
+        </button>
+      )}
+      {view.settings.algorithms && (
+        <a
+          href="#/train"
+          data-action="train"
+          aria-label={words.train.title}
+          title={navTip(words.train.title)}
+          // Its code starts loading at the first sign of intent.
+          onPointerEnter={() => void loadTrain()}
+          onPointerDown={() => void loadTrain()}
+          onFocus={() => void loadTrain()}
+        >
+          <NavIcon name="train" />
+        </a>
+      )}
       <a
         href="#/progress"
         data-action="progress"
         aria-label={words.progress.title}
+        title={navTip(words.progress.title, "progress")}
         onPointerEnter={() => void loadProgress()}
         onPointerDown={() => void loadProgress()}
         onFocus={() => void loadProgress()}
       >
-        {phone ? <PhoneNavIcon action="progress" /> : words.progress.title}
+        <NavIcon name="progress" />
       </a>{" "}
       <button
         type="button"
         data-action="keys"
         data-no-timer
+        aria-label={words.keysTitle}
+        title={navTip(words.keysTitle, "help")}
         disabled={timerActive || inspecting}
         onClick={(input) => {
           if (modal === null) openDialog("help", input.currentTarget);
         }}
       >
-        {words.keysTitle}
+        <NavIcon name="keys" />
       </button>{" "}
       <a
         href="#/settings"
         data-action="settings"
         aria-label={words.settings.title}
+        title={navTip(words.settings.title, "settings.open")}
         onPointerEnter={() => void loadSettings()}
         onPointerDown={() => void loadSettings()}
         onFocus={() => void loadSettings()}
       >
-        {phone ? <PhoneNavIcon action="settings" /> : words.settings.title}
+        <NavIcon name="settings" />
       </a>{" "}
       {/* A touch screen has no keys: its list is the gestures (shown by CSS). */}
       <button
@@ -2060,14 +2686,65 @@ function TimerPage({
         data-action="gestures"
         data-no-timer
         aria-label={words.gestures.title}
+        title={words.gestures.title}
         disabled={timerActive || inspecting}
         onClick={(input) => {
           if (modal === null) openDialog("help", input.currentTarget);
         }}
       >
-        ?
+        <NavIcon name="help" />
       </button>
     </nav>
+  );
+
+  // What just happened, or a gesture's hint. On a phone they stand apart from the status
+  // row, in no one's place (MessagePlace); elsewhere in the row's message place.
+  const discardShown = discarded !== null && !undoDelete;
+  const noticeShown = !!notice || (merged > 0 && !syncBusy && !undoDelete);
+  const hintShown = !notice && (merged === 0 || syncBusy) && hint !== null;
+  const messageShown = discardShown || noticeShown || hintShown;
+  const messages = (
+    <>
+      {discardShown && (
+        <p
+          data-part="notice"
+          data-kind="undo-discard"
+          data-no-timer
+          role="status"
+        >
+          {words.solveDiscarded}{" "}
+          <button
+            type="button"
+            data-action="undo-discard"
+            onClick={() => {
+              setDiscarded(null);
+              onTimedSolve(discarded);
+            }}
+          >
+            {words.undo}
+          </button>
+        </p>
+      )}
+      {noticeShown && (
+        <p data-part="notice" data-no-timer role="status">
+          {notice ?? accountWords(words.language).merged(merged)}
+        </p>
+      )}
+      {hintShown && (
+        <p data-part="notice" data-kind="hint" data-no-timer>
+          {words.gestures.hint[hint]}
+          <button
+            type="button"
+            data-action="gestures-open"
+            onClick={(input) => {
+              if (modal === null) openDialog("help", input.currentTarget);
+            }}
+          >
+            {words.gestures.title}
+          </button>
+        </p>
+      )}
+    </>
   );
 
   return (
@@ -2081,9 +2758,11 @@ function TimerPage({
       data-arrangement="c"
       data-touch-phone={phone || undefined}
       data-empty-session={!hasRows && !recentInSession ? "" : undefined}
+      data-no-solves={hasRows ? undefined : ""}
       data-layout={view.settings.layout}
       data-shown-solve={shownSolve?.id}
       data-stat-picker-open={statPicker || undefined}
+      data-modal={modal ?? undefined}
       data-inspection={view.settings.inspection}
       style={
         {
@@ -2150,9 +2829,21 @@ function TimerPage({
         }
       }}
     >
-      <h1 data-heard>{words.timer}</h1>
-      {phone && inspecting && (
-        <InspectionCancel label={words.cancel} onCancel={cancel} />
+      {/* Under another screen the page's one heading is that screen's. */}
+      {!covered && <h1 data-heard>{words.timer}</h1>}
+      {(hostPad.state?.status === "dropped" ||
+        hostPad.state?.status === "ended") && (
+        <p data-part="pad-message" role="status">
+          {padWords(view.settings.language)[hostPad.state.status]}
+        </p>
+      )}
+      {phone && (
+        <InspectionCancel
+          label={words.cancel}
+          onCancel={cancel}
+          holdMs={timerSettings.holdMs}
+          shown={inspecting}
+        />
       )}
       <Timer
         scramble={shownScramble}
@@ -2163,6 +2854,12 @@ function TimerPage({
         stepScramble={
           canStepScramble && modal === null ? navigateScramble : undefined
         }
+        canStepBack={canStepBackScramble}
+        stepTips={[
+          navTip(words.previousScramble, "scramble.previous"),
+          navTip(words.nextScramble, "scramble.next"),
+        ]}
+        deletedAt={view.undoDeletedAt}
         phase={state.phase}
         reserveSplits={activeSplitNames(event, timerSettings) !== undefined}
         markedSplits={state.splits}
@@ -2205,6 +2902,22 @@ function TimerPage({
         }
         words={words}
         inspectionMs={inspecting ? displayMs : null}
+        cue={cue}
+        scrub={
+          touches
+            ? {
+                active:
+                  !covered &&
+                  settledPhase &&
+                  modal === null &&
+                  zoom === null &&
+                  !statPicker &&
+                  commenting === null,
+                ready: gestureReady,
+                pages: (x, y) => canStepScramble && !nearSystemEdge(x, y),
+              }
+            : undefined
+        }
         running={view.settings.running}
         precision={view.settings.precision}
         record={
@@ -2241,6 +2954,7 @@ function TimerPage({
       />
       {view.settings.startMode === "two-hand" &&
         timerEnabled &&
+        !phonePaired &&
         state.phase !== "running" && (
           <p
             data-part="hand-keys"
@@ -2300,7 +3014,21 @@ function TimerPage({
             <>
               <span>
                 {words.drill.line}:{" "}
-                {drillName(profile, words, crossColour !== null)}
+                {drillBlocked ? (
+                  // No case picked: the words themselves open the picker.
+                  <button
+                    type="button"
+                    data-action="drill-pick"
+                    disabled={!editable || timerActive}
+                    onClick={(input) =>
+                      openDialog("drills", input.currentTarget)
+                    }
+                  >
+                    {drillName(profile, words, crossColour !== null, caseNames)}
+                  </button>
+                ) : (
+                  drillName(profile, words, crossColour !== null, caseNames)
+                )}
               </span>{" "}
               <button
                 type="button"
@@ -2391,6 +3119,7 @@ function TimerPage({
             title={words.paletteTitle}
             placeholder={words.palettePlaceholder}
             closeLabel={words.backToTimer}
+            emptyLabel={words.paletteEmpty}
             onClose={closeDialog}
           />
         )}
@@ -2410,7 +3139,13 @@ function TimerPage({
             onClose={(picked) => {
               // A session picked: the keyboard is on the timer, so Space times at once.
               if (picked) dialogOpener.current = null;
-              closeDialog();
+              // On a touch screen it goes down the way it came, then closes (a touch
+              // beside it, a session chosen, Back); a pointer's screen closes at once.
+              const sheet = document.querySelector<HTMLDialogElement>(
+                'dialog[open][data-part="switch"][data-layout="grid"]',
+              );
+              if (sheet) leaveSheet(sheet, () => closeNow.current());
+              else closeDialog();
             }}
           />
         )}
@@ -2439,7 +3174,11 @@ function TimerPage({
             bindings={bindingsFor(helpState, actions)}
             language={view.settings.language}
             title={keysShown() ? words.keysTitle : words.gestures.title}
-            gestures={keysShown() ? undefined : gestureList(words, phone)}
+            gestures={
+              keysShown()
+                ? undefined
+                : gestureList(words, phone, view.settings.algorithms)
+            }
             closeLabel={words.backToTimer}
             commandsLabel={words.paletteTitle}
             onCommands={() => setModal("palette")}
@@ -2450,12 +3189,26 @@ function TimerPage({
           <Training
             profile={profile}
             words={words}
+            drilled={trainerDrills}
             holding={view.settings.holding}
             colourAssigned={view.settings.cross === "assigned"}
             onChange={(next) =>
               void app.setSetting("training", next, session.id)
             }
             onClose={closeDialog}
+          />
+        )}
+        {modal === "history" && (
+          <SolveHistory
+            app={app}
+            view={view}
+            words={words}
+            startId={historyStart}
+            onClose={closeDialog}
+            onRepeat={() => {
+              dialogOpener.current = null;
+              void app.repeat().then(() => closeDialog());
+            }}
           />
         )}
         {modal === "average" && average && (
@@ -2477,6 +3230,7 @@ function TimerPage({
           words={words}
           keymap={view.keymap}
           onSave={save}
+          awake={!covered && modal === null}
           multi={
             isMulti
               ? {
@@ -2504,6 +3258,14 @@ function TimerPage({
         gesturesReady={gesturesReady}
         onLearned={learned}
         onPhoneComment={openComment}
+        onHistory={
+          phone
+            ? (id, opener) => {
+                setHistoryStart(id);
+                openDialog("history", opener);
+              }
+            : undefined
+        }
       />
       {view.settings.layout === "focus" &&
         editable &&
@@ -2538,10 +3300,11 @@ function TimerPage({
         )}
       {/* The status line: the session on the left, the rest to the right. */}
       <p data-heard role="status">
-        {undoDelete
-          ? words.gestures.deleted
+        {undoOffer
+          ? words.gestures.offer[undoOffer.kind]
           : (notice ?? (hint ? words.gestures.hint[hint] : ""))}
       </p>
+      {phone && <MessagePlace present={messageShown}>{messages}</MessagePlace>}
       <footer data-part="status-line">
         <Sessions
           app={app}
@@ -2553,27 +3316,43 @@ function TimerPage({
           }}
           ready={gesturesReady}
           onLearned={learned}
+          menu={
+            phone && editable
+              ? {
+                  history: (opener) => {
+                    setHistoryStart(undefined);
+                    openDialog("history", opener);
+                  },
+                  rename: (opener) => {
+                    setRenameOnOpen(true);
+                    openDialog("switch", opener);
+                  },
+                  scrambles:
+                    event === "333" && session
+                      ? (opener) => openDialog("drills", opener)
+                      : undefined,
+                  picture:
+                    pictureSupport(event) === "flat"
+                      ? {
+                          shown: view.settings.picture,
+                          toggle: () =>
+                            void app.setSetting(
+                              "picture",
+                              !view.settings.picture,
+                            ),
+                        }
+                      : undefined,
+                }
+              : undefined
+          }
         />
-        {session && kind === "time" && (
-          <label data-no-timer>
-            {words.entry.mode}
-            <select
-              data-part="entry-mode"
-              value={view.settings.entry}
-              disabled={!canChangeEntry || timerActive}
-              onChange={(event) => {
-                void app.setEntry(
-                  session.id,
-                  event.currentTarget.value === "typing" ? "typing" : "timer",
-                );
-              }}
-            >
-              <option value="timer">{words.timer}</option>
-              <option value="typing">{words.entry.typing}</option>
-            </select>
-          </label>
-        )}
-        {applyUpdate &&
+        {moveLine &&
+          !timerActive &&
+          view.unsaved === 0 &&
+          (dbKind === "persistent" || dbKind === "memory") &&
+          moveLine}
+        {!moveLine &&
+          applyUpdate &&
           state.phase === "idle" &&
           state.holdStartedAt === null && (
             <p data-part="update">
@@ -2583,7 +3362,7 @@ function TimerPage({
               </button>
             </p>
           )}
-        {installFailed && state.phase === "idle" && (
+        {!moveLine && installFailed && state.phase === "idle" && (
           <p data-part="update" data-kind="failed">
             {words.updateFailed}
           </p>
@@ -2592,6 +3371,7 @@ function TimerPage({
           <DbFailure state={view.dbState} words={words} />
         )}
         {dbKind !== "failed" &&
+          (!moveLine || dbKind !== "memory" || timerActive) &&
           (dbKind !== "persistent" || dbMessage) &&
           view.unsaved === 0 && (
             <p
@@ -2608,6 +3388,7 @@ function TimerPage({
           view={view}
           words={words}
           idle={
+            !moveLine &&
             !dbMessage &&
             view.unsaved === 0 &&
             (state.phase === "idle" || state.phase === "stopped") &&
@@ -2627,41 +3408,137 @@ function TimerPage({
             </button>
           </p>
         )}
-        {undoDelete && (
-          <p data-part="notice" data-kind="undo-delete" data-no-timer>
-            {words.gestures.deleted}
-            <button
-              type="button"
-              data-action="undo-delete"
-              onClick={() => void app.undo(deletedAt)}
-            >
-              {words.gestures.undo}
-            </button>
+        {timerEnabled &&
+          !timerActive &&
+          !inspecting &&
+          !moveLine &&
+          !applyUpdate &&
+          !installFailed &&
+          !dbMessage &&
+          dbKind === "persistent" &&
+          view.unsaved === 0 &&
+          !undoDelete &&
+          !notice &&
+          !hint &&
+          (view.settings.timerInput !== "keys" ? (
+            <Suspense fallback={null}>
+              <HardwareLine
+                input={view.settings.timerInput}
+                language={view.settings.language}
+              />
+            </Suspense>
+          ) : (
+            <PadLine host={hostPad} language={view.settings.language} />
+          ))}
+        {undoOffer && (
+          // What happened is heard; seen, the changed time says it (section 18b).
+          <p data-heard data-part="undo-said" role="status">
+            {words.gestures.offer[undoOffer.kind]}
           </p>
         )}
-        {notice && (
-          <p data-part="notice" data-no-timer>
-            {notice}
-          </p>
-        )}
-        {!notice && hint && (
-          <p data-part="notice" data-kind="hint" data-no-timer>
-            {words.gestures.hint[hint]}
-            <button
-              type="button"
-              data-action="gestures-open"
-              onClick={(input) => {
-                if (modal === null) openDialog("help", input.currentTarget);
-              }}
-            >
-              {words.gestures.title}
-            </button>
-          </p>
-        )}
-        {!phone && statusNav}
+        {!phone && messages}
+        {statusNav}
       </footer>
-      {phone && statusNav}
     </main>
+  );
+}
+
+/**
+ * A phone's message (DESIGN.md section 5): out of the flow, so nothing moves when it comes
+ * or goes. Upright it stands in the free ground over the time, 16 px above the figure;
+ * where that ground is too short for it (a long scramble, the drill's line, Multi-Blind's
+ * counts on a small phone) it stands under the averages instead and the file steps back
+ * while it does. On its side it is the middle of the status row (CSS alone). It comes on
+ * the message's own fade and leaves on one as short, keeping its last words while they go.
+ */
+function MessagePlace({
+  present,
+  children,
+}: {
+  present: boolean;
+  children: ReactNode;
+}) {
+  const last = useRef<ReactNode>(null);
+  if (present) last.current = children;
+  const [gone, setGone] = useState(!present);
+  useEffect(() => {
+    if (present) {
+      setGone(false);
+      return;
+    }
+    const timeout = setTimeout(() => setGone(true), 140);
+    return () => clearTimeout(timeout);
+  }, [present]);
+  const place = useRef<HTMLDivElement>(null);
+  const shown = present || !gone;
+  useLayoutEffect(() => {
+    const element = place.current;
+    const main = element?.parentElement;
+    if (!shown || !element || !main) return;
+    // Where each part rests, from layout: a swipe or a nudge moves them by transforms.
+    const bottomOf = (part: HTMLElement) => part.offsetTop + part.offsetHeight;
+    const time = () =>
+      main.querySelector<HTMLElement>(
+        ':scope > output[data-part="time"], :scope > [data-part="entry"]:not(:has([data-part="cubes-solved"]))',
+      );
+    const measure = () => {
+      if (matchMedia("(orientation: landscape)").matches) {
+        element.style.removeProperty("top");
+        main.removeAttribute("data-message-over-file");
+        return;
+      }
+      const figure = time();
+      const height = element.offsetHeight;
+      let above = 0;
+      for (const part of main.querySelectorAll<HTMLElement>(
+        ':scope > :is([data-part="scramble"], [data-part="drill"], [data-part="cross"], [data-part="hand-keys"], [data-part="entry"]:has([data-part="cubes-solved"]))',
+      ))
+        if (part.offsetHeight) above = Math.max(above, bottomOf(part));
+      // The scramble's steps hang under its last line.
+      const scramble = main.querySelector<HTMLElement>(
+        ':scope > [data-part="scramble"]',
+      );
+      for (const step of scramble?.querySelectorAll<HTMLElement>(
+        ":scope > button",
+      ) ?? [])
+        if (step.offsetHeight && scramble)
+          above = Math.max(above, scramble.offsetTop + bottomOf(step));
+      if (figure && figure.offsetTop - 16 - height >= above + 8) {
+        element.style.top = `${figure.offsetTop - 16 - height}px`;
+        main.removeAttribute("data-message-over-file");
+        return;
+      }
+      // Under the averages (or the figure, with none), over the file, which steps back.
+      let under = figure ? bottomOf(figure) : above;
+      for (const part of main.querySelectorAll<HTMLElement>(
+        ':scope > :is([data-part="time-under"], [data-part="stats"], [data-part="focus-history"])',
+      ))
+        if (part.offsetHeight) under = Math.max(under, bottomOf(part));
+      element.style.top = `${under + 8}px`;
+      main.setAttribute("data-message-over-file", "");
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(main);
+    resize.observe(element);
+    const figure = time();
+    if (figure) resize.observe(figure);
+    return () => {
+      resize.disconnect();
+      main.removeAttribute("data-message-over-file");
+    };
+  }, [shown]);
+  if (!shown) return null;
+  const leaving = !present;
+  return (
+    <div
+      ref={place}
+      data-part="message-place"
+      data-leaving={leaving ? "" : undefined}
+      inert={leaving || undefined}
+    >
+      {present ? children : last.current}
+    </div>
   );
 }
 
@@ -2706,45 +3583,5 @@ function ChoiceResult({
         overTip={words.cross.overTip(over)}
       />
     </output>
-  );
-}
-
-function PhoneNavIcon({
-  action,
-}: {
-  action: "train" | "progress" | "settings";
-}) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="22"
-      height="22"
-      viewBox="0 0 22 22"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {action === "train" &&
-        [3, 9, 15].flatMap((y) =>
-          [3, 9, 15].map((x) => (
-            <rect key={`${x},${y}`} x={x} y={y} width="4" height="4" rx="0.6" />
-          )),
-        )}
-      {action === "progress" && (
-        <>
-          <path d="M3 17.5 8.2 12.3 12 14.3 17.1 7.6" />
-          <circle cx="18.3" cy="6" r="2" />
-        </>
-      )}
-      {action === "settings" && (
-        <>
-          <path d="M3 7h4m4 0h8M3 15h9m4 0h3" />
-          <circle cx="9" cy="7" r="2" />
-          <circle cx="14" cy="15" r="2" />
-        </>
-      )}
-    </svg>
   );
 }

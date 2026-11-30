@@ -497,10 +497,10 @@ const marks: Partial<Record<EventId, string>> = {
   "333fm": "FMC",
 };
 
-function draw(event: EventId): Glyph {
+function draw(event: EventId, withMark: boolean): Glyph {
   const size = cubeSize[event];
   if (size !== undefined) {
-    const mark = marks[event];
+    const mark = withMark ? marks[event] : undefined;
     // A mark takes the cube's lower right corner; the cube steps up and left a little.
     const shapes = mark ? cube(size, 44, 44, 41) : cube(size);
     return mark ? { shapes, mark } : { shapes };
@@ -555,14 +555,18 @@ export function heldColour(
   return faces[colour as FaceLetter];
 }
 
-const drawn = new Map<EventId, Glyph>();
+const drawn = new Map<string, Glyph>();
 
-/** The tile picture of a puzzle, drawn once and kept. */
-export function puzzleGlyph(event: EventId): Glyph {
-  let glyph = drawn.get(event);
+/**
+ * The tile picture of a puzzle, drawn once and kept. Without its mark (`OH`, `BLD`,
+ * `FMC`) where the name under it already says it: the plain cube.
+ */
+export function puzzleGlyph(event: EventId, withMark = true): Glyph {
+  const key = withMark ? event : `${event} bare`;
+  let glyph = drawn.get(key);
   if (!glyph) {
-    glyph = draw(event);
-    drawn.set(event, glyph);
+    glyph = draw(event, withMark);
+    drawn.set(key, glyph);
   }
   return glyph;
 }

@@ -31,6 +31,30 @@ test("a keyboard solve survives reload", async ({ page }) => {
   await expect(solves(page)).toHaveAttribute("data-solve-id", id as string);
 });
 
+test("solves the person deleted are not said to be cleared by the browser", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expectPersistent(page);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem("cubehaus.safety.count")),
+    )
+    .toBe("1");
+  // Deleted and reloaded at once, before the count is taken again.
+  await page.waitForTimeout(250);
+  await page.keyboard.press("Backspace");
+  await expect(solves(page)).toHaveCount(0);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(sessionButton(page)).toBeEnabled({ timeout: 15_000 });
+  await page.waitForTimeout(2500);
+  await expect(
+    page.locator('[data-part="db-state"][data-kind="wiped"]'),
+  ).toHaveCount(0);
+});
+
 test("a solve before the delayed first worker answer survives reload", async ({
   page,
 }) => {
@@ -84,49 +108,157 @@ test("a dropped insert is recovered exactly once", async ({ page }) => {
   await expect(solves(page)).toHaveCount(1);
 });
 
-test("a busy tab saves its pending solve when the first tab closes", async ({
+// One history for every tab (db/tabs.ts): a second tab works on it through the first,
+// sees what the first times and is seen by it, and holds it once the first goes.
+test("every tab shows the same solves, live, and the history stays when its holder goes", async ({
   page,
   context,
 }) => {
   await page.goto("/");
   await expectPersistent(page);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
   const second = await context.newPage();
+  const third = await context.newPage();
   try {
     await second.goto("/");
-    await expect(dbState(second)).toHaveAttribute("data-kind", "busy");
-    await expect(dbState(second)).toBeVisible();
-    await expect(sessionButton(second)).toBeDisabled();
+    await expectPersistent(second);
+    await expect(solves(second)).toHaveCount(1);
     await keyboardSolve(second);
-    await expect(solves(second)).toHaveCount(1);
-    const id = await solves(second).getAttribute("data-solve-id");
+    await expect(solves(second)).toHaveCount(2);
+    await expect(solves(page)).toHaveCount(2);
 
-    await page.close();
-    await expectPersistent(second);
-    await expect(solves(second)).toHaveCount(1);
-    await expect(solves(second)).toHaveAttribute("data-solve-id", id as string);
-    await expect
-      .poll(() =>
-        second.evaluate(
-          () =>
-            Object.keys(localStorage).filter((key) =>
-              key.startsWith("cubehaus.pending"),
-            ).length,
-        ),
-      )
-      .toBe(0);
+    // The holder reloads: it comes back working through the second tab.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expectPersistent(page);
+    await expect(solves(page)).toHaveCount(2);
+    await third.goto("/");
+    await expectPersistent(third);
+    await keyboardSolve(third);
+    for (const tab of [page, second, third])
+      await expect(solves(tab)).toHaveCount(3);
 
-    await second.reload({ waitUntil: "domcontentloaded" });
-    await expectPersistent(second);
-    await expect(solves(second)).toHaveCount(1);
-    await expect(solves(second)).toHaveAttribute("data-solve-id", id as string);
-  } finally {
+    // The holder (the second tab now) closes during a solve timed in the third.
+    const main = third.locator("main");
+    if ((await main.getAttribute("data-inspection")) !== "off") {
+      await third.keyboard.down("Space");
+      await third.keyboard.up("Space");
+      await expect(main).toHaveAttribute("data-phase", "inspecting");
+    }
+    await third.keyboard.down("Space");
+    await expect(main).toHaveAttribute("data-phase", "ready");
+    await third.keyboard.up("Space");
+    await expect(main).toHaveAttribute("data-phase", "running");
     await second.close();
+    await third.waitForTimeout(100);
+    await third.keyboard.down("Space");
+    await third.keyboard.up("Space");
+    for (const tab of [page, third]) {
+      await expect(solves(tab)).toHaveCount(4, { timeout: 15_000 });
+      await expect(dbState(tab)).toHaveCount(0);
+    }
+    await third.reload({ waitUntil: "domcontentloaded" });
+    await expectPersistent(third);
+    await expect(solves(third)).toHaveCount(4);
+    expect(
+      await third.evaluate(
+        () =>
+          Object.keys(localStorage).filter((key) =>
+            key.startsWith("cubehaus.pending"),
+          ).length,
+      ),
+    ).toBe(0);
+  } finally {
+    await third.close();
+    if (!second.isClosed()) await second.close();
   }
 });
 
-// The settings are in the database the first tab holds: the second says why its rows are
-// off, in a line like the timer's, and they come on once that tab goes.
-test("a second tab says why its settings are off, and they come on once the first goes", async ({
+// A page that has just gone (a reload, a closed tab) lets the Web Lock go before its
+// worker has closed the pool's files; on a busy machine that has taken seconds. Here a
+// worker of another page holds the files instead, with no lock, and lets go after a
+// while: the timer waits for them, and does not settle for memory.
+test("the database waits for files a page that just left still holds", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await expectPersistent(page);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
+  const id = await solves(page).getAttribute("data-solve-id");
+  const holder = await context.newPage();
+  const blank = new URL("/__hold", page.url()).href;
+  await holder.route(blank, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+  );
+  await page.close();
+  await holder.goto(blank);
+  const held = await holder.evaluate(async () => {
+    const source = `
+      const handles = [];
+      onmessage = async ({ data }) => {
+        if (data === "hold") {
+          const hold = async (directory) => {
+            for await (const entry of directory.values())
+              if (entry.kind === "file")
+                handles.push(await entry.createSyncAccessHandle());
+              else await hold(entry);
+          };
+          const root = await navigator.storage.getDirectory();
+          const pool = await root.getDirectoryHandle(".opfs-sahpool");
+          // The closed page's worker may itself still hold them: the race under test.
+          for (;;) {
+            try {
+              await hold(pool);
+              break;
+            } catch {
+              for (const handle of handles.splice(0)) handle.close();
+              await new Promise((done) => setTimeout(done, 50));
+            }
+          }
+          postMessage(handles.length);
+        } else {
+          for (const handle of handles) handle.close();
+          postMessage(0);
+        }
+      };`;
+    const worker = new Worker(
+      URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
+    );
+    (window as unknown as { holder: Worker }).holder = worker;
+    return new Promise<number>((done) => {
+      worker.onmessage = ({ data }) => done(data);
+      worker.postMessage("hold");
+    });
+  });
+  expect(held).toBeGreaterThan(0);
+  const next = await context.newPage();
+  try {
+    await next.goto("/");
+    // The files stay held for a while after the timer has started opening.
+    await next.waitForTimeout(1500);
+    await holder.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const worker = (window as unknown as { holder: Worker }).holder;
+          worker.onmessage = () => done();
+          worker.postMessage("let go");
+        }),
+    );
+    await expectPersistent(next);
+    await expect(next.locator('[data-part="db-state"]')).toHaveCount(0);
+    await expect(solves(next)).toHaveCount(1);
+    await expect(solves(next)).toHaveAttribute("data-solve-id", id as string);
+  } finally {
+    await next.close();
+    await holder.close();
+  }
+});
+
+// The settings are in the database the first tab holds: a second tab changes them
+// through it.
+test("a second tab's settings work through the first", async ({
   page,
   context,
 }) => {
@@ -135,16 +267,12 @@ test("a second tab says why its settings are off, and they come on once the firs
   const second = await context.newPage();
   try {
     await second.goto("/#/settings/look");
-    const busy = second.locator(
-      '[data-part="settings"] [data-part="db-state"][data-kind="busy"]',
-    );
-    await expect(busy).toHaveText(
-      "Open in another tab. Settings can be changed there, or here once it closes.",
-    );
-    await expect(second.locator("#setting-language")).toBeDisabled();
-    await page.close();
-    await expect(busy).toHaveCount(0, { timeout: 15_000 });
-    await expect(second.locator("#setting-language")).toBeEnabled();
+    await expect(second.locator("#setting-language")).toBeEnabled({
+      timeout: 15_000,
+    });
+    await expect(
+      second.locator('[data-part="settings"] [data-part="db-state"]'),
+    ).toHaveCount(0);
   } finally {
     await second.close();
   }
@@ -157,9 +285,11 @@ test("a solve the browser refuses to store is offered for download", async ({
   await page.goto("/");
   await expectPersistent(page);
   const second = await context.newPage();
-  // The second tab cannot reach the database (the first owns it) and its storage
-  // refuses the pending journal, as with a full quota.
+  // The second tab cannot reach the database (the first owns it and, with no
+  // BroadcastChannel here, cannot answer it) and its storage refuses the pending journal,
+  // as with a full quota.
   await second.addInitScript(() => {
+    Reflect.deleteProperty(globalThis, "BroadcastChannel");
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key: string, value: string) {
       if (key.startsWith("cubehaus.pending."))
@@ -209,4 +339,29 @@ test("without OPFS the timer and in-memory solve list work", async ({
   await keyboardSolve(page);
   await expect(solves(page)).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+// WebKit ran the database worker's entry a second time once a chunk the worker loads
+// imported it back, and the copy, with no database open, answered first whenever the real
+// one read a file before it touched the database (2026-11-27, the iPhone app). Progress
+// and an export use the same services an import does.
+test("a file imports after Progress has read the history", async ({ page }) => {
+  await page.goto("/");
+  await expect(sessionButton(page)).toBeEnabled();
+  await keyboardSolve(page);
+  await page.goto("/#/progress");
+  await expect(page.locator('[data-part="progress"] h1')).toBeVisible();
+  await page.goto("/#/settings/data");
+  const input = page.locator('[data-action="import-file"] input');
+  await expect(input).toBeEnabled();
+  for (const times of ["12.34\n13.50\n", "11.11\n10.10\n9.99\n"]) {
+    await input.setInputFiles({
+      name: "times.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from(times),
+    });
+    await expect(page.locator('[data-action="import-confirm"]')).toBeVisible();
+    await page.locator('[data-action="import-confirm"]').click();
+    await expect(page.locator('[data-action="import-confirm"]')).toHaveCount(0);
+  }
 });

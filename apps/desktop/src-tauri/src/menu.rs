@@ -3,11 +3,18 @@
 // source address in the About panel. Edit keeps the standard items, so Cmd+C, Cmd+V and
 // Cmd+Z work in text fields; Window is the system's window list. Windows and Linux get no
 // menu bar: the page has its own way to Settings.
+//
+// The page's language names the items (words.rs); lib.rs builds the menu again when it
+// changes. Every standard item stays the system's own (PredefinedMenuItem), with only its
+// title given in Russian, so its selector, shortcut and behaviour are the system's. In
+// English the system's own titles are kept.
 
 use tauri::menu::{
     AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID,
 };
 use tauri::{AppHandle, Manager, Runtime};
+
+use crate::words::{Language, Text, language};
 
 /// The id of the Settings item.
 pub const SETTINGS: &str = "settings";
@@ -17,13 +24,16 @@ pub const SOURCE: &str = "https://github.com/sa1ntsinner/cubehaus";
 
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let info = app.package_info();
+    let russian = language() == Language::Russian;
+    // A standard item's title: the system's in English, the catalogue's in Russian.
+    let own = |text: Text| russian.then(|| text.get());
     let about = AboutMetadata {
         name: Some(info.name.clone()),
         version: Some(info.version.to_string()),
         // Empty: the panel shows the version once, not "0.0.5 (0.0.5)" with the build.
         short_version: Some(String::new()),
         // The small grey lines under the version; credits would be a large text block.
-        copyright: Some(format!("Licensed under the Mozilla Public License 2.0\n{SOURCE}")),
+        copyright: Some(format!("{}\n{SOURCE}", Text::Licence.get())),
         ..Default::default()
     };
     let separator = || PredefinedMenuItem::separator(app);
@@ -35,49 +45,49 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
                 info.name.clone(),
                 true,
                 &[
-                    &PredefinedMenuItem::about(app, None, Some(about))?,
+                    &PredefinedMenuItem::about(app, own(Text::About), Some(about))?,
                     &separator()?,
-                    &MenuItem::with_id(app, SETTINGS, "Settings…", true, Some("CmdOrCtrl+,"))?,
+                    &MenuItem::with_id(app, SETTINGS, Text::Settings.get(), true, Some("CmdOrCtrl+,"))?,
                     &separator()?,
-                    &PredefinedMenuItem::services(app, None)?,
+                    &PredefinedMenuItem::services(app, own(Text::Services))?,
                     &separator()?,
-                    &PredefinedMenuItem::hide(app, None)?,
-                    &PredefinedMenuItem::hide_others(app, None)?,
-                    &PredefinedMenuItem::show_all(app, None)?,
+                    &PredefinedMenuItem::hide(app, own(Text::Hide))?,
+                    &PredefinedMenuItem::hide_others(app, own(Text::HideOthers))?,
+                    &PredefinedMenuItem::show_all(app, own(Text::ShowAll))?,
                     &separator()?,
-                    &PredefinedMenuItem::quit(app, None)?,
+                    &PredefinedMenuItem::quit(app, own(Text::Quit))?,
                 ],
             )?,
             &Submenu::with_items(
                 app,
-                "Edit",
+                Text::Edit.get(),
                 true,
                 &[
-                    &PredefinedMenuItem::undo(app, None)?,
-                    &PredefinedMenuItem::redo(app, None)?,
+                    &PredefinedMenuItem::undo(app, own(Text::Undo))?,
+                    &PredefinedMenuItem::redo(app, own(Text::Redo))?,
                     &separator()?,
-                    &PredefinedMenuItem::cut(app, None)?,
-                    &PredefinedMenuItem::copy(app, None)?,
-                    &PredefinedMenuItem::paste(app, None)?,
-                    &PredefinedMenuItem::select_all(app, None)?,
+                    &PredefinedMenuItem::cut(app, own(Text::Cut))?,
+                    &PredefinedMenuItem::copy(app, own(Text::Copy))?,
+                    &PredefinedMenuItem::paste(app, own(Text::Paste))?,
+                    &PredefinedMenuItem::select_all(app, own(Text::SelectAll))?,
                 ],
             )?,
             &Submenu::with_items(
                 app,
-                "View",
+                Text::View.get(),
                 true,
-                &[&PredefinedMenuItem::fullscreen(app, None)?],
+                &[&PredefinedMenuItem::fullscreen(app, own(Text::FullScreen))?],
             )?,
             &Submenu::with_id_and_items(
                 app,
                 WINDOW_SUBMENU_ID,
-                "Window",
+                Text::Window.get(),
                 true,
                 &[
-                    &PredefinedMenuItem::minimize(app, None)?,
-                    &PredefinedMenuItem::maximize(app, None)?,
+                    &PredefinedMenuItem::minimize(app, own(Text::Minimize))?,
+                    &PredefinedMenuItem::maximize(app, own(Text::Zoom))?,
                     &separator()?,
-                    &PredefinedMenuItem::close_window(app, None)?,
+                    &PredefinedMenuItem::close_window(app, own(Text::CloseWindow))?,
                 ],
             )?,
         ],

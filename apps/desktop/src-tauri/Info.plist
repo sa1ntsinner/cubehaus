@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Merged by Tauri into the Mac app's Info.plist. The scheme of a widget's link
-     (cubehaus://train/<set>/drill, src/widgets.rs). -->
+     (cubehaus://train/<set>/drill, src/widgets.rs), and the sentence macOS shows when the
+     page first opens the microphone input for a wired Stackmat timer: without it the
+     system gives an app no microphone at all. -->
 <plist version="1.0">
 <dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Read your wired speedcubing timer through the microphone input.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

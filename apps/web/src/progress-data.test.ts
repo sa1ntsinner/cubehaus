@@ -1,3 +1,4 @@
+import { countedSeries } from "@cubehaus/core";
 import { statOf } from "@cubehaus/stats";
 import { createStore, migrate } from "@cubehaus/storage";
 import { createNodeDb } from "@cubehaus/storage/node";
@@ -85,7 +86,7 @@ test("loads and computes progress for 100,000 stored solves", async () => {
     const point = await reader.point(chart.key, index);
     expect(point?.index).toBe(index);
     expect(point?.value).toBeCloseTo(
-      statOf(loaded.values.subarray(index - 99, index + 1), {
+      statOf(countedSeries(loaded.values).subarray(index - 99, index + 1), {
         kind: "ao",
         n: 100,
       }),
@@ -95,25 +96,22 @@ test("loads and computes progress for 100,000 stored solves", async () => {
   }
 });
 
-test("events keep view order and include the selected empty session only", () => {
-  const event = (id: string, values: number[]) => ({
-    session: { id },
+test("G5: events keep view order; an empty session can be chosen, an archived empty one only when on show", () => {
+  const event = (id: string, values: number[], archived = false) => ({
+    session: { id, archived },
     count: values.length,
   });
   const empty = event("empty", []);
   const dnf = event("dnf", [Infinity]);
-  const selected = event("selected", []);
+  const shelved = event("shelved", [], true);
   const practice = event("practice", [1000]);
-  const sessions = [empty, dnf, selected, practice];
-  expect(progressEvents(sessions, selected.session.id)).toEqual([
-    dnf,
-    selected,
-    practice,
-  ]);
+  const sessions = [empty, dnf, shelved, practice];
   expect(progressEvents(sessions, practice.session.id)).toEqual([
+    empty,
     dnf,
     practice,
   ]);
+  expect(progressEvents(sessions, shelved.session.id)).toEqual(sessions);
 });
 
 test("DNF-only solves still count as practice without bests or comparisons", () => {
@@ -321,7 +319,7 @@ test("daily totals and the distribution follow the scope, the distribution on re
       { revision: 1, now: day, width: 300, stat: null, timeZone: "UTC" },
     );
     expect(model.totals).toEqual([
-      { day: "2026-11-03", count: 2, dnf: 0, mean: 10499.5 },
+      { day: "2026-11-03", count: 2, dnf: 0, mean: 10495 },
       { day: "2026-11-04", count: 2, dnf: 1, mean: 12000 },
     ]);
     expect(await reader.distribution(model.key)).toEqual({
@@ -336,4 +334,30 @@ test("daily totals and the distribution follow the scope, the distribution on re
   } finally {
     await db.close();
   }
+});
+
+test("a difference of nothing is still signed, so it never reads as a time", () => {
+  expect(formatProgressDifference(0)).toEqual({ sign: "same", label: "±0.00" });
+  expect(formatProgressDifference(-120).label).toBe("−0.12");
+});
+
+test("G4: Automatic picks the longest average that has a value, not one that is only DNF", () => {
+  // Twelve solves with two DNFs: ao12 is DNF throughout, ao5 has values.
+  const values = Float64Array.from({ length: 12 }, (_, i) =>
+    i === 2 || i === 9 ? Infinity : 10_000 + i * 10,
+  );
+  const startedAt = Float64Array.from({ length: 12 }, (_, i) => i * 60_000);
+  const details = progressDetails({ values, startedAt }, 12 * 60_000, {
+    timeZone: "UTC",
+  });
+  expect(details.windows.map(({ name }) => name)).toEqual(["ao5", "ao12"]);
+  expect(details.current?.name).toBe("ao5");
+  expect(details.current?.record).toBeDefined();
+  // Asked for by name, ao12 stays, DNF and with no record.
+  const asked = progressDetails({ values, startedAt }, 12 * 60_000, {
+    timeZone: "UTC",
+    stat: "ao12",
+  });
+  expect(asked.current?.name).toBe("ao12");
+  expect(asked.current?.value).toBe(Infinity);
 });

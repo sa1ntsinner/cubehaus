@@ -443,6 +443,43 @@ test("session trash retains children and respects the 30 day boundary", async ()
   expect(await store.trash.expire(deadline + day)).toBe(0);
 });
 
+test("Delete forever takes one entry out of the trash now; Empty trash takes every listed one", async () => {
+  const other = await store.sessions.create({ name: "B", event: "333" });
+  const third = await store.sessions.create({ name: "C", event: "333" });
+  for (const id of ["10", "20"]) await store.solves.add(solve(id));
+  await store.solves.add({ ...solve("40"), sessionId: other.id });
+  clock = 1000;
+  await store.solves.remove("10");
+  await store.sessions.remove(other.id);
+  await store.sessions.remove(third.id);
+  expect((await store.trash.list(2000)).map(({ id }) => id).sort()).toEqual(
+    ["10", other.id, third.id].sort(),
+  );
+
+  // One session, with its solve: gone for good, the rest untouched.
+  expect(
+    await store.trash.purge([{ kind: "session", id: other.id }], 2000),
+  ).toBe(2);
+  expect((await store.trash.list(2000)).map(({ id }) => id).sort()).toEqual(
+    ["10", third.id].sort(),
+  );
+  await store.trash.restore("session", other.id);
+  expect((await store.sessions.list()).map(({ id }) => id)).not.toContain(
+    other.id,
+  );
+  // A live solve is not in the trash: naming it removes nothing.
+  expect(await store.trash.purge([{ kind: "solve", id: "20" }], 2000)).toBe(0);
+  expect(await store.solves.count(sessionId)).toBe(1);
+
+  // Everything else at once.
+  expect(await store.trash.purge("all", 3000)).toBe(2);
+  expect(await store.trash.list(3000)).toEqual([]);
+  expect(await store.solves.count(sessionId)).toBe(1);
+  expect((await store.sessions.list()).map(({ id }) => id)).toEqual([
+    sessionId,
+  ]);
+});
+
 function cubeTimePlan(
   source: "cubetime" | "cstimer",
   rows: readonly Partial<ImportPlanSolve>[],
@@ -527,6 +564,34 @@ test("one history through the CSV and the csTimer route is imported once, in eit
       await history.close();
     }
   }
+});
+
+test("a review names the session each source session goes into", async () => {
+  // An earlier csTimer file's session1 went into a session the person renamed since.
+  const first = await store.importBatch(cubeTimePlan("cstimer", [{}]));
+  const [earlier] = first.sessionIds;
+  if (!earlier) throw new Error("Missing imported session");
+  await store.sessions.rename(earlier, "Old phone");
+
+  // Another csTimer file's session of that key goes into it, by name.
+  const other = cubeTimePlan("cstimer", [{ startedAt: 50_000 }, {}]);
+  expect(await store.reviewImport(other)).toMatchObject({
+    sessions: [
+      {
+        target: earlier,
+        targetName: "Old phone",
+        create: false,
+        added: 1,
+        here: 1,
+      },
+    ],
+  });
+  // A session never imported before names none: it makes its own.
+  expect(
+    await store.reviewImport(cubeTimePlan("cubetime", [{ startedAt: 90_000 }])),
+  ).toMatchObject({
+    sessions: [{ target: null, targetName: null, create: true }],
+  });
 });
 
 test("a CubeTime solve keeps the penalty the person already gave it", async () => {

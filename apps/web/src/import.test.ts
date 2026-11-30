@@ -399,12 +399,12 @@ test.each([
   else await expect(parsed).rejects.toMatchObject({ problem: outcome });
 });
 
-test("the unsupported import shape lists CubeDesk in both languages", () => {
+test("the unsupported import shape lists what is read in both languages", () => {
   expect(textFor("en").settings.importProblem["unsupported-shape"]).toBe(
-    "cubehaus can’t read this file. It reads csTimer exports, CubeTime’s CSV files, Twisty Timer backups and CubeDesk exports.",
+    "cubehaus can’t read this file. It reads its own backups and exports, files from csTimer, CubeTime, Twisty Timer and CubeDesk, and tables or lists of times.",
   );
   expect(textFor("ru").settings.importProblem["unsupported-shape"]).toBe(
-    "Этот файл не читается. cubehaus читает экспорт csTimer, CSV-файлы CubeTime, резервные копии Twisty Timer и экспорт CubeDesk.",
+    "Файл не читается. cubehaus понимает свои копии, файлы csTimer, CubeTime, Twisty Timer, CubeDesk, таблицы и списки времён.",
   );
 });
 

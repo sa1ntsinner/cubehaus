@@ -1,4 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
+import { haptic } from "../feel/haptics";
+import { SPRINGS, springCurve } from "../feel/spring";
 import {
   type Direction,
   reduceSwipe,
@@ -13,7 +15,8 @@ import {
  * A touch swipe on one element (input/swipe.ts decides). While the finger is on it the
  * element follows through `translate3d` (`--swipe-x`, `--swipe-y`, design/gestures.css),
  * the action's word stands in the space it leaves, and `data-armed` says that letting go
- * would act. Let go short, it springs back.
+ * would act. Let go short, it springs back. Parts in the way of a direction go with the
+ * finger too (`companions`): none of them leaves at once.
  *
  * Touches that begin at the screen's side edges, its top or the home indicator's band
  * are left to the system (back swipe, notification pull, home).
@@ -27,17 +30,46 @@ export interface SwipeBinding {
   subject?(target: Element, at: { x: number; y: number }): HTMLElement | null;
   /** Read as each touch begins: whether the element swipes now. */
   enabled(subject: HTMLElement): boolean;
-  /** The word for a direction (`Delete`), shown beside the element. */
-  word(direction: Direction, subject: HTMLElement): string;
+  /**
+   * The word for a direction (`Delete`), shown beside the element. Left out, or empty,
+   * no word stands: the part says it another way (the scramble's own steps).
+   */
+  word?(direction: Direction, subject: HTMLElement): string;
   /** The word's colour of meaning when armed: `warn` (+2), `error` (DNF, delete). */
   tone?(direction: Direction): "warn" | "error" | undefined;
   onCommit(direction: Direction, subject: HTMLElement): void | Promise<void>;
   /** The timer's prior result slides out while the next result is applied. */
   slideOnCommit?: boolean;
+  /**
+   * A page turned: what was shown goes on the way the finger went and fades, while what
+   * takes its place comes in from the other side (the scramble).
+   */
+  turnOnCommit?: boolean;
+  /**
+   * The part of the subject that travels, where the rest stays put (the scramble's moves
+   * travel, its steps stay): the subject itself when left out.
+   */
+  travels?(subject: HTMLElement): HTMLElement | null;
+  /**
+   * What stands in the way of a direction, or belongs to the part: it goes with the
+   * finger, each at its own share of the distance, and comes back with it.
+   */
+  companions?(
+    direction: Direction,
+    subject: HTMLElement,
+  ): readonly SwipeCompanion[];
   /** How far the part travels per pixel of finger (a tile in a tight grid: less). */
   travel?: number;
   /** Where the word stands: in the room the part leaves (default), or just above it. */
   wordAt?: "beside" | "above";
+}
+
+export interface SwipeCompanion {
+  element: HTMLElement;
+  /** Its travel per pixel of the part's own: 1 keeps it glued to the part. */
+  follow: number;
+  /** It is gone once the part has come this far, and fades on the way there. */
+  fadePx?: number;
 }
 
 /** System edges: the back swipe's band at either side, the top, the home indicator. */
@@ -46,6 +78,15 @@ const TOP_PX = 24;
 const BOTTOM_PX = 24;
 /** How long the click after a swipe is swallowed. */
 const CLICK_AFTER_MS = 600;
+/** A companion let go is back in its place by then (design/gestures.css). */
+const RELEASE_MS = 340;
+/** Down: the figure sinks this much further as it fades. */
+const SINK_PX = 28;
+const SINK_MS = 120;
+/** A page turned: how far the old one goes on, and from how far the new one comes. */
+const TURN_OUT_PX = 48;
+const TURN_OUT_MS = 120;
+const TURN_IN_PX = 28;
 
 export const DEFAULT_SWIPE: Omit<SwipeConfig, "directions"> = {
   startPx: 12,
@@ -83,8 +124,11 @@ export function useSwipe(
     let word: HTMLSpanElement | null = null;
     let swallowUntil = Number.NEGATIVE_INFINITY;
     let still = false;
-    // What moves for the touch under way.
+    // What the touch under way is about, and the part of it that moves.
     let subject: HTMLElement = element;
+    let mover: HTMLElement = element;
+    const held = new Map<HTMLElement, SwipeCompanion>();
+    let heldFor: Direction | null = null;
 
     type Tracking = Extract<SwipeOutput, { type: "claim" | "move" }>;
     let pending: Tracking | null = null;
@@ -97,7 +141,10 @@ export function useSwipe(
     let clearSlide: (() => void) | null = null;
 
     const place = (direction: Direction | null, armed: boolean) => {
-      if (!direction) {
+      const text = direction
+        ? (latest.current.word?.(direction, subject) ?? "")
+        : "";
+      if (!direction || !text) {
         word?.remove();
         word = null;
         wordKey = "";
@@ -112,7 +159,7 @@ export function useSwipe(
       const key = `${direction}:${armed}`;
       if (wordKey !== key) {
         wordKey = key;
-        word.textContent = latest.current.word(direction, subject);
+        word.textContent = text;
         word.dataset.direction = direction;
         word.toggleAttribute("data-armed", armed);
         const tone = armed ? latest.current.tone?.(direction) : undefined;
@@ -155,28 +202,76 @@ export function useSwipe(
       const travel = still ? 0 : (latest.current.travel ?? 1);
       painted = { x: output.offset.x * travel, y: output.offset.y * travel };
       place(output.direction, output.armed);
-      subject.setAttribute("data-swiping", "");
-      subject.removeAttribute("data-swipe-settling");
+      mover.setAttribute("data-swiping", "");
+      mover.removeAttribute("data-swipe-settling");
       subject.removeAttribute("data-nudge");
-      subject.style.setProperty("--swipe-x", `${painted.x}px`);
-      subject.style.setProperty("--swipe-y", `${painted.y}px`);
+      mover.style.setProperty("--swipe-x", `${painted.x}px`);
+      mover.style.setProperty("--swipe-y", `${painted.y}px`);
+      accompany(output.direction);
       if (output.direction) subject.dataset.swipeDirection = output.direction;
       else subject.removeAttribute("data-swipe-direction");
+      // Past the point where letting go acts: felt once each time it is crossed.
+      if (output.armed && !subject.hasAttribute("data-armed")) haptic("detent");
       subject.toggleAttribute("data-armed", output.armed);
     };
 
-    const reset = (settle: boolean) => {
+    /** Lets a companion go: back to its own place and strength, eased unless `at once`. */
+    const release = (part: HTMLElement, settle: boolean) => {
+      held.delete(part);
+      part.removeAttribute("data-swipe-with");
+      if (settle && !still) {
+        part.setAttribute("data-swipe-release", "");
+        setTimeout(() => {
+          if (!part.hasAttribute("data-swipe-with"))
+            part.removeAttribute("data-swipe-release");
+        }, RELEASE_MS);
+      } else part.removeAttribute("data-swipe-release");
+      part.style.removeProperty("transform");
+      part.style.removeProperty("opacity");
+    };
+
+    /** The parts in the way of this direction go with the finger: one write each. */
+    const accompany = (direction: Direction | null) => {
+      if (direction !== heldFor) {
+        heldFor = direction;
+        const wanted =
+          direction && !still
+            ? (latest.current.companions?.(direction, subject) ?? [])
+            : [];
+        for (const part of [...held.keys()])
+          if (!wanted.some((one) => one.element === part)) release(part, true);
+        for (const one of wanted) {
+          held.set(one.element, one);
+          one.element.setAttribute("data-swipe-with", "");
+          one.element.removeAttribute("data-swipe-release");
+        }
+      }
+      const vertical = direction === "up" || direction === "down";
+      const distance = vertical ? painted.y : painted.x;
+      for (const { element: part, follow, fadePx } of held.values()) {
+        const by = distance * follow;
+        part.style.transform = vertical ? translate(0, by) : translate(by, 0);
+        if (fadePx)
+          part.style.opacity = String(
+            Math.max(0, 1 - Math.abs(distance) / fadePx),
+          );
+      }
+    };
+
+    const reset = (settle: boolean, settleCompanions = settle) => {
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
       pending = null;
       if (settle && !still && (painted.x !== 0 || painted.y !== 0))
-        subject.setAttribute("data-swipe-settling", "");
-      else subject.removeAttribute("data-swipe-settling");
-      subject.removeAttribute("data-swiping");
+        mover.setAttribute("data-swipe-settling", "");
+      else mover.removeAttribute("data-swipe-settling");
+      mover.removeAttribute("data-swiping");
       subject.removeAttribute("data-armed");
       subject.removeAttribute("data-swipe-direction");
-      subject.style.removeProperty("--swipe-x");
-      subject.style.removeProperty("--swipe-y");
+      mover.style.removeProperty("--swipe-x");
+      mover.style.removeProperty("--swipe-y");
+      heldFor = null;
+      for (const part of [...held.keys()]) release(part, settleCompanions);
       place(null, false);
     };
 
@@ -194,32 +289,61 @@ export function useSwipe(
           : viewport.width - box.left;
       const departure = sign * (edge + 8);
       const from = translate(painted.x, painted.y);
-      const out = copy.animate(
-        [
-          { transform: from },
-          {
-            transform: vertical
-              ? translate(0, departure)
-              : translate(departure, 0),
-          },
-        ],
-        {
-          duration: 100,
-          easing: "cubic-bezier(0.55, 0, 1, 1)",
-          fill: "forwards",
-        },
+      // Down, the way out leads over the file and the picture: the figure goes on a
+      // little and fades instead, and what it took along (its averages) goes with it;
+      // the new figure then comes down into its place with them.
+      const sinks = direction === "down";
+      const riders = sinks
+        ? [...held.values()]
+            .filter(({ follow }) => follow === 1)
+            .map(({ element: part }) => part)
+        : [];
+      const sinking = riders.map((part) =>
+        part.animate(
+          [
+            { transform: from, opacity: 1 },
+            { transform: translate(0, painted.y + SINK_PX), opacity: 0 },
+          ],
+          { duration: SINK_MS, easing: "ease-out", fill: "forwards" },
+        ),
       );
+      const landing: Animation[] = [];
+      const out = sinks
+        ? copy.animate(
+            [
+              { transform: from, opacity: 1 },
+              { transform: translate(0, painted.y + SINK_PX), opacity: 0 },
+            ],
+            { duration: SINK_MS, easing: "ease-out", fill: "forwards" },
+          )
+        : copy.animate(
+            [
+              { transform: from },
+              {
+                transform: vertical
+                  ? translate(0, departure)
+                  : translate(departure, 0),
+              },
+            ],
+            {
+              duration: 100,
+              easing: "cubic-bezier(0.55, 0, 1, 1)",
+              fill: "forwards",
+            },
+          );
       let arrival: Animation | undefined;
       original.setAttribute("data-swipe-committing", "");
       clearSlide = () => {
         copy.remove();
         out.cancel();
         arrival?.cancel();
+        for (const one of [...sinking, ...landing]) one.cancel();
         original.removeAttribute("data-swipe-committing");
         original.removeAttribute("data-swipe-direction");
         clearSlide = null;
       };
-      reset(false);
+      for (const part of riders) release(part, false);
+      reset(false, true);
       original.dataset.swipeDirection = direction;
       // Invoke in pointerup so iOS lets the comment action focus its text field.
       const action = latest.current.onCommit(direction, original);
@@ -258,8 +382,104 @@ export function useSwipe(
             ],
             { duration: 120, easing: "cubic-bezier(0.25, 1.25, 0.4, 1)" },
           );
+          for (const one of sinking) one.cancel();
+          // The parts as they are now: a note the change brought lands with the rest.
+          const landed = sinks
+            ? (latest.current.companions?.(direction, original) ?? [])
+                .filter(({ follow }) => follow === 1)
+                .map(({ element: part }) => part)
+            : [];
+          for (const part of landed)
+            if (part.isConnected)
+              landing.push(
+                part.animate(
+                  [
+                    { transform: translate(0, entry), opacity: 0 },
+                    { transform: translate(0, 0), opacity: 1 },
+                  ],
+                  { duration: 120, easing: "cubic-bezier(0.25, 1.25, 0.4, 1)" },
+                ),
+              );
           return arrival.finished.then(() => {
             if (clearSlide === cleanup) cleanup();
+          });
+        })
+        .catch(() => {
+          if (clearSlide === cleanup) cleanup();
+        });
+    };
+
+    /** The scramble's page: the old one goes on and fades, the new one comes in. */
+    const turn = (direction: Direction) => {
+      const original = subject;
+      const old = mover;
+      const sign = direction === "left" || direction === "up" ? -1 : 1;
+      const vertical = direction === "up" || direction === "down";
+      const at = (by: number) =>
+        vertical ? translate(0, by) : translate(by, 0);
+      const stood = vertical ? painted.y : painted.x;
+      const copy = old.cloneNode(true) as HTMLElement;
+      copy.dataset.part = "swipe-leaving";
+      copy.setAttribute("aria-hidden", "true");
+      for (const name of ["data-swiping", "data-swipe-settling", "id"])
+        copy.removeAttribute(name);
+      copy.style.cssText = `position:absolute;left:${old.offsetLeft}px;top:${old.offsetTop}px;width:${old.offsetWidth}px;margin:0;pointer-events:none;user-select:none;-webkit-user-select:none;`;
+      old.after(copy);
+      const out = copy.animate(
+        [
+          { transform: at(stood), opacity: 1 },
+          { transform: at(stood + sign * TURN_OUT_PX), opacity: 0 },
+        ],
+        { duration: TURN_OUT_MS, easing: "ease-out", fill: "forwards" },
+      );
+      const began = performance.now();
+      let arrival: Animation | undefined;
+      let arriving: HTMLElement | null = old;
+      old.style.opacity = "0";
+      clearSlide = () => {
+        copy.remove();
+        out.cancel();
+        arrival?.cancel();
+        arriving?.style.removeProperty("opacity");
+        old.style.removeProperty("opacity");
+        clearSlide = null;
+      };
+      reset(false, true);
+      const action = latest.current.onCommit(direction, original);
+      const cleanup = clearSlide;
+      void out.finished.then(() => copy.remove()).catch(() => {});
+      void Promise.resolve(action)
+        .then(
+          () =>
+            new Promise<void>((ready) => requestAnimationFrame(() => ready())),
+        )
+        .then(() => {
+          if (clearSlide !== cleanup) return;
+          old.style.removeProperty("opacity");
+          arriving = original.isConnected
+            ? (latest.current.travels?.(original) ?? original)
+            : null;
+          if (!arriving) return;
+          const curve = springCurve(SPRINGS.snappy);
+          arrival = arriving.animate(
+            [
+              { transform: at(-sign * TURN_IN_PX), opacity: 0 },
+              { transform: at(0), opacity: 1 },
+            ],
+            {
+              duration: curve.duration,
+              easing: curve.easing,
+              // Once the old ones have all but gone: two lines are never read at once.
+              delay: Math.max(
+                0,
+                TURN_OUT_MS * 0.6 - (performance.now() - began),
+              ),
+              fill: "backwards",
+            },
+          );
+          return arrival.finished.then(() => {
+            if (clearSlide !== cleanup) return;
+            clearSlide = null;
           });
         })
         .catch(() => {
@@ -310,6 +530,10 @@ export function useSwipe(
         slide(output.direction);
         return;
       }
+      if (output.type === "commit" && latest.current.turnOnCommit && !still) {
+        turn(output.direction);
+        return;
+      }
       reset(true);
       if (output.type === "commit")
         void latest.current.onCommit(output.direction, subject);
@@ -332,7 +556,8 @@ export function useSwipe(
         if (nearSystemEdge(event.clientX, event.clientY)) return;
         clearSlide?.();
         subject = picked;
-        box = subject.getBoundingClientRect();
+        mover = latest.current.travels?.(subject) ?? subject;
+        box = mover.getBoundingClientRect();
         viewport = { width: window.innerWidth, height: window.innerHeight };
         painted = { x: 0, y: 0 };
       }
@@ -360,6 +585,12 @@ export function useSwipe(
       event.preventDefault();
       event.stopPropagation();
     };
+    // A finger resting on a move of the scramble looks at it (input/use-scrub.ts): from
+    // then on that touch pages nothing, however it moves.
+    const looked = () => {
+      if (state.phase === "pending")
+        state = { phase: "blocked", ids: state.ids };
+    };
     const settled = (event: TransitionEvent) => {
       if (event.target instanceof Element && event.propertyName === "transform")
         event.target.removeAttribute("data-swipe-settling");
@@ -371,7 +602,9 @@ export function useSwipe(
     element.addEventListener("lostpointercapture", cancel);
     element.addEventListener("click", click, { capture: true });
     element.addEventListener("transitionend", settled);
+    element.addEventListener("scrubclaim", looked);
     return () => {
+      element.removeEventListener("scrubclaim", looked);
       element.removeEventListener("pointerdown", down);
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerup", up);

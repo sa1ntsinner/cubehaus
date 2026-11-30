@@ -61,10 +61,10 @@ test("A3a1, A4d1+, A4d2+: a start at 14.99 s is clean, at 15.00 s a +2, at 17.00
 }) => {
   await openTimer(page);
   const solve = part(page, "solves").locator("[data-solve-id]").first();
-  for (const { at, penalty, plus2 } of [
-    { at: 14990, penalty: "ok", plus2: "0" },
-    { at: 15000, penalty: "plus2", plus2: "1" },
-    { at: 17000, penalty: "dnf", plus2: "0" },
+  for (const { at, penalty, plus2, armed } of [
+    { at: 14990, penalty: "ok", plus2: "0", armed: "14" },
+    { at: 15000, penalty: "plus2", plus2: "1", armed: "+2" },
+    { at: 17000, penalty: "dnf", plus2: "0", armed: "DNF" },
   ]) {
     await startInspection(page);
     await page.clock.fastForward(at - 400);
@@ -73,6 +73,10 @@ test("A3a1, A4d1+, A4d2+: a start at 14.99 s is clean, at 15.00 s a +2, at 17.00
     await page.clock.fastForward(400);
     await expect(page.locator("main")).toHaveAttribute("data-phase", "ready");
     await expect(inspection(page)).toHaveAttribute("data-penalty", penalty);
+    // Armed, the count goes on and shows the press: sunk, and green while no price is due.
+    await expect(inspection(page)).toHaveText(armed);
+    await expect(inspection(page)).toHaveAttribute("data-armed", "true");
+    await expect(inspection(page)).toHaveCSS("scale", "0.94");
     await space(page, "keyup");
     await expect(page.locator("main")).toHaveAttribute("data-phase", "running");
 
@@ -114,25 +118,14 @@ test.describe("phone inspection", () => {
     viewport: { width: 393, height: 852 },
   });
 
-  test("Cancel requires an uninterrupted 600 ms hold", async ({ page }) => {
+  test("inspection Cancel can be activated from the keyboard", async ({
+    page,
+  }) => {
     await openTimer(page);
     await startInspection(page);
     const button = page.getByRole("button", { name: "Cancel", exact: true });
     await expect(button).toBeVisible();
-    await button.tap();
-    await expect(inspection(page)).toBeVisible();
-
-    const pointer = { pointerId: 1, pointerType: "touch", button: 0 };
-    await button.dispatchEvent("pointerdown", pointer);
-    await page.clock.runFor(300);
-    await button.dispatchEvent("pointercancel", pointer);
-    await page.clock.runFor(600);
-    await expect(inspection(page)).toBeVisible();
-
-    await button.dispatchEvent("pointerdown", pointer);
-    await page.clock.runFor(599);
-    await expect(inspection(page)).toBeVisible();
-    await page.clock.runFor(1);
+    await button.press("Enter");
     await expect(button).toHaveCount(0);
     await expect(part(page, "notice")).toHaveText("Inspection cancelled");
     await expect(part(page, "solve-time")).toHaveCount(0);
@@ -151,8 +144,7 @@ test("9b, 4b3, 4b3a–f, 12c2, 12f (draft), E2 and H1: all 18 events show offici
   for (const { id, kind, label } of EVENTS) {
     if (id === "333") continue;
     await test.step(id, async () => {
-      // + and the picker make the session in place, named; Enter keeps the name and
-      // Enter again opens it.
+      // + and the picker make the session, named by its label, and open it.
       await openSwitch(page);
       await part(page, "switch-grid")
         .locator('li[data-tile="add"] [data-action="switch-pick"]')
@@ -161,9 +153,6 @@ test("9b, 4b3, 4b3a–f, 12c2, 12f (draft), E2 and H1: all 18 events show offici
         .locator(`li[data-tile="event"][data-event="${id}"]`)
         .locator('[data-action="switch-pick"]')
         .click();
-      await expect(part(page, "switch-rename")).toHaveValue(label);
-      await part(page, "switch-rename").press("Enter");
-      await page.keyboard.press("Enter");
       await expect(scramble).toHaveAttribute("data-event", id);
       await expect(sessionButton(page)).toHaveText(label);
       if (kind === "time") {
@@ -190,22 +179,22 @@ test("9b, 4b3, 4b3a–f, 12c2, 12f (draft), E2 and H1: all 18 events show offici
 
 // WCA Russian locale names, research A2. FTO uses the app's abbreviation.
 const russianNames: Record<EventId, string> = {
-  "333": "Кубик 3x3x3",
-  "222": "Кубик 2x2x2",
-  "444": "Кубик 4x4x4",
-  "555": "Кубик 5x5x5",
-  "666": "Кубик 6x6x6",
-  "777": "Кубик 7x7x7",
-  "333bf": "3x3x3 вслепую",
-  "333fm": "Сборка 3x3x3 на количество ходов",
-  "333oh": "3x3x3 одной рукой",
+  "333": "Кубик 3×3×3",
+  "222": "Кубик 2×2×2",
+  "444": "Кубик 4×4×4",
+  "555": "Кубик 5×5×5",
+  "666": "Кубик 6×6×6",
+  "777": "Кубик 7×7×7",
+  "333bf": "3×3×3 вслепую",
+  "333fm": "Сборка 3×3×3 на количество ходов",
+  "333oh": "3×3×3 одной рукой",
   clock: "Clock",
   minx: "Мегаминкс",
   pyram: "Пираминкс",
   skewb: "Скьюб",
   sq1: "Square-1",
-  "444bf": "4x4x4 вслепую",
-  "555bf": "5x5x5 вслепую",
+  "444bf": "4×4×4 вслепую",
+  "555bf": "5×5×5 вслепую",
   "333mbf": "Мульти-блайнд",
   fto: "FTO",
 };

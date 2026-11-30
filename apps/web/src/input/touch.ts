@@ -1,5 +1,5 @@
 import type { TimerInput, TimerPhase } from "@cubehaus/timer";
-import { isInteractive, isNoTimer } from "./target";
+import { isInteractive, isNoTimer, isScrubTouch } from "./target";
 
 /** How long after a timing touch ends its click may still come (iOS sends it at once). */
 const CLICK_AFTER_TOUCH_MS = 600;
@@ -9,16 +9,40 @@ const CLICK_AFTER_TOUCH_MS = 600;
  * attempt this soon; the result has not been read yet.
  */
 const SECOND_HAND_MS = 400;
+/**
+ * A touch from rest that moves this far this early is a swipe's shape (input/use-swipe.ts
+ * claims the same on the time): it never starts an attempt, even where no swipe takes it
+ * (just after a stop, or off the time), so a swipe meant as Delete or DNF cannot start
+ * inspection instead. A hold that moves later is still the timer's.
+ */
+const SWIPE_PX = 12;
+const SWIPE_WITHIN_MS = 250;
 
 export function bindTouch(
   target: EventTarget,
   dispatch: (input: TimerInput) => void,
   getPhase: () => TimerPhase,
+  options: {
+    /**
+     * Where the mouse may time as a finger does: a press on what this selector finds
+     * starts, holds and arms like Space, and while running a press anywhere that is not a
+     * control stops. Elsewhere the mouse stays a mouse (selecting text, opening menus).
+     */
+    mouseOn?: string;
+    /**
+     * The hold time of this attempt. At 0 every touch arms as it lands, so a finger on
+     * inspection's Cancel is the button's alone (a tap cancels) and never the timer's.
+     */
+    holdMs?: () => number;
+  } = {},
 ): () => void {
   let pointerId: number | null = null;
   let pointerType: string | null = null;
   // Remember where each contact began, even when it does not time.
-  const touching = new Map<number, { type: string; preventMenu: boolean }>();
+  const touching = new Map<
+    number,
+    { type: string; preventMenu: boolean; onCancel: boolean }
+  >();
   // A tap is followed by a click on whatever lies under the finger, the faded controls
   // included: the release that starts a solve could open a stat slot, the touch that stops
   // it could press DNF or Delete. The one click after a timing touch goes nowhere.
@@ -28,26 +52,61 @@ export function bindTouch(
   const quiet = new Set<number>();
   // Contacts a swipe took (input/swipe.ts): the hold they began has ended.
   const claimed = new Set<number>();
+  // Where and when the timing contact came down, when it came down at rest.
+  let fromRest: { x: number; y: number; at: number } | null = null;
+  // What came down last. A click is the mouse's own only after the mouse's press: iOS
+  // calls the click a finger leaves behind a mouse's (`pointerType: "mouse"`, seen in the
+  // iPhone app on iOS 27.2), so the click's own word for it says nothing.
+  let lastDown: string | null = null;
   const down = (event: Event) => {
     const pointer = event as PointerEvent;
-    if (pointer.pointerType !== "touch" && pointer.pointerType !== "pen")
+    lastDown = pointer.pointerType;
+    if (pointer.pointerType === "mouse") {
+      if (options.mouseOn === undefined || pointer.button !== 0) return;
+      const onTime =
+        (pointer.target as Element | null)?.closest?.(options.mouseOn) != null;
+      if (getPhase() === "running" ? isInteractive(pointer.target) : !onTime)
+        return;
+    } else if (pointer.pointerType !== "touch" && pointer.pointerType !== "pen")
       return;
-    // isPrimary is per pointer type; only that type can have stale contacts.
+    // isPrimary is per pointer type; only that type can have stale contacts. A contact
+    // whose end never came (iOS can lose it) leaves nothing behind: not its hold, and
+    // not the swipe or the quiet that would keep the next touches from the timer.
     if (pointer.isPrimary) {
       for (const [id, contact] of touching) {
-        if (contact.type === pointer.pointerType) touching.delete(id);
+        if (contact.type !== pointer.pointerType) continue;
+        touching.delete(id);
+        quiet.delete(id);
+        claimed.delete(id);
       }
     }
+    const running = getPhase() === "running";
+    // While the clock runs every touch stops it, wherever it lands.
+    // Inspection's Cancel stands where a resting thumb lands: a finger on it holds the
+    // timer as anywhere else on the stage, and the button takes it as a tap only when it
+    // lets go there before the hold has armed (input/cancel-tap.ts, DESIGN.md section 7).
+    const onCancel =
+      !running &&
+      (pointer.target as Element | null)?.closest?.(
+        '[data-action="inspection-cancel"]',
+      ) != null;
+    const cancelHolds = (options.holdMs?.() ?? 1) > 0;
+    // A finger that came down on a move of the scramble looks at the move
+    // (input/use-scrub.ts): it holds nothing and its release starts nothing. Only at
+    // rest: while the clock runs every touch stops it, a move's letters included.
+    const looks = !running && isScrubTouch(pointer);
     touching.set(pointer.pointerId, {
       type: pointer.pointerType,
-      preventMenu: !isNoTimer(pointer.target),
+      preventMenu: onCancel || !isNoTimer(pointer.target, true),
+      onCancel,
     });
+    if ((onCancel && !cancelHolds) || looks) return;
     // A second contact while a swipe owns the first cannot start another hold.
     // Controls can still be pressed on purpose.
     if (
-      (claimed.size > 0 ||
-        (pointer.timeStamp < quietUntil && getPhase() !== "running")) &&
-      !isInteractive(pointer.target)
+      !running &&
+      (claimed.size > 0 || pointer.timeStamp < quietUntil) &&
+      (onCancel || !isInteractive(pointer.target, true))
     ) {
       quiet.add(pointer.pointerId);
       pointer.preventDefault();
@@ -60,20 +119,47 @@ export function bindTouch(
     // A new primary pointer of the same type recovers a lost release.
     if (pointer.isPrimary) pointerId = null;
     if (
-      getPhase() !== "running" &&
-      (pointerId !== null || isInteractive(pointer.target))
+      !running &&
+      (pointerId !== null ||
+        (!onCancel &&
+          isInteractive(pointer.target, pointer.pointerType !== "mouse")))
     )
       return;
     pointerId = pointer.pointerId;
     pointerType = pointer.pointerType;
-    pointer.preventDefault();
-    if (getPhase() === "running")
-      quietUntil = pointer.timeStamp + SECOND_HAND_MS;
+    // The button keeps its own press (its shrink); it takes no scroll or callout anyway.
+    if (!onCancel) pointer.preventDefault();
+    const phase = getPhase();
+    if (running) quietUntil = pointer.timeStamp + SECOND_HAND_MS;
+    fromRest =
+      phase === "idle" || phase === "stopped"
+        ? { x: pointer.clientX, y: pointer.clientY, at: pointer.timeStamp }
+        : null;
     dispatch({ type: "press", at: pointer.timeStamp });
+  };
+  const move = (event: Event) => {
+    const pointer = event as PointerEvent;
+    if (!fromRest || pointerId === null || pointer.pointerId !== pointerId)
+      return;
+    if (pointer.timeStamp - fromRest.at > SWIPE_WITHIN_MS) {
+      fromRest = null;
+      return;
+    }
+    const dx = pointer.clientX - fromRest.x;
+    const dy = pointer.clientY - fromRest.y;
+    if (Math.hypot(dx, dy) < SWIPE_PX) return;
+    fromRest = null;
+    pointerId = null;
+    claimed.add(pointer.pointerId);
+    dispatch({ type: "cancel", at: pointer.timeStamp });
   };
   const finish = (event: Event) => {
     const pointer = event as PointerEvent;
+    const contact = touching.get(pointer.pointerId);
     touching.delete(pointer.pointerId);
+    // Cancel disappears on pointerup. Swallow the click that could land on Settings.
+    if (contact?.onCancel)
+      swallowUntil = pointer.timeStamp + CLICK_AFTER_TOUCH_MS;
     if (quiet.delete(pointer.pointerId) || claimed.delete(pointer.pointerId)) {
       pointer.preventDefault();
       swallowUntil = pointer.timeStamp + CLICK_AFTER_TOUCH_MS;
@@ -93,8 +179,30 @@ export function bindTouch(
       at: pointer.timeStamp,
     });
   };
+  // The last finger or pen has left the glass (the touch events count them; a pointer
+  // event speaks only for itself). Whatever is still held then lost its own end: a hold
+  // lets go as the finger did, at the time it did, and nothing stays armed, claimed or
+  // quiet with no finger down. When the pointer's own end came first, nothing is left.
+  const lifted = (event: Event) => {
+    const touches = (event as TouchEvent).touches;
+    if (!touches || touches.length > 0) return;
+    if (quiet.size > 0 || claimed.size > 0) {
+      quiet.clear();
+      claimed.clear();
+      swallowUntil = event.timeStamp + CLICK_AFTER_TOUCH_MS;
+    }
+    if (pointerId === null || pointerType === "mouse") return;
+    pointerId = null;
+    swallowUntil = event.timeStamp + CLICK_AFTER_TOUCH_MS;
+    dispatch({
+      type: event.type === "touchend" ? "release" : "cancel",
+      at: event.timeStamp,
+    });
+  };
   const click = (event: Event) => {
     if (event.timeStamp > swallowUntil) return;
+    // A mouse's own click is never the one a finger left behind.
+    if (lastDown === "mouse") return;
     swallowUntil = Number.NEGATIVE_INFINITY;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -136,8 +244,11 @@ export function bindTouch(
     claimed.clear();
   };
   target.addEventListener("pointerdown", down);
+  target.addEventListener("pointermove", move);
   target.addEventListener("pointerup", finish);
   target.addEventListener("pointercancel", finish);
+  target.addEventListener("touchend", lifted);
+  target.addEventListener("touchcancel", lifted);
   target.addEventListener("contextmenu", menu);
   target.addEventListener("blur", blur);
   target.addEventListener("swipeclaim", claim);
@@ -145,8 +256,11 @@ export function bindTouch(
   return () => {
     target.removeEventListener("swipeclaim", claim);
     target.removeEventListener("pointerdown", down);
+    target.removeEventListener("pointermove", move);
     target.removeEventListener("pointerup", finish);
     target.removeEventListener("pointercancel", finish);
+    target.removeEventListener("touchend", lifted);
+    target.removeEventListener("touchcancel", lifted);
     target.removeEventListener("contextmenu", menu);
     target.removeEventListener("blur", blur);
     target.removeEventListener("click", click, { capture: true });

@@ -304,9 +304,9 @@ test("scrubbing targets the displayed ID across equal timestamps", async () => {
     });
     expect(app.view.stats.count).toBe(4);
 
-    // Delete b: the earlier solve takes its place; undo brings b back as it was.
+    // Delete b: its detail closes (no neighbour opens); undo brings b back as it was.
     await app.deleteSolve(shown());
-    expect(app.view.shown).toMatchObject({ solve: { id: "a" }, no: 1 });
+    expect(app.view.shown).toBeNull();
     expect(app.view.stats.count).toBe(3);
     await app.undo();
     expect(app.view.shown).toMatchObject({
@@ -315,6 +315,11 @@ test("scrubbing targets the displayed ID across equal timestamps", async () => {
     });
     expect(await store.solves.get("b")).toMatchObject({ startedAt: 2000 });
     expect(app.view.stats.count).toBe(4);
+    // Walking by keys, a delete shows the one before; undo brings b back again.
+    await app.deleteSolve(shown(), true);
+    expect(app.view.shown).toMatchObject({ solve: { id: "a" }, no: 1 });
+    await app.undo();
+    expect(app.view.shown).toMatchObject({ solve: { id: "b" }, no: 2 });
 
     // Down twice: c, then d, the newest, which is live again.
     await app.browse(1);
@@ -877,4 +882,53 @@ test("R times a past scramble again: attempts are listed under it and stay out o
   } finally {
     await db.close();
   }
+});
+
+test("another tab's change is read again without a write, on this tab's own session", async () => {
+  const db = createNodeDb(":memory:");
+  await migrate(db);
+  const store = createStore(db);
+  // Two tabs over one history; the journal is shared, as localStorage is.
+  const storage = memoryStorage();
+  const first = createAppState(createPendingJournal(storage), () => {});
+  const second = createAppState(createPendingJournal(storage), () => {});
+  try {
+    await first.open({ kind: "persistent", store });
+    const three = first.view.current;
+    ok(three);
+    await second.open({ kind: "persistent", store });
+    await second.newSession("Two", "222");
+    const two = second.view.current;
+    ok(two);
+    await first.add(solve(three, 1, 1000));
+    expect(second.view.rows).toHaveLength(0);
+
+    const writes = vi.spyOn(store.settings, "setAll");
+    await second.otherTabChanged();
+    expect(writes).not.toHaveBeenCalled();
+    // Still on its own session, and it knows the other tab's.
+    expect(second.view.current?.id).toBe(two.id);
+    expect(second.view.sessions.map(({ id }) => id)).toContain(three.id);
+    await second.selectSession(three.id);
+    expect(second.view.rows.map(({ solve }) => solve.id)).toEqual(["00001"]);
+  } finally {
+    await db.close();
+  }
+});
+
+test("N4: a second session of a puzzle is numbered, in the order made", async () => {
+  const { app, open } = await setup();
+  await open();
+  const first = app.view.sessions[0];
+  ok(first);
+  const a = await app.createSession(first.name, first.event);
+  const b = await app.createSession(first.name, first.event);
+  const names = app.view.sessions.map(({ id, name }) => [id, name]);
+  expect(names).toContainEqual([a, `${first.name} 2`]);
+  expect(names).toContainEqual([b, `${first.name} 3`]);
+  // A name typed by the person is kept as typed.
+  await app.newSession(first.name, first.event);
+  expect(
+    app.view.sessions.filter(({ name }) => name === first.name),
+  ).toHaveLength(2);
 });

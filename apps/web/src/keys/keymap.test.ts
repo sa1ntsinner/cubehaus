@@ -1,7 +1,12 @@
 import { expect, test, vi } from "vitest";
 import { ACTIONS, bindActions } from "./actions";
 import { createKeyEngine, type KeyEvent } from "./engine";
-import { parseKeymap, resolveBindings, validateBindings } from "./keymap";
+import {
+  clashFor,
+  parseKeymap,
+  resolveBindings,
+  validateBindings,
+} from "./keymap";
 
 const press = (code: string): KeyEvent => ({
   code,
@@ -67,4 +72,10 @@ test("restoring a malformed keymap preserves independent bindings", () => {
       }),
     ),
   ).toEqual({ "progress.close": ["KeyX"] });
+});
+
+test("a clash names only the other holder of the key, not the action being changed", () => {
+  const clash = clashFor(validateBindings({ undo: ["Space"] }, "mac"), "undo");
+  expect(clash?.conflict.key).toBe("Space");
+  expect(clash?.others).toEqual(["timer.start"]);
 });

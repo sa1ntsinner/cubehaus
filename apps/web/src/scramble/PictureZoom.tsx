@@ -23,10 +23,16 @@ export function PictureZoom({
   line,
   aspect,
   label,
+  closeLabel,
+  closeWord,
   closing,
   onClosed,
   children,
 }: {
+  /** The visible way out's name (any click, F, Esc or Space closes it as well). */
+  closeLabel: string;
+  /** On a phone the way out is the capsule at the foot, with this word. */
+  closeWord: string;
   source: RefObject<SVGSVGElement | null>;
   line: RefObject<HTMLParagraphElement | null>;
   aspect: number;
@@ -36,6 +42,7 @@ export function PictureZoom({
   children: ReactNode;
 }) {
   const zoomRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     zoomRef.current?.focus({ preventScroll: true });
   }, []);
@@ -137,8 +144,10 @@ export function PictureZoom({
       tabIndex={-1}
       onBlur={keepFocusInside}
       onKeyDown={(event) => {
-        // The drawing has no controls to move to.
-        if (event.key === "Tab") event.preventDefault();
+        // The way out is the one control: Tab stays on it.
+        if (event.key !== "Tab") return;
+        event.preventDefault();
+        closeRef.current?.focus();
       }}
     >
       <div
@@ -153,6 +162,20 @@ export function PictureZoom({
       >
         {children}
       </div>
+      {/* A click anywhere closes the picture (App.tsx); this says so where a hand looks. */}
+      <button
+        ref={closeRef}
+        type="button"
+        data-action="picture-close"
+        aria-label={closeLabel}
+      >
+        <span data-glyph aria-hidden="true">
+          ×
+        </span>
+        <span data-word aria-hidden="true">
+          {closeWord}
+        </span>
+      </button>
     </div>
   );
 }

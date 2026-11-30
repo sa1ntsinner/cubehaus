@@ -1,6 +1,7 @@
 import {
   type CrossColour,
   crossColourOfFace,
+  EVENTS,
   type EventId,
   eventInfo,
   isCrossColour,
@@ -10,6 +11,7 @@ import {
   holdingFaces,
   isHolding,
 } from "@cubehaus/cube/holding";
+import { browserLanguage } from "./browser-language";
 import type { TrainingProfile } from "./scramble/training-client";
 import { type SlotPreferences, statId } from "./session-stats";
 import { isThemeChoice, type ThemeChoice } from "./theme";
@@ -67,6 +69,7 @@ export function activeSplitNames(
 
 export interface Settings {
   language: "en" | "ru";
+  algorithms: boolean;
   theme: ThemeChoice;
   // "official" follows the event: 15 s, none for blindfolded and Fewest Moves.
   inspection: "official" | "off";
@@ -91,6 +94,8 @@ export interface Settings {
   holding: string;
   /** The screen stays on while the app shows (Screen Wake Lock, where there is one). */
   awake: boolean;
+  /** The phone app's haptics (feel/haptics.ts); only where there are any. */
+  vibration: boolean;
   /**
    * 3×3: `assigned` names the colour to build each cross on, from the colours in play;
    * `any` leaves it to the hand and shows nothing.
@@ -101,10 +106,14 @@ export interface Settings {
    * opposite: the holding stays the one place that says which colour is the person's own.
    */
   crossColours: CrossColour[] | null;
+  /** What starts and stops the timer on this device: keys and touch, or a timer outside. */
+  timerInput: "keys" | "stackmat" | "bluetooth";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   language: "en",
+  // On for everyone (2026-11-26): behind a switch three groups of new users never found it.
+  algorithms: true,
   theme: "system",
   inspection: "official",
   calls: "off",
@@ -123,23 +132,27 @@ export const DEFAULT_SETTINGS: Settings = {
   sizes: DEFAULT_SIZES,
   holding: DEFAULT_HOLDING,
   awake: true,
+  vibration: true,
   cross: "any",
   crossColours: null,
+  timerInput: "keys",
 };
 
 /**
- * The settings before any choice. The language is English for everyone, whatever the
- * system or browser says: Russian only once chosen in Settings (owner, 2026-11-24).
- * Only a chosen language is ever stored, so nothing stored needs to move.
+ * The settings before any choice. The language is the browser's (2026-11-26: a Russian
+ * phone got an English welcome it could not change before closing it): Russian when its
+ * first language is, English otherwise. Only a chosen language is ever stored, so a
+ * stored choice always wins and nothing stored needs to move.
  */
 export function defaultSettings(): Settings {
-  return { ...DEFAULT_SETTINGS };
+  return { ...DEFAULT_SETTINGS, language: browserLanguage() };
 }
 
 const choices: {
   [K in keyof Settings]: (value: unknown) => value is Settings[K];
 } = {
   language: (v): v is Settings["language"] => v === "en" || v === "ru",
+  algorithms: (v): v is boolean => typeof v === "boolean",
   theme: isThemeChoice,
   inspection: (v): v is Settings["inspection"] =>
     v === "official" || v === "off",
@@ -191,7 +204,10 @@ const choices: {
   sizes: isViewSizes,
   holding: isHolding,
   awake: (v): v is boolean => typeof v === "boolean",
+  vibration: (v): v is boolean => typeof v === "boolean",
   cross: (v): v is Settings["cross"] => v === "any" || v === "assigned",
+  timerInput: (v): v is Settings["timerInput"] =>
+    v === "keys" || v === "stackmat" || v === "bluetooth",
   crossColours: (v): v is Settings["crossColours"] =>
     v === null ||
     (Array.isArray(v) &&
@@ -296,6 +312,7 @@ export function resolveSettings(
   return {
     ...device,
     ...own,
+    algorithms: device.algorithms,
     picture: device.picture,
     statSlots: device.statSlots,
     layout: device.layout,
@@ -303,6 +320,8 @@ export function resolveSettings(
     today: device.today,
     theme: device.theme,
     sizes: device.sizes,
+    timerInput: device.timerInput,
+    vibration: device.vibration,
     splits: own.splits ?? null,
   };
 }
@@ -354,12 +373,15 @@ export async function changeSetting<K extends keyof Settings>(
   }
   const device =
     sessionId === undefined ||
+    key === "algorithms" ||
     key === "picture" ||
     key === "theme" ||
     key === "statSlots" ||
     key === "layout" ||
     key === "recordCue" ||
-    key === "today";
+    key === "today" ||
+    key === "vibration" ||
+    key === "timerInput";
   const keys = device
     ? [globalSettingsKey]
     : [
@@ -372,4 +394,37 @@ export async function changeSetting<K extends keyof Settings>(
     const current = parseStoredSettings(await store.get(storeKey));
     await store.set(storeKey, JSON.stringify({ ...current, [key]: value }));
   }
+}
+
+/**
+ * Settings › Reset all settings: every setting, the sizes and each session's and event's
+ * own choices back to their defaults in one transaction. The language stays, so the page
+ * still reads in the person's own; solves, sessions and the theme file are not settings.
+ */
+export async function resetAllSettings(
+  store: SettingsStore & {
+    setAll(values: Readonly<Record<string, string>>): Promise<void>;
+  },
+  sessionIds: readonly string[],
+  extra: Readonly<Record<string, string>> = {},
+): Promise<Record<string, string>> {
+  const { language } = parseStoredSettings(await store.get(globalSettingsKey));
+  const reset: Record<string, string> = {
+    [globalSettingsKey]: JSON.stringify(language ? { language } : {}),
+    [viewSizesKey]: JSON.stringify(DEFAULT_SIZES),
+    ...Object.fromEntries(
+      EVENTS.map((event) => [eventSettingsKey(event.id), "{}"]),
+    ),
+    ...Object.fromEntries(
+      sessionIds.map((id) => [sessionSettingsKey(id), "{}"]),
+    ),
+    ...extra,
+  };
+  // What stood before, for Undo: a key never written reads as its default after the
+  // reset as well, so it keeps the reset's value.
+  const before: Record<string, string> = {};
+  for (const [key, value] of Object.entries(reset))
+    before[key] = (await store.get(key)) ?? value;
+  await store.setAll(reset);
+  return before;
 }

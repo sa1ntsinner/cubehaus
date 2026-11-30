@@ -54,12 +54,16 @@ groups() {
 plist() {
   printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n%s</dict>\n</plist>\n' "$1"
 }
-# A widget extension must be sandboxed; the app is not, and claims only the group.
+# A widget extension must be sandboxed; the app is not, and claims the group and the
+# microphone input.
 plist "$(printf '\t<key>com.apple.security.app-sandbox</key>\n\t<true/>\n'; groups)" \
   > "$out/widgets.entitlements"
 entitlements=""
 if [ -n "$group" ]; then
-  plist "$(groups)" > "$out/app.entitlements"
+  # The hardened runtime gives a signed app no microphone without this one: the page reads
+  # a wired Stackmat timer through the microphone input (Settings, Timer, Device).
+  plist "$(groups; printf '\t<key>com.apple.security.device.audio-input</key>\n\t<true/>\n')" \
+    > "$out/app.entitlements"
   entitlements=",\"entitlements\":\"$out/app.entitlements\""
 fi
 

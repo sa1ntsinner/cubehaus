@@ -37,6 +37,10 @@ test("a cube shows its grid on three faces: 2×2 to 7×7 differ by their sticker
   expect(puzzleGlyph("333oh").mark).toBe("OH");
   expect(puzzleGlyph("444bf").mark).toBe("BLD");
   expect(puzzleGlyph("333fm").mark).toBe("FMC");
+  // Where the name says it, the plain cube, drawn as 3×3's.
+  expect(puzzleGlyph("333fm", false).mark).toBeUndefined();
+  expect(puzzleGlyph("333fm", false).shapes).toEqual(puzzleGlyph("333").shapes);
+  expect(puzzleGlyph("333fm").mark).toBe("FMC");
   // Multi-Blind is three cubes.
   expect(
     puzzleGlyph("333mbf").shapes.filter(({ colour }) => colour).length,

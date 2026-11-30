@@ -11,11 +11,14 @@ type Faces = Readonly<Record<FaceLetter, FaceLetter>>;
 export function PuzzleGlyph({
   event,
   faces,
+  withMark = true,
 }: {
   event: EventId;
   faces: Faces;
+  /** False where the name beside the picture already says its mark. */
+  withMark?: boolean;
 }) {
-  const { shapes, mark } = puzzleGlyph(event);
+  const { shapes, mark } = puzzleGlyph(event, withMark);
   return (
     <svg data-part="glyph" viewBox="0 0 100 100" aria-hidden="true">
       {shapes.map(({ d, colour, shade }, index) =>

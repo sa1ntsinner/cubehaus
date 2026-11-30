@@ -1,6 +1,11 @@
+import { HOLDINGS } from "@cubehaus/cube/holding";
+import { lastLayerCases } from "@cubehaus/scramble/last-layer";
+import { generateTraining } from "@cubehaus/scramble/training";
 import { expect, it } from "vitest";
+import { textFor } from "../text";
 import {
   createTrainingClient,
+  drillName,
   heldScramble,
   type TrainingProfile,
   trainingReady,
@@ -104,8 +109,52 @@ it("a last-layer drill is renamed for the colours held, a cross drill is not", (
   // Yellow on top, green in front: the case must come up on the yellow side.
   expect(heldScramble(ll, "R U R' F2 D", "DF")).toBe("L D L' F2 U");
   expect(heldScramble(ll, "R U R'", "UF")).toBe("R U R'");
-  expect(heldScramble({ kind: "two-gen" }, "R U2 R'", "DF")).toBe("L D2 L'");
+  expect(heldScramble({ kind: "two-gen" }, "R U2 R'", "DF")).toBe("R U2 R'");
   const cross = { kind: "easy-cross", face: "U", length: 3 } as const;
   expect(heldScramble(cross, "R U F", "DF")).toBe("R U F");
   expect(heldScramble(null, "R U F", "DF")).toBe("R U F");
+});
+
+it("every drill shows only the turns its name allows, whatever the colours held", async () => {
+  let seed = 7;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  const plain = /^[ULFRBD](2|')?$/;
+  const pllCase = lastLayerCases().pll[1]?.id ?? "";
+  const drills: [NonNullable<TrainingProfile["request"]>, RegExp][] = [
+    [{ kind: "easy-cross", face: "D", length: 3 }, plain],
+    [{ kind: "easy-xcross", face: "D", length: 2 }, plain],
+    [{ kind: "cross-solved", face: "D" }, plain],
+    [{ kind: "edges-only" }, plain],
+    [{ kind: "corners-only" }, plain],
+    [{ kind: "two-gen" }, /^[RU](2|')?$/],
+    [{ kind: "pll", caseIds: [pllCase] }, plain],
+  ];
+  for (const [request, allowed] of drills) {
+    const made = await generateTraining(request, random);
+    for (const holding of HOLDINGS) {
+      const shown = heldScramble(request, made.scramble, holding).split(" ");
+      expect(
+        shown.filter((turn) => !allowed.test(turn)),
+        `${request.kind} held ${holding}`,
+      ).toEqual([]);
+    }
+  }
+}, 60_000);
+
+it("a drill of one case names it once the names are loaded", () => {
+  const words = textFor("en");
+  const { oll, pll } = lastLayerCases();
+  const names = new Map([...oll, ...pll].map((c) => [c.id, c.label]));
+  const t = pll.find((c) => c.label === "T")?.id ?? "";
+  const o = oll.find((c) => c.label === "OLL 31")?.id ?? "";
+  const one = (kind: "pll" | "oll", id: string) =>
+    ({ request: { kind, caseIds: [id] } }) as const;
+  expect(drillName(one("pll", t), words)).toBe("PLL, 1 case");
+  expect(drillName(one("pll", t), words, false, names)).toBe("PLL T");
+  expect(drillName(one("oll", o), words, false, names)).toBe("OLL 31");
+  const two = { request: { kind: "pll", caseIds: [t, o] } } as const;
+  expect(drillName(two, words, false, names)).toBe("PLL, 2 cases");
 });

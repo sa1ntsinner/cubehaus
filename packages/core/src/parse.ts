@@ -1,6 +1,6 @@
 type ParsedTime = { timeMs: number; plus2: number; dnf: boolean };
 
-const invalidTime = "Enter a valid positive time, such as 12.34.";
+const invalidTime = "Enter a time, such as 12.34.";
 
 function durationMs(value: string): number {
   if (/^\d{3,}$/.test(value)) {

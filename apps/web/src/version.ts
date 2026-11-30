@@ -1,14 +1,15 @@
-import { inDesktopApp } from "./db/native";
-import { inPhoneApp } from "./phone-app";
-
 declare const __CUBEHAUS_VERSION__: string;
+declare const __CUBEHAUS_COMMIT__: string;
+
+/**
+ * Settings' Version row: the version and the short commit of the build, `1.0.0 · d196a2d`,
+ * the same on the website, in the iPhone app and in the desktop app. Each is stamped by
+ * the build it comes from (`vite.config.ts`); without a commit, the version alone.
+ */
+export function versionLine(version: string, commit: string): string {
+  return commit ? `${version} · ${commit}` : version;
+}
 
 export function appVersion(): string {
-  if (inDesktopApp() || inPhoneApp()) return __CUBEHAUS_VERSION__;
-  const build =
-    import.meta.env.VITE_TEST_HOOKS === "1"
-      ? "0000000"
-      : document.querySelector<HTMLMetaElement>('meta[name="cubehaus-build"]')
-          ?.content;
-  return build ? `${__CUBEHAUS_VERSION__} ${build}` : __CUBEHAUS_VERSION__;
+  return versionLine(__CUBEHAUS_VERSION__, __CUBEHAUS_COMMIT__);
 }

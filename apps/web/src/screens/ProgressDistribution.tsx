@@ -41,6 +41,10 @@ export function ProgressDistribution({
     bins.length > 1 ? (bins[1]?.start ?? 0) - (bins[0]?.start ?? 0) : 0;
   const first = bins[0];
   const last = bins.at(-1);
+  // A bar's range and how many solves it holds: `9.00–10.00: 11 solves`, never a bare
+  // `9.00 · 11`, which read as a time.
+  const bar = (start: number, count: number) =>
+    `${step > 0 && format(start + step) !== format(start) ? `${format(start)}–${format(start + step)}` : format(start)}: ${labels.solveCount(count)}`;
 
   return (
     <details
@@ -56,9 +60,7 @@ export function ProgressDistribution({
               {/* The bars' counts as text: a screen reader reads them without a pointer. */}
               <ul data-heard aria-label={labels.distribution}>
                 {bins.map(({ start, count }) => (
-                  <li key={start}>
-                    {format(start)} · {numbers.format(count)}
-                  </li>
+                  <li key={start}>{bar(start, count)}</li>
                 ))}
               </ul>
               <svg
@@ -77,9 +79,7 @@ export function ProgressDistribution({
                     y={100 - (count / most) * 100}
                     height={(count / most) * 100}
                   >
-                    <title>
-                      {format(start)} · {numbers.format(count)}
-                    </title>
+                    <title>{bar(start, count)}</title>
                   </rect>
                 ))}
               </svg>

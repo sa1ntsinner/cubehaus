@@ -1,6 +1,7 @@
 import type { Solve } from "@cubehaus/core";
 import { expect, test } from "vitest";
-import { spokenResult } from "./file-result";
+import { textFor } from "../text";
+import { solveTip, spokenResult } from "./file-result";
 
 const solve: Solve = {
   id: "a",
@@ -23,4 +24,26 @@ test("a result is said with its penalty in words a screen reader reads plainly",
   expect(spokenResult({ ...solve, dnf: true })).toBe("DNF, 11.28");
   expect(spokenResult({ ...solve, plus2: 1, dnf: true })).toBe("DNF, 11.28");
   expect(spokenResult({ ...solve, event: "333fm", moves: 27 })).toBe("27");
+});
+
+test("a line's tip says what its + or bracket stands for", () => {
+  const words = textFor("en");
+  const at = new Date(new Date().getFullYear(), 2, 3, 8, 5).getTime();
+  const line = (fields: Partial<Solve>) =>
+    solveTip({ ...solve, startedAt: at, ...fields }, words).split("\n");
+  expect(line({})).toEqual(["3 Mar, 08:05"]);
+  expect(line({ plus2: 1, inspectionMs: 15_804 })).toEqual([
+    "3 Mar, 08:05",
+    "+2: 11.28 + 2 = 13.28",
+    "+2: inspection ran 15.80 s",
+  ]);
+  expect(line({ plus2: 1 })).toEqual([
+    "3 Mar, 08:05",
+    "+2: 11.28 + 2 = 13.28",
+    "+2 set by hand",
+  ]);
+  expect(line({ dnf: true })).toEqual([
+    "3 Mar, 08:05",
+    "DNF. Stopped at 11.28",
+  ]);
 });

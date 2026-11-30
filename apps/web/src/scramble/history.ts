@@ -12,6 +12,8 @@ export interface ScrambleHistory {
   current(): string | null;
   /** Whether a step back has a scramble to go to. */
   canStepBack(): boolean;
+  /** The same for a context, without making it the one the steps act on. */
+  canStepBackIn(key: string): boolean;
   /** Whether a step forward finds a scramble already made. */
   hasNext(): boolean;
   /**
@@ -83,6 +85,9 @@ export function createScrambleHistory(
     },
     canStepBack() {
       return context().cursor > 0;
+    },
+    canStepBackIn(other) {
+      return (contexts.get(other)?.cursor ?? -1) > 0;
     },
     hasNext() {
       const own = context();

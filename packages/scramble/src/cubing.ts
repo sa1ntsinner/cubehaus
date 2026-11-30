@@ -22,7 +22,12 @@ export { checkFewestMoves } from "./fewest";
 // which bundlers leave unhashed: the request misses, a static host may answer
 // with index.html, and WebKit reports that as a page error. Its dynamic-import
 // strategy resolves to the bundled, hashed entry, so it goes first.
-setSearchDebug({ prioritizeEsbuildWorkaroundForWorkerInstantiation: true });
+// The library also logs each search's time (`random333Scramble: 41ms`) to the console of
+// every visitor by default; that stays off.
+setSearchDebug({
+  prioritizeEsbuildWorkaroundForWorkerInstantiation: true,
+  logPerf: false,
+});
 
 let kpuzzle3: Promise<KPuzzle> | undefined;
 /** cubing's 3×3 definition, loaded once. */
@@ -91,7 +96,8 @@ async function elevenMovePyraminx(): Promise<string> {
 }
 
 // Regulations 4b3b and 4b3c: a 2x2x2 state must need at least 4 moves and
-// a Skewb state at least 7. A state that needs fewer is drawn again.
+// a Skewb state at least 7. A state that needs fewer is drawn again. The
+// scramble written is a shortest one, so its length is the state's distance.
 type ShortEvent = keyof typeof SHORT_EVENTS;
 const shortSolvers: Partial<Record<ShortEvent, Promise<ShortSolver>>> = {};
 async function longEnough(event: ShortEvent): Promise<string> {
@@ -104,9 +110,10 @@ async function longEnough(event: ShortEvent): Promise<string> {
   })();
   const solver = await shortSolvers[event];
   for (;;) {
-    const scramble = await raw(event);
-    if (solver.solution(scramble, options.minimum - 1) === null)
-      return scramble;
+    // The library's random state, written again as a shortest scramble with its
+    // moves in a random order (short.ts): its own always began the same way.
+    const scramble = solver.randomScramble(await raw(event));
+    if (scramble.split(" ").length >= options.minimum) return scramble;
   }
 }
 

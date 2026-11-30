@@ -43,7 +43,7 @@
       [data-kind="wiped"]
     )
   )
-  button {
+  :is(a, button) {
   margin-inline-start: var(--s2);
   font-weight: 600;
   color: var(--ink);
@@ -60,12 +60,45 @@
         [data-kind="wiped"]
       )
     )
-    button:hover {
+    :is(a, button):hover {
     text-decoration-line: underline;
   }
 }
 
-/* ---- the line's other words: Keys beside Progress ---- */
+@media (pointer: coarse) {
+  [data-part="update"][data-kind="site-move"] > :is(a, button) {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-inline-start: 0;
+  }
+}
+
+/* ---- the screen's pictures: Algorithms, Progress, Keys, Settings ---- */
+/* 26 px, the same drawing on every screen; the row keeps the line's quiet ink and steps
+   up to `ink` under the pointer or the keyboard's focus. */
+[data-part="nav-icon"] {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+[data-part="status-line"] > nav:last-child > :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+}
+[data-part="status-line"] > nav:last-child > :is(a, button):focus-visible {
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  [data-part="status-line"] > nav:last-child > :is(a, button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 @media (hover: hover) {
   [data-part="status-line"] > nav:last-child button:hover,
   [data-action="inspection-toggle"]:hover {
@@ -78,9 +111,6 @@
 }
 /* They are disabled only while a solve starts; they keep their look, so nothing flickers
    during a hold. */
-[data-part="status-line"] > nav:last-child button:disabled {
-  opacity: 1;
-}
 @media (max-width: 699px), (hover: none) {
   /* Desktop only (DESIGN.md section 5): a touch screen has no keys to list. */
   [data-part="status-line"] > nav:last-child [data-action="keys"] {
@@ -91,10 +121,6 @@
 /* A wide touch screen (a tablet, a phone on its side): one status row as on a phone, and
    every word is a finger's target. */
 @media (hover: none) and (min-width: 700px) {
-  /* The entry mode is a setting; without a pointer it lives in Settings, as on a phone. */
-  [data-part="status-line"] > label {
-    display: none;
-  }
   [data-part="status-line"] :is(select, a, button),
   main > [data-part="last-actions"] button {
     display: inline-flex;
@@ -172,12 +198,8 @@
   }
 }
 
-/* The narrowest phones: the name gets the room the gaps gave, and Algorithms is said the
-   short way cubers say it (Algs, Алги), so a name keeps eight letters or more. Each word
-   is still wider than a finger, so 8 px between them keeps the targets apart. */
-[data-action="train"] [data-word="short"] {
-  display: none;
-}
+/* The narrowest phones: the name gets the room the gaps gave, so a name keeps eight
+   letters or more. Each picture's target is a finger wide, so 8 px keeps them apart. */
 @media (max-width: 360px) {
   /* The narrowest phones give the ? back to the session's name: the gesture list still
      opens from a hint's own word. */
@@ -189,12 +211,6 @@
   }
   [data-part="status-line"] > nav:last-child {
     gap: var(--s2);
-  }
-  [data-action="train"] [data-word="long"] {
-    display: none;
-  }
-  [data-action="train"] [data-word="short"] {
-    display: inline;
   }
 }
 
@@ -208,18 +224,6 @@
   [data-part="status-line"] > nav:last-child {
     flex: none;
     gap: var(--s4);
-  }
-  /* While a message shares the row, Algorithms is said the short way. */
-  [data-part="status-line"]:has(
-      > :is([data-part="db-state"], [data-part="notice"], [data-part="update"])
-    )
-    [data-action="train"] {
-    & [data-word="long"] {
-      display: none;
-    }
-    & [data-word="short"] {
-      display: inline;
-    }
   }
   [data-part="status-line"]
     > :is([data-part="db-state"], [data-part="notice"], [data-part="update"]) {
@@ -237,13 +241,13 @@
 
 main[data-touch-phone] > footer[data-part="status-line"] {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--s3);
   row-gap: 0;
   align-self: end;
 }
 main[data-touch-phone] > footer [data-action="session-switch"] {
-  max-width: 15ch;
+  max-width: min(15ch, 100%);
   min-width: 44px;
   min-height: 44px;
   font-size: 18px;
@@ -255,41 +259,148 @@ main[data-touch-phone] > footer [data-action="session-switch"][data-long] {
 main[data-touch-phone]
   > footer
   > :is([data-part="db-state"], [data-part="notice"], [data-part="update"]) {
-  grid-area: 1 / 2;
-  order: 0;
+  grid-area: 1 / 1 / 2 / -1;
   justify-self: start;
   padding-block: 0;
 }
 main[data-touch-phone] > footer > [data-part="sessions"] {
-  grid-area: 1 / 1;
+  grid-area: 2 / 1;
 }
-main[data-touch-phone]
-  > footer:has(> [data-part="notice"])
-  > :is([data-part="db-state"], [data-part="update"]) {
+/*
+ * What just happened, or a gesture's hint, on a phone (DESIGN.md sections 5 and 18a,
+ * 2026-11-27): out of the flow, as the Undo picture is, so nothing moves when it comes or
+ * goes. Over the status row it lifted the picture and the file by a line, two in Russian.
+ * Upright it stands on the screen's axis in the free ground over the time, its foot 16 px
+ * above the figure; where a long scramble, the drill's line or Multi-Blind's counts leave
+ * that ground too short, under the averages, the file stepping back meanwhile (MessagePlace
+ * in App.tsx sets `top`). On its side it is the middle of the status row, between the
+ * session and the pictures. A finger passes through it to the timer, except on its one
+ * word (input/behavior.css). It comes on the message's fade and leaves on one as short,
+ * and steps back while the time is swiped: the gesture is under way.
+ */
+main[data-touch-phone] > [data-part="message-place"] {
+  position: absolute;
+  left: var(--phone-inline);
+  right: var(--phone-inline);
+  display: grid;
+  justify-items: center;
+  row-gap: var(--s1);
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+  text-wrap: balance;
+  transition: opacity 140ms ease;
+}
+main[data-touch-phone] > [data-part="message-place"] > [data-part="notice"] {
+  max-width: 100%;
+}
+/* While Undo is offered no other line stands with it (DESIGN.md section 18b). */
+main[data-touch-phone]:has(> footer [data-action="undo-delete"])
+  > [data-part="message-place"] {
   visibility: hidden;
 }
-main[data-touch-phone] > [data-phone-nav] {
+main[data-touch-phone] > [data-part="message-place"][data-leaving],
+main[data-touch-phone]:has(> output[data-part="time"][data-swiping])
+  > [data-part="message-place"] {
+  opacity: 0;
+}
+main[data-touch-phone][data-message-over-file]:has(
+    > [data-part="message-place"]:not([data-leaving])
+  )
+  > [data-part="file"] {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+@media (orientation: landscape) {
+  main[data-touch-phone] > [data-part="message-place"] {
+    grid-area: status;
+    inset: 0 var(--phone-message-side, 180px);
+    align-content: center;
+    font-size: 14px;
+    line-height: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  main[data-touch-phone] > [data-part="message-place"] {
+    transition: none;
+  }
+}
+main[data-touch-phone] > footer > nav[data-phone-nav] {
   display: flex;
-  flex-direction: column;
-  align-self: end;
+  grid-area: 2 / 2;
+  gap: var(--s2);
+  align-self: center;
   justify-self: end;
   color: var(--ink);
+  /* Use the page margin while clearing the right safe area. */
+  margin-inline-end: calc(var(--phone-rail) - var(--phone-inline));
 }
-main[data-touch-phone] > [data-phone-nav] > button {
+main[data-touch-phone] > footer > nav[data-phone-nav] > button {
   display: none;
 }
-[data-phone-nav] > a {
+/*
+ * Undo, for six seconds after a delete or a penalty (DESIGN.md section 18b): one more
+ * picture of the row's family, left of the screens' own and in no one's place, so nothing
+ * moves when it comes or goes. It comes from the side it stands on and leaves the same
+ * way, quicker.
+ */
+main[data-touch-phone] > footer > nav[data-phone-nav] {
+  position: relative;
+}
+main[data-touch-phone]
+  > footer
+  > nav[data-phone-nav]
+  > [data-action="undo-delete"] {
+  position: absolute;
+  inset: 0 calc(100% + var(--s2)) auto auto;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+  --press: 0.9;
+  transition:
+    opacity var(--spring-snappy-ms) var(--spring-snappy),
+    translate var(--spring-snappy-ms) var(--spring-snappy),
+    var(--press-t);
+}
+@starting-style {
+  main[data-touch-phone]
+    > footer
+    > nav[data-phone-nav]
+    > [data-action="undo-delete"] {
+    opacity: 0;
+    translate: 12px 0;
+  }
+}
+main[data-touch-phone]
+  > footer
+  > nav[data-phone-nav]
+  > [data-action="undo-delete"][data-leaving] {
+  opacity: 0;
+  translate: 12px 0;
+  pointer-events: none;
+  transition:
+    opacity 160ms var(--ease),
+    translate 160ms var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  main[data-touch-phone]
+    > footer
+    > nav[data-phone-nav]
+    > [data-action="undo-delete"] {
+    translate: none;
+    transition: opacity 1ms;
+  }
+}
+main[data-touch-phone] > footer > nav[data-phone-nav] > a {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   -webkit-tap-highlight-color: transparent;
-}
-[data-phone-nav] > a > svg {
-  transition: transform 120ms var(--ease);
-}
-[data-phone-nav] > a:active > svg {
-  transform: scale(0.92);
+  /* An icon gives a little more under a finger than a word does. */
+  --press: 0.9;
 }
 main[data-touch-phone]:is(
     [data-inspecting],
@@ -297,18 +408,94 @@ main[data-touch-phone]:is(
     [data-phase="ready"],
     [data-phase="running"]
   )
+  > footer
   > [data-phone-nav] {
   visibility: hidden;
-}
-@media (orientation: landscape) {
-  main[data-touch-phone] > [data-phone-nav] {
-    flex-direction: row;
-    /* Reach into the page's margin while keeping the last target in the safe area. */
-    margin-inline-end: calc(var(--phone-rail) - var(--phone-inline));
-  }
+  /* They go with the row's fade, not ahead of it. */
+  transition: visibility 0s var(--stage-ms);
 }
 @media (prefers-reduced-motion: reduce) {
   [data-phone-nav] > a > svg {
     transition: none;
+  }
+}
+
+/*
+ * A phone's long press on the session name: a few words over it, on the ground with a
+ * `line` hairline, as a tile's menu in the session grid (DESIGN.md section 18a).
+ */
+main[data-touch-phone] > footer > [data-part="sessions"] {
+  position: relative;
+}
+[data-part="session-menu"] {
+  position: absolute;
+  bottom: calc(100% + var(--s2));
+  left: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: var(--s1);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--ground);
+  transform-origin: bottom left;
+  animation: session-menu-in 160ms var(--ease);
+}
+main[data-touch-phone]
+  > footer
+  > nav[data-part="sessions"]
+  > [data-part="session-menu"]
+  > button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--s3);
+  border-radius: 6px;
+  color: var(--ink);
+  font: 400 17px var(--font-ui);
+  text-align: start;
+  white-space: nowrap;
+  -webkit-touch-callout: none;
+  --press: 1;
+}
+main[data-touch-phone]
+  > footer
+  > nav[data-part="sessions"]
+  > [data-part="session-menu"]
+  > button:active {
+  background: var(--line);
+}
+main[data-touch-phone]
+  > footer
+  > nav[data-part="sessions"]
+  > [data-part="session-menu"]
+  > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@keyframes session-menu-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="session-menu"] {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  [data-part="session-menu"] {
+    border-color: CanvasText;
+  }
+}
+
+/* Any touch screen: the session's name is a finger's target however short it is (a
+   "3×3" was 25 px wide). The word keeps its place; the target grows to its right. */
+@media (pointer: coarse) {
+  [data-part="status-line"] [data-action="session-switch"] {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

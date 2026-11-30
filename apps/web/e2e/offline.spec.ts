@@ -6,7 +6,14 @@ import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test as base, expect } from "@playwright/test";
 import { build } from "vite";
-import { inspectionOff, keyboardSolve, sessionButton } from "./helpers";
+import {
+  chooseDataFile,
+  createSession,
+  inspectionOff,
+  keyboardSolve,
+  sessionButton,
+  switchSession,
+} from "./helpers";
 import { pngFixture } from "./png";
 
 const contentTypes: Record<string, string> = {
@@ -117,6 +124,89 @@ test("the built app generates a 3×3 scramble and stores a solve offline", async
   await expect(row).toHaveText(result);
 });
 
+// The release gate "offline after first load", walked in one fresh profile: the app
+// loaded once, then a practice session's every kind of step with the network off.
+test("after one load, offline: an edit, a puzzle never opened, Progress, files, a second tab and a second reload", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/?test-offline=1");
+  await expect(page.locator("html")).toHaveAttribute("data-offline", "ready");
+  await inspectionOff(page);
+  await context.setOffline(true);
+  // A hard reload (the cache bypassed, as Shift+Reload does): the worker still answers.
+  const cdp = await context.newCDPSession(page);
+  await Promise.all([
+    page.waitForEvent("load"),
+    cdp.send("Page.reload", { ignoreCache: true }),
+  ]);
+  await expect(sessionButton(page)).toBeEnabled();
+  const first = ((await sessionButton(page).textContent()) ?? "").trim();
+  const rows = page.locator('[data-part="solves"] [data-solve-id]');
+  const newest = page.locator('[data-part="solves"] li[data-newest]');
+
+  await keyboardSolve(page);
+  // Keys are ignored for 200 ms after a stop, so a bounce cannot act.
+  await page.waitForTimeout(250);
+  await page.keyboard.press("Digit2");
+  await expect(newest).toHaveAttribute("data-penalty", "plus2");
+
+  // A puzzle this profile never opened: its scrambles come from the cache.
+  await createSession(page, "Offline 4x4", "444");
+  const scramble = page.locator('[data-part="scramble"]');
+  await expect(scramble).toHaveAttribute("data-event", "444");
+  await expect(scramble).toHaveAttribute("data-ready", "true", {
+    timeout: 15_000,
+  });
+  await inspectionOff(page);
+  await keyboardSolve(page);
+  await expect(rows).toHaveCount(1);
+  await switchSession(page, first);
+  await expect(rows).toHaveCount(1);
+  await expect(newest).toHaveAttribute("data-penalty", "plus2");
+
+  await page.keyboard.press("KeyT");
+  await expect(page.locator('main[data-part="progress"]')).toBeVisible();
+  await page.keyboard.press("KeyT");
+  await expect(page.locator('main[data-part="progress"]')).toHaveCount(0);
+
+  // A backup and a csTimer file saved offline; the file reads back as already here.
+  await page.evaluate(() => {
+    location.hash = "#/settings/data";
+  });
+  const [backup] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator('[data-action="backup-save"]').click(),
+  ]);
+  const tables = JSON.parse(
+    await readFile((await backup.path()) as string, "utf8"),
+  ).tables as { solve: unknown[] };
+  expect(tables.solve).toHaveLength(2);
+  const [cstimer] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator('[data-action="export-cstimer"]').click(),
+  ]);
+  expect(await chooseDataFile(page, (await cstimer.path()) as string)).toBe(
+    "All 2 solves are already here.",
+  );
+  await page.locator('[data-action="settings-close"]').click();
+
+  // A second tab opens offline on the same history.
+  const second = await context.newPage();
+  await second.goto("/?test-offline=1");
+  await expect(sessionButton(second)).toBeEnabled();
+  await expect(sessionButton(second)).toHaveText(first);
+  await expect(
+    second.locator('[data-part="solves"] [data-solve-id]'),
+  ).toHaveCount(1);
+  await second.close();
+
+  await page.reload();
+  await expect(sessionButton(page)).toHaveText(first);
+  await expect(rows).toHaveCount(1);
+  await expect(newest).toHaveAttribute("data-penalty", "plus2");
+});
+
 test("a custom theme and its picture come back after an offline reload", async ({
   page,
   context,
@@ -185,7 +275,7 @@ test("a drill works offline before any drill was ever asked for", async ({
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('[data-part="drill"]')).toContainText(
-    "Drill: white xcross in 3 turns",
+    "Drill: white xcross in 3 moves",
   );
   await expect(scramble).toHaveAttribute("data-ready", "true", {
     timeout: 15_000,

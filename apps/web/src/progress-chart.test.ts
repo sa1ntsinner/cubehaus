@@ -126,18 +126,20 @@ test("month layout groups counts by month and omits months outside the session s
   ]);
   const grid = monthLayout(days, "2026-03-11", 280);
   expect(grid.cell).toBe(18);
-  expect(grid.height).toBe(56);
+  // A row is 1.6 cells tall (32 px), so a year of months stays a grid a finger can tap.
+  expect(grid.cellHeight).toBe(30);
+  expect(grid.height).toBe(80);
   // Three letters need 28 px a month: at 20 px every other month is named.
   expect(grid.months.map(({ month }) => month)).toEqual([0, 2, 4, 6, 8, 10]);
   expect(grid.years).toEqual([
-    { year: 2025, y: 25 },
-    { year: 2026, y: 45 },
+    { year: 2025, y: 31 },
+    { year: 2026, y: 63 },
   ]);
   expect(grid.cells).toEqual([
     { year: 2025, month: 11, count: 6, level: 3, x: 260, y: 16 },
-    { year: 2026, month: 0, count: 0, level: 0, x: 40, y: 36 },
-    { year: 2026, month: 1, count: 2, level: 1, x: 60, y: 36 },
-    { year: 2026, month: 2, count: 0, level: 0, x: 80, y: 36 },
+    { year: 2026, month: 0, count: 0, level: 0, x: 40, y: 48 },
+    { year: 2026, month: 1, count: 2, level: 1, x: 60, y: 48 },
+    { year: 2026, month: 2, count: 0, level: 0, x: 80, y: 48 },
   ]);
 });
 

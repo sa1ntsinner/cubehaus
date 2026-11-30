@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures";
 import {
   action,
   createSession,
+  enableAlgorithms,
   inspectionOff,
   keyboardSolve,
   sessionButton,
@@ -24,6 +25,8 @@ interface Stroke {
 }
 
 async function swipe(page: Page, selector: string, stroke: Stroke) {
+  // A screen still sliding in (feel/screens.ts) takes no touches yet.
+  await page.waitForFunction(() => !document.documentElement.dataset.nav);
   // A part still springing back from the last stroke is not where its box says.
   await page
     .locator(selector)
@@ -79,6 +82,43 @@ async function swipe(page: Page, selector: string, stroke: Stroke) {
       rest: stroke.rest ?? 0,
     },
   );
+}
+
+/** A finger put down on the part and moved, still down: the returned function lifts it. */
+async function drag(page: Page, selector: string, dx: number, dy: number) {
+  const box = await page.locator(selector).first().boundingBox();
+  if (!box) throw new Error(`${selector} has no box`);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const fire = (type: string, px: number, py: number) =>
+    page.evaluate(
+      ({ type, px, py, x, y }) => {
+        const target = document.elementFromPoint(x, y);
+        target?.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            pointerId: 43,
+            pointerType: "touch",
+            isPrimary: true,
+            button: type === "pointermove" ? -1 : 0,
+            buttons: type === "pointerup" ? 0 : 1,
+            clientX: px,
+            clientY: py,
+          }),
+        );
+      },
+      { type, px, py, x, y },
+    );
+  await fire("pointerdown", x, y);
+  for (let step = 1; step <= 6; step++)
+    await fire("pointermove", x + (dx * step) / 6, y + (dy * step) / 6);
+  // The part is painted on the next frame.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => done(null))),
+  );
+  return () => fire("pointerup", x + dx, y + dy);
 }
 
 const TIME = 'main > output[data-part="time"]';
@@ -223,6 +263,115 @@ test.describe("touch gestures", () => {
     await expect(lines(page)).toHaveCount(2);
   });
 
+  // Owner on the iPhone, 2026-11-26: on the way down nothing under the time leaves at
+  // once. Its averages go with it, the file steps back as the finger comes.
+  test("the time swiped down takes its averages along and the file fades with the finger", async ({
+    page,
+  }) => {
+    await solve(page);
+    const stats = page.locator('main > [data-part="stats"]');
+    const file = page.locator('main > [data-part="file"]');
+    const before = await stats.boundingBox();
+    const lift = await drag(page, TIME, 0, 20);
+    await expect(stats).toHaveAttribute("data-swipe-with", "");
+    // Still there: at most thinned where the picture stands close under them.
+    expect(
+      Number(await stats.evaluate((part) => getComputedStyle(part).opacity)),
+    ).toBeGreaterThan(0.7);
+    expect((await stats.boundingBox())?.y).toBeCloseTo(
+      (before?.y ?? 0) + 20,
+      0,
+    );
+    expect(
+      Number(await file.evaluate((part) => getComputedStyle(part).opacity)),
+    ).toBeCloseTo(0.5, 1);
+    await lift();
+    // Let go short: all of it comes back, and nothing is marked.
+    await expect(stats).not.toHaveAttribute("data-swipe-with");
+    await expect(file).toHaveCSS("opacity", "1");
+    await expect(lines(page).first()).toHaveAttribute("data-penalty", "ok");
+  });
+
+  // Undo is a picture beside the screens' own: it takes no room, so nothing moves when it
+  // comes or goes, and it is named for a screen reader.
+  test("after a delete Undo is a picture in the status row that moves nothing", async ({
+    page,
+  }) => {
+    await solve(page);
+    await solve(page);
+    const picture = page.locator('main > [data-part="scramble-picture"]');
+    const name = page.locator('[data-action="session-switch"]');
+    const settings = page.locator('footer [data-action="settings"]');
+    const at = async () => [
+      (await picture.boundingBox())?.y,
+      (await name.boundingBox())?.y,
+      (await settings.boundingBox())?.x,
+    ];
+    await swipe(page, TIME, { dx: -120 });
+    const undo = action(page, "undo-delete");
+    await expect(undo).toBeVisible();
+    // With the offer standing; the same must hold once it has gone.
+    const before = await at();
+    await expect(undo).toHaveAccessibleName("Undo");
+    await expect(undo).toHaveText("");
+    await expect(page.locator('[data-part="undo-said"]')).toHaveText(
+      "Deleted.",
+    );
+    const box = await undo.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    // Six seconds on it leaves, and nothing has moved.
+    await expect(undo).toHaveCount(0, { timeout: 8000 });
+    expect(await at()).toEqual(before);
+    // Offered again, it brings the solve back.
+    await swipe(page, TIME, { dx: -120 });
+    await page.waitForTimeout(700);
+    await undo.click();
+    await expect(lines(page)).toHaveCount(1);
+    await expect(undo).toHaveCount(0);
+  });
+
+  // The scramble's own steps say which way: no word stands over its letters, the moves
+  // travel and the steps stay.
+  test("a swiped scramble shows no word; its moves travel and its steps stay", async ({
+    page,
+  }) => {
+    const scramble = page.locator('main > [data-part="scramble"]');
+    await expect(scramble).toHaveAttribute("data-ready", "true");
+    const next = action(page, "scramble-next");
+    const stood = await next.boundingBox();
+    const lift = await drag(page, 'main > [data-part="scramble"]', -100, 0);
+    await expect(page.locator('[data-part="swipe-word"]')).toHaveCount(0);
+    await expect(
+      scramble.locator('[data-part="scramble-moves"]'),
+    ).toHaveAttribute("data-swiping", "");
+    await expect(scramble).toHaveAttribute("data-armed", "");
+    expect(await next.boundingBox()).toEqual(stood);
+    await lift();
+    await expect(scramble.locator('[data-part="swipe-leaving"]')).toHaveCount(
+      0,
+    );
+  });
+
+  test("the session grid on a phone leaves the timer in view and goes back down on a touch beside it", async ({
+    page,
+  }) => {
+    await sessionButton(page).tap();
+    const sheet = page.locator(
+      'dialog[data-part="switch"][data-layout="grid"]',
+    );
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    const veil = page.locator('[data-part="sheet-scrim"][data-layout="grid"]');
+    await expect(veil).toHaveCSS("opacity", "1");
+    // A touch on the page beside the tiles: it is still there while it goes down.
+    await page.touchscreen.tap(195, 60);
+    await expect(sheet).toHaveAttribute("data-sheet-held", "");
+    await expect(sheet).toHaveCount(0);
+    await expect(veil).toHaveCount(0);
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
+  });
+
   test("the scramble swiped left is the next one, right the one before", async ({
     page,
   }) => {
@@ -294,7 +443,7 @@ test.describe("touch gestures", () => {
     ).toHaveCount(0);
     await expect(page.locator('[data-setting="commands"]')).toHaveCount(0);
     await expect(page.locator('[data-setting="gestures"] > span')).toHaveText(
-      "Guide",
+      "Controls",
     );
     const opener = action(page, "settings-gestures");
     await opener.click();
@@ -309,11 +458,325 @@ test.describe("touch gestures", () => {
   });
 });
 
+/** One finger, event by event: every event goes to what lay under it as it came down. */
+function finger(page: Page, pointerId = 47) {
+  const fire = (type: string, x: number, y: number, primary = true) =>
+    page.evaluate(
+      ({ type, x, y, pointerId, primary }) => {
+        const held = window as unknown as { fingers?: Map<number, Element> };
+        held.fingers ??= new Map();
+        const target =
+          type === "pointerdown"
+            ? (document.elementFromPoint(x, y) ?? document.body)
+            : (held.fingers.get(pointerId) ?? document.body);
+        if (type === "pointerdown") held.fingers.set(pointerId, target);
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            pointerId,
+            pointerType: "touch",
+            isPrimary: primary,
+            button: type === "pointermove" ? -1 : 0,
+            buttons: type === "pointerup" ? 0 : 1,
+            clientX: x,
+            clientY: y,
+          }),
+        );
+      },
+      { type, x, y, pointerId, primary },
+    );
+  return {
+    down: (x: number, y: number, primary = true) =>
+      fire("pointerdown", x, y, primary),
+    move: (x: number, y: number) => fire("pointermove", x, y),
+    up: (x: number, y: number) => fire("pointerup", x, y),
+  };
+}
+
+// A finger on a move of the scramble shows the cube after it (DESIGN.md section 18a).
+test.describe("the scramble under a finger", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  const SCRAMBLE = 'main > [data-part="scramble"]';
+  const PICTURE = 'main > [data-part="scramble-picture"]';
+  const middle = async (page: Page, n: number) => {
+    const box = await page.locator(`${SCRAMBLE} [data-n="${n}"]`).boundingBox();
+    if (!box) throw new Error(`move ${n} has no box`);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
+  test.beforeEach(async ({ page, browserName }) => {
+    test.skip(
+      browserName === "firefox",
+      "Firefox has no mobile emulation in Playwright",
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Playwright's WebKit reports no touch points even with `hasTouch`; a phone does.
+    await page.addInitScript(() => {
+      if (navigator.maxTouchPoints === 0)
+        Object.defineProperty(Navigator.prototype, "maxTouchPoints", {
+          get: () => 5,
+        });
+    });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
+    await inspectionOff(page);
+    await expect(page.locator(SCRAMBLE)).toHaveAttribute("data-ready", "true");
+    await expect(page.locator(PICTURE)).toBeVisible();
+  });
+
+  test("a finger resting on a move shows the cube after it, walks the moves, and holds nothing", async ({
+    page,
+  }) => {
+    const main = page.locator("main");
+    const scramble = page.locator(SCRAMBLE);
+    const picture = page.locator(PICTURE);
+    const lens = scramble.locator('[data-part="scrub-lens"]');
+    const home = await picture
+      .locator('svg[data-part="picture-drawing"]')
+      .boundingBox();
+    const boxes = await main.evaluate((element) =>
+      [...element.children].map((child) => {
+        const box = child.getBoundingClientRect();
+        return [child.getAttribute("data-part"), box.top, box.height];
+      }),
+    );
+    const third = await middle(page, 3);
+    const touch = finger(page);
+    await touch.down(third.x, third.y);
+    await expect(scramble).toHaveAttribute("data-upto", "3");
+    await expect(scramble).toHaveAttribute("data-scrub", "touch");
+    // The move again, beside the fingertip; the picture up under the scramble, larger.
+    await expect(lens).toHaveAttribute("data-on", "");
+    await expect(lens).toHaveText(
+      (await scramble.locator('[data-n="3"]').textContent()) ?? "",
+    );
+    await expect(scramble.locator('[data-part="scrub-mark"]')).toHaveAttribute(
+      "data-on",
+      "",
+    );
+    await expect(scramble.locator("[data-after]")).toHaveCount(
+      (await scramble.locator("[data-n]").count()) - 4,
+    );
+    await expect(picture).toHaveAttribute("data-scrub-raised", "");
+    await expect
+      .poll(
+        async () =>
+          (
+            await picture
+              .locator('svg[data-part="picture-drawing"]')
+              .boundingBox()
+          )?.y,
+      )
+      .toBeLessThan((home?.y ?? 0) - 200);
+    const raised = await picture
+      .locator('svg[data-part="picture-drawing"]')
+      .boundingBox();
+    expect(raised?.height).toBeGreaterThan(home?.height ?? 0);
+    const foot = (await scramble.locator("[data-n]").last().boundingBox()) ?? {
+      y: 0,
+      height: 0,
+    };
+    expect(raised?.y).toBeGreaterThanOrEqual(foot.y + foot.height);
+    // Nothing in the page's flow moved for it.
+    expect(
+      await main.evaluate((element) =>
+        [...element.children].map((child) => {
+          const box = child.getBoundingClientRect();
+          return [child.getAttribute("data-part"), box.top, box.height];
+        }),
+      ),
+    ).toEqual(
+      boxes.map((box) =>
+        box[0] === "scramble-picture" ? expect.anything() : box,
+      ),
+    );
+    // Held well past the timer's hold time: it is a look, never a hold.
+    await page.waitForTimeout(450);
+    await expect(main).toHaveAttribute("data-phase", "idle");
+    await expect(page.locator(TIME)).not.toHaveAttribute(
+      "data-phase",
+      "holding",
+    );
+    // Along the line, and down to the next one.
+    const sixth = await middle(page, 6);
+    await touch.move((third.x + sixth.x) / 2, third.y);
+    await touch.move(sixth.x, sixth.y);
+    await expect(scramble).toHaveAttribute("data-upto", "6");
+    const last = (await scramble.locator("[data-n]").count()) - 2;
+    const below = await middle(page, last);
+    expect(below.y).toBeGreaterThan(sixth.y + 10);
+    await touch.move(below.x, below.y);
+    await expect(scramble).toHaveAttribute("data-upto", String(last));
+    // Lifted: nothing starts, the step stays, the lens goes with the finger.
+    await touch.up(below.x, below.y);
+    await expect(scramble).toHaveAttribute("data-scrub", "rest");
+    await expect(lens).not.toHaveAttribute("data-on", "");
+    await page.waitForTimeout(1500);
+    await expect(main).toHaveAttribute("data-phase", "idle");
+    await expect(scramble).toHaveAttribute("data-upto", String(last));
+    await expect(picture).toHaveAttribute("data-scrub-raised", "");
+    // After three seconds the whole scramble is back, and the picture in its place.
+    await expect(scramble).not.toHaveAttribute("data-upto", /./, {
+      timeout: 2500,
+    });
+    await expect(scramble.locator("[data-after]")).toHaveCount(0);
+    await expect(picture).not.toHaveAttribute("data-scrub-raised", "");
+    await expect
+      .poll(
+        async () =>
+          (
+            await picture
+              .locator('svg[data-part="picture-drawing"]')
+              .boundingBox()
+          )?.y,
+      )
+      .toBe(home?.y);
+  });
+
+  test("a tap on a move stays; a new touch on a move goes on from there, a touch elsewhere ends it and times", async ({
+    page,
+  }) => {
+    const main = page.locator("main");
+    const scramble = page.locator(SCRAMBLE);
+    const touch = finger(page);
+    const second = await middle(page, 2);
+    await touch.down(second.x, second.y);
+    await touch.up(second.x, second.y);
+    await expect(scramble).toHaveAttribute("data-upto", "2");
+    await expect(scramble).toHaveAttribute("data-scrub", "rest");
+    await page.waitForTimeout(600);
+    const fifth = await middle(page, 5);
+    await touch.down(fifth.x, fifth.y);
+    await expect(scramble).toHaveAttribute("data-upto", "5");
+    await touch.up(fifth.x, fifth.y);
+    await expect(scramble).toHaveAttribute("data-scrub", "rest");
+    // A finger on the ground: the step is gone at once, and the hold is the timer's.
+    const time = await page.locator(TIME).boundingBox();
+    const ground = { x: 12, y: (time?.y ?? 400) + (time?.height ?? 0) / 2 };
+    await touch.down(ground.x, ground.y);
+    await expect(scramble).not.toHaveAttribute("data-upto", /./);
+    await expect(scramble).not.toHaveAttribute("data-scrub", /./);
+    await expect(main).toHaveAttribute("data-phase", "ready");
+    await touch.up(ground.x, ground.y);
+    await expect(main).toHaveAttribute("data-phase", "running");
+    // A stop under 0.06 s is not a solve.
+    await page.waitForTimeout(150);
+    await touch.down(ground.x, ground.y);
+    await touch.up(ground.x, ground.y);
+    await expect(main).toHaveAttribute("data-phase", "idle");
+    await expect(page.locator(TIME)).not.toHaveText("0.00");
+  });
+
+  test("a quick swipe that begins on a move still pages, and shows no step on the way", async ({
+    page,
+  }) => {
+    const scramble = page.locator(SCRAMBLE);
+    const first = await scramble.textContent();
+    const seen = await scramble.evaluateHandle((element) => {
+      const seen: string[] = [];
+      new MutationObserver(() => {
+        const step = element.getAttribute("data-scrub");
+        if (step) seen.push(step);
+      }).observe(element, { attributes: true });
+      return seen;
+    });
+    const box = await page.locator(`${SCRAMBLE} [data-n="4"]`).boundingBox();
+    const whole = await scramble.boundingBox();
+    if (!box || !whole) throw new Error("no scramble");
+    await swipe(page, SCRAMBLE, {
+      dx: -120,
+      at: {
+        x: (box.x + box.width / 2 - whole.x) / whole.width,
+        y: (box.y + box.height / 2 - whole.y) / whole.height,
+      },
+    });
+    await expect(scramble).not.toHaveText(first ?? "");
+    expect(await seen.jsonValue()).toEqual([]);
+    await expect(scramble).not.toHaveAttribute("data-upto", /./);
+  });
+
+  test("two hands down, the first on a move: the look ends and the other hand times", async ({
+    page,
+  }) => {
+    const main = page.locator("main");
+    const scramble = page.locator(SCRAMBLE);
+    const one = finger(page, 51);
+    const two = finger(page, 52);
+    const third = await middle(page, 3);
+    await one.down(third.x, third.y);
+    await expect(scramble).toHaveAttribute("data-upto", "3");
+    const time = await page.locator(TIME).boundingBox();
+    const ground = { x: 12, y: (time?.y ?? 400) + (time?.height ?? 0) / 2 };
+    await two.down(ground.x, ground.y, false);
+    await expect(scramble).not.toHaveAttribute("data-upto", /./);
+    await expect(main).toHaveAttribute("data-phase", "ready");
+    await one.up(third.x, third.y);
+    await expect(main).toHaveAttribute("data-phase", "ready");
+    await two.up(ground.x, ground.y);
+    await expect(main).toHaveAttribute("data-phase", "running");
+  });
+
+  test("with inspection on, a tap on a move starts nothing; no look during inspection", async ({
+    page,
+  }) => {
+    const main = page.locator("main");
+    const scramble = page.locator(SCRAMBLE);
+    await page.keyboard.press("KeyI");
+    const touch = finger(page);
+    const third = await middle(page, 3);
+    await touch.down(third.x, third.y);
+    await touch.up(third.x, third.y);
+    await expect(scramble).toHaveAttribute("data-upto", "3");
+    await page.waitForTimeout(300);
+    await expect(main).not.toHaveAttribute("data-inspecting", /./);
+    // A tap on the ground starts inspection, and ends the step with it.
+    const time = await page.locator(TIME).boundingBox();
+    const ground = { x: 12, y: (time?.y ?? 400) + (time?.height ?? 0) / 2 };
+    await touch.down(ground.x, ground.y);
+    await touch.up(ground.x, ground.y);
+    await expect(main).toHaveAttribute("data-inspecting", /./);
+    await expect(scramble).not.toHaveAttribute("data-upto", /./);
+    await expect(page.locator(PICTURE)).not.toHaveAttribute(
+      "data-scrub-raised",
+      "",
+    );
+  });
+
+  test("with reduced motion the picture is under the scramble at once and the look works the same", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const scramble = page.locator(SCRAMBLE);
+    const picture = page.locator(PICTURE);
+    const home = await picture
+      .locator('svg[data-part="picture-drawing"]')
+      .boundingBox();
+    const third = await middle(page, 3);
+    const touch = finger(page);
+    await touch.down(third.x, third.y);
+    await expect(scramble).toHaveAttribute("data-upto", "3");
+    const fourth = await middle(page, 4);
+    await touch.move(fourth.x, fourth.y);
+    await expect(scramble).toHaveAttribute("data-upto", "4");
+    await expect(picture.locator('[data-part="picture-turn"]')).toHaveCount(0);
+    expect(
+      (await picture.locator('svg[data-part="picture-drawing"]').boundingBox())
+        ?.y,
+    ).toBeLessThan((home?.y ?? 0) - 200);
+    await touch.up(fourth.x, fourth.y);
+    await expect(scramble).toHaveAttribute("data-scrub", "rest");
+  });
+});
+
 test.describe("touch gestures in Algorithms", () => {
   test.use({ hasTouch: true, isMobile: true });
 
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
+    await enableAlgorithms(page);
   });
 
   test("a case swiped in Learn goes into the drills and out again", async ({

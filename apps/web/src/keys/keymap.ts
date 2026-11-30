@@ -89,6 +89,27 @@ export function validateBindings(
   ];
 }
 
+/**
+ * The clash to tell about when `id` was just bound: the first one it is part of, with the
+ * other actions holding that key in any state. The action being changed is never named
+ * as a holder of its own new key.
+ */
+export function clashFor(
+  conflicts: readonly BindingConflict[],
+  id: string | null,
+): { conflict: BindingConflict; others: string[] } | null {
+  const mine = id ? conflicts.filter(({ ids }) => ids.includes(id)) : [];
+  const conflict = mine[0] ?? conflicts[0];
+  if (!conflict) return null;
+  const same = mine.length
+    ? mine.filter(({ key }) => key === conflict.key)
+    : [conflict];
+  const others = [
+    ...new Set(same.flatMap(({ ids }) => ids.filter((other) => other !== id))),
+  ];
+  return { conflict, others };
+}
+
 export function parseKeymap(raw: string | null): Keymap {
   if (raw === null) return {};
   let parsed: unknown;

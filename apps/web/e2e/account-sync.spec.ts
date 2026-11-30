@@ -533,7 +533,9 @@ test("a sign-in where both sides hold solves asks which devices to keep, and the
         "Which solves to keep?",
       );
       await expect(rows).toHaveCount(2);
-      await expect(rows.nth(0)).toContainText("This Mac");
+      // The row names the machine the test runs on: "This Mac", or "This computer" where
+      // the browser's platform has no name of its own in the sheet.
+      await expect(rows.nth(0)).toContainText(/This (Mac|computer)/);
       await expect(rows.nth(0)).toContainText("2");
       await expect(rows.nth(1)).toContainText("1");
       await expect(outcome).toHaveText("3 solves");
@@ -670,8 +672,9 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
       });
     });
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    // The first device is the machine the test runs on.
     await expect(devices(page)).toHaveText([
-      "Mac · Chrome · This deviceRename",
+      /^(Mac|Linux) · Chrome · This deviceRename$/,
       "Devices and solves",
     ]);
 
@@ -701,7 +704,7 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
       await synced(other);
       // The choice was made on the sheet: no line repeats it.
       await expect(devices(other)).toContainText([
-        "Mac · Chrome",
+        /^(Mac|Linux) · Chrome/,
         "Windows PC · Chrome · This device",
       ]);
       // No reload: one 3×3 holding both devices' solves, and the Mac's other sessions.
@@ -739,7 +742,7 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
       ).toBe(1);
       await page.goto("/#/settings/account");
       await expect(devices(page)).toContainText([
-        "Mac · Chrome · This device",
+        /^(Mac|Linux) · Chrome · This device/,
         "Windows PC · Chrome",
       ]);
     } finally {

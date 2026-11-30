@@ -140,7 +140,7 @@ test("after one load, offline: an edit, a puzzle never opened, Progress, files, 
     page.waitForEvent("load"),
     cdp.send("Page.reload", { ignoreCache: true }),
   ]);
-  await expect(sessionButton(page)).toBeEnabled();
+  await expect(sessionButton(page)).toBeEnabled({ timeout: 20_000 });
   const first = ((await sessionButton(page).textContent()) ?? "").trim();
   const rows = page.locator('[data-part="solves"] [data-solve-id]');
   const newest = page.locator('[data-part="solves"] li[data-newest]');

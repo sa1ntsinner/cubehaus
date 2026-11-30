@@ -57,6 +57,8 @@ test("a normal session breaks no security policy", async ({
     });
   });
   page.on("console", (message) => {
+    // Chromium on Linux has no Web Bluetooth and says so about the header's entry.
+    if (/Unrecognized feature: 'bluetooth'/.test(message.text())) return;
     if (security.test(message.text())) violations.push(message.text());
   });
 

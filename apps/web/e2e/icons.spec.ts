@@ -50,7 +50,13 @@ for (const { format, size } of cases) {
       },
       { href, size },
     );
-    expect(pixels).toEqual({
+    // Within 16 of full ink or none: a rasterizer may soften an edge by a few levels.
+    const ink = (value: number) => (value < 16 ? 0 : value > 239 ? 255 : value);
+    expect(
+      Object.fromEntries(
+        Object.entries(pixels).map(([part, value]) => [part, ink(value ?? -1)]),
+      ),
+    ).toEqual({
       corner: 0,
       bridge: 255,
       window: 0,

@@ -238,7 +238,7 @@ export function socialStats(input: SocialInput): SocialStats {
     earned,
     summary: {
       v: 1,
-      off: -new Date(input.now).getTimezoneOffset(),
+      off: 0 - new Date(input.now).getTimezoneOffset(),
       streak: streak.days,
       last: current?.to ?? null,
       longest: run.longestRun?.days ?? 0,

@@ -28,9 +28,7 @@
         "noLabelWithoutControl": {
           "level": "error",
           "options": {
-            "inputComponents": [
-              "Choice"
-            ]
+            "inputComponents": ["Choice"]
           }
         }
       }

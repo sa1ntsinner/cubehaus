@@ -1,6 +1,11 @@
 import type { Page } from "@playwright/test";
 import { test as base, expect } from "./fixtures";
-import { createSession, enableAlgorithms, sessionButton } from "./helpers";
+import {
+  choose,
+  createSession,
+  enableAlgorithms,
+  sessionButton,
+} from "./helpers";
 
 const test = base.extend({
   page: async ({ page }, use) => {
@@ -241,10 +246,17 @@ test("the colour held on top colours every case picture", async ({ page }) => {
     .first();
   await expect(top).toHaveAttribute("fill", "var(--pz-D)");
   await page.goto("/#/settings/look");
-  await page.locator("#setting-holdingTop").selectOption("U");
+  await choose(page.locator("#setting-holdingTop"), "U");
   // Only the four colours that can be in front with white on top.
-  await expect(page.locator("#setting-holdingFront option")).toHaveCount(4);
-  await expect(page.locator("#setting-holdingFront")).toHaveValue("F");
+  await page.locator("#setting-holdingFront").click();
+  await expect(
+    page.locator('[data-part="choice-list"] [role="option"]'),
+  ).toHaveCount(4);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#setting-holdingFront")).toHaveAttribute(
+    "data-value",
+    "F",
+  );
   await page.goto("/#/train/pll/learn");
   await expect(top).toHaveAttribute("fill", "var(--pz-U)");
 });
@@ -447,10 +459,10 @@ test("the 2×2: its sets from the puzzle word, learnt and drilled like the 3×3'
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/pll/learn");
-  // One word, the other puzzle: the sets already say which one is open.
-  await expect(action(page, "train-puzzle")).toHaveText("2×2");
-  await action(page, "train-puzzle").click();
+  // One word at the bar's far end, the puzzle: it opens the others.
   await expect(action(page, "train-puzzle")).toHaveText("3×3");
+  await choose(action(page, "train-puzzle"), "222");
+  await expect(action(page, "train-puzzle")).toHaveText("2×2");
   await expect(page).toHaveURL(/#\/train\/two-oll\/learn$/);
   // The 2×2's sets take the row; the 3×3's are gone from it.
   await expect(action(page, "train-set")).toHaveText(["OLL", "PBL", "CLL"]);
@@ -489,8 +501,99 @@ test("the 2×2: its sets from the puzzle word, learnt and drilled like the 3×3'
     .locator("button", { hasText: "Picture" })
     .click();
   // Back to the 3×3: the set it was left on.
-  await action(page, "train-puzzle").click();
+  await choose(action(page, "train-puzzle"), "333");
   await expect(page).toHaveURL(/#\/train\/pll\/drill$/);
+});
+
+test("one-handed: PLL and OLL for the left hand, mirrored for the right", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.goto("/#/train/pll/learn");
+  await choose(action(page, "train-puzzle"), "333oh");
+  await expect(page).toHaveURL(/#\/train\/oh-pll\/learn$/);
+  await expect(action(page, "train-set")).toHaveText(["PLL", "OLL"]);
+  await expect(part(page, "train-case-list").locator("li")).toHaveCount(21);
+  await expect(
+    action(page, "train-member").filter({ hasText: "Left" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const moves = part(page, "train-alg")
+    .first()
+    .locator('[data-part="train-moves"]');
+  await addCase(page, "Ua");
+  // No slice turn in a one-handed algorithm.
+  await expect(moves).toHaveText(/^[^MES]+$/);
+  const left = (await moves.textContent()) ?? "";
+  // The other hand: the same cases, every algorithm mirrored left to right.
+  await action(page, "train-member").filter({ hasText: "Right" }).click();
+  await expect(page).toHaveURL(/#\/train\/oh-pll-right\/learn$/);
+  await expect(part(page, "train-case-list").locator("li")).toHaveCount(21);
+  await part(page, "train-case-list")
+    .locator('li button[aria-label="Ub"]')
+    .click();
+  await expect(moves).not.toHaveText(left);
+  await expect(moves).toHaveText(/^[^MES]+$/);
+  // The hand holds for OLL too.
+  await page.locator('[data-action="train-set"][data-set="oh-oll"]').click();
+  await expect(page).toHaveURL(/#\/train\/oh-oll-right\/learn$/);
+  await expect(part(page, "train-case-list").locator("li")).toHaveCount(57);
+});
+
+test("the 4×4 and the 5×5: parity, last two centres and last two edges, drawn at their size", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.goto("/#/train/pll/learn");
+  await choose(action(page, "train-puzzle"), "444");
+  await expect(page).toHaveURL(/#\/train\/four-parity\/learn$/);
+  await expect(action(page, "train-set")).toHaveText(["Parity", "L2C", "L2E"]);
+  for (const [set, count, shape, size] of [
+    ["four-parity", 23, "top", "4"],
+    ["four-l2c", 4, "slot", "4"],
+    ["four-l2e", 2, "top", "4"],
+  ] as const) {
+    await page.locator(`[data-action="train-set"][data-set="${set}"]`).click();
+    const list = part(page, "train-case-list");
+    await expect(list.locator("li")).toHaveCount(count);
+    await expect(
+      list.locator(`svg[data-shape="${shape}"][data-size="${size}"]`),
+    ).toHaveCount(count);
+  }
+  await page
+    .locator('[data-action="train-set"][data-set="four-parity"]')
+    .click();
+  await addCase(page, "OLL");
+  // Wide turns as the WCA writes them.
+  await expect(
+    part(page, "train-alg").first().locator('[data-part="train-moves"]'),
+  ).toHaveText(/Rw/);
+  // Drilled by picture, then by a scramble shipped with the case.
+  await action(page, "train-mode").filter({ hasText: "Drill" }).click();
+  await attempt(page);
+  await expect(part(page, "train-label")).toHaveText("OLL");
+  await page.keyboard.press("Space");
+  await part(page, "train-show")
+    .locator("button", { hasText: "Scramble" })
+    .click();
+  await expect(part(page, "train-scramble")).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  await expect(part(page, "train-scramble")).toHaveText(/^[RUFLBDw'23\s]+$/);
+  await part(page, "train-show")
+    .locator("button", { hasText: "Picture" })
+    .click();
+  await choose(action(page, "train-puzzle"), "555");
+  await expect(page).toHaveURL(/#\/train\/five-l2c\/drill$/);
+  await action(page, "train-mode").filter({ hasText: "Learn" }).click();
+  await expect(action(page, "train-set")).toHaveText(["L2C", "L2E"]);
+  await expect(
+    part(page, "train-case-list").locator('svg[data-size="5"]'),
+  ).toHaveCount(19);
+  await page.locator('[data-action="train-set"][data-set="five-l2e"]').click();
+  await expect(part(page, "train-case-list").locator("li")).toHaveCount(13);
 });
 
 /** Review: what is due, each case followed at once by its look-alike, then nothing. */

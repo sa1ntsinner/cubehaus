@@ -14,6 +14,7 @@
     <header>
       <a class="name" href="./">← cubehaus</a>
       <a href="privacy.html" aria-current="page">Privacy</a>
+      <a href="terms.html">Rules</a>
       <a href="support.html">Support</a>
       <a href="licenses.html">Licences</a>
       <a href="#ru" lang="ru">По-русски</a>
@@ -22,7 +23,7 @@
     <main>
       <h1>Privacy</h1>
       <p class="lead">Your solves stay on your device. An account is optional: with one, your history syncs between your browsers and the apps.</p>
-      <p class="note">This page covers the website, the iPhone and iPad app, and the Mac app. Last changed on 25 November 2026.</p>
+      <p class="note">This page covers the website, the iPhone and iPad app, and the Mac app. Last changed on 1 December 2026.</p>
 
       <h2>On your device</h2>
       <ul>
@@ -40,6 +41,7 @@
         <li><b>The Mac app</b> asks GitHub for updates and downloads them from there.</li>
         <li><b>The iPhone and iPad app</b> gets updates through the App Store.</li>
         <li><b>Phone as a button:</b> while a phone is paired with a computer, its presses and times pass through cubehaus.app to the computer. The server keeps only the pairing code and two random keys, and forgets them 10 minutes after the last use.</li>
+        <li><b>Ask AI</b> (the website and the Mac app; off until you set it up, and not in the iPhone and iPad app): when you ask a question in Progress, your device sends the question and a summary of your statistics straight to the AI provider you chose, with your own key, or on the Mac hands them to the <code>claude</code> command installed there. The summary holds averages, bests, counts by hour and weekday and the findings shown under Patterns; it holds no list of solves, no scrambles, no comments and nothing of your account, and the set-up shows it in full before anything is sent. cubehaus's servers are not in between: they never see the question, the summary, the answer or the key. What the provider does with it is under the provider's own terms. The key stays in this site's storage in your browser, or in the Mac's keychain; it is not synced and not in a backup, and Remove key deletes it.</li>
       </ul>
 
       <h2>Accounts</h2>
@@ -55,6 +57,21 @@
       <p>It is stored by Cloudflare in a database that runs in western Europe. Emails for verification and password reset are sent through Resend, which receives your address and the message. A sign-in service you use sees that sign-in under its own privacy policy. On the website a cookie keeps you signed in; in the apps a token kept in the system's keychain does. Either lasts at most two years.</p>
       <p>To slow down password guessing and mass sign-ups, the server keeps keyed hashes of your network address and email for each 15-minute window and removes them within about an hour. An account whose email is never verified is removed about an hour after its link expires.</p>
       <p>Settings › Account › Download my data saves everything the account holds as one file. Delete account removes the account and its data at once; the database's own recovery can still restore it for up to 30 days, then it is gone. The solves on your devices stay.</p>
+
+      <h2>Profile</h2>
+      <p>With an account you can make a profile. It is private until you switch Public profile on, and you can switch it off again at any time. For it the account also keeps:</p>
+      <ul>
+        <li>the name and the handle you choose, and when the handle last changed;</li>
+        <li>your photo, if you add one. It is cut and reduced to 256 pixels on your device before it is sent, so the original and its location or camera details never leave the device;</li>
+        <li>whether the profile is public, whether your times are shown, and when you accepted the <a href="terms.html">rules</a>;</li>
+        <li>a summary your device works out from your solves: your streak, the days you practised in the last year, the number of solves, your achievements, and your best single and averages for each puzzle;</li>
+        <li>the profiles you follow and the profiles you blocked;</li>
+        <li>reports you send about a profile: the reason, your note, and the name the profile had at that moment.</li>
+      </ul>
+      <p><b>While the profile is public</b>, anyone who has its link, <code>cubehaus.app/u/</code> and your handle, sees without signing in: your name, handle and photo, your WCA ID if you linked WCA, your streak, your practice days, the number of solves and your achievements. Achievements that name a time are shown only together with your times. <b>With Show my times on</b> they also see your best single and averages for each puzzle and your newest record. Your email address, your sign-in methods, your devices, your solves themselves and the people you follow are never shown. The page asks search engines not to list it.</p>
+      <p><b>When you switch Public profile off</b>, or delete the photo or the account, the server stops showing it at once. A copy the network already made can stay for up to a minute (the photo: five minutes), and a browser that has already loaded the photo can keep it for up to a day.</p>
+      <p>You follow a profile by typing its exact handle; there is no directory and no search. Nobody is told who follows them, and no follower numbers are shown. A report is read by the person who runs cubehaus and reaches them by email through the mail service named above, without your address; it does not tell the reported person who sent it. A profile that breaks the rules can be hidden, or its photo or name removed.</p>
+      <p>Download my data includes the profile, its photo, the profiles you follow and blocked, and your reports. Delete account removes them all, together with other people's follows of you.</p>
 
       <h2>Deleting your data</h2>
       <ul>
@@ -78,12 +95,13 @@
         <header>
           <a class="name" href="./">← cubehaus</a>
           <a href="privacy.html#ru" aria-current="page">Приватность</a>
+          <a href="terms.html#ru">Правила</a>
           <a href="support.html#ru">Поддержка</a>
           <a href="licenses.html#ru">Лицензии</a>
         </header>
         <h2 class="title">Приватность</h2>
         <p class="lead">Сборки хранятся на вашем устройстве. Аккаунт не обязателен: с ним история синхронизируется между вашими браузерами и приложениями.</p>
-        <p class="note">Страница относится к сайту, приложению для iPhone и iPad и приложению для Mac. Последнее изменение: 25 ноября 2026 года.</p>
+        <p class="note">Страница относится к сайту, приложению для iPhone и iPad и приложению для Mac. Последнее изменение: 1 декабря 2026 года.</p>
 
         <h3>На устройстве</h3>
         <ul>
@@ -101,6 +119,7 @@
           <li><b>Приложение для Mac</b> спрашивает обновления у GitHub и загружает их оттуда.</li>
           <li><b>Приложение для iPhone и iPad</b> получает обновления через App Store.</li>
           <li><b>Телефон как кнопка:</b> пока телефон связан с компьютером, его нажатия и времена идут через cubehaus.app на компьютер. Сервер хранит только код связи и два случайных ключа и забывает их через 10 минут после последнего использования.</li>
+          <li><b>«Спросить ИИ»</b> (сайт и приложение для Mac; выключено, пока вы его не настроите, и его нет в приложении для iPhone и iPad): когда вы задаёте вопрос в «Прогрессе», устройство отправляет вопрос и сводку вашей статистики напрямую выбранному вами провайдеру ИИ, с вашим собственным ключом, а на Mac передаёт их установленной там команде <code>claude</code>. В сводке средние, рекорды, числа по часам и дням недели и находки из раздела «Закономерности»; в ней нет списка сборок, скрамблов, комментариев и ничего из аккаунта, и при настройке она показывается целиком до первой отправки. Серверы cubehaus в этом не участвуют: они не видят ни вопроса, ни сводки, ни ответа, ни ключа. Что делает с полученным провайдер, определяют его собственные условия. Ключ хранится в хранилище этого сайта в браузере или в связке ключей Mac; он не синхронизируется и не попадает в резервную копию, а «Удалить ключ» его удаляет.</li>
         </ul>
 
         <h3>Аккаунты</h3>
@@ -116,6 +135,21 @@
         <p>Данные хранит Cloudflare в базе данных, которая работает в Западной Европе. Письма для подтверждения почты и сброса пароля отправляются через Resend: он получает ваш адрес и само письмо. Сервис входа, которым вы пользуетесь, видит этот вход по своим правилам конфиденциальности. На сайте вход сохраняет cookie, в приложениях — токен в связке ключей системы. И то и другое действует не дольше двух лет.</p>
         <p>Чтобы мешать подбору паролей и массовой регистрации, сервер хранит хеши с ключом от вашего сетевого адреса и почты на каждые 15 минут и удаляет их примерно через час. Аккаунт, почта которого так и не подтверждена, удаляется примерно через час после того, как истекла ссылка.</p>
         <p>Настройки › Аккаунт › «Скачать мои данные» сохраняет всё, что хранит аккаунт, одним файлом. «Удалить аккаунт» сразу удаляет аккаунт и его данные; восстановление самой базы данных может вернуть их ещё в течение 30 дней, затем они исчезают. Сборки на ваших устройствах остаются.</p>
+
+        <h3>Профиль</h3>
+        <p>С аккаунтом можно завести профиль. Он скрыт, пока вы не включите «Публичный профиль», и его можно снова выключить в любой момент. Для профиля аккаунт дополнительно хранит:</p>
+        <ul>
+          <li>имя и ник, которые вы выбрали, и дату последней смены ника;</li>
+          <li>фото, если вы его добавили. Оно обрезается и уменьшается до 256 пикселей на устройстве до отправки, поэтому оригинал и сведения о месте съёмки и камере не покидают устройство;</li>
+          <li>публичен ли профиль, показаны ли результаты и когда вы приняли <a href="terms.html#ru">правила</a>;</li>
+          <li>сводку, которую устройство считает по вашим сборкам: серию дней, дни практики за последний год, число сборок, достижения, лучшую сборку и лучшие средние по каждой головоломке;</li>
+          <li>профили, на которые вы подписаны, и профили, которые вы заблокировали;</li>
+          <li>ваши жалобы на профили: причину, заметку и имя профиля на тот момент.</li>
+        </ul>
+        <p><b>Пока профиль публичен</b>, любой, у кого есть ссылка (<code>cubehaus.app/u/</code> и ваш ник), видит без входа: имя, ник и фото, WCA ID, если вы привязали WCA, серию дней, дни практики, число сборок и достижения. Достижения, в которых названо время, показываются только вместе с результатами. <b>Если включено «Показывать мои результаты»</b>, видны также лучшая сборка и лучшие средние по каждой головоломке и самый новый рекорд. Адрес почты, способы входа, устройства, сами сборки и те, на кого вы подписаны, не показываются никогда. Страница просит поисковые системы её не индексировать.</p>
+        <p><b>Когда вы выключаете «Публичный профиль»</b>, удаляете фото или аккаунт, сервер сразу перестаёт их показывать. Копия, уже сделанная сетью, может сохраняться до минуты (фото — до пяти минут), а браузер, который уже загрузил фото, может хранить его до суток.</p>
+        <p>Подписаться можно, только введя точный ник; каталога и поиска нет. Никому не сообщается, кто на него подписан, и число подписчиков не показывается. Жалобу читает человек, который ведёт cubehaus; она приходит ему письмом через названный выше почтовый сервис, без вашего адреса, и не сообщает тому, на кого жалуются, кто её отправил. Профиль, нарушающий правила, может быть скрыт, а его фото или имя удалены.</p>
+        <p>«Скачать мои данные» включает профиль, фото, профили, на которые вы подписаны и которые заблокировали, и ваши жалобы. «Удалить аккаунт» удаляет всё это, а также подписки других людей на вас.</p>
 
         <h3>Как удалить данные</h3>
         <ul>

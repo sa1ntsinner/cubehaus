@@ -142,8 +142,24 @@ const en = {
     all: "All",
     twoLook: "2-look",
     // The other puzzle, one word at the bar's far end.
-    puzzles: { "333": "3×3", "222": "2×2" },
-    puzzleNames: { "333": "3×3 cube", "222": "2×2 cube" },
+    // The puzzle choice at the bar's far end, in the short labels the switcher uses.
+    puzzle: "Puzzle",
+    puzzles: {
+      "333": "3×3",
+      "333oh": "OH",
+      "222": "2×2",
+      "444": "4×4",
+      "555": "5×5",
+    },
+    puzzleNames: {
+      "333": "3×3 cube",
+      "333oh": "3×3 One-Handed",
+      "222": "2×2 cube",
+      "444": "4×4 cube",
+      "555": "5×5 cube",
+    },
+    // A set whose name in the row is a word, not letters.
+    setWords: { "four-parity": "Parity" },
     // F2L's slot, as cubers write it.
     slots: { fr: "FR", fl: "FL", br: "BR", bl: "BL" },
     slotNames: {
@@ -160,6 +176,9 @@ const en = {
       coll: { coll: "COLL", cmll: "CMLL" },
       ls: { right: "R U' R'", front: "F' U F" },
       "two-cll": { solved: "Solved", adj: "Adj", diag: "Diag" },
+      // One-handed: the hand that turns.
+      "oh-pll": { left: "Left", right: "Right" },
+      "oh-oll": { left: "Left", right: "Right" },
     },
     members: {
       oll: {
@@ -178,6 +197,14 @@ const en = {
         solved: "Bottom solved",
         adj: "Bottom pieces swapped side by side",
         diag: "Bottom pieces swapped across",
+      },
+      "oh-pll": {
+        left: "Algorithms for the left hand",
+        right: "The same in the mirror, for the right hand",
+      },
+      "oh-oll": {
+        left: "Algorithms for the left hand",
+        right: "The same in the mirror, for the right hand",
       },
     },
     // OLLCP's group with nothing to orient, and its cases (`Skip 1`).
@@ -285,9 +312,53 @@ const en = {
     calendar: "Days with solves",
     today: "today",
     distribution: "Distribution",
-    views: { trend: "Trend", bests: "PBs", days: "Days" },
+    views: { bests: "PBs", days: "Days" },
+    hours: "Time of day",
+    weekdays: "Weekdays",
+    warm: "Warm-up",
+    steady: "Consistency",
     dnf: "DNF",
     mean: "mean",
+    median: "median",
+    best: "best",
+    /** The share of results under a round time, and the count over the last bar. */
+    under: (limit: string) => `under ${limit}`,
+    over: (limit: string) => `over ${limit}`,
+    /** The standard deviation of the last `n` solves. */
+    sigma: (n: number) => `σ of ${n}`,
+    /** A solve by its place in a sitting, and how many sittings reached that place. */
+    place: (n: number) => `Solve ${n}`,
+    sittings: (n: number) => `${n} ${n === 1 ? "sitting" : "sittings"}`,
+    firstSolve: "first solve",
+    fastest: "fastest",
+    solveNo: (solve: string) => `solve ${solve}`,
+    /** The calendar's pages. */
+    earlier: "Earlier",
+    later: "Later",
+    /** The days the spread, the warm-up, the hours and the weekdays are counted over. */
+    period: {
+      name: "Period",
+      30: "30 days",
+      90: "90 days",
+      365: "Year",
+      all: "All time",
+    } as Record<"name" | 30 | 90 | 365 | "all", string>,
+    /** Each chart in a sentence, for a reader that cannot see it. */
+    said: {
+      spread: (count: string, median: string, mean: string) =>
+        `Distribution of ${count}: median ${median}, mean ${mean}.`,
+      volume: (title: string) => `${title}: solve counts.`,
+      hours: (name: string, mean: string) =>
+        `Mean by hour of the day. Fastest ${name}, ${mean}.`,
+      weekdays: (name: string, mean: string) =>
+        `Mean by weekday. Fastest ${name}, ${mean}.`,
+      warm: (sittings: string, first: string) =>
+        `Solves of a sitting against its median, by their order, over ${sittings}. First solve ${first}.`,
+      steady: (window: number, from: string, to: string) =>
+        `Standard deviation of the last ${window} solves, from ${from} to ${to}.`,
+      records: (from: string, to: string, date: string) =>
+        `Single bests over time, from ${from} to ${to} on ${date}.`,
+    },
     solveCount: (n: number) =>
       `${n.toLocaleString("en-GB")} ${n === 1 ? "solve" : "solves"}`,
     dayCount: (n: number) => `${n} ${n === 1 ? "day" : "days"}`,
@@ -295,6 +366,9 @@ const en = {
     target: {
       title: "Target",
       input: "Under",
+      median: "median",
+      said: (target: string) =>
+        `Daily medians of the last 90 days against the target ${target}.`,
       under: (time: string) => `Under ${time}`,
       about: (date: string) => `about ${date}`,
       perDay: (change: string) => `${change} a day`,
@@ -314,16 +388,14 @@ const en = {
     loading: "Loading progress…",
     failed: "Progress could not be loaded.",
     scope: {
-      options: "Sessions and average",
       scope: "Solves",
       session: "One session",
       folder: "Folder",
-      /** Folder in the list while there is none: why it cannot be chosen. */
-      noFolder: "Folder · no folder yet",
-      selection: "Selected sessions",
+      /** The tip on Folder while there is none: why it cannot be chosen. */
+      noFolder: "No folder yet",
+      selection: "Several",
       puzzle: "Event",
       average: "Average",
-      auto: "Longest",
       /** An average the solves are too few for, in the list: why it cannot be chosen. */
       needs: (name: string, n: number) => `${name} · needs ${n} solves`,
       noneTicked: "Tick a session to count its solves.",
@@ -753,6 +825,7 @@ const en = {
   settings: {
     data: "Data",
     privacy: "Privacy",
+    rules: "Rules",
     licences: "Licences",
     support: "Support",
     supportProblem: "Report a problem or idea",
@@ -956,16 +1029,15 @@ const en = {
     holdingFront: "Colour in front while solving",
     cross: "Cross colour",
     thisSession: "This session",
-    sessionOnly: "Only for the session",
+    apart: "Separate for this session",
     sections: {
-      session: "Session",
+      session: "Solving",
       timer: "Timer",
       look: "Appearance",
       keys: "Shortcuts",
       data: "Data",
       more: "More",
     },
-    everySession: "Every session",
     crossChoices: { any: "Any", assigned: "Set by the app" },
     crossColours: "Colours to practise",
     layout: "Layout",
@@ -1248,8 +1320,22 @@ const ru: Text = {
     modes: { learn: "Изучение", drill: "Отработка", review: "Повтор" },
     all: "Все",
     twoLook: "В два этапа",
-    puzzles: { "333": "3×3", "222": "2×2" },
-    puzzleNames: { "333": "Кубик 3×3", "222": "Кубик 2×2" },
+    puzzle: "Головоломка",
+    puzzles: {
+      "333": "3×3",
+      "333oh": "OH",
+      "222": "2×2",
+      "444": "4×4",
+      "555": "5×5",
+    },
+    puzzleNames: {
+      "333": "Кубик 3×3",
+      "333oh": "3×3 одной рукой",
+      "222": "Кубик 2×2",
+      "444": "Кубик 4×4",
+      "555": "Кубик 5×5",
+    },
+    setWords: { "four-parity": "Паритет" },
     slots: { fr: "FR", fl: "FL", br: "BR", bl: "BL" },
     slotNames: {
       fr: "Передний правый слот",
@@ -1262,6 +1348,8 @@ const ru: Text = {
       coll: { coll: "COLL", cmll: "CMLL" },
       ls: { right: "R U' R'", front: "F' U F" },
       "two-cll": { solved: "Собран", adj: "Сосед", diag: "Диаг" },
+      "oh-pll": { left: "Левая", right: "Правая" },
+      "oh-oll": { left: "Левая", right: "Правая" },
     },
     members: {
       oll: {
@@ -1280,6 +1368,14 @@ const ru: Text = {
         solved: "Низ собран",
         adj: "Внизу обмен соседних",
         diag: "Внизу обмен по диагонали",
+      },
+      "oh-pll": {
+        left: "Алгоритмы для левой руки",
+        right: "Те же зеркально, для правой руки",
+      },
+      "oh-oll": {
+        left: "Алгоритмы для левой руки",
+        right: "Те же зеркально, для правой руки",
       },
     },
     skip: "Пропуск",
@@ -1380,9 +1476,48 @@ const ru: Text = {
     calendar: "Дни со сборками",
     today: "сегодня",
     distribution: "Разброс",
-    views: { trend: "Тренд", bests: "Рекорды", days: "Дни" },
+    views: { bests: "Рекорды", days: "Дни" },
+    hours: "Время суток",
+    weekdays: "Дни недели",
+    warm: "Разогрев",
+    steady: "Стабильность",
     dnf: "DNF",
     mean: "среднее",
+    median: "медиана",
+    best: "лучшая",
+    under: (limit: string) => `быстрее ${limit}`,
+    over: (limit: string) => `дольше ${limit}`,
+    sigma: (n: number) => `σ за ${n}`,
+    place: (n: number) => `Сборка ${n}`,
+    sittings: (n: number) =>
+      `${n} ${plural(n, "подход", "подхода", "подходов")}`,
+    firstSolve: "первая сборка",
+    fastest: "быстрее всего",
+    solveNo: (solve: string) => `сборка ${solve}`,
+    earlier: "Раньше",
+    later: "Позже",
+    period: {
+      name: "Период",
+      30: "30 дней",
+      90: "90 дней",
+      365: "Год",
+      all: "Всё время",
+    },
+    said: {
+      spread: (count: string, median: string, mean: string) =>
+        `Разброс, ${count}: медиана ${median}, среднее ${mean}.`,
+      volume: (title: string) => `${title}: число сборок.`,
+      hours: (name: string, mean: string) =>
+        `Среднее по часам суток. Быстрее всего ${name}: ${mean}.`,
+      weekdays: (name: string, mean: string) =>
+        `Среднее по дням недели. Быстрее всего ${name}: ${mean}.`,
+      warm: (sittings: string, first: string) =>
+        `Сборки подхода относительно его медианы, по порядку, за ${sittings}. Первая сборка ${first}.`,
+      steady: (window: number, from: string, to: string) =>
+        `Стандартное отклонение последних ${window} сборок: от ${from} до ${to}.`,
+      records: (from: string, to: string, date: string) =>
+        `Рекорды сингла по времени: от ${from} до ${to}, ${date}.`,
+    },
     solveCount: (n: number) =>
       `${n.toLocaleString("ru-RU")} ${plural(n, "сборка", "сборки", "сборок")}`,
     dayCount: (n: number) => `${n} ${plural(n, "день", "дня", "дней")}`,
@@ -1390,6 +1525,9 @@ const ru: Text = {
     target: {
       title: "Цель",
       input: "Быстрее",
+      median: "медиана",
+      said: (target: string) =>
+        `Медианы дней за последние 90 дней и цель ${target}.`,
       under: (time: string) => `Быстрее ${time}`,
       about: (date: string) => `примерно к ${date}`,
       perDay: (change: string) => `${change} в день`,
@@ -1409,15 +1547,13 @@ const ru: Text = {
     loading: "Загрузка прогресса…",
     failed: "Не удалось загрузить прогресс.",
     scope: {
-      options: "Сессии и среднее",
       scope: "Сборки",
       session: "Одна сессия",
       folder: "Папка",
-      noFolder: "Папка · папок пока нет",
-      selection: "Выбранные сессии",
+      noFolder: "Папок пока нет",
+      selection: "Несколько",
       puzzle: "Дисциплина",
       average: "Среднее",
-      auto: "Самое длинное",
       needs: (name: string, n: number) =>
         `${name} · нужно ${n} ${plural(n, "сборка", "сборки", "сборок")}`,
       noneTicked: "Отметьте сессию, чтобы посчитать её сборки.",
@@ -1825,6 +1961,7 @@ const ru: Text = {
   settings: {
     data: "Данные",
     privacy: "Приватность",
+    rules: "Правила",
     licences: "Лицензии",
     support: "Поддержка",
     supportProblem: "Сообщить о проблеме или предложить идею",
@@ -2014,16 +2151,15 @@ const ru: Text = {
     holdingFront: "Цвет спереди при сборке",
     cross: "Цвет креста",
     thisSession: "Эта сессия",
-    sessionOnly: "Только для сессии",
+    apart: "Отдельно для этой сессии",
     sections: {
-      session: "Сессия",
+      session: "Сборка",
       timer: "Таймер",
       look: "Оформление",
       keys: "Клавиши",
       data: "Данные",
       more: "Ещё",
     },
-    everySession: "Все сессии",
     crossChoices: { any: "Любой", assigned: "Задаёт приложение" },
     crossColours: "Цвета для тренировки",
     layout: "Вид",

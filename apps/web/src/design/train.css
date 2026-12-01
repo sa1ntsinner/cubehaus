@@ -221,6 +221,14 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
   background: none;
   border-radius: 0;
 }
+/* A 4×4 or 5×5 case has more and smaller stickers: its picture in the list takes the whole
+   column, so a single wrong centre still reads. */
+main[data-part="train"]
+  [data-part="train-case-list"]
+  [data-part="case-diagram"][data-size] {
+  width: 72px;
+  height: 72px;
+}
 [data-part="train-pick"] {
   display: flex;
   align-items: center;
@@ -1077,4 +1085,16 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
 }
 [data-part="train-modes"] > [data-action="train-puzzle"] {
   flex: none;
+}
+
+/* The sheet lists every puzzle's sets: the puzzle's name over its own, as the settings'
+   group names stand (15 px, 500, `dim`), a step above each group but the first. */
+[data-part="train-set-puzzle"] {
+  margin: var(--s5) 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--dim);
+}
+[data-part="train-set-group"]:first-of-type > [data-part="train-set-puzzle"] {
+  margin-top: var(--s2);
 }

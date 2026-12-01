@@ -14,6 +14,7 @@ import {
 } from "react";
 import { backupFileName, download } from "../backup-file";
 import { inPhoneApp, shareFile } from "../phone-app";
+import { Choice } from "../screens/Choice";
 import { bluetoothReach } from "./bluetooth";
 import { connectHardware, disconnectHardware } from "./connect";
 import {
@@ -209,16 +210,12 @@ export function Capture({ language }: { language: "en" | "ru" }) {
       <ul data-part="capture-rows">
         <li>
           <label htmlFor="capture-kind">{t.kind}</label>
-          <select
+          <Choice
             id="capture-kind"
             value={kind}
             disabled={recording}
-            onChange={(event) => {
-              setKind(
-                event.currentTarget.value === "bluetooth"
-                  ? "bluetooth"
-                  : "stackmat",
-              );
+            onChange={(picked) => {
+              setKind(picked === "bluetooth" ? "bluetooth" : "stackmat");
               contents.current = newRecording();
               setElapsed(0);
               setDisplayed([]);
@@ -226,7 +223,7 @@ export function Capture({ language }: { language: "en" | "ru" }) {
           >
             <option value="stackmat">{w.inputs.stackmat}</option>
             <option value="bluetooth">{w.inputs.bluetooth}</option>
-          </select>
+          </Choice>
         </li>
         <li>
           <label htmlFor="capture-model">{t.model}</label>
@@ -250,18 +247,18 @@ export function Capture({ language }: { language: "en" | "ru" }) {
             </li>
             <li>
               <label htmlFor="capture-mode">{t.mode}</label>
-              <select
+              <Choice
                 id="capture-mode"
                 value={mode}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
+                onChange={(picked) => {
+                  const value = picked;
                   setMode(value === "2-pad" || value === "4-pad" ? value : "");
                 }}
               >
                 <option value="">{t.unknown}</option>
                 <option value="2-pad">{t.pads(2)}</option>
                 <option value="4-pad">{t.pads(4)}</option>
-              </select>
+              </Choice>
             </li>
             <li>
               <label htmlFor="capture-cable">{t.cable}</label>

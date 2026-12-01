@@ -1,0 +1,739 @@
+/*
+ * The profile's screens (social/Screens.tsx; DESIGN.md section 5a). What a profile looks
+ * like is in public/profile-view.css, shared with the public page; here are the screens
+ * around it: the actions under a profile, editing, the photo's cut, People.
+ */
+@import "../../public/profile-view.css";
+
+/* A profile: a column as wide as the year of days. */
+[data-part="settings"][data-screen="profile"] {
+  width: min(682px, 100%);
+}
+[data-screen="profile"] [data-part="profile-view"] {
+  margin-top: var(--s4);
+}
+
+/* The actions under a profile: words, the main one in ink, the others quiet. */
+[data-part="profile-actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s5);
+  margin: var(--s2) 0 0;
+}
+@media (max-width: 480px) {
+  /* Three Russian words still stand on one line of a phone. */
+  [data-part="profile-actions"] {
+    gap: 0 var(--s4);
+  }
+}
+/* Under the name they lead into the figures. */
+[data-part="profile-view"] > [data-part="profile-actions"] + dl {
+  margin-top: var(--s4);
+}
+[data-part="profile-actions"] :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--dim);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease),
+    var(--press-t);
+}
+[data-part="profile-actions"]
+  :is(a:first-child, [data-main], [data-action="profile-sign-in"]) {
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="profile-actions"] button:disabled {
+  color: var(--gutter);
+  cursor: default;
+}
+@media (hover: hover) {
+  [data-part="profile-actions"] :is(a, button:enabled):hover {
+    color: var(--ink);
+    text-decoration: underline 1px;
+    text-underline-offset: 0.2em;
+  }
+}
+[data-part="profile-notice"],
+[data-part="profile-missing"] {
+  margin: var(--s4) 0 0;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 1.45;
+}
+[data-part="profile-missing"] {
+  margin-top: var(--s6);
+  font-size: 17px;
+}
+[data-part="profile-notice"][data-error] {
+  color: var(--error);
+}
+
+/* Editing: the photo with its two words beside it, then the fields, then the switches. */
+[data-part="profile-photo-row"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+  margin-bottom: var(--s5);
+}
+[data-part="profile-photo-row"] > span {
+  display: grid;
+  justify-items: start;
+}
+[data-part="profile-photo-row"] :is(label, button) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease),
+    var(--press-t);
+}
+[data-part="profile-photo-row"] button {
+  color: var(--dim);
+}
+[data-part="profile-photo-row"] button:disabled {
+  color: var(--gutter);
+}
+@media (hover: hover) {
+  [data-part="profile-photo-row"] :is(label, button:enabled):hover {
+    color: var(--ink);
+    text-decoration: underline 1px;
+    text-underline-offset: 0.2em;
+  }
+}
+/* The file field stays for the keyboard and screen readers, out of sight. */
+[data-action="photo-choose"] input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+}
+[data-action="photo-choose"]:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+[data-view="profile-edit"] [data-part="account-field"] input::placeholder,
+/* biome-ignore lint/style/noDescendingSpecificity: the two rules never meet on one element. */
+[data-part="people-follow"] input::placeholder {
+  color: var(--gutter);
+  opacity: 1;
+}
+
+/* A switch: the theme's ink when on, the line fill when off; the knob goes across. */
+[data-part="toggle"] {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  /* A finger's height around it. */
+  margin-block: 8px;
+  border-radius: 14px;
+  background: var(--line);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 160ms var(--ease);
+}
+[data-part="toggle"]::before {
+  content: "";
+  position: absolute;
+  inset: -8px -6px;
+}
+[data-part="toggle"] > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--gutter);
+  transition:
+    transform 180ms var(--ease),
+    background-color 160ms var(--ease),
+    width 120ms var(--ease);
+}
+[data-part="toggle"][aria-checked="true"] {
+  background: var(--ink);
+}
+[data-part="toggle"][aria-checked="true"] > span {
+  background: var(--ground);
+  transform: translateX(18px);
+}
+/* Pressed, the knob widens toward where it will go. */
+[data-part="toggle"]:enabled:active > span {
+  width: 26px;
+}
+[data-part="toggle"][aria-checked="true"]:enabled:active > span {
+  transform: translateX(14px);
+}
+[data-part="toggle"]:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+[data-part="toggle"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+@media (forced-colors: active) {
+  [data-part="toggle"] {
+    border: 1px solid ButtonText;
+  }
+  [data-part="toggle"] > span {
+    background: ButtonText;
+  }
+  [data-part="toggle"][aria-checked="true"] {
+    background: Highlight;
+  }
+}
+
+[data-part="settings"] ul[data-part="profile-switches"] {
+  margin-top: var(--s6);
+}
+/* A row's word-buttons are a finger tall; the switch has its own room around it. */
+[data-screen="account"] li [data-part="toggle"] {
+  min-width: 0;
+  min-height: 0;
+}
+[data-part="settings"] li[data-part="profile-ask"] {
+  display: block;
+  padding-block: var(--s2) var(--s4);
+  animation: account-form-in 160ms ease-out;
+}
+[data-part="profile-ask"] h2 {
+  margin: 0 0 var(--s2);
+  color: var(--ink);
+  font-size: 17px;
+}
+[data-part="profile-ask"] p {
+  margin: 0 0 var(--s2);
+  color: var(--dim);
+  line-height: 1.45;
+}
+[data-part="profile-ask"] p a {
+  color: var(--ink);
+  text-decoration: underline 1px;
+  text-underline-offset: 0.2em;
+}
+/* The action pair (DESIGN.md section 17a): the main word 600 ink, the other 500 dim. */
+[data-part="settings"] [data-part="profile-ask-actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s5);
+  margin: var(--s2) 0 0;
+}
+[data-part="profile-ask-actions"] button {
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--dim);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 120ms var(--ease),
+    var(--press-t);
+}
+[data-part="profile-ask-actions"] button:first-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="profile-ask-actions"] button:disabled {
+  color: var(--gutter);
+}
+@media (hover: hover) {
+  [data-part="profile-ask-actions"] button:enabled:hover {
+    color: var(--ink);
+    text-decoration: underline 1px;
+    text-underline-offset: 0.2em;
+  }
+}
+/* biome-ignore lint/style/noDescendingSpecificity: the two rules never meet on one element. */
+[data-part="profile-link"] a {
+  min-width: 0;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+  [data-part="profile-link"] a:hover {
+    color: var(--ink);
+  }
+}
+
+/* The photo's cut: a sheet on the ground, the square, a slider, two words. */
+dialog[data-part="photo-crop"] {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: calc(max(8vh, var(--s6)) + env(safe-area-inset-top))
+    max(var(--s5), env(safe-area-inset-right))
+    calc(var(--s6) + env(safe-area-inset-bottom))
+    max(var(--s5), env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  outline: none;
+  animation: crop-ground 200ms var(--ease) both;
+}
+dialog[data-part="photo-crop"]::backdrop {
+  background: transparent;
+}
+[data-part="photo-crop-column"] {
+  width: min(400px, 100%);
+  margin: 0 auto;
+  animation: crop-in 200ms var(--ease) both;
+}
+[data-part="photo-crop-stage"] {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--line);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+[data-part="photo-crop-stage"]:active {
+  cursor: grabbing;
+}
+[data-part="photo-crop-stage"] > img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  transform-origin: center;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+[data-part="photo-crop-stage"][data-ready] > img {
+  opacity: 1;
+  transition: opacity 160ms ease;
+}
+/* What a profile shows is the circle; the corners of the square step back. */
+[data-part="photo-crop-ring"] {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 999px color-mix(in srgb, var(--ground) 62%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--ink) 55%, transparent);
+  outline-offset: -1px;
+  pointer-events: none;
+}
+[data-part="photo-crop-zoom"] {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin: var(--s3) 0 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+}
+[data-part="photo-crop-zoom"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+[data-part="photo-crop-zoom"]::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+[data-part="photo-crop-zoom"]::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: transform 120ms var(--ease);
+}
+[data-part="photo-crop-zoom"]::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ink);
+}
+[data-part="photo-crop-zoom"]:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+[data-part="photo-crop-zoom"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+[data-part="photo-crop-zoom"]:disabled {
+  opacity: 0.4;
+}
+[data-part="photo-crop-message"] {
+  min-height: 20px;
+  margin: 0;
+  color: var(--error);
+  font-size: 14px;
+  line-height: 20px;
+}
+[data-part="photo-crop-actions"] {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s2) 0 0;
+}
+[data-part="photo-crop-actions"] button {
+  height: 44px;
+  border-radius: 22px;
+  color: var(--dim);
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  --press: 0.98;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    var(--press-t);
+}
+[data-part="photo-crop-actions"] [data-action="photo-use"] {
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 600;
+}
+[data-part="photo-crop-actions"] [data-action="photo-use"]:disabled {
+  background: var(--line);
+  color: var(--gutter);
+}
+[data-part="photo-crop-actions"] [data-action="photo-use"][aria-busy="true"] {
+  background: var(--ink);
+  color: color-mix(in srgb, var(--ground), var(--ink) 40%);
+  cursor: progress;
+}
+[data-part="photo-crop-actions"] button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  [data-part="photo-crop-actions"] [data-action="photo-cancel"]:hover {
+    color: var(--ink);
+  }
+  [data-part="photo-crop-actions"] [data-action="photo-use"]:hover:enabled {
+    background: color-mix(in srgb, var(--ink), var(--ground) 14%);
+  }
+}
+
+@keyframes crop-ground {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes crop-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* People: the handle's field with its word beside it, then a line a person. */
+[data-part="people-follow"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s2);
+  align-items: center;
+}
+[data-screen="account"]
+  [data-part="people-follow"]
+  [data-part="account-field"] {
+  display: flex;
+  gap: 2px;
+}
+[data-part="people-follow"] > button {
+  height: var(--control-h);
+  padding-inline: var(--control-pad);
+  border-radius: var(--control-r);
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  --press: 0.98;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    var(--press-t);
+}
+[data-part="people-follow"] > button:disabled {
+  background: var(--line);
+  color: var(--gutter);
+  cursor: default;
+}
+[data-part="people-follow"] > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-view="people"] [data-part="account-message"] {
+  margin-top: var(--s2);
+}
+[data-part="settings"] [data-part="people"] li {
+  display: block;
+  min-height: 0;
+  padding-block: 0;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: the two rules never meet on one element. */
+[data-part="people"] a {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas: "photo name streak" "photo pb streak";
+  align-items: center;
+  column-gap: var(--s3);
+  min-height: 64px;
+  padding-block: var(--s2);
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  [data-part="settings"] [data-part="people"] li:hover {
+    background: var(--line);
+  }
+}
+[data-part="settings"] [data-part="people"] li:active {
+  background: var(--line);
+}
+[data-part="people"] [data-part="profile-photo"] {
+  grid-area: photo;
+  width: 44px;
+  height: 44px;
+}
+[data-part="people"] [data-part="profile-photo"][data-empty] {
+  font-size: 18px;
+}
+[data-part="people-name"] {
+  grid-area: name;
+  align-self: center;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+[data-part="people"]
+  a:not(:has([data-part="people-pb"]))
+  [data-part="people-name"] {
+  grid-row: 1 / -1;
+}
+/* With a newest best, the name and it share the row's height. */
+[data-part="people"] a:has([data-part="people-pb"]) [data-part="people-name"] {
+  align-self: end;
+}
+[data-part="people-pb"] {
+  grid-area: pb;
+  align-self: start;
+  overflow: hidden;
+  color: var(--dim);
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+[data-part="people-pb"] b {
+  color: var(--ink);
+  font-family: var(--font-solid);
+  font-weight: 700;
+}
+[data-part="people-streak"] {
+  grid-area: streak;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-solid);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1;
+}
+[data-part="people-streak"][data-today="false"] {
+  -webkit-text-stroke: 1px var(--ink);
+  -webkit-text-fill-color: transparent;
+}
+[data-part="people-streak"][data-live="false"] {
+  color: var(--gutter);
+  -webkit-text-stroke-color: var(--gutter);
+}
+/* biome-ignore lint/style/noDescendingSpecificity: the two rules never meet on one element. */
+[data-part="people-blocked"] li > span {
+  color: var(--dim);
+}
+
+/* A report: its reasons as a short list, a note, the action pair. */
+[data-part="profile-report"] {
+  margin-top: var(--s2);
+  animation: account-form-in 160ms ease-out;
+}
+[data-part="profile-report"] fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-part="profile-report"] legend {
+  padding: 0;
+  margin-bottom: var(--s1);
+  color: var(--dim);
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-part="profile-report"] fieldset label {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 44px;
+  font-size: 16px;
+  cursor: pointer;
+}
+[data-part="profile-report"] input[type="radio"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--gutter);
+  border-radius: 50%;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-width 120ms var(--ease);
+}
+[data-part="profile-report"] input[type="radio"]:checked {
+  border: 6px solid var(--ink);
+}
+[data-part="profile-report"] input[type="radio"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-part="profile-report"] textarea {
+  display: block;
+  box-sizing: border-box;
+  width: min(448px, 100%);
+  margin-top: var(--s2);
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  resize: vertical;
+}
+[data-part="profile-report"] textarea::placeholder {
+  color: var(--gutter);
+  opacity: 1;
+}
+[data-part="profile-report"] textarea:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The way into the profile from Progress and from Settings › Account: the photo, and the
+   streak beside it. */
+[data-part="profile-chip"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  transition: var(--press-t);
+}
+[data-part="profile-chip"] [data-part="profile-photo"] {
+  width: 32px;
+  height: 32px;
+}
+[data-part="profile-chip"] [data-part="profile-photo"][data-empty] {
+  font-size: 14px;
+}
+[data-part="profile-chip"] [data-part="people-streak"] {
+  font-size: 19px;
+}
+[data-part="profile-chip"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-part="toggle"],
+  [data-part="toggle"] > span,
+  dialog[data-part="photo-crop"],
+  [data-part="photo-crop-column"],
+  [data-part="profile-ask"],
+  [data-part="profile-report"] {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Progress: the profile beside the title, on its centre line, as the account stands
+   beside Settings'. */
+[data-part="progress-heading"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+/* Settings › Account: the profile is the account's first row. */
+[data-screen="account"] li[data-setting="profile"] [data-part="profile-chip"] {
+  gap: var(--s3);
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 500;
+}
+[data-part="profile-chip-name"] {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+[data-screen="account"] li[data-setting="profile"] [data-part="profile-photo"] {
+  width: 44px;
+  height: 44px;
+}
+[data-screen="account"]
+  li[data-setting="profile"]
+  [data-part="profile-photo"][data-empty] {
+  font-size: 18px;
+}
+[data-screen="account"] li[data-setting="profile"] {
+  flex-wrap: nowrap;
+  min-height: 60px;
+  margin-bottom: var(--s3);
+}
+[data-action="account-profile"] {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 500;
+}
+@media (hover: hover) {
+  [data-action="account-profile"]:hover {
+    text-decoration: underline 1px;
+    text-underline-offset: 0.2em;
+  }
+}

@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import {
+  choose,
   chooseDataFile,
   sessionButton,
   setResultEntry,
@@ -118,8 +119,11 @@ test("progress compares stored solves and shows DNF-only days", async ({
   await expect(day).toHaveAttribute("data-day", "2026-03-02");
   await expect(day.locator('[data-key="count"]')).toHaveText("12 solves");
   await expect(day.locator('[data-key="mean"]')).toHaveText("12.00 mean");
+  // A week back is a day before the first solve: the calendar still has it.
   await part("calendar").press("ArrowLeft");
-  await expect(day).toHaveAttribute("data-day", "2026-03-02");
+  await expect(day).toHaveAttribute("data-day", "2026-02-23");
+  await expect(day.locator("span").nth(1)).toHaveText("no solves");
+  await part("calendar").press("ArrowRight");
   await part("calendar").press("ArrowRight");
   await expect(day).toHaveAttribute("data-day", "2026-03-09");
   await expect(day.locator("span").nth(1)).toHaveText("no solves");
@@ -127,27 +131,38 @@ test("progress compares stored solves and shows DNF-only days", async ({
   await expect(day).toHaveCount(0);
   await expect(page).toHaveURL(/#\/progress$/);
 
-  // The spread, asked for: whole seconds from 6 to 12, the 12s tallest.
-  const more = part("more");
-  await expect(part("distribution")).toHaveCount(0);
-  await more.locator("summary").click();
-  const bars = part("distribution").locator("rect");
+  // A day under the pointer is read without a click, and the picked one comes back.
+  await part("calendar").locator('rect[data-day="2026-03-03"]').click();
+  await part("calendar").locator('rect[data-day="2026-03-02"]').hover();
+  await expect(day).toHaveAttribute("data-day", "2026-03-02");
+  await expect(day.locator('[data-key="best"]')).toHaveText("12.00 best");
+  await page.mouse.move(0, 0);
+  await expect(day).toHaveAttribute("data-day", "2026-03-03");
+  await part("calendar").press("Escape");
+  await expect(day).toHaveCount(0);
+
+  // The spread is on the page: whole seconds from 6 to 12, the 12s tallest, the median
+  // drawn through them and named.
+  const bars = part("distribution").locator("rect[data-count]");
   await expect(bars).toHaveCount(7);
   await expect(bars.first()).toHaveAttribute("data-count", "4");
   await expect(bars.last()).toHaveAttribute("data-count", "12");
-  await expect(part("distribution-axis").locator("span")).toHaveText([
-    "6.00",
-    "13.00",
-  ]);
+  await expect(part("marker-label")).toHaveText("12.00 median");
   await expect(part("distribution-dnf")).toHaveCount(0);
-  // A narrower page (a scrollbar coming in) reads the chart again; the spread stays open.
-  const size = page.viewportSize();
-  if (size) {
-    await page.setViewportSize({ width: size.width - 17, height: size.height });
-    await expect(more).toHaveJSProperty("open", true);
-    await expect(bars).toHaveCount(7);
-    await page.setViewportSize(size);
-  }
+  // A bar under the pointer says its range, its solves and their share.
+  const spread = page.locator('[data-chart="spread"]');
+  const plot = await part("distribution").locator("svg").boundingBox();
+  if (!plot) throw new Error("Missing spread bounds");
+  await page.mouse.move(plot.x + plot.width - 20, plot.y + plot.height / 2);
+  await expect(spread.locator("[data-fact]")).toHaveText([
+    "12.00–13.00",
+    "12 solves",
+    "75%",
+  ]);
+  // The arrow keys walk the bars.
+  await part("distribution").press("Home");
+  await expect(spread.locator("[data-fact]").first()).toHaveText("6.00–7.00");
+  await page.mouse.move(0, 0);
 
   const trend = part("trend");
   // The figure carries the chart's name; the drawing itself is hidden from readers.
@@ -181,9 +196,8 @@ test("progress compares stored solves and shows DNF-only days", async ({
   await expect(day.locator('[data-key="count"]')).toHaveText("1 solve");
   await expect(day.locator('[data-key="mean"]')).toHaveCount(0);
   await expect(day.locator('[data-key="dnf"]')).toHaveText("1 DNF");
-  await part("more").locator("summary").click();
-  await expect(part("distribution").locator("rect")).toHaveCount(0);
-  await expect(part("distribution-dnf")).toHaveText("1 DNF");
+  // One DNF is no spread to draw.
+  await expect(part("distribution")).toHaveCount(0);
   await page.keyboard.press("KeyT");
   await expect(page).toHaveURL(/#\/$/);
   await expect(sessionButton(page)).toHaveText("Practice");
@@ -197,10 +211,15 @@ test("folder and selected sessions combine one puzzle in chronological order", a
   const action = (name: string) =>
     page.locator(`[data-action="progress-${name}"]`);
   await expect(part("event-name")).toHaveText(["A", "B", "C"]);
-  const options = part("scope").locator("summary");
-  await options.focus();
+  // What is counted and which average are words on the page, one click each.
+  const scopeWord = (name: string) =>
+    page.locator(`[data-action="progress-scope"][data-value="${name}"]`);
+  const stat = (name: string) =>
+    page.locator(`[data-action="progress-stat"][data-value="${name}"]`);
+  await expect(scopeWord("session")).toHaveAttribute("aria-pressed", "true");
+  await scopeWord("folder").focus();
   await page.keyboard.press("Enter");
-  await action("scope").selectOption("folder");
+  await expect(scopeWord("folder")).toHaveAttribute("aria-pressed", "true");
   await expect(part("scope-count")).toHaveText("105 solves");
   await expect(part("average-name")).toHaveText("ao100");
   // The folder's day holds both sessions' solves.
@@ -210,14 +229,15 @@ test("folder and selected sessions combine one puzzle in chronological order", a
   );
 
   for (const name of ["ao5", "ao12", "ao100"]) {
-    await action("stat").selectOption(name);
+    await stat(name).click();
     await expect(part("average-name")).toHaveText(name);
+    await expect(stat(name)).toHaveAttribute("aria-pressed", "true");
     await expect(part("best")).toBeAttached();
   }
-  await action("stat").selectOption("ao5");
+  await stat("ao5").click();
   await expect(part("average")).toHaveText("12.00");
   await expect(part("target")).toHaveCount(1);
-  await action("puzzle").selectOption("333fm");
+  await choose(action("puzzle"), "333fm");
   await expect(part("scope-count")).toHaveText("3 solves");
   await expect(part("average-name")).toHaveText("mo3");
   // Fewest Moves has no target: a target is a time.
@@ -227,11 +247,16 @@ test("folder and selected sessions combine one puzzle in chronological order", a
     "21",
   );
 
-  await action("scope").selectOption("selection");
+  // Several sessions: the names themselves are the ticks.
+  await scopeWord("selection").click();
   await expect(part("scope-count")).toHaveText("53 solves");
-  const b = part("scope").getByRole("checkbox", { name: "B", exact: true });
+  const b = part("event").filter({
+    has: page.getByText("B", { exact: true }),
+  });
+  await expect(b).toHaveAttribute("aria-pressed", "false");
   await b.focus();
   await page.keyboard.press("Space");
+  await expect(b).toHaveAttribute("aria-pressed", "true");
   await expect(part("scope-count")).toHaveText("105 solves");
 
   await page.keyboard.press("Escape");
@@ -244,14 +269,13 @@ test("folder and selected sessions combine one puzzle in chronological order", a
   await expect(page.locator('[data-part="time"]')).toHaveText("DNF");
   await page.keyboard.press("KeyT");
   await expect(part("event-name")).toHaveText(["A", "B", "C"]);
-  await part("scope").locator("summary").click();
-  await action("scope").selectOption("folder");
+  await scopeWord("folder").click();
   await expect(part("scope-count")).toHaveText("105 solves");
-  await action("stat").selectOption("ao5");
+  await stat("ao5").click();
   await expect(part("average")).toHaveText("12.67");
 });
 
-test("on a phone a month opens its days, and today counts in the file", async ({
+test("on a phone the days are read by a tap, and today counts in the file", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -293,7 +317,7 @@ test("on a phone a month opens its days, and today counts in the file", async ({
   await page
     .locator('[data-part="settings-sections"] [data-section="look"]')
     .click();
-  await page.locator("#setting-today").selectOption("on");
+  await choose(page.locator("#setting-today"), "on");
   await page.goto("/#/");
   await switchSession(page, "Phone");
   // 23:30 the day before stays out; a DNF after midnight counts.
@@ -301,23 +325,25 @@ test("on a phone a month opens its days, and today counts in the file", async ({
 
   await page.goto("/#/progress");
   const part = (name: string) => page.locator(`[data-part="progress-${name}"]`);
-  await expect(part("calendar")).toHaveAttribute("data-shape", "months");
+  await expect(part("calendar")).toHaveAttribute("data-shape", "weeks");
   await expect(
     part("practice-numbers").locator('[data-key="today"] dd'),
   ).toHaveText("2");
-  await part("calendar").locator('rect[data-month="2026-03"]').click();
-  const line = part("day").first();
-  await expect(line.locator("span")).toHaveText([
-    "March 2026",
-    "4 solves",
-    "2 days",
-  ]);
-  await part("month").locator('rect[data-day="2026-03-31"]').click();
-  const day = part("day").last();
+  // Nothing runs off the side of a phone.
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(0);
+  await part("calendar").locator('rect[data-day="2026-03-31"]').click();
+  const day = part("day");
   await expect(day).toHaveAttribute("data-day", "2026-03-31");
   await expect(day.locator('[data-key="mean"]')).toHaveText("11.00 mean");
-  await part("month").press("ArrowLeft");
+  await part("calendar").press("ArrowUp");
   await expect(day).toHaveAttribute("data-day", "2026-03-30");
+  await expect(day.locator("span").nth(1)).toHaveText("no solves");
 });
 
 test("a target time gets a rough day, or says why it cannot", async ({
@@ -378,18 +404,18 @@ test("a target time gets a rough day, or says why it cannot", async ({
   const part = (name: string) => page.locator(`[data-part="progress-${name}"]`);
   const target = part("target");
   const answer = part("target-answer").filter({ visible: true });
-  // The first screen stays calm: the target is one folded word.
-  await expect(target.locator("summary")).toHaveText("Target", {
-    useInnerText: true,
-  });
-  await target.locator("summary").click();
+  // The target is on the page: a field, and no answer until a time is set.
   const field = page.locator('[data-action="progress-target"]');
+  await expect(field).toBeVisible();
+  await expect(answer).toHaveCount(0);
+  await expect(part("target-chart")).toHaveCount(0);
   await field.fill("9");
   await field.press("Enter");
-  // Open, the line names the part and the answer stands beside the field.
-  await expect(target.locator("summary")).toHaveText("Target", {
-    useInnerText: true,
-  });
+  await expect(target).toBeVisible();
+  // Set, the days' medians are drawn with the target as a level across them.
+  await expect(
+    part("target-chart").locator('[data-part="progress-rule"]'),
+  ).toBeAttached();
   // 9.00 is met on 8 March; 9 March is the first day under it.
   await expect(answer).toHaveText("about 9 Mar 2026");
   await expect(answer).toHaveAttribute("data-reason", "estimate");
@@ -412,73 +438,62 @@ test("a target time gets a rough day, or says why it cannot", async ({
   // The target is the event's: it is back after a reload.
   await page.reload();
   await part("event").filter({ hasText: "Falling" }).click();
-  // Folded, the line itself is the answer.
-  await expect(target.locator("summary")).toContainText("Under 9.00", {
-    useInnerText: true,
-  });
+  await expect(field).toHaveValue("9.00");
   await expect(answer).toHaveText("about 9 Mar 2026");
 
   // Three decimal places reach the target too, as every other figure on Progress.
   await page.goto("/#/settings/timer");
-  await page.locator("#setting-precision").selectOption("3");
+  await choose(page.locator("#setting-precision"), "3");
   await page.goto("/#/progress");
   await part("event").filter({ hasText: "Falling" }).click();
-  await expect(target.locator("summary")).toContainText("Under 9.000", {
-    useInnerText: true,
-  });
+  await expect(field).toHaveValue("9.000");
 });
 
-test("the target layout follows the disclosure before its toggle event", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => {
-    document.addEventListener(
-      "toggle",
-      (event) => {
-        if (
-          event.target instanceof HTMLElement &&
-          event.target.dataset.part === "progress-target"
-        )
-          event.stopPropagation();
-      },
-      true,
-    );
-  });
-  await page.goto(
-    "/?state=progress-target-sparse&now=2026-11-22T12:00#/progress",
-  );
-  const target = page.locator('[data-part="progress-target"]');
-  const summary = target.locator("summary");
-  const folded = summary.getByText("Under 12.50", { exact: true });
-  const answer = target.locator('div [data-part="progress-target-answer"]');
-  await expect(folded).toBeVisible();
-  await summary.click();
-  await expect(target).toHaveAttribute("open", "");
-  await expect(summary).toHaveText("Target", { useInnerText: true });
-  await expect(answer).toBeVisible();
-  await summary.click();
-  await expect(folded).toBeVisible();
-  await expect(answer).toBeHidden();
-});
-
-test("Z4: the first click on Sessions and average counts while the page is still loading", async ({
+test("Z4: the first click on a scope word counts while the page is still loading", async ({
   page,
 }) => {
   await page.goto("/?seed=20000&history=grouped#/progress");
-  const scope = page.locator('[data-part="progress-scope"]');
-  // At once, before the counts and the chart have come.
-  await scope
-    .locator("summary")
-    .evaluate((summary) => (summary as HTMLElement).click());
-  await expect(scope).toHaveAttribute("open", "");
+  const several = page.locator(
+    '[data-action="progress-scope"][data-value="selection"]',
+  );
+  // At once, before the chart has come.
+  await several.evaluate((word) => (word as HTMLElement).click());
+  await expect(several).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-part="progress-loading"]')).toHaveCount(0);
   await expect(
     page.locator('[data-part="progress-event-count"]').first(),
   ).toBeVisible();
-  // Whatever loads after it, the line stays open.
+  // Whatever loads after it, the choice stands.
   await page.waitForTimeout(2500);
-  await expect(scope).toHaveAttribute("open", "");
+  await expect(several).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the habits follow the period, and the page is not put back to loading for it", async ({
+  page,
+}) => {
+  await page.goto("/?state=progress-day&now=2026-11-22T12:00#/progress");
+  const part = (name: string) => page.locator(`[data-part="progress-${name}"]`);
+  const period = (name: string) =>
+    page.locator(`[data-action="progress-period"][data-value="${name}"]`);
+  await expect(
+    part("distribution").locator("rect[data-count]").first(),
+  ).toBeAttached();
+  await expect(period("all")).toHaveAttribute("aria-pressed", "true");
+  const all = await page
+    .locator('[data-chart="spread"] [data-part="progress-marker-label"]')
+    .textContent();
+  await period("30").click();
+  await expect(period("30")).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.locator('[data-chart="spread"] [data-part="progress-marker-label"]'),
+  ).not.toHaveText(all ?? "");
+  // The hours and the weekdays are on the page, each with its fastest named.
+  for (const chart of ["hours", "weekdays"])
+    await expect(
+      page.locator(`[data-chart="${chart}"] [data-part="progress-ring"]`),
+    ).toBeAttached();
+  // No disclosure is left on Progress.
+  await expect(page.locator('[data-part="progress"] details')).toHaveCount(0);
 });
 
 test("Z7: with one average to draw, Progress says when the trend line starts", async ({
@@ -512,4 +527,44 @@ test("Z7: with one average to draw, Progress says when the trend line starts", a
   await page.goto("/#/progress");
   await expect(page.locator('[data-part="progress-trend"]')).toBeVisible();
   await expect(page.locator('[data-part="progress-needs"]')).toHaveCount(0);
+});
+
+test("Patterns says what the solves show, links to its chart, and says when there is too little", async ({
+  page,
+}) => {
+  // Months of made-up practice with evenings faster, a warm-up and a falling level.
+  await page.goto("/?state=progress-coach#/progress");
+  const coach = page.locator('[data-part="progress-coach"]');
+  await expect(coach.locator("h2")).toHaveText("Patterns");
+  const lines = coach.locator("li");
+  await expect(lines).toHaveCount(3);
+  // The rest is one click away, and goes back.
+  const more = coach.locator('[data-action="coach-more"]');
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await more.click();
+  await expect(more).toHaveText("Fewer");
+  expect(await lines.count()).toBeGreaterThan(3);
+  const warm = coach.locator('li[data-kind="warm"]');
+  await expect(warm).toContainText(
+    /You reach your pace after about \d+ solves/,
+  );
+  await expect(coach.locator('li[data-kind="hours"]')).toContainText(
+    "Evenings (17:00–22:00) are your fastest hours",
+  );
+  // A finding's chart is one click away, with the keyboard on it.
+  await warm.locator('[data-action="coach-chart"]').click();
+  await expect(page.locator('[data-chart="warm"] figure')).toBeFocused();
+  await expect(page.locator('[data-chart="warm"]')).toBeInViewport();
+
+  // The same amount of practice with nothing planted: no finding is made up.
+  await page.goto("/?state=progress-coach-quiet#/progress");
+  await expect(
+    page.locator('[data-part="progress-coach"] li:not([data-kind="plateau"])'),
+  ).toHaveCount(0);
+
+  // Sixty solves are too few, and the page says so in one line.
+  await page.goto("/?state=progress&lang=ru#/progress");
+  await expect(
+    page.locator('[data-part="progress-coach"][data-state="few"]'),
+  ).toContainText("Для закономерностей нужно 100 сборок.");
 });

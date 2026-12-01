@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { enableAlgorithms, inspectionOff } from "./helpers";
+import { choose, enableAlgorithms, inspectionOff } from "./helpers";
 
 // axe-core (MPL-2.0), injected as its own script: every screen, both built-in themes.
 // Evaluated, not added as a <script>: the page's Content-Security-Policy refuses inline
@@ -468,7 +468,10 @@ test("the page title follows the screen and language", async ({ page }) => {
   // The trainer is on by default; a stored Off sends its links back to the timer.
   await expect(page.locator('[data-action="train"]')).toHaveCount(1);
   await page.goto("/#/settings/timer");
-  await page.locator('[data-setting="algorithms"] select').selectOption("off");
+  await choose(
+    page.locator('[data-setting="algorithms"] [data-part="choice"]'),
+    "off",
+  );
   await page.goto("/#/train/pll/learn");
   await expect(page).toHaveURL(/#\/$/);
   await expect(page).toHaveTitle("cubehaus");
@@ -483,7 +486,10 @@ test("the page title follows the screen and language", async ({ page }) => {
     location.hash = "#/settings/look";
   });
   await expect(page).toHaveTitle("Settings · cubehaus");
-  await page.locator('[data-setting="language"] select').selectOption("ru");
+  await choose(
+    page.locator('[data-setting="language"] [data-part="choice"]'),
+    "ru",
+  );
   await expect(page).toHaveTitle("Настройки · cubehaus");
   await page.evaluate(() => {
     location.hash = "#/progress";

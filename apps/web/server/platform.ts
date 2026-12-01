@@ -39,6 +39,10 @@ export interface Env {
   APPLE_TOKEN_KEY?: string;
   /** The iPhone app's bundle ID: the audience of its Sign in with Apple tokens. */
   APPLE_BUNDLE_ID?: string;
+  /** Where a report of a profile is mailed; without it reports are only kept. */
+  ADMIN_EMAIL?: string;
+  /** At least 32 characters: the administrator's key for /api/admin (moderation). */
+  ADMIN_KEY?: string;
 }
 
 type Message = { from: string; to: string; subject: string; text: string };

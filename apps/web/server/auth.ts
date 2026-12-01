@@ -6,6 +6,7 @@ import { revokeAppleFor } from "./apple-token";
 import { accountMethods, linkPending } from "./oauth";
 import { passwordScheme, storedHash } from "./password";
 import { ApiError, type Env, json, mailer, readBody } from "./platform";
+import { forgetProfile } from "./social";
 
 const year = 365 * 86400;
 /** A session ends this long after sign-in, however often it is used. */
@@ -363,18 +364,20 @@ export async function auth(
   if (endpoint === "account" && request.method === "GET") {
     const current = await session(request, env);
     const { results: devices } =
-      await env.DB.prepare(`SELECT id, name, device FROM auth_session
+      await env.DB.prepare(`SELECT id, name, device, named FROM auth_session
       WHERE account = ? AND expires > ? ORDER BY name, id`)
         .bind(current.account, nowSeconds())
-        .all<{ id: string; name: string; device: string }>();
+        .all<{ id: string; name: string; device: string; named: number }>();
     const response = json({
       id: current.account,
       // A placeholder (no @) stands where a provider gave no email it vouches for.
       email: current.email.includes("@") ? current.email : null,
       methods: await accountMethods(env, current.account),
       device: current.device,
-      devices: devices.map((device) => ({
+      devices: devices.map(({ named, ...device }) => ({
         ...device,
+        // The person typed this name: no client corrects it.
+        named: named === 1,
         current: device.id === current.id,
       })),
     });
@@ -525,6 +528,9 @@ export async function auth(
     }
     // Apple is told first; a failure there is logged and the account goes anyway.
     await revokeAppleFor(env, request, current.account);
+    // The profile, its photo, follows, blocks and reports go with the account's row;
+    // the public page's cached copy goes here.
+    await forgetProfile(request, env, current.account);
     await env.DB.prepare("DELETE FROM account WHERE id = ?")
       .bind(current.account)
       .run();
@@ -538,8 +544,12 @@ export async function auth(
       const name = typeof input.name === "string" ? input.name.trim() : "";
       if (!name || name.length > 80)
         throw new ApiError(400, "invalid_device_name");
+      // `auto`: the app correcting a name it gave. It never replaces one a person typed,
+      // on this device or from another, and does not make the name the person's.
       await env.DB.prepare(
-        "UPDATE auth_session SET name = ? WHERE id = ? AND account = ?",
+        input.auto === true
+          ? "UPDATE auth_session SET name = ? WHERE id = ? AND account = ? AND named = 0"
+          : "UPDATE auth_session SET name = ?, named = 1 WHERE id = ? AND account = ?",
       )
         .bind(name, id, current.account)
         .run();

@@ -1,6 +1,39 @@
 # Changelog
 
-## 1.1
+## 1.0.1
+
+### Profile and people
+
+- A profile: your name, a handle and a photo. Pick the photo from your device and frame it in a square; it is reduced on the device before it is stored.
+- Your streak, the days in a row with at least one solve, has its own mark beside Progress. Until today's first solve it is drawn hollow.
+- Achievements, counted on your device from your own solves and trainer: solves, streaks, days and years of practice, a big day, a return after a break, the first ao100, times under round barriers, every WCA event, full PLL and OLL, blindfolded successes. They work without an account.
+- The profile is private. Switch Public profile on to get a page at cubehaus.app/u/ and your handle with your photo, streak, practice days and achievements; Show my times adds your bests. Switching it off removes the page.
+- People: follow someone by their exact handle and see their streak, whether they solved today and their newest record. There is no directory, no search, no messages; nobody is told who follows them.
+- Report and Block on every profile. The rules for names and photos are at cubehaus.app/terms and in Settings › Data.
+- Download my data and Delete account cover the profile, its photo, follows, blocks and reports.
+
+### After the first days
+
+- Progress is one open page: nothing is folded away. What is counted (one session, a folder, several sessions) and which average are words on the page, one click each; with several sessions, their names are the ticks.
+- New in Progress: how the single best fell over time, how steady the solves are, the spread of results with the median and the share under a round time, when in the day and the week you are fastest, and how many solves a sitting takes to warm up. The last four can be counted over 30 days, 90 days, a year or all time.
+- Patterns, in Progress: what your solves show beyond the charts, a sentence each with its numbers. When in the day and the week you are fastest, how many solves you need to warm up, when a long sitting starts to cost you, what a break or a run of days does, the solve after a DNF or a PB, whether you are getting steadier, the pace of your daily median and the next round time it is heading for, what your slowest solves cost, a DNF rate that changed, inspection, and a split that stopped improving. A line appears only when the solves carry it; with too few, or with nothing but noise, it says so. Counted on your device, nothing is sent anywhere.
+- Ask AI, under Patterns on the website and in the desktop app (not in the iPhone app): ask a question about your solving and get a short answer grounded in your own numbers, from a provider you bring yourself. Set up your own Claude API key or an OpenAI-compatible one; the desktop app can also use a custom address (a local model server, for example) or the claude command already installed on your computer, with no key. Only the question and a summary of your statistics are sent, straight to that provider and only when you ask; the set-up shows the summary first. No solve list, no comments, and no cubehaus server in between. The key stays on that device, in the system keychain on the desktop, and Remove key deletes it.
+- The days' calendar is larger, names its months and weekdays, and says a day's solves, mean and best under the pointer or a finger, without a click. Earlier months are a step away.
+- Every chart is read by hovering, by drawing a finger across it, or with the arrow keys. The target shows the last 90 days against the time you set.
+- Changing the average or the period no longer blanks the page while it is counted.
+- Algorithms: PLL, OLL and COLL open with the algorithm most cubers use today, and the well-known alternatives follow it. What you had learnt stays in each case's list, and a case you had drilled keeps the algorithm you drilled.
+- Algorithms, every set: the first algorithm of a case is now chosen by a model of how the hands turn it (finger tricks, regrips, rotations, what the next step finds). It keeps the algorithm most cubers use unless another is clearly quicker; the others follow, quickest first. F2L, the last slot, CMLL, OLLCP and the 2×2 sets gained the well-known algorithms of the public lists beside our own finds.
+- Algorithms for one-handed solving: PLL and OLL without slice turns, for the left hand or mirrored for the right.
+- Algorithms for the 4×4 (OLL parity and every PLL parity case, the last two centres, the last two edges) and the 5×5 (the last two centres, the last two edges), with pictures at the cube's size and drill scrambles.
+- The trainer's puzzle is one choice: 3×3, OH, 2×2, 4×4, 5×5. On a phone the list of sets is grouped by puzzle.
+- The scramble under a finger: a slide along one line stays on that line when the finger drifts. The cube and the move now show in a small card that goes with the finger, above it or beside it and never under the hand. The iPhone app gives a light tap for every move.
+- With a mouse the picture follows the pointer at once, and the space between two moves belongs to the nearer one.
+- Inspection, time entry, splits, drill scrambles and the cross colour now hold for every session. One session can be set apart with the last row of Settings › Solving (the section called Session until now). What your sessions had is kept.
+- Menus look the same in every browser and on every system, in the colours of your theme, and work from the keyboard.
+- A device name you typed stays as you typed it on every device.
+- Download my data is much faster for a long history, says that it is preparing the file, and says so when it fails. The first sync of a large account is as much faster.
+- Russian: the passkey button reads «Продолжить с ключом».
+- Windows app: F5 and Ctrl+R no longer reload the window. Shutting down or signing out of Windows while the timer runs keeps the solve.
 
 ### Accounts and sync
 

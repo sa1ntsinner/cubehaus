@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { test as stored } from "./fixtures";
-import { sessionButton } from "./helpers";
+import { choose, sessionButton } from "./helpers";
 
 const scrambleSelector = 'main > [data-part="scramble"]';
 const solveListSelector = '[data-part="solves"]';
@@ -122,7 +122,7 @@ stored.describe("sizes", () => {
       expect(await fontSize()).toBeGreaterThan(before * 1.1);
 
       await page.goto("/#/settings/look");
-      await page.locator('[data-size-control="time"]').selectOption("130");
+      await choose(page.locator('[data-size-control="time"]'), "130");
       await expect(page.locator('[data-action="reset-sizes"]')).toBeVisible();
       await page.goto("/#/");
       await expect(page.locator('output[data-part="time"]')).toHaveAttribute(
@@ -621,7 +621,7 @@ test("the account page fits 320 px in both languages", async ({
   });
   for (const language of ["en", "ru"]) {
     await page.goto("/#/settings/look");
-    await page.locator("#setting-language").selectOption(language);
+    await choose(page.locator("#setting-language"), language);
     await page.goto("/#/settings/account");
     await expect(page.locator('[data-part="account-form"]')).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));

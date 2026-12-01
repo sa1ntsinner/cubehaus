@@ -1,8 +1,13 @@
 import { countedSeries, eventInfo } from "@cubehaus/core";
-import { distribution } from "@cubehaus/stats";
 import type { ProgressScope, ProgressSeries, Store } from "@cubehaus/storage";
+import { type Coach, coach } from "./coach";
 import { type DailyTotal, dailyMedians, dailyTotals, localDayKey } from "./day";
 import { type ProgressStat, progressDetails } from "./progress-data";
+import {
+  type ProgressPeriod,
+  type ProgressViews,
+  progressViews,
+} from "./progress-views";
 
 export type ProgressPoint = { index: number; startedAt: number; value: number };
 
@@ -12,6 +17,8 @@ export type ProgressRequest = {
   timeZone: string;
   width: number;
   stat: ProgressStat | null;
+  /** The days the habits are counted over; none: the worker picks (progress-views). */
+  period?: ProgressPeriod | null;
   /** Decimal places on show: times count as countedMs at this precision. */
   precision?: 2 | 3;
 };
@@ -43,18 +50,14 @@ export type ProgressModel = {
   totals: DailyTotal[];
   /** Daily medians of the last 90 days, for a target estimate; times only. */
   recent: { day: string; medianMs: number; finiteCount: number }[];
-};
-
-export type ProgressDistribution = {
-  bins: { start: number; count: number }[];
-  dnf: number;
+  /** The spread, the hours and weekdays, the warm-up, the steadiness, the records. */
+  views: ProgressViews;
+  /** What the solves of the period say beyond the charts (coach.ts); times only. */
+  coach: Coach | null;
 };
 
 type Frame = {
   model: ProgressModel;
-  /** The scope's results, for the distribution on request. */
-  results: Float64Array;
-  kind: ReturnType<typeof eventInfo>["kind"];
   values: Float64Array;
   startedAt: Float64Array;
   finite: number[];
@@ -158,6 +161,7 @@ export function createProgressReader(store: Store) {
         scopeKey,
         width,
         options.stat,
+        options.period ?? null,
         options.precision ?? 2,
         options.timeZone,
         localDayKey(options.now, options.timeZone),
@@ -199,6 +203,21 @@ export function createProgressReader(store: Store) {
         options.timeZone === Intl.DateTimeFormat().resolvedOptions().timeZone
           ? undefined
           : options.timeZone;
+      const views = progressViews(data.values, data.startedAt, {
+        kind,
+        now: options.now,
+        period: options.period ?? null,
+        timeZone: zone,
+      });
+      const recent =
+        kind === "time"
+          ? dailyMedians(data.startedAt, data.values, options.now, 90, zone)
+          : [];
+      // The parts of a session timed in parts; a folder's sessions may be cut differently.
+      const splits =
+        kind === "time" && scope.kind === "session"
+          ? await store.solves.splitSeries(scope.id).catch(() => undefined)
+          : undefined;
       const model: ProgressModel = {
         key,
         event: scope.event,
@@ -224,33 +243,38 @@ export function createProgressReader(store: Store) {
         practice: details.practice,
         today: details.today,
         totals: dailyTotals(data.startedAt, data.values, zone),
-        recent:
+        recent,
+        views,
+        coach:
           kind === "time"
-            ? dailyMedians(data.startedAt, data.values, options.now, 90, zone)
-            : [],
+            ? coach(
+                {
+                  values: data.values,
+                  startedAt: data.startedAt,
+                  plus2: data.plus2,
+                  inspectionMs: data.inspectionMs,
+                  splits,
+                  recent,
+                },
+                {
+                  now: options.now,
+                  from: data.values.length - views.periods[views.period],
+                  timeZone: zone,
+                },
+              )
+            : null,
       };
 
       if (revision === options.revision) {
         if (frames.size >= 6) frames.delete(frames.keys().next().value ?? "");
         frames.set(key, {
           model,
-          results: data.values,
-          kind,
           values,
           startedAt: data.startedAt,
           finite: result.finite,
         });
       }
       return model;
-    },
-    /**
-     * How the scope's results spread, asked for only when it is shown: whole seconds for
-     * times (wider for long ones), single moves for Fewest Moves; none for Multi-Blind.
-     */
-    async distribution(key: string): Promise<ProgressDistribution | null> {
-      const frame = frames.get(key);
-      if (!frame || frame.kind === "multi") return null;
-      return distribution(frame.results, frame.kind === "moves" ? 1 : 1000);
     },
     async point(key: string, index: number): Promise<ProgressPoint | null> {
       const frame = frames.get(key);

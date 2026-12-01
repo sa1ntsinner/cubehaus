@@ -48,9 +48,6 @@
   accent-color: var(--ink);
   margin: 0;
 }
-[data-part="training-kinds"] select {
-  color: var(--ink);
-}
 
 /* ---- the cases ---- */
 [data-part="training-cases"] {

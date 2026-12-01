@@ -29,12 +29,14 @@ export function isLayout(value: unknown): value is Layout {
   return value === "lift" || value === "times" || value === "focus";
 }
 
-// What the person can change, with the official choice as the default. A
-// value is stored as JSON under `settings.global`, per event under
-// `settings.event.<event>` and per session under `settings.session.<id>`; the
-// session's value wins, then its event's. A choice made for a session is also
-// its event's default, so a new Blindfolded session starts as the last one was
-// set. Anything unknown or malformed falls back to the default and never throws.
+// What the person can change, with the official choice as the default. A value is stored
+// as JSON under `settings.global`. The settings of solving itself (`scopedSettings`:
+// inspection, time entry, the drill, the cross colour, the parts) hold for every session:
+// their one value is in `settings.global` too, except the parts, whose names belong to a
+// puzzle and so stand under `settings.event.<event>`. A session the person has set apart
+// keeps its own copy of them under `settings.session.<id>`, which then wins there; a
+// session with none of them stored follows the shared values. Anything unknown or
+// malformed falls back to the default and never throws.
 
 export const splitPresets = {
   three: ["Cross", "F2L", "LL"],
@@ -303,26 +305,54 @@ function parseSizes(text: string | null): ViewSizes {
   }
 }
 
+/**
+ * The settings of solving itself: one value for every session, and a copy of its own for
+ * a session set apart (the comment at the top of this file).
+ */
+export const scopedSettings = [
+  "inspection",
+  "entry",
+  "cross",
+  "crossColours",
+  "training",
+  "splits",
+] as const satisfies readonly (keyof Settings)[];
+type Scoped = (typeof scopedSettings)[number];
+const isScoped = (key: keyof Settings): key is Scoped =>
+  (scopedSettings as readonly string[]).includes(key);
+
+function scopedOf(settings: Partial<Settings>): Partial<Settings> {
+  const out: Partial<Record<keyof Settings, unknown>> = {};
+  for (const key of scopedSettings)
+    if (Object.hasOwn(settings, key)) out[key] = settings[key];
+  return out as Partial<Settings>;
+}
+
+function withoutScoped(settings: Partial<Settings>): Partial<Settings> {
+  const out: Partial<Record<keyof Settings, unknown>> = { ...settings };
+  for (const key of scopedSettings) delete out[key];
+  return out as Partial<Settings>;
+}
+
+/** A session is set apart when its row holds a value of its own for any of them. */
+export function hasOwnSettings(session: Partial<Settings>): boolean {
+  return scopedSettings.some((key) => Object.hasOwn(session, key));
+}
+
+/**
+ * The settings in force: the defaults, the shared values, the puzzle's parts, then what a
+ * session set apart keeps of its own. Only the settings of solving can be a session's.
+ */
 export function resolveSettings(
   global: Partial<Settings>,
   session: Partial<Settings>,
+  forEvent: Partial<Settings> = {},
 ): Settings {
-  const device = { ...defaultSettings(), ...cleanSettings(global) };
-  const own = cleanSettings(session);
+  const shared = { ...defaultSettings(), ...cleanSettings(global) };
   return {
-    ...device,
-    ...own,
-    algorithms: device.algorithms,
-    picture: device.picture,
-    statSlots: device.statSlots,
-    layout: device.layout,
-    recordCue: device.recordCue,
-    today: device.today,
-    theme: device.theme,
-    sizes: device.sizes,
-    timerInput: device.timerInput,
-    vibration: device.vibration,
-    splits: own.splits ?? null,
+    ...shared,
+    splits: cleanSettings(forEvent).splits ?? null,
+    ...scopedOf(cleanSettings(session)),
   };
 }
 
@@ -330,11 +360,21 @@ export const globalSettingsKey = "settings.global";
 export const sessionSettingsKey = (sessionId: string) =>
   `settings.session.${sessionId}`;
 export const eventSettingsKey = (event: EventId) => `settings.event.${event}`;
+/**
+ * Says the stored settings are in the shape above (`scopeVersion`). Before it, every
+ * choice made in a session was written to that session and to its event, and nothing was
+ * shared; `migrateSessionScope` moves such rows over once.
+ */
+export const scopeKey = "settings.scope";
+export const scopeVersion = "2";
 
 interface SettingsStore {
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
 }
+type BatchStore = SettingsStore & {
+  setAll(values: Readonly<Record<string, string>>): Promise<void>;
+};
 
 export async function loadSettings(
   store: SettingsStore,
@@ -347,18 +387,45 @@ export async function loadSettings(
     store.get(sessionSettingsKey(sessionId)),
     store.get(viewSizesKey),
   ]);
-  const own = parseStoredSettings(session);
   return resolveSettings(
     { ...parseStoredSettings(global), sizes: parseSizes(sizes) },
-    {
-      ...parseStoredSettings(forEvent),
-      ...own,
-      splits: own.splits ?? null,
-    },
+    parseStoredSettings(session),
+    parseStoredSettings(forEvent),
   );
 }
 
-// Change one field globally, or for one session (and its event's default).
+/** Whether this session is set apart: it keeps its own settings of solving. */
+export async function sessionIsApart(
+  store: SettingsStore,
+  sessionId: string,
+): Promise<boolean> {
+  return hasOwnSettings(
+    parseStoredSettings(await store.get(sessionSettingsKey(sessionId))),
+  );
+}
+
+/**
+ * Sets a session apart, with a copy of every setting of solving as it stands for it now
+ * (so nothing changes at that moment), or brings it back to the shared values by
+ * dropping its copy.
+ */
+export async function setSessionApart(
+  store: SettingsStore,
+  sessionId: string,
+  event: EventId,
+  apart: boolean,
+): Promise<void> {
+  const key = sessionSettingsKey(sessionId);
+  const stored = parseStoredSettings(await store.get(key));
+  const next = apart
+    ? { ...stored, ...scopedOf(await loadSettings(store, sessionId, event)) }
+    : withoutScoped(stored);
+  await store.set(key, JSON.stringify(next));
+  await store.set(scopeKey, scopeVersion);
+}
+
+// Change one field. A setting of solving, given its session: for that session when it
+// is set apart, otherwise for every session (the parts: every session of the puzzle).
 export async function changeSetting<K extends keyof Settings>(
   store: SettingsStore,
   key: K,
@@ -371,29 +438,142 @@ export async function changeSetting<K extends keyof Settings>(
     await store.set(viewSizesKey, JSON.stringify(value));
     return;
   }
-  const device =
-    sessionId === undefined ||
-    key === "algorithms" ||
-    key === "picture" ||
-    key === "theme" ||
-    key === "statSlots" ||
-    key === "layout" ||
-    key === "recordCue" ||
-    key === "today" ||
-    key === "vibration" ||
-    key === "timerInput";
-  const keys = device
-    ? [globalSettingsKey]
-    : [
-        sessionSettingsKey(sessionId),
-        ...(event === undefined || key === "splits"
-          ? []
-          : [eventSettingsKey(event)]),
-      ];
-  for (const storeKey of keys) {
-    const current = parseStoredSettings(await store.get(storeKey));
-    await store.set(storeKey, JSON.stringify({ ...current, [key]: value }));
+  let storeKey = globalSettingsKey;
+  if (isScoped(key) && sessionId !== undefined) {
+    const own = sessionSettingsKey(sessionId);
+    if (hasOwnSettings(parseStoredSettings(await store.get(own))))
+      storeKey = own;
+    else if (key === "splits" && event !== undefined)
+      storeKey = eventSettingsKey(event);
+    // The parts with no puzzle named have nowhere shared to stand: the session's own.
+    else if (key === "splits") storeKey = own;
+    await store.set(scopeKey, scopeVersion);
   }
+  const current = parseStoredSettings(await store.get(storeKey));
+  await store.set(storeKey, JSON.stringify({ ...current, [key]: value }));
+}
+
+/** Where each setting of solving has a meaning: the others are not counted for a puzzle. */
+function applies(key: Scoped, event: EventId): boolean {
+  const info = eventInfo(event);
+  if (key === "inspection") return info.inspectionMs !== null;
+  if (key === "entry" || key === "splits") return info.kind === "time";
+  return event === "333";
+}
+
+/** The value most of them hold; among equals the one that stood before, then the first. */
+function mostCommon<T>(values: readonly T[], standing: T): T {
+  const counts = new Map<string, { value: T; count: number }>();
+  for (const value of values) {
+    const id = JSON.stringify(value);
+    const entry = counts.get(id) ?? { value, count: 0 };
+    entry.count++;
+    counts.set(id, entry);
+  }
+  let best: { value: T; count: number } | undefined;
+  for (const entry of counts.values())
+    if (
+      !best ||
+      entry.count > best.count ||
+      (entry.count === best.count &&
+        JSON.stringify(entry.value) === JSON.stringify(standing))
+    )
+      best = entry;
+  return best ? best.value : standing;
+}
+
+/**
+ * Moves settings stored the earlier way (each session its own values, with its event's
+ * as a fallback) to the shared shape, once, changing what no session has in force. The
+ * shared value of each setting becomes the one most of the person's sessions use (with
+ * one session, simply its own), so those sessions follow it and are no longer apart; a
+ * session that differs anywhere keeps a full copy of its own. Returns whether it wrote.
+ */
+export async function migrateSessionScope(
+  store: BatchStore,
+  sessions: readonly { id: string; event: EventId }[],
+): Promise<boolean> {
+  if ((await store.get(scopeKey)) === scopeVersion) return false;
+  const global = parseStoredSettings(await store.get(globalSettingsKey));
+  const events = new Map<EventId, Partial<Settings>>();
+  for (const { id } of EVENTS)
+    events.set(id, parseStoredSettings(await store.get(eventSettingsKey(id))));
+  const stored = new Map<string, Partial<Settings>>();
+  for (const { id } of sessions)
+    stored.set(
+      id,
+      parseStoredSettings(await store.get(sessionSettingsKey(id))),
+    );
+  // Nothing in the earlier shape: a new device, or one that only ever used this one.
+  if (
+    ![...stored.values()].some(hasOwnSettings) &&
+    ![...events.values()].some(hasOwnSettings)
+  )
+    return false;
+  const base = { ...DEFAULT_SETTINGS, ...global };
+  // What each session had in force: its own, else its event's, else the global value;
+  // the parts only ever its own.
+  const inForce = new Map<string, Settings>();
+  for (const { id, event } of sessions) {
+    const own = stored.get(id) ?? {};
+    inForce.set(id, {
+      ...base,
+      ...scopedOf(events.get(event) ?? {}),
+      ...scopedOf(own),
+      splits: own.splits ?? null,
+    });
+  }
+  const shared: Partial<Record<Scoped, unknown>> = {};
+  for (const key of scopedSettings) {
+    if (key === "splits") continue;
+    const counted = sessions.filter(({ event }) => applies(key, event));
+    shared[key] = mostCommon(
+      counted.map(({ id }) => (inForce.get(id) as Settings)[key]),
+      base[key],
+    );
+  }
+  const parts = new Map<EventId, SplitSetting>();
+  for (const { id } of EVENTS)
+    parts.set(
+      id,
+      mostCommon(
+        sessions
+          .filter(({ event }) => event === id)
+          .map((session) => (inForce.get(session.id) as Settings).splits),
+        null,
+      ),
+    );
+  const same = (a: unknown, b: unknown) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  const writes: Record<string, string> = {
+    [scopeKey]: scopeVersion,
+    [globalSettingsKey]: JSON.stringify({
+      ...withoutScoped(global),
+      ...shared,
+    }),
+  };
+  for (const [event, row] of events) {
+    const split = parts.get(event) ?? null;
+    const next = { ...withoutScoped(row), ...(split ? { splits: split } : {}) };
+    if (!same(next, row))
+      writes[eventSettingsKey(event)] = JSON.stringify(next);
+  }
+  for (const { id, event } of sessions) {
+    const row = stored.get(id) ?? {};
+    const mine = inForce.get(id) as Settings;
+    const differs = scopedSettings.some(
+      (key) =>
+        applies(key, event) &&
+        !same(
+          mine[key],
+          key === "splits" ? (parts.get(event) ?? null) : shared[key],
+        ),
+    );
+    const next = differs ? { ...row, ...scopedOf(mine) } : withoutScoped(row);
+    if (!same(next, row)) writes[sessionSettingsKey(id)] = JSON.stringify(next);
+  }
+  await store.setAll(writes);
+  return true;
 }
 
 /**
@@ -402,9 +582,7 @@ export async function changeSetting<K extends keyof Settings>(
  * still reads in the person's own; solves, sessions and the theme file are not settings.
  */
 export async function resetAllSettings(
-  store: SettingsStore & {
-    setAll(values: Readonly<Record<string, string>>): Promise<void>;
-  },
+  store: BatchStore,
   sessionIds: readonly string[],
   extra: Readonly<Record<string, string>> = {},
 ): Promise<Record<string, string>> {
@@ -412,6 +590,7 @@ export async function resetAllSettings(
   const reset: Record<string, string> = {
     [globalSettingsKey]: JSON.stringify(language ? { language } : {}),
     [viewSizesKey]: JSON.stringify(DEFAULT_SIZES),
+    [scopeKey]: scopeVersion,
     ...Object.fromEntries(
       EVENTS.map((event) => [eventSettingsKey(event.id), "{}"]),
     ),

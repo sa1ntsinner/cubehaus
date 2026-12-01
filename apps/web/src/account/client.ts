@@ -1,7 +1,7 @@
 import { accountRows, type Change, type Page, scheduler } from "@cubehaus/sync";
 import type { SourceDecision, SourcePlan } from "@cubehaus/sync/choice";
 import { deriveClientKey, passwordProblem } from "@cubehaus/sync/credential";
-import { backupFileName, download } from "../backup-file";
+import { backupFileName, handOff } from "../backup-file";
 import type { SyncDb } from "../db/client";
 import { type DeviceKind, givenByApp, kindOf, platformOf } from "./device-name";
 import { accountBackup } from "./download";
@@ -16,6 +16,8 @@ export type Device = {
   id: string;
   name: string;
   current: boolean;
+  /** The person typed this name; the app never corrects it (older servers: absent). */
+  named?: boolean;
   /** The device's sync id, which every change it made carries (older servers: absent). */
   device?: string;
 };
@@ -253,16 +255,18 @@ export function createAccountClient(onRemoteChange: () => Promise<void>) {
         refreshDevices = false;
         remember(current);
         // A name the app gave follows the platform (an older client named a Mac `PC`);
-        // a name the person typed stays.
+        // a name the person typed stays, whatever it says: the server marks it `named`,
+        // and turns the correction away should the name have been typed meanwhile.
         const own = current.devices.find((device) => device.current);
         const name = deviceName();
         if (
           own &&
           own.name !== name &&
+          !own.named &&
           givenByApp(own.name) &&
           current.id === account.id
         )
-          await accountRequest("rename", { id: own.id, name })
+          await accountRequest("rename", { id: own.id, name, auto: true })
             .then(() => {
               own.name = name;
               publish({});
@@ -518,7 +522,7 @@ export function createAccountClient(onRemoteChange: () => Promise<void>) {
       jobs.enable(true);
     },
     /** Everything the account holds, saved as the app's own backup file. */
-    async download() {
+    async download(profile?: () => Promise<unknown>) {
       const signal = AbortSignal.timeout(5 * 60_000);
       const account = await accountRequest<Account>(
         "account",
@@ -536,8 +540,16 @@ export function createAccountClient(onRemoteChange: () => Promise<void>) {
         if (!page.more || page.cursor <= cursor) break;
         cursor = page.cursor;
       }
-      const file = accountBackup(accountRows(changes), account);
-      await download(
+      // The profile with its photo, the people followed and blocked, reports made: the
+      // rest of what the server holds. An older server has none.
+      const held = await profile?.().catch(() => undefined);
+      const file = accountBackup(accountRows(changes), {
+        ...account,
+        ...(held !== undefined && { profile: held }),
+      });
+      // What became of the file where that can be known (Downloads in the desktop app,
+      // the phone app's share sheet); a browser takes it and says nothing back.
+      return handOff(
         backupFileName(new Date(), "account"),
         JSON.stringify(file),
       );

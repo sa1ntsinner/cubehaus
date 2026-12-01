@@ -178,6 +178,6 @@ describe("the build's _headers and _redirects", () => {
   });
 
   it("leave only the Worker's own addresses to it", () => {
-    expect(workerPaths).toEqual(["/api/*", "/.well-known/*"]);
+    expect(workerPaths).toEqual(["/api/*", "/.well-known/*", "/u/*"]);
   });
 });

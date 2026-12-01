@@ -46,6 +46,7 @@ import { formatSolveLine } from "./average-copy";
 import { backupFileName, download } from "./backup-file";
 import { colourNews, createCrossAssigner, crossHistory } from "./cross-assign";
 import { DbFailure } from "./db/DbFailure";
+import { replayDrillChanges } from "./db/drill-journal";
 import { backupDue } from "./db/native";
 import { openDatabase } from "./db/open";
 import { createPendingJournal, memoryStorage } from "./db/pending";
@@ -86,6 +87,8 @@ import {
   writeWidgetSnapshot,
 } from "./phone-app";
 import { readyLazy } from "./ready-lazy";
+import { createSocialClient } from "./social/client";
+import "./social/origin";
 import { useSiteMove } from "./SiteMove";
 import {
   aheadKey,
@@ -123,6 +126,9 @@ import {
 import { listed } from "./session-order";
 import { selectedSlots } from "./session-stats";
 import { activeSplitNames, coloursInPlay } from "./settings";
+import { createSocialReader } from "./social/reader";
+import { createLocalStats, type LocalStats } from "./social/stats";
+import { socialWords } from "./social/words";
 import type { LoadedSeed } from "./testing/load";
 import { gestureList, type Text, textFor } from "./text";
 import {
@@ -230,6 +236,12 @@ const progressScreen = readyLazy(() =>
 );
 const loadProgress = progressScreen.preload;
 const Progress = progressScreen.Component;
+// The profile, People and someone's profile: loaded when one is opened.
+const SocialScreens = lazy(() =>
+  import("./social/Screens").then(({ SocialScreens }) => ({
+    default: SocialScreens,
+  })),
+);
 
 export function App({
   seed: fixture,
@@ -294,6 +306,9 @@ export function App({
   );
   const syncDb = app.syncDb();
   useEffect(() => account.connect(syncDb), [account, syncDb]);
+  // The profile on the account's server, and what this device counts for it.
+  const [social] = useState(() => createSocialClient(account));
+  const [localStats] = useState(() => createLocalStats());
   const [initialView] = useState(() => app.view);
   const baseView = snapshot ?? initialView;
   const view =
@@ -637,6 +652,33 @@ export function App({
     setWelcome(false);
   };
 
+  // The streak, bests and achievements are counted again a moment after the solves
+  // change (never per keystroke of a running session), signed in or not; a public
+  // profile is sent what changed.
+  const socialDb = view.dbState;
+  const socialRows = view.rows;
+  const socialSessions = view.sessions;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the rows and sessions say when to count again.
+  useEffect(() => {
+    if (socialDb?.kind !== "memory" && socialDb?.kind !== "persistent") return;
+    const reader = socialDb.social ?? createSocialReader(socialDb.store);
+    let live = true;
+    const timer = setTimeout(() => {
+      void reader.read(Date.now()).then(
+        (stats) => {
+          if (!live) return;
+          localStats.set(stats);
+          social.offer(stats.summary);
+        },
+        () => undefined,
+      );
+    }, 1200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [socialDb, socialRows, socialSessions, localStats, social]);
+
   const dbKind = view.dbState?.kind;
   const words = textFor(language);
   const trainRoute = screenOf(route) === "train";
@@ -658,15 +700,19 @@ export function App({
   const heading =
     route === "#/capture"
       ? hardwareWords(language).capture.title
-      : route.startsWith("#/settings/account")
-        ? accountWords(language).title
-        : routeScreen === "#/settings"
-          ? words.settings.title
-          : routeScreen === "#/progress"
-            ? words.progress.title
-            : routeScreen === "train"
-              ? words.train.title
-              : null;
+      : routeScreen === "social"
+        ? route === "#/people"
+          ? socialWords(language).people
+          : socialWords(language).title
+        : route.startsWith("#/settings/account")
+          ? accountWords(language).title
+          : routeScreen === "#/settings"
+            ? words.settings.title
+            : routeScreen === "#/progress"
+              ? words.progress.title
+              : routeScreen === "train"
+                ? words.train.title
+                : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
   }, [heading]);
@@ -716,6 +762,7 @@ export function App({
             moveLine={siteMove.line}
             hostPad={hostPad}
             account={account}
+            localStats={localStats}
           />
           {over && <div data-part="under-dim" aria-hidden="true" />}
           {firstRun && (route === "" || route === "#/") && (
@@ -743,7 +790,25 @@ export function App({
     if (route === "#/move")
       return <SiteMoveReceiver app={app} kind={dbKind} words={words} />;
     if (route === "#/progress")
-      return <Progress view={view} dbMessage={dbMessage} words={words} />;
+      return (
+        <Progress
+          view={view}
+          dbMessage={dbMessage}
+          words={words}
+          social={social}
+          localStats={localStats}
+        />
+      );
+    if (routeScreen === "social")
+      return (
+        <SocialScreens
+          route={route}
+          words={words}
+          account={account}
+          social={social}
+          stats={localStats}
+        />
+      );
     if (trainRoute && trainEnabled)
       return <Train app={app} view={view} words={words} route={route} />;
     return (
@@ -754,6 +819,7 @@ export function App({
         route={route}
         hostPad={hostPad}
         account={account}
+        social={social}
       />
     );
   }
@@ -839,6 +905,13 @@ let pushed = false;
 function screenOf(route: string) {
   if (route === "#/train" || route.startsWith("#/train/")) return "train";
   if (route.startsWith("#/settings/")) return "#/settings";
+  if (
+    route === "#/profile" ||
+    route === "#/profile/edit" ||
+    route === "#/people" ||
+    /^#\/u\/[^/]+$/.test(route)
+  )
+    return "social";
   if (route === "#/progress" || route === "#/settings") return route;
   return "timer";
 }
@@ -873,10 +946,13 @@ function TimerPage({
   moveLine,
   hostPad,
   account,
+  localStats,
 }: {
   app: AppState;
   view: AppView;
   dbMessage: string | null;
+  /** What this device counted: a newly earned achievement is said once, on the line. */
+  localStats: LocalStats;
   seed: LoadedSeed | undefined;
   /** A screen of its own stands over the timer: it keeps its state and takes no input. */
   covered: boolean;
@@ -989,7 +1065,7 @@ function TimerPage({
     const store = app.trainer();
     if (!store) return [];
     const [rows, cases] = await Promise.all([
-      store.cases(set),
+      replayDrillChanges(store).then(() => store.cases(set)),
       import("@cubehaus/algs/trainer").then((m) => m.loadTrainerSet(set)),
     ]);
     const ids = new Set(rows.map((row) => row.caseId));
@@ -1435,6 +1511,15 @@ function TimerPage({
     const timeout = setTimeout(() => setFeedback(null), 700);
     return () => clearTimeout(timeout);
   }, [feedback]);
+  const newAchievement = socialWords(words.language).newAchievement;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the words are read when it is said.
+  useEffect(() => {
+    const stop = localStats.subscribe(() => {
+      const name = localStats.takeFresh(words.language);
+      if (name) setNotice(newAchievement(name));
+    });
+    return () => void stop();
+  }, [localStats, words.language]);
   useEffect(() => {
     if (
       notice === null ||

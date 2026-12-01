@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./fixtures";
+import { choose } from "./helpers";
 import { pngFixture } from "./png";
 
 test("a saved dark choice paints dark over a light system", async ({
@@ -10,7 +11,7 @@ test("a saved dark choice paints dark over a light system", async ({
   await page.goto("/#/settings/look");
   const choice = page.locator("#setting-theme");
   await expect(choice).toBeEnabled();
-  await choice.selectOption("dark");
+  await choose(choice, "dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   // Hold the application entry so the frame comes from the document and CSS.
@@ -50,7 +51,7 @@ test("a saved dark choice paints dark over a light system", async ({
   } finally {
     releaseEntry();
   }
-  await expect(choice).toHaveValue("dark");
+  await expect(choice).toHaveAttribute("data-value", "dark");
 });
 
 test("only the system choice follows changes to the system scheme", async ({
@@ -64,7 +65,7 @@ test("only the system choice follows changes to the system scheme", async ({
   await expect(html).toHaveAttribute("data-theme", "light");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(html).toHaveAttribute("data-theme", "dark");
-  await choice.selectOption("light");
+  await choose(choice, "light");
   await expect(html).toHaveAttribute("data-theme", "light");
   await page.emulateMedia({ colorScheme: "light" });
   await page.emulateMedia({ colorScheme: "dark" });
@@ -126,12 +127,15 @@ test("a custom theme is made, refused when unreadable, exported, imported and re
   const html = page.locator("html");
   const choice = page.locator("#setting-theme");
   await expect(choice).toBeEnabled();
-  await choice.selectOption("dark");
+  await choose(choice, "dark");
   await expect(html).toHaveAttribute("data-theme", "dark");
-  await choice.selectOption("custom");
+  await choose(choice, "custom");
   // Made from the theme in view: dark, with its own colours until one is changed.
   await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect(page.locator("#theme-base")).toHaveValue("dark");
+  await expect(page.locator("#theme-base")).toHaveAttribute(
+    "data-value",
+    "dark",
+  );
   await page.locator("#theme-ground").fill("#121820");
   const token = (name: string) =>
     page.evaluate(
@@ -183,7 +187,7 @@ test("a custom theme is made, refused when unreadable, exported, imported and re
     base: "dark",
     tokens: { ground: "#121820" },
   });
-  await page.locator("#theme-base").selectOption("light");
+  await choose(page.locator("#theme-base"), "light");
   await expect(html).toHaveAttribute("data-theme", "light");
   await page.locator('[data-action="theme-import"] input').setInputFiles({
     name: "theme.json",
@@ -195,20 +199,20 @@ test("a custom theme is made, refused when unreadable, exported, imported and re
   await expect(html).toHaveAttribute("data-image", "");
 
   // The built-in presets and back; System follows the system scheme again.
-  await choice.selectOption("light");
+  await choose(choice, "light");
   await expect(html).toHaveAttribute("data-theme", "light");
   await expect(html).not.toHaveAttribute("data-image", "");
   expect(await token("ground")).toMatch(/^#f+$/i);
-  await choice.selectOption("custom");
+  await choose(choice, "custom");
   await expect.poll(() => token("ground")).toBe("#121820");
-  await choice.selectOption("system");
+  await choose(choice, "system");
   await expect(html).toHaveAttribute("data-theme", "light");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(html).toHaveAttribute("data-theme", "dark");
   expect(await token("ground")).toMatch(/^#0+$/);
   // The keyboard reaches every colour (Safari moves Tab between text fields only, by
   // default, so this is a Chromium check).
-  await choice.selectOption("custom");
+  await choose(choice, "custom");
   if (browserName !== "webkit") {
     await page.locator("#theme-base").focus();
     await page.keyboard.press("Tab");

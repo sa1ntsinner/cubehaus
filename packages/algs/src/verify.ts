@@ -133,11 +133,22 @@ function stickerTop(alg: string): string {
   ].join("");
 }
 
+/**
+ * An algorithm with the whole-cube turn that brings the cube back as it was held. Some are
+ * written without it (`z U' R U' R' U' R' U' R U R U2`: the cube ends on its side, which
+ * costs nothing); read backward from a solved cube, such an algorithm would leave the last
+ * layer on a side, so the turn is put back before the inverse is taken.
+ */
+export function closed(puzzle: KPuzzle, alg: Alg): Alg {
+  const { rotation } = upright(puzzle.defaultPattern().applyAlg(alg));
+  return rotation ? alg.concat(new Alg(rotation)) : alg;
+}
+
 /** The case of a set an algorithm solves (its inverse's state), or null. */
 export async function caseOf(set: SetId, alg: string): Promise<string | null> {
   const puzzle = await kpuzzle();
   const { pattern } = upright(
-    puzzle.defaultPattern().applyAlg(new Alg(alg).invert()),
+    puzzle.defaultPattern().applyAlg(closed(puzzle, new Alg(alg)).invert()),
   );
   try {
     return keyIn(set, lastLayerOf(pattern));
@@ -177,7 +188,7 @@ export async function verify(
   if (auf < 0)
     return { ok: false, reason: "does not reach the goal from the case" };
   // 2. Backward.
-  const inverse = parsed.invert().toString();
+  const inverse = closed(puzzle, parsed).invert().toString();
   const { pattern, rotation } = upright(
     puzzle.defaultPattern().applyAlg(inverse),
   );

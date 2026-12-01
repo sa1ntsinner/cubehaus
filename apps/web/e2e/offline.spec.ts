@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { test as base, expect } from "@playwright/test";
 import { build } from "vite";
 import {
+  choose,
   chooseDataFile,
   createSession,
   inspectionOff,
@@ -212,10 +213,13 @@ test("a custom theme and its picture come back after an offline reload", async (
   await page.goto("/?test-offline=1#/settings/look");
   await expect(page.locator("html")).toHaveAttribute("data-offline", "ready");
   // Based on dark: the custom theme starts from the theme in view.
-  await page.locator("#setting-theme").selectOption("dark");
+  await choose(page.locator("#setting-theme"), "dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.locator("#setting-theme").selectOption("custom");
-  await expect(page.locator("#theme-base")).toHaveValue("dark");
+  await choose(page.locator("#setting-theme"), "custom");
+  await expect(page.locator("#theme-base")).toHaveAttribute(
+    "data-value",
+    "dark",
+  );
   await page.locator("#theme-ink").fill("#f0f0f0");
   const picture = Buffer.from(pngFixture(32, 20, [10, 20, 30]));
   await page.locator('[data-action="theme-picture"] input').setInputFiles({

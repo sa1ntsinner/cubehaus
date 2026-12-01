@@ -106,12 +106,12 @@ dialog[data-part="hardware-sheet"] {
   flex-wrap: wrap;
 }
 
-[data-part="hardware-capture"] :is(input, select, button, a) {
+[data-part="hardware-capture"] :is(input, button, a) {
   min-height: 44px;
   min-width: 44px;
 }
 
-[data-part="hardware-capture"] :is(input, select) {
+[data-part="hardware-capture"] input {
   max-width: 100%;
   color: var(--ink);
   background: var(--ground);
@@ -150,7 +150,7 @@ dialog[data-part="hardware-sheet"] {
   margin-block: var(--s3);
 }
 
-[data-part="hardware-microphone"] :is(select, input) {
+[data-part="hardware-microphone"] :is([data-part="choice"], input) {
   min-height: 44px;
   min-width: 0;
   max-width: 65%;
@@ -162,18 +162,6 @@ dialog[data-part="hardware-sheet"] {
 [data-part="hardware-sheet"] [data-action="hardware-done"] {
   color: var(--ink);
   font-weight: 600;
-}
-
-[data-part="hardware-capture"] select {
-  padding-inline-end: 1.4em;
-  border-bottom: 0;
-  background:
-    linear-gradient(45deg, transparent 50%, var(--gutter) 50%) right 0.3em
-    center / 0.3em 0.3em no-repeat,
-    linear-gradient(135deg, var(--gutter) 50%, transparent 50%) right center /
-    0.3em 0.3em no-repeat;
-  text-align: right;
-  font-weight: 500;
 }
 
 [data-part="hardware-capture"] [type="submit"],
@@ -220,7 +208,7 @@ dialog[data-part="hardware-sheet"] {
   gap: var(--s2);
 }
 
-[data-part="capture-rows"] :is(input, select) {
+[data-part="capture-rows"] input {
   width: min(50%, 11rem);
 }
 

@@ -327,6 +327,11 @@
 [data-screen="account"] li > [data-action="account-delete"] {
   color: var(--dim);
 }
+/* A file being gathered: the word says so, and stays whole while it waits. */
+[data-screen="account"] li > button[aria-busy="true"] {
+  color: var(--dim);
+  cursor: progress;
+}
 
 /*
  * The form: each field a filled capsule with its name inside at the leading edge and the

@@ -35,16 +35,19 @@ export function lookalikesFor(
 ): ReadonlyMap<string, readonly string[]> {
   const known = cache.get(cases);
   if (known) return known;
+  // A one-handed set's cases are PLL's or OLL's own.
   const near =
-    set === "pll"
+    set === "pll" || set.startsWith("oh-pll")
       ? pllNear(cases)
-      : set === "oll" || set === "coll" || set === "cmll"
-        ? sideNear(set)
-        : set === "ls-right" || set === "ls-front"
-          ? lastSlotNear
-          : set === "two-cll" || set === "two-adj" || set === "two-diag"
-            ? twoNear
-            : () => null;
+      : set.startsWith("oh-oll")
+        ? sideNear("oll")
+        : set === "oll" || set === "coll" || set === "cmll"
+          ? sideNear(set)
+          : set === "ls-right" || set === "ls-front"
+            ? lastSlotNear
+            : set === "two-cll" || set === "two-adj" || set === "two-diag"
+              ? twoNear
+              : () => null;
   const map = new Map<string, string[]>();
   cases.forEach((a, i) => {
     const found: [number, number, string][] = [];

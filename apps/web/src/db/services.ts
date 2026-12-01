@@ -25,6 +25,7 @@ import {
   runImport,
 } from "../import";
 import { createProgressReader } from "../progress-worker";
+import { createSocialReader } from "../social/reader";
 
 /**
  * Import, export, restore and progress over one database connection. The web runs them
@@ -33,6 +34,7 @@ import { createProgressReader } from "../progress-worker";
 export function createDbServices(db: Db, afterRestore?: () => Promise<void>) {
   const store = createStore(db);
   const progress = createProgressReader(store);
+  const social = createSocialReader(store);
 
   /**
    * What any file holds and what it would add, nothing written: another timer's file or
@@ -122,6 +124,7 @@ export function createDbServices(db: Db, afterRestore?: () => Promise<void>) {
   return {
     store,
     progress,
+    social,
     previewImport: previewFile,
     importFile,
     exportBackup,

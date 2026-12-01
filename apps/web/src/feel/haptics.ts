@@ -27,8 +27,10 @@ export const HAPTICS: Record<Haptic, NativeHaptic> = {
   best: "success",
   toggle: "selection",
   detent: "rigid",
-  // The finger passes onto the next move of the scramble: the picker's tick.
-  step: "selection",
+  // The finger passes onto the next move of the scramble: a light tap for each. The
+  // picker's tick (`selection`) stood here first and was not felt under a sliding finger
+  // on a real iPhone (owner, 2026-11-30); a light impact is the next stronger.
+  step: "light",
   lift: "medium",
   destroy: "warning",
 };
@@ -53,6 +55,18 @@ export function haptic(moment: Haptic): void {
 
 function send(style: NativeHaptic) {
   void callPhone("haptic", { style }).catch(() => {});
+}
+
+/**
+ * Wakes the phone's engine for a moment that is about to come many times (a finger come
+ * down on the scramble), so its first tap is not late or lost. Plays nothing.
+ */
+export function readyHaptic(moment: Haptic): void {
+  if (!allowed || !inPhoneApp()) return;
+  const style = HAPTICS[moment];
+  queueMicrotask(
+    () => void callPhone("haptic", { style, prepare: true }).catch(() => {}),
+  );
 }
 
 /** For tests: plays through `play` instead of the app. */

@@ -6,9 +6,10 @@
     "statistical indicators mo3 ao5 ao12 ao25 ao50 ao100, and the list's two columns set to ao5 and ao12, mo3 and ao50,",
     "ao100 and ao25, ao20 and mo10 in turn. Values are as shown: seconds to the millisecond, DNF, or - for too few solves.",
     "A solve is [penalty, ms] as in a csTimer file: penalty 0, 2000 (+2) or -1 (DNF).",
-    "Compared at the millisecond: at two decimals, its default, csTimer cuts each solve to hundredths before",
-    "averaging (all 505 list values of the first pair agree with that), while cubehaus averages the milliseconds and",
-    "rounds the average, so the two differ there by 0.01 in 230 of those 505."
+    "Compared here at the millisecond. At two decimals, its default, csTimer cuts each solve to hundredths before",
+    "averaging (all 505 list values of the first pair agree with that). cubehaus does the same: every time counts",
+    "truncated at the decimal places on show before any average is formed (countedMs in packages/core), which",
+    "packages/core/src/counted.test.ts and the two-decimal test beside this file hold it to."
   ],
   "sessions": [
     {

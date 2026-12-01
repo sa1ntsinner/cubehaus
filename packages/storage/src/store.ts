@@ -75,7 +75,14 @@ export type ProgressScope =
   | { kind: "session" | "folder"; id: string; event: EventId }
   | { kind: "selection"; ids: readonly string[]; event: EventId };
 
-export type ProgressSeries = { values: Float64Array; startedAt: Float64Array };
+export type ProgressSeries = {
+  values: Float64Array;
+  startedAt: Float64Array;
+  /** Timed events, from `scopedSeries`: each solve's +2 penalties. */
+  plus2?: Float64Array;
+  /** Timed events, from `scopedSeries`: inspection in ms, −1 where none was recorded. */
+  inspectionMs?: Float64Array;
+};
 export type ColourSeries = ProgressSeries & { colours: CrossColour[] };
 
 export interface Store {
@@ -1730,11 +1737,14 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
             const [
               values = new Float64Array(),
               startedAt = new Float64Array(),
+              plus2 = new Float64Array(),
+              inspectionMs = new Float64Array(),
             ] = await db.columns(
-              `SELECT CASE WHEN dnf = 1 THEN 1e999 ELSE time_ms + 2000 * plus2 END, started_at ${where}`,
+              `SELECT CASE WHEN dnf = 1 THEN 1e999 ELSE time_ms + 2000 * plus2 END, started_at,
+                plus2, COALESCE(inspection_ms, -1) ${where}`,
               params,
             );
-            return { values, startedAt };
+            return { values, startedAt, plus2, inspectionMs };
           }
           const rows = await db.all<SolveRow>(
             `SELECT ${solveFields} ${where}`,

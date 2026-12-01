@@ -32,8 +32,8 @@ test("today uses civil midnight and keeps DNF-only practice", () => {
   const values = Float64Array.from([10000, Infinity, 20000]);
   const totals = dailyTotals(startedAt, values, zone);
   expect(totals).toEqual([
-    { day: "2026-03-29", count: 2, dnf: 1, mean: 10000 },
-    { day: "2026-03-30", count: 1, dnf: 0, mean: 20000 },
+    { day: "2026-03-29", count: 2, dnf: 1, mean: 10000, best: 10000 },
+    { day: "2026-03-30", count: 1, dnf: 0, mean: 20000, best: 20000 },
   ]);
   expect(totalOn(totals, "2026-03-29")).toEqual(totals[0]);
   expect(totalOn(totals, "2026-03-31")).toEqual({
@@ -41,6 +41,7 @@ test("today uses civil midnight and keeps DNF-only practice", () => {
     count: 0,
     dnf: 0,
     mean: null,
+    best: null,
   });
   // A day of DNFs only is a day of practice with no mean.
   expect(
@@ -49,7 +50,7 @@ test("today uses civil midnight and keeps DNF-only practice", () => {
       Float64Array.from([Infinity]),
       zone,
     ),
-  ).toEqual([{ day: "2026-04-01", count: 1, dnf: 1, mean: null }]);
+  ).toEqual([{ day: "2026-04-01", count: 1, dnf: 1, mean: null, best: null }]);
 
   const spread = distribution(
     Float64Array.from([10000, 10999, 12000, Infinity]),

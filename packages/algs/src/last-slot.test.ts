@@ -99,7 +99,9 @@ describe("last slot: insert the joined pair and orient the corners", () => {
         expect(c.algs.length, c.label).toBeLessThanOrEqual(3);
         for (const alg of c.algs) {
           expect(alg.auf).toBe(0);
-          expect(alg.moves).toMatch(/^[RUF]['2]?( [RUF]['2]?)*$/);
+          expect(alg.moves).toMatch(
+            /^[URFDLBurfdlbMESxyz]['2]?( [URFDLBurfdlbMESxyz]['2]?)*$/,
+          );
           expect(
             await verifyLastSlot(puzzle, set, c.state, alg.moves),
             `${c.label}: ${alg.moves}`,

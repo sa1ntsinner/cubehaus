@@ -26,7 +26,9 @@ import { HardwareRows } from "../hardware/HardwareRows";
 import { backToTimer, replaceRoute } from "../navigation";
 import type { HostPad } from "../pad/host";
 import { PairingRows } from "../pad/PairingRows";
+import type { SocialClient } from "../social/client";
 import { supportLinks } from "../support-config";
+import { Choice } from "./Choice";
 import "../design/settings.css";
 
 import { keysShown, watchKeys } from "../input/hardware-keys";
@@ -408,12 +410,12 @@ function SplitSettings({
     <>
       <li data-setting="splits">
         <label htmlFor="setting-splits">{words.title}</label>
-        <select
+        <Choice
           id="setting-splits"
           value={choice}
           disabled={!enabled}
-          onChange={({ currentTarget }) => {
-            const next = currentTarget.value;
+          onChange={(picked) => {
+            const next = picked;
             if (next === "custom")
               update(
                 latest.current.length
@@ -433,7 +435,7 @@ function SplitSettings({
             <option value="four">{splitPresets.four.join(" · ")}</option>
           )}
           <option value="custom">{words.custom}</option>
-        </select>
+        </Choice>
       </li>
       {choice === "custom" &&
         names.map((name, index) => (
@@ -507,7 +509,9 @@ export function Settings({
   route,
   hostPad,
   account,
+  social,
 }: {
+  social: SocialClient;
   app: AppState;
   view: AppView;
   words: Text;
@@ -525,9 +529,17 @@ export function Settings({
     null,
   );
   const connectRoute = route === "#/settings/timer/connect";
+  // The settings of solving that the open session's puzzle has; the row that sets a
+  // session apart only where there is more than one session, or this one already is.
+  const offersApart =
+    !!view.current && (view.apart || view.sessions.length > 1);
   const sections = SETTINGS_SECTIONS.filter((id) =>
     id === "session"
-      ? !!view.current
+      ? !!view.current &&
+        (offersApart ||
+          eventInfo(view.current.event).inspectionMs !== null ||
+          allowsSplits(view.current.event, view.settings.entry) ||
+          view.current.event === "333")
       : id === "keys"
         ? !phone
         : id === "more"
@@ -699,15 +711,12 @@ export function Settings({
       : t.keysUnbound;
   };
   const startModeRow = row("startMode", t.startMode, (id) => (
-    <select
+    <Choice
       id={id}
       value={values.startMode}
       disabled={!enabled}
-      onChange={(event) =>
-        set(
-          "startMode",
-          event.currentTarget.value === "two-hand" ? "two-hand" : "space",
-        )
+      onChange={(picked) =>
+        set("startMode", picked === "two-hand" ? "two-hand" : "space")
       }
     >
       <option value="space">{t.startSpace}</option>
@@ -717,60 +726,72 @@ export function Settings({
           handKey("timer.handRight"),
         )}
       </option>
-    </select>
+    </Choice>
   ));
   const precisionRow = row("precision", t.precision, (id) => (
-    <select
+    <Choice
       id={id}
       value={values.precision}
       disabled={!enabled}
-      onChange={(e) => set("precision", e.currentTarget.value === "3" ? 3 : 2)}
+      onChange={(picked) => set("precision", picked === "3" ? 3 : 2)}
     >
       <option value="2">2</option>
       <option value="3">3</option>
-    </select>
+    </Choice>
   ));
   const algorithmsRow = row("algorithms", t.algorithmsRow, (id) => (
-    <select
+    <Choice
       id={id}
       value={values.algorithms ? "on" : "off"}
       disabled={!enabled}
-      onChange={(event) =>
-        set("algorithms", event.currentTarget.value === "on")
-      }
+      onChange={(picked) => set("algorithms", picked === "on")}
     >
       <option value="off">{t.onOff.off}</option>
       <option value="on">{t.onOff.on}</option>
-    </select>
+    </Choice>
   ));
   const awakeRow =
     canKeepAwake() &&
     row("awake", t.awake, (id) => (
-      <select
+      <Choice
         id={id}
         value={values.awake ? "on" : "off"}
         disabled={!enabled}
-        onChange={(event) => set("awake", event.currentTarget.value === "on")}
+        onChange={(picked) => set("awake", picked === "on")}
       >
         <option value="on">{t.onOff.on}</option>
         <option value="off">{t.onOff.off}</option>
-      </select>
+      </Choice>
     ));
   // The phone app's haptics: a row only where there are any (section 15a).
   const vibrationRow =
     inPhoneApp() &&
     row("vibration", t.vibration, (id) => (
-      <select
+      <Choice
         id={id}
         value={values.vibration ? "on" : "off"}
         disabled={!enabled}
-        onChange={(event) =>
-          set("vibration", event.currentTarget.value === "on")
-        }
+        onChange={(picked) => set("vibration", picked === "on")}
       >
         <option value="on">{t.onOff.on}</option>
         <option value="off">{t.onOff.off}</option>
-      </select>
+      </Choice>
+    ));
+  // The one row that sets the open session apart: off, the rows above are every
+  // session's; on, they are this session's own.
+  const apartRow =
+    session &&
+    offersApart &&
+    row("apart", t.apart, (id) => (
+      <Choice
+        id={id}
+        value={view.apart ? "on" : "off"}
+        disabled={!enabled}
+        onChange={(picked) => void app.setApart(session.id, picked === "on")}
+      >
+        <option value="off">{t.onOff.off}</option>
+        <option value="on">{t.onOff.on}</option>
+      </Choice>
     ));
   // The last row of the list, as `All shortcuts` / `Reset`: one question in a line under
   // it, then every setting goes back to its default. Solves are not settings.
@@ -838,34 +859,34 @@ export function Settings({
     </li>
   );
   const recordCueRow = row("recordCue", t.recordCue, (id) => (
-    <select
+    <Choice
       id={id}
       value={values.recordCue ? "on" : "off"}
       disabled={!enabled}
-      onChange={(event) => set("recordCue", event.currentTarget.value === "on")}
+      onChange={(picked) => set("recordCue", picked === "on")}
     >
       <option value="on">{t.onOff.on}</option>
       <option value="off">{t.onOff.off}</option>
-    </select>
+    </Choice>
   ));
   const todayRow = row("today", t.today, (id) => (
-    <select
+    <Choice
       id={id}
       value={values.today ? "on" : "off"}
       disabled={!enabled}
-      onChange={(event) => set("today", event.currentTarget.value === "on")}
+      onChange={(picked) => set("today", picked === "on")}
     >
       <option value="on">{t.onOff.on}</option>
       <option value="off">{t.onOff.off}</option>
-    </select>
+    </Choice>
   ));
   const holdingTopRow = row("holdingTop", t.holdingTop, (id) => (
-    <select
+    <Choice
       id={id}
       value={values.holding[0]}
       disabled={!enabled}
-      onChange={(e) => {
-        const top = e.currentTarget.value as FaceLetter;
+      onChange={(picked) => {
+        const top = picked as FaceLetter;
         const front = values.holding[1] as FaceLetter;
         const fronts = frontsFor(top);
         set("holding", `${top}${fronts.includes(front) ? front : fronts[0]}`);
@@ -876,23 +897,21 @@ export function Settings({
           {colourName(face)}
         </option>
       ))}
-    </select>
+    </Choice>
   ));
   const holdingFrontRow = row("holdingFront", t.holdingFront, (id) => (
-    <select
+    <Choice
       id={id}
       value={values.holding[1]}
       disabled={!enabled}
-      onChange={(e) =>
-        set("holding", `${values.holding[0]}${e.currentTarget.value}`)
-      }
+      onChange={(picked) => set("holding", `${values.holding[0]}${picked}`)}
     >
       {frontsFor(values.holding[0] as FaceLetter).map((face) => (
         <option key={face} value={face}>
           {colourName(face)}
         </option>
       ))}
-    </select>
+    </Choice>
   ));
   const resetAveragesButton = Object.hasOwn(
     values.statSlots,
@@ -912,15 +931,15 @@ export function Settings({
       <ul data-part="sizes">
         {VIEW_PARTS.map((part) =>
           row(`size-${part}`, words.sizes.part[part], (id) => (
-            <select
+            <Choice
               id={id}
               data-size-control={part}
               value={values.sizes[part]}
               disabled={!enabled}
-              onChange={(event) =>
+              onChange={(picked) =>
                 set("sizes", {
                   ...values.sizes,
-                  [part]: Number(event.currentTarget.value),
+                  [part]: Number(picked),
                 })
               }
             >
@@ -929,7 +948,7 @@ export function Settings({
                   {percent} %
                 </option>
               ))}
-            </select>
+            </Choice>
           )),
         )}
       </ul>
@@ -1023,6 +1042,7 @@ export function Settings({
         <AccountSettings
           key={route}
           client={account}
+          social={social}
           language={words.language}
           route={route}
         />
@@ -1067,26 +1087,22 @@ export function Settings({
         data-part="settings-section"
       >
         {section === "session" && session && (
-          // What belongs to the open session first, under its name; then what holds for
-          // every session.
+          // The settings of solving: every session's, or this one's own when it is
+          // set apart (the last row; settings.ts `scopedSettings`).
           <>
-            <h2 data-part="settings-scope">
-              {t.sessionOnly}{" "}
-              <span data-part="settings-session">{session.name}</span>
-            </h2>
             <ul data-part="settings-session-rows">
               {/* Blindfolded and Fewest Moves have no inspection to switch. */}
               {session &&
                 eventInfo(session.event).inspectionMs !== null &&
                 row("inspection", t.inspection, (id) => (
-                  <select
+                  <Choice
                     id={id}
                     value={values.inspection}
                     disabled={!enabled}
-                    onChange={(e) =>
+                    onChange={(picked) =>
                       set(
                         "inspection",
-                        e.currentTarget.value === "off" ? "off" : "official",
+                        picked === "off" ? "off" : "official",
                         true,
                       )
                     }
@@ -1095,7 +1111,7 @@ export function Settings({
                       {t.inspectionChoices.official}
                     </option>
                     <option value="off">{t.inspectionChoices.off}</option>
-                  </select>
+                  </Choice>
                 ))}
               {allowsSplits(session.event, values.entry) && (
                 <SplitSettings
@@ -1128,23 +1144,21 @@ export function Settings({
               )}
               {session?.event === "333" &&
                 row("cross", t.cross, (id) => (
-                  <select
+                  <Choice
                     id={id}
                     value={values.cross}
                     disabled={!enabled}
-                    onChange={(e) =>
+                    onChange={(picked) =>
                       set(
                         "cross",
-                        e.currentTarget.value === "assigned"
-                          ? "assigned"
-                          : "any",
+                        picked === "assigned" ? "assigned" : "any",
                         true,
                       )
                     }
                   >
                     <option value="any">{t.crossChoices.any}</option>
                     <option value="assigned">{t.crossChoices.assigned}</option>
-                  </select>
+                  </Choice>
                 ))}
               {session?.event === "333" && values.cross === "assigned" && (
                 <li data-setting="crossColours">
@@ -1174,6 +1188,7 @@ export function Settings({
                   </fieldset>
                 </li>
               )}
+              {apartRow}
             </ul>
           </>
         )}
@@ -1182,21 +1197,17 @@ export function Settings({
             {session &&
               timed &&
               row("entry", t.entry, (id) => (
-                <select
+                <Choice
                   id={id}
                   value={values.entry}
                   disabled={!enabled}
-                  onChange={(e) =>
-                    set(
-                      "entry",
-                      e.currentTarget.value === "typing" ? "typing" : "timer",
-                      true,
-                    )
+                  onChange={(picked) =>
+                    set("entry", picked === "typing" ? "typing" : "timer", true)
                   }
                 >
                   <option value="timer">{words.timer}</option>
                   <option value="typing">{words.entry.typing}</option>
-                </select>
+                </Choice>
               ))}
             {timed && (
               <HardwareRows
@@ -1212,11 +1223,11 @@ export function Settings({
             )}
             {keys && values.timerInput === "keys" && startModeRow}
             {row("holdMs", t.holdMs, (id) => (
-              <select
+              <Choice
                 id={id}
                 value={values.holdMs}
                 disabled={!enabled}
-                onChange={(e) => set("holdMs", Number(e.currentTarget.value))}
+                onChange={(picked) => set("holdMs", Number(picked))}
               >
                 {(holdChoices.includes(values.holdMs)
                   ? holdChoices
@@ -1226,15 +1237,15 @@ export function Settings({
                     {t.holdValue(ms)}
                   </option>
                 ))}
-              </select>
+              </Choice>
             ))}
             {row("running", t.running, (id) => (
-              <select
+              <Choice
                 id={id}
                 value={values.running}
                 disabled={!enabled}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
+                onChange={(picked) => {
+                  const value = picked;
                   set(
                     "running",
                     value === "hundredths" ||
@@ -1251,15 +1262,15 @@ export function Settings({
                 </option>
                 <option value="seconds">{t.runningChoices.seconds}</option>
                 <option value="hidden">{t.runningChoices.hidden}</option>
-              </select>
+              </Choice>
             ))}
             {row("calls", t.calls, (id) => (
-              <select
+              <Choice
                 id={id}
                 value={values.calls}
                 disabled={!enabled}
-                onChange={(e) => {
-                  const value = e.currentTarget.value;
+                onChange={(picked) => {
+                  const value = picked;
                   set(
                     "calls",
                     value === "voice"
@@ -1273,7 +1284,7 @@ export function Settings({
                 <option value="tick">{t.callChoices.tick}</option>
                 <option value="voice">{t.callChoices.voice}</option>
                 <option value="off">{t.callChoices.off}</option>
-              </select>
+              </Choice>
             ))}
             {vibrationRow}
             {precisionRow}
@@ -1292,15 +1303,12 @@ export function Settings({
           <>
             <ul>
               {row("language", t.language, (id) => (
-                <select
+                <Choice
                   id={id}
                   value={values.language}
                   disabled={!enabled}
-                  onChange={(e) =>
-                    set(
-                      "language",
-                      e.currentTarget.value === "ru" ? "ru" : "en",
-                    )
+                  onChange={(picked) =>
+                    set("language", picked === "ru" ? "ru" : "en")
                   }
                 >
                   {/* Each language's name is written in that language, and read in it. */}
@@ -1310,15 +1318,15 @@ export function Settings({
                   <option value="ru" lang="ru">
                     {t.languages.ru}
                   </option>
-                </select>
+                </Choice>
               ))}
               {row("theme", t.theme, (id) => (
-                <select
+                <Choice
                   id={id}
                   value={values.theme}
                   disabled={!enabled}
-                  onChange={(e) => {
-                    const value = e.currentTarget.value;
+                  onChange={(picked) => {
+                    const value = picked;
                     if (value === "custom") void chooseCustom();
                     else if (isThemeChoice(value)) set("theme", value);
                   }}
@@ -1327,22 +1335,22 @@ export function Settings({
                   <option value="dark">{t.themeChoices.dark}</option>
                   <option value="light">{t.themeChoices.light}</option>
                   <option value="custom">{t.themeChoices.custom}</option>
-                </select>
+                </Choice>
               ))}
               {row("layout", t.layout, (id) => (
-                <select
+                <Choice
                   id={id}
                   value={values.layout}
                   disabled={!enabled}
-                  onChange={(event) => {
-                    const next = event.currentTarget.value;
+                  onChange={(picked) => {
+                    const next = picked;
                     if (isLayout(next)) set("layout", next);
                   }}
                 >
                   <option value="lift">{t.layouts.lift}</option>
                   <option value="times">{t.layouts.times}</option>
                   <option value="focus">{t.layouts.focus}</option>
-                </select>
+                </Choice>
               ))}
               {recordCueRow}
               {todayRow}
@@ -1500,13 +1508,14 @@ export function Settings({
 }
 
 /**
- * The privacy and licences pages and the version, ahead of Support.
+ * The privacy, rules and licences pages and the version, ahead of Support.
  */
 function AboutRows({
   words,
 }: {
   words: {
     privacy: string;
+    rules: string;
     licences: string;
     keysOpen: string;
     version: string;
@@ -1520,6 +1529,16 @@ function AboutRows({
           href="privacy.html"
           data-action="page-open"
           aria-describedby="data-privacy"
+        >
+          {words.keysOpen}
+        </a>
+      </li>
+      <li data-setting="rules">
+        <span id="data-rules">{words.rules}</span>{" "}
+        <a
+          href="terms.html"
+          data-action="page-open"
+          aria-describedby="data-rules"
         >
           {words.keysOpen}
         </a>

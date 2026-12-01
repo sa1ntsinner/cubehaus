@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the core defaults and the app's own database, backup, update and widget, account, language, appearance and quit commands, local pages only",
+  "description": "The main window: the core defaults and the app's own database, backup, update and widget, account, language, appearance, quit and Ask AI commands, local pages only",
   "windows": ["main"],
   "local": true,
   "permissions": [
@@ -26,6 +26,10 @@
     "allow-set-language",
     "allow-set-appearance",
     "allow-quit-watch",
-    "allow-quit-settled"
+    "allow-quit-settled",
+    "allow-ai-status",
+    "allow-ai-set-key",
+    "allow-ai-ask",
+    "allow-ai-cancel"
   ]
 }

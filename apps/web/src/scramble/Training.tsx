@@ -7,6 +7,7 @@ import {
 } from "@cubehaus/scramble/last-layer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepFocusInside } from "../input/tab-loop";
+import { Choice } from "../screens/Choice";
 import type { Text } from "../text";
 import { CaseDiagram } from "./TrainingDiagrams";
 import { isChoosing, type TrainingProfile } from "./training-client";
@@ -212,14 +213,14 @@ export function Training({
               (option === "easy-cross" || option === "easy-xcross") && (
                 <label data-part="training-length">
                   {t.turns}{" "}
-                  <select
+                  <Choice
                     data-action="training-length"
                     value={request.length}
-                    onChange={(event) =>
+                    onChange={(picked) =>
                       change({
                         request: {
                           ...request,
-                          length: Number(event.target.value),
+                          length: Number(picked),
                         },
                       })
                     }
@@ -232,7 +233,7 @@ export function Training({
                         {n}
                       </option>
                     ))}
-                  </select>
+                  </Choice>
                 </label>
               )}
             {kind === option &&
@@ -241,14 +242,14 @@ export function Training({
               !colourAssigned && (
                 <label data-part="training-face">
                   {t.cross}{" "}
-                  <select
+                  <Choice
                     data-action="training-face"
                     value={request.face}
-                    onChange={(event) =>
+                    onChange={(picked) =>
                       change({
                         request: {
                           ...request,
-                          face: event.target.value as Face,
+                          face: picked as Face,
                         },
                       })
                     }
@@ -258,7 +259,7 @@ export function Training({
                         {t.colour[side]}
                       </option>
                     ))}
-                  </select>
+                  </Choice>
                 </label>
               )}
           </div>

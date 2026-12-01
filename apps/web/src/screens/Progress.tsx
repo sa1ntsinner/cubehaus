@@ -8,20 +8,14 @@ import {
 } from "@cubehaus/core";
 import { type SplitStanding, splitSummary } from "@cubehaus/stats";
 import type { ColourSeries, ProgressScope } from "@cubehaus/storage";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatOfficial, useOfficialRecords } from "../account/wca-records";
 import type { AppView } from "../app-state";
 import { localDayKey } from "../day";
 import { DbFailure } from "../db/DbFailure";
-import { isTouchPhone, watchTouchPhone } from "../input/touch-screen";
 import { actionKey } from "../keys/keymap";
 import { backToTimer } from "../navigation";
+import { inPhoneApp } from "../phone-app";
 import {
   formatProgressDifference,
   type ProgressStat,
@@ -32,15 +26,28 @@ import {
   recallProgress,
   rememberProgress,
 } from "../progress-memory";
+import { type ProgressPeriod, progressPeriods } from "../progress-views";
 import { createProgressReader, type ProgressModel } from "../progress-worker";
 import type { Text } from "../text";
+import { Choice } from "./Choice";
+import { ProgressAsk } from "./ProgressAsk";
+import { ProgressCoach } from "./ProgressCoach";
 import { ProgressColours } from "./ProgressColours";
-import { ProgressDistribution } from "./ProgressDistribution";
 import { ProgressPractice } from "./ProgressPractice";
 import { ProgressTarget } from "./ProgressTarget";
 import { ProgressTrend } from "./ProgressTrend";
-import { Tabs } from "./Tabs";
+import {
+  ProgressHours,
+  ProgressRecords,
+  ProgressSpread,
+  ProgressSteady,
+  ProgressWarm,
+  ProgressWeekdays,
+} from "./ProgressViews";
 import "../design/progress.css";
+import type { SocialClient } from "../social/client";
+import { ProfileChip } from "../social/ProfileChip";
+import type { LocalStats } from "../social/stats";
 
 const revisions = new WeakMap<AppView, number>();
 let latestRevision = 0;
@@ -52,41 +59,54 @@ function revisionFor(view: AppView): number {
   return latestRevision;
 }
 
-/** What a read of the model was asked; `revision` and `now` aside, the question itself. */
+/** What a read of the model was asked. */
 type Question = {
   scope: unknown;
   stat: unknown;
+  period: unknown;
   width: number;
   timeZone: string;
   precision: unknown;
 };
 
-function sameQuestion(a: Question, b: Question): boolean {
+/**
+ * Whether two reads are of the same solves, shown the same way. The history's revision,
+ * the average, the period and the width may differ: the page then keeps what it shows
+ * until the new read is there.
+ */
+function sameSolves(a: Question, b: Question): boolean {
   return (
-    a.width === b.width &&
-    a.stat === b.stat &&
     a.timeZone === b.timeZone &&
     a.precision === b.precision &&
     JSON.stringify(a.scope) === JSON.stringify(b.scope)
   );
 }
 
+/** The trend's plot in pixels: the page's column (progress.css) less its edges and axis. */
 function sampleWidth() {
   const viewport = document.documentElement.clientWidth;
-  return Math.max(1, Math.min(960, viewport) - (viewport < 700 ? 32 : 48) - 52);
+  return Math.max(
+    1,
+    Math.min(1280, viewport) - (viewport < 700 ? 32 : 48) - 52,
+  );
 }
 
-/** A phone's views of Progress, one on screen at a time. */
-type PhoneView = "trend" | "bests" | "days" | "spread";
+const statWindows = { ao5: 5, ao12: 12, ao100: 100 } as const;
+const scopeModes = ["session", "folder", "selection"] as const;
 
 export function Progress({
   view,
   dbMessage,
   words: text,
+  social,
+  localStats,
 }: {
   view: AppView;
   dbMessage: string | null;
   words: Text;
+  /** The profile: its photo and the streak stand at the top, the way into it. */
+  social: SocialClient;
+  localStats: LocalStats;
 }) {
   const labels = text.progress;
   // The WCA's records of a linked WCA ID, beside the home ones (web accounts only).
@@ -123,7 +143,8 @@ export function Progress({
     recalled?.included,
   );
   const [stat, setStat] = useState<ProgressStat | null>(null);
-  const [phoneView, setPhoneView] = useState<PhoneView>("trend");
+  // The days the habits are counted over; none until one is picked (the worker's pick).
+  const [period, setPeriod] = useState<ProgressPeriod | null>(null);
   const [width, setWidth] = useState(sampleWidth);
   const [now] = useState(Date.now);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -212,8 +233,8 @@ export function Progress({
   }, [mode, shownSession, shownFolder, event, included]);
   const precision = view.settings.precision;
   const request = useMemo(
-    () => ({ scope, revision, stat, width, timeZone, now, precision }),
-    [scope, revision, stat, width, timeZone, now, precision],
+    () => ({ scope, revision, stat, period, width, timeZone, now, precision }),
+    [scope, revision, stat, period, width, timeZone, now, precision],
   );
 
   // Ask the worker during render, not after the first paint: unmounting the
@@ -290,21 +311,24 @@ export function Progress({
     request: object;
     series: ColourSeries;
   }>();
+  // Asked again only for other solves, not for another average, period or width.
+  const colourRequest = useMemo(() => ({ scope, revision }), [scope, revision]);
   useEffect(() => {
-    if (!store || !request.scope || request.scope.event !== "333") return;
+    const asked = colourRequest.scope;
+    if (!store || !asked || asked.event !== "333") return;
     let stale = false;
-    void store.solves.colourSeries(request.scope).then(
+    void store.solves.colourSeries(asked).then(
       (series) => {
-        if (!stale) setColours({ request, series });
+        if (!stale) setColours({ request: colourRequest, series });
       },
       () => {},
     );
     return () => {
       stale = true;
     };
-  }, [store, request]);
+  }, [store, colourRequest]);
   const colourSeries =
-    colours?.request === request && colours.series.colours.length > 0
+    colours?.request === colourRequest && colours.series.colours.length > 0
       ? colours.series
       : null;
 
@@ -336,13 +360,14 @@ export function Progress({
   }, [store, splitRequest]);
   const parts =
     loadedSplits?.request === splitRequest ? loadedSplits.parts : undefined;
-  // The last model stands while the same question is read again (the history's revision
-  // moved under an open screen): dropping it put the whole page back to "loading" for a
-  // moment, which closed the spread, forgot the picked day and redrew the chart.
+  // The last model stands while the same solves are read again (the history's revision
+  // moved under an open screen, or another average, period or width was asked for):
+  // dropping it put the whole page back to "loading" for a moment, which forgot the
+  // picked day, redrew the chart and lost the place the page was scrolled to.
   const result =
     loaded &&
     (loaded.request === request ||
-      (loaded.model !== null && sameQuestion(loaded.request, request)))
+      (loaded.model !== null && sameSolves(loaded.request, request)))
       ? loaded
       : undefined;
   const details = result?.model;
@@ -351,13 +376,6 @@ export function Progress({
     (index: number) =>
       reader && modelKey
         ? reader.point(modelKey, index)
-        : Promise.resolve(null),
-    [reader, modelKey],
-  );
-  const getDistribution = useCallback(
-    () =>
-      reader && modelKey
-        ? reader.distribution(modelKey)
         : Promise.resolve(null),
     [reader, modelKey],
   );
@@ -405,33 +423,43 @@ export function Progress({
         ? formatMoves
         : (value: number) => formatTime(value, { precision });
 
-  // A phone shows one view at a time, picked from a row of words under the scope.
-  const phone = useSyncExternalStore(watchTouchPhone, isTouchPhone);
-  const views: PhoneView[] = details
-    ? [
-        ...(current || kind !== "multi" ? (["trend"] as const) : []),
-        ...(details.records.length > 0 || colourSeries || official
-          ? (["bests"] as const)
-          : []),
-        "days",
-        ...(kind !== "multi" ? (["spread"] as const) : []),
-      ]
-    : [];
-  const shown: PhoneView | null = phone
-    ? views.includes(phoneView)
-      ? phoneView
-      : (views[0] ?? null)
-    : null;
-  const shows = (each: PhoneView) => shown === null || shown === each;
+  const signed = (delta: number) =>
+    formatProgressDifference(delta, kind, precision);
+  const views = details?.views;
+  const charts = { keymap: view.keymap, numbers, labels };
+  // What is counted in the scope: in a selection the row's own names are the ticks.
+  const counted = (id: string) =>
+    scope?.kind === "selection"
+      ? scope.ids.includes(id)
+      : scope?.kind === "folder"
+        ? view.sessions.some(
+            (session) =>
+              session.id === id &&
+              session.folderId === scope.id &&
+              session.event === scope.event,
+          )
+        : id === selected?.id;
+  const hasHabits =
+    !!views &&
+    (!!views.spread ||
+      !!views.warm ||
+      (views.hours !== null && kind === "time"));
 
   return (
-    <main data-no-timer data-part="progress" data-view={shown ?? undefined}>
+    <main data-no-timer data-part="progress">
       <nav>
         <a href="#/" data-back>
           {text.backToTimer}
         </a>
       </nav>
-      <h1>{labels.title}</h1>
+      <header data-part="progress-heading">
+        <h1>{labels.title}</h1>
+        <ProfileChip
+          social={social}
+          stats={localStats}
+          language={text.language}
+        />
+      </header>
       {db?.kind === "failed" && <DbFailure state={db} words={text} />}
       {db?.kind !== "persistent" && db?.kind !== "failed" && (
         <p data-part="db-state" data-kind={db?.kind ?? "opening"}>
@@ -453,7 +481,8 @@ export function Progress({
               type="button"
               data-part="progress-event"
               data-session-id={session.id}
-              aria-pressed={session.id === selected?.id && mode === "session"}
+              aria-pressed={mode === "folder" ? false : counted(session.id)}
+              data-counted={counted(session.id) || undefined}
               // The bare count is read with its unit: "3×3, 60 solves".
               aria-label={
                 count > 0
@@ -461,6 +490,22 @@ export function Progress({
                   : undefined
               }
               onClick={() => {
+                if (mode === "selection" && scope?.kind === "selection") {
+                  // Several sessions: a name is a tick. One of another puzzle turns the
+                  // view to that puzzle, whose own ticks are kept.
+                  const ticked = scope.ids.includes(session.id);
+                  if (session.event !== event) {
+                    setEventOverride(session.event);
+                    setStat(null);
+                  }
+                  setIncluded((now) => {
+                    const all = [...new Set([...(now ?? []), ...scope.ids])];
+                    return ticked && session.event === event
+                      ? all.filter((id) => id !== session.id)
+                      : [...new Set([...all, session.id])];
+                  });
+                  return;
+                }
                 setSelection(session.id);
                 setMode("session");
                 setEventOverride(undefined);
@@ -479,165 +524,79 @@ export function Progress({
       )}
       {sessions &&
         selected &&
-        (sessions.length > 1 ||
-          (counts?.values[selected.id] ?? 0) >= 3 ||
-          view.folders.length > 0) && (
-          <details data-part="progress-scope">
-            <summary>{labels.scope.options}</summary>
-            <div>
-              <label>
-                {labels.scope.scope}{" "}
-                <select
-                  data-action="progress-scope"
-                  value={mode}
-                  onChange={(input) => {
-                    const next = input.currentTarget.value;
-                    if (
-                      next !== "session" &&
-                      next !== "folder" &&
-                      next !== "selection"
-                    )
-                      return;
-                    setMode(next);
-                    setIncluded(undefined);
-                    setEventOverride(undefined);
-                  }}
-                >
-                  <option value="session">{labels.scope.session}</option>
-                  <option value="folder" disabled={!view.folders.length}>
-                    {view.folders.length
-                      ? labels.scope.folder
-                      : labels.scope.noFolder}
-                  </option>
-                  <option value="selection">{labels.scope.selection}</option>
-                </select>
-              </label>
-              {mode === "folder" && activeFolder && (
-                <label>
-                  {labels.scope.folder}{" "}
-                  <select
-                    data-action="progress-folder"
-                    value={activeFolder.id}
-                    onChange={(input) => {
-                      setFolderId(input.currentTarget.value);
+        (sessions.length > 1 || view.folders.length > 0) && (
+          <div data-part="progress-scope">
+            {/* biome-ignore lint/a11y/useSemanticElements: a row of words, one in use */}
+            <span
+              data-part="progress-quiet"
+              role="group"
+              aria-label={labels.scope.scope}
+            >
+              {scopeModes.map((each) => {
+                const none = each === "folder" && view.folders.length === 0;
+                return (
+                  <button
+                    key={each}
+                    type="button"
+                    data-action="progress-scope"
+                    data-value={each}
+                    data-label={labels.scope[each]}
+                    aria-pressed={mode === each}
+                    aria-disabled={none || undefined}
+                    title={none ? labels.scope.noFolder : undefined}
+                    onClick={() => {
+                      if (none || mode === each) return;
+                      setMode(each);
+                      setIncluded(undefined);
                       setEventOverride(undefined);
                     }}
                   >
-                    {view.folders.map((folder) => (
-                      <option key={folder.id} value={folder.id}>
-                        {folder.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {mode !== "session" && event && (
-                <label>
-                  {labels.scope.puzzle}{" "}
-                  <select
-                    data-action="progress-puzzle"
-                    value={event}
-                    onChange={(input) => {
-                      const next = puzzles.find(
-                        (item) => item === input.currentTarget.value,
-                      );
-                      setEventOverride(next);
-                      // The ticks stay: each puzzle keeps its own.
-                      if (mode === "selection" && scope?.kind === "selection")
-                        setIncluded((now) => [
-                          ...new Set([...(now ?? []), ...scope.ids]),
-                        ]);
-                      setStat(null);
-                    }}
-                  >
-                    {puzzles.map((id) => (
-                      <option key={id} value={id}>
-                        {eventInfo(id).label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {mode === "selection" &&
-                scope?.kind === "selection" &&
-                eligible
-                  .filter((session) => session.event === event)
-                  .map((session) => {
-                    const checked = scope.ids.includes(session.id);
-                    return (
-                      <label key={session.id}>
-                        <input
-                          type="checkbox"
-                          data-session-id={session.id}
-                          checked={checked}
-                          onChange={() =>
-                            setIncluded((now) => {
-                              const all = [
-                                ...new Set([...(now ?? []), ...scope.ids]),
-                              ];
-                              return checked
-                                ? all.filter((id) => id !== session.id)
-                                : [...all, session.id];
-                            })
-                          }
-                        />
-                        {session.name}
-                      </label>
-                    );
-                  })}
-              {kind === "time" && (
-                <label>
-                  {labels.scope.average}{" "}
-                  <select
-                    data-action="progress-stat"
-                    value={current?.name === stat ? (stat ?? "") : ""}
-                    onChange={(input) => {
-                      const choice = input.currentTarget.value;
-                      setStat(
-                        choice === "ao5" ||
-                          choice === "ao12" ||
-                          choice === "ao100"
-                          ? choice
-                          : null,
-                      );
-                    }}
-                  >
-                    <option value="">{labels.scope.auto}</option>
-                    <option
-                      value="ao5"
-                      disabled={details?.current.ao5 === undefined}
-                    >
-                      {details?.current.ao5 === undefined
-                        ? labels.scope.needs("ao5", 5)
-                        : "ao5"}
-                    </option>
-                    <option
-                      value="ao12"
-                      disabled={details?.current.ao12 === undefined}
-                    >
-                      {details?.current.ao12 === undefined
-                        ? labels.scope.needs("ao12", 12)
-                        : "ao12"}
-                    </option>
-                    <option
-                      value="ao100"
-                      disabled={details?.current.ao100 === undefined}
-                    >
-                      {details?.current.ao100 === undefined
-                        ? labels.scope.needs("ao100", 100)
-                        : "ao100"}
-                    </option>
-                  </select>
-                </label>
-              )}
-            </div>
-          </details>
+                    {labels.scope[each]}
+                  </button>
+                );
+              })}
+            </span>
+            {mode === "folder" && activeFolder && view.folders.length > 1 && (
+              <Choice
+                data-action="progress-folder"
+                aria-label={labels.scope.folder}
+                value={activeFolder.id}
+                onChange={(picked) => {
+                  setFolderId(picked);
+                  setEventOverride(undefined);
+                }}
+              >
+                {view.folders.map((folder) => (
+                  <option key={folder.id} value={folder.id}>
+                    {folder.name}
+                  </option>
+                ))}
+              </Choice>
+            )}
+            {mode === "folder" && event && puzzles.length > 1 && (
+              <Choice
+                data-action="progress-puzzle"
+                aria-label={labels.scope.puzzle}
+                value={event}
+                onChange={(picked) => {
+                  setEventOverride(puzzles.find((item) => item === picked));
+                  setStat(null);
+                }}
+              >
+                {puzzles.map((id) => (
+                  <option key={id} value={id}>
+                    {eventInfo(id).label}
+                  </option>
+                ))}
+              </Choice>
+            )}
+            {details && details.count > 0 && mode !== "session" && (
+              <span data-part="progress-scope-count">
+                {labels.scope.count(details.count)}
+              </span>
+            )}
+          </div>
         )}
-      {details && details.count > 0 && mode !== "session" && (
-        <p data-part="progress-scope-count">
-          {labels.scope.count(details.count)}
-        </p>
-      )}
       {details?.count === 0 && (
         <p data-part="progress-empty">
           {scope?.kind === "selection" && scope.ids.length === 0
@@ -647,34 +606,53 @@ export function Progress({
       )}
       {details && details.count > 0 && (
         <>
-          {phone && views.length > 1 && (
-            <Tabs<PhoneView>
-              part="progress-views"
-              ids={views}
-              selected={shown ?? views[0] ?? "days"}
-              label={labels.title}
-              name={(each) =>
-                each === "spread" ? labels.distribution : labels.views[each]
-              }
-              choose={setPhoneView}
-              item={(each) => ({ "data-view": each })}
-            />
-          )}
-          {!shows("trend") ? null : current ? (
+          {current ? (
             <div data-part="progress-now">
-              <span data-part="progress-average-name">
-                {text[current.name]}
-              </span>{" "}
+              {kind === "time" ? (
+                // biome-ignore lint/a11y/useSemanticElements: a row of words, one in use
+                <span
+                  data-part="progress-quiet"
+                  role="group"
+                  aria-label={labels.scope.average}
+                >
+                  {(["ao5", "ao12", "ao100"] as const).map((name) => {
+                    const on = current.name === name;
+                    const none = details.current[name] === undefined;
+                    return (
+                      <button
+                        key={name}
+                        type="button"
+                        data-action="progress-stat"
+                        data-value={name}
+                        data-label={text[name]}
+                        data-part={on ? "progress-average-name" : undefined}
+                        aria-pressed={on}
+                        aria-disabled={none || undefined}
+                        title={
+                          none
+                            ? labels.scope.needs(name, statWindows[name])
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (!none) setStat(name);
+                        }}
+                      >
+                        {text[name]}
+                      </button>
+                    );
+                  })}
+                </span>
+              ) : (
+                <span data-part="progress-average-name">
+                  {text[current.name]}
+                </span>
+              )}
               <data data-part="progress-average" value={current.value}>
                 {average(current.value)}
               </data>
               <dl data-part="progress-deltas">
                 {current.comparisons.map(({ key, delta }) => {
-                  const { sign, label } = formatProgressDifference(
-                    delta,
-                    kind,
-                    precision,
-                  );
+                  const { sign, label } = signed(delta);
                   return (
                     <div
                       key={key}
@@ -702,139 +680,252 @@ export function Progress({
           )}
           {/* One average is one dot in an empty plot: until there are two, say when the
               line starts. */}
-          {shows("trend") &&
-            current?.record &&
-            details.count - current.first < 2 && (
-              <p data-part="progress-needs">
-                {labels.trendNeeds(current.first + 2)}
-              </p>
-            )}
-          {shows("trend") &&
-            current?.record &&
-            details.count - current.first >= 2 && (
-              <ProgressTrend
-                keymap={view.keymap}
-                // The question, not the model's key: that holds the history's revision,
-                // and a second read of the same chart would draw it anew under the pointer.
-                key={`${JSON.stringify(request.scope)}-${width}-${stat}-${details.count}`}
-                name={text[current.name]}
-                series={details.series}
-                trend={current}
-                count={details.count}
-                moves={kind === "moves"}
-                precision={precision}
-                getPoint={getPoint}
-                dates={dates}
-                numbers={numbers}
-                labels={labels}
-              />
-            )}
-          {shows("trend") &&
-            current?.record &&
+          {current?.record && details.count - current.first < 2 && (
+            <p data-part="progress-needs">
+              {labels.trendNeeds(current.first + 2)}
+            </p>
+          )}
+          {current?.record && details.count - current.first >= 2 && (
+            <ProgressTrend
+              keymap={view.keymap}
+              // What the model on show was asked, not the model's key: that holds the
+              // history's revision, and a second read of the same chart would draw it
+              // anew under the pointer.
+              key={`${JSON.stringify(result.request.scope)}-${result.request.width}-${current.name}-${details.count}`}
+              name={text[current.name]}
+              series={details.series}
+              trend={current}
+              count={details.count}
+              moves={kind === "moves"}
+              precision={precision}
+              getPoint={getPoint}
+              dates={dates}
+              numbers={numbers}
+              labels={labels}
+            />
+          )}
+          {current?.record &&
             details.count - current.first >= 2 &&
             current.dnf > 0 && (
               <p data-part="progress-trend-dnf">
                 {labels.trendDnf(current.dnf)}
               </p>
             )}
-          {shows("trend") && !!parts?.length && (
-            <table data-part="progress-splits" aria-label={text.splits.title}>
-              <thead>
-                <tr>
-                  <th scope="col">{text.splits.title}</th>
-                  <th scope="col">{text.mean}</th>
-                  <th scope="col">{text.ao12}</th>
-                  <th scope="col">{text.best}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {parts.map((part) => (
-                  <tr key={part.key}>
-                    <th scope="row">{part.name}</th>
-                    <td>{formatAverage(part.mean, { precision })}</td>
-                    <td>{formatAverage(part.ao12, { precision }) || "–"}</td>
-                    <td>{formatTime(part.best, { precision })}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {details.coach && views && (
+            <ProgressCoach
+              coach={details.coach}
+              period={views.period}
+              language={text.language}
+              format={{
+                time: (ms) => formatAverage(ms, { precision }),
+                count: (n) => numbers.format(n),
+              }}
+              charts={{
+                ...(views.steady ? { steady: labels.steady } : {}),
+                ...(views.spread ? { spread: labels.distribution } : {}),
+                ...(views.warm ? { warm: labels.warm } : {}),
+                ...(views.hours &&
+                views.weekdays &&
+                views.periods[views.period] >= 30
+                  ? { hours: labels.hours, weekdays: labels.weekdays }
+                  : {}),
+                ...(settingStore ? { target: labels.target.title } : {}),
+                ...(parts?.length ? { splits: text.splits.title } : {}),
+              }}
+            />
           )}
-          {shows("bests") && details.records.length > 0 && (
-            <dl data-part="progress-pbs">
-              {details.records.map(({ name, value, at }) => (
-                <div key={name} data-name={name}>
-                  <dt>{name === "single" ? labels.single : text[name]}</dt>
-                  <dd>
-                    <data value={value}>
-                      {name === "single" ? single(value) : average(value)}
-                    </data>{" "}
-                    <time dateTime={localDayKey(at, timeZone)}>
-                      {dates.format(at)}
-                    </time>
-                  </dd>
-                </div>
-              ))}
-            </dl>
+          {/* Ask AI is not in the iPhone app. */}
+          {details.coach?.state === "ready" && !inPhoneApp() && (
+            <ProgressAsk model={details} language={text.language} />
           )}
-          {shows("bests") && official && (
-            <dl data-part="progress-official">
-              {(["single", "average"] as const).map((name) => {
-                const value = official[name];
-                return value === undefined ? null : (
-                  <div key={name} data-name={name}>
-                    <dt>{labels.official[name]}</dt>
-                    <dd>
-                      <data value={value}>
-                        {formatOfficial(details.event, name, value)}
-                      </data>
-                    </dd>
+          <div data-part="progress-row">
+            {(details.records.length > 0 || official) && (
+              <ProgressRecords
+                {...charts}
+                records={views?.records ?? []}
+                now={now}
+                moves={kind === "moves"}
+                format={single}
+                dates={dates}
+                locale={text.locale}
+              >
+                {details.records.length > 0 && (
+                  <dl data-part="progress-pbs">
+                    {details.records.map(({ name, value, at }) => (
+                      <div key={name} data-name={name}>
+                        <dt>
+                          {name === "single" ? labels.single : text[name]}
+                        </dt>
+                        <dd>
+                          <data value={value}>
+                            {name === "single" ? single(value) : average(value)}
+                          </data>{" "}
+                          <time dateTime={localDayKey(at, timeZone)}>
+                            {dates.format(at)}
+                          </time>
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {official && (
+                  <dl data-part="progress-official">
+                    {(["single", "average"] as const).map((name) => {
+                      const value = official[name];
+                      return value === undefined ? null : (
+                        <div key={name} data-name={name}>
+                          <dt>{labels.official[name]}</dt>
+                          <dd>
+                            <data value={value}>
+                              {formatOfficial(details.event, name, value)}
+                            </data>
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                )}
+              </ProgressRecords>
+            )}
+            {views?.steady && (
+              <ProgressSteady
+                {...charts}
+                steady={views.steady}
+                count={details.count}
+                format={average}
+              />
+            )}
+          </div>
+          <ProgressPractice
+            days={details.days}
+            // The run still going; the longest is in details.practice.longestRun.
+            run={details.practice.currentRun?.days ?? 0}
+            longest={details.practice.longestRun?.days ?? 0}
+            today={details.today}
+            locale={text.locale}
+            numbers={numbers}
+            dates={dates}
+            labels={labels}
+            totals={details.totals}
+            mean={kind === "multi" ? null : average}
+            best={single}
+          />
+          {views && hasHabits && (
+            <>
+              {views.periods.all > views.periods[30] && (
+                // biome-ignore lint/a11y/useSemanticElements: a row of words, one in use
+                <p
+                  data-part="progress-quiet"
+                  data-for="period"
+                  role="group"
+                  aria-label={labels.period.name}
+                >
+                  {progressPeriods.map((each) => {
+                    const none = views.periods[each] === 0;
+                    return (
+                      <button
+                        key={each}
+                        type="button"
+                        data-action="progress-period"
+                        data-value={each}
+                        data-label={labels.period[each]}
+                        aria-pressed={views.period === each}
+                        aria-disabled={none || undefined}
+                        title={none ? labels.noSolves : undefined}
+                        onClick={() => {
+                          if (!none) setPeriod(each);
+                        }}
+                      >
+                        {labels.period[each]}
+                      </button>
+                    );
+                  })}
+                </p>
+              )}
+              <div data-part="progress-row">
+                {views.spread && (
+                  <ProgressSpread
+                    {...charts}
+                    spread={views.spread}
+                    moves={kind === "moves"}
+                    format={kind === "moves" ? formatMoves : single}
+                  />
+                )}
+                {views.warm && (
+                  <ProgressWarm {...charts} warm={views.warm} signed={signed} />
+                )}
+              </div>
+              {views.hours &&
+                views.weekdays &&
+                views.periods[views.period] >= 30 && (
+                  <div data-part="progress-row">
+                    <ProgressHours
+                      {...charts}
+                      slots={views.hours}
+                      format={average}
+                    />
+                    <ProgressWeekdays
+                      {...charts}
+                      slots={views.weekdays}
+                      format={average}
+                      locale={text.locale}
+                    />
                   </div>
-                );
-              })}
-            </dl>
+                )}
+            </>
           )}
-          {shows("bests") && colourSeries && (
+          <div data-part="progress-row">
+            {kind === "time" && settingStore && (
+              <ProgressTarget
+                event={details.event}
+                recent={details.recent}
+                today={details.today}
+                settings={settingStore}
+                dates={dates}
+                labels={labels.target}
+                solveCount={labels.solveCount}
+                locale={text.locale}
+                keymap={view.keymap}
+                precision={precision}
+              />
+            )}
+            {!!parts?.length && (
+              <section data-part="progress-chart" data-chart="splits">
+                <header>
+                  <h2>{text.splits.title}</h2>
+                </header>
+                <table
+                  data-part="progress-splits"
+                  aria-label={text.splits.title}
+                >
+                  <thead>
+                    <tr>
+                      <td />
+                      <th scope="col">{text.mean}</th>
+                      <th scope="col">{text.ao12}</th>
+                      <th scope="col">{text.best}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {parts.map((part) => (
+                      <tr key={part.key}>
+                        <th scope="row">{part.name}</th>
+                        <td>{formatAverage(part.mean, { precision })}</td>
+                        <td>
+                          {formatAverage(part.ao12, { precision }) || "–"}
+                        </td>
+                        <td>{formatTime(part.best, { precision })}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            )}
+          </div>
+          {colourSeries && (
             <ProgressColours
               series={colourSeries}
               words={text}
-              precision={precision}
-            />
-          )}
-          {shows("days") && (
-            <ProgressPractice
-              days={details.days}
-              // The run still going; the longest is in details.practice.longestRun.
-              run={details.practice.currentRun?.days ?? 0}
-              longest={details.practice.longestRun?.days ?? 0}
-              today={details.today}
-              locale={text.locale}
-              numbers={numbers}
-              dates={dates}
-              labels={labels}
-              totals={details.totals}
-              mean={kind === "multi" ? null : average}
-            />
-          )}
-          {shows("spread") && kind !== "multi" && (
-            <ProgressDistribution
-              opened={shown === "spread"}
-              // Not the model's key: it holds the width, and opening the spread can
-              // bring a scrollbar that narrows the page and would fold it shut again.
-              key={`${details.event}-${shown}`}
-              load={getDistribution}
-              format={kind === "moves" ? formatMoves : single}
-              numbers={numbers}
-              labels={labels}
-            />
-          )}
-          {shows("trend") && kind === "time" && settingStore && (
-            <ProgressTarget
-              event={details.event}
-              recent={details.recent}
-              today={details.today}
-              settings={settingStore}
-              dates={dates}
-              labels={labels.target}
               precision={precision}
             />
           )}

@@ -1,0 +1,99 @@
+/* The public page of a profile (/u/<handle>, written by server/profile-page.ts): the
+   app's tokens and faces, light or dark with the visitor's system. No script, nothing
+   from another origin. What a profile looks like is in profile-view.css. */
+@font-face {
+  font-family: "Roboto";
+  src: url("/fonts/roboto.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Roboto Solid";
+  src: url("/fonts/roboto-solid.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/geistmono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+  --font-ui: "Roboto", Arial, sans-serif;
+  --font-solid: "Roboto Solid", "Arial Bold", Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  --ground: #ffffff;
+  --ink: #000000;
+  --dim: #454545;
+  --gutter: #636363;
+  --line: #f2f2f2;
+  --double: #0349a0;
+  --pb: #116329;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #000000;
+    --ink: #ffffff;
+    --dim: #c8c8c8;
+    --gutter: #929292;
+    --line: #1a1a1a;
+    --double: #9ccbff;
+    --pb: #8ff09a;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  padding: calc(64px + env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    calc(48px + env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 16px / 1.5 var(--font-ui);
+}
+main,
+footer {
+  width: min(634px, 100%);
+  margin: 0 auto;
+}
+a:focus-visible {
+  outline: 2px solid var(--double);
+  outline-offset: 3px;
+}
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-top: 72px;
+  color: var(--gutter);
+  font-size: 15px;
+}
+footer a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+footer a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+@media (max-width: 699px) {
+  body {
+    padding-top: calc(32px + env(safe-area-inset-top));
+    padding-inline: max(16px, env(safe-area-inset-left))
+      max(16px, env(safe-area-inset-right));
+  }
+  footer {
+    margin-top: 56px;
+  }
+}

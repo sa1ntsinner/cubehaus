@@ -62,9 +62,9 @@ describe("2×2 sets from our own search", () => {
         const shown = stateFromKey(c.state);
         expect(c.algs.length, c.label).toBeGreaterThanOrEqual(1);
         expect(c.algs.length, c.label).toBeLessThanOrEqual(3);
-        expect(c.algs[0]?.auf).toBe(0);
+        expect(c.algs.every((a) => a.auf >= 0 && a.auf < 4)).toBe(true);
         for (const alg of c.algs) {
-          expect(alg.moves).toMatch(/^[RUF]['2]?( [RUF]['2]?)*$/);
+          expect(alg.moves).toMatch(/^[URFDLB]['2]?( [URFDLB]['2]?)*$/);
           // On our model: from the case, U turned as the algorithm says, then it.
           const after = applyTwo(shown, `${U[alg.auf]} ${alg.moves}`.trim());
           expect(reached(after), `${c.label}: ${alg.moves}`).toBe(true);

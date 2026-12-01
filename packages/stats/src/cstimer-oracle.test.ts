@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { countedSeries, formatAverage } from "../../core/src/format";
 import oracle from "./cstimer-oracle.json";
 import { best, parseStat, rolling, statOf } from "./index";
 
@@ -83,4 +84,26 @@ test("the golden sets hold the cases the gate names", () => {
     "mo10",
   ])
     expect(ids).toContain(id);
+});
+
+// At two decimals csTimer cuts each solve to hundredths before it averages; averaging
+// the milliseconds and rounding the result differs by 0.01 about half the time. The
+// expected values here are worked by hand from that rule alone.
+test("at two decimals each solve is cut to hundredths before averaging", () => {
+  // Cut: 9.99, 9.99, 10.00, 10.01, 12.34. The middle three average 10.00; from the
+  // milliseconds (9.999 + 10.009 + 10.019) / 3 = 10.009, which would show 10.01.
+  const five = Float64Array.of(9995, 9999, 10009, 10019, 12345);
+  const ao5 = stat("ao5");
+  expect(formatAverage(statOf(countedSeries(five, 2), ao5))).toBe("10.00");
+  expect(formatAverage(statOf(five, ao5))).toBe("10.01");
+  // A mean of three: 1.23 + 1.23 + 1.24 = 3.70, a third of it 1.2333: 1.23; from the
+  // milliseconds 1.2387: 1.24.
+  const three = Float64Array.of(1239, 1238, 1239 + 9);
+  const mo3 = stat("mo3");
+  expect(formatAverage(statOf(countedSeries(three, 2), mo3))).toBe("1.23");
+  expect(formatAverage(statOf(three, mo3))).toBe("1.24");
+  // At three decimals nothing is cut, as csTimer with milliseconds on (the sets above).
+  expect(
+    formatAverage(statOf(countedSeries(five, 3), ao5), { precision: 3 }),
+  ).toBe("10.009");
 });

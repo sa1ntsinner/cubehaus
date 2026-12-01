@@ -4,8 +4,17 @@ import { F2L } from "./data/f2l";
 import { F2L_BACK } from "./data/f2l-back";
 import { F2L_BACK_LEFT } from "./data/f2l-back-left";
 import { F2L_LEFT } from "./data/f2l-left";
+import { FIVE_L2C } from "./data/five-l2c";
+import { FIVE_L2E } from "./data/five-l2e";
+import { FOUR_L2C } from "./data/four-l2c";
+import { FOUR_L2E } from "./data/four-l2e";
+import { FOUR_PARITY } from "./data/four-parity";
 import { LS_FRONT } from "./data/ls-front";
 import { LS_RIGHT } from "./data/ls-right";
+import { OH_OLL } from "./data/oh-oll";
+import { OH_OLL_RIGHT } from "./data/oh-oll-right";
+import { OH_PLL } from "./data/oh-pll";
+import { OH_PLL_RIGHT } from "./data/oh-pll-right";
 import { OLL } from "./data/oll";
 import { PLL } from "./data/pll";
 import { TWO_ADJ } from "./data/two-adj";
@@ -34,6 +43,15 @@ const SETS: Record<SetId, readonly TrainerCaseData[]> = {
   "two-diag": TWO_DIAG,
   "ls-right": LS_RIGHT,
   "ls-front": LS_FRONT,
+  "four-parity": FOUR_PARITY,
+  "four-l2c": FOUR_L2C,
+  "four-l2e": FOUR_L2E,
+  "five-l2c": FIVE_L2C,
+  "five-l2e": FIVE_L2E,
+  "oh-pll": OH_PLL,
+  "oh-oll": OH_OLL,
+  "oh-pll-right": OH_PLL_RIGHT,
+  "oh-oll-right": OH_OLL_RIGHT,
 };
 
 export function trainerSet(id: SetId): readonly TrainerCaseData[] {

@@ -5,6 +5,7 @@ import { performanceSolve } from "../src/testing/performance-data";
 import { expect, test } from "./fixtures";
 import {
   action,
+  choose,
   chooseDataFile,
   createSession,
   deleteCurrentSession,
@@ -294,18 +295,26 @@ test("holding Space in the switch types a space or opens the tile, and starts no
   await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
 });
 
-test("an event's inspection choice follows its sessions and stays when switching", async ({
+test("the inspection choice holds for every session, and a session set apart keeps its own", async ({
   page,
 }) => {
   await page.goto("/");
   await ready(page, "333");
   const main = page.locator("main");
   await expect(main).toHaveAttribute("data-inspection", "off");
+  // Chosen once, it holds in a session of another puzzle and in a new one.
   await createSession(page, "Two", "222");
+  await expect(main).toHaveAttribute("data-inspection", "off");
+  // Set apart, the session keeps what it had, and its change is its own.
+  await page.goto("/#/settings/session");
+  await choose(page.locator("#setting-apart"), "on");
+  await action(page, "settings-close").click();
+  await expect(main).toHaveAttribute("data-inspection", "off");
+  await page.waitForTimeout(250);
+  await page.keyboard.press("KeyI");
   await expect(main).not.toHaveAttribute("data-inspection", "off");
   await switchSession(page, "3×3");
   await expect(main).toHaveAttribute("data-inspection", "off");
-  // A new 3×3 session starts with the choice made for 3×3.
   await createSession(page, "Second", "333");
   await expect(main).toHaveAttribute("data-inspection", "off");
   await switchSession(page, "Two");
@@ -1379,18 +1388,24 @@ test("timer layouts keep solve identity, display precision and quiet records", a
   await page
     .locator('[data-part="settings-sections"] [data-section="look"]')
     .click();
-  await settingLayout.selectOption("times");
-  await expect(settingLayout).toHaveValue("times");
+  await choose(settingLayout, "times");
+  await expect(settingLayout).toHaveAttribute("data-value", "times");
   await page
     .locator('[data-part="settings-sections"] [data-section="timer"]')
     .click();
-  await page.locator("#setting-precision").selectOption("3");
-  await expect(page.locator("#setting-precision")).toHaveValue("3");
+  await choose(page.locator("#setting-precision"), "3");
+  await expect(page.locator("#setting-precision")).toHaveAttribute(
+    "data-value",
+    "3",
+  );
   await page
     .locator('[data-part="settings-sections"] [data-section="look"]')
     .click();
-  await page.locator("#setting-recordCue").selectOption("off");
-  await expect(page.locator("#setting-recordCue")).toHaveValue("off");
+  await choose(page.locator("#setting-recordCue"), "off");
+  await expect(page.locator("#setting-recordCue")).toHaveAttribute(
+    "data-value",
+    "off",
+  );
   await closeSettings();
   await layout("times");
   await expect(time).toHaveText("12.349");
@@ -1399,8 +1414,8 @@ test("timer layouts keep solve identity, display precision and quiet records", a
   await expect(timer(page).locator("[data-record]")).toHaveCount(0);
 
   await settings();
-  await settingLayout.selectOption("focus");
-  await expect(settingLayout).toHaveValue("focus");
+  await choose(settingLayout, "focus");
+  await expect(settingLayout).toHaveAttribute("data-value", "focus");
   await closeSettings();
   await layout("focus");
   await expect(part(page, "file")).toHaveCount(0);
@@ -1428,8 +1443,8 @@ test("timer layouts keep solve identity, display precision and quiet records", a
   await expect(timer(page).locator("[data-record]")).toHaveCount(0);
   await expect(stat(page, "best")).toHaveText("12.349");
   await settings();
-  await settingLayout.selectOption("lift");
-  await expect(settingLayout).toHaveValue("lift");
+  await choose(settingLayout, "lift");
+  await expect(settingLayout).toHaveAttribute("data-value", "lift");
   await closeSettings();
   await layout("lift");
   await expect(fileTimes.first()).toHaveText("10:00");

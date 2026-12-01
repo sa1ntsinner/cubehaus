@@ -284,7 +284,7 @@ test("folder scope interleaves ties and ignores deleted sessions", async () => {
   }
 });
 
-test("daily totals and the distribution follow the scope, the distribution on request", async () => {
+test("daily totals and the spread follow the scope", async () => {
   const db = createNodeDb(":memory:");
   try {
     await migrate(db);
@@ -319,18 +319,16 @@ test("daily totals and the distribution follow the scope, the distribution on re
       { revision: 1, now: day, width: 300, stat: null, timeZone: "UTC" },
     );
     expect(model.totals).toEqual([
-      { day: "2026-11-03", count: 2, dnf: 0, mean: 10495 },
-      { day: "2026-11-04", count: 2, dnf: 1, mean: 12000 },
+      { day: "2026-11-03", count: 2, dnf: 0, mean: 10495, best: 10000 },
+      { day: "2026-11-04", count: 2, dnf: 1, mean: 12000, best: 12000 },
     ]);
-    expect(await reader.distribution(model.key)).toEqual({
-      bins: [
-        { start: 10000, count: 2 },
-        { start: 11000, count: 0 },
-        { start: 12000, count: 1 },
-      ],
-      dnf: 1,
-    });
-    expect(await reader.distribution("unknown")).toBeNull();
+    // Three finite results are too few for a spread; the records are the folder's.
+    expect(model.views.spread).toBeNull();
+    expect(model.views.period).toBe("all");
+    expect(model.views.records.map(({ value }) => value)).toEqual([10000]);
+    expect(model.views.weekdays?.map(({ count }) => count)).toEqual([
+      0, 2, 2, 0, 0, 0, 0,
+    ]);
   } finally {
     await db.close();
   }

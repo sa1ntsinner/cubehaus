@@ -1,9 +1,11 @@
 import { expect, test } from "vitest";
 import {
+  bubbleWidth,
   type MoveBox,
   moveAt,
   moveLines,
   moveUnder,
+  placeBubble,
   reduceScrub,
   SCRUB,
   type ScrubInput,
@@ -299,7 +301,70 @@ test("the current move holds on for 3 px past its edge, so a boundary does not f
   expect(moveUnder(lines, 39, 12, 0)).toBe(1);
   expect(moveUnder(lines, 33, 12, 1)).toBe(1);
   expect(moveUnder(lines, 31, 12, 1)).toBe(0);
-  // Between the lines (the boundary is at y = 26).
-  expect(moveUnder(lines, 50, 28, 1)).toBe(1);
-  expect(moveUnder(lines, 50, 30, 1)).toBe(4);
+});
+
+test("the current line holds until the finger is on the middle of the next, so a drifting slide stays on its line", () => {
+  // The lines meet at y = 26; the second line's middle is at y = 40, the first's at 12.
+  expect(moveUnder(lines, 50, 30, null)).toBe(4);
+  expect(moveUnder(lines, 50, 30, 1)).toBe(1);
+  expect(moveUnder(lines, 80, 39, 1)).toBe(2);
+  expect(moveUnder(lines, 80, 40, 1)).toBe(5);
+  // And back up the same way.
+  expect(moveUnder(lines, 50, 22, 4)).toBe(4);
+  expect(moveUnder(lines, 50, 13, 4)).toBe(4);
+  expect(moveUnder(lines, 50, 12, 4)).toBe(1);
+});
+
+test("the card is as wide as fits on either side of a finger in the screen's middle", () => {
+  expect(bubbleWidth(390, 176)).toBe(149);
+  expect(bubbleWidth(320, 176)).toBe(114);
+  expect(bubbleWidth(1280, 176)).toBe(176);
+});
+
+const view = { width: 390, height: 844, top: 47 };
+const card = { width: 149, height: 150 };
+
+test("the card stands over the finger's line where there is room, its middle on the finger, kept on the screen", () => {
+  const low = { top: 300, bottom: 330 };
+  expect(placeBubble(200, low, card, view, null)).toEqual({
+    left: 125.5,
+    top: 136,
+    at: "above",
+  });
+  expect(placeBubble(20, low, card, view, null).left).toBe(8);
+  expect(placeBubble(380, low, card, view, "left").left).toBe(233);
+});
+
+test("with no room over the line the card is beside the finger, as high as it goes, and never under it", () => {
+  const high = { top: 90, bottom: 120 };
+  // Left first; its near edge 28 px from the finger.
+  expect(placeBubble(250, high, card, view, null)).toEqual({
+    left: 73,
+    top: 51,
+    at: "left",
+  });
+  // No room on the left: on the right.
+  expect(placeBubble(100, high, card, view, null)).toMatchObject({
+    left: 128,
+    at: "right",
+  });
+  // A line lower down: the card's foot a little under the line, the rest above.
+  expect(
+    placeBubble(250, { top: 170, bottom: 200 }, card, view, null).top,
+  ).toBe(68);
+});
+
+test("beside the finger the card keeps its side until that side runs out", () => {
+  const high = { top: 90, bottom: 120 };
+  // In the middle both sides fit: it stays where it was.
+  expect(placeBubble(195, high, card, view, "right").at).toBe("right");
+  expect(placeBubble(195, high, card, view, "left").at).toBe("left");
+  expect(placeBubble(210, high, card, view, "right").at).toBe("left");
+  expect(placeBubble(180, high, card, view, "left").at).toBe("right");
+  // A screen too narrow for either side: the side with more room, kept on the screen.
+  const narrow = { width: 200, height: 400, top: 0 };
+  expect(placeBubble(150, high, card, narrow, null)).toMatchObject({
+    left: 8,
+    at: "left",
+  });
 });

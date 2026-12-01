@@ -219,59 +219,149 @@ export function TwoSides({
 }
 
 /**
+ * The top of a 4×4 or 5×5 with the top row of each side round it, as CaseDiagram draws a
+ * 3×3's. `stickers` is `size * size` letters of U row by row from the back left, then the
+ * top rows of F, R, B and L as each is seen from outside (big-picture.ts); `x` is a
+ * sticker that says nothing, drawn grey.
+ */
+export function TopDiagram({
+  stickers,
+  faces,
+  size,
+}: {
+  stickers: string;
+  faces?: Record<string, string> | undefined;
+  size: number;
+}) {
+  const fill = (letter: string | undefined) =>
+    !letter || letter === "x"
+      ? "var(--pz-grey)"
+      : `var(--pz-${faces?.[letter] ?? letter})`;
+  const cells: { x: number; y: number; w: number; h: number; c: string }[] = [];
+  const at = (index: number) => stickers[index] ?? "x";
+  for (let i = 0; i < size * size; i++)
+    cells.push({
+      x: 1 + (i % size),
+      y: 1 + Math.floor(i / size),
+      w: 1,
+      h: 1,
+      c: at(i),
+    });
+  const strip = 0.42;
+  const sides = size * size;
+  for (let k = 0; k < size; k++) {
+    cells.push({ x: 1 + k, y: 1 + size, w: 1, h: strip, c: at(sides + k) }); // F
+    cells.push({
+      x: 1 + size,
+      y: size - k,
+      w: strip,
+      h: 1,
+      c: at(sides + size + k),
+    }); // R
+    cells.push({
+      x: size - k,
+      y: 1 - strip,
+      w: 1,
+      h: strip,
+      c: at(sides + 2 * size + k),
+    }); // B
+    cells.push({
+      x: 1 - strip,
+      y: 1 + k,
+      w: strip,
+      h: 1,
+      c: at(sides + 3 * size + k),
+    }); // L
+  }
+  const gap = 0.09;
+  const edge = strip + gap;
+  return (
+    <svg
+      data-part="case-diagram"
+      data-shape="top"
+      data-size={size}
+      viewBox={`${1 - edge} ${1 - edge} ${size + 2 * edge} ${size + 2 * edge}`}
+      aria-hidden="true"
+    >
+      {cells.map((cell) => (
+        <rect
+          key={`${cell.x},${cell.y}`}
+          x={cell.x + gap / 2}
+          y={cell.y + gap / 2}
+          width={cell.w - gap}
+          height={cell.h - gap}
+          rx={0.14}
+          data-letter={cell.c}
+          fill={fill(cell.c)}
+        />
+      ))}
+    </svg>
+  );
+}
+
+/**
  * An F2L case: the cube's top, front and right faces seen from above the front right
  * corner, each sticker a parallelogram. `stickers` is 27 letters (f2l-state.ts): U row by
  * row from the back left, then F and R row by row from the top left as each is seen from
  * outside; `x` is a last-layer sticker that says nothing, drawn grey.
+ *
+ * A bigger cube is drawn the same way (`size` 4 or 5, three faces of `size * size`
+ * letters): the last two centres stand on the top and the front, as the cube is held for
+ * them, and a face left out of the letters is grey.
  */
 export function SlotDiagram({
   stickers,
   faces,
   mirrored = false,
+  size = 3,
 }: {
   stickers: string;
   faces?: Record<string, string> | undefined;
   /** The front left slot: drawn in the mirror, seen from above the front left corner. */
   mirrored?: boolean;
+  size?: number;
 }) {
-  // x to the right, y up, z towards the front; the cube spans 0–3 on each.
+  // x to the right, y up, z towards the front; the cube spans 0–3 on each, whatever its
+  // size, so every cube is drawn as large.
   const cos = Math.cos(Math.PI / 6);
   const project = (x: number, y: number, z: number) =>
     [(x - z) * cos, (x + z) / 2 - y] as const;
   type Corner = readonly [number, number, number];
   const cells: { at: number; corners: Corner[] }[] = [];
-  for (let i = 0; i < 9; i++) {
-    const r = Math.floor(i / 3);
-    const c = i % 3;
+  const u = 3 / size;
+  for (let i = 0; i < size * size; i++) {
+    const r = Math.floor(i / size) * u;
+    const c = (i % size) * u;
     cells.push({
       at: i,
       corners: [
         [c, 3, r],
-        [c + 1, 3, r],
-        [c + 1, 3, r + 1],
-        [c, 3, r + 1],
+        [c + u, 3, r],
+        [c + u, 3, r + u],
+        [c, 3, r + u],
       ],
     });
     cells.push({
-      at: 9 + i,
+      at: size * size + i,
       corners: [
         [c, 3 - r, 3],
-        [c + 1, 3 - r, 3],
-        [c + 1, 2 - r, 3],
-        [c, 2 - r, 3],
+        [c + u, 3 - r, 3],
+        [c + u, 3 - u - r, 3],
+        [c, 3 - u - r, 3],
       ],
     });
     cells.push({
-      at: 18 + i,
+      at: 2 * size * size + i,
       corners: [
         [3, 3 - r, 3 - c],
-        [3, 3 - r, 2 - c],
-        [3, 2 - r, 2 - c],
-        [3, 2 - r, 3 - c],
+        [3, 3 - r, 3 - u - c],
+        [3, 3 - u - r, 3 - u - c],
+        [3, 3 - u - r, 3 - c],
       ],
     });
   }
-  const inset = 0.86;
+  // A big cube's seams stay a hairline: its stickers are smaller.
+  const inset = size > 3 ? 0.84 : 0.86;
   const points = (corners: Corner[]) => {
     const flat = corners.map(([x, y, z]) => project(x, y, z));
     const cx = flat.reduce((s, [px]) => s + px, 0) / 4;
@@ -297,6 +387,7 @@ export function SlotDiagram({
     <svg
       data-part="case-diagram"
       data-shape="slot"
+      data-size={size > 3 ? size : undefined}
       data-mirrored={mirrored ? "" : undefined}
       viewBox={`${left - pad} ${top - pad} ${right - left + 2 * pad} ${bottom - top + 2 * pad}`}
       aria-hidden="true"
@@ -332,7 +423,7 @@ export function SlotDiagram({
               points={points(cell.corners)}
               fill={colour}
               stroke={colour}
-              strokeWidth={0.1}
+              strokeWidth={size > 3 ? 0.3 / size : 0.1}
               strokeLinejoin="round"
             />
           );

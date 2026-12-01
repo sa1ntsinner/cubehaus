@@ -138,5 +138,7 @@ export function download(
   link.download = name;
   if (savesToDownloads()) return downloadToDownloads(link);
   link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 0);
+  // Not at once: Safari reads the blob after the click returns and saves nothing from an
+  // address already revoked when the file is large.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }

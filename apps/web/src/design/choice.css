@@ -1,0 +1,172 @@
+/*
+ * A choice (screens/Choice.tsx; DESIGN.md section 17a): the chosen word with a small mark
+ * that it opens, and its list. Every colour is one of the theme's, so a custom theme
+ * colours it too; nothing here is the system's.
+ */
+[data-part="choice"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4em;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  font-weight: 500;
+  color: var(--ink);
+  text-align: end;
+  white-space: nowrap;
+  /* It answers by opening, not by shrinking. */
+  --press: 1;
+}
+[data-part="choice-value"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The mark: a small triangle whose tip ends on the column's edge. */
+[data-part="choice"]::after {
+  content: "";
+  flex: none;
+  width: 0;
+  height: 0;
+  margin-top: 0.1em;
+  border-inline: 0.3em solid transparent;
+  border-top: 0.3em solid var(--gutter);
+  transition: rotate 140ms var(--ease);
+}
+[data-part="choice"][aria-expanded="true"]::after {
+  rotate: 180deg;
+}
+[data-part="choice"]:disabled {
+  color: var(--gutter);
+  cursor: default;
+}
+
+/* The ground beside the list: unseen, it takes the press that closes it. */
+[data-part="choice-layer"] {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  /* A press here is the list's: no text is picked and nothing under it scrolls. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+[data-part="choice-layer"]::backdrop {
+  background: transparent;
+}
+
+[data-part="choice-list"] {
+  --choice-ground: color-mix(in srgb, var(--ink) 6%, var(--ground));
+  --choice-edge: color-mix(in srgb, var(--ink) 16%, var(--ground));
+  --choice-on: color-mix(in srgb, var(--ink) 13%, var(--ground));
+  position: fixed;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: var(--s1);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gutter) transparent;
+  border-radius: 12px;
+  background: var(--choice-ground);
+  box-shadow:
+    0 0 0 1px var(--choice-edge),
+    0 10px 30px rgb(0 0 0 / 18%);
+  color: var(--dim);
+  font: 400 15px / 1.25 var(--font-ui);
+  letter-spacing: normal;
+  text-align: start;
+  transform-origin: top right;
+  animation: choice-in 140ms var(--ease);
+}
+[data-part="choice-list"][data-side="left"] {
+  transform-origin: top left;
+}
+[data-part="choice-list"][data-above="true"] {
+  transform-origin: bottom right;
+}
+[data-part="choice-list"][data-above="true"][data-side="left"] {
+  transform-origin: bottom left;
+}
+[data-part="choice-list"] > [role="option"] {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 var(--s3);
+  border-radius: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  outline: none;
+}
+/* The chosen one is said by its weight and its ink; the line under the pointer or the
+   keys by its ground. */
+[data-part="choice-list"] > [role="option"][aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="choice-list"] > [role="option"][data-active] {
+  background: var(--choice-on);
+  color: var(--ink);
+}
+[data-part="choice-list"] > [role="option"][aria-disabled="true"] {
+  color: var(--gutter);
+  cursor: default;
+}
+@keyframes choice-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+/* A finger's lines are as tall as a finger. */
+@media (pointer: coarse) {
+  [data-part="choice-list"] {
+    font-size: 17px;
+  }
+  [data-part="choice-list"] > [role="option"] {
+    min-height: 44px;
+    padding: 0 var(--s4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="choice-list"] {
+    animation: none;
+  }
+  [data-part="choice"]::after {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  [data-part="choice-list"] {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  [data-part="choice-list"] > [role="option"][data-active] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+  [data-part="choice"]::after {
+    border-top-color: CanvasText;
+  }
+}

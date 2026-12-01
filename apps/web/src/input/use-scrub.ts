@@ -1,11 +1,13 @@
 import { type RefObject, useEffect, useRef } from "react";
-import { haptic } from "../feel/haptics";
-import { SPRINGS, springCurve } from "../feel/spring";
+import { haptic, readyHaptic } from "../feel/haptics";
 import {
+  type BubbleAt,
+  bubbleWidth,
   type MoveBox,
   moveAt,
   moveLines,
   moveUnder,
+  placeBubble,
   reduceScrub,
   type ScrubInput,
   type ScrubState,
@@ -15,10 +17,11 @@ import {
 import { claimForScrub } from "./target";
 
 /**
- * A finger on the scramble's moves (input/scrub.ts decides). The move under it is marked
- * and shown again beside the fingertip that hides it (`scrub-mark`, `scrub-lens`), the
- * picture comes up under the scramble, larger, and whatever it then stands over steps
- * back (`data-scrub-over`). Let go, the step stays for a moment and then goes quietly.
+ * A finger on the scramble's moves (input/scrub.ts decides). The move under it is marked,
+ * and a small card goes with the finger, never under it: the move again (`scrub-lens`)
+ * and the cube after it, which is the timer's own picture come over to the card
+ * (`data-scrub-raised`) and gone home again when the look ends. Let go, the card stays
+ * where it was for a moment and then goes quietly.
  */
 export interface ScrubBinding {
   /** The scramble that can be stepped now; null where a look does not work. */
@@ -33,21 +36,15 @@ export interface ScrubBinding {
 
 /** No more haptic ticks than this, however fast the finger runs. */
 const TICK_EVERY_MS = 40;
-/** The picture comes up only from far away: a phone on its side has it close already. */
-const NEAR_PX = 120;
-/** How much larger it may stand under the scramble. */
-const GROW = 1.6;
-const GAP_PX = 16;
-/** The lens stands this far from the finger's middle, clear of the fingertip. */
-const LENS_REACH_PX = 30;
-/** The room it needs on its side before it changes sides (its widest, about). */
-const LENS_ROOM_PX = 104;
-/** A part that stepped back is in its place again by then (design/scrub.css). */
-const BACK_MS = 240;
-
-const reduced = () =>
-  typeof matchMedia === "function" &&
-  matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** The card is no wider than this, however wide the screen. */
+const CARD_WIDEST_PX = 176;
+/** The room around the picture inside the card, and the height of the move's line. */
+const CARD_PAD_PX = 10;
+const CARD_MOVE_PX = 32;
+/** Without a picture the card is the move alone. */
+const BARE_WIDTH_PX = 76;
+/** The card and the picture have arrived by then, and go with the finger (design/scrub.css). */
+const FLY_MS = 220;
 
 export function useScrub(
   line: RefObject<HTMLElement | null>,
@@ -75,9 +72,22 @@ export function useScrub(
     let current: number | null = null;
     let timer = 0;
     let lastTick = Number.NEGATIVE_INFINITY;
-    let lensSide: "left" | "right" = "left";
+    let bubbleAt: BubbleAt | null = null;
     let raised: HTMLElement | null = null;
-    const over = new Set<HTMLElement>();
+    // The card's size and the picture's place at home, measured as a look begins.
+    let shape: {
+      width: number;
+      height: number;
+      picture: {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        scale: number;
+      } | null;
+    } | null = null;
+    let settle = 0;
+    let safeTop = 0;
 
     // Where the scramble's own box began when the moves were measured: the mark and the
     // lens are placed from these numbers alone, so a step reads no layout.
@@ -105,6 +115,12 @@ export function useScrub(
         left: own.left + element.clientLeft,
         top: own.top + element.clientTop,
       };
+      // The safe area's top edge, which script cannot ask for: the lens carries it as a
+      // length (design/scrub.css).
+      const lens = part("scrub-lens");
+      safeTop = lens
+        ? Number.parseFloat(getComputedStyle(lens).scrollMarginTop) || 0
+        : 0;
     };
     const boxOf = (n: number) => {
       for (const line of lines)
@@ -112,8 +128,61 @@ export function useScrub(
       return null;
     };
 
-    /** The mark behind the current move, and the lens that repeats it past the finger. */
-    const point = (n: number, finger: { x: number } | null) => {
+    const figureOf = () =>
+      main?.querySelector<HTMLElement>(
+        ':scope > [data-part="scramble-picture"]',
+      ) ?? null;
+
+    /** The card's size, and where the picture is at home, so it can come over. */
+    const size = () => {
+      if (shape) return shape;
+      const figure = figureOf();
+      const home = figure
+        ?.querySelector<SVGElement>('[data-part="picture-drawing"]')
+        ?.getBoundingClientRect();
+      if (!figure || !home || home.width === 0 || home.height === 0) {
+        shape = {
+          width: BARE_WIDTH_PX,
+          height: CARD_MOVE_PX + CARD_PAD_PX,
+          picture: null,
+        };
+        return shape;
+      }
+      const width = bubbleWidth(viewWidth, CARD_WIDEST_PX);
+      const room = width - 2 * CARD_PAD_PX;
+      const scale = Math.min(room / home.width, room / home.height);
+      const box = figure.getBoundingClientRect();
+      figure.style.transformOrigin = `${home.left + home.width / 2 - box.left}px ${home.top + home.height / 2 - box.top}px`;
+      shape = {
+        width,
+        height: CARD_MOVE_PX + home.height * scale + CARD_PAD_PX,
+        picture: {
+          x: home.left + home.width / 2,
+          y: home.top + home.height / 2,
+          width: home.width * scale,
+          height: home.height * scale,
+          scale,
+        },
+      };
+      return shape;
+    };
+
+    /** Both go with the finger at once after they have flown to it. */
+    const flying = (lens: HTMLElement, how: "fly" | "jump") => {
+      lens.dataset.move = how;
+      if (raised) raised.dataset.scrubRaised = "fly";
+      clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        lens.dataset.move = "follow";
+        if (raised) raised.dataset.scrubRaised = "follow";
+      }, FLY_MS);
+    };
+
+    /**
+     * The mark behind the current move; with a finger down, the card by it: over the
+     * finger, or beside it where the scramble stands at the top of the screen.
+     */
+    const point = (n: number, finger: { x: number; fresh: boolean } | null) => {
       const span = spans.get(n);
       const box = boxOf(n);
       const mark = part("scrub-mark");
@@ -131,179 +200,76 @@ export function useScrub(
       mark.toggleAttribute("data-jump", !sameLine);
       mark.style.transform = `translate3d(${left}px, ${top}px, 0)`;
       mark.setAttribute("data-on", "");
-      if (!finger) {
-        lens.removeAttribute("data-on");
-        return;
-      }
       const kind = span.dataset.move;
       if (kind) lens.dataset.kind = kind;
       else delete lens.dataset.kind;
       const text = span.textContent ?? "";
       if (lens.textContent !== text) lens.textContent = text;
-      // Beside the finger, on its own line: a hand comes from below, and over the first
-      // line there is no room. It keeps its side until that side runs out; its own
-      // width is CSS's (it hangs from its near edge), so nothing is measured here.
-      const at = finger.x - origin.left;
-      const room = LENS_REACH_PX + LENS_ROOM_PX;
-      if (lensSide === "left" && finger.x - room < 8) lensSide = "right";
-      else if (lensSide === "right" && finger.x + room > viewWidth - 8)
-        lensSide = "left";
-      const x = lensSide === "left" ? at - LENS_REACH_PX : at + LENS_REACH_PX;
-      const y = top + (box.bottom - box.top) / 2;
-      const moved =
-        lens.hasAttribute("data-on") && lens.dataset.at === lensSide;
-      lens.dataset.at = lensSide;
-      lens.toggleAttribute("data-jump", !moved);
-      lens.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      // Lifted, the card stays where the finger left it.
+      if (!finger) return;
+      const card = size();
+      const was = bubbleAt;
+      const place = placeBubble(
+        finger.x,
+        box,
+        card,
+        { width: viewWidth, height: window.innerHeight, top: safeTop },
+        was,
+      );
+      bubbleAt = place.at;
+      const shown = lens.hasAttribute("data-on");
+      if (!shown) {
+        lens.style.width = `${card.width}px`;
+        lens.style.height = `${card.height}px`;
+        lens.toggleAttribute("data-bare", card.picture === null);
+      }
+      const figure = card.picture ? figureOf() : null;
+      if (figure && raised !== figure) {
+        raised = figure;
+        figure.dataset.scrubRaised = "fly";
+      }
+      // It comes up where the finger is; to another side, or to a new touch, it flies.
+      if (!shown) flying(lens, "jump");
+      else if (finger.fresh || place.at !== was) flying(lens, "fly");
+      lens.dataset.at = place.at;
+      lens.style.transform = `translate3d(${place.left - origin.left}px, ${place.top - origin.top}px, 0)`;
       lens.setAttribute("data-on", "");
-    };
-
-    /** From where it is seen now, so a second touch or an early end never jumps. */
-    const fly = (
-      figure: HTMLElement,
-      to: { translate: string; scale: string },
-    ): Promise<unknown> => {
-      const style = getComputedStyle(figure);
-      const from = { translate: style.translate, scale: style.scale };
-      for (const animation of figure.getAnimations())
-        if (animation.id === "scrub") animation.cancel();
-      figure.style.translate = to.translate;
-      figure.style.scale = to.scale;
-      if (typeof figure.animate !== "function") return Promise.resolve();
-      if (reduced())
-        // No travel: it is simply there, on a short fade.
-        return figure.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: 120,
-          easing: "ease-out",
-          id: "scrub",
-        }).finished;
-      const curve = springCurve(SPRINGS.snappy);
-      return figure.animate([from, to], {
-        duration: curve.duration,
-        easing: curve.easing,
-        id: "scrub",
-      }).finished;
-    };
-
-    /** The picture comes up under the scramble, as large as the room there allows. */
-    const raise = () => {
-      if (raised || !main) return;
-      const figure = main.querySelector<HTMLElement>(
-        ':scope > [data-part="scramble-picture"]',
-      );
-      const drawing = figure?.querySelector<SVGElement>(
-        '[data-part="picture-drawing"]',
-      );
-      if (!figure || !drawing) return;
-      const home = drawing.getBoundingClientRect();
-      if (home.width === 0 || home.height === 0) return;
-      const scramble = element.getBoundingClientRect();
-      // Under the last line of moves: the box keeps room for lines this scramble
-      // may not have.
-      const last = lines[lines.length - 1]?.[0];
-      const top = (last ? last.bottom : scramble.bottom) + GAP_PX;
-      if (home.top - top < Math.max(NEAR_PX, home.height * 0.5)) return;
-      const page = main.getBoundingClientRect();
-      const pad = Number.parseFloat(getComputedStyle(main).paddingLeft) || 16;
-      const aspect = home.width / home.height;
-      const widest = page.width - 2 * pad;
-      const tallest = Math.min(home.height * GROW, widest / aspect);
-      const children = [...main.children].filter(
-        (child): child is HTMLElement =>
-          child instanceof HTMLElement &&
-          child !== element &&
-          child !== figure &&
-          child.offsetHeight > 0 &&
-          !child.hasAttribute("data-heard"),
-      );
-      const time = main.querySelector<HTMLElement>(
-        ':scope > output[data-part="time"]',
-      );
-      const foot = main.querySelector<HTMLElement>(
-        ':scope > footer[data-part="status-line"]',
-      );
-      const above = (limit: number | undefined) =>
-        limit === undefined ? 0 : limit - GAP_PX - top;
-      // Over the time where that leaves it no smaller than it was; else in its room too.
-      let height = Math.min(tallest, above(time?.getBoundingClientRect().top));
-      if (height < home.height)
-        height = Math.min(
-          tallest,
-          above(foot?.getBoundingClientRect().top ?? page.bottom),
-        );
-      if (height < home.height * 0.9) return;
-      const width = height * aspect;
-      // On the scramble's own axis: a phone's is the screen's, a wide screen's its column.
-      const centre = Math.min(
-        Math.max(
-          scramble.left + scramble.width / 2,
-          page.left + pad + width / 2,
-        ),
-        page.right - pad - width / 2,
-      );
-      const box = figure.getBoundingClientRect();
-      figure.style.transformOrigin = `${home.left + home.width / 2 - box.left}px ${home.top + home.height / 2 - box.top}px`;
-      raised = figure;
-      figure.setAttribute("data-scrub-raised", "");
-      fly(figure, {
-        translate: `${centre - (home.left + home.width / 2)}px ${top + height / 2 - (home.top + home.height / 2)}px`,
-        scale: String(height / home.height),
-      });
-      // What it now stands over steps back, and the time never without its averages.
-      const target = {
-        top: top - 4,
-        bottom: top + height + 8,
-        left: centre - width / 2 - 8,
-        right: centre + width / 2 + 8,
-      };
-      const hit = (child: HTMLElement) => {
-        const rect = child.getBoundingClientRect();
-        return (
-          rect.bottom > target.top &&
-          rect.top < target.bottom &&
-          rect.right > target.left &&
-          rect.left < target.right
-        );
-      };
-      const result = ["time", "time-under", "stats"];
-      const resultHit = children.some(
-        (child) => result.includes(child.dataset.part ?? "") && hit(child),
-      );
-      for (const child of children) {
-        const name = child.dataset.part ?? "";
-        if (child === foot || name === "last-actions") continue;
-        if (result.includes(name) ? resultHit : hit(child)) {
-          over.add(child);
-          child.dataset.scrubOver = "in";
-        }
+      if (figure && card.picture) {
+        const x = place.left + card.width / 2 - card.picture.x;
+        const y =
+          place.top + CARD_MOVE_PX + card.picture.height / 2 - card.picture.y;
+        figure.style.translate = `${x}px ${y}px`;
+        figure.style.scale = String(card.picture.scale);
       }
     };
 
+    /** The picture goes home, and is the page's own again once it has landed. */
     const lower = () => {
       const figure = raised;
       raised = null;
-      for (const child of over) child.dataset.scrubOver = "out";
-      const back = [...over];
-      over.clear();
+      bubbleAt = null;
+      clearTimeout(settle);
+      if (!figure) {
+        shape = null;
+        return;
+      }
+      figure.dataset.scrubRaised = "fly";
+      figure.style.translate = "0px 0px";
+      figure.style.scale = "1";
       window.setTimeout(() => {
-        for (const child of back)
-          if (!over.has(child)) child.removeAttribute("data-scrub-over");
-      }, BACK_MS);
-      if (!figure) return;
-      const home = () => {
-        // Still over the page until it has landed; a new look may have taken it up.
+        // A new look may have taken it up again on its way.
         if (raised === figure) return;
         figure.removeAttribute("data-scrub-raised");
         figure.style.removeProperty("transform-origin");
         figure.style.removeProperty("translate");
         figure.style.removeProperty("scale");
-      };
-      fly(figure, { translate: "0px 0px", scale: "1" }).then(home, () => {});
+        shape = null;
+      }, FLY_MS + 40);
     };
 
     const show = (
       n: number | null,
-      finger: { x: number } | null,
+      finger: { x: number; fresh: boolean } | null,
       at: number,
     ) => {
       if (n === null) return;
@@ -324,7 +290,8 @@ export function useScrub(
       part("scrub-mark")?.removeAttribute("data-on");
       part("scrub-lens")?.removeAttribute("data-on");
       element.removeAttribute("data-scrub");
-      // The moves to come take their colours back on a slower ease than they lost them.
+      // The moves to come take their colours back on a slower ease than they lost them,
+      // and the card stays over the page while it goes.
       if (quiet) {
         element.setAttribute("data-scrub-return", "");
         setTimeout(() => element.removeAttribute("data-scrub-return"), 320);
@@ -360,27 +327,30 @@ export function useScrub(
             // The contact has already gone: its end is on its way.
           }
         element.dataset.scrub = "touch";
-        show(moveUnder(lines, output.x, output.y, null), { x: output.x }, at);
-        raise();
+        show(
+          moveUnder(lines, output.x, output.y, null),
+          { x: output.x, fresh: true },
+          at,
+        );
         return;
       }
       if (output.type === "track") {
         show(
           moveUnder(lines, output.x, output.y, current),
-          { x: output.x },
+          { x: output.x, fresh: false },
           at,
         );
         return;
       }
       if (output.type === "rest") {
-        if (output.begin) {
+        // A tap: the card comes up by it, and stays.
+        if (output.begin)
           show(
             moveUnder(lines, output.begin.x, output.begin.y, null),
-            null,
+            { x: output.begin.x, fresh: true },
             at,
           );
-          raise();
-        } else if (current !== null) point(current, null);
+        else if (current !== null) point(current, null);
         element.dataset.scrub = "rest";
         return;
       }
@@ -409,7 +379,11 @@ export function useScrub(
         onMove = moveAt(lines, event.clientX, event.clientY) !== null;
       }
       // Before the timer sees it (input/touch.ts): a finger on a move holds nothing.
-      if (onMove) claimForScrub(event);
+      if (onMove) {
+        claimForScrub(event);
+        // The first tick lands on its frame: the phone's engine is woken now.
+        readyHaptic("step");
+      }
       feed({
         type: "down",
         id: event.pointerId,

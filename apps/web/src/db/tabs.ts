@@ -40,7 +40,7 @@ const SHARED = new Set([
   "progress.counts",
   "progress.read",
   "progress.point",
-  "progress.distribution",
+  "social.read",
 ]);
 
 type Message =

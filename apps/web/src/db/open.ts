@@ -11,6 +11,7 @@ import type {
   ImportPreviewResult,
 } from "../import";
 import type { ProgressReader } from "../progress-worker";
+import type { SocialReader } from "../social/reader";
 import { createDbClient, type SyncDb } from "./client";
 import type { HandoffResult } from "./desktop-handoff";
 import { readTestHooks } from "./hooks";
@@ -39,6 +40,7 @@ type WritableDb = {
   ) => Promise<ExportFileResult>;
   restoreBackup?: (file: File) => Promise<RestoreFileResult>;
   progress?: ProgressReader;
+  social?: SocialReader;
   /** Desktop: how the webview's earlier history went into the file on this start. */
   handoff?: HandoffResult;
   /** Desktop, when the file had history of its own: merges the earlier history in. */
@@ -85,6 +87,7 @@ function remoteState(port: RemotePort): SettledDbState {
     exportFile: client.exportFile,
     restoreBackup: client.restoreBackup,
     progress: client.progress,
+    social: client.social,
     remote: {
       close() {
         port.close();
@@ -268,6 +271,7 @@ export function openDatabase({
           exportFile: client.exportFile,
           restoreBackup: client.restoreBackup,
           progress: client.progress,
+          social: client.social,
         });
         // Persistence is asked for once there are solves to keep (db/safety.ts).
       } catch (error) {

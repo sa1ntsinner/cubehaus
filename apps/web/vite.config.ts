@@ -215,6 +215,8 @@ export default defineConfig({
   ...(testApi && {
     preview: {
       proxy: {
+        // A public profile's page is the Worker's too (server/social.ts).
+        "^/u/": { target: testApi, changeOrigin: true },
         "/api": {
           target: testApi,
           changeOrigin: true,

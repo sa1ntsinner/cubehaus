@@ -1,6 +1,6 @@
 {
   "name": "@cubehaus/importers",
-  "version": "1.1.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "license": "MPL-2.0",
@@ -11,9 +11,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@cubehaus/core": "workspace:1.1.0"
+    "@cubehaus/core": "workspace:1.0.1"
   },
   "devDependencies": {
-    "@cubehaus/storage": "workspace:1.1.0"
+    "@cubehaus/storage": "workspace:1.0.1"
   }
 }

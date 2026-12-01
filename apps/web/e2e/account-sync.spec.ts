@@ -668,7 +668,8 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
       await fetch("/api/auth/rename", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: own.id, name: "PC" }),
+        // As the app names a device itself, so not a name its owner typed.
+        body: JSON.stringify({ id: own.id, name: "PC", auto: true }),
       });
     });
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));

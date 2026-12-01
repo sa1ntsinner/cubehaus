@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { inspectionOff } from "./helpers";
+import { choose, inspectionOff } from "./helpers";
 
 // The plain timer flow: inspection is switched off for the session.
 // official.spec.ts covers the flow with inspection.
@@ -445,10 +445,10 @@ test("both physical hand keys start on the last release and an unrelated key sto
 }) => {
   await page.goto("/#/settings/timer");
   const choice = page.locator("#setting-startMode");
-  await choice.selectOption("two-hand");
-  await expect(choice).toHaveValue("two-hand");
+  await choose(choice, "two-hand");
+  await expect(choice).toHaveAttribute("data-value", "two-hand");
   await page.reload();
-  await expect(choice).toHaveValue("two-hand");
+  await expect(choice).toHaveAttribute("data-value", "two-hand");
   await page.locator('[data-action="settings-close"]').click();
 
   const timer = page.locator("main");
@@ -488,8 +488,11 @@ test.describe("split timing", () => {
     page,
   }) => {
     await page.goto("/#/settings/session");
-    await page.locator("#setting-splits").selectOption("three");
-    await expect(page.locator("#setting-splits")).toHaveValue("three");
+    await choose(page.locator("#setting-splits"), "three");
+    await expect(page.locator("#setting-splits")).toHaveAttribute(
+      "data-value",
+      "three",
+    );
     await page.locator('[data-action="settings-close"]').click();
     const timer = page.locator("main[data-timer-surface]");
     const parts = page.locator('[data-part="split-line"]');

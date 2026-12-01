@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./fixtures";
+import { choose } from "./helpers";
 
 test("tests a wired timer, then saves exactly one hardware result", async ({
   page,
 }) => {
   await page.goto("/?hardware=sim#/settings/timer");
-  await page.getByLabel("Device", { exact: true }).selectOption("stackmat");
+  await choose(page.getByLabel("Device", { exact: true }), "stackmat");
   await expect(page.locator('[data-action="hardware-connect"]')).toBeVisible();
   await page.locator('[data-action="settings-close"]').click();
   await page.locator('[data-action="hardware-reconnect"]').click();
@@ -78,7 +79,7 @@ test("keys time solves while the chosen device is not connected yet", async ({
   page,
 }) => {
   await page.goto("/#/settings/timer");
-  await page.getByLabel("Device", { exact: true }).selectOption("stackmat");
+  await choose(page.getByLabel("Device", { exact: true }), "stackmat");
   await page.locator('[data-action="settings-close"]').click();
   await expect(page.locator('[data-kind="hardware"]')).toContainText(
     "Stackmat: Not connected",
@@ -105,7 +106,7 @@ test("Escape closes the device sheet only, and the device line stays", async ({
   page,
 }) => {
   await page.goto("/?hardware=sim#/settings/timer");
-  await page.getByLabel("Device", { exact: true }).selectOption("stackmat");
+  await choose(page.getByLabel("Device", { exact: true }), "stackmat");
   await page.locator('[data-action="hardware-connect"]').click();
   const sheet = page.getByRole("dialog");
   await expect(sheet).toBeVisible();
@@ -130,7 +131,7 @@ test("a browser without Web Bluetooth says so in Settings before any tap", async
     });
   });
   await page.goto("/#/settings/timer");
-  await page.getByLabel("Device", { exact: true }).selectOption("bluetooth");
+  await choose(page.getByLabel("Device", { exact: true }), "bluetooth");
   await expect(page.locator('[data-part="hardware-status"]')).toHaveText(
     "This browser has no Bluetooth. Open Chrome or Edge.",
   );

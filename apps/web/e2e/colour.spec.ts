@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
   action,
+  choose,
   chooseDataFile,
   enableAlgorithms,
   inspectionOff,
@@ -42,7 +43,7 @@ async function assign(page: Page) {
   await page.goto("/#/settings");
   const select = page.locator("#setting-cross");
   await expect(select).toBeEnabled();
-  await select.selectOption("assigned");
+  await choose(select, "assigned");
   await expect(
     page.locator('[data-action="cross-colour"][aria-pressed="true"]'),
   ).toHaveCount(2);
@@ -154,9 +155,7 @@ test("a cross drill is made for the colour assigned to it", async ({
   await expect(
     sheet(page).locator('[data-action="training-face"]'),
   ).toHaveCount(0);
-  await sheet(page)
-    .locator('[data-action="training-length"]')
-    .selectOption("3");
+  await choose(sheet(page).locator('[data-action="training-length"]'), "3");
   await page.keyboard.press("Escape");
   await expect(sheet(page)).toHaveCount(0);
   await expect(

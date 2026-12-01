@@ -1,13 +1,30 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export const action = (page: Page, name: string) =>
   page.locator(`[data-action="${name}"]`);
 
+/**
+ * Picks a line of one of the app's own menus of choices (screens/Choice.tsx), as
+ * `selectOption` did on the system's: opens the control and presses the line.
+ */
+export async function choose(control: Locator, value: string) {
+  await expect(control).toBeEnabled();
+  if ((await control.getAttribute("data-value")) === value) return;
+  await control.click();
+  await control
+    .page()
+    .locator(`[data-part="choice-list"] [role="option"][data-value="${value}"]`)
+    .click();
+  await expect(control).toHaveAttribute("data-value", value);
+}
+
 /** Opt in through Settings before opening the trainer in a persistent test. */
 export async function enableAlgorithms(page: Page, section = "timer") {
   await page.goto(`/#/settings/${section}`);
-  const select = page.locator('[data-setting="algorithms"] select');
-  await select.selectOption("on");
+  const select = page.locator(
+    '[data-setting="algorithms"] [data-part="choice"]',
+  );
+  await choose(select, "on");
   await action(page, "settings-close").click();
   await expect(action(page, "train")).toBeVisible();
 }
@@ -16,7 +33,7 @@ export async function setResultEntry(page: Page, mode: "typing" | "timer") {
   await page.evaluate(() => {
     location.hash = "#/settings/timer";
   });
-  await page.getByLabel("Time entry").selectOption(mode);
+  await choose(page.getByLabel("Time entry"), mode);
   await action(page, "settings-close").click();
   await expect(page.locator("main[data-phase]")).toBeVisible();
   await expect(page.locator('[data-part="entry-input"]')).toHaveCount(

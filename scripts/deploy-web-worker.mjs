@@ -1,5 +1,6 @@
 import { handleApi, scheduled } from "../apps/web/server/api.ts";
 import { route, siteHeaders } from "../apps/web/server/site.ts";
+import { publicPage } from "../apps/web/server/social.ts";
 import { routePad } from "./phone-pad-worker.mjs";
 
 export { PhonePad } from "./phone-pad-worker.mjs";
@@ -78,6 +79,10 @@ async function respond(request, env, context) {
     });
   if (url.pathname.startsWith("/api/pad/")) return routePad(request, env, url);
   if (url.pathname.startsWith("/api/")) return handleApi(request, env, context);
+  // A public profile, or the site's own not-found page: the same for a private profile,
+  // a hidden one and a handle nobody has.
+  if (url.pathname.startsWith("/u/"))
+    return (await publicPage(request, env)) ?? notFound(request, env);
   if (url.pathname === "/.well-known/apple-app-site-association") {
     if (!/^[A-Z0-9]{10}$/.test(env.APPLE_TEAM_ID ?? ""))
       return new Response(null, { status: 404 });

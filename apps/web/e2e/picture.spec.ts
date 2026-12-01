@@ -51,7 +51,7 @@ test("mouse hover steps both drawings and leaving restores the whole scramble", 
   await expect(svg).toBeVisible();
   const firstMove = line.locator('[data-n="0"]');
   for (const pointerType of ["touch", "pen"]) {
-    await firstMove.dispatchEvent("pointerover", { pointerType });
+    await firstMove.dispatchEvent("pointermove", { pointerType });
     await expect(line).not.toHaveAttribute("data-upto");
   }
   const originalSticker = await svg
@@ -62,7 +62,8 @@ test("mouse hover steps both drawings and leaving restores the whole scramble", 
   await expect(line).toHaveAttribute("data-upto", "0");
   await expect(line.locator('[data-n="0"]')).not.toHaveAttribute("data-after");
   await expect(line.locator('[data-n="1"]')).toHaveAttribute("data-after", "");
-  await expect(figure).toHaveAttribute("data-stepping", "");
+  // At once, with no fade to run behind the pointer.
+  await expect(figure).toHaveAttribute("data-stepping", "jump");
   expect(await topFace(svg)).toEqual(cubeState(3, "R").U);
   expect(
     await svg
@@ -77,9 +78,43 @@ test("mouse hover steps both drawings and leaving restores the whole scramble", 
   await page.mouse.move(4, 200);
   await expect(line).not.toHaveAttribute("data-upto");
   expect(await topFace(large)).toEqual(cubeState(3, "R F").U);
-  await expect(figure).toHaveAttribute("data-stepping", "");
+  // At once, with no fade to run behind the pointer.
+  await expect(figure).toHaveAttribute("data-stepping", "jump");
   await firstMove.hover();
   expect(await topFace(large)).toEqual(cubeState(3, "R").U);
+});
+
+test("the mouse points at the nearest move: the gap between two moves answers for the nearer one", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?test-scramble=R%20F%20U2%20L'%20D");
+  const line = page.locator(scramble);
+  await expect(page.locator(picture).locator(drawing)).toBeVisible();
+  const box = async (n: number) => {
+    const found = await line.locator(`[data-n="${n}"]`).boundingBox();
+    if (!found) throw new Error(`move ${n} has no box`);
+    return found;
+  };
+  const [first, second, third] = [await box(0), await box(1), await box(2)];
+  const y = second.y + second.height / 2;
+  const gap = second.x - (first.x + first.width);
+  expect(gap).toBeGreaterThan(4);
+  // In the space between the first two moves: the nearer one, on either side of the middle.
+  await page.mouse.move(first.x + first.width + gap * 0.25, y);
+  await expect(line).toHaveAttribute("data-upto", "0");
+  await page.mouse.move(first.x + first.width + gap * 0.75, y);
+  await expect(line).toHaveAttribute("data-upto", "1");
+  await page.mouse.move(third.x + 1, third.y + 1);
+  await expect(line).toHaveAttribute("data-upto", "2");
+  // The moves take their colours at once: nothing eases behind the pointer.
+  expect(
+    await line
+      .locator('[data-n="3"]')
+      .evaluate((move) => getComputedStyle(move).transitionDuration),
+  ).toBe("0s");
+  await page.mouse.move(4, 400);
+  await expect(line).not.toHaveAttribute("data-upto");
 });
 
 test("click enlarges, and Escape, a click and Space close without timing", async ({

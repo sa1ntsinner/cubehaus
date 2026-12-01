@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { openSwitch, sessionButton } from "./helpers";
+import { choose, openSwitch, sessionButton } from "./helpers";
 
 // The session grid as someone new meets it (DESIGN.md section 10, the grid): pictures in
 // the colours they hold, a held tile that stays under the hand, a folder that forms
@@ -48,7 +48,10 @@ test("the pictures take the colours held: yellow on top by default, white once c
   await page.evaluate(() => {
     location.hash = "#/settings/look";
   });
-  await page.locator('[data-setting="holdingTop"] select').selectOption("U");
+  await choose(
+    page.locator('[data-setting="holdingTop"] [data-part="choice"]'),
+    "U",
+  );
   await page.evaluate(() => {
     location.hash = "";
   });

@@ -406,6 +406,7 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
     exportFile,
     restoreBackup,
     progress,
+    social,
   } = services;
   if (method === "previewImport") return previewImport(args[0] as ImportInput);
   if (method === "importFile") return importFile(args[0] as ImportInput);
@@ -422,10 +423,9 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
     return progress.readProgress(
       ...(args as Parameters<typeof progress.readProgress>),
     );
-  if (method === "progress.distribution")
-    return progress.distribution(args[0] as string);
   if (method === "progress.point")
     return progress.point(...(args as Parameters<typeof progress.point>));
+  if (method === "social.read") return social.read(args[0] as number);
   throw new Error(`Unknown database method: ${method}`);
 }
 

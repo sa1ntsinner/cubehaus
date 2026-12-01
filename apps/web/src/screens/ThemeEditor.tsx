@@ -15,6 +15,7 @@ import {
   type ThemeImage,
   type ThemeToken,
 } from "../theme-editor";
+import { Choice } from "./Choice";
 import "../design/theme-editor.css";
 
 /**
@@ -117,21 +118,21 @@ export function ThemeEditor({
       <ul data-part="theme-editor">
         <li data-setting="theme-base">
           <label htmlFor="theme-base">{t.base}</label>{" "}
-          <select
+          <Choice
             id="theme-base"
             value={draft.base}
             disabled={!enabled}
-            onChange={(event) =>
+            onChange={(picked) =>
               change({
                 ...draft,
-                base: event.currentTarget.value === "light" ? "light" : "dark",
+                base: picked === "light" ? "light" : "dark",
                 tokens: {},
               })
             }
           >
             <option value="dark">{words.settings.themeChoices.dark}</option>
             <option value="light">{words.settings.themeChoices.light}</option>
-          </select>
+          </Choice>
         </li>
         {THEME_TOKENS.map((token) => (
           <li key={token} data-setting={`theme-${token}`}>
@@ -191,17 +192,17 @@ export function ThemeEditor({
         {draft.image && (
           <li data-setting="theme-strength">
             <label htmlFor="theme-strength">{t.strength}</label>{" "}
-            <select
+            <Choice
               id="theme-strength"
               value={draft.image.strength}
               disabled={!enabled}
-              onChange={(event) =>
+              onChange={(picked) =>
                 draft.image &&
                 change({
                   ...draft,
                   image: {
                     ...draft.image,
-                    strength: Number(event.currentTarget.value),
+                    strength: Number(picked),
                   },
                 })
               }
@@ -211,7 +212,7 @@ export function ThemeEditor({
                   {Math.round(strength * 100)} %
                 </option>
               ))}
-            </select>
+            </Choice>
           </li>
         )}
         <li data-setting="theme-file">

@@ -19,8 +19,10 @@ import {
   type Provider,
   wcaRecords,
 } from "./oauth";
+import { pageBatches, pageEnd } from "./page";
 import { passkeyApi } from "./passkey";
 import { ApiError, type Context, type Env, json, readBody } from "./platform";
+import { adminApi, publicPage, socialApi, socialCleanup } from "./social";
 
 /** Only the site's own host serves accounts; workers.dev and others do not. */
 const apiHosts = ["cubehaus.app", "127.0.0.1", "localhost"];
@@ -116,17 +118,26 @@ async function sync(request: Request, env: Env, endpoint: string) {
     const from = Number(new URL(request.url).searchParams.get("cursor") ?? 0);
     if (!Number.isSafeInteger(from) || from < 0)
       throw new ApiError(400, "invalid_cursor");
-    const { results } =
-      await env.DB.prepare(`SELECT cursor, changes FROM sync_batch
-      WHERE account = ? AND cursor > ? ORDER BY cursor LIMIT 2`)
-        .bind(current.account, from)
-        .all<{ cursor: number; changes: string }>();
-    const page = results[0];
-    const body = JSON.stringify({
-      cursor: page?.cursor ?? from,
-      more: results.length > 1,
-      changes: page ? JSON.parse(page.changes) : [],
-    });
+    // One page is as many batches as fit the budget, in order: an account whose solves
+    // came one at a time holds one batch a solve, and a batch a request made a first
+    // sync or a download of 20 000 solves 20 000 requests. Sizes are read first (from
+    // the rows' headers, not their text) so a page of large batches stays small.
+    const { results: sizes } =
+      await env.DB.prepare(`SELECT cursor, octet_length(changes) AS size
+      FROM sync_batch WHERE account = ? AND cursor > ? ORDER BY cursor LIMIT ?`)
+        .bind(current.account, from, pageBatches + 1)
+        .all<{ cursor: number; size: number }>();
+    const upTo = pageEnd(sizes);
+    const { results } = upTo
+      ? await env.DB.prepare(`SELECT changes FROM sync_batch
+        WHERE account = ? AND cursor > ? AND cursor <= ? ORDER BY cursor`)
+          .bind(current.account, from, upTo)
+          .all<{ changes: string }>()
+      : { results: [] };
+    // Each batch is a JSON array already: joined as text, never parsed here.
+    const body = `{"cursor":${upTo || from},"more":${
+      upTo > 0 && upTo < (sizes.at(-1)?.cursor ?? 0)
+    },"changes":[${results.map((row) => row.changes.trim().slice(1, -1)).join(",")}]}`;
     const stream = new Blob([body])
       .stream()
       .pipeThrough(new CompressionStream("gzip"));
@@ -162,6 +173,15 @@ export async function handleApi(
     // The system browser an app opened, on its way to a provider; the hop token guards it.
     if (url.pathname === "/api/auth/browser")
       return await browserHop(request, env);
+    // A public profile's page is opened from anywhere: a link in a chat, a search.
+    if (url.pathname.startsWith("/u/"))
+      return (
+        (await publicPage(request, env)) ??
+        new Response("Not found", { status: 404 })
+      );
+    // The administrator's tool is not a browser: its key is its guard.
+    if (url.pathname === "/api/admin/profile")
+      return await adminApi(request, env);
     const origin = request.headers.get("origin");
     if (
       (origin !== null && origin !== url.origin) ||
@@ -174,6 +194,10 @@ export async function handleApi(
       return await appleNative(request, env);
     const passkey = /^\/api\/auth\/passkey\/([a-z]+)$/.exec(url.pathname);
     if (passkey?.[1]) return await passkeyApi(request, env, passkey[1]);
+    const social = /^\/api\/social\/([a-z]+(?:\/[a-f0-9]+)?)$/.exec(
+      url.pathname,
+    );
+    if (social?.[1]) return await socialApi(request, env, social[1], context);
     const match = /^\/api\/(auth|sync)\/([a-z]+)$/.exec(url.pathname);
     if (!match?.[2]) throw new ApiError(404, "not_found");
     if (match[1] === "auth" && oauthEndpoints.includes(match[2]))
@@ -199,6 +223,7 @@ export async function handleApi(
 export async function scheduled(_event: unknown, env: Env) {
   await cleanup(env);
   await nativeCleanup(env);
+  await socialCleanup(env);
 }
 
 export default { fetch: handleApi, scheduled };

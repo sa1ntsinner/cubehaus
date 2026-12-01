@@ -7,6 +7,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import {
   action,
+  choose,
   createSession,
   inspectionOff,
   keyboardSolve,
@@ -185,10 +186,8 @@ test("the cross and xcross solutions follow the scramble, back and forth", async
   await readyScramble(page);
   await page.keyboard.press("KeyL");
   await pickDrill(page, "easy-cross");
-  await sheet(page)
-    .locator('[data-action="training-length"]')
-    .selectOption("5");
-  await sheet(page).locator('[data-action="training-face"]').selectOption("D");
+  await choose(sheet(page).locator('[data-action="training-length"]'), "5");
+  await choose(sheet(page).locator('[data-action="training-face"]'), "D");
   await closeSheet(page);
   await expect(line(page)).toContainText("Drill: yellow cross in 5 moves");
 
@@ -214,9 +213,7 @@ test("the cross and xcross solutions follow the scramble, back and forth", async
   // Xcross in three on the same face: the slot is named by its two faces.
   await action(page, "drill-change").click();
   await pickDrill(page, "easy-xcross");
-  await sheet(page)
-    .locator('[data-action="training-length"]')
-    .selectOption("3");
+  await choose(sheet(page).locator('[data-action="training-length"]'), "3");
   await closeSheet(page);
   await expect(line(page)).toContainText("Drill: yellow xcross in 3 moves");
   const xcross = await readyScramble(page);

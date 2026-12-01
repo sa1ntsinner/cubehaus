@@ -1,0 +1,853 @@
+/**
+ * The profile's screens over the timer: my profile (#/profile), editing it
+ * (#/profile/edit), the people I follow (#/people) and someone's profile (#/u/<handle>).
+ */
+import {
+  eventLabels,
+  formatResult,
+  handleProblem,
+  liveStreak,
+  nameProblem,
+  normalizeHandle,
+  profileModel,
+} from "@cubehaus/social";
+import {
+  type FormEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { AccountClient } from "../account/client";
+import "../design/settings.css";
+import "../design/account.css";
+import "../design/profile.css";
+import { accountWords } from "../account/words";
+import type { Text } from "../text";
+import { type Seen, type SocialClient, SocialError } from "./client";
+import { profileOrigin } from "./origin";
+import { PhotoCrop } from "./PhotoCrop";
+import { ProfileView } from "./ProfileView";
+import { Flame, Photo, Switch } from "./parts";
+import type { LocalStats } from "./stats";
+import { socialWords } from "./words";
+
+type Props = {
+  route: string;
+  words: Text;
+  account: AccountClient;
+  social: SocialClient;
+  stats: LocalStats;
+};
+
+const codeOf = (error: unknown) =>
+  error instanceof SocialError ? error.code : "server_error";
+
+/** Escape goes the way the screen's way back goes. */
+function useEscape() {
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.repeat)
+        return;
+      // A field gives up its own text first; an open dialog closes itself.
+      if (document.querySelector("dialog[open]")) return;
+      document
+        .querySelector<HTMLAnchorElement>(
+          '[data-part="screen-layer"] main a[data-back]',
+        )
+        ?.click();
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
+}
+
+function copyText(text: string) {
+  return navigator.clipboard.writeText(text).then(
+    () => true,
+    () => false,
+  );
+}
+
+type Draft = { name: string; handle: string; asking: boolean };
+const draftKey = "cubehaus.profile.draft";
+function readDraft(): Draft | null {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
+    return draft &&
+      typeof draft.name === "string" &&
+      typeof draft.handle === "string" &&
+      typeof draft.asking === "boolean"
+      ? draft
+      : null;
+  } catch {
+    return null;
+  }
+}
+function writeDraft(draft: Draft | null) {
+  try {
+    if (draft) sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    else sessionStorage.removeItem(draftKey);
+  } catch {
+    /* A browser without session storage: the visit to the rules starts the screen anew. */
+  }
+}
+
+const linkOf = (handle: string) => `https://cubehaus.app/u/${handle}`;
+
+export function SocialScreens(props: Props) {
+  useEscape();
+  const { route } = props;
+  if (route === "#/profile/edit") return <ProfileEdit {...props} />;
+  if (route === "#/people") return <People {...props} />;
+  if (route.startsWith("#/u/"))
+    return (
+      <UserProfile
+        key={route}
+        {...props}
+        handle={normalizeHandle(decodeURIComponent(route.slice(4)))}
+      />
+    );
+  return <Profile {...props} />;
+}
+
+/** My profile: what this device counted, with the name and photo of the account. */
+function Profile({ words, account, social, stats }: Props) {
+  const language = words.language;
+  const t = socialWords(language);
+  const { account: signedIn } = useSyncExternalStore(
+    account.subscribe,
+    account.snapshot,
+  );
+  const { me, photo } = useSyncExternalStore(social.subscribe, social.snapshot);
+  const local = useSyncExternalStore(stats.subscribe, stats.snapshot);
+  useEffect(() => {
+    void social.load();
+  }, [social]);
+  const [origin] = useState(profileOrigin);
+  const model = useMemo(
+    () =>
+      profileModel(
+        {
+          handle: me?.handle ?? null,
+          name: me?.name ?? "",
+          photo: me?.photo ?? null,
+          wcaId: me?.wcaId ?? null,
+          summary: local.summary,
+        },
+        language,
+        Date.now(),
+        local.streak,
+      ),
+    [me, local, language],
+  );
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const back =
+    origin === "#/progress"
+      ? words.progress.title
+      : origin === "#/settings/account"
+        ? accountWords(language).title
+        : words.backToTimer;
+  return (
+    <main data-part="settings" data-screen="profile" data-no-timer>
+      <a href={origin} data-action="settings-close" data-back>
+        {back}
+      </a>
+      <ProfileView
+        model={model}
+        language={language}
+        words={t}
+        own
+        actions={
+          <p data-part="profile-actions">
+            {signedIn ? (
+              <>
+                <a href="#/profile/edit" data-action="profile-edit">
+                  {t.edit}
+                </a>
+                <a href="#/people" data-action="profile-people">
+                  {t.people}
+                </a>
+                {me?.public && me.handle && !me.hidden && (
+                  <button
+                    type="button"
+                    data-action="profile-copy"
+                    onClick={() =>
+                      void copyText(linkOf(me.handle ?? "")).then(setCopied)
+                    }
+                  >
+                    {copied ? t.copied : t.copyLink}
+                  </button>
+                )}
+              </>
+            ) : (
+              <a href="#/settings/account" data-action="profile-sign-in">
+                {t.signIn}
+              </a>
+            )}
+          </p>
+        }
+        note={signedIn && me && !me.public ? t.private : null}
+        photo={
+          <Photo
+            src={photo}
+            name={me?.name ?? ""}
+            handle={me?.handle ?? null}
+          />
+        }
+      />
+      {me?.hidden && (
+        <p data-part="profile-notice" role="status">
+          {t.hidden}
+        </p>
+      )}
+    </main>
+  );
+}
+
+function ProfileEdit({ words, account, social }: Props) {
+  const language = words.language;
+  const t = socialWords(language);
+  const { account: signedIn } = useSyncExternalStore(
+    account.subscribe,
+    account.snapshot,
+  );
+  const { me, photo } = useSyncExternalStore(social.subscribe, social.snapshot);
+  useEffect(() => {
+    void social.load();
+  }, [social]);
+  // What was typed and the open question outlive a visit to the rules page, which is a
+  // page of its own: coming back finds the screen as it was left.
+  const [kept] = useState(readDraft);
+  const [name, setName] = useState(kept?.name ?? me?.name ?? "");
+  const [handle, setHandle] = useState(kept?.handle ?? me?.handle ?? "");
+  // The profile arrives after the screen: the fields take it once.
+  const filled = useRef(kept !== null || me !== null);
+  useEffect(() => {
+    if (filled.current || !me) return;
+    filled.current = true;
+    setName(me.name);
+    setHandle(me.handle ?? "");
+  }, [me]);
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [asking, setAsking] = useState(kept?.asking ?? false);
+  useEffect(() => {
+    const changed =
+      asking ||
+      (me !== null && (name !== me.name || handle !== (me.handle ?? "")));
+    writeDraft(changed ? { name, handle, asking } : null);
+  }, [asking, name, handle, me]);
+  const [chosen, setChosen] = useState<Blob | null>(null);
+  const [copied, setCopied] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+
+  async function act(what: string, run: () => Promise<unknown>) {
+    setPending(what);
+    setError(null);
+    setMessage(null);
+    try {
+      await run();
+      return true;
+    } catch (failure) {
+      setError(t.error(codeOf(failure)));
+      return false;
+    } finally {
+      setPending(null);
+    }
+  }
+  const wanted = normalizeHandle(handle);
+  const changed =
+    me !== null && (name.trim() !== me.name || wanted !== (me.handle ?? ""));
+  const waits = !!me?.handleFree && wanted !== (me.handle ?? "");
+  function save(event: FormEvent) {
+    event.preventDefault();
+    const problem =
+      (wanted !== (me?.handle ?? "") ? handleProblem(wanted) : null) ??
+      nameProblem(name.trim());
+    if (problem) {
+      setError(t.error(problem));
+      return;
+    }
+    void act("save", () =>
+      social.change({
+        name,
+        ...(wanted !== (me?.handle ?? "") && { handle: wanted }),
+      }),
+    ).then((done) => done && setMessage(t.saved));
+  }
+  if (!signedIn)
+    return (
+      <main data-part="settings" data-screen="account" data-no-timer>
+        <a href="#/profile" data-action="settings-close" data-back>
+          {t.title}
+        </a>
+        <h1>{t.title}</h1>
+        <p data-part="profile-actions">
+          <a href="#/settings/account">{t.signIn}</a>
+        </p>
+      </main>
+    );
+  return (
+    <main
+      data-part="settings"
+      data-screen="account"
+      data-view="profile-edit"
+      data-no-timer
+    >
+      <a href="#/profile" data-action="settings-close" data-back>
+        {t.title}
+      </a>
+      <h1>{t.title}</h1>
+      <div data-part="profile-photo-row">
+        <Photo src={photo} name={name} handle={wanted || null} />
+        <span>
+          <label data-action="photo-choose">
+            {me?.photo ? t.changePhoto : t.choosePhoto}
+            <input
+              ref={file}
+              type="file"
+              accept="image/*"
+              disabled={pending !== null}
+              onChange={(event) => {
+                const picked = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (picked) {
+                  setError(null);
+                  setChosen(picked);
+                }
+              }}
+            />
+          </label>
+          {me?.photo && (
+            <button
+              type="button"
+              data-action="photo-remove"
+              disabled={pending !== null}
+              onClick={() => void act("photo", () => social.removePhoto())}
+            >
+              {t.removePhoto}
+            </button>
+          )}
+        </span>
+      </div>
+      <form data-part="account-form" onSubmit={save} noValidate>
+        <label data-part="account-field">
+          <span>{t.name}</span>
+          <input
+            name="name"
+            autoComplete="off"
+            maxLength={60}
+            value={name}
+            onChange={(event) => setName(event.currentTarget.value)}
+          />
+        </label>
+        <label data-part="account-field">
+          <span>{t.handle}</span>
+          <input
+            name="handle"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={21}
+            placeholder={t.handlePlaceholder}
+            value={handle}
+            onChange={(event) =>
+              setHandle(event.currentTarget.value.replace(/\s/g, ""))
+            }
+          />
+        </label>
+        <div data-part="account-message">
+          {error ? (
+            <p role="alert" data-error>
+              {error}
+            </p>
+          ) : waits ? (
+            <p role="status">{t.handleWait(me?.handleFree ?? 0)}</p>
+          ) : message ? (
+            <p role="status">{message}</p>
+          ) : null}
+        </div>
+        <button
+          type="submit"
+          data-part="account-submit"
+          aria-busy={pending === "save" || undefined}
+          disabled={!changed || waits || pending !== null}
+        >
+          {t.save}
+        </button>
+      </form>
+      <ul data-part="profile-switches">
+        <li>
+          <label htmlFor="profile-public">{t.public}</label>
+          <Switch
+            id="profile-public"
+            on={!!me?.public}
+            disabled={!me || pending !== null}
+            busy={pending === "public"}
+            onChange={(next) => {
+              if (!next) {
+                setAsking(false);
+                void act("public", () => social.change({ public: false }));
+              } else if (!me?.handle) setError(t.error("handle_needed"));
+              else if (!me.accepted) setAsking(true);
+              else void act("public", () => social.change({ public: true }));
+            }}
+          />
+        </li>
+        {asking && (
+          <li data-part="profile-ask">
+            <h2>{t.publicTitle}</h2>
+            <p>{t.publicBody}</p>
+            <p>
+              {t.publicRule}{" "}
+              <a
+                href={`terms.html#from-profile${language === "ru" ? "-ru" : ""}`}
+                data-action="page-open"
+              >
+                {t.rules}
+              </a>
+            </p>
+            <p data-part="profile-ask-actions">
+              <button
+                type="button"
+                data-action="profile-make-public"
+                disabled={pending !== null}
+                onClick={() =>
+                  void act("public", () =>
+                    social.change({ public: true, accept: true }),
+                  ).then((done) => done && setAsking(false))
+                }
+              >
+                {t.makePublic}
+              </button>
+              <button
+                type="button"
+                data-action="profile-ask-cancel"
+                onClick={() => setAsking(false)}
+              >
+                {t.cancel}
+              </button>
+            </p>
+          </li>
+        )}
+        <li>
+          <label htmlFor="profile-times">{t.times}</label>
+          <Switch
+            id="profile-times"
+            on={!!me?.times}
+            disabled={!me?.public || pending !== null}
+            busy={pending === "times"}
+            onChange={(next) =>
+              void act("times", () => social.change({ times: next }))
+            }
+          />
+        </li>
+        {me?.public && me.handle && !me.hidden && (
+          <li data-part="profile-link">
+            <a href={`/u/${me.handle}`} target="_blank" rel="noopener">
+              cubehaus.app/u/{me.handle}
+            </a>
+            <button
+              type="button"
+              data-action="profile-copy"
+              onClick={() =>
+                void copyText(linkOf(me.handle ?? "")).then((done) => {
+                  setCopied(done);
+                  setTimeout(() => setCopied(false), 1600);
+                })
+              }
+            >
+              {copied ? t.copied : t.copyLink}
+            </button>
+          </li>
+        )}
+      </ul>
+      {me?.hidden && (
+        <p data-part="profile-notice" role="status">
+          {t.hidden}
+        </p>
+      )}
+      {chosen && (
+        <PhotoCrop
+          file={chosen}
+          words={t}
+          onCancel={() => setChosen(null)}
+          onDone={async (cut) => {
+            await social.setPhoto(cut);
+            setChosen(null);
+          }}
+        />
+      )}
+    </main>
+  );
+}
+
+function People({ words, account, social }: Props) {
+  const language = words.language;
+  const t = socialWords(language);
+  const { account: signedIn } = useSyncExternalStore(
+    account.subscribe,
+    account.snapshot,
+  );
+  const { people, blocked } = useSyncExternalStore(
+    social.subscribe,
+    social.snapshot,
+  );
+  const [handle, setHandle] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (signedIn) void social.people().catch(() => undefined);
+  }, [social, signedIn]);
+  const now = Date.now();
+  function follow(event: FormEvent) {
+    event.preventDefault();
+    const wanted = normalizeHandle(handle);
+    if (!wanted) return;
+    if (handleProblem(wanted) === "handle_form") {
+      setError(t.error("not_found"));
+      return;
+    }
+    setPending(true);
+    setError(null);
+    social
+      .follow(wanted)
+      .then(
+        () => setHandle(""),
+        (failure) => setError(t.error(codeOf(failure))),
+      )
+      .finally(() => setPending(false));
+  }
+  return (
+    <main
+      data-part="settings"
+      data-screen="account"
+      data-view="people"
+      data-no-timer
+    >
+      <a href="#/profile" data-action="settings-close" data-back>
+        {t.title}
+      </a>
+      <h1>{t.people}</h1>
+      {signedIn ? (
+        <>
+          <form data-part="people-follow" onSubmit={follow}>
+            <label data-part="account-field">
+              <span aria-hidden="true">@</span>
+              <input
+                name="handle"
+                aria-label={t.handle}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                maxLength={21}
+                placeholder={t.handlePlaceholder}
+                value={handle}
+                onChange={(event) => {
+                  setError(null);
+                  setHandle(event.currentTarget.value.replace(/[\s@]/g, ""));
+                }}
+              />
+            </label>
+            <button
+              type="submit"
+              data-action="people-follow"
+              disabled={pending || !handle}
+              aria-busy={pending || undefined}
+            >
+              {t.follow}
+            </button>
+          </form>
+          <div data-part="account-message">
+            {error && (
+              <p role="alert" data-error>
+                {error}
+              </p>
+            )}
+          </div>
+          <ul data-part="people">
+            {(people ?? []).map((person) => {
+              const streak = liveStreak(
+                { streak: person.streak, last: person.last, off: person.off },
+                now,
+              );
+              return (
+                <li key={person.handle}>
+                  <a href={`#/u/${person.handle}`}>
+                    <Photo
+                      id={person.photo}
+                      name={person.name}
+                      handle={person.handle}
+                    />
+                    <span data-part="people-name">
+                      {person.name || `@${person.handle}`}
+                    </span>
+                    {person.pb && (
+                      <span data-part="people-pb">
+                        {eventLabels[person.pb.e]}{" "}
+                        {person.pb.k === "s"
+                          ? words.progress.single
+                          : `ao${person.pb.k.slice(1)}`}{" "}
+                        <b>
+                          {formatResult(
+                            person.pb.e,
+                            person.pb.v,
+                            person.pb.k !== "s",
+                          )}
+                        </b>
+                      </span>
+                    )}
+                    <span
+                      data-part="people-streak"
+                      data-today={streak.today}
+                      data-live={streak.days > 0}
+                      title={
+                        streak.days > 0
+                          ? `${streak.days} ${words.progress.practice.run(streak.days)}`
+                          : undefined
+                      }
+                    >
+                      <Flame />
+                      {streak.days}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+          {blocked.length > 0 && (
+            <>
+              <h2>{t.blocked}</h2>
+              <ul data-part="people-blocked">
+                {blocked.map((name) => (
+                  <li key={name}>
+                    <span>@{name}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void social
+                          .unblock(name)
+                          .catch((failure) =>
+                            setError(t.error(codeOf(failure))),
+                          )
+                      }
+                    >
+                      {t.unblock}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      ) : (
+        <p data-part="profile-actions">
+          <a href="#/settings/account">{t.signInFollow}</a>
+        </p>
+      )}
+    </main>
+  );
+}
+
+function UserProfile({ words, social, handle }: Props & { handle: string }) {
+  const language = words.language;
+  const t = socialWords(language);
+  const [seen, setSeen] = useState<Seen | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const [reason, setReason] = useState("photo");
+  const [note, setNote] = useState("");
+  const [reported, setReported] = useState(false);
+  useLayoutEffect(() => {
+    let live = true;
+    social.see(handle).then(
+      (answer) => live && setSeen(answer),
+      (failure) => live && setMissing(codeOf(failure)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [social, handle]);
+  const model = useMemo(
+    () => (seen ? profileModel(seen.profile, language, Date.now()) : null),
+    [seen, language],
+  );
+  async function act(run: () => Promise<unknown>) {
+    setPending(true);
+    setError(null);
+    try {
+      await run();
+      return true;
+    } catch (failure) {
+      setError(t.error(codeOf(failure)));
+      return false;
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <main data-part="settings" data-screen="profile" data-no-timer>
+      <a href="#/people" data-action="settings-close" data-back>
+        {t.people}
+      </a>
+      {missing && (
+        <p data-part="profile-missing">
+          {missing === "not_found" ? t.missing : t.error(missing)}
+        </p>
+      )}
+      {seen && model && (
+        <ProfileView
+          model={model}
+          language={language}
+          words={t}
+          own={seen.own}
+          actions={
+            !seen.own && (
+              <>
+                <p data-part="profile-actions">
+                  {!seen.signedIn ? (
+                    <a href="#/settings/account">{t.signInFollow}</a>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        data-action={
+                          seen.following ? "profile-unfollow" : "profile-follow"
+                        }
+                        data-main={seen.following ? undefined : ""}
+                        disabled={pending}
+                        onClick={() =>
+                          void act(() =>
+                            seen.following
+                              ? social.unfollow(handle)
+                              : social.follow(handle),
+                          ).then(
+                            (done) =>
+                              done &&
+                              setSeen({
+                                ...seen,
+                                following: !seen.following,
+                              }),
+                          )
+                        }
+                      >
+                        {seen.following ? t.unfollow : t.follow}
+                      </button>
+                      <button
+                        type="button"
+                        data-action="profile-report"
+                        aria-expanded={reporting}
+                        disabled={pending || reported}
+                        onClick={() => setReporting(!reporting)}
+                      >
+                        {reported ? t.reported : t.report}
+                      </button>
+                      <button
+                        type="button"
+                        data-action="profile-block"
+                        disabled={pending}
+                        onClick={() =>
+                          void act(() => social.block(handle)).then((done) => {
+                            if (done)
+                              document
+                                .querySelector<HTMLAnchorElement>(
+                                  '[data-part="screen-layer"] main a[data-back]',
+                                )
+                                ?.click();
+                          })
+                        }
+                      >
+                        {t.block}
+                      </button>
+                    </>
+                  )}
+                </p>
+                {error && (
+                  <p data-part="profile-notice" role="alert" data-error>
+                    {error}
+                  </p>
+                )}
+                {reporting && !reported && (
+                  <form
+                    data-part="profile-report"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void act(() => social.report(handle, reason, note)).then(
+                        (done) => {
+                          if (!done) return;
+                          setReported(true);
+                          setReporting(false);
+                        },
+                      );
+                    }}
+                  >
+                    <fieldset>
+                      <legend>{t.reason}</legend>
+                      {Object.entries(t.reasons).map(([value, label]) => (
+                        <label key={value}>
+                          <input
+                            type="radio"
+                            name="reason"
+                            value={value}
+                            checked={reason === value}
+                            onChange={() => setReason(value)}
+                          />
+                          <span>{label}</span>
+                        </label>
+                      ))}
+                    </fieldset>
+                    <textarea
+                      name="note"
+                      aria-label={t.note}
+                      placeholder={t.note}
+                      maxLength={500}
+                      rows={3}
+                      value={note}
+                      onChange={(event) => setNote(event.currentTarget.value)}
+                    />
+                    <p data-part="profile-ask-actions">
+                      <button
+                        type="submit"
+                        data-action="profile-report-send"
+                        disabled={pending}
+                      >
+                        {t.send}
+                      </button>
+                      <button
+                        type="button"
+                        data-action="profile-ask-cancel"
+                        onClick={() => setReporting(false)}
+                      >
+                        {t.cancel}
+                      </button>
+                    </p>
+                  </form>
+                )}
+              </>
+            )
+          }
+          photo={
+            <Photo
+              id={seen.profile.photo}
+              name={seen.profile.name}
+              handle={seen.profile.handle}
+            />
+          }
+        />
+      )}
+    </main>
+  );
+}

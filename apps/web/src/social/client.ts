@@ -1,0 +1,306 @@
+/**
+ * The profile, the people followed and what is published of this device's solving, kept
+ * on the account's server (server/social.ts). Signed out there is none of it: the streak
+ * and the achievements are counted on the device all the same (social/stats.ts).
+ */
+import type { Summary } from "@cubehaus/social";
+import type { AccountClient } from "../account/client";
+import { apiFetch, nativeAccount } from "../account/transport";
+
+export type OwnProfile = {
+  handle: string | null;
+  name: string;
+  public: boolean;
+  times: boolean;
+  accepted: boolean;
+  hidden: boolean;
+  photo: string | null;
+  wcaId: string | null;
+  handleFree: number;
+};
+export type PublicProfile = {
+  handle: string;
+  name: string;
+  photo: string | null;
+  wcaId: string | null;
+  times: boolean;
+  summary: Summary | null;
+};
+export type Person = {
+  handle: string;
+  name: string;
+  photo: string | null;
+  streak: number;
+  last: string | null;
+  off: number;
+  pb: Summary["pb"];
+};
+export type Seen = {
+  profile: PublicProfile;
+  following: boolean;
+  own: boolean;
+  signedIn: boolean;
+};
+
+export class SocialError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+async function request<T>(path: string, body?: object): Promise<T> {
+  let response: Response;
+  try {
+    response = await apiFetch(
+      `/api/social/${path}`,
+      body
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {},
+    );
+  } catch {
+    throw new SocialError("offline");
+  }
+  if (!response.ok) {
+    const answer = await response.json().catch(() => ({}));
+    throw new SocialError(
+      typeof answer.error === "string" ? answer.error : "server_error",
+    );
+  }
+  return response.json();
+}
+
+type Snapshot = {
+  /** The account this is the profile of; null signed out. */
+  account: string | null;
+  me: OwnProfile | null;
+  /** The owner's own photo as a data address: shown even while the profile is private. */
+  photo: string | null;
+  people: Person[] | null;
+  blocked: string[];
+};
+
+const kept = "cubehaus.profile.v1";
+const publishedKey = "cubehaus.profile.published";
+
+function read<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+function write(key: string, value: unknown) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* The server has it; the next start reads it again. */
+  }
+}
+
+const photos = new Map<string, Promise<string>>();
+/**
+ * Where an `<img>` finds a public photo. On the web its own address; the apps' pages are
+ * not on cubehaus.app and may not load pictures from it, so the app's native code fetches
+ * the bytes and the page shows them from memory.
+ */
+export function photoAddress(id: string): string | Promise<string> {
+  const path = `/api/social/photo/${id}`;
+  if (!nativeAccount()) return path;
+  let found = photos.get(id);
+  if (!found) {
+    found = apiFetch(path).then(async (response) => {
+      if (!response.ok) throw new SocialError("not_found");
+      return URL.createObjectURL(await response.blob());
+    });
+    found.catch(() => photos.delete(id));
+    photos.set(id, found);
+  }
+  return found;
+}
+
+export function createSocialClient(account: AccountClient) {
+  let snapshot: Snapshot = {
+    account: null,
+    me: null,
+    photo: null,
+    people: null,
+    blocked: [],
+  };
+  const listeners = new Set<() => void>();
+  let summary: Summary | null = null;
+  let loading: Promise<void> | null = null;
+
+  function publish(patch: Partial<Snapshot>) {
+    snapshot = { ...snapshot, ...patch };
+    if (snapshot.account)
+      write(kept, {
+        account: snapshot.account,
+        me: snapshot.me,
+        photo: snapshot.photo,
+      });
+    for (const listener of listeners) listener();
+  }
+
+  async function ownPhoto(me: OwnProfile) {
+    if (!me.photo) return null;
+    const held = read<{ id: string; photo: string }>(`${kept}.photo`);
+    if (held?.id === me.photo) return held.photo;
+    const { type, data } = await request<{ type: string; data: string }>(
+      "myphoto",
+    );
+    const photo = `data:${type};base64,${data}`;
+    write(`${kept}.photo`, { id: me.photo, photo });
+    return photo;
+  }
+
+  async function sendSummary() {
+    const { me, account: id } = snapshot;
+    if (!summary || !me?.public || !id) return;
+    const text = JSON.stringify(summary);
+    const mark = `${id}:${me.handle}:${me.times}:${text}`;
+    if (read<string>(publishedKey) === mark) return;
+    try {
+      await request("summary", { summary });
+      write(publishedKey, mark);
+    } catch {
+      /* The next change, or the next start, sends it. */
+    }
+  }
+
+  function load() {
+    const id = snapshot.account;
+    if (!id) return Promise.resolve();
+    loading ??= (async () => {
+      try {
+        const { profile } = await request<{ profile: OwnProfile }>("me");
+        if (snapshot.account !== id) return;
+        publish({ me: profile });
+        const photo = await ownPhoto(profile).catch(() => null);
+        if (snapshot.account !== id) return;
+        publish({ photo });
+        await sendSummary();
+      } catch (error) {
+        // An older server has no profiles: the account works without one.
+        if (!(error instanceof SocialError)) throw error;
+      } finally {
+        loading = null;
+      }
+    })();
+    return loading;
+  }
+
+  function follow() {
+    const id = account.snapshot().account?.id ?? null;
+    if (id === snapshot.account) return;
+    if (!id) {
+      write(kept, null);
+      write(`${kept}.photo`, null);
+      write(publishedKey, null);
+      snapshot = {
+        account: null,
+        me: null,
+        photo: null,
+        people: null,
+        blocked: [],
+      };
+      for (const listener of listeners) listener();
+      return;
+    }
+    const held = read<{ account: string; me: OwnProfile; photo: string }>(kept);
+    snapshot = {
+      account: id,
+      me: held?.account === id ? held.me : null,
+      photo: held?.account === id ? held.photo : null,
+      people: null,
+      blocked: [],
+    };
+    for (const listener of listeners) listener();
+    void load();
+  }
+  account.subscribe(follow);
+  follow();
+
+  async function change(body: object) {
+    const { profile } = await request<{ profile: OwnProfile }>("profile", body);
+    publish({ me: profile });
+    await sendSummary();
+    return profile;
+  }
+
+  return {
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    snapshot: () => snapshot,
+    load,
+    change,
+    /** A square WebP or JPEG, already cut and made small on the device. */
+    async setPhoto(file: Blob) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000)
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const data = btoa(binary);
+      const { photo: id } = await request<{ photo: string }>("photo", {
+        type: file.type,
+        data,
+      });
+      const photo = `data:${file.type};base64,${data}`;
+      write(`${kept}.photo`, { id, photo });
+      if (snapshot.me) publish({ me: { ...snapshot.me, photo: id }, photo });
+    },
+    async removePhoto() {
+      await request("photo", { remove: true });
+      write(`${kept}.photo`, null);
+      if (snapshot.me)
+        publish({ me: { ...snapshot.me, photo: null }, photo: null });
+    },
+    /** What this device counted, for the public profile; sent only when it changed. */
+    offer(next: Summary) {
+      summary = next;
+      void sendSummary();
+    },
+    async people() {
+      const answer = await request<{ people: Person[]; blocked: string[] }>(
+        "people",
+      );
+      publish(answer);
+      return answer;
+    },
+    see: (handle: string) =>
+      request<Seen>(`user?h=${encodeURIComponent(handle)}`),
+    async follow(handle: string) {
+      await request("follow", { handle });
+      await this.people().catch(() => undefined);
+    },
+    async unfollow(handle: string) {
+      await request("unfollow", { handle });
+      publish({
+        people: snapshot.people?.filter((p) => p.handle !== handle) ?? null,
+      });
+    },
+    async block(handle: string) {
+      await request("block", { handle });
+      publish({
+        people: snapshot.people?.filter((p) => p.handle !== handle) ?? null,
+        blocked: [...snapshot.blocked.filter((h) => h !== handle), handle],
+      });
+    },
+    async unblock(handle: string) {
+      await request("unblock", { handle });
+      publish({ blocked: snapshot.blocked.filter((h) => h !== handle) });
+    },
+    report: (handle: string, reason: string, note: string) =>
+      request("report", { handle, reason, note }),
+    /** For Download my data: everything the server holds of the profile. */
+    exported: () => request<Record<string, unknown>>("export"),
+  };
+}
+
+export type SocialClient = ReturnType<typeof createSocialClient>;

@@ -65,9 +65,12 @@ import {
   changeSetting,
   defaultSettings,
   loadSettings,
+  migrateSessionScope,
   resetAllSettings,
   type Settings,
+  sessionIsApart,
   sessionSettingsKey,
+  setSessionApart,
 } from "./settings";
 import { text } from "./text";
 import { loadTheme, saveTheme, type ThemeDocument } from "./theme-document";
@@ -103,6 +106,8 @@ export interface AppView {
   /** The newest delete or penalty, which a phone offers to undo for a few seconds. */
   undoOffer: { at: number; kind: UndoOfferKind } | undefined;
   settings: Settings;
+  /** The open session keeps its own settings of solving (settings.ts `scopedSettings`). */
+  apart: boolean;
   keymap: Keymap;
   /** The custom theme as stored, or null when none was made. */
   customTheme: ThemeDocument | null;
@@ -235,6 +240,10 @@ export function createAppState(
   let current: Session | null = null;
   let previousId: string | null = null;
   let settings = defaultSettings();
+  let apart = false;
+  // Settings stored the earlier way are moved over once, and looked at again whenever
+  // the history is read anew (a restore, another device's changes).
+  let scopeSettled = false;
   let keymap: Keymap = {};
   let customTheme: ThemeDocument | null = null;
   let sessions: Session[] = [];
@@ -313,6 +322,7 @@ export function createAppState(
       undoDeletedAt: history.deletedAt,
       undoOffer: history.offer,
       settings,
+      apart,
       keymap,
       customTheme,
       unsaved: journal.durability() === "memory" ? journal.all().length : 0,
@@ -384,6 +394,7 @@ export function createAppState(
   }
 
   async function rereadRestored(db: Store) {
+    scopeSettled = false;
     keymap = parseKeymap(await db.settings.get(keymapKey));
     customTheme = await loadTheme(db.settings);
     ({
@@ -423,11 +434,16 @@ export function createAppState(
     const loaded = await db.solves.series(session.id);
     markOpenStep("series-read");
     const page = await db.solves.page(session.id, { limit: pageLimit });
+    if (!scopeSettled || !remember) {
+      await migrateSessionScope(db.settings, sessions);
+      scopeSettled = true;
+    }
     const loadedSettings = await loadSettings(
       db.settings,
       session.id,
       session.event,
     );
+    const loadedApart = await sessionIsApart(db.settings, session.id);
     // The one open before is kept with the current one, in one write.
     const previous =
       current && current.id !== session.id ? current.id : previousId;
@@ -439,6 +455,7 @@ export function createAppState(
       previousId = previous;
     }
     settings = loadedSettings;
+    apart = loadedApart;
     current = session;
     // Another session: back to its newest, nothing picked, no repeat.
     shown = null;
@@ -1191,14 +1208,17 @@ export function createAppState(
           { [keymapKey]: "{}" },
         );
         keymap = {};
-        if (current)
+        if (current) {
           settings = await loadSettings(db.settings, current.id, current.event);
+          apart = false;
+        }
       }).then(() => before);
     },
     /** Undo of the reset: the stored settings as `resetSettings` found them. */
     restoreSettings(before: Readonly<Record<string, string>>): Promise<void> {
       return edit(async (db) => {
         await db.settings.setAll(before);
+        scopeSettled = false;
         keymap = parseKeymap(await db.settings.get(keymapKey));
         if (current) {
           settings = await loadSettings(db.settings, current.id, current.event);
@@ -1206,14 +1226,30 @@ export function createAppState(
         }
       });
     },
-    // A setting for one session, or for every session without one of its own.
+    /** Sets the session apart with its own settings of solving, or back with the rest. */
+    setApart(sessionId: string, on: boolean): Promise<void> {
+      return edit(async (db) => {
+        const session = sessions.find((item) => item.id === sessionId);
+        if (!session) return;
+        // A choice about the session: it stays after an import.
+        await db.sessions.adopt(sessionId);
+        await setSessionApart(db.settings, sessionId, session.event, on);
+        if (current) {
+          settings = await loadSettings(db.settings, current.id, current.event);
+          apart = await sessionIsApart(db.settings, current.id);
+        }
+      });
+    },
+    // A setting of the device, or one of solving: the session's own when it is set
+    // apart, otherwise every session's (settings.ts `changeSetting`).
     setSetting<K extends keyof Settings>(
       key: K,
       value: Settings[K],
       sessionId?: string,
     ): Promise<void> {
       return edit(async (db) => {
-        // A session's own setting is a choice about it: it stays after an import.
+        // A setting of solving changed in a session is a choice made in it: the
+        // session stays after an import.
         if (sessionId) await db.sessions.adopt(sessionId);
         await changeSetting(
           db.settings,

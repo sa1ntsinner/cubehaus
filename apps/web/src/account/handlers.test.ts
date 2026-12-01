@@ -116,6 +116,37 @@ it("verifies email, exchanges ordered batches, resets credentials, revokes devic
     ).status,
   ).toBe(200);
 
+  // A name the person typed is theirs even when it reads like one the app gives: `PC`
+  // typed on one device shows on every device, and the app's own correction of a name
+  // (`auto`) never replaces it. The app may still correct a name nobody typed.
+  const own = loggedIn.devices.find(
+    (item: { current: boolean }) => item.current,
+  );
+  expect(own.named).toBe(false);
+  await request("auth/rename", { id: own.id, name: "Mac", auto: true }, first);
+  await request("auth/rename", { id: otherDevice.id, name: "PC" }, first);
+  await request(
+    "auth/rename",
+    { id: otherDevice.id, name: "Windows PC · Chrome", auto: true },
+    first,
+  );
+  const renamed = await (
+    await request("auth/account", undefined, first)
+  ).json();
+  expect(
+    renamed.devices
+      .map((item: { name: string; named: boolean }) => [item.name, item.named])
+      .sort(),
+  ).toEqual([
+    ["Mac", false],
+    ["PC", true],
+  ]);
+  await request(
+    "auth/rename",
+    { id: otherDevice.id, name: "Other browser" },
+    first,
+  );
+
   const changes = [
     {
       table: "setting",
@@ -182,13 +213,16 @@ it("verifies email, exchanges ordered batches, resets credentials, revokes devic
       response.body.pipeThrough(new DecompressionStream("gzip")),
     ).json();
   };
+  // A page is every batch that fits it, in order, so a long history is a few requests.
   const page = await read(0);
-  expect(page).toMatchObject({ changes: changes.slice(0, 1), more: true });
-  const next = await read(page.cursor);
-  expect(next).toMatchObject({ changes: changes.slice(1), more: true });
-  expect(await read(next.cursor)).toMatchObject({
-    changes: [kept],
+  expect(page).toMatchObject({
+    changes: [...changes, kept],
     more: false,
+  });
+  expect(await read(page.cursor)).toEqual({
+    cursor: page.cursor,
+    more: false,
+    changes: [],
   });
   expect(
     (await request("auth/revoke", { id: otherDevice.id }, first)).status,

@@ -1,3 +1,4 @@
+import type { BigSetId } from "./big-picture";
 import type { Metrics } from "./metrics";
 
 export type LastLayerSet = "pll" | "oll" | "coll";
@@ -9,7 +10,19 @@ export type SetId =
   | "f2l-back"
   | "f2l-back-left"
   | LastSlotSetId
-  | TwoSetId;
+  | TwoSetId
+  | OneHandedSetId
+  | BigSetId;
+
+/**
+ * One-handed PLL and OLL: the same cases with algorithms chosen for one hand, written for
+ * the left hand (`-right`: each seen in the mirror, for the right).
+ */
+export type OneHandedSetId =
+  | "oh-pll"
+  | "oh-oll"
+  | "oh-pll-right"
+  | "oh-oll-right";
 
 /**
  * Last slot: insert the joined pair (R U' R' or F' U F, front right) and orient the last
@@ -35,12 +48,14 @@ export type TrainerCaseData = {
   /** PLL: edges, corners, adjacent, diagonal, g. OLL: its edge shape. COLL: its corners' shape. */
   group: string;
   /**
-   * The case's member as the main algorithm expects it: last-layer digits (llKey), or for
-   * F2L the pair's corner place, twist, edge place and flip.
+   * The case's displayed member: last-layer digits (llKey), for F2L
+   * the pair's corner place, twist, edge place and flip, for a 4×4 or 5×5 case its
+   * picture's letters (big-picture.ts).
    */
   state: string;
   /** Best first; `auf` is the U turns before it, counted from the picture. */
   algs: readonly { moves: string; auf: number; metrics: Metrics }[];
+  retiredAlgs?: TrainerCaseData["algs"];
   recognise: { en: string; ru: string } | null;
   /**
    * F2L only: what the main algorithm does, in plain words read from the cube model as it
@@ -48,7 +63,10 @@ export type TrainerCaseData = {
    */
   idea?: { en: string; ru: string } | null;
   subsets: readonly string[];
-  /** 2×2, last slot and CMLL: drill scrambles made at build time, each leading to the case. */
+  /**
+   * 2×2, last slot, CMLL and the big cubes: drill scrambles made at build time, each
+   * leading to the case.
+   */
   scrambles?: readonly string[];
   /**
    * Last slot only: the case's pictures, `top` as the OLL pictures (21 letters), `slot` as

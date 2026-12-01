@@ -1,4 +1,11 @@
-import { MAIN_BEFORE_REVIEW, REVIEW_LIVE_AT, trainerSet } from "@cubehaus/algs";
+import {
+  LISTS_LIVE_AT,
+  MAIN_BEFORE_LISTS,
+  MAIN_BEFORE_REVIEW,
+  REVIEW_LIVE_AT,
+  SCORE_LIVE_AT,
+  trainerSet,
+} from "@cubehaus/algs";
 import { describe, expect, it, test } from "vitest";
 import { texts } from "./text";
 import {
@@ -142,8 +149,21 @@ test("a case drilled before the review changed its main algorithm keeps the one 
   // The same from the same data every time, in any order of the attempts.
   expect(learntChoices({}, "pll", [...before].reverse())).toEqual(learnt);
 
-  // First drilled after the change, or never: the new one.
-  expect(learntChoices({}, "pll", [attempt(e.id, at(5))])).toEqual({});
+  // First drilled between the review and the community lists: the review's find, which
+  // was the main algorithm then. Its earliest attempt decides, whatever came later.
+  const between = MAIN_BEFORE_LISTS[e.id];
+  expect(between).toBeDefined();
+  expect(between).not.toBe(old);
+  expect(
+    learntChoices({}, "pll", [
+      attempt(e.id, LISTS_LIVE_AT + 60_000),
+      attempt(e.id, at(5)),
+    ]),
+  ).toEqual({ [`pll/${e.id}`]: between });
+  // First drilled after the last change, or never: the new one.
+  expect(
+    learntChoices({}, "pll", [attempt(e.id, SCORE_LIVE_AT + 60_000)]),
+  ).toEqual({});
   expect(learntChoices({}, "pll", [])).toEqual({});
   // Another set's attempts on the same id say nothing about this one.
   expect(learntChoices({}, "oll", before)).toEqual({});
@@ -278,20 +298,20 @@ test("the 2×2's swapped bottoms are named in the interface's language, in the s
 });
 
 test("a case whose main algorithm changed keeps the one chosen as mine, and says how many others there are", () => {
-  // PLL E: the review put a new main algorithm first and kept the three it had.
+  // PLL E: the lists put the algorithm cubers use first and kept what shipped before.
   const e = trainerSet("pll").find((c) => c.label === "E");
   if (!e) throw new Error("no E");
-  expect(e.algs).toHaveLength(4);
-  const before = "x' R U' R' D R U R' D' R U R' D R U' R' D' x";
+  const before = "R2 U R' U' y R U R' U' R U R' U' R U R' y' R U' R2";
+  expect(e.algs[0]?.moves).not.toBe(before);
   const stored = parseChoices(JSON.stringify({ [`pll/${e.id}`]: before }));
   expect(myAlg(e, stored, "pll").moves).toBe(before);
   const others = otherAlgs(e, stored, "pll");
-  expect(others).toHaveLength(3);
+  expect(others).toHaveLength(e.algs.length - 1);
   expect(others[0]?.moves).toBe(e.algs[0]?.moves);
-  expect(texts.en.train.more(others.length)).toBe("3 more");
-  expect(texts.ru.train.more(others.length)).toBe("Ещё 3");
-  // Nothing chosen: the new main leads, three more.
-  expect(otherAlgs(e, {}, "pll")).toHaveLength(3);
+  expect(texts.en.train.more(3)).toBe("3 more");
+  expect(texts.ru.train.more(3)).toBe("Ещё 3");
+  // Nothing chosen: the new main leads, the others after it.
+  expect(otherAlgs(e, {}, "pll")).toHaveLength(e.algs.length - 1);
 });
 
 test("OLLCP stands under OLL, its cases named by their number in a group", () => {

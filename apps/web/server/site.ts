@@ -25,8 +25,9 @@ const signInSites = [
 /**
  * Scripts and styles only from this site (the database's WebAssembly is compiled from
  * its own file), images also from data: (small marks inlined by the build) and blob: (a
- * custom background), connections to this site, to the phone pad's socket and to the
- * page's own blobs (only the origin that made a blob can read it).
+ * custom background), connections to this site, to the phone pad's socket, to the
+ * page's own blobs (only the origin that made a blob can read it) and to the two AI
+ * providers a person may bring a key for.
  */
 export const contentSecurityPolicy = [
   "default-src 'self'",
@@ -34,7 +35,10 @@ export const contentSecurityPolicy = [
   "style-src 'self'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self' blob: wss://cubehaus.app",
+  // Ask AI (src/ai/provider.ts) talks from the page to the provider the person set up
+  // with their own key: these two hosts and no other. A custom address is the desktop
+  // app's, whose native code makes the request.
+  "connect-src 'self' blob: wss://cubehaus.app https://api.anthropic.com https://api.openai.com",
   "worker-src 'self'",
   "manifest-src 'self'",
   "frame-src 'none'",
@@ -125,7 +129,7 @@ const screens = new Map([
 ]);
 
 /** The plain pages, which also answer at their file's address without a redirect. */
-export const plainPages = ["privacy", "support", "licenses"];
+export const plainPages = ["privacy", "terms", "support", "licenses"];
 
 const localHosts = ["127.0.0.1", "localhost"];
 
@@ -170,7 +174,8 @@ export function route(url: URL, method: string): Route {
 }
 
 /** The Worker's own addresses: everything else is served by Cloudflare without it. */
-export const workerPaths = ["/api/*", "/.well-known/*"];
+/** A public profile's page (/u/<handle>) is written by the Worker (server/social.ts). */
+export const workerPaths = ["/api/*", "/.well-known/*", "/u/*"];
 
 /**
  * The `_redirects` file of the build: what route() does for addresses the Worker no

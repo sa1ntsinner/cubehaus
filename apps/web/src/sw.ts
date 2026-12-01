@@ -21,7 +21,7 @@ const assets = new URL("assets/", scope).href;
 // The static pages beside the app answer a page load as themselves, under either address
 // (server/site.ts serves both).
 const pages = new Map(
-  ["privacy", "support", "licenses"].flatMap((name) => {
+  ["privacy", "terms", "support", "licenses"].flatMap((name) => {
     const file = new URL(`${name}.html`, scope).href;
     return [
       [file, file],

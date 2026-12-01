@@ -6,9 +6,12 @@ import {
   defaultSettings,
   isTrainingProfile,
   loadSettings,
+  migrateSessionScope,
   parseStoredSettings,
   resetAllSettings,
   resolveSettings,
+  sessionIsApart,
+  setSessionApart,
 } from "./settings";
 
 function memoryStore() {
@@ -18,6 +21,9 @@ function memoryStore() {
     get: async (key: string) => values.get(key) ?? null,
     set: async (key: string, value: string) => {
       values.set(key, value);
+    },
+    setAll: async (all: Readonly<Record<string, string>>) => {
+      for (const [key, value] of Object.entries(all)) values.set(key, value);
     },
   };
 }
@@ -87,7 +93,7 @@ describe("settings", () => {
     });
   });
 
-  test("the cross colour is the session's: any by default, assigned from the colours in play", async () => {
+  test("the cross colour is every session's: any by default, assigned from the colours in play", async () => {
     const store = memoryStore();
     await changeSetting(store, "cross", "assigned", "s1", "333");
     await changeSetting(
@@ -100,7 +106,7 @@ describe("settings", () => {
     const s1 = await loadSettings(store, "s1", "333");
     expect(s1.cross).toBe("assigned");
     expect(s1.crossColours).toEqual(["yellow", "white"]);
-    // Another session of the puzzle starts as the last one was set.
+    // It holds for every session, not only the one it was changed in.
     expect((await loadSettings(store, "s2", "333")).cross).toBe("assigned");
     for (const bad of [[], ["white", "white"], ["purple"], "white", [1]])
       await expect(
@@ -146,7 +152,7 @@ describe("settings", () => {
     expect((await loadSettings(store, "s1")).holding).toBe("DF");
   });
 
-  test("a drill belongs to its session and a malformed one is ignored", async () => {
+  test("a drill is kept as chosen and a malformed one is ignored", async () => {
     const store = memoryStore();
     const drill = { request: { kind: "easy-cross", face: "D", length: 5 } };
     await changeSetting(store, "training", drill as never, "s1");
@@ -221,17 +227,19 @@ describe("settings", () => {
     }
   });
 
-  test("a session's value overrides the global one, which overrides the default", () => {
+  test("a session's own setting of solving overrides the shared one, which overrides the default; nothing else can be a session's", () => {
     expect(
       resolveSettings(
-        { calls: "voice", holdMs: 0 },
+        { calls: "voice", holdMs: 0, inspection: "official" },
         { calls: "off", inspection: "off" },
+        { splits: "three" },
       ),
     ).toEqual({
       ...DEFAULT_SETTINGS,
-      calls: "off",
+      calls: "voice",
       holdMs: 0,
       inspection: "off",
+      splits: "three",
     });
   });
 
@@ -278,62 +286,243 @@ describe("settings", () => {
     expect(parseStoredSettings('{"theme":"unknown"}')).toEqual({});
   });
 
-  test("changes are stored per scope and read back", async () => {
+  test("a setting of solving changed in one session holds for every session", async () => {
     const store = memoryStore();
     await changeSetting(store, "calls", "voice");
-    await changeSetting(store, "inspection", "off", "s1");
-    expect(await loadSettings(store, "s1")).toMatchObject({
-      calls: "voice",
-      inspection: "off",
-    });
-    expect(await loadSettings(store, "s2")).toMatchObject({
-      calls: "voice",
-      inspection: "official",
-    });
+    await changeSetting(store, "inspection", "off", "s1", "333");
+    await changeSetting(store, "entry", "typing", "s1", "333");
+    for (const [id, event] of [
+      ["s1", "333"],
+      ["s2", "333"],
+      ["s3", "222"],
+    ] as const)
+      expect(await loadSettings(store, id, event)).toMatchObject({
+        calls: "voice",
+        inspection: "off",
+        entry: "typing",
+      });
+    expect(await sessionIsApart(store, "s1")).toBe(false);
     await expect(changeSetting(store, "holdMs", 2000)).rejects.toThrow(
       RangeError,
     );
     store.values.set("settings.global", "garbage");
     expect(await loadSettings(store, "s1")).toMatchObject({
       calls: "off",
-      inspection: "off",
+      inspection: "official",
     });
   });
 
-  test("a session's choice becomes its event's default for new sessions", async () => {
+  test("the parts are every session's of the puzzle, not another puzzle's", async () => {
     const store = memoryStore();
-    await changeSetting(store, "holdMs", 500);
-    await changeSetting(store, "inspection", "off", "bld-a", "333bf");
-    await changeSetting(store, "holdMs", 0, "bld-a", "333bf");
-    // A new Blindfolded session starts from the event's choice, over the global one.
-    expect(await loadSettings(store, "bld-b", "333bf")).toMatchObject({
+    await changeSetting(store, "splits", "four", "s1", "333");
+    expect((await loadSettings(store, "s1", "333")).splits).toBe("four");
+    expect((await loadSettings(store, "s2", "333")).splits).toBe("four");
+    expect((await loadSettings(store, "s3", "444")).splits).toBeNull();
+    await changeSetting(store, "splits", null, "s2", "333");
+    expect((await loadSettings(store, "s1", "333")).splits).toBeNull();
+  });
+
+  test("a session set apart keeps its own copy: nothing changes at that moment, and from then on its changes are its own", async () => {
+    const store = memoryStore();
+    await changeSetting(store, "inspection", "off", "a", "333");
+    await changeSetting(store, "splits", "three", "a", "333");
+    const before = await loadSettings(store, "b", "333");
+    await setSessionApart(store, "b", "333", true);
+    expect(await sessionIsApart(store, "b")).toBe(true);
+    expect(await loadSettings(store, "b", "333")).toEqual(before);
+    // Its own from here: the others do not follow it, and it does not follow them.
+    await changeSetting(store, "inspection", "official", "b", "333");
+    await changeSetting(store, "splits", null, "b", "333");
+    await changeSetting(store, "cross", "assigned", "a", "333");
+    expect(await loadSettings(store, "b", "333")).toMatchObject({
+      inspection: "official",
+      splits: null,
+      cross: "any",
+    });
+    expect(await loadSettings(store, "a", "333")).toMatchObject({
       inspection: "off",
-      holdMs: 0,
+      splits: "three",
+      cross: "assigned",
     });
-    // Another event and the device-wide values are untouched.
-    expect(await loadSettings(store, "three", "333")).toMatchObject({
-      inspection: "official",
-      holdMs: 500,
-    });
-    // The session's own value still wins over its event's.
-    await changeSetting(store, "inspection", "official", "bld-c", "333bf");
-    await changeSetting(store, "inspection", "off", "bld-a", "333bf");
-    expect(await loadSettings(store, "bld-c", "333bf")).toMatchObject({
-      inspection: "official",
-    });
+    // Back with the rest: its copy is dropped, and it follows the shared values again.
+    await setSessionApart(store, "b", "333", false);
+    expect(await sessionIsApart(store, "b")).toBe(false);
+    expect(await loadSettings(store, "b", "333")).toEqual(
+      await loadSettings(store, "a", "333"),
+    );
   });
 });
 
-test("G9: Time entry is a session's, and a new session of the same puzzle starts with it", async () => {
+describe("settings stored the earlier way", () => {
+  const sessions = [
+    { id: "main", event: "333" },
+    { id: "second", event: "333" },
+    { id: "two", event: "222" },
+    { id: "bld", event: "333bf" },
+  ] as const;
+  // As 1.0 wrote them: a choice went to its session and to its event, the parts to the
+  // session alone; a session with nothing of its own read its event's, then the global.
+  const earlier = (
+    store: ReturnType<typeof memoryStore>,
+    id: string,
+    event: string,
+  ) => {
+    const read = (key: string) =>
+      parseStoredSettings(store.values.get(key) ?? null);
+    const own = read(`settings.session.${id}`);
+    const all = {
+      ...DEFAULT_SETTINGS,
+      ...read("settings.global"),
+      ...read(`settings.event.${event}`),
+      ...own,
+      splits: own.splits ?? null,
+    };
+    return {
+      inspection: all.inspection,
+      entry: all.entry,
+      cross: all.cross,
+      crossColours: all.crossColours,
+      training: all.training,
+      splits: all.splits,
+    };
+  };
+  const scoped = async (
+    store: ReturnType<typeof memoryStore>,
+    id: string,
+    event: (typeof sessions)[number]["event"],
+  ) => {
+    const now = await loadSettings(store, id, event);
+    return {
+      inspection: now.inspection,
+      entry: now.entry,
+      cross: now.cross,
+      crossColours: now.crossColours,
+      training: now.training,
+      splits: now.splits,
+    };
+  };
+
+  test("every session has in force what it had, and the sessions that agree are no longer apart", async () => {
+    const store = memoryStore();
+    store.values.set("settings.global", JSON.stringify({ calls: "voice" }));
+    // Inspection off in both 3×3 sessions (the second through the event), the parts in
+    // the main one only, a drill in the second, typing in 2×2.
+    store.values.set(
+      "settings.session.main",
+      JSON.stringify({ inspection: "off", splits: "four" }),
+    );
+    store.values.set(
+      "settings.event.333",
+      JSON.stringify({ inspection: "off", training: { request: null } }),
+    );
+    store.values.set(
+      "settings.session.second",
+      JSON.stringify({
+        training: { request: { kind: "two-gen" } },
+      }),
+    );
+    store.values.set(
+      "settings.session.two",
+      JSON.stringify({ entry: "typing" }),
+    );
+    store.values.set("settings.event.222", JSON.stringify({ entry: "typing" }));
+    const before = new Map(
+      sessions.map(({ id, event }) => [id, earlier(store, id, event)]),
+    );
+    expect(await migrateSessionScope(store, sessions)).toBe(true);
+    // Each setting where it means something: a blindfolded session has no inspection,
+    // and only a 3×3 session has a cross or a drill.
+    const meant = (event: string, all: ReturnType<typeof earlier>) => ({
+      entry: all.entry,
+      splits: all.splits,
+      ...(event === "333bf" ? {} : { inspection: all.inspection }),
+      ...(event === "333"
+        ? {
+            cross: all.cross,
+            crossColours: all.crossColours,
+            training: all.training,
+          }
+        : {}),
+    });
+    for (const { id, event } of sessions)
+      expect([id, meant(event, await scoped(store, id, event))]).toEqual([
+        id,
+        meant(event, before.get(id) as ReturnType<typeof earlier>),
+      ]);
+    // Inspection off is what most sessions with inspection use: it is the shared value,
+    // though the 2×2 session, which kept the official one, is now apart for it.
+    expect(
+      parseStoredSettings(store.values.get("settings.global") ?? null),
+    ).toMatchObject({
+      calls: "voice",
+      inspection: "off",
+      entry: "timer",
+    });
+    expect(await sessionIsApart(store, "main")).toBe(true);
+    expect(await sessionIsApart(store, "second")).toBe(true);
+    expect(await sessionIsApart(store, "two")).toBe(true);
+    expect(await sessionIsApart(store, "bld")).toBe(false);
+    // Once: a second run changes nothing, whatever the sessions now hold.
+    const after = new Map(store.values);
+    expect(await migrateSessionScope(store, sessions)).toBe(false);
+    expect(new Map(store.values)).toEqual(after);
+  });
+
+  test("one session's choices become the shared ones, and it is not set apart", async () => {
+    const store = memoryStore();
+    store.values.set(
+      "settings.session.only",
+      JSON.stringify({ inspection: "off", cross: "assigned", splits: "three" }),
+    );
+    store.values.set(
+      "settings.event.333",
+      JSON.stringify({ inspection: "off", cross: "assigned" }),
+    );
+    const only = [{ id: "only", event: "333" }] as const;
+    expect(await migrateSessionScope(store, only)).toBe(true);
+    expect(await sessionIsApart(store, "only")).toBe(false);
+    expect(await loadSettings(store, "only", "333")).toMatchObject({
+      inspection: "off",
+      cross: "assigned",
+      splits: "three",
+    });
+    // A new session of any puzzle starts with them; the parts with its own puzzle's.
+    expect(await loadSettings(store, "new", "333")).toMatchObject({
+      inspection: "off",
+      splits: "three",
+    });
+    expect(await loadSettings(store, "other", "444")).toMatchObject({
+      inspection: "off",
+      splits: null,
+    });
+  });
+
+  test("nothing stored the earlier way: nothing is written, and a later change marks the new shape", async () => {
+    const store = memoryStore();
+    store.values.set("settings.global", JSON.stringify({ calls: "voice" }));
+    expect(await migrateSessionScope(store, sessions)).toBe(false);
+    expect([...store.values.keys()]).toEqual(["settings.global"]);
+    await setSessionApart(store, "main", "333", true);
+    await changeSetting(store, "inspection", "off", "main", "333");
+    // The one session set apart is not taken for the earlier shape and folded back.
+    expect(await migrateSessionScope(store, sessions)).toBe(false);
+    expect(await sessionIsApart(store, "main")).toBe(true);
+    expect((await loadSettings(store, "second", "333")).inspection).toBe(
+      "official",
+    );
+  });
+});
+
+test("G9: Time entry is changed in a session and holds for every session", async () => {
   const store = memoryStore();
   expect((await loadSettings(store, "a", "333")).entry).toBe("timer");
   await changeSetting(store, "entry", "typing", "a", "333");
   expect((await loadSettings(store, "a", "333")).entry).toBe("typing");
-  // A second 3×3 session takes the puzzle's last choice; another puzzle keeps its own.
   expect((await loadSettings(store, "b", "333")).entry).toBe("typing");
-  expect((await loadSettings(store, "c", "222")).entry).toBe("timer");
-  // A choice in b is b's and the puzzle's from then on; a stays as it was set.
-  await changeSetting(store, "entry", "timer", "b", "333");
-  expect((await loadSettings(store, "a", "333")).entry).toBe("typing");
+  expect((await loadSettings(store, "c", "222")).entry).toBe("typing");
+  // A session set apart keeps its own.
+  await setSessionApart(store, "b", "333", true);
+  await changeSetting(store, "entry", "timer", "a", "333");
+  expect((await loadSettings(store, "b", "333")).entry).toBe("typing");
   expect((await loadSettings(store, "d", "333")).entry).toBe("timer");
 });

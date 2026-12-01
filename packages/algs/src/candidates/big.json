@@ -1,0 +1,349 @@
+{
+ "four-parity": [
+  {
+   "name": "OLL",
+   "group": "oll",
+   "algs": [
+    "Rw U2 x Rw U2 Rw U2 Rw' U2 Lw U2 Rw' U2 Rw U2 Rw' U2 Rw'",
+    "Rw' U2 Rw U2 Rw U2 Rw2 F2 Rw' U2 Rw' U2 F2 Rw2 F2",
+    "Rw2 B2 U2 Lw U2 Rw' U2 Rw U2 F2 Rw F2 Lw' B2 Rw2",
+    "Rw2 B2 Rw' U2 Rw' U2 x' U2 Rw' U2 Rw U2 Rw' U2 Rw2 U2 x",
+    "2R' U2 2L F2 2L' F2 2R2 U2 2R U2 2R' U2 F2 2R2 F2",
+    "2R2 B2 U2 2L U2 2R' U2 2R U2 F2 2R F2 2L' B2 2R2"
+   ]
+  },
+  {
+   "name": "Opp",
+   "group": "edges",
+   "algs": [
+    "2R2 U2 2R2 Uw2 2R2 Uw2",
+    "Rw2 F2 U2 Rw2 R2 U2 F2 Rw2",
+    "Uw2 Rw2 U2 2R2 U2 Rw2 Uw2",
+    "2L2 U2 2L2 Uw2 2L2 Uw2"
+   ]
+  },
+  {
+   "name": "Adj",
+   "group": "edges",
+   "algs": [
+    "R' U R U' 2R2 U2 2R2 Uw2 2R2 Uw2 U' R' U' R",
+    "R U R' U' 2L2 U2 2L2 Uw2 2L2 Uw2 U' R U' R'"
+   ]
+  },
+  {
+   "name": "CwO",
+   "group": "edges",
+   "algs": [
+    "Uw2 2R2 Uw2 2R2 U2 2R2 U R' U' R U' R U R U' R' U R U R2 U' R'"
+   ]
+  },
+  {
+   "name": "CcwO",
+   "group": "edges",
+   "algs": [
+    "Uw2 2R2 Uw2 2R2 U2 2R2 R' U' R U' R U R U' R' U R U R2 U' R'"
+   ]
+  },
+  {
+   "name": "W",
+   "group": "edges",
+   "algs": [
+    "R' U R' U' R' U' R' U R U Rw2 U2 2R2 Uw2 2R2 Uw2",
+    "R' U R' U' R' U' R' U R U R2 Uw2 Rw2 U2 Lw2 3Lw2 U2 Rw2 Uw2",
+    "y' R U' R U R U R U' R' U' R2 2R2 U2 2R2 Uw2 2R2 Uw2 y"
+   ]
+  },
+  {
+   "name": "Pj",
+   "group": "adjacent",
+   "algs": [
+    "R U R' U' R' F R2 U' R' U' R U R' F' U' 2L2 U2 2L2 Uw2 2L2 Uw2",
+    "Rw' R2 U' R' U 2R U' R U2 R' U' 2R U 2R' U' Rw' F Rw2 U' Rw' U' Rw U Rw' F'",
+    "R U R' U' R' F R2 U' R' U' R U R' F' U' 2R2 U2 2R2 Uw2 2R2 Uw2"
+   ]
+  },
+  {
+   "name": "Ba",
+   "group": "adjacent",
+   "algs": [
+    "Uw2 2L2 Uw2 2L2 U2 2L2 U R U R' F' R U R' U' R' F R2 U' R'",
+    "x' Rw2 U2 Rw2 Uw2 2R2 Uw2 F 3Rw U' R U2 L' U R'",
+    "2R2 U2 2R2 Uw2 2R2 Uw2 U R U R' F' R U R' U' R' F R2 U' R'"
+   ]
+  },
+  {
+   "name": "Bb",
+   "group": "adjacent",
+   "algs": [
+    "y x Rw2 U2 Rw2 Uw2 2R2 Uw2 B 3Rw' U R' U2 L U' R y'",
+    "y 2R2 U2 2R2 Uw2 2R2 Uw2 R' U L' U2 R U' R' U2 L R y'",
+    "y' 2R2 U2 2R2 Uw2 2R2 Uw2 L' U R' U2 L U' L' U2 L R U y"
+   ]
+  },
+  {
+   "name": "Ca",
+   "group": "adjacent",
+   "algs": [
+    "y2 Uw2 2R2 Uw2 2R2 U2 Rw2 F R U R U' R' F' R U2 R' U2 R y2",
+    "U2 2R2 U2 2R2 Uw2 2R2 Uw2 R2 F R U R U' R' F' R U2 R' U2 R U"
+   ]
+  },
+  {
+   "name": "Cb",
+   "group": "adjacent",
+   "algs": [
+    "y R' U2 R U2 R' F R U R' U' R' F' Rw2 U2 2R2 Uw2 2R2 Uw2 y'",
+    "2R2 U2 2R2 Uw2 2R2 Uw2 R U' R' U' R U R D R' U' R D' R' U2 R'",
+    "y2 Uw2 2R2 Uw2 2R2 U2 2R2 U2 R U' R' U' R U R D R' U' R D' R' U2 R' U2 y2"
+   ]
+  },
+  {
+   "name": "Da",
+   "group": "adjacent",
+   "algs": [
+    "R' U L' U2 R U' 3Rw B Rw2 U2 Rw2 Uw2 2R2 Uw2 x'",
+    "y2 L' U R' U2 L U' L' U2 L R U' 2R2 U2 2R2 Uw2 2R2 Uw2 y2",
+    "y F R U' R' U' 2R2 U2 2R2 Uw2 2R2 Uw2 R U R2 F' R U R U' R' U2 y'"
+   ]
+  },
+  {
+   "name": "Db",
+   "group": "adjacent",
+   "algs": [
+    "R U R' F' R U R' U' R' F R2 U' R' Uw2 2R2 Uw2 2R2 U2 2R2",
+    "y R U' L U2 R' U 3Rw' F Rw2 U2 Rw2 Uw2 2R2 Uw2 x y'",
+    "R U R' F' R U R' U' R' F R2 U' R' 2R2 U2 2R2 Uw2 2R2 Uw2"
+   ]
+  },
+  {
+   "name": "Ka",
+   "group": "adjacent",
+   "algs": [
+    "y 3Lw' U R' D2 R U' R' D2 x' Rw2 U2 2R2 Uw2 2R2 Uw2 y'",
+    "2R2 U2 2R2 Uw2 2R2 Uw2 y x' R U' R D2 R' U R D2 R2 x y'"
+   ]
+  },
+  {
+   "name": "Kb",
+   "group": "adjacent",
+   "algs": [
+    "Rw2 F2 U2 Rw2 R2 U2 x R' D' R U2 R' D R Rw2 x' U'",
+    "y' 3Rw U' L D2 L' U L D2 x' Lw2 U2 2L2 Uw2 2L2 Uw2 y",
+    "y' 2R2 U2 2R2 Uw2 2R2 Uw2 x' R U' R D2 R' U R D2 R2 F' x y"
+   ]
+  },
+  {
+   "name": "M",
+   "group": "adjacent",
+   "algs": [
+    "y2 Rw2 F2 U2 2R2 U R' U' R U R' D R D' R F2 U Rw2 y2"
+   ]
+  },
+  {
+   "name": "Pa",
+   "group": "adjacent",
+   "algs": [
+    "R U R' F' R U R' U' R' F R2 U' R' U' 2R2 U2 2R2 Uw2 2R2 Uw2",
+    "y R U' L U2 R' U 3Rw' Rw2 U2 Rw2 Uw2 2R2 Uw2 x y'"
+   ]
+  },
+  {
+   "name": "Pb",
+   "group": "adjacent",
+   "algs": [
+    "2R2 U2 2R2 Uw2 2R2 Uw2 R U R' F' R U R' U' R' F R2 U' R'",
+    "y R' U L' U2 R U' 3Rw Rw2 U2 Rw2 Uw2 2R2 Uw2 x' y'"
+   ]
+  },
+  {
+   "name": "Diag",
+   "group": "diagonal",
+   "algs": [
+    "F R U' R' U' R U R' F' U' 2R2 U2 2R2 Uw2 2R2 Uw2 U' R U R' U' R' F R F'",
+    "2R U 2R' U' Rw' F Rw2 U' Rw' U' Rw U Rw' F' R U R' U' Rw' D' Rw U2 Rw' D Rw",
+    "F R U' R' U' R U R' F' U' 2L2 U2 2L2 Uw2 2L2 Uw2 U' R U R' U' R' F R F'"
+   ]
+  },
+  {
+   "name": "Q",
+   "group": "diagonal",
+   "algs": [
+    "z Rw2 Uw2 R2 Uw2 F R U R' U' R U R' U' R U R' U' F' U2 R2 Uw2 Rw2 z'",
+    "y x' R U' R' D R U R' D' R U R' D R U' R' D' x U' 2R2 U2 2R2 Uw2 2R2 Uw2 y'"
+   ]
+  },
+  {
+   "name": "Sa",
+   "group": "diagonal",
+   "algs": [
+    "F R U' R' U' R U R' F' R U R' U' R' F R F' U' 2R2 U2 2R2 Uw2 2R2 Uw2"
+   ]
+  },
+  {
+   "name": "Sb",
+   "group": "diagonal",
+   "algs": [
+    "F R U' R' U' R U R' F' R U R' U' R' F R F' 2R2 U2 2R2 Uw2 2R2 Uw2"
+   ]
+  },
+  {
+   "name": "X",
+   "group": "diagonal",
+   "algs": [
+    "Rw2 F2 U2 Rw2 F' U' R' U R U' R' U R U' R' U R F R2 U2 F2 Rw2",
+    "Rw2 B2 U2 Rw2 B R U R' U' R U R' U' R U R' U' B' R2 U2 B2 Rw2",
+    "x' R U' R' D R U R' D' R U R' D R U' R' D' x 2R2 U2 2R2 Uw2 2R2 Uw2"
+   ]
+  }
+ ],
+ "five-l2e": [
+  "Rw' U' R' U R' F R F' Rw",
+  "Lw U' R' U R' F R F' Lw'",
+  "z y Uw F' D' F D' L D L' Uw' y' z'",
+  "x' 3R U' R' U R' F R F' 3R' x",
+  "Rw' Lw U' R' U R' F R F' Rw Lw'",
+  "Rw2 F2 U2 Rw2 U2 F2 Rw2",
+  "z' y' Uw2 R2 F2 Uw2 F2 R2 Uw2",
+  "y x' Uw2 L2 F2 Uw2 F2 L2 Uw2 x y'",
+  "Rw2 B2 Rw' U2 Rw' U2 x' U2 Rw' U2 Rw U2 Rw' U2 Rw2 U2 x",
+  "Rw' U2 3Rw U2 3Rw' F2 Rw2 U2 Rw U2 Rw' U2 F2 Rw2 F2",
+  "Rw U2 x Rw U2 Rw U2 3Rw' U2 Lw U2 Rw' U2 Rw U2 Rw' U2 Rw'",
+  "Rw U2 x Rw U2 Rw U2 Rw' U2 Lw U2 3Rw' U2 Rw U2 Rw' U2 Rw'",
+  "Rw2 B2 U2 Lw U2 Rw' U2 Rw U2 F2 Rw F2 Lw' B2 Rw2",
+  "y2 Rw U2 Rw U2 x U2 Rw U2 3Rw' U2 Lw U2 Rw2 y2",
+  "Lw' U2 Lw' U2 F2 Lw' F2 Rw U2 Rw' U2 Lw2",
+  "Lw2 F2 U2 Lw' U2 Lw2 F2 Lw' U2 Lw2 U2 F2 Lw' F2",
+  "Lw2 F2 U2 Rw U2 Rw2 F2 Rw U2 Lw2 U2 F2 Lw' F2",
+  "F2 Rw U2 Rw U2 Rw' F2 Rw' U2 Rw' U2 Rw U2 Rw' U2 Rw2",
+  "Rw2 F2 U2 Rw U2 Rw2 F2 Rw U2 Rw2 U2 F2 Rw F2",
+  "B2 Rw' U2 Rw' U2 Rw B2 Rw U2 Rw U2 Rw' U2 Rw U2 Rw2",
+  "x' U2 Rw U2 Rw U2 Rw' F2 Rw' U2 Rw' U2 Rw U2 Rw' U2 Rw2 U2 F2 U2 F2 x",
+  "Rw2 F2 U2 Lw' U2 Lw2 F2 Lw' U2 Rw2 U2 F2 Rw F2",
+  "Rw' U2 Rw2 U2 Rw U2 Rw' U2 Rw U2 Rw2 U2 Rw'",
+  "Rw U2 Rw2 U2 Rw' U2 Rw U2 Rw' U2 Rw2 U2 Rw",
+  "Rw' U2 Rw U2 3Lw' U2 Rw U2 Rw U2 Rw' U2 Rw U2 Rw2 D2 F2 U2 D2",
+  "Rw' U2 Rw' U2 B2 Rw' B2 Rw' F2 Lw2 F2 Rw U2 Rw2",
+  "Rw U R U' Rw2 U' R U Rw2 U R U' Rw'",
+  "Rw U R' U' Rw2 U' R' U Rw2 U R' U' Rw'",
+  "z' y' Uw' R U R' F R' F' R Uw",
+  "z' y' Uw' Dw R U R' F R' F' R Uw Dw'",
+  "Rw U2 Rw U2 x U2 Rw U2 3Rw' U2 Lw U2 Rw2",
+  "Rw' U2 Rw U2 3Lw' U2 Rw U2 Rw U2 Rw' U2 Rw U2 Rw2",
+  "Rw2 B2 Rw' U2 Rw' U2 x' U2 Rw' U2 Rw U2 Rw' U2 Rw2",
+  "z' y' Dw R F' U R' F Dw'",
+  "z' y' Uw' R F' U R' F Uw",
+  "z' y' Dw' L' U' L F' L F L' Dw"
+ ],
+ "four-l2e": [
+  "Rw' U' R' U R' F R F' Rw",
+  "z' y' Uw' R U R' F R' F' R Uw",
+  "z' y' Dw R F' U R' F Dw'",
+  "z' y' Uw' R F' U R' F Uw",
+  "z' y' Dw' L' U' L F' L F L' Dw",
+  "Lw U' R' U R' F R F' Lw'",
+  "z y Uw F' D' F D' L D L' Uw' y' z'",
+  "Lw' U2 Lw' U2 F2 Lw' F2 Rw U2 Rw' U2 Lw2",
+  "Lw2 F2 U2 Lw' U2 Lw2 F2 Lw' U2 Lw2 U2 F2 Lw' F2",
+  "Lw2 F2 U2 Rw U2 Rw2 F2 Rw U2 Lw2 U2 F2 Lw' F2",
+  "F2 Rw U2 Rw U2 Rw' F2 Rw' U2 Rw' U2 Rw U2 Rw' U2 Rw2",
+  "Rw2 F2 U2 Rw U2 Rw2 F2 Rw U2 Rw2 U2 F2 Rw F2",
+  "B2 Rw' U2 Rw' U2 Rw B2 Rw U2 Rw U2 Rw' U2 Rw U2 Rw2",
+  "x' U2 Rw U2 Rw U2 Rw' F2 Rw' U2 Rw' U2 Rw U2 Rw' U2 Rw2 U2 F2 U2 F2 x",
+  "Rw2 F2 U2 Lw' U2 Lw2 F2 Lw' U2 Rw2 U2 F2 Rw F2",
+  "Rw' U2 Rw2 U2 Rw U2 Rw' U2 Rw U2 Rw2 U2 Rw'",
+  "Rw U2 Rw2 U2 Rw' U2 Rw U2 Rw' U2 Rw2 U2 Rw",
+  "Rw' U2 Rw' U2 B2 Rw' B2 Rw' F2 Lw2 F2 Rw U2 Rw2",
+  "Lw' U2 Rw' D2 Rw U2 Rw' D2 Rw2 x'",
+  "U x' Uw' R U R' F R' F' R Uw U' x",
+  "Lw U' R' U x R' U R U' Rw' R",
+  "x' Rw2 D2 Rw' U2 Rw D2 Rw' U2 Lw'"
+ ],
+ "four-l2c": [
+  "U2 Rw U Rw' U Rw U2 Rw'",
+  "Rw U2 Rw' U' Rw U' Rw'",
+  "U Rw U' Lw' U Rw' U' Lw",
+  "Rw U Rw'",
+  "Rw U Rw' U' Rw U' Rw'",
+  "U' Rw U Rw' U Rw U' Rw'",
+  "Rw U' Rw' U' Rw U' Rw'",
+  "Rw U2 Rw' U Rw U2 Rw'",
+  "Rw U' Rw'",
+  "Rw U' Rw' U Rw U Rw'",
+  "Rw U Rw' U Rw U Rw'",
+  "Rw U2 Rw' U' Rw U2 Rw'",
+  "U2 Rw U Rw' U' Rw U Rw' U' Rw U Rw' U'",
+  "U2 Rw U' Rw' U Rw U' Rw' U Rw U' Rw'",
+  "U Rw U' Rw' U' Rw U' Rw' U Rw U2 Rw'",
+  "Rw U' Rw' U2 Rw U' Rw'",
+  "Rw U2 Rw'",
+  "Rw U Rw' U' Rw U2 Rw'",
+  "Rw U Rw' U Rw U2 Rw'",
+  "Rw U' Rw' U Rw U2 Rw'",
+  "U' F Rw U' Rw' U' Rw U2 Rw'",
+  "U' Rw U' Lw' U Rw' U' Lw",
+  "Rw U' Rw' U Rw U' Rw'",
+  "U2 Rw U Lw' U Rw' U' Lw",
+  "Rw U Rw' U' Rw U Rw'",
+  "Rw U2 Rw' U2 Rw U' Rw'",
+  "U2 Rw U2 Rw' U2 Rw U Rw'",
+  "Rw U' Rw' U' Rw U2 Rw'",
+  "Rw U Rw' U2 Rw U Rw'"
+ ],
+ "five-l2c": [
+  "U2 Rw U Rw' U Rw U2 Rw'",
+  "Rw U2 Rw' U' Rw U' Rw'",
+  "U Rw U' Lw' U Rw' U' Lw",
+  "Rw U 3R U2 3R' U Rw'",
+  "Rw U' Rw' U2 Rw U2 Rw' U Rw U2 Rw'",
+  "U Rw U Rw' U' Rw U Rw' U Rw U2 Rw'",
+  "U2 Rw U' 3R U Rw' U' 3R'",
+  "Rw U Rw'",
+  "Rw U Rw' U' Rw U' Rw'",
+  "U' Rw U Rw' U Rw U' Rw'",
+  "Rw U' Rw' U' Rw U' Rw'",
+  "U 3Rw U Rw' U' 3R'",
+  "Rw U2 Rw' U Rw U2 Rw'",
+  "Rw U' Rw'",
+  "Rw U' Rw' U Rw U Rw'",
+  "Rw U Rw' U Rw U Rw'",
+  "U' 3Rw U' Rw' U 3R'",
+  "Rw U2 Rw' U' Rw U2 Rw'",
+  "U2 Rw U Rw' U' Rw U Rw' U' Rw U Rw' U'",
+  "Rw U 3R U2 3R' U' Rw'",
+  "U2 Rw U' Rw' U Rw U' Rw' U Rw U' Rw'",
+  "U Rw U' Rw' U' Rw U' Rw' U Rw U2 Rw'",
+  "Rw U' Rw' U2 Rw U' Rw'",
+  "Rw U2 Rw'",
+  "Rw U Rw' U' Rw U2 Rw'",
+  "Rw U Rw' U Rw U2 Rw'",
+  "Rw U' Rw' U Rw U2 Rw'",
+  "U' F Rw U' Rw' U' Rw U2 Rw'",
+  "U' Rw U' Lw' U Rw' U' Lw",
+  "Rw U' Rw' U Rw U' Rw'",
+  "U2 Rw U Lw' U Rw' U' Lw",
+  "Rw U Rw' U' Rw U Rw'",
+  "3R U2 3R' U Rw U2 Rw'",
+  "Rw U2 Rw' U2 Rw U' Rw'",
+  "U2 Rw U2 Rw' U2 Rw U Rw'",
+  "U' Rw U' 3R U' Rw' U 3R'",
+  "Rw U' Rw' U' Rw U2 Rw'",
+  "Rw U' 3R U Rw' U' 3R'",
+  "Rw U Rw' U Rw U' Rw'",
+  "Rw U2 Rw' U' Rw U Rw'",
+  "Rw U Rw' U2 Rw U Rw'",
+  "Rw U Rw' U2 Rw U' Rw'",
+  "Rw' U2 Rw' U2 Rw' U2 Rw' U' Rw'",
+  "Rw U' Rw' U' Rw U Rw'",
+  "Rw U2 Rw' U Rw U' Rw'",
+  "Rw U2 Rw' U Rw U Rw'",
+  "Rw U' Rw' U2 Rw U Rw'",
+  "Rw' U2 Rw' U2 Rw' U2 Rw' U Rw'",
+  "Rw U2 Rw' U2 Rw U Rw'",
+  "Rw U Rw' U Rw U Rw' U Rw U Rw'",
+  "Rw U Rw' U Rw U' Rw' U Rw U Rw'",
+  "Rw U Rw' U Rw U2 Rw' U' Rw U' Rw'",
+  "Rw U Rw' U Rw U Rw' U' Rw U2 Rw'",
+  "Rw U Rw' U Rw U Rw' U2 Rw U' Rw'",
+  "Rw U Rw' U' Rw U Rw' U' Rw U Rw'"
+ ]
+}

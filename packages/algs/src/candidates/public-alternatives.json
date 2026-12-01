@@ -1,0 +1,2015 @@
+{
+ "f2l-0210": [
+  "R U' R'",
+  "R' F R F'"
+ ],
+ "f2l-0101": [
+  "F R' F' R"
+ ],
+ "f2l-0231": [
+  "F' U' F"
+ ],
+ "f2l-0120": [
+  "R U R'"
+ ],
+ "f2l-0220": [
+  "R U R' U2 R U' R'",
+  "F2 L' U' L U F2"
+ ],
+ "f2l-0230": [
+  "R U2 R' U' R U2 R'"
+ ],
+ "f2l-0221": [
+  "R U' R' U F' U' F",
+  "F R U R' U' F' R U' R'"
+ ],
+ "f2l-0130": [
+  "R U R' U R U R'",
+  "R U' R' U' R U R'"
+ ],
+ "f2l-0211": [
+  "R U2 R' U F' U' F"
+ ],
+ "f2l-0100": [
+  "R U' R' U R U' R' U2 R U' R'",
+  "R' U2 R2 U R2 U R"
+ ],
+ "f2l-0110": [
+  "R U' R' U R U R'",
+  "R U2 R' U2 R U R' U2 R U' R'"
+ ],
+ "f2l-0200": [
+  "R U R' U2 R U' R' U R U' R'"
+ ],
+ "f2l-0111": [
+  "R U' R' U2 F' U' F"
+ ],
+ "f2l-0010": [
+  "R U2 R' U' R U R'"
+ ],
+ "f2l-0020": [
+  "R U2 R' U R U' R'",
+  "R U2 R2 F R F'"
+ ],
+ "f2l-0031": [
+  "R U' R2 F R F' R U' R'"
+ ],
+ "f2l-0030": [
+  "R U R' U R U' R'",
+  "R U' R' U2 R U R'"
+ ],
+ "f2l-0021": [
+  "F' L' U2 L F"
+ ],
+ "f2l-0000": [
+  "R U' R' U' R U' R' U R U' R'",
+  "R U R' U2 R U R' U' R U R'"
+ ],
+ "f2l-0011": [
+  "F U R U' R' F' R U' R'",
+  "R U R2 F R F' R U' R'"
+ ],
+ "f2l-4000": [
+  "R' F R F' R U R'",
+  "R' F' R U R U' R' F"
+ ],
+ "f2l-4001": [
+  "R U' R' F R' F' R"
+ ],
+ "f2l-4100": [
+  "R U' R' U R U' R'",
+  "F' U' F U2 R U' R'"
+ ],
+ "f2l-4201": [
+  "R U R' U' F R' F' R"
+ ],
+ "f2l-4101": [
+  "R' F R F' U R U' R'"
+ ],
+ "f2l-4200": [
+  "R U R' U' R U R'",
+  "R U2 R' U2 R U R'"
+ ],
+ "f2l-0081": [
+  "R' F R F' R U' R'"
+ ],
+ "f2l-0080": [
+  "R U' R' U R U' R' U R U' R'",
+  "R U R' U' R U R' U' R U R'"
+ ],
+ "f2l-0280": [
+  "R U' R' U2 R U' R'"
+ ],
+ "f2l-0180": [
+  "R U R' U2 R U R'",
+  "R U2 R' U R U R'"
+ ],
+ "f2l-0281": [
+  "R U R' U F' U' F"
+ ],
+ "f2l-0181": [
+  "F' U' F U' R U R'",
+  "R' F R F' U2 R U R'"
+ ],
+ "f2l-4081": [
+  "R2 U2 F R2 F' U2 R' U R'",
+  "R' F R F' R U' R' U R U' R' U2 R U' R'"
+ ],
+ "f2l-4180": [
+  "R U' R' U' R U R' U2 R U' R'",
+  "R U R' U' R U2 R' U' R U R'"
+ ],
+ "f2l-4280": [
+  "R U' R' U R U2 R' U R U' R'",
+  "R U2 R U R' U R U2 R2"
+ ],
+ "f2l-4181": [
+  "F' L' U2 L F R U R'"
+ ],
+ "f2l-4281": [
+  "R U' R' F' L' U2 L F"
+ ],
+ "ls-right-2010": [
+  "L' U2 R U R' U2 L",
+  "U' L' U2 R U2 R' U2 L"
+ ],
+ "ls-right-1020": [
+  "U' R' F R U R U' R' F'",
+  "U2 L U' R U L' U R'"
+ ],
+ "ls-right-0210": [
+  "R2 D R' U' R D' R2",
+  "U R' D' R U' R' D R2 U' R'"
+ ],
+ "ls-right-1110": [
+  "R U' R' U R' U' R U' R' U2 R"
+ ],
+ "ls-right-0012": [
+  "U' R U' R' U2 R U' R' U2 R U R'",
+  "U2 R' D' R U2 R' D R2 U' R'"
+ ],
+ "ls-right-1011": [
+  "R U R' U' R U' R'",
+  "U' R' U' R U R U' R' U' R' U R"
+ ],
+ "ls-right-1212": [
+  "U R U' R' U R U2 R'",
+  "U R U L' U R' U' L"
+ ],
+ "ls-right-2211": [
+  "U F' R U2 R' U2 R' F R"
+ ],
+ "ls-right-2112": [
+  "R U R2 U' R2 U' R2 U2 R",
+  "U' R' U2 R U R' U R2 U2 R'"
+ ],
+ "ls-right-0111": [
+  "U R' U' R2 U' R2 U2 R",
+  "R U' R' L' U' L U' L' U2 L"
+ ],
+ "ls-right-1002": [
+  "U' R' F2 R F2 U L' U L"
+ ],
+ "ls-right-2001": [
+  "U R U2 R2 U' R U' R' U2 R",
+  "U' R' F R F' R' U' F' U F R"
+ ],
+ "ls-right-2022": [
+  "U R2 D R' U2 R D' R2",
+  "U' M' U2 R' F R F' R U2 r'"
+ ],
+ "ls-right-0021": [
+  "U' L' U R U' R' L",
+  "U' r' F R F' M'"
+ ],
+ "ls-right-1200": [
+  "R' D' R U R' D R2 U2 R'",
+  "U R U' R' U' R' F R U R U' R' F'"
+ ],
+ "ls-right-2100": [
+  "U' R' F' R U2 R U2 R' F"
+ ],
+ "ls-right-2220": [
+  "U R U2 R'",
+  "U l F2 l'"
+ ],
+ "ls-right-0120": [
+  "U' R' F2 R2 U' R' U' R U R' F2",
+  "L' U2 R U' R' U' R U' R' L"
+ ],
+ "ls-right-2202": [
+  "R U' R' U' R U R' U R U2 R'",
+  "U R U' R' U R U' R' U' R' F R U R U' R' F'"
+ ],
+ "ls-right-0222": [
+  "R U' R2 U2 R U R' U R",
+  "U R U' R D R' U' R D' R2"
+ ],
+ "ls-right-0201": [
+  "R U R D R' U2 R D' R2",
+  "R2 D R' U R D' R' U2 R'"
+ ],
+ "ls-right-1221": [
+  "U' R2 U R' U R' U' R U R U2 R2",
+  "U R U2 R D' R U2 R' D R U2 R"
+ ],
+ "ls-right-0102": [
+  "U R U' R' U R U' R' U R U2 R'",
+  "R U' R' U' F' r U R' U' r' F R"
+ ],
+ "ls-right-1122": [
+  "U R U2 R2 U2 R U R' U R",
+  "U R U2 R' U R U R' U R U2 R'"
+ ],
+ "ls-right-1101": [
+  "R U' R2 U' R U' R' U2 R",
+  "R U R' U F2 L' U L U' L' U' L F2"
+ ],
+ "ls-right-2121": [
+  "R U R' U' R U R' U' R U' R'",
+  "R U' R' F R U R' U' R U R' U' R U R' U' F'"
+ ],
+ "cmll-01320000": [
+  "R U R' F' R U R' U' R' F R2 U' R'",
+  "R U R' U' R' F R2 U' R' U' R U R' F'"
+ ],
+ "cmll-03210000": [
+  "F R U' R' U' R U R' F' R U R' U' R' F R F'",
+  "R U' R2 F R F' R U' B U2 B' R'"
+ ],
+ "cmll-01231212": [
+  "R U R' U R U' R' U R U2 R'",
+  "R U2 R' U' R U R' U' R U' R'"
+ ],
+ "cmll-03211212": [
+  "F R U R' U' R U R' U' R U R' U' F'",
+  "F U R U' R' U R U' R' U R U' R' F'"
+ ],
+ "cmll-01322121": [
+  "R' F2 D R2 U R2 D' F2 R",
+  "R U2 R2 F R F' U2 R' F R F'"
+ ],
+ "cmll-01321212": [
+  "r U' r2 D' r U' r' D r2 U r'",
+  "R U R' U R U r' F R' F' r"
+ ],
+ "cmll-01231122": [
+  "F R U R' U' R U R' U' F'",
+  "r' U r2 U' r2 U' r2 U r'"
+ ],
+ "cmll-01322211": [
+  "F R' F' R U2 R U' R' U R U2 R'",
+  "F U R U' R2 F' R U2 R U2 R'"
+ ],
+ "cmll-01321221": [
+  "R' F2 D R2 U' R2 D' F2 R",
+  "R' F R U F U' R U R' U' F'"
+ ],
+ "cmll-01321122": [
+  "R U2 R' U' R U R' U2 R' F R F'",
+  "R U2 R' U2 R' F R2 U R' U' F'"
+ ],
+ "cmll-01322112": [
+  "r U' r2 D' r U r' D r2 U r'",
+  "R' F R F' r U' r' U' R U' R'"
+ ],
+ "cmll-03211122": [
+  "R' U' R' F R F' R U' R' U2 R",
+  "R' F' U' F U' R U R' U R"
+ ],
+ "cmll-01322001": [
+  "R2 D R' U2 R D' R' U2 R'",
+  "R r D r' U2 r D' r' U2 R'"
+ ],
+ "cmll-01320120": [
+  "R2 D' R U2 R' D R U2 R",
+  "R' F R U R' F R U F U2 F'"
+ ],
+ "cmll-01230012": [
+  "R' U' R U' R' U2 R2 U R' U R U2 R'",
+  "R2 F2 r U r' F R2 U2 r' U' r"
+ ],
+ "cmll-01320012": [
+  "F R2 D R' U R D' R2 U' F'",
+  "F U R2 D R' U' R D' R2 F'"
+ ],
+ "cmll-01321200": [
+  "r U' r' U r' D' r U' r' D r",
+  "F R U' R' U R U R' U R U' R' F'"
+ ],
+ "cmll-03210012": [
+  "F R U R' U' F'",
+  "F U R U' R' F'"
+ ],
+ "cmll-01320210": [
+  "R U R' U' R' F R F'",
+  "r U R' U' r' F R F'"
+ ],
+ "cmll-01321002": [
+  "L' U' L U L F' L' F",
+  "r' F' r U r U' r' F"
+ ],
+ "cmll-01230021": [
+  "R U2 R' U' R U' R2 U2 R U R' U R",
+  "F R' F R2 U' R' U' R U R' F2"
+ ],
+ "cmll-01320021": [
+  "r' U r U2 R2 F R F' R",
+  "R U R2 F R F' U r U r'"
+ ],
+ "cmll-01322100": [
+  "r' D' r U r' D r U' r U r'",
+  "R' D R U' R U R' U R' D' R"
+ ],
+ "cmll-03210021": [
+  "r U' r2 D' r U2 r' D r2 U r'",
+  "r2 D' r U r' D r2 U' r' U' r"
+ ],
+ "cmll-01230222": [
+  "R U R' U R U2 R'",
+  "R' U2 R U R' U R"
+ ],
+ "cmll-01320222": [
+  "L' U2 L U2 r U' r' F",
+  "r' F2 r U2 r U' r' F"
+ ],
+ "cmll-01322022": [
+  "F R' F' R U2 R U2 R'"
+ ],
+ "cmll-01322202": [
+  "R U R' U' R' F R F' R U R' U R U2 R'",
+  "R U R' U R U' R D R' U' R D' R2"
+ ],
+ "cmll-03210222": [
+  "R U R' U R' F R F' R U2 R'",
+  "R U R' U r' F R F' r U2 R'"
+ ],
+ "cmll-01322220": [
+  "r U' r' F R' F' R",
+  "R U' r' F R' F' r"
+ ],
+ "cmll-01230111": [
+  "R' U' R U' R' U2 R",
+  "R U2 R' U' R U' R'"
+ ],
+ "cmll-01321110": [
+  "R U R2 F' r F R U' r2 F r",
+  "R2 D R' U R D' R' U R' U' R U' R'"
+ ],
+ "cmll-01320111": [
+  "F' L F L' U2 L' U2 L",
+  "F' r U r' U2 r' F2 r"
+ ],
+ "cmll-01321011": [
+  "R U2 R' U2 R' F R F'",
+  "R U2 R' U2 r' F R F' M'"
+ ],
+ "cmll-01321101": [
+  "R' F R F' r U r'",
+  "r' F R F' r U R'"
+ ],
+ "cmll-03210111": [
+  "R U2 R' F R' F' R U' R U' R'",
+  "R' U' R U' R' U R' F R F' U R"
+ ],
+ "cmll-01322010": [
+  "F' r U r' U' r' F r",
+  "F R U' R' U' R U R' F'"
+ ],
+ "cmll-01320102": [
+  "F R' F' R U R U' R'",
+  "F R' F' r U R U' r'"
+ ],
+ "cmll-01230102": [
+  "R U R' U R U' R' U R U' R' U R U2 R'",
+  "R U2 R' U' R U R' U' R U R' U' R U' R'"
+ ],
+ "cmll-01321020": [
+  "R U2 R D R' U2 R D' R2",
+  "R U2 r D r' U2 r D' r' R'"
+ ],
+ "cmll-03210102": [
+  "R U2 R2 F R F' R U2 R'",
+  "r U2 R2 F R F' R U2 r'"
+ ],
+ "cmll-01320201": [
+  "R' U2 R' D' R U2 R' D R2",
+  "R U R' U' R' F R2 U' R' U R U R' F'"
+ ],
+ "ollcp-111101322121": [
+  "R U2 R2 F R F' U2 R' F R F'",
+  "r U2 R2 U' R U' r' U2 F R F'",
+  "x' R' F2 R2 U' R' U F2 R U' R' U x"
+ ],
+ "ollcp-111103211212": [
+  "F R U R U2 R' F R2 F' R' U2 R2 U F'",
+  "F R U R' U' F' r' U r2 U' r2 U' r2 U r'"
+ ],
+ "ollcp-111101321212": [
+  "R U' R2 D' r U' r' D R2 U R'",
+  "R' U R2 D r' U r D' R2 U' R"
+ ],
+ "ollcp-111101231212": [
+  "M R U R' U R U' R' U r U2 r' U' M'",
+  "r U R' U R' r2 U' R' U R' r2 U2 r'"
+ ],
+ "ollcp-111101322211": [
+  "R U R' U F' U2 F R U' R2 F R F'",
+  "R U R' F' U' R U R' U' R' F R U' R' F R F'"
+ ],
+ "ollcp-111103211122": [
+  "r' D R2 U R' U2 R U' R2 D' r",
+  "r D' R2 U' R U2 R' U R2 D r'"
+ ],
+ "ollcp-111101321122": [
+  "F R' F' R2 U R' F' U2 F U' R U' R'",
+  "F R' F' R U R' F' R U R U' R' U F R U' R'"
+ ],
+ "ollcp-111101322112": [
+  "R U' R2 D' r U r' D R2 U R'",
+  "R' U R2 D r' U' r D' R2 U' R"
+ ],
+ "ollcp-111101231122": [
+  "R' U2 r U' r' U2 r U r' U2 R",
+  "r U r' U2 R U2 R' U2 r U' r'"
+ ],
+ "ollcp-111101321221": [
+  "F R' F' R U2 F R' F' R2 U2 R'",
+  "F R' F' U2 r U R' U R2 U2 r'"
+ ],
+ "ollcp-111103210222": [
+  "F R U R' U' F' r' U2 R U R' U r"
+ ],
+ "ollcp-111101320222": [
+  "R' U F' U F U F R' F' R U2 R",
+  "F' r U R' U r' F2 R U2 R' F R"
+ ],
+ "ollcp-111101322202": [
+  "R' F2 R2 U2 R' F R U2 R2 F2 R",
+  "L F2 L2 U2 L F L' U2 L2 F2 L'"
+ ],
+ "ollcp-111101322220": [
+  "R f' U' f U R D r' U' r D' R'",
+  "S R' U' R' U R S' U F R' F' R"
+ ],
+ "ollcp-111101230222": [
+  "M R U R' U r U2 r' U M'",
+  "r' R2 U R' U r U2 r' U M'"
+ ],
+ "ollcp-111101322022": [
+  "f U R U' R' S' R' F' R U R U' R'",
+  "r U r' U2 r U2 R' U r' F R F'"
+ ],
+ "ollcp-111101321110": [
+  "x' R U2 R2 F2 R U' R' F2 R2 U2 R' x",
+  "R' F2 R2 U2 R' F' R U2 R2 F2 R"
+ ],
+ "ollcp-111103210111": [
+  "r' U' R U' R' U2 r F U R U' R' F'",
+  "F' L' U' L U F l U2 L' U' L U' l'"
+ ],
+ "ollcp-111101321011": [
+  "F R' F' r U' R U2 r' U2 r U' r'",
+  "R U R' U' R' F R S R U R' U' f'"
+ ],
+ "ollcp-111101321101": [
+  "R' F R F' U' S R' U' R U R S'",
+  "R' F R F' U' R' D' r U r' D R"
+ ],
+ "ollcp-111101230111": [
+  "M U' r U2 r' U' R U' R' M'",
+  "M' R' U' R U' r' U2 r U' M"
+ ],
+ "ollcp-111101320111": [
+  "R' U2 R' F R F' U' F' U' F U' R",
+  "f' U' L' U L f F' L F L' U' L' U L"
+ ],
+ "ollcp-001101320222": [
+  "r D' R2 U' R U R' U R2 D r'",
+  "R U R' U R U2 R' U' F R U' R' U R U R' F'"
+ ],
+ "ollcp-001103210222": [
+  "l' U2 L F' L F L' U L' U l",
+  "r' U2 l U' R U l' U R' U r"
+ ],
+ "ollcp-001103120222": [
+  "F U' R2 D R' U R D' R2 U F'",
+  "R U R' U R U2 R' U' R U R' U' R' F R F'"
+ ],
+ "ollcp-001102310222": [
+  "R U' R' U' F' U R U R' U' R' F R",
+  "L F' L' F l' U' l U2 M' U' M"
+ ],
+ "ollcp-001101230222": [
+  "l' U2 L U L' U l",
+  "x D' R2 U R U' R D x'"
+ ],
+ "ollcp-001102130222": [
+  "R U R' U' R' F R F' U' F R U R' U' F'",
+  "r' D R2 U R' U R U' R2 D' r"
+ ],
+ "ollcp-001102310111": [
+  "F U' R2 D R' U' R D' R2 U F'",
+  "R' U' R U' R' U2 R2 U R' F' U F R U' R'"
+ ],
+ "ollcp-001103210111": [
+  "r U2 R' F R' F' R U' R U' r'",
+  "l U2 L' B L' B' L U' L U' l'"
+ ],
+ "ollcp-001102130111": [
+  "r' D R2 U R' U' R U' R2 D' r",
+  "R' U' R U' R' U2 R U R U R' U' R' F R F'"
+ ],
+ "ollcp-001103120111": [
+  "R' F R F' r U r' U2 M' U M",
+  "R' F R F' U' r' D' r U r' D r"
+ ],
+ "ollcp-001101230111": [
+  "r U2 R' U' R U' r'",
+  "r U' R' U R U r' U R U R' U R U R'"
+ ],
+ "ollcp-001101320111": [
+  "F R U' R' U R U2 R' U' F'",
+  "r D' R2 U' R U' R' U R2 D r'"
+ ],
+ "ollcp-001102312022": [
+  "L' U2 L U2 L F' L' F",
+  "L' U2 L U2 r U' r' F"
+ ],
+ "ollcp-001103212022": [
+  "L' U2 L F' L F L' U L' U L",
+  "R' U' F R' F' R U' R U R' U R"
+ ],
+ "ollcp-001102132022": [
+  "R' U2 R U R' U R2 U R' U' R' F R F'",
+  "r U R' U' r' F R F' r U R' U R U2 r'"
+ ],
+ "ollcp-001103122022": [
+  "R U' R' U' F' U2 F U2 R U2 R'",
+  "R U R' U' R' F R U R U2 R' U' R U R' F'"
+ ],
+ "ollcp-001101232022": [
+  "r U R' U R U2 r'",
+  "l U L' U L U2 l'"
+ ],
+ "ollcp-001101322022": [
+  "F R' F' R U2 R U2 R'"
+ ],
+ "ollcp-001101321110": [
+  "r R D R' U R D' R' U R' U' R U' r'",
+  "R U2 R' U' R U' R' F R U' R' U R U R' F'"
+ ],
+ "ollcp-001103211110": [
+  "R U2 R' F R' F' R U' R U' R'",
+  "R' D R2 U' R2 F R F' R U R2 D' R"
+ ],
+ "ollcp-001103121110": [
+  "R U2 R' U2 R' F R F'"
+ ],
+ "ollcp-001102311110": [
+  "M' U M U2 R' F R F' r U r'",
+  "R U2 R' U2 F' U2 F U R U R'"
+ ],
+ "ollcp-001101231110": [
+  "l' U' L U' L' U2 l",
+  "r' U' R U' R' U2 r"
+ ],
+ "ollcp-001102131110": [
+  "F' L F L' U2 L' U2 L"
+ ],
+ "ollcp-001102131101": [
+  "r' U' R U' R' U R' D' R U R' D R r",
+  "l U F2 L' U L U2 R U' R' U l'"
+ ],
+ "ollcp-001103211101": [
+  "r U2 R' U' R U R2 F R F' R U2 r'",
+  "L' U' L U' L F' L' F L' U2 L"
+ ],
+ "ollcp-001102311101": [
+  "R U R' U' R' F R2 U R' U' F'"
+ ],
+ "ollcp-001101321101": [
+  "R U' R2 F' U' F U R2 U' R' U R U R'",
+  "F' U' F r U' r' U r U r'"
+ ],
+ "ollcp-001101231101": [
+  "M R U2 R' U' R U' R' U' M'",
+  "M' U' R U2 R' U' R U' R' U' M"
+ ],
+ "ollcp-001103121101": [
+  "R U R2 F' U' F U R U' R U' R'",
+  "l' U2 L U' R U2 r' F U' R U' R'"
+ ],
+ "ollcp-001103122202": [
+  "R U R2 F' U' F R2 U' R2 U2 R",
+  "L' U' L U L F' L2 U' L U F"
+ ],
+ "ollcp-001103212202": [
+  "R U R' U R' F R F' R U2 R'",
+  "L U L' U L U' L F' L' F U' L'"
+ ],
+ "ollcp-001101322202": [
+  "r' U' F2 R U' R' U2 r' F r U' r",
+  "L' B' U2 l U' R' U2 L' U L U' r"
+ ],
+ "ollcp-001102132202": [
+  "F U F' R' F R U' R' F' R"
+ ],
+ "ollcp-001101232202": [
+  "R' U2 r' R2 U R' U R U' M'",
+  "M' R' U2 R U R' U R U M"
+ ],
+ "ollcp-001102312202": [
+  "r U2 R' U L' U2 l F' U L' U L",
+  "F' L' U' L U L' U L U' L' U2 L U F"
+ ],
+ "ollcp-001102132220": [
+  "r U R' U R2 D R' U2 R D' R' r'",
+  "F R U R2 U' R f' R' U R S"
+ ],
+ "ollcp-001103212220": [
+  "r U R' U R' F R F' R U2 r'",
+  "f U R U' R f' R2 F R F' R"
+ ],
+ "ollcp-001102312220": [
+  "r' U' R U' R' U2 F R F' r U R'",
+  "R U2 R' F R' U' R2 U' R2 U F' U R"
+ ],
+ "ollcp-001101322220": [
+  "R U R' U' R' F R F' U2 F R U' R' U R U R' F'",
+  "R2 D r' U' r D' R' U2 R' F' U F"
+ ],
+ "ollcp-001101232220": [
+  "S' U2 R U R' U R U2 R' S",
+  "M R U R' U R U2 R' U M'"
+ ],
+ "ollcp-001103122220": [
+  "f U R U' R2 F' R U R U' R' S'",
+  "R U R' U' R' F R F' U2 R U R' U' R' F R F'"
+ ],
+ "ollcp-001103121011": [
+  "F R U R' U F' U' R' F R U' R' F' R",
+  "x D B2 R' U' R D' R' U R' U R U' R x'"
+ ],
+ "ollcp-001103211011": [
+  "l' U' L U' L F' L' F L' U2 l",
+  "r' U' R U' l U' R' U l' U2 r"
+ ],
+ "ollcp-001101321011": [
+  "r' U' R U' R2 D' R U2 R' D R r",
+  "R B U' B' R2 D' r U r' D R"
+ ],
+ "ollcp-001102131011": [
+  "F R U' R' U R U R' F' U R U R' U' R' F R F'",
+  "R2 D' r U r' D R F' U' F R"
+ ],
+ "ollcp-001101231011": [
+  "M' R' U' R U' R' U2 R U' M",
+  "F R U R' U' F' U F R U R' U' F'"
+ ],
+ "ollcp-001102311011": [
+  "F U R U2 R' U R U R' U R U' R' F'",
+  "R U R' U' R' F R2 U' R' U R U2 R' U' F'"
+ ],
+ "ollcp-010101320222": [
+  "F U R U2 R' U' R U R' F'",
+  "f R U R2 U' R' U R U' f'"
+ ],
+ "ollcp-010103210222": [
+  "R' U2 R U R' F R' F' R2 U' R' U2 R",
+  "R' U2 R U R' U R2 U B U' B' R'"
+ ],
+ "ollcp-010101322202": [
+  "R U R' U' R' F R F' R U R' U R U2 R'",
+  "R' U' R U' R' U R F R' F' U F R F'"
+ ],
+ "ollcp-010102132202": [
+  "r U' r' U' r U r' F' U F"
+ ],
+ "ollcp-010101230222": [
+  "R' U' R U' r U R2 U R2 U2 r'",
+  "r' F' L F' R U L2 U L2 U2 l'"
+ ],
+ "ollcp-010102130222": [
+  "F U R U' R2 F' R U R U' R'"
+ ],
+ "ollcp-010101321110": [
+  "F R U' R' U R U R' F' R U2 R' U' R U' R'"
+ ],
+ "ollcp-010103211011": [
+  "R U2 R' U' R U R2 F R F' R U2 R'",
+  "F' R U2 R' U2 R' F2 R2 U R' U' F'"
+ ],
+ "ollcp-010101321011": [
+  "r U R' U' r' F R2 U R' U' F'",
+  "R' U' R F U R U' R' F' U' R' U R"
+ ],
+ "ollcp-010102131011": [
+  "R' F R U R' F' R F U' F'",
+  "l' U l U l' U' l F U' F'"
+ ],
+ "ollcp-010101231011": [
+  "R U R' U r' U' R2 U' R2 U2 r",
+  "R U B U' B' R2 U2 R U R' F' U F R"
+ ],
+ "ollcp-010102131110": [
+  "R U2 R' U2 R U' R' F' U' F R U R'",
+  "F' U' r' F r2 U r' U' r' F r"
+ ],
+ "ollcp-010102132220": [
+  "R' U2 R U R' F U R U' R' F' R",
+  "r U r' U' L U r U2 r' F U' L'"
+ ],
+ "ollcp-010103212022": [
+  "F R U R' U' F' R' U2 R U R' U R",
+  "f' U' L' U L f R' U2 R U R' U R"
+ ],
+ "ollcp-010102132022": [
+  "L' U2 L U L' U L F' L F L' U' L' U L"
+ ],
+ "ollcp-010101322220": [
+  "R U2 R' U' R U R' U' R U R' U2 R' F R F'"
+ ],
+ "ollcp-010101232022": [
+  "r' U' M' U' R U r' U r",
+  "r' U' r R' U' R U r' U r"
+ ],
+ "ollcp-010101322022": [
+  "R U2 R2 U' R2 B U' B' R2 U R",
+  "L F' L' U' L U F L' U L U2 L'"
+ ],
+ "ollcp-010102131101": [
+  "R U2 R' U' R U' R' F R' F' R U R U' R'"
+ ],
+ "ollcp-010103210111": [
+  "F R U R' U' F' R U2 R' U' R U' R'",
+  "R U R' U' R' F D' R U R' D R U' F'"
+ ],
+ "ollcp-010102130111": [
+  "l' U' l U R' U' l' U2 l F' U R",
+  "S R' U' R U F R2 U R' U' f'"
+ ],
+ "ollcp-010101321101": [
+  "S R' F R f' r U R' U' M",
+  "L' U2 L U L' U' L U L' U' L U2 L F' L' F"
+ ],
+ "ollcp-010101230111": [
+  "r U r' R U R' U' r U' r'",
+  "r U M U R' U' r U' r'"
+ ],
+ "ollcp-010101320111": [
+  "R' F R U R' U' F' R U' R' U2 R",
+  "R D r' U r D' R2 F' U' F R"
+ ],
+ "ollcp-111101320201": [
+  "R' F R F' U2 F R' F' R' f' U' f R'",
+  "l' U l F' U2 F' U L' U L F"
+ ],
+ "ollcp-111103210102": [
+  "M' U M R U2 R2 F R F' r U2 r'",
+  "r U2 r' R' F R F' R U2 R' M' U M"
+ ],
+ "ollcp-111101320102": [
+  "F R' F' R U S' R U' R' S",
+  "F R' F' R2 r' U R U' R' U' M'"
+ ],
+ "ollcp-111101322010": [
+  "F' r U r' U' S r' F r S'",
+  "F' L F L2 l U' L' U L U M'"
+ ],
+ "ollcp-111101230102": [
+  "F' R U2 r' U F2 U' r U2 R' F",
+  "R U2 r' U' R U M' R' F2 r U r' F"
+ ],
+ "ollcp-111101321020": [
+  "R U R' U R' F R F' U2 R' F R F'"
+ ],
+ "ollcp-111101320012": [
+  "R U2 R' F' U2 F R U' R2 F R F'",
+  "F R' F' R2 U R' F' U2 F R U2 R'"
+ ],
+ "ollcp-111103210012": [
+  "F S' R U' R' S R U2 R' U' F'",
+  "R U2 R2 F R F' U2 M' U R U' r'"
+ ],
+ "ollcp-111101321200": [
+  "r U' r' U r U r' U' F U R U' R2 F' R",
+  "R U R2 F R F2 U' F U2 F R' F' R"
+ ],
+ "ollcp-111101320120": [
+  "R' F R F' U' F' U r' F' r U F"
+ ],
+ "ollcp-111101230012": [
+  "r' U' R U' R' U2 r2 U R' U R U2 r'",
+  "r U R' U R U2 r2 U' R U' R' U2 r"
+ ],
+ "ollcp-111101322001": [
+  "F R U R' U F' U2 F' r U r'"
+ ],
+ "ollcp-111101320021": [
+  "R U2 R D r' U r D' R' U' R' F' U F",
+  "F' U' F R U R D r' U' r D' R' U2 R'"
+ ],
+ "ollcp-111103210021": [
+  "R u2 R' U' R U R' F R u2 R2 F R",
+  "r U r' U' R2 D r' U2 r D' R2 U r U' r'"
+ ],
+ "ollcp-111101322100": [
+  "R U R' U' R' F R F' r' U2 R U R' U r",
+  "F R' F' R U2 R U' R2 F R F2 U F"
+ ],
+ "ollcp-111101320210": [
+  "S' R U R' S U' R' F R F'",
+  "F U R U' R2 F' U' F U R U' F'"
+ ],
+ "ollcp-111101230021": [
+  "r U2 R' U' R U' r2 U2 R U R' U r",
+  "F R U R' U' F' R U2 R2 F R F' R U2 R'"
+ ],
+ "ollcp-111101321002": [
+  "S r' F' r S' U r U' r' F",
+  "F U2 R' F' U' F U R2 U2 R' F'"
+ ],
+ "ollcp-111101320000": [
+  "R U R' U' R' F R F' R U2 R2 F R F' R U2 R'",
+  "r U R' U' M r' F R2 U' R' U' R U R' F' U M'",
+  "F R' F R2 U R' U' F2 U' L F' L' F",
+  "F R' F R2 U R' U' F2 U' r U' r' F"
+ ],
+ "ollcp-111103210000": [
+  "R U' R' S R' F R f' R U' B U2 B' R'",
+  "F R U R' U R U' R' U2 F2 r U r' F U F'"
+ ],
+ "ollcp-111101230000": [
+  "r U R' U' M2 U R U' R' U' M'",
+  "S' R U R' S U' M' U R U' r'"
+ ],
+ "ollcp-000001322121": [
+  "f R2 S' U' R2 U' R2 U R2 F'",
+  "x' M' U' R U' R' U R U2 L' U R' U2 R",
+  "f R U R' U' R F' R U R' U' R' S'"
+ ],
+ "ollcp-000003211212": [
+  "F R U R' U' R U R' U' R U R' U' F'",
+  "F U R U' R' U R U' R' U R U' R' F'"
+ ],
+ "ollcp-000001321212": [
+  "R U R' U R U L' U R' U' L",
+  "R' U' R U' R' U' L U' R U L'",
+  "R U R' U R U r' F R' F' r"
+ ],
+ "ollcp-000001231212": [
+  "R U2 R' U' R U R' U' R U' R'",
+  "L U L' U L U' L' U L U2 L'"
+ ],
+ "ollcp-000001322211": [
+  "R' U' R U' R' U2 R U' L' U R U' L U R'",
+  "R' F2 R U2 R U2 R' F2 U' R U' R'"
+ ],
+ "ollcp-000003211122": [
+  "R U D' R U R' D R2 U' R' U' R2 U2 R",
+  "r U R' U R' F R F' R U' R' U R U2 r'"
+ ],
+ "ollcp-000001321122": [
+  "R U R' U' R' F R2 U R' U' R U R' U' F'",
+  "R U R' U R U2 R' U' R U' L' U R' U' L"
+ ],
+ "ollcp-000001322112": [
+  "r' F R F' r U' R' U' R U' R'",
+  "L' U R U' L U' R' U' R U' R'"
+ ],
+ "ollcp-000001231122": [
+  "R U2 R2 U' R2 U' R2 U2 R",
+  "R U R' U' R' U2 R U R' U R2 U2 R'"
+ ],
+ "ollcp-000001321221": [
+  "F U R U' R' U R U2 R' U' R U R' F'",
+  "F R2 U' R2 U R2 U S R2 f'"
+ ],
+ "ollcp-000001320012": [
+  "R' F R U' R' U' R U R' F' R U R' U' R' F R F' R",
+  "L' U L U' F R' F R F2 L F' L' F"
+ ],
+ "ollcp-000003210012": [
+  "R' U2 R F U' R' U' R U F'",
+  "R' U2 R U2 R' F' R U R' U' R' F R2"
+ ],
+ "ollcp-000001321200": [
+  "F R U' R' U R U R' U R U' R' F'",
+  "R' F2 R U2 R U2 R' F2 R U2 R'"
+ ],
+ "ollcp-000001320120": [
+  "R2 D' R U2 R' D R U2 R"
+ ],
+ "ollcp-000001230012": [
+  "R' U' R U' R' U2 R2 U R' U R U2 R'"
+ ],
+ "ollcp-000001322001": [
+  "R' U R U R' F' R U R' U' R' F R2 U' R' U' R",
+  "R U R2 D' R U R' D R2 U2 R'"
+ ],
+ "ollcp-000001320021": [
+  "R' U L' U' L R U2 L' U' L",
+  "R' U R U2 L' R' U R U' L"
+ ],
+ "ollcp-000003210021": [
+  "R' U' R U' R' U R U R' F' R U R' U' R' F R2",
+  "R' U R2 D r' U2 r D' R2 U' R"
+ ],
+ "ollcp-000001322100": [
+  "F R U R' U' R U' R' U' R U R' F'"
+ ],
+ "ollcp-000001320210": [
+  "r U R' U' r' F R F'",
+  "x R' U' R D' R' U R D x'"
+ ],
+ "ollcp-000001230021": [
+  "R' U2 R U R' U R2 U2 R' U' R U' R'",
+  "R U2 R' U' R U' R2 U2 R U R' U R"
+ ],
+ "ollcp-000001321002": [
+  "R' F' r U R U' r' F",
+  "F R F' r U R' U' r'"
+ ],
+ "ollcp-000001320201": [
+  "R' U2 R' D' R U2 R' D R2"
+ ],
+ "ollcp-000003210102": [
+  "r U2 R2 F R F' R U2 r'",
+  "R' U' R U R' F' R U R' U' R' F R2"
+ ],
+ "ollcp-000001320102": [
+  "F R' F' r U R U' r'",
+  "x' R U' R' D R U R' D' x"
+ ],
+ "ollcp-000001322010": [
+  "F' r U R' U' r' F R",
+  "r U R U' r' F R' F'"
+ ],
+ "ollcp-000001230102": [
+  "R U2 R' U' R U R' U' R U R' U' R U' R'",
+  "R' U' R U' R' U R U' R' U R U' R' U2 R"
+ ],
+ "ollcp-000001321020": [
+  "R' F' R U R' U' R' F R2 U' R' U2 R",
+  "R U2 R D R' U2 R D' R2"
+ ],
+ "ollcp-000001321110": [
+  "R2 D R' U R D' R' U R' U' R U' R'"
+ ],
+ "ollcp-000003210111": [
+  "R U2 r' F R' F' r U' R U' R'",
+  "L' U' L U' R U' L' U R' U2 L"
+ ],
+ "ollcp-000001321011": [
+  "R U2 R' U2 L' U R U' R' L"
+ ],
+ "ollcp-000001321101": [
+  "R' U L U' R U L'",
+  "L' U R U' L U R'"
+ ],
+ "ollcp-000001230111": [
+  "L' U' L U' L' U2 L",
+  "R U2 R' U' R U' R'"
+ ],
+ "ollcp-000001320111": [
+  "R L' U' L U R' U2 L' U2 L"
+ ],
+ "ollcp-000001320222": [
+  "L' U2 L U2 R U' r' F M'",
+  "L' U2 L U2 R U' L' U L R'"
+ ],
+ "ollcp-000003210222": [
+  "R U R' U r' F R F' r U2 R'",
+  "L U L' U R' z R U R' D R2 U' z'"
+ ],
+ "ollcp-000001322202": [
+  "R U2 R' U L' U2 R U R' U2 L U R U' R'",
+  "R U R' U R U' R D R' U' R D' R2"
+ ],
+ "ollcp-000001322220": [
+  "L U' R' U L' U' R",
+  "R U' L' U R' U' L"
+ ],
+ "ollcp-000001230222": [
+  "L U L' U L U2 L'",
+  "L' U2 L U L' U L"
+ ],
+ "ollcp-000001322022": [
+  "L' R U R' U' L U2 R U2 R'"
+ ],
+ "ollcp-001102310000": [
+  "r U R' F' R U R' U' R' F R2 U' r'",
+  "x L2 U2 R' U' R U2 L' U r'"
+ ],
+ "ollcp-001103210000": [
+  "r2 D' r U' r' D r2 F' r' U r F",
+  "M' F R U' R' U' R U R' F' R U R' U' R' F R F' M"
+ ],
+ "ollcp-001102130000": [
+  "x' R2 U R' F' R U R' U' R' F R2 U' R' U' R' x",
+  "r U' L U2 R' U R U2 L2 x'"
+ ],
+ "ollcp-001103120000": [
+  "R2 F2 r U r' F2 R F' R",
+  "M' R' U L' U2 R U' R' U2 R L U' M"
+ ],
+ "ollcp-001101230000": [
+  "r U R' U' M U R U' R'",
+  "R' F R S R' F' R S'"
+ ],
+ "ollcp-001101320000": [
+  "R' F R' F2 r U' r' F2 R2",
+  "r' U L' U2 R U' R' U2 r L"
+ ],
+ "ollcp-001103122100": [
+  "R' F R F' U R U R' U F' U F",
+  "R' U' R U' R' U2 F R U R' U' F' U R"
+ ],
+ "ollcp-001103212100": [
+  "r2 D' r U r' D r2 U' r' U' r",
+  "R2 U' R F R' U R2 U' R' F' R"
+ ],
+ "ollcp-001101322100": [
+  "F R' U' R2 U' R2 U2 R U' F'",
+  "R U R' U' R U' R' F' U' F R U R'"
+ ],
+ "ollcp-001102132100": [
+  "r U R' U' M r' F R F' M'",
+  "S' R U R' U' R' F R F' U S"
+ ],
+ "ollcp-001101232100": [
+  "F' r U' r2 F r U r' F' r F2",
+  "R' F R' F r U' R U' R U' r' F"
+ ],
+ "ollcp-001102312100": [
+  "f U R U' F' R U R' U' R' S'",
+  "R U R' U R U' R2 F' U' F U R2 U2 R'"
+ ],
+ "ollcp-001102311002": [
+  "F R F' r U R2 U R U2 r'",
+  "R' U' R U' R' U2 R U' R U R' U' R' F R F'"
+ ],
+ "ollcp-001103211002": [
+  "r' D' r U' r' D r2 U' r' U r U r'",
+  "R2 U R' B' R U' R2 U R B R'"
+ ],
+ "ollcp-001102131002": [
+  "F U R U2 R' U' R U2 R' U' F'",
+  "R U f R' U f' R' f U' f'"
+ ],
+ "ollcp-001103121002": [
+  "R' F' U' F U R U R U R' U' R' F R F'",
+  "R f R' f' R' S R' U' R U R S'"
+ ],
+ "ollcp-001101231002": [
+  "F R' F R2 U' R' U' R U R' F2",
+  "r U r' U2 F2 r U r' F U2 r U' r'"
+ ],
+ "ollcp-001101321002": [
+  "S' R' U' R f R' U R U' F'",
+  "R' F' r U M R U' r' F M'"
+ ],
+ "ollcp-001102130210": [
+  "r U2 R' U' R2 U' r' F R' F'",
+  "x' D R2 U' R' U2 R' D' R U' l'"
+ ],
+ "ollcp-001103210210": [
+  "r U2 R' U' R U R' F R' F' R2 U2 r'",
+  "R' U2 R U R' U' R B' R B R2 U2 R"
+ ],
+ "ollcp-001102310210": [
+  "R U2 R' U' F' U F U R U2 R'",
+  "R' U r' D' r U' r' D r U' R"
+ ],
+ "ollcp-001101320210": [
+  "F R' F' R U R U R' U' R U' R'",
+  "R U R' U R U' R' U' R' F R2 U R' U' F'"
+ ],
+ "ollcp-001101230210": [
+  "R U2 R' U' R U' R' U r U R' U R U2 r'",
+  "L F2 l' U L U L' U l U2 F' L'"
+ ],
+ "ollcp-001103120210": [
+  "R' U' F U R U' R' F' R",
+  "S' r' F' r U r U' r' f"
+ ],
+ "ollcp-001101320021": [
+  "r' U2 R U R2 U r B' R B",
+  "R' U' F' U R U R' U' R' F R2 U' R' U2 R"
+ ],
+ "ollcp-001103210021": [
+  "R U2 R' U' R U R' F R' F' R2 U2 R'",
+  "L U2 L' U' L U L' B L' B' L2 U2 L'"
+ ],
+ "ollcp-001103120021": [
+  "L' U2 L U F U' F' U' L' U2 L"
+ ],
+ "ollcp-001102310021": [
+  "S R U R' U' R' F R f'",
+  "R U2 R' U' F' U F R U' R'"
+ ],
+ "ollcp-001101230021": [
+  "R' U2 R U R' U R U' r' U' R U' R' U2 r",
+  "R U2 R' U F' U' F2 R' F' R2 U2 R'"
+ ],
+ "ollcp-001102130021": [
+  "f R U' R' U S' R U R' F'",
+  "F' L F L' U' L' U' L U L' U L"
+ ],
+ "ollcp-010102130210": [
+  "R U2 R2 F R2 U R' U' F' U R U R'",
+  "r U' r' U' r U r' U2 r' D' r U' r' D r"
+ ],
+ "ollcp-010103210210": [
+  "r U' r' U' r2 D r' U r D' r2",
+  "R U' R' U' F' U2 F R' F R F'"
+ ],
+ "ollcp-010102131002": [
+  "R U R' F' U' R U R' U' R' F R2 U' R'",
+  "R' U2 R U F R' U R2 U' R' F'"
+ ],
+ "ollcp-010101320210": [
+  "R U R' U' R' F R F'"
+ ],
+ "ollcp-010101230210": [
+  "R U2 R' U' R U' R' r' U2 R U R' U r",
+  "R U R' U R U2 R2 F' r U' r' F2 R"
+ ],
+ "ollcp-010101321002": [
+  "F R U' R' U R U R' F'",
+  "r' U' r' D' r U r' D r2"
+ ],
+ "ollcp-010101320021": [
+  "R U R' S R' F R f' U R U R'",
+  "R U R' U' R' F R F' R' U' R U' R' U2 R"
+ ],
+ "ollcp-010103210021": [
+  "R2 D' R F R U R' U' F' U R' D R2",
+  "R' U' R' F R F' R U' R' U R U' R' U2 R"
+ ],
+ "ollcp-010101322100": [
+  "R' U2 R2 U R2 U R U2 R' F R F'",
+  "R U2 R2 F R F' R U' R' U' R' F R F'"
+ ],
+ "ollcp-010102132100": [
+  "F R U R' U' R' F' r U R U' r'"
+ ],
+ "ollcp-010101230021": [
+  "F R U R' U' R U R2 F R F' R U' R' F'",
+  "F R U R' U2 R' U R U F' U R' U R"
+ ],
+ "ollcp-010102130021": [
+  "f R f' U' r' U' R U M'",
+  "R U R2 U' R' F R U R U' F'"
+ ],
+ "ollcp-001101320201": [
+  "r' F' r2 U R' U' r' F R2 U R' F'"
+ ],
+ "ollcp-001103210201": [
+  "R U2 R2 F R F' R U2 R'"
+ ],
+ "ollcp-001103120201": [
+  "F U R U' R2 U' R2 U' R2 U2 R U' F'",
+  "R2 D r' U r D' r' U' R' U M'"
+ ],
+ "ollcp-001102310201": [
+  "R2 D' r U' r' D r U R U' M",
+  "R' F R U R' U' F' U R F R U R' U' F'"
+ ],
+ "ollcp-001101230201": [
+  "R' F R U' R' U' R U' R' F' R' F R U2 F' R"
+ ],
+ "ollcp-001102130201": [
+  "R2 F R F' R U2 R' U R U2 R' U' R"
+ ],
+ "ollcp-001102311020": [
+  "F R U' R' U R' U2 R2 U R2 U R U' F'"
+ ],
+ "ollcp-001103211020": [
+  "R U R' U2 F' U' F U' R U' R'"
+ ],
+ "ollcp-001102131020": [
+  "F' L' U L S' U L' U' L f",
+  "R U' R' U' F U R U' R' F' R U2 R'"
+ ],
+ "ollcp-001103121020": [
+  "R' U' R U' R' U R U R f' U' f",
+  "L' U' L U' L' U L U L F' L' F"
+ ],
+ "ollcp-001101231020": [
+  "R U R' F' R U R' U' R' F R U' R' F R F'",
+  "l' U2 L U L' U x' U' R U' R' U2 R"
+ ],
+ "ollcp-001101321020": [
+  "r U' r2 D r2 U' r2 U r2 U D' r'",
+  "R U2 r D r' U2 r D' r' R'"
+ ],
+ "ollcp-001103120102": [
+  "R U R' U' R' F R2 U' R' U R U R' F'",
+  "l' U2 L2 D L' U L D' L2 U l"
+ ],
+ "ollcp-001103210102": [
+  "R U2 R' F R' F' R2 U2 R'",
+  "R' U2 R U R2 F R F' U R"
+ ],
+ "ollcp-001101320102": [
+  "F R' F' R U R U' R'"
+ ],
+ "ollcp-001102130102": [
+  "F R U' R' U' R U R' F'",
+  "R2 F R F' U' R U' R' U R"
+ ],
+ "ollcp-001101230102": [
+  "r U R' U R U2 r' U R' U' R U' R' U2 R",
+  "r U R' U R U2 r' U2 R U2 R' U' R U' R'"
+ ],
+ "ollcp-001102310102": [
+  "r U2 R2 D' R U' R' D R2 U' r'",
+  "R U R' U R' U' R U' R' U2 F R F'"
+ ],
+ "ollcp-001102132010": [
+  "R' F R2 F' R2 f R2 f' U2 R",
+  "R' U' R U f R2 f' U' R' U' R"
+ ],
+ "ollcp-001103212010": [
+  "R U R' U F' U F U2 R U' R'",
+  "r' U' R U M' R' F' R U R' U' R' F R2"
+ ],
+ "ollcp-001102312010": [
+  "R U R' U R U' R' U' R' F R F'"
+ ],
+ "ollcp-001101322010": [
+  "F R U' R' S U' R U R' f'",
+  "M' U' r' F R U F R U' R' F'"
+ ],
+ "ollcp-001101232010": [
+  "r U2 R' U' R U' r' U R' U2 R U R' U R",
+  "r U2 R' U' R U' x' U L' U L U2 L'"
+ ],
+ "ollcp-001103122010": [
+  "F R U R' U' F' U R U R' U' R' F R F'",
+  "F R U' R2 F R F' U' F2 r U r2 F2 r"
+ ],
+ "ollcp-010101320201": [
+  "R' U' R f R f' R' U' R U R' U R"
+ ],
+ "ollcp-010103210102": [
+  "R U R2 F R F' R U2 R' F' U F",
+  "F R U R' U' F' R' U' R U' R' U2 R"
+ ],
+ "ollcp-010101320102": [
+  "R U' r' U' F' U F r R'",
+  "R U R' F' U' F U R U2 R'"
+ ],
+ "ollcp-010102130102": [
+  "r U R U' r' F U R' U' F'",
+  "R' r' D' r U' r' D r U R"
+ ],
+ "ollcp-010101230102": [
+  "R U2 R' U' R U R' F2 r U r' F",
+  "R U2 R' U' R U' x' U L' U L U2 l'"
+ ],
+ "ollcp-010102130201": [
+  "F U R2 D r' U2 r D' R' U R' F'",
+  "R' U' R U' R U R' U' R' U2 F R F'"
+ ],
+ "ollcp-010102132010": [
+  "F R U R' U' F' R U' L' U R' U' L",
+  "f U R U' R2 D' R U R' D R U' f'"
+ ],
+ "ollcp-010103211020": [
+  "F R U R' U' F' R U R' U R U2 R'",
+  "R' F' U F R U R2 F R F' R"
+ ],
+ "ollcp-010102131020": [
+  "f R' F' R U R U' R' S'",
+  "R r D r' U r D' r' U' R'"
+ ],
+ "ollcp-010101322010": [
+  "R' F R U R' U' F' U R"
+ ],
+ "ollcp-010101231020": [
+  "L' U2 L U L' U x' U' R U' R' U2 r",
+  "r' F2 r U r' F U' R U' R' U2 r"
+ ],
+ "ollcp-010101321020": [
+  "R U R' F' U' F R U R' U' R U' R'",
+  "r' U' R U' R' U2 r R U R' U' R' F R F'"
+ ],
+ "ollcp-001102312001": [
+  "F U R2 D R' U' R D' R2 F'"
+ ],
+ "ollcp-001103212001": [
+  "M' R' F' U' F U R U' M",
+  "S U' R' F' U' F U R S'"
+ ],
+ "ollcp-001102132001": [
+  "R U' R' U2 R U f R' f' U' R'",
+  "R U' R' U' F U R U' R' F' U' R U' R'"
+ ],
+ "ollcp-001103122001": [
+  "R' U R U' R' U R U R' U F' U2 F R",
+  "M R U R' U R U2 R2 U r f' U f R'"
+ ],
+ "ollcp-001101232001": [
+  "F R' F R2 U R' U' F2 U2 r' F r",
+  "r U2 R' U' R U' r2 F2 r U r' F r"
+ ],
+ "ollcp-001101322001": [
+  "F R' F' U2 R U R' U R U' R U' R'",
+  "F R' F' R U R U' R2 U2 R U R' U R"
+ ],
+ "ollcp-001103121200": [
+  "R' F R U R' F' R F U' R U R' U' F'"
+ ],
+ "ollcp-001103211200": [
+  "r' U' r R' F R' F' R2 r' U r",
+  "R' U' R U' R' U2 R F R U R' U' F'"
+ ],
+ "ollcp-001101321200": [
+  "F R' F' R U2 R' U' R2 U' R2 U2 R",
+  "R' U R U2 R' U' F' U F U R"
+ ],
+ "ollcp-001102131200": [
+  "R U' R' U F' U' F U R U' R' U' R U R'",
+  "B' R B U2 R' U' R U' R' U R' U R"
+ ],
+ "ollcp-001101231200": [
+  "R' F2 r U r' F R2 U2 R' U' R U' R'",
+  "R' F R F' R' F R F' R U R' U' R U R'"
+ ],
+ "ollcp-001102311200": [
+  "R' U' F' U F U' R U' R2 D' R U2 R' D R2",
+  "R' U2 R2 U R' U' R U R2 U R2 U' R2 F R F'"
+ ],
+ "ollcp-001102130120": [
+  "L' U R U' L U2 R' F' L' U' L F",
+  "R2 F R F' R U2 R' F' U2 F R"
+ ],
+ "ollcp-001103210120": [
+  "R' U' F' U F R",
+  "F' U' L' U L F"
+ ],
+ "ollcp-001102310120": [
+  "R' U2 R U R' U F R U R' U' F' U R",
+  "r' R U R' D R U' R U' R' U R' D' r"
+ ],
+ "ollcp-001101320120": [
+  "R U' R' U R U' R' U' F R' F' R2 U R'",
+  "r2 D' r U' r' D r R U' R' U2 r"
+ ],
+ "ollcp-001101230120": [
+  "R U R' U' R' F R U' R' F R F' R U R' F'",
+  "x' R' D R U' R U' R D' R' U R' U x"
+ ],
+ "ollcp-001103120120": [
+  "R U' R' U' F' U2 F U R U' R'",
+  "R U R' F' U2 R U R' U' R' F R2 U' R'"
+ ],
+ "ollcp-001101320012": [
+  "f R f' R' r' D' r U' r' D r R",
+  "f R2 D R' U R D' R2 U' f'"
+ ],
+ "ollcp-001103210012": [
+  "F U R U' R' F'",
+  "f R U R' U' f'"
+ ],
+ "ollcp-001103120012": [
+  "r D' r' U R' U R U' r D r'",
+  "F U R U2 R' U R U2 R' U' F'"
+ ],
+ "ollcp-001102310012": [
+  "F R U' R' U' R U R2 F' R U R U' R'",
+  "L' U L U F U2 F' U' L' U L"
+ ],
+ "ollcp-001101230012": [
+  "R U R' U R U2 R' U r U2 R' U' R U' r'",
+  "B r' U' R U' R U' r B R' B R'"
+ ],
+ "ollcp-001102130012": [
+  "f R U' R D R' U2 R D' R2 U' f'",
+  "r U R2 D' R U R' D R2 U2 r'"
+ ],
+ "ollcp-010102130120": [
+  "R U R' U' R' F R2 U' R' U' R U2 R' U' F'",
+  "F R2 D R' U R D' R2 U' F'"
+ ],
+ "ollcp-010103210120": [
+  "F R U R' U' F'",
+  "R' F' U' F U R"
+ ],
+ "ollcp-010102132001": [
+  "R' U' R F R' U R U' R U R' U' F'",
+  "F R' D' R U R' D R U' R U R' U' F'"
+ ],
+ "ollcp-010101320120": [
+  "F U R' D' R U' R' D R2 U R' U' F'",
+  "L' U R U' L U R' f U R U' R' f'"
+ ],
+ "ollcp-010101230120": [
+  "F2 R U' R' U R U R2 F' R F'",
+  "R U R' U R U2 R' r' U' R U' R' U2 r"
+ ],
+ "ollcp-010101322001": [
+  "R U' L' U R' U' L F R U R' U' F'",
+  "F R U' R D R' U2 R D' R2 U' F'"
+ ],
+ "ollcp-010101320012": [
+  "R2 D r' U' r D' R2 F' U F",
+  "f U R2 D R' U' R D' R2 f'"
+ ],
+ "ollcp-010103210012": [
+  "R' F' U' F R U' R' U2 R",
+  "R' U' R' F R F' U R"
+ ],
+ "ollcp-010101321200": [
+  "R' F R U' R' U2 R U R2 F' R U R",
+  "F R U R2 U' R F' U' R' U2 R"
+ ],
+ "ollcp-010102131200": [
+  "r' U r U r' U' r U f R2 f'",
+  "R' F R U R' F' R U F U2 F'"
+ ],
+ "ollcp-010101230012": [
+  "F R U R2 F R F' R U' R' U R U' R' F'",
+  "R U R' U R' F R F' R' F R F' R U2 R'"
+ ],
+ "ollcp-010102130012": [
+  "r U' r' U' r U r' U' F' U2 F",
+  "R U R' U R U' R' F' U F R U' R'"
+ ],
+ "ollcp-001101322211": [
+  "F R' F' R U2 R U' R' U R U2 R'"
+ ],
+ "ollcp-001103212211": [
+  "F U R U' R' F' R U R' U R U2 R'",
+  "F R U' R' F' r' F' r U r' F r"
+ ],
+ "ollcp-001103122211": [
+  "F' U' F2 R U' R' U' R U R' F' R U' R'",
+  "F U R U' R' F' R U' r' F R' F' r"
+ ],
+ "ollcp-001102312211": [
+  "R' U' R U R' U' R U2 R' U' F' U' F U' R",
+  "R' F' U' F U R U' F R2 D R' U R D' R2 U' F'"
+ ],
+ "ollcp-001101232211": [
+  "R' U' R' F R F' R' F R F' U R",
+  "F' L' U' L U L' U' L U F"
+ ],
+ "ollcp-001102132211": [
+  "R' F R U R' U' F' R' F R F' U R",
+  "f' U f U2 R' U' R U' R2 U2 R"
+ ],
+ "ollcp-001102311221": [
+  "F R' F' r U2 R U' R' U R U2 r'"
+ ],
+ "ollcp-001103211221": [
+  "R U R' U R U2 R2 F' U' F U R",
+  "F' r' F r F R U R' U' R U' R'"
+ ],
+ "ollcp-001102131221": [
+  "R U2 R' U' R U R' U2 R' F R F'",
+  "F' L F L' U2 L' U L U' L' U2 L"
+ ],
+ "ollcp-001103121221": [
+  "F R U R' U' R2 D R' U R D' R2 U' F'"
+ ],
+ "ollcp-001101231221": [
+  "F R U R' U' R U R' U' F'",
+  "f U R U' R' U R U' R' f'"
+ ],
+ "ollcp-001101321221": [
+  "F R' F' U2 R U R' U R2 U2 R'",
+  "F R U' R' U' R U2 R' U' R U R' U' F'"
+ ],
+ "ollcp-001103121122": [
+  "F2 U' F L F' U F U' L2 U L F"
+ ],
+ "ollcp-001103211122": [
+  "R' U2 R U R' U R F R U R' U' F'",
+  "R U2 R' U' R U R' F R' F' R U' R U' R'"
+ ],
+ "ollcp-001101321122": [
+  "F R' F' U' F U' R2 U R2 U R F'",
+  "r U2 R' U' R U R' U2 M r' F R F' M'"
+ ],
+ "ollcp-001102131122": [
+  "R' F R' F' R2 U2 f' U f R'",
+  "R' F R' F' R2 U2 B' R B R'"
+ ],
+ "ollcp-001101231122": [
+  "r U' r2 U r2 U r2 U' r",
+  "F R' F2 R U2 R U2 R' F"
+ ],
+ "ollcp-001102311122": [
+  "R' F R f' U2 R' F R F2 U2 f",
+  "F' L' U L U L' U' L U' L' U L F"
+ ],
+ "ollcp-001102132112": [
+  "R U R' F R U' R' U R U R' F2 U F",
+  "R' F R U R' D R2 U' R2 D' F' R"
+ ],
+ "ollcp-001103212112": [
+  "R U2 R' U' R U' R' F R U R' U' F'",
+  "L' U2 L U L' U' L F' L F L' U L' U L"
+ ],
+ "ollcp-001102312112": [
+  "R U2 R' U2 R' F R2 U' R' U' R U2 R' U' F'",
+  "x' R U' R' D R2 U R' U R' D' R U' R' x"
+ ],
+ "ollcp-001101322112": [
+  "R B' R B R2 U2 F R' F' R",
+  "R U R2 F R F' U F R' F' R"
+ ],
+ "ollcp-001101232112": [
+  "F' R U2 R' U2 R' F2 R F'",
+  "l' U l2 U' l2 U' l2 U l'"
+ ],
+ "ollcp-001103122112": [
+  "F R' F' r U2 F R' F' R2 U2 r'",
+  "F R U' R' U' R U R' U R U' R' F'"
+ ],
+ "ollcp-010101322211": [
+  "L' U2 L U2 L F' L2 U' L U F",
+  "R' U2 R U2 R U R' U' R' F R F' R' U R"
+ ],
+ "ollcp-010103211122": [
+  "R' U' R' F R F' R U' R' U2 R",
+  "r' D r U' R U2 R' U r' D' r"
+ ],
+ "ollcp-010101321122": [
+  "R U2 R' U2 R' F R2 U R' U' F'",
+  "R' F D R2 U R2 D' R U' R' F' R"
+ ],
+ "ollcp-010102131122": [
+  "R U R2 F R F' R U' R' F' r' F r F",
+  "R U R' U R U' R' F' U F R U R' U' R U' R'"
+ ],
+ "ollcp-010101231122": [
+  "F U R U' R' U R U' R' F'",
+  "f R U R' U' R U R' U' f'"
+ ],
+ "ollcp-010102132211": [
+  "R' U2 R U2 F R U R' U' F' R' U R",
+  "R U R' U R U' R' F' U F U R U2 R'"
+ ],
+ "ollcp-010102132112": [
+  "F U R U' R2 F' R U2 R U2 R'"
+ ],
+ "ollcp-010103211221": [
+  "R' F' U' F U' R U R' U R"
+ ],
+ "ollcp-010102131221": [
+  "F' U' r' F r2 U r' U2 r' F2 r",
+  "F' U' L' U L2 F L' U2 L' U2 L"
+ ],
+ "ollcp-010101322112": [
+  "R U' R' F' U' F U2 R U R' U' R U R'",
+  "F' U' F r U' r' U r U' R' U' R U' r'"
+ ],
+ "ollcp-010101231221": [
+  "R' U2 R2 u R' U R U' R u' R'",
+  "R U2 R2 u' R U' R' U R' u R"
+ ],
+ "ollcp-010101321221": [
+  "R U R' F' U' F U R' U' R2 U' R2 U2 R",
+  "F U R' U' R F' R2 F R F' U R"
+ ],
+ "ollcp-001102311212": [
+  "F R U R' U' F' R U R' U' R' F R F'",
+  "L' U R U' L U' R' U2 R' F R F'"
+ ],
+ "ollcp-001103211212": [
+  "R U R2 F R F' R U2 R' F R' F' R2 U' R'",
+  "R' F' U' F U F' U' F U' R F U' R' U' R U F'"
+ ],
+ "ollcp-001102131212": [
+  "F R U R' U' R U' R' U R U R' F'",
+  "f R U R' U' f' r U R' U' r' F R F'"
+ ],
+ "ollcp-001103121212": [
+  "R U' R2 U' R' F R U R2 U' R2 F' R2 U2 R'",
+  "F' U L' U2 L2 F' L' F L' U L U2 F"
+ ],
+ "ollcp-001101231212": [
+  "r' U2 R U R' U' R U R' U r",
+  "l' U2 L U L' U' L U L' U l"
+ ],
+ "ollcp-001101321212": [
+  "R' F R F' U' F R' F' R2 U' R'",
+  "R U' R' U R U' R' U2 F' U F R U R'"
+ ],
+ "ollcp-001101322121": [
+  "R' U' F' U F U' R' D' R U R' D R2",
+  "F R U R' U' F' R' U' F U R U' R' F' R"
+ ],
+ "ollcp-001103212121": [
+  "F' r U' r' F2 r' F R F' r U2 R'",
+  "F R' U' R2 U' R U R' U' R U2 R U F'"
+ ],
+ "ollcp-001103122121": [
+  "R U2 R' U' F' U' F R U R' U' R U' R'",
+  "R' F' U' F U R U L' U' L U L F' L' F"
+ ],
+ "ollcp-001102312121": [
+  "R U R' U' R' F2 R F2 U2 r U' r' F",
+  "F U' R U2 R2 F R F' R U' R' U2 F'"
+ ],
+ "ollcp-001101232121": [
+  "r U R' U R U' R' U R U2 r'",
+  "x' D R2 U' R' U R U' R' U R' D' x"
+ ],
+ "ollcp-001102132121": [
+  "r U' r' F U2 r2 F r U' r",
+  "R B' R' B U2 R2 F R F' R"
+ ],
+ "ollcp-010102131212": [
+  "R U2 R2 U' R U' R' U2 F R F'",
+  "r U2 R2 F R F' U2 r' F R F'"
+ ],
+ "ollcp-010103211212": [
+  "F U' R2 D R' U2 R D' R2 U F'",
+  "F' U r2 U' r F2 r' U r2 U' F"
+ ],
+ "ollcp-010101321212": [
+  "R' F U R U' R2 F' R2 U R' U' R",
+  "R' F R U R' U' F' U R U' R U R' U R U2 R'",
+  "R U2 R' U' R U' R2 F R F' U2 F' U2 F"
+ ],
+ "ollcp-010101231212": [
+  "r U2 R' U' R2 r' U R' U' r U' r'",
+  "R' F R U R U' R2 F' R2 U' R' U R U R'"
+ ],
+ "ollcp-010101322121": [
+  "F R U R' U' R F' r U R' U' r'",
+  "F R U R' U' F' r U R' U' r' F R F'"
+ ],
+ "ollcp-010103212121": [
+  "F R U R' U' R U R' U' S R U R' U' f'",
+  "f U R U' R' U R U' R' S' U R U' R' F'"
+ ],
+ "ollcp-010102132121": [
+  "r U R' U R U r' U' r U r' F' U F",
+  "R' F R F' U' F R' F' R S' R U' R' S",
+  "F R U R' F' U' F' r U' R' U' R U' r'"
+ ],
+ "ollcp-010101232121": [
+  "r U r' U R U' R' U R U' R' r U' r'",
+  "r U r' U R U' R2 r U R U2 r'"
+ ],
+ "ollcp-010101320000": [
+  "R U' R' F' U F R U R2 F R F'",
+  "R2 B' R' B R' F' U' F R U R'",
+  "F R U' R' U R U2 R2 F R F' R U' R' F'"
+ ],
+ "ollcp-010103210000": [
+  "F' r' U' r F r2 D' r U r' D r2",
+  "R U' R2 F R F' R U' B U2 B' R'"
+ ],
+ "ollcp-010102130000": [
+  "R U2 R' U2 R' F R U R U2 R' U' R U R' F'",
+  "l' U' l F L' U' L U L F' L' l' U l",
+  "R U R' U' M' R' F R2 U' R' U' R U R' F' M"
+ ],
+ "ollcp-010101230000": [
+  "R U R' U' M' U R U' r'",
+  "S R' F R S' R' F' R"
+ ],
+ "two-oll-0123456720220000": [
+  "R U R' U R U2 R'",
+  "R U R2 U' R2 U R"
+ ],
+ "two-oll-0123456711100000": [
+  "R U2 R' U' R U' R'",
+  "L' U' L U' L' U2 L"
+ ],
+ "two-oll-0123456721120000": [
+  "F R U R' U' R U R' U' F'",
+  "R U' R2 U R2 U R2 U' R"
+ ],
+ "two-oll-0123456700210000": [
+  "F R U R' U' F'",
+  "F U R U' R' F'"
+ ],
+ "two-oll-0123456710200000": [
+  "F' R U R' U' R' F R",
+  "F R U' R' U' R U R' F'"
+ ],
+ "two-oll-0123456700120000": [
+  "R U R' U' R' F R F'",
+  "R U R' U' F' U' F"
+ ],
+ "two-oll-0123456721210000": [
+  "R2 U2 R' U2 R2",
+  "R2 U2 R U2 R2"
+ ],
+ "two-pbl-0312456700000000": [
+  "R U R' F' R U R' U' R' F R2 U' R'",
+  "R' F R F' R U2 R' U R U2 R'"
+ ],
+ "two-pbl-0321476500000000": [
+  "R2 F2 R2"
+ ],
+ "two-pbl-0132476500000000": [
+  "R U' R F2 R' U R'",
+  "R' F R' F2 R U' R"
+ ],
+ "two-cll-0123456711100000": [
+  "R U2 R' U' R U' R'",
+  "R' U' R U' R' U2 R"
+ ],
+ "two-cll-0321456711100000": [
+  "R U2 R' F R' F' R U' R U' R'",
+  "R' U R U' R2 F R F' R U R' U' R"
+ ],
+ "two-cll-0231456711010000": [
+  "F' L F L' U2 L' U2 L"
+ ],
+ "two-cll-0213456711010000": [
+  "R' U L U' R U L'",
+  "R' F R F' R U R'",
+  "L' U R U' L U R'"
+ ],
+ "two-cll-0231456710110000": [
+  "R U2 R' U2 R' F R F'"
+ ],
+ "two-cll-0213456710110000": [
+  "R U2 R' U' R U' R' F R' F' R U R U' R' U'",
+  "R2 F' U' R2 F' R2 U F R2"
+ ],
+ "two-cll-0312456712120000": [
+  "F R2 U' R2 U' R2 U R2 F'",
+  "F R U' R' U R U2 R' U' R U R' U' F'"
+ ],
+ "two-cll-0231456712120000": [
+  "R U R' U R U R' F R' F' R",
+  "R' F' R U' R' F' R F' R U R'"
+ ],
+ "two-cll-0321456721210000": [
+  "F R U R' U' R U R' U' R U R' U' F'"
+ ],
+ "two-cll-0123456721210000": [
+  "R2 U2 R' U2 R2",
+  "R2 U2 R U2 R2"
+ ],
+ "two-cll-0132456701020000": [
+  "R U2 R' F' R U2 R' U R' F2 R",
+  "R' U' R U2 R' F R' F' R U' R"
+ ],
+ "two-cll-0213456701020000": [
+  "R U2 R2 F2 R U R' F2 R F'",
+  "R U' R' U R U' R' F R' F' R2 U R'"
+ ],
+ "two-cll-0123456702010000": [
+  "R' U R' U2 R U' R' U R U' R2",
+  "R2 U' R U2 R' U2 R U' R2"
+ ],
+ "two-cll-0321456701020000": [
+  "R U2 R2 F R F' R U2 R'",
+  "R U2 R' F R' F' R2 U2 R'"
+ ],
+ "two-cll-0132456710200000": [
+  "F R' F' R U R U' R'",
+  "F R' F' U' R' U R"
+ ],
+ "two-cll-0231456710200000": [
+  "F' R U R' U' R' F R",
+  "F R U' R' U' R U R' F'"
+ ],
+ "two-cll-0312456711220000": [
+  "F R' F' R U2 R U' R' U R U2 R'",
+  "R' F2 R F' U2 R U' R' U' F"
+ ],
+ "two-cll-0132456711220000": [
+  "R U2 R' U' R U R' U2 R' F R F'",
+  "F' R U R' U2 R' F R U' R' F2 R"
+ ],
+ "two-cll-0312456712210000": [
+  "F R2 U' R2 U R2 U R2 F'",
+  "R U' R U' R' U R' F R2 F'"
+ ],
+ "two-cll-0312456721120000": [
+  "R' F R F' R U' R' U' R U' R'",
+  "R U' R' F R' F R U R' F R"
+ ],
+ "two-cll-0321456711220000": [
+  "R' U' R' F R F' R U' R' U2 R",
+  "R2 U R' U' F R F' R U' R2"
+ ],
+ "two-cll-0123456722110000": [
+  "F R U R' U' R U R' U' F'",
+  "R U' R2 U R2 U R2 U' R"
+ ],
+ "two-cll-0312456722200000": [
+  "L' U2 L U2 L F' L' F",
+  "R' U2 R U2 R B' R' B"
+ ],
+ "two-cll-0231456702220000": [
+  "R U R' U' R' F R F' R U R' U R U2 R'",
+  "R U2 R' F R U2 R' U R U' R' F"
+ ],
+ "two-cll-0231456722200000": [
+  "R U' R' F R' F' R",
+  "R U' R' F L' U' L"
+ ],
+ "two-cll-0312456722020000": [
+  "F R' F' R U2 R U2 R'"
+ ],
+ "two-cll-0321456702220000": [
+  "R U R' U R' F R F' R U2 R'"
+ ],
+ "two-cll-0123456720220000": [
+  "R U R' U R U2 R'",
+  "R U R2 U' R2 U R"
+ ],
+ "two-cll-0312456701200000": [
+  "R U R' U' R' F R F'",
+  "R' U' R U F R F'"
+ ],
+ "two-cll-0231456700120000": [
+  "L' U' L U L F' L' F",
+  "R' F' R U R U' R' F"
+ ],
+ "two-cll-0321456712000000": [
+  "F U' R U2 R' U' F2 R U R'",
+  "R U2 R2 F R F' R U' R' U R U2 R'"
+ ],
+ "two-cll-0123456701200000": [
+  "R' U R U2 R2 F' R U' R' F2 R2",
+  "R' U R' F U' R U F2 R2"
+ ],
+ "two-cll-0312456700120000": [
+  "F R U R' U' R U' R' U' R U R' F'",
+  "R U R' U' R U' R' F' U' F R U R'"
+ ],
+ "two-cll-0312456712000000": [
+  "R' U R U2 R2 F R F' R"
+ ],
+ "two-cll-0321456702100000": [
+  "F R U R' U' F'",
+  "F U R U' R' F'"
+ ],
+ "two-cll-0123456700210000": [
+  "R' U' R2 U R' U2 R U2 R' U R'",
+  "R2 F2 R U R' F R2 U2 R' U' R"
+ ],
+ "two-cll-0312456721000000": [
+  "F R U R' U2 F' R U' R' F",
+  "R' F R U' R' U' R U R' F' R U R' U' R' F R F' R"
+ ],
+ "two-cll-0312456700210000": [
+  "F R' F' R U' R U' R' U2 R U' R'",
+  "F R U' R' U R U R' U R U' R' F'"
+ ],
+ "two-cll-0132456710020000": [
+  "R U' R2 F R F' R U R' U' R U R'",
+  "R U2 R' U R' F2 R F' R' F2 R"
+ ],
+ "two-cll-0213456721000000": [
+  "R' U R' F R F' R U2 R' U R",
+  "L' U L2 F' L' F L' U' L U L' U' L"
+ ],
+ "two-adj-0321546711010000": [
+  "R U' R' F' U' F2 R U' R'",
+  "L' U' L F2 U' F' L' U' L"
+ ],
+ "two-adj-0321546712120000": [
+  "F' U R U' R2 F2 R U' F"
+ ],
+ "two-adj-0132546701020000": [
+  "R' U2 F R U2 R U' R2 F",
+  "U' L' U' L F L' U' L U F' L F L'"
+ ],
+ "two-adj-0321546702220000": [
+  "R U R' F2 U F R U R'",
+  "F R' F' R F R U' R' U R' F' R"
+ ],
+ "two-adj-0132546700210000": [
+  "F' U2 R U2 R' U2 F",
+  "R U' R2 F2 R F' U R U R'"
+ ],
+ "two-adj-0312546710020000": [
+  "R' F R U' R' F R U' R U R' F' U2"
+ ],
+ "two-diag-0123476511100000": [
+  "F R2 U R' U2 R U R2 U F'",
+  "R' U2 R2 U' R' U R' F R F R2"
+ ],
+ "two-diag-0321476511100000": [
+  "R' U' R U' R' U2 R' F2 R2"
+ ],
+ "two-diag-0231476501110000": [
+  "F' L F L' U2 L' U2 L' B2 L2",
+  "R' U R' F R2 F R2 F'"
+ ],
+ "two-diag-0132476511010000": [
+  "R' U' R U' R' U' R' F2 R F' R",
+  "F R F' U R2 F' R U' R"
+ ],
+ "two-diag-0312476511010000": [
+  "R2 F2 R F R F' R U R'",
+  "R2 F2 R U L U' R U L'"
+ ],
+ "two-diag-0123476521210000": [
+  "R2 F U2 F2 R2 F' R2",
+  "R U' R' F R' F' R2 U' R' F R' F' R' F2 R2"
+ ],
+ "two-diag-0231476512120000": [
+  "R' U' R U2 R2 F' R U' F R",
+  "R' U' F R U' R U R' U2 R' F"
+ ],
+ "two-diag-0231476521210000": [
+  "F R2 U' R2 U' R2 U R2 F R2 F2"
+ ],
+ "two-diag-0132476502010000": [
+  "L2 B2 L U' L' U L F' L F"
+ ],
+ "two-diag-0213476502010000": [
+  "F2 R2 F R U R' U' R' F R"
+ ],
+ "two-diag-0321476501020000": [
+  "R2 U' R U2 R' U2 R U' F2 R2",
+  "R' U' F2 R U2 R' U2 F R"
+ ],
+ "two-diag-0312476502010000": [
+  "F' R U R' U' R' F R' F2 R2"
+ ],
+ "two-diag-0123476522110000": [
+  "F U' R U2 R U' R' U R' F'",
+  "R' U' R' F R F' R U' R' U2 R' F2 R2"
+ ],
+ "two-diag-0321476521120000": [
+  "R U2 R2 U R' F2 R2 F'",
+  "R U' R2 U R2 U R2 U' R' F2 R2"
+ ],
+ "two-diag-0213476522110000": [
+  "F R2 U' R2 U R2 U R2 F R2 F2 U2",
+  "R' F' U R' F R2 U2 R' U R"
+ ],
+ "two-diag-0132476521120000": [
+  "R' F R F' R U' R' U' R U' R F2 R2",
+  "R U' F U' F' R F2 U2 R' U"
+ ],
+ "two-diag-0231476521120000": [
+  "R' F' R' F2 R2 U R' U2 R U",
+  "R' F' R' F2 R2 U R' U2 R"
+ ],
+ "two-diag-0213476521120000": [
+  "R' U2 R U' R2 F2 R F R U'",
+  "R' U2 R U' R2 F2 R F R"
+ ],
+ "two-diag-0123476502220000": [
+  "R2 F2 R U R U' R' F R' F' R2 U R' U' R"
+ ],
+ "two-diag-0321476520220000": [
+  "R2 F2 R U2 R U R' U R"
+ ],
+ "two-diag-0312476522020000": [
+  "R U' R' F R' F' R' F2 R2",
+  "R U' R' F2 R2 F' L' U' L"
+ ],
+ "two-diag-0231476522200000": [
+  "F R2 F' R2 F' R U' R"
+ ],
+ "two-diag-0213476522020000": [
+  "R' U R' F R2 U' F R' F'",
+  "R' F R' F2 R U R U R' U R"
+ ],
+ "two-diag-0312476520010000": [
+  "F U' R2 U' R' U R2 F'",
+  "F R' U2 R' U' R U2 F'"
+ ],
+ "two-diag-0321476520010000": [
+  "R' U R U2 R2 F' R U' R",
+  "R' U R' F U' R U R2"
+ ],
+ "two-diag-0123476512000000": [
+  "R2 F2 R U' F R' F' R U R",
+  "R U2 R2 F R F' R U' R' U R U2 R F2 R2 U"
+ ],
+ "two-diag-0132476512000000": [
+  "R' U2 R U' R' F R' F R F' R",
+  "R' U R U2 R2 F R F' R' F2 R2"
+ ],
+ "two-diag-0231476520010000": [
+  "R' U2 R' F2 R F2 R",
+  "R' U2 R' F2 R F2 R U"
+ ],
+ "two-diag-0321476502100000": [
+  "R2 U2 R U R' U F' R U' R",
+  "F U' R U2 R U' R' U2 R' U' F'"
+ ],
+ "two-diag-0213476502100000": [
+  "R' F' U' R U2 R' U F R",
+  "R' U' R U R' F2 R U' R' U R"
+ ],
+ "two-diag-0312476500210000": [
+  "R' F' U' F U2 L' U2 R U' L",
+  "R2 F2 R U R U2 R2 F R F' R"
+ ],
+ "two-diag-0231476500210000": [
+  "R2 F2 R F' R U L F' L' F"
+ ]
+}

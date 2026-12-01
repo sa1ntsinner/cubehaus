@@ -23,6 +23,9 @@ import { DevicesAndSolves } from "./SourceChoice";
 import { nativeAccount } from "./transport";
 import { accountWords } from "./words";
 import "../design/account.css";
+import type { SocialClient } from "../social/client";
+import { ProfileChip } from "../social/ProfileChip";
+import { socialWords } from "../social/words";
 
 /** Whether the browser says it has a connection: sign-in needs one. */
 function watchOnline(change: () => void) {
@@ -56,9 +59,11 @@ const oauthResults = [
 
 export function AccountSettings({
   client,
+  social,
   language,
   route,
 }: {
+  social: SocialClient;
   client: AccountClient;
   language: "en" | "ru";
   route: string;
@@ -92,6 +97,7 @@ export function AccountSettings({
   const [addPassword, setAddPassword] = useState(false);
   // The provider whose page is opening: its button says so until the page takes over.
   const [opening, setOpening] = useState<Provider | "passkey">();
+  const [downloading, setDownloading] = useState(false);
   /** What a provider's sign-in came back with, in the browser or in the app. */
   async function settled(value: string | undefined) {
     if (value === undefined) return;
@@ -254,6 +260,12 @@ export function AccountSettings({
       {account && !link ? (
         <>
           <ul>
+            <li data-setting="profile">
+              <ProfileChip social={social} language={language} named />
+              <a href="#/profile" data-action="account-profile" tabIndex={-1}>
+                {socialWords(language).title}
+              </a>
+            </li>
             {account.email && (
               <li>
                 <span>{words.email}</span>
@@ -533,10 +545,21 @@ export function AccountSettings({
               <button
                 data-action="account-download"
                 disabled={pending}
+                aria-busy={downloading || undefined}
                 type="button"
-                onClick={() => void act(() => client.download())}
+                onClick={() => {
+                  // Said at once: the file is gathered from the server first.
+                  setDownloading(true);
+                  void act(async () => {
+                    if (
+                      (await client.download(() => social.exported())) ===
+                      "downloads"
+                    )
+                      setMessage(words.downloaded);
+                  }).finally(() => setDownloading(false));
+                }}
               >
-                {words.download}
+                {downloading ? words.downloading : words.download}
               </button>
             </li>
             <li>

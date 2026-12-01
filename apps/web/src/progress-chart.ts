@@ -265,11 +265,15 @@ export function calendarLevel(counts: Iterable<number>) {
 
 const DAY_MS = 86_400_000;
 const WEEK_MS = 7 * DAY_MS;
-export const CALENDAR_HEADER = 16;
-const MONTH_LABEL_WIDTH = 40;
-// Three letters of the 12 px mono and a clear gap: a month narrower than this names every
-// other month, so no two names touch.
-const MONTH_NAME_PITCH = 28;
+/** The room over the days for the months' names, and left of them for the weekdays'. */
+export const CALENDAR_HEADER = 20;
+export const CALENDAR_GUTTER = 32;
+/** A day is never drawn smaller than this, nor larger than `CALENDAR_MOST`. */
+const CALENDAR_LEAST = 16;
+const CALENDAR_MOST = 22;
+const CALENDAR_WEEKS = 53;
+// Three letters of the 12 px mono and a clear gap between two months' names.
+const MONTH_NAME_ROOM = 30;
 
 /** A month's name in three letters (`Jun`, `июн`): one letter would make June and July
  * the same `J` or `И`. */
@@ -284,6 +288,8 @@ function monday(at: number) {
   return at - ((new Date(at).getUTCDay() + 6) % 7) * DAY_MS;
 }
 
+const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10);
+
 function firstDay(days: ReadonlyMap<string, number>, today: string) {
   let first = "";
   for (const day of days.keys()) {
@@ -292,10 +298,17 @@ function firstDay(days: ReadonlyMap<string, number>, today: string) {
   return first;
 }
 
-export function weekLayout(
+/**
+ * The days as weeks from Monday, a column a week: a year of them where the width holds a
+ * year at 16 px a day, else as many weeks as fit, ending with the week of `last` (today
+ * unless an earlier page is asked for). The months are named over their first week and
+ * the days never run past today.
+ */
+export function yearLayout(
   days: ReadonlyMap<string, number>,
   today: string,
   width: number,
+  last = today,
 ) {
   const cells: {
     day: string;
@@ -304,24 +317,42 @@ export function weekLayout(
     x: number;
     y: number;
   }[] = [];
-  const years: { year: number; x: number }[] = [];
-  const first = firstDay(days, today);
-  if (!first || width < 4) return { cells, years, cell: 0, height: 0 };
-  const end = Date.parse(today);
-  const lastMonday = monday(end);
-  const total = (lastMonday - monday(Date.parse(first))) / WEEK_MS + 1;
-  const weeks = Math.min(total, Math.floor(width / 4));
-  const pitch = Math.max(4, Math.min(15, Math.floor(width / weeks)));
+  const months: { month: number; x: number }[] = [];
+  const room = width - CALENDAR_GUTTER;
+  const weeks = Math.min(CALENDAR_WEEKS, Math.floor(room / CALENDAR_LEAST));
+  const empty = {
+    cells,
+    months,
+    cell: 0,
+    pitch: 0,
+    weeks: 0,
+    height: 0,
+    first: today,
+    last: today,
+    earlier: false,
+    later: false,
+  };
+  if (weeks < 4) return empty;
+  const pitch = Math.min(CALENDAR_MOST, Math.floor(room / weeks));
+  const todayAt = Date.parse(today);
+  const history = firstDay(days, today);
+  // The page never ends after this week, nor before the first full page of the history.
+  const oldest = history
+    ? monday(Date.parse(history)) + (weeks - 1) * WEEK_MS
+    : monday(todayAt);
+  const lastMonday = Math.min(
+    monday(todayAt),
+    Math.max(monday(Date.parse(last > today ? today : last)), oldest),
+  );
   const start = lastMonday - (weeks - 1) * WEEK_MS;
+  const end = Math.min(todayAt, lastMonday + 6 * DAY_MS);
   const level = calendarLevel(
     Array.from(days, ([day, count]) => (day <= today ? count : 0)),
   );
-  let hasJanuaryLabel = false;
-
   for (let at = start; at <= end; at += DAY_MS) {
-    const day = new Date(at).toISOString().slice(0, 10);
+    const day = dayOf(at);
     const offset = (at - start) / DAY_MS;
-    const x = Math.floor(offset / 7) * pitch;
+    const x = CALENDAR_GUTTER + Math.floor(offset / 7) * pitch;
     const count = days.get(day) ?? 0;
     cells.push({
       day,
@@ -330,80 +361,45 @@ export function weekLayout(
       x,
       y: CALENDAR_HEADER + (offset % 7) * pitch,
     });
-    const isJanuaryFirst = day.endsWith("-01-01");
-    if (at !== start && !isJanuaryFirst) continue;
-    const previous = years.at(-1);
-    if (previous && x - previous.x < 36) {
-      if (hasJanuaryLabel) continue;
-      years.pop();
+    // A month is named over the week its first day falls in; the page's first week too
+    // when the next name leaves it room.
+    if (at !== start && !day.endsWith("-01")) continue;
+    const previous = months.at(-1);
+    if (previous && x - previous.x < MONTH_NAME_ROOM) {
+      if (months.length > 1) continue;
+      months.pop();
     }
-    years.push({ year: Number(day.slice(0, 4)), x });
-    hasJanuaryLabel = isJanuaryFirst;
-  }
-  return { cells, years, cell: pitch - 1, height: CALENDAR_HEADER + 7 * pitch };
-}
-
-export function monthLayout(
-  days: ReadonlyMap<string, number>,
-  today: string,
-  width: number,
-) {
-  const cells: {
-    year: number;
-    month: number;
-    count: number;
-    level: number;
-    x: number;
-    y: number;
-  }[] = [];
-  const years: { year: number; y: number }[] = [];
-  const months: { month: number; x: number }[] = [];
-  const pitch = Math.min(28, Math.floor((width - MONTH_LABEL_WIDTH) / 12));
-  const first = firstDay(days, today);
-  if (!first || pitch <= 2)
-    return { cells, years, months, cell: 0, cellHeight: 0, height: 0 };
-  const every = pitch >= MONTH_NAME_PITCH ? 1 : 2;
-  for (let month = 0; month < 12; month += every)
-    months.push({ month, x: MONTH_LABEL_WIDTH + (month + 0.5) * pitch });
-
-  const firstYear = Number(first.slice(0, 4));
-  const firstMonth = Number(first.slice(5, 7)) - 1;
-  const lastYear = Number(today.slice(0, 4));
-  const lastMonth = Number(today.slice(5, 7)) - 1;
-  const byMonth = new Map<string, number>();
-  for (const [day, count] of days) {
-    if (day > today) continue;
-    const key = day.slice(0, 7);
-    byMonth.set(key, (byMonth.get(key) ?? 0) + count);
-  }
-  const level = calendarLevel(byMonth.values());
-  // A narrow phone's months stand taller than wide, a finger's row each (2026-11-26: at
-  // 320 px a year was an 18 px strip of squares).
-  const rowPitch = Math.max(pitch, Math.min(36, Math.round(pitch * 1.6)));
-  for (let year = firstYear; year <= lastYear; year++) {
-    const y = CALENDAR_HEADER + (year - firstYear) * rowPitch;
-    years.push({ year, y: y + (rowPitch - 2) / 2 });
-    const start = year === firstYear ? firstMonth : 0;
-    const end = year === lastYear ? lastMonth : 11;
-    for (let month = start; month <= end; month++) {
-      const key = `${year}-${String(month + 1).padStart(2, "0")}`;
-      const count = byMonth.get(key) ?? 0;
-      cells.push({
-        year,
-        month,
-        count,
-        level: level(count),
-        x: MONTH_LABEL_WIDTH + month * pitch,
-        y,
-      });
-    }
+    months.push({ month: Number(day.slice(5, 7)) - 1, x });
   }
   return {
     cells,
-    years,
     months,
     cell: pitch - 2,
-    cellHeight: rowPitch - 2,
-    height: CALENDAR_HEADER + years.length * rowPitch,
+    pitch,
+    weeks,
+    height: CALENDAR_HEADER + 7 * pitch,
+    first: dayOf(start),
+    last: dayOf(end),
+    earlier: history !== "" && history < dayOf(start),
+    later: lastMonday < monday(todayAt),
   };
+}
+
+/** The last day of the page before (`by` −1) or after (`by` 1) the one that ends on `last`. */
+export function calendarPage(last: string, weeks: number, by: -1 | 1) {
+  return dayOf(monday(Date.parse(last)) + by * weeks * WEEK_MS + 6 * DAY_MS);
+}
+
+/**
+ * Round ticks for an axis from `min` to `max`, `most` of them at the most, on steps of
+ * 1, 2, 2.5 or 5 times a power of ten.
+ */
+export function roundTicks(min: number, max: number, most = 4) {
+  if (!(max > min)) return [min];
+  const step = roundStep(
+    Math.floor(Math.log10((max - min) / (most + 1))),
+    [1, 2, 2.5, 5],
+    (each) => Math.floor(max / each) - Math.ceil(min / each) < most,
+  );
+  return ticks(min, max, step);
 }

@@ -24,6 +24,7 @@ import {
   type ViewSizes,
   viewSizesKey,
 } from "../view-size";
+import { history as madeHistory } from "./coach-history";
 import { inspectionStates, namedStates, progressHistories } from "./states";
 
 export interface TimerSeed {
@@ -716,6 +717,54 @@ export async function openSeed(seed: Seed): Promise<DbState> {
   if (seed.state === "progress-cross")
     for (const solve of colourHistory(session.id))
       await store.solves.add(solve);
+  if (seed.state.startsWith("progress-coach")) {
+    // Evenings faster, a warm-up, a slow solve after a DNF, a few disasters and a
+    // level that falls; or nothing but noise. Ends a few minutes ago.
+    const made = madeHistory(seed.state === "progress-coach" ? 41 : 42, {
+      days: 100,
+      level: 14_600,
+      sitting: [15, 45],
+      ...(seed.state === "progress-coach"
+        ? {
+            planted: {
+              hours: { from: 17, to: 22, ms: -450 },
+              warm: { solves: 6, ms: 1300, ramp: true },
+              afterDnf: 2200,
+              disasters: { share: 0.03, ms: 7000 },
+              perDay: -9,
+            },
+          }
+        : {}),
+    });
+    // Whole days back, and each solve at the same hour on the local clock as on the
+    // made-up one, so an evening stays an evening through a clock change; the last
+    // sitting is today's when it is over by now, else yesterday's.
+    const local = (at: number) =>
+      at + new Date(at).getTimezoneOffset() * 60_000;
+    let shift = Math.floor((Date.now() - made.now) / 86_400_000) * 86_400_000;
+    while (local(made.now + shift) > Date.now()) shift -= 86_400_000;
+    await store.solves.addImported(
+      Array.from(made.values, (value, index) => {
+        const plus2 = made.plus2[index] as number;
+        const id = `eyes-coach-${String(index).padStart(5, "0")}`;
+        return {
+          id,
+          sessionId: session.id,
+          event: "333" as const,
+          timeMs: value === Infinity ? 14_000 : value - 2000 * plus2,
+          plus2,
+          dnf: value === Infinity,
+          inspectionMs: made.inspectionMs[index] as number,
+          scramble: sample333,
+          startedAt: local((made.startedAt[index] as number) + shift),
+          comment: null,
+          input: "keyboard" as const,
+          importSource: "cubehaus-test-seed",
+          importHash: id,
+        };
+      }),
+    );
+  }
   const history = progressHistories[seed.state as ProgressHistory];
   if (history) {
     for (const solve of historySolves(history, session.id))
@@ -943,7 +992,8 @@ async function seedTrainer(store: Store): Promise<void> {
       await store.trainer.putCase({ setId, caseId, card, dueAt: now });
     }
   }
-  // Two cases of each 2×2 set and each last-slot set, so its drill has cases of its own.
+  // Two cases of each 2×2 set, each last-slot set, each one-handed and big-cube set, so
+  // its drill has cases of its own.
   for (const setId of [
     "two-oll",
     "two-pbl",
@@ -952,6 +1002,14 @@ async function seedTrainer(store: Store): Promise<void> {
     "two-diag",
     "ls-right",
     "ls-front",
+    "oh-pll",
+    "oh-oll",
+    "oh-pll-right",
+    "four-parity",
+    "four-l2c",
+    "four-l2e",
+    "five-l2c",
+    "five-l2e",
   ] as const)
     for (const c of (await loadTrainerSet(setId)).slice(0, 2)) {
       const { card } = await newCard(c.id, now);

@@ -1,0 +1,253 @@
+/**
+ * The streak, the bests, the year of practice days and the achievements, counted from a
+ * person's own solves. It runs on the device, signed in or not, and gives the same
+ * answer for the same solves every time: nothing here is kept that could be lost.
+ */
+import { pbHistory, practice, rolling } from "@cubehaus/stats";
+import {
+  backSteps,
+  barriers,
+  blindEvents,
+  daySteps,
+  type Earned,
+  eventOrder,
+  practiceSteps,
+  solveSteps,
+  streakSteps,
+  wcaEvents,
+  yearSteps,
+} from "./achievements";
+import type { Streak } from "./streak";
+import { type Bests, CAL_DAYS, type NewestBest, type Summary } from "./summary";
+
+/**
+ * One puzzle's solves, oldest first. `values` as they count: milliseconds at the shown
+ * precision, moves for Fewest Moves, Infinity for a DNF.
+ */
+export type SolveSeries = {
+  event: string;
+  kind: "time" | "moves" | "multi";
+  values: Float64Array;
+  startedAt: Float64Array;
+};
+
+export type SocialInput = {
+  series: readonly SolveSeries[];
+  /** Cases of each set the trainer holds as learnt (see `LEARNT_ATTEMPTS`). */
+  trainer: { pll: number; oll: number };
+  now: number;
+};
+
+/** A case counts as learnt once it was drilled this many times without a miss. */
+export const LEARNT_ATTEMPTS = 3;
+export const PLL_CASES = 21;
+export const OLL_CASES = 57;
+
+export type SocialStats = {
+  streak: Streak;
+  longest: number;
+  earned: Earned[];
+  summary: Summary;
+};
+
+const dayMs = 86_400_000;
+const averages = [
+  ["a5", 5],
+  ["a12", 12],
+  ["a100", 100],
+] as const;
+
+function dayKey(date: Date) {
+  return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** An average as it is shown: rounded half up to hundredths. */
+const shown = (value: number) => Math.round(value / 10) * 10;
+
+export function socialStats(input: SocialInput): SocialStats {
+  const earned: Earned[] = [];
+  const today = dayKey(new Date(input.now));
+
+  // Every practised day, with its solves, by the device's own civil days.
+  const days = new Map<string, number>();
+  let total = 0;
+  for (const { startedAt } of input.series) {
+    total += startedAt.length;
+    let day = "";
+    let nextDay = -Infinity;
+    let dayStart = Infinity;
+    for (const at of startedAt) {
+      // Solves are in time order: most fall on the day of the one before.
+      if (at >= nextDay || at < dayStart) {
+        const date = new Date(at);
+        day = dayKey(date);
+        dayStart = date.setHours(0, 0, 0, 0);
+        nextDay = date.setHours(24, 0, 0, 0);
+      }
+      days.set(day, (days.get(day) ?? 0) + 1);
+    }
+  }
+  const sorted = [...days.keys()].sort();
+  const run = practice(sorted, today);
+  const current = run.currentRun;
+  const streak: Streak = {
+    days: current?.days ?? 0,
+    today: current?.to === today,
+  };
+
+  // Habits.
+  if (total >= (solveSteps[0] ?? Infinity)) {
+    const all = new Float64Array(total);
+    let offset = 0;
+    for (const { startedAt } of input.series) {
+      all.set(startedAt, offset);
+      offset += startedAt.length;
+    }
+    all.sort();
+    for (const step of solveSteps)
+      if (total >= step)
+        earned.push({ id: `solves:${step}`, at: all[step - 1] ?? null });
+  }
+  let runDays = 0;
+  let previousAt = Number.NaN;
+  const streakAt = new Map<number, number>();
+  const backAt = new Map<number, number>();
+  const busyAt = new Map<number, number>();
+  for (const day of sorted) {
+    const at = Date.parse(day);
+    const gap = (at - previousAt) / dayMs;
+    runDays = gap === 1 ? runDays + 1 : 1;
+    for (const step of streakSteps)
+      if (runDays === step && !streakAt.has(step)) streakAt.set(step, at);
+    for (const step of backSteps)
+      if (gap >= step * 365 && !backAt.has(step)) backAt.set(step, at);
+    const count = days.get(day) ?? 0;
+    for (const step of daySteps)
+      if (count >= step && !busyAt.has(step)) busyAt.set(step, at);
+    previousAt = at;
+  }
+  for (const [step, at] of streakAt) earned.push({ id: `streak:${step}`, at });
+  for (const step of practiceSteps) {
+    const day = sorted[step - 1];
+    if (day) earned.push({ id: `days:${step}`, at: Date.parse(day) });
+  }
+  const first = sorted[0];
+  const last = sorted.at(-1);
+  if (first && last)
+    for (const step of yearSteps) {
+      const reached = new Date(first);
+      reached.setUTCFullYear(reached.getUTCFullYear() + step);
+      if (reached.getTime() <= Date.parse(last))
+        earned.push({ id: `years:${step}`, at: reached.getTime() });
+    }
+  for (const [step, at] of busyAt) earned.push({ id: `day:${step}`, at });
+  for (const [step, at] of backAt) earned.push({ id: `back:${step}`, at });
+
+  // Each puzzle: its bests, its barriers.
+  const bests: Bests[] = [];
+  let pb: NewestBest | null = null;
+  let firstHundred = Infinity;
+  const tried = new Map<string, number>();
+  const ordered = [...input.series].sort(
+    (a, b) => eventOrder.indexOf(a.event) - eventOrder.indexOf(b.event),
+  );
+  for (const { event, kind, values, startedAt } of ordered) {
+    if (values.length === 0) continue;
+    tried.set(event, startedAt[0] as number);
+    if (blindEvents.includes(event)) {
+      const solved = values.findIndex((value) => Number.isFinite(value));
+      if (solved >= 0)
+        earned.push({ id: `bld:${event}`, at: startedAt[solved] ?? null });
+    }
+    if (kind === "multi") continue;
+    const unit = kind === "moves" ? 1 : 1000;
+    const steps = barriers[event] ?? [];
+    const row: Bests = { e: event, s: null, a5: null, a12: null, a100: null };
+    const note = (
+      key: "s" | "a5" | "a12" | "a100",
+      series: Float64Array,
+      value: (raw: number) => number,
+    ) => {
+      const records = pbHistory(series);
+      const newest = records.at(-1);
+      if (newest === undefined) return;
+      const best = value(series[newest] as number);
+      row[key] = kind === "moves" ? Math.round(best * 1000) : best;
+      const at = startedAt[newest] as number;
+      if (kind === "time" && (!pb || at > pb.at))
+        pb = { e: event, k: key, v: best, at };
+      // A barrier falls at the first record under it.
+      let from = 0;
+      for (const step of steps) {
+        while (
+          from < records.length &&
+          value(series[records[from] as number] as number) >= step * unit
+        )
+          from++;
+        if (from === records.length) break;
+        earned.push({
+          id: `${key}:${event}:${step}`,
+          at: startedAt[records[from] as number] ?? null,
+        });
+      }
+    };
+    note("s", values, (raw) => raw);
+    if (kind === "time")
+      for (const [key, n] of averages) {
+        if (values.length < n) continue;
+        const series = rolling(values, { kind: "ao", n });
+        note(key, series, shown);
+        if (n === 100) {
+          const reached = series.findIndex((value) => Number.isFinite(value));
+          if (reached >= 0)
+            firstHundred = Math.min(firstHundred, startedAt[reached] as number);
+        }
+      }
+    bests.push(row);
+  }
+  if (firstHundred < Infinity) earned.push({ id: "ao100", at: firstHundred });
+  if (wcaEvents.every((event) => tried.has(event)))
+    earned.push({
+      id: "wca",
+      at: Math.max(...wcaEvents.map((event) => tried.get(event) ?? 0)),
+    });
+  if (input.trainer.pll >= PLL_CASES) earned.push({ id: "pll", at: null });
+  if (input.trainer.oll >= OLL_CASES) earned.push({ id: "oll", at: null });
+
+  // The year of days, as Progress shades them: by quarters of the days practised.
+  const positive = [...days.values()].sort((a, b) => a - b);
+  const thresholds = [0.25, 0.5, 0.75].map(
+    (q) => positive[Math.ceil(q * positive.length) - 1] ?? 0,
+  );
+  const end = Date.parse(today);
+  let cal = "";
+  for (let back = CAL_DAYS - 1; back >= 0; back--) {
+    const count =
+      days.get(new Date(end - back * dayMs).toISOString().slice(0, 10)) ?? 0;
+    cal +=
+      count === 0
+        ? "0"
+        : String(
+            1 + thresholds.filter((threshold) => count > threshold).length,
+          );
+  }
+
+  return {
+    streak,
+    longest: run.longestRun?.days ?? 0,
+    earned,
+    summary: {
+      v: 1,
+      off: -new Date(input.now).getTimezoneOffset(),
+      streak: streak.days,
+      last: current?.to ?? null,
+      longest: run.longestRun?.days ?? 0,
+      solves: total,
+      cal,
+      end: today,
+      ach: earned.map(({ id, at }) => [id, at === null ? 0 : Math.round(at)]),
+      bests,
+      pb,
+    },
+  };
+}

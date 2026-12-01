@@ -5,8 +5,7 @@ import {
   type F2lSetId,
   f2lGroups,
   f2lOrder,
-  MAIN_BEFORE_REVIEW,
-  REVIEW_LIVE_AT,
+  mainAt,
   type SetId,
   slotOf,
   type TrainerCaseData,
@@ -176,7 +175,11 @@ export function drillElapsed(state: Drill, now: number): number | null {
  * best one.
  */
 export type AlgChoices = Readonly<Record<string, string>>;
-type WithAlgs<A> = { id: string; algs: readonly A[] };
+type WithAlgs<A> = {
+  id: string;
+  algs: readonly A[];
+  retiredAlgs?: readonly A[];
+};
 
 const choiceKey = (set: string, caseId: string) => `${set}/${caseId}`;
 
@@ -186,7 +189,9 @@ export function myAlg<A extends { moves: string }>(
   set = "",
 ): A {
   const chosen = choices[choiceKey(set, c.id)];
-  return (c.algs.find((a) => a.moves === chosen) ?? c.algs[0]) as A;
+  return (c.algs.find((a) => a.moves === chosen) ??
+    c.retiredAlgs?.find((a) => a.moves === chosen) ??
+    c.algs[0]) as A;
 }
 
 /** The case's other algorithms, best first. */
@@ -218,9 +223,9 @@ export function chooseAlg<A extends { moves: string }>(
 }
 
 /**
- * The choices to show with: the person's own, and for each case whose main algorithm the
- * review replaced, drilled before the change went live and with no choice of theirs, the
- * old main algorithm, which is what they learnt. It is still among the case's algorithms,
+ * The choices to show with: the person's own, and for each case whose main algorithm was
+ * replaced, drilled before the change went live and with no choice of theirs, the main
+ * algorithm of that time (the earliest attempt's), which is what they learnt. It is still among the case's algorithms,
  * so the new one leads the others. Read from the attempts alone, so the same data always
  * gives the same answer.
  */
@@ -229,12 +234,16 @@ export function learntChoices(
   set: string,
   attempts: readonly { caseId: string; at: number }[],
 ): AlgChoices {
+  // Each case's first attempt: the algorithm it was learnt with was the main one then.
+  const first = new Map<string, number>();
+  for (const { caseId, at } of attempts)
+    if (caseId.startsWith(`${set}-`) && at < (first.get(caseId) ?? Infinity))
+      first.set(caseId, at);
   let next: Record<string, string> | null = null;
-  for (const { caseId, at } of attempts) {
-    const old = MAIN_BEFORE_REVIEW[caseId];
+  for (const [caseId, at] of first) {
     const key = choiceKey(set, caseId);
-    if (!old || at >= REVIEW_LIVE_AT || !caseId.startsWith(`${set}-`)) continue;
-    if (key in choices || next?.[key]) continue;
+    const old = mainAt(caseId, at);
+    if (!old || key in choices) continue;
     next ??= { ...choices };
     next[key] = old;
   }
@@ -282,7 +291,8 @@ export type TrainSet = SetId | "ollcp";
 /**
  * Sets that stand as one word in the set row, with a quiet choice of member at the far
  * end of Learn's `All` line: F2L's four slots, the last layer oriented alone (OLL) or with
- * its corners placed (OLLCP), the last layer's corners over whole first
+ * its corners placed (OLLCP), one-handed PLL and OLL for the left hand or the right, the
+ * last layer's corners over whole first
  * two layers (COLL) or over two side blocks (CMLL), last slot's two inserts (the pair goes
  * in with R U' R' or with F' U F), and the 2×2's top in one go over a bottom that is
  * solved, swapped side by side, or swapped across. Each remembers the member last chosen.
@@ -313,6 +323,18 @@ export const FAMILIES = {
     choices: ["solved", "adj", "diag"],
     members: ["two-cll", "two-adj", "two-diag"],
   },
+  // One hand: the lists are written for the left hand; the right hand's are their mirror.
+  // One choice for both sets: a person turns with one hand.
+  "oh-pll": {
+    key: "trainer.hand",
+    choices: ["left", "right"],
+    members: ["oh-pll", "oh-pll-right"],
+  },
+  "oh-oll": {
+    key: "trainer.hand",
+    choices: ["left", "right"],
+    members: ["oh-oll", "oh-oll-right"],
+  },
 } as const satisfies Record<
   string,
   { key: string; choices: readonly string[]; members: readonly TrainSet[] }
@@ -320,9 +342,24 @@ export const FAMILIES = {
 export type Family = keyof typeof FAMILIES;
 export type Choice<F extends Family> = (typeof FAMILIES)[F]["choices"][number];
 
-/** A set's or a family's word in the set row: `OLL`, `F2L`, the 2×2's `CLL`. */
-export const setWord = (tab: string): string =>
-  tab.replace("two-", "").toUpperCase();
+/**
+ * A set's or a family's word in the set row: `OLL`, `F2L`, the 2×2's `CLL`, the 4×4's
+ * `L2C`. The puzzle is said beside the row, so the word leaves it out. `Parity` is a word,
+ * not letters: the interface's own (text.ts, `setWords`) where there is one.
+ */
+export const setWord = (tab: string): string => {
+  const word = tab.replace(/^(two|oh|four|five)-/, "");
+  return word === "parity" ? "Parity" : word.toUpperCase();
+};
+
+/**
+ * The set whose cases a set's are, and a case's id there: a one-handed set drills PLL's or
+ * OLL's own cases (its scrambles are theirs), with other algorithms.
+ */
+export const plainSet = (set: TrainSet): TrainSet =>
+  set.startsWith("oh-pll") ? "pll" : set.startsWith("oh-oll") ? "oll" : set;
+export const plainCaseId = (set: TrainSet, id: string): string =>
+  plainSet(set) === set ? id : `${plainSet(set)}-${id.slice(set.length + 1)}`;
 
 /** The word in the set row a set stands under: its family, or itself. */
 export function familyOf(set: TrainSet): Family | TrainSet {

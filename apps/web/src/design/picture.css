@@ -144,6 +144,11 @@ g[data-part="picture-body"] {
 [data-part="scramble"] [data-move] {
   transition: color 90ms ease;
 }
+/* While a pointer or a finger is on the moves, each takes its colour at once: a fade ran
+   behind the pointer. The whole scramble comes back on the fade above. */
+[data-part="scramble"][data-upto] [data-move] {
+  transition: none;
+}
 /* The moves still to come step back to `gutter`, not to a faint copy of their hue: a
    pointer left resting on the scramble kept the rest at about 1.5:1 (2026-11-26). At
    6:1 and more they stay readable, and the done moves keep their hues. */

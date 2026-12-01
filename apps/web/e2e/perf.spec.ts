@@ -334,8 +334,9 @@ async function benchmark(
         page.locator('[data-part="progress-event-count"]'),
       ).toHaveText(new Intl.NumberFormat("en-GB").format(count));
       // The spread of 100,000 results stays a handful of bars.
-      await page.locator('[data-part="progress-more"] summary').click();
-      const bars = page.locator('[data-part="progress-distribution"] rect');
+      const bars = page.locator(
+        '[data-part="progress-distribution"] rect[data-count]',
+      );
       await expect(bars.first()).toBeAttached();
       expect(await bars.count()).toBeLessThanOrEqual(40);
       await page.locator('main nav a[href="#/"]').click();
@@ -517,18 +518,21 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
   const chart = page.locator('[data-part="progress-line"]');
   const totals = page.locator('[data-part="progress-scope-count"]');
   const stat = page.locator('[data-part="progress-average"]');
-  const scope = page.locator('[data-action="progress-scope"]');
+  const scope = (name: string) =>
+    page.locator(`[data-action="progress-scope"][data-value="${name}"]`);
   await expect(sessions).toHaveCount(50, { timeout: 60_000 });
   await expect(chart).toBeAttached();
   const cdp = await context.newCDPSession(page);
 
   async function measure() {
     await page.evaluate(() => {
-      const select = document.querySelector('[data-action="progress-scope"]');
-      if (!select) throw new Error("Missing scope selector");
+      const select = document.querySelector(
+        '[data-action="progress-scope"][data-value="folder"]',
+      );
+      if (!select) throw new Error("Missing scope word");
       delete document.documentElement.dataset.folderReady;
       select.addEventListener(
-        "change",
+        "click",
         () => {
           const start = performance.now();
           const observer = new MutationObserver(() => {
@@ -554,7 +558,7 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
         { once: true, capture: true },
       );
     });
-    await scope.selectOption("folder");
+    await scope("folder").click();
     await expect(totals).toHaveText("100,000 solves");
     await expect(page.locator("html")).toHaveAttribute(
       "data-folder-ready",
@@ -585,9 +589,8 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
       await page.reload();
       await expect(sessions).toHaveCount(50);
       await expect(chart).toBeAttached();
-      await page.locator('[data-part="progress-scope"] summary').click();
       cold = Math.min(cold, await measure());
-      await scope.selectOption("session");
+      await scope("session").click();
       await expect(totals).toHaveCount(0);
       await expect(chart).toBeAttached();
       warm = Math.min(warm, await measure());

@@ -7,6 +7,7 @@ import {
 } from "@cubehaus/scramble/f2l-state";
 import { stickersOf } from "@cubehaus/scramble/last-layer";
 import { fromKey, turnAfter } from "@cubehaus/scramble/last-layer-state";
+import { bigShape, bigSize, turnBig } from "./big-picture";
 import { applyTwo, twoStickers } from "./two";
 import { stateFromKey } from "./two-cases";
 import type { TrainerCaseData } from "./types";
@@ -55,9 +56,12 @@ const LL_EDGES = [1, 3, 5, 7, 10, 13, 16, 19];
  * The case's picture after `turns` U turns (an AUF before the algorithm): 21 letters for a
  * last-layer case (last-layer-cases.ts), 27 for an F2L case (f2l-state.ts), drawn from
  * above its slot's corner. A left slot's case is drawn mirrored, where a U turn is the
- * right case's U'.
+ * right case's U'. A 4×4 or 5×5 case is its own picture turned (big-picture.ts).
  */
 export function pictureOf(c: TrainerCaseData, turns = 0): string {
+  // A 4×4 or 5×5 case ships its picture.
+  const big = bigSize(c.id);
+  if (big) return turnBig(c.state, big, bigShape(c.id), turns);
   if (c.id.startsWith("two-")) {
     const n = ((turns % 4) + 4) % 4;
     // PBL and the bottom swaps show both layers' sides; the others the top layer's.

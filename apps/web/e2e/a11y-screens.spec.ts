@@ -162,8 +162,9 @@ const screens: Screen[] = [
     size: phone,
     open: async (page) => {
       await page.goto(at("progress", "#/progress"));
-      const days = page.locator('[data-part="progress-views"] [data-view]');
-      if ((await days.count()) > 2) await days.nth(2).click();
+      await page
+        .locator('[data-part="progress-calendar"]')
+        .scrollIntoViewIfNeeded();
       await expect(page.locator("h1")).toHaveText("Progress");
     },
   },
@@ -205,6 +206,21 @@ const screens: Screen[] = [
     open: async (page) => {
       await page.goto(at("palette"));
       await expect(part(page, "palette")).toBeVisible();
+    },
+  },
+  {
+    name: "the profile",
+    open: async (page) => {
+      await page.goto(at("long", "#/profile"));
+      await expect(part(page, "profile-view")).toBeVisible();
+    },
+  },
+  {
+    name: "people, signed out",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("long", "#/people"));
+      await expect(page.locator('[data-view="people"]')).toBeVisible();
     },
   },
   {

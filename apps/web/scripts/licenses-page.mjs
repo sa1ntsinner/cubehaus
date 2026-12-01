@@ -76,6 +76,7 @@ export function licensesPage(packages = thirdParty()) {
     <header>
       <a class="name" href="./">← cubehaus</a>
       <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Rules</a>
       <a href="support.html">Support</a>
       <a href="licenses.html" aria-current="page">Licences</a>
       <a href="#ru" lang="ru">По-русски</a>
@@ -106,6 +107,7 @@ ${fontList}
         <header>
           <a class="name" href="./">← cubehaus</a>
           <a href="privacy.html#ru">Приватность</a>
+          <a href="terms.html#ru">Правила</a>
           <a href="support.html#ru">Поддержка</a>
           <a href="licenses.html#ru" aria-current="page">Лицензии</a>
         </header>

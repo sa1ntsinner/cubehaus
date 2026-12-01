@@ -1,8 +1,11 @@
-import { formatTime, parseTime } from "@cubehaus/core";
+import { formatAverage, formatTime, parseTime } from "@cubehaus/core";
 import { type ForecastDay, forecast } from "@cubehaus/stats";
 import { useEffect, useId, useMemo, useState } from "react";
+import type { Keymap } from "../keys/keymap";
+import { formatAxisTime } from "../progress-chart";
 import { formatProgressDifference } from "../progress-data";
 import type { Text } from "../text";
+import { Chart, Fact, Line, type LinePoint, timeTicks } from "./ProgressFigure";
 
 type SettingStore = {
   get(key: string): Promise<string | null>;
@@ -13,9 +16,10 @@ type SettingStore = {
 export const targetKey = (event: string) => `progress.target.${event}`;
 
 /**
- * A target time and a rough day it may first be beaten, folded away. The estimate rests
- * on the daily medians of the last 90 days and says so; when they cannot carry one, it
- * says why instead.
+ * A target time and a rough day it may first be beaten, open on the page: the field, the
+ * answer beside it and what the estimate rests on (the daily medians of the last 90
+ * days), or why there is none. Once a target is set, those medians are drawn as a line
+ * with the target as a level across it, so the distance left is seen.
  */
 export function ProgressTarget({
   event,
@@ -24,6 +28,9 @@ export function ProgressTarget({
   settings,
   dates,
   labels,
+  solveCount,
+  locale,
+  keymap,
   precision = 2,
 }: {
   event: string;
@@ -32,6 +39,9 @@ export function ProgressTarget({
   settings: SettingStore;
   dates: Intl.DateTimeFormat;
   labels: Text["progress"]["target"];
+  solveCount: Text["progress"]["solveCount"];
+  locale: string;
+  keymap: Keymap;
   /** Decimal places on show, as everywhere else (Settings › Timer). */
   precision?: 2 | 3;
 }) {
@@ -39,6 +49,15 @@ export function ProgressTarget({
   const [target, setTarget] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
+  const [active, setActive] = useState<number | null>(null);
+  const points = useMemo<LinePoint[]>(
+    () =>
+      recent.map(({ day, medianMs }) => ({
+        x: Date.parse(`${day}T12:00:00`),
+        y: medianMs,
+      })),
+    [recent],
+  );
 
   useEffect(() => {
     let live = true;
@@ -128,20 +147,21 @@ export function ProgressTarget({
     </span>
   );
 
-  // Folded, the line is the whole answer. Opened, it names the part and the answer
-  // moves beside the field, so the target time is never printed twice.
+  const average = (value: number) => formatAverage(value, { precision });
+  const day = active === null ? undefined : recent[active];
+  const from = points[0]?.x ?? 0;
+  const to = points.at(-1)?.x ?? 0;
   return (
-    <details data-part="progress-target">
-      <summary>
-        <span data-part="progress-target-title">{labels.title}</span>
-        {target !== null && (
-          <span data-part="progress-target-folded">
-            <span>{labels.under(formatTime(target, { precision }))}</span>{" "}
-            {answerLine}
-          </span>
-        )}
-      </summary>
-      <div>
+    <Chart
+      id="target"
+      title={labels.title}
+      said={
+        day
+          ? `${dates.format(new Date(`${day.day}T12:00:00`))}: ${average(day.medianMs)} ${labels.median}`
+          : ""
+      }
+    >
+      <div data-part="progress-target">
         <label htmlFor={id}>{labels.input}</label>{" "}
         <input
           id={id}
@@ -174,6 +194,35 @@ export function ProgressTarget({
           </p>
         )}
       </div>
-    </details>
+      {target !== null && points.length >= 3 && (
+        <p data-part="progress-facts" data-over="chart">
+          {day && (
+            <>
+              <Fact
+                value={dates.format(new Date(`${day.day}T12:00:00`))}
+                tone="quiet"
+              />
+              <Fact value={average(day.medianMs)} label={labels.median} />
+              <Fact value={solveCount(day.finiteCount)} />
+            </>
+          )}
+        </p>
+      )}
+      {target !== null && points.length >= 3 && (
+        <Line
+          part="progress-target-chart"
+          points={points}
+          rule={target}
+          flat={1000}
+          ticks={timeTicks(from, to, 4, locale)}
+          height={170}
+          summary={labels.said(formatTime(target, { precision }))}
+          format={formatAxisTime}
+          active={active}
+          onActive={setActive}
+          keymap={keymap}
+        />
+      )}
+    </Chart>
   );
 }

@@ -3,7 +3,7 @@
  *
  * - `moves`: turns in the slice turn metric (a slice or wide turn is one, a rotation none).
  * - `rotations`: x, y and z.
- * - `wide`: wide turns (`r`, `Rw`) and slices (`M`, `E`, `S`).
+ * - `wide`: wide turns (`r`, `Rw`, `3Rw`) and slices (`M`, `E`, `S`, a big cube's `2R`).
  * - `fbd`: turns of F, B or D (wide and slice included), which leave the comfortable R/U
  *   grip of two hands.
  * - `left`: turns of L (wide included), which a right-handed solver makes less easily
@@ -25,7 +25,8 @@ export type Metrics = {
   score: number;
 };
 
-const TOKEN = /^([URFDLBurfdlbMESxyz])(w?)(\d*)('?)$/;
+// A big cube's turns too: `3Rw` three layers, `2R` the second layer alone.
+const TOKEN = /^([2-9]?)([URFDLBurfdlbMESxyz])(w?)(\d*)('?)$/;
 
 export type Turn = {
   /** The letter as written, `R`, `r`, `M`, `x`. */
@@ -43,13 +44,14 @@ export function parseAlg(alg: string): Turn[] {
     .map((token) => {
       const match = TOKEN.exec(token);
       if (!match) throw new Error(`Not a turn: ${token}`);
-      const [, letter = "", w, amount, prime] = match;
+      const [, layer, letter = "", w, amount, prime] = match;
       const n = amount ? Number(amount) : 1;
       if (n < 1 || n > 3) throw new Error(`Not a turn: ${token}`);
       const quarters = (((prime ? -n : n) % 4) + 4) % 4;
       return {
         letter: w ? letter.toLowerCase() : letter,
-        wide: w === "w" || /[urfdlb]/.test(letter),
+        // An inner layer alone counts as a slice does.
+        wide: w === "w" || /[urfdlb]/.test(letter) || Boolean(layer),
         quarters,
       };
     });

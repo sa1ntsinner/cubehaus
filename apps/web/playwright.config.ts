@@ -46,10 +46,10 @@ export default defineConfig({
     {
       name: "webkit",
       // Only what depends on the engine: touch and gestures, the timer's input, layout,
-      // storage, offline and the theme's first paint. The rest is the same code in both,
+      // storage, offline, the theme's first paint and the app's own menu of choices. The rest is the same code in both,
       // and Chromium runs it (axe and the keyboard walks too: one engine is enough).
       testMatch:
-        /(ios|gestures|timer|layout|storage|offline|theme|csp)\.spec\.ts$/,
+        /(ios|gestures|timer|layout|storage|offline|theme|csp|choice)\.spec\.ts$/,
       use: { browserName: "webkit" },
       // WebKit keeps an origin's file system outside the profile, shared by every WebKit
       // process on the machine (e2e/fixtures.ts): two workers' tests would open, and clear,

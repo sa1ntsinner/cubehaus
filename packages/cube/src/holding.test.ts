@@ -60,6 +60,11 @@ describe("how the cube is held", () => {
       "L D L' D2 F' U Rw",
     );
     expect(renameTurns("R U R'", holdingFaces("UF"))).toBe("R U R'");
+    // A big cube's turns keep their layer, and a whole-cube turn follows its face: with
+    // yellow on top and green in front R is L, so x is x the other way and y is y'.
+    expect(renameTurns("2R2 3Rw' Uw2 x y' z2", holdingFaces("DF"))).toBe(
+      "2L2 3Lw' Dw2 x' y z2",
+    );
   });
 });
 

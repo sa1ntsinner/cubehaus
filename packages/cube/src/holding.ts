@@ -70,9 +70,22 @@ export function holdingFaces(holding: string): Record<FaceLetter, FaceLetter> {
   };
 }
 
+/** The face each whole-cube turn follows, and the turn that follows each face. */
+const AXIS: Record<string, FaceLetter> = { x: "R", y: "U", z: "F" };
+const TURN_OF: Record<FaceLetter, string> = {
+  R: "x",
+  L: "x'",
+  U: "y",
+  D: "y'",
+  F: "z",
+  B: "z'",
+};
+
 /**
  * The turns renamed face by face (`R` becomes the face held on the right). A rotation
- * keeps every turn's direction, so only the letter changes; wide turns keep their `w`.
+ * keeps every turn's direction, so only the letter changes; wide turns keep their `w`,
+ * and a big cube's turns their layer (`2R`, `3Rw`). A whole-cube turn is renamed by the
+ * face it follows: x goes with R, so where R becomes L it is x the other way.
  */
 export function renameTurns(
   turns: string,
@@ -83,9 +96,19 @@ export function renameTurns(
     .split(/\s+/)
     .filter(Boolean)
     .map((turn) => {
-      const face = turn[0] as FaceLetter;
+      const whole = /^([xyz])(2?)('?)$/.exec(turn);
+      if (whole) {
+        const [, axis = "", twice, back] = whole;
+        const named = TURN_OF[faces[AXIS[axis] as FaceLetter]];
+        const turned = named.endsWith("'");
+        const letter = named[0] as string;
+        if (twice) return `${letter}2`;
+        return `${letter}${turned !== Boolean(back) ? "'" : ""}`;
+      }
+      const [, layer = "", face = "", rest = ""] =
+        /^(\d*)(.)(.*)$/.exec(turn) ?? [];
       if (!(face in faces)) throw new Error(`Cannot rename ${turn}`);
-      return `${faces[face]}${turn.slice(1)}`;
+      return `${layer}${faces[face as FaceLetter]}${rest}`;
     })
     .join(" ");
 }

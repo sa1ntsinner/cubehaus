@@ -4,6 +4,8 @@
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Connect your speedcubing timer.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo for your profile.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Read your wired speedcubing timer through the microphone input.</string>
   <key>CAPACITOR_DEBUG</key>

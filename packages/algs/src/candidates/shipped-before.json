@@ -1,0 +1,314 @@
+{
+ "pll": {
+  "Aa": [
+   "R' F R' B2 R F' R' B2 R2"
+  ],
+  "Ab": [
+   "R B' R F2 R' B R F2 R2"
+  ],
+  "E": [
+   "R2 U R' U' y R U R' U' R U R' U' R U R' y' R U' R2",
+   "x' L' U L D' L' U' L D L' U' L D' L' U L D x",
+   "F2 U' F2 U2 R2 U R2 U F2 R2 U2 R2 U F2"
+  ],
+  "Ga": [
+   "R2 u R' U R' U' R u' R2 y' R' U R",
+   "R2 U R' U R' U' R U' R2 U' D R' U R D'",
+   "R U2 R' U' F' R U R2 U' R' F R U R2 U2 R'"
+  ],
+  "Gc": [
+   "R2 U' R U' R U R' U R2 U D' R U' R' D",
+   "R2 u' R U' R U R' u R2 y R U' R'"
+  ],
+  "Gd": [
+   "f R f' R2 u' R U' R' U R' u R2"
+  ],
+  "H": [
+   "R2 U2 R U2 R2 U2 R2 U2 R U2 R2"
+  ],
+  "Ja": [
+   "R' U2 R U R' U2 L U' R U L'"
+  ],
+  "Jb": [
+   "L' U R U' L U2 R' U R U2 R'"
+  ],
+  "Na": [
+   "L U' R U2 L' U R' L U' R U2 L' U R'",
+   "z D R' U R2 D' R D U' R' U R2 D' R U' R z'"
+  ],
+  "Nb": [
+   "z U' R D' R2 U R' D U' R D' R2 U R' D z'"
+  ],
+  "Ra": [
+   "R U' R F2 U R U R U' R' U' F2 R2"
+  ],
+  "Ua": [
+   "R U' R U R U R U' R' U' R2",
+   "R2 U' R' U' R U R U R U' R"
+  ],
+  "V": [
+   "R' U R' U' y R' F' R2 U' R' U R' F R F",
+   "R U' R U R' D R D' R U' D R2 U R2 D' R2",
+   "R' U R' d' R' F' R2 U' R' U R' F R F"
+  ],
+  "Y": [
+   "R2 U' R2 U' R2 U y' R U R' B2 R U' R'"
+  ],
+  "Z": [
+   "M' U M2 U M2 U M' U2 M2",
+   "R' U' R U' R U R U' R' U R U R2 U' R'"
+  ]
+ },
+ "oll": {
+  "OLL 1": [
+   "R U B' R B R2 U' R' F R F'"
+  ],
+  "OLL 2": [
+   "F R U R' U' F' f R U R' U' f'",
+   "r U r' U2 r U2 R' U2 R U' r'"
+  ],
+  "OLL 4": [
+   "M U' r U2 r' U' R U' R' M'"
+  ],
+  "OLL 10": [
+   "R U R' y R' F R U' R' F' R"
+  ],
+  "OLL 12": [
+   "r R2 U' R U' R' U2 R U' R r'"
+  ],
+  "OLL 19": [
+   "r' R U R U R' U' M' R' F R F'"
+  ],
+  "OLL 22": [
+   "f R U R' U' f' F R U R' U' F'"
+  ],
+  "OLL 24": [
+   "L F R' F' L' F R F'"
+  ],
+  "OLL 25": [
+   "R' F R B' R' F' R B"
+  ],
+  "OLL 28": [
+   "M' U M U2 M' U M"
+  ],
+  "OLL 29": [
+   "M U R U R' U' R' F R F' M'",
+   "F R' U' R2 U' R2 U2 R U' F'"
+  ],
+  "OLL 33": [
+   "F R U' R' U R U R' F'"
+  ],
+  "OLL 36": [
+   "R' U' R U' R' U R U l U' R' U x"
+  ],
+  "OLL 38": [
+   "F' U' F2 R U R' U' F2 U2 F"
+  ],
+  "OLL 39": [
+   "R B' R' U' R U B U' R'"
+  ],
+  "OLL 40": [
+   "L' B L U L' U' B' U L"
+  ],
+  "OLL 41": [
+   "R U' R' U2 R U y R U' R' U' F'"
+  ],
+  "OLL 42": [
+   "R' U R U2 R' U' F' U F U R"
+  ],
+  "OLL 48": [
+   "R U2 R' U' R U R' U2 R' F R F'"
+  ],
+  "OLL 52": [
+   "R' U' R U' R' U y' R' U R B"
+  ],
+  "OLL 53": [
+   "l' U2 L U L' U' L U L' U l"
+  ],
+  "OLL 56": [
+   "F R U R' U' R F' r U R' U' r'",
+   "r' U' r U' R' U R U' R' U R r' U r"
+  ],
+  "OLL 57": [
+   "M' U M' U M' U2 M U M U M U2"
+  ]
+ },
+ "coll": {
+  "AS 1": [
+   "F U2 F' U' F U' F'"
+  ],
+  "AS 5": [
+   "R' F U2 F' R F R' U2 R F'",
+   "R U2 R2 F2 U' R2 U' R2 U F2 U R",
+   "R F2 R' U' R' U' R U2 R' U' R2 F2 R'"
+  ],
+  "AS 2": [
+   "F U R' U' R F' U' R' U2 R",
+   "F R U R2 U2 R2 U R2 U R F'",
+   "R U R' F' R U2 R' U2 R' F R2 U' R'"
+  ],
+  "AS 3": [
+   "F U2 F' U' R' F U' F' U R",
+   "R' F U F2 U F2 U2 F2 U F R",
+   "R U' R U F' U2 R' U2 R F U' R2"
+  ],
+  "AS 4": [
+   "R' U R U' F U R' U' R F'",
+   "R' F U' F' U R U' F U F'",
+   "R U' F' U R' U R U2 F U2 R'"
+  ],
+  "AS 6": [
+   "F R U' R2 U' R U' R' U2 R2 U R' F'",
+   "F2 U' R' U' R U F' U2 R' U2 R F'",
+   "R' F U2 F' U2 R' U F U' F' U' R2"
+  ],
+  "S 1": [
+   "F U F' U F U2 F'"
+  ],
+  "S 2": [
+   "R' U2 R U F R' U R U' F'",
+   "F R' U' R2 U' R2 U2 R2 U' R' F'",
+   "R2 U' R2 U' R2 U F' U2 F U' F' U' F R2"
+  ],
+  "S 3": [
+   "R' U' F U F' R U F U2 F'",
+   "R' F' U' F2 U2 F2 U' F2 U' F' R",
+   "R2 U F' R' U2 R U2 F U' R' U R'"
+  ],
+  "S 4": [
+   "F R' U2 R F' R' F U2 F' R",
+   "R' U' F2 U' R2 U R2 U F2 R2 U2 R'",
+   "R U2 R2 U F2 U2 R2 U' R2 U' F2 U' R"
+  ],
+  "S 5": [
+   "L U' R' U L' U' R",
+   "F R' U R U' F' U R' U' R",
+   "F U' F' U R' U' F U F' R",
+   "R U2 F' U2 R' U' R U' F U R'"
+  ],
+  "S 6": [
+   "F R U' R2 U2 R U R' U R2 U R' F'",
+   "F R' U2 R U2 F U' R' U R U F2",
+   "R2 U F U F' U' R U2 F U2 F' R"
+  ],
+  "L 1": [
+   "R U R U' R' U R2 U R2 U R2 U' R U' R",
+   "R U R' U R U2 R' U R' U' R U' R' U2 R"
+  ],
+  "L 3": [
+   "R' U F U F' U' R U2 F U2 F'",
+   "R' U' R F R' U R F' U F U2 F'",
+   "R F R' U R F' R' U F U2 F'"
+  ],
+  "L 4": [
+   "F U' R' U' R U F' U2 R' U2 R",
+   "F U F' R' F U' F' R U' R' U2 R",
+   "F' R' F U' F' R F U' R' U2 R"
+  ],
+  "L 2": [
+   "R' U' F U F' R F U' F'",
+   "R' F' U F U F' U2 F U R",
+   "F U F' R' U F U2 F' U' R"
+  ],
+  "L 5": [
+   "F U R' U' R F' R' U R",
+   "F R U' R' U' R U2 R' U' F'"
+  ],
+  "L 6": [
+   "F U' R' U R U F' U R' U R",
+   "R' U' R U' F U' R' U' R U F'",
+   "F U F' U R' U F U F' U' R"
+  ],
+  "U 1": [
+   "R U R' U R' U2 R2 U R2 U R2 U' R'",
+   "R' U' R U' R U2 R2 U' R2 U' R2 U R"
+  ],
+  "U 2": [
+   "R U R' U R' F2 U' R2 U' R2 U F2 U R",
+   "R' U' F2 U' R2 U R2 U F2 R U' R U' R'",
+   "R U' R F' R' U R U F U' F' U' F R2"
+  ],
+  "U 5": [
+   "R' U2 R U2 F U' R' U R U F'",
+   "R' U2 R U R' F U F' R F U' F'"
+  ],
+  "U 4": [
+   "R' U2 R U F U' R' U2 R U F'",
+   "F U2 F' U' R' U F U2 F' U' R"
+  ],
+  "U 3": [
+   "F U2 F' U2 R' U F U' F' U' R",
+   "F U2 F' U' F R' U' R F' R' U R"
+  ],
+  "U 6": [
+   "F U' R' U R U F' R' U2 R",
+   "F U2 F' R' U F U F' U' R"
+  ],
+  "T 1": [
+   "R' U' R2 U R2 U R2 U2 R' U R' U R"
+  ],
+  "T 2": [
+   "F' U2 R' U' R U' F U' R' U' R",
+   "R' U R U F' U R' U R U2 F",
+   "F U' F' U' R U' F U' F' U2 R'"
+  ],
+  "T 4": [
+   "R' U' R F R' U R U' F'",
+   "F U R U2 R' U R U R' F'",
+   "F U' R' U2 R U F' R' U R"
+  ],
+  "T 5": [
+   "F U' R' U2 R U F' U' R' U2 R",
+   "R U2 R F2 R' U2 R' U2 R2 F2 R2"
+  ],
+  "T 3": [
+   "F U F' R' F U' F' U R",
+   "R' U' F' U2 F U' F' U' F R"
+  ],
+  "T 6": [
+   "R' U F' R' U2 R U2 F U' R' U R2",
+   "R2 U' R U F' U2 R' U2 R F U' R",
+   "F U' R F U2 F' U2 R' U F U' F2"
+  ],
+  "Pi 1": [
+   "F U2 F2 U' F2 U' F2 U2 F"
+  ],
+  "Pi 5": [
+   "R U2 R F2 R2 U' R U' R' U R2 F2 R2",
+   "R U2 R' U2 R2 F2 R2 U R U' R F2 R2"
+  ],
+  "Pi 3": [
+   "R F U R2 U2 R2 U R2 U R2 F' R'",
+   "R' U' F U' R2 U R2 U F' R2 U2 R'"
+  ],
+  "Pi 2": [
+   "R U R' U F2 R U2 R' U2 R' F2 R",
+   "R U R' U R2 F2 R' U2 R' U2 R2 F2 R2",
+   "R U R' U' R2 F2 R2 U2 R U2 R F2 R2"
+  ],
+  "Pi 4": [
+   "F U2 R U' R U2 R' U' R U' R2 U2 F'",
+   "R' U2 F' U F' U2 F U F' U F2 U2 R"
+  ],
+  "Pi 6": [
+   "F R2 U' R U' R U' R' U2 R' U R2 F'",
+   "F R2 U' R U2 R U R' U R' U R2 F'",
+   "R F U' R2 U' R U' R' U2 R2 U F' R'"
+  ],
+  "H 1": [
+   "R' U' R U' R' U R U' R' U2 R"
+  ],
+  "H 3": [
+   "R F R2 U' R2 U' R2 U2 R2 U' F' R'",
+   "R U2 R2 F U' R2 U' R2 U F' U R"
+  ],
+  "H 2": [
+   "F U2 R2 U R' U R U2 R' U R' U2 F'",
+   "R' U2 F2 U' F U' F' U2 F U' F U2 R"
+  ],
+  "H 4": [
+   "R' F2 R2 U2 R' F2 R U2 R2 F2 R",
+   "F R2 F2 U2 F R2 F' U2 F2 R2 F'"
+  ]
+ }
+}

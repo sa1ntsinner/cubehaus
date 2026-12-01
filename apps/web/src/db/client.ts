@@ -9,6 +9,7 @@ import type {
   ImportPreviewResult,
 } from "../import";
 import type { ProgressReader } from "../progress-worker";
+import type { SocialReader } from "../social/reader";
 
 import type { ReadableData, RecoveryResult } from "./recovery";
 
@@ -84,6 +85,7 @@ export type DbClient = Db & {
   restoreDamaged(file: File): Promise<RecoveryResult>;
   saveReadable(): Promise<ReadableData | null>;
   progress: ProgressReader;
+  social: SocialReader;
   dispose(): void;
 };
 
@@ -178,8 +180,8 @@ export function createDbClient(
       readProgress: (scope, options) =>
         request("progress.read", [scope, options]),
       point: (key, index) => request("progress.point", [key, index]),
-      distribution: (key) => request("progress.distribution", [key]),
     },
+    social: { read: (now) => request("social.read", [now]) },
     all: (sql, params = []) => request("all", [sql, params]),
     columns: (sql, params = []) => request("columns", [sql, params]),
     batch: (statements) => {

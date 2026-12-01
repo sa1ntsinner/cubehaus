@@ -89,6 +89,22 @@ header .name {
   color: var(--ink);
   margin-right: auto;
 }
+/* Opened from a screen of the app (terms.html#from-profile): the way back leads to that
+   screen, in place of the one to the timer. No script: the address picks the link. */
+header .from {
+  display: none;
+  /* The address scrolls to it: never under the status bar of a phone. */
+  scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 64px);
+  margin-right: auto;
+  color: var(--ink);
+  font-weight: 600;
+}
+header .from:target {
+  display: inline-block;
+}
+header .from:target + .name {
+  display: none;
+}
 h1 {
   margin: 0 0 16px;
   font-size: 32px;

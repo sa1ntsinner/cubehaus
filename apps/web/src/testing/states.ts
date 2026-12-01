@@ -161,6 +161,9 @@ export const namedStates = [
   "progress-empty",
   "progress-scopes",
   ...Object.keys(progressHistories),
+  // Months of made-up practice with habits planted in it, and the same with none.
+  "progress-coach",
+  "progress-coach-quiet",
   "repeat-long",
   "long",
   "train-learn",
@@ -204,6 +207,22 @@ export const namedStates = [
   "train-ollcp-case",
   "train-ollcp-drill",
   "train-ollcp-skip",
+  "train-oh",
+  "train-oh-oll-list",
+  "train-oh-right",
+  "train-oh-drill",
+  "train-four-parity",
+  "train-four-parity-list",
+  "train-four-l2c",
+  "train-four-l2e",
+  "train-four-drill",
+  "train-five-l2c",
+  "train-five-l2c-list",
+  "train-five-l2e",
+  "train-five-l2e-list",
+  "train-five-drill",
+  "train-five-scramble",
+  "train-puzzle-menu",
 ] as const;
 
 export const eventStates = EVENTS.map(({ id }) => `event-${id}` as const);

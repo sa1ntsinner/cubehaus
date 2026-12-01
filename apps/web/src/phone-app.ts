@@ -31,7 +31,10 @@ export function inPhoneApp(): boolean {
 interface CubehausPlugin {
   /** A pattern of taps (on, off, on… in ms), or one of the platform's own feedbacks. */
   haptic(
-    options: { pattern: number[] } | { style: NativeHaptic },
+    options:
+      | { pattern: number[] }
+      /** `prepare`: wake the engine for this feedback and play nothing. */
+      | { style: NativeHaptic; prepare?: boolean },
   ): Promise<void>;
   keepAwake(options: { on: boolean }): Promise<void>;
   appearance(options: { ground: string }): Promise<void>;

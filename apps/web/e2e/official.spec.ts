@@ -2,7 +2,7 @@ import { EVENTS, type EventId } from "@cubehaus/core";
 import type { Page } from "@playwright/test";
 import { officialShape } from "../../../packages/scramble/src/shapes";
 import { expect, test } from "./fixtures";
-import { openSwitch, sessionButton, switchSession } from "./helpers";
+import { choose, openSwitch, sessionButton, switchSession } from "./helpers";
 
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
@@ -203,7 +203,7 @@ test("9b, WCA Russian locale (research A2): the event chooser shows Russian name
   page,
 }) => {
   await page.goto("/#/settings/look");
-  await page.locator("#setting-language").selectOption("ru");
+  await choose(page.locator("#setting-language"), "ru");
   await expect(
     part(page, "settings").getByRole("heading", { level: 1 }),
   ).toHaveText("Настройки");

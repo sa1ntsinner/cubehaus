@@ -74,6 +74,20 @@ pub fn allowed(path: &str) -> bool {
     if let Some(cursor) = path.strip_prefix("/api/sync/pull?cursor=") {
         return !cursor.is_empty() && cursor.len() <= 16 && cursor.bytes().all(|b| b.is_ascii_digit());
     }
+    // The profile: its own actions, another profile by its handle, a photo by its id.
+    if let Some(rest) = path.strip_prefix("/api/social/") {
+        if let Some(handle) = rest.strip_prefix("user?h=") {
+            return (3..=20).contains(&handle.len())
+                && handle
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        }
+        if let Some(id) = rest.strip_prefix("photo/") {
+            return id.len() == 32
+                && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        }
+        return lower_word(rest);
+    }
     match path.strip_prefix("/api/auth/") {
         Some(rest) => {
             let mut parts = rest.split('/');
@@ -347,10 +361,19 @@ mod tests {
             "/api/sync/push",
             "/api/sync/pull?cursor=42",
             "/api/wca/records",
+            "/api/social/me",
+            "/api/social/photo",
+            "/api/social/user?h=ann_lee9",
+            "/api/social/photo/0123456789abcdef0123456789abcdef",
         ] {
             assert!(allowed(path), "{path}");
         }
         for path in [
+            "/api/social/user?h=Ann",
+            "/api/social/user?h=ann&x=1",
+            "/api/social/photo/../me",
+            "/api/social/me/x",
+            "/api/admin/profile",
             "/api/pad/x",
             "/api/auth/../pad",
             "/api/auth/a/b/c",

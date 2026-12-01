@@ -61,10 +61,30 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Wakes the engine for a feedback about to be played many times (a finger come down
+    /// on the scramble), so the first one is on time. Plays nothing.
+    private func prepare(_ style: String) {
+        switch style {
+        case "selection": selection.prepare()
+        case "success", "warning": notification.prepare()
+        default:
+            let kind: UIImpactFeedbackGenerator.FeedbackStyle =
+                style == "medium" ? .medium : style == "rigid" ? .rigid : style == "soft" ? .soft : .light
+            let generator = impacts[kind] ?? UIImpactFeedbackGenerator(style: kind)
+            impacts[kind] = generator
+            generator.prepare()
+        }
+    }
+
     @objc func haptic(_ call: CAPPluginCall) {
         if let style = call.getString("style") {
+            let prepareOnly = call.getBool("prepare") ?? false
             DispatchQueue.main.async {
-                self.play(style)
+                if prepareOnly {
+                    self.prepare(style)
+                } else {
+                    self.play(style)
+                }
                 call.resolve()
             }
             return

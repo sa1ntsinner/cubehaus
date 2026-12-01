@@ -2,6 +2,8 @@ import type { OllcpCaseData, OllcpGroup } from "@cubehaus/algs/ollcp";
 import {
   type AlgPiece,
   algUnits,
+  bigShape,
+  bigSize,
   caseMedian,
   type F2lSlot,
   type Grade,
@@ -24,6 +26,7 @@ import {
   slotMirrored,
   slotOf,
   type TrainerCaseData,
+  type TrainPuzzle,
   turnScramble,
   weakCases,
 } from "@cubehaus/algs/trainer";
@@ -59,6 +62,11 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { AppView, createAppState } from "../app-state";
+import {
+  drillChangeWritten,
+  noteDrillChange,
+  replayDrillChanges,
+} from "../db/drill-journal";
 import { inMacDesktopApp } from "../desktop-widgets";
 import { haptic } from "../feel/haptics";
 import { HINT_GAP } from "../gesture-hints";
@@ -74,6 +82,7 @@ import { formatRunning } from "../running";
 import {
   CaseDiagram,
   SlotDiagram,
+  TopDiagram,
   TwoDiagram,
   TwoSides,
 } from "../scramble/TrainingDiagrams";
@@ -107,6 +116,8 @@ import {
   ollcpMember,
   otherAlgs,
   parseChoices,
+  plainCaseId,
+  plainSet,
   setWord,
   showCase,
   storedMember,
@@ -114,6 +125,7 @@ import {
   unmeasured,
 } from "../train-state";
 import { WIDGET_SET_KEY, widgetsChanged } from "../widget-snapshot";
+import { Choice } from "./Choice";
 import { Tabs } from "./Tabs";
 import "../design/safe-area.css";
 import "../design/sheet.css";
@@ -133,22 +145,42 @@ import "../input/train-behavior.css";
  * end of Learn's `All` line.
  */
 type Tab = TrainSet | Family;
-const SETS: readonly Tab[] = ["pll", "oll", "coll", "f2l", "ls"];
-/** The 2×2's sets, in the set row while the 2×2 is chosen. */
-const TWO_SETS: readonly Tab[] = ["two-oll", "two-pbl", "two-cll"];
+/**
+ * The puzzles in the order of the puzzle choice, each with the sets its row holds: the
+ * 3×3, the 3×3 with one hand (its own algorithms for the same cases), the 2×2, and the
+ * 4×4's and 5×5's parity, last two centres and last two edges.
+ */
+const PUZZLES: readonly TrainPuzzle[] = ["333", "333oh", "222", "444", "555"];
+const PUZZLE_SETS: Record<TrainPuzzle, readonly Tab[]> = {
+  "333": ["pll", "oll", "coll", "f2l", "ls"],
+  "333oh": ["oh-pll", "oh-oll"],
+  "222": ["two-oll", "two-pbl", "two-cll"],
+  "444": ["four-parity", "four-l2c", "four-l2e"],
+  "555": ["five-l2c", "five-l2e"],
+};
 const isTwo = (set: TrainSet) => set.startsWith("two-");
-const setName = (id: Tab) => setWord(id);
+const isBig = (set: TrainSet) => bigSize(set) !== null;
 const isFamily = (tab: Tab): tab is Family => tab in FAMILIES;
-/** Every set a route can open: the row's own and each family's members. */
-const ROUTE_SETS: readonly TrainSet[] = [...SETS, ...TWO_SETS].flatMap((tab) =>
-  isFamily(tab) ? [...FAMILIES[tab].members] : [tab],
-);
+/** Every set a route can open: the rows' own and each family's members. */
+const ROUTE_SETS: readonly TrainSet[] = PUZZLES.flatMap(
+  (puzzle) => PUZZLE_SETS[puzzle],
+).flatMap((tab) => (isFamily(tab) ? [...FAMILIES[tab].members] : [tab]));
+/** The set a puzzle opens on: its row's first word. */
+const firstSet = (puzzle: TrainPuzzle): TrainSet => {
+  const tab = PUZZLE_SETS[puzzle][0] as Tab;
+  return isFamily(tab) ? FAMILIES[tab].members[0] : tab;
+};
+/** The puzzle whose sets the trainer opens on for a timer session of an event. */
+const puzzleOfEvent = (event: string | undefined): TrainPuzzle =>
+  (PUZZLES as readonly string[]).includes(event ?? "")
+    ? (event as TrainPuzzle)
+    : "333";
 const FAMILY_IDS = Object.keys(FAMILIES) as Family[];
 const isF2l = (set: TrainSet) => slotOf(set) !== null;
 const isLastSlot = (set: TrainSet) => set.startsWith("ls-");
-/** Sets whose drill scrambles come with their data: the 2×2's, CMLL and OLLCP. */
+/** Sets whose drill scrambles come with their data: the 2×2's, CMLL, OLLCP, the big cubes'. */
 const shipsScrambles = (set: TrainSet) =>
-  isTwo(set) || set === "cmll" || set === "ollcp";
+  isTwo(set) || isBig(set) || set === "cmll" || set === "ollcp";
 /** The puzzle a set is for (OLLCP is the 3×3's). */
 const puzzleFor = (set: TrainSet) => puzzleOf(set as SetId);
 
@@ -236,7 +268,8 @@ export function parseTrainRoute(hash: string): {
 const kindOf = (move: string) =>
   /^[xyz]/.test(move)
     ? "rotation"
-    : /w|^[MES]|^[rludfb]/.test(move)
+    : // A big cube's inner layer (`2R`, `3R`) is a slice, as M is.
+      /w|^[MES]|^[rludfb]|^\d/.test(move)
       ? "wide"
       : /2'?$/.test(move)
         ? "double"
@@ -349,6 +382,15 @@ function Picture({
   const faces = useContext(Held);
   if (tile && set === "two-pbl")
     return <TwoSides stickers={stickers} faces={faces} />;
+  const big = bigSize(set);
+  if (big)
+    // The last two centres as the cube is held for them, the top and the front in view
+    // (the right face says nothing); parity and the last two edges from above.
+    return bigShape(set) === "fold" ? (
+      <SlotDiagram stickers={stickers} faces={faces} size={big} />
+    ) : (
+      <TopDiagram stickers={stickers} faces={faces} size={big} />
+    );
   if (isTwo(set))
     return (
       <TwoDiagram
@@ -368,9 +410,11 @@ function Picture({
   return (
     <CaseDiagram
       stickers={stickers}
-      arrows={arrows && set === "pll" ? pllArrows(stickers) : undefined}
+      arrows={
+        arrows && plainSet(set) === "pll" ? pllArrows(stickers) : undefined
+      }
       faces={faces}
-      orientationOnly={set === "oll"}
+      orientationOnly={plainSet(set) === "oll"}
       edgesOnTop={set === "coll"}
     />
   );
@@ -396,7 +440,7 @@ export function Train({
   const sessionOpening = view.dbState === null;
   useLayoutEffect(() => {
     if ((route !== "#/train" && route !== "#/train/") || sessionOpening) return;
-    replaceRoute(`#/train/${timerEvent === "222" ? "two-oll" : "pll"}/learn`);
+    replaceRoute(`#/train/${firstSet(puzzleOfEvent(timerEvent))}/learn`);
   }, [route, timerEvent, sessionOpening]);
   const [loaded, setLoaded] = useState<{
     set: SetId;
@@ -444,7 +488,7 @@ export function Train({
   const [members, setMembers] = useState<Partial<Record<Family, string>>>({});
   // The set each puzzle was left on: the puzzle switch goes back to it.
   const [puzzleWas, setPuzzleWas] = useState<
-    Partial<Record<"333" | "222", TrainSet>>
+    Partial<Record<TrainPuzzle, TrainSet>>
   >({});
   const ru = view.settings.language === "ru";
   // F2L on a chosen cross colour: the whole cube turned so that colour is at the bottom,
@@ -473,7 +517,9 @@ export function Train({
       return;
     }
     void Promise.all([
-      membershipWrites.current.then(() => store.cases(set)),
+      membershipWrites.current
+        .then(() => replayDrillChanges(store))
+        .then(() => store.cases(set)),
       store.attempts(set),
       stored?.get(showKey) ?? null,
       stored?.get(poolKey(set)) ?? null,
@@ -710,8 +756,18 @@ export function Train({
   );
   const family = familyOf(set);
 
-  const otherPuzzle = puzzleFor(set) === "222" ? "333" : "222";
-  const rowSets = isTwo(set) ? TWO_SETS : SETS;
+  const puzzle = puzzleFor(set);
+  const rowSets = PUZZLE_SETS[puzzle];
+  // A set's word: the interface's own where it is a word (`Parity`), else its letters.
+  const setName = (id: Tab) =>
+    (t.setWords as Partial<Record<string, string>>)[id] ?? setWord(id);
+  // Another puzzle: back to the set it was left on, else its first.
+  const choosePuzzle = (next: TrainPuzzle) => {
+    if (next === puzzle) return;
+    void stored?.set(puzzleKey, set);
+    setPuzzleWas((was) => ({ ...was, [puzzle]: set }));
+    go({ set: puzzleWas[next] ?? setOfTab(PUZZLE_SETS[next][0] as Tab) });
+  };
   // A set's word, in the row or in the sheet; `menu` says where its long press menu goes.
   const setItem = (id: Tab, menu: boolean) => {
     const word = (
@@ -721,6 +777,12 @@ export function Train({
         data-action="train-set"
         data-set={id}
         aria-pressed={id === family}
+        // In the sheet the same word stands under two puzzles (`OLL`): said with its own.
+        aria-label={
+          setSheet && puzzleFor(setOfTab(id)) !== "333"
+            ? `${t.puzzles[puzzleFor(setOfTab(id))]} ${setName(id)}`
+            : undefined
+        }
         onPointerDown={phone ? (event) => pressSet(id, event) : undefined}
         onClick={() => {
           if (swallowSetClick.current) {
@@ -728,7 +790,13 @@ export function Train({
             return;
           }
           if (setSheet) closeSetSheet();
-          go({ set: setOfTab(id) });
+          const to = setOfTab(id);
+          // From the sheet a set of another puzzle can be chosen: this one is left here.
+          if (puzzleFor(to) !== puzzle) {
+            void stored?.set(puzzleKey, set);
+            setPuzzleWas((was) => ({ ...was, [puzzle]: set }));
+          }
+          go({ set: to });
         }}
       >
         {setName(id)}
@@ -796,25 +864,21 @@ export function Train({
               choose={(id) => go({ mode: id })}
               item={(id) => ({ "data-action": "train-mode", "data-mode": id })}
             />
-            {/* The other puzzle, one quiet word at the bar's far end: the sets already say
-                which puzzle is open. */}
-            <button
-              type="button"
+            {/* The puzzle, at the bar's far end: its own word, which opens the others. The
+                set row holds that puzzle's sets and no other's. */}
+            <Choice
+              value={puzzle}
               data-action="train-puzzle"
-              data-puzzle={otherPuzzle}
-              aria-label={t.puzzleNames[otherPuzzle]}
-              onClick={() => {
-                void stored?.set(puzzleKey, set);
-                setPuzzleWas((was) => ({ ...was, [puzzleFor(set)]: set }));
-                go({
-                  set:
-                    puzzleWas[otherPuzzle] ??
-                    (otherPuzzle === "222" ? "two-oll" : "pll"),
-                });
-              }}
+              data-puzzle={puzzle}
+              aria-label={named(t.puzzle, t.puzzleNames[puzzle])}
+              onChange={(next) => choosePuzzle(next as TrainPuzzle)}
             >
-              {t.puzzles[otherPuzzle]}
-            </button>
+              {PUZZLES.map((id) => (
+                <option key={id} value={id}>
+                  {t.puzzles[id]}
+                </option>
+              ))}
+            </Choice>
           </div>
         </div>
         {cases === null ||
@@ -856,7 +920,16 @@ export function Train({
               void stored?.set(f2lCrossKey, next);
             }}
             onMember={(f, next) => {
-              setMembers((was) => ({ ...was, [f]: next }));
+              // One choice may stand for two families (the hand, for one-handed PLL and
+              // OLL): each family kept under the same setting follows it.
+              setMembers((was) => ({
+                ...was,
+                ...Object.fromEntries(
+                  FAMILY_IDS.filter(
+                    (other) => FAMILIES[other].key === FAMILIES[f].key,
+                  ).map((other) => [other, next]),
+                ),
+              }));
               void stored?.set(FAMILIES[f].key, next);
               go({ set: memberOf(f, next as never) });
             }}
@@ -864,6 +937,13 @@ export function Train({
               if (!store)
                 return Promise.reject(new Error("Database unavailable"));
               setPendingWrites((count) => count + 1);
+              // Kept outside the database until it is in: a page that leaves now does
+              // not take the tick with it (db/drill-journal.ts).
+              const noted = noteDrillChange({
+                set,
+                added: [...added],
+                removed: [...removed],
+              });
               const write = membershipWrites.current.then(async () => {
                 const now = Date.now();
                 const cards = await Promise.all(
@@ -873,6 +953,7 @@ export function Train({
                   })),
                 );
                 await store.setCaseMembership(set, cards, removed);
+                drillChangeWritten(noted);
                 const next = await store.cases(set);
                 if (
                   active.current.set === set &&
@@ -880,7 +961,10 @@ export function Train({
                 )
                   setRows(next);
               });
-              membershipWrites.current = write.catch(() => {});
+              // A refused write is shown as failed and the tick taken back: not replayed.
+              membershipWrites.current = write.catch(() =>
+                drillChangeWritten(noted),
+              );
               return write.finally(() =>
                 setPendingWrites((count) => count - 1),
               );
@@ -951,11 +1035,17 @@ export function Train({
           >
             {t.title}
           </button>
-          <ul data-part="train-set-list">
-            {rowSets.map((id) => (
-              <li key={id}>{setItem(id, true)}</li>
-            ))}
-          </ul>
+          {/* Every puzzle's sets in one list, the puzzle named over its own. */}
+          {PUZZLES.map((id) => (
+            <section key={id} data-part="train-set-group">
+              <h2 data-part="train-set-puzzle">{t.puzzles[id]}</h2>
+              <ul data-part="train-set-list">
+                {PUZZLE_SETS[id].map((tab) => (
+                  <li key={tab}>{setItem(tab, true)}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </dialog>
       )}
       {keysOpen && (
@@ -1336,7 +1426,7 @@ function Learn({
               ollcp?.onGroup(null);
             }}
           >
-            {setName(set)}
+            {setWord(set)}
           </a>
         )}
         <p data-part="train-filter">
@@ -1955,13 +2045,19 @@ function Practice({
         setShown(null);
         return;
       }
-      // A last-slot case's pair stands where its insert wants it: no U turn before.
-      const auf = isLastSlot(set) && byPicture ? 0 : random4();
+      // A last-slot case's pair stands where its insert wants it: no U turn before. The
+      // last two centres and edges of a big cube are held as their algorithm starts too.
+      const held = isLastSlot(set) || (isBig(set) && set !== "four-parity");
+      const auf = held && byPicture ? 0 : random4();
       // A last-layer case comes up with any side in front; an F2L or last-slot case is
       // its slot's, so its colours stay.
       // A CMLL scramble keeps its sides too: the blocks are the left and the right.
+      // A big cube's case keeps its colours as well: its scrambles are written for them.
       const colour =
-        isF2l(set) || isLastSlot(set) || (set === "cmll" && !byPicture)
+        isF2l(set) ||
+        isLastSlot(set) ||
+        isBig(set) ||
+        (set === "cmll" && !byPicture)
           ? 0
           : random4();
       const picture: Shown = {
@@ -2007,15 +2103,18 @@ function Practice({
       // after a y turn, or in the mirror).
       const at = slotOf(set);
       const other = at !== null && at !== "fr";
+      // A one-handed set's cases are PLL's or OLL's own: their scrambles.
       const request = {
         kind:
           at !== null
             ? ("f2l" as const)
-            : (set as Exclude<
-                TrainSet,
-                `f2l${string}` | `two-${string}` | "cmll" | "ollcp"
-              >),
-        caseIds: [other ? `f2l-${id.slice(-4)}` : id],
+            : (plainSet(set) as
+                | "pll"
+                | "oll"
+                | "coll"
+                | "ls-right"
+                | "ls-front"),
+        caseIds: [other ? `f2l-${id.slice(-4)}` : plainCaseId(set, id)],
       } as const;
       const result = await client.current
         .requestTraining({ request }, ask)

@@ -42,6 +42,8 @@ export function accountWords(language: "en" | "ru") {
       cancel: "Отмена",
       logout: "Выйти",
       download: "Скачать мои данные",
+      downloading: "Готовим файл…",
+      downloaded: "Сохранено в Загрузки.",
       remove: "Удалить аккаунт",
       confirm:
         "Данные аккаунта будут удалены. Сборки останутся на этом устройстве.",
@@ -116,6 +118,8 @@ export function accountWords(language: "en" | "ru") {
     cancel: "Cancel",
     logout: "Sign out",
     download: "Download my data",
+    downloading: "Preparing the file…",
+    downloaded: "Saved to Downloads.",
     remove: "Delete account",
     confirm: "This deletes your account data. Your solves stay on this device.",
     synced: "Synced just now",

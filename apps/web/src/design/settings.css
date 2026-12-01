@@ -173,7 +173,7 @@
   transition: background-color 120ms ease;
 }
 @media (hover: hover) {
-  [data-part="settings"] li:hover:has(select:enabled) {
+  [data-part="settings"] li:hover:has([data-part="choice"]:enabled) {
     background: var(--line);
   }
 }
@@ -185,33 +185,9 @@
   color: var(--dim);
   cursor: pointer;
 }
-/* The choice reads as a word; the chevron says it opens. */
-[data-part="settings"] select {
+/* The choice reads as a word at the row's end; its mark says it opens (choice.css). */
+[data-part="settings"] li > [data-part="choice"] {
   margin-inline-start: auto;
-  /* As wide as the chosen word, not the longest one, so a short choice stays on its
-     name's line. */
-  field-sizing: content;
-  min-width: 44px;
-  min-height: 44px;
-  padding-inline-end: 1.4em;
-  font-weight: 500;
-  color: var(--ink);
-  text-align: right;
-  text-align-last: right;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--gutter) 50%),
-    linear-gradient(135deg, var(--gutter) 50%, transparent 50%);
-  /* The chevron's tip ends on the column's edge, where the Data rows' words end. */
-  background-position:
-    right 0.3em center,
-    right 0 center;
-  background-size: 0.3em 0.3em;
-  background-repeat: no-repeat;
-  background-position-y: calc(50% + 0.05em);
-}
-[data-part="settings"] select:disabled {
-  color: var(--gutter);
-  cursor: default;
 }
 /* The native list of choices follows the theme. */
 [data-part="settings"] option {
@@ -225,14 +201,6 @@
   font-weight: 600;
   font-size: 15px;
   color: var(--dim);
-}
-/* The open session's rows come first under its name, then what holds for every session:
-   two plain headings in the list's own voice, the name itself in `ink`. */
-[data-part="settings"] h1 + [data-part="settings-scope"] {
-  margin-top: 0;
-}
-[data-part="settings-session"] {
-  color: var(--ink);
 }
 :is([data-part="data"] li, [data-row-action]) > span {
   color: var(--dim);

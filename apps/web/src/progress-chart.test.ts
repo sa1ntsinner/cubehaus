@@ -1,12 +1,13 @@
 import { expect, test } from "vitest";
 import {
   calendarLevel,
+  calendarPage,
   formatAxisTime,
   monthAbbreviation,
-  monthLayout,
+  roundTicks,
   trendGeometry,
-  weekLayout,
   xTicks,
+  yearLayout,
   yTicks,
 } from "./progress-chart";
 
@@ -79,75 +80,84 @@ test("calendar levels use nearest rank quartiles of positive counts", () => {
   expect(levels([0, 0])).toEqual([0, 0]);
 });
 
-test("week layout starts on Monday and stops at today, with spaced year labels", () => {
+test("the calendar is weeks from Monday that stop at today, the months named over their first week", () => {
   const days = new Map([
     ["2025-12-12", 2],
     ["2026-01-01", 5],
   ]);
-  const grid = weekLayout(days, "2026-01-03", 90);
-  expect(grid.cells[0]).toMatchObject({ day: "2025-12-08", x: 0 });
+  // 32 px of weekday names, then eight weeks of 16 px.
+  const grid = yearLayout(days, "2026-01-03", 32 + 8 * 16);
+  expect(grid.weeks).toBe(8);
+  expect(grid.pitch).toBe(16);
+  expect(grid.cell).toBe(14);
+  expect(grid.height).toBe(20 + 7 * 16);
+  expect(grid.cells[0]).toMatchObject({ day: "2025-11-10", x: 32, y: 20 });
   expect(grid.cells.at(-1)).toMatchObject({ day: "2026-01-03", count: 0 });
   expect(grid.cells.find(({ day }) => day === "2026-01-01")).toMatchObject({
-    x: 45,
+    x: 32 + 7 * 16,
+    y: 20 + 3 * 16,
     count: 5,
     level: 3,
   });
-  expect(grid.years).toEqual([
-    { year: 2025, x: 0 },
-    { year: 2026, x: 45 },
+  // The page's first week, then each month over the week of its first day.
+  expect(grid.months).toEqual([
+    { month: 10, x: 32 },
+    { month: 11, x: 32 + 3 * 16 },
+    { month: 0, x: 32 + 7 * 16 },
   ]);
-  const trimmed = weekLayout(days, "2026-01-03", 9);
-  expect(trimmed.cells[0]?.day).toBe("2025-12-22");
-  expect(trimmed.cells.at(-1)?.day).toBe("2026-01-03");
-  expect(trimmed.years).toEqual([{ year: 2026, x: 4 }]);
-  expect(weekLayout(days, "2026-01-03", 3).cells).toEqual([]);
+  expect(grid).toMatchObject({
+    first: "2025-11-10",
+    last: "2026-01-03",
+    earlier: false,
+    later: false,
+  });
+  expect(yearLayout(days, "2026-01-03", 80).cells).toEqual([]);
 });
 
-test("week layout gives 1 January priority over a nearby first column label", () => {
-  const grid = weekLayout(new Map([["2023-12-18", 1]]), "2024-03-01", 600);
-  expect(grid.cell).toBe(14);
-  expect(grid.years).toEqual([{ year: 2024, x: 30 }]);
+test("a wide calendar is a year of weeks, and a day is 22 px at the most", () => {
+  const grid = yearLayout(new Map([["2023-06-05", 1]]), "2024-03-01", 1400);
+  expect(grid.weeks).toBe(53);
+  expect(grid.pitch).toBe(22);
+  expect(grid.first).toBe("2023-02-27");
+  expect(grid.earlier).toBe(false);
+  expect(grid.months.length).toBeGreaterThanOrEqual(12);
 });
 
-test("week layout keeps the first column label when 1 January has room", () => {
-  const grid = weekLayout(new Map([["2023-06-05", 1]]), "2024-03-01", 600);
-  expect(grid.cell).toBe(14);
-  expect(grid.years).toEqual([
-    { year: 2023, x: 0 },
-    { year: 2024, x: 450 },
-  ]);
-});
-
-test("month layout groups counts by month and omits months outside the session span", () => {
+test("the calendar pages back through the history and stops at its first week", () => {
   const days = new Map([
-    ["2025-12-12", 2],
-    ["2025-12-15", 4],
-    ["2026-02-03", 2],
+    ["2025-01-06", 1],
+    ["2026-01-01", 5],
   ]);
-  const grid = monthLayout(days, "2026-03-11", 280);
-  expect(grid.cell).toBe(18);
-  // A row is 1.6 cells tall (32 px), so a year of months stays a grid a finger can tap.
-  expect(grid.cellHeight).toBe(30);
-  expect(grid.height).toBe(80);
-  // Three letters need 28 px a month: at 20 px every other month is named.
-  expect(grid.months.map(({ month }) => month)).toEqual([0, 2, 4, 6, 8, 10]);
-  expect(grid.years).toEqual([
-    { year: 2025, y: 31 },
-    { year: 2026, y: 63 },
-  ]);
-  expect(grid.cells).toEqual([
-    { year: 2025, month: 11, count: 6, level: 3, x: 260, y: 16 },
-    { year: 2026, month: 0, count: 0, level: 0, x: 40, y: 48 },
-    { year: 2026, month: 1, count: 2, level: 1, x: 60, y: 48 },
-    { year: 2026, month: 2, count: 0, level: 0, x: 80, y: 48 },
-  ]);
+  const width = 32 + 10 * 16;
+  const now = yearLayout(days, "2026-01-03", width);
+  expect(now).toMatchObject({ earlier: true, later: false });
+  const before = yearLayout(
+    days,
+    "2026-01-03",
+    width,
+    calendarPage(now.last, now.weeks, -1),
+  );
+  expect(before).toMatchObject({
+    first: "2025-08-18",
+    last: "2025-10-26",
+    earlier: true,
+    later: true,
+  });
+  // Asked for a page before the history, it gives the history's first page.
+  const first = yearLayout(days, "2026-01-03", width, "2020-01-01");
+  expect(first).toMatchObject({
+    first: "2025-01-06",
+    last: "2025-03-16",
+    earlier: false,
+    later: true,
+  });
+  expect(calendarPage(before.last, before.weeks, 1)).toBe("2026-01-04");
 });
 
-test("a wide month layout names every month", () => {
-  const grid = monthLayout(new Map([["2026-01-02", 1]]), "2026-03-11", 400);
-  expect(grid.months.map(({ month }) => month)).toEqual([
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
-  ]);
+test("round ticks keep to the domain and to round steps", () => {
+  expect(roundTicks(0, 430, 3)).toEqual([0, 200, 400]);
+  expect(roundTicks(-900, 3100, 4)).toEqual([0, 1000, 2000, 3000]);
+  expect(roundTicks(5, 5)).toEqual([5]);
 });
 
 test("month names are three letters, so June and July differ in both languages", () => {

@@ -30,12 +30,13 @@ export function localDayKey(ms: number, timeZone?: string): string {
   return `${year}-${month}-${day}`;
 }
 
-/** One civil day of practice: every attempt, its DNFs, and the mean of the rest. */
+/** One civil day of practice: every attempt, its DNFs, the mean and the best of the rest. */
 export type DailyTotal = {
   day: string;
   count: number;
   dnf: number;
   mean: number | null;
+  best: number | null;
 };
 
 /**
@@ -60,15 +61,17 @@ export function dailyTotals(
     }
     let total = out.at(-1);
     if (total?.day !== day) {
-      total = { day, count: 0, dnf: 0, mean: null };
+      total = { day, count: 0, dnf: 0, mean: null, best: null };
       out.push(total);
       sums.push(0);
     }
     total.count++;
     const value = values[i] as number;
     if (value === Infinity) total.dnf++;
-    else if (Number.isFinite(value))
+    else if (Number.isFinite(value)) {
       sums[sums.length - 1] = (sums.at(-1) ?? 0) + value;
+      if (total.best === null || value < total.best) total.best = value;
+    }
   }
   for (const [index, total] of out.entries()) {
     const finite = total.count - total.dnf;
@@ -88,6 +91,7 @@ export function totalOn(
       count: 0,
       dnf: 0,
       mean: null,
+      best: null,
     }
   );
 }

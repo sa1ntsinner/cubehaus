@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { setResultEntry } from "./helpers";
+import { choose, setResultEntry } from "./helpers";
 
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
@@ -311,8 +311,8 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
 
   await page.goto("/#/settings/timer");
   const start = page.locator("#setting-startMode");
-  await start.selectOption("two-hand");
-  await expect(start).toHaveValue("two-hand");
+  await choose(start, "two-hand");
+  await expect(start).toHaveAttribute("data-value", "two-hand");
   await page.locator('[data-action="settings-close"]').click();
   await expect(part(page, "hand-keys")).toHaveText("Left ShiftRight Shift");
   await expect(part(page, "scramble")).toHaveAttribute("data-ready", "true");

@@ -22,6 +22,7 @@ import {
 } from "react";
 import type { RepeatView } from "../app-state";
 import { haptic } from "../feel/haptics";
+import { type MoveBox, moveAt, moveLines } from "../input/scrub";
 import { isTouchPhone } from "../input/touch-screen";
 import { useScrub } from "../input/use-scrub";
 import { formatRunning, inspectionDisplay } from "../running";
@@ -385,6 +386,13 @@ export function Timer({
   shownUpto.current = upto;
   const turns = useRef(0);
   const steppedAt = useRef(Number.NEGATIVE_INFINITY);
+  // The moves' boxes for the mouse, read once as the pointer comes onto the scramble.
+  const hoverLines = useRef<{
+    key: string;
+    width: number;
+    height: number;
+    lines: MoveBox[][];
+  } | null>(null);
   useScrub(line, {
     stepKey: scrub?.active ? stepKey : null,
     ready: () => scrub?.ready() ?? false,
@@ -503,16 +511,37 @@ export function Timer({
         data-no-timer={stepScramble ? "mouse" : undefined}
         data-upto={upto ?? undefined}
         data-over-zoom={pictureZoom !== null && pictureVisible ? "" : undefined}
-        onPointerOver={(input) => {
+        // The mouse points at the nearest move: each move answers over its whole cell
+        // (half the gap to its neighbours and to the lines above and below), so the
+        // picture changes as the pointer crosses the middle between two moves, not when
+        // it reaches the next one's letters.
+        onPointerEnter={(input) => {
+          if (input.pointerType === "mouse") hoverLines.current = null;
+        }}
+        onPointerMove={(input) => {
+          if (stepKey === null || input.pointerType !== "mouse") return;
+          // Not over the two steps `‹ ›`: they are buttons of their own.
           if (
-            stepKey === null ||
-            input.pointerType !== "mouse" ||
-            !(input.target instanceof Element)
+            input.target instanceof Element &&
+            input.target.closest("button") !== null
           )
             return;
-          const n = input.target.closest<HTMLElement>("[data-n]")?.dataset.n;
-          if (n !== undefined && Number(n) !== upto)
-            setStep({ key: stepKey, upto: Number(n) });
+          const at = hoverLines.current;
+          const lines =
+            at?.key === stepKey &&
+            at.width === window.innerWidth &&
+            at.height === window.innerHeight
+              ? at.lines
+              : measureMoves(input.currentTarget);
+          if (lines !== at?.lines)
+            hoverLines.current = {
+              key: stepKey,
+              width: window.innerWidth,
+              height: window.innerHeight,
+              lines,
+            };
+          const n = moveAt(lines, input.clientX, input.clientY);
+          if (n !== null && n !== upto) setStep({ key: stepKey, upto: n });
         }}
         onPointerLeave={(input) => {
           if (
@@ -583,10 +612,12 @@ export function Timer({
           event={event}
           scramble={scramble}
           alg={upto === null ? scramble : movesUpTo(scramble, upto)}
+          // Under the mouse the picture is the new state at once, with no fade to lag
+          // behind the pointer; under a finger one move on or back turns its face.
           stepping={
             currentStep === undefined
               ? false
-              : !currentStep.touch || currentStep.turn
+              : currentStep.touch && currentStep.turn
                 ? true
                 : "jump"
           }
@@ -1119,6 +1150,22 @@ function balancedBreak(moves: readonly string[]): number {
     width += next;
   }
   return -1;
+}
+
+/** The moves' boxes on screen, as lines, for pointing at them (input/scrub.ts). */
+function measureMoves(scramble: HTMLElement): MoveBox[][] {
+  const boxes: MoveBox[] = [];
+  for (const span of scramble.querySelectorAll<HTMLElement>("[data-n]")) {
+    const box = span.getBoundingClientRect();
+    boxes.push({
+      n: Number(span.dataset.n),
+      left: box.left,
+      right: box.right,
+      top: box.top,
+      bottom: box.bottom,
+    });
+  }
+  return moveLines(boxes);
 }
 
 /**

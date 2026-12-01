@@ -254,3 +254,14 @@ main[data-touch-phone]:not(
   button {
   pointer-events: auto;
 }
+
+/*
+ * Progress's charts and calendar are read by a finger drawn across them: the page still
+ * scrolls up and down from them, a sideways drag is theirs.
+ */
+[data-part="progress"] :is(figure svg, [data-part="progress-calendar"]) {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

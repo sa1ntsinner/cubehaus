@@ -35,7 +35,12 @@ describe("F2L notes read from the algorithm on the model", () => {
       for (const c of trainerSet(set)) {
         const main = c.algs[0];
         if (!main) continue;
-        const alg = frontRightAlg(main.moves, slot);
+        const alg = frontRightAlg(
+          [["", "U", "U2", "U'"][main.auf], main.moves]
+            .filter(Boolean)
+            .join(" "),
+          slot,
+        );
         const trace = traceF2l(puzzle, c.state, alg);
         const turns = alg.split(" ");
         const n = turns.length;
@@ -113,4 +118,33 @@ describe("F2L notes read from the algorithm on the model", () => {
       // Most cases have a clear shape; the rest stay without a note.
       expect(noted).toBeGreaterThanOrEqual(25);
     }, 120_000);
+});
+
+/** The cases whose default had no idea before the scorer chose defaults (3ddedc06). */
+const WITHOUT_IDEA_BEFORE = new Set(
+  ["", "left-", "back-", "back-left-"].flatMap((slot) =>
+    (slot.startsWith("back")
+      ? [
+          "0000",
+          "0011",
+          "0021",
+          "0030",
+          "0100",
+          "0211",
+          "0080",
+          "4081",
+          "4180",
+          "4181",
+          "4280",
+        ]
+      : ["0000", "0011", "0021", "0100", "0211", "0080", "4180", "4280", "4281"]
+    ).map((key) => `f2l-${slot}${key}`),
+  ),
+);
+
+it("no F2L case lost its idea to a default the describer cannot read", async () => {
+  const { loadTrainerSet } = await import("./load-set");
+  for (const set of ["f2l", "f2l-left", "f2l-back", "f2l-back-left"] as const)
+    for (const c of await loadTrainerSet(set))
+      if (!WITHOUT_IDEA_BEFORE.has(c.id)) expect(c.idea, c.id).not.toBeNull();
 });

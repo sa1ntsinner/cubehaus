@@ -5,9 +5,17 @@ import type { SetId } from "./types";
  * cube library behind them.
  */
 export type { Metrics } from "./metrics";
-export { MAIN_BEFORE_REVIEW, REVIEW_LIVE_AT } from "./replaced";
+export {
+  LISTS_LIVE_AT,
+  MAIN_BEFORE_LISTS,
+  MAIN_BEFORE_REVIEW,
+  mainAt,
+  REVIEW_LIVE_AT,
+  SCORE_LIVE_AT,
+} from "./replaced";
 export type {
   LastSlotSetId,
+  OneHandedSetId,
   SetId,
   TrainerCaseData,
   TwoSetId,
@@ -42,9 +50,21 @@ export const SET_NAMES: Partial<
   },
 };
 
-/** The puzzle a set is for. */
-export const puzzleOf = (set: SetId): "333" | "222" =>
-  set.startsWith("two-") ? "222" : "333";
+/**
+ * The puzzle a set is for, as the trainer groups them: the one-handed sets stand apart
+ * from the 3×3's, as the event does.
+ */
+export type TrainPuzzle = "333" | "333oh" | "222" | "444" | "555";
+export const puzzleOf = (set: SetId): TrainPuzzle =>
+  set.startsWith("two-")
+    ? "222"
+    : set.startsWith("oh-")
+      ? "333oh"
+      : set.startsWith("four-")
+        ? "444"
+        : set.startsWith("five-")
+          ? "555"
+          : "333";
 
 export {
   type F2lSlot,
@@ -53,6 +73,14 @@ export {
   slotMirrored,
 } from "@cubehaus/scramble/f2l-state";
 export { type Arrow, pllArrows } from "./arrows";
+export {
+  BIG_SETS,
+  type BigSetId,
+  type BigShape,
+  bigShape,
+  bigSize,
+  turnBig,
+} from "./big-picture";
 export {
   type F2lFacing,
   type F2lFacts,

@@ -127,7 +127,7 @@ async function verifyPages(directory, site, www, signal) {
       );
     }
   }
-  for (const page of ["privacy", "support", "licenses"]) {
+  for (const page of ["privacy", "terms", "support", "licenses"]) {
     const [live, built] = await Promise.all([
       liveFile(site, `/${page}`, signal, true),
       readFile(join(directory, `${page}.html`)),

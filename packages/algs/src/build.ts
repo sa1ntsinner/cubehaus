@@ -11,17 +11,15 @@ import {
   llKey,
   turnAfter,
 } from "@cubehaus/scramble/last-layer-state";
-import { COLL_WRITTEN } from "./candidates/coll";
-import SEARCHED from "./candidates/coll-search.json";
-import { OLL } from "./candidates/oll";
-import { PLL } from "./candidates/pll";
+import CURATED from "./candidates/curated.json";
 import REVIEW from "./candidates/review-search.json";
-import type { CaseSource } from "./candidates/types";
+import SHIPPED_BEFORE from "./candidates/shipped-before.json";
 import { collCases } from "./coll";
 import { collWords } from "./collwords";
 import { f2lIdea, frontRightAlg } from "./f2l-idea";
 import { type Metrics, metricsOf, tidy } from "./metrics";
 import { noteFor } from "./notes";
+import { isListed, publicMoves, rank, rankedList } from "./rank";
 import {
   caseOf,
   kpuzzle,
@@ -33,9 +31,10 @@ import {
 } from "./verify";
 
 /**
- * Builds a set's shipped data from its candidates: each is verified (verify.ts), the
- * failures are dropped with their reason, the rest are ranked by score, then moves, then
- * text, and the best three kept. Test and build time only.
+ * Builds a set's shipped data from its candidates: each is verified (verify.ts) and the
+ * failures are dropped with their reason. The original source order fixes the
+ * picture and its recognition notes. Execution ranking happens after that, using
+ * the AUF from the picture. Test and build time only.
  */
 export type BuiltAlg = { moves: string; auf: number; metrics: Metrics };
 export type BuiltCase = {
@@ -45,16 +44,27 @@ export type BuiltCase = {
   /** The case's member as its main algorithm expects it (llKey digits). */
   state: string;
   algs: BuiltAlg[];
+  retiredAlgs?: BuiltAlg[];
   recognise: { en: string; ru: string } | null;
   idea?: { en: string; ru: string } | null;
   subsets: string[];
 };
 export type BuiltSet = {
-  set: SetId | "f2l" | "f2l-left" | "f2l-back" | "f2l-back-left";
+  set: SetId | OneHandedSet | "f2l" | "f2l-left" | "f2l-back" | "f2l-back-left";
   candidates: number;
   rejected: { label: string; alg: string; reason: string }[];
   cases: BuiltCase[];
 };
+
+/** The one-handed sets: PLL and OLL for the left hand, and each in the mirror. */
+export type OneHandedSet =
+  | "oh-pll"
+  | "oh-oll"
+  | "oh-pll-right"
+  | "oh-oll-right";
+
+/** At most this many algorithms a case: the most used, then the alternatives. */
+export const ALGS_A_CASE = 8;
 
 type Entry = {
   id: string;
@@ -132,36 +142,6 @@ function entriesOf(set: SetId): Entry[] {
   throw new Error(`No entries for ${set} yet`);
 }
 
-const SOURCES: Record<SetId, readonly CaseSource[]> = {
-  pll: PLL,
-  oll: OLL,
-  coll: [],
-};
-
-/**
- * COLL's candidates by case: what our search found (keyed by the case's key) and each
- * written algorithm under the case its inverse makes.
- */
-async function collCandidates(
-  rejected: BuiltSet["rejected"],
-): Promise<Record<string, string[]>> {
-  const out: Record<string, string[]> = {};
-  for (const c of collCases())
-    out[c.label] = [...((SEARCHED as Record<string, string[]>)[c.key] ?? [])];
-  for (const alg of COLL_WRITTEN) {
-    const key = await caseOf("coll", alg);
-    const c = collCases().find((x) => x.key === key);
-    if (c) out[c.label]?.unshift(tidy(alg));
-    else
-      rejected.push({
-        label: "COLL",
-        alg,
-        reason: "solves no COLL case",
-      });
-  }
-  return out;
-}
-
 type ReviewRow = { friendly: string[] };
 
 /**
@@ -206,28 +186,67 @@ export function turned(state: LastLayer, k: number): LastLayer {
   return s;
 }
 
+/** The written candidates of a set, by case label, the most used first. */
+export const curated = (
+  name: "pll" | "oll" | "coll" | "oh-pll" | "oh-oll",
+): Readonly<Record<string, readonly string[]>> =>
+  (CURATED as Record<string, Record<string, string[]>>)[name] ?? {};
+
+/**
+ * The left-hand lists seen in the mirror, for the right hand: a case's algorithms are the
+ * mirror images of the algorithms of the case it mirrors (Ja's are Jb's, R become L').
+ * Which case a mirrored algorithm solves is read from its inverse (caseOf), not assumed.
+ */
+export async function mirrored(
+  set: "pll" | "oll",
+  lists: Readonly<Record<string, readonly string[]>>,
+): Promise<Record<string, string[]>> {
+  const entries = entriesOf(set);
+  const out: Record<string, string[]> = {};
+  for (const algs of Object.values(lists))
+    for (const alg of algs) {
+      const moves = mirrorAlg(tidy(alg));
+      const key = await caseOf(set, moves);
+      const label = entries.find((e) => e.key === key)?.label;
+      if (!label) continue;
+      const list = out[label] ?? [];
+      list.push(moves);
+      out[label] = list;
+    }
+  return out;
+}
+
 export async function buildSet(
   set: SetId,
-  more: Readonly<Record<string, readonly string[]>> = {},
-  /** Cases that keep their algorithms without the review's find (see below). */
-  unreviewed: ReadonlySet<string> = new Set(),
+  /** The set the data is for, when not `set` itself: a one-handed set and its lists. */
+  as: {
+    name: BuiltSet["set"];
+    lists: Readonly<Record<string, readonly string[]>>;
+  } = { name: set, lists: curated(set) },
+  /**
+   * COLL: cases whose main algorithm is not the first listed but a later one, by label.
+   * The picture stands as the main algorithm expects it, and at some angles a case reads
+   * like its twin; such a case takes its first algorithm whose angle tells it apart.
+   */
+  later: Readonly<Record<string, number>> = {},
 ): Promise<BuiltSet> {
-  let extra = more;
-  const reviewed = new Set<string>();
-  const sources = SOURCES[set];
   const rejected: BuiltSet["rejected"] = [];
   let candidates = 0;
-  if (set === "coll") {
-    extra = { ...(await collCandidates(rejected)), ...extra };
-    candidates += rejected.length;
-  }
   const entries = entriesOf(set);
   const cases: BuiltCase[] = [];
-  const failing: string[] = [];
+  // What cubehaus shipped before the public lists, kept at the end of them, is not a
+  // public-list algorithm (candidates/shipped-before.json). The one-handed lists are
+  // the sheets' and the listed R, U algorithms: all public.
+  const own = new Set(
+    as.name === set
+      ? Object.values(
+          (SHIPPED_BEFORE as Record<string, Record<string, string[]>>)[set] ??
+            {},
+        ).flat()
+      : [],
+  );
   for (const entry of entries) {
-    const source = sources.find((s) => s.label === entry.label);
-    const written = (source?.algs ?? []).map(tidy);
-    const all = [...new Set([...written, ...(extra[entry.label] ?? [])])];
+    const all = [...new Set((as.lists[entry.label] ?? []).map(tidy))];
     const kept: BuiltAlg[] = [];
     for (const alg of all) {
       candidates++;
@@ -236,18 +255,14 @@ export async function buildSet(
         kept.push({ moves: alg, auf: verdict.auf, metrics: metricsOf(alg) });
       else rejected.push({ label: entry.label, alg, reason: verdict.reason });
     }
-    kept.sort(
-      (a, b) =>
-        a.metrics.score - b.metrics.score ||
-        a.metrics.moves - b.metrics.moves ||
-        (a.moves < b.moves ? -1 : a.moves > b.moves ? 1 : 0),
-    );
-    const best = unreviewed.has(entry.id)
-      ? kept.slice(0, 3)
-      : await withReview(kept.slice(0, 3), entry.id, (alg) =>
-          verify(set, entry.key, alg),
-        );
-    if (best[0] && best[0] !== kept[0]) reviewed.add(entry.id);
+    const listed = kept;
+    const from = later[entry.label] ?? 0;
+    const best = from
+      ? [
+          ...listed.slice(from, from + 1),
+          ...listed.filter((_, i) => i !== from),
+        ]
+      : listed;
     const member = memberState(set, entry.key);
     const main = best[0];
     // Shown as the main algorithm expects it; every other algorithm's AUF is counted from
@@ -260,13 +275,9 @@ export async function buildSet(
             entry.group as Parameters<typeof collWords>[0],
             stickersOf(shown),
           )
-        : source?.recognise && main
-          ? { en: source.recognise.en, ru: source.recognise.ru }
-          : null;
-    if (source?.recognise && main && !source.recognise.check(stickersOf(shown)))
-      failing.push(`${entry.label} (${stickersOf(shown)})`);
+        : null;
     cases.push({
-      id: entry.id,
+      id: as.name === set ? entry.id : `${as.name}-${entry.key}`,
       label: entry.label,
       group: entry.group,
       state: llKey(shown),
@@ -315,24 +326,31 @@ export async function buildSet(
       c.recognise = note ? { en: note.en, ru: note.ru } : null;
     }
   }
-  if (failing.length > 0)
-    throw new Error(
-      `${set}: explanations whose checks fail: ${failing.join(", ")}`,
-    );
-  // A review find that turns the picture to an angle where the case's words no longer
-  // single it out is not taken: the case keeps its algorithms and its words.
-  const mute = cases
-    .filter((c) => reviewed.has(c.id) && !c.recognise)
-    .map((c) => c.id);
-  if (mute.length > 0)
-    return buildSet(set, more, new Set([...unreviewed, ...mute]));
-  return { set, candidates, rejected, cases };
+  // A COLL case left without words at its main algorithm's angle tries its next one.
+  const mute = cases.find(
+    (c) =>
+      set === "coll" &&
+      !c.recognise &&
+      (later[c.label] ?? 0) + 1 < c.algs.length,
+  );
+  if (mute)
+    return buildSet(set, as, {
+      ...later,
+      [mute.label]: (later[mute.label] ?? 0) + 1,
+    });
+  for (const c of cases)
+    c.algs = rank(as.name, c.id, c.algs, ALGS_A_CASE, {
+      old: c.algs[0]?.moves,
+      established: c.algs[0]?.moves,
+      isPublic: (m) => !own.has(m),
+    });
+  return { set: as.name, candidates, rejected, cases };
 }
 
 /** The data file's text: a header with the counts, then the cases. */
 export function render(built: BuiltSet): string {
   const lines = [
-    "// Generated by packages/algs/src/algs.test.ts (ALGS_WRITE=1). Do not edit.",
+    "// Generated by pnpm -C packages/algs score. Do not edit.",
     `// ${built.candidates} candidates, ${built.rejected.length} rejected:`,
     ...built.rejected.map((r) => `//   ${r.label}: ${r.alg} (${r.reason})`),
     'import type { TrainerCaseData } from "../types";',
@@ -350,7 +368,7 @@ export function render(built: BuiltSet): string {
 /**
  * F2L's shipped data for the front right slot (or, with slot `br`, the back right slot):
  * every case's searched candidates verified (verifyF2l), ranked as the other sets are,
- * the best three kept. The member is shown as the main algorithm expects it; a back case
+ * the best options kept. The member retains the original picture angle; a back case
  * keeps the front right state it stands for, a U turn being the same turn there.
  */
 export async function buildF2l(
@@ -377,24 +395,63 @@ export async function buildF2l(
         a.metrics.moves - b.metrics.moves ||
         (a.moves < b.moves ? -1 : a.moves > b.moves ? 1 : 0),
     );
-    const best =
+    const legacy =
       slot === "fr"
         ? await withReview(kept.slice(0, 3), `f2l-${c.key}`, (alg) =>
             verifyF2l(c.key, alg, slot),
           )
         : kept.slice(0, 3);
-    const base = best[0]?.auf ?? 0;
+    const set = slot === "br" ? "f2l-back" : "f2l";
+    const sourced = publicMoves(`f2l-${c.key}`).map((a) =>
+      slot === "br"
+        ? a.replace(
+            /[FRBL]/g,
+            (l) => ({ F: "R", R: "B", B: "L", L: "F" })[l] ?? l,
+          )
+        : a,
+    );
+    for (const moves of sourced) {
+      if (kept.some((a) => a.moves === moves)) continue;
+      candidates++;
+      const v = await verifyF2l(c.key, moves, slot);
+      if (v.ok) kept.push({ moves, auf: v.auf, metrics: metricsOf(moves) });
+      else rejected.push({ label: c.label, alg: moves, reason: v.reason });
+    }
+    const base = legacy[0]?.auf ?? 0;
+    const relative = (a: BuiltAlg) => ({ ...a, auf: (a.auf - base + 4) % 4 });
     const shown = f2lTurned(f2lState(c.key), base);
     const state = `${shown.corner}${shown.twist}${shown.edge}${shown.flip}`;
-    const idea = best[0]
-      ? f2lIdea(puzzle, state, frontRightAlg(best[0].moves, slot))
-      : null;
+    /** The plain-words idea of an algorithm from the picture, or null. */
+    const ideaOf = (a: { moves: string; auf: number }) =>
+      f2lIdea(
+        puzzle,
+        state,
+        frontRightAlg(
+          [["", "U", "U2", "U'"][a.auf], a.moves].filter(Boolean).join(" "),
+          slot,
+        ),
+      );
+    const selected = rankedList(
+      set,
+      `${prefix}${c.key}`,
+      [...legacy, ...kept].map(relative),
+      legacy.map(relative),
+      Math.max(3, legacy.length),
+      {
+        established: sourced[0],
+        isPublic: (m) => sourced.includes(m) || isListed(m),
+        readable: (a) => ideaOf(a) !== null,
+        hadIdea: legacy[0] ? ideaOf(relative(legacy[0])) !== null : false,
+      },
+    );
+    const best = selected.algs;
+    const idea = best[0] ? ideaOf(best[0]) : null;
     cases.push({
       id: `${prefix}${c.key}`,
       label: c.label,
       group: c.group,
       state,
-      algs: best.map((a) => ({ ...a, auf: (a.auf - base + 4) % 4 })),
+      ...selected,
       recognise: null,
       idea: idea ? { en: idea.en, ru: idea.ru } : null,
       subsets: [],
@@ -431,7 +488,7 @@ export async function buildF2lLeft(right: BuiltSet): Promise<BuiltSet> {
   for (const c of right.cases) {
     const key = c.id.slice(from.length);
     const algs: BuiltAlg[] = [];
-    for (const alg of c.algs) {
+    for (const alg of [...c.algs, ...(c.retiredAlgs ?? [])]) {
       candidates++;
       const moves = mirrorAlg(alg.moves);
       const verdict = await verifyF2l(key, moves, back ? "bl" : "fl");
@@ -440,7 +497,14 @@ export async function buildF2lLeft(right: BuiltSet): Promise<BuiltSet> {
       else
         rejected.push({ label: c.label, alg: moves, reason: verdict.reason });
     }
-    cases.push({ ...c, id: `${to}${key}`, algs });
+    const active = algs.slice(0, c.algs.length);
+    const retiredAlgs = algs.slice(c.algs.length);
+    cases.push({
+      ...c,
+      id: `${to}${key}`,
+      algs: active,
+      ...(retiredAlgs.length ? { retiredAlgs } : {}),
+    });
   }
   return {
     set: back ? "f2l-back-left" : "f2l-left",

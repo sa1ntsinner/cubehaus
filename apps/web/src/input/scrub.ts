@@ -308,7 +308,9 @@ function nearestIn(line: readonly MoveBox[], x: number): number | null {
  * The move under a sliding finger. It walks the lines wherever the finger goes: past a
  * line's end it stays on the end, above the first line or below the last on those lines.
  * The current move holds on for a few pixels past its edge, so a finger resting on a
- * boundary does not flicker between two moves.
+ * boundary does not flicker between two moves. The current line holds on much longer:
+ * until the finger is on the middle of the next line, so a slide along one line that
+ * drifts up or down stays on it, and a line is changed by going to it.
  */
 export function moveUnder(
   lines: readonly (readonly MoveBox[])[],
@@ -331,16 +333,12 @@ export function moveUnder(
     current === null
       ? -1
       : lines.findIndex((line) => line.some((box) => box.n === current));
-  // Hold the line too, by the same few pixels.
   if (currentLine >= 0 && currentLine !== lineIndex) {
-    const held = lines[currentLine]?.[0];
     const above = lines[currentLine - 1]?.[0];
     const below = lines[currentLine + 1]?.[0];
-    if (held) {
-      const top = above ? (above.bottom + held.top) / 2 : -Infinity;
-      const bottom = below ? (held.bottom + below.top) / 2 : Infinity;
-      if (y >= top - STICK_PX && y < bottom + STICK_PX) lineIndex = currentLine;
-    }
+    const top = above ? (above.top + above.bottom) / 2 : -Infinity;
+    const bottom = below ? (below.top + below.bottom) / 2 : Infinity;
+    if (y > top && y < bottom) lineIndex = currentLine;
   }
   const line = lines[lineIndex];
   if (!line) return null;
@@ -361,4 +359,82 @@ export function moveUnder(
     if (!after || x < (box.right + after.left) / 2) return box.n;
   }
   return line[line.length - 1]?.n ?? null;
+}
+
+/*
+ * The bubble. A finger on the moves hides what lies under it, so the cube and the move
+ * are shown again in a small card that goes with the finger, as the system's loupe over
+ * text does: over the finger where there is room, and beside it where the scramble stands
+ * at the top of the screen and there is none. A hand comes from below, so the card is
+ * never under the finger.
+ */
+
+/** Where the card stands by the finger. */
+export type BubbleAt = "above" | "left" | "right";
+
+/** The card's edge stays this far from the screen's. */
+const BUBBLE_EDGE_PX = 8;
+/** Over the finger, its foot is this far above the line of moves. */
+const BUBBLE_LIFT_PX = 14;
+/** Beside the finger, its near edge is this far from the finger's middle. */
+const BUBBLE_REACH_PX = 28;
+/** Beside the finger, its foot is no lower than this under the line of moves. */
+const BUBBLE_DROP_PX = 18;
+
+/** The widest card that can stand on either side of a finger in the screen's middle. */
+export function bubbleWidth(viewWidth: number, widest: number): number {
+  return Math.max(
+    72,
+    Math.min(
+      widest,
+      Math.floor(viewWidth / 2 - BUBBLE_REACH_PX - BUBBLE_EDGE_PX - 10),
+    ),
+  );
+}
+
+/**
+ * The card's place: over the line the finger is on when it fits under `top` (the safe
+ * area's edge), its middle on the finger and kept on the screen; else beside the finger,
+ * as high as it goes. Beside, it keeps the side it had (`was`) until that side runs out
+ * of room, and takes the left first: most hands come from the right.
+ */
+export function placeBubble(
+  finger: number,
+  line: { top: number; bottom: number },
+  size: { width: number; height: number },
+  view: { width: number; height: number; top: number },
+  was: BubbleAt | null,
+): { left: number; top: number; at: BubbleAt } {
+  const least = view.top + BUBBLE_EDGE_PX / 2;
+  const over = line.top - BUBBLE_LIFT_PX - size.height;
+  if (over >= least) {
+    const left = Math.min(
+      Math.max(finger - size.width / 2, BUBBLE_EDGE_PX),
+      view.width - BUBBLE_EDGE_PX - size.width,
+    );
+    return { left, top: over, at: "above" };
+  }
+  const leftAt = finger - BUBBLE_REACH_PX - size.width;
+  const rightAt = finger + BUBBLE_REACH_PX;
+  const leftFits = leftAt >= BUBBLE_EDGE_PX;
+  const rightFits = rightAt + size.width <= view.width - BUBBLE_EDGE_PX;
+  let at: BubbleAt;
+  if (was === "left" && leftFits) at = "left";
+  else if (was === "right" && rightFits) at = "right";
+  else if (leftFits) at = "left";
+  else if (rightFits) at = "right";
+  // Neither: the side with more of the screen.
+  else at = finger > view.width / 2 ? "left" : "right";
+  const left =
+    at === "left"
+      ? Math.max(leftAt, BUBBLE_EDGE_PX)
+      : Math.min(rightAt, view.width - BUBBLE_EDGE_PX - size.width);
+  const top = Math.max(
+    least,
+    Math.min(
+      line.bottom + BUBBLE_DROP_PX - size.height,
+      view.height - BUBBLE_EDGE_PX - size.height,
+    ),
+  );
+  return { left, top, at };
 }

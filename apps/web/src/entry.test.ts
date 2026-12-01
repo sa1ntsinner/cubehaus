@@ -140,21 +140,32 @@ test("H1b1: Multi-Blind scores 3/3 at the 30:00 limit", async () => {
   }
 });
 
-test("typing is stored for the selected session, becomes its event's default and survives reopening it", async () => {
+test("typing chosen in one session holds for every session, a session set apart keeps its own, and both survive reopening", async () => {
   const { app, db, session, store } = await setup("333");
   try {
     await app.setEntry(session.id, "typing");
     expect(app.view.settings.entry).toBe("typing");
-    // A new session of the same event starts as that event was last set; another
-    // event keeps the default.
+    expect(app.view.apart).toBe(false);
+    // A new session, of the same puzzle or another, starts with it.
     await app.newSession("Other", "333");
     expect(app.view.settings.entry).toBe("typing");
     await app.newSession("Two", "222");
+    expect(app.view.settings.entry).toBe("typing");
+    // Set apart, it keeps what it had, and its change is its own.
+    const two = app.view.current?.id ?? "";
+    await app.setApart(two, true);
+    expect(app.view.apart).toBe(true);
+    expect(app.view.settings.entry).toBe("typing");
+    await app.setEntry(two, "timer");
     expect(app.view.settings.entry).toBe("timer");
     await app.selectSession(session.id);
     await app.open({ kind: "persistent", store });
     expect(app.view.current?.id).toBe(session.id);
     expect(app.view.settings.entry).toBe("typing");
+    expect(app.view.apart).toBe(false);
+    await app.selectSession(two);
+    expect(app.view.settings.entry).toBe("timer");
+    expect(app.view.apart).toBe(true);
   } finally {
     await db.close();
   }

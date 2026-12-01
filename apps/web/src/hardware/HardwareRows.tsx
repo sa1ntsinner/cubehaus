@@ -1,6 +1,7 @@
 import { formatTime } from "@cubehaus/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { Choice } from "../screens/Choice";
 import type { Settings } from "../settings";
 import { bluetoothReach } from "./bluetooth";
 import { connectHardware, disconnectHardware } from "./connect";
@@ -39,12 +40,12 @@ export function HardwareRows({
     <>
       <li data-setting="timerInput">
         <label htmlFor="setting-timerInput">{words.input}</label>{" "}
-        <select
+        <Choice
           id="setting-timerInput"
           value={values.timerInput}
           disabled={!enabled}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
+          onChange={(picked) => {
+            const value = picked;
             disconnectHardware();
             set(value === "stackmat" || value === "bluetooth" ? value : "keys");
           }}
@@ -52,7 +53,7 @@ export function HardwareRows({
           <option value="keys">{words.inputs.keys}</option>
           <option value="stackmat">{words.inputs.stackmat}</option>
           <option value="bluetooth">{words.inputs.bluetooth}</option>
-        </select>
+        </Choice>
       </li>
       {kind && (
         <li data-setting="hardware" data-row-action>
@@ -195,11 +196,11 @@ function ConnectSheet({
         {microphones.length > 0 && (
           <div data-part="hardware-microphone">
             <label htmlFor="hardware-microphone">{words.microphone}</label>
-            <select
+            <Choice
               id="hardware-microphone"
               value={deviceId}
-              onChange={(event) => {
-                const deviceId = event.currentTarget.value;
+              onChange={(picked) => {
+                const deviceId = picked;
                 setDeviceId(deviceId);
                 if (live) void connectHardware(kind, { deviceId });
               }}
@@ -210,7 +211,7 @@ function ConnectSheet({
                   {device.label || `${words.microphone} ${index + 1}`}
                 </option>
               ))}
-            </select>
+            </Choice>
           </div>
         )}
         <p

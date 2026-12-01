@@ -215,13 +215,16 @@ importers:
         specifier: workspace:*
         version: link:../../packages/hardware
       '@cubehaus/importers':
-        specifier: workspace:1.1.0
+        specifier: workspace:1.0.1
         version: link:../../packages/importers
       '@cubehaus/scramble':
         specifier: workspace:*
         version: link:../../packages/scramble
+      '@cubehaus/social':
+        specifier: workspace:*
+        version: link:../../packages/social
       '@cubehaus/stats':
-        specifier: workspace:1.1.0
+        specifier: workspace:1.0.1
         version: link:../../packages/stats
       '@cubehaus/storage':
         specifier: workspace:*
@@ -302,11 +305,11 @@ importers:
   packages/importers:
     dependencies:
       '@cubehaus/core':
-        specifier: workspace:1.1.0
+        specifier: workspace:1.0.1
         version: link:../core
     devDependencies:
       '@cubehaus/storage':
-        specifier: workspace:1.1.0
+        specifier: workspace:1.0.1
         version: link:../storage
 
   packages/scramble:
@@ -320,6 +323,12 @@ importers:
       cubing:
         specifier: 0.66.1
         version: 0.66.1
+
+  packages/social:
+    dependencies:
+      '@cubehaus/stats':
+        specifier: workspace:1.0.1
+        version: link:../stats
 
   packages/stats: {}
 

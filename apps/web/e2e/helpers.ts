@@ -235,7 +235,10 @@ export async function chooseDataFile(
  * the way if not; null when it began, or when Space is not the timer's here (another
  * screen, a typed result, an attempt under way). For the sweep and the monkey.
  */
-export async function spaceStarts(page: Page): Promise<string | null> {
+export async function spaceStarts(
+  page: Page,
+  again = true,
+): Promise<string | null> {
   const before = await page.evaluate(() => {
     const time = document.querySelector('main [data-part="time"]');
     const box = time?.getBoundingClientRect();
@@ -301,8 +304,23 @@ export async function spaceStarts(page: Page): Promise<string | null> {
       document.activeElement?.tagName ??
       null,
     hash: location.hash,
+    // What the timer's page says of itself, for whoever reads the finding.
+    page: ["main", '[data-part="scramble"]', 'main [data-part="time"]']
+      .map((selector) =>
+        [...(document.querySelector(selector)?.attributes ?? [])]
+          .filter(
+            (attribute) => attribute.name !== "style" && attribute.value !== "",
+          )
+          .map((attribute) => `${attribute.name}=${attribute.value}`)
+          .join(" "),
+      )
+      .join(" / "),
   }));
   if (/^(inspecting|running|ready|holding)$/.test(after.phase ?? ""))
     return null;
-  return `Space did not start: phase ${after.phase}, dialog ${after.dialog}, focus ${after.focus}, hash ${after.hash}`;
+  // A page seeded as stopped (?state=stopped) never saw the key that stopped it come up,
+  // and takes the first press for that one: the second is the question.
+  if (again && before.phase === "stopped" && after.phase === "idle")
+    return spaceStarts(page, false);
+  return `Space did not start: phase ${after.phase}, dialog ${after.dialog}, focus ${after.focus}, hash ${after.hash} [${after.page}]`;
 }

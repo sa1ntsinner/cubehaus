@@ -640,8 +640,8 @@ main > output[data-part="time"][data-feedback="unavailable"] {
 }
 
 /* ---- the first solves (DESIGN.md section 7): one quiet line under the count, in the
-   averages' row, which an empty session, inspection and a hold leave free. It names
-   inspection and, armed, says to let go; it is never there while the clock runs. ---- */
+   averages' row, which an empty session, inspection and a hold leave free. It says
+   what to do and, armed, to let go; it is never there while the clock runs. ---- */
 main > [data-part="cue"] {
   grid-area: stats;
   justify-self: center;
@@ -859,8 +859,12 @@ main:not([data-phase="idle"], [data-phase="stopped"])
   justify-self: end;
   border-radius: 3px;
 }
+/* `scale: none`, not 1: any scale makes the button the box its `::after` is placed in, so
+   the whole-line target below shrank to the 48 px of the figures while pressed, the
+   release fell on the line, and the press opened nothing (2026-12-02). */
 [data-part="solves"] [data-action="solve-show"]:active:not(:disabled) {
   --press: 1;
+  scale: none;
 }
 /* The whole line is the time's target, not the 48 px of its figures. The line's other
    word (Divide session here) stays its own target above it. */

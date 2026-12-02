@@ -137,7 +137,8 @@ export function PictureZoom({
     <div
       ref={zoomRef}
       data-part="picture-zoom"
-      data-no-timer
+      // On its way back it holds nothing: the focus and the keys are the timer's again.
+      data-no-timer={closing ? undefined : ""}
       role="dialog"
       aria-modal="true"
       aria-label={label}

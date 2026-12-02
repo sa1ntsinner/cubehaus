@@ -33,16 +33,16 @@ const related = (a: Element, b: Element) => a.contains(b) || b.contains(a);
 export function installFocusIntent(doc: Document): () => void {
   const key = (event: KeyboardEvent) => {
     if (WALK.has(event.key)) walkedAt = performance.now();
-    else if (event.key === "Escape") handedAt = performance.now();
+    else if (event.key === "Escape") handBack();
   };
   const press = (event: PointerEvent) => {
     if (event.target instanceof Element)
       pressed = { at: performance.now(), target: event.target };
+    // The focus this press moves is the pointer's, whatever key came just before it.
+    walkedAt = Number.NEGATIVE_INFINITY;
   };
   // A dialog's close does not bubble; the capture phase still passes the document.
-  const closed = () => {
-    handedAt = performance.now();
-  };
+  const closed = handBack;
   const focus = (event: FocusEvent) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
@@ -103,6 +103,9 @@ export function strayControl(target: EventTarget | null): HTMLElement | null {
  */
 export function handBack() {
   handedAt = performance.now();
+  // The walk ended in what is closing: a Tab inside a sheet a moment before its Escape
+  // does not make the control that gets the focus back one the keyboard walked to.
+  walkedAt = Number.NEGATIVE_INFINITY;
 }
 
 /** For tests: forget the last key, press and hand-back. */

@@ -1,0 +1,475 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { spaceStarts } from "./helpers";
+
+// Random hands on the app: seeded keys, presses, taps, typing, Back and Forward, reloads
+// and resizes, on every size, theme and language, from several starting screens. After each
+// step the page must still be an app: no uncaught error, no blank screen, no "undefined" or
+// "NaN" in its words, no sideways scroll, and it must still answer. Findings are written to
+// test-results/monkey/<seed>.json with the steps that led to each and a picture; the test
+// itself fails when a run finds any. Off by default:
+//   PW_MONKEY_STEPS=400 pnpm exec playwright test e2e/monkey.spec.ts --repeat-each 32
+// A finding is repeated with PW_MONKEY_SEED=<its seed> and --repeat-each 1.
+const steps = Number(process.env.PW_MONKEY_STEPS ?? 0);
+test.skip(!(steps > 0), "the monkey runs only when PW_MONKEY_STEPS is set");
+
+/** A small seeded generator, so a failing run can be repeated step for step. */
+function random(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const sizes = [
+  { name: "desktop", width: 1440, height: 900, touch: false },
+  { name: "laptop", width: 1024, height: 640, touch: false },
+  { name: "wide", width: 2560, height: 1440, touch: false },
+  { name: "small", width: 320, height: 568, touch: true },
+  { name: "narrow", width: 360, height: 800, touch: true },
+  { name: "phone", width: 390, height: 844, touch: true },
+  { name: "landscape", width: 844, height: 390, touch: true },
+  { name: "tablet", width: 820, height: 1180, touch: true },
+] as const;
+const starts = [
+  "session",
+  "empty",
+  "one",
+  "settings",
+  "progress",
+  "train-learn",
+  "switch",
+  "stopped",
+  "solve-window",
+  "entry",
+  "fm",
+  "mbld",
+  "event-777",
+  "event-minx",
+  "event-clock",
+  "event-sq1",
+];
+const keys = [
+  "Space",
+  "Space",
+  "Space",
+  "Escape",
+  "Escape",
+  "Enter",
+  "Tab",
+  "Shift+Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Backspace",
+  "Delete",
+  "Home",
+  "End",
+  "PageDown",
+  "PageUp",
+  "Control+KeyK",
+  "Meta+KeyK",
+  "Control+KeyZ",
+  "Control+KeyA",
+  "Shift+Slash",
+  "Slash",
+  "Comma",
+  "Period",
+  "Digit1",
+  "Digit2",
+  "Digit9",
+  ..."abcdefghijklmnopqrstuvwxyz".split("").map((c) => `Key${c.toUpperCase()}`),
+];
+const texts = [
+  "12.34",
+  "1:02.3",
+  "x",
+  "Имя сессии",
+  "R U R' U'",
+  "0",
+  "99999999",
+  "  ",
+  "DNF",
+  "é漢🙂",
+  "-1",
+  "1e9",
+];
+
+type Finding = {
+  kind: string;
+  detail: string;
+  step: number;
+  trail: string[];
+  url: string;
+  shot?: string;
+};
+
+/** Marks one visible control at random and says what it is; "" when none. */
+const pick = (page: Page, roll: number) =>
+  page.evaluate((roll) => {
+    for (const old of document.querySelectorAll("[data-monkey]"))
+      old.removeAttribute("data-monkey");
+    const all = [
+      ...document.querySelectorAll<HTMLElement>(
+        'button, a[href], input, textarea, select, summary, [role="option"], [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [tabindex], [data-action], li[data-solve-id]',
+      ),
+    ].filter((element) => {
+      if (element instanceof HTMLInputElement && element.type === "file")
+        return false;
+      // Left alone, so that Space stays the timer's key and the check below means
+      // something: the key bindings, and what the timer listens to.
+      if (
+        element.closest(
+          '[data-setting="keymap"], [data-setting="keyboard-reset"], [data-setting="timerInput"], [data-setting="hardware"], [data-setting="phone-pad"], [data-action^="binding-"]',
+        )
+      )
+        return false;
+      if (element instanceof HTMLAnchorElement) {
+        if (element.target === "_blank") return false;
+        if (element.origin !== location.origin) return false;
+      }
+      const box = element.getBoundingClientRect();
+      return (
+        box.width > 0 &&
+        box.height > 0 &&
+        box.bottom > 0 &&
+        box.right > 0 &&
+        box.top < innerHeight &&
+        box.left < innerWidth &&
+        getComputedStyle(element).visibility !== "hidden"
+      );
+    });
+    const element = all[Math.floor(roll * all.length)];
+    if (!element) return "";
+    element.setAttribute("data-monkey", "");
+    const name =
+      element.getAttribute("data-action") ??
+      element.getAttribute("data-part") ??
+      element.getAttribute("aria-label") ??
+      (element.textContent ?? "").trim().slice(0, 24);
+    return `${element.tagName.toLowerCase()}[${name}]`;
+  }, roll);
+
+/** What a careful person would call broken at a glance, read from the page itself. */
+const look = (page: Page) =>
+  page.evaluate(() => {
+    const problems: string[] = [];
+    const root = document.getElementById("root");
+    if (!root || root.childElementCount === 0)
+      problems.push("blank: #root is empty");
+    // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees, hidden ones left out.
+    const words = document.body.innerText;
+    if (words.trim().length === 0) problems.push("blank: no text on the page");
+    const bad = words.match(/\bundefined\b|\bNaN\b|\[object [A-Za-z]+\]/);
+    if (bad) {
+      const at = words.indexOf(bad[0]);
+      problems.push(
+        `words: "${words.slice(Math.max(0, at - 30), at + 30).replace(/\s+/g, " ")}"`,
+      );
+    }
+    const scroller = document.scrollingElement;
+    if (scroller && scroller.scrollWidth > innerWidth + 1)
+      problems.push(
+        `sideways: the page is ${scroller.scrollWidth} px wide in a ${innerWidth} px window`,
+      );
+    return problems;
+  });
+
+test("random hands leave the app standing", async ({
+  page,
+  browserName,
+}, testInfo) => {
+  const seed =
+    Number(process.env.PW_MONKEY_SEED ?? 1) * 1000 + testInfo.repeatEachIndex;
+  const next = random(seed);
+  const of = <T>(list: readonly T[]) =>
+    list[Math.floor(next() * list.length)] as T;
+  const size = of(sizes);
+  const theme = of(["dark", "light"]);
+  const lang = of(["en", "ru"]);
+  const start = of(starts);
+  test.setTimeout(steps * 1500 + 60_000);
+  // A touch screen is a context option; the size alone decides here, and touch presses are
+  // made with the mouse on engines whose page has no touch.
+  await page.setViewportSize({ width: size.width, height: size.height });
+  const run = `${seed} ${browserName} ${size.name} ${theme} ${lang} ${start}`;
+  const trail: string[] = [];
+  const findings: Finding[] = [];
+  const seen = new Set<string>();
+  const dir = join(testInfo.project.outputDir, "monkey");
+  await mkdir(dir, { recursive: true });
+  let step = 0;
+  const report = async (kind: string, detail: string) => {
+    // One of each per run: the same broken thing shows at every later step.
+    const key = `${kind}:${detail.replace(/\d+/g, "N").slice(0, 120)}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const shot = `${seed}-${browserName}-${findings.length}.png`;
+    await page.screenshot({ path: join(dir, shot) }).catch(() => {});
+    findings.push({
+      kind,
+      detail,
+      step,
+      trail: trail.slice(-25),
+      url: page.url(),
+      shot,
+    });
+  };
+  const pending: [string, string][] = [];
+  page.on("pageerror", (error) =>
+    pending.push([
+      "pageerror",
+      `${error.message}\n${(error.stack ?? "").split("\n").slice(0, 4).join("\n")}`,
+    ]),
+  );
+  page.on("console", (message) => {
+    // A request refused by the stand-in server is the server's, not the page's.
+    if (
+      message.type() === "error" &&
+      !message.text().startsWith("Failed to load resource")
+    )
+      pending.push(["console", message.text()]);
+  });
+  page.on("crash", () => pending.push(["crash", "the page's process died"]));
+  page.on("dialog", (dialog) => void dialog.dismiss().catch(() => {}));
+  // Nothing leaves the origin, and no second window stays open.
+  await page.context().route(
+    (url) =>
+      !url.href.startsWith(
+        new URL(testInfo.project.use.baseURL ?? "http://127.0.0.1:4173").origin,
+      ),
+    (route) => route.abort(),
+  );
+  page.context().on("page", (other) => {
+    if (other !== page) void other.close().catch(() => {});
+  });
+
+  // A press that goes down on a control and comes up beside it without the pointer
+  // having moved: the control changed under the press, and the press did nothing.
+  await page.addInitScript(() => {
+    const dead: string[] = [];
+    (window as unknown as { deadPresses: string[] }).deadPresses = dead;
+    let down: { control: Element; x: number; y: number } | null = null;
+    const name = (element: Element) =>
+      `${element.tagName.toLowerCase()}[${element.getAttribute("data-action") ?? element.getAttribute("data-part") ?? ""}]`;
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        const control =
+          event.target instanceof Element
+            ? event.target.closest("button, a[href], [role='button']")
+            : null;
+        down = control ? { control, x: event.clientX, y: event.clientY } : null;
+      },
+      true,
+    );
+    document.addEventListener(
+      "click",
+      (event) => {
+        const was = down;
+        down = null;
+        if (!was || !was.control.isConnected || event.detail === 0) return;
+        if (Math.hypot(event.clientX - was.x, event.clientY - was.y) > 2)
+          return;
+        if (event.target instanceof Node && was.control.contains(event.target))
+          return;
+        dead.push(
+          `${name(was.control)} pressed, the click fell on ${event.target instanceof Element ? name(event.target) : "nothing"}`,
+        );
+      },
+      true,
+    );
+  });
+
+  const home = `/?state=${start}&theme=${theme}&lang=${lang}`;
+  await page.goto(home);
+  await page.waitForTimeout(600);
+
+  for (step = 1; step <= steps; step++) {
+    const roll = next();
+    let did = "";
+    try {
+      if (roll < 0.34) {
+        const what = await pick(page, next());
+        if (what) {
+          did = `press ${what}`;
+          const target = page.locator("[data-monkey]").first();
+          const how = next();
+          if (how < 0.1) await target.click({ timeout: 700, delay: 600 });
+          else if (how < 0.16) await target.dblclick({ timeout: 700 });
+          else if (how < 0.22)
+            await target.click({ timeout: 700, button: "right" });
+          else await target.click({ timeout: 700 });
+        }
+      } else if (roll < 0.62) {
+        const key = of(keys);
+        if (key === "Space" && next() < 0.7) {
+          const hold = Math.round(next() * next() * 900);
+          did = `Space held ${hold}`;
+          await page.keyboard.down("Space");
+          await page.waitForTimeout(hold);
+          await page.keyboard.up("Space");
+        } else {
+          did = `key ${key}`;
+          await page.keyboard.press(key);
+        }
+      } else if (roll < 0.7) {
+        const text = of(texts);
+        did = `type ${JSON.stringify(text)}`;
+        await page.keyboard.type(text);
+        if (next() < 0.5) {
+          did += " Enter";
+          await page.keyboard.press("Enter");
+        }
+      } else if (roll < 0.8) {
+        // A press on bare ground, and a drag across it: the timer's own surface.
+        const x = Math.round(next() * (size.width - 2)) + 1;
+        const y = Math.round(next() * (size.height - 2)) + 1;
+        if (next() < 0.5) {
+          const hold = Math.round(next() * next() * 800);
+          did = `ground ${x},${y} held ${hold}`;
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.waitForTimeout(hold);
+          await page.mouse.up();
+        } else {
+          const x2 = Math.round(next() * (size.width - 2)) + 1;
+          const y2 = Math.round(next() * (size.height - 2)) + 1;
+          did = `drag ${x},${y} to ${x2},${y2}`;
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.mouse.move(x2, y2, { steps: 6 });
+          await page.mouse.up();
+        }
+      } else if (roll < 0.84) {
+        did = "wheel";
+        await page.mouse.wheel(0, (next() - 0.4) * 1600);
+      } else if (roll < 0.88) {
+        did = "back";
+        // Back off the first entry leaves the app: stay on it.
+        if (
+          !(await page.goBack({ timeout: 3000 }).catch(() => "stay")) ||
+          !page.url().startsWith("http")
+        ) {
+          await page.goto(home);
+        }
+      } else if (roll < 0.9) {
+        did = "forward";
+        await page.goForward({ timeout: 3000 }).catch(() => {});
+      } else if (roll < 0.92) {
+        did = "reload";
+        await page.reload();
+      } else if (roll < 0.94) {
+        const other = of(sizes.filter((s) => s.touch === size.touch));
+        did = `resize ${other.width}x${other.height}`;
+        await page.setViewportSize({
+          width: other.width,
+          height: other.height,
+        });
+      } else if (roll < 0.96) {
+        const hash = of([
+          "#/",
+          "#/settings",
+          "#/settings/data",
+          "#/settings/timer",
+          "#/settings/look",
+          "#/progress",
+          "#/train",
+          "#/settings/account",
+          "#/nowhere",
+          "#/settings/nowhere",
+        ]);
+        did = `hash ${hash}`;
+        await page.evaluate((hash) => {
+          location.hash = hash;
+        }, hash);
+      } else {
+        const wait = Math.round(next() * 500);
+        did = `wait ${wait}`;
+        await page.waitForTimeout(wait);
+      }
+    } catch (error) {
+      // A control that moved away or was covered is not a finding; a dead page is.
+      const message = String(error);
+      if (
+        /Target page, context or browser has been closed|crash/i.test(message)
+      ) {
+        pending.push(["dead", message.slice(0, 200)]);
+        break;
+      }
+    }
+    if (did) trail.push(`${step} ${did}`);
+    await page.waitForTimeout(30);
+    // The plain pages (privacy, licences) are not the app: back to it.
+    if (new URL(page.url()).pathname !== "/")
+      await page.goto(home).catch(() => {});
+    // A page on its way in (a reload, Back) is given time to draw before it is judged.
+    await page
+      .waitForFunction(
+        () =>
+          (document.getElementById("root")?.childElementCount ?? 0) > 0 &&
+          // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees.
+          document.body.innerText.trim().length > 0,
+        undefined,
+        { timeout: 4000 },
+      )
+      .catch(() => {});
+    const answered = await Promise.race([
+      look(page).catch((error) => [
+        `look failed: ${String(error).slice(0, 160)}`,
+      ]),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+    ]);
+    for (const [kind, detail] of pending.splice(0)) await report(kind, detail);
+    if (answered === null) {
+      await report("hang", "the page did not answer for 8 s");
+      break;
+    }
+    for (const problem of answered)
+      await report(problem.split(":")[0] ?? "look", problem);
+    for (const press of (await page
+      .evaluate(() =>
+        (window as unknown as { deadPresses?: string[] }).deadPresses?.splice(
+          0,
+        ),
+      )
+      .catch(() => [])) ?? [])
+      await report("dead press", press);
+    if (!page.url().startsWith("http")) await page.goto(home);
+    // Now and then, the way out a person takes and the question that matters most: with
+    // everything closed, does Space still start an attempt?
+    if (step % 40 === 0) {
+      for (let times = 0; times < 3; times++) {
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(60);
+      }
+      // A page still loading (a reload or Back just before, a loaded machine) has no
+      // timer to ask yet: Space pressed before it stands is not the app's to answer.
+      await page
+        .locator('[data-part="scramble"][data-ready="true"]')
+        .waitFor({ timeout: 5000 })
+        .catch(() => {});
+      const problem = await spaceStarts(page).catch(() => null);
+      if (problem) await report("space", problem);
+      trail.push(`${step} Esc x3, Space`);
+      await page.waitForTimeout(150);
+      await page.keyboard.press("Escape");
+    }
+  }
+
+  await writeFile(
+    join(dir, `${seed}-${browserName}.json`),
+    JSON.stringify({ run, steps: step, findings }, null, 1),
+  );
+  if (findings.length)
+    throw new Error(
+      `${run}: ${findings.length} finding(s)\n${findings.map((f) => `- [${f.kind}] step ${f.step}: ${f.detail.split("\n")[0]}`).join("\n")}`,
+    );
+});

@@ -508,7 +508,6 @@ const en = {
   emptyHintHands: "Hold both keys, let go to start",
   /** The first solves on a device (DESIGN.md section 7): one quiet line under the count. */
   cue: {
-    inspection: "Inspection",
     letGo: "Let go",
     /** The start key in a sentence: Space, or the key the person chose. */
     space: "Space",
@@ -1686,7 +1685,6 @@ const ru: Text = {
   emptyHintKeys: (keys: string) => `Зажмите ${keys} и отпустите`,
   emptyHintHands: "Зажмите обе клавиши и отпустите",
   cue: {
-    inspection: "Инспекция",
     letGo: "Отпустите",
     space: "пробел",
     bothKeys: "обе клавиши",

@@ -1523,6 +1523,13 @@ function TimerPage({
     });
   }, [modal]);
   const [notice, setNotice] = useState<string | null>(null);
+  // What is said to a screen reader and never drawn.
+  const [heard, setHeard] = useState<string | null>(null);
+  useEffect(() => {
+    if (heard === null) return;
+    const timeout = setTimeout(() => setHeard(null), 4000);
+    return () => clearTimeout(timeout);
+  }, [heard]);
   const hoveredPart = useRef<ReturnType<typeof partOf>>(null);
   const pendingSizes = useRef<ViewSizes | null>(null);
   const shownSizes = view.settings.sizes;
@@ -1572,16 +1579,17 @@ function TimerPage({
   useLayoutEffect(() => {
     const was = zoomWas.current;
     zoomWas.current = zoom;
+    if (zoom === "open") return;
     // The focus leaves the picture as it starts back, not once it has landed: Space is the
-    // timer's from that moment. Escape puts it on the picture's button for the next Tab,
-    // marked as handed back, so Space there still times a solve (input/focus-intent.ts).
-    if (was !== "open" || zoom === "open") return;
-    const back = restorePictureFocus.current
-      ? pictureButton.current
-      : timerPage.current;
+    // timer's from that moment.
+    if (was === "open") timerPage.current?.focus({ preventScroll: true });
+    // Landed after Escape: the focus goes on to the picture's button for the next Tab
+    // (it takes none while its copy is in flight), marked as handed back, so Space
+    // there still times a solve (input/focus-intent.ts).
+    if (zoom !== null || !restorePictureFocus.current) return;
     restorePictureFocus.current = false;
     handBack();
-    (back ?? timerPage.current)?.focus({ preventScroll: true });
+    pictureButton.current?.focus({ preventScroll: true });
   }, [zoom]);
   const closePictureNow = useCallback(() => setZoom(null), []);
   const closePicture = useCallback(() => {
@@ -1613,8 +1621,9 @@ function TimerPage({
         return;
       }
       if (effect.type === "tooShort") setNotice(words.tooShort);
+      // Heard only: the screen back at rest says it to the eye (owner, 2026-12-02).
       else if (effect.type === "inspectionCancelled")
-        setNotice(words.inspectionCancelled);
+        setHeard(words.inspectionCancelled);
     },
     session,
     settings: timerSettings,
@@ -2805,12 +2814,12 @@ function TimerPage({
     if (inspecting) {
       // Past 17 s a start still times the solve, and it is saved as DNF.
       if (displayMs >= 17_000) return words.cue.overTime;
-      if (firstKeys)
-        return `${words.cue.inspection} · ${words.cue.hold(startKey)}`;
+      // The count says it is inspection; the line says only what to do (2026-12-02).
+      if (firstKeys) return capitalise(words.cue.hold(startKey));
       // A phone timed by touch: the same line in the finger's words.
       if (phone && view.settings.timerInput === "keys" && !phonePaired)
-        return `${words.cue.inspection} · ${words.cue.holdTouch}`;
-      return words.cue.inspection;
+        return capitalise(words.cue.holdTouch);
+      return undefined;
     }
     if (!firstKeys || hasRows) return undefined;
     if (
@@ -3549,7 +3558,7 @@ function TimerPage({
       <p data-heard role="status">
         {undoOffer
           ? words.gestures.offer[undoOffer.kind]
-          : (notice ?? (hint ? words.gestures.hint[hint] : ""))}
+          : (notice ?? heard ?? (hint ? words.gestures.hint[hint] : ""))}
       </p>
       {phone && <MessagePlace present={messageShown}>{messages}</MessagePlace>}
       <footer data-part="status-line">

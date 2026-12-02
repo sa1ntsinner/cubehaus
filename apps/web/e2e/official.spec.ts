@@ -9,6 +9,10 @@ const part = (page: Page, name: string) =>
 const inspection = (page: Page) =>
   page.locator('[data-part="time"][data-phase="inspecting"]');
 
+/** The line a screen reader hears and nobody sees (input/behavior.css). */
+const heard = (page: Page) =>
+  page.locator('main > [data-heard][role="status"]');
+
 async function openTimer(page: Page) {
   const time = new Date("2026-11-18T12:00:00Z");
   await page.clock.install({ time });
@@ -111,6 +115,53 @@ test("Review Focus 2: Escape and a window blur cancel inspection without a solve
   }
 });
 
+// Owner, 2026-12-02: the count and Cancel say it is inspection; no word says it again,
+// when it starts or when it is cancelled. A screen reader still hears the cancel.
+for (const [locale, cancelled] of [
+  ["en-US", "Inspection cancelled"],
+  ["ru-RU", "Инспекция отменена"],
+] as const) {
+  test.describe(`inspection has no words on screen (${locale})`, () => {
+    test.use({ locale, viewport: { width: 1440, height: 900 } });
+
+    test("Space starts it and Esc cancels it with no word drawn", async ({
+      page,
+    }) => {
+      await openTimer(page);
+      const word = /inspection|инспекци/i;
+      const foot = page.locator('footer[data-part="status-line"]');
+      const before = await foot.boundingBox();
+      await startInspection(page);
+      // The first solves' line says only what to do.
+      await expect(part(page, "cue")).not.toHaveText(word);
+      await expect(part(page, "notice")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
+      await expect(heard(page)).toHaveText(cancelled);
+      await expect(part(page, "notice")).toHaveCount(0);
+      await expect(part(page, "cue")).not.toHaveText(word);
+      // Nothing drawn: every text under the page that a person sees.
+      const seen = await page.evaluate(() => {
+        const out: string[] = [];
+        const walk = document.createTreeWalker(
+          document.querySelector("main") ?? document.body,
+          NodeFilter.SHOW_TEXT,
+        );
+        while (walk.nextNode()) {
+          const parent = walk.currentNode.parentElement;
+          if (!parent || parent.closest("[data-heard]")) continue;
+          if (!parent.checkVisibility()) continue;
+          out.push(walk.currentNode.textContent ?? "");
+        }
+        return out.join(" ");
+      });
+      expect(seen).not.toMatch(word);
+      // The status line stands where it stood.
+      expect(await foot.boundingBox()).toEqual(before);
+    });
+  });
+}
+
 test.describe("phone inspection", () => {
   test.use({
     hasTouch: true,
@@ -127,7 +178,9 @@ test.describe("phone inspection", () => {
     await expect(button).toBeVisible();
     await button.press("Enter");
     await expect(button).toHaveCount(0);
-    await expect(part(page, "notice")).toHaveText("Inspection cancelled");
+    // Said to a screen reader, drawn nowhere (owner, 2026-12-02).
+    await expect(part(page, "notice")).toHaveCount(0);
+    await expect(heard(page)).toHaveText("Inspection cancelled");
     await expect(part(page, "solve-time")).toHaveCount(0);
   });
 });

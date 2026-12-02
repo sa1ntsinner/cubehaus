@@ -34,6 +34,7 @@ const BACK_SPEED = 0.5;
 type TransitionDocument = Document & {
   startViewTransition?(update: () => Promise<void>): {
     finished: Promise<void>;
+    ready?: Promise<void>;
   };
 };
 
@@ -242,6 +243,9 @@ export function leaveScreen(apply: () => void, doc: Document = document): void {
       }),
   );
   shown = transition;
+  // A move the browser gives up (the window resized or turned while it played) rejects
+  // `ready`: the timer is on the page all the same, and nobody need hear of it.
+  void transition.ready?.catch(() => {});
   void transition.finished
     .catch(() => {})
     .finally(() => {

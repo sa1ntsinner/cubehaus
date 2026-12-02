@@ -540,3 +540,123 @@ test("a solve opened with the pointer and closed with Esc leaves Space to the ti
   await expect(win).toHaveCount(0);
   await expect(page.locator("main")).toBeFocused();
 });
+
+test("a press anywhere on a solve's line opens it, not only on the figures", async ({
+  page,
+}) => {
+  await openHistory(page, 5);
+  const line = solves(page).nth(2);
+  const box = await line.boundingBox();
+  if (!box) throw new Error("no line");
+  // The line's start, far from the time: pressed, the target must not shrink to the time.
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);
+  await expect(solveWindow(page)).toBeVisible();
+});
+
+/** Every point of a line the pointer may press: its edges, the number, the gap, the time. */
+const linePoints = (box: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}) =>
+  [0.5, 8, box.width * 0.25, box.width * 0.5, box.width * 0.8, box.width - 0.5]
+    .flatMap((x) => [0.5, box.height / 2, box.height - 0.5].map((y) => [x, y]))
+    .map(([x, y]) => ({ x: box.x + (x ?? 0), y: box.y + (y ?? 0) }));
+
+test("every point of a solve's line is its one button: edges, number, gap and time", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openHistory(page, 6);
+  // A comment gives the line its `//` mark beside the time.
+  await solves(page).nth(2).locator('[data-action="solve-show"]').click();
+  await expect(solveWindow(page)).toBeVisible();
+  await page.keyboard.press("c");
+  await page.keyboard.type("Lost the cross");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(solveWindow(page)).toHaveCount(0);
+  const line = solves(page).nth(2);
+  await expect(line.locator('[data-part="solve-marks"]')).toHaveText("//");
+  // One control a line: no button inside a button, none beside it.
+  await expect(line.locator("button")).toHaveCount(1);
+  await page.mouse.move(700, 300);
+
+  // No dead pixel between the lines, and the pointer's hand over all of each.
+  const dead = await page.evaluate(() => {
+    const lines = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-part="solves"] > li[data-solve-id]',
+      ),
+    ];
+    const out: string[] = [];
+    lines.forEach((li, at) => {
+      const box = li.getBoundingClientRect();
+      const above = lines[at + 1]?.getBoundingClientRect();
+      if (above && Math.abs(above.bottom - box.top) > 0.01)
+        out.push(`gap over line ${at}: ${box.top - above.bottom}`);
+      for (const x of [0.5, 8, box.width / 4, box.width / 2, box.width - 0.5])
+        for (const y of [0.5, box.height / 2, box.height - 0.5]) {
+          const hit = document.elementFromPoint(box.left + x, box.top + y);
+          if (
+            hit?.closest("li") !== li ||
+            !hit.matches('[data-action="solve-show"]') ||
+            getComputedStyle(hit).cursor !== "pointer"
+          )
+            out.push(`line ${at} at ${x}, ${y}`);
+        }
+    });
+    return out;
+  });
+  expect(dead).toEqual([]);
+
+  const box = await line.boundingBox();
+  if (!box) throw new Error("no line");
+  const no = await line.locator('[data-part="solve-no"]').textContent();
+  const fill = () =>
+    line.evaluate((li) => getComputedStyle(li).backgroundColor);
+  // A line at rest has no fill, as one nobody touched.
+  const ground = await solves(page)
+    .nth(4)
+    .evaluate((li) => getComputedStyle(li).backgroundColor);
+  await expect.poll(fill).toBe(ground);
+  for (const point of linePoints(box)) {
+    await page.mouse.move(point.x, point.y);
+    // The highlight is the line's own box: under the pointer at each of its points.
+    await expect.poll(fill).not.toBe(ground);
+    await page.mouse.click(point.x, point.y);
+    await expect(
+      solveWindow(page).locator('[data-part="solve-window-no"]'),
+      `${point.x - box.x}, ${point.y - box.y}`,
+    ).toHaveText(`No. ${no}`);
+    await page.keyboard.press("Escape");
+    await expect(solveWindow(page)).toHaveCount(0);
+    await page.mouse.move(700, 300);
+    await expect.poll(fill).toBe(ground);
+  }
+});
+
+test.describe("a finger on a solve's line", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 393, height: 852 },
+  });
+
+  test("a tap anywhere on the line opens that solve", async ({ page }) => {
+    await openHistory(page, 6);
+    const line = solves(page).first();
+    const box = await line.boundingBox();
+    if (!box) throw new Error("no line");
+    for (const point of linePoints(box)) {
+      await page.touchscreen.tap(point.x, point.y);
+      await expect(
+        solveWindow(page).locator('[data-part="solve-window-no"]'),
+        `${point.x - box.x}, ${point.y - box.y}`,
+      ).toHaveText("No. 6");
+      await page.keyboard.press("Escape");
+      await expect(solveWindow(page)).toHaveCount(0);
+    }
+  });
+});

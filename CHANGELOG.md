@@ -14,6 +14,7 @@
 - The line under a past solve with its number, date and Solve again is gone from the timer; they are in the window.
 - The word Comment no longer appears on a line under the pointer. A solve with a comment carries a small // beside its time.
 - Solve numbers no longer stand beside every time. A line shows its number while you point at it, walk to it or have it on show, and the window always says it.
+- A solve's whole line opens it: its start, the gap, the // mark and the time, with no dead point between two lines.
 
 ### Reconstruction
 
@@ -85,6 +86,7 @@
 
 ### Timer, sessions and trainer
 
+- Inspection is no longer named in words: no Inspection under the count when it starts, no Inspection cancelled at the foot when it is cancelled. A screen reader still hears the cancel.
 - Divide a session at a solve. A new session of the same puzzle gets a number.
 - Averages count each single as it is shown, as the WCA does, and match csTimer.
 - Import reads any table or list of times, shows every file before writing it and names the session it goes to.

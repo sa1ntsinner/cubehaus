@@ -1,7 +1,7 @@
 import { cubeState } from "@cubehaus/cube";
 import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { inspectionOff, sessionButton } from "./helpers";
+import { inspectionOff, sessionButton, spaceStarts } from "./helpers";
 
 const part = (name: string) => `[data-part="${name}"]`;
 const picture = part("scramble-picture");
@@ -286,4 +286,18 @@ test("each puzzle draws its stickers or dials, with no broken path", async ({
       event,
     ).toBe(true);
   }
+});
+
+// Found by the monkey on 2026-12-02: a Tab inside the enlarged picture, then Escape, and
+// Space pressed its button again instead of timing.
+test("Space after a Tab inside the enlarged picture and Escape starts an attempt", async ({
+  page,
+}) => {
+  await page.goto("/?state=session");
+  await page.locator('[data-action="picture-enlarge"]').click();
+  await expect(page.locator(zoom)).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(zoom)).toHaveCount(0);
+  expect(await spaceStarts(page)).toBeNull();
 });

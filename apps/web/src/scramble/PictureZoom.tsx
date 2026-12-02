@@ -142,7 +142,9 @@ export function PictureZoom({
       aria-modal="true"
       aria-label={label}
       tabIndex={-1}
-      onBlur={keepFocusInside}
+      // On its way back the focus has left it for good (App.tsx hands it to the
+      // picture's button or the page): it is not pulled in again.
+      onBlur={closing ? undefined : keepFocusInside}
       onKeyDown={(event) => {
         // The way out is the one control: Tab stays on it.
         if (event.key !== "Tab") return;

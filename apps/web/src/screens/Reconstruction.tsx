@@ -47,6 +47,14 @@ import {
   typeMove,
 } from "../recon";
 import { Cube3D } from "../scramble/Cube3D";
+import {
+  madeAt,
+  type ReplayPlan,
+  replayPlan,
+  SPEEDS,
+  type Speed,
+  slotOf,
+} from "../scramble/replay";
 import type { Text } from "../text";
 import { Choice } from "./Choice";
 import { formatFileResult } from "./file-result";
@@ -54,16 +62,17 @@ import { Moves, moveKind } from "./Timer";
 import "../design/reconstruction.css";
 
 const PREFS = "cubehaus.recon";
-type Prefs = { metric: Metric; method: Method };
+type Prefs = { metric: Metric; method: Method; speed: Speed };
 
 function readPrefs(): Prefs {
-  const prefs: Prefs = { metric: "stm", method: "cfop" };
+  const prefs: Prefs = { metric: "stm", method: "cfop", speed: 1 };
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(PREFS) ?? "{}");
     if (kept && typeof kept === "object") {
-      const { metric, method } = kept as Partial<Prefs>;
+      const { metric, method, speed } = kept as Partial<Prefs>;
       if (metric && METRICS.includes(metric)) prefs.metric = metric;
       if (method && METHODS.includes(method)) prefs.method = method;
+      if (speed && SPEEDS.includes(speed)) prefs.speed = speed;
     }
   } catch {
     // No storage, or not ours: the defaults.
@@ -412,29 +421,92 @@ export function ReconEditor({
     [naming],
   );
 
+  /** Where the transport last put the caret: the field's own word of it is no one's hand. */
+  const placed = useRef(-1);
   const moveTo = useCallback(
     (steps: number) => {
       const at = caretAfter(recon, Math.max(0, Math.min(total, steps)));
+      placed.current = at;
       field.current?.setSelectionRange(at, at);
       setCaret(at);
       setHover(null);
     },
     [recon, total],
   );
-  // Play walks the moves at the pace of the solve itself.
+  // ---- the replay: the solve again, on its own clock ----
+  const plan = useMemo<ReplayPlan>(
+    () =>
+      replayPlan(
+        recon.steps.map((step) => step.move),
+        recon.lines,
+        solve.timeMs,
+        splitTimes(recon, solve.splits),
+      ),
+    [recon, solve.timeMs, solve.splits],
+  );
+  /** Where the solve's clock stands, in its own ms; before zero inspection is shown. */
+  const clock = useRef(plan.totalMs);
+  const clockFace = useRef<HTMLSpanElement>(null);
+  const showClock = useCallback(() => {
+    const face = clockFace.current;
+    if (!face) return;
+    const said = formatTime(
+      Math.max(0, Math.min(plan.totalMs, clock.current)),
+      { precision },
+    );
+    if (face.textContent !== said) face.textContent = said;
+  }, [plan, precision]);
+  const live = useRef({ plan, atCaret, moveTo, speed: prefs.speed });
+  live.current = { plan, atCaret, moveTo, speed: prefs.speed };
+  // The cube was put somewhere by hand, or the moves changed: the clock goes there too.
+  if (!playing && madeAt(plan, clock.current) !== atCaret)
+    clock.current =
+      atCaret >= total ? plan.totalMs : (plan.starts[atCaret] as number);
+  useLayoutEffect(showClock);
+  // The clock is what runs; the cube is put where the clock says. A frame that comes
+  // late, or a tab left and come back to, lands on the right move at once.
   useEffect(() => {
     if (!playing) return;
-    if (atCaret >= total) {
+    let last = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      const { plan, atCaret, moveTo, speed } = live.current;
+      clock.current += Math.max(0, now - last) * speed;
+      last = now;
+      const made = madeAt(plan, clock.current);
+      if (made !== atCaret) moveTo(made);
+      showClock();
+      if (clock.current >= plan.totalMs) setPlaying(false);
+      else frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [playing, showClock]);
+  const ended = total > 0 && atCaret >= total;
+  const playLabel = playing
+    ? words.recon.pause
+    : ended
+      ? words.recon.replay
+      : words.recon.play;
+  const play = (fromStart = false) => {
+    if (total === 0) return;
+    if (playing && !fromStart) {
       setPlaying(false);
       return;
     }
-    const pace = solve.timeMs > 0 && total > 0 ? solve.timeMs / total : 260;
-    const timer = setTimeout(
-      () => moveTo(atCaret + 1),
-      Math.max(170, Math.min(420, pace)),
-    );
-    return () => clearTimeout(timer);
-  }, [playing, atCaret, total, solve.timeMs, moveTo]);
+    // From the scramble when the solve has been watched to its end, or was not begun.
+    if (fromStart || ended) {
+      moveTo(0);
+      clock.current = plan.starts[0] as number;
+    }
+    setPlaying(true);
+  };
+  // The move being made stays in sight; the keyboard stays where it was.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each move made is a reason to look.
+  useLayoutEffect(() => {
+    if (!playing) return;
+    scroller.current
+      ?.querySelector<HTMLElement>("[data-at]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [playing, atCaret]);
 
   useEffect(() => {
     const area = field.current;
@@ -568,7 +640,14 @@ export function ReconEditor({
       data-touch={touch || undefined}
       data-system={system || undefined}
       onKeyDown={(key) => {
-        if (key.key !== "Escape" || key.defaultPrevented) return;
+        if (key.defaultPrevented) return;
+        if (key.key === "Enter" && (key.metaKey || key.ctrlKey)) {
+          key.preventDefault();
+          key.stopPropagation();
+          play(key.shiftKey);
+          return;
+        }
+        if (key.key !== "Escape") return;
         key.preventDefault();
         key.stopPropagation();
         onBack();
@@ -630,58 +709,86 @@ export function ReconEditor({
           scramble={solve.scramble}
           moves={moves}
           label={words.recon.cube}
+          slot={
+            playing && made > 0
+              ? slotOf(plan, made - 1) / prefs.speed
+              : undefined
+          }
         />
-        <div data-part="recon-transport">
-          <button
-            type="button"
-            data-action="recon-earlier"
-            aria-label={words.recon.earlier}
-            title={words.recon.earlier}
-            aria-disabled={atCaret <= 0 || undefined}
-            onClick={() => {
-              setPlaying(false);
-              moveTo(atCaret - 1);
+        <div data-part="recon-under">
+          <span
+            ref={clockFace}
+            data-part="recon-clock"
+            role="timer"
+            aria-label={words.recon.elapsed}
+            data-running={playing || undefined}
+          />
+          <div data-part="recon-transport">
+            <button
+              type="button"
+              data-action="recon-earlier"
+              aria-label={words.recon.earlier}
+              title={words.recon.earlier}
+              aria-disabled={atCaret <= 0 || undefined}
+              onClick={() => {
+                setPlaying(false);
+                moveTo(atCaret - 1);
+              }}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M12.5 4.5 7 10l5.5 5.5" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              data-action="recon-play"
+              aria-label={playLabel}
+              title={playLabel}
+              aria-disabled={total === 0 || undefined}
+              onClick={() => play()}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true" data-fill>
+                {playing ? (
+                  <path d="M6 4.5h2.6v11H6zM11.4 4.5H14v11h-2.6z" />
+                ) : ended ? (
+                  <path d="M10 4.2a5.8 5.8 0 1 0 5.6 7.3l-1.7-.5A4 4 0 1 1 10 6v2.6l4.2-3.5L10 1.6z" />
+                ) : (
+                  <path d="M7 4.2v11.6L16 10z" />
+                )}
+              </svg>
+            </button>
+            <button
+              type="button"
+              data-action="recon-later"
+              aria-label={words.recon.later}
+              title={words.recon.later}
+              aria-disabled={atCaret >= total || undefined}
+              onClick={() => {
+                setPlaying(false);
+                moveTo(atCaret + 1);
+              }}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M7.5 4.5 13 10l-5.5 5.5" />
+              </svg>
+            </button>
+          </div>
+          <Choice
+            value={prefs.speed}
+            aria-label={words.recon.speed}
+            data-action="recon-speed"
+            onChange={(value) => {
+              const next = { ...prefs, speed: Number(value) as Speed };
+              setPrefs(next);
+              keepPrefs(next);
             }}
           >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M12.5 4.5 7 10l5.5 5.5" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            data-action="recon-play"
-            aria-label={playing ? words.recon.pause : words.recon.play}
-            title={playing ? words.recon.pause : words.recon.play}
-            aria-disabled={total === 0 || undefined}
-            onClick={() => {
-              if (total === 0) return;
-              if (!playing && atCaret >= total) moveTo(0);
-              setPlaying(!playing);
-            }}
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true" data-fill>
-              {playing ? (
-                <path d="M6 4.5h2.6v11H6zM11.4 4.5H14v11h-2.6z" />
-              ) : (
-                <path d="M7 4.2v11.6L16 10z" />
-              )}
-            </svg>
-          </button>
-          <button
-            type="button"
-            data-action="recon-later"
-            aria-label={words.recon.later}
-            title={words.recon.later}
-            aria-disabled={atCaret >= total || undefined}
-            onClick={() => {
-              setPlaying(false);
-              moveTo(atCaret + 1);
-            }}
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M7.5 4.5 13 10l-5.5 5.5" />
-            </svg>
-          </button>
+            {SPEEDS.map((each) => (
+              <option key={each} value={each} label={`${each}×`}>
+                {each === 1 ? words.recon.realTime : `${each}×`}
+              </option>
+            ))}
+          </Choice>
         </div>
       </div>
 
@@ -705,7 +812,10 @@ export function ReconEditor({
               const at = under
                 ? Number((under as HTMLElement).dataset.t) + 1
                 : null;
-              if (at !== hover) setHover(at);
+              if (at !== hover) {
+                setHover(at);
+                if (at !== null) setPlaying(false);
+              }
             }}
             onPointerLeave={() => setHover(null)}
           >
@@ -777,6 +887,7 @@ export function ReconEditor({
               }}
               onSelect={(select) => {
                 const at = select.currentTarget.selectionStart;
+                if (at === placed.current) return;
                 if (at !== caret) {
                   setCaret(at);
                   setPlaying(false);
@@ -813,6 +924,11 @@ export function ReconEditor({
                   key.preventDefault();
                   key.stopPropagation();
                   onBack();
+                } else if (key.key === "Enter" && mod) {
+                  // ⌘/Ctrl+Enter plays and pauses; with Shift, from the scramble.
+                  key.preventDefault();
+                  key.stopPropagation();
+                  play(key.shiftKey);
                 } else if (key.key === "Enter" && !mod && !key.altKey) {
                   key.preventDefault();
                   const area = key.currentTarget;

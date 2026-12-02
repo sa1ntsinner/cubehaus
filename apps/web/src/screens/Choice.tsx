@@ -17,6 +17,8 @@ import "../design/choice.css";
 export type ChoiceOption = {
   value: string;
   label: string;
+  /** What the control itself shows when this is chosen, when the line is too long for it. */
+  short?: string;
   disabled?: boolean;
 };
 
@@ -28,6 +30,7 @@ function optionsOf(children: ReactNode): ChoiceOption[] {
     const props = child.props as {
       value?: string | number;
       disabled?: boolean;
+      label?: string;
       children?: ReactNode;
     };
     const label = Children.toArray(props.children)
@@ -36,6 +39,7 @@ function optionsOf(children: ReactNode): ChoiceOption[] {
     options.push({
       value: String(props.value ?? label),
       label,
+      ...(props.label ? { short: props.label } : {}),
       ...(props.disabled ? { disabled: true } : {}),
     });
   }
@@ -314,6 +318,7 @@ export function Choice({
         <span data-part="choice-value">
           {chosenForm?.full ??
             chosenForm?.label ??
+            options[chosen]?.short ??
             options[chosen]?.label ??
             ""}
         </span>

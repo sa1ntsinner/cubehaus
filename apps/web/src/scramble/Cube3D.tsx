@@ -1,173 +1,331 @@
-import { cubeState, cubeTurn } from "@cubehaus/cube";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { cubeState, type Face } from "@cubehaus/cube";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { reducedMotion } from "../feel/spring";
 import {
+  type CubePalette,
+  type CubeRenderer,
+  cubeGl,
+  type Rgb,
+} from "./cube-gl";
+import {
+  aboutAxis,
+  angleBetween,
+  fromYawPitch,
+  HOME,
+  multiply,
+  normalize,
+  type Quat,
+  rolled,
+  slerp,
+  toMatrix,
+} from "./cube-math";
+import {
+  angleOf,
   type CubeTurn,
-  type CubeView,
-  HOME_VIEW,
-  paintCube,
-} from "./cube-paint";
+  ease,
+  reverses,
+  stepBetween,
+  type TurnStep,
+  turnMs,
+  WAITING_MOST,
+} from "./cube-motion";
+import { cubePaint } from "./cube-paint";
 
 const FACES = ["U", "L", "F", "R", "B", "D"] as const;
-/** A quarter turn takes this long, a half turn a little longer: brisk, as hands turn. */
-const QUARTER_MS = 150;
-const HALF_MS = 200;
+const TEST = import.meta.env.VITE_TEST_HOOKS === "1";
 
-/** The angle a move turns its layers by, about the axis toward R, U or F. */
-function angleOf(move: string, size: number): CubeTurn | null {
-  const turn = cubeTurn(move, size);
-  if (!turn) return null;
-  const quarter = -Math.PI / 2;
-  let angle = turn.quarters === 3 ? -quarter : turn.quarters * quarter;
-  if (turn.quarters === 2) {
-    // A half turn goes the way its face turns: R2 as R does, L2 as L, R2' back.
-    const letter = (/[A-Za-z]/.exec(move)?.[0] ?? "").toUpperCase();
-    const forward = "LDBME".includes(letter) !== move.endsWith("'");
-    angle = forward ? Math.PI : -Math.PI;
-  }
-  return { axis: turn.axis, low: turn.low, high: turn.high, angle };
+/** A flick lets the cube run on for about this long, in ms (the decay's time constant). */
+const COAST_MS = 130;
+/** Radians per ms: slower than the first is no flick, and no flick is faster than the second. */
+const COAST_LEAST = 0.0009;
+const COAST_MOST = 0.014;
+const COAST_STOP = 0.00015;
+/** The way back to the home view. */
+const HOME_MS = 280;
+/** Two presses this close in time and place are a double press. */
+const DOUBLE_MS = 350;
+const DOUBLE_PX = 28;
+const PRESS_PX = 6;
+
+interface Running {
+  step: TurnStep;
+  turn: CubeTurn;
+  from: number;
+  to: number;
+  start: number;
+  ms: number;
+}
+
+let reader: CanvasRenderingContext2D | null | undefined;
+/** A CSS colour as bytes, whatever form the theme wrote it in. */
+function rgbOf(css: string): Rgb {
+  if (reader === undefined)
+    reader = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true });
+  if (!reader) return [128, 128, 128];
+  reader.clearRect(0, 0, 1, 1);
+  reader.fillStyle = "#888";
+  reader.fillStyle = css;
+  reader.fillRect(0, 0, 1, 1);
+  const [r = 128, g = 128, b = 128] = reader.getImageData(0, 0, 1, 1).data;
+  return [r, g, b];
+}
+
+function paletteOf(element: Element): CubePalette {
+  const style = getComputedStyle(element);
+  const colour = (name: string, fallback: string) => {
+    const css = style.getPropertyValue(name).trim() || fallback;
+    return { css, rgb: rgbOf(css) };
+  };
+  return {
+    faces: Object.fromEntries(
+      FACES.map((face) => [face, colour(`--pz-${face}`, "#888")]),
+    ) as CubePalette["faces"],
+    body: colour("--pz-body", "#111"),
+  };
 }
 
 /**
  * The cube after a scramble and some moves, in three dimensions (DESIGN.md section 12a).
  * When the moves change by one, the layer turns to the new state; a longer jump is shown
- * at once. A turn under way gives way to the next change. A drag turns the whole cube to
- * look at it from another side, and a double press brings it back.
+ * at once. A drag rolls the whole cube under the finger, a flick lets it run on a little,
+ * and a double press brings it back. `slot` is the time a player gives each move, when
+ * one is playing: a turn never takes longer than its slot.
  */
 export function Cube3D({
   size,
   scramble,
   moves,
   label,
+  slot,
 }: {
   size: number;
   scramble: string;
   /** The moves made after the scramble, in the engine's notation. */
   moves: readonly string[];
   label: string;
+  slot?: number | undefined;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const view = useRef<CubeView>({ ...HOME_VIEW });
-  // What is on the canvas: a state, and the turn carrying it to the next.
-  const shown = useRef<{ key: string; moves: readonly string[] } | null>(null);
-  const turning = useRef<{
-    base: readonly string[];
-    turn: CubeTurn;
-    from: number;
-    to: number;
-    start: number;
-    ms: number;
-  } | null>(null);
+  // WebGL first; a canvas that could not give it is replaced by one for the 2D painter.
+  const [plain, setPlain] = useState(
+    () => TEST && new URLSearchParams(location.search).get("cube") === "2d",
+  );
+  const renderer = useRef<CubeRenderer | null>(null);
+  const attitude = useRef<Quat>(HOME);
+  const palette = useRef<CubePalette | null>(null);
   const frame = useRef(0);
-  const palette = useRef<{
-    colours: Record<string, string>;
-    body: string;
-  } | null>(null);
-  const latest = useRef({ size, scramble, moves });
-  latest.current = { size, scramble, moves };
+  const seen = useRef(true);
+  // The moves the cube is to end at, the turns on their way there and the one under way.
+  const logical = useRef<{ key: string; moves: readonly string[] } | null>(
+    null,
+  );
+  const waiting = useRef<TurnStep[]>([]);
+  const running = useRef<Running | null>(null);
+  const frozen = useRef<CubeTurn | null>(null);
+  const coast = useRef<{ x: number; y: number; at: number } | null>(null);
+  const homing = useRef<{ from: Quat; start: number } | null>(null);
+  const colours = useRef<{ key: string; facelets: Face[] } | null>(null);
+  const latest = useRef({ size, scramble, slot });
+  latest.current = { size, scramble, slot };
+  const timing = useRef<{ stamps: number[]; cost: number[] }>({
+    stamps: [],
+    cost: [],
+  });
 
-  const draw = useRef((_now?: number) => {});
-  draw.current = (now) => {
-    const element = canvas.current;
-    const ctx = element?.getContext("2d");
-    if (!element || !ctx) return;
-    const { size, scramble } = latest.current;
-    const style = getComputedStyle(element);
-    palette.current ??= {
-      colours: Object.fromEntries(
-        FACES.map((face) => [
-          face,
-          style.getPropertyValue(`--pz-${face}`).trim() || "#888",
-        ]),
-      ),
-      body: style.getPropertyValue("--pz-body").trim() || "#111",
+  const begin = (step: TurnStep, start: number): Running | null => {
+    const turn = angleOf(step.move, latest.current.size);
+    if (!turn) return null;
+    return {
+      step,
+      turn,
+      from: step.forward ? 0 : turn.angle,
+      to: step.forward ? turn.angle : 0,
+      start,
+      ms: turnMs(turn.angle, latest.current.slot, waiting.current.length),
     };
-    const ratio = Math.min(3, window.devicePixelRatio || 1);
+  };
+  const angleAt = (run: Running, now: number) =>
+    run.from + (run.to - run.from) * ease((now - run.start) / run.ms);
+
+  const render = useRef((_now: number) => {});
+  render.current = (now) => {
+    frame.current = 0;
+    const element = canvas.current;
+    const target = renderer.current;
+    if (!element || !target) return;
     const width = element.clientWidth;
     const height = element.clientHeight;
     if (width === 0 || height === 0) return;
-    if (
-      element.width !== Math.round(width * ratio) ||
-      element.height !== Math.round(height * ratio)
-    ) {
-      element.width = Math.round(width * ratio);
-      element.height = Math.round(height * ratio);
-    }
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const began = TEST ? performance.now() : 0;
+    palette.current ??= paletteOf(element);
+    target.resize(width, height, Math.min(3, window.devicePixelRatio || 1));
+    let busy = false;
 
-    const run = turning.current;
-    let turn: CubeTurn | undefined;
-    let base = shown.current?.moves ?? [];
-    if (run) {
-      const t = Math.min(1, ((now ?? performance.now()) - run.start) / run.ms);
-      // Out fast, in gently: a layer pushed and stopping on its click.
-      const eased = 1 - (1 - t) ** 3;
-      base = run.base;
-      turn = { ...run.turn, angle: run.from + (run.to - run.from) * eased };
+    const back = homing.current;
+    if (back) {
+      const t = (now - back.start) / HOME_MS;
       if (t >= 1) {
-        turning.current = null;
-        turn = undefined;
-        base = shown.current?.moves ?? [];
+        attitude.current = HOME;
+        homing.current = null;
+      } else {
+        attitude.current = slerp(back.from, HOME, ease(t));
+        busy = true;
       }
     }
-    const state = cubeState(size, `${scramble} ${base.join(" ")}`);
-    const colours = FACES.flatMap((face) =>
-      state[face].map((colour) => palette.current?.colours[colour] ?? "#888"),
-    );
-    paintCube(ctx, width, height, {
+    const run = coast.current;
+    if (run) {
+      const dt = Math.min(64, Math.max(0, now - run.at));
+      const speed = Math.hypot(run.x, run.y);
+      if (speed < COAST_STOP) coast.current = null;
+      else {
+        // The angle covered while the speed dies away over these ms.
+        const keep = Math.exp(-dt / COAST_MS);
+        const angle = speed * COAST_MS * (1 - keep);
+        attitude.current = normalize(
+          multiply(aboutAxis([run.y, run.x, 0], angle), attitude.current),
+        );
+        coast.current = { x: run.x * keep, y: run.y * keep, at: now };
+        busy = true;
+      }
+    }
+
+    // The turn under way; one that has ended hands its time over to the next.
+    let turn: CubeTurn | undefined;
+    let clock = now;
+    for (;;) {
+      const current = running.current;
+      if (current) {
+        if (clock - current.start < current.ms) {
+          turn = { ...current.turn, angle: angleAt(current, clock) };
+          break;
+        }
+        clock = Math.min(now, current.start + current.ms);
+        running.current = null;
+      }
+      const next = waiting.current.shift();
+      if (!next) break;
+      running.current = begin(next, clock);
+    }
+    clock = now;
+    if (turn) busy = true;
+    const base = running.current?.step.base ?? logical.current?.moves ?? [];
+    if (frozen.current) turn = frozen.current;
+
+    const { size, scramble } = latest.current;
+    const key = `${size}|${scramble}|${base.join(" ")}`;
+    if (colours.current?.key !== key) {
+      const state = cubeState(size, `${scramble} ${base.join(" ")}`);
+      colours.current = { key, facelets: FACES.flatMap((face) => state[face]) };
+    }
+    target.draw({
       size,
-      colours,
-      body: palette.current.body,
-      view: view.current,
+      facelets: colours.current.facelets,
+      palette: palette.current,
+      rotation: toMatrix(attitude.current),
       turn,
     });
-    if (turning.current) frame.current = requestAnimationFrame(draw.current);
+    if (TEST) {
+      const log = timing.current;
+      log.stamps.push(now);
+      log.cost.push(performance.now() - began);
+      if (log.stamps.length > 2000) {
+        log.stamps.splice(0, 1000);
+        log.cost.splice(0, 1000);
+      }
+    }
+    if (busy && seen.current)
+      frame.current = requestAnimationFrame(render.current);
+  };
+  const invalidate = useRef(() => {});
+  invalidate.current = () => {
+    if (frame.current === 0 && seen.current)
+      frame.current = requestAnimationFrame(render.current);
   };
 
-  // The moves changed: one more or one fewer turns its layer; anything else is shown
-  // as it is. What was turning is finished at once.
+  // The renderer lives as long as its canvas.
+  useLayoutEffect(() => {
+    const element = canvas.current;
+    if (!element) return;
+    const made = plain ? cubePaint(element) : cubeGl(element);
+    if (!made && !plain) {
+      setPlain(true);
+      return;
+    }
+    renderer.current = made;
+    if (made) element.dataset.renderer = made.kind;
+    render.current(performance.now());
+    return () => {
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+      renderer.current = null;
+      made?.dispose();
+    };
+  }, [plain]);
+
+  // The moves changed: one more or one fewer turns its layer; anything else is shown as
+  // it is. A turn under way is finished first, or turned round when its move is undone.
   const key = `${size}|${scramble}`;
   const joined = moves.join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: `joined` stands for the moves.
   useLayoutEffect(() => {
-    cancelAnimationFrame(frame.current);
-    const before = shown.current;
-    turning.current = null;
-    shown.current = { key, moves };
-    if (before && before.key === key && !reducedMotion()) {
-      const old = before.moves;
-      const grew =
-        moves.length === old.length + 1 &&
-        old.every((move, index) => move === moves[index]);
-      const shrank =
-        old.length === moves.length + 1 &&
-        moves.every((move, index) => move === old[index]);
-      const move = grew ? moves.at(-1) : shrank ? old.at(-1) : undefined;
-      const turn = move ? angleOf(move, size) : null;
-      if (turn) {
-        turning.current = {
-          base: grew ? old : moves,
-          turn,
-          from: grew ? 0 : turn.angle,
-          to: grew ? turn.angle : 0,
-          start: performance.now(),
-          ms: Math.abs(turn.angle) > 2 ? HALF_MS : QUARTER_MS,
-        };
+    const before = logical.current;
+    logical.current = { key, moves };
+    const now = performance.now();
+    const step =
+      before && before.key === key && seen.current && !reducedMotion()
+        ? stepBetween(before.moves, moves)
+        : null;
+    const current = running.current;
+    if (!step || !angleOf(step.move, size)) {
+      waiting.current = [];
+      running.current = null;
+    } else if (
+      current &&
+      waiting.current.length === 0 &&
+      reverses(current.step, step)
+    ) {
+      const from = angleAt(current, now);
+      const to = step.forward ? current.turn.angle : 0;
+      const whole = Math.abs(current.turn.angle) || 1;
+      running.current = {
+        step,
+        turn: current.turn,
+        from,
+        to,
+        start: now,
+        ms: Math.max(
+          40,
+          (turnMs(current.turn.angle, slot) * Math.abs(to - from)) / whole,
+        ),
+      };
+    } else {
+      waiting.current.push(step);
+      // Too many to watch: what is turning ends where it was going, the oldest are skipped.
+      if (waiting.current.length > WAITING_MOST) {
+        running.current = null;
+        waiting.current.splice(0, waiting.current.length - WAITING_MOST);
       }
     }
-    draw.current();
-    return () => cancelAnimationFrame(frame.current);
+    cancelAnimationFrame(frame.current);
+    render.current(now);
   }, [key, joined]);
 
-  // The box changed size, or the theme its colours: drawn again.
+  // The box changed size, the theme its colours, or the picture came into sight: drawn
+  // again. Out of sight nothing is drawn at all.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `plain` names the canvas.
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
     const again = () => {
       palette.current = null;
-      draw.current();
+      invalidate.current();
     };
-    const sized = new ResizeObserver(() => draw.current());
+    const sized = new ResizeObserver(() => {
+      cancelAnimationFrame(frame.current);
+      render.current(performance.now());
+    });
     sized.observe(element);
     const themed = new MutationObserver(again);
     themed.observe(document.documentElement, {
@@ -176,51 +334,190 @@ export function Cube3D({
     });
     const scheme = matchMedia("(prefers-color-scheme: dark)");
     scheme.addEventListener("change", again);
+    let inView = true;
+    const sight = () => {
+      const now = inView && document.visibilityState !== "hidden";
+      if (now === seen.current) return;
+      seen.current = now;
+      if (now) invalidate.current();
+      else {
+        cancelAnimationFrame(frame.current);
+        frame.current = 0;
+        // What was moving is where it was going when it is looked at again.
+        waiting.current = [];
+        running.current = null;
+        coast.current = null;
+      }
+    };
+    const watched = new IntersectionObserver((entries) => {
+      inView = entries.at(-1)?.isIntersecting ?? true;
+      sight();
+    });
+    watched.observe(element);
+    document.addEventListener("visibilitychange", sight);
     return () => {
       sized.disconnect();
       themed.disconnect();
+      watched.disconnect();
       scheme.removeEventListener("change", again);
+      document.removeEventListener("visibilitychange", sight);
+    };
+  }, [plain]);
+
+  useEffect(() => {
+    if (!TEST) return;
+    const hooks = {
+      kind: () => renderer.current?.kind,
+      attitude: () => attitude.current,
+      drawn: () => renderer.current?.drawn(),
+      busy: () =>
+        Boolean(
+          running.current ||
+            waiting.current.length ||
+            coast.current ||
+            homing.current,
+        ),
+      timing: () => timing.current,
+      setView(yaw: number, pitch: number) {
+        attitude.current = fromYawPitch(yaw, pitch);
+        render.current(performance.now());
+      },
+      freeze(move: string, part: number) {
+        const turn = move ? angleOf(move, latest.current.size) : null;
+        frozen.current = turn ? { ...turn, angle: turn.angle * part } : null;
+        render.current(performance.now());
+      },
+    };
+    const global = window as unknown as { __cube3d?: typeof hooks };
+    global.__cube3d = hooks;
+    return () => {
+      if (global.__cube3d === hooks) delete global.__cube3d;
     };
   }, []);
 
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    at: number;
+    /** Where and when it went down, and how far it has gone since. */
+    downX: number;
+    downY: number;
+    downAt: number;
+    moved: number;
+    /** The finger's speed in px per ms, smoothed. */
+    vx: number;
+    vy: number;
+  } | null>(null);
+  const pressed = useRef<{ x: number; y: number; at: number } | null>(null);
+  /** The px of finger travel that turn the cube one radian: its near side keeps up. */
+  const reach = () => {
+    const element = canvas.current;
+    const side = element
+      ? Math.min(element.clientWidth, element.clientHeight)
+      : 300;
+    return Math.max(40, side * 0.3);
+  };
   return (
     <canvas
+      key={plain ? "2d" : "webgl"}
       ref={canvas}
       data-part="cube-3d"
       role="img"
       aria-label={label}
+      // The press is the cube's: the text keeps its caret and nothing is picked.
+      onMouseDown={(down) => down.preventDefault()}
       onPointerDown={(down) => {
-        if (down.button !== 0) return;
-        down.currentTarget.setPointerCapture(down.pointerId);
-        drag.current = { id: down.pointerId, x: down.clientX, y: down.clientY };
+        if (down.button !== 0 || drag.current) return;
+        try {
+          down.currentTarget.setPointerCapture(down.pointerId);
+        } catch {
+          // A pointer that is already gone cannot be held.
+        }
+        // A hand on the cube stops it at once.
+        coast.current = null;
+        homing.current = null;
+        drag.current = {
+          id: down.pointerId,
+          x: down.clientX,
+          y: down.clientY,
+          at: down.timeStamp,
+          downX: down.clientX,
+          downY: down.clientY,
+          downAt: down.timeStamp,
+          moved: 0,
+          vx: 0,
+          vy: 0,
+        };
       }}
       onPointerMove={(move) => {
         const from = drag.current;
         if (!from || from.id !== move.pointerId) return;
-        // The cube follows the hand: a finger's width turns it a little under a third.
-        view.current = {
-          yaw: view.current.yaw + (move.clientX - from.x) * 0.011,
-          pitch: Math.max(
-            -1.45,
-            Math.min(
-              1.45,
-              view.current.pitch + (move.clientY - from.y) * 0.011,
-            ),
-          ),
+        const dx = move.clientX - from.x;
+        const dy = move.clientY - from.y;
+        if (dx === 0 && dy === 0) return;
+        attitude.current = rolled(attitude.current, dx, dy, reach());
+        const dt = Math.max(1, move.timeStamp - from.at);
+        const blend = Math.min(1, dt / 40);
+        drag.current = {
+          ...from,
+          x: move.clientX,
+          y: move.clientY,
+          at: move.timeStamp,
+          moved: from.moved + Math.hypot(dx, dy),
+          vx: from.vx + (dx / dt - from.vx) * blend,
+          vy: from.vy + (dy / dt - from.vy) * blend,
         };
-        drag.current = { id: from.id, x: move.clientX, y: move.clientY };
-        if (!turning.current) draw.current();
+        invalidate.current();
       }}
-      onPointerUp={() => {
+      onPointerUp={(up) => {
+        const from = drag.current;
+        if (!from || from.id !== up.pointerId) return;
         drag.current = null;
+        if (from.moved < PRESS_PX && up.timeStamp - from.downAt < 400) {
+          const last = pressed.current;
+          if (
+            last &&
+            up.timeStamp - last.at < DOUBLE_MS &&
+            Math.hypot(up.clientX - last.x, up.clientY - last.y) < DOUBLE_PX
+          ) {
+            pressed.current = null;
+            if (reducedMotion() || angleBetween(attitude.current, HOME) < 0.01)
+              attitude.current = HOME;
+            else
+              homing.current = {
+                from: attitude.current,
+                start: performance.now(),
+              };
+            invalidate.current();
+          } else
+            pressed.current = {
+              x: up.clientX,
+              y: up.clientY,
+              at: up.timeStamp,
+            };
+          return;
+        }
+        pressed.current = null;
+        // A flick: the finger was still moving when it left.
+        if (reducedMotion() || up.timeStamp - from.at > 70) return;
+        const per = reach();
+        let x = from.vx / per;
+        let y = from.vy / per;
+        const speed = Math.hypot(x, y);
+        if (speed < COAST_LEAST) return;
+        if (speed > COAST_MOST) {
+          x *= COAST_MOST / speed;
+          y *= COAST_MOST / speed;
+        }
+        coast.current = { x, y, at: performance.now() };
+        invalidate.current();
       }}
       onPointerCancel={() => {
         drag.current = null;
       }}
-      onDoubleClick={() => {
-        view.current = { ...HOME_VIEW };
-        draw.current();
+      onLostPointerCapture={() => {
+        drag.current = null;
       }}
     />
   );

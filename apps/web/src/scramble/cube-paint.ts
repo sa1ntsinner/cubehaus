@@ -1,38 +1,25 @@
 /**
- * The cube in three dimensions, drawn on a canvas (DESIGN.md section 12a): the app's own
- * few hundred lines, no library. A cube is a convex body, so the faces turned toward the
- * eye are all there is to draw. A turning layer cuts it into slabs along the turn's axis;
- * each slab is convex too, and the planes between them stay where they are while one
- * turns, so drawing the slabs from the far one to the near one is exact: no depth
- * buffer, and nothing ever shows through.
+ * The cube in three dimensions on a 2D canvas: what is drawn where WebGL is not to be had
+ * (DESIGN.md section 12a). Plainer than the WebGL picture, and as correct. A cube is a
+ * convex body, so the faces turned toward the eye are all there is to draw. A turning
+ * layer cuts it into slabs along the turn's axis; each slab is convex too, and the planes
+ * between them stay where they are while one turns, so drawing the slabs from the far one
+ * to the near one is exact. A sticker's rounded outline is laid out on the cube's face
+ * and then projected, so it stays a rounded tile however flat the face is seen.
  */
 import { cubeFacelets, type Face } from "@cubehaus/cube";
+import {
+  type CubeRenderer,
+  type CubeScene,
+  EYE,
+  FIT,
+  STICKER,
+  STICKER_ROUND,
+} from "./cube-gl";
+import { aboutCubeAxis, apply, applyInverse, type Mat3 } from "./cube-math";
 
 type Vec = [number, number, number];
-export interface CubeView {
-  /** Radians round the vertical, then tilted toward the eye. */
-  yaw: number;
-  pitch: number;
-}
-/** Layers `low`…`high` along `axis` (toward R, U, F), turned `angle` radians about it. */
-export interface CubeTurn {
-  axis: 0 | 1 | 2;
-  low: number;
-  high: number;
-  angle: number;
-}
-export interface CubePaint {
-  size: number;
-  /** A colour for each facelet, in the order of a state's faces (U L F R B D). */
-  colours: readonly string[];
-  body: string;
-  view: CubeView;
-  turn?: CubeTurn | undefined;
-}
 
-/** U, F and R in sight, as a cube is held. */
-export const HOME_VIEW: CubeView = { yaw: -0.6, pitch: 0.52 };
-const EYE = 7.2;
 const NORMAL: Record<Face, Vec> = {
   U: [0, 1, 0],
   D: [0, -1, 0],
@@ -41,12 +28,14 @@ const NORMAL: Record<Face, Vec> = {
   F: [0, 0, 1],
   B: [0, 0, -1],
 };
-const LIGHT: Vec = [-0.35, 0.8, 0.5];
+const LIGHT: Vec = [-0.3482, 0.796, 0.4975];
+/** Points round each corner of a sticker. */
+const CORNER_STEPS = 5;
 
 interface Sticker {
-  normal: Vec;
-  /** Its four corners on the unit cube (-1…1), in order round it. */
-  corners: [Vec, Vec, Vec, Vec];
+  face: Face;
+  /** Its rounded outline on the cube's surface, in order round it. */
+  outline: Vec[];
   /** Its cubie's layer along each axis, from 0. */
   layer: Vec;
 }
@@ -56,84 +45,69 @@ function stickers(size: number): Sticker[] {
   let made = geometry.get(size);
   if (made) return made;
   const cell = 2 / size;
-  const inset = cell * 0.5 * 0.9;
+  const half = (cell / 2) * STICKER;
+  const round = (cell / 2) * STICKER_ROUND;
   made = cubeFacelets(size).map(({ face, cubie }) => {
     const normal = NORMAL[face];
     const axis = normal.findIndex((part) => part !== 0);
     const centre = cubie.map((at) => -1 + (at - 0.5) * cell) as Vec;
     centre[axis] = normal[axis] as number;
-    const [a, b] = [0, 1, 2].filter((each) => each !== axis) as [
-      number,
-      number,
-    ];
-    const corner = (da: number, db: number): Vec => {
-      const point = centre.slice() as Vec;
-      point[a] = (point[a] as number) + da * inset;
-      point[b] = (point[b] as number) + db * inset;
-      return point;
-    };
-    return {
-      normal,
-      corners: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)],
-      layer: cubie.map((at) => at - 1) as Vec,
-    };
+    const a = (axis + 1) % 3;
+    const b = (axis + 2) % 3;
+    const outline: Vec[] = [];
+    for (let corner = 0; corner < 4; corner++) {
+      const sa = corner === 0 || corner === 3 ? 1 : -1;
+      const sb = corner < 2 ? 1 : -1;
+      for (let step = 0; step <= CORNER_STEPS; step++) {
+        const angle =
+          (corner * Math.PI) / 2 + ((step / CORNER_STEPS) * Math.PI) / 2;
+        const point = centre.slice() as Vec;
+        point[a] =
+          (point[a] as number) + sa * (half - round) + round * Math.cos(angle);
+        point[b] =
+          (point[b] as number) + sb * (half - round) + round * Math.sin(angle);
+        outline.push(point);
+      }
+    }
+    return { face, outline, layer: cubie.map((at) => at - 1) as Vec };
   });
   geometry.set(size, made);
   return made;
 }
 
-function rotateAbout(point: Vec, axis: number, angle: number): Vec {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const [x, y, z] = point;
-  if (axis === 0) return [x, y * cos - z * sin, y * sin + z * cos];
-  if (axis === 1) return [x * cos + z * sin, y, -x * sin + z * cos];
-  return [x * cos - y * sin, x * sin + y * cos, z];
-}
-
-/** Model space to the eye's: the cube turned by the view. */
-function toEye(point: Vec, view: CubeView): Vec {
-  return rotateAbout(rotateAbout(point, 1, view.yaw), 0, view.pitch);
-}
-/** The eye's place in the cube's own space. */
-function eyeIn(view: CubeView): Vec {
-  return rotateAbout(rotateAbout([0, 0, EYE], 0, -view.pitch), 1, -view.yaw);
-}
-
-/**
- * Draws the cube into a `width` × `height` box of the context (already scaled for the
- * screen's pixels), centred, as large as it can be at any angle.
- */
-export function paintCube(
+/** Draws the scene into a `width` × `height` box of the context, centred. */
+function paint(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  paint: CubePaint,
+  scene: CubeScene,
 ): void {
-  const { size, colours, body, view, turn } = paint;
+  const { size, facelets, palette, rotation, turn } = scene;
   ctx.clearRect(0, 0, width, height);
-  // A corner is √3 from the middle; nearer the eye it is drawn larger.
-  const reach = Math.sqrt(3);
-  const unit =
-    ((Math.min(width, height) / 2) * 0.98) / ((reach * EYE) / (EYE - reach));
+  const unit = Math.min(width, height) / 2 / FIT;
   const project = (point: Vec): [number, number] => {
-    const [x, y, z] = toEye(point, view);
+    const [x, y, z] = apply(rotation, point);
     const scale = (unit * EYE) / (EYE - z);
     return [width / 2 + x * scale, height / 2 - y * scale];
   };
-  const eye = eyeIn(view);
+  const eye = applyInverse(rotation, [0, 0, EYE]);
   const all = stickers(size);
   const bound = (layer: number) => -1 + (2 * layer) / size;
+  const body = palette.body.css;
 
   // The slabs along the turn's axis: the turning one, and what is left on either side.
   const axis = turn?.axis ?? 0;
-  const slabs: { low: number; high: number; angle: number }[] = turn
+  const slabs: { low: number; high: number; spin: Mat3 | null }[] = turn
     ? [
-        { low: 0, high: turn.low - 1, angle: 0 },
-        { low: turn.low, high: turn.high, angle: turn.angle },
-        { low: turn.high + 1, high: size - 1, angle: 0 },
+        { low: 0, high: turn.low - 1, spin: null },
+        {
+          low: turn.low,
+          high: turn.high,
+          spin: aboutCubeAxis(turn.axis, turn.angle),
+        },
+        { low: turn.high + 1, high: size - 1, spin: null },
       ].filter((slab) => slab.high >= slab.low)
-    : [{ low: 0, high: size - 1, angle: 0 }];
+    : [{ low: 0, high: size - 1, spin: null }];
   const gap = (slab: { low: number; high: number }) => {
     const from = bound(slab.low);
     const to = bound(slab.high + 1);
@@ -142,37 +116,22 @@ export function paintCube(
   };
   slabs.sort((a, b) => gap(b) - gap(a));
 
-  const quad = (corners: readonly Vec[], fill: string, round: number) => {
-    const points = corners.map(project);
+  const fill = (points: readonly Vec[], colour: string) => {
     ctx.beginPath();
-    if (round <= 0) {
-      for (const [index, [x, y]] of points.entries()) {
-        if (index === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-    } else {
-      const mid = (a: [number, number], b: [number, number]) =>
-        [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const;
-      const start = mid(
-        points[3] as [number, number],
-        points[0] as [number, number],
-      );
-      ctx.moveTo(start[0], start[1]);
-      for (let index = 0; index < 4; index++) {
-        const corner = points[index] as [number, number];
-        const next = mid(corner, points[(index + 1) % 4] as [number, number]);
-        ctx.arcTo(corner[0], corner[1], next[0], next[1], round);
-      }
+    for (const [index, point] of points.entries()) {
+      const [x, y] = project(point);
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     }
     ctx.closePath();
-    ctx.fillStyle = fill;
+    ctx.fillStyle = colour;
     ctx.fill();
   };
 
   ctx.lineJoin = "round";
   for (const slab of slabs) {
-    const spin = (point: Vec) =>
-      slab.angle === 0 ? point : rotateAbout(point, axis, slab.angle);
+    const spin = (point: Vec): Vec =>
+      slab.spin ? apply(slab.spin, point) : point;
     const from = bound(slab.low);
     const to = bound(slab.high + 1);
     // The slab's own six sides in the core's colour, then the stickers on them.
@@ -192,10 +151,8 @@ export function paintCube(
         turned[1] * (eye[1] - centre[1]) +
         turned[2] * (eye[2] - centre[2]);
       if (facing <= 0) continue;
-      const [a, b] = [0, 1, 2].filter((each) => each !== along) as [
-        number,
-        number,
-      ];
+      const a = (along + 1) % 3;
+      const b = (along + 2) % 3;
       const span = (each: number): [number, number] =>
         each === axis ? [from, to] : [-1, 1];
       const [a0, a1] = span(a);
@@ -206,30 +163,30 @@ export function paintCube(
         point[b] = vb;
         return spin(point);
       };
-      const side = [
-        corner(a0, b0),
-        corner(a1, b0),
-        corner(a1, b1),
-        corner(a0, b1),
-      ];
-      quad(side, body, 0);
+      fill(
+        [corner(a0, b0), corner(a1, b0), corner(a1, b1), corner(a0, b1)],
+        body,
+      );
+      // The same colour round it closes the hair between two sides.
       ctx.strokeStyle = body;
-      ctx.lineWidth = Math.max(1, unit * 0.03);
+      ctx.lineWidth = Math.max(1, unit * 0.02);
       ctx.stroke();
       // A cut face has no stickers: it is the inside of the cube.
       const outside =
         along !== axis || (at[along] as number) === (normal[along] as number);
       if (!outside) continue;
-      const lit =
-        turned[0] * LIGHT[0] + turned[1] * LIGHT[1] + turned[2] * LIGHT[2];
-      const shade = Math.max(0, Math.min(0.16, 0.1 - lit * 0.12));
-      const radius = (unit * 2 * 0.16) / size;
+      const seen = apply(rotation, turned);
+      const lit = Math.max(
+        0,
+        seen[0] * LIGHT[0] + seen[1] * LIGHT[1] + seen[2] * LIGHT[2],
+      );
+      const shade = 0.16 - 0.16 * lit;
       for (const [index, sticker] of all.entries()) {
-        if (sticker.normal !== NORMAL[face]) continue;
+        if (sticker.face !== face) continue;
         const layer = sticker.layer[axis] as number;
         if (layer < slab.low || layer > slab.high) continue;
-        const corners = sticker.corners.map(spin);
-        quad(corners, colours[index] ?? body, radius);
+        const colour = palette.faces[facelets[index] as Face]?.css ?? body;
+        fill(sticker.outline.map(spin), colour);
         if (shade > 0.005) {
           ctx.fillStyle = `rgb(0 0 0 / ${shade.toFixed(3)})`;
           ctx.fill();
@@ -237,4 +194,29 @@ export function paintCube(
       }
     }
   }
+}
+
+/** The 2D painter on a canvas, or nothing when the canvas has no 2D context to give. */
+export function cubePaint(canvas: HTMLCanvasElement): CubeRenderer | null {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  let box = { width: 0, height: 0, ratio: 1 };
+  let facelets = "";
+  return {
+    kind: "2d",
+    resize(width, height, ratio) {
+      box = { width, height, ratio };
+      const w = Math.max(1, Math.round(width * ratio));
+      const h = Math.max(1, Math.round(height * ratio));
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+    },
+    draw(scene) {
+      ctx.setTransform(box.ratio, 0, 0, box.ratio, 0, 0);
+      paint(ctx, box.width, box.height, scene);
+      facelets = scene.facelets.join("");
+    },
+    drawn: () => facelets,
+    dispose() {},
+  };
 }

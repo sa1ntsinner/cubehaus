@@ -190,24 +190,6 @@ test("the cube follows the caret, the pointer and the steps under it", async ({
     "aria-label",
     "Play",
   );
-  // The cube is drawn: its picture is not one flat colour.
-  const drawn = await page
-    .locator('[data-part="cube-3d"]')
-    .evaluate((canvas: HTMLCanvasElement) => {
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return 0;
-      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const seen = new Set<number>();
-      for (let i = 0; i < data.length; i += 4 * 97)
-        if ((data[i + 3] ?? 0) > 200)
-          seen.add(
-            ((data[i] ?? 0) >> 5) * 64 +
-              ((data[i + 1] ?? 0) >> 5) * 8 +
-              ((data[i + 2] ?? 0) >> 5),
-          );
-      return seen.size;
-    });
-  expect(drawn).toBeGreaterThan(3);
 });
 
 test("Copy gives the block cubers post, and a pasted block fills the editor", async ({

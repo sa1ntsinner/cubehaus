@@ -244,6 +244,33 @@
 [data-part="cube-3d"]:active {
   cursor: grabbing;
 }
+/* Under the cube: the replay's clock, the steps, the speed. The clock keeps its width
+   whatever it says, so nothing beside it moves while it runs. */
+[data-part="recon-under"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s2);
+  width: 100%;
+  max-width: 380px;
+}
+[data-part="recon-clock"] {
+  justify-self: end;
+  color: var(--gutter);
+  font: 400 14px / 1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color 120ms ease;
+}
+[data-part="recon-clock"][data-running] {
+  color: var(--dim);
+}
+[data-part="recon-under"] > [data-part="choice"] {
+  justify-self: start;
+  justify-content: flex-start;
+  color: var(--gutter);
+  font: 400 14px / 1.5 var(--font-mono);
+}
 [data-part="recon-transport"] {
   display: flex;
   gap: var(--s1);
@@ -593,6 +620,21 @@
     inset-inline-end: calc(-1 * var(--s2));
     flex-direction: column-reverse;
     gap: 0;
+  }
+  /* The steps stand at the cube's right, the clock and the speed at its left. */
+  [data-part="recon-under"] {
+    display: contents;
+  }
+  [data-part="recon-clock"],
+  [data-part="recon-under"] > [data-part="choice"] {
+    position: absolute;
+    inset-inline-start: 0;
+  }
+  [data-part="recon-under"] > [data-part="choice"] {
+    inset-block-end: 0;
+  }
+  [data-part="recon-clock"] {
+    inset-block-end: 44px;
   }
   [data-part="recon-side"] {
     row-gap: var(--s2);

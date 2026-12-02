@@ -897,21 +897,55 @@ export function createAppState(
   }
 
   return {
-    async averageWindow(solve: Solve, name: StatId, best: boolean) {
+    /**
+     * The solves of an average, oldest first, and the number of the last of them (0 when
+     * it is not known): the one ending at `solve`, or the session's best of that length.
+     */
+    async averageWindow(
+      solve: Solve,
+      name: StatId,
+      best: boolean,
+    ): Promise<{ solves: readonly Solve[]; endNo: number }> {
+      const none = { solves: [], endNo: 0 };
       const stat = parseStat(name);
       await queue;
       const db = store;
-      if (!stat || !db || current?.id !== solve.sessionId) return [];
+      if (!stat || !db || current?.id !== solve.sessionId) return none;
       let end: Solve | undefined = solve;
+      // Zero when the solve is neither on show nor among the loaded lines.
+      const loaded = rows.findIndex(({ id }) => id === solve.id);
+      let endNo =
+        shown?.id === solve.id
+          ? shownIndex + 1
+          : loaded >= 0
+            ? series.count - loaded
+            : 0;
       if (best) {
         const index = series.bestWindowEnd(name);
-        if (index < 0) return [];
+        if (index < 0) return none;
         const offset = series.count - 1 - index;
+        endNo = index + 1;
         end =
           rows[offset] ??
           (await db.solves.page(solve.sessionId, { limit: 1, offset }))[0];
       }
-      return end ? db.solves.getStatWindow(solve.sessionId, end, stat.n) : [];
+      if (!end) return none;
+      return {
+        solves: await db.solves.getStatWindow(solve.sessionId, end, stat.n),
+        endNo,
+      };
+    },
+    /** The session's best single, for the totals' `best` (the earliest of equals). */
+    async bestSolve(): Promise<Solve | undefined> {
+      await queue;
+      const db = store;
+      const index = series.bestIndex();
+      if (!db || !current || index < 0) return undefined;
+      const offset = series.count - 1 - index;
+      return (
+        rows[offset] ??
+        (await db.solves.page(current.id, { limit: 1, offset }))[0]
+      );
     },
     get view() {
       return published ?? snapshot();

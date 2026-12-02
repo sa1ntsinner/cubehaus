@@ -154,9 +154,6 @@
 [data-part="solve-window-head"] > [data-action="recon-back"] {
   margin-inline-start: calc(-1 * var(--s3));
 }
-[data-part="solve-window-head"] > [data-action="recon-back"]::before {
-  content: "‹" / "";
-}
 [data-part="solve-window-head"][data-mode="recon"]
   > [data-part="solve-window-meta"] {
   display: flex;

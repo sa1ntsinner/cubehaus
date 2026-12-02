@@ -8,13 +8,22 @@
 - Solve again is in that window, with +2, DNF, Copy and Delete. Deleting can be undone as before.
 - ← and → inside the window, or a sideways swipe on a phone, go to the solve before and after. Esc, a press outside it, its × and a pull down on the phone's sheet close it.
 - Enter opens the newest solve, or the one you have walked to with ↑ ↓. Inside the window 2, D, ⌫, C and R do what they do on the timer. Enter is in the shortcuts list and can be changed in Settings › Shortcuts.
-- The same window opens from the whole-session list on a phone and from a time in an average's detail.
+- The same window opens from the whole-session list on a phone and from a line of an average's window.
 - In the window a finger on a move of the scramble shows the puzzle after that move, with the same card as on the timer. A touch that starts on a move never steps to another solve or closes the sheet.
 - A time that is the session's best has the record colour in the window too.
 - The line under a past solve with its number, date and Solve again is gone from the timer; they are in the window.
 - The word Comment no longer appears on a line under the pointer. A solve with a comment carries a small // beside its time.
 - Solve numbers no longer stand beside every time. A line shows its number while you point at it, walk to it or have it on show, and the window always says it.
 - A solve's whole line opens it: its start, the gap, the // mark and the time, with no dead point between two lines.
+
+### Averages, opened
+
+- The totals under the list are buttons over their whole row: best opens that solve, best ao5 and best ao12 open that average. The mean stays plain text, since its solves are the list itself.
+- An average opens in a window like a solve's, a sheet on a phone: its value, which solves it spans and when, and its solves in order with the dropped best and worst in brackets. Long averages also show best, worst, mean and spread, and a strip of their times up to 200 solves.
+- A line there opens that solve; closing it comes back to the average where you left it, and a penalty or a delete made in between shows at once.
+- ↓ ↑ walk the solves, Enter opens one, Esc closes, Space starts nothing. Copy gives the text people paste: the average, then the numbered times with brackets and scrambles.
+- The ao5 and ao12 in a solve's window open that average.
+- The head of a solve's window reads 56 of 60 between two clear arrows, and no longer moves while you step through solves.
 
 ### Reconstruction
 

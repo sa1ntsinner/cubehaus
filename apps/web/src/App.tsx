@@ -195,9 +195,12 @@ const SolveHistory = lazy(() =>
 const [SolveWindow, warmSolve] = warm(() =>
   import("./screens/SolveWindow").then(({ SolveWindow }) => SolveWindow),
 );
-const AverageDetail = lazy(() =>
-  import("./screens/AverageDetail").then(({ AverageDetail }) => ({
-    default: AverageDetail,
+
+import type { AverageRequest } from "./screens/AverageWindow";
+
+const AverageWindow = lazy(() =>
+  import("./screens/AverageWindow").then(({ AverageWindow }) => ({
+    default: AverageWindow,
   })),
 );
 const [SessionGrid, warmGrid] = warm(() =>
@@ -1439,11 +1442,15 @@ function TimerPage({
     if (back) timerPage.current?.focus({ preventScroll: true });
   }, [covered]);
   const dialogOpener = useRef<HTMLElement | null>(null);
-  const [average, setAverage] = useState<{
-    name: StatId;
-    best: boolean;
-    solve: Solve;
-  } | null>(null);
+  // One average in its window (screens/AverageWindow.tsx), with its solves already read,
+  // so the window opens whole.
+  const [average, setAverage] = useState<AverageRequest | null>(null);
+  const averageOpener = useRef<HTMLElement | null>(null);
+  // Opened over the live timer, the timer behind it stays on the newest solve.
+  const [averagePeek, setAveragePeek] = useState(false);
+  // Opened from a solve's window (its ao5 or ao12): closing goes back to that window.
+  const averageBack = useRef(false);
+  const averageSwap = useRef<AverageRequest | null>(null);
   // A phone's whole session opens from the session name's menu, on its newest lines.
   // One solve in its window (screens/SolveWindow.tsx): opened from the live timer, the
   // timer behind it stays on the newest solve and is live again when the window closes;
@@ -1451,6 +1458,8 @@ function TimerPage({
   const [solveFrom, setSolveFrom] = useState<"live" | "browsing">("live");
   const solveOpener = useRef<HTMLElement | null>(null);
   const solveByPointer = useRef(false);
+  // Opened from the totals' `best` with a key: focus goes back to that row.
+  const solveKeepOpener = useRef(false);
   const [solveLeaving, setSolveLeaving] = useState(false);
   // E opens the solve straight in its reconstruction editor.
   const solveEditing = useRef(false);
@@ -1632,7 +1641,8 @@ function TimerPage({
       timerEnabled && (!phonePaired || timerSettings.timerInput !== "keys"),
     // A solve window on its way out has given the keys back already.
     modal:
-      (modal !== null && !(modal === "solve" && solveLeaving)) ||
+      (modal !== null &&
+        !((modal === "solve" || modal === "average") && solveLeaving)) ||
       zoom === "open" ||
       statPicker,
     asleep,
@@ -1955,7 +1965,9 @@ function TimerPage({
   const shownSolve = view.shown?.solve;
   // What the timer itself shows of a past solve: nothing while that solve is only open
   // in its window over the live timer.
-  const peeking = modal === "solve" && solveFrom === "live";
+  const peeking =
+    (modal === "solve" && solveFrom === "live") ||
+    (modal === "average" && averagePeek);
   const stageSolve = peeking ? undefined : shownSolve;
   // R: the attempt on show takes the edits, and the timer its root's scramble.
   const repeat = view.repeat;
@@ -2025,8 +2037,10 @@ function TimerPage({
     opener?: HTMLElement | null,
     byPointer = false,
     editing = false,
+    keepOpener = false,
   ) => {
     if (!editable || !settledPhase || modal !== null || repeat) return;
+    solveKeepOpener.current = keepOpener;
     const from = view.browsing ? "browsing" : "live";
     solveOpener.current = opener ?? null;
     solveByPointer.current = byPointer;
@@ -2042,11 +2056,24 @@ function TimerPage({
     });
   };
   const closeSolve = (id: string | undefined) => {
+    // One of its averages was pressed: that average's window takes the solve's place.
+    const swap = averageSwap.current;
+    if (swap) {
+      averageSwap.current = null;
+      averageBack.current = true;
+      averageOpener.current = null;
+      solveOpener.current = null;
+      setSolveLeaving(false);
+      setAveragePeek(solveFrom === "live");
+      setAverage(swap);
+      setModal("average");
+      return;
+    }
     // Focus goes back to the line of the solve the window ended on, when it is drawn and
     // the window was opened with a key. Opened with a press, the keys go back to the timer:
     // Space after Esc starts the next attempt, it does not pick a line (owner, 2026-12-02).
     const line =
-      id && !solveByPointer.current
+      id && !solveByPointer.current && !solveKeepOpener.current
         ? timerPage.current?.querySelector<HTMLElement>(
             `[data-part="solves"] > li[data-solve-id="${CSS.escape(id)}"] [data-action="solve-show"]`,
           )
@@ -2065,10 +2092,46 @@ function TimerPage({
     name: StatId,
     best: boolean,
     opener: HTMLElement | null,
+    byPointer = false,
   ) => {
     if (!target || !editable || !settledPhase || !parseStat(name)) return;
-    setAverage({ name, best, solve: target });
-    openDialog("average", opener ?? undefined);
+    if (modal !== null) return;
+    const solve = target;
+    const live = !view.browsing;
+    void app.averageWindow(solve, name, best).then(({ solves, endNo }) => {
+      if (solves.length === 0) {
+        unavailable(words.averageDetail.unavailable);
+        return;
+      }
+      averageBack.current = false;
+      averageOpener.current = opener;
+      setAveragePeek(live);
+      setAverage({ name, best, solve, solves, endNo });
+      // A pressed row gave the keys back to the timer already; they return there.
+      openDialog(
+        "average",
+        (byPointer ? timerPage.current : opener) ?? undefined,
+      );
+    });
+  };
+  const closeAverage = () => {
+    setSolveLeaving(false);
+    if (averageBack.current && modal === "average") {
+      // Back to the solve's window it was opened from.
+      averageBack.current = false;
+      setAverage(null);
+      solveOpener.current = null;
+      solveEditing.current = false;
+      setModal("solve");
+      return;
+    }
+    closeDialog();
+  };
+  /** The totals' `best`: the session's best single, in the solve window. */
+  const openBest = (opener: HTMLElement, byPointer: boolean) => {
+    void app.bestSolve().then((solve) => {
+      if (solve) openSolve(solve.id, opener, byPointer, false, true);
+    });
   };
   const shownScramble =
     repeat?.root.scramble ?? stageSolve?.scramble ?? scramble;
@@ -3059,7 +3122,7 @@ function TimerPage({
           input.target instanceof Element &&
           input.target.closest("button") &&
           !input.target.closest(
-            '[data-action="keys"], [data-part="solve-window"], [data-action="dialog-close"], [data-part="stats-now"], [data-part="stat-picker"], [data-part="average-detail"], [data-action="average-inspect-best"], [data-part="training"]',
+            '[data-action="keys"], [data-part="solve-window"], [data-action="dialog-close"], [data-part="stats-now"], [data-part="stat-picker"], [data-part="average-window"], [data-part="stats-totals"], [data-part="training"]',
           )
         )
           input.currentTarget.focus({ preventScroll: true });
@@ -3447,6 +3510,23 @@ function TimerPage({
             }}
             editing={solveEditing.current}
             onClose={closeSolve}
+            onAverage={async (name, solve) => {
+              const { solves, endNo } = await app.averageWindow(
+                solve,
+                name,
+                false,
+              );
+              if (solves.length === 0) return null;
+              return () => {
+                averageSwap.current = {
+                  name,
+                  best: false,
+                  solve,
+                  solves,
+                  endNo,
+                };
+              };
+            }}
             onRepeat={
               editable && kind === "time"
                 ? () => {
@@ -3470,18 +3550,27 @@ function TimerPage({
           />
         )}
         {modal === "average" && average && (
-          <AverageDetail
+          <AverageWindow
             request={average}
             app={app}
             view={view}
-            settings={view.settings}
-            keymap={view.keymap}
             words={words}
-            onClose={closeDialog}
-            onRepeat={() => {
-              dialogOpener.current = null;
-              void app.repeat().then(() => closeDialog());
+            opener={averageOpener.current}
+            onLeave={() => {
+              if (averageBack.current) return;
+              setSolveLeaving(true);
+              timerPage.current?.focus({ preventScroll: true });
             }}
+            onClose={closeAverage}
+            onRepeat={
+              editable && kind === "time"
+                ? () => {
+                    dialogOpener.current = null;
+                    averageBack.current = false;
+                    void app.repeat().then(() => closeDialog());
+                  }
+                : undefined
+            }
           />
         )}
       </Suspense>
@@ -3517,6 +3606,7 @@ function TimerPage({
         onSplit={splitBefore}
         onStatPicker={setStatPicker}
         onAverage={openAverage}
+        onBest={openBest}
         emptyHint={emptyHint}
         gesturesReady={gesturesReady}
         onLearned={learned}

@@ -4,7 +4,7 @@
  * under a veil of the ground; about seven tenths of the screen. On a narrow screen it is a
  * sheet at the foot. Every surface, ink and edge is the active theme's own value.
  */
-dialog[data-part="solve-window"] {
+dialog[data-window] {
   /* The hairline that parts the window from the page: the ink, thinned into the ground. */
   --window-edge: color-mix(in srgb, var(--ink) 14%, var(--ground));
   --window-pad: var(--s6);
@@ -29,23 +29,23 @@ dialog[data-part="solve-window"] {
   font-family: var(--font-ui);
   outline: none;
 }
-:root[data-theme="light"] dialog[data-part="solve-window"] {
+:root[data-theme="light"] dialog[data-window] {
   box-shadow:
     0 0 0 1px var(--window-edge),
     0 28px 80px rgb(0 0 0 / 0.12);
 }
-dialog[data-part="solve-window"][open] {
+dialog[data-window][open] {
   display: flex;
 }
 /* Going, it is no longer modal (the page behind takes the keys at once), so it holds its
    place over the page and its veil by itself. */
-dialog[data-part="solve-window"][data-leaving] {
+dialog[data-window][data-leaving] {
   z-index: 1000;
   pointer-events: none;
 }
 /* The veil is an element of its own under the window (feel/sheet.ts): WebKit neither blurs
    behind a dialog's backdrop nor fades one. The backdrop itself shows nothing. */
-dialog[data-part="solve-window"]::backdrop {
+dialog[data-window]::backdrop {
   background: transparent;
 }
 [data-part="sheet-scrim"][data-layout="solve"] {
@@ -75,7 +75,7 @@ dialog[data-part="solve-window"]::backdrop {
   backdrop-filter: none;
 }
 @media (prefers-contrast: more) {
-  dialog[data-part="solve-window"] {
+  dialog[data-window] {
     --window-edge: var(--dim);
   }
 }
@@ -93,36 +93,48 @@ dialog[data-part="solve-window"]::backdrop {
   outline: none;
 }
 
-/* ---- the head: which solve it is, between the steps to its neighbours; the way out ---- */
+/* ---- the head: which solve of how many, between the steps to its neighbours, as one
+   control in the middle; the way out at the far end, on the same line ---- */
 [data-part="solve-window-head"] {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--s1);
+  gap: 2px;
   min-height: 44px;
 }
 [data-part="solve-window-meta"] {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.4em;
   margin: 0;
-  min-width: 9ch;
-  font: 500 15px / 1 var(--font-mono);
+  padding-inline: var(--s1);
+  font: 600 15px / 1 var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
-  text-align: center;
   white-space: nowrap;
 }
+[data-part="solve-window-no"] {
+  display: inline-block;
+  text-align: end;
+}
+[data-part="solve-window-count"] {
+  color: var(--dim);
+  font-weight: 400;
+}
 [data-part="solve-window-head"] > button {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   background: none;
-  color: var(--gutter);
-  font: 400 22px / 1 var(--font-mono);
+  color: var(--dim);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -130,23 +142,52 @@ dialog[data-part="solve-window"]::backdrop {
     background-color 120ms ease,
     var(--press-t);
 }
-[data-part="solve-window-head"] > [data-action="solve-earlier"]::before {
-  content: "‹" / "";
+/* A finger's target is 44 px whatever the button's drawn size. */
+[data-part="solve-window-head"] > button::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+/* The steps are drawn, two strokes of the ink's own weight: a glyph of the text face
+   sat too low and too faint to read as a control. */
+[data-part="solve-window-head"]
+  > :is(
+    [data-action="solve-earlier"],
+    [data-action="solve-later"],
+    [data-action="recon-back"]
+  )::before {
+  content: "";
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  border-radius: 1px;
+  rotate: 45deg;
+  translate: 2px 0;
 }
 [data-part="solve-window-head"] > [data-action="solve-later"]::before {
-  content: "›" / "";
+  rotate: -135deg;
+  translate: -2px 0;
 }
 [data-part="solve-window-head"] > [data-action="dialog-close"] {
   position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: calc(var(--s3) - var(--window-pad) + var(--s1));
+  inset-block-start: 4px;
+  inset-inline-end: calc(var(--s3) - var(--window-pad) + var(--s2));
 }
 [data-part="solve-window-head"] > [data-action="dialog-close"]::before {
-  content: "×" / "";
+  content: "";
+  width: 14px;
+  height: 14px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
+  rotate: 45deg;
 }
-/* Nothing that way: it keeps its place and reads as dimmed, as the scramble's step does. */
+/* Nothing that way: it keeps its place and steps back. */
 [data-part="solve-window-head"] > button[aria-disabled="true"] {
-  opacity: 0.4;
+  opacity: 0.3;
+  cursor: default;
 }
 @media (hover: hover) {
   [data-part="solve-window-head"] > button:not([aria-disabled="true"]):hover {
@@ -154,7 +195,29 @@ dialog[data-part="solve-window"]::backdrop {
     color: var(--ink);
   }
 }
-[data-part="solve-window"] button:focus-visible {
+[data-part="solve-window-head"] > button:not([aria-disabled="true"]):active {
+  background: var(--line);
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  [data-part="solve-window-head"] > button {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  /* The steps keep close to the words between them. */
+  [data-part="solve-window-head"]
+    > :is([data-action="solve-earlier"], [data-action="solve-later"]) {
+    margin-inline: -4px;
+  }
+  [data-part="solve-window-head"] > button::after {
+    inset: 0;
+  }
+  [data-part="solve-window-head"] > [data-action="dialog-close"] {
+    inset-block-start: 0;
+  }
+}
+[data-window] button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -302,7 +365,32 @@ dialog[data-part="solve-window"]::backdrop {
   font: 700 22px / 1.3 var(--font-solid);
   white-space: nowrap;
 }
-[data-part="solve-window"] [data-part="slot-name"] {
+/* Each is the way into that average's own window: the figures themselves, no chrome. */
+[data-part="solve-window-averages"] > button {
+  margin: calc(-1 * var(--s1)) calc(-1 * var(--s2));
+  padding: var(--s1) var(--s2);
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease,
+    var(--press-t);
+}
+@media (hover: hover) {
+  [data-part="solve-window-averages"] > button:hover {
+    background: var(--line);
+  }
+}
+@media (pointer: coarse) {
+  [data-part="solve-window-averages"] > button {
+    min-height: 44px;
+  }
+}
+[data-window] [data-part="slot-name"] {
   font: 400 0.68em var(--font-mono);
   color: var(--dim);
   margin-inline-end: 0.35em;
@@ -424,7 +512,8 @@ dialog[data-part="solve-window"]::backdrop {
     background-color 120ms ease,
     var(--press-t);
 }
-[data-part="solve-window-actions"] > [data-action="solve-repeat"] {
+[data-part="solve-window-actions"]
+  > :is([data-action="solve-repeat"], [data-action="average-copy"]) {
   min-height: 48px;
   margin-inline-end: auto;
   padding: 0 var(--s5);
@@ -435,7 +524,10 @@ dialog[data-part="solve-window"]::backdrop {
 }
 /* With no Solve again (a puzzle that is not timed) the words still stand at the end. */
 [data-part="solve-window-actions"]
-  > :first-child:not([data-action="solve-repeat"]) {
+  > :first-child:not(
+    [data-action="solve-repeat"],
+    [data-action="average-copy"]
+  ) {
   margin-inline-start: auto;
 }
 [data-part="solve-window-actions"]
@@ -450,7 +542,9 @@ dialog[data-part="solve-window"]::backdrop {
   [data-part="solve-window-actions"] > button:hover {
     color: var(--ink);
   }
-  [data-part="solve-window-actions"] > [data-action="solve-repeat"]:hover {
+  [data-part="solve-window-actions"]
+    > :is([data-action="solve-repeat"], [data-action="average-copy"]):hover {
+    color: var(--ink);
     background: color-mix(in srgb, var(--line), var(--ink) 7%);
   }
   [data-part="solve-window-actions"] > [data-action="solve-delete"]:hover {
@@ -458,16 +552,19 @@ dialog[data-part="solve-window"]::backdrop {
   }
 }
 /* Copy and Copied stand in one place, the wider of the two holding its room. */
-[data-part="solve-window-actions"] > [data-action="solve-copy"] {
+[data-part="solve-window-actions"]
+  > :is([data-action="solve-copy"], [data-action="average-copy"]) {
   display: inline-grid;
   place-items: center;
 }
-[data-part="solve-window-actions"] > [data-action="solve-copy"] > span {
+[data-part="solve-window-actions"]
+  > :is([data-action="solve-copy"], [data-action="average-copy"])
+  > span {
   grid-area: 1 / 1;
   transition: opacity 120ms ease;
 }
 [data-part="solve-window-actions"]
-  > [data-action="solve-copy"]
+  > :is([data-action="solve-copy"], [data-action="average-copy"])
   > span:not([data-shown]) {
   opacity: 0;
 }
@@ -475,7 +572,7 @@ dialog[data-part="solve-window"]::backdrop {
 /* ---- a short window (a phone on its side, a small laptop window): tighter, the solve
    scrolling inside it if it must ---- */
 @media (min-width: 700px) and (max-height: 620px) {
-  dialog[data-part="solve-window"] {
+  dialog[data-window] {
     --window-pad: var(--s5);
   }
   [data-part="solve-window-box"] {
@@ -531,7 +628,7 @@ dialog[data-part="solve-window"]::backdrop {
    the thumb. Seven tenths of a phone would not hold a solve; the sheet takes what its
    content needs, up to the screen less the status bar. ---- */
 @media (max-width: 699px) {
-  dialog[data-part="solve-window"] {
+  dialog[data-window] {
     --window-pad: max(
       var(--s4),
       env(safe-area-inset-left),
@@ -632,13 +729,17 @@ dialog[data-part="solve-window"]::backdrop {
     padding: 0 var(--s1);
     font-size: clamp(14px, 4.2vw, 16px);
   }
-  [data-part="solve-window-actions"] > [data-action="solve-repeat"] {
+  [data-part="solve-window-actions"]
+    > :is([data-action="solve-repeat"], [data-action="average-copy"]) {
     flex: 1 0 100%;
     margin: 0 0 var(--s1);
     font-size: 17px;
   }
   [data-part="solve-window-actions"]
-    > :first-child:not([data-action="solve-repeat"]) {
+    > :first-child:not(
+      [data-action="solve-repeat"],
+      [data-action="average-copy"]
+    ) {
     margin-inline-start: 0;
   }
 }

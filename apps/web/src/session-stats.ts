@@ -281,6 +281,12 @@ export function createSessionStats(
         windows.find((window) => window.name === name)?.series[index] ?? NaN
       );
     },
+    /** Where the best single stands, oldest first; -1 while there is none. */
+    bestIndex(): number {
+      return Number.isFinite(singleBest)
+        ? values.subarray(0, count).indexOf(singleBest)
+        : -1;
+    },
     bestWindowEnd(name: StatId): number {
       const window = windows.find((item) => item.name === name);
       return window && Number.isFinite(window.minimum)

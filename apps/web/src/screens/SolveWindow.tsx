@@ -16,7 +16,6 @@ import {
 } from "react";
 import type { AppState, AppView } from "../app-state";
 import { formatSolveLine } from "../average-copy";
-import { leaveSheet, sheetVeil, veilOf } from "../feel/sheet";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
 import { useScrub } from "../input/use-scrub";
 import { actionKey } from "../keys/keymap";
@@ -27,22 +26,12 @@ import type { Text } from "../text";
 import { formatFileResult, spokenResult } from "./file-result";
 import { ReconEditor, ReconSummary } from "./Reconstruction";
 import { Moves, noteOf, SplitLine, solveDate } from "./Timer";
+import { isSheet, useWindowShell } from "./window-shell";
 import "../design/solve-window.css";
 
-/** At this width and under the window is a sheet at the foot (design/solve-window.css). */
-const SHEET = "(max-width: 699px)";
-/** The share of its size the window starts from and leaves to, at the line it came from. */
-const FROM_SCALE = 0.62;
 /** A sideways swipe this long, or this fast (px per ms), steps to the next solve. */
 const STEP_PX = 64;
 const STEP_SPEED = 0.45;
-
-type Box = { left: number; top: number; width: number; height: number };
-
-const coarse = () =>
-  typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-const isSheet = () =>
-  typeof matchMedia === "function" && matchMedia(SHEET).matches;
 
 /** The line of a solve in the file behind the window, when it is drawn there. */
 function lineOf(id: string): HTMLElement | null {
@@ -66,9 +55,11 @@ export function SolveWindow({
   opener,
   editing = false,
   find = lineOf,
+  veil = true,
   onLeave,
   onClose,
   onRepeat,
+  onAverage,
 }: {
   app: AppState;
   view: AppView;
@@ -79,6 +70,8 @@ export function SolveWindow({
   editing?: boolean;
   /** The line of a solve in the list the window was opened from; the file's by default. */
   find?: (id: string) => HTMLElement | null;
+  /** False over the average's window, whose veil the page is under already. */
+  veil?: boolean;
   /**
    * Called as the window starts to go, on a pointer's screen: from here the keys are the
    * page's again, so a Space pressed right after Esc starts the next attempt.
@@ -88,8 +81,14 @@ export function SolveWindow({
   onClose(id: string | undefined): void;
   /** Solve again: the timer takes this solve's scramble. Left out where it cannot. */
   onRepeat?: (() => void) | undefined;
+  /**
+   * An average that ended on this solve was pressed: resolves to what opens its window,
+   * run once this one has gone. Left out where the window is over the average's own.
+   */
+  onAverage?:
+    | ((name: "ao5" | "ao12", solve: Solve) => Promise<(() => void) | null>)
+    | undefined;
 }) {
-  const modal = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const precision = view.settings.precision;
   const newest = view.rows[0];
@@ -112,124 +111,21 @@ export function SolveWindow({
   const kept = useRef(lead);
   const stepping = useRef<-1 | 1 | 0>(0);
   const swiped = useRef<-1 | 1 | 0>(0);
-  const leaving = useRef(false);
-  const ended = useRef(false);
-  /** Ends a leave under way at once. */
-  const endNow = useRef<(() => void) | null>(null);
-  const outside = useRef(false);
-  const closed = useRef(onClose);
-  closed.current = onClose;
-  const left = useRef(onLeave);
-  left.current = onLeave;
-  const finder = useRef(find);
-  finder.current = find;
   const [edge, setEdge] = useState<-1 | 0 | 1>(0);
-
-  /** Sends the window back where it came from, then tells the owner. */
-  const leave = useCallback((then?: () => void) => {
-    const dialog = modal.current;
-    if (leaving.current) return;
-    leaving.current = true;
-    const id = kept.current?.solve.id;
-    const done = () => {
-      if (ended.current) return;
-      ended.current = true;
-      then?.();
-      closed.current(id && finder.current(id) ? id : undefined);
-    };
-    endNow.current = done;
-    if (!dialog || reducedMotion()) {
-      done();
-      return;
-    }
-    dialog.setAttribute("data-leaving", "");
-    const free = () => {
-      // Opened over another sheet (the whole session's list), it stays as it is: that
-      // sheet is modal still, and the keys are not the timer's.
-      if (dialog.parentElement?.closest("dialog[open]")) return;
-      // No longer modal while it goes: the page behind is live and takes the keys. `open`
-      // is put back by hand, since show() would move the focus into the window again.
-      dialog.close();
-      dialog.setAttribute("open", "");
-      left.current?.();
-    };
-    if (isSheet()) {
-      if (coarse()) {
-        leaveSheet(dialog, done);
-        return;
-      }
-      free();
-      const from = getComputedStyle(dialog).translate;
-      for (const running of dialog.getAnimations()) running.cancel();
-      void Promise.all([
-        dialog.animate(
-          [
-            { translate: from === "none" ? "0 0" : from },
-            { translate: "0 100%" },
-          ],
-          { duration: 200, easing: "cubic-bezier(0.4, 0, 0.7, 0.2)" },
-        ).finished,
-        fade(veilOf(dialog), 0, 200),
-      ]).then(done, done);
-      return;
-    }
-    const style = getComputedStyle(dialog);
-    const from = { transform: style.transform, opacity: style.opacity };
-    for (const running of dialog.getAnimations()) running.cancel();
-    free();
-    const line = id ? finder.current(id) : null;
-    setOrigin(dialog, line ? boxOf(line) : null);
-    void Promise.all([
-      dialog.animate(
-        [from, { transform: `scale(${FROM_SCALE})`, opacity: 0 }],
-        { duration: 170, easing: "cubic-bezier(0.4, 0, 0.7, 0.2)" },
-      ).finished,
-      fade(veilOf(dialog), 0, 170),
-    ]).then(done, done);
-  }, []);
-
-  // Opened: the page behind goes out of focus and the window comes from its line.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, as the window opens.
-  useLayoutEffect(() => {
-    const dialog = modal.current;
-    if (!dialog) return;
-    dialog.showModal();
-    // The keys are the window's from the start; no control is ringed until Tab is pressed.
-    dialog
-      .querySelector<HTMLElement>('[data-part="solve-window-box"]')
-      ?.focus({ preventScroll: true });
-    const unveil = sheetVeil(dialog);
-    const veil = veilOf(dialog);
-    const reduced = reducedMotion();
-    if (reduced) {
-      dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
-      void fade(veil, 1, 120, 0);
-    } else if (isSheet()) {
-      const curve = springCurve(SPRINGS.sheet);
-      dialog.animate([{ translate: "0 100%" }, { translate: "0 0" }], {
-        duration: curve.duration,
-        easing: curve.easing,
-      });
-      // On a touch screen the veil comes with the sheet's own spring (feel/sheet.ts).
-      if (!coarse()) void fade(veil, 1, 200, 0);
-    } else {
-      const curve = springCurve(SPRINGS.snappy);
-      setOrigin(dialog, opener?.isConnected ? boxOf(opener) : null);
-      dialog.animate(
-        [{ transform: `scale(${FROM_SCALE})` }, { transform: "none" }],
-        { duration: curve.duration, easing: curve.easing },
-      );
-      dialog.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: 140,
-        easing: "ease-out",
-      });
-      void fade(veil, 1, 200, 0);
-    }
-    return () => {
-      unveil();
-      if (dialog.open) dialog.close();
-    };
-  }, []);
+  const { leave, leaving, shell } = useWindowShell({
+    opener,
+    veil,
+    // Back to the line of the solve it ends on.
+    home: () => {
+      const id = kept.current?.solve.id;
+      return id ? find(id) : null;
+    },
+    onLeave,
+    onClose: () => {
+      const id = kept.current?.solve.id;
+      onClose(id && find(id) ? id : undefined);
+    },
+  });
 
   // The solve went from under the window (deleted here or elsewhere, the session
   // changed): the window goes with it. A step to a neighbour is the window's own.
@@ -261,6 +157,7 @@ export function SolveWindow({
   if (lead && (leadId === shownId.current || stepping.current !== 0))
     kept.current = lead;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `leaving` is the shell's ref, the same one for the window's life.
   const step = useCallback(
     (by: -1 | 1, swipe = false) => {
       if (leaving.current || stepping.current !== 0) return;
@@ -287,49 +184,16 @@ export function SolveWindow({
     [app],
   );
 
-  /**
-   * A second Escape while the window goes. Over another sheet that Escape was meant for
-   * the sheet: the window is gone at once and the sheet is told.
-   */
-  const passOn = (dialog: HTMLDialogElement) => {
-    if (ended.current) return;
-    const under = dialog.parentElement?.closest("dialog[open]");
-    if (!under) return;
-    endNow.current?.();
-    under.dispatchEvent(new Event("cancel", { cancelable: true }));
-  };
-
   const shown = kept.current;
   if (!shown) return null;
   const { solve, no } = shown;
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it, as the press outside does.
     <dialog
-      ref={modal}
+      {...shell}
       data-part="solve-window"
-      data-layout="solve"
-      data-no-timer
       data-penalty={penaltyOf(solve)}
       aria-label={`${words.solveNo(no)}, ${spokenResult(solve, precision)}`}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (leaving.current) passOn(event.currentTarget);
-        else leave();
-      }}
-      onClose={(event) => {
-        // The browser may close the dialog itself on a second Escape, without asking.
-        if (leaving.current) passOn(event.currentTarget);
-      }}
-      onPointerDown={(down) => {
-        outside.current = down.target === down.currentTarget;
-      }}
-      onClick={(click) => {
-        // The page behind it: a press and release there closes the window. A selection
-        // dragged out of the window ends there too, and closes nothing.
-        if (click.target === click.currentTarget && outside.current) leave();
-        outside.current = false;
-      }}
     >
       <Content
         app={app}
@@ -347,46 +211,19 @@ export function SolveWindow({
         onStep={step}
         onLeave={leave}
         onRepeat={onRepeat}
+        onAverage={
+          onAverage &&
+          ((name) => {
+            // Its solves are read first; the window then goes and the average's window
+            // takes its place.
+            void onAverage(name, solve).then((open) => {
+              if (open) leave(open);
+            });
+          })
+        }
       />
     </dialog>
   );
-}
-
-function boxOf(element: Element): Box {
-  // The whole line where the press was on a line of the file, not the figures alone.
-  const box = (element.closest("li") ?? element).getBoundingClientRect();
-  return { left: box.left, top: box.top, width: box.width, height: box.height };
-}
-
-/**
- * The point the window grows from and goes back to: the middle of that line, in the
- * window's own box. Read while the window stands still, so the box is its laid-out one.
- */
-function setOrigin(dialog: HTMLElement, from: Box | null) {
-  if (!from) {
-    dialog.style.transformOrigin = "50% 50%";
-    return;
-  }
-  const box = dialog.getBoundingClientRect();
-  dialog.style.transformOrigin = `${from.left + from.width / 2 - box.left}px ${
-    from.top + from.height / 2 - box.top
-  }px`;
-}
-
-function fade(
-  element: HTMLElement | undefined,
-  to: 0 | 1,
-  duration: number,
-  from?: number,
-): Promise<unknown> {
-  if (!element) return Promise.resolve();
-  const start = from ?? Number(getComputedStyle(element).opacity);
-  for (const running of element.getAnimations()) running.cancel();
-  element.style.opacity = String(to);
-  return element.animate([{ opacity: start }, { opacity: to }], {
-    duration,
-    easing: "ease-out",
-  }).finished;
 }
 
 function Content({
@@ -405,6 +242,7 @@ function Content({
   onStep,
   onLeave,
   onRepeat,
+  onAverage,
 }: {
   app: AppState;
   view: AppView;
@@ -422,9 +260,11 @@ function Content({
   onStep(by: -1 | 1, swipe?: boolean): void;
   onLeave(then?: () => void): void;
   onRepeat: (() => void) | undefined;
+  onAverage: ((name: "ao5" | "ao12") => void) | undefined;
 }) {
   const precision = view.settings.precision;
   const keymap = view.keymap;
+  const count = Math.max(view.stats.count, no);
   const kind = eventInfo(solve.event).kind;
   const note = noteOf(solve, precision);
   const result = formatFileResult(solve, precision);
@@ -568,6 +408,7 @@ function Content({
       <div
         ref={box}
         data-part="solve-window-box"
+        data-window-box
         data-mode="recon"
         data-no-sheet-pull
         tabIndex={-1}
@@ -591,6 +432,7 @@ function Content({
     <div
       ref={box}
       data-part="solve-window-box"
+      data-window-box
       data-typing={typing || undefined}
       tabIndex={-1}
       onKeyDown={keys}
@@ -634,8 +476,22 @@ function Content({
           aria-disabled={first || undefined}
           onClick={() => onStep(-1)}
         />
+        {/* Which solve of how many: the number keeps the width of the session's longest,
+            so the head stands still while the steps walk. */}
         <p data-part="solve-window-meta">
-          <span data-part="solve-window-no">{words.solveNo(no)}</span>
+          <span data-heard>{words.solveOf(no, count)}</span>
+          <span
+            data-part="solve-window-no"
+            aria-hidden="true"
+            style={{ minWidth: `${String(count).length}ch` }}
+          >
+            {no}
+          </span>
+          {count > 1 && (
+            <span data-part="solve-window-count" aria-hidden="true">
+              {words.ofCount(count)}
+            </span>
+          )}
         </p>
         <button
           type="button"
@@ -709,14 +565,30 @@ function Content({
                 ] as const
               ).map(
                 ([name, value]) =>
-                  !Number.isNaN(value) && (
+                  !Number.isNaN(value) &&
+                  (onAverage ? (
+                    // The average that ended on this solve opens in its own window.
+                    <button
+                      type="button"
+                      key={name}
+                      data-slot={name}
+                      data-action="solve-average"
+                      aria-haspopup="dialog"
+                      onClick={() => onAverage(name)}
+                    >
+                      <span data-part="slot-name">{words[name]}</span>{" "}
+                      <span data-stat={name}>
+                        {formatAverage(value, { precision })}
+                      </span>
+                    </button>
+                  ) : (
                     <span key={name} data-slot={name}>
                       <span data-part="slot-name">{words[name]}</span>{" "}
                       <span data-stat={name}>
                         {formatAverage(value, { precision })}
                       </span>
                     </span>
-                  ),
+                  )),
               )}
             </p>
           )}

@@ -375,7 +375,7 @@ test.describe("sizes on a phone", () => {
                     );
                 }
               }
-              for (const total of all('[data-part="stats-totals"] > div')) {
+              for (const total of all('[data-part="stats-totals"] > li')) {
                 const rect = box(total);
                 if (
                   rect.top < fileBox.top - 0.5 ||

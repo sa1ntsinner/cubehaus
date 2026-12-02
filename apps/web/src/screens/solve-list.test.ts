@@ -116,7 +116,7 @@ test("focus omits the file and retains event-appropriate stats", () => {
 
 function totals(values: number[], event: EventId = "333") {
   return renderSession(values, event).match(
-    /<dl data-part="stats-totals"[^>]*>(.*?)<\/dl>/,
+    /<ul data-part="stats-totals"[^>]*>(.*?)<\/ul>/,
   )?.[1];
 }
 
@@ -154,9 +154,9 @@ test("Multi-Blind has no totals even with two successful attempts", () => {
 test("best and mean appear once there are two finite results", () => {
   const html = totals([10_000, Infinity, 12_000]);
   expect(html).toContain('data-total="best"');
-  expect(html).toContain(">10.00</dd>");
+  expect(html).toContain(">10.00</span>");
   expect(html).toContain('data-total="mean"');
-  expect(html).toContain(">11.00</dd>");
+  expect(html).toContain(">11.00</span>");
   expect(html).not.toContain('data-total="count"');
 });
 
@@ -169,7 +169,7 @@ test.each([
   (values, best) => {
     const html = totals(values);
     expect(html).toContain('data-total="best"');
-    expect(html).toContain(`data-stat="best">${best}</dd>`);
+    expect(html).toContain(`data-stat="best">${best}</span>`);
     expect(html).toContain('data-total="mean"');
   },
 );
@@ -186,5 +186,5 @@ test.each([
 
 test("a DNF window counts as a stat value but cannot supply its best", () => {
   const html = totals([10_000, 11_000, 12_000, Infinity, 13_000, Infinity]);
-  expect(html).toContain('data-stat="ao5-best">12.00</dd>');
+  expect(html).toContain('data-stat="ao5-best">12.00</span>');
 });

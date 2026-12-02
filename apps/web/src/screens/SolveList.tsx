@@ -53,7 +53,10 @@ type InspectAverage = (
   name: StatId,
   best: boolean,
   opener: HTMLElement | null,
+  /** A press, not a key on the focused control. */
+  byPointer?: boolean,
 ) => void;
+type OpenBest = (opener: HTMLElement, byPointer: boolean) => void;
 
 export const SolveList = memo(function SolveList({
   app,
@@ -63,6 +66,7 @@ export const SolveList = memo(function SolveList({
   onSplit,
   onStatPicker,
   onAverage,
+  onBest,
   emptyHint,
   gesturesReady,
   onLearned,
@@ -78,6 +82,8 @@ export const SolveList = memo(function SolveList({
   onSplit(pivotId: string): void;
   onStatPicker?(open: boolean): void;
   onAverage?: InspectAverage;
+  /** The totals' `best` opens the session's best single in the solve window. */
+  onBest?: OpenBest | undefined;
   /** How to start an empty session with a keyboard. */
   emptyHint?: string | undefined;
   /** Whether a gesture may act now (between solves, nothing open). */
@@ -641,6 +647,7 @@ export const SolveList = memo(function SolveList({
               }
               part="totals"
               onAverage={enabled ? onAverage : undefined}
+              onBest={enabled ? onBest : undefined}
             />
           )}
         </aside>
@@ -1069,6 +1076,7 @@ function Stats({
   part,
   precision,
   onAverage,
+  onBest,
   today,
   size = 100,
 }: {
@@ -1084,6 +1092,7 @@ function Stats({
   part: "slots" | "totals";
   precision: 2 | 3;
   onAverage?: InspectAverage | undefined;
+  onBest?: OpenBest | undefined;
 }) {
   const kind: ResultKind = eventInfo(event).kind;
   // Fewest Moves averages move counts; Multi-Blind has no average.
@@ -1125,42 +1134,54 @@ function Stats({
         )
       : [];
   if (!showMean && columnBests.length === 0) return null;
+  // One line a number. A line that leads somewhere is one button over its whole width;
+  // the mean leads nowhere (its solves are the list itself) and is plain text.
+  const row = (
+    total: string,
+    label: string,
+    stat: string,
+    value: string,
+    open?: (opener: HTMLElement, byPointer: boolean) => void,
+  ) => {
+    const cells = (
+      <>
+        <span data-part="total-name">{label}</span>
+        <span data-stat={stat}>{value}</span>
+      </>
+    );
+    return (
+      <li key={total} data-total={total}>
+        {open ? (
+          <button
+            type="button"
+            data-action="total-open"
+            aria-haspopup="dialog"
+            onClick={(click) => open(click.currentTarget, click.detail > 0)}
+          >
+            {cells}
+          </button>
+        ) : (
+          <span data-part="total-line">{cells}</span>
+        )}
+      </li>
+    );
+  };
   return (
-    <dl data-part="stats-totals" data-no-timer>
-      {showBest && (
-        <div data-total="best">
-          <dt>{text.best}</dt>
-          <dd data-stat="best">{single(stats.best)}</dd>
-        </div>
+    <ul data-part="stats-totals" data-no-timer>
+      {showBest && row("best", text.best, "best", single(stats.best), onBest)}
+      {showMean &&
+        !slots.includes("mean") &&
+        row("mean", text.mean, "mean", average(stats.mean))}
+      {columnBests.map(({ name }) =>
+        row(
+          `${name}-best`,
+          `${text.best} ${text[name]}`,
+          `${name}-best`,
+          average(stats[`${name}-best`] ?? NaN),
+          onAverage &&
+            ((opener, byPointer) => onAverage(name, true, opener, byPointer)),
+        ),
       )}
-      {showMean && !slots.includes("mean") && (
-        <div data-total="mean">
-          <dt>{text.mean}</dt>
-          <dd data-stat="mean">{average(stats.mean)}</dd>
-        </div>
-      )}
-      {columnBests.map(({ name }) => (
-        <div key={name} data-total={`${name}-best`}>
-          <dt>
-            {text.best} {text[name]}
-          </dt>
-          <dd data-stat={`${name}-best`}>
-            {onAverage ? (
-              <button
-                type="button"
-                data-action="average-inspect-best"
-                // The name starts with the figures it shows (WCAG 2.5.3).
-                aria-label={`${average(stats[`${name}-best`] ?? NaN)}, ${text.averageDetail.inspectBest} ${name}`}
-                onClick={(event) => onAverage(name, true, event.currentTarget)}
-              >
-                {average(stats[`${name}-best`] ?? NaN)}
-              </button>
-            ) : (
-              average(stats[`${name}-best`] ?? NaN)
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    </ul>
   );
 }

@@ -228,14 +228,14 @@ const screens: Screen[] = [
     },
   },
   {
-    name: "an average's detail",
+    name: "an average's window",
     open: async (page) => {
       await page.goto(at("average-window"));
       await expect(part(page, "solve-no")).toHaveText("6");
       await page.keyboard.press("ArrowUp");
       await page.locator('[data-part="stats-now"] [data-slot="ao5"]').click();
       await page.locator('[data-action="average-inspect"]').click();
-      await expect(part(page, "average-detail")).toBeVisible();
+      await expect(part(page, "average-window")).toBeVisible();
     },
   },
   {

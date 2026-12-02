@@ -162,7 +162,6 @@
     [data-part="keys-help"],
     [data-part="training"],
     [data-part="train-set-sheet"],
-    [data-part="average-detail"],
     [data-part="solve-history"],
     [data-part="hardware-sheet"],
     [data-part="source-sheet"]
@@ -174,7 +173,6 @@
   }
   dialog:is(
     [data-part="switch"],
-    [data-part="average-detail"],
     [data-part="solve-history"],
     [data-part="hardware-sheet"],
     [data-part="source-sheet"]

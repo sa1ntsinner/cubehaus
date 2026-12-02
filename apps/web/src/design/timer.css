@@ -952,18 +952,75 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
   pointer-events: none;
 }
 
-/* The totals at the foot of the file: best and mean; the rest stays for those who look. */
+/* The totals at the foot of the file: best and mean; the rest stays for those who look.
+   A line that leads somewhere (the best solve, a best average) is one button over its
+   whole width, the lines standing edge to edge so no press falls between two; under the
+   pointer and the keyboard it answers as a line of the file does. The mean leads nowhere
+   and is plain text. */
 [data-part="stats-totals"] {
-  margin: 0;
-  padding: var(--s3) var(--s2) 0;
+  /* With each line's own pixel above and below, less the one under the last, the lines
+     stand where they always did. */
+  margin: 0 0 -1px;
+  padding: calc(var(--s3) - 1px) 0 0;
   border-top: 1px solid var(--line);
   display: grid;
-  gap: 2px;
+  list-style: none;
 }
-[data-part="stats-totals"] > div {
+[data-part="stats-totals"] > li {
+  display: flex;
+}
+[data-part="stats-totals"] > li > * {
+  flex: 1 1 auto;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: var(--s3);
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 1px var(--s2);
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+/* The button is the row's whole rectangle, corners too; the fill it shows is drawn inside
+   it with the file's rounded corners. */
+[data-part="stats-totals"] [data-action="total-open"] {
+  position: relative;
+  isolation: isolate;
+  border-radius: 0;
+  outline: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-part="stats-totals"] [data-action="total-open"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 4px;
+  transition: background-color 100ms var(--ease);
+}
+@media (hover: hover) {
+  [data-part="stats-totals"] [data-action="total-open"]:hover::before {
+    background: var(--line);
+  }
+}
+[data-part="stats-totals"] [data-action="total-open"]:active::before {
+  background: var(--line);
+}
+[data-part="stats-totals"] [data-action="total-open"]:focus-visible::before {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  [data-part="stats-totals"] > li > * {
+    min-height: 44px;
+    align-items: center;
+  }
 }
 [data-part="stats-totals"] > [data-quiet] {
   display: none;
@@ -972,19 +1029,18 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
 main > [data-part="file"] [data-fit-hidden] {
   display: none;
 }
-[data-part="stats-totals"] dt {
+[data-part="stats-totals"] [data-part="total-name"] {
   font-family: var(--font-mono);
   font-size: max(var(--text-floor), calc(14px * var(--size-times, 1)));
   color: var(--dim);
+  white-space: nowrap;
 }
-[data-part="stats-totals"] dd {
-  margin: 0;
+[data-part="stats-totals"] [data-stat] {
   font-family: var(--font-solid);
   font-weight: 700;
   font-size: max(var(--text-floor), calc(19px * var(--size-times, 1)));
-}
-[data-part="stats-totals"] dd[data-record] {
-  color: var(--pb);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* ---- the newest solve's actions, under the file ---- */
@@ -1675,7 +1731,7 @@ main > output[data-part="time"][data-result-kind="multi"] {
   main > [data-part="file"] {
     gap: var(--s2);
   }
-  [data-part="stats-totals"] > div:not(:first-child) {
+  [data-part="stats-totals"] > li:not(:first-child) {
     display: none;
   }
 }

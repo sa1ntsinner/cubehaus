@@ -1,0 +1,540 @@
+import { penaltyOf, type Solve } from "@cubehaus/core";
+import { parseStat, type StatId } from "@cubehaus/stats";
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { AppState, AppView } from "../app-state";
+import {
+  copyStatWindow,
+  describeStatWindow,
+  formatStatWindow,
+} from "../average-copy";
+import { actionKey } from "../keys/keymap";
+import { windowOf } from "../list/window";
+import type { Text } from "../text";
+import { formatFileResult } from "./file-result";
+import { SolveWindow } from "./SolveWindow";
+import { solveDate } from "./Timer";
+import { coarse, useWindowShell } from "./window-shell";
+import "../design/solve-window.css";
+import "../design/average-window.css";
+
+/** One line of the list, in px: a pointer's line, and a finger's target. */
+const ROW = { fine: 36, coarse: 44 };
+/** Lines built beyond the ones in view, either side. */
+const OVERSCAN = 8;
+/** Up to this many solves the list is the whole picture; past it the facts help. */
+const FACTS_FROM = 13;
+/** The strip draws one bar a solve: past this many a bar is thinner than a pixel. */
+const STRIP_UP_TO = 200;
+
+export type AverageRequest = {
+  name: StatId;
+  /** The session's best average of that length; else the one ending at `solve`. */
+  best: boolean;
+  solve: Solve;
+  /** Its solves, oldest first, and the number of the last one (app.averageWindow). */
+  solves: readonly Solve[];
+  endNo: number;
+};
+
+/** The days of an average that took more than one: `3–5 Jan 2025`, `28 Dec – 2 Jan`. */
+function daysOf(from: number, to: number, language: "en" | "ru") {
+  const thisYear = new Date().getFullYear();
+  const plain =
+    new Date(from).getFullYear() === thisYear &&
+    new Date(to).getFullYear() === thisYear;
+  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "ru", {
+    day: "numeric",
+    month: "short",
+    year: plain ? undefined : "numeric",
+  }).formatRange(new Date(from), new Date(to));
+}
+
+/**
+ * One average, opened (DESIGN.md section 8, *The average window*): the solve window's
+ * sibling, in the same shell. The value large, which solves it spans and when, then the
+ * solves themselves in order, the dropped ones in brackets; a line opens that solve in
+ * the solve window, and closing it comes back here, where the list was left.
+ */
+export function AverageWindow({
+  request,
+  app,
+  view,
+  words,
+  opener,
+  onLeave,
+  onClose,
+  onRepeat,
+}: {
+  request: AverageRequest;
+  app: AppState;
+  view: AppView;
+  words: Text;
+  /** What was pressed to open it: the window grows from there. */
+  opener: HTMLElement | null;
+  onLeave?: (() => void) | undefined;
+  onClose(): void;
+  /** Solve again, from a solve opened here: the timer takes its scramble (App.tsx). */
+  onRepeat?: (() => void) | undefined;
+}) {
+  const { precision, language } = view.settings;
+  const keymap = view.keymap;
+  const labels = words.averageWindow;
+  const stat = useMemo(() => parseStat(request.name), [request.name]);
+  const [data, setData] = useState({
+    solves: request.solves,
+    endNo: request.endNo,
+  });
+  const detail = useMemo(
+    () => (stat ? describeStatWindow(data.solves, stat, precision) : null),
+    [data.solves, stat, precision],
+  );
+  const count = data.solves.length;
+  const firstNo = data.endNo - count + 1;
+  const [row] = useState(() => (coarse() ? ROW.coarse : ROW.fine));
+
+  const { leave, shell } = useWindowShell({
+    opener,
+    home: () => (opener?.isConnected ? opener : null),
+    onLeave,
+    onClose,
+  });
+
+  // The solve open in its window, over this one: its line, and what the timer showed.
+  const [open, setOpen] = useState<{
+    line: HTMLElement;
+    before: string | undefined;
+  } | null>(null);
+  // Out of sight while a solve is open over it; back as that window starts to go.
+  const [under, setUnder] = useState(false);
+  const repeating = useRef(false);
+  const fallback = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [range, setRange] = useState({ first: 0, last: 24 });
+  /** The line the arrows stand on; none until one is pressed. */
+  const [cursor, setCursor] = useState<number | null>(null);
+  const focusCursor = useRef(false);
+  const [copy, setCopy] = useState<
+    Awaited<ReturnType<typeof copyStatWindow>> | { kind: "none" }
+  >({ kind: "none" });
+
+  const measure = useCallback(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const next = windowOf(
+      element.scrollTop,
+      element.clientHeight,
+      row,
+      count,
+      OVERSCAN,
+    );
+    setRange((was) =>
+      was.first === next.first && was.last === next.last
+        ? was
+        : { first: next.first, last: next.last },
+    );
+  }, [count, row]);
+  useLayoutEffect(measure, [measure]);
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [measure]);
+
+  // The solves as they are now: a penalty, a comment or a delete made in a solve's window
+  // (or undone) shows here, and an average that is no more closes its window.
+  const stats = view.stats;
+  const read = useCallback(() => {
+    void app
+      .averageWindow(request.solve, request.name, request.best)
+      .then((next) =>
+        setData((was) => ({
+          solves: next.solves,
+          endNo: next.endNo || was.endNo,
+        })),
+      );
+  }, [app, request]);
+  const seen = useRef(stats);
+  useEffect(() => {
+    if (seen.current === stats || open) return;
+    seen.current = stats;
+    read();
+  }, [stats, open, read]);
+  useEffect(() => {
+    if (!detail) leave();
+  }, [detail, leave]);
+
+  useEffect(() => {
+    if (copy.kind !== "copied") return;
+    const timer = setTimeout(() => setCopy({ kind: "none" }), 1600);
+    return () => clearTimeout(timer);
+  }, [copy]);
+  useEffect(() => {
+    if (copy.kind !== "fallback") return;
+    fallback.current?.focus();
+    fallback.current?.select();
+  }, [copy]);
+
+  const write = async () => {
+    if (!detail || !stat) return;
+    const text = formatStatWindow(data.solves, stat, language, precision);
+    setCopy(
+      await copyStatWindow(text, (value) =>
+        navigator.clipboard.writeText(value),
+      ),
+    );
+  };
+
+  const lineOf = (id: string) =>
+    scroller.current?.querySelector<HTMLElement>(
+      `li[data-solve-id="${CSS.escape(id)}"] > button`,
+    ) ?? null;
+
+  /** Brings a line into the list's view and puts the arrows, and the focus, on it. */
+  const walk = (to: number) => {
+    const index = Math.min(count - 1, Math.max(0, to));
+    const element = scroller.current;
+    if (element) {
+      const top = index * row;
+      if (top < element.scrollTop) element.scrollTop = top;
+      else if (top + row > element.scrollTop + element.clientHeight)
+        element.scrollTop = top + row - element.clientHeight;
+    }
+    focusCursor.current = true;
+    setCursor(index);
+    measure();
+  };
+  useLayoutEffect(() => {
+    if (!focusCursor.current || cursor === null) return;
+    const id = data.solves[cursor]?.id;
+    const line = id ? lineOf(id) : null;
+    if (!line) return;
+    focusCursor.current = false;
+    line.focus({ preventScroll: true });
+  });
+
+  const keys = (key: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (key.target === fallback.current) return;
+    const plain = !key.altKey && !key.metaKey && !key.ctrlKey && !key.shiftKey;
+    const act = (run: () => void, held = false) => {
+      key.preventDefault();
+      key.stopPropagation();
+      if (held || !key.repeat) run();
+    };
+    if (actionKey(keymap, "average.close", key)) act(() => leave());
+    else if (
+      actionKey(keymap, "average.copy", key) &&
+      window.getSelection()?.isCollapsed !== false
+    )
+      act(() => void write());
+    else if (!plain || copy.kind === "fallback") return;
+    else if (key.key === "ArrowDown")
+      act(() => walk(cursor === null ? 0 : cursor + 1), true);
+    else if (key.key === "ArrowUp")
+      act(() => walk(cursor === null ? count - 1 : cursor - 1), true);
+    else if (key.key === "Home") act(() => walk(0));
+    else if (key.key === "End") act(() => walk(count - 1));
+    // Space is never the timer's here; on a line it presses the line, as Enter does.
+    else if (key.key === " " && !(key.target instanceof HTMLButtonElement))
+      key.preventDefault();
+  };
+
+  if (!detail || !stat) return null;
+  const first = data.solves[0] as Solve;
+  const last = data.solves[count - 1] as Solve;
+  const title = request.best ? `${words.best} ${detail.name}` : detail.name;
+  const dnf = !Number.isFinite(detail.value);
+  const oneDay =
+    new Date(first.startedAt).toDateString() ===
+    new Date(last.startedAt).toDateString();
+  const { facts } = detail;
+  const showFacts = count >= FACTS_FROM;
+  const showStrip = showFacts && count <= STRIP_UP_TO;
+  // The strip's bars stand on zero, so their heights compare as the times do.
+  const tallest = showStrip
+    ? detail.values.reduce(
+        (max, value) => (Number.isFinite(value) && value > max ? value : max),
+        0,
+      )
+    : 0;
+  const tab = cursor ?? 0;
+
+  return (
+    <>
+      <dialog
+        {...shell}
+        data-part="average-window"
+        data-under={under ? "" : undefined}
+        aria-label={`${title}, ${detail.formatted}`}
+      >
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: the window's own keys, over its controls. */}
+        <div
+          ref={box}
+          data-part="solve-window-box"
+          data-window-box
+          data-kind="average"
+          tabIndex={-1}
+          onKeyDown={keys}
+        >
+          <header data-part="solve-window-head">
+            <h1 data-part="solve-window-meta">{title}</h1>
+            <button
+              type="button"
+              data-action="dialog-close"
+              aria-label={words.close}
+              title={words.close}
+              onClick={() => leave()}
+            />
+          </header>
+          <div data-part="average-window-body">
+            <div data-part="solve-window-result">
+              <output
+                data-part="solve-window-time"
+                data-penalty={dnf ? "dnf" : "ok"}
+                data-long={detail.formatted.length >= 8 || undefined}
+              >
+                {detail.formatted}
+              </output>
+              <p data-part="solve-window-facts">
+                {data.endNo > 0 && (
+                  <span data-fact="span">
+                    {labels.span(firstNo, data.endNo)}
+                  </span>
+                )}
+                {oneDay ? (
+                  <time dateTime={new Date(last.startedAt).toISOString()}>
+                    {solveDate(last.startedAt, language)}
+                  </time>
+                ) : (
+                  <span data-fact="days">
+                    {daysOf(first.startedAt, last.startedAt, language)}
+                  </span>
+                )}
+              </p>
+              {showFacts && (
+                <dl data-part="average-window-facts">
+                  {(
+                    [
+                      ["best", words.best, facts.best, undefined],
+                      [
+                        "worst",
+                        labels.worst,
+                        dnf ? null : facts.worst,
+                        undefined,
+                      ],
+                      [
+                        "mean",
+                        words.mean,
+                        stat.kind === "ao" ? facts.mean : null,
+                        undefined,
+                      ],
+                      ["deviation", "σ", facts.deviation, labels.deviation],
+                    ] as const
+                  ).map(
+                    ([fact, name, value, spoken]) =>
+                      value !== null && (
+                        <div key={fact} data-fact={fact}>
+                          <dt title={spoken}>
+                            <span aria-hidden={spoken ? "true" : undefined}>
+                              {name}
+                            </span>
+                            {spoken && <span data-heard>{spoken}</span>}
+                          </dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ),
+                  )}
+                </dl>
+              )}
+              {showStrip && tallest > 0 && (
+                <svg
+                  data-part="average-window-strip"
+                  viewBox={`0 0 ${count} 40`}
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  {detail.values.map((value, index) => {
+                    const finite = Number.isFinite(value);
+                    const height = finite
+                      ? Math.max(1, (value / tallest) * 40)
+                      : 40;
+                    return (
+                      <rect
+                        key={(data.solves[index] as Solve).id}
+                        data-bar={
+                          finite
+                            ? detail.dropped[index]
+                              ? "dropped"
+                              : "counted"
+                            : "dnf"
+                        }
+                        x={index + 0.15}
+                        y={40 - height}
+                        width={0.7}
+                        height={height}
+                      />
+                    );
+                  })}
+                </svg>
+              )}
+            </div>
+            {copy.kind === "fallback" ? (
+              <label data-part="average-window-fallback">
+                {labels.fallback}
+                <textarea
+                  ref={fallback}
+                  data-part="average-copy-text"
+                  readOnly
+                  value={copy.text}
+                />
+              </label>
+            ) : (
+              <div
+                ref={scroller}
+                data-part="average-window-scroll"
+                style={
+                  {
+                    "--row": `${row}px`,
+                    "--digits": String(data.endNo || count).length,
+                  } as CSSProperties
+                }
+                onScroll={measure}
+              >
+                <ol
+                  data-part="average-window-lines"
+                  aria-label={labels.solves}
+                  style={{ height: count * row }}
+                >
+                  {data.solves
+                    .slice(range.first, range.last)
+                    .map((solve, offset) => {
+                      const index = range.first + offset;
+                      const dropped = detail.dropped[index];
+                      const result = formatFileResult(solve, precision);
+                      const no = firstNo + index;
+                      return (
+                        <li
+                          key={solve.id}
+                          data-solve-id={solve.id}
+                          data-dropped={dropped}
+                          data-penalty={penaltyOf(solve)}
+                          aria-posinset={index + 1}
+                          aria-setsize={count}
+                          style={{ top: index * row }}
+                        >
+                          <button
+                            type="button"
+                            data-action="average-solve"
+                            aria-haspopup="dialog"
+                            tabIndex={index === tab ? 0 : -1}
+                            onFocus={() => setCursor(index)}
+                            onClick={(click) => {
+                              const pressed = click.currentTarget;
+                              const before = view.shown?.solve.id;
+                              setCursor(index);
+                              void app.showSolve(solve.id).then(() => {
+                                setUnder(true);
+                                setOpen({ line: pressed, before });
+                              });
+                            }}
+                          >
+                            {/* The name is the line as it reads, with the words the
+                                figures leave out: no label to drift from the text. */}
+                            {data.endNo > 0 && (
+                              <span data-heard>{`${words.solveNo(no)} `}</span>
+                            )}
+                            <span
+                              data-part="average-no"
+                              aria-hidden={data.endNo > 0 || undefined}
+                            >
+                              {data.endNo > 0 ? no : `${index + 1} `}
+                            </span>
+                            <span data-part="average-time">
+                              {dropped ? `(${result})` : result}
+                            </span>
+                            {dropped && (
+                              <span data-heard>{labels.dropped[dropped]}</span>
+                            )}
+                            <span data-part="average-comment">
+                              {solve.comment !== null &&
+                                `${words.commentPrefix}${solve.comment}`}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                </ol>
+              </div>
+            )}
+          </div>
+          <div data-part="solve-window-actions">
+            <button
+              type="button"
+              data-action="average-copy"
+              onClick={() => void write()}
+            >
+              {/* Both words keep their room, so the row does not move when one gives way. */}
+              <span data-shown={copy.kind !== "copied" || undefined}>
+                {words.solveWindow.copy}
+              </span>
+              <span
+                data-shown={copy.kind === "copied" || undefined}
+                aria-hidden="true"
+              >
+                {words.history.copied}
+              </span>
+            </button>
+          </div>
+          <p data-heard role="status">
+            {copy.kind === "copied" ? labels.copied : ""}
+          </p>
+        </div>
+      </dialog>
+      {open && (
+        <SolveWindow
+          app={app}
+          view={view}
+          words={words}
+          opener={open.line}
+          veil={false}
+          find={lineOf}
+          onLeave={() => setUnder(false)}
+          onClose={(id) => {
+            const { line, before } = open;
+            setOpen(null);
+            setUnder(false);
+            // Solve again: this window closes too, and the timer keeps that scramble.
+            if (repeating.current) return;
+            // The timer is left on what it showed before.
+            void (before ? app.showSolve(before) : app.live());
+            read();
+            // Back on the line of the solve it ended on, where the list was left.
+            const back = (id ? lineOf(id) : null) ?? line;
+            requestAnimationFrame(() => {
+              if (back.isConnected) back.focus({ preventScroll: true });
+              else box.current?.focus({ preventScroll: true });
+            });
+          }}
+          onRepeat={
+            onRepeat &&
+            (() => {
+              repeating.current = true;
+              onRepeat();
+            })
+          }
+        />
+      )}
+    </>
+  );
+}

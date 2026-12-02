@@ -351,10 +351,11 @@ test("copies an older average with both dropped attempts and a clipboard fallbac
   const slot = page.locator('[data-part="stats-now"] [data-slot="ao5"]');
   const picker = part(page, "stat-picker");
   const inspect = picker.locator('[data-action="average-inspect"]');
-  const detail = part(page, "average-detail");
+  const detail = part(page, "average-window");
   const copy = detail.locator('[data-action="average-copy"]');
   const expected = [
-    "ao5 12.00",
+    "ao5: 12.00",
+    "",
     "1. (10.00)  R",
     "2. 11.00  U",
     "3. 12.00  F",
@@ -386,7 +387,7 @@ test("copies an older average with both dropped attempts and a clipboard fallbac
 
   await slot.click();
   await inspect.click();
-  await expect(detail.locator("h1")).toHaveText("ao5 12.00");
+  await expect(detail).toHaveAccessibleName("ao5, 12.00");
   await expect(detail.locator("li")).toHaveCount(5);
   await expect(detail.locator("li[data-dropped]")).toHaveCount(2);
   await copy.click();
@@ -421,9 +422,10 @@ test("copies an older average with both dropped attempts and a clipboard fallbac
     ),
   ).toBe(true);
   await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
 
-  await page.locator('[data-stat="ao5-best"] button').click();
-  await expect(detail.locator("h1")).toHaveText("ao5 12.00");
+  await page.locator('[data-total="ao5-best"] button').click();
+  await expect(detail).toHaveAccessibleName("best ao5, 12.00");
   await expect(detail.locator("li").last()).toHaveAttribute(
     "data-solve-id",
     "average-5",

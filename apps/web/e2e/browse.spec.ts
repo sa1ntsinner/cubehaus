@@ -165,7 +165,7 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
   await show("1").click();
   await expect(win).toBeVisible();
   await expect(shownTime).toHaveText("12.34");
-  await expect(number).toHaveText("No. 1");
+  await expect(number).toHaveText("1");
   await expect(time).toHaveText("11.50");
   await expect(time).not.toHaveAttribute("data-browsing");
   await expect(stage(page)).not.toHaveAttribute("data-shown-no");
@@ -183,16 +183,16 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
   // → steps to the solve after, ← to the one before; past either end it stays.
   await page.keyboard.press("ArrowRight");
   await expect(shownTime).toHaveText("10.00");
-  await expect(number).toHaveText("No. 2");
+  await expect(number).toHaveText("2");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
-  await expect(number).toHaveText("No. 1");
+  await expect(number).toHaveText("1");
   await expect(win.locator('[data-action="solve-earlier"]')).toHaveAttribute(
     "aria-disabled",
     "true",
   );
   await win.locator('[data-action="solve-later"]').click();
-  await expect(number).toHaveText("No. 2");
+  await expect(number).toHaveText("2");
 
   // Esc closes it: the timer is where it was, and the keys are the timer's again.
   await page.keyboard.press("Escape");
@@ -213,7 +213,7 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
   // Enter on the timer opens the newest solve; on a line walked to with Tab, that line's.
   await page.locator("main").focus();
   await page.keyboard.press("Enter");
-  await expect(number).toHaveText("No. 3");
+  await expect(number).toHaveText("3");
   await page.keyboard.press("Escape");
   await expect(win).toHaveCount(0);
 
@@ -227,7 +227,7 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
   await expect(scramble).not.toHaveText(live ?? "");
   // Opened while a past solve is on show, the window leaves the timer on that solve.
   await page.keyboard.press("Enter");
-  await expect(number).toHaveText("No. 2");
+  await expect(number).toHaveText("2");
   await page.keyboard.press("Escape");
   await expect(win).toHaveCount(0);
   await expect(stage(page)).toHaveAttribute("data-shown-no", "2");
@@ -353,7 +353,7 @@ test.describe("picking lines on a touch screen", () => {
     const sheet = solveWindow(page);
     await expect(sheet).toBeVisible();
     await expect(sheet.locator('[data-part="solve-window-no"]')).toHaveText(
-      "No. 2",
+      "2",
     );
   });
 });
@@ -629,7 +629,7 @@ test("every point of a solve's line is its one button: edges, number, gap and ti
     await expect(
       solveWindow(page).locator('[data-part="solve-window-no"]'),
       `${point.x - box.x}, ${point.y - box.y}`,
-    ).toHaveText(`No. ${no}`);
+    ).toHaveText(no ?? "");
     await page.keyboard.press("Escape");
     await expect(solveWindow(page)).toHaveCount(0);
     await page.mouse.move(700, 300);
@@ -654,7 +654,7 @@ test.describe("a finger on a solve's line", () => {
       await expect(
         solveWindow(page).locator('[data-part="solve-window-no"]'),
         `${point.x - box.x}, ${point.y - box.y}`,
-      ).toHaveText("No. 6");
+      ).toHaveText("6");
       await page.keyboard.press("Escape");
       await expect(solveWindow(page)).toHaveCount(0);
     }

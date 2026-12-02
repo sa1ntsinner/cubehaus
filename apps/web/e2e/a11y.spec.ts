@@ -240,7 +240,7 @@ test("inside the file the arrows walk the lines and Enter opens the line's solve
   await page.keyboard.press("Enter");
   await expect(win).toBeVisible();
   await expect(win.locator('[data-part="solve-window-no"]')).toHaveText(
-    `No. ${await rows.nth(1).locator('[data-part="solve-no"]').textContent()}`,
+    (await rows.nth(1).locator('[data-part="solve-no"]').textContent()) ?? "",
   );
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press("Tab");

@@ -50,10 +50,19 @@ test("copy ao5 copies exactly the shown five attempts in order", async () => {
     const stat = { kind: "ao", n: 5 } as const;
     const view = describeStatWindow(rows, stat);
     expect(
-      view?.lines.flatMap(({ dropped }, index) => (dropped ? [index] : [])),
+      view?.dropped.flatMap((dropped, index) => (dropped ? [index] : [])),
     ).toEqual([0, 4]);
+    expect(view?.dropped[0]).toBe("best");
+    expect(view?.dropped[4]).toBe("worst");
+    expect(view?.facts).toEqual({
+      best: "10.00",
+      worst: "DNF",
+      mean: "11.50",
+      deviation: "1.00",
+    });
     const text = [
-      "ao5 12.00",
+      "ao5: 12.00",
+      "",
       "1. (10.00)  R",
       "2. 11.00  U",
       "3. 12.00  F",

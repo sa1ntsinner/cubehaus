@@ -20,7 +20,7 @@ export const SHEETS = [
   "keys-help",
   "training",
   "train-set-sheet",
-  "average-detail",
+  "average-window",
   "solve-history",
   "hardware-sheet",
   "source-sheet",

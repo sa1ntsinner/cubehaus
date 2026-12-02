@@ -8,7 +8,6 @@ import {
   penaltyOf,
   type ResultKind,
   resultValue,
-  type Solve,
 } from "@cubehaus/core";
 import { parseStat, type StatId } from "@cubehaus/stats";
 import {
@@ -67,8 +66,8 @@ export const SolveList = memo(function SolveList({
   emptyHint,
   gesturesReady,
   onLearned,
-  onPhoneComment,
-  onHistory,
+  onOpen,
+  peek = false,
 }: {
   app: AppState;
   view: AppView;
@@ -84,15 +83,17 @@ export const SolveList = memo(function SolveList({
   /** Whether a gesture may act now (between solves, nothing open). */
   gesturesReady?(): boolean;
   onLearned?(id: GestureId): void;
-  onPhoneComment?(solve: Solve): void;
-  /** A phone: a tap on a line opens the whole session on it (screens/SolveHistory.tsx). */
-  onHistory?: ((id: string, opener: HTMLElement) => void) | undefined;
+  /** A click, a tap or Enter on a line opens that solve (screens/SolveWindow.tsx). */
+  onOpen?: ((id: string, opener: HTMLElement) => void) | undefined;
+  /**
+   * A solve is open in its window over the live timer: its line stays marked, while the
+   * averages under the time and the actions keep to the newest solve, as the time does.
+   */
+  peek?: boolean;
 }) {
   const { layout, precision, recordCue } = view.settings;
   const filesVisible = layout !== "focus";
   const extendedFile = layout === "lift";
-  const [editing, setEditing] = useState<string | null>(null);
-  const [comment, setComment] = useState("");
   const newest = view.rows[0]?.solve;
   // A repeated solve keeps its line marked while its scramble is timed again.
   const shownId = view.repeat?.root.id ?? view.shown?.solve.id;
@@ -205,20 +206,11 @@ export const SolveList = memo(function SolveList({
     const element = list.current;
     if (!filesVisible || !element || count === 0) return;
     function sampleRow() {
-      // An expanded comment editor and rows with comments can be taller.
-      return element?.querySelector(
-        extendedFile
-          ? "li[data-solve-id]:not(:has([data-part=solve-comment], [data-part=comment-form]))"
-          : "li[data-solve-id]",
-      );
+      return element?.querySelector("li[data-solve-id]");
     }
     function measure() {
       if (!element) return;
-      const sample =
-        sampleRow() ??
-        (rowHeight.current === 0
-          ? element.querySelector("li[data-solve-id]")
-          : null);
+      const sample = sampleRow();
       const height = sample?.getBoundingClientRect().height;
       if (height) {
         rowHeight.current = height;
@@ -288,7 +280,7 @@ export const SolveList = memo(function SolveList({
       observer.disconnect();
       document.fonts.removeEventListener("loadingdone", measure);
     };
-  }, [count, extendedFile, filesVisible, updateRange]);
+  }, [count, filesVisible, updateRange]);
 
   // A past solve picked by the arrows stays in view, through every page that loads around
   // it, until a hand scrolls the file; back to now, the newest shows again.
@@ -385,13 +377,12 @@ export const SolveList = memo(function SolveList({
 
   // The file is one tab stop, the line on show (else the newest); the arrows walk it:
   // up and down show the line before or after (the timer's own keys) and the keyboard
-  // goes with it, left and right move between a line's time and its comment word.
+  // goes with it, left and right move between a line's time and its other word.
   const focusId = shownId ?? newest?.id;
   const tabId = shown.rows.some(({ solve }) => solve.id === focusId)
     ? focusId
     : shown.rows[0]?.solve.id;
   const keyFollows = useRef(focusId);
-  const refocus = useRef<string | null>(null);
   useLayoutEffect(() => {
     const element = list.current;
     const was = keyFollows.current;
@@ -401,18 +392,9 @@ export const SolveList = memo(function SolveList({
       element.querySelector<HTMLElement>(
         `li[data-solve-id="${CSS.escape(id)}"] [data-action="${action}"]`,
       );
-    if (refocus.current && editing === null) {
-      (
-        row(refocus.current, "comment-edit") ??
-        row(refocus.current, "solve-show")
-      )?.focus();
-      refocus.current = null;
-      return;
-    }
     const active = document.activeElement;
     if (was === focusId || !focusId || !active || !element.contains(active))
       return;
-    if (active.closest("form")) return;
     row(focusId, "solve-show")?.focus({ preventScroll: true });
   });
   const walkRow = (key: ReactKeyboardEvent<HTMLOListElement>) => {
@@ -423,7 +405,7 @@ export const SolveList = memo(function SolveList({
     if (!line || at.tagName !== "BUTTON") return;
     const stops = [
       ...line.querySelectorAll<HTMLElement>(
-        '[data-action="solve-show"], [data-action="comment-edit"], [data-action="solve-split"]',
+        '[data-action="solve-show"], [data-action="solve-split"]',
       ),
     ];
     const next = stops[stops.indexOf(at) + (key.key === "ArrowRight" ? 1 : -1)];
@@ -447,11 +429,11 @@ export const SolveList = memo(function SolveList({
 
   // The actions and the slots answer for the solve on show, else the newest.
   const target = enabled
-    ? (view.repeat?.shown ?? view.shown?.solve ?? newest)
+    ? (view.repeat?.shown ?? (peek ? undefined : view.shown?.solve) ?? newest)
     : undefined;
   const event = view.current?.event ?? "333";
   const timed = eventInfo(event).kind === "time";
-  const past = view.shown;
+  const past = peek ? null : view.shown;
   const stats = {
     stats: past ? { ...view.stats, ...past.stats } : view.stats,
     event,
@@ -520,13 +502,17 @@ export const SolveList = memo(function SolveList({
                 value={no}
                 style={newer || end < count ? { flexShrink: 0 } : undefined}
               >
-                <span data-part="solve-no">{no}</span>{" "}
-                {/* The time shows the solve in the middle; the newest one is the live view. */}
+                {/* Its number in the session: out of sight until the line is pointed at,
+                    walked to or on show (design/timer.css). */}
+                <span data-part="solve-no" aria-hidden="true">
+                  {no}
+                </span>{" "}
+                {/* The time opens the solve in its window. */}
                 <button
                   type="button"
                   data-action="solve-show"
                   tabIndex={solve.id === tabId ? 0 : -1}
-                  aria-pressed={solve.id === shownId}
+                  aria-haspopup="dialog"
                   // What a `+` or a bracket stands for, said and as the tip: the line
                   // itself keeps the file's notation (DESIGN.md section 8).
                   aria-label={spokenResult(solve, precision)}
@@ -571,16 +557,6 @@ export const SolveList = memo(function SolveList({
                       return;
                     }
                     if (!enabled) return;
-                    if (
-                      onHistory &&
-                      picked.size === 0 &&
-                      !click.shiftKey &&
-                      !click.metaKey &&
-                      !click.ctrlKey
-                    ) {
-                      onHistory(solve.id, click.currentTarget);
-                      return;
-                    }
                     if (click.shiftKey) void app.selectRange(solve.id);
                     else if (
                       click.metaKey ||
@@ -588,24 +564,37 @@ export const SolveList = memo(function SolveList({
                       (picked.size > 0 && pressedBy.current !== "mouse")
                     )
                       void app.toggleSelected(solve.id);
-                    else
-                      void (solve.id === newest?.id
-                        ? app.live()
-                        : app.showSolve(solve.id));
+                    else onOpen?.(solve.id, click.currentTarget);
                   }}
                 >
                   <span data-part="solve-time">
                     {formatFileResult(solve, precision)}
                   </span>
                 </button>{" "}
-                {solve.repeats ? (
-                  <span
-                    data-part="solve-repeats"
-                    title={text.repeat.count(solve.repeats + 1)}
-                  >
-                    ×{solve.repeats + 1}
+                {(solve.comment !== null || solve.repeats) && (
+                  <span data-part="solve-marks">
+                    {solve.comment !== null && (
+                      // The least mark that a line has a comment: the file's own `//`.
+                      <span
+                        data-part="solve-noted"
+                        role="img"
+                        aria-label={`${text.comment}: ${solve.comment}`}
+                        title={`${text.commentPrefix}${solve.comment}`}
+                      >
+                        {text.commentPrefix.trim()}
+                      </span>
+                    )}
+                    {solve.repeats ? (
+                      // How many attempts its scramble had.
+                      <span
+                        data-part="solve-repeats"
+                        title={text.repeat.count(solve.repeats + 1)}
+                      >
+                        ×{solve.repeats + 1}
+                      </span>
+                    ) : null}
                   </span>
-                ) : null}{" "}
+                )}{" "}
                 {extendedFile && timed && (
                   <>
                     <span data-part="solve-ao5">
@@ -616,58 +605,7 @@ export const SolveList = memo(function SolveList({
                     </span>{" "}
                   </>
                 )}
-                {extendedFile && solve.comment !== null && (
-                  <span data-part="solve-comment">
-                    {text.commentPrefix}
-                    {solve.comment}
-                  </span>
-                )}{" "}
-                {extendedFile && editing === solve.id ? (
-                  <form
-                    data-part="comment-form"
-                    onSubmit={(submit) => {
-                      submit.preventDefault();
-                      void app.setComment(solve, comment);
-                      refocus.current = solve.id;
-                      setEditing(null);
-                    }}
-                  >
-                    <label>
-                      {text.comment}
-                      <textarea
-                        data-part="comment-input"
-                        name="solve-comment"
-                        autoComplete="off"
-                        // biome-ignore lint/a11y/noAutofocus: opened by its own button; the keyboard follows.
-                        autoFocus
-                        onKeyDown={(key) => {
-                          if (key.key !== "Escape") return;
-                          // Esc leaves the comment as it was and stays on the line.
-                          key.preventDefault();
-                          key.stopPropagation();
-                          refocus.current = solve.id;
-                          setEditing(null);
-                        }}
-                        value={comment}
-                        onChange={(change) =>
-                          setComment(change.currentTarget.value)
-                        }
-                      />
-                    </label>
-                    <button type="submit" data-action="comment-save">
-                      {text.save}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        refocus.current = solve.id;
-                        setEditing(null);
-                      }}
-                    >
-                      {text.cancel}
-                    </button>
-                  </form>
-                ) : picked.size === 1 && picked.has(solve.id) ? (
+                {picked.size === 1 && picked.has(solve.id) && (
                   // One picked line is a place in the file: the session can part there.
                   <button
                     type="button"
@@ -677,34 +615,6 @@ export const SolveList = memo(function SolveList({
                   >
                     {text.splitHere}
                   </button>
-                ) : (
-                  extendedFile &&
-                  enabled && (
-                    <button
-                      type="button"
-                      data-action="comment-edit"
-                      data-existing={solve.comment !== null || undefined}
-                      tabIndex={-1}
-                      onClick={() => {
-                        if (onPhoneComment && isTouchPhone()) {
-                          onPhoneComment(solve);
-                          return;
-                        }
-                        setComment(solve.comment ?? "");
-                        setEditing(solve.id);
-                      }}
-                    >
-                      <span data-word="comment-placeholder">
-                        {text.comment}
-                      </span>
-                      {solve.comment !== null && (
-                        <span data-word="comment-existing">
-                          {text.commentPrefix}
-                          {solve.comment}
-                        </span>
-                      )}
-                    </button>
-                  )
                 )}
               </li>,
             ])}

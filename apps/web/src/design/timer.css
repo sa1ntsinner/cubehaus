@@ -809,10 +809,25 @@ main > [data-part="file"] > [data-part="solves"] {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
+/* A line is its time. Its number in the session keeps its own room at the line's start
+   and shows there only for the line pointed at, walked to with the keys, on show or
+   picked (owner, 2026-12-02: no column of numbers; the number is in the solve's window). */
 [data-part="solve-no"] {
   font-family: var(--font-mono);
   font-size: max(var(--text-floor), calc(14px * var(--size-times, 1)));
   color: var(--gutter);
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+[data-part="solves"]
+  > li:is([data-shown], [data-selected], :has(:focus-visible))
+  > [data-part="solve-no"] {
+  opacity: 1;
+}
+@media (hover: hover) {
+  [data-part="solves"] > li:hover > [data-part="solve-no"] {
+    opacity: 1;
+  }
 }
 /* An empty session before the first solve: how to start, as a comment where the first
    line will stand. */
@@ -837,7 +852,7 @@ main:not([data-phase="idle"], [data-phase="stopped"])
   [data-part="solves-empty"] {
   visibility: hidden;
 }
-/* The time is the row's button: it shows that solve in the middle. */
+/* The time is the row's button: it opens that solve in its window. */
 [data-action="solve-show"] {
   grid-column: 3;
   grid-row: 1;
@@ -847,27 +862,22 @@ main:not([data-phase="idle"], [data-phase="stopped"])
 [data-part="solves"] [data-action="solve-show"]:active:not(:disabled) {
   --press: 1;
 }
-/* On touch the whole line is the time's target, not the 48 px of its figures: the line
-   keeps its 26-27 px pitch (section 4), so the target runs across it instead (2026-11-26).
-   The line's other words stay their own targets above it. */
-@media (pointer: coarse) {
-  [data-part="solves"] > li {
-    position: relative;
-  }
-  [data-part="solves"] [data-action="solve-show"]::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-  }
-  [data-part="solves"] > li button:not([data-action="solve-show"]) {
-    position: relative;
-    z-index: 1;
-  }
-  /* The comment word takes the line's height and a little either side. */
-  [data-part="solves"] [data-action="comment-edit"] {
-    margin: -5px calc(-1 * var(--s2));
-    padding: 5px var(--s2);
-  }
+/* The whole line is the time's target, not the 48 px of its figures. The line's other
+   word (Divide session here) stays its own target above it. */
+[data-part="solves"] > li {
+  position: relative;
+}
+[data-part="solves"] [data-action="solve-show"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+[data-part="solves"] > li button:not([data-action="solve-show"]) {
+  position: relative;
+  z-index: 1;
+}
+[data-part="solves"] > li {
+  cursor: pointer;
 }
 [data-part="solve-time"] {
   font-family: var(--font-solid);
@@ -901,50 +911,21 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
 [data-part="solves"] [data-part="solve-ao12"] {
   display: none;
 }
-[data-part="solve-comment"] {
-  grid-column: 1 / -1;
-  font-size: max(var(--text-floor), calc(13px * var(--size-times, 1)));
-  color: var(--gutter);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-[data-part="solves"] [data-action="comment-edit"] {
+/* What a line carries besides its time, beside the time: `//` for a comment (the text is
+   its tip and stands in the solve's window), `×3` for a scramble timed again. */
+[data-part="solve-marks"] {
   grid-column: 2;
   grid-row: 1;
-  justify-self: start;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  justify-self: end;
+  display: inline-flex;
+  gap: 1ch;
+  font-family: var(--font-mono);
   font-size: max(var(--text-floor), calc(13px * var(--size-times, 1)));
   color: var(--gutter);
-  opacity: 0;
+  white-space: nowrap;
 }
-[data-part="solves"] > :where(li[data-selected]) [data-action="comment-edit"] {
-  color: var(--dim);
-}
-@media (hover: hover) {
-  [data-part="solves"] > li:hover [data-action="comment-edit"] {
-    opacity: 1;
-  }
-}
-[data-part="solves"] [data-action="comment-edit"]:focus-visible {
-  opacity: 1;
-}
-/* A finger has no hover to bring the word out, and a word that appears at the first tap
-   costs iOS a second one. On a touch screen it stands, quiet, on the line on show (a tap
-   on a time puts a line on show), else on the newest line: one tap opens the field. */
-@media (hover: none) {
-  [data-part="solves"] > li[data-shown] [data-action="comment-edit"],
-  [data-part="solves"]:not(:has(> li[data-shown]))
-    > li[data-newest]
-    [data-action="comment-edit"] {
-    opacity: 1;
-  }
-}
-/* One picked line offers to part the session above it, where the comment word would be:
-   in the line's own gap, so the action row keeps one line in every language. */
+/* One picked line offers to part the session above it, in the line's own gap, so the
+   action row keeps one line in every language. */
 [data-part="solves"] [data-action="solve-split"] {
   grid-column: 2;
   grid-row: 1;
@@ -957,53 +938,6 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
 }
 @media (hover: hover) {
   [data-part="solves"] [data-action="solve-split"]:hover {
-    color: var(--ink);
-  }
-}
-@media (hover: hover) {
-  [data-part="solves"] [data-action="comment-edit"]:hover {
-    color: var(--ink);
-  }
-}
-[data-part="comment-form"] {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  padding: var(--s2) 0;
-  font-size: max(var(--text-floor), calc(13px * var(--size-times, 1)));
-}
-[data-part="comment-form"] label {
-  display: grid;
-  gap: var(--s1);
-  width: 100%;
-  color: var(--gutter);
-}
-[data-part="comment-form"] textarea {
-  min-height: 3lh;
-  resize: vertical;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: none;
-  padding: var(--s2);
-}
-/* biome-ignore lint/style/noDescendingSpecificity: the rule above styles a different element */
-[data-part="comment-form"] button {
-  color: var(--dim);
-}
-/* A touch tablet keeps the file's editor: its two words get a finger's room. */
-@media (hover: none) and (pointer: coarse) and (min-width: 700px) and (
-    min-height: 461px
-  ) {
-  [data-part="comment-form"] button {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-    text-align: start;
-  }
-}
-@media (hover: hover) {
-  [data-part="comment-form"] button:hover {
     color: var(--ink);
   }
 }
@@ -1977,15 +1911,6 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
 [data-part="attempts"] > li[data-penalty="dnf"] [data-part="attempt-result"] {
   color: var(--error);
 }
-/* The file's line of a solve with repeats says how many attempts its scramble had. */
-[data-part="solves"] [data-part="solve-repeats"] {
-  grid-column: 2;
-  grid-row: 1;
-  justify-self: end;
-  font-family: var(--font-mono);
-  font-size: max(var(--text-floor), calc(13px * var(--size-times, 1)));
-  color: var(--gutter);
-}
 /* A long practice of one scramble scrolls inside the list; an edge fades only while more
    attempts lie past it, so a cut line reads as "more". */
 [data-part="attempts"][data-more-above] {
@@ -2197,10 +2122,6 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
   }
 }
 
-[data-word="comment-existing"] {
-  display: none;
-}
-
 /* The spacer is the third track in the single column and the second in the wide
    landscape grid. Match both side insets so the middle is the full screen's axis. */
 @media (max-width: 699px) and (min-height: 431px) and (hover: none) and (
@@ -2267,20 +2188,6 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-  [data-part="solves"]
-    :is([data-part="solve-comment"], [data-word="comment-placeholder"]),
-  [data-part="solves"] [data-action="comment-edit"]:not([data-existing]) {
-    display: none;
-  }
-  [data-part="solves"] [data-action="comment-edit"][data-existing] {
-    display: block;
-    opacity: 1;
-  }
-  [data-part="solves"]
-    [data-action="comment-edit"][data-existing]
-    > [data-word="comment-existing"] {
-    display: inline;
   }
   /* C on a touch phone (2026-11-24): one calm line just above the keys, the solve's time
      dim at its left, the field the rest of the width inside the page margins. Until the

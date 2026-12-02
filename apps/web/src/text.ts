@@ -31,6 +31,11 @@ const en = {
     first: "This is the first attempt",
     last: "This is the last attempt",
   },
+  // One solve, opened (screens/SolveWindow.tsx).
+  solveWindow: {
+    copy: "Copy",
+    inspection: "inspection",
+  },
   spokenRecord: "new PB",
   spokenDeleted: "Deleted.",
   noSolve: "No solve yet",
@@ -702,10 +707,6 @@ const en = {
       string,
       string,
     ],
-    phoneList: ["Tap a time in the list", "All solves"] as readonly [
-      string,
-      string,
-    ],
     phoneSession: [
       "Hold the session name",
       "All solves, rename, scrambles, picture",
@@ -733,7 +734,7 @@ const en = {
         "Touch a move of the scramble, slide along it",
         "The cube after that move",
       ],
-      ["Tap a time in the list", "Show that solve"],
+      ["Tap a time in the list", "Open that solve"],
       ["Hold a time in the list", "Select solves"],
       ["Swipe a time in the list ←", "Delete the solve"],
       ["Tap the session name", "All sessions"],
@@ -1217,6 +1218,10 @@ const ru: Text = {
     count: (n) => `${n} ${plural(n, "попытка", "попытки", "попыток")}`,
     first: "Это первая попытка",
     last: "Это последняя попытка",
+  },
+  solveWindow: {
+    copy: "Копировать",
+    inspection: "инспекция",
   },
   spokenRecord: "новый рекорд",
   spokenDeleted: "Удалено.",
@@ -1844,7 +1849,6 @@ const ru: Text = {
     },
     undo: "Отменить",
     comment: ["Смахните время ↑", "Оставить комментарий к сборке"] as const,
-    phoneList: ["Коснитесь времени в списке", "Все сборки"] as const,
     phoneSession: [
       "Зажмите название сессии",
       "Все сборки, имя, скрамблы, картинка",
@@ -1871,7 +1875,7 @@ const ru: Text = {
       ["Смахните время ↓", "DNF или снять"],
       ["Смахните скрамбл ← →", "Следующий или предыдущий скрамбл"],
       ["Коснитесь хода в скрамбле, ведите по ходам", "Куб после этого хода"],
-      ["Коснитесь времени в списке", "Показать эту сборку"],
+      ["Коснитесь времени в списке", "Открыть эту сборку"],
       ["Зажмите время в списке", "Выбрать сборки"],
       ["Смахните время в списке ←", "Удалить сборку"],
       ["Коснитесь названия сессии", "Все сессии"],
@@ -2198,13 +2202,10 @@ export const text: Text = en;
 
 /** The phone has a fourth direction on the time, after the three solve actions. */
 export function gestureList(words: Text, phone: boolean, algorithms = false) {
-  const { list, comment, phoneList, phoneSession } = words.gestures;
-  // A phone's tap on a line opens the whole session; its session name also takes a hold.
+  const { list, comment, phoneSession } = words.gestures;
+  // A phone's session name also takes a hold: the whole session is there.
   const timer = phone
-    ? list
-        .map((row, index) => (index === 7 ? phoneList : row))
-        .toSpliced(11, 0, phoneSession)
-        .toSpliced(5, 0, comment)
+    ? list.toSpliced(11, 0, phoneSession).toSpliced(5, 0, comment)
     : list;
   return algorithms ? [...timer, ...words.gestures.algorithms] : timer;
 }

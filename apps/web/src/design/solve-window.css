@@ -1,0 +1,638 @@
+/*
+ * The solve window (DESIGN.md section 8, *The solve window*): one solve, opened from its
+ * line. A window on the ground colour over the timer, which stays behind it out of focus
+ * under a veil of the ground; about seven tenths of the screen. On a narrow screen it is a
+ * sheet at the foot. Every surface, ink and edge is the active theme's own value.
+ */
+dialog[data-part="solve-window"] {
+  /* The hairline that parts the window from the page: the ink, thinned into the ground. */
+  --window-edge: color-mix(in srgb, var(--ink) 14%, var(--ground));
+  --window-pad: var(--s6);
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(max(70vw, 640px), 1040px, calc(100vw - 2 * var(--s4)));
+  height: fit-content;
+  min-height: min(70dvh, 640px, calc(100dvh - 2 * var(--s4)));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--s4));
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  background: var(--ground);
+  box-shadow:
+    0 0 0 1px var(--window-edge),
+    0 28px 80px rgb(0 0 0 / 0.28);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  outline: none;
+}
+:root[data-theme="light"] dialog[data-part="solve-window"] {
+  box-shadow:
+    0 0 0 1px var(--window-edge),
+    0 28px 80px rgb(0 0 0 / 0.12);
+}
+dialog[data-part="solve-window"][open] {
+  display: flex;
+}
+/* The veil is an element of its own under the window (feel/sheet.ts): WebKit neither blurs
+   behind a dialog's backdrop nor fades one. The backdrop itself shows nothing. */
+dialog[data-part="solve-window"]::backdrop {
+  background: transparent;
+}
+[data-part="sheet-scrim"][data-layout="solve"] {
+  background: var(--veil);
+  -webkit-backdrop-filter: var(--veil-blur);
+  backdrop-filter: var(--veil-blur);
+}
+@supports not (
+    (backdrop-filter: blur(1px)) or
+    (-webkit-backdrop-filter: blur(1px))
+  ) {
+  [data-part="sheet-scrim"][data-layout="solve"] {
+    background: var(--veil-plain);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-part="sheet-scrim"][data-layout="solve"] {
+    background: var(--veil-plain);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+:root[data-reduced-transparency]
+  [data-part="sheet-scrim"][data-layout="solve"] {
+  background: var(--veil-plain);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-contrast: more) {
+  dialog[data-part="solve-window"] {
+    --window-edge: var(--dim);
+  }
+}
+
+/* Head, the solve, its comment, its actions: four rows, the solve taking what is left. */
+[data-part="solve-window-box"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  row-gap: var(--s4);
+  padding: var(--s4) var(--window-pad) var(--s5);
+  outline: none;
+}
+
+/* ---- the head: which solve it is, between the steps to its neighbours; the way out ---- */
+[data-part="solve-window-head"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s1);
+  min-height: 44px;
+}
+[data-part="solve-window-meta"] {
+  margin: 0;
+  min-width: 9ch;
+  font: 500 15px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  text-align: center;
+  white-space: nowrap;
+}
+[data-part="solve-window-head"] > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--gutter);
+  font: 400 22px / 1 var(--font-mono);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    var(--press-t);
+}
+[data-part="solve-window-head"] > [data-action="solve-earlier"]::before {
+  content: "‹" / "";
+}
+[data-part="solve-window-head"] > [data-action="solve-later"]::before {
+  content: "›" / "";
+}
+[data-part="solve-window-head"] > [data-action="dialog-close"] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: calc(var(--s3) - var(--window-pad) + var(--s1));
+}
+[data-part="solve-window-head"] > [data-action="dialog-close"]::before {
+  content: "×" / "";
+}
+/* Nothing that way: it keeps its place and reads as dimmed, as the scramble's step does. */
+[data-part="solve-window-head"] > button[aria-disabled="true"] {
+  opacity: 0.4;
+}
+@media (hover: hover) {
+  [data-part="solve-window-head"] > button:not([aria-disabled="true"]):hover {
+    background: var(--line);
+    color: var(--ink);
+  }
+}
+[data-part="solve-window"] button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---- the solve: its scramble across the top, as on the timer; under it the result at
+   the left and the puzzle as that scramble leaves it at the right ---- */
+[data-part="solve-window-body"] {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(min-content, 1fr);
+  align-items: center;
+  gap: var(--s5) var(--s6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+[data-part="solve-window-body"]::-webkit-scrollbar {
+  display: none;
+}
+/* Centred, its lines of even length. It reads, selects and copies as written. */
+[data-part="solve-window-scramble"] {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  font: 500 22px / 1.5 var(--font-mono);
+  word-spacing: -0.3ch;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  /* The ground behind the move under a finger lies inside the scramble's own layer, and
+     a finger on the moves walks them: it scrolls nothing (design/scrub.css). */
+  position: relative;
+  isolation: isolate;
+  touch-action: none;
+}
+[data-part="solve-window-scramble"]:is([data-scrub], [data-scrub-return]) {
+  z-index: 4;
+}
+/* The window's own picture comes over to the card, as the timer's does. */
+[data-part="solve-window-picture"][data-scrub-raised] {
+  position: relative;
+  z-index: 5;
+  pointer-events: none;
+}
+[data-part="solve-window-picture"][data-scrub-raised="fly"] {
+  transition:
+    translate 200ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    scale 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+[data-part="solve-window-scramble"] [data-part="balanced-scramble-break"] {
+  display: none;
+}
+[data-part="solve-window-scramble"]:is(
+  [data-event="444"],
+  [data-event="555"],
+  [data-event="444bf"],
+  [data-event="555bf"],
+  [data-event="sq1"],
+  [data-event="clock"]
+) {
+  font-size: 18px;
+}
+[data-part="solve-window-scramble"]:is(
+  [data-event="666"],
+  [data-event="777"],
+  [data-event="minx"],
+  [data-event="333mbf"],
+  [data-event="fto"]
+) {
+  font-size: 15px;
+  line-height: 1.45;
+}
+/* Under the mouse the moves still to come step back, and the picture is the puzzle after
+   the move pointed at (design/picture.css has the same on the timer). */
+[data-part="solve-window-scramble"][data-upto] [data-after] {
+  color: var(--gutter);
+}
+
+[data-part="solve-window-result"] {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  text-align: center;
+}
+[data-part="solve-window-result"]:only-child,
+[data-part="solve-window-scramble"]
+  + [data-part="solve-window-result"]:last-child {
+  grid-column: 1 / -1;
+}
+[data-part="solve-window-result"] > p {
+  margin: 0;
+}
+[data-part="solve-window-time"] {
+  --hue: var(--ink);
+  --stroke: max(1.5px, 0.016em);
+  color: var(--hue);
+  font: 700 clamp(72px, 8.4vw, 124px) / 1 var(--font-solid);
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+[data-part="solve-window-time"][data-long] {
+  font-size: clamp(40px, 4.4vw, 64px);
+}
+/* The session's best, in the hue the list and the timer give it. */
+[data-part="solve-window-time"][data-record]:where([data-penalty="ok"]) {
+  --hue: var(--pb);
+}
+/* The letter materials of the timer (DESIGN.md section 6): +2 hatched, DNF hollow. */
+[data-part="solve-window-time"][data-penalty="plus2"] {
+  --hue: var(--warn);
+}
+[data-part="solve-window-time"][data-penalty="dnf"] {
+  --hue: var(--error);
+}
+[data-part="solve-window-time"]:is(
+  [data-penalty="plus2"],
+  [data-penalty="dnf"]
+) {
+  color: transparent;
+  -webkit-text-stroke: var(--stroke) var(--hue);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+[data-part="solve-window-time"][data-penalty="plus2"] {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--hue) 0 0.05em,
+    transparent 0.05em 0.13em
+  );
+}
+/* The averages this solve closed, as the two under the timer's own time. */
+[data-part="solve-window-averages"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s1) var(--s5);
+  margin-block-start: var(--s2);
+  font: 700 22px / 1.3 var(--font-solid);
+  white-space: nowrap;
+}
+[data-part="solve-window"] [data-part="slot-name"] {
+  font: 400 0.68em var(--font-mono);
+  color: var(--dim);
+  margin-inline-end: 0.35em;
+}
+[data-part="solve-window-result"] > [data-part="split-line"] {
+  flex-wrap: wrap;
+  font-size: 14px;
+  white-space: normal;
+}
+/* When it was solved and, where one was counted, its inspection: one quiet line. */
+[data-part="solve-window-facts"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 2ch;
+  margin-block-start: var(--s2);
+  font: 400 14px / 1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+[data-part="solve-window-picture"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: clamp(132px, 30dvh, 250px);
+}
+[data-part="solve-window-picture"] > svg {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  overflow: visible;
+}
+/* The window itself arrives; its picture does not light up tile by tile inside it, and
+   under the pointer it is the new state at once. */
+[data-part="solve-window-picture"] [data-sticker] {
+  animation: none;
+  transition: fill 160ms ease;
+}
+[data-part="solve-window-picture"][data-stepping] [data-sticker] {
+  transition: none;
+}
+
+/* ---- the comment: a quiet line that is its own field ---- */
+[data-part="solve-window-comment"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 1ch;
+  border-block-end: 1px solid transparent;
+  cursor: text;
+  transition: border-color 120ms ease;
+}
+[data-part="solve-window-comment"] > span {
+  font: 400 16px / 1.5 var(--font-mono);
+  color: var(--gutter);
+}
+[data-part="solve-window-comment"] > textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(1lh + 2 * var(--s2));
+  max-height: calc(4lh + 2 * var(--s2));
+  margin: 0;
+  padding: var(--s2) 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--dim);
+  caret-color: var(--prime);
+  /* 16 px, so iOS does not zoom into the field. */
+  font: 400 16px / 1.5 var(--font-ui);
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+[data-part="solve-window-comment"] > textarea::placeholder {
+  color: var(--gutter);
+  opacity: 1;
+}
+[data-part="solve-window-comment"]:focus-within {
+  border-block-end-color: var(--dim);
+}
+[data-part="solve-window-comment"]:focus-within > textarea {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  [data-part="solve-window-comment"]:hover:not(:focus-within) {
+    border-block-end-color: var(--window-edge);
+  }
+}
+
+/* ---- the actions: Solve again is the window's one filled control; the rest are words on
+   the ground, `dim` at rest, in their meaning's hue only when set (section 17a) ---- */
+[data-part="solve-window-actions"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 48px;
+}
+[data-part="solve-window-actions"] > button {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--dim);
+  font: 600 15px / 1.2 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 120ms ease,
+    background-color 120ms ease,
+    var(--press-t);
+}
+[data-part="solve-window-actions"] > [data-action="solve-repeat"] {
+  min-height: 48px;
+  margin-inline-end: auto;
+  padding: 0 var(--s5);
+  border-radius: 24px;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 16px;
+}
+/* With no Solve again (a puzzle that is not timed) the words still stand at the end. */
+[data-part="solve-window-actions"]
+  > :first-child:not([data-action="solve-repeat"]) {
+  margin-inline-start: auto;
+}
+[data-part="solve-window-actions"]
+  > [data-action="penalty-plus2"][aria-pressed="true"] {
+  color: var(--warn);
+}
+[data-part="solve-window-actions"]
+  > [data-action="penalty-dnf"][aria-pressed="true"] {
+  color: var(--error);
+}
+@media (hover: hover) {
+  [data-part="solve-window-actions"] > button:hover {
+    color: var(--ink);
+  }
+  [data-part="solve-window-actions"] > [data-action="solve-repeat"]:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+  }
+  [data-part="solve-window-actions"] > [data-action="solve-delete"]:hover {
+    color: var(--error);
+  }
+}
+/* Copy and Copied stand in one place, the wider of the two holding its room. */
+[data-part="solve-window-actions"] > [data-action="solve-copy"] {
+  display: inline-grid;
+  place-items: center;
+}
+[data-part="solve-window-actions"] > [data-action="solve-copy"] > span {
+  grid-area: 1 / 1;
+  transition: opacity 120ms ease;
+}
+[data-part="solve-window-actions"]
+  > [data-action="solve-copy"]
+  > span:not([data-shown]) {
+  opacity: 0;
+}
+
+/* ---- a short window (a phone on its side, a small laptop window): tighter, the solve
+   scrolling inside it if it must ---- */
+@media (min-width: 700px) and (max-height: 620px) {
+  dialog[data-part="solve-window"] {
+    --window-pad: var(--s5);
+  }
+  [data-part="solve-window-box"] {
+    row-gap: var(--s2);
+    padding-block: var(--s2) var(--s3);
+  }
+  [data-part="solve-window-body"] {
+    row-gap: var(--s3);
+  }
+  [data-part="solve-window-time"] {
+    font-size: clamp(56px, 16dvh, 96px);
+  }
+  [data-part="solve-window-picture"] {
+    height: clamp(104px, 28dvh, 180px);
+  }
+  [data-part="solve-window-scramble"] {
+    font-size: 18px;
+  }
+}
+
+/* A phone on its side: the result, its scramble and its picture, and nothing under them. */
+@media (min-width: 700px) and (max-height: 440px) {
+  [data-part="solve-window-box"] {
+    row-gap: var(--s1);
+    padding-block: var(--s1) var(--s2);
+  }
+  [data-part="solve-window-body"] {
+    row-gap: var(--s2);
+  }
+  [data-part="solve-window-scramble"] {
+    font-size: 16px;
+  }
+  [data-part="solve-window-time"] {
+    font-size: 52px;
+  }
+  [data-part="solve-window-averages"] {
+    margin-block-start: 0;
+    font-size: 18px;
+  }
+  [data-part="solve-window-result"] {
+    gap: var(--s1);
+  }
+  [data-part="solve-window-facts"],
+  [data-part="solve-window-result"] > [data-part="split-line"] {
+    display: none;
+  }
+  [data-part="solve-window-picture"] {
+    height: 112px;
+  }
+}
+
+/* ---- a narrow screen: a sheet at the foot, everything in one column, the actions under
+   the thumb. Seven tenths of a phone would not hold a solve; the sheet takes what its
+   content needs, up to the screen less the status bar. ---- */
+@media (max-width: 699px) {
+  dialog[data-part="solve-window"] {
+    --window-pad: max(
+      var(--s4),
+      env(safe-area-inset-left),
+      env(safe-area-inset-right)
+    );
+    inset: auto 0 var(--keyboard-inset, 0px);
+    width: 100%;
+    min-height: 0;
+    max-height: calc(
+      100dvh -
+      var(--keyboard-inset, 0px) -
+      env(safe-area-inset-top) -
+      var(--s4)
+    );
+    margin: 0;
+    border-radius: 22px 22px 0 0;
+  }
+  [data-part="solve-window-box"] {
+    row-gap: var(--s3);
+    padding: var(--s2) var(--window-pad)
+      max(var(--s4), env(safe-area-inset-bottom));
+  }
+  [data-part="solve-window-head"] > [data-action="dialog-close"] {
+    inset-inline-end: calc(-1 * var(--s2));
+  }
+  [data-part="solve-window-body"] {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s4);
+    padding-block: var(--s2);
+  }
+  [data-part="solve-window-body"] > * {
+    flex: none;
+  }
+  /* On a short screen the picture is what gives way. */
+  [data-part="solve-window-body"] > [data-part="solve-window-picture"] {
+    flex: 0 1 auto;
+    height: clamp(96px, 20dvh, 170px);
+    min-height: 72px;
+  }
+  [data-part="solve-window-scramble"] {
+    font-size: clamp(16px, 5vw, 19px);
+    line-height: 1.45;
+  }
+  [data-part="solve-window-scramble"]:is(
+    [data-event="444"],
+    [data-event="555"],
+    [data-event="444bf"],
+    [data-event="555bf"],
+    [data-event="sq1"],
+    [data-event="clock"]
+  ) {
+    font-size: 16px;
+  }
+  [data-part="solve-window-scramble"]:is(
+    [data-event="666"],
+    [data-event="777"],
+    [data-event="minx"],
+    [data-event="333mbf"],
+    [data-event="fto"]
+  ) {
+    font-size: 13px;
+  }
+  /* A megaminx line is ten turns and its U: it stays one line down to the narrowest phone. */
+  [data-part="solve-window-scramble"][data-event="minx"] {
+    font-size: min(13px, 3.3vw);
+    text-wrap: wrap;
+  }
+  [data-part="solve-window-time"] {
+    font-size: clamp(64px, 20vw, 84px);
+  }
+  [data-part="solve-window-time"][data-long] {
+    font-size: clamp(32px, 10vw, 44px);
+  }
+  [data-part="solve-window-averages"] {
+    font-size: 20px;
+  }
+  /* While the comment is written the keys take half the screen: the sheet keeps the head,
+     the result and the field, and gives the rest back when the keys go. */
+  [data-part="solve-window-box"][data-typing]
+    :is(
+      [data-part="solve-window-scramble"],
+      [data-part="solve-window-picture"],
+      [data-part="split-line"],
+      [data-part="solve-window-facts"]
+    ) {
+    display: none;
+  }
+  /* Solve again across the sheet; under it the four words, each a finger's target. */
+  [data-part="solve-window-actions"] {
+    flex-wrap: wrap;
+    gap: var(--s1);
+  }
+  [data-part="solve-window-actions"] > button {
+    flex: 1 1 auto;
+    min-height: 48px;
+    padding: 0 var(--s1);
+    font-size: clamp(14px, 4.2vw, 16px);
+  }
+  [data-part="solve-window-actions"] > [data-action="solve-repeat"] {
+    flex: 1 0 100%;
+    margin: 0 0 var(--s1);
+    font-size: 17px;
+  }
+  [data-part="solve-window-actions"]
+    > :first-child:not([data-action="solve-repeat"]) {
+    margin-inline-start: 0;
+  }
+}

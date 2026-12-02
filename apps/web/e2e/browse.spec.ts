@@ -2,7 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { keyboardSolve, setResultEntry } from "./helpers";
 
-// Task 12: ↑ ↓ and a tap on a row show a past solve in the middle; every edit goes to it.
+// ↑ ↓ show a past solve in the middle and every edit goes to it; a click on a line opens
+// that solve in its window, over the timer as it was.
 
 const moveButton = (page: Page) =>
   page.locator('[data-part="last-actions"] [data-action="solve-move"]');
@@ -10,6 +11,10 @@ const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
 const solves = (page: Page) => part(page, "solves").locator("[data-solve-id]");
 const shownRow = (page: Page) => part(page, "solves").locator("li[data-shown]");
+/** The timer's page: it carries the number of the past solve on show, if any. */
+const stage = (page: Page) => page.locator("main[data-phase]");
+const solveWindow = (page: Page) =>
+  page.locator('dialog[data-part="solve-window"]');
 
 /** A session of `count` synthetic solves, one every two minutes from 1 January 2025. */
 async function openHistory(page: Page, count: number) {
@@ -24,9 +29,6 @@ async function openHistory(page: Page, count: number) {
 async function press(page: Page, key: string, times: number) {
   for (let i = 0; i < times; i++) await page.keyboard.press(key);
 }
-
-/** The line under a past solve: its number, then a date that names 2025 (not this year). */
-const meta = (no: number) => new RegExp(`^No\\. ${no} · .*\\b202[45]\\b`);
 
 async function addTypedSolve(page: Page, time: string) {
   await expect(part(page, "scramble")).toHaveAttribute("data-ready", "true");
@@ -53,7 +55,7 @@ test("↑ walks past the newest page; C, 2, D and Backspace edit the solve on sh
   const count = solves(page).first();
 
   await press(page, "ArrowUp", 202);
-  await expect(part(page, "time-meta")).toHaveText(meta(3), {
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "3", {
     timeout: 30_000,
   });
   await expect(time).toHaveAttribute("data-browsing", "true");
@@ -76,8 +78,8 @@ test("↑ walks past the newest page; C, 2, D and Backspace edit the solve on sh
   await expect(field).toHaveCount(0);
   await expect(part(page, "time-comment")).toHaveText("// Lost the cross");
   await expect(
-    shownRow(page).locator('[data-part="solve-comment"]'),
-  ).toHaveText("// Lost the cross");
+    shownRow(page).locator('[data-part="solve-noted"]'),
+  ).toHaveAttribute("title", "// Lost the cross");
 
   // 2 and D twice each: on and off again, on the past solve only.
   await page.keyboard.press("Digit2");
@@ -97,23 +99,23 @@ test("↑ walks past the newest page; C, 2, D and Backspace edit the solve on sh
 
   // Backspace takes the past solve away and shows the one before; Mod+Z brings it back.
   await page.keyboard.press("Backspace");
-  await expect(part(page, "time-meta")).toHaveText(meta(2));
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "2");
   await expect(count).toHaveAttribute("aria-setsize", "204");
   await page.keyboard.press("ControlOrMeta+KeyZ");
-  await expect(part(page, "time-meta")).toHaveText(meta(3));
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "3");
   await expect(part(page, "time-comment")).toHaveText("// Lost the cross");
   await expect(count).toHaveAttribute("aria-setsize", "205");
 
   // Past the first solve there is nothing: the time says so and stays.
   await press(page, "ArrowUp", 2);
-  await expect(part(page, "time-meta")).toHaveText(meta(1));
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "1");
   await page.keyboard.press("ArrowUp");
   await expect(time).toHaveAttribute("data-feedback", "unavailable");
   await expect(part(page, "time-status")).toHaveText("No earlier solve");
-  await expect(part(page, "time-meta")).toHaveText(meta(1));
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "1");
 
   await page.keyboard.press("ArrowDown");
-  await expect(part(page, "time-meta")).toHaveText(meta(2));
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "2");
   await expect(shownRow(page)).toBeInViewport();
   // A scroll by hand stays where the hand left it, though pages load around it.
   const file = part(page, "solves");
@@ -127,11 +129,11 @@ test("↑ walks past the newest page; C, 2, D and Backspace edit the solve on sh
   const after = await scrolled();
   await page.waitForTimeout(400);
   expect(await scrolled()).toBe(after);
-  await expect(part(page, "time-meta")).toHaveText(meta(2));
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "2");
   // Esc is back to now: the newest time, the file at its newest row.
   await page.keyboard.press("Escape");
   await expect(time).not.toHaveAttribute("data-browsing");
-  await expect(part(page, "time-meta")).toHaveCount(0);
+  await expect(stage(page)).not.toHaveAttribute("data-shown-no");
   await expect(time).toHaveText(newestTime ?? "");
   await expect(newest).toBeInViewport();
   await expect(newest).toHaveAttribute("data-penalty", "ok");
@@ -155,36 +157,83 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
       .filter({ has: page.locator(`[data-part="solve-no"]:text-is("${no}")`) })
       .locator('[data-action="solve-show"]');
 
+  const win = solveWindow(page);
+  const shownTime = win.locator('[data-part="solve-window-time"]');
+  const number = win.locator('[data-part="solve-window-no"]');
+
+  // A click opens that solve in its window; the timer behind it stays on the newest.
   await show("1").click();
-  await expect(time).toHaveText("12.34");
-  await expect(time).toHaveAttribute("data-browsing", "true");
-  await expect(show("1")).toHaveAttribute("aria-pressed", "true");
+  await expect(win).toBeVisible();
+  await expect(shownTime).toHaveText("12.34");
+  await expect(number).toHaveText("No. 1");
+  await expect(time).toHaveText("11.50");
+  await expect(time).not.toHaveAttribute("data-browsing");
+  await expect(stage(page)).not.toHaveAttribute("data-shown-no");
   // This year's solve has no year in its date.
-  await expect(part(page, "time-meta")).toHaveText(/^No\. 1 · /);
-  await expect(part(page, "time-meta")).not.toHaveText(
+  await expect(win.locator("time")).not.toHaveText(
     new RegExp(`\\b${new Date().getFullYear()}\\b`),
   );
+  await expect(
+    win.locator('[data-part="solve-window-scramble"]'),
+  ).toBeVisible();
+  await expect(
+    win.locator('[data-part="solve-window-picture"] svg'),
+  ).toBeVisible();
 
-  await show("3").click();
-  await expect(time).toHaveText("11.50");
-  await expect(part(page, "time-meta")).toHaveCount(0);
+  // → steps to the solve after, ← to the one before; past either end it stays.
+  await page.keyboard.press("ArrowRight");
+  await expect(shownTime).toHaveText("10.00");
+  await expect(number).toHaveText("No. 2");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(number).toHaveText("No. 1");
+  await expect(win.locator('[data-action="solve-earlier"]')).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await win.locator('[data-action="solve-later"]').click();
+  await expect(number).toHaveText("No. 2");
 
-  await show("2").click();
-  await expect(time).toHaveText("10.00");
-  await page.locator("main").focus();
+  // Esc closes it: the timer is where it was, and the focus is on that solve's line.
   await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
   await expect(time).toHaveText("11.50");
-  await expect(part(page, "time-meta")).toHaveCount(0);
+  await expect(shownRow(page)).toHaveCount(0);
+  await expect(show("2")).toBeFocused();
+
+  // A press on the page behind it closes it too, and so does its ×.
+  await show("2").click();
+  await expect(win).toBeVisible();
+  await page.mouse.click(8, 8);
+  await expect(win).toHaveCount(0);
+  await show("2").click();
+  await win.locator('[data-action="dialog-close"]').click();
+  await expect(win).toHaveCount(0);
+
+  // Enter on the timer opens the newest solve; on a line walked to with Tab, that line's.
+  await page.locator("main").focus();
+  await page.keyboard.press("Enter");
+  await expect(number).toHaveText("No. 3");
+  await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
 
   // Holding Space to start goes back to now first, with the scramble to be timed.
   const scramble = part(page, "scramble");
   const live = await scramble.textContent();
-  await show("2").click();
+  await page.locator("main").focus();
+  await page.keyboard.press("ArrowUp");
   await expect(time).toHaveText("10.00");
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "2");
   await expect(scramble).not.toHaveText(live ?? "");
+  // Opened while a past solve is on show, the window leaves the timer on that solve.
+  await page.keyboard.press("Enter");
+  await expect(number).toHaveText("No. 2");
+  await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "2");
   await page.locator("main").focus();
   await page.keyboard.down("Space");
-  await expect(part(page, "time-meta")).toHaveCount(0);
+  await expect(stage(page)).not.toHaveAttribute("data-shown-no");
   await expect(time).not.toHaveAttribute("data-browsing");
   await expect(scramble).toHaveText(live ?? "");
   await page.keyboard.up("Space");
@@ -278,7 +327,7 @@ test.describe("picking lines on a touch screen", () => {
     await expect(picked).toHaveCount(1);
     await held.dispatchEvent("pointerup", { pointerType: "touch", ...at });
     await held.dispatchEvent("click");
-    await expect(part(page, "time-meta")).toHaveCount(0);
+    await expect(stage(page)).not.toHaveAttribute("data-shown-no");
     await expect(moveButton(page)).toHaveText("Move 1");
     await expect(picked.first()).toBeInViewport({ ratio: 1 });
 
@@ -299,13 +348,13 @@ test.describe("picking lines on a touch screen", () => {
     await expect(part(page, "last-actions")).not.toHaveAttribute(
       "data-selecting",
     );
-    // With nothing picked a tap opens the whole session on that line (DESIGN.md section 8).
+    // With nothing picked a tap opens that line's solve (DESIGN.md section 8).
     await time("2").tap();
-    const sheet = page.locator('dialog[data-part="solve-history"]');
+    const sheet = solveWindow(page);
     await expect(sheet).toBeVisible();
-    await expect(
-      sheet.locator('li[data-shown] [data-part="history-no"]'),
-    ).toHaveText("2");
+    await expect(sheet.locator('[data-part="solve-window-no"]')).toHaveText(
+      "No. 2",
+    );
   });
 });
 
@@ -321,7 +370,7 @@ test("R times a past scramble again; its attempts stay with it and out of the av
   const sessionAo5 = await ao5.textContent();
 
   await press(page, "ArrowUp", 3);
-  await expect(part(page, "time-meta")).toHaveText(meta(9));
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "9");
   const rootTime = await time.textContent();
   const rootScramble = await scramble.textContent();
   await page.keyboard.press("KeyR");
@@ -356,9 +405,11 @@ test("R times a past scramble again; its attempts stay with it and out of the av
   await page.locator("main").focus();
   await expect(ao5).toHaveText(sessionAo5 ?? "");
   await press(page, "ArrowUp", 3);
-  await expect(part(page, "time-meta")).toHaveText(meta(9));
-  // The pointer's way in: the word after the date.
-  await page.locator('[data-action="solve-repeat"]').click();
+  await expect(stage(page)).toHaveAttribute("data-shown-no", "9");
+  // The pointer's way in: Solve again in the solve's window.
+  await page.keyboard.press("Enter");
+  await solveWindow(page).locator('[data-action="solve-repeat"]').click();
+  await expect(solveWindow(page)).toHaveCount(0);
   await expect(attempts).toHaveCount(3);
 
   // ↑ picks the attempt before; Backspace deletes it, undo puts it back.
@@ -382,7 +433,7 @@ test("R times a past scramble again; its attempts stay with it and out of the av
   // Esc brings the waiting scramble back; the next solve is an ordinary one.
   await page.keyboard.press("Escape");
   await expect(attempts).toHaveCount(0);
-  await expect(part(page, "time-meta")).toHaveCount(0);
+  await expect(stage(page)).not.toHaveAttribute("data-shown-no");
   await expect(scramble).not.toHaveText(rootScramble ?? "");
   await keyboardSolve(page);
   await expect(
@@ -429,27 +480,41 @@ test("an older solve opened by a click takes the comment, +2, DNF and delete; th
       has: page.locator(`[data-part="solve-no"]:text-is("${no}")`),
     });
   await row("1").locator('[data-action="solve-show"]').click();
-  await expect(part(page, "time")).toHaveText("12.34");
-  await page.locator("main").focus();
+  const win = solveWindow(page);
+  await expect(win.locator('[data-part="solve-window-time"]')).toHaveText(
+    "12.34",
+  );
 
+  // C goes to the comment; Enter keeps it and gives the keys back to the window.
   await page.keyboard.press("KeyC");
-  const field = part(page, "time-comment-input");
+  const field = win.locator("textarea");
   await expect(field).toBeFocused();
   await field.pressSequentially("old one");
   await field.press("Enter");
-  await expect(row("1").locator('[data-part="solve-comment"]')).toHaveText(
+  await expect(field).not.toBeFocused();
+  await expect(row("1").locator('[data-part="solve-noted"]')).toHaveAttribute(
+    "title",
     "// old one",
   );
-  await expect(row("2").locator('[data-part="solve-comment"]')).toHaveCount(0);
+  await expect(row("2").locator('[data-part="solve-noted"]')).toHaveCount(0);
+  // Esc in the field leaves the comment as it was and the window open.
+  await field.click();
+  await field.pressSequentially(" and more");
+  await field.press("Escape");
+  await expect(win).toBeVisible();
+  await expect(field).toHaveValue("old one");
 
-  const actions = part(page, "last-actions");
-  await actions.locator('[data-action="penalty-plus2"]').click();
+  await win.locator('[data-action="penalty-plus2"]').click();
   await expect(row("1")).toHaveAttribute("data-penalty", "plus2");
   await expect(row("2")).toHaveAttribute("data-penalty", "ok");
-  await actions.locator('[data-action="penalty-dnf"]').click();
+  await expect(win.locator('[data-part="solve-window-time"]')).toHaveText(
+    "14.34+",
+  );
+  await page.keyboard.press("KeyD");
   await expect(row("1")).toHaveAttribute("data-penalty", "dnf");
   await expect(row("2")).toHaveAttribute("data-penalty", "ok");
-  await actions.locator('[data-action="solve-delete"]').click();
+  await win.locator('[data-action="solve-delete"]').click();
+  await expect(win).toHaveCount(0);
   await expect(solves(page)).toHaveCount(1);
   await expect(part(page, "solve-time").first()).toHaveText("10.00");
 });

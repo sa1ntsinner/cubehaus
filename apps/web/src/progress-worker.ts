@@ -75,6 +75,13 @@ function point(
   };
 }
 
+/*
+ * The line keeps the fastest and the slowest result of each column, so two points a
+ * column. The chart grew to the width of the page; past this many columns the line
+ * would only gain points no eye can tell apart, so a wide chart shares them out.
+ */
+const MAX_COLUMNS = 960;
+
 function sample(
   values: Float64Array,
   dates: Float64Array,
@@ -82,7 +89,7 @@ function sample(
   width: number,
 ) {
   const count = values.length - first;
-  const columns = Math.min(width, count);
+  const columns = Math.min(width, count, MAX_COLUMNS);
   const finite: number[] = [];
   const points: (ProgressPoint | null)[] = [];
   for (let column = 0; column < columns; column++) {

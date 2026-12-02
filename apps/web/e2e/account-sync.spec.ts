@@ -50,14 +50,16 @@ async function timeSolve(page: Page) {
 }
 
 async function comment(page: Page, text: string) {
-  await solves(page).first().locator('[data-action="comment-edit"]').click();
-  const input = page.locator('[data-part="comment-input"]');
+  await solves(page).first().locator('[data-action="solve-show"]').click();
+  const window = page.locator('dialog[data-part="solve-window"]');
+  const input = window.locator("textarea");
   await input.fill(text);
-  await page.locator('[data-action="comment-save"]').click();
-  await expect(input).toHaveCount(0);
+  await input.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(window).toHaveCount(0);
   await expect(
-    solves(page).first().locator('[data-word="comment-existing"]'),
-  ).toContainText(text);
+    solves(page).first().locator('[data-part="solve-noted"]'),
+  ).toHaveAttribute("title", `// ${text}`);
 }
 
 /** Each focus asks the recipient to sync; the source pushes after its 2 s debounce. */
@@ -68,10 +70,16 @@ async function sees(recipient: Page, text: string, count?: number) {
         await recipient.evaluate(() =>
           window.dispatchEvent(new Event("focus")),
         );
-        const all = await solves(recipient).allTextContents();
+        // A line carries its comment as the tip of its `//` mark.
+        const lines = await solves(recipient).count();
+        const notes = await solves(recipient)
+          .locator('[data-part="solve-noted"]')
+          .evaluateAll((marks) =>
+            marks.map((mark) => mark.getAttribute("title") ?? ""),
+          );
         return (
-          (count === undefined || all.length === count) &&
-          all.some((line) => line.includes(text))
+          (count === undefined || lines === count) &&
+          notes.some((note) => note.includes(text))
         );
       },
       { timeout: 20000, intervals: [500, 1000, 2000] },

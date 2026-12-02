@@ -18,31 +18,31 @@ dialog[data-part="average-detail"] {
   max-width: 640px;
   margin-inline: auto;
 }
-[data-part="average-detail"] h1 {
+[data-part="average-detail"] > section h1 {
   margin: var(--s4) 0 var(--s2);
   font: 700 28px var(--font-solid);
 }
-[data-part="average-detail"] button {
+[data-part="average-detail"] > section button {
   min-height: 44px;
   min-width: 44px;
 }
-[data-part="average-detail"] [data-action="dialog-close"] {
+[data-part="average-detail"] > section [data-action="dialog-close"] {
   color: var(--dim);
 }
-[data-part="average-detail"] [data-action="dialog-close"]::before {
+[data-part="average-detail"] > section [data-action="dialog-close"]::before {
   content: "←" / "";
   margin-inline-end: var(--s2);
   font-family: var(--font-mono);
 }
-[data-part="average-detail"] p,
-[data-part="average-detail"] label {
+[data-part="average-detail"] > section p,
+[data-part="average-detail"] > section label {
   color: var(--dim);
 }
-[data-part="average-detail"] label {
+[data-part="average-detail"] > section label {
   display: block;
   margin-block-start: var(--s4);
 }
-[data-part="average-detail"] ol {
+[data-part="average-detail"] > section ol {
   display: grid;
   grid-template-columns: minmax(3ch, max-content) minmax(9ch, max-content) minmax(
       0,
@@ -54,31 +54,68 @@ dialog[data-part="average-detail"] {
   list-style: none;
   font: 500 14px / 1.5 var(--font-mono);
 }
-[data-part="average-detail"] li {
+[data-part="average-detail"] > section li {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: baseline;
   overflow-wrap: anywhere;
 }
-[data-part="average-detail"] li span:first-child {
+[data-part="average-detail"] > section li span:first-child {
   color: var(--gutter);
 }
-[data-part="average-detail"] li[data-dropped] {
+[data-part="average-detail"] > section li[data-dropped] {
   color: var(--dim);
 }
-[data-part="average-detail"] [data-penalty="plus2"] span:nth-child(2) {
+[data-part="average-detail"] > section [data-penalty="plus2"] > :nth-child(2) {
   color: var(--warn);
 }
-[data-part="average-detail"] [data-penalty="dnf"] span:nth-child(2) {
+[data-part="average-detail"] > section [data-penalty="dnf"] > :nth-child(2) {
   color: var(--error);
 }
-[data-part="average-detail"] nav {
+/* A line's time opens that solve in the solve window: the figures themselves, no chrome. */
+[data-part="average-detail"] > section li > [data-action="average-solve"] {
+  justify-self: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+/* Under a pointer the line keeps its height; under a finger the time is a finger's target. */
+@media (pointer: fine) {
+  [data-part="average-detail"] > section li > [data-action="average-solve"] {
+    min-width: 0;
+    min-height: 0;
+  }
+}
+@media (hover: hover) {
+  [data-part="average-detail"]
+    > section
+    li
+    > [data-action="average-solve"]:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--gutter);
+    text-underline-offset: 0.25em;
+  }
+}
+[data-part="average-detail"]
+  > section
+  li
+  > [data-action="average-solve"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-part="average-detail"] > section nav {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2) var(--s4);
 }
-[data-part="average-detail"] button:disabled {
+[data-part="average-detail"] > section button:disabled {
   color: var(--gutter);
 }
 [data-part="average-copy-text"] {

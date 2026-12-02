@@ -810,7 +810,7 @@ for (const viewport of [
         ]) {
           const at = document.elementFromPoint(x, box.top + box.height / 2);
           const action = at?.closest("button")?.getAttribute("data-action");
-          if (action !== "solve-show" && action !== "comment-edit")
+          if (action !== "solve-show")
             out.push(
               `${line.getAttribute("value")} at ${Math.round(x)}: ${action}`,
             );

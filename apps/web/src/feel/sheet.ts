@@ -24,6 +24,7 @@ export const SHEETS = [
   "solve-history",
   "hardware-sheet",
   "source-sheet",
+  "solve-window",
 ]
   .map((part) => `dialog[open][data-part="${part}"]`)
   .join(", ");
@@ -87,9 +88,17 @@ function scrimOf(sheet: HTMLElement): HTMLElement {
   // The session grid's dim is its own material (design/grid.css): the page blurred.
   if (sheet.dataset.layout) scrim.dataset.layout = sheet.dataset.layout;
   scrim.setAttribute("aria-hidden", "true");
-  document.body.append(scrim);
+  // A sheet opened over another sheet (a solve from the whole session's list) has its dim
+  // inside that one: the page's own layer lies under every open sheet.
+  (sheet.parentElement?.closest("dialog[open]") ?? document.body).append(scrim);
   owner.sheetScrim = scrim;
   return scrim;
+}
+
+/** The veil under a sheet that has one, for a sheet that moves by its own animation. */
+export function veilOf(sheet: HTMLElement): HTMLElement | undefined {
+  const veil = (sheet as HTMLElement & { sheetScrim?: HTMLElement }).sheetScrim;
+  return veil?.isConnected ? veil : undefined;
 }
 
 /**

@@ -134,6 +134,7 @@ export const namedStates = [
   "average-fallback",
   "switch",
   "browsing",
+  "solve-window",
   "repeat",
   "comment",
   "selection",

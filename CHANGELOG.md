@@ -2,6 +2,19 @@
 
 ## 1.0.1
 
+### A solve, opened
+
+- Click or tap a solve in the list and it opens in a window of its own: the time, its scramble, the puzzle as that scramble leaves it, when it was solved, its number in the session, the ao5 and ao12 that ended on it, its splits and inspection, and its comment as a line you write in. On a phone it is a sheet at the foot of the screen.
+- Solve again is in that window, with +2, DNF, Copy and Delete. Deleting can be undone as before.
+- ← and → inside the window, or a sideways swipe on a phone, go to the solve before and after. Esc, a press outside it, its × and a pull down on the phone's sheet close it.
+- Enter opens the newest solve, or the one you have walked to with ↑ ↓. Inside the window 2, D, ⌫, C and R do what they do on the timer. Enter is in the shortcuts list and can be changed in Settings › Shortcuts.
+- The same window opens from the whole-session list on a phone and from a time in an average's detail.
+- In the window a finger on a move of the scramble shows the puzzle after that move, with the same card as on the timer. A touch that starts on a move never steps to another solve or closes the sheet.
+- A time that is the session's best has the record colour in the window too.
+- The line under a past solve with its number, date and Solve again is gone from the timer; they are in the window.
+- The word Comment no longer appears on a line under the pointer. A solve with a comment carries a small // beside its time.
+- Solve numbers no longer stand beside every time. A line shows its number while you point at it, walk to it or have it on show, and the window always says it.
+
 ### Profile and people
 
 - A profile: your name, a handle and a photo. Pick the photo from your device and frame it in a square; it is reduced on the device before it is stored.
@@ -16,6 +29,7 @@
 
 - Progress is one open page: nothing is folded away. What is counted (one session, a folder, several sessions) and which average are words on the page, one click each; with several sessions, their names are the ticks.
 - New in Progress: how the single best fell over time, how steady the solves are, the spread of results with the median and the share under a round time, when in the day and the week you are fastest, and how many solves a sitting takes to warm up. The last four can be counted over 30 days, 90 days, a year or all time.
+- The trend in Progress stays light on a wide screen with a very long history: its line never grows past what the eye can tell apart.
 - Patterns, in Progress: what your solves show beyond the charts, a sentence each with its numbers. When in the day and the week you are fastest, how many solves you need to warm up, when a long sitting starts to cost you, what a break or a run of days does, the solve after a DNF or a PB, whether you are getting steadier, the pace of your daily median and the next round time it is heading for, what your slowest solves cost, a DNF rate that changed, inspection, and a split that stopped improving. A line appears only when the solves carry it; with too few, or with nothing but noise, it says so. Counted on your device, nothing is sent anywhere.
 - Ask AI, under Patterns on the website and in the desktop app (not in the iPhone app): ask a question about your solving and get a short answer grounded in your own numbers, from a provider you bring yourself. Set up your own Claude API key or an OpenAI-compatible one; the desktop app can also use a custom address (a local model server, for example) or the claude command already installed on your computer, with no key. Only the question and a summary of your statistics are sent, straight to that provider and only when you ask; the set-up shows the summary first. No solve list, no comments, and no cubehaus server in between. The key stays on that device, in the system keychain on the desktop, and Remove key deletes it.
 - The days' calendar is larger, names its months and weekdays, and says a day's solves, mean and best under the pointer or a finger, without a click. Earlier months are a step away.

@@ -264,7 +264,7 @@ test.describe("on a phone", () => {
     await expect(page.locator("li[data-solve-id]")).toHaveCount(1);
   });
 
-  test("phone file shows only existing comments, editable on one tap", async ({
+  test("phone file marks a commented solve; a tap opens it with its comment to edit", async ({
     page,
   }) => {
     test.skip(
@@ -273,18 +273,37 @@ test.describe("on a phone", () => {
     );
     await inspectionOff(page);
     await keyboardSolve(page);
-    const edit = page.locator('[data-action="comment-edit"]');
-    await expect(edit).toBeHidden();
+    const mark = page.locator('[data-part="solve-noted"]');
+    await expect(mark).toHaveCount(0);
     await page.waitForTimeout(250);
     await page.keyboard.press("KeyC");
     const field = page.locator('[data-part="time-comment-input"]');
     await expect(field).toBeFocused();
     await field.fill("Practice");
     await field.press("Enter");
-    await expect(edit).toBeVisible();
-    await edit.tap();
-    await expect(field).toBeFocused();
-    await expect(field).toHaveValue("Practice");
+    await expect(mark).toBeVisible();
+    await page.locator('li[data-solve-id] [data-action="solve-show"]').tap();
+    const sheet = page.locator('dialog[data-part="solve-window"]');
+    await expect(sheet).toBeVisible();
+    await expect(sheet.locator("textarea")).toHaveValue("Practice");
+    // The sheet stands inside the screen, its actions a finger's size.
+    const screen = page.viewportSize();
+    if (!screen) throw new Error("no screen");
+    // Once it has risen.
+    await expect
+      .poll(async () => {
+        const box = await sheet.boundingBox();
+        return box ? Math.round(box.y + box.height) : Number.POSITIVE_INFINITY;
+      })
+      .toBeLessThanOrEqual(screen.height);
+    expect((await sheet.boundingBox())?.y ?? -1).toBeGreaterThanOrEqual(0);
+    for (const button of await sheet
+      .locator('[data-part="solve-window-actions"] button')
+      .all()) {
+      const size = await button.boundingBox();
+      expect(size?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(size?.width ?? 0).toBeGreaterThanOrEqual(44);
+    }
   });
 
   test("while a solve runs, a finger on the file scrolls nothing", async ({

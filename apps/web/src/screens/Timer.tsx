@@ -255,7 +255,6 @@ export function Timer({
   onCommentDone,
   feedback = null,
   repeat,
-  onRepeat,
   sizes = DEFAULT_SIZES,
   crossLine = null,
   reserveSplits = false,
@@ -314,8 +313,6 @@ export function Timer({
         onLeave: () => void;
       }
     | undefined;
-  /** A past solve on show can be timed again (its `Solve again`). */
-  onRepeat?: (() => void) | undefined;
   /**
    * The shortest cross of each colour in play on the solve on show, its own colour named;
    * A pending line holds its place while the worker counts.
@@ -678,12 +675,10 @@ export function Timer({
           <TimeUnder
             solve={shown}
             precision={precision}
-            no={shownNo}
             words={words}
             commenting={commenting}
             onCommentDone={onCommentDone}
             repeat={repeat}
-            onRepeat={onRepeat}
             crossLine={crossLine}
             splitLine={splitLine}
           />
@@ -788,18 +783,17 @@ export function SplitLine({
 }
 
 /**
- * Under the time: the +2 or DNF note; for a past solve its number and date; the solve's
- * comment, or the field C opens in its place.
+ * Under the time: the +2 or DNF note, the splits, the solve's comment or the field C opens
+ * in its place. Which solve it is, when it was done and `Solve again` are in the solve's
+ * own window (screens/SolveWindow.tsx), never here.
  */
 function TimeUnder({
   solve,
   precision,
-  no,
   words,
   commenting,
   onCommentDone,
   repeat,
-  onRepeat,
   crossLine,
   splitLine,
 }: {
@@ -807,7 +801,6 @@ function TimeUnder({
   splitLine: ReactNode;
   solve: Solve;
   precision: Settings["precision"];
-  no: number | undefined;
   words: Text;
   commenting: Solve | undefined;
   onCommentDone: ((comment: string | undefined) => void) | undefined;
@@ -818,12 +811,10 @@ function TimeUnder({
         onLeave: () => void;
       }
     | undefined;
-  onRepeat: (() => void) | undefined;
 }) {
   const note = noteOf(solve, precision);
   if (
     !note &&
-    no === undefined &&
     !repeat &&
     !commenting &&
     solve.comment === null &&
@@ -855,27 +846,8 @@ function TimeUnder({
             />
           </p>
         ))}
-      {repeat ? (
+      {repeat && (
         <Attempts repeat={repeat} precision={precision} words={words} />
-      ) : (
-        no !== undefined && (
-          <p data-part="time-meta">
-            {words.solveNo(no)} · {solveDate(solve.startedAt, words.language)}
-            {onRepeat && (
-              <>
-                {" "}
-                <button
-                  type="button"
-                  data-no-timer
-                  data-action="solve-repeat"
-                  onClick={onRepeat}
-                >
-                  {words.repeat.action}
-                </button>
-              </>
-            )}
-          </p>
-        )
       )}
       {commenting ? (
         // On a touch phone one line above the keys, the solve's time at its left

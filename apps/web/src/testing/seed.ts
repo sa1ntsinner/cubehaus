@@ -66,6 +66,7 @@ const rowCounts: Partial<Record<string, number>> = {
   today: 12,
   progress: 60,
   browsing: 60,
+  "solve-window": 60,
   repeat: 60,
   "repeat-long": 60,
   comment: 12,
@@ -454,7 +455,8 @@ export function seededSolves(seed: Seed, sessionId: string): Solve[] {
         : null;
     const automatic = inspectionPenalty(inspectionMs);
     // Browsing shows the fifth newest: a +2, a comment and a scramble of its own.
-    const browsed = state === "browsing" && index === count - 5;
+    const browsed =
+      (state === "browsing" || state === "solve-window") && index === count - 5;
     const manualPlus2 =
       history && (index === 10 || index === 30 || browsed) ? 1 : 0;
     let timeMs = 12_000 + (random % 8_000);

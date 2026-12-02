@@ -176,6 +176,21 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "a solve in its window",
+    open: async (page) => {
+      await page.goto(at("solve-window"));
+      await expect(part(page, "solve-window")).toBeVisible();
+    },
+  },
+  {
+    name: "a solve in its sheet on a phone",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("solve-window"));
+      await expect(part(page, "solve-window")).toBeVisible();
+    },
+  },
+  {
     name: "the session grid",
     size: phone,
     open: async (page) => {

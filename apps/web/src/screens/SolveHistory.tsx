@@ -1,9 +1,4 @@
-import {
-  eventInfo,
-  hasTimePenalty,
-  penaltyOf,
-  type Solve,
-} from "@cubehaus/core";
+import { penaltyOf } from "@cubehaus/core";
 import {
   useCallback,
   useEffect,
@@ -13,11 +8,9 @@ import {
   useState,
 } from "react";
 import type { AppState, AppView, SolveRow } from "../app-state";
-import { Drawing, useDrawing } from "../scramble/Picture.tsx";
-import { pictureSupport } from "../scramble/picture";
 import type { Text } from "../text";
 import { formatFileResult, solveTip, spokenResult } from "./file-result";
-import { Moves, noteOf, SplitLine, solveDate } from "./Timer";
+import { SolveWindow } from "./SolveWindow";
 import "../design/history.css";
 
 /** One line of the list, in px: a finger's target (design/history.css). */
@@ -27,49 +20,33 @@ const OVERSCAN = 12;
 
 /**
  * A phone's whole session (DESIGN.md section 8, *The whole session on a phone*): a sheet
- * from the file's strip, the solves as numbered lines, oldest at the top and the newest at
- * the foot as in the strip, only the lines in view built; a tap puts that line's solve on
- * show, the same solve on show a click in the desktop's file makes, and opens it in place
- * with its scramble, picture, splits, comment and its actions as words a finger presses.
+ * from the session name's menu, the solves as lines, oldest at the top and the newest at
+ * the foot as in the strip, only the lines in view built; a tap opens that line's solve in
+ * the solve window (screens/SolveWindow.tsx), over the list, which stays where it was.
  */
 export function SolveHistory({
   app,
   view,
   words,
-  startId,
   onClose,
   onRepeat,
 }: {
   app: AppState;
   view: AppView;
   words: Text;
-  /** The line the strip was tapped on: it stands in view, marked. */
-  startId: string | undefined;
   onClose(): void;
   /** Solve again: the timer takes the solve on show's scramble (App.tsx). */
   onRepeat(): void;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
   const heading = useId();
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The solve open in its window, by the line that was tapped.
+  const [open, setOpen] = useState<HTMLElement | null>(null);
   // The line last opened stays marked in the list, where the list was left.
   const [marked, setMarked] = useState<string>();
   const scrolled = useRef<number | null>(null);
-  const precision = view.settings.precision;
+  const repeating = useRef(false);
   const count = view.stats.count;
-  const shown = view.shown;
-  // The solve opened: the one on show, or the newest, which the timer shows with nothing
-  // on show (the app keeps no shown solve for it).
-  const newest = view.rows[0];
-  const opened =
-    openId === null
-      ? null
-      : shown?.solve.id === openId
-        ? { solve: shown.solve, no: shown.no }
-        : !shown && newest?.solve.id === openId
-          ? { solve: newest.solve, no: newest.no }
-          : null;
-  const solve = opened?.solve ?? null;
 
   useEffect(() => {
     const dialog = modal.current;
@@ -77,31 +54,18 @@ export function SolveHistory({
     return () => dialog?.close();
   }, []);
 
-  // Away from a solve (back to the list, or the sheet gone), the timer is on now again.
+  // Away from the sheet, the timer is on now again.
   const close = useCallback(() => {
     void app.live();
     onClose();
   }, [app, onClose]);
-  const back = useCallback(() => {
-    setOpenId(null);
-  }, []);
   const openSolve = useCallback(
-    (id: string) => {
-      setOpenId(id);
+    (id: string, line: HTMLElement) => {
       setMarked(id);
-      void app.showSolve(id);
+      void app.showSolve(id).then(() => setOpen(line));
     },
     [app],
   );
-  // A deleted solve gives way to its neighbour on show: the list stands again, with
-  // the solve's Undo at its foot.
-  const wasShown = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const now = shown?.solve.id ?? newest?.solve.id;
-    if (openId !== null && wasShown.current === openId && now !== openId)
-      setOpenId(null);
-    wasShown.current = now;
-  }, [openId, shown, newest]);
 
   const offer = view.undoOffer;
   const [now, setNow] = useState(() => performance.now());
@@ -123,54 +87,30 @@ export function SolveHistory({
       ref={modal}
       data-part="solve-history"
       data-no-timer
-      data-view={solve ? "solve" : "list"}
       aria-labelledby={heading}
-      // Esc steps back from a solve to the list; a pull on the sheet closes it whole.
-      onKeyDown={(key) => {
-        if (key.key !== "Escape" || !solve) return;
-        key.preventDefault();
-        key.stopPropagation();
-        back();
-      }}
       onCancel={(event) => {
+        // The window over the list takes its own Escape.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         close();
       }}
     >
       <header data-part="history-head">
-        {solve ? (
-          <button type="button" data-action="history-back" onClick={back}>
-            {words.history.back}
-          </button>
-        ) : (
-          <button type="button" data-action="dialog-close" onClick={close}>
-            {words.backToTimer}
-          </button>
-        )}
+        <button type="button" data-action="dialog-close" onClick={close}>
+          {words.backToTimer}
+        </button>
         <h1 id={heading}>{view.current?.name ?? words.solveHistory}</h1>
       </header>
-      {opened ? (
-        <SolveDetail
-          key={opened.solve.id}
-          app={app}
-          solve={opened.solve}
-          no={opened.no}
-          words={words}
-          precision={precision}
-          onRepeat={onRepeat}
-        />
-      ) : (
-        <Lines
-          app={app}
-          view={view}
-          words={words}
-          count={count}
-          markId={marked ?? startId}
-          memory={scrolled}
-          onOpen={openSolve}
-        />
-      )}
-      {undoing && !solve && (
+      <Lines
+        app={app}
+        view={view}
+        words={words}
+        count={count}
+        markId={marked}
+        memory={scrolled}
+        onOpen={openSolve}
+      />
+      {undoing && !open && (
         <p data-part="history-undo" role="status">
           {words.gestures.offer.deleted}
           <button
@@ -181,6 +121,32 @@ export function SolveHistory({
             {words.gestures.undo}
           </button>
         </p>
+      )}
+      {open && (
+        <SolveWindow
+          app={app}
+          view={view}
+          words={words}
+          opener={open}
+          find={(id) =>
+            modal.current?.querySelector<HTMLElement>(
+              `li[data-solve-id="${CSS.escape(id)}"]`,
+            ) ?? null
+          }
+          onClose={(id) => {
+            const line = open;
+            setOpen(null);
+            // Solve again: the sheet closes too, and the timer keeps that scramble.
+            if (repeating.current) return;
+            if (id) setMarked(id);
+            void app.live();
+            if (line.isConnected) line.focus({ preventScroll: true });
+          }}
+          onRepeat={() => {
+            repeating.current = true;
+            onRepeat();
+          }}
+        />
       )}
     </dialog>
   );
@@ -215,7 +181,7 @@ function Lines({
   markId: string | undefined;
   /** Where the list was scrolled, kept while a solve is open. */
   memory: { current: number | null };
-  onOpen(id: string): void;
+  onOpen(id: string, line: HTMLElement): void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   // Index 0 is the newest solve; the list draws the oldest at the top.
@@ -320,7 +286,8 @@ function Lines({
                 data-action="history-show"
                 aria-label={spokenResult(solve, precision)}
                 title={solveTip(solve, words, precision)}
-                onClick={() => onOpen(solve.id)}
+                aria-haspopup="dialog"
+                onClick={(click) => onOpen(solve.id, click.currentTarget)}
               >
                 <span data-part="history-no">{no}</span>
                 <span data-part="history-time">
@@ -340,193 +307,6 @@ function Lines({
           );
         })}
       </ol>
-    </div>
-  );
-}
-
-function SolveDetail({
-  app,
-  solve,
-  no,
-  words,
-  precision,
-  onRepeat,
-}: {
-  app: AppState;
-  solve: Solve;
-  no: number;
-  words: Text;
-  precision: 2 | 3;
-  onRepeat(): void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [copied, setCopied] = useState<"scramble" | "failed" | null>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const note = noteOf(solve, precision);
-  const timed = eventInfo(solve.event).kind === "time";
-  const picture =
-    solve.scramble !== "" && pictureSupport(solve.event) === "flat";
-  const labels = words.history;
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(null), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  const keep = (value: string) => {
-    setEditing(false);
-    const next = value.trim();
-    if (next !== (solve.comment ?? "")) void app.setComment(solve, next);
-  };
-
-  return (
-    <section data-part="history-solve" data-penalty={penaltyOf(solve)}>
-      <output
-        data-part="history-result"
-        aria-label={spokenResult(solve, precision)}
-      >
-        {formatFileResult(solve, precision)}
-      </output>
-      {note && (
-        <p data-part="time-note" data-kind={note.kind}>
-          {note.text}
-        </p>
-      )}
-      <p data-part="history-meta">
-        {words.solveNo(no)} · {solveDate(solve.startedAt, words.language)}
-      </p>
-      {editing ? (
-        <form
-          data-part="history-comment-form"
-          onSubmit={(submit) => {
-            submit.preventDefault();
-            keep(field.current?.value ?? "");
-          }}
-        >
-          <input
-            ref={field}
-            data-part="history-comment-input"
-            aria-label={words.comment}
-            placeholder={words.comment}
-            defaultValue={solve.comment ?? ""}
-            autoComplete="off"
-            autoCapitalize="sentences"
-            enterKeyHint="done"
-            maxLength={500}
-            // biome-ignore lint/a11y/noAutofocus: opened by its own button; the keys follow.
-            autoFocus
-            onBlur={(blur) => keep(blur.currentTarget.value)}
-            onKeyDown={(key) => {
-              if (key.key !== "Escape") return;
-              key.preventDefault();
-              key.stopPropagation();
-              setEditing(false);
-            }}
-          />
-        </form>
-      ) : (
-        solve.comment !== null && (
-          <p data-part="history-comment-text">
-            {words.commentPrefix}
-            {solve.comment}
-          </p>
-        )
-      )}
-      {solve.splits && solve.splits.length > 0 && (
-        <SplitLine
-          parts={solve.splits}
-          current={undefined}
-          precision={precision}
-        />
-      )}
-      {solve.scramble !== "" && (
-        <p data-part="history-scramble" data-event={solve.event}>
-          <span data-heard>{solve.scramble}</span>
-          <span aria-hidden="true">
-            <Moves line={solve.scramble} event={solve.event} upto={null} />
-          </span>
-        </p>
-      )}
-      {picture && <SolvePicture solve={solve} />}
-      <div data-part="history-actions">
-        {hasTimePenalty(solve.event) && (
-          <button
-            type="button"
-            data-action="penalty-plus2"
-            aria-pressed={solve.plus2 > 0}
-            onClick={() => void app.penalty(solve, "plus2")}
-          >
-            {words.penaltyPlus2}
-          </button>
-        )}
-        <button
-          type="button"
-          data-action="penalty-dnf"
-          aria-pressed={solve.dnf}
-          onClick={() => void app.penalty(solve, "dnf")}
-        >
-          {words.penaltyDnf}
-        </button>
-        <button
-          type="button"
-          data-action="solve-delete"
-          onClick={() => void app.deleteSolve(solve)}
-        >
-          {words.deleteSolve}
-        </button>
-        <button
-          type="button"
-          data-action="comment-edit"
-          aria-expanded={editing}
-          onPointerDown={(down) => {
-            // The field keeps the text when the finger leaves it for this word.
-            if (editing) down.preventDefault();
-          }}
-          onClick={() => {
-            if (editing) keep(field.current?.value ?? "");
-            else setEditing(true);
-          }}
-        >
-          {words.comment}
-        </button>
-        {solve.scramble !== "" && (
-          <button
-            type="button"
-            data-action="scramble-copy"
-            onClick={() => {
-              navigator.clipboard.writeText(solve.scramble).then(
-                () => setCopied("scramble"),
-                () => setCopied("failed"),
-              );
-            }}
-          >
-            {copied === "scramble"
-              ? labels.copied
-              : copied === "failed"
-                ? labels.copyFailed
-                : labels.copyScramble}
-          </button>
-        )}
-        {timed && solve.repeatOf === undefined && (
-          <button type="button" data-action="solve-repeat" onClick={onRepeat}>
-            {words.repeat.action}
-          </button>
-        )}
-      </div>
-      <p data-heard role="status">
-        {copied === "scramble" ? words.scrambleCopied : ""}
-      </p>
-    </section>
-  );
-}
-
-function SolvePicture({ solve }: { solve: Solve }) {
-  const drawing = useDrawing(solve.event, solve.scramble);
-  if (!drawing) return <div data-part="history-picture" />;
-  return (
-    <div data-part="history-picture" data-event={solve.event}>
-      <Drawing drawing={drawing} scramble={solve.scramble} />
     </div>
   );
 }

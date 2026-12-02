@@ -29,13 +29,16 @@ test("Review Focus 5: typing 2 in the comment field changes no penalty", async (
   page,
 }) => {
   const newest = solves(page).first();
-  await newest.locator('[data-action="comment-edit"]').click();
-  const comment = part(page, "comment-input");
+  await newest.locator('[data-action="solve-show"]').click();
+  const comment = page.locator('dialog[data-part="solve-window"] textarea');
   await comment.press("Digit2");
   await expect(comment).toHaveValue("2");
-  await newest.locator('[data-action="comment-save"]').click();
+  await comment.press("Enter");
 
-  await expect(part(page, "solve-comment")).toHaveText("// 2");
+  await expect(newest.locator('[data-part="solve-noted"]')).toHaveAttribute(
+    "title",
+    "// 2",
+  );
   await expect(newest).toHaveAttribute("data-penalty", "ok");
   await expect(newest).toHaveAttribute("data-plus2", "0");
 });
@@ -366,7 +369,10 @@ test("copies an older average with both dropped attempts and a clipboard fallbac
   await page.goto("/?state=average-window");
   await expect(part(page, "solve-no").first()).toHaveText("6");
   await page.keyboard.press("ArrowUp");
-  await expect(part(page, "time-meta")).toHaveText(/^No\. 5 ·/);
+  await expect(page.locator("main[data-phase]")).toHaveAttribute(
+    "data-shown-no",
+    "5",
+  );
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,

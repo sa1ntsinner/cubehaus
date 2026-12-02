@@ -101,6 +101,12 @@ export const ACTIONS: readonly ActionSpec[] = [
     when: atRest,
   },
   {
+    id: "solve.open",
+    title: { en: "Open solve", ru: "Открыть сборку" },
+    keys: ["Enter"],
+    when: atRest,
+  },
+  {
     id: "solve.repeat",
     title: {
       en: "Solve this scramble again",

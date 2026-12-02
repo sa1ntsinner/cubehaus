@@ -1,7 +1,7 @@
 import type { Solve } from "@cubehaus/core";
 import { parseStat, type StatId } from "@cubehaus/stats";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AppState } from "../app-state";
+import type { AppState, AppView } from "../app-state";
 import {
   copyStatWindow,
   describeStatWindow,
@@ -10,6 +10,7 @@ import {
 import { actionKey, type Keymap } from "../keys/keymap";
 import type { Settings } from "../settings";
 import type { Text } from "../text";
+import { SolveWindow } from "./SolveWindow";
 import "../design/average-detail.css";
 
 const pageSize = 24;
@@ -17,19 +18,31 @@ const pageSize = 24;
 export function AverageDetail({
   request,
   app,
+  view,
   settings,
   keymap,
   words,
   onClose,
+  onRepeat,
 }: {
   request: { name: StatId; best: boolean; solve: Solve };
   app: AppState;
+  /** With it, a line's time opens that solve in the solve window, over the list. */
+  view?: AppView;
   settings: Pick<Settings, "language" | "precision">;
   keymap: Keymap;
   words: Text;
   onClose(): void;
+  /** Solve again, from a solve opened here: the timer takes its scramble (App.tsx). */
+  onRepeat?(): void;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
+  // The solve open in its window: the time that was pressed, and what the timer showed.
+  const [open, setOpen] = useState<{
+    line: HTMLElement;
+    before: string | undefined;
+  } | null>(null);
+  const repeating = useRef(false);
   const fallback = useRef<HTMLTextAreaElement>(null);
   const heading = useId();
   const [rows, setRows] = useState<readonly Solve[] | null>(null);
@@ -95,10 +108,14 @@ export function AverageDetail({
       data-no-timer
       aria-labelledby={heading}
       onCancel={(event) => {
+        // The window over the list takes its own Escape.
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         close();
       }}
       onKeyDown={(event) => {
+        // The keys are the solve window's while it is open over the list.
+        if (open) return;
         if (actionKey(keymap, "average.close", event)) {
           event.preventDefault();
           event.stopPropagation();
@@ -161,7 +178,24 @@ export function AverageDetail({
                     data-penalty={line.penalty}
                   >
                     <span aria-hidden="true">{first + index + 1}</span>
-                    <span>{line.dropped ? `(${line.time})` : line.time}</span>
+                    {view && !view.repeat ? (
+                      <button
+                        type="button"
+                        data-action="average-solve"
+                        aria-haspopup="dialog"
+                        onClick={(click) => {
+                          const pressed = click.currentTarget;
+                          const before = view.shown?.solve.id;
+                          void app
+                            .showSolve(line.id)
+                            .then(() => setOpen({ line: pressed, before }));
+                        }}
+                      >
+                        {line.dropped ? `(${line.time})` : line.time}
+                      </button>
+                    ) : (
+                      <span>{line.dropped ? `(${line.time})` : line.time}</span>
+                    )}
                     <span>{line.scramble}</span>
                   </li>
                 ))}
@@ -187,6 +221,35 @@ export function AverageDetail({
           </>
         )}
       </section>
+      {open && view && (
+        <SolveWindow
+          app={app}
+          view={view}
+          words={words}
+          opener={open.line}
+          find={(id) =>
+            modal.current?.querySelector<HTMLElement>(
+              `li[data-solve-id="${CSS.escape(id)}"] button`,
+            ) ?? null
+          }
+          onClose={() => {
+            const { line, before } = open;
+            setOpen(null);
+            // Solve again: this list closes too, and the timer keeps that scramble.
+            if (repeating.current) return;
+            // The timer is left on what it showed before.
+            void (before ? app.showSolve(before) : app.live());
+            if (line.isConnected) line.focus({ preventScroll: true });
+          }}
+          onRepeat={
+            onRepeat &&
+            (() => {
+              repeating.current = true;
+              onRepeat();
+            })
+          }
+        />
+      )}
     </dialog>
   );
 }

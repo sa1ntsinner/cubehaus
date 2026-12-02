@@ -804,7 +804,7 @@ test("M moves the solve on show to another session of its puzzle; undo and a rep
   await expect(part(page, "last-actions")).not.toHaveAttribute(
     "data-selecting",
   );
-  await expect(part(page, "time-meta")).toHaveCount(1);
+  await expect(page.locator("main[data-shown-no]")).toHaveCount(1);
 
   // The file from before the moves: every solve is already here.
   await page.evaluate(() => {
@@ -1050,13 +1050,12 @@ test.describe("solve actions and input", () => {
     const comment = part(page, "time-comment-input");
     await comment.fill("Practice");
     await comment.press("Enter");
-    await expect(latest.locator('[data-word="comment-existing"]')).toHaveText(
+    await expect(latest.locator('[data-part="solve-noted"]')).toHaveAttribute(
+      "title",
       "// Practice",
     );
     await action(page, "undo").press("Enter");
-    await expect(latest.locator('[data-word="comment-existing"]')).toHaveCount(
-      0,
-    );
+    await expect(latest.locator('[data-part="solve-noted"]')).toHaveCount(0);
     await timer(page).focus();
 
     await expect(timer(page)).toBeFocused();
@@ -1382,6 +1381,16 @@ test("timer layouts keep solve identity, display precision and quiet records", a
   await expect(time).toHaveText("12.34");
   await expect(time).toHaveAttribute("data-record", "true");
   await expect(fileTimes.first()).toHaveText("12.34");
+  // The solve's window gives its time the same hue, and an older solve none.
+  await rows(page).first().locator('[data-action="solve-show"]').click();
+  const windowTime = page.locator('[data-part="solve-window-time"]');
+  await expect(windowTime).toHaveText("12.34");
+  await expect(windowTime).toHaveAttribute("data-record", "true");
+  await page.keyboard.press("ArrowLeft");
+  await expect(windowTime).toHaveText("16.00");
+  await expect(windowTime).not.toHaveAttribute("data-record", /.*/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator('dialog[data-part="solve-window"]')).toHaveCount(0);
   const fast = await solveId(rows(page).first());
 
   await settings();

@@ -813,6 +813,94 @@ test.describe("the scramble under a finger", () => {
     );
   });
 
+  test("in a solve's window a finger on a move looks at it; it neither steps to another solve nor pulls the sheet down", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "real touches are sent over CDP");
+    await keyboardSolve(page);
+    await keyboardSolve(page);
+    await page
+      .locator('li[data-solve-id] [data-action="solve-show"]')
+      .first()
+      .tap();
+    const sheet = page.locator('dialog[data-part="solve-window"]');
+    const scramble = sheet.locator('[data-part="solve-window-scramble"]');
+    const picture = sheet.locator('[data-part="solve-window-picture"]');
+    const no = sheet.locator('[data-part="solve-window-no"]');
+    await expect(picture.locator("svg").first()).toBeVisible();
+    const number = await no.textContent();
+    // Once the sheet has risen and stands still.
+    const at = async (n: number) => {
+      const box = await scramble.locator(`[data-n="${n}"]`).boundingBox();
+      if (!box) throw new Error(`move ${n} has no box`);
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    await expect
+      .poll(async () => {
+        const first = (await at(3)).y;
+        await page.waitForTimeout(80);
+        return (await at(3)).y - first;
+      })
+      .toBe(0);
+    const third = await at(3);
+    // Real touches: the sheet's pull and the step are the touch events' own.
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: string, points: { x: number; y: number }[]) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type: type as "touchStart",
+        touchPoints: points.map((point) => ({ ...point, id: 1 })),
+      });
+    const drag = async (
+      from: { x: number; y: number },
+      to: { x: number; y: number },
+    ) => {
+      for (let step = 1; step <= 6; step++) {
+        await touch("touchMove", [
+          {
+            x: from.x + ((to.x - from.x) * step) / 6,
+            y: from.y + ((to.y - from.y) * step) / 6,
+          },
+        ]);
+        await page.waitForTimeout(16);
+      }
+    };
+    await touch("touchStart", [third]);
+    await expect(scramble).toHaveAttribute("data-upto", "3");
+    await expect(scramble.locator('[data-part="scrub-lens"]')).toHaveAttribute(
+      "data-on",
+      "",
+    );
+    await expect(picture).toHaveAttribute("data-scrub-raised", /fly|follow/);
+    // Far down, where a pull would close the sheet: the moves are walked, it stays.
+    const fifth = await at(5);
+    await drag(third, fifth);
+    await expect(scramble).toHaveAttribute("data-upto", "5");
+    await drag(fifth, { x: fifth.x, y: fifth.y + 260 });
+    await touch("touchEnd", []);
+    await expect(scramble).toHaveAttribute("data-scrub", "rest");
+    await page.waitForTimeout(400);
+    await expect(sheet).toBeVisible();
+    await expect(sheet).not.toHaveAttribute("data-leaving", /.*/);
+    // A flick across that begins on a move is a look too, not a step.
+    await touch("touchStart", [third]);
+    await drag(third, { x: third.x + 150, y: third.y });
+    await touch("touchEnd", []);
+    await page.waitForTimeout(400);
+    await expect(no).toHaveText(number ?? "");
+    // The same flick on the result steps to the solve before.
+    const result = await sheet
+      .locator('[data-part="solve-window-result"]')
+      .boundingBox();
+    if (!result) throw new Error("no result");
+    const from = { x: result.x + 60, y: result.y + result.height / 2 };
+    await touch("touchStart", [from]);
+    await drag(from, { x: from.x + 160, y: from.y });
+    await touch("touchEnd", []);
+    await expect(no).not.toHaveText(number ?? "");
+    await expect(scramble).not.toHaveAttribute("data-upto", /.*/);
+  });
+
   test("with reduced motion the picture is in the card at once and the look works the same", async ({
     page,
   }) => {

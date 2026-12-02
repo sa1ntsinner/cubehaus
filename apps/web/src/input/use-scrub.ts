@@ -32,6 +32,17 @@ export interface ScrubBinding {
   pages(x: number, y: number): boolean;
   /** The move to show, or null for the whole scramble again. */
   onStep(n: number | null): void;
+  /** The picture that comes over to the card; the timer's own where none is named. */
+  figure?(): HTMLElement | null;
+  /** The box the card stays in (a window's own); the screen where none is named. */
+  bounds?(): {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  } | null;
+  /** The scramble stands in a sheet: a touch on a move is not the sheet's pull-down. */
+  sheet?: boolean;
 }
 
 /** No more haptic ticks than this, however fast the finger runs. */
@@ -87,7 +98,6 @@ export function useScrub(
       } | null;
     } | null = null;
     let settle = 0;
-    let safeTop = 0;
 
     // Where the scramble's own box began when the moves were measured: the mark and the
     // lens are placed from these numbers alone, so a step reads no layout.
@@ -109,18 +119,24 @@ export function useScrub(
         });
       }
       lines = moveLines(boxes);
-      viewWidth = window.innerWidth;
+      const lens = part("scrub-lens");
+      // The safe area's top edge, which script cannot ask for: the lens carries it as a
+      // length (design/scrub.css).
+      const safeTop = lens
+        ? Number.parseFloat(getComputedStyle(lens).scrollMarginTop) || 0
+        : 0;
+      room = latest.current.bounds?.() ?? {
+        left: 0,
+        top: safeTop,
+        right: window.innerWidth,
+        bottom: window.innerHeight,
+      };
+      viewWidth = room.right - room.left;
       const own = element.getBoundingClientRect();
       origin = {
         left: own.left + element.clientLeft,
         top: own.top + element.clientTop,
       };
-      // The safe area's top edge, which script cannot ask for: the lens carries it as a
-      // length (design/scrub.css).
-      const lens = part("scrub-lens");
-      safeTop = lens
-        ? Number.parseFloat(getComputedStyle(lens).scrollMarginTop) || 0
-        : 0;
     };
     const boxOf = (n: number) => {
       for (const line of lines)
@@ -129,9 +145,13 @@ export function useScrub(
     };
 
     const figureOf = () =>
-      main?.querySelector<HTMLElement>(
-        ':scope > [data-part="scramble-picture"]',
-      ) ?? null;
+      latest.current.figure
+        ? latest.current.figure()
+        : (main?.querySelector<HTMLElement>(
+            ':scope > [data-part="scramble-picture"]',
+          ) ?? null);
+    // The box the card stays in, read as a look begins.
+    let room = { left: 0, top: 0, right: 0, bottom: 0 };
 
     /** The card's size, and where the picture is at home, so it can come over. */
     const size = () => {
@@ -209,13 +229,14 @@ export function useScrub(
       if (!finger) return;
       const card = size();
       const was = bubbleAt;
-      const place = placeBubble(
-        finger.x,
+      const within = placeBubble(
+        finger.x - room.left,
         box,
         card,
-        { width: viewWidth, height: window.innerHeight, top: safeTop },
+        { width: viewWidth, height: room.bottom, top: room.top },
         was,
       );
+      const place = { ...within, left: within.left + room.left };
       bubbleAt = place.at;
       const shown = lens.hasAttribute("data-on");
       if (!shown) {
@@ -378,6 +399,9 @@ export function useScrub(
         measure();
         onMove = moveAt(lines, event.clientX, event.clientY) !== null;
       }
+      // Before the sheet hears the touch (feel/sheet.ts): on a move it pulls nothing.
+      if (latest.current.sheet)
+        element.toggleAttribute("data-no-sheet-pull", onMove);
       // Before the timer sees it (input/touch.ts): a finger on a move holds nothing.
       if (onMove) {
         claimForScrub(event);

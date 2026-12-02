@@ -72,7 +72,10 @@ test("each solve records the scramble that was on screen, with scrambles made ah
   await page.waitForTimeout(250);
   for (const i of [1, 0]) {
     await page.keyboard.press("ArrowUp");
-    await expect(part(page, "time-meta")).toContainText(`No. ${i + 1}`);
+    await expect(page.locator("main[data-phase]")).toHaveAttribute(
+      "data-shown-no",
+      String(i + 1),
+    );
     await expect(scramble(page)).toHaveText(shown[i] ?? "");
   }
   // Back to now: the scramble waiting is none of them.

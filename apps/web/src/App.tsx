@@ -190,6 +190,10 @@ const SolveHistory = lazy(() =>
     default: SolveHistory,
   })),
 );
+// A line of the file opens its solve at once: the window's code is there before a press.
+const [SolveWindow, warmSolve] = warm(() =>
+  import("./screens/SolveWindow").then(({ SolveWindow }) => SolveWindow),
+);
 const AverageDetail = lazy(() =>
   import("./screens/AverageDetail").then(({ AverageDetail }) => ({
     default: AverageDetail,
@@ -203,7 +207,13 @@ const [SessionSwitch, warmSwitch] = warm(() =>
 );
 if (typeof window !== "undefined")
   window.setTimeout(() => {
-    for (const start of [warmGrid, warmSwitch, warmPalette, warmHelp])
+    for (const start of [
+      warmGrid,
+      warmSwitch,
+      warmPalette,
+      warmHelp,
+      warmSolve,
+    ])
       void start().catch(() => {});
   }, 0);
 const Training = lazy(() =>
@@ -1393,7 +1403,14 @@ function TimerPage({
     !drillBlocked &&
     (!entry || (isMulti && scramble !== null && measuredMs === undefined));
   const [modal, setModal] = useState<
-    "palette" | "help" | "switch" | "average" | "drills" | "history" | null
+    | "palette"
+    | "help"
+    | "switch"
+    | "average"
+    | "drills"
+    | "history"
+    | "solve"
+    | null
   >(
     openCommands || seed?.state === "palette"
       ? "palette"
@@ -1426,10 +1443,22 @@ function TimerPage({
     best: boolean;
     solve: Solve;
   } | null>(null);
-  // The line of the strip a phone's whole session opened on.
-  const [historyStart, setHistoryStart] = useState<string>();
+  // A phone's whole session opens from the session name's menu, on its newest lines.
+  // One solve in its window (screens/SolveWindow.tsx): opened from the live timer, the
+  // timer behind it stays on the newest solve and is live again when the window closes;
+  // opened while a past solve is on show, the timer follows the window and stays there.
+  const [solveFrom, setSolveFrom] = useState<"live" | "browsing">("live");
+  const solveOpener = useRef<HTMLElement | null>(null);
+  const repeating = useRef(false);
   const openDialog = (
-    next: "palette" | "help" | "switch" | "average" | "drills" | "history",
+    next:
+      | "palette"
+      | "help"
+      | "switch"
+      | "average"
+      | "drills"
+      | "history"
+      | "solve",
     opener?: HTMLElement,
   ) => {
     const focused = document.activeElement;
@@ -1782,6 +1811,16 @@ function TimerPage({
         for (let step = 0; step < 3; step++) await app.browse(-1);
         await app.repeat();
       })();
+    } else if (seed.state === "solve-window") {
+      // The solve four lines back (a +2 with a comment), open in its window.
+      seeded.current = true;
+      void (async () => {
+        const id = app.view.rows[4]?.solve.id;
+        if (!id) return;
+        await app.showSolve(id);
+        setSolveFrom("live");
+        setModal("solve");
+      })();
     } else if (seed.state === "comment") {
       seeded.current = true;
       setCommenting(app.view.rows[0]?.solve ?? null);
@@ -1879,6 +1918,10 @@ function TimerPage({
   const newestSolve = view.rows[0]?.solve;
   // A past solve on show (↑ ↓, or picked in the file) takes every edit; else the newest.
   const shownSolve = view.shown?.solve;
+  // What the timer itself shows of a past solve: nothing while that solve is only open
+  // in its window over the live timer.
+  const peeking = modal === "solve" && solveFrom === "live";
+  const stageSolve = peeking ? undefined : shownSolve;
   // R: the attempt on show takes the edits, and the timer its root's scramble.
   const repeat = view.repeat;
   const target = repeat?.shown ?? shownSolve ?? newestSolve;
@@ -1887,7 +1930,9 @@ function TimerPage({
   // never waits for it.
   const [crossAsked, setCrossAsked] = useState(false);
   const lineSolve =
-    event === "333" && (crossAssigned || crossAsked) ? target : undefined;
+    event === "333" && (crossAssigned || crossAsked)
+      ? (repeat?.shown ?? stageSolve ?? newestSolve)
+      : undefined;
   // With an assigned colour, the colours in play (and the solve's own, if it has left
   // play); with Any, X asks about every colour: which would have been the shortest.
   const lineColours = useMemo(
@@ -1940,6 +1985,32 @@ function TimerPage({
             };
           })()
         : null;
+  const openSolve = (id: string, opener?: HTMLElement | null) => {
+    if (!editable || !settledPhase || modal !== null || repeat) return;
+    const from = view.browsing ? "browsing" : "live";
+    solveOpener.current = opener ?? null;
+    repeating.current = false;
+    void app.showSolve(id).then(() => {
+      setSolveFrom(from);
+      openDialog("solve", opener ?? undefined);
+    });
+  };
+  const closeSolve = (id: string | undefined) => {
+    // Focus goes back to the line of the solve the window ended on, when it is drawn.
+    const line = id
+      ? timerPage.current?.querySelector<HTMLElement>(
+          `[data-part="solves"] > li[data-solve-id="${CSS.escape(id)}"] [data-action="solve-show"]`,
+        )
+      : null;
+    if (repeating.current) dialogOpener.current = null;
+    else {
+      if (line) dialogOpener.current = line;
+      if (solveFrom === "live") void app.live();
+    }
+    repeating.current = false;
+    solveOpener.current = null;
+    closeDialog();
+  };
   const openAverage = (
     name: StatId,
     best: boolean,
@@ -1950,7 +2021,7 @@ function TimerPage({
     openDialog("average", opener ?? undefined);
   };
   const shownScramble =
-    repeat?.root.scramble ?? shownSolve?.scramble ?? scramble;
+    repeat?.root.scramble ?? stageSolve?.scramble ?? scramble;
   const canStepScramble =
     settledPhase && zoom === null && measuredMs === undefined;
   // The cross (or xcross) of a cross drill, shown on request beside the live scramble.
@@ -2430,6 +2501,17 @@ function TimerPage({
       if (!target) unavailable(words.noSolve);
       else void app.repeat();
     },
+    "solve.open": () => {
+      if (!editable || repeat) return;
+      if (!target) unavailable(words.noSolve);
+      else
+        openSolve(
+          target.id,
+          timerPage.current?.querySelector<HTMLElement>(
+            `[data-part="solves"] > li[data-solve-id="${CSS.escape(target.id)}"] [data-action="solve-show"]`,
+          ),
+        );
+    },
     undo: () => {
       if (editable) void app.undo();
     },
@@ -2594,6 +2676,17 @@ function TimerPage({
           modal === null ||
           modal === "help" ||
           document.querySelector("dialog[open]") === null,
+      };
+    if (action.id === "solve.open")
+      return {
+        ...action,
+        // Enter on a control is that control's: a line of the file opens its own solve.
+        acceptsKey: () => {
+          const active = document.activeElement;
+          return (
+            !active || active === document.body || active === timerPage.current
+          );
+        },
       };
     if (action.id === "scramble.copy")
       return {
@@ -2845,7 +2938,8 @@ function TimerPage({
       data-empty-session={!hasRows && !recentInSession ? "" : undefined}
       data-no-solves={hasRows ? undefined : ""}
       data-layout={view.settings.layout}
-      data-shown-solve={shownSolve?.id}
+      data-shown-solve={stageSolve?.id}
+      data-shown-no={view.shown && !peeking ? view.shown.no : undefined}
       data-stat-picker-open={statPicker || undefined}
       data-modal={modal ?? undefined}
       data-inspection={view.settings.inspection}
@@ -2902,7 +2996,7 @@ function TimerPage({
           input.target instanceof Element &&
           input.target.closest("button") &&
           !input.target.closest(
-            '[data-action="keys"], [data-action="comment-edit"][data-existing], [data-action="dialog-close"], [data-part="stats-now"], [data-part="stat-picker"], [data-part="average-detail"], [data-action="average-inspect-best"], [data-part="training"]',
+            '[data-action="keys"], [data-part="solve-window"], [data-action="dialog-close"], [data-part="stats-now"], [data-part="stat-picker"], [data-part="average-detail"], [data-action="average-inspect-best"], [data-part="training"]',
           )
         )
           input.currentTarget.focus({ preventScroll: true });
@@ -2961,13 +3055,13 @@ function TimerPage({
         }
         newest={
           repeat?.shown ??
-          shownSolve ??
+          stageSolve ??
           (isMulti && recentInSession ? (recent ?? newestSolve) : newestSolve)
         }
         justStopped={
           repeat
             ? recentInSession && recent?.id !== repeat.shown.id
-            : !shownSolve &&
+            : !stageSolve &&
               !isMulti &&
               recentInSession &&
               newestSolve?.id !== recent?.id
@@ -2981,7 +3075,7 @@ function TimerPage({
         onPictureClosed={closePictureNow}
         showTime={
           repeat !== null ||
-          shownSolve !== undefined ||
+          stageSolve !== undefined ||
           !entry ||
           (isMulti && measuredMs === undefined)
         }
@@ -3007,11 +3101,11 @@ function TimerPage({
         precision={view.settings.precision}
         record={
           view.settings.recordCue &&
-          !shownSolve &&
+          !stageSolve &&
           !repeat &&
           view.rows[0]?.record === true
         }
-        {...(view.shown ? { shownNo: view.shown.no } : {})}
+        {...(view.shown && !peeking ? { shownNo: view.shown.no } : {})}
         repeat={
           repeat
             ? {
@@ -3019,11 +3113,6 @@ function TimerPage({
                 onShow: (id) => void app.showAttempt(id),
                 onLeave: () => void app.leaveRepeat(),
               }
-            : undefined
-        }
-        onRepeat={
-          editable && shownSolve && kind === "time" && settledPhase
-            ? () => void app.repeat()
             : undefined
         }
         commenting={commenting ?? undefined}
@@ -3283,12 +3372,28 @@ function TimerPage({
             onClose={closeDialog}
           />
         )}
+        {modal === "solve" && (
+          <SolveWindow
+            app={app}
+            view={view}
+            words={words}
+            opener={solveOpener.current}
+            onClose={closeSolve}
+            onRepeat={
+              editable && kind === "time"
+                ? () => {
+                    repeating.current = true;
+                    void app.repeat();
+                  }
+                : undefined
+            }
+          />
+        )}
         {modal === "history" && (
           <SolveHistory
             app={app}
             view={view}
             words={words}
-            startId={historyStart}
             onClose={closeDialog}
             onRepeat={() => {
               dialogOpener.current = null;
@@ -3300,14 +3405,19 @@ function TimerPage({
           <AverageDetail
             request={average}
             app={app}
+            view={view}
             settings={view.settings}
             keymap={view.keymap}
             words={words}
             onClose={closeDialog}
+            onRepeat={() => {
+              dialogOpener.current = null;
+              void app.repeat().then(() => closeDialog());
+            }}
           />
         )}
       </Suspense>
-      {entry && session && !shownSolve && (
+      {entry && session && !stageSolve && (
         <Entry
           key={`entry:${session.id}`}
           session={session}
@@ -3342,15 +3452,8 @@ function TimerPage({
         emptyHint={emptyHint}
         gesturesReady={gesturesReady}
         onLearned={learned}
-        onPhoneComment={openComment}
-        onHistory={
-          phone
-            ? (id, opener) => {
-                setHistoryStart(id);
-                openDialog("history", opener);
-              }
-            : undefined
-        }
+        onOpen={openSolve}
+        peek={peeking}
       />
       {view.settings.layout === "focus" &&
         editable &&
@@ -3404,10 +3507,7 @@ function TimerPage({
           menu={
             phone && editable
               ? {
-                  history: (opener) => {
-                    setHistoryStart(undefined);
-                    openDialog("history", opener);
-                  },
+                  history: (opener) => openDialog("history", opener),
                   rename: (opener) => {
                     setRenameOnOpen(true);
                     openDialog("switch", opener);

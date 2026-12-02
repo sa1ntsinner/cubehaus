@@ -194,12 +194,12 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
   await win.locator('[data-action="solve-later"]').click();
   await expect(number).toHaveText("No. 2");
 
-  // Esc closes it: the timer is where it was, and the focus is on that solve's line.
+  // Esc closes it: the timer is where it was, and the keys are the timer's again.
   await page.keyboard.press("Escape");
   await expect(win).toHaveCount(0);
   await expect(time).toHaveText("11.50");
   await expect(shownRow(page)).toHaveCount(0);
-  await expect(show("2")).toBeFocused();
+  await expect(page.locator("main")).toBeFocused();
 
   // A press on the page behind it closes it too, and so does its ×.
   await show("2").click();
@@ -517,4 +517,26 @@ test("an older solve opened by a click takes the comment, +2, DNF and delete; th
   await expect(win).toHaveCount(0);
   await expect(solves(page)).toHaveCount(1);
   await expect(part(page, "solve-time").first()).toHaveText("10.00");
+});
+
+test("a solve opened with the pointer and closed with Esc leaves Space to the timer", async ({
+  page,
+}) => {
+  await openHistory(page, 5);
+  const win = solveWindow(page);
+  await solves(page).nth(2).locator('[data-action="solve-show"]').click();
+  await expect(win).toBeVisible();
+  // Space comes at once, while the window is still on its way out: the hold is the
+  // timer's, no line is picked and the window does not open again (owner, 2026-12-02).
+  await page.keyboard.press("Escape");
+  await page.keyboard.down("Space");
+  await expect(stage(page)).toHaveAttribute("data-phase", "ready");
+  await page.keyboard.up("Space");
+  await expect(stage(page)).toHaveAttribute("data-phase", "running");
+  await page.waitForTimeout(100);
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(part(page, "solve-no").first()).toHaveText("6");
+  await expect(win).toHaveCount(0);
+  await expect(page.locator("main")).toBeFocused();
 });

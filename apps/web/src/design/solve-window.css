@@ -37,6 +37,12 @@ dialog[data-part="solve-window"] {
 dialog[data-part="solve-window"][open] {
   display: flex;
 }
+/* Going, it is no longer modal (the page behind takes the keys at once), so it holds its
+   place over the page and its veil by itself. */
+dialog[data-part="solve-window"][data-leaving] {
+  z-index: 1000;
+  pointer-events: none;
+}
 /* The veil is an element of its own under the window (feel/sheet.ts): WebKit neither blurs
    behind a dialog's backdrop nor fades one. The backdrop itself shows nothing. */
 dialog[data-part="solve-window"]::backdrop {

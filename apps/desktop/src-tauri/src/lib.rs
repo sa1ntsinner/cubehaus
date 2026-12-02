@@ -113,6 +113,39 @@ fn ground(theme: tauri::Theme) -> tauri::window::Color {
     }
 }
 
+/// The window takes the page's ground: its own fill (what shows until the page has
+/// painted) and, on Windows 11, the title bar, which is otherwise the system's dark grey
+/// over a black page. Windows 10 has no such colour and refuses the call; nothing is lost.
+fn set_ground(window: &WebviewWindow, theme: tauri::Theme) {
+    let colour = ground(theme);
+    let _ = window.set_background_color(Some(colour));
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        const DWMWA_CAPTION_COLOR: u32 = 35;
+        #[link(name = "dwmapi")]
+        unsafe extern "system" {
+            fn DwmSetWindowAttribute(
+                hwnd: *mut std::ffi::c_void,
+                attribute: u32,
+                value: *const std::ffi::c_void,
+                size: u32,
+            ) -> i32;
+        }
+        // A COLORREF: 0x00BBGGRR.
+        let tauri::window::Color(r, g, b, _) = colour;
+        let value = u32::from(r) | u32::from(g) << 8 | u32::from(b) << 16;
+        // SAFETY: the handle is this live window's; the value is four bytes, as said.
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd.0,
+                DWMWA_CAPTION_COLOR,
+                std::ptr::from_ref(&value).cast(),
+                4,
+            );
+        }
+    }
+}
+
 /// Inside a Flatpak the sandbox's exported desktop file registers `cubehaus://` with the
 /// system (apps/desktop/flatpak); a handler written from inside would land in the
 /// sandbox's own data folder, and `xdg-mime` is not in the runtime.
@@ -687,7 +720,7 @@ async fn set_appearance(
         .set_theme(theme)
         .map_err(|error| Error(error.to_string()))?;
     if let Ok(now) = window.theme() {
-        let _ = window.set_background_color(Some(ground(now)));
+        set_ground(&window, now);
     }
     let dir = data_dir(&app)?;
     if appearance::load(&dir) != theme {
@@ -884,13 +917,13 @@ pub fn run() {
             // In the same turn of the event loop as the window's making, so its first
             // frame already has the ground.
             if let Ok(theme) = window.theme() {
-                let _ = window.set_background_color(Some(ground(theme)));
+                set_ground(&window, theme);
             }
             // The system's appearance changed under the System theme: the ground follows.
             let grounded = window.clone();
             window.on_window_event(move |event| {
                 if let tauri::WindowEvent::ThemeChanged(theme) = event {
-                    let _ = grounded.set_background_color(Some(ground(*theme)));
+                    set_ground(&grounded, *theme);
                 }
             });
             // Closing the window ends the app (it is the only one): the page is asked

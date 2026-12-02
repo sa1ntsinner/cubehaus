@@ -84,7 +84,10 @@ export const SolveList = memo(function SolveList({
   gesturesReady?(): boolean;
   onLearned?(id: GestureId): void;
   /** A click, a tap or Enter on a line opens that solve (screens/SolveWindow.tsx). */
-  onOpen?: ((id: string, opener: HTMLElement) => void) | undefined;
+  /** `byPointer`: a press, not a key on the focused line. */
+  onOpen?:
+    | ((id: string, opener: HTMLElement, byPointer: boolean) => void)
+    | undefined;
   /**
    * A solve is open in its window over the live timer: its line stays marked, while the
    * averages under the time and the actions keep to the newest solve, as the time does.
@@ -564,7 +567,8 @@ export const SolveList = memo(function SolveList({
                       (picked.size > 0 && pressedBy.current !== "mouse")
                     )
                       void app.toggleSelected(solve.id);
-                    else onOpen?.(solve.id, click.currentTarget);
+                    else
+                      onOpen?.(solve.id, click.currentTarget, click.detail > 0);
                   }}
                 >
                   <span data-part="solve-time">

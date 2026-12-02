@@ -1,0 +1,670 @@
+/*
+ * A solve's reconstruction (screens/Reconstruction.tsx; DESIGN.md section 8a): its
+ * summary in the solve window, and the window turned into its editor, with the cube in
+ * three dimensions beside the text and, on a touch screen, the move keys under it. Every
+ * colour is the theme's own; a move has the colour it has in a scramble.
+ */
+
+/* ---- in the solve window: the comment, and the reconstruction or the word that opens it ---- */
+[data-part="solve-window-notes"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--s4);
+  row-gap: var(--s2);
+  min-width: 0;
+}
+[data-part="solve-window-notes"] > [data-action="recon-open"]:not([data-part]) {
+  min-height: 44px;
+  margin: 0;
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--gutter);
+  font: 400 16px / 1.5 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 120ms ease,
+    var(--press-t);
+}
+@media (hover: hover) {
+  [data-part="solve-window-notes"] > [data-action="recon-open"]:hover {
+    color: var(--ink);
+  }
+}
+
+[data-part="recon-summary"] {
+  grid-column: 1 / -1;
+  display: grid;
+  row-gap: var(--s2);
+  min-width: 0;
+  margin: 0 calc(-1 * var(--s2));
+  padding: var(--s2);
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease,
+    var(--press-t);
+  --press: 0.995;
+}
+@media (hover: hover) {
+  [data-part="recon-summary"]:hover {
+    background: var(--line);
+  }
+}
+[data-part="recon-summary"] > [data-part="recon-lines"] {
+  display: grid;
+  /* Six steps in sight; a longer solve goes on under the fade, and opens in full. */
+  max-height: calc(6.5 * 1.6em);
+  overflow: hidden;
+  font: 400 15px / 1.6 var(--font-mono);
+}
+[data-part="recon-summary"] > [data-part="recon-lines"]:has(> :nth-child(7)) {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 2.2em), transparent);
+  mask-image: linear-gradient(#000 calc(100% - 2.2em), transparent);
+}
+
+/* ---- a line: its moves and words, then its numbers in their column ---- */
+[data-part="recon-line"] {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+}
+[data-timed] [data-part="recon-line"] {
+  grid-template-columns: minmax(0, 1fr) 4ch 7ch;
+}
+[data-part="recon-text"] {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  font-weight: 500;
+}
+[data-part="recon-text"] > [data-token="comment"] {
+  color: var(--dim);
+  font-weight: 400;
+}
+[data-part="recon-text"] > [data-token="punct"] {
+  color: var(--gutter);
+}
+/* Not a move of this cube: said quietly, under the word. */
+[data-part="recon-text"] > [data-token="invalid"] {
+  text-decoration: underline dotted
+    color-mix(in srgb, var(--error) 80%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+  color: var(--dim);
+}
+[data-part="recon-count"],
+[data-part="recon-time"] {
+  color: var(--gutter);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* ---- the totals: whether it solves the scramble, the count, turns per second ---- */
+[data-part="recon-totals"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--s4);
+  margin: 0;
+  min-width: 0;
+  color: var(--dim);
+  font: 400 14px / 1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+[data-part="recon-verdict"] {
+  color: var(--gutter);
+  font-family: var(--font-ui);
+  font-size: 15px;
+}
+[data-part="recon-verdict"][data-solved] {
+  color: var(--pb);
+}
+
+/* ---- the window as the editor ---- */
+[data-part="solve-window-box"][data-mode="recon"] {
+  grid-template-rows: minmax(0, 1fr);
+}
+[data-part="recon"] {
+  display: grid;
+  grid-template-columns: minmax(200px, 38%) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: var(--s6);
+  row-gap: var(--s3);
+  min-height: 0;
+}
+[data-part="recon"] > [data-part="solve-window-head"] {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  padding-inline-end: 44px;
+}
+[data-part="solve-window-head"] > [data-action="recon-back"] {
+  margin-inline-start: calc(-1 * var(--s3));
+}
+[data-part="solve-window-head"] > [data-action="recon-back"]::before {
+  content: "‹" / "";
+}
+[data-part="solve-window-head"][data-mode="recon"]
+  > [data-part="solve-window-meta"] {
+  display: flex;
+  align-items: baseline;
+  gap: 1.5ch;
+  min-width: 0;
+  text-align: start;
+}
+[data-part="recon-result"] {
+  color: var(--gutter);
+  font-weight: 400;
+}
+[data-part="recon-head-end"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-inline-start: auto;
+}
+[data-part="recon"] [data-part="choice"] {
+  color: var(--dim);
+  font: 600 15px / 1.2 var(--font-ui);
+}
+[data-part="recon"] [data-part="choice"][data-empty] {
+  color: var(--gutter);
+  font-weight: 400;
+}
+[data-part="recon-head-end"] > [data-action="recon-copy"] {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--dim);
+  font: 600 15px / 1.2 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 120ms ease,
+    var(--press-t);
+}
+[data-action="recon-copy"] > span {
+  grid-area: 1 / 1;
+  transition: opacity 120ms ease;
+}
+[data-action="recon-copy"] > span:not([data-shown]) {
+  opacity: 0;
+}
+@media (hover: hover) {
+  [data-part="recon"] [data-part="choice"]:hover,
+  [data-action="recon-copy"]:hover,
+  [data-action="recon-metric"]:hover {
+    color: var(--ink);
+  }
+}
+
+/* The cube, and the three steps under it. */
+[data-part="recon-stage"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-width: 0;
+  min-height: 0;
+}
+[data-part="cube-3d"] {
+  flex: 0 1 auto;
+  width: 100%;
+  max-width: 380px;
+  aspect-ratio: 1;
+  min-height: 0;
+  cursor: grab;
+  /* The drag is the cube's: the page does not scroll and nothing is picked under it. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-part="cube-3d"]:active {
+  cursor: grabbing;
+}
+[data-part="recon-transport"] {
+  display: flex;
+  gap: var(--s1);
+}
+[data-part="recon-transport"] > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--gutter);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 120ms ease,
+    var(--press-t);
+}
+[data-part="recon-transport"] svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-part="recon-transport"] svg[data-fill] {
+  fill: currentColor;
+  stroke-width: 1.2;
+}
+[data-part="recon-transport"] > button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+@media (hover: hover) {
+  [data-part="recon-transport"] > button:not([aria-disabled="true"]):hover {
+    color: var(--ink);
+  }
+}
+
+/* The scramble, the steps, the totals. */
+[data-part="recon-side"] {
+  display: flex;
+  flex-direction: column;
+  row-gap: var(--s3);
+  min-width: 0;
+  min-height: 0;
+}
+[data-part="recon-side"] > :not([data-part="recon-scroll"]) {
+  flex: none;
+}
+[data-part="recon-scramble"] {
+  margin: 0;
+  color: var(--gutter);
+  font: 400 14px / 1.5 var(--font-mono);
+  overflow-wrap: break-word;
+  transition: color 120ms ease;
+}
+/* The scramble is quiet beside the steps: its moves keep their weight, not their hues,
+   until the cube stands at it. */
+[data-part="recon-scramble"] [data-move] {
+  color: inherit;
+}
+[data-part="recon-scramble"][data-on] {
+  color: var(--dim);
+}
+[data-part="recon-scramble"] br[data-part="balanced-scramble-break"] {
+  display: none;
+}
+[data-part="recon-scroll"] {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  /* Room for the mark of the caret's line. */
+  padding-inline: var(--s2);
+  margin-inline: calc(-1 * var(--s2));
+}
+[data-part="recon-sheet"] {
+  position: relative;
+  isolation: isolate;
+  min-height: 100%;
+  font: 400 17px / 1.7 var(--font-mono);
+  letter-spacing: 0;
+  word-spacing: 0;
+  tab-size: 2;
+  --nums: 4ch;
+}
+[data-part="recon-sheet"][data-timed] {
+  --nums: 11ch;
+}
+[data-part="recon-sheet"] [data-part="recon-line"][data-current]::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(-1 * var(--s2));
+  z-index: -1;
+  border-radius: 8px;
+  background: var(--line);
+}
+[data-part="recon-sheet"] [data-after] {
+  color: var(--gutter);
+}
+/* The move the cube has just made. */
+[data-part="recon-sheet"] [data-at] {
+  border-radius: 0.3em;
+  box-shadow: 0 0 0 0.12em color-mix(in srgb, var(--ink) 16%, var(--ground));
+  background: color-mix(in srgb, var(--ink) 16%, var(--ground));
+}
+/* The name on offer: it takes no room, so the text under the field wraps as the field's. */
+[data-part="recon-offer"] {
+  display: inline-block;
+  width: 0;
+  white-space: pre;
+}
+[data-part="recon-offer"] > span {
+  color: var(--gutter);
+  font-weight: 400;
+}
+[data-part="recon-field"] {
+  position: absolute;
+  inset: 0 auto 0 0;
+  box-sizing: border-box;
+  width: calc(100% - var(--nums));
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--prime);
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+  tab-size: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  resize: none;
+  outline: none;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-part="recon-field"]::placeholder {
+  color: var(--gutter);
+  -webkit-text-fill-color: var(--gutter);
+  font-weight: 400;
+  opacity: 1;
+}
+[data-part="recon-field"]::selection {
+  background: var(--sel);
+}
+
+[data-part="recon-foot"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  min-height: 44px;
+  min-width: 0;
+}
+[data-part="recon-foot"] > [data-part="recon-totals"] {
+  font-size: 15px;
+}
+[data-action="recon-metric"] {
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 120ms ease;
+}
+
+/* ---- the move keys: a touch screen writes with these ---- */
+[data-part="recon-pad"] {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  /* The keys are pressed, not picked or zoomed. */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+[data-part="recon-pad"] > button {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--line);
+  color: var(--ink);
+  font: 500 20px / 1 var(--font-mono);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    scale 140ms var(--ease),
+    background-color 140ms ease;
+}
+/* A key answers as the finger lands, and lets go slower than it took. */
+[data-part="recon-pad"] > button:active {
+  scale: 0.94;
+  background: color-mix(in srgb, var(--line), var(--ink) 14%);
+  transition-duration: 0ms;
+}
+[data-part="recon-pad"] > [data-kind="prime"] {
+  color: var(--prime);
+  font-size: 24px;
+}
+[data-part="recon-pad"] > [data-kind="double"] {
+  color: var(--double);
+}
+[data-part="recon-pad"] > [data-kind="wide"] {
+  color: var(--wide);
+}
+[data-part="recon-pad"] > [data-kind="rotation"] {
+  color: var(--gutter);
+}
+[data-part="recon-pad"]
+  > :is([data-key="keyboard"], [data-key="erase"], [data-key="step"]) {
+  color: var(--dim);
+}
+[data-part="recon-pad"] svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* A cube with no middle layer has no slices: its last three keys share the row. */
+[data-part="recon-pad"]:has(> :nth-child(15):last-child)
+  > :nth-last-child(-n + 3) {
+  grid-column: span 2;
+}
+[data-action="recon-pad-back"] {
+  justify-self: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 var(--s4);
+  border: 0;
+  border-radius: 22px;
+  background: var(--line);
+  color: var(--ink);
+  font: 600 15px / 1 var(--font-ui);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---- a short window (a phone on its side): the cube gives way, the scramble stays in
+   the solve's window, and the keys are lower, so the steps have lines to stand on ---- */
+@media (min-width: 700px) and (max-height: 560px) {
+  dialog[data-part="solve-window"]:has([data-mode="recon"]) {
+    height: calc(100dvh - 2 * var(--s4));
+  }
+  [data-part="recon"] {
+    grid-template-columns: minmax(160px, 30%) minmax(0, 1fr);
+    column-gap: var(--s5);
+    row-gap: 0;
+  }
+  [data-part="recon-side"] {
+    row-gap: var(--s1);
+  }
+  [data-part="recon-scramble"] {
+    display: none;
+  }
+  [data-part="recon-sheet"] {
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  [data-part="recon-pad"] {
+    gap: 4px;
+  }
+  [data-part="recon-pad"] > button {
+    height: 34px;
+    border-radius: 10px;
+    font-size: 18px;
+  }
+  [data-part="recon-foot"] {
+    min-height: 36px;
+  }
+}
+
+/* ---- a phone: the sheet takes the screen; the cube over the text, the keys at the thumb ---- */
+@media (max-width: 699px) {
+  dialog[data-part="solve-window"]:has([data-mode="recon"]) {
+    height: calc(
+      100dvh -
+      var(--keyboard-inset, 0px) -
+      env(safe-area-inset-top) -
+      var(--s4)
+    );
+  }
+  /* The comment keeps the sheet's width; the word for the editor stands under it. */
+  [data-part="solve-window-notes"] {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+  [data-part="solve-window-notes"]
+    > [data-action="recon-open"]:not([data-part]) {
+    justify-self: start;
+    margin-block: calc(-1 * var(--s1));
+    padding: 0;
+  }
+  [data-part="recon"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    row-gap: var(--s2);
+  }
+  [data-part="recon"] > [data-part="solve-window-head"] {
+    padding-inline-end: 36px;
+  }
+  [data-part="recon-head-end"] {
+    gap: 0;
+  }
+  [data-part="recon-stage"] {
+    position: relative;
+    height: clamp(120px, 27dvh, 240px);
+  }
+  [data-part="cube-3d"] {
+    width: auto;
+    height: 100%;
+  }
+  [data-part="recon-transport"] {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-end: calc(-1 * var(--s2));
+    flex-direction: column-reverse;
+    gap: 0;
+  }
+  [data-part="recon-side"] {
+    row-gap: var(--s2);
+  }
+  [data-part="recon-scramble"] {
+    font-size: 13px;
+  }
+  /* With the system's keyboard up there is room for the text and little else. */
+  [data-part="recon"][data-system] :is([data-part="recon-scramble"]) {
+    display: none;
+  }
+  [data-part="recon"][data-system] [data-part="recon-stage"] {
+    height: clamp(96px, 20dvh, 160px);
+  }
+}
+/* The narrowest phone: the head says which solve, and the solve window its result. */
+@media (max-width: 359px) {
+  [data-part="recon-result"] {
+    display: none;
+  }
+}
+/* A phone: four steps in the solve's window, so its picture keeps its size; a short one
+   says only whether it is solved and in how many moves. */
+@media (max-width: 699px) {
+  [data-part="recon-summary"] > [data-part="recon-lines"] {
+    max-height: calc(4.5 * 1.6em);
+  }
+  [data-part="recon-summary"] > [data-part="recon-lines"]:has(> :nth-child(5)) {
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 2.2em), transparent);
+    mask-image: linear-gradient(#000 calc(100% - 2.2em), transparent);
+  }
+}
+@media (max-width: 699px) and (max-height: 700px) {
+  [data-part="recon-summary"] > [data-part="recon-lines"] {
+    display: none;
+  }
+}
+/* The shortest phones have no room for the flat picture beside the way to the editor,
+   where the cube stands in three dimensions. */
+@media (max-width: 699px) and (max-height: 620px) {
+  [data-part="solve-window-box"]:has([data-action="recon-open"])
+    [data-part="solve-window-picture"] {
+    display: none;
+  }
+}
+/* A short phone: the scramble is in the solve's window; here the steps need the room. */
+@media (max-width: 699px) and (max-height: 620px) {
+  [data-part="recon-scramble"] {
+    display: none;
+  }
+  [data-part="recon-stage"] {
+    height: clamp(96px, 22dvh, 150px);
+  }
+  [data-part="recon-pad"] > button {
+    height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-part="recon-pad"] > button {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  [data-part="recon-pad"] > button {
+    border: 1px solid ButtonText;
+  }
+  [data-part="recon-field"] {
+    color: CanvasText;
+    -webkit-text-fill-color: CanvasText;
+  }
+  [data-part="recon-sheet"] > [data-part="recon-lines"] {
+    visibility: hidden;
+  }
+}

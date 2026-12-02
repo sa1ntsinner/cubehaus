@@ -111,7 +111,7 @@ test("the fifth row and current ao5 match statOf, and penalty undo restores both
 });
 
 test("delete undo restores order even with tied timestamps and a later insertion", async () => {
-  const { db, app, open } = await setup();
+  const { db, app, store, open } = await setup();
   try {
     await open();
     const session = app.view.current;
@@ -134,6 +134,28 @@ test("delete undo restores order even with tied timestamps and a later insertion
     expect(app.view.rows[1]?.solve.comment).toBe("practice");
     await app.undo();
     expect(app.view.rows[1]?.solve.comment).toBeNull();
+
+    // A reconstruction is saved as it is typed: the whole sitting is one undo. The
+    // comment that held the moves goes over with the first save and comes back with it.
+    const row = () => app.view.rows[1]?.solve as Solve;
+    await app.setComment(two, "R U R' U'");
+    await app.setReconstruction(row(), "R U R' U'", null);
+    expect(row()).toMatchObject({ solution: "R U R' U'", comment: null });
+    await app.setReconstruction(row(), "R U R' U' // cross\nF");
+    await app.setReconstruction(row(), "R U R' U' // cross\nF R // 1st pair");
+    expect((await store.solves.get(two.id))?.solution).toBe(
+      "R U R' U' // cross\nF R // 1st pair",
+    );
+    await app.undo();
+    expect(row()).toMatchObject({ solution: null, comment: "R U R' U'" });
+    expect(await store.solves.get(two.id)).toMatchObject({
+      solution: null,
+      comment: "R U R' U'",
+    });
+    // Emptied, it is no reconstruction at all.
+    await app.setReconstruction(row(), "R U");
+    await app.setReconstruction(row(), "  \n");
+    expect(row().solution).toBeNull();
   } finally {
     await db.close();
   }

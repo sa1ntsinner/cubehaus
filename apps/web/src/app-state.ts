@@ -846,6 +846,22 @@ export function createAppState(
       again = { ...again, root: { ...again.root, comment } };
   }
 
+  async function writeReconstruction(
+    db: Store,
+    id: string,
+    solution: string | null,
+    comment?: string | null,
+  ) {
+    await db.solves.setReconstruction(id, solution, comment);
+    const change = comment === undefined ? { solution } : { solution, comment };
+    rows = rows.map((row) => (row.id === id ? { ...row, ...change } : row));
+    if (shown?.id === id) shown = { ...shown, ...change };
+    if (again?.root.id === id)
+      again = { ...again, root: { ...again.root, ...change } };
+  }
+  /** The undo of the reconstruction being written: one for a whole sitting. */
+  let reconUndo: { id: string; entry: UndoEntry } | null = null;
+
   /** A repeat's fields changed: in the store, and in the list when it is open. */
   async function writeRepeat(
     db: Store,
@@ -1562,6 +1578,45 @@ export function createAppState(
           label: text.undoComment,
           undo: () => writeComment(db, solve.id, solve.comment),
         });
+      });
+    },
+    /**
+     * Keeps a solve's reconstruction: how it was solved, as text (stored as the solve's
+     * `solution`). `comment`, when given, is written with it: a comment that was the
+     * moves themselves moves over in the same edit. The editor saves as it is typed in,
+     * so one sitting is one undo, back to what stood before it.
+     */
+    setReconstruction(
+      target: Solve,
+      moves: string | null,
+      comment?: string | null,
+    ): Promise<void> {
+      return edit(async (db) => {
+        if (target.repeatOf !== undefined) return;
+        if (target.sessionId !== current?.id) return;
+        if (eventInfo(target.event).kind !== "time") return;
+        const solve = onScreen(target.id) ?? (await db.solves.get(target.id));
+        if (!solve) return;
+        const next = moves === null || moves.trim() === "" ? null : moves;
+        const note = comment === "" ? null : comment;
+        const before = solve.solution ?? null;
+        if (before === next && (note === undefined || note === solve.comment))
+          return;
+        await writeReconstruction(db, solve.id, next, note);
+        if (reconUndo?.id === solve.id && history.top === reconUndo.entry)
+          return;
+        const entry: UndoEntry = {
+          label: text.undoReconstruction,
+          undo: () =>
+            writeReconstruction(
+              db,
+              solve.id,
+              before,
+              note === undefined ? undefined : solve.comment,
+            ),
+        };
+        reconUndo = { id: solve.id, entry };
+        history.push(entry);
       });
     },
     /**

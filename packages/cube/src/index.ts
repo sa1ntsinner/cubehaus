@@ -12,7 +12,43 @@ export {
   solveCross,
   unframedMove,
 } from "./cross";
-export { type CubeState, cubeState, type Face } from "./cube";
+export {
+  type CubeState,
+  cubeFacelets,
+  cubeState,
+  cubeTurn,
+  type Face,
+  type Turn,
+} from "./cube";
+export {
+  canonicalMove,
+  caretAfter,
+  countMoves,
+  importText,
+  inverseMove,
+  isNotation,
+  type LabelLanguage,
+  METHODS,
+  METRICS,
+  type Method,
+  type Metric,
+  methodOf,
+  methodSteps,
+  moveCount,
+  nextStep,
+  parseReconstruction,
+  type ReconLine,
+  type ReconStep,
+  type Reconstruction,
+  type ReconToken,
+  reconState,
+  shareText,
+  stepName,
+  stepOf,
+  stepsAt,
+  turnsPerSecond,
+} from "./reconstruction";
+export { detectSteps, isSolved, reconResult } from "./reconstruction-steps";
 export { type Sq1Layer, type Sq1Wedge, square1Layers } from "./square1";
 export { STICKER_COLOURS, stickerColours } from "./stickers";
 export {

@@ -7,7 +7,11 @@ type Point = [number, number, number];
 type Cycle = [number, number, number, number];
 type Layers = Cycle[][];
 type FaceTurn = { axis: Axis; direction: 1 | -1 };
-type Turn = { axis: Axis; low: number; high: number; quarters: number };
+/**
+ * One turn as the engine applies it: the layers `low`…`high` (zero-based along the axis
+ * toward R, U or F) go round `quarters` times (1 to 3) clockwise as seen from that side.
+ */
+export type Turn = { axis: Axis; low: number; high: number; quarters: number };
 
 const FACE_TURNS: Record<Face, FaceTurn> = {
   R: { axis: 0, direction: 1 },
@@ -19,6 +23,30 @@ const FACE_TURNS: Record<Face, FaceTurn> = {
 };
 const ROTATIONS = { x: "R", y: "U", z: "F" } as const;
 const SLICES = { M: "L", E: "D", S: "F" } as const;
+
+/** A move of an n×n×n cube in WCA notation, or nothing when it is not one. */
+export function cubeTurn(token: string, n: number): Turn | undefined {
+  return parseTurn(token, n);
+}
+
+/**
+ * Where every facelet sits, in the order of a state's faces (U L F R B D, each row by
+ * row): its face and the cubie it belongs to, 1…n along the axes toward R, U and F.
+ */
+export function cubeFacelets(
+  n: number,
+): { face: Face; cubie: [number, number, number] }[] {
+  const clamp = (value: number) => Math.min(n, Math.max(1, value));
+  return FACES.flatMap((face) =>
+    Array.from({ length: n * n }, (_, index) => {
+      const [x, y, z] = surface(face, n, Math.floor(index / n), index % n);
+      return {
+        face,
+        cubie: [clamp(x), clamp(y), clamp(z)] as [number, number, number],
+      };
+    }),
+  );
+}
 
 function parseTurn(token: string, n: number): Turn | undefined {
   const match = /^(\d*)([ULFRBDulfrbdxyzMES])(w?)(\d*)('?)$/.exec(token);

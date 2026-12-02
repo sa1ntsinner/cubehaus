@@ -9,6 +9,17 @@
 @import "./gestures.css";
 @import "./scrub.css";
 
+/* Scroll bars are the theme's: a thin thumb in the gutter grey on no track. Windows and
+   Linux otherwise draw their own wide bar with arrows, light under a dark page's edge.
+   Where the system overlays its bars (macOS, phones) they stay overlaid. */
+:root {
+  scrollbar-color: color-mix(in srgb, var(--gutter) 55%, transparent)
+    transparent;
+}
+* {
+  scrollbar-width: thin;
+}
+
 @keyframes sheet-in {
   from {
     opacity: 0;

@@ -191,6 +191,28 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "a solve's reconstruction under its comment",
+    open: async (page) => {
+      await page.goto(at("recon"));
+      await expect(part(page, "recon-summary")).toBeVisible();
+    },
+  },
+  {
+    name: "the reconstruction editor",
+    open: async (page) => {
+      await page.goto(at("recon-partial"));
+      await expect(part(page, "recon-field")).toBeVisible();
+    },
+  },
+  {
+    name: "the reconstruction editor on a phone",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("recon-edit"));
+      await expect(part(page, "recon-field")).toBeVisible();
+    },
+  },
+  {
     name: "the session grid",
     size: phone,
     open: async (page) => {

@@ -63,12 +63,19 @@ export function Choice({
   onChange,
   disabled,
   id,
+  variants,
   ...rest
 }: {
   value: string | number | undefined;
   /** The choices, written as `<option value>` elements, as a select's are. */
   children: ReactNode;
   onChange: (value: string) => void;
+  /**
+   * Forms of one choice, set on its own line beside it instead of each on a line (a
+   * cross, and the same with one, two or three pairs): by the choice's value. A press
+   * on one chooses it; with the keys, ← → walk them on the current line.
+   */
+  variants?: Record<string, readonly (ChoiceOption & { full?: string })[]>;
 } & Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
   "value" | "onChange" | "type" | "role" | "children"
@@ -85,7 +92,19 @@ export function Choice({
   const layer = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const typed = useRef({ run: "", at: 0 });
-  const chosen = options.findIndex((option) => option.value === value);
+  const formsOf = (index: number) =>
+    variants?.[options[index]?.value ?? ""] ?? [];
+  const chosen = options.findIndex(
+    (option, index) =>
+      option.value === value ||
+      formsOf(index).some((form) => form.value === value),
+  );
+  const chosenForm =
+    chosen < 0
+      ? undefined
+      : formsOf(chosen).find((form) => form.value === value);
+  // Which form of the current line the keys are on; -1 is the choice itself.
+  const [form, setForm] = useState(-1);
   const enabled = (index: number) => !options[index]?.disabled;
 
   const show = () => {
@@ -98,12 +117,14 @@ export function Choice({
         ? chosen
         : options.findIndex((_, index) => enabled(index)),
     );
+    setForm(chosenForm ? formsOf(chosen).indexOf(chosenForm) : -1);
     setOpen(true);
   };
   const close = () => setOpen(false);
-  const choose = (index: number) => {
-    const option = options[index];
-    if (!option || option.disabled) return;
+  const choose = (index: number, formIndex = -1) => {
+    const line = options[index];
+    if (!line || line.disabled) return;
+    const option = formsOf(index)[formIndex] ?? line;
     setOpen(false);
     if (option.value === value) return;
     // A choice made: the phone app's tick, as for a toggle (DESIGN.md section 15a).
@@ -229,10 +250,18 @@ export function Choice({
       close();
     } else if (key === "Enter" || (key === " " && typed.current.run === "")) {
       event.preventDefault();
-      choose(active);
+      choose(active, form);
+    } else if (
+      (key === "ArrowRight" || key === "ArrowLeft") &&
+      formsOf(active).length > 0
+    ) {
+      event.preventDefault();
+      const by = key === "ArrowRight" ? 1 : -1;
+      setForm(Math.max(-1, Math.min(formsOf(active).length - 1, form + by)));
     } else if (isMoveKey(key)) {
       event.preventDefault();
       byKey.current = true;
+      setForm(-1);
       setActive(moveActive(active, key, options.length, enabled));
     } else if (key.length === 1) {
       event.preventDefault();
@@ -282,7 +311,12 @@ export function Choice({
         // The keyboard went elsewhere (Tab, a click in another window): the list goes.
         onBlur={close}
       >
-        <span data-part="choice-value">{options[chosen]?.label ?? ""}</span>
+        <span data-part="choice-value">
+          {chosenForm?.full ??
+            chosenForm?.label ??
+            options[chosen]?.label ??
+            ""}
+        </span>
       </button>
       {open && (
         // biome-ignore lint/a11y/noStaticElementInteractions: the ground beside the list; keys are the control's.
@@ -312,15 +346,49 @@ export function Choice({
                 data-value={option.value}
                 aria-selected={index === chosen}
                 aria-disabled={option.disabled || undefined}
-                data-active={index === active || undefined}
-                onPointerMove={() => {
-                  if (index === active || option.disabled) return;
+                data-active={
+                  (index === active && (form < 0 || !formsOf(index)[form])) ||
+                  undefined
+                }
+                data-forms={formsOf(index).length > 0 || undefined}
+                onPointerMove={(move) => {
+                  if (option.disabled) return;
+                  const at =
+                    move.target instanceof Element
+                      ? move.target.closest<HTMLElement>("[data-form]")
+                      : null;
+                  const next = at ? Number(at.dataset.form) : -1;
+                  if (index === active && next === form) return;
                   byKey.current = false;
                   setActive(index);
+                  setForm(next);
                 }}
-                onClick={() => choose(index)}
+                onClick={(click) => {
+                  const at =
+                    click.target instanceof Element
+                      ? click.target.closest<HTMLElement>("[data-form]")
+                      : null;
+                  choose(index, at ? Number(at.dataset.form) : -1);
+                }}
               >
-                {option.label}
+                <span data-part="choice-word">{option.label}</span>
+                {formsOf(index).length > 0 && (
+                  <span data-part="choice-forms">
+                    {formsOf(index).map((each, at) => (
+                      <span
+                        key={each.value}
+                        data-form={at}
+                        data-value={each.value}
+                        data-chosen={each.value === value || undefined}
+                        data-active={
+                          (index === active && form === at) || undefined
+                        }
+                      >
+                        {each.label}
+                      </span>
+                    ))}
+                  </span>
+                )}
               </div>
             ))}
           </div>

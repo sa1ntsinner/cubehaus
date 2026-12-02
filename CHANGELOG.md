@@ -15,6 +15,19 @@
 - The word Comment no longer appears on a line under the pointer. A solve with a comment carries a small // beside its time.
 - Solve numbers no longer stand beside every time. A line shows its number while you point at it, walk to it or have it on show, and the window always says it.
 
+### Reconstruction
+
+- A solve of a cube (2×2 to 7×7, One-Handed, blindfolded) can carry its reconstruction: how it was solved, a step a line, as `R' F D2 L' B' D' // cross`. Open it with the word Reconstruction in the solve's window, or with E.
+- The moves are coloured as in a scramble. A word that is no move of that cube is underlined and counts as nothing.
+- Beside the text the cube stands in three dimensions as it is at the caret. Each move turns its layer; drag the cube to look at another side; point at a move, or use the controls under the cube, to step or play the solve.
+- Steps name themselves from the cube when a line is finished: inspection, cross (xcross when a pair came with it), the four pairs, OLL, PLL, AUF; Roux's FB, SB, CMLL and LSE; centres and edges on big cubes. A name you write is kept. The menu at the foot names a line by hand; CFOP, Roux and ZZ have their own steps.
+- Each line shows its move count, and its split time when the solve's splits match the lines. The foot says whether the moves solve the scramble, the total (STM; a press gives HTM, QTM, ETM) and the turns per second.
+- On a phone a pad of move keys writes the text, with the cube above it: a face key twice makes it a double turn, three times a reverse one.
+- Copy gives the block people post: result, scramble, steps with names, move count and TPS. Pasting such a block fills the editor.
+- A reconstruction is saved as you type, syncs with the solve and is in backups, exports and Download my data. Older versions of the app keep it untouched.
+- A comment that is only the solve's moves opens as its reconstruction and moves there when you edit it; undo puts it back.
+- A comment of several lines (Shift+Enter) now stays several lines. It used to be joined into one when you pressed Enter.
+
 ### Profile and people
 
 - A profile: your name, a handle and a photo. Pick the photo from your device and frame it in a square; it is reduced on the device before it is stored.

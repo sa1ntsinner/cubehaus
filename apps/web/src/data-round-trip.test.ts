@@ -121,7 +121,7 @@ async function history(seed: number): Promise<Db> {
       };
       if (event === "333fm") {
         row.moves = r.int(20, 45);
-        row.solution = "R U R' U' // ok, done";
+        row.solution = "R U R' U' // ok, done\nU2 // AUF";
       }
       if (event === "333mbf") {
         row.cubes_attempted = r.int(2, 8);

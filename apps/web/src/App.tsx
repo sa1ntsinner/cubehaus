@@ -62,6 +62,7 @@ import { leaveSheet } from "./feel/sheet";
 import { LEARN_SOLVES, readLearned, writeLearned } from "./first-minute";
 import { canFullscreen, toggleFullscreen } from "./fullscreen";
 import type { GestureId } from "./gesture-hints";
+import { handBack } from "./input/focus-intent";
 import { keysShown } from "./input/hardware-keys";
 import { learnGesture, nudge, takeHint } from "./input/hint-store";
 import {
@@ -1449,6 +1450,10 @@ function TimerPage({
   // opened while a past solve is on show, the timer follows the window and stays there.
   const [solveFrom, setSolveFrom] = useState<"live" | "browsing">("live");
   const solveOpener = useRef<HTMLElement | null>(null);
+  const solveByPointer = useRef(false);
+  const [solveLeaving, setSolveLeaving] = useState(false);
+  // E opens the solve straight in its reconstruction editor.
+  const solveEditing = useRef(false);
   const repeating = useRef(false);
   const openDialog = (
     next:
@@ -1563,10 +1568,20 @@ function TimerPage({
   const pictureButton = useRef<HTMLButtonElement>(null);
   const [zoom, setZoom] = useState<ZoomState>(null);
   const restorePictureFocus = useRef(false);
+  const zoomWas = useRef<ZoomState>(null);
   useLayoutEffect(() => {
-    if (zoom !== null || !restorePictureFocus.current) return;
+    const was = zoomWas.current;
+    zoomWas.current = zoom;
+    // The focus leaves the picture as it starts back, not once it has landed: Space is the
+    // timer's from that moment. Escape puts it on the picture's button for the next Tab,
+    // marked as handed back, so Space there still times a solve (input/focus-intent.ts).
+    if (was !== "open" || zoom === "open") return;
+    const back = restorePictureFocus.current
+      ? pictureButton.current
+      : timerPage.current;
     restorePictureFocus.current = false;
-    pictureButton.current?.focus({ preventScroll: true });
+    handBack();
+    (back ?? timerPage.current)?.focus({ preventScroll: true });
   }, [zoom]);
   const closePictureNow = useCallback(() => setZoom(null), []);
   const closePicture = useCallback(() => {
@@ -1606,7 +1621,11 @@ function TimerPage({
     keymap: view.keymap,
     enabled:
       timerEnabled && (!phonePaired || timerSettings.timerInput !== "keys"),
-    modal: modal !== null || zoom !== null || statPicker,
+    // A solve window on its way out has given the keys back already.
+    modal:
+      (modal !== null && !(modal === "solve" && solveLeaving)) ||
+      zoom === "open" ||
+      statPicker,
     asleep,
     actions: () => (hostPad.attempt.current ? [] : actionsRef.current),
     seed: seed?.timer,
@@ -1811,13 +1830,19 @@ function TimerPage({
         for (let step = 0; step < 3; step++) await app.browse(-1);
         await app.repeat();
       })();
-    } else if (seed.state === "solve-window") {
-      // The solve four lines back (a +2 with a comment), open in its window.
+    } else if (
+      seed.state === "solve-window" ||
+      seed.state === "recon" ||
+      seed.state.startsWith("recon-")
+    ) {
+      // The solve four lines back (a +2 with a comment), open in its window; a `recon-`
+      // state opens it as the reconstruction editor.
       seeded.current = true;
       void (async () => {
         const id = app.view.rows[4]?.solve.id;
         if (!id) return;
         await app.showSolve(id);
+        solveEditing.current = seed.state.startsWith("recon-");
         setSolveFrom("live");
         setModal("solve");
       })();
@@ -1889,7 +1914,8 @@ function TimerPage({
   }, [pictureAvailable, event, closePictureNow]);
   useLayoutEffect(() => {
     const keydown = (key: KeyboardEvent) => {
-      if (zoom === null || key.defaultPrevented || key.repeat) return;
+      // Open only: on its way back the picture takes no key, they are the timer's.
+      if (zoom !== "open" || key.defaultPrevented || key.repeat) return;
       const hide = editable && actionKey(view.keymap, "zoom.hide", key);
       if (!hide && !actionKey(view.keymap, "zoom.close", key)) return;
       key.preventDefault();
@@ -1903,7 +1929,7 @@ function TimerPage({
       }
     };
     const click = (input: MouseEvent) => {
-      if (zoom === null) return;
+      if (zoom !== "open") return;
       input.preventDefault();
       input.stopImmediatePropagation();
       closePicture();
@@ -1985,23 +2011,37 @@ function TimerPage({
             };
           })()
         : null;
-  const openSolve = (id: string, opener?: HTMLElement | null) => {
+  const openSolve = (
+    id: string,
+    opener?: HTMLElement | null,
+    byPointer = false,
+    editing = false,
+  ) => {
     if (!editable || !settledPhase || modal !== null || repeat) return;
     const from = view.browsing ? "browsing" : "live";
     solveOpener.current = opener ?? null;
+    solveByPointer.current = byPointer;
+    solveEditing.current = editing;
     repeating.current = false;
     void app.showSolve(id).then(() => {
       setSolveFrom(from);
-      openDialog("solve", opener ?? undefined);
+      // A pressed line gave the keys back to the timer already; they return there.
+      openDialog(
+        "solve",
+        (byPointer ? timerPage.current : opener) ?? undefined,
+      );
     });
   };
   const closeSolve = (id: string | undefined) => {
-    // Focus goes back to the line of the solve the window ended on, when it is drawn.
-    const line = id
-      ? timerPage.current?.querySelector<HTMLElement>(
-          `[data-part="solves"] > li[data-solve-id="${CSS.escape(id)}"] [data-action="solve-show"]`,
-        )
-      : null;
+    // Focus goes back to the line of the solve the window ended on, when it is drawn and
+    // the window was opened with a key. Opened with a press, the keys go back to the timer:
+    // Space after Esc starts the next attempt, it does not pick a line (owner, 2026-12-02).
+    const line =
+      id && !solveByPointer.current
+        ? timerPage.current?.querySelector<HTMLElement>(
+            `[data-part="solves"] > li[data-solve-id="${CSS.escape(id)}"] [data-action="solve-show"]`,
+          )
+        : null;
     if (repeating.current) dialogOpener.current = null;
     else {
       if (line) dialogOpener.current = line;
@@ -2009,6 +2049,7 @@ function TimerPage({
     }
     repeating.current = false;
     solveOpener.current = null;
+    setSolveLeaving(false);
     closeDialog();
   };
   const openAverage = (
@@ -2512,6 +2553,19 @@ function TimerPage({
           ),
         );
     },
+    "solve.reconstruct": () => {
+      if (!editable || repeat) return;
+      if (!target) unavailable(words.noSolve);
+      else
+        openSolve(
+          target.id,
+          timerPage.current?.querySelector<HTMLElement>(
+            `[data-part="solves"] > li[data-solve-id="${CSS.escape(target.id)}"] [data-action="solve-show"]`,
+          ),
+          false,
+          true,
+        );
+    },
     undo: () => {
       if (editable) void app.undo();
     },
@@ -2929,7 +2983,7 @@ function TimerPage({
     <main
       ref={timerPage}
       data-timer-surface={timerEnabled ? "" : undefined}
-      data-no-timer={zoom !== null ? "" : undefined}
+      data-no-timer={zoom === "open" ? "" : undefined}
       data-phase={state.phase}
       data-inspecting={inspecting || undefined}
       data-commenting={commenting ? "" : undefined}
@@ -3378,6 +3432,11 @@ function TimerPage({
             view={view}
             words={words}
             opener={solveOpener.current}
+            onLeave={() => {
+              setSolveLeaving(true);
+              timerPage.current?.focus({ preventScroll: true });
+            }}
+            editing={solveEditing.current}
             onClose={closeSolve}
             onRepeat={
               editable && kind === "time"

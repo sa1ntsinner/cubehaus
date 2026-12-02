@@ -65,6 +65,12 @@ export const ACTIONS: readonly ActionSpec[] = [
     when: atRest,
   },
   {
+    id: "solve.reconstruct",
+    title: { en: "Reconstruction", ru: "Реконструкция" },
+    keys: ["KeyE"],
+    when: atRest,
+  },
+  {
     id: "solve.earlier",
     title: { en: "Earlier solve", ru: "Предыдущая сборка" },
     keys: ["ArrowUp"],

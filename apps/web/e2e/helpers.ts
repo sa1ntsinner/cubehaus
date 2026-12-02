@@ -229,3 +229,80 @@ export async function chooseDataFile(
   await expect(preview).toHaveCount(0);
   return said;
 }
+
+/**
+ * Space held right now, on the timer's screen: does an attempt begin? Says what stood in
+ * the way if not; null when it began, or when Space is not the timer's here (another
+ * screen, a typed result, an attempt under way). For the sweep and the monkey.
+ */
+export async function spaceStarts(page: Page): Promise<string | null> {
+  const before = await page.evaluate(() => {
+    const time = document.querySelector('main [data-part="time"]');
+    const box = time?.getBoundingClientRect();
+    const top = box
+      ? document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        )
+      : null;
+    return {
+      hash: location.hash,
+      typing: !!document.querySelector('[data-part="entry-input"]'),
+      phase: document.querySelector("main")?.getAttribute("data-phase"),
+      // Something still stands over the time (a sheet one level up, the session grid).
+      covered:
+        !top?.closest("main") ||
+        !!document.querySelector(
+          'dialog[open]:not([data-leaving]), [data-part="switch"]',
+        ),
+    };
+  });
+  // Another screen, a covered timer, or a session whose result is typed: Space is not
+  // the timer's there.
+  if (before.typing || before.covered || !/^(#\/?)?$/.test(before.hash))
+    return null;
+  if (before.phase !== "idle" && before.phase !== "stopped") return null;
+  await page.keyboard.down("Space");
+  const began = await page
+    .locator("main[data-phase]")
+    .evaluate(
+      (element) =>
+        new Promise<boolean>((resolve) => {
+          const started = () =>
+            /^(holding|ready|inspecting|running)$/.test(
+              element.getAttribute("data-phase") ?? "",
+            );
+          if (started()) return resolve(true);
+          const watch = new MutationObserver(() => {
+            if (started()) {
+              watch.disconnect();
+              resolve(true);
+            }
+          });
+          watch.observe(element, { attributes: true });
+          setTimeout(() => {
+            watch.disconnect();
+            resolve(started());
+          }, 900);
+        }),
+    )
+    .catch(() => false);
+  // An official inspection begins on the release, not on the press.
+  await page.keyboard.up("Space");
+  if (began) return null;
+  await page.waitForTimeout(120);
+  const after = await page.evaluate(() => ({
+    phase: document.querySelector("main")?.getAttribute("data-phase"),
+    dialog:
+      document.querySelector("dialog[open]")?.getAttribute("data-part") ?? null,
+    focus:
+      document.activeElement?.getAttribute("data-action") ??
+      document.activeElement?.getAttribute("data-part") ??
+      document.activeElement?.tagName ??
+      null,
+    hash: location.hash,
+  }));
+  if (/^(inspecting|running|ready|holding)$/.test(after.phase ?? ""))
+    return null;
+  return `Space did not start: phase ${after.phase}, dialog ${after.dialog}, focus ${after.focus}, hash ${after.hash}`;
+}

@@ -349,6 +349,78 @@ it("sets aside changes that cannot be sent or stored, and the rest still syncs",
   }
 });
 
+it("syncs a reconstruction as the solve's solution, one field among the others", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await attached(db);
+    const now = Date.now();
+    const steps = "z2 // inspection\nR' F D2 // cross\n\nU R U' R' // 1st pair";
+    await apply(db, "account", {
+      cursor: 1,
+      more: false,
+      changes: [
+        { ...session, stamp: `${now}:0:${other}` },
+        {
+          table: "solve",
+          key: ["a"],
+          stamp: `${now}:1:${other}`,
+          fields: { ...solveFields, comment: "z2 R' F D2" },
+          create: true,
+        },
+      ],
+    });
+    // Written here: the moves go to `solution` and the comment that held them is freed,
+    // as one change that carries only those two fields.
+    await db.batch([
+      {
+        sql: "UPDATE solve SET solution = ?, comment = NULL, updated_at = ? WHERE id = 'a'",
+        params: [steps, now + 1],
+      },
+    ]);
+    const sent = await outbox(db);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ table: "solve", key: ["a"] });
+    expect(sent[0]?.fields).toEqual({ solution: steps, comment: null });
+    await apply(db, "account", { cursor: 2, more: false, changes: sent });
+    // A client from before the editor changes what it knows (a penalty, a comment): it
+    // sends those fields only, and the reconstruction stays, line breaks and all.
+    await apply(db, "account", {
+      cursor: 3,
+      more: false,
+      changes: [
+        {
+          table: "solve",
+          key: ["a"],
+          stamp: `${now + 60_000}:2:${other}`,
+          fields: { plus2: 1, comment: "late" },
+        },
+      ],
+    });
+    expect(
+      await db.all("SELECT solution, comment, plus2 FROM solve WHERE id = 'a'"),
+    ).toEqual([{ solution: steps, comment: "late", plus2: 1 }]);
+    // And one written on another device arrives whole.
+    await apply(db, "account", {
+      cursor: 4,
+      more: false,
+      changes: [
+        {
+          table: "solve",
+          key: ["a"],
+          stamp: `${now + 120_000}:3:${other}`,
+          fields: { solution: `${steps}\nU2 // AUF` },
+        },
+      ],
+    });
+    expect(await db.all("SELECT solution FROM solve WHERE id = 'a'")).toEqual([
+      { solution: `${steps}\nU2 // AUF` },
+    ]);
+    expect(await outbox(db)).toEqual([]);
+  } finally {
+    await db.close();
+  }
+});
+
 it("does not take a far-future stamp into this device's clock or dates", async () => {
   const db = createNodeDb(":memory:");
   try {

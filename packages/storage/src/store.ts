@@ -200,6 +200,15 @@ export interface Store {
     ): Promise<void>;
     setComment(id: string, comment: string | null): Promise<void>;
     /**
+     * Writes a solve's reconstruction (its `solution`: the moves that solved it, as
+     * text), and its comment with it when one is given, as one change.
+     */
+    setReconstruction(
+      id: string,
+      solution: string | null,
+      comment?: string | null,
+    ): Promise<void>;
+    /**
      * Moves live solves into another live session of their event, in one transaction:
      * only their session changes. Returns where each moved one came from (already there:
      * left out), which moved back by ID is the undo. Throws `MoveError`, moving nothing,
@@ -1497,6 +1506,20 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
               sql: "UPDATE solve SET comment = ?, updated_at = ? WHERE id = ?",
               params: [comment, now(), id],
             },
+          ]),
+        ),
+      setReconstruction: (id, solution, comment) =>
+        run(() =>
+          db.batch([
+            comment === undefined
+              ? {
+                  sql: "UPDATE solve SET solution = ?, updated_at = ? WHERE id = ?",
+                  params: [solution, now(), id],
+                }
+              : {
+                  sql: "UPDATE solve SET solution = ?, comment = ?, updated_at = ? WHERE id = ?",
+                  params: [solution, comment, now(), id],
+                },
           ]),
         ),
       move: (ids, to) =>

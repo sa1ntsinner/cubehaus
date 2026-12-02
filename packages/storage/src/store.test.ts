@@ -248,6 +248,22 @@ test("soft deletion, restore, comments and duplicate ids preserve the row", asyn
   expect((await store.solves.page(sessionId, { limit: 10 }))[1]?.comment).toBe(
     "Practice note",
   );
+  // A reconstruction is the solve's `solution`; a comment can go with it in one write.
+  await store.solves.setReconstruction("1", "R U // cross\nR' // 1st pair");
+  expect(await store.solves.get("1")).toMatchObject({
+    solution: "R U // cross\nR' // 1st pair",
+    comment: "Practice note",
+  });
+  await store.solves.setReconstruction("1", "R U", null);
+  expect(await store.solves.get("1")).toMatchObject({
+    solution: "R U",
+    comment: null,
+  });
+  await store.solves.setReconstruction("1", null, "Practice note");
+  expect(await store.solves.get("1")).toMatchObject({
+    solution: null,
+    comment: "Practice note",
+  });
   await store.solves.setComment("1", null);
   await store.solves.remove("1");
   expect(await store.solves.count(sessionId)).toBe(1);

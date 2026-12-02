@@ -135,6 +135,15 @@ export const namedStates = [
   "switch",
   "browsing",
   "solve-window",
+  // The solve's reconstruction: its summary in the window, and the window as its editor
+  // (whole, part written with a word that is no move, nothing yet, a 5×5, a 2×2, a 7×7).
+  "recon",
+  "recon-edit",
+  "recon-partial",
+  "recon-empty",
+  "recon-big",
+  "recon-two",
+  "recon-seven",
   "repeat",
   "comment",
   "selection",

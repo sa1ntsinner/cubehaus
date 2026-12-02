@@ -24,6 +24,10 @@ export function createUndoStack(limit = 50) {
       entries.push(entry);
       if (entries.length > limit) entries.shift();
     },
+    /** The newest entry, the one Undo would take back. */
+    get top(): UndoEntry | undefined {
+      return entries.at(-1);
+    },
     get deletedAt() {
       return entries.at(-1)?.deletedAt;
     },

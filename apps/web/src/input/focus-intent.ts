@@ -65,8 +65,10 @@ export function installFocusIntent(doc: Document): () => void {
           !recent.target.closest(OVER)?.contains(target)));
     if (isStray) stray.add(target);
     else stray.delete(target);
-    // A hand-back places the focus once; a later move is someone else's.
-    handedAt = Number.NEGATIVE_INFINITY;
+    // A hand-back places the focus once on the page; a later move is someone else's. A
+    // stop on the way inside a sheet (a window closing over another sheet that the same
+    // Escape, pressed twice, closes too) does not use it up.
+    if (!target.closest(OVER)) handedAt = Number.NEGATIVE_INFINITY;
   };
   doc.addEventListener("keydown", key, true);
   doc.addEventListener("pointerdown", press, true);
@@ -93,6 +95,14 @@ export function strayControl(target: EventTarget | null): HTMLElement | null {
   const control = target.closest<HTMLElement>(CONTROL);
   if (!control || !(stray.has(control) || stray.has(target))) return null;
   return control;
+}
+
+/**
+ * The focus is about to be handed back by something this module cannot hear close: a
+ * layer whose own Escape handler stops the key before it gets here (the enlarged picture).
+ */
+export function handBack() {
+  handedAt = performance.now();
 }
 
 /** For tests: forget the last key, press and hand-back. */

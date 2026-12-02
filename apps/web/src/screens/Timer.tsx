@@ -1048,6 +1048,8 @@ function Attempts({
   );
 }
 
+const LINE_MARK = " ↵ ";
+
 /** One line in place of the comment: Enter or leaving it keeps the text, Esc leaves it. */
 function CommentField({
   initial,
@@ -1058,12 +1060,14 @@ function CommentField({
   label: string;
   onDone: (value: string | undefined) => void;
 }) {
-  const [value, setValue] = useState(initial);
+  // A comment of several lines keeps them: this field has one line, so each break stands
+  // in it as a mark and goes back to a break when the text is kept.
+  const [value, setValue] = useState(() => initial.replace(/\n/g, LINE_MARK));
   const done = useRef(false);
   const finish = (next: string | undefined) => {
     if (done.current) return;
     done.current = true;
-    onDone(next);
+    onDone(next?.replace(/ ?↵ ?/g, "\n"));
   };
   return (
     <input

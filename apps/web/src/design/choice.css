@@ -128,6 +128,46 @@
   background: var(--choice-on);
   color: var(--ink);
 }
+/* Forms of one choice stand on its line (a cross, and the same with pairs): each a word
+   to press, the chosen one in ink. */
+[data-part="choice-list"] > [role="option"][data-forms] {
+  justify-content: space-between;
+  gap: var(--s4);
+  padding-inline-end: var(--s1);
+}
+[data-part="choice-forms"] {
+  display: flex;
+  gap: 2px;
+  color: var(--gutter);
+  font-weight: 400;
+}
+[data-part="choice-forms"] > [data-form] {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 var(--s2);
+  border-radius: 6px;
+}
+[data-part="choice-forms"] > [data-form][data-chosen] {
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="choice-forms"] > [data-form][data-active] {
+  background: var(--choice-on);
+  color: var(--ink);
+}
+/* The line's own ground is the choice's; a form under the pointer has its own. */
+[data-part="choice-list"]
+  > [role="option"][data-forms]:has([data-form][data-active]) {
+  background: none;
+  color: var(--dim);
+}
+@media (pointer: coarse) {
+  [data-part="choice-forms"] > [data-form] {
+    min-height: 40px;
+    padding: 0 var(--s3);
+  }
+}
 [data-part="choice-list"] > [role="option"][aria-disabled="true"] {
   color: var(--gutter);
   cursor: default;

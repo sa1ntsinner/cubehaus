@@ -1,0 +1,989 @@
+import { eventInfo, formatTime, type Solve } from "@cubehaus/core";
+import {
+  caretAfter,
+  countMoves,
+  detectSteps,
+  importText,
+  isNotation,
+  METHODS,
+  METRICS,
+  type Method,
+  type Metric,
+  methodOf,
+  methodSteps,
+  nextStep,
+  parseReconstruction,
+  type Reconstruction,
+  stepName,
+  stepOf,
+  stepsAt,
+  turnsPerSecond,
+} from "@cubehaus/cube";
+import {
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { AppState } from "../app-state";
+import { haptic, readyHaptic } from "../feel/haptics";
+import {
+  type Edit,
+  eraseBack,
+  formatTps,
+  labelLine,
+  METRIC_NAME,
+  modifyMove,
+  nameSteps,
+  namesOf,
+  newStep,
+  reconResult,
+  shareBlock,
+  splitTimes,
+  typeMove,
+} from "../recon";
+import { Cube3D } from "../scramble/Cube3D";
+import type { Text } from "../text";
+import { Choice } from "./Choice";
+import { formatFileResult } from "./file-result";
+import { Moves, moveKind } from "./Timer";
+import "../design/reconstruction.css";
+
+const PREFS = "cubehaus.recon";
+type Prefs = { metric: Metric; method: Method };
+
+function readPrefs(): Prefs {
+  const prefs: Prefs = { metric: "stm", method: "cfop" };
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(PREFS) ?? "{}");
+    if (kept && typeof kept === "object") {
+      const { metric, method } = kept as Partial<Prefs>;
+      if (metric && METRICS.includes(metric)) prefs.metric = metric;
+      if (method && METHODS.includes(method)) prefs.method = method;
+    }
+  } catch {
+    // No storage, or not ours: the defaults.
+  }
+  return prefs;
+}
+function keepPrefs(prefs: Prefs) {
+  try {
+    localStorage.setItem(PREFS, JSON.stringify(prefs));
+  } catch {
+    // Kept for this window only.
+  }
+}
+
+const lineAt = (value: string, at: number) =>
+  value.slice(0, at).split("\n").length - 1;
+const coarse = () =>
+  typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
+/** What a solve's reconstruction starts from: its own, or a comment that is its moves. */
+export function reconDraft(solve: Solve, size: number) {
+  const own = solve.solution ?? "";
+  if (own.trim() !== "") return { text: own, fromComment: false };
+  return isNotation(solve.comment, size)
+    ? { text: solve.comment ?? "", fromComment: true }
+    : { text: "", fromComment: false };
+}
+
+/** One line's text in the scramble's colours, a span a token. */
+function lineText(
+  recon: Reconstruction,
+  line: number,
+  event: Solve["event"],
+  made: number | null,
+  firstStep: ReadonlyMap<number, number>,
+): ReactNode[] {
+  const row = recon.lines[line];
+  if (!row) return [];
+  const out: ReactNode[] = [];
+  let at = row.start;
+  const now = made === null ? -1 : (recon.steps[made - 1]?.token ?? -1);
+  for (const [index, token] of recon.tokens.entries()) {
+    if (token.line !== line) continue;
+    if (token.start > at) out.push(recon.text.slice(at, token.start));
+    const step = firstStep.get(index);
+    out.push(
+      token.kind === "move" ? (
+        <span
+          key={index}
+          data-move={moveKind(token.move ?? token.text, event)}
+          data-t={step}
+          data-at={index === now || undefined}
+          data-after={
+            made !== null && step !== undefined && step >= made ? "" : undefined
+          }
+        >
+          {token.text}
+        </span>
+      ) : (
+        <span key={index} data-token={token.kind}>
+          {token.text}
+        </span>
+      ),
+    );
+    at = token.end;
+  }
+  if (row.end > at) out.push(recon.text.slice(at, row.end));
+  return out;
+}
+
+function firstSteps(recon: Reconstruction): Map<number, number> {
+  const first = new Map<number, number>();
+  for (const [index, step] of recon.steps.entries())
+    if (!first.has(step.token)) first.set(step.token, index);
+  return first;
+}
+
+/** The numbers of a reconstruction, as its summary and its editor both show them. */
+function useNumbers(
+  recon: Reconstruction,
+  solve: Solve,
+  metric: Metric,
+  precision: 2 | 3,
+) {
+  return useMemo(() => {
+    const moves = countMoves(recon, metric);
+    const tps = turnsPerSecond(moves, solve.timeMs);
+    const times = splitTimes(recon, solve.splits);
+    return {
+      moves,
+      tps: tps === null ? null : formatTps(tps),
+      lines: recon.lines.map((line, index) => ({
+        moves: countMoves(recon, metric, line.from, line.to),
+        time:
+          times[index] == null
+            ? null
+            : formatTime(times[index] as number, { precision }),
+      })),
+      timed: times.some((time) => time !== null),
+      result:
+        recon.steps.length === 0 ? null : reconResult(recon, solve.scramble),
+    };
+  }, [recon, solve.timeMs, solve.splits, solve.scramble, metric, precision]);
+}
+
+/** A last layer left turned is eight pieces from solved: up to there the count is said. */
+const NEAR = 8;
+
+function Verdict({
+  result,
+  words,
+}: {
+  result: { solved: boolean; off: number | null } | null;
+  words: Text;
+}) {
+  if (!result) return null;
+  return (
+    <span data-part="recon-verdict" data-solved={result.solved || undefined}>
+      {result.solved
+        ? words.recon.solved
+        : result.off !== null && result.off <= NEAR
+          ? words.recon.off(result.off)
+          : words.recon.notSolved}
+    </span>
+  );
+}
+
+/**
+ * A solve's reconstruction as the window shows it at rest (DESIGN.md section 8a): its
+ * steps in the scramble's colours with their counts in a column, then whether it solves
+ * the scramble, the total and the turns per second. The whole of it opens the editor.
+ */
+export function ReconSummary({
+  solve,
+  size,
+  words,
+  precision,
+  onOpen,
+}: {
+  solve: Solve;
+  size: number;
+  words: Text;
+  precision: 2 | 3;
+  onOpen(): void;
+}) {
+  const { metric } = useMemo(readPrefs, []);
+  const recon = useMemo(
+    () => parseReconstruction(solve.solution ?? "", size),
+    [solve.solution, size],
+  );
+  const numbers = useNumbers(recon, solve, metric, precision);
+  const first = useMemo(() => firstSteps(recon), [recon]);
+  return (
+    <button
+      type="button"
+      data-part="recon-summary"
+      data-action="recon-open"
+      title={words.recon.title}
+      onClick={onOpen}
+    >
+      <span data-part="recon-lines" data-timed={numbers.timed || undefined}>
+        {recon.lines.map((line, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines keep their order.
+          <span key={index} data-part="recon-line">
+            <span data-part="recon-text">
+              {lineText(recon, index, solve.event, null, first)}
+              {line.start === line.end && "​"}
+            </span>
+            <span data-part="recon-count">
+              {numbers.lines[index]?.moves || ""}
+            </span>
+            {numbers.timed && (
+              <span data-part="recon-time">{numbers.lines[index]?.time}</span>
+            )}
+          </span>
+        ))}
+      </span>
+      <span data-part="recon-totals">
+        <Verdict result={numbers.result} words={words} />
+        {numbers.moves > 0 && (
+          <span>
+            {numbers.moves} {METRIC_NAME[metric]}
+          </span>
+        )}
+        {numbers.tps && (
+          <span>
+            {numbers.tps} {words.recon.tps}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+const FACE_KEYS = ["R", "U", "F", "L", "D", "B"] as const;
+const AGAIN_MS = 450;
+
+/**
+ * The reconstruction editor (DESIGN.md section 8a): the solve's window turned into a
+ * place to write how it was solved. The text is one field, a step a line, coloured as
+ * the scramble is; beside it the cube stands at the caret. A touch screen writes with
+ * the move keys under the text instead of the system's keyboard.
+ */
+export function ReconEditor({
+  app,
+  solve,
+  size,
+  no,
+  words,
+  precision,
+  onBack,
+  onClose,
+}: {
+  app: AppState;
+  solve: Solve;
+  size: number;
+  no: number;
+  words: Text;
+  precision: 2 | 3;
+  /** Back to the solve; the text is kept. */
+  onBack(): void;
+  onClose(): void;
+}) {
+  const language = words.language;
+  const draft = useMemo(() => reconDraft(solve, size), [solve, size]);
+  const start = useRef(draft);
+  const [text, setText] = useState(start.current.text);
+  const [caret, setCaret] = useState(start.current.text.length);
+  const [hover, setHover] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [prefs, setPrefs] = useState(readPrefs);
+  const [touch] = useState(coarse);
+  // On a touch screen the move keys write; the system's keyboard is for words.
+  const [system, setSystem] = useState(false);
+  const [copied, setCopied] = useState<"done" | "failed" | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  const recon = useMemo(() => parseReconstruction(text, size), [text, size]);
+  // The method chosen here; else the one the steps' names say; else the last one used.
+  const [picked, setPicked] = useState<Method | null>(null);
+  const method = picked ?? methodOf(recon) ?? prefs.method;
+  const found = useMemo(
+    () => detectSteps(recon, solve.scramble, method),
+    [recon, solve.scramble, method],
+  );
+  const numbers = useNumbers(recon, solve, prefs.metric, precision);
+  const first = useMemo(() => firstSteps(recon), [recon]);
+  const total = recon.steps.length;
+  const atCaret = stepsAt(recon, caret);
+  const made = hover ?? atCaret;
+  const moves = useMemo(
+    () => recon.steps.slice(0, made).map((step) => step.move),
+    [recon, made],
+  );
+  const caretLine = Math.max(
+    0,
+    recon.lines.findIndex((line) => caret >= line.start && caret <= line.end),
+  );
+
+  // ---- keeping it: as it is written, and when the editor is left ----
+  const saved = useRef(solve.solution ?? "");
+  const latest = useRef({ text, solve });
+  latest.current = { text, solve };
+  const save = useCallback(() => {
+    const { text: now, solve: target } = latest.current;
+    if (now === saved.current && !start.current.fromComment) return;
+    // A comment that was the moves themselves moves here with the first save.
+    const moved = start.current.fromComment && now.trim() !== "";
+    saved.current = now;
+    start.current = { ...start.current, fromComment: false };
+    void app.setReconstruction(target, now, moved ? null : undefined);
+  }, [app]);
+  useEffect(() => {
+    if (text === saved.current) return;
+    const timer = setTimeout(save, 600);
+    return () => clearTimeout(timer);
+  }, [text, save]);
+  useEffect(() => save, [save]);
+  // Changed elsewhere (an undo, another device): shown, unless it is what was written here.
+  const stored = useRef(solve.solution ?? "");
+  if ((solve.solution ?? "") !== stored.current) {
+    stored.current = solve.solution ?? "";
+    if (stored.current !== saved.current) {
+      saved.current = stored.current;
+      setText(stored.current);
+    }
+  }
+
+  // ---- edits: one place, with the editor's own undo ----
+  const past = useRef<{ edit: Edit; at: number }[]>([]);
+  const future = useRef<Edit[]>([]);
+  const wanted = useRef<number | null>(null);
+  const put = useCallback((edit: Edit) => {
+    wanted.current = edit.caret;
+    setText(edit.text);
+    setCaret(edit.caret);
+  }, []);
+  const apply = useCallback(
+    (edit: Edit, merge = false) => {
+      const current = latest.current.text;
+      if (edit.text !== current) {
+        const now = performance.now();
+        const last = past.current.at(-1);
+        // A run of typing is one step back.
+        if (!(merge && last && now - last.at < 700))
+          past.current.push({
+            edit: { text: current, caret: field.current?.selectionStart ?? 0 },
+            at: now,
+          });
+        else last.at = now;
+        if (past.current.length > 200) past.current.shift();
+        future.current = [];
+      }
+      put(edit);
+    },
+    [put],
+  );
+  useLayoutEffect(() => {
+    const at = wanted.current;
+    const area = field.current;
+    if (at === null || !area) return;
+    wanted.current = null;
+    area.setSelectionRange(at, at);
+    // The caret's line stays in sight.
+    const row = scroller.current?.querySelector<HTMLElement>(
+      `[data-part="recon-line"][data-current]`,
+    );
+    row?.scrollIntoView({ block: "nearest" });
+  });
+
+  const naming = useCallback(
+    (busy: number) => ({
+      size,
+      scramble: solve.scramble,
+      method,
+      language,
+      busy,
+    }),
+    [size, solve.scramble, method, language],
+  );
+  /** A step was finished: the steps before the caret's line take their names. */
+  const finish = useCallback(
+    (edit: Edit) =>
+      nameSteps(edit.text, edit.caret, naming(lineAt(edit.text, edit.caret))),
+    [naming],
+  );
+
+  const moveTo = useCallback(
+    (steps: number) => {
+      const at = caretAfter(recon, Math.max(0, Math.min(total, steps)));
+      field.current?.setSelectionRange(at, at);
+      setCaret(at);
+      setHover(null);
+    },
+    [recon, total],
+  );
+  // Play walks the moves at the pace of the solve itself.
+  useEffect(() => {
+    if (!playing) return;
+    if (atCaret >= total) {
+      setPlaying(false);
+      return;
+    }
+    const pace = solve.timeMs > 0 && total > 0 ? solve.timeMs / total : 260;
+    const timer = setTimeout(
+      () => moveTo(atCaret + 1),
+      Math.max(170, Math.min(420, pace)),
+    );
+    return () => clearTimeout(timer);
+  }, [playing, atCaret, total, solve.timeMs, moveTo]);
+
+  useEffect(() => {
+    const area = field.current;
+    area?.setSelectionRange(area.value.length, area.value.length);
+    area?.focus({ preventScroll: true });
+    // Opened at the end of what is written: that line is the one in sight.
+    scroller.current
+      ?.querySelector(`[data-part="recon-line"][data-current]`)
+      ?.scrollIntoView({ block: "nearest" });
+    if (touch) readyHaptic("step");
+  }, [touch]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(null), 1600);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const copy = () => {
+    const block = shareBlock({
+      head: `${formatFileResult(solve, precision)}  ${eventInfo(solve.event).label}`,
+      scramble: solve.scramble,
+      text,
+      size,
+      method,
+      metric: prefs.metric,
+      timeMs: solve.timeMs,
+      language,
+    });
+    navigator.clipboard.writeText(block).then(
+      () => setCopied("done"),
+      () => setCopied("failed"),
+    );
+  };
+
+  // ---- the step's name: what the caret's line has, and what to offer it ----
+  const line = recon.lines[caretLine];
+  const typed = line ? stepOf(line.comment) : null;
+  const offered =
+    line && line.to > line.from && line.comment === null
+      ? (found[caretLine] ??
+        nextStep(
+          method,
+          size,
+          namesOf({ ...recon, lines: recon.lines.slice(0, caretLine) }),
+        ))
+      : null;
+  const stepValue = typed ?? line?.comment ?? "";
+  const steps = methodSteps(method, size);
+  const setStep = (value: string) => {
+    const edit = labelLine(
+      text,
+      caretLine,
+      value === ""
+        ? null
+        : steps.includes(value) || stepOf(value)
+          ? stepName(value, language)
+          : value,
+    );
+    apply(edit);
+    field.current?.focus({ preventScroll: true });
+  };
+
+  // ---- the move keys ----
+  const lastKey = useRef({ key: "", at: 0 });
+  const press = (key: string) => {
+    const area = field.current;
+    const from = area?.selectionStart ?? caret;
+    const to = area?.selectionEnd ?? from;
+    const now = performance.now();
+    haptic("step");
+    setPlaying(false);
+    setHover(null);
+    if (key === "erase") {
+      apply(eraseBack(text, from, to), true);
+    } else if (key === "step") {
+      apply(finish(newStep(text.slice(0, from) + text.slice(to), from)));
+    } else if (key === "'" || key === "2" || key === "w") {
+      apply(modifyMove(text, from, key, size), true);
+    } else {
+      const again =
+        lastKey.current.key === key && now - lastKey.current.at < AGAIN_MS;
+      const base = to > from ? text.slice(0, from) + text.slice(to) : text;
+      apply(typeMove(base, from, key, again && to === from), true);
+    }
+    lastKey.current = { key, at: now };
+  };
+  const held = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pressed = useRef(false);
+  const pressRef = useRef(press);
+  pressRef.current = press;
+  const keyProps = (key: string, label?: string) => ({
+    type: "button" as const,
+    "data-key": key,
+    "aria-label": label,
+    onPointerDown: (down: ReactPointerEvent) => {
+      // The field keeps the caret; the key answers as it goes down.
+      down.preventDefault();
+      pressed.current = true;
+      pressRef.current(key);
+      if (key !== "erase") return;
+      const repeat = () => {
+        pressRef.current(key);
+        held.current = setTimeout(repeat, 70);
+      };
+      held.current = setTimeout(repeat, 380);
+    },
+    onPointerUp: () => clearTimeout(held.current),
+    onPointerLeave: () => clearTimeout(held.current),
+    onPointerCancel: () => clearTimeout(held.current),
+    onClick: () => {
+      // A press that was not a pointer's (a switch, a screen reader).
+      if (!pressed.current) pressRef.current(key);
+      pressed.current = false;
+    },
+  });
+  useEffect(() => () => clearTimeout(held.current), []);
+
+  const toggleSystem = () => {
+    const area = field.current;
+    setSystem((on) => !on);
+    // The keyboard comes, or goes, as the field is taken up again.
+    area?.blur();
+    requestAnimationFrame(() => area?.focus({ preventScroll: true }));
+  };
+
+  const result = formatFileResult(solve, precision);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc on any of its controls goes back to the solve, as in the field.
+    <div
+      data-part="recon"
+      data-touch={touch || undefined}
+      data-system={system || undefined}
+      onKeyDown={(key) => {
+        if (key.key !== "Escape" || key.defaultPrevented) return;
+        key.preventDefault();
+        key.stopPropagation();
+        onBack();
+      }}
+    >
+      <header data-part="solve-window-head" data-mode="recon">
+        <button
+          type="button"
+          data-action="recon-back"
+          aria-label={words.recon.back}
+          title={words.recon.back}
+          onClick={onBack}
+        />
+        <p data-part="solve-window-meta">
+          <span data-part="solve-window-no">{words.solveNo(no)}</span>
+          <span data-part="recon-result">{result}</span>
+        </p>
+        <span data-part="recon-head-end">
+          <Choice
+            value={method}
+            aria-label={words.recon.method}
+            data-action="recon-method"
+            onChange={(value) => {
+              const next = { ...prefs, method: value as Method };
+              setPicked(next.method);
+              setPrefs(next);
+              keepPrefs(next);
+            }}
+          >
+            {METHODS.map((each) => (
+              <option key={each} value={each}>
+                {words.recon.methods[each]}
+              </option>
+            ))}
+          </Choice>
+          <button type="button" data-action="recon-copy" onClick={copy}>
+            <span data-shown={copied === null || undefined}>
+              {words.solveWindow.copy}
+            </span>
+            <span data-shown={copied !== null || undefined} aria-hidden="true">
+              {copied === "failed"
+                ? words.history.copyFailed
+                : words.history.copied}
+            </span>
+          </button>
+        </span>
+        <button
+          type="button"
+          data-action="dialog-close"
+          aria-label={words.close}
+          title={words.close}
+          onClick={onClose}
+        />
+      </header>
+
+      <div data-part="recon-stage">
+        <Cube3D
+          size={size}
+          scramble={solve.scramble}
+          moves={moves}
+          label={words.recon.cube}
+        />
+        <div data-part="recon-transport">
+          <button
+            type="button"
+            data-action="recon-earlier"
+            aria-label={words.recon.earlier}
+            title={words.recon.earlier}
+            aria-disabled={atCaret <= 0 || undefined}
+            onClick={() => {
+              setPlaying(false);
+              moveTo(atCaret - 1);
+            }}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M12.5 4.5 7 10l5.5 5.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            data-action="recon-play"
+            aria-label={playing ? words.recon.pause : words.recon.play}
+            title={playing ? words.recon.pause : words.recon.play}
+            aria-disabled={total === 0 || undefined}
+            onClick={() => {
+              if (total === 0) return;
+              if (!playing && atCaret >= total) moveTo(0);
+              setPlaying(!playing);
+            }}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true" data-fill>
+              {playing ? (
+                <path d="M6 4.5h2.6v11H6zM11.4 4.5H14v11h-2.6z" />
+              ) : (
+                <path d="M7 4.2v11.6L16 10z" />
+              )}
+            </svg>
+          </button>
+          <button
+            type="button"
+            data-action="recon-later"
+            aria-label={words.recon.later}
+            title={words.recon.later}
+            aria-disabled={atCaret >= total || undefined}
+            onClick={() => {
+              setPlaying(false);
+              moveTo(atCaret + 1);
+            }}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M7.5 4.5 13 10l-5.5 5.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div data-part="recon-side">
+        <p
+          data-part="recon-scramble"
+          data-event={solve.event}
+          data-on={made === 0 || undefined}
+        >
+          <Moves line={solve.scramble} event={solve.event} upto={null} />
+        </p>
+        <div data-part="recon-scroll" ref={scroller}>
+          <div
+            data-part="recon-sheet"
+            data-timed={numbers.timed || undefined}
+            onPointerMove={(move) => {
+              if (move.pointerType !== "mouse" || move.buttons !== 0) return;
+              const under = document
+                .elementsFromPoint(move.clientX, move.clientY)
+                .find((each) => each instanceof HTMLElement && each.dataset.t);
+              const at = under
+                ? Number((under as HTMLElement).dataset.t) + 1
+                : null;
+              if (at !== hover) setHover(at);
+            }}
+            onPointerLeave={() => setHover(null)}
+          >
+            <div data-part="recon-lines" aria-hidden="true">
+              {recon.lines.map((row, index) => (
+                <div
+                  // biome-ignore lint/suspicious/noArrayIndexKey: lines keep their order.
+                  key={index}
+                  data-part="recon-line"
+                  data-current={index === caretLine || undefined}
+                >
+                  <span data-part="recon-text">
+                    {lineText(recon, index, solve.event, made, first)}
+                    {row.start === row.end && "​"}
+                    {index === caretLine && offered && (
+                      <span data-part="recon-offer">
+                        <span>
+                          {text[row.end - 1] === " " ? "" : " "}
+                          {words.commentPrefix}
+                          {stepName(offered, language)}
+                        </span>
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    data-part="recon-count"
+                    title={
+                      numbers.lines[index]?.moves
+                        ? words.recon.lineMoves(
+                            numbers.lines[index]?.moves ?? 0,
+                            METRIC_NAME[prefs.metric],
+                          )
+                        : undefined
+                    }
+                  >
+                    {numbers.lines[index]?.moves || ""}
+                  </span>
+                  {numbers.timed && (
+                    <span data-part="recon-time">
+                      {numbers.lines[index]?.time}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+            <textarea
+              ref={field}
+              data-part="recon-field"
+              name="solve-reconstruction"
+              aria-label={words.recon.title}
+              placeholder={`z2 ${words.commentPrefix}${stepName("inspection", language)}`}
+              spellCheck={false}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              inputMode={touch && !system ? "none" : "text"}
+              enterKeyHint="enter"
+              maxLength={20000}
+              value={text}
+              onChange={(change) => {
+                setPlaying(false);
+                apply(
+                  {
+                    text: change.currentTarget.value,
+                    caret: change.currentTarget.selectionStart,
+                  },
+                  true,
+                );
+              }}
+              onSelect={(select) => {
+                const at = select.currentTarget.selectionStart;
+                if (at !== caret) {
+                  setCaret(at);
+                  setPlaying(false);
+                }
+              }}
+              onBlur={() => {
+                // Left: every finished step takes its name, and the text is kept.
+                const named = nameSteps(text, caret, naming(-1));
+                if (named.text !== text) apply(named);
+                save();
+              }}
+              onPaste={(paste) => {
+                const pasted = paste.clipboardData.getData("text/plain");
+                if (!pasted.includes("\n")) return;
+                // A block from a forum or another tool: its steps, without the rest.
+                paste.preventDefault();
+                const area = paste.currentTarget;
+                const kept = importText(pasted, size, solve.scramble);
+                const from = area.selectionStart;
+                apply(
+                  finish({
+                    text:
+                      text.slice(0, from) +
+                      kept +
+                      text.slice(area.selectionEnd),
+                    caret: from + kept.length,
+                  }),
+                );
+              }}
+              onKeyDown={(key) => {
+                const mod = key.metaKey || key.ctrlKey;
+                if (key.key === "Escape") {
+                  // Esc goes back to the solve; nothing written is lost.
+                  key.preventDefault();
+                  key.stopPropagation();
+                  onBack();
+                } else if (key.key === "Enter" && !mod && !key.altKey) {
+                  key.preventDefault();
+                  const area = key.currentTarget;
+                  const from = area.selectionStart;
+                  apply(
+                    finish(
+                      newStep(
+                        text.slice(0, from) + text.slice(area.selectionEnd),
+                        from,
+                      ),
+                    ),
+                  );
+                } else if (key.key === "Tab" && !key.shiftKey && offered) {
+                  // Tab takes the name on offer.
+                  key.preventDefault();
+                  apply(
+                    labelLine(text, caretLine, stepName(offered, language)),
+                  );
+                } else if (mod && key.key.toLowerCase() === "z") {
+                  key.preventDefault();
+                  key.stopPropagation();
+                  const redo = key.shiftKey;
+                  const back = redo
+                    ? future.current.pop()
+                    : past.current.pop()?.edit;
+                  if (!back) return;
+                  if (redo) past.current.push({ edit: { text, caret }, at: 0 });
+                  else future.current.push({ text, caret });
+                  put(back);
+                } else key.stopPropagation();
+              }}
+            />
+          </div>
+        </div>
+
+        <div data-part="recon-foot">
+          <p data-part="recon-totals" role="status">
+            <Verdict result={numbers.result} words={words} />
+            {numbers.moves > 0 && (
+              <button
+                type="button"
+                data-action="recon-metric"
+                title={words.recon.metric}
+                aria-label={`${numbers.moves} ${METRIC_NAME[prefs.metric]}. ${words.recon.metric}`}
+                onClick={() => {
+                  const next = {
+                    ...prefs,
+                    metric: METRICS[
+                      (METRICS.indexOf(prefs.metric) + 1) % METRICS.length
+                    ] as Metric,
+                  };
+                  setPrefs(next);
+                  keepPrefs(next);
+                }}
+              >
+                {numbers.moves} {METRIC_NAME[prefs.metric]}
+              </button>
+            )}
+            {numbers.tps && (
+              <span>
+                {numbers.tps} {words.recon.tps}
+              </span>
+            )}
+          </p>
+          <Choice
+            value={stepValue}
+            aria-label={words.recon.step}
+            data-action="recon-step"
+            data-empty={stepValue === "" || undefined}
+            onChange={setStep}
+            variants={{
+              cross: [
+                {
+                  value: "xcross",
+                  label: "x",
+                  full: stepName("xcross", language),
+                },
+                {
+                  value: "xxcross",
+                  label: "xx",
+                  full: stepName("xxcross", language),
+                },
+                {
+                  value: "xxxcross",
+                  label: "xxx",
+                  full: stepName("xxxcross", language),
+                },
+              ],
+            }}
+          >
+            <option value="">
+              {stepValue === "" ? words.recon.step : words.recon.noStep}
+            </option>
+            {stepValue !== "" &&
+              !steps.includes(stepValue) &&
+              !/^x+cross$/.test(stepValue) && (
+                <option value={stepValue}>
+                  {stepName(stepValue, language)}
+                </option>
+              )}
+            {steps.map((each) => (
+              <option key={each} value={each}>
+                {stepName(each, language)}
+              </option>
+            ))}
+          </Choice>
+        </div>
+
+        {touch && !system && (
+          <fieldset data-part="recon-pad" aria-label={words.recon.pad}>
+            {FACE_KEYS.map((key) => (
+              <button key={key} {...keyProps(key)}>
+                {key}
+              </button>
+            ))}
+            <button {...keyProps("'")} data-kind="prime">
+              ′
+            </button>
+            <button {...keyProps("2")} data-kind="double">
+              2
+            </button>
+            <button {...keyProps("w")} data-kind="wide">
+              w
+            </button>
+            {/* Only a cube with a middle layer has the slices. */}
+            {(size % 2 === 1 ? ["M", "E", "S"] : []).map((key) => (
+              <button key={key} {...keyProps(key)} data-kind="wide">
+                {key}
+              </button>
+            ))}
+            {["x", "y", "z"].map((key) => (
+              <button key={key} {...keyProps(key)} data-kind="rotation">
+                {key}
+              </button>
+            ))}
+            <button
+              type="button"
+              data-key="keyboard"
+              aria-label={words.recon.keyboard}
+              onPointerDown={(down) => down.preventDefault()}
+              onClick={toggleSystem}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="6.5" width="18" height="11" rx="2.5" />
+                <path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8.5 14h7" />
+              </svg>
+            </button>
+            <button {...keyProps("erase", words.recon.erase)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 6.5h10.5a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H9L3.5 12z" />
+                <path d="m12 10 4 4m0-4-4 4" />
+              </svg>
+            </button>
+            <button {...keyProps("step", words.recon.newStep)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 6.5v5a2.5 2.5 0 0 1-2.5 2.5H6m3.5-3.5L6 14l3.5 3.5" />
+              </svg>
+            </button>
+          </fieldset>
+        )}
+        {touch && system && (
+          <button
+            type="button"
+            data-action="recon-pad-back"
+            onPointerDown={(down) => down.preventDefault()}
+            onClick={toggleSystem}
+          >
+            {words.recon.movePad}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

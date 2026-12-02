@@ -20,10 +20,12 @@ import { leaveSheet, sheetVeil, veilOf } from "../feel/sheet";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
 import { useScrub } from "../input/use-scrub";
 import { actionKey } from "../keys/keymap";
+import { reconSize } from "../recon";
 import { Drawing, useDrawing } from "../scramble/Picture.tsx";
 import { movesUpTo, pictureSupport } from "../scramble/picture";
 import type { Text } from "../text";
 import { formatFileResult, spokenResult } from "./file-result";
+import { ReconEditor, ReconSummary } from "./Reconstruction";
 import { Moves, noteOf, SplitLine, solveDate } from "./Timer";
 import "../design/solve-window.css";
 
@@ -62,7 +64,9 @@ export function SolveWindow({
   view,
   words,
   opener,
+  editing = false,
   find = lineOf,
+  onLeave,
   onClose,
   onRepeat,
 }: {
@@ -71,8 +75,15 @@ export function SolveWindow({
   words: Text;
   /** What was pressed to open it: the window grows from there. */
   opener: HTMLElement | null;
+  /** Opened straight in the reconstruction editor (E on the timer). */
+  editing?: boolean;
   /** The line of a solve in the list the window was opened from; the file's by default. */
   find?: (id: string) => HTMLElement | null;
+  /**
+   * Called as the window starts to go, on a pointer's screen: from here the keys are the
+   * page's again, so a Space pressed right after Esc starts the next attempt.
+   */
+  onLeave?: (() => void) | undefined;
   /** Called once the window has left; `id` is the solve it ended on, if it is still there. */
   onClose(id: string | undefined): void;
   /** Solve again: the timer takes this solve's scramble. Left out where it cannot. */
@@ -102,9 +113,14 @@ export function SolveWindow({
   const stepping = useRef<-1 | 1 | 0>(0);
   const swiped = useRef<-1 | 1 | 0>(0);
   const leaving = useRef(false);
+  const ended = useRef(false);
+  /** Ends a leave under way at once. */
+  const endNow = useRef<(() => void) | null>(null);
   const outside = useRef(false);
   const closed = useRef(onClose);
   closed.current = onClose;
+  const left = useRef(onLeave);
+  left.current = onLeave;
   const finder = useRef(find);
   finder.current = find;
   const [edge, setEdge] = useState<-1 | 0 | 1>(0);
@@ -116,19 +132,33 @@ export function SolveWindow({
     leaving.current = true;
     const id = kept.current?.solve.id;
     const done = () => {
+      if (ended.current) return;
+      ended.current = true;
       then?.();
       closed.current(id && finder.current(id) ? id : undefined);
     };
+    endNow.current = done;
     if (!dialog || reducedMotion()) {
       done();
       return;
     }
     dialog.setAttribute("data-leaving", "");
+    const free = () => {
+      // Opened over another sheet (the whole session's list), it stays as it is: that
+      // sheet is modal still, and the keys are not the timer's.
+      if (dialog.parentElement?.closest("dialog[open]")) return;
+      // No longer modal while it goes: the page behind is live and takes the keys. `open`
+      // is put back by hand, since show() would move the focus into the window again.
+      dialog.close();
+      dialog.setAttribute("open", "");
+      left.current?.();
+    };
     if (isSheet()) {
       if (coarse()) {
         leaveSheet(dialog, done);
         return;
       }
+      free();
       const from = getComputedStyle(dialog).translate;
       for (const running of dialog.getAnimations()) running.cancel();
       void Promise.all([
@@ -146,6 +176,7 @@ export function SolveWindow({
     const style = getComputedStyle(dialog);
     const from = { transform: style.transform, opacity: style.opacity };
     for (const running of dialog.getAnimations()) running.cancel();
+    free();
     const line = id ? finder.current(id) : null;
     setOrigin(dialog, line ? boxOf(line) : null);
     void Promise.all([
@@ -256,6 +287,18 @@ export function SolveWindow({
     [app],
   );
 
+  /**
+   * A second Escape while the window goes. Over another sheet that Escape was meant for
+   * the sheet: the window is gone at once and the sheet is told.
+   */
+  const passOn = (dialog: HTMLDialogElement) => {
+    if (ended.current) return;
+    const under = dialog.parentElement?.closest("dialog[open]");
+    if (!under) return;
+    endNow.current?.();
+    under.dispatchEvent(new Event("cancel", { cancelable: true }));
+  };
+
   const shown = kept.current;
   if (!shown) return null;
   const { solve, no } = shown;
@@ -271,7 +314,12 @@ export function SolveWindow({
       aria-label={`${words.solveNo(no)}, ${spokenResult(solve, precision)}`}
       onCancel={(event) => {
         event.preventDefault();
-        leave();
+        if (leaving.current) passOn(event.currentTarget);
+        else leave();
+      }}
+      onClose={(event) => {
+        // The browser may close the dialog itself on a second Escape, without asking.
+        if (leaving.current) passOn(event.currentTarget);
       }}
       onPointerDown={(down) => {
         outside.current = down.target === down.currentTarget;
@@ -295,6 +343,7 @@ export function SolveWindow({
         last={solve.id === newest?.solve.id}
         edge={edge}
         bodyRef={body}
+        startEditing={editing}
         onStep={step}
         onLeave={leave}
         onRepeat={onRepeat}
@@ -352,6 +401,7 @@ function Content({
   last,
   edge,
   bodyRef,
+  startEditing,
   onStep,
   onLeave,
   onRepeat,
@@ -368,6 +418,7 @@ function Content({
   /** A step met the end of the session that way: said to a screen reader. */
   edge: -1 | 0 | 1;
   bodyRef: { current: HTMLDivElement | null };
+  startEditing: boolean;
   onStep(by: -1 | 1, swipe?: boolean): void;
   onLeave(then?: () => void): void;
   onRepeat: (() => void) | undefined;
@@ -385,6 +436,52 @@ function Content({
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
   const [typing, setTyping] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  // The window as the reconstruction editor (screens/Reconstruction.tsx), for this solve.
+  const cube = reconSize(solve);
+  const [editing, setEditing] = useState<string | null>(
+    startEditing ? solve.id : null,
+  );
+  const recon = cube !== undefined && editing === solve.id;
+  const hasRecon = cube !== undefined && (solve.solution ?? "").trim() !== "";
+  const moved = useRef<{ height: number } | null>(null);
+  const turn = (to: boolean) => {
+    const dialog = box.current?.closest("dialog");
+    if (dialog) {
+      const height = dialog.getBoundingClientRect().height;
+      moved.current = { height };
+      // On a wide screen the window keeps its size: only what it holds changes.
+      dialog.style.height = to && !isSheet() ? `${height}px` : "";
+    }
+    setEditing(to ? solve.id : null);
+  };
+  useLayoutEffect(() => {
+    const from = moved.current;
+    moved.current = null;
+    const dialog = box.current?.closest("dialog");
+    if (!dialog) return;
+    if (!recon) {
+      dialog.style.height = "";
+      box.current?.focus({ preventScroll: true });
+    }
+    if (!from || reducedMotion()) return;
+    const curve = springCurve(SPRINGS.snappy);
+    if (isSheet()) {
+      // The sheet grows, or gives the room back, from where its top edge stood.
+      const by = dialog.getBoundingClientRect().height - from.height;
+      if (Math.abs(by) > 1)
+        dialog.animate([{ translate: `0 ${by}px` }, { translate: "0 0" }], {
+          duration: curve.duration,
+          easing: curve.easing,
+        });
+    }
+    box.current?.animate(
+      [
+        { opacity: 0, scale: 0.985 },
+        { opacity: 1, scale: 1 },
+      ],
+      { duration: 160, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+    );
+  }, [recon]);
   // The newest solve while it is the session's best, as the list and the timer mark it.
   const newest = view.rows[0];
   const record =
@@ -397,7 +494,7 @@ function Content({
   const line = useRef<HTMLParagraphElement>(null);
   const steps = hasPicture && solve.event !== "sq1";
   useScrub(line, {
-    stepKey: steps ? solve.id : null,
+    stepKey: steps && !recon ? solve.id : null,
     ready: () => true,
     pages: () => false,
     onStep: (n) => setLook(n === null ? null : { id: solve.id, n }),
@@ -450,7 +547,9 @@ function Content({
     else if (actionKey(keymap, "solve.delete", key)) act(remove);
     else if (actionKey(keymap, "solve.comment", key))
       act(() => box.current?.querySelector("textarea")?.focus());
-    else if (actionKey(keymap, "solve.repeat", key)) {
+    else if (actionKey(keymap, "solve.reconstruct", key)) {
+      if (cube !== undefined) act(() => turn(true));
+    } else if (actionKey(keymap, "solve.repeat", key)) {
       if (again) act(again);
     } else if (
       actionKey(keymap, "solve.copy", key) ||
@@ -463,6 +562,29 @@ function Content({
 
   // A sideways swipe steps to the solve before or after; the sheet's own pull is down.
   const touch = useRef<{ x: number; y: number; at: number } | null>(null);
+
+  if (recon && cube !== undefined)
+    return (
+      <div
+        ref={box}
+        data-part="solve-window-box"
+        data-mode="recon"
+        data-no-sheet-pull
+        tabIndex={-1}
+      >
+        <ReconEditor
+          key={solve.id}
+          app={app}
+          solve={solve}
+          size={cube}
+          no={no}
+          words={words}
+          precision={precision}
+          onBack={() => turn(false)}
+          onClose={() => onLeave()}
+        />
+      </div>
+    );
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the window's own keys and swipe, over its controls.
@@ -627,14 +749,35 @@ function Content({
           />
         )}
       </div>
-      <Comment
-        key={solve.id}
-        solve={solve}
-        words={words}
-        onTyping={setTyping}
-        onKeep={(next) => void app.setComment(solve, next)}
-        onDone={() => box.current?.focus({ preventScroll: true })}
-      />
+      <div data-part="solve-window-notes">
+        <Comment
+          key={solve.id}
+          solve={solve}
+          words={words}
+          onTyping={setTyping}
+          onKeep={(next) => void app.setComment(solve, next)}
+          onDone={() => box.current?.focus({ preventScroll: true })}
+        />
+        {cube !== undefined && !hasRecon && (
+          // One quiet word: the editor is behind it, not on the solve's face.
+          <button
+            type="button"
+            data-action="recon-open"
+            onClick={() => turn(true)}
+          >
+            {words.recon.title}
+          </button>
+        )}
+        {cube !== undefined && hasRecon && (
+          <ReconSummary
+            solve={solve}
+            size={cube}
+            words={words}
+            precision={precision}
+            onOpen={() => turn(true)}
+          />
+        )}
+      </div>
       <div data-part="solve-window-actions">
         {again && (
           <button type="button" data-action="solve-repeat" onClick={again}>
@@ -687,6 +830,15 @@ function Content({
       </p>
     </div>
   );
+}
+
+/** A comment as it is stored: every line as written, without blank ends. */
+export function keptComment(written: string): string {
+  return written
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+$/gm, "")
+    .replace(/^\n+|\n+$/g, "")
+    .replace(/^[ \t]+(?=\S)/, "");
 }
 
 /**
@@ -746,7 +898,8 @@ function Comment({
         onBlur={(blur) => {
           setTyping(false);
           onTyping(false);
-          const next = blur.currentTarget.value.replace(/\s+/g, " ").trim();
+          // Kept as written, its lines too; only the empty room round it goes.
+          const next = keptComment(blur.currentTarget.value);
           setValue(next);
           if (next !== (solve.comment ?? "")) onKeep(next);
         }}

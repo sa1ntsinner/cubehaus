@@ -67,6 +67,13 @@ const rowCounts: Partial<Record<string, number>> = {
   progress: 60,
   browsing: 60,
   "solve-window": 60,
+  recon: 60,
+  "recon-edit": 60,
+  "recon-partial": 60,
+  "recon-empty": 60,
+  "recon-big": 60,
+  "recon-two": 60,
+  "recon-seven": 60,
   repeat: 60,
   "repeat-long": 60,
   comment: 12,
@@ -141,6 +148,9 @@ const fixtureEvents: Partial<Record<string, EventId>> = {
   long: "777",
   fm: "333fm",
   mbld: "333mbf",
+  "recon-big": "555",
+  "recon-two": "222",
+  "recon-seven": "777",
 };
 
 function timerFor(state: string): Pick<Seed, "phase" | "timer"> {
@@ -405,6 +415,42 @@ const sampleMulti = [
 const sampleBrowsed =
   "D2 B2 U' L2 F2 D' R2 U2 F2 U' B' L' U2 F D' L2 B' R D2 F'";
 
+// A made-up solve with every step on a line of its own, and the scramble it solves
+// (packages/cube/src/reconstruction.test.ts builds its solves the same way).
+const reconScramble =
+  "D2 L2 D L D L' D' L' D' L' D L' F D L D' L' F' L D L' D' L D L' D' R' D R D2 R D' R' D L' D L D' U B R U2 F' L";
+const reconSteps = [
+  "z2 // inspection",
+  "R' F D2 L' B' D' // cross",
+  "U R' U' R // 1st pair",
+  "U' L U L' // 2nd pair",
+  "U2 L' U' L // 3rd pair",
+  "U R U' R' U R U' R' // 4th pair",
+  "F R U R' U' F' // OLL",
+  "R U' R U R U R U' R' U' R2 // PLL",
+  "U2 // AUF",
+];
+const reconBigScramble =
+  "U2 R2 U R U R' U' R' U' R' U R' F U R U' R' F' R U R' U' R U R' U' L' U L U2 L U' L' U R' U R U' D B L D2 F' R Uw' R U' R' Uw Rw U2 Rw' U' Rw U' Rw'";
+const reconTwoScramble = "R U2 R' U' R U' R' F2 U' R2";
+/** The reconstruction each `recon` state plants on the solve its window opens on. */
+const reconTexts: Partial<Record<string, string | null>> = {
+  recon: reconSteps.join("\n"),
+  "recon-edit": reconSteps.join("\n"),
+  "recon-partial": [...reconSteps.slice(0, 4), "U2 L' U' Lq"].join("\n"),
+  "recon-empty": null,
+  "recon-big": [
+    "Rw U Rw' U Rw U2 Rw' // centers",
+    "Uw' R U R' Uw // edges",
+    ...reconSteps.slice(1, 4),
+  ].join("\n"),
+  "recon-two": ["R2 U F2 // layer", "R U R' U R U2 R' // OLL"].join("\n"),
+  "recon-seven": [
+    "3Rw U 3Rw' U Rw U2 Rw' // centers",
+    "3Uw' R U R' 3Uw // edges",
+  ].join("\n"),
+};
+
 export function seededSolves(seed: Seed, sessionId: string): Solve[] {
   const { state, event } = seed;
   if (state === "average-window" || state === "average-fallback") {
@@ -455,6 +501,7 @@ export function seededSolves(seed: Seed, sessionId: string): Solve[] {
         : null;
     const automatic = inspectionPenalty(inspectionMs);
     // Browsing shows the fifth newest: a +2, a comment and a scramble of its own.
+    const planted = state in reconTexts && index === count - 5;
     const browsed =
       (state === "browsing" || state === "solve-window") && index === count - 5;
     const manualPlus2 =
@@ -466,6 +513,7 @@ export function seededSolves(seed: Seed, sessionId: string): Solve[] {
         : ("white" as const)
       : undefined;
     if (crossColour === "yellow") timeMs = Math.round(timeMs * 1.3);
+    if (planted) timeMs = 12_340;
     if (state === "long") timeMs = 3_723_000;
     else if (state === "mbld") timeMs = 1_470_000;
     else if (newest && finalTime !== undefined) timeMs = finalTime;
@@ -478,7 +526,16 @@ export function seededSolves(seed: Seed, sessionId: string): Solve[] {
       plus2: automatic.plus2 + manualPlus2,
       dnf: automatic.dnf,
       inspectionMs,
-      scramble: browsed ? sampleBrowsed : scramble,
+      scramble: planted
+        ? state === "recon-big" || state === "recon-seven"
+          ? reconBigScramble
+          : state === "recon-two"
+            ? reconTwoScramble
+            : reconScramble
+        : browsed
+          ? sampleBrowsed
+          : scramble,
+      ...(planted ? { solution: reconTexts[state] ?? null } : {}),
       // Solves today are dated by the page's clock: the last minutes before it opened.
       startedAt:
         state === "today"

@@ -1,5 +1,5 @@
 import type { CrossResult, Face } from "@cubehaus/cube";
-import { holdingFaces, renameTurns } from "@cubehaus/cube/holding";
+import { type FaceLetter, holdingFaces } from "@cubehaus/cube/holding";
 import type {
   TrainingBase,
   TrainingLastSlot,
@@ -79,18 +79,17 @@ export function drillName(
 }
 
 /**
- * A drill scramble as the person applies it, in the scrambling orientation. Drills of
- * last-layer and F2L cases mean the faces as the person holds them while solving, so their
- * turns are renamed for the holding; cross drills name a colour and stay. `R and U only`
- * names its letters and stays too: renamed for yellow on top it read `L D`, which is not
- * what the drill says, and the R/U practice is solved in the hand it is scrambled in.
+ * True when a drill's scramble is written for the cube as it is held while solving, as
+ * the Algorithms trainer writes its own: last-layer, F2L and last-slot cases. The case
+ * comes up on the top layer in the hand that scrambles it, and the cube is not turned
+ * over afterwards (renamed for the scrambling orientation, the scramble mixed the bottom
+ * layer, which the owner found inconvenient; 2026-12-03). Its picture is drawn in the
+ * colours held, so it still matches the hand. Cross drills name a colour and are
+ * scrambled as usual; `R and U only` names its letters and is solved in the hand it is
+ * scrambled in.
  */
-export function heldScramble(
-  request: TrainingProfile["request"],
-  scramble: string,
-  holding: string,
-): string {
-  if (!request) return scramble;
+export function solvingHold(request: TrainingProfile["request"]): boolean {
+  if (!request) return false;
   switch (request.kind) {
     case "oll":
     case "pll":
@@ -99,10 +98,18 @@ export function heldScramble(
     case "f2l":
     case "ls-right":
     case "ls-front":
-      return renameTurns(scramble, holdingFaces(holding));
+      return true;
     default:
-      return scramble;
+      return false;
   }
+}
+
+/** The colour each face's letter stands for in a drill's picture, or none when plain. */
+export function pictureFaces(
+  request: TrainingProfile["request"],
+  holding: string,
+): Record<FaceLetter, FaceLetter> | undefined {
+  return solvingHold(request) ? holdingFaces(holding) : undefined;
 }
 
 /** The drill of choosing the cross colour: official scrambles, inspection, a colour key. */

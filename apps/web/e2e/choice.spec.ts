@@ -106,6 +106,32 @@ test("a press beside the list closes it and reaches nothing under it; the row's 
   await expect(page.locator(list)).toHaveCount(0);
 });
 
+test("a mouse press after a touch keeps the list open and the tap chooses", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/timer");
+  const control = page.locator("#setting-running");
+  await expect(control).toBeEnabled();
+  await control.click();
+  const line = page.locator(`${list} [role="option"][data-value="tenths"]`);
+  await expect(line).toBeVisible();
+  // iOS: the pointer's press is refused, and its mouse press still follows the touch. The
+  // mouse press, refused too, leaves the keyboard on the control, so the list stays for
+  // the click that chooses (a press that took the focus closed it first).
+  const refused = await line.evaluate((element) => {
+    const press = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    element.dispatchEvent(press);
+    return press.defaultPrevented;
+  });
+  expect(refused).toBe(true);
+  await line.dispatchEvent("click");
+  await expect(control).toHaveAttribute("data-value", "tenths");
+  await expect(page.locator(list)).toHaveCount(0);
+});
+
 for (const scheme of ["dark", "light"] as const)
   test(`the list takes its colours from the ${scheme} theme and stays on the screen`, async ({
     page,

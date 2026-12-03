@@ -218,7 +218,12 @@ export async function chooseDataFile(
   file: ChosenFile,
   control: "import-file" | "backup-restore" = "import-file",
 ): Promise<string | null> {
-  await page.locator(`[data-action="${control}"] input`).setInputFiles(file);
+  const input = page.locator(`[data-action="${control}"] input`);
+  // The control is off until the history is open; Playwright sets files on a disabled
+  // input all the same, and nothing then comes of it (a fresh load under a slow CPU, as
+  // on the CI runner, reached it first: no preview).
+  await expect(input).toBeEnabled({ timeout: 15_000 });
+  await input.setInputFiles(file);
   const preview = page.locator('[data-part="import-preview"]');
   await expect(preview).toBeVisible();
   const here = preview.locator('[data-part="import-here"]');

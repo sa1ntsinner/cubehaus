@@ -6,17 +6,17 @@ import {
 } from "@cubehaus/algs";
 import { slotAlg, turnScramble } from "@cubehaus/algs/trainer";
 import { type CubeState, cubeState } from "@cubehaus/cube";
-import { HOLDINGS, holdingFaces, renameTurns } from "@cubehaus/cube/holding";
 import { generateTraining } from "@cubehaus/scramble/training";
 import { describe, expect, it } from "vitest";
-import { heldScramble } from "./scramble/training-client";
 import { plainCaseId, plainSet } from "./train-state";
 
 // A drill's scramble as the trainer shows it (Train.tsx: the set's scramble turned for a
-// colour, then renamed for the colour hold), played on a solved cube with our own sticker
-// model. Held as the setting says, the case's main algorithm, with a U turn before and
-// after as the picture allows, finishes what the set is about: for every case of every
-// set, in every one of the 24 holds.
+// colour), played on a solved cube with our own sticker model. The scramble is written for
+// the cube as it is held while solving, in the trainer and in the timer's drills alike
+// (`solvingHold`): the case's main algorithm, with a U turn before and after as the picture
+// allows, finishes what the set is about, for every case of every set. Applied in the hold,
+// the turns are the same whatever colours are on top, and the checks compare stickers with
+// each other, not with colours, so one hold stands for all 24.
 
 const ROTATIONS = ["", "x", "x2", "x'", "z", "z'"].flatMap((a) =>
   ["", "y", "y2", "y'"].map((b) => [a, b].filter(Boolean).join(" ")),
@@ -128,28 +128,12 @@ const checks: Record<SetId, { n: 2 | 3 | 4 | 5; check: Check }> = {
 /** Sets whose scrambles ship with their data, shown without a turn of the colours. */
 const big = (set: SetId) => set.startsWith("four-") || set.startsWith("five-");
 
-/** The whole-cube turn that holds a solved cube as `holding` says. */
-const holdTurn = new Map(
-  HOLDINGS.map((holding) => {
-    const faces = holdingFaces(holding);
-    const turn = ROTATIONS.find((turn) => {
-      const cube = cubeState(3, turn);
-      // A centre shows the colour of the face it started on.
-      return cube.U[4] === faces.U && cube.F[4] === faces.F;
-    });
-    if (turn === undefined) throw new Error(`No turn holds ${holding}`);
-    return [holding, turn];
-  }),
-);
-
 function finishes(
   scramble: string,
   alg: string,
-  holding: string,
   n: 2 | 3 | 4 | 5,
   check: Check,
 ): boolean {
-  const hold = holdTurn.get(holding) ?? "";
   // The side in front is free (the trainer turns the colours round, and an F2L case may
   // stand in any slot until the cube is turned); a 2×2's bottom may be turned too. A big
   // cube's case is held as it is drawn: its front is the front.
@@ -161,16 +145,7 @@ function finishes(
       for (const before of AUF)
         for (const after of AUF)
           for (const turn of ROTATIONS) {
-            const moves = [
-              scramble,
-              hold,
-              front,
-              bottom,
-              before,
-              alg,
-              after,
-              turn,
-            ];
+            const moves = [scramble, front, bottom, before, alg, after, turn];
             if (check(cubeState(n, moves.filter(Boolean).join(" ")), n))
               return true;
           }
@@ -227,44 +202,27 @@ async function casesOf(
 
 describe("a drill's scramble shows the case its algorithm finishes", () => {
   for (const set of Object.keys(checks) as SetId[]) {
-    it(`${set}: every case, every hold`, async () => {
+    it(`${set}: every case`, async () => {
       const { n, check } = checks[set];
       const cases = await casesOf(set);
       expect(cases.length).toBeGreaterThan(0);
       const failed: string[] = [];
-      for (const [index, { id, scramble, alg }] of cases.entries())
-        for (const holding of HOLDINGS) {
-          const colour = big(set) ? 0 : index % 4;
-          const shown =
-            set.startsWith("two-") || set === "cmll" || big(set)
-              ? renameTurns(
-                  turnScramble(scramble, colour),
-                  holdingFaces(holding),
-                )
-              : heldScramble(
-                  { kind: "pll", caseIds: [id] },
-                  turnScramble(scramble, colour),
-                  holding,
-                );
-          if (!finishes(shown, alg, holding, n, check))
-            failed.push(`${id} ${holding}: ${shown} | ${alg}`);
-        }
+      for (const [index, { id, scramble, alg }] of cases.entries()) {
+        const shown = turnScramble(scramble, big(set) ? 0 : index % 4);
+        if (!finishes(shown, alg, n, check))
+          failed.push(`${id}: ${shown} | ${alg}`);
+      }
       expect(failed.slice(0, 5)).toEqual([]);
     }, 600_000);
   }
 });
 
-it("ollcp: every case, every hold", async () => {
+it("ollcp: every case", async () => {
   const { loadOllcp } = await import("@cubehaus/algs/ollcp");
   const failed: string[] = [];
-  for (const [index, c] of (await loadOllcp()).entries())
-    for (const holding of HOLDINGS) {
-      const shown = renameTurns(
-        turnScramble(c.scrambles[0] ?? "", index % 4),
-        holdingFaces(holding),
-      );
-      if (!finishes(shown, c.algs[0]?.moves ?? "", holding, 3, corners))
-        failed.push(`${c.id} ${holding}`);
-    }
+  for (const [index, c] of (await loadOllcp()).entries()) {
+    const shown = turnScramble(c.scrambles[0] ?? "", index % 4);
+    if (!finishes(shown, c.algs[0]?.moves ?? "", 3, corners)) failed.push(c.id);
+  }
   expect(failed.slice(0, 5)).toEqual([]);
 }, 600_000);

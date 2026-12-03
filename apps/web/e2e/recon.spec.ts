@@ -375,3 +375,63 @@ test.describe("on a phone", () => {
     await expect(part(page, "recon-pad")).toBeVisible();
   });
 });
+
+test.describe("on a phone on its side", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 874, height: 402 },
+  });
+
+  test("the clock, the steps and the speed under the cube are whole", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", "no mobile emulation");
+    await page.goto(at("recon-edit"));
+    await expect(part(page, "cube-3d")).toBeVisible();
+    // The speed read `0.…` in the iPhone app: its column held three things on one line.
+    await action(page, "recon-speed").tap();
+    await page.locator('[role="option"]', { hasText: "0.25×" }).tap();
+    await expect(action(page, "recon-speed")).toHaveText("0.25×");
+    for (const name of ["recon-clock", "choice-value"]) {
+      const cut = await page
+        .locator(`[data-part="recon-under"] [data-part="${name}"]`)
+        .evaluate((element) => element.scrollWidth > element.clientWidth);
+      expect(cut, name).toBe(false);
+    }
+    const under = await part(page, "recon-under").boundingBox();
+    const stage = await part(page, "recon-stage").boundingBox();
+    expect(
+      under && stage && under.x + under.width <= stage.x + stage.width + 1,
+    ).toBe(true);
+  });
+});
+
+test.describe("on the smallest phone", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 375, height: 667 },
+  });
+
+  test("with the system's keyboard up the line being typed is in sight", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", "no mobile emulation");
+    await page.goto(at("recon-edit"));
+    const words = page.locator('[data-key="keyboard"]');
+    await expect(words).toBeVisible();
+    await words.tap();
+    await expect(field(page)).toHaveAttribute("inputmode", "text");
+    // The keyboard's height as an iPhone SE's (input/keyboard-inset.ts keeps it there).
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty("--keyboard-inset", "301px"),
+    );
+    // On an iPhone SE the line stood cut under the cube, a third of it in sight.
+    await expect(part(page, "recon-stage")).toBeHidden();
+    const scroll = await part(page, "recon-scroll").boundingBox();
+    expect(scroll && scroll.height >= 100).toBe(true);
+  });
+});

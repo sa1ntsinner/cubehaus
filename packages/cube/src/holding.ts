@@ -5,9 +5,10 @@
  * a holding is two letters, top then front: `UF` is the scrambling orientation, `DF`
  * yellow on top with green in front.
  *
- * Scrambles are always applied in the scrambling orientation. A drill that means the
- * faces as the person holds them (a last-layer case on their top) is renamed with
- * `renameTurns` so that, scrambled as usual, the case comes up where they solve it.
+ * Official scrambles are applied in the scrambling orientation. A drill that means the
+ * faces as the person holds them (a last-layer case on their top) is written for the cube
+ * as held while solving, and its picture is drawn with `holdingFaces`. `renameTurns`
+ * turns such a scramble into the scrambling orientation's letters.
  */
 export type FaceLetter = "U" | "D" | "F" | "B" | "R" | "L";
 

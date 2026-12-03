@@ -105,8 +105,8 @@ import { pictureSupport } from "./scramble/picture";
 import {
   createTrainingClient,
   drillName,
-  heldScramble,
   isChoosing,
+  pictureFaces,
   singleCase,
   type TrainingProfile,
   trainingReady,
@@ -1154,7 +1154,7 @@ function TimerPage({
   // ← and → go back and forward through the scrambles of this puzzle (and Multi count).
   const [history] = useState(() =>
     createScrambleHistory(async (key) => {
-      const [event, cubes, drill, holding] = JSON.parse(key) as [
+      const [event, cubes, drill] = JSON.parse(key) as [
         EventId,
         number | null,
         string | null,
@@ -1185,9 +1185,8 @@ function TimerPage({
             ++trainerSequence.current,
           );
           if (made) {
-            const value = heldScramble(request, made.scramble, holding);
-            if (colour) assigner.keep(value, colour);
-            return value;
+            if (colour) assigner.keep(made.scramble, colour);
+            return made.scramble;
           }
         }
         throw new Error("The drill changed");
@@ -3205,6 +3204,11 @@ function TimerPage({
               newestSolve?.id !== recent?.id
         }
         showPicture={dbKind !== undefined && view.settings.picture}
+        pictureFaces={
+          shownScramble === scramble
+            ? pictureFaces(drill, view.settings.holding)
+            : undefined
+        }
         pictureButton={pictureButton}
         pictureZoom={zoom}
         onPictureOpen={() => {

@@ -554,6 +554,27 @@
   [data-part="recon-scramble"] {
     display: none;
   }
+  /* The column is too narrow for the clock, the steps and the speed on one line (the
+     speed read `0.…` on an iPhone on its side): the steps stand over the other two. */
+  [data-part="recon-under"] {
+    grid-template-columns: auto auto;
+    grid-template-areas:
+      "steps steps"
+      "clock speed";
+    justify-content: space-between;
+  }
+  [data-part="recon-under"] > [data-part="recon-transport"] {
+    grid-area: steps;
+    justify-self: center;
+  }
+  [data-part="recon-clock"] {
+    grid-area: clock;
+    justify-self: start;
+  }
+  [data-part="recon-under"] > [data-part="choice"] {
+    grid-area: speed;
+    justify-self: end;
+  }
   [data-part="recon-sheet"] {
     font-size: 16px;
     line-height: 1.6;
@@ -645,6 +666,16 @@
   }
   [data-part="recon"][data-system] [data-part="recon-stage"] {
     height: clamp(96px, 20dvh, 160px);
+  }
+}
+/* A short phone with the system's keyboard up: the cube gives way to the text (on an
+   iPhone SE the line being typed stood cut under the cube, a third of it in sight). */
+@media (max-width: 699px) and (max-height: 700px) {
+  [data-part="recon"][data-system] {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  [data-part="recon"][data-system] [data-part="recon-stage"] {
+    display: none;
   }
 }
 /* The narrowest phone: the head says which solve, and the solve window its result. */

@@ -78,18 +78,25 @@ describe("madeAt", () => {
   const plan = replayPlan(moves("z2 R U R'"), [], 3000);
   it("counts the moves begun by a time on the clock", () => {
     expect(madeAt(plan, -400)).toBe(0);
-    expect(madeAt(plan, -320)).toBe(1);
+    expect(madeAt(plan, -320)).toBe(0);
+    expect(madeAt(plan, -319)).toBe(1);
     expect(madeAt(plan, -1)).toBe(1);
-    expect(madeAt(plan, 0)).toBe(2);
+    expect(madeAt(plan, 0)).toBe(1);
+    expect(madeAt(plan, 1)).toBe(2);
     expect(madeAt(plan, 999)).toBe(2);
-    expect(madeAt(plan, 1000)).toBe(3);
+    expect(madeAt(plan, 1000)).toBe(2);
+    expect(madeAt(plan, 1001)).toBe(3);
     expect(madeAt(plan, 2999)).toBe(4);
     expect(madeAt(plan, 3000)).toBe(4);
     expect(madeAt(plan, 1e9)).toBe(4);
   });
   it("puts the clock at a move's start when the cube is put at that move", () => {
-    for (let made = 0; made <= 4; made++)
+    for (let made = 0; made <= 4; made++) {
       expect(madeAt(plan, (plan.starts[made] as number) - 0.001)).toBe(made);
+      // Where the editor puts the clock for a cube stepped by hand: the same count, so
+      // a step forward and a step back show the same time for the same move.
+      expect(madeAt(plan, plan.starts[made] as number)).toBe(made);
+    }
   });
   it("knows each move's own time", () => {
     expect(slotOf(plan, 0)).toBe(320);

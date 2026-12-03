@@ -15,7 +15,7 @@ use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -358,8 +358,13 @@ pub fn ask_cli(
     emit: &(dyn Fn(Event) + Send + Sync),
 ) {
     let fail = |failure: &'static str, detail: Option<String>| emit(Event::Error { failure, detail });
-    // An empty folder of its own: no project's settings or files are in reach.
-    let folder = std::env::temp_dir().join(format!("cubehaus-ask-{}", std::process::id()));
+    // An empty folder of its own: no project's settings or files are in reach. One per
+    // run: a folder shared by the process was removed by the run that ended first while
+    // another was starting or still running in it (the command then failed to start, or
+    // its shell could not read where it was).
+    static RUNS: AtomicU64 = AtomicU64::new(0);
+    let run = RUNS.fetch_add(1, Ordering::Relaxed);
+    let folder = std::env::temp_dir().join(format!("cubehaus-ask-{}-{run}", std::process::id()));
     let _ = std::fs::create_dir_all(&folder);
     let mut command = Command::new(program);
     command
@@ -666,7 +671,7 @@ mod tests {
             let events = collect(|emit| {
                 ask_cli(&program, &asked, Duration::from_secs(10), &AtomicBool::new(false), emit)
             });
-            assert_eq!(events.len(), 2);
+            assert_eq!(events.len(), 2, "{events:?}");
             assert!(matches!(&events[0], Event::Chunk { text } if text.contains("Evenings.")));
             let read = |suffix: &str| std::fs::read_to_string(format!("{}.{suffix}", seen.display())).unwrap();
             assert_eq!(read("stdin"), "Question: when?\n\nSummary");
@@ -675,7 +680,46 @@ mod tests {
             assert!(args.contains("--tools\n\n--disallowedTools\nmcp__*\n"));
             assert!(args.contains("--system-prompt\nAnswer from the summary.\n"));
             // Run in a folder of its own, not in anyone's project.
-            assert!(read("cwd").contains("cubehaus-ask-"));
+            let cwd = read("cwd");
+            assert!(cwd.contains("cubehaus-ask-"), "{cwd:?}");
+        }
+
+        #[test]
+        fn runs_at_the_same_time_each_have_a_folder_of_their_own() {
+            let dir = folder("together");
+            // Each run says where it is, waits for the other to start, and says it again.
+            let program = fake(&dir, "cat > /dev/null\npwd\nsleep 0.3\npwd");
+            let runs: Vec<Vec<Event>> = std::thread::scope(|scope| {
+                let started: Vec<_> = (0..4)
+                    .map(|_| {
+                        scope.spawn(|| {
+                            collect(|emit| {
+                                ask_cli(&program, &ask("claude-cli", ""), Duration::from_secs(10), &AtomicBool::new(false), emit)
+                            })
+                        })
+                    })
+                    .collect();
+                started.into_iter().map(|run| run.join().unwrap()).collect()
+            });
+            let mut folders = Vec::new();
+            for events in &runs {
+                let lines: Vec<&str> = events
+                    .iter()
+                    .filter_map(|event| match event {
+                        Event::Chunk { text } => Some(text.trim()),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(lines.len(), 2, "{events:?}");
+                assert_eq!(lines[0], lines[1]);
+                assert!(lines[0].contains("cubehaus-ask-"), "{lines:?}");
+                folders.push(lines[0].to_string());
+            }
+            folders.sort();
+            folders.dedup();
+            assert_eq!(folders.len(), 4);
+            // Each folder is gone once its run is over.
+            assert!(folders.iter().all(|folder| !Path::new(folder).exists()));
         }
 
         #[test]

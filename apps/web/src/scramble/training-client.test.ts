@@ -1,4 +1,3 @@
-import { HOLDINGS } from "@cubehaus/cube/holding";
 import { lastLayerCases } from "@cubehaus/scramble/last-layer";
 import { generateTraining } from "@cubehaus/scramble/training";
 import { expect, it } from "vitest";
@@ -6,7 +5,8 @@ import { textFor } from "../text";
 import {
   createTrainingClient,
   drillName,
-  heldScramble,
+  pictureFaces,
+  solvingHold,
   type TrainingProfile,
   trainingReady,
   type WorkerLike,
@@ -104,18 +104,25 @@ it("late PLL result cannot replace the selected OLL scramble", async () => {
   expect(await quick).toEqual({ sequence: 10, moves: ["R'"], length: 1 });
 });
 
-it("a last-layer drill is renamed for the colours held, a cross drill is not", () => {
-  const ll = { kind: "pll", caseIds: ["x"] } as const;
-  // Yellow on top, green in front: the case must come up on the yellow side.
-  expect(heldScramble(ll, "R U R' F2 D", "DF")).toBe("L D L' F2 U");
-  expect(heldScramble(ll, "R U R'", "UF")).toBe("R U R'");
-  expect(heldScramble({ kind: "two-gen" }, "R U2 R'", "DF")).toBe("R U2 R'");
+it("a last-layer or F2L drill is drawn in the colours held, a cross drill is not", () => {
+  // Written for the cube as held while solving: the picture shows that hold.
+  expect(pictureFaces({ kind: "pll", caseIds: ["x"] }, "DF")).toEqual({
+    U: "D",
+    D: "U",
+    F: "F",
+    B: "B",
+    R: "L",
+    L: "R",
+  });
+  expect(solvingHold({ kind: "f2l", caseIds: ["x"] })).toBe(true);
+  expect(solvingHold({ kind: "ls-front", caseIds: ["x"] })).toBe(true);
+  expect(pictureFaces({ kind: "two-gen" }, "DF")).toBeUndefined();
   const cross = { kind: "easy-cross", face: "U", length: 3 } as const;
-  expect(heldScramble(cross, "R U F", "DF")).toBe("R U F");
-  expect(heldScramble(null, "R U F", "DF")).toBe("R U F");
+  expect(pictureFaces(cross, "DF")).toBeUndefined();
+  expect(pictureFaces(null, "DF")).toBeUndefined();
 });
 
-it("every drill shows only the turns its name allows, whatever the colours held", async () => {
+it("every drill shows only the turns its name allows", async () => {
   let seed = 7;
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -134,13 +141,10 @@ it("every drill shows only the turns its name allows, whatever the colours held"
   ];
   for (const [request, allowed] of drills) {
     const made = await generateTraining(request, random);
-    for (const holding of HOLDINGS) {
-      const shown = heldScramble(request, made.scramble, holding).split(" ");
-      expect(
-        shown.filter((turn) => !allowed.test(turn)),
-        `${request.kind} held ${holding}`,
-      ).toEqual([]);
-    }
+    expect(
+      made.scramble.split(" ").filter((turn) => !allowed.test(turn)),
+      request.kind,
+    ).toEqual([]);
   }
 }, 60_000);
 

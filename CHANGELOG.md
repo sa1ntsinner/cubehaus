@@ -115,7 +115,7 @@
 ### Timer, sessions and trainer
 
 - In Algorithms, the word beside another algorithm is `Choose`. Choosing one on this device no longer drops the choices made on another device or in another tab since the screen was opened.
-- A drill scramble in Algorithms is written for the cube as you hold it while solving: the case comes up on the top layer as you scramble, and the cube is not turned over afterwards. It used to mix the bottom layer.
+- A drill scramble is written for the cube as you hold it while solving, in Algorithms and in the timer's last-layer, F2L and last-slot drills: the case comes up on the top layer as you scramble, and the cube is not turned over afterwards. It used to mix the bottom layer. The timer's scramble picture of such a drill shows the cube in that hold.
 - Inspection is no longer named in words: no Inspection under the count when it starts, no Inspection cancelled at the foot when it is cancelled. A screen reader still hears the cancel.
 - Divide a session at a solve. A new session of the same puzzle gets a number.
 - Averages count each single as it is shown, as the WCA does, and match csTimer.

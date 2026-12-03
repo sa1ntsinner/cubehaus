@@ -9,6 +9,7 @@ import {
   type Solve,
   type SplitPart,
 } from "@cubehaus/core";
+import type { FaceLetter } from "@cubehaus/cube/holding";
 import type { TimerPhase } from "@cubehaus/timer";
 import {
   Fragment,
@@ -241,6 +242,7 @@ export function Timer({
   justStopped,
   showTime = true,
   showPicture = true,
+  pictureFaces,
   pictureButton,
   pictureZoom,
   onPictureOpen,
@@ -287,6 +289,11 @@ export function Timer({
   justStopped: boolean;
   showTime?: boolean;
   showPicture?: boolean;
+  /**
+   * The colour each face's letter stands for, when the scramble is written for the cube
+   * as held while solving (a last-layer or F2L drill): the picture shows that hold.
+   */
+  pictureFaces?: Readonly<Record<FaceLetter, FaceLetter>> | undefined;
   pictureButton: Ref<HTMLButtonElement>;
   pictureZoom: ZoomState;
   onPictureOpen: () => void;
@@ -609,6 +616,7 @@ export function Timer({
           event={event}
           scramble={scramble}
           alg={upto === null ? scramble : movesUpTo(scramble, upto)}
+          faces={pictureFaces}
           // Under the mouse the picture is the new state at once, with no fade to lag
           // behind the pointer; under a finger one move on or back turns its face.
           stepping={

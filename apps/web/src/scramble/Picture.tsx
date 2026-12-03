@@ -1,5 +1,6 @@
 import type { EventId } from "@cubehaus/core";
 import { clockDials } from "@cubehaus/cube";
+import type { FaceLetter } from "@cubehaus/cube/holding";
 import {
   type CSSProperties,
   memo,
@@ -34,10 +35,17 @@ export function Drawing({
   scramble,
   svgRef,
   sheen = true,
+  faces,
 }: {
   drawing: PictureDrawing;
   scramble: string;
   svgRef?: Ref<SVGSVGElement>;
+  /**
+   * The colour each face's letter stands for, when the scramble is written for the cube
+   * as it is held while solving (`holdingFaces`): the picture is then the cube in that
+   * hold. Cubes only; any other letter keeps its colour.
+   */
+  faces?: Readonly<Record<FaceLetter, FaceLetter>> | undefined;
   /** False where the sheen is drawn apart, over the picture (`Sheen`). */
   sheen?: boolean;
 }) {
@@ -76,7 +84,9 @@ export function Drawing({
           {drawing.stickers.map(({ id, colour, path, delay }) => (
             <path
               key={id}
-              data-sticker={colour}
+              data-sticker={
+                faces && colour in faces ? faces[colour as FaceLetter] : colour
+              }
               data-tile={id}
               d={path}
               style={{ "--d": `${delay}ms` } as StickerStyle}
@@ -234,10 +244,13 @@ export function Picture({
   onOpen,
   onClosed,
   size = 100,
+  faces,
 }: {
   event: EventId;
   scramble: string;
   alg: string;
+  /** The colours held while solving, for a drill written in that hold (`Drawing`). */
+  faces?: Readonly<Record<FaceLetter, FaceLetter>> | undefined;
   /** The picture follows a pointer or a finger; `jump`: at once, with no fade at all. */
   stepping: boolean | "jump";
   /** A finger is walking the scramble, or its step still stands. */
@@ -321,6 +334,7 @@ export function Picture({
             scramble={scramble}
             svgRef={source}
             sheen={!apart}
+            faces={faces}
           />
           {apart && "stickers" in drawing && (
             <Sheen
@@ -341,7 +355,7 @@ export function Picture({
           closing={zoom === "closing"}
           onClosed={onClosed}
         >
-          <Drawing drawing={drawing} scramble={scramble} />
+          <Drawing drawing={drawing} scramble={scramble} faces={faces} />
         </PictureZoom>
       )}
     </>

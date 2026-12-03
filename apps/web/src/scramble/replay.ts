@@ -81,16 +81,22 @@ export function replayPlan(
   return { starts, totalMs };
 }
 
-/** How many moves have been made when the clock stands at `at`. */
+/**
+ * How many moves have been made when the clock stands at `at`. A move is made once the
+ * clock is past its start: at its start exactly it is still to come, so the clock put at
+ * `starts[k]` (where the editor puts it for a cube stepped to k moves) says k. Counted
+ * from the start's own moment, a step forward from the scramble left the clock at 0.00
+ * and the next at the move before (2026-12-03, in the iPhone app).
+ */
 export function madeAt(plan: ReplayPlan, at: number): number {
   const moves = plan.starts.length - 1;
   if (at >= plan.totalMs) return moves;
   let low = 0;
   let high = moves;
-  // The first move that begins after `at`.
+  // The first move that begins at or after `at`.
   while (low < high) {
     const middle = (low + high) >> 1;
-    if ((plan.starts[middle] as number) <= at) low = middle + 1;
+    if ((plan.starts[middle] as number) < at) low = middle + 1;
     else high = middle;
   }
   return low;

@@ -330,8 +330,12 @@ export function Choice({
           ref={layer}
           data-part="choice-layer"
           popover="manual"
-          // The control keeps the keyboard whatever is pressed here.
+          // The control keeps the keyboard whatever is pressed here. iOS sends the mouse
+          // press that follows a touch even when the pointer's was refused, and that press
+          // took the focus to the line: the control's blur closed the list before the
+          // click, so a tap on a line chose nothing (the iPhone app, 2026-12-03).
           onPointerDown={(event) => event.preventDefault()}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
             // Beside the list: it closes, and the press reaches nothing under it, nor a
             // label around the control (which would press the control again).

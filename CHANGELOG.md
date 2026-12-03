@@ -2,6 +2,22 @@
 
 ## 1.0.1
 
+### Trainers
+
+- Algorithms has a new place, Trainers: choose it where the puzzle is chosen (on the narrowest phones, in the list of sets). There are four, each with practice and a short guide.
+- X-cross. A scramble, the cube as you hold it, and an inspection clock you can lengthen or switch off. Plan, then either type your solution and have it checked (on a phone with move keys), or solve it on your cube and look at the answers: the shortest cross and the shortest x-cross for each of the four pairs, played on the cube step by step with the pair's two pieces marked. Levels go from a pair that comes free with the cross to any scramble. The cross colour is yours, any one you pick, or random.
+- First pair. You are asked where a corner or an edge will be after the cross, and which way it faces; then the cross is played with the pieces marked. Harder levels ask for both pieces, for the pair that is quickest to solve, and for the same after a short look at the cube. You can type your own cross.
+- PLL and OLL at one look. The top and two sides from one angle, never turned. Answer by picture, or type the name or the number. A wrong answer shows the right case and what tells its pattern apart. Cases you miss or name slowly come back more often, and the weakest are listed. OLL can be kept to one group.
+- The guide to PLL shows every pattern two sides can show, grouped by shape. Each belongs to exactly one case.
+- What you do in the trainers is kept with the rest of your data, in backups and in sync.
+
+### Drill: enough for today
+
+- The drill now says when a case has had enough. After each attempt it shows the case's count, such as 3 of 5 clean, and how many of your cases are done today. A clean attempt is one not missed and not slow for that case. Short algorithms need fewer, new cases two more.
+- A case that is done is not asked for again that day. When every case is done the drill says so; you can keep drilling anyway.
+- A case is Mastered after it was done on three days over at least a week and stays quick and clean. It then rests until its review is due, and falls back if you miss it or slow down.
+- Results (R, or the count under the case) is a table of your cases: attempts, median and best time, recognition, clean share, trend and the verdict, weakest first. Press a verdict for its reason, a case to open it in Learn.
+
 ### A solve, opened
 
 - Click or tap a solve in the list and it opens in a window of its own: the time, its scramble, the puzzle as that scramble leaves it, when it was solved, its number in the session, the ao5 and ao12 that ended on it, its splits and inspection, and its comment as a line you write in. On a phone it is a sheet at the foot of the screen.
@@ -98,6 +114,8 @@
 
 ### Timer, sessions and trainer
 
+- In Algorithms, the word beside another algorithm is `Choose`. Choosing one on this device no longer drops the choices made on another device or in another tab since the screen was opened.
+- A drill scramble in Algorithms is written for the cube as you hold it while solving: the case comes up on the top layer as you scramble, and the cube is not turned over afterwards. It used to mix the bottom layer.
 - Inspection is no longer named in words: no Inspection under the count when it starts, no Inspection cancelled at the foot when it is cancelled. A screen reader still hears the cancel.
 - Divide a session at a solve. A new session of the same puzzle gets a number.
 - Averages count each single as it is shown, as the WCA does, and match csTimer.

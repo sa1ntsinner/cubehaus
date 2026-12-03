@@ -1,0 +1,842 @@
+/*
+ * The trainers (DESIGN.md section 14c), in Algorithms' frame (design/train.css): the
+ * column, the way back, the title and the bar are its own. Words on the ground, nothing
+ * boxed; the `line` fill only under what is pressed or chosen. Colour only for a result:
+ * `pb` round what was right, `error` round what was not.
+ */
+[data-part="tr-task"] {
+  margin-top: var(--s5);
+}
+[data-part="tr-main"] {
+  display: grid;
+  gap: var(--s4);
+}
+@media (min-width: 900px) {
+  [data-part="tr-main"] {
+    grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+    gap: var(--s7);
+    align-items: start;
+  }
+}
+
+/* ---- the cube and its replay ---- */
+[data-part="tr-stage"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+[data-part="tr-stage"] > [data-part="cube-3d"],
+[data-part="tr-hidden"] {
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 1;
+  cursor: grab;
+}
+[data-part="tr-stage"] > [data-part="cube-3d"]:active {
+  cursor: grabbing;
+}
+[data-part="tr-hidden"] {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--gutter);
+  font-size: 14px;
+  cursor: default;
+}
+@media (max-width: 899px) {
+  [data-part="tr-stage"] > [data-part="cube-3d"],
+  [data-part="tr-hidden"] {
+    max-width: min(264px, 36dvh);
+  }
+}
+[data-part="tr-transport"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+[data-part="tr-transport"] > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--gutter);
+  -webkit-tap-highlight-color: transparent;
+  transition: color 120ms ease;
+}
+[data-part="tr-transport"] svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-part="tr-transport"] svg[data-fill] {
+  fill: currentColor;
+  stroke-width: 1.2;
+}
+[data-part="tr-transport"] > button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+@media (hover: hover) {
+  [data-part="tr-transport"] > button:not([aria-disabled="true"]):hover {
+    color: var(--ink);
+  }
+}
+[data-part="tr-step"] {
+  min-width: 5ch;
+  margin-inline-start: var(--s2);
+  color: var(--gutter);
+  font: 400 13px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the task beside the cube ---- */
+[data-part="tr-side"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  min-width: 0;
+}
+[data-part="tr-side"] > p {
+  margin: 0;
+}
+[data-part="tr-scramble"] {
+  font: 400 19px / 1.5 var(--font-mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+[data-part="tr-clock"] {
+  min-height: 48px;
+  font: 400 44px / 48px var(--font-solid);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+[data-part="tr-clock"][data-over] {
+  color: var(--gutter);
+}
+[data-part="tr-clock"][data-off] {
+  display: none;
+}
+[data-part="tr-field"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 17px / 1.4 var(--font-mono);
+  caret-color: var(--prime);
+}
+[data-part="tr-field"]:focus {
+  outline: none;
+  border-bottom-color: var(--dim);
+}
+[data-part="tr-said"] {
+  min-height: 20px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--dim);
+}
+[data-part="tr-note"] {
+  margin: var(--s5) 0;
+  color: var(--dim);
+}
+[data-part="tr-actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s5);
+  margin: 0 0 0 calc(-1 * var(--s2));
+}
+[data-part="tr-actions"] > :is(button, a),
+[data-part="tr-cross"] > button,
+[data-part="tr-own"] > button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: var(--s2);
+  border-radius: 6px;
+  color: var(--dim);
+  transition: color 120ms ease;
+}
+[data-part="tr-actions"] > :first-child {
+  font-weight: 600;
+  color: var(--ink);
+}
+@media (hover: hover) {
+  [data-part="tr-actions"] > :is(button, a):hover,
+  [data-part="tr-cross"] > button:hover,
+  [data-part="tr-own"] > button:hover {
+    color: var(--ink);
+  }
+  [data-part="tr-actions"] > :first-child:hover {
+    color: var(--prime);
+  }
+}
+main[data-part="train"] a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+[data-part="tr-verdict"] {
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+[data-part="tr-verdict"] > p {
+  margin: 0;
+}
+[data-part="tr-verdict"]:empty {
+  display: none;
+}
+
+/* The answers, shortest first: a row is chosen to play on the cube. */
+[data-part="tr-solutions"] {
+  margin: 0 calc(-1 * var(--s2));
+  padding: 0;
+  list-style: none;
+}
+[data-part="tr-solutions"] button {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--s2);
+  border-radius: 8px;
+  text-align: start;
+  transition: background-color 120ms ease;
+}
+[data-part="tr-solutions"] button[aria-pressed="true"] {
+  background: var(--line);
+}
+@media (hover: hover) {
+  [data-part="tr-solutions"] button:hover {
+    background: var(--line);
+  }
+}
+[data-part="tr-row-kind"] {
+  margin-inline-end: 0.3em;
+}
+[data-part="tr-row-name"] {
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+[data-part="tr-moves"] {
+  font: 400 16px / 1.5 var(--font-mono);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+[data-part="tr-count"] {
+  font: 400 14px / 1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--gutter);
+}
+[data-part="tr-pair-mark"] {
+  display: inline-flex;
+  gap: 2px;
+  margin-inline-start: var(--s2);
+  vertical-align: -1px;
+}
+[data-part="tr-swatch"] {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+/* ---- the choices under the task, and how it is going ---- */
+[data-part="tr-options"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 var(--s5);
+  margin: var(--s5) calc(-1 * var(--s2)) 0;
+}
+[data-part="tr-options"] > fieldset,
+[data-part="tr-pairs"],
+[data-part="tr-layer"],
+[data-part="tr-facing"],
+[data-part="tr-tiles"],
+[data-part="tr-pad"] {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-part="tr-choices"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s4);
+  padding-inline: var(--s2);
+  color: var(--dim);
+}
+[data-part="tr-progress"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s5);
+  min-height: 20px;
+  margin: var(--s2) 0 0;
+  font: 400 13px / 20px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--gutter);
+}
+
+/* ---- the first pair ---- */
+[data-part="tr-cross"],
+[data-part="tr-own"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s3);
+}
+[data-part="tr-own"] > input {
+  flex: 1 1 160px;
+  width: auto;
+}
+[data-part="tr-label"] {
+  font-size: 14px;
+  color: var(--dim);
+}
+[data-part="tr-ask"] {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+[data-part="tr-ask"] [data-part="tr-swatch"] {
+  width: 14px;
+  height: 14px;
+}
+[data-part="tr-pickers"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4) var(--s7);
+}
+[data-part="tr-layers"] {
+  display: flex;
+  gap: var(--s5);
+}
+[data-part="tr-layer"] {
+  display: grid;
+  justify-items: center;
+  gap: var(--s1);
+}
+[data-part="tr-grid"] {
+  display: grid;
+  grid-template: repeat(3, 44px) / repeat(3, 44px);
+  gap: 3px;
+  padding: 2px;
+  border: 3px solid;
+  border-radius: 12px;
+  background: var(--line);
+}
+[data-part="tr-grid"] > button,
+[data-part="tr-facing"] > button,
+[data-part="tr-pairs"] > button {
+  border-radius: 9px;
+  background: var(--ground);
+  color: var(--dim);
+  transition:
+    background-color 120ms ease,
+    scale 140ms var(--ease);
+}
+[data-part="tr-grid"] > button:active:not(:disabled),
+[data-part="tr-pairs"] > button:active:not(:disabled),
+[data-part="tr-tiles"] > button:active:not(:disabled) {
+  scale: 0.95;
+  transition-duration: 0ms;
+}
+[data-part="tr-grid"] > button[aria-pressed="true"] {
+  background: var(--ink);
+}
+[data-part="tr-grid"] > button:disabled,
+[data-part="tr-facing"] > button:disabled,
+[data-part="tr-pairs"] > button:disabled {
+  cursor: default;
+}
+[data-part="tr-task"] [data-right] {
+  outline: 2px solid var(--pb);
+  outline-offset: -2px;
+}
+[data-part="tr-task"] [data-wrong] {
+  outline: 2px solid var(--error);
+  outline-offset: -2px;
+}
+[data-part="tr-centre"] {
+  display: grid;
+  place-items: center;
+}
+[data-part="tr-centre"] > [data-part="tr-swatch"] {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+[data-part="tr-layer-name"] {
+  font-size: 13px;
+  color: var(--dim);
+}
+[data-part="tr-facing"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  min-height: 44px;
+  margin-top: var(--s2);
+}
+[data-part="tr-facing-ask"] {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+}
+[data-part="tr-facing"] > button {
+  width: 44px;
+  height: 44px;
+  font: 500 16px / 1 var(--font-mono);
+}
+[data-part="tr-facing"] > button[aria-pressed="true"] {
+  background: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="tr-pairs"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+[data-part="tr-pairs"] > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 72px;
+  height: 48px;
+  padding-inline: var(--s3);
+  background: var(--line);
+}
+[data-part="tr-pairs"] [data-part="tr-swatch"] {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+[data-part="tr-pairs"] [data-part="tr-count"] {
+  margin-inline-start: var(--s2);
+  color: var(--dim);
+}
+[data-part="tr-pairs"]
+  > button[aria-pressed="true"]:not([data-right], [data-wrong]) {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+/* ---- move keys (touch) ---- */
+[data-part="tr-pad"] {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+[data-part="tr-pad"] > button {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--line);
+  color: var(--ink);
+  font: 500 20px / 1 var(--font-mono);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    scale 140ms var(--ease),
+    background-color 140ms ease;
+}
+[data-part="tr-pad"] > button:active {
+  scale: 0.94;
+  background: color-mix(in srgb, var(--line), var(--ink) 14%);
+  transition-duration: 0ms;
+}
+[data-part="tr-pad"] > [data-kind="prime"] {
+  grid-column: span 2;
+  color: var(--prime);
+  font-size: 24px;
+}
+[data-part="tr-pad"] > [data-kind="double"] {
+  grid-column: span 2;
+  color: var(--double);
+}
+[data-part="tr-pad"] > [data-key="erase"] {
+  grid-column: span 2;
+  color: var(--dim);
+}
+[data-part="tr-pad"] svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- one look: the view, the answers ---- */
+[data-part="tr-look"] {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+}
+[data-part="tr-look"] > [data-part="side-view"] {
+  width: 216px;
+}
+[data-part="tr-time"] {
+  min-height: 24px;
+  margin: 0;
+  font: 400 15px / 24px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+/* The answers, and over them what a wrong answer is told: one place, so nothing under
+   the picture moves between a question and the next. */
+[data-part="tr-board"] {
+  display: grid;
+  margin-top: var(--s2);
+}
+[data-part="tr-board"] > * {
+  grid-area: 1 / 1;
+}
+[data-part="tr-answer"] {
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  align-content: start;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2) var(--s5);
+  padding-top: var(--s2);
+}
+[data-part="tr-whole"] {
+  display: block;
+}
+[data-part="tr-told"] {
+  max-width: 400px;
+}
+[data-part="tr-told"] > p,
+[data-part="tr-facts"] {
+  margin: 0;
+}
+[data-part="tr-told"] > [data-part="tr-verdict"] {
+  font-size: 17px;
+  font-weight: 500;
+}
+[data-part="tr-facts"] {
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+[data-part="tr-answer"] > [data-part="tr-actions"] {
+  grid-column: 1 / -1;
+  justify-content: center;
+  margin: 0;
+}
+[data-part="tr-tiles"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: var(--s1);
+}
+[data-part="tr-tiles"][data-set="pll"] {
+  grid-template-columns: repeat(7, minmax(0, 88px));
+  justify-content: center;
+}
+[data-part="tr-tiles"] > button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: var(--s2) var(--s1) var(--s1);
+  border-radius: 10px;
+  transition:
+    background-color 120ms ease,
+    scale 140ms var(--ease);
+}
+@media (hover: hover) {
+  [data-part="tr-tiles"] > button:hover:not(:disabled) {
+    background: var(--line);
+  }
+}
+main[data-part="train"] [data-part="tr-tiles"] [data-part="case-diagram"] {
+  width: 56px;
+  height: 56px;
+}
+main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
+  width: 96px;
+  height: 96px;
+}
+[data-part="tr-tile-name"] {
+  font: 400 13px / 18px var(--font-mono);
+  color: var(--dim);
+}
+[data-part="tr-tiles"]:disabled > button {
+  cursor: default;
+}
+[data-part="tr-board"] > [data-part="tr-answer"] + [data-part="tr-tiles"] {
+  visibility: hidden;
+}
+[data-part="tr-keys"] {
+  margin: var(--s3) 0 0;
+  text-align: center;
+  font: 400 13px / 20px var(--font-mono);
+  color: var(--gutter);
+}
+@media (hover: none) and (pointer: coarse) {
+  [data-part="tr-keys"] {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  [data-part="tr-scramble"] {
+    font-size: 16px;
+  }
+  [data-part="tr-clock"] {
+    min-height: 40px;
+    font-size: 36px;
+    line-height: 40px;
+  }
+  [data-part="tr-look"] > [data-part="side-view"] {
+    width: 168px;
+  }
+  [data-part="tr-answer"] {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+  [data-part="tr-answer"] > [data-part="tr-actions"] {
+    grid-column: 1;
+  }
+  /* Three rows of seven: each answer still 44 px wide on a 360 px screen. */
+  [data-part="tr-tiles"][data-set="pll"] {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--s2) 0;
+  }
+  [data-part="tr-tiles"][data-set="pll"] > * {
+    padding-inline: 0;
+  }
+  [data-part="tr-tiles"] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  main[data-part="train"] [data-part="tr-tiles"] [data-part="case-diagram"] {
+    width: 44px;
+    height: 44px;
+  }
+  main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
+    width: 72px;
+    height: 72px;
+  }
+  /* The view stays in sight while a long list of answers scrolls under it. */
+  [data-trainer="oll"] > [data-part="tr-look"] {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-block: var(--s2);
+    background: var(--ground);
+  }
+  [data-part="tr-solutions"] button {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    gap: var(--s2);
+  }
+  [data-part="tr-row-kind"] {
+    display: none;
+  }
+  /* Six levels on one line of a phone. */
+  [data-trainer="xcross"] [data-part="train-show"] {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  [data-trainer="xcross"] [data-part="train-show"] > button {
+    min-width: 40px;
+    white-space: nowrap;
+  }
+  [data-part="tr-layers"] {
+    gap: var(--s4);
+  }
+}
+
+/* The cases that come up most. */
+[data-part="tr-weak"] {
+  margin-top: var(--s6);
+}
+[data-part="tr-weak"] > h2 {
+  margin: 0 0 var(--s2);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--dim);
+}
+[data-part="tr-weak"] > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-part="tr-weak"] li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 48px;
+}
+[data-part="tr-weak-name"] {
+  font: 400 15px / 1 var(--font-mono);
+}
+[data-part="tr-weak-figures"] {
+  font: 400 13px / 1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--gutter);
+}
+[data-part="tr-weak-views"] {
+  display: flex;
+  gap: var(--s2);
+}
+[data-part="tr-weak-views"] > svg {
+  width: 44px;
+}
+
+/* ---- the guide: a page to read ---- */
+[data-part="tr-guide"] {
+  max-width: 640px;
+  margin-top: var(--s5);
+  font-size: 16px;
+  line-height: 1.55;
+}
+[data-part="tr-guide"] > h2 {
+  margin: 0 0 var(--s3);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+[data-part="tr-guide"] > h3 {
+  margin: var(--s6) 0 var(--s2);
+  font-size: 16px;
+  font-weight: 600;
+}
+[data-part="tr-guide"] > p {
+  margin: 0 0 var(--s3);
+}
+[data-part="tr-guide"] > ol {
+  margin: 0 0 var(--s3);
+  padding-inline-start: 1.4em;
+}
+[data-part="tr-guide"] > ol > li {
+  margin-bottom: var(--s1);
+  padding-inline-start: var(--s1);
+}
+[data-part="tr-guide"] > ol > li::marker {
+  color: var(--gutter);
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+[data-part="tr-guide"] code {
+  font: 400 0.95em / 1 var(--font-mono);
+}
+[data-part="tr-example"] {
+  margin: 0 0 var(--s3);
+}
+[data-part="tr-example"] > div {
+  margin-bottom: var(--s2);
+}
+[data-part="tr-example"] dt {
+  font-size: 14px;
+  color: var(--dim);
+}
+[data-part="tr-example"] dd {
+  margin: 0;
+  font: 400 16px / 1.5 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+[data-part="tr-links"] {
+  margin: var(--s6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+[data-part="tr-guide"] [data-part="tr-links"] li {
+  display: grid;
+  gap: 2px;
+  margin-bottom: var(--s2);
+}
+[data-part="tr-links"] a {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--gutter);
+  text-underline-offset: 3px;
+}
+[data-part="tr-links"] span {
+  font-size: 14px;
+  color: var(--dim);
+}
+[data-part="tr-table"] {
+  min-height: 120px;
+  margin: var(--s4) 0;
+}
+[data-part="tr-table"] > section {
+  margin-bottom: var(--s5);
+}
+[data-part="tr-table"] h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+[data-part="tr-table"] section > p {
+  margin: 0 0 var(--s2);
+  font-size: 14px;
+  color: var(--dim);
+}
+[data-part="tr-table"] ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--s3) var(--s2);
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+[data-part="tr-guide"] [data-part="tr-table"] li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font: 400 13px / 18px var(--font-mono);
+  color: var(--dim);
+}
+[data-part="tr-table"] li > svg {
+  width: 72px;
+}
+[data-part="tr-table"][data-table="oll"] li > svg {
+  width: 52px;
+  height: 52px;
+}
+
+/* The trainers' four words stand beside the way back on every phone: they are short. */
+@media (max-width: 359px) {
+  [data-part="tr-tiles"][data-set="pll"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  main[data-trainers] [data-part="train-sets"] button {
+    min-width: 0;
+    padding-inline: var(--s1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="tr-task"] * {
+    transition-duration: 0ms;
+  }
+}

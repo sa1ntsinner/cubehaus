@@ -1,0 +1,190 @@
+import { newId } from "@cubehaus/core";
+import type { TrainerAttempt } from "@cubehaus/storage";
+
+/**
+ * What the trainers keep: one row per attempt in the algorithm trainer's own table
+ * (`trainer_attempt`), under set names of their own, so the rows are in the backup and
+ * sync with the rest and nothing new is stored. The columns are read as follows.
+ *
+ * - `tr-xcross`: `caseId` the level; `scramble` the scramble, then after ` // ` the
+ *   solution typed (empty when the person solved on a real cube and said how it went),
+ *   then after ` // ` the shortest xcross's length; `recogMs` the planning time.
+ * - `tr-pair`: `caseId` the level, `scramble` the scramble and, after ` // `, the cross,
+ *   `recogMs` the time to answer; `grade` is `good` with place and orientation right,
+ *   `hard` with the place right alone, `again` otherwise.
+ * - `tr-pll`, `tr-oll`: `caseId` the case shown, `auf` the U turn it was shown at,
+ *   `recogMs` the time to name it.
+ * `execMs` is 0 everywhere (nothing is executed) and `missed` is a wrong answer. `auf`
+ * is a U turn and nothing else: the table takes 0 to 3 only.
+ */
+export const LOG = {
+  xcross: "tr-xcross",
+  pair: "tr-pair",
+  pll: "tr-pll",
+  oll: "tr-oll",
+} as const;
+export type LogSet = (typeof LOG)[keyof typeof LOG];
+
+const row = (
+  setId: LogSet,
+  fields: Pick<
+    TrainerAttempt,
+    "caseId" | "mode" | "auf" | "scramble" | "recogMs" | "missed" | "grade"
+  >,
+  at: number,
+): TrainerAttempt => ({ id: newId(), setId, execMs: 0, at, ...fields });
+
+export function xcrossAttempt(
+  entry: {
+    level: string;
+    scramble: string;
+    /** The solution typed and checked, when there was one. */
+    solution: readonly string[] | null;
+    best: number;
+    planMs: number;
+    solved: boolean;
+  },
+  at: number,
+): TrainerAttempt {
+  return row(
+    LOG.xcross,
+    {
+      caseId: entry.level,
+      mode: "scramble",
+      auf: 0,
+      scramble: `${entry.scramble} // ${entry.solution?.join(" ") ?? ""} // ${entry.best}`,
+      recogMs: Math.round(entry.planMs),
+      missed: !entry.solved,
+      grade: entry.solved ? "good" : "again",
+    },
+    at,
+  );
+}
+
+export function pairAttempt(
+  entry: {
+    level: string;
+    scramble: string;
+    cross: readonly string[];
+    ms: number;
+    /** Every place asked for was right; with `full`, every orientation too. */
+    placed: boolean;
+    full: boolean;
+  },
+  at: number,
+): TrainerAttempt {
+  return row(
+    LOG.pair,
+    {
+      caseId: entry.level,
+      mode: "scramble",
+      auf: 0,
+      scramble: `${entry.scramble} // ${entry.cross.join(" ")}`,
+      recogMs: Math.round(entry.ms),
+      missed: !entry.placed,
+      grade: !entry.placed ? "again" : entry.full ? "good" : "hard",
+    },
+    at,
+  );
+}
+
+export function lookAttempt(
+  set: "pll" | "oll",
+  entry: { caseId: string; auf: number; ms: number; wrong: boolean },
+  at: number,
+): TrainerAttempt {
+  return row(
+    LOG[set],
+    {
+      caseId: entry.caseId,
+      mode: "picture",
+      auf: entry.auf,
+      scramble: null,
+      recogMs: Math.round(entry.ms),
+      missed: entry.wrong,
+      grade: entry.wrong ? "again" : "good",
+    },
+    at,
+  );
+}
+
+/** The turns typed in an xcross attempt, or null when it was solved on a real cube. */
+export function typedTurns(attempt: TrainerAttempt): number | null {
+  const typed = attempt.scramble?.split(" // ")[1];
+  return typed
+    ? typed.split(/\s+/).filter((move) => move && !/^[xyz]/.test(move)).length
+    : null;
+}
+
+/** The shortest xcross of an xcross attempt's scramble, in turns. */
+export function shortestOf(attempt: TrainerAttempt): number | null {
+  const best = Number(attempt.scramble?.split(" // ")[2]);
+  return Number.isInteger(best) && best > 0 ? best : null;
+}
+
+/** A run of attempts in a few figures. */
+export type Figures = {
+  count: number;
+  /** The share that were right, 0 to 1. */
+  rate: number;
+  /** The median time of the right ones, in ms; null with none. */
+  ms: number | null;
+  /** Xcross: the mean turns over the shortest, over solutions typed and right. */
+  extra: number | null;
+  /** Pair: the share right with the orientation too. */
+  full: number | null;
+};
+
+export const WINDOW = 20;
+
+function figures(attempts: readonly TrainerAttempt[]): Figures | null {
+  if (attempts.length === 0) return null;
+  const right = attempts.filter((attempt) => !attempt.missed);
+  const times = right
+    .map((attempt) => attempt.recogMs)
+    .filter((ms): ms is number => ms !== null)
+    .sort((a, b) => a - b);
+  const over = right
+    .map((attempt) => {
+      const typed = typedTurns(attempt);
+      const best = shortestOf(attempt);
+      return typed === null || best === null ? null : typed - best;
+    })
+    .filter((value): value is number => value !== null);
+  const mid = times.length >> 1;
+  return {
+    count: attempts.length,
+    rate: right.length / attempts.length,
+    ms:
+      times.length === 0
+        ? null
+        : times.length % 2
+          ? (times[mid] as number)
+          : ((times[mid - 1] as number) + (times[mid] as number)) / 2,
+    extra:
+      over.length === 0
+        ? null
+        : over.reduce((sum, value) => sum + value, 0) / over.length,
+    full:
+      attempts.filter((attempt) => attempt.grade === "good").length /
+      attempts.length,
+  };
+}
+
+/**
+ * How it is going: the last twenty attempts and the twenty before them, so a change is
+ * seen without a chart. `caseId` narrows it to one level.
+ */
+export function progressOf(
+  attempts: readonly TrainerAttempt[],
+  caseId?: string,
+): { recent: Figures | null; before: Figures | null } {
+  const own =
+    caseId === undefined
+      ? attempts
+      : attempts.filter((attempt) => attempt.caseId === caseId);
+  return {
+    recent: figures(own.slice(-WINDOW)),
+    before: figures(own.slice(-2 * WINDOW, -WINDOW)),
+  };
+}

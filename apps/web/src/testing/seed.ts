@@ -740,6 +740,15 @@ export async function openSeed(seed: Seed): Promise<DbState> {
     await store.solves.add(solve);
   if (seed.state.startsWith("train")) await seedTrainer(store);
   if (seed.state.startsWith("train-ollcp")) await seedOllcp(store);
+  if (seed.state.startsWith("train-mastery"))
+    await seedMastery(
+      store,
+      seed.state === "train-mastery-done"
+        ? "done"
+        : seed.state === "train-mastery-last"
+          ? "last"
+          : "mixed",
+    );
   if (seed.state === "train-f2l-cross")
     await store.settings.set("trainer.f2lCross", "green");
   if (seed.state === "repeat" || seed.state === "repeat-long") {
@@ -996,6 +1005,71 @@ export async function openSeed(seed: Seed): Promise<DbState> {
   )
     return { ...db, kind: "persistent", backups: seededBackups(seed.state) };
   return { ...db, kind: "persistent" };
+}
+
+/**
+ * On top of the trainer's five cases, a history for every verdict of the drill's results
+ * (DESIGN.md section 14a, *Enough for today*): T enough on three days over a week and
+ * not due (mastered), Ua enough today, Aa part of the way, Jb missed yesterday, Y slow,
+ * and H added and never drilled.
+ */
+async function seedMastery(
+  store: Store,
+  pool: "mixed" | "done" | "last",
+): Promise<void> {
+  const { loadTrainerSet, newCard } = await import("@cubehaus/algs/trainer");
+  const now = Date.now();
+  const day = 86_400_000;
+  const pll = await loadTrainerSet("pll");
+  const id = (label: string) => pll.find((c) => c.label === label)?.id ?? label;
+  let n = 0;
+  const add = async (label: string, ago: number, ms: number, count: number) => {
+    for (let i = 0; i < count; i++)
+      await store.trainer.addAttempt({
+        id: `mastery-${n}`,
+        setId: "pll",
+        caseId: id(label),
+        mode: "picture",
+        auf: 0,
+        scramble: null,
+        recogMs: 620 + (n % 3) * 30,
+        execMs: ms + (n % 4) * 40,
+        missed: false,
+        grade: "good",
+        // Days ago at about this hour; today's a few minutes back.
+        at: now - ago * day - (60 - (n++ % 50)) * 60_000,
+      });
+  };
+  await add("T", 9, 1_480, 5);
+  await add("T", 5, 1_420, 5);
+  await add("T", 2, 1_380, 5);
+  const t = await newCard(id("T"), now);
+  await store.trainer.putCase({
+    setId: "pll",
+    caseId: id("T"),
+    card: t.card,
+    dueAt: now + 3 * day,
+  });
+  if (pool !== "mixed") {
+    // Every case of the pool has had its count today: the drill has nothing left to ask.
+    for (const [label, ms] of [
+      ["Ua", 1_580],
+      ["Aa", 1_790],
+      ["Jb", 1_500],
+      ["Y", 4_200],
+    ] as const)
+      await add(label, 0, ms, 8);
+    // One case left, added and never drilled.
+    if (pool === "last") {
+      const h = await newCard(id("H"), now);
+      await store.trainer.putCase({ setId: "pll", caseId: id("H"), ...h });
+    }
+    return;
+  }
+  await add("Ua", 0, 1_580, 6);
+  await add("Aa", 0, 1_790, 2);
+  const h = await newCard(id("H"), now);
+  await store.trainer.putCase({ setId: "pll", caseId: id("H"), ...h });
 }
 
 /**

@@ -1,0 +1,593 @@
+import type { Face } from "@cubehaus/cube";
+import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
+import { SLOTS, type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
+import {
+  checkSolution,
+  scrambleFor,
+  type Tracked,
+  trackPair,
+} from "@cubehaus/cube/plan";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { Choice } from "../screens/Choice";
+import { LOG, pairAttempt } from "./log";
+import { type Placed, PlacePicker } from "./PlacePicker";
+import { Player } from "./Player";
+import {
+  chance,
+  nextSeed,
+  ProgressLine,
+  Swatch,
+  TEST,
+  type TrainerProps,
+  useAttempts,
+  useFocusOn,
+  usePlanClient,
+  useStored,
+} from "./shared";
+import type { PairLevel } from "./words";
+
+const LEVELS: readonly PairLevel[] = ["piece", "pair", "best", "after"];
+const LOOKS = ["2", "3", "5"] as const;
+type Look = (typeof LOOKS)[number];
+const isLevel = (value: string): value is PairLevel =>
+  (LEVELS as readonly string[]).includes(value);
+const isLook = (value: string): value is Look =>
+  (LOOKS as readonly string[]).includes(value);
+const EMPTY: Placed = { place: null, facing: null };
+
+type Task = {
+  held: string;
+  scramble: string;
+  faces: Record<Face, Face>;
+  /** The cross the question is about: the solver's, or the person's own. */
+  cross: string[];
+  shortest: string[];
+  pairs: Record<Slot, string[]>;
+  slot: Slot;
+  piece: "corner" | "edge";
+  shownAt: number;
+};
+
+/**
+ * Following the first pair through the cross (DESIGN.md section 14c): where a pair's
+ * corner and edge are once the cross is made, answered before a move is made; then
+ * choosing the pair that is quickest to solve, in inspection or in one short look at the
+ * cube after the cross.
+ */
+export function Pair({ app, view, t }: TrainerProps) {
+  const client = usePlanClient();
+  const [level, setLevel] = useStored(
+    app,
+    "trainers.pair.level",
+    "piece",
+    isLevel,
+  );
+  const [look, setLook] = useStored(app, "trainers.pair.look", "3", isLook);
+  const { attempts, add } = useAttempts(app, view, LOG.pair);
+  const [task, setTask] = useState<Task | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
+  const [corner, setCorner] = useState<Placed>(EMPTY);
+  const [edge, setEdge] = useState<Placed>(EMPTY);
+  const [pick, setPick] = useState<Slot | null>(null);
+  const [done, setDone] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [owning, setOwning] = useState(false);
+  const [ownText, setOwnText] = useState("");
+  // The short look after the cross: not yet shown, on show, or over.
+  const [seen, setSeen] = useState<"before" | "showing" | "after">("before");
+  const holding = holdingWithBottom(
+    view.settings.holding,
+    holdingFaces(view.settings.holding).D as Face,
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble.
+  useEffect(() => {
+    if (level === null) return;
+    let stale = false;
+    setTask(null);
+    setCorner(EMPTY);
+    setEdge(EMPTY);
+    setPick(null);
+    setDone(false);
+    setNote(null);
+    setOwning(false);
+    setOwnText("");
+    setSeen("before");
+    client.draw("any", true, nextSeed()).then(
+      (plan) => {
+        if (stale) return;
+        const tracked = SLOTS.map((slot) =>
+          trackPair(plan.held, plan.cross, slot),
+        );
+        // A piece the cross moves is the one worth following; any, when it moves none.
+        const moved = (which: "corner" | "edge") =>
+          SLOTS.filter((_, index) => {
+            const at = (tracked[index] as Tracked)[which];
+            return (
+              at.before.place !== at.after.place ||
+              Object.keys(at.before.facing).some(
+                (key) => at.before.facing[key] !== at.after.facing[key],
+              )
+            );
+          });
+        const piece = chance() < 0.5 ? "corner" : "edge";
+        const pool =
+          level === "piece"
+            ? moved(piece)
+            : SLOTS.filter(
+                (slot) =>
+                  moved("corner").includes(slot) ||
+                  moved("edge").includes(slot),
+              );
+        const from = pool.length ? pool : SLOTS;
+        setFailed(false);
+        setTask({
+          held: plan.held,
+          scramble: scrambleFor(plan.held, holding),
+          faces: holdingFaces(holding) as Record<Face, Face>,
+          cross: plan.cross,
+          shortest: plan.cross,
+          pairs: plan.pairs as Record<Slot, string[]>,
+          slot: from[Math.floor(chance() * from.length)] as Slot,
+          piece,
+          shownAt: performance.now(),
+        });
+      },
+      () => {
+        if (!stale) setFailed(true);
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [client, level, holding, round]);
+
+  const seconds = Number(look ?? "3");
+  useEffect(() => {
+    if (seen !== "showing") return;
+    const timer = window.setTimeout(() => setSeen("after"), seconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [seen, seconds]);
+
+  const main = useFocusOn(`${round}/${done}/${task ? 1 : 0}/${seen}`);
+  const tracked = useMemo(
+    () => (task ? trackPair(task.held, task.cross, task.slot) : null),
+    [task],
+  );
+
+  if (failed) return <p data-part="tr-note">{t.failed}</p>;
+  if (!task || !tracked || level === null || look === null)
+    return (
+      <section data-part="tr-task" data-trainer="pair" data-phase="loading">
+        <p data-part="tr-note" role="status">
+          {t.loading}
+        </p>
+      </section>
+    );
+
+  const choosing = level === "best" || level === "after";
+  const askCorner =
+    level === "pair" || (level === "piece" && task.piece === "corner");
+  const askEdge =
+    level === "pair" || (level === "piece" && task.piece === "edge");
+  // The edge is asked by its first colour: the front's or the back's.
+  const edgeColour = task.slot[0] as Face;
+  const rightCorner = {
+    place: tracked.corner.after.place,
+    facing: tracked.corner.after.facing.D as Face,
+  };
+  const rightEdge = {
+    place: tracked.edge.after.place,
+    facing: tracked.edge.after.facing[edgeColour] as Face,
+  };
+  const shortest = Math.min(...SLOTS.map((slot) => task.pairs[slot].length));
+  const bestSlot = SLOTS.find(
+    (slot) => task.pairs[slot].length === shortest,
+  ) as Slot;
+  const pairName = (slot: Slot) =>
+    t.pairOf(
+      t.colour[task.faces[slot[0] as Face]],
+      t.colour[task.faces[slot[1] as Face]],
+    );
+  const state = (given: Placed, right: { place: number; facing: Face }) =>
+    given.place !== right.place
+      ? "wrong"
+      : given.facing === null
+        ? "place"
+        : given.facing === right.facing
+          ? "full"
+          : "turned";
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (done) {
+      setRound((n) => n + 1);
+      return;
+    }
+    if (choosing) {
+      if (level === "after" && seen !== "after") {
+        if (seen === "before") setSeen("showing");
+        return;
+      }
+      if (!pick) {
+        setNote(t.p.pick);
+        return;
+      }
+      const right = task.pairs[pick].length === shortest;
+      add(
+        pairAttempt(
+          {
+            level,
+            scramble: task.scramble,
+            cross: task.cross,
+            ms: performance.now() - task.shownAt,
+            placed: right,
+            full: right,
+          },
+          Date.now(),
+        ),
+      );
+    } else {
+      if (
+        (askCorner && corner.place === null) ||
+        (askEdge && edge.place === null)
+      ) {
+        setNote(t.p.pick);
+        return;
+      }
+      const states = [
+        ...(askCorner ? [state(corner, rightCorner)] : []),
+        ...(askEdge ? [state(edge, rightEdge)] : []),
+      ];
+      add(
+        pairAttempt(
+          {
+            level,
+            scramble: task.scramble,
+            cross: task.cross,
+            ms: performance.now() - task.shownAt,
+            placed: states.every((each) => each !== "wrong"),
+            full: states.every((each) => each === "full"),
+          },
+          Date.now(),
+        ),
+      );
+    }
+    setNote(null);
+    setDone(true);
+  };
+
+  const applyOwn = () => {
+    const checked = checkSolution(task.held, ownText);
+    if (
+      !checked.moves ||
+      !checked.cross ||
+      checked.moves.some((m) => /^[xyzMES]|w/.test(m))
+    ) {
+      setNote(t.p.ownBad);
+      return;
+    }
+    const cross = checked.moves;
+    void client.pairs(task.held, cross).then((pairs) => {
+      setTask((was) =>
+        was && was.held === task.held ? { ...was, cross, pairs } : was,
+      );
+      setOwning(false);
+      setNote(null);
+    });
+  };
+
+  const shownSlot = choosing ? (done ? bestSlot : null) : task.slot;
+  const marked =
+    done && shownSlot
+      ? [slotCorner(shownSlot), slotEdge(shownSlot)]
+      : undefined;
+  const hidden = level === "after" && !done && seen !== "showing";
+  const moves = done
+    ? choosing
+      ? [...task.cross, ...task.pairs[bestSlot]]
+      : task.cross
+    : level === "after"
+      ? task.cross
+      : [];
+  const startAt = level === "after" ? task.cross.length : 0;
+  const pieceLine = (
+    name: string,
+    spot: { name: string },
+    colour: Face,
+    facing: Face,
+  ) =>
+    t.p.at(name, spot.name, t.colour[task.faces[colour]], t.p.facing[facing]);
+
+  return (
+    <section
+      data-part="tr-task"
+      data-trainer="pair"
+      data-phase={done ? "revealed" : "plan"}
+      data-level={level}
+      data-test-answer={
+        TEST
+          ? JSON.stringify({
+              corner: tracked.corner.after.name,
+              cornerFacing: rightCorner.facing,
+              edge: tracked.edge.after.name,
+              edgeFacing: rightEdge.facing,
+              best: bestSlot,
+              ask: choosing ? "best" : level === "pair" ? "pair" : task.piece,
+            })
+          : undefined
+      }
+    >
+      <div data-part="tr-main">
+        {hidden ? (
+          <div data-part="tr-stage">
+            <p data-part="tr-hidden">{t.cubeHidden}</p>
+          </div>
+        ) : (
+          <Player
+            key={`${round}/${done}/${level}`}
+            held={task.held}
+            moves={moves}
+            faces={task.faces}
+            marked={marked}
+            label={t.cube(t.colour[task.faces.D])}
+            words={t.player}
+            controls={done}
+            startAt={startAt}
+            autoPlay={done}
+          />
+        )}
+        <form data-part="tr-side" onSubmit={submit}>
+          <p data-part="tr-scramble">{task.scramble}</p>
+          {level !== "after" && (
+            <p data-part="tr-cross">
+              <span data-part="tr-label">{t.p.cross}</span>
+              <span data-part="tr-moves">{task.cross.join(" ")}</span>
+              {!done &&
+                (task.cross !== task.shortest ? (
+                  <button
+                    type="button"
+                    data-action="tr-shortest"
+                    onClick={() => {
+                      void client
+                        .pairs(task.held, task.shortest)
+                        .then((pairs) =>
+                          setTask((was) =>
+                            was ? { ...was, cross: was.shortest, pairs } : was,
+                          ),
+                        );
+                    }}
+                  >
+                    {t.p.shortest}
+                  </button>
+                ) : (
+                  !owning && (
+                    <button
+                      type="button"
+                      data-action="tr-own"
+                      onClick={() => setOwning(true)}
+                    >
+                      {t.p.own}
+                    </button>
+                  )
+                ))}
+            </p>
+          )}
+          {owning && !done && (
+            <p data-part="tr-own">
+              <input
+                data-part="tr-field"
+                type="text"
+                aria-label={t.p.ownField}
+                autoCapitalize="off"
+                autoCorrect="off"
+                autoComplete="off"
+                spellCheck={false}
+                value={ownText}
+                // biome-ignore lint/a11y/noAutofocus: opened by the person's own press.
+                autoFocus
+                onChange={(event) => setOwnText(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  applyOwn();
+                }}
+              />
+              <button type="button" data-action="tr-own-use" onClick={applyOwn}>
+                {t.p.useOwn}
+              </button>
+            </p>
+          )}
+          <p data-part="tr-ask">
+            {choosing
+              ? t.p.ask[level]
+              : level === "pair"
+                ? t.p.ask.pair
+                : t.p.ask[task.piece]}
+            {!choosing && (
+              <span data-part="tr-pair-mark">
+                {askCorner && !askEdge && <Swatch face={task.faces.D} />}
+                <Swatch
+                  face={task.faces[task.slot[0] as Face]}
+                  name={pairName(task.slot)}
+                />
+                <Swatch face={task.faces[task.slot[1] as Face]} />
+              </span>
+            )}
+          </p>
+          {choosing ? (
+            (level !== "after" || seen === "after" || done) && (
+              <fieldset data-part="tr-pairs" aria-label={t.p.ask[level]}>
+                {SLOTS.map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    data-action="tr-pair"
+                    data-slot={slot}
+                    aria-pressed={pick === slot}
+                    aria-label={
+                      done
+                        ? `${pairName(slot)}, ${task.pairs[slot].length}`
+                        : pairName(slot)
+                    }
+                    data-right={
+                      done && task.pairs[slot].length === shortest
+                        ? ""
+                        : undefined
+                    }
+                    data-wrong={
+                      done &&
+                      pick === slot &&
+                      task.pairs[slot].length !== shortest
+                        ? ""
+                        : undefined
+                    }
+                    disabled={done}
+                    onClick={() => {
+                      setPick(slot);
+                      setNote(null);
+                    }}
+                  >
+                    <Swatch face={task.faces[slot[0] as Face]} />
+                    <Swatch face={task.faces[slot[1] as Face]} />
+                    {done && (
+                      <span data-part="tr-count">
+                        {task.pairs[slot].length}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </fieldset>
+            )
+          ) : (
+            <div data-part="tr-pickers">
+              {askCorner && (
+                <PlacePicker
+                  kind="corner"
+                  value={corner}
+                  onChange={(next) => {
+                    setCorner(next);
+                    setNote(null);
+                  }}
+                  faces={task.faces}
+                  colour="D"
+                  t={t}
+                  right={done ? rightCorner : undefined}
+                />
+              )}
+              {askEdge && (
+                <PlacePicker
+                  kind="edge"
+                  value={edge}
+                  onChange={(next) => {
+                    setEdge(next);
+                    setNote(null);
+                  }}
+                  faces={task.faces}
+                  colour={edgeColour}
+                  t={t}
+                  right={done ? rightEdge : undefined}
+                />
+              )}
+            </div>
+          )}
+          <div data-part="tr-verdict" role="status">
+            {done && choosing && pick && (
+              <p>
+                {task.pairs[pick].length === shortest
+                  ? t.p.bestRight(pairName(pick), shortest)
+                  : t.p.bestWrong(
+                      pairName(bestSlot),
+                      shortest,
+                      task.pairs[pick].length,
+                    )}
+              </p>
+            )}
+            {done && !choosing && (
+              <>
+                {askCorner && (
+                  <p>
+                    {t.p.verdict[state(corner, rightCorner)]}{" "}
+                    {pieceLine(
+                      t.p.corner,
+                      tracked.corner.after,
+                      "D",
+                      rightCorner.facing,
+                    )}
+                  </p>
+                )}
+                {askEdge && (
+                  <p>
+                    {t.p.verdict[state(edge, rightEdge)]}{" "}
+                    {pieceLine(
+                      t.p.edge,
+                      tracked.edge.after,
+                      edgeColour,
+                      rightEdge.facing,
+                    )}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <p data-part="tr-said" role="status">
+            {note}
+          </p>
+          <div data-part="tr-actions">
+            <button ref={main} type="submit" data-action="tr-primary">
+              {done
+                ? t.next
+                : level === "after" && seen !== "after"
+                  ? t.p.show(seconds)
+                  : t.p.check}
+            </button>
+          </div>
+        </form>
+      </div>
+      <div data-part="tr-options">
+        <fieldset data-part="train-show" aria-label={t.p.level}>
+          {LEVELS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              data-action="tr-level"
+              data-level={id}
+              aria-pressed={id === level}
+              onClick={() => setLevel(id)}
+            >
+              {t.p.levels[id]}
+            </button>
+          ))}
+        </fieldset>
+        {level === "after" && (
+          <div data-part="tr-choices">
+            <Choice
+              value={look}
+              data-action="tr-look"
+              aria-label={t.p.look}
+              onChange={(next) => setLook(next as Look)}
+            >
+              {LOOKS.map((id) => (
+                <option key={id} value={id}>
+                  {`${t.p.look}: ${t.p.lookTime(Number(id))}`}
+                </option>
+              ))}
+            </Choice>
+          </div>
+        )}
+      </div>
+      <ProgressLine
+        attempts={attempts}
+        caseId={level}
+        t={t}
+        say={(figures) => [
+          choosing ? t.rightRate(figures.rate) : t.p.placedRate(figures.rate),
+          ...(choosing || figures.full === null
+            ? []
+            : [t.p.fullRate(figures.full)]),
+        ]}
+      />
+    </section>
+  );
+}

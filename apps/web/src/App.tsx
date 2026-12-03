@@ -225,6 +225,11 @@ const Training = lazy(() =>
 );
 const loadTrain = () => import("./screens/Train");
 const Train = lazy(() => loadTrain().then(({ Train }) => ({ default: Train })));
+// The trainers (xcross, first pair, PLL and OLL at one look) and their solver load when
+// one is opened.
+const Trainers = lazy(() =>
+  import("./trainers/Trainers").then(({ Trainers }) => ({ default: Trainers })),
+);
 // Settings loads on its own like Progress: the timer's first load does not carry it, and
 // its code starts loading when the page is idle, or sooner when the pointer or focus
 // reaches the link.
@@ -725,7 +730,9 @@ export function App({
             : routeScreen === "#/progress"
               ? words.progress.title
               : routeScreen === "train"
-                ? words.train.title
+                ? route.startsWith("#/trainers")
+                  ? words.train.trainers
+                  : words.train.title
                 : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
@@ -824,7 +831,11 @@ export function App({
         />
       );
     if (trainRoute && trainEnabled)
-      return <Train app={app} view={view} words={words} route={route} />;
+      return route.startsWith("#/trainers") ? (
+        <Trainers app={app} view={view} words={words} route={route} />
+      ) : (
+        <Train app={app} view={view} words={words} route={route} />
+      );
     return (
       <Settings
         app={app}
@@ -918,6 +929,7 @@ let pushed = false;
 
 function screenOf(route: string) {
   if (route === "#/train" || route.startsWith("#/train/")) return "train";
+  if (route === "#/trainers" || route.startsWith("#/trainers/")) return "train";
   if (route.startsWith("#/settings/")) return "#/settings";
   if (
     route === "#/profile" ||

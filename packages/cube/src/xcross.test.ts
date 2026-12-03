@@ -93,7 +93,41 @@ async function oracle() {
       if (search(state, depth)) return depth;
     return Number.POSITIVE_INFINITY;
   };
-  return { kpuzzle, of, apply, cross, xcross, allSlotsOut, distance, solved };
+  /** One slot's xcross. Our slots run FR FL BL BR; the oracle's list is FR FL BR BL. */
+  const slotDone = (state: State, slot: number) => {
+    const [e, c] = slots[[0, 1, 3, 2][slot] as number] as readonly [
+      number,
+      number,
+    ];
+    return cross(state) && home(state.EDGES, e) && home(state.CORNERS, c);
+  };
+  /** Iterative deepening on the oracle for one slot, no face turned twice running. */
+  const slotDistance = (state: State, slot: number, bound: number): number => {
+    const search = (s: State, left: number, last: number): boolean => {
+      if (slotDone(s, slot)) return true;
+      if (left === 0) return false;
+      for (let m = 0; m < 18; m++) {
+        if (Math.floor(m / 3) === last) continue;
+        if (search(apply(s, m), left - 1, Math.floor(m / 3))) return true;
+      }
+      return false;
+    };
+    for (let depth = 0; depth <= bound; depth++)
+      if (search(state, depth, -1)) return depth;
+    return Number.POSITIVE_INFINITY;
+  };
+  return {
+    kpuzzle,
+    of,
+    apply,
+    cross,
+    xcross,
+    allSlotsOut,
+    distance,
+    slotDone,
+    slotDistance,
+    solved,
+  };
 }
 
 describe("solveXCross", () => {
@@ -184,6 +218,68 @@ describe("solveXCross", () => {
       expect(
         check.xcross(check.of(`${scramble} ${answer.moves.join(" ")}`)),
       ).toBe(true);
+    }
+  }, 120_000);
+
+  it("solves the slot asked for in the fewest turns", async () => {
+    const check = await oracle();
+    // Every fifth turn sequence of up to three turns, then four of five turns: each
+    // slot's answer solves that slot on the oracle and is as short as its search.
+    const algs: string[] = [];
+    let counted = 0;
+    const walk = (alg: string[], depth: number) => {
+      if (counted++ % 5 === 0) algs.push(alg.join(" "));
+      if (depth === 3) return;
+      for (const move of MOVES) walk([...alg, move], depth + 1);
+    };
+    walk([], 0);
+    const next = seeded(9);
+    for (let n = 0; n < 4; n++)
+      algs.push(
+        Array.from({ length: 5 }, () => MOVES[Math.floor(next() * 18)]).join(
+          " ",
+        ),
+      );
+    for (const alg of algs) {
+      const state = check.of(alg);
+      const any = solveXCross(alg, "D");
+      const lengths: number[] = [];
+      for (let slot = 0; slot < 4; slot++) {
+        const answer = solveXCross(alg, "D", { slot });
+        if (!answer) throw new Error(`no answer for ${alg}, slot ${slot}`);
+        lengths.push(answer.length);
+        const after = check.of(`${alg} ${answer.moves.join(" ")}`);
+        if (!check.slotDone(after, slot))
+          throw new Error(`${alg}: ${answer.moves} leaves slot ${slot} open`);
+        const shortest = check.slotDistance(state, slot, answer.length);
+        if (shortest !== answer.length)
+          throw new Error(
+            `${alg}, slot ${slot}: ${answer.length} turns, oracle ${shortest}`,
+          );
+      }
+      // The answer for any slot is the shortest of the four.
+      expect(any?.length).toBe(Math.min(...lengths));
+    }
+
+    // Full scrambles: each slot's answer solves it, and none is shorter than the cross.
+    const deep = seeded(31);
+    for (let round = 0; round < 40; round++) {
+      const scramble = Array.from(
+        { length: 22 },
+        () => MOVES[Math.floor(deep() * 18)],
+      ).join(" ");
+      const cross = solveCross(scramble, "D").length;
+      for (let slot = 0; slot < 4; slot++) {
+        const answer = solveXCross(scramble, "D", { slot });
+        if (!answer) throw new Error(`no answer for ${scramble}`);
+        expect(answer.length).toBeGreaterThanOrEqual(cross);
+        expect(
+          check.slotDone(
+            check.of(`${scramble} ${answer.moves.join(" ")}`),
+            slot,
+          ),
+        ).toBe(true);
+      }
     }
   }, 120_000);
 

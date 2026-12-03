@@ -13,6 +13,7 @@ import {
   type CubeScene,
   EYE,
   FIT,
+  quietRgb,
   STICKER,
   STICKER_ROUND,
 } from "./cube-gl";
@@ -82,7 +83,7 @@ function paint(
   height: number,
   scene: CubeScene,
 ): void {
-  const { size, facelets, palette, rotation, turn } = scene;
+  const { size, facelets, palette, rotation, turn, quiet } = scene;
   ctx.clearRect(0, 0, width, height);
   const unit = Math.min(width, height) / 2 / FIT;
   const project = (point: Vec): [number, number] => {
@@ -185,7 +186,12 @@ function paint(
         if (sticker.face !== face) continue;
         const layer = sticker.layer[axis] as number;
         if (layer < slab.low || layer > slab.high) continue;
-        const colour = palette.faces[facelets[index] as Face]?.css ?? body;
+        const own = palette.faces[facelets[index] as Face];
+        const colour = !own
+          ? body
+          : quiet?.[index]
+            ? `rgb(${quietRgb(own.rgb, palette.body.rgb).join(" ")})`
+            : own.css;
         fill(sticker.outline.map(spin), colour);
         if (shade > 0.005) {
           ctx.fillStyle = `rgb(0 0 0 / ${shade.toFixed(3)})`;

@@ -33,6 +33,8 @@ export type XCrossOptions = {
   cancelled?: () => boolean;
   /** Told each bound as the search reaches it (the answer is at least that long). */
   onBound?: (bound: number) => void;
+  /** Only this slot (an index into XCROSS_SLOTS): its own shortest answer. */
+  slot?: number;
 };
 
 /** The slots by name, in the frame where the cross face is at the bottom. */
@@ -143,7 +145,7 @@ export function solveXCross(
   face: Face,
   options: XCrossOptions = {},
 ): XCrossResult | null {
-  const { maxDepth = 20, cancelled, onBound } = options;
+  const { maxDepth = 20, cancelled, onBound, slot: only } = options;
   if (cancelled?.()) return null;
   const { edge, corner, cross, front, back } = xcrossTables();
 
@@ -208,20 +210,34 @@ export function solveXCross(
     return false;
   }
 
+  const answer = (quarter: number): XCrossResult => {
+    const moves: string[] = [];
+    for (let depth = 0; depth < 32; depth++) {
+      if (bound(stack[depth] as Int8Array) === 0) break;
+      moves.push(unframedMove(path[depth] as number, face, quarter));
+    }
+    return { moves, length: moves.length, slot: quarter };
+  };
+
+  if (only !== undefined) {
+    // One slot alone: the shortest answer for that slot, whatever the others offer.
+    const start = starts[only] as number[];
+    for (let limit = bound(start); limit <= maxDepth; limit++) {
+      onBound?.(limit);
+      (stack[0] as Int8Array).set(start);
+      if (search(0, limit, -1)) return answer(only);
+      if (stopped || cancelled?.()) return null;
+    }
+    return null;
+  }
+
   const lowest = Math.min(...starts.map(bound));
   for (let limit = lowest; limit <= maxDepth; limit++) {
     onBound?.(limit);
     for (let quarter = 0; quarter < 4; quarter++) {
       (stack[0] as Int8Array).set(starts[quarter] as number[]);
-      if (search(0, limit, -1)) {
-        // The search stops at the first depth with the slot whole: that is `limit`.
-        const moves: string[] = [];
-        for (let depth = 0; depth < 32; depth++) {
-          if (bound(stack[depth] as Int8Array) === 0) break;
-          moves.push(unframedMove(path[depth] as number, face, quarter));
-        }
-        return { moves, length: moves.length, slot: quarter };
-      }
+      // The search stops at the first depth with the slot whole: that is `limit`.
+      if (search(0, limit, -1)) return answer(quarter);
       if (stopped) return null;
     }
     if (cancelled?.()) return null;

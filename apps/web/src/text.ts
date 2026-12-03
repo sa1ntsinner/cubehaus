@@ -184,6 +184,15 @@ const en = {
     // The other puzzle, one word at the bar's far end.
     // The puzzle choice at the bar's far end, in the short labels the switcher uses.
     puzzle: "Puzzle",
+    // The trainers (section 14c): one more choice beside the puzzles, and their names in
+    // the sheet of sets.
+    trainers: "Trainers",
+    trainerNames: {
+      xcross: "X-cross planning",
+      pair: "First pair tracking",
+      pll: "PLL recognition",
+      oll: "OLL recognition",
+    },
     puzzles: {
       "333": "3×3",
       "333oh": "OH",
@@ -281,7 +290,7 @@ const en = {
         .join(", "),
     noAlg: "No algorithm yet.",
     more: (n: number) => `${n} more`,
-    use: "Learn this one",
+    use: "Choose",
     preparing: "// preparing a scramble",
     recognition: "recognition",
     median: "median",
@@ -311,6 +320,7 @@ const en = {
       ["Space", "Stop"],
       ["Space Enter", "Next case"],
       ["KeyM", "Missed"],
+      ["KeyR", "Results"],
       ["Escape", "Back"],
       ["Shift+Slash", "Keyboard shortcuts"],
     ] as readonly (readonly [string, string])[],
@@ -1394,6 +1404,13 @@ const ru: Text = {
     all: "Все",
     twoLook: "В два этапа",
     puzzle: "Головоломка",
+    trainers: "Тренажёры",
+    trainerNames: {
+      xcross: "Планирование x-кросса",
+      pair: "Слежение за первой парой",
+      pll: "Распознавание PLL",
+      oll: "Распознавание OLL",
+    },
     puzzles: {
       "333": "3×3",
       "333oh": "OH",
@@ -1483,7 +1500,7 @@ const ru: Text = {
         .join(", "),
     noAlg: "Алгоритма пока нет.",
     more: (n: number) => `Ещё ${n}`,
-    use: "Учить этот",
+    use: "Выбрать",
     preparing: "// готовлю скрамбл",
     recognition: "распознавание",
     median: "медиана",
@@ -1512,6 +1529,7 @@ const ru: Text = {
       ["Space", "Стоп"],
       ["Space Enter", "Следующий случай"],
       ["KeyM", "Ошибка"],
+      ["KeyR", "Результаты"],
       ["Escape", "Назад"],
       ["Shift+Slash", "Клавиши"],
     ],

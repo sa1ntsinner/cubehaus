@@ -1,0 +1,202 @@
+import { describe, expect, it } from "vitest";
+import {
+  LOG,
+  lookAttempt,
+  pairAttempt,
+  progressOf,
+  shortestOf,
+  typedTurns,
+  WINDOW,
+  xcrossAttempt,
+} from "./log";
+import { padPress } from "./MovePad";
+import { createPlanClient } from "./plan-client";
+import { handlePlan, type PlanMessage, seeded } from "./plan-work";
+
+describe("what a trainer writes down", () => {
+  it("keeps an xcross attempt: level, shortest answer, plan time, typed turns", () => {
+    const typed = xcrossAttempt(
+      {
+        level: "plus1",
+        scramble: "R U F",
+        solution: ["x", "F'", "U'", "R'"],
+        best: 3,
+        planMs: 8123.6,
+        solved: true,
+      },
+      1000,
+    );
+    expect(typed).toMatchObject({
+      setId: LOG.xcross,
+      caseId: "plus1",
+      auf: 0,
+      scramble: "R U F // x F' U' R' // 3",
+      recogMs: 8124,
+      missed: false,
+      grade: "good",
+    });
+    expect(typedTurns(typed)).toBe(3);
+    expect(shortestOf(typed)).toBe(3);
+    const onCube = xcrossAttempt(
+      {
+        level: "any",
+        scramble: "R U F",
+        solution: null,
+        best: 3,
+        planMs: 5000,
+        solved: false,
+      },
+      2000,
+    );
+    expect(onCube).toMatchObject({ scramble: "R U F //  // 3", missed: true });
+    expect(typedTurns(onCube)).toBeNull();
+    // The table takes a U turn in `auf` and nothing else (0 to 3).
+    for (const row of [typed, onCube]) expect(row.auf).toBe(0);
+  });
+
+  it("grades a pair by place and orientation, a look by right or wrong", () => {
+    const base = { level: "pair", scramble: "R U", cross: ["F"], ms: 2000 };
+    expect(pairAttempt({ ...base, placed: true, full: true }, 1)).toMatchObject(
+      { setId: LOG.pair, grade: "good", missed: false },
+    );
+    expect(
+      pairAttempt({ ...base, placed: true, full: false }, 1),
+    ).toMatchObject({ grade: "hard", missed: false });
+    expect(
+      pairAttempt({ ...base, placed: false, full: false }, 1),
+    ).toMatchObject({ grade: "again", missed: true, scramble: "R U // F" });
+    expect(
+      lookAttempt(
+        "pll",
+        { caseId: "pll-t", auf: 2, ms: 812.4, wrong: true },
+        1,
+      ),
+    ).toMatchObject({
+      setId: LOG.pll,
+      caseId: "pll-t",
+      auf: 2,
+      recogMs: 812,
+      missed: true,
+      mode: "picture",
+    });
+  });
+
+  it("sums the last twenty attempts and the twenty before, for one level when asked", () => {
+    const attempts = Array.from({ length: 50 }, (_, index) =>
+      lookAttempt(
+        "oll",
+        {
+          caseId: index % 2 ? "a" : "b",
+          auf: 0,
+          ms: 1000 + index,
+          wrong: index < 30,
+        },
+        index,
+      ),
+    );
+    const { recent, before } = progressOf(attempts);
+    expect(recent).toMatchObject({ count: WINDOW, rate: 1, ms: 1039.5 });
+    expect(before).toMatchObject({ count: WINDOW, rate: 0, ms: null });
+    expect(progressOf(attempts, "a").recent?.count).toBe(WINDOW);
+    expect(progressOf(attempts, "a").before?.count).toBe(5);
+    expect(progressOf([], "a")).toEqual({ recent: null, before: null });
+  });
+
+  it("measures typed turns over the shortest answer", () => {
+    const attempt = (turns: string[], best: number) =>
+      xcrossAttempt(
+        {
+          level: "any",
+          scramble: "R",
+          solution: turns,
+          best,
+          planMs: 1,
+          solved: true,
+        },
+        1,
+      );
+    const { recent } = progressOf([
+      attempt(["R", "U", "F"], 3),
+      attempt(["R", "U", "F", "D", "L"], 3),
+    ]);
+    expect(recent?.extra).toBe(1);
+  });
+});
+
+describe("the move keys", () => {
+  it("write a turn, change the last one, and take it back", () => {
+    let text = "";
+    for (const key of ["R", "U", "'", "F", "2", "2", "'"])
+      text = padPress(text, key);
+    expect(text).toBe("R U' F'");
+    expect(padPress(text, "erase")).toBe("R U'");
+    expect(padPress("", "'")).toBe("");
+    expect(padPress("", "erase")).toBe("");
+    expect(padPress("R'", "'")).toBe("R");
+  });
+});
+
+describe("the solver's worker", () => {
+  it("answers each message, and says what went wrong", () => {
+    const drawn = handlePlan({ id: 1, type: "draw", level: "plus1", seed: 3 });
+    const again = handlePlan({ id: 2, type: "draw", level: "plus1", seed: 3 });
+    if (!drawn.ok || !again.ok) throw new Error("no scramble drawn");
+    expect(again.value).toEqual(drawn.value);
+    const plan = drawn.value as { held: string; cross: string[] };
+    expect(handlePlan({ id: 3, type: "plan", held: plan.held })).toMatchObject({
+      ok: true,
+      value: { cross: plan.cross },
+    });
+    const pairs = handlePlan({
+      id: 4,
+      type: "pairs",
+      held: plan.held,
+      cross: plan.cross,
+    });
+    expect(pairs.ok && Object.keys(pairs.value)).toEqual([
+      "FR",
+      "FL",
+      "BL",
+      "BR",
+    ]);
+    const withPairs = handlePlan({
+      id: 5,
+      type: "draw",
+      level: "any",
+      pairs: true,
+      seed: 4,
+    });
+    expect(withPairs.ok && "pairs" in withPairs.value).toBe(true);
+    expect(
+      handlePlan({ id: 6, type: "plan", held: "not a scramble" }),
+    ).toMatchObject({ id: 6, ok: false });
+    expect(seeded(1)()).toBe(seeded(1)());
+  });
+
+  it("is started on the first question, answers by number, and rejects what waits when closed", async () => {
+    let started = 0;
+    const sent: PlanMessage[] = [];
+    const worker = {
+      onmessage: null as ((event: { data: unknown }) => void) | null,
+      onerror: null,
+      postMessage(message: PlanMessage) {
+        sent.push(message);
+      },
+      terminate() {},
+    };
+    const client = createPlanClient(() => {
+      started++;
+      return worker as never;
+    });
+    expect(started).toBe(0);
+    const first = client.plan("R U");
+    const second = client.draw("any", true, 7);
+    expect(started).toBe(1);
+    expect(sent.map((message) => message.id)).toEqual([1, 2]);
+    expect(sent[1]).toMatchObject({ type: "draw", pairs: true, seed: 7 });
+    worker.onmessage?.({ data: handlePlan(sent[0] as PlanMessage) });
+    await expect(first).resolves.toMatchObject({ held: "R U" });
+    client.close();
+    await expect(second).rejects.toThrow("closed");
+  });
+});

@@ -95,8 +95,15 @@ export {
 } from "./f2l-order";
 export { loadTrainerSet } from "./load-set";
 export { lookalikesFor } from "./lookalike";
+export {
+  type Mastery,
+  masteryOf,
+  poolToday,
+  type Reason,
+  type Trend,
+  type Verdict,
+} from "./mastery";
 export { lastSlotTop, pictureOf, slotOf, turnPicture } from "./pictures";
-
 export {
   type ReviewCounts,
   type ReviewQueue,
@@ -108,6 +115,7 @@ export {
   caseMedian,
   type Grade,
   gradeOf,
+  median,
   newCard,
   nextCase,
   recall,

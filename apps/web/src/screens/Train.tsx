@@ -11,10 +11,13 @@ import {
   lastSlotTop,
   loadTrainerSet,
   lookalikesFor,
+  masteryOf,
+  median,
   newCard,
   nextCase,
   pictureOf,
   pllArrows,
+  poolToday,
   puzzleOf,
   recall,
   recolour,
@@ -39,11 +42,7 @@ import {
   isCrossColour,
   newId,
 } from "@cubehaus/core";
-import {
-  holdingFaces,
-  holdingWithBottom,
-  renameTurns,
-} from "@cubehaus/cube/holding";
+import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
 import type { TrainerAttempt, TrainerCase } from "@cubehaus/storage";
 import {
   createContext,
@@ -88,7 +87,6 @@ import {
 } from "../scramble/TrainingDiagrams";
 import {
   createTrainingClient,
-  heldScramble,
   type TrainingClient,
   type WorkerLike,
 } from "../scramble/training-client";
@@ -126,6 +124,8 @@ import {
 } from "../train-state";
 import { WIDGET_SET_KEY, widgetsChanged } from "../widget-snapshot";
 import { Choice } from "./Choice";
+import { DrillResults } from "./DrillResults";
+import { resultsWords } from "./drill-results-words";
 import { Tabs } from "./Tabs";
 import "../design/safe-area.css";
 import "../design/sheet.css";
@@ -469,6 +469,8 @@ export function Train({
   const stored = app.storedSettings();
   const [rows, setRows] = useState<TrainerCase[] | null>(null);
   const membershipWrites = useRef<Promise<unknown>>(Promise.resolve());
+  // Choices of an algorithm are written one after another, each onto the stored ones.
+  const choiceWrites = useRef<Promise<unknown>>(Promise.resolve());
   const [pendingWrites, setPendingWrites] = useState(0);
   const active = useRef({ set, store });
   active.current = { set, store };
@@ -523,7 +525,9 @@ export function Train({
       store.attempts(set),
       stored?.get(showKey) ?? null,
       stored?.get(poolKey(set)) ?? null,
-      stored?.get(algsKey) ?? null,
+      choiceWrites.current
+        .catch(() => undefined)
+        .then(() => stored?.get(algsKey) ?? null),
       stored?.get(splitKey) ?? null,
       stored?.get(puzzleKey) ?? null,
       Promise.all(FAMILY_IDS.map((f) => stored?.get(FAMILIES[f].key) ?? null)),
@@ -871,13 +875,18 @@ export function Train({
               data-action="train-puzzle"
               data-puzzle={puzzle}
               aria-label={named(t.puzzle, t.puzzleNames[puzzle])}
-              onChange={(next) => choosePuzzle(next as TrainPuzzle)}
+              onChange={(next) => {
+                // The trainers stand in this frame as one more choice (section 14c).
+                if (next === "trainers") location.hash = "#/trainers";
+                else choosePuzzle(next as TrainPuzzle);
+              }}
             >
               {PUZZLES.map((id) => (
                 <option key={id} value={id}>
                   {t.puzzles[id]}
                 </option>
               ))}
+              <option value="trainers">{t.trainers}</option>
             </Choice>
           </div>
         </div>
@@ -911,7 +920,21 @@ export function Train({
             onChoose={(c, moves) => {
               const next = chooseAlg(choices, set, c, moves, learnt);
               setChoices(next);
-              void stored?.set(algsKey, JSON.stringify(next));
+              if (!stored) return;
+              // Only this case's choice is written, onto what is stored now: another
+              // device's or another tab's choices, synced in since this screen read
+              // them, are kept instead of being overwritten by what was read then.
+              const key = `${set}/${c.id}`;
+              const mine = next[key];
+              choiceWrites.current = choiceWrites.current
+                .catch(() => undefined)
+                .then(async () => {
+                  const now = parseChoices(await stored.get(algsKey));
+                  if (mine === undefined) delete now[key];
+                  else now[key] = mine;
+                  await stored.set(algsKey, JSON.stringify(now));
+                  setChoices(now);
+                });
             }}
             cross={isF2l(set) ? cross : null}
             crossOrder={crossOrder(ownCross)}
@@ -980,12 +1003,18 @@ export function Train({
             rows={scoped}
             attempts={attempts}
             words={words}
+            ru={ru}
+            onOpenCase={(caseId) => {
+              try {
+                sessionStorage.setItem("cubehaus.train.open", caseId);
+              } catch {}
+              location.hash = `#/train/${set}/learn`;
+            }}
             precision={view.settings.precision}
             labels={labels}
             running={view.settings.running}
             byPicture={byPicture}
             choices={shownChoices}
-            holding={holding}
             whole={whole}
             split={split}
             paused={keysOpen}
@@ -1046,6 +1075,27 @@ export function Train({
               </ul>
             </section>
           ))}
+          <section data-part="train-set-group">
+            <h2 data-part="train-set-puzzle">{t.trainers}</h2>
+            <ul data-part="train-set-list">
+              {(["xcross", "pair", "pll", "oll"] as const).map((id) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    data-action="train-set"
+                    data-trainer={id}
+                    aria-pressed={false}
+                    onClick={() => {
+                      closeSetSheet();
+                      location.hash = `#/trainers/${id}/practice`;
+                    }}
+                  >
+                    {t.trainerNames[id]}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         </dialog>
       )}
       {keysOpen && (
@@ -1186,7 +1236,16 @@ function Learn({
         }))
       : [{ id: "all", name: null, cases }];
   }, [set, cases, ru]);
-  const [open, setOpen] = useState<string | null>(null);
+  // A trainer's link to a case (`cubehaus.train.open`) opens it here, once.
+  const [open, setOpen] = useState<string | null>(() => {
+    try {
+      const asked = sessionStorage.getItem("cubehaus.train.open");
+      if (asked) sessionStorage.removeItem("cubehaus.train.open");
+      return asked && cases.some((c) => c.id === asked) ? asked : null;
+    } catch {
+      return null;
+    }
+  });
   // The other algorithms of the open case, one tap away.
   const [more, setMore] = useState(false);
   // Layer each pending edit over the last committed rows, including during a quick
@@ -1825,12 +1884,13 @@ function Practice({
   rows,
   attempts,
   words,
+  ru,
+  onOpenCase,
   precision,
   labels,
   running,
   byPicture,
   choices,
-  holding,
   onShow,
   whole,
   onWhole,
@@ -1847,12 +1907,14 @@ function Practice({
   rows: readonly TrainerCase[];
   attempts: readonly TrainerAttempt[];
   words: Text;
+  ru: boolean;
+  /** A line of the results opens its case in Learn. */
+  onOpenCase(caseId: string): void;
   precision: 2 | 3;
   labels: ReadonlyMap<string, string>;
   running: Settings["running"];
   byPicture: boolean;
   choices: AlgChoices;
-  holding: string;
   onShow(picture: boolean): void;
   whole: boolean;
   onWhole(whole: boolean): void;
@@ -1949,6 +2011,42 @@ function Practice({
   // The whole set is drilled in rounds: due and weak cases first, then the rest shuffled.
   const round = useRef<string[]>([]);
 
+  // Enough for today (DESIGN.md section 14a): each case of the pool judged from its
+  // attempts, so the drill offers what still wants drilling and says when none does.
+  const judge = useCallback(
+    (list: readonly TrainerAttempt[], cards: readonly TrainerCase[]) => {
+      const now = Date.now();
+      const medians = ids
+        .map((id) => caseMedian(list, id))
+        .filter((ms): ms is number => ms !== null);
+      return ids.map((id) => {
+        const c = cases.find((each) => each.id === id);
+        return masteryOf({
+          caseId: id,
+          attempts: list,
+          turns: c?.algs[0] ? myAlg(c, choices, set).metrics.moves : 10,
+          setMedian: medians.length >= 3 ? median(medians) : null,
+          dueAt: cards.find((card) => card.caseId === id)?.dueAt ?? null,
+          now,
+          dayStart: new Date(now).setHours(0, 0, 0, 0),
+        });
+      });
+    },
+    [ids, cases, choices, set],
+  );
+  const judgeNow = useRef(judge);
+  judgeNow.current = judge;
+  const masteries = useMemo(
+    () => (onlyWeak ? [] : judge(attempts, rows)),
+    [onlyWeak, judge, attempts, rows],
+  );
+  const tally = poolToday(masteries);
+  const rt = resultsWords[ru ? "ru" : "en"];
+  const [resultsOpen, setResultsOpen] = useState(false);
+  // Every case is done for today; `over`: the person drills on all the same.
+  const [poolDone, setPoolDone] = useState(false);
+  const over = useRef(false);
+
   useEffect(
     () => () => {
       sequence.current++;
@@ -1965,6 +2063,38 @@ function Practice({
       const { rows: current } = live.current;
       const now = Date.now();
       let id: string | null;
+      // What still wants drilling today, read after the last attempt is written.
+      let left: Set<string> | null = null;
+      if (!onlyWeak && !over.current) {
+        const written = await writes.current;
+        if (draw !== null && draw !== sequence.current) return;
+        left = new Set(
+          poolToday(
+            judgeNow.current(
+              written
+                ? [
+                    ...written.before,
+                    { ...written.attempt, missed: missedNow.current },
+                  ]
+                : live.current.attempts,
+              current,
+            ),
+          ).left,
+        );
+        if (left.size === 0) {
+          if (loadCase) loadingCase.current = false;
+          setSaved(null);
+          setMissed(false);
+          missedNow.current = false;
+          writes.current = Promise.resolve(null);
+          setShown(null);
+          setPoolDone(true);
+          return;
+        }
+        // A case added or a pool widened since: there is something to ask for again.
+        setPoolDone(false);
+      }
+      const wanted = (caseId: string) => left === null || left.has(caseId);
       if (onlyWeak) {
         if (queue.current.length === 0) {
           // Drawn again: what came due since (a miss comes back within minutes), and
@@ -2009,6 +2139,11 @@ function Practice({
             shuffle,
           );
         }
+        round.current = round.current.filter(wanted);
+        if (round.current.length === 0)
+          round.current = shuffle(pool.filter(wanted)).filter(
+            (each) => each !== last || left?.size === 1,
+          );
         id = round.current.shift() ?? null;
       } else {
         const queued = await Promise.all(
@@ -2019,7 +2154,11 @@ function Practice({
           })),
         );
         if (draw !== null && draw !== sequence.current) return;
-        id = nextCase(queued, now, last);
+        id = nextCase(
+          queued.filter((each) => wanted(each.caseId)),
+          now,
+          last,
+        );
       }
       let data: TrainerCaseData | undefined;
       if (loadCase) {
@@ -2084,10 +2223,7 @@ function Practice({
               ? auf % list.length
               : Math.floor(Math.random() * list.length)
           ];
-        if (picked !== undefined)
-          showScramble(
-            renameTurns(turnScramble(picked, colour), holdingFaces(holding)),
-          );
+        if (picked !== undefined) showScramble(turnScramble(picked, colour));
         return;
       }
       client.current ??= createTrainingClient(
@@ -2120,14 +2256,12 @@ function Practice({
         .requestTraining({ request }, ask)
         .catch(() => null);
       if (!result || ask !== sequence.current) return;
+      // Written for the cube as it is held while solving: the case comes up on the top
+      // layer in the hand that scrambles it, with no turning over afterwards.
       showScramble(
-        heldScramble(
-          request,
-          turnScramble(
-            other ? slotAlg(result.scramble, at) : result.scramble,
-            colour,
-          ),
-          holding,
+        turnScramble(
+          other ? slotAlg(result.scramble, at) : result.scramble,
+          colour,
         ),
       );
     },
@@ -2140,7 +2274,6 @@ function Practice({
       set,
       cases,
       loadCase,
-      holding,
       moveDrill,
       todayQueue,
     ],
@@ -2295,9 +2428,21 @@ function Practice({
 
   useEffect(() => {
     function down(event: KeyboardEvent) {
-      if (paused || event.defaultPrevented) return;
+      if (paused || resultsOpen || event.defaultPrevented) return;
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey)
         return;
+      // R: the results, whenever no clock runs.
+      if (
+        event.code === "KeyR" &&
+        !onlyWeak &&
+        drill.phase !== "running" &&
+        drill.phase !== "recognising" &&
+        drill.phase !== "holding"
+      ) {
+        event.preventDefault();
+        setResultsOpen(true);
+        return;
+      }
       // A word a pointer pressed (Picture, Mine) does not take Space or Enter: the drill
       // does, as the timer does (input/focus-intent.ts).
       const stray =
@@ -2348,7 +2493,7 @@ function Practice({
       }
     }
     function up(event: KeyboardEvent) {
-      if (paused || event.code !== "Space") return;
+      if (paused || resultsOpen || event.code !== "Space") return;
       // Space is let through to Next and Missed: the button acts on its key up.
       if (
         drill.phase === "stopped" &&
@@ -2366,7 +2511,16 @@ function Practice({
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [drill.phase, step, next, toggleMissed, shown, paused]);
+  }, [
+    drill.phase,
+    step,
+    next,
+    toggleMissed,
+    shown,
+    paused,
+    resultsOpen,
+    onlyWeak,
+  ]);
 
   // After a case: swipe left for the next, right for missed. Not in the moments after the
   // stop, when the other hand may still be coming down.
@@ -2479,6 +2633,66 @@ function Practice({
   const format = (ms: number) => formatTime(ms, { precision });
   const faster = result && typical !== null && result.execMs < typical;
 
+  // The case just drilled, counted with this attempt; the pool, and the way to the table.
+  const counted =
+    drill.phase === "stopped" && c && saved
+      ? (masteries.find((m) => m.caseId === c.id) ?? null)
+      : null;
+  const resultsButton = !onlyWeak && tally.of > 0 && (
+    <button
+      type="button"
+      data-action="train-results"
+      data-no-drill
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => setResultsOpen(true)}
+    >
+      {rt.pool(tally.done, tally.of)}
+    </button>
+  );
+  const doneContent = (
+    <div data-part="train-empty" data-done>
+      <p>{rt.allDone}</p>
+      <p data-part="train-done-actions">
+        <button
+          type="button"
+          data-action="train-results"
+          onClick={() => setResultsOpen(true)}
+        >
+          {rt.results}
+        </button>
+        <button
+          type="button"
+          data-action="train-keep"
+          onClick={() => {
+            over.current = true;
+            setPoolDone(false);
+            void next(null);
+          }}
+        >
+          {rt.keep}
+        </button>
+      </p>
+    </div>
+  );
+  // In the set's own order, so equal lines stand the same way every time.
+  const place = (caseId: string) =>
+    cases.findIndex((each) => each.id === caseId);
+  const resultRows = resultsOpen
+    ? [...masteries]
+        .sort((a, b) => place(a.caseId) - place(b.caseId))
+        .map((mastery) => {
+          const data = cases.find((each) => each.id === mastery.caseId);
+          return {
+            mastery,
+            label: labels.get(mastery.caseId) ?? data?.label ?? mastery.caseId,
+            alg: data?.algs[0] ? myAlg(data, choices, set).moves : "",
+            picture: data ? (
+              <Picture set={set} stickers={stickersOf(set, data, 0)} />
+            ) : null,
+          };
+        })
+    : [];
+
   const activeContent = (
     <section
       ref={surface}
@@ -2549,6 +2763,14 @@ function Practice({
                   {t.median} <b>{format(typical)}</b>
                 </span>
               )}
+              {counted && (
+                <span
+                  data-part="train-count"
+                  data-done={counted.done || undefined}
+                >
+                  {rt.count(counted)}
+                </span>
+              )}
             </p>
             <p data-part="train-answer">
               <span data-part="train-label">{labels.get(c.id) ?? c.label}</span>
@@ -2579,6 +2801,7 @@ function Practice({
               >
                 {t.missed}
               </button>
+              {resultsButton}
               <span data-input="keys">{t.afterKeys}</span>
               {drillHint && (
                 <span data-part="gesture-hint" data-input="touch">
@@ -2604,6 +2827,7 @@ function Practice({
             {today && !started && (
               <span data-part="train-today">{t.today(today.counts)}</span>
             )}
+            {resultsButton}
           </p>
         )}
         {drill.phase !== "stopped" && (
@@ -2650,7 +2874,22 @@ function Practice({
       <p data-heard role="status">
         {emptyNotice}
       </p>
-      {empty ? emptyContent : activeContent}
+      {empty ? emptyContent : poolDone ? doneContent : activeContent}
+      <p data-heard role="status">
+        {poolDone ? rt.allDone : ""}
+      </p>
+      {resultsOpen && (
+        <DrillResults
+          rows={resultRows}
+          t={rt}
+          format={format}
+          onClose={() => setResultsOpen(false)}
+          onOpen={(caseId) => {
+            setResultsOpen(false);
+            onOpenCase(caseId);
+          }}
+        />
+      )}
     </>
   );
 }

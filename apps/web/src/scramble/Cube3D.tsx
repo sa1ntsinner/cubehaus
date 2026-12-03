@@ -1,4 +1,5 @@
 import { cubeState, type Face } from "@cubehaus/cube";
+import { pieceMask } from "@cubehaus/cube/pieces";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { reducedMotion } from "../feel/spring";
 import {
@@ -99,6 +100,10 @@ export function Cube3D({
   moves,
   label,
   slot,
+  faces,
+  marked,
+  view,
+  locked = false,
 }: {
   size: number;
   scramble: string;
@@ -106,6 +111,20 @@ export function Cube3D({
   moves: readonly string[];
   label: string;
   slot?: number | undefined;
+  /**
+   * The colour each face's letter stands for, when the scramble is written as the cube is
+   * held (`holdingFaces`): the picture is then the cube in the person's hands.
+   */
+  faces?: Readonly<Record<Face, Face>> | undefined;
+  /**
+   * Pieces to follow, each named by its home faces (`DFR`, `FR`; 3×3 only): every other
+   * sticker steps back toward the body's colour.
+   */
+  marked?: readonly string[] | undefined;
+  /** The view it starts from and returns to, when not the home view. */
+  view?: Quat | undefined;
+  /** Not turned by hand: what is on show is all there is to see. */
+  locked?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   // WebGL first; a canvas that could not give it is replaced by one for the 2D painter.
@@ -113,7 +132,8 @@ export function Cube3D({
     () => TEST && new URLSearchParams(location.search).get("cube") === "2d",
   );
   const renderer = useRef<CubeRenderer | null>(null);
-  const attitude = useRef<Quat>(HOME);
+  const home = view ?? HOME;
+  const attitude = useRef<Quat>(home);
   const palette = useRef<CubePalette | null>(null);
   const frame = useRef(0);
   const seen = useRef(true);
@@ -126,9 +146,15 @@ export function Cube3D({
   const frozen = useRef<CubeTurn | null>(null);
   const coast = useRef<{ x: number; y: number; at: number } | null>(null);
   const homing = useRef<{ from: Quat; start: number } | null>(null);
-  const colours = useRef<{ key: string; facelets: Face[] } | null>(null);
-  const latest = useRef({ size, scramble, slot });
-  latest.current = { size, scramble, slot };
+  const colours = useRef<{
+    key: string;
+    facelets: Face[];
+    quiet: boolean[] | undefined;
+  } | null>(null);
+  const markedKey = marked?.join(" ") ?? "";
+  const facesKey = faces ? FACES.map((face) => faces[face]).join("") : "";
+  const latest = useRef({ size, scramble, slot, faces, marked, home });
+  latest.current = { size, scramble, slot, faces, marked, home };
   const timing = useRef<{ stamps: number[]; cost: number[] }>({
     stamps: [],
     cost: [],
@@ -167,10 +193,10 @@ export function Cube3D({
     if (back) {
       const t = (now - back.start) / HOME_MS;
       if (t >= 1) {
-        attitude.current = HOME;
+        attitude.current = latest.current.home;
         homing.current = null;
       } else {
-        attitude.current = slerp(back.from, HOME, ease(t));
+        attitude.current = slerp(back.from, latest.current.home, ease(t));
         busy = true;
       }
     }
@@ -213,15 +239,24 @@ export function Cube3D({
     const base = running.current?.step.base ?? logical.current?.moves ?? [];
     if (frozen.current) turn = frozen.current;
 
-    const { size, scramble } = latest.current;
-    const key = `${size}|${scramble}|${base.join(" ")}`;
+    const { size, scramble, faces: held, marked: followed } = latest.current;
+    const key = `${size}|${scramble}|${base.join(" ")}|${held ? FACES.map((face) => held[face]).join("") : ""}|${followed?.join(" ") ?? ""}`;
     if (colours.current?.key !== key) {
       const state = cubeState(size, `${scramble} ${base.join(" ")}`);
-      colours.current = { key, facelets: FACES.flatMap((face) => state[face]) };
+      const letters = FACES.flatMap((face) => state[face]);
+      colours.current = {
+        key,
+        facelets: held ? letters.map((letter) => held[letter]) : letters,
+        quiet:
+          followed?.length && size === 3
+            ? pieceMask(state, followed).map((on) => !on)
+            : undefined,
+      };
     }
     target.draw({
       size,
       facelets: colours.current.facelets,
+      quiet: colours.current.quiet,
       palette: palette.current,
       rotation: toMatrix(attitude.current),
       turn,
@@ -311,6 +346,12 @@ export function Cube3D({
     cancelAnimationFrame(frame.current);
     render.current(now);
   }, [key, joined]);
+
+  // Another colour scheme or other pieces to follow: the same cube, drawn again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the keys stand for the props.
+  useEffect(() => {
+    invalidate.current();
+  }, [markedKey, facesKey]);
 
   // The box changed size, the theme its colours, or the picture came into sight: drawn
   // again. Out of sight nothing is drawn at all.
@@ -427,8 +468,9 @@ export function Cube3D({
       aria-label={label}
       // The press is the cube's: the text keeps its caret and nothing is picked.
       onMouseDown={(down) => down.preventDefault()}
+      data-locked={locked || undefined}
       onPointerDown={(down) => {
-        if (down.button !== 0 || drag.current) return;
+        if (locked || down.button !== 0 || drag.current) return;
         try {
           down.currentTarget.setPointerCapture(down.pointerId);
         } catch {
@@ -482,8 +524,8 @@ export function Cube3D({
             Math.hypot(up.clientX - last.x, up.clientY - last.y) < DOUBLE_PX
           ) {
             pressed.current = null;
-            if (reducedMotion() || angleBetween(attitude.current, HOME) < 0.01)
-              attitude.current = HOME;
+            if (reducedMotion() || angleBetween(attitude.current, home) < 0.01)
+              attitude.current = home;
             else
               homing.current = {
                 from: attitude.current,

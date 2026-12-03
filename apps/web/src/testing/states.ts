@@ -217,6 +217,12 @@ export const namedStates = [
   "train-ollcp-case",
   "train-ollcp-drill",
   "train-ollcp-skip",
+  // The drill's count and its results table: a history with every verdict in it.
+  "train-mastery",
+  "train-mastery-table",
+  "train-mastery-why",
+  "train-mastery-done",
+  "train-mastery-last",
   "train-oh",
   "train-oh-oll-list",
   "train-oh-right",

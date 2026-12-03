@@ -10,7 +10,8 @@ dialog:is(
   [data-part="palette"],
   [data-part="keys-help"],
   [data-part="training"],
-  [data-part="train-set-sheet"]
+  [data-part="train-set-sheet"],
+  [data-part="train-results"]
 ) {
   position: fixed;
   inset: 0;
@@ -54,7 +55,8 @@ dialog:is(
     [data-part="keys-help"],
     [data-part="switch"],
     [data-part="training"],
-    [data-part="train-set-sheet"]
+    [data-part="train-set-sheet"],
+    [data-part="train-results"]
   )
   [data-action="dialog-close"] {
   position: absolute;
@@ -75,7 +77,8 @@ dialog:is(
     [data-part="keys-help"],
     [data-part="switch"],
     [data-part="training"],
-    [data-part="train-set-sheet"]
+    [data-part="train-set-sheet"],
+    [data-part="train-results"]
   )
   [data-action="dialog-close"]::before {
   content: "←" / "";
@@ -88,7 +91,8 @@ dialog:is(
       [data-part="keys-help"],
       [data-part="switch"],
       [data-part="training"],
-      [data-part="train-set-sheet"]
+      [data-part="train-set-sheet"],
+      [data-part="train-results"]
     )
     [data-action="dialog-close"]:hover {
     color: var(--ink);
@@ -127,7 +131,8 @@ dialog[data-part="switch"] > [data-action="dialog-close"]::after {
     [data-part="palette"],
     [data-part="keys-help"],
     [data-part="training"],
-    [data-part="train-set-sheet"]
+    [data-part="train-set-sheet"],
+    [data-part="train-results"]
   ) {
     animation: none;
   }
@@ -138,7 +143,8 @@ dialog[data-part="switch"] > [data-action="dialog-close"]::after {
     [data-part="palette"],
     [data-part="keys-help"],
     [data-part="training"],
-    [data-part="train-set-sheet"]
+    [data-part="train-set-sheet"],
+    [data-part="train-results"]
   ) {
     padding: calc(var(--s4) + 44px + var(--s2)) var(--s4) var(--s6);
   }
@@ -147,7 +153,8 @@ dialog[data-part="switch"] > [data-action="dialog-close"]::after {
       [data-part="keys-help"],
       [data-part="switch"],
       [data-part="training"],
-      [data-part="train-set-sheet"]
+      [data-part="train-set-sheet"],
+      [data-part="train-results"]
     )
     [data-action="dialog-close"] {
     top: calc(var(--s4) + env(safe-area-inset-top));
@@ -156,7 +163,8 @@ dialog[data-part="switch"] > [data-action="dialog-close"]::after {
     [data-part="palette"],
     [data-part="keys-help"],
     [data-part="training"],
-    [data-part="train-set-sheet"]
+    [data-part="train-set-sheet"],
+    [data-part="train-results"]
   ) {
     --close-left: var(--s4);
   }

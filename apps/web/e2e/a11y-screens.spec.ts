@@ -51,6 +51,10 @@ async function serious(page: Page): Promise<string[]> {
 
 const at = (state: string, hash = "") =>
   `/?state=${state}&lang=en&theme=light&now=2026-11-22T12:00${hash}`;
+// A seed of its own for each: the same address again would not load the page anew.
+let seed = 0;
+const trainer = (id: string, mode = "practice") =>
+  at("train-learn", `&test-seed=${++seed}#/trainers/${id}/${mode}`);
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`).first();
 const phone = { width: 390, height: 844 };
@@ -95,6 +99,38 @@ const screens: Screen[] = [
       await page.waitForTimeout(200);
       await page.keyboard.press("Space");
       await expect(part(page, "train-result")).toBeVisible();
+    },
+  },
+  {
+    name: "algorithms, the drill's results",
+    open: async (page) => {
+      await page.goto(at("train-mastery", "#/train/pll/drill"));
+      await expect(part(page, "train-picture").locator("svg")).toBeVisible();
+      await page.keyboard.press("KeyR");
+      await expect(part(page, "results-table")).toBeVisible();
+    },
+  },
+  {
+    name: "algorithms, the drill's results with a reason open, on a phone",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("train-mastery", "&phone#/train/pll/drill"));
+      await expect(part(page, "train-picture").locator("svg")).toBeVisible();
+      await page.locator('[data-action="train-results"]').first().click();
+      await page
+        .locator('[data-verdict="learning"] [data-action="results-why"]')
+        .first()
+        .click();
+      await expect(part(page, "results-detail")).toBeVisible();
+    },
+  },
+  {
+    name: "algorithms, a pool done for today",
+    open: async (page) => {
+      await page.goto(at("train-mastery-done", "#/train/pll/drill"));
+      await expect(
+        page.locator('[data-part="train-empty"][data-done]'),
+      ).toBeVisible();
     },
   },
   {
@@ -268,6 +304,68 @@ const screens: Screen[] = [
       await expect(part(page, "keys-help")).toBeVisible();
     },
   },
+  {
+    name: "the xcross trainer with its answers",
+    open: async (page) => {
+      await page.goto(trainer("xcross"));
+      await page.locator('[data-action="tr-primary"]').click();
+      await expect(part(page, "tr-solutions")).toBeVisible();
+    },
+  },
+  {
+    name: "the xcross trainer's move keys on a phone",
+    size: phone,
+    open: async (page) => {
+      await page.goto(trainer("xcross"));
+      await page.locator('[data-action="tr-enter"]').click();
+      await expect(part(page, "tr-field")).toBeVisible();
+    },
+  },
+  {
+    name: "the first pair trainer",
+    open: async (page) => {
+      await page.goto(trainer("pair"));
+      await page.locator('[data-action="tr-place"]').first().click();
+      await expect(part(page, "tr-facing")).toBeVisible();
+    },
+  },
+  {
+    name: "PLL at one look after a wrong answer, on a phone",
+    size: phone,
+    open: async (page) => {
+      await page.goto(trainer("pll"));
+      const task = page.locator('[data-part="tr-task"][data-phase="ask"]');
+      const right = await task.getAttribute("data-test-answer");
+      await page
+        .locator(
+          `[data-action="tr-answer"][data-case="${right === "T" ? "Y" : "T"}"]`,
+        )
+        .click();
+      await expect(part(page, "tr-facts")).toBeVisible();
+    },
+  },
+  {
+    name: "OLL at one look",
+    open: async (page) => {
+      await page.goto(trainer("oll"));
+      await expect(part(page, "tr-tiles")).toBeVisible();
+    },
+  },
+  {
+    name: "the guide to PLL from two sides",
+    open: async (page) => {
+      await page.goto(trainer("pll", "guide"));
+      await expect(part(page, "tr-table")).toBeVisible();
+    },
+  },
+  {
+    name: "the guide to the xcross on a phone",
+    size: phone,
+    open: async (page) => {
+      await page.goto(trainer("xcross", "guide"));
+      await expect(part(page, "tr-guide")).toBeVisible();
+    },
+  },
 ];
 
 test.skip(
@@ -278,7 +376,7 @@ test.skip(
 test("the screens beside the timer have no serious axe findings", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   for (const screen of screens) {
     await page.setViewportSize(screen.size ?? { width: 1280, height: 800 });
     await screen.open(page);

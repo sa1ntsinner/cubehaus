@@ -20,6 +20,11 @@ export interface CubeScene {
   size: number;
   /** The colour of each facelet, in the order of a state's faces (U L F R B D). */
   facelets: readonly Face[];
+  /**
+   * Stickers that step back, so the others are followed by the eye (a tracked pair): each
+   * is drawn most of the way to the body's colour. In the order of `facelets`.
+   */
+  quiet?: readonly boolean[] | undefined;
   palette: CubePalette;
   /** The cube's attitude: model space to the eye's. */
   rotation: Mat3;
@@ -34,6 +39,14 @@ export interface CubeRenderer {
   drawn(): string;
   dispose(): void;
 }
+
+/** How far a quiet sticker goes toward the body's colour. */
+export const QUIET = 0.72;
+export const quietRgb = (rgb: Rgb, body: Rgb): Rgb => [
+  Math.round(rgb[0] + (body[0] - rgb[0]) * QUIET),
+  Math.round(rgb[1] + (body[1] - rgb[1]) * QUIET),
+  Math.round(rgb[2] + (body[2] - rgb[2]) * QUIET),
+];
 
 /** The eye's distance from the cube's middle; the cube reaches from -1 to 1. */
 export const EYE = 7.2;
@@ -319,6 +332,7 @@ export function cubeGl(canvas: HTMLCanvasElement): CubeRenderer | null {
   let mesh: Mesh | null = null;
   let uniforms: Record<string, WebGLUniformLocation | null> = {};
   let facelets = "";
+  let painted = "";
   let palette: CubePalette | null = null;
   let lost = false;
   let pending: CubeScene | null = null;
@@ -357,16 +371,23 @@ export function cubeGl(canvas: HTMLCanvasElement): CubeRenderer | null {
     if (!mesh || mesh.size !== scene.size) {
       release();
       mesh = build(context, scene.size);
-      facelets = "";
+      painted = "";
       if (!mesh) return;
     }
     const letters = scene.facelets.join("");
-    if (letters !== facelets || palette !== scene.palette) {
+    const quiet = scene.quiet;
+    const key = quiet
+      ? `${letters}|${quiet.map((q) => (q ? 1 : 0)).join("")}`
+      : letters;
+    if (key !== painted || palette !== scene.palette) {
       facelets = letters;
+      painted = key;
       palette = scene.palette;
       const { colours, tiles } = mesh;
+      const body = scene.palette.body.rgb;
       for (let tile = 0; tile < scene.facelets.length; tile++) {
-        const rgb = scene.palette.faces[scene.facelets[tile] as Face].rgb;
+        const own = scene.palette.faces[scene.facelets[tile] as Face].rgb;
+        const rgb = quiet?.[tile] ? quietRgb(own, body) : own;
         const first = tiles[tile * 2] as number;
         const end = first + (tiles[tile * 2 + 1] as number);
         for (let vertex = first; vertex < end; vertex++) {
@@ -441,6 +462,7 @@ export function cubeGl(canvas: HTMLCanvasElement): CubeRenderer | null {
   const onRestored = () => {
     lost = false;
     facelets = "";
+    painted = "";
     if (prepare() && pending) draw(pending);
   };
   canvas.addEventListener("webglcontextlost", onLost);

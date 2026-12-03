@@ -7,7 +7,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./cross": "./src/cross.ts",
-    "./holding": "./src/holding.ts"
+    "./holding": "./src/holding.ts",
+    "./pieces": "./src/pieces.ts",
+    "./plan": "./src/plan.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

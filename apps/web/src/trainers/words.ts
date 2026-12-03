@@ -1,0 +1,479 @@
+import type { Fact, SideKind } from "@cubehaus/algs/recognition";
+import type { XLevel } from "@cubehaus/cube/plan";
+
+/**
+ * The trainers' words, English and Russian, each written for its own readers. They load
+ * with the trainers, not with the timer.
+ */
+export type Language = "en" | "ru";
+export type TrainerId = "xcross" | "pair" | "pll" | "oll";
+export type PairLevel = "piece" | "pair" | "best" | "after";
+type FaceLetter = "U" | "D" | "F" | "B" | "R" | "L";
+
+const percent = (rate: number) => `${Math.round(rate * 100)}%`;
+const seconds = (ms: number) => (ms / 1000).toFixed(ms < 10_000 ? 2 : 1);
+const signed = (value: number) =>
+  `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(1)}`;
+
+/** Russian: 1 ход, 2 хода, 5 ходов. */
+const ruPlural = (n: number, one: string, few: string, many: string) => {
+  const tens = n % 100;
+  const units = n % 10;
+  if (tens >= 11 && tens <= 14) return many;
+  if (units === 1) return one;
+  return units >= 2 && units <= 4 ? few : many;
+};
+const ruMoves = (n: number) => `${n} ${ruPlural(n, "ход", "хода", "ходов")}`;
+const enMoves = (n: number) => `${n} ${n === 1 ? "move" : "moves"}`;
+
+const en = {
+  title: "Trainers",
+  tabs: { xcross: "X-cross", pair: "First pair", pll: "PLL", oll: "OLL" },
+  names: {
+    xcross: "X-cross planning",
+    pair: "Tracking the first pair",
+    pll: "PLL recognition from two sides",
+    oll: "OLL recognition from one angle",
+  },
+  modes: { practice: "Practice", guide: "Guide" },
+  next: "Next",
+  scramble: "Scramble",
+  loading: "Preparing a scramble…",
+  failed: "The solver did not start. Reload the page.",
+  noStore: "Results are not kept: the database is not open.",
+  cube: (colour: string) =>
+    `The cube after the scramble, the ${colour} cross side at the bottom. Drag to turn it.`,
+  cubeHidden: "The cube is hidden.",
+  player: {
+    earlier: "Previous move",
+    later: "Next move",
+    play: "Play",
+    pause: "Pause",
+    again: "Play again",
+  },
+  colour: {
+    U: "white",
+    D: "yellow",
+    F: "green",
+    B: "blue",
+    R: "red",
+    L: "orange",
+  } as Record<FaceLetter, string>,
+  slot: {
+    FR: "front right",
+    FL: "front left",
+    BL: "back left",
+    BR: "back right",
+  },
+  pairOf: (a: string, b: string) => `${a}–${b} pair`,
+  recent: (n: number) => `Last ${n}`,
+  before: "Before that",
+  solvedRate: (rate: number) => `${percent(rate)} solved`,
+  rightRate: (rate: number) => `${percent(rate)} right`,
+  extra: (value: number) => `${signed(value)} moves against the shortest`,
+  median: (ms: number) => `${seconds(ms)} s`,
+  seconds,
+  x: {
+    level: "Level",
+    levels: {
+      free: "Free pair",
+      plus1: "+1",
+      five: "≤5",
+      six: "6",
+      seven: "7",
+      any: "Any",
+    } as Record<XLevel, string>,
+    levelNames: {
+      free: "Free pair: the best x-cross is as short as the cross",
+      plus1: "The best x-cross takes one move more than the cross",
+      five: "The best x-cross takes five moves or fewer",
+      six: "The best x-cross takes six moves",
+      seven: "The best x-cross takes seven moves",
+      any: "Any scramble",
+    } as Record<XLevel, string>,
+    cross: "Cross",
+    anyColour: "any colour",
+    crossOf: (colour: string) => `${colour} cross`,
+    inspection: "Inspection",
+    noLimit: "no limit",
+    clock: "Inspection time left, in seconds",
+    over: "Inspection time is over",
+    reveal: "Show solutions",
+    pad: "Move keys",
+    erase: "Delete the last move",
+    enter: "Enter solution",
+    field: "Your cross and pair, as moves",
+    check: "Check",
+    worked: "It worked",
+    missed: "Missed",
+    how: "Solve it on your cube, then say how it went.",
+    notMoves: "This is not a sequence of moves.",
+    empty: "Enter your moves first.",
+    noCross: "The cross is not solved.",
+    crossOnly: (n: number, best: number) =>
+      `The cross is solved in ${enMoves(n)}, without a pair. The shortest x-cross takes ${best}.`,
+    solved: (pair: string, n: number, own: number, best: number) =>
+      n <= best
+        ? `Cross and the ${pair} in ${enMoves(n)}: the shortest x-cross.`
+        : n <= own
+          ? `Cross and the ${pair} in ${enMoves(n)}: the shortest for this pair. Another pair takes ${best}.`
+          : `Cross and the ${pair} in ${enMoves(n)}. The shortest for this pair takes ${own}${best < own ? `, for another pair ${best}` : ""}.`,
+    solutions: "Solutions",
+    crossRow: "Cross",
+    xcrossRow: (slot: string) => `X-cross ${slot}`,
+    rowName: (kind: string, count: number) => `${kind}, ${enMoves(count)}`,
+    best: (n: number) => `Shortest x-cross: ${enMoves(n)}`,
+  },
+  p: {
+    level: "Level",
+    levels: {
+      piece: "One piece",
+      pair: "Pair",
+      best: "Best pair",
+      after: "After the cross",
+    } as Record<PairLevel, string>,
+    cross: "Cross",
+    own: "Own cross",
+    ownField: "Your cross, as moves",
+    ownBad: "These moves do not solve the cross.",
+    useOwn: "Use",
+    shortest: "Shortest cross",
+    ask: {
+      corner: "Where is this corner after the cross?",
+      edge: "Where is this edge after the cross?",
+      pair: "Where is this pair after the cross?",
+      best: "Which pair is quickest to solve after this cross?",
+      after: "Which pair is quickest to solve?",
+    },
+    corner: "Corner",
+    edge: "Edge",
+    layer: { top: "Top layer", middle: "Middle layer", bottom: "Bottom layer" },
+    layerShort: { top: "Top", middle: "Middle", bottom: "Bottom" },
+    place: (layer: string, name: string) => `${layer}, ${name}`,
+    faces: (colour: string) => `The ${colour} sticker faces`,
+    facing: {
+      U: "up",
+      D: "down",
+      F: "front",
+      B: "back",
+      R: "right",
+      L: "left",
+    } as Record<FaceLetter, string>,
+    check: "Check",
+    pick: "Choose a place first.",
+    look: "Look",
+    show: (s: number) => `Show the cube for ${s} s`,
+    lookTime: (s: number) => `${s} s`,
+    verdict: {
+      full: "Right.",
+      place: "Right place.",
+      turned: "Right place, wrong orientation.",
+      wrong: "Wrong place.",
+    },
+    at: (piece: string, name: string, colour: string, facing: string) =>
+      `${piece}: ${name}, ${colour} facing ${facing}.`,
+    bestRight: (pair: string, n: number) =>
+      `Right: the ${pair} takes ${enMoves(n)}.`,
+    bestWrong: (pair: string, n: number, yours: number) =>
+      `The quickest is the ${pair}: ${enMoves(n)}. Yours takes ${yours}.`,
+    pairRow: (slot: string) => `Pair ${slot}`,
+    placedRate: (rate: number) => `${percent(rate)} placed`,
+    fullRate: (rate: number) => `${percent(rate)} with orientation`,
+  },
+  look: {
+    view: "A last-layer case seen from above the front right corner: the top, the front row and the right row.",
+    which: "Which case is it?",
+    keysPll: "Type the name: T, Ja, Gc",
+    keysOll: "Type the number, then Enter",
+    was: (label: string) => `It is ${label}.`,
+    chose: (label: string) => `You chose ${label}.`,
+    whole: (label: string) => `${label} from above, as it stood`,
+    open: (label: string) => `${label} in Algorithms`,
+    groups: "Cases",
+    group: {
+      all: "All",
+      cross: "Cross",
+      dot: "Dot",
+      line: "Line",
+      L: "L shape",
+      corners: "Corners done",
+    } as Record<string, string>,
+    weak: "Cases that come up most",
+    missedOf: (missed: number, seen: number) => `${missed} of ${seen} missed`,
+    pattern: "Pattern",
+    time: (ms: number) => `${seconds(ms)}`,
+  },
+  fact(fact: Fact): string {
+    const side = (name: "front" | "right") =>
+      name === "front" ? "Front" : "Right";
+    const shape: Record<SideKind, string> = {
+      bar: "a bar",
+      lights: "headlights",
+      inner: "two alike by the shared corner",
+      outer: "two alike at the far end",
+      none: "three colours",
+    };
+    const at = ["left", "middle", "right"];
+    switch (fact.kind) {
+      case "shape":
+        return `${side(fact.side)}: ${shape[fact.shape]}.`;
+      case "bookends":
+        return fact.on
+          ? "The two far ends are one colour."
+          : "The two far ends differ.";
+      case "colours":
+        return `${fact.count} colours in all.`;
+      case "odd":
+        return `${side(fact.side)}: the third sticker is ${fact.opposite ? "the opposite colour" : "a neighbouring colour"}.`;
+      case "ends":
+        return `${side(fact.side)}: the ends are ${fact.opposite ? "opposite" : "neighbouring"} colours.`;
+      case "match":
+        return `The front's ${at[fact.front]} sticker and the right's ${at[fact.right]} one are one colour.`;
+    }
+  },
+  family: {
+    bar: "A bar on one side",
+    "lights-lights": "Headlights on both sides",
+    "lights-inner": "Headlights and two alike by the corner",
+    "lights-outer": "Headlights and two alike at the far end",
+    "lights-none": "Headlights and three colours",
+    "inner-inner": "Two alike by the corner on both sides",
+    "outer-outer": "Two alike at the far end on both sides",
+    "inner-outer":
+      "Two alike on both sides, one by the corner, one at the far end",
+    "inner-none": "Two alike by the corner, three colours on the other side",
+    "outer-none": "Two alike at the far end, three colours on the other side",
+    "none-none": "Three colours on both sides",
+  } as Record<string, string>,
+  cases: (labels: string) => `Cases: ${labels}.`,
+};
+
+export type TrainerWords = typeof en;
+
+const ru: TrainerWords = {
+  title: "Тренажёры",
+  tabs: { xcross: "X-кросс", pair: "Первая пара", pll: "PLL", oll: "OLL" },
+  names: {
+    xcross: "Планирование x-кросса",
+    pair: "Слежение за первой парой",
+    pll: "Распознавание PLL по двум сторонам",
+    oll: "Распознавание OLL с одного ракурса",
+  },
+  modes: { practice: "Тренировка", guide: "Теория" },
+  next: "Дальше",
+  scramble: "Скрамбл",
+  loading: "Готовим скрамбл…",
+  failed: "Решатель не запустился. Перезагрузите страницу.",
+  noStore: "Результаты не сохраняются: база данных не открыта.",
+  cube: (colour: string) =>
+    `Куб после скрамбла, сторона креста (${colour}) внизу. Чтобы повернуть, потяните.`,
+  cubeHidden: "Куб скрыт.",
+  player: {
+    earlier: "Предыдущий ход",
+    later: "Следующий ход",
+    play: "Воспроизвести",
+    pause: "Пауза",
+    again: "Сначала",
+  },
+  colour: {
+    U: "белый",
+    D: "жёлтый",
+    F: "зелёный",
+    B: "синий",
+    R: "красный",
+    L: "оранжевый",
+  },
+  slot: {
+    FR: "передний правый",
+    FL: "передний левый",
+    BL: "задний левый",
+    BR: "задний правый",
+  },
+  pairOf: (a: string, b: string) => `пара ${a}–${b}`,
+  recent: (n: number) => `Последние ${n}`,
+  before: "До этого",
+  solvedRate: (rate: number) => `собрано ${percent(rate)}`,
+  rightRate: (rate: number) => `верно ${percent(rate)}`,
+  extra: (value: number) => `${signed(value)} хода к кратчайшему`,
+  median: (ms: number) => `${seconds(ms)} с`,
+  seconds,
+  x: {
+    level: "Уровень",
+    levels: {
+      free: "Пара даром",
+      plus1: "+1",
+      five: "≤5",
+      six: "6",
+      seven: "7",
+      any: "Любой",
+    },
+    levelNames: {
+      free: "Пара даром: лучший x-кросс не длиннее креста",
+      plus1: "Лучший x-кросс на один ход длиннее креста",
+      five: "Лучший x-кросс — не больше пяти ходов",
+      six: "Лучший x-кросс — шесть ходов",
+      seven: "Лучший x-кросс — семь ходов",
+      any: "Любой скрамбл",
+    },
+    cross: "Крест",
+    anyColour: "любой цвет",
+    crossOf: (colour: string) => `${colour} крест`,
+    inspection: "Инспекция",
+    noLimit: "без лимита",
+    clock: "Осталось времени инспекции, в секундах",
+    over: "Время инспекции вышло",
+    reveal: "Показать решения",
+    pad: "Клавиши ходов",
+    erase: "Удалить последний ход",
+    enter: "Ввести решение",
+    field: "Ваш крест с парой, ходами",
+    check: "Проверить",
+    worked: "Получилось",
+    missed: "Не получилось",
+    how: "Соберите на своём кубе и отметьте результат.",
+    notMoves: "Это не запись ходов.",
+    empty: "Сначала введите ходы.",
+    noCross: "Крест не собран.",
+    crossOnly: (n: number, best: number) =>
+      `Крест собран за ${ruMoves(n)}, пары нет. Кратчайший x-кросс — ${best}.`,
+    solved: (pair: string, n: number, own: number, best: number) =>
+      n <= best
+        ? `Крест и ${pair} за ${ruMoves(n)}: это кратчайший x-кросс.`
+        : n <= own
+          ? `Крест и ${pair} за ${ruMoves(n)}: для этой пары короче нельзя. С другой парой — ${best}.`
+          : `Крест и ${pair} за ${ruMoves(n)}. Кратчайшее решение для этой пары — ${own}${best < own ? `, для другой — ${best}` : ""}.`,
+    solutions: "Решения",
+    crossRow: "Крест",
+    xcrossRow: (slot: string) => `X-кросс ${slot}`,
+    rowName: (kind: string, count: number) => `${kind}, ${ruMoves(count)}`,
+    best: (n: number) => `Кратчайший x-кросс: ${ruMoves(n)}`,
+  },
+  p: {
+    level: "Уровень",
+    levels: {
+      piece: "Одна деталь",
+      pair: "Пара",
+      best: "Лучшая пара",
+      after: "После креста",
+    },
+    cross: "Крест",
+    own: "Свой крест",
+    ownField: "Ваш крест, ходами",
+    ownBad: "Эти ходы не собирают крест.",
+    useOwn: "Применить",
+    shortest: "Кратчайший крест",
+    ask: {
+      corner: "Где окажется этот угол после креста?",
+      edge: "Где окажется это ребро после креста?",
+      pair: "Где окажется эта пара после креста?",
+      best: "Какую пару быстрее всего собрать после этого креста?",
+      after: "Какую пару собрать быстрее всего?",
+    },
+    corner: "Угол",
+    edge: "Ребро",
+    layer: {
+      top: "Верхний слой",
+      middle: "Средний слой",
+      bottom: "Нижний слой",
+    },
+    layerShort: { top: "Верх", middle: "Середина", bottom: "Низ" },
+    place: (layer: string, name: string) => `${layer}, ${name}`,
+    faces: (colour: string) => `Куда смотрит наклейка (${colour})`,
+    facing: {
+      U: "вверх",
+      D: "вниз",
+      F: "вперёд",
+      B: "назад",
+      R: "вправо",
+      L: "влево",
+    },
+    check: "Проверить",
+    pick: "Сначала выберите место.",
+    look: "Взгляд",
+    show: (s: number) => `Показать куб на ${s} с`,
+    lookTime: (s: number) => `${s} с`,
+    verdict: {
+      full: "Верно.",
+      place: "Место верное.",
+      turned: "Место верное, ориентация — нет.",
+      wrong: "Место неверное.",
+    },
+    at: (piece: string, name: string, colour: string, facing: string) =>
+      `${piece}: ${name}, ${colour} смотрит ${facing}.`,
+    bestRight: (pair: string, n: number) =>
+      `Верно: ${pair} собирается за ${ruMoves(n)}.`,
+    bestWrong: (pair: string, n: number, yours: number) =>
+      `Быстрее всего — ${pair}: ${ruMoves(n)}. Ваша — ${yours}.`,
+    pairRow: (slot: string) => `Пара ${slot}`,
+    placedRate: (rate: number) => `место верно ${percent(rate)}`,
+    fullRate: (rate: number) => `с ориентацией ${percent(rate)}`,
+  },
+  look: {
+    view: "Случай последнего слоя, вид сверху от переднего правого угла: верх, передний ряд и правый ряд.",
+    which: "Какой это случай?",
+    keysPll: "Введите название: T, Ja, Gc",
+    keysOll: "Введите номер и нажмите Enter",
+    was: (label: string) => `Это ${label}.`,
+    chose: (label: string) => `Вы выбрали ${label}.`,
+    whole: (label: string) => `${label} сверху, как он стоял`,
+    open: (label: string) => `${label} в Алгоритмах`,
+    groups: "Случаи",
+    group: {
+      all: "Все",
+      cross: "Крест",
+      dot: "Точка",
+      line: "Линия",
+      L: "Уголок",
+      corners: "Углы готовы",
+    },
+    weak: "Чаще всего повторяются",
+    missedOf: (missed: number, seen: number) => `ошибок: ${missed} из ${seen}`,
+    pattern: "Признак",
+    time: (ms: number) => `${seconds(ms)}`,
+  },
+  fact(fact: Fact): string {
+    const side = (name: "front" | "right") =>
+      name === "front" ? "Спереди" : "Справа";
+    const shape: Record<SideKind, string> = {
+      bar: "полоса",
+      lights: "фары",
+      inner: "блок у общего угла",
+      outer: "блок у дальнего края",
+      none: "три цвета",
+    };
+    const front = ["левая", "средняя", "правая"];
+    const right = ["левая", "средняя", "правая"];
+    switch (fact.kind) {
+      case "shape":
+        return `${side(fact.side)}: ${shape[fact.shape]}.`;
+      case "bookends":
+        return fact.on
+          ? "Две крайние наклейки одного цвета."
+          : "Две крайние наклейки разных цветов.";
+      case "colours":
+        return `Всего цветов: ${fact.count}.`;
+      case "odd":
+        return `${side(fact.side)}: третья наклейка ${fact.opposite ? "противоположного" : "соседнего"} цвета.`;
+      case "ends":
+        return `${side(fact.side)}: крайние наклейки ${fact.opposite ? "противоположных" : "соседних"} цветов.`;
+      case "match":
+        return `Спереди ${front[fact.front]} и справа ${right[fact.right]} наклейки одного цвета.`;
+    }
+  },
+  family: {
+    bar: "Полоса на одной стороне",
+    "lights-lights": "Фары на обеих сторонах",
+    "lights-inner": "Фары и блок у общего угла",
+    "lights-outer": "Фары и блок у дальнего края",
+    "lights-none": "Фары и три цвета",
+    "inner-inner": "Блоки у общего угла на обеих сторонах",
+    "outer-outer": "Блоки у дальних краёв на обеих сторонах",
+    "inner-outer": "Блоки на обеих сторонах: один у угла, другой у края",
+    "inner-none": "Блок у общего угла, на другой стороне три цвета",
+    "outer-none": "Блок у дальнего края, на другой стороне три цвета",
+    "none-none": "Три цвета на обеих сторонах",
+  },
+  cases: (labels: string) => `Случаи: ${labels}.`,
+};
+
+export const trainerWords: Record<Language, TrainerWords> = { en, ru };

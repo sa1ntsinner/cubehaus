@@ -74,6 +74,7 @@ export function Recognise({
   const { attempts, add } = useAttempts(app, view, LOG[set]);
   const [group, setGroup] = useStored(
     app,
+    view,
     "trainers.oll.group",
     "all",
     isGroup,
@@ -99,11 +100,14 @@ export function Recognise({
     };
   }, [set]);
 
+  // No pool until the group is read: the whole set is not shown in its place first.
   const pool = useMemo(
     () =>
-      cases?.filter(
-        (c) => set === "pll" || group === "all" || c.group === group,
-      ) ?? null,
+      set === "oll" && group === null
+        ? null
+        : (cases?.filter(
+            (c) => set === "pll" || group === "all" || c.group === group,
+          ) ?? null),
     [cases, set, group],
   );
   const answers = useMemo<Answer[]>(

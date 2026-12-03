@@ -51,36 +51,54 @@ export function usePlanClient(): PlanClient {
   return client.current;
 }
 
-/** One remembered choice (a stored setting), read once and written on change. */
+/**
+ * One remembered choice (a stored setting). It is read when the database is open, not
+ * before: until then there is no value (the trainer waits, as it does for its attempts),
+ * so the default never stands in for a stored choice that has not been read yet. A
+ * choice made in the meantime wins over what is read, and is written once there is
+ * somewhere to write it. Without a database at all the default is the value.
+ */
 export function useStored<T extends string>(
   app: App,
+  view: AppView,
   key: string,
   fallback: T,
   valid: (value: string) => value is T,
 ): [T | null, (next: T) => void] {
   const stored = app.storedSettings();
+  const opening = view.dbState === null;
   const [value, setValue] = useState<T | null>(null);
+  // Counts the person's choices: a read begun before one does not replace it.
+  const edits = useRef(0);
+  // A choice made while there was nowhere to write it.
+  const unwritten = useRef<T | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key, its fallback and its check are fixed per call.
   useEffect(() => {
-    let stale = false;
     if (!stored) {
-      setValue((was) => was ?? fallback);
+      if (!opening) setValue((was) => was ?? fallback);
       return;
     }
+    if (unwritten.current !== null) {
+      void stored.set(key, unwritten.current);
+      unwritten.current = null;
+      return;
+    }
+    let stale = false;
+    const at = edits.current;
     void stored.get(key).then((found) => {
-      if (!stale)
-        setValue(
-          (was) => was ?? (found !== null && valid(found) ? found : fallback),
-        );
+      if (stale || edits.current !== at) return;
+      setValue(found !== null && valid(found) ? found : fallback);
     });
     return () => {
       stale = true;
     };
-  }, [stored]);
+  }, [stored, opening]);
   const choose = useCallback(
     (next: T) => {
+      edits.current++;
       setValue(next);
-      void stored?.set(key, next);
+      if (stored) void stored.set(key, next);
+      else unwritten.current = next;
     },
     [stored, key],
   );

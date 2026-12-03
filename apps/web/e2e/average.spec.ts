@@ -279,12 +279,15 @@ test("a long average builds only the lines in view, and a solve opened from it c
     has: page.locator('[data-part="average-no"]:text-is("2560")'),
   });
   await expect(line).toBeVisible();
-  const at = await scroll.evaluate((element) => element.scrollTop);
   await line.locator("button").click();
   const solve = solveWindow(page);
   await expect(solve.locator('[data-part="solve-window-no"]')).toHaveText(
     "2560",
   );
+  // Where the list stands with the solve open over it. Read here and not before the
+  // click: a click that has to be tried again (the line was still being drawn) brings
+  // its line to the middle of the list first, and that is the place to come back to.
+  const at = await scroll.evaluate((element) => element.scrollTop);
   // Over the average's window, a solve's own averages are not a way further in.
   await expect(solve.locator('[data-action="solve-average"]')).toHaveCount(0);
   await solve.locator('[data-action="dialog-close"]').click();

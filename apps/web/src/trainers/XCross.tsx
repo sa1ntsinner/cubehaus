@@ -62,17 +62,25 @@ export function XCross({ app, view, t }: TrainerProps) {
   const client = usePlanClient();
   const [level, setLevel] = useStored(
     app,
+    view,
     "trainers.xcross.level",
     "plus1",
     isLevel,
   );
   const [limit, setLimit] = useStored(
     app,
+    view,
     "trainers.xcross.limit",
     "15",
     isLimit,
   );
-  const [cross, setCross] = useStored(app, "trainers.cross", "own", isCross);
+  const [cross, setCross] = useStored(
+    app,
+    view,
+    "trainers.cross",
+    "own",
+    isCross,
+  );
   const { attempts, add } = useAttempts(app, view, LOG.xcross);
   const own = holdingFaces(view.settings.holding).D as Face;
 

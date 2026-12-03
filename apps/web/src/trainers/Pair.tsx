@@ -58,11 +58,18 @@ export function Pair({ app, view, t }: TrainerProps) {
   const client = usePlanClient();
   const [level, setLevel] = useStored(
     app,
+    view,
     "trainers.pair.level",
     "piece",
     isLevel,
   );
-  const [look, setLook] = useStored(app, "trainers.pair.look", "3", isLook);
+  const [look, setLook] = useStored(
+    app,
+    view,
+    "trainers.pair.look",
+    "3",
+    isLook,
+  );
   const { attempts, add } = useAttempts(app, view, LOG.pair);
   const [task, setTask] = useState<Task | null>(null);
   const [failed, setFailed] = useState(false);

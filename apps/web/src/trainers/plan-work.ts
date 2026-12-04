@@ -1,5 +1,8 @@
 import type { Slot } from "@cubehaus/cube/pieces";
 import {
+  type CrossLevel,
+  type CrossPlan,
+  drawCross,
   drawPlan,
   type Plan,
   pairsAfter,
@@ -15,11 +18,12 @@ import {
 export type PlanMessage =
   | { id: number; type: "draw"; level: XLevel; pairs?: boolean; seed?: number }
   | { id: number; type: "plan"; held: string }
-  | { id: number; type: "pairs"; held: string; cross: readonly string[] };
+  | { id: number; type: "pairs"; held: string; cross: readonly string[] }
+  | { id: number; type: "cross"; level: CrossLevel; seed?: number };
 
 export type Drawn = Plan & { pairs?: Record<Slot, string[]> };
 export type PlanReply =
-  | { id: number; ok: true; value: Drawn | Record<Slot, string[]> }
+  | { id: number; ok: true; value: Drawn | CrossPlan | Record<Slot, string[]> }
   | { id: number; ok: false; error: string };
 
 const random = () => {
@@ -44,6 +48,15 @@ export function handlePlan(
   rng: () => number = random,
 ): PlanReply {
   try {
+    if (message.type === "cross")
+      return {
+        id: message.id,
+        ok: true,
+        value: drawCross(
+          message.level,
+          message.seed === undefined ? rng : seeded(message.seed),
+        ),
+      };
     if (message.type === "pairs")
       return {
         id: message.id,

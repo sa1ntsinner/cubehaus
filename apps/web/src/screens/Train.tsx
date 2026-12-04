@@ -1078,22 +1078,24 @@ export function Train({
           <section data-part="train-set-group">
             <h2 data-part="train-set-puzzle">{t.trainers}</h2>
             <ul data-part="train-set-list">
-              {(["xcross", "pair", "pll", "oll"] as const).map((id) => (
-                <li key={id}>
-                  <button
-                    type="button"
-                    data-action="train-set"
-                    data-trainer={id}
-                    aria-pressed={false}
-                    onClick={() => {
-                      closeSetSheet();
-                      location.hash = `#/trainers/${id}/practice`;
-                    }}
-                  >
-                    {t.trainerNames[id]}
-                  </button>
-                </li>
-              ))}
+              {(["cross", "xcross", "pair", "pll", "oll"] as const).map(
+                (id) => (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      data-action="train-set"
+                      data-trainer={id}
+                      aria-pressed={false}
+                      onClick={() => {
+                        closeSetSheet();
+                        location.hash = `#/trainers/${id}/practice`;
+                      }}
+                    >
+                      {t.trainerNames[id]}
+                    </button>
+                  </li>
+                ),
+              )}
             </ul>
           </section>
         </dialog>

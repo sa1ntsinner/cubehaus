@@ -1,5 +1,5 @@
 import type { Slot } from "@cubehaus/cube/pieces";
-import type { XLevel } from "@cubehaus/cube/plan";
+import type { CrossLevel, CrossPlan, XLevel } from "@cubehaus/cube/plan";
 import type { WorkerLike } from "../scramble/training-client";
 import type { Drawn, PlanMessage, PlanReply } from "./plan-work";
 
@@ -7,12 +7,15 @@ import type { Drawn, PlanMessage, PlanReply } from "./plan-work";
 type Ask =
   | { type: "draw"; level: XLevel; pairs?: boolean; seed?: number }
   | { type: "plan"; held: string }
-  | { type: "pairs"; held: string; cross: readonly string[] };
+  | { type: "pairs"; held: string; cross: readonly string[] }
+  | { type: "cross"; level: CrossLevel; seed?: number };
 
 export type PlanClient = {
   /** A scramble for the level with its answers; `pairs`: the pairs after its cross too. */
   draw(level: XLevel, pairs?: boolean, seed?: number): Promise<Drawn>;
   plan(held: string): Promise<Drawn>;
+  /** A scramble whose shortest cross fits the level, with its answers. */
+  cross(level: CrossLevel, seed?: number): Promise<CrossPlan>;
   pairs(
     held: string,
     cross: readonly string[],
@@ -59,6 +62,8 @@ export function createPlanClient(spawn: () => WorkerLike): PlanClient {
         ...(seed === undefined ? {} : { seed }),
       }),
     plan: (held) => ask({ type: "plan", held }),
+    cross: (level, seed) =>
+      ask({ type: "cross", level, ...(seed === undefined ? {} : { seed }) }),
     pairs: (held, cross) => ask({ type: "pairs", held, cross }),
     close() {
       worker?.terminate();

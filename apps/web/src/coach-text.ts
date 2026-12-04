@@ -30,6 +30,8 @@ export type CoachWords = {
   fewer: string;
   /** The link to the chart that shows a finding, for a screen reader. */
   chart: (name: string) => string;
+  /** The link from the cross finding to the trainer that works on it. */
+  crossTrainer: string;
   insight: (found: CoachInsight, format: CoachFormat) => CoachPiece[];
 };
 
@@ -96,6 +98,7 @@ const en: CoachWords = {
   more: (n) => `${n} more`,
   fewer: "Fewer",
   chart: (name) => `Show the chart: ${name}`,
+  crossTrainer: "Cross trainer",
   insight(found, { time, count }) {
     switch (found.kind) {
       case "hours": {
@@ -163,6 +166,18 @@ const en: CoachWords = {
       }
       case "inspection":
         return say`Within one sitting, solves you inspect longer than your usual ${(found.splitMs / 1000).toFixed(1)} s come out ${b(`${time(Math.abs(found.deltaMs))} ${found.deltaMs < 0 ? "faster" : "slower"}`, tone(found.deltaMs))} than the rest, over ${found.sittings} sittings.`;
+      case "cross": {
+        const look = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+        const inspection =
+          found.inspectionMs === null
+            ? ""
+            : found.easyMs === null || found.hardMs === null
+              ? ` You inspect ${look(found.inspectionMs)} on average.`
+              : found.hardMs - found.easyMs < 1000
+                ? ` You inspect ${look(found.inspectionMs)} on average, about as long for a hard cross as for an easy one.`
+                : ` You inspect ${look(found.inspectionMs)} on average: ${look(found.easyMs)} for a cross of 5 moves or fewer, ${look(found.hardMs)} for 7 or more.`;
+        return say`Each extra move in your shortest cross costs ${b(`${time(found.perMoveMs)} s`, "slower")}, over ${count(found.solves)} solves. Planned whole in inspection, a move would cost about ${time(found.plannedMs)} s.${inspection}`;
+      }
       case "splits":
         return say`${found.part} has not kept up: ${time(found.thenMs)} then, ${b(time(found.nowMs))} now, while the rest of the solve got ${percent(-found.restChange, 0)} faster, over ${count(found.solves)} solves with splits.`;
     }
@@ -204,6 +219,7 @@ const ru: CoachWords = {
   more: (n) => `Ещё ${n}`,
   fewer: "Меньше",
   chart: (name) => `Показать график: ${name}`,
+  crossTrainer: "Тренажёр креста",
   insight(found, { time, count }) {
     switch (found.kind) {
       case "hours": {
@@ -274,6 +290,18 @@ const ru: CoachWords = {
       }
       case "inspection":
         return say`Внутри одного подхода сборки с инспекцией дольше ваших обычных ${(found.splitMs / 1000).toFixed(1)} с выходят ${b(`на ${time(Math.abs(found.deltaMs))} ${ruSide(found.deltaMs)}`, tone(found.deltaMs))} остальных; ${ruOverSittings(found.sittings)}.`;
+      case "cross": {
+        const look = (ms: number) => `${(ms / 1000).toFixed(1)} с`;
+        const inspection =
+          found.inspectionMs === null
+            ? ""
+            : found.easyMs === null || found.hardMs === null
+              ? ` Инспекция у вас в среднем ${look(found.inspectionMs)}.`
+              : found.hardMs - found.easyMs < 1000
+                ? ` Инспекция у вас в среднем ${look(found.inspectionMs)}, на трудный крест почти столько же, сколько на лёгкий.`
+                : ` Инспекция у вас в среднем ${look(found.inspectionMs)}: ${look(found.easyMs)} на крест до 5 ходов, ${look(found.hardMs)} на крест от 7 ходов.`;
+        return say`Каждый дополнительный ход в кратчайшем кресте добавляет к сборке ${b(`${time(found.perMoveMs)} с`, "slower")}; по ${count(found.solves)} ${plural(found.solves, "сборке", "сборкам", "сборкам")}. Если спланировать крест целиком на инспекции, ход стоил бы около ${time(found.plannedMs)} с.${inspection}`;
+      }
       case "splits":
         return say`Этап «${found.part}» отстаёт: было ${time(found.thenMs)}, стало ${b(time(found.nowMs))}, а остальная сборка ускорилась на ${percent(-found.restChange, 0)}; по ${count(found.solves)} ${plural(found.solves, "сборке", "сборкам", "сборкам")} со сплитами.`;
     }

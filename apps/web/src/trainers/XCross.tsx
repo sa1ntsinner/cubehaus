@@ -6,6 +6,7 @@ import {
   type Checked,
   checkSolution,
   scrambleFor,
+  worthIt,
   X_LEVELS,
   type XLevel,
 } from "@cubehaus/cube/plan";
@@ -94,6 +95,8 @@ export function XCross({ app, view, t }: TrainerProps) {
   const [checked, setChecked] = useState<Checked | null>(null);
   const [selected, setSelected] = useState<Row["key"]>("cross");
   const [left, setLeft] = useState<number | null>(null);
+  // Worth it?: the person's first answer, before the plan.
+  const [chose, setChose] = useState<"xcross" | "plus" | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const touch = useMemo(() => isTouchScreen(), []);
   const holdingNow = view.settings.holding;
@@ -108,6 +111,7 @@ export function XCross({ app, view, t }: TrainerProps) {
     setText("");
     setNote(null);
     setChecked(null);
+    setChose(null);
     const face =
       cross === "own"
         ? own
@@ -138,7 +142,8 @@ export function XCross({ app, view, t }: TrainerProps) {
   }, [client, level, cross, own, holdingNow, round]);
 
   // The inspection clock: whole seconds left, down to zero and no further.
-  const seconds = Number(limit ?? "15");
+  // Worth it? has a short clock of its own: the choice is made in a glance.
+  const seconds = level === "worth" ? 8 : Number(limit ?? "15");
   useEffect(() => {
     if (!task || phase !== "plan" || seconds === 0) {
       setLeft(null);
@@ -193,7 +198,10 @@ export function XCross({ app, view, t }: TrainerProps) {
     setSelected(result?.slots[0] ?? firstSlot);
     setPhase("revealed");
   };
+  const worth = task.level === "worth";
   const record = (solved: boolean, solution: readonly string[] | null) =>
+    // Worth it? keeps its one answer, given before the plan.
+    !worth &&
     add(
       xcrossAttempt(
         {
@@ -228,7 +236,7 @@ export function XCross({ app, view, t }: TrainerProps) {
   };
   const verdict = () => {
     if (!checked) return t.x.best(best);
-    if (!checked.cross) return t.x.noCross;
+    if (!checked.cross) return t.x.noCross(checked.edges, checked.turn);
     const slot = checked.slots[0];
     if (!slot) return t.x.crossOnly(checked.count, best);
     return t.x.solved(
@@ -250,6 +258,7 @@ export function XCross({ app, view, t }: TrainerProps) {
       data-part="tr-task"
       data-trainer="xcross"
       data-phase={phase}
+      data-test-worth={TEST && worth ? String(worthIt(task.plan)) : undefined}
       data-test-best={
         TEST ? rows.find((r) => r.key !== "cross")?.moves.join(" ") : undefined
       }
@@ -308,25 +317,69 @@ export function XCross({ app, view, t }: TrainerProps) {
                 </>
               )}
               <p data-part="tr-said" role="status">
-                {note}
+                {worth
+                  ? chose === null
+                    ? t.x.worth.ask
+                    : (chose === "xcross") === worthIt(task.plan)
+                      ? t.x.worth.right(best, task.plan.cross.length)
+                      : t.x.worth.wrong(best, task.plan.cross.length)
+                  : note}
               </p>
-              <div data-part="tr-actions">
-                <button ref={main} type="submit" data-action="tr-primary">
-                  {entering ? t.x.check : t.x.reveal}
-                </button>
-                {!entering && (
-                  <button
-                    type="button"
-                    data-action="tr-enter"
-                    onClick={() => {
-                      setEntering(true);
-                      requestAnimationFrame(() => field.current?.focus());
-                    }}
-                  >
-                    {t.x.enter}
+              {worth && chose !== null && note && (
+                <p data-part="tr-said" role="status">
+                  {note}
+                </p>
+              )}
+              {worth && chose === null ? (
+                <div data-part="tr-actions">
+                  {(["xcross", "plus"] as const).map((each, index) => (
+                    <button
+                      key={each}
+                      ref={index === 0 ? main : undefined}
+                      type="button"
+                      data-action="tr-worth"
+                      data-value={each}
+                      onClick={() => {
+                        setChose(each);
+                        add(
+                          xcrossAttempt(
+                            {
+                              level: task.level,
+                              scramble: task.scramble,
+                              solution: null,
+                              best,
+                              planMs: performance.now() - task.shownAt,
+                              solved:
+                                (each === "xcross") === worthIt(task.plan),
+                            },
+                            Date.now(),
+                          ),
+                        );
+                      }}
+                    >
+                      {each === "xcross" ? t.x.worth.xcross : t.x.worth.plus}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div data-part="tr-actions">
+                  <button ref={main} type="submit" data-action="tr-primary">
+                    {entering ? t.x.check : t.x.reveal}
                   </button>
-                )}
-              </div>
+                  {!entering && (
+                    <button
+                      type="button"
+                      data-action="tr-enter"
+                      onClick={() => {
+                        setEntering(true);
+                        requestAnimationFrame(() => field.current?.focus());
+                      }}
+                    >
+                      {t.x.enter}
+                    </button>
+                  )}
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -376,7 +429,7 @@ export function XCross({ app, view, t }: TrainerProps) {
                   );
                 })}
               </ol>
-              {checked ? (
+              {checked || worth ? (
                 <div data-part="tr-actions">
                   <button
                     ref={main}
@@ -449,28 +502,34 @@ export function XCross({ app, view, t }: TrainerProps) {
             ))}
             <option value="any">{`${t.x.cross}: ${t.x.anyColour}`}</option>
           </Choice>
-          <Choice
-            value={limit}
-            data-action="tr-limit"
-            aria-label={t.x.inspection}
-            onChange={(next) => setLimit(next as Limit)}
-          >
-            {LIMITS.map((id) => (
-              <option key={id} value={id}>
-                {`${t.x.inspection}: ${id === "0" ? t.x.noLimit : t.p.lookTime(Number(id))}`}
-              </option>
-            ))}
-          </Choice>
+          {level !== "worth" && (
+            <Choice
+              value={limit}
+              data-action="tr-limit"
+              aria-label={t.x.inspection}
+              onChange={(next) => setLimit(next as Limit)}
+            >
+              {LIMITS.map((id) => (
+                <option key={id} value={id}>
+                  {`${t.x.inspection}: ${id === "0" ? t.x.noLimit : t.p.lookTime(Number(id))}`}
+                </option>
+              ))}
+            </Choice>
+          )}
         </div>
       </div>
       <ProgressLine
         attempts={attempts}
         caseId={level}
         t={t}
-        say={(figures) => [
-          t.solvedRate(figures.rate),
-          ...(figures.extra === null ? [] : [t.extra(figures.extra)]),
-        ]}
+        say={(figures) =>
+          level === "worth"
+            ? [t.rightRate(figures.rate)]
+            : [
+                t.solvedRate(figures.rate),
+                ...(figures.extra === null ? [] : [t.extra(figures.extra)]),
+              ]
+        }
       />
     </section>
   );

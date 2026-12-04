@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  crossAttempt,
   LOG,
   lookAttempt,
   pairAttempt,
@@ -52,6 +53,60 @@ describe("what a trainer writes down", () => {
     expect(typedTurns(onCube)).toBeNull();
     // The table takes a U turn in `auf` and nothing else (0 to 3).
     for (const row of [typed, onCube]) expect(row.auf).toBe(0);
+  });
+
+  it("keeps a cross attempt: plan and execution times, the cross and the pair", () => {
+    const base = {
+      caseId: "pair-seven",
+      scramble: "R U F",
+      cross: 7,
+      best: 8,
+      planMs: 9123.4,
+      execMs: 2101.6,
+    };
+    const both = crossAttempt(
+      { ...base, crossSolved: true, pairSolved: true },
+      1,
+    );
+    expect(both).toMatchObject({
+      setId: LOG.cross,
+      caseId: "pair-seven",
+      mode: "scramble",
+      scramble: "R U F // 7 // 8",
+      recogMs: 9123,
+      execMs: 2102,
+      missed: false,
+      grade: "good",
+    });
+    expect(typedTurns(both)).toBeNull();
+    expect(
+      crossAttempt({ ...base, crossSolved: true, pairSolved: false }, 2),
+    ).toMatchObject({ missed: false, grade: "hard" });
+    expect(
+      crossAttempt({ ...base, crossSolved: false, pairSolved: null }, 3),
+    ).toMatchObject({ missed: true, grade: "again" });
+    expect(
+      crossAttempt({ ...base, crossSolved: true, pairSolved: null }, 4),
+    ).toMatchObject({ grade: "good" });
+    // The line under the trainer: the solved share, the median plan and execution.
+    const { recent } = progressOf([
+      crossAttempt({ ...base, crossSolved: true, pairSolved: null }, 5),
+      crossAttempt(
+        {
+          ...base,
+          planMs: 7000,
+          execMs: 3000,
+          crossSolved: true,
+          pairSolved: null,
+        },
+        6,
+      ),
+      crossAttempt({ ...base, crossSolved: false, pairSolved: null }, 7),
+    ]);
+    expect(recent?.rate).toBeCloseTo(2 / 3);
+    expect(recent?.ms).toBe((9123 + 7000) / 2);
+    expect(recent?.execMs).toBe((2102 + 3000) / 2);
+    expect(recent?.extra).toBeNull();
   });
 
   it("grades a pair by place and orientation, a look by right or wrong", () => {
@@ -147,6 +202,14 @@ describe("the solver's worker", () => {
       ok: true,
       value: { cross: plan.cross },
     });
+    // A scramble for the cross trainer, the same for the same seed.
+    const cross = handlePlan({ id: 9, type: "cross", level: "seven", seed: 4 });
+    expect(cross).toEqual(
+      handlePlan({ id: 9, type: "cross", level: "seven", seed: 4 }),
+    );
+    expect(cross.ok && (cross.value as { cross: string[] }).cross).toHaveLength(
+      7,
+    );
     const pairs = handlePlan({
       id: 4,
       type: "pairs",

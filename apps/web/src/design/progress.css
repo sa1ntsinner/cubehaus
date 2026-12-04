@@ -895,8 +895,9 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 [data-part="progress-coach-list"] b[data-tone="slower"] {
   color: color-mix(in oklab, var(--warn) 75%, var(--dim));
 }
-/* The chart that shows a finding: its name after the sentence, one click away. */
-[data-action="coach-chart"] {
+/* The chart that shows a finding: its name after the sentence, one click away. The
+   cross finding names the trainer that works on it the same way. */
+:is([data-action="coach-chart"], [data-action="coach-trainer"]) {
   padding: 0;
   font: inherit;
   color: var(--dim);
@@ -916,11 +917,19 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   transition: color 120ms ease;
 }
 @media (hover: hover) {
-  :is([data-action="coach-chart"], [data-action="coach-more"]):hover {
+  :is(
+    [data-action="coach-chart"],
+    [data-action="coach-trainer"],
+    [data-action="coach-more"]
+  ):hover {
     color: var(--ink);
   }
 }
-:is([data-action="coach-chart"], [data-action="coach-more"]):focus-visible {
+:is(
+  [data-action="coach-chart"],
+  [data-action="coach-trainer"],
+  [data-action="coach-more"]
+):focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
   border-radius: 3px;

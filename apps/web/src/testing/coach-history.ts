@@ -28,6 +28,11 @@ export type Planted = {
   lateDnf?: { solves: number; share: number };
   /** Longer inspection makes a solve faster by `ms` a second. */
   inspection?: number;
+  /**
+   * Each move of the shortest cross over five adds `ms` to a solve and `look` ms to its
+   * inspection: a hard scramble takes a longer solve and a longer look.
+   */
+  cross?: { ms: number; look?: number };
 };
 
 export type History = {
@@ -35,6 +40,8 @@ export type History = {
   startedAt: Float64Array;
   plus2: Float64Array;
   inspectionMs: Float64Array;
+  /** Each scramble's shortest cross, drawn as random scrambles give them. */
+  crossLength: Float64Array;
   /** The instant just after the last solve. */
   now: number;
 };
@@ -70,6 +77,23 @@ export function history(
   } = {},
 ): History {
   const next = random(seed);
+  // Cross lengths from a stream of their own, so the rest of a history stays as it was.
+  const nextCross = random(seed * 7919 + 13);
+  // Shortest crosses of random scrambles: 4 to 8 moves, mostly 5 to 7.
+  const crossOf = () => {
+    const at = nextCross();
+    return at < 0.03
+      ? 3
+      : at < 0.14
+        ? 4
+        : at < 0.43
+          ? 5
+          : at < 0.8
+            ? 6
+            : at < 0.99
+              ? 7
+              : 8;
+  };
   const normal = () =>
     Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
   const days = opts.days ?? 120;
@@ -80,6 +104,7 @@ export function history(
   const startedAt: number[] = [];
   const plus2: number[] = [];
   const inspection: number[] = [];
+  const crosses: number[] = [];
   let best = Infinity;
   let lastDay: number | null = null;
   const moods = new Map<number, { mood: number; back: number }>();
@@ -123,7 +148,11 @@ export function history(
         values.length >= totalPlanned - planted.lateDnf.solves
           ? planted.lateDnf.share
           : 0.02;
-      const seconds = 6 + next() * 8;
+      const crossLength = crossOf();
+      const seconds =
+        6 +
+        next() * 8 +
+        ((planted.cross?.look ?? 0) * (crossLength - 5.8)) / 1000;
       let time =
         level *
         (1 + mood.mood + sittingMood) *
@@ -145,6 +174,7 @@ export function history(
       if (planted.fatigue && place >= planted.fatigue.after)
         time += planted.fatigue.ms;
       if (planted.inspection) time -= (seconds - 10) * planted.inspection;
+      if (planted.cross) time += planted.cross.ms * (crossLength - 5.8);
       if (planted.disasters && next() < planted.disasters.share)
         time += planted.disasters.ms * (0.5 + next() * 0.5);
       time = Math.max(level * 0.5, Math.round(time));
@@ -160,6 +190,7 @@ export function history(
       startedAt.push(at);
       plus2.push(penalty);
       inspection.push(Math.round(seconds * 1000));
+      crosses.push(crossLength);
       at += (dnf ? time : value) + 9000 + Math.round(next() * 8000);
     }
   }
@@ -168,6 +199,7 @@ export function history(
     startedAt: Float64Array.from(startedAt),
     plus2: Float64Array.from(plus2),
     inspectionMs: Float64Array.from(inspection),
+    crossLength: Float64Array.from(crosses),
     now: (startedAt.at(-1) ?? START) + 60_000,
   };
 }

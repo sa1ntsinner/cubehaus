@@ -4,6 +4,7 @@ import { backToTimer } from "../navigation";
 import { Choice } from "../screens/Choice";
 import { Tabs } from "../screens/Tabs";
 import type { Text } from "../text";
+import { Cross } from "./Cross";
 import { Pair } from "./Pair";
 import { Recognise } from "./Recognise";
 import { type TrainerId, trainerWords } from "./words";
@@ -17,7 +18,7 @@ const Guide = lazy(() =>
   import("./Guide").then(({ Guide }) => ({ default: Guide })),
 );
 
-const IDS: readonly TrainerId[] = ["xcross", "pair", "pll", "oll"];
+const IDS: readonly TrainerId[] = ["cross", "xcross", "pair", "pll", "oll"];
 type Mode = "practice" | "guide";
 const MODES: readonly Mode[] = ["practice", "guide"];
 /** The set Algorithms opens on for each puzzle of its own choice. */
@@ -36,13 +37,14 @@ export function parseTrainersRoute(hash: string): {
 } {
   const [, , id, mode] = hash.split("/");
   return {
-    id: IDS.includes(id as TrainerId) ? (id as TrainerId) : "xcross",
+    id: IDS.includes(id as TrainerId) ? (id as TrainerId) : "cross",
     mode: mode === "guide" ? "guide" : "practice",
   };
 }
 
 /**
- * The trainers (DESIGN.md section 14c): planning an xcross, following the first pair,
+ * The trainers (DESIGN.md section 14c): planning the cross and making it without
+ * looking, planning an xcross, following the first pair,
  * and naming a PLL or an OLL at one look. They stand in Algorithms' own frame: the
  * trainers where the sets are, Practice and Guide where the modes are, and the word at
  * the bar's far end leads back to a puzzle's sets.
@@ -72,6 +74,14 @@ export function Trainers({
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
+  // The trainer on show stays in sight in a line of words that scrolls (the narrowest phones).
+  useEffect(() => {
+    document
+      .querySelector<HTMLElement>(
+        `[data-action="trainer"][data-trainer="${id}"]`,
+      )
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [id]);
   const props = { app, view, t };
   return (
     <main data-no-timer data-part="train" data-trainers={id} data-mode={mode}>
@@ -142,6 +152,8 @@ export function Trainers({
             t={t}
           />
         </Suspense>
+      ) : id === "cross" ? (
+        <Cross {...props} />
       ) : id === "xcross" ? (
         <XCross {...props} />
       ) : id === "pair" ? (

@@ -6,6 +6,11 @@ import type { TrainerAttempt } from "@cubehaus/storage";
  * (`trainer_attempt`), under set names of their own, so the rows are in the backup and
  * sync with the rest and nothing new is stored. The columns are read as follows.
  *
+ * - `tr-cross`: `caseId` the level, after `pair-` when the pair was asked for too;
+ *   `scramble` the scramble, then after ` // ` the shortest cross's length, then after
+ *   ` // ` the shortest xcross's; `recogMs` the planning time, `execMs` the time the
+ *   cross took without looking; `grade` is `good` with all asked for solved, `hard` with
+ *   the cross and not the pair, `again` without the cross.
  * - `tr-xcross`: `caseId` the level; `scramble` the scramble, then after ` // ` the
  *   solution typed (empty when the person solved on a real cube and said how it went),
  *   then after ` // ` the shortest xcross's length; `recogMs` the planning time.
@@ -14,10 +19,11 @@ import type { TrainerAttempt } from "@cubehaus/storage";
  *   `hard` with the place right alone, `again` otherwise.
  * - `tr-pll`, `tr-oll`: `caseId` the case shown, `auf` the U turn it was shown at,
  *   `recogMs` the time to name it.
- * `execMs` is 0 everywhere (nothing is executed) and `missed` is a wrong answer. `auf`
+ * `execMs` is 0 everywhere else (nothing is executed) and `missed` is a wrong answer. `auf`
  * is a U turn and nothing else: the table takes 0 to 3 only.
  */
 export const LOG = {
+  cross: "tr-cross",
   xcross: "tr-xcross",
   pair: "tr-pair",
   pll: "tr-pll",
@@ -59,6 +65,40 @@ export function xcrossAttempt(
     },
     at,
   );
+}
+
+export function crossAttempt(
+  entry: {
+    /** The level, after `pair-` with the pair asked for. */
+    caseId: string;
+    scramble: string;
+    cross: number;
+    best: number;
+    planMs: number;
+    execMs: number;
+    crossSolved: boolean;
+    /** Null when the pair was not asked for. */
+    pairSolved: boolean | null;
+  },
+  at: number,
+): TrainerAttempt {
+  const all = entry.crossSolved && entry.pairSolved !== false;
+  return {
+    ...row(
+      LOG.cross,
+      {
+        caseId: entry.caseId,
+        mode: "scramble",
+        auf: 0,
+        scramble: `${entry.scramble} // ${entry.cross} // ${entry.best}`,
+        recogMs: Math.round(entry.planMs),
+        missed: !entry.crossSolved,
+        grade: all ? "good" : entry.crossSolved ? "hard" : "again",
+      },
+      at,
+    ),
+    execMs: Math.round(entry.execMs),
+  };
 }
 
 export function pairAttempt(
@@ -110,6 +150,7 @@ export function lookAttempt(
 
 /** The turns typed in an xcross attempt, or null when it was solved on a real cube. */
 export function typedTurns(attempt: TrainerAttempt): number | null {
+  if (attempt.setId !== LOG.xcross) return null;
   const typed = attempt.scramble?.split(" // ")[1];
   return typed
     ? typed.split(/\s+/).filter((move) => move && !/^[xyz]/.test(move)).length
@@ -129,6 +170,8 @@ export type Figures = {
   rate: number;
   /** The median time of the right ones, in ms; null with none. */
   ms: number | null;
+  /** The median time the right ones took to make, in ms; null with none made. */
+  execMs: number | null;
   /** Xcross: the mean turns over the shortest, over solutions typed and right. */
   extra: number | null;
   /** Pair: the share right with the orientation too. */
@@ -152,6 +195,11 @@ function figures(attempts: readonly TrainerAttempt[]): Figures | null {
     })
     .filter((value): value is number => value !== null);
   const mid = times.length >> 1;
+  const made = right
+    .map((attempt) => attempt.execMs)
+    .filter((ms) => ms > 0)
+    .sort((a, b) => a - b);
+  const half = made.length >> 1;
   return {
     count: attempts.length,
     rate: right.length / attempts.length,
@@ -161,6 +209,12 @@ function figures(attempts: readonly TrainerAttempt[]): Figures | null {
         : times.length % 2
           ? (times[mid] as number)
           : ((times[mid - 1] as number) + (times[mid] as number)) / 2,
+    execMs:
+      made.length === 0
+        ? null
+        : made.length % 2
+          ? (made[half] as number)
+          : ((made[half - 1] as number) + (made[half] as number)) / 2,
     extra:
       over.length === 0
         ? null

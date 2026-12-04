@@ -1,12 +1,13 @@
 import type { Fact, SideKind } from "@cubehaus/algs/recognition";
-import type { XLevel } from "@cubehaus/cube/plan";
+import type { CrossLevel, XLevel } from "@cubehaus/cube/plan";
 
 /**
  * The trainers' words, English and Russian, each written for its own readers. They load
  * with the trainers, not with the timer.
  */
 export type Language = "en" | "ru";
-export type TrainerId = "xcross" | "pair" | "pll" | "oll";
+export type TrainerId = "cross" | "xcross" | "pair" | "pll" | "oll";
+export type CrossMode = "cross" | "pair";
 export type PairLevel = "piece" | "pair" | "best" | "after";
 type FaceLetter = "U" | "D" | "F" | "B" | "R" | "L";
 
@@ -28,8 +29,15 @@ const enMoves = (n: number) => `${n} ${n === 1 ? "move" : "moves"}`;
 
 const en = {
   title: "Trainers",
-  tabs: { xcross: "X-cross", pair: "First pair", pll: "PLL", oll: "OLL" },
+  tabs: {
+    cross: "Cross",
+    xcross: "X-cross",
+    pair: "First pair",
+    pll: "PLL",
+    oll: "OLL",
+  },
   names: {
+    cross: "Cross planning, made without looking",
     xcross: "X-cross planning",
     pair: "Tracking the first pair",
     pll: "PLL recognition from two sides",
@@ -73,6 +81,48 @@ const en = {
   extra: (value: number) => `${signed(value)} moves against the shortest`,
   median: (ms: number) => `${seconds(ms)} s`,
   seconds,
+  c: {
+    mode: "What to plan",
+    modes: { cross: "Cross", pair: "Cross + pair" } as Record<
+      CrossMode,
+      string
+    >,
+    levels: {
+      five: "≤5",
+      six: "6",
+      seven: "7",
+      eight: "8",
+      any: "Any",
+    } as Record<CrossLevel, string>,
+    levelNames: {
+      five: "The shortest cross takes five moves or fewer",
+      six: "The shortest cross takes six moves",
+      seven: "The shortest cross takes seven moves",
+      eight: "The shortest cross takes eight moves",
+      any: "Any scramble",
+    } as Record<CrossLevel, string>,
+    space: "Space",
+    start: "Start inspection",
+    ready: "Plan ready",
+    done: "Done",
+    say: {
+      ready: "Scramble your cube, then start the inspection.",
+      inspect: "Plan the whole cross, then press.",
+      inspectPair:
+        "Plan the whole cross and where the first pair goes, then press.",
+      execute: "Look away and make the cross. Press when it is done.",
+      answer: "Look at the cube. Is the cross solved?",
+      answerPair: "Look at the cube. What is solved?",
+    },
+    solved: "Solved",
+    notSolved: "Not solved",
+    both: "Cross and pair",
+    crossOnly: "Cross only",
+    verdict: (answer: string, plan: number, made: number) =>
+      `${answer}. Plan ${seconds(plan)} s, cross ${seconds(made)} s.`,
+    planMedian: (ms: number) => `plan ${seconds(ms)} s`,
+    madeMedian: (ms: number) => `cross ${seconds(ms)} s`,
+  },
   x: {
     level: "Level",
     levels: {
@@ -82,6 +132,7 @@ const en = {
       six: "6",
       seven: "7",
       any: "Any",
+      worth: "Worth it?",
     } as Record<XLevel, string>,
     levelNames: {
       free: "Free pair: the best x-cross is as short as the cross",
@@ -90,7 +141,18 @@ const en = {
       six: "The best x-cross takes six moves",
       seven: "The best x-cross takes seven moves",
       any: "Any scramble",
+      worth:
+        "Worth it? Decide in 8 seconds whether an x-cross pays: it does when it is at most two moves longer than the cross",
     } as Record<XLevel, string>,
+    worth: {
+      ask: "X-cross, or the cross and the pair after it?",
+      xcross: "X-cross",
+      plus: "Cross + 1",
+      right: (x: number, cross: number) =>
+        `Right. The shortest x-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
+      wrong: (x: number, cross: number) =>
+        `Not this one. The shortest x-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
+    },
     cross: "Cross",
     anyColour: "any colour",
     crossOf: (colour: string) => `${colour} cross`,
@@ -109,7 +171,10 @@ const en = {
     how: "Solve it on your cube, then say how it went.",
     notMoves: "This is not a sequence of moves.",
     empty: "Enter your moves first.",
-    noCross: "The cross is not solved.",
+    noCross: (edges: number, turn: number) =>
+      edges === 4
+        ? `The cross is not solved: its four edges are together, and ${turn === 2 ? "D2" : turn === 1 ? "D" : "D'"} lines them up with the centres.`
+        : `The cross is not solved: ${edges} of 4 cross edges are in place.`,
     crossOnly: (n: number, best: number) =>
       `The cross is solved in ${enMoves(n)}, without a pair. The shortest x-cross takes ${best}.`,
     solved: (pair: string, n: number, own: number, best: number) =>
@@ -252,8 +317,15 @@ export type TrainerWords = typeof en;
 
 const ru: TrainerWords = {
   title: "Тренажёры",
-  tabs: { xcross: "X-кросс", pair: "Первая пара", pll: "PLL", oll: "OLL" },
+  tabs: {
+    cross: "Крест",
+    xcross: "X-кросс",
+    pair: "Первая пара",
+    pll: "PLL",
+    oll: "OLL",
+  },
   names: {
+    cross: "Планирование креста и сборка не глядя",
     xcross: "Планирование x-кросса",
     pair: "Слежение за первой парой",
     pll: "Распознавание PLL по двум сторонам",
@@ -297,6 +369,45 @@ const ru: TrainerWords = {
   extra: (value: number) => `${signed(value)} хода к кратчайшему`,
   median: (ms: number) => `${seconds(ms)} с`,
   seconds,
+  c: {
+    mode: "Что планировать",
+    modes: { cross: "Крест", pair: "Крест + пара" },
+    levels: {
+      five: "≤5",
+      six: "6",
+      seven: "7",
+      eight: "8",
+      any: "Любой",
+    },
+    levelNames: {
+      five: "Кратчайший крест — не больше пяти ходов",
+      six: "Кратчайший крест — шесть ходов",
+      seven: "Кратчайший крест — семь ходов",
+      eight: "Кратчайший крест — восемь ходов",
+      any: "Любой скрамбл",
+    },
+    space: "Пробел",
+    start: "Начать инспекцию",
+    ready: "План готов",
+    done: "Готово",
+    say: {
+      ready: "Запутайте куб по скрамблу и начните инспекцию.",
+      inspect: "Спланируйте крест целиком и нажмите.",
+      inspectPair:
+        "Спланируйте крест целиком и то, куда встанет первая пара, затем нажмите.",
+      execute: "Не смотрите на куб и соберите крест. Когда закончите, нажмите.",
+      answer: "Посмотрите на куб. Крест собран?",
+      answerPair: "Посмотрите на куб. Что собрано?",
+    },
+    solved: "Собран",
+    notSolved: "Не собран",
+    both: "Крест и пара",
+    crossOnly: "Только крест",
+    verdict: (answer: string, plan: number, made: number) =>
+      `${answer}. План ${seconds(plan)} с, крест ${seconds(made)} с.`,
+    planMedian: (ms: number) => `план ${seconds(ms)} с`,
+    madeMedian: (ms: number) => `крест ${seconds(ms)} с`,
+  },
   x: {
     level: "Уровень",
     levels: {
@@ -306,6 +417,7 @@ const ru: TrainerWords = {
       six: "6",
       seven: "7",
       any: "Любой",
+      worth: "Стоит ли?",
     },
     levelNames: {
       free: "Пара даром: лучший x-кросс не длиннее креста",
@@ -314,6 +426,17 @@ const ru: TrainerWords = {
       six: "Лучший x-кросс — шесть ходов",
       seven: "Лучший x-кросс — семь ходов",
       any: "Любой скрамбл",
+      worth:
+        "Стоит ли? За 8 секунд решить, окупается ли x-кросс: да, если он не больше чем на два хода длиннее креста",
+    },
+    worth: {
+      ask: "X-кросс или крест и пара после него?",
+      xcross: "X-кросс",
+      plus: "Крест + 1",
+      right: (x: number, cross: number) =>
+        `Верно. Кратчайший x-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
+      wrong: (x: number, cross: number) =>
+        `Не в этот раз. Кратчайший x-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
     },
     cross: "Крест",
     anyColour: "любой цвет",
@@ -333,7 +456,10 @@ const ru: TrainerWords = {
     how: "Соберите на своём кубе и отметьте результат.",
     notMoves: "Это не запись ходов.",
     empty: "Сначала введите ходы.",
-    noCross: "Крест не собран.",
+    noCross: (edges: number, turn: number) =>
+      edges === 4
+        ? `Крест не собран: все четыре ребра стоят вместе, и ${turn === 2 ? "D2" : turn === 1 ? "D" : "D'"} совместит их с центрами.`
+        : `Крест не собран: на месте ${edges} из 4 рёбер креста.`,
     crossOnly: (n: number, best: number) =>
       `Крест собран за ${ruMoves(n)}, пары нет. Кратчайший x-кросс — ${best}.`,
     solved: (pair: string, n: number, own: number, best: number) =>

@@ -52,6 +52,7 @@ export function ProgressCoach({
   language,
   format,
   charts,
+  trainers = false,
 }: {
   coach: Coach;
   period: ProgressPeriod;
@@ -59,6 +60,8 @@ export function ProgressCoach({
   format: CoachFormat;
   /** The charts on the page now, by their names: a finding links only to one of these. */
   charts: Partial<Record<CoachChart, string>>;
+  /** The trainers are on (the Algorithms setting): the cross finding links to one. */
+  trainers?: boolean;
 }) {
   const words = coachWords[language];
   const [all, setAll] = useState(false);
@@ -95,6 +98,18 @@ export function ProgressCoach({
                 data-line={coachLine(pieces)}
               >
                 <Pieces pieces={pieces} />
+                {found.kind === "cross" && trainers && (
+                  <>
+                    {" "}
+                    <a
+                      href="#/trainers/cross/practice"
+                      data-action="coach-trainer"
+                      data-value="cross"
+                    >
+                      {words.crossTrainer}
+                    </a>
+                  </>
+                )}
                 {found.chart && name && (
                   <>
                     {" "}

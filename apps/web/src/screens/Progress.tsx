@@ -1,4 +1,6 @@
 import {
+  type CrossFace,
+  crossColourOfFace,
   type EventId,
   eventInfo,
   formatAverage,
@@ -6,6 +8,7 @@ import {
   formatMultiValue,
   formatTime,
 } from "@cubehaus/core";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import { type SplitStanding, splitSummary } from "@cubehaus/stats";
 import type { ColourSeries, ProgressScope } from "@cubehaus/storage";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -232,9 +235,33 @@ export function Progress({
     } catch {}
   }, [mode, shownSession, shownFolder, event, included]);
   const precision = view.settings.precision;
+  // A solve with no cross colour of its own was built on the colour held at the bottom.
+  const crossColour = crossColourOfFace(
+    holdingFaces(view.settings.holding).D as CrossFace,
+  );
   const request = useMemo(
-    () => ({ scope, revision, stat, period, width, timeZone, now, precision }),
-    [scope, revision, stat, period, width, timeZone, now, precision],
+    () => ({
+      scope,
+      revision,
+      stat,
+      period,
+      width,
+      timeZone,
+      now,
+      precision,
+      crossColour,
+    }),
+    [
+      scope,
+      revision,
+      stat,
+      period,
+      width,
+      timeZone,
+      now,
+      precision,
+      crossColour,
+    ],
   );
 
   // Ask the worker during render, not after the first paint: unmounting the
@@ -720,6 +747,7 @@ export function Progress({
                 time: (ms) => formatAverage(ms, { precision }),
                 count: (n) => numbers.format(n),
               }}
+              trainers={view.settings.algorithms}
               charts={{
                 ...(views.steady ? { steady: labels.steady } : {}),
                 ...(views.spread ? { spread: labels.distribution } : {}),

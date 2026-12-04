@@ -7,6 +7,7 @@ import {
   quantileOf,
   type Test,
   trendOf,
+  tTwoSided,
   twoShares,
   welch,
 } from "./coach-stats";
@@ -137,6 +138,20 @@ export type CoachInsight =
     >
   | Found<"inspection", { deltaMs: number; splitMs: number; sittings: number }>
   | Found<
+      "cross",
+      {
+        /** What each move more in the shortest cross adds to a solve, in ms. */
+        perMoveMs: number;
+        /** What a move of a cross planned whole in inspection takes, in ms. */
+        plannedMs: number;
+        solves: number;
+        /** The median inspection, and that of easy (≤ 5) and hard (≥ 7) crosses. */
+        inspectionMs: number | null;
+        easyMs: number | null;
+        hardMs: number | null;
+      }
+    >
+  | Found<
       "splits",
       {
         part: string;
@@ -173,6 +188,11 @@ export type CoachInput = {
   splits?: readonly (readonly SplitPart[])[] | undefined;
   /** Daily medians of the last 90 days, as the target's estimate reads them. */
   recent?: readonly ForecastDay[] | undefined;
+  /**
+   * 3×3: the length of each scramble's shortest cross on the colour it was built on
+   * (progress-worker.ts), NaN where the scramble could not be read.
+   */
+  crossLength?: Float64Array | undefined;
 };
 
 export type CoachOptions = {
@@ -190,6 +210,14 @@ const ALPHA = 0.002;
 const LEAST = 0.015;
 const LEAST_AFTER = 0.02;
 export const COACH_LEAST = { solves: 100, sittings: 5 };
+/**
+ * A move of a cross planned whole in inspection, as a share of the solve: a solve is
+ * about 55 turns, and a cross made from a finished plan goes nearly twice the solve's
+ * mean rate, so about a hundredth of the solve (0.12 s at 12 s).
+ */
+const PLANNED_MOVE = 1 / 100;
+/** The least cost of a cross move worth a line: well over a planned one. */
+const LEAST_MOVE = 1 / 60;
 
 const HOUR_BLOCKS = [
   [5, 12],
@@ -353,6 +381,53 @@ function barrierUnder(level: number) {
   // A barrier a breath away says nothing about the pace.
   if (level - barrier < step * 0.25) barrier -= step;
   return barrier;
+}
+
+/**
+ * A straight line through the solves' times (as shares of the level) against the length
+ * of their shortest cross, least squares on times kept within the 2.5th and 97.5th
+ * percentiles, so a solve gone wrong does not lean on the line. Null when too few
+ * crosses are known or their lengths hardly differ.
+ */
+function crossFit(
+  rel: Float64Array,
+  lengths: Float64Array | undefined,
+  from: number,
+  total: number,
+) {
+  if (!lengths) return null;
+  const used: number[] = [];
+  for (let i = from; i < total; i++)
+    if (!Number.isNaN(rel[i] as number) && Number.isFinite(lengths[i]))
+      used.push(i);
+  if (used.length < 100) return null;
+  const sorted = Float64Array.from(used, (i) => rel[i] as number).sort();
+  const low = quantileOf(sorted, 0.025);
+  const high = quantileOf(sorted, 0.975);
+  const y = used.map((i) => Math.max(low, Math.min(high, rel[i] as number)));
+  const x = used.map((i) => lengths[i] as number);
+  const mx = mean(x);
+  const my = mean(y);
+  let sxx = 0;
+  let sxy = 0;
+  for (let k = 0; k < used.length; k++) {
+    const dx = (x[k] as number) - mx;
+    sxx += dx * dx;
+    sxy += dx * ((y[k] as number) - my);
+  }
+  if (sxx / used.length < 0.25) return null;
+  const slope = sxy / sxx;
+  let squares = 0;
+  for (let k = 0; k < used.length; k++)
+    squares += ((y[k] as number) - my - slope * ((x[k] as number) - mx)) ** 2;
+  const se = Math.sqrt(squares / (used.length - 2) / sxx);
+  return {
+    slope,
+    p: se > 0 ? tTwoSided(slope / se, used.length - 2) : 1,
+    meanLength: mx,
+    lengths,
+    used,
+  };
 }
 
 export function coach(input: CoachInput, opts: CoachOptions): Coach {
@@ -948,17 +1023,72 @@ export function coach(input: CoachInput, opts: CoachOptions): Coach {
     }
   }
 
-  // 12. Inspection: inside one sitting, the longer half against the shorter half.
-  if (input.inspectionMs) {
-    const inspection = input.inspectionMs;
+  // The cross: how a solve's time follows the length of its shortest cross. Scrambles
+  // are random, so single solves are fair here: the length is not chosen by the person.
+  const cross = crossFit(rel, input.crossLength, from, total);
+  const inspection = input.inspectionMs;
+
+  // 14. Each move of the cross, against what a planned move takes.
+  if (cross && cross.p < ALPHA && cross.slope >= LEAST_MOVE) {
+    const held = (pick: (length: number) => boolean) => {
+      const out: number[] = [];
+      if (!inspection) return out;
+      for (const i of cross.used) {
+        const time = inspection[i] as number;
+        if (time > 0 && pick(cross.lengths[i] as number)) out.push(time);
+      }
+      return out;
+    };
+    const all = held(() => true);
+    const easy = held((length) => length <= 5);
+    const hard = held((length) => length >= 7);
+    found.push({
+      kind: "cross",
+      score: (cross.slope - PLANNED_MOVE) * 3,
+      chart: null,
+      perMoveMs: ms(cross.slope),
+      plannedMs: ms(PLANNED_MOVE),
+      solves: cross.used.length,
+      inspectionMs: all.length >= 50 ? median(all) : null,
+      easyMs: easy.length >= 20 && hard.length >= 20 ? median(easy) : null,
+      hardMs: easy.length >= 20 && hard.length >= 20 ? median(hard) : null,
+    });
+  }
+
+  // 12. Inspection: inside one sitting, the longer half against the shorter half. A
+  // hard scramble takes both a longer look and a longer solve, so where the crosses are
+  // known their share of the time is taken out first, and each look is measured against
+  // the person's usual look at that length of cross.
+  if (inspection) {
+    const usual = new Map<number, number>();
+    if (cross)
+      for (let length = 0; length <= 8; length++) {
+        const times = cross.used
+          .filter((i) => cross.lengths[i] === length)
+          .map((i) => inspection[i] as number)
+          .filter((time) => time > 0);
+        if (times.length) usual.set(length, median(times));
+      }
     const gaps: number[] = [];
     const all: number[] = [];
     for (const sitting of sittings) {
-      const held: { time: number; rel: number }[] = [];
+      const held: { time: number; rel: number; raw: number }[] = [];
       for (let i = sitting.from; i < sitting.to; i++) {
         const time = inspection[i] as number;
-        if (time > 0 && !Number.isNaN(rel[i] as number))
-          held.push({ time, rel: rel[i] as number });
+        const share = rel[i] as number;
+        if (!(time > 0) || Number.isNaN(share)) continue;
+        if (!cross) {
+          held.push({ time, rel: share, raw: time });
+          continue;
+        }
+        const length = cross.lengths[i] as number;
+        const look = usual.get(length);
+        if (look === undefined) continue;
+        held.push({
+          time: time - look,
+          rel: share - cross.slope * (length - cross.meanLength),
+          raw: time,
+        });
       }
       if (held.length < 10) continue;
       const split = median(held.map((each) => each.time));
@@ -969,7 +1099,7 @@ export function coach(input: CoachInput, opts: CoachOptions): Coach {
         mean(long.map((each) => each.rel)) -
           mean(short.map((each) => each.rel)),
       );
-      for (const each of held) all.push(each.time);
+      for (const each of held) all.push(each.raw);
     }
     const test = oneSample(gaps);
     if (gaps.length >= 10 && significant(test, 1))

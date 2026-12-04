@@ -4,13 +4,17 @@ import { trendOf, tTwoSided, welch } from "./coach-stats";
 import { dailyMedians } from "./day";
 import { type History, history } from "./testing/coach-history";
 
-function read(made: History, extra: { splits?: never } = {}): Coach {
+function read(
+  made: History,
+  extra: { splits?: never; crossLength?: undefined } = {},
+): Coach {
   return coach(
     {
       values: made.values,
       startedAt: made.startedAt,
       plus2: made.plus2,
       inspectionMs: made.inspectionMs,
+      crossLength: made.crossLength,
       recent: dailyMedians(made.startedAt, made.values, made.now, 90, "UTC"),
       ...extra,
     },
@@ -209,6 +213,59 @@ test("longer inspection that pays is found", () => {
   expect(found?.deltaMs).toBeLessThan(-250);
   expect(found?.splitMs).toBeGreaterThan(9000);
   expect(found?.splitMs).toBeLessThan(11_000);
+});
+
+test("a cross that costs more than a planned one is found, with its inspection", () => {
+  const found = one(
+    read(history(31, { days: 90, planted: { cross: { ms: 350, look: 100 } } })),
+    "cross",
+  );
+  expect(found?.perMoveMs).toBeGreaterThan(280);
+  expect(found?.perMoveMs).toBeLessThan(420);
+  // A planned move is a hundredth of the level.
+  expect(found?.plannedMs).toBeGreaterThan(130);
+  expect(found?.plannedMs).toBeLessThan(150);
+  expect(found?.inspectionMs).toBeGreaterThan(9000);
+  expect(found?.inspectionMs).toBeLessThan(11_000);
+  // The look hardly grows with the cross: under a second from easy to hard.
+  expect((found?.hardMs ?? 0) - (found?.easyMs ?? 0)).toBeLessThan(1000);
+});
+
+test("a cross that costs what a planned one does is not a finding", () => {
+  for (const seed of [32, 33, 34]) {
+    const result = read(
+      history(seed, { days: 90, planted: { cross: { ms: 130 } } }),
+    );
+    expect(kinds(result)).not.toContain("cross");
+  }
+  // Without the scrambles' crosses nothing is said of them.
+  const result = read(
+    history(35, { days: 90, planted: { cross: { ms: 400 } } }),
+    { crossLength: undefined },
+  );
+  expect(kinds(result)).not.toContain("cross");
+});
+
+test("a longer look at a harder cross is not mistaken for a slower look", () => {
+  // Hard scrambles take a longer look and a longer solve; the look itself does nothing.
+  const made = history(36, {
+    days: 150,
+    planted: { cross: { ms: 450, look: 1800 } },
+  });
+  const blind = one(read(made, { crossLength: undefined }), "inspection");
+  expect(blind?.deltaMs).toBeGreaterThan(0);
+  expect(kinds(read(made))).not.toContain("inspection");
+  // A look that does pay is still found with the crosses known.
+  const pays = one(
+    read(
+      history(37, {
+        days: 150,
+        planted: { inspection: 120, cross: { ms: 300, look: 600 } },
+      }),
+    ),
+    "inspection",
+  );
+  expect(pays?.deltaMs).toBeLessThan(-250);
 });
 
 test("a part that stood still while the rest got faster is found", () => {

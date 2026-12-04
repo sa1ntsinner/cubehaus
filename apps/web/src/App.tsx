@@ -227,8 +227,9 @@ const loadTrain = () => import("./screens/Train");
 const Train = lazy(() => loadTrain().then(({ Train }) => ({ default: Train })));
 // The trainers (xcross, first pair, PLL and OLL at one look) and their solver load when
 // one is opened.
+const loadTrainers = () => import("./trainers/Trainers");
 const Trainers = lazy(() =>
-  import("./trainers/Trainers").then(({ Trainers }) => ({ default: Trainers })),
+  loadTrainers().then(({ Trainers }) => ({ default: Trainers })),
 );
 // Settings loads on its own like Progress: the timer's first load does not carry it, and
 // its code starts loading when the page is idle, or sooner when the pointer or focus
@@ -2958,6 +2959,21 @@ function TimerPage({
           onFocus={() => void loadTrain()}
         >
           <NavIcon name="train" />
+        </a>
+      )}
+      {view.settings.algorithms && (
+        // The trainers, one press away (2026-12-04: inside Algorithms' puzzle choice
+        // the owner did not find them).
+        <a
+          href="#/trainers"
+          data-action="trainers"
+          aria-label={words.train.trainers}
+          title={navTip(words.train.trainers)}
+          onPointerEnter={() => void loadTrainers()}
+          onPointerDown={() => void loadTrainers()}
+          onFocus={() => void loadTrainers()}
+        >
+          <NavIcon name="trainers" />
         </a>
       )}
       <a

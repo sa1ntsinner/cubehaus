@@ -12,8 +12,11 @@ import {
 } from "./pieces";
 import {
   bestLength,
+  CROSS_LEVELS,
   checkSolution,
+  drawCross,
   drawPlan,
+  fitsCross,
   fitsLevel,
   pairsAfter,
   parseTurns,
@@ -23,6 +26,7 @@ import {
   scrambleFor,
   slotsByLength,
   trackPair,
+  worthIt,
   X_LEVELS,
 } from "./plan";
 import { solveXCross } from "./xcross";
@@ -151,6 +155,8 @@ describe("a typed solution", () => {
       count: 4,
       cross: true,
       slots: [...SLOTS],
+      edges: 4,
+      turn: 0,
     });
     const open = checkSolution("R U R'", "U");
     expect(open.cross).toBe(true);
@@ -191,5 +197,79 @@ describe("the first pair after the cross", () => {
         expect(whole.corner.after.home && whole.edge.after.home).toBe(true);
       }
     }
+  });
+});
+
+describe("the cross trainer's scrambles", () => {
+  const rng = () => {
+    let seed = 2024;
+    return () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+  };
+
+  it("fit their level, and every cross given is a shortest one, each a different route", () => {
+    const next = rng();
+    for (const level of CROSS_LEVELS) {
+      const plan = drawCross(level, next);
+      const length = plan.cross.length;
+      expect(fitsCross(length, level)).toBe(true);
+      expect(plan.crosses.length).toBeGreaterThan(0);
+      expect(plan.crosses.length).toBeLessThanOrEqual(4);
+      const seen = new Set<string>();
+      for (const moves of plan.crosses) {
+        expect(moves).toHaveLength(length);
+        expect(checkSolution(plan.held, moves.join(" ")).cross).toBe(true);
+        seen.add(moves.join(" "));
+      }
+      expect(seen.size).toBe(plan.crosses.length);
+    }
+  });
+
+  it("draw the rare eight-move cross", () => {
+    const plan = drawCross("eight", rng());
+    expect(plan.cross).toHaveLength(8);
+  });
+});
+
+describe("whether an xcross pays", () => {
+  it("is an xcross at most two moves over the cross", () => {
+    let seed = 99;
+    const rng = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 2 ** 32;
+    };
+    const seen = new Set<boolean>();
+    for (let round = 0; round < 40; round++) {
+      const plan = drawPlan("worth", rng);
+      const over = bestLength(plan) - plan.cross.length;
+      expect(worthIt(plan)).toBe(over <= 2);
+      seen.add(worthIt(plan));
+    }
+    // Random scrambles give both answers.
+    expect(seen).toEqual(new Set([true, false]));
+  });
+});
+
+describe("a typed cross that does not solve it", () => {
+  it("says how many cross edges are in place, at the best turn of the bottom", () => {
+    const held = "R U F";
+    // The shortest cross, its last turn left out: some edges in place, not all.
+    const { cross } = planOf(held);
+    const short = checkSolution(held, cross.slice(0, -1).join(" "));
+    expect(short.cross).toBe(false);
+    expect(short.edges).toBeGreaterThanOrEqual(0);
+    expect(short.edges).toBeLessThan(4);
+    const whole = checkSolution(held, cross.join(" "));
+    expect(whole).toMatchObject({ cross: true, edges: 4, turn: 0 });
+    // A solved cross turned out of line by D: all four together, a turn away.
+    const off = checkSolution(held, `${cross.join(" ")} D`);
+    expect(off).toMatchObject({ cross: false, edges: 4, turn: 3 });
+    // A rotation first counts the same.
+    const turned = checkSolution(held, `y y' ${cross.slice(0, -1).join(" ")}`);
+    expect(turned.edges).toBe(short.edges);
+    // Nothing done on a scrambled cube: the edges as the scramble left them.
+    expect(checkSolution("", "U").edges).toBe(4);
   });
 });

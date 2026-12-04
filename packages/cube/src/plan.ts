@@ -1,4 +1,4 @@
-import { solveCross } from "./cross";
+import { crossDistance, crossStateOf, solveCross, solveCrosses } from "./cross";
 import { cubeState, cubeTurn } from "./cube";
 import { holdingFaces, renameTurns } from "./holding";
 import {
@@ -51,7 +51,8 @@ export const bestLength = (plan: Plan) =>
  * - `plus1`: it costs one turn more than the cross;
  * - `five`, `six`, `seven`: the best xcross takes at most five, exactly six, exactly
  *   seven turns;
- * - `any`: whatever the scramble gives.
+ * - `any`: whatever the scramble gives;
+ * - `worth`: any scramble, asked first whether an xcross pays (`worthIt`).
  * Of random scrambles about 8% are `free`, 43% `plus1`, 2% `five`, 10% `six` and 46%
  * `seven` (measured on 300; the rest take eight or nine).
  */
@@ -62,6 +63,7 @@ export const X_LEVELS = [
   "six",
   "seven",
   "any",
+  "worth",
 ] as const;
 export type XLevel = (typeof X_LEVELS)[number];
 
@@ -79,9 +81,17 @@ export function fitsLevel(plan: Plan, level: XLevel): boolean {
     case "seven":
       return best === 7;
     case "any":
+    case "worth":
       return true;
   }
 }
+
+/**
+ * Whether an xcross pays on this scramble: its shortest is at most two moves over the
+ * shortest cross. Two moves for a whole pair is far less than the pair takes after it.
+ */
+export const worthIt = (plan: Plan) =>
+  bestLength(plan) <= plan.cross.length + 2;
 
 const FACES = "ULFRBD";
 const OPPOSITE = [5, 3, 4, 1, 2, 0];
@@ -114,6 +124,47 @@ export function drawPlan(level: XLevel, rng: () => number): Plan {
   throw new Error(`No scramble for ${level}`);
 }
 
+/**
+ * The cross trainer's levels by the length of the shortest cross: five moves or fewer,
+ * six, seven, eight, or whatever the scramble gives. Of random scrambles about a third
+ * take five or fewer, two fifths six, a fifth seven and under one in a hundred eight.
+ */
+export const CROSS_LEVELS = ["five", "six", "seven", "eight", "any"] as const;
+export type CrossLevel = (typeof CROSS_LEVELS)[number];
+
+export function fitsCross(length: number, level: CrossLevel): boolean {
+  switch (level) {
+    case "five":
+      return length <= 5;
+    case "six":
+      return length === 6;
+    case "seven":
+      return length === 7;
+    case "eight":
+      return length === 8;
+    case "any":
+      return true;
+  }
+}
+
+/** A plan with a few of its shortest crosses, each a different route. */
+export type CrossPlan = Plan & { crosses: string[][] };
+
+/**
+ * A scramble of random turns whose shortest cross on D fits the level, with its
+ * answers. The length is read from the cross table, so a draw costs a few microseconds
+ * and even the rare eight takes well under a second.
+ */
+export function drawCross(level: CrossLevel, rng: () => number): CrossPlan {
+  for (let attempt = 0; attempt < 200_000; attempt++) {
+    const held = randomTurns(SCRAMBLE_TURNS, rng).join(" ");
+    const length = crossDistance(crossStateOf(held, "D"));
+    if (length < 2 || !fitsCross(length, level)) continue;
+    return { ...planOf(held), crosses: solveCrosses(held, "D", 4) };
+  }
+  throw new Error(`No scramble for ${level}`);
+}
+
 /** The held scramble as it is turned in the scrambling orientation. */
 export function scrambleFor(held: string, holding: string): string {
   return renameTurns(held, holdingFaces(holding));
@@ -128,7 +179,26 @@ export type Checked = {
   cross: boolean;
   /** The slots solved with it. */
   slots: Slot[];
+  /**
+   * The cross edges in place after it, at the best turn of the bottom layer, and that
+   * turn (0 to 3 quarter turns of D) when the cross itself is not solved.
+   */
+  edges: number;
+  turn: number;
 };
+
+/** The cross edges home, at each quarter turn of D after `turns`, the best kept. */
+function crossEdges(turns: string): { edges: number; turn: number } {
+  let best = { edges: -1, turn: 0 };
+  for (const [turn, after] of ["", "D", "D2", "D'"].entries()) {
+    const state = cubeState(3, `${turns} ${after}`);
+    const edges = ["DF", "DR", "DB", "DL"].filter(
+      (edge) => findPiece(state, edge).home,
+    ).length;
+    if (edges > best.edges) best = { edges, turn };
+  }
+  return best;
+}
 
 export function parseTurns(text: string): string[] | null {
   const moves = text
@@ -142,14 +212,24 @@ export function parseTurns(text: string): string[] | null {
 
 export function checkSolution(held: string, text: string): Checked {
   const moves = parseTurns(text);
-  if (!moves) return { moves: null, count: 0, cross: false, slots: [] };
-  const state = cubeState(3, `${held} ${moves.join(" ")}`);
+  if (!moves)
+    return {
+      moves: null,
+      count: 0,
+      cross: false,
+      slots: [],
+      edges: 0,
+      turn: 0,
+    };
+  const turns = `${held} ${moves.join(" ")}`;
+  const state = cubeState(3, turns);
   const cross = crossSolved(state);
   return {
     moves,
     count: moves.filter((move) => !/^[xyz]/.test(move)).length,
     cross,
     slots: cross ? slotsSolved(state) : [],
+    ...(cross ? { edges: 4, turn: 0 } : crossEdges(turns)),
   };
 }
 

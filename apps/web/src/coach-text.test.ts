@@ -201,6 +201,36 @@ test("every kind of finding has words, and none of them shouts or advises", () =
       restChange: -0.09,
       solves: 600,
     },
+    {
+      ...base,
+      kind: "cross",
+      perMoveMs: 340,
+      plannedMs: 120,
+      solves: 1700,
+      inspectionMs: 2400,
+      easyMs: 2300,
+      hardMs: 2700,
+    },
+    {
+      ...base,
+      kind: "cross",
+      perMoveMs: 280,
+      plannedMs: 140,
+      solves: 900,
+      inspectionMs: 6100,
+      easyMs: 4800,
+      hardMs: 8200,
+    },
+    {
+      ...base,
+      kind: "cross",
+      perMoveMs: 260,
+      plannedMs: 130,
+      solves: 400,
+      inspectionMs: null,
+      easyMs: null,
+      hardMs: null,
+    },
   ];
   for (const language of ["en", "ru"] as const)
     for (const found of all) {
@@ -220,6 +250,14 @@ test("every kind of finding has words, and none of them shouts or advises", () =
   expect(line("en", all[12] as CoachInsight)).toBe(
     "36 of your 1240 solves ran over 19.80. Without them your mean would be 0.34 lower, 13.91 instead of 14.25.",
   );
+  const crosses = all.filter((found) => found.kind === "cross");
+  expect(line("en", crosses[0] as CoachInsight)).toBe(
+    "Each extra move in your shortest cross costs 0.34 s, over 1700 solves. Planned whole in inspection, a move would cost about 0.12 s. You inspect 2.4 s on average, about as long for a hard cross as for an easy one.",
+  );
+  expect(line("ru", crosses[1] as CoachInsight)).toContain(
+    "4.8 с на крест до 5 ходов, 8.2 с на крест от 7 ходов.",
+  );
+  expect(line("en", crosses[2] as CoachInsight)).not.toContain("You inspect");
   expect(line("ru", all[13] as CoachInsight)).toBe(
     "Доля DNF выросла с 1.2% до 3.6%: 18 за последние 500 сборок против 6 за 500 до них.",
   );

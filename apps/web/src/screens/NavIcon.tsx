@@ -3,6 +3,7 @@
 
 export type NavIconName =
   | "train"
+  | "trainers"
   | "progress"
   | "keys"
   | "settings"
@@ -14,6 +15,12 @@ const paths: Record<NavIconName, readonly string[]> = {
   train: [
     "M12 6.75C10.4 5.5 8.1 5 4.75 5v12.75c3.35 0 5.65.5 7.25 1.75 1.6-1.25 3.9-1.75 7.25-1.75V5C15.9 5 13.6 5.5 12 6.75Z",
     "M12 6.75V19.5",
+  ],
+  // A dumbbell: practice, drill by drill.
+  trainers: [
+    "M5.25 7.25h2.5v9.5h-2.5zM16.25 7.25h2.5v9.5h-2.5z",
+    "M7.75 12h8.5",
+    "M3.25 10v4M20.75 10v4",
   ],
   // A calm trend over the corner of two axes.
   progress: ["M4.5 4.5v15h15", "M8 15c1.5-2.5 2.75-3.5 4-2.75S14.5 13 19 8"],

@@ -1,4 +1,10 @@
-import { countedSeries, eventInfo } from "@cubehaus/core";
+import {
+  type CrossColour,
+  countedSeries,
+  eventInfo,
+  faceOfCrossColour,
+} from "@cubehaus/core";
+import { crossLengths } from "@cubehaus/cube/cross";
 import type { ProgressScope, ProgressSeries, Store } from "@cubehaus/storage";
 import { type Coach, coach } from "./coach";
 import { type DailyTotal, dailyMedians, dailyTotals, localDayKey } from "./day";
@@ -21,6 +27,8 @@ export type ProgressRequest = {
   period?: ProgressPeriod | null;
   /** Decimal places on show: times count as countedMs at this precision. */
   precision?: 2 | 3;
+  /** 3×3: the colour held at the bottom, for solves with no cross colour of their own. */
+  crossColour?: CrossColour | undefined;
 };
 
 type Details = ReturnType<typeof progressDetails>;
@@ -132,6 +140,28 @@ function closest(
     : before;
 }
 
+/** Scrambles whose cross was measured, by colour and scramble; kept across reads. */
+const crossCache = new Map<string, number>();
+
+/** Each solve's shortest cross on its own colour, or the one held; NaN unread. */
+function crossLengthsOf(
+  scrambles: readonly string[],
+  colours: readonly (CrossColour | null)[] | undefined,
+  held: CrossColour,
+): Float64Array {
+  if (crossCache.size > 200_000) crossCache.clear();
+  return Float64Array.from(scrambles, (scramble, index) => {
+    const face = faceOfCrossColour(colours?.[index] ?? held);
+    const key = `${face} ${scramble}`;
+    let length = crossCache.get(key);
+    if (length === undefined) {
+      length = crossLengths(scramble, [face])?.[face] ?? NaN;
+      crossCache.set(key, length);
+    }
+    return length;
+  });
+}
+
 export function createProgressReader(store: Store) {
   let revision = -1;
   let counts: Promise<Record<string, number>> | undefined;
@@ -170,6 +200,7 @@ export function createProgressReader(store: Store) {
         options.stat,
         options.period ?? null,
         options.precision ?? 2,
+        options.crossColour ?? null,
         options.timeZone,
         localDayKey(options.now, options.timeZone),
       ]);
@@ -262,6 +293,13 @@ export function createProgressReader(store: Store) {
                   inspectionMs: data.inspectionMs,
                   splits,
                   recent,
+                  crossLength: data.scrambles
+                    ? crossLengthsOf(
+                        data.scrambles,
+                        data.crossColours,
+                        options.crossColour ?? "white",
+                      )
+                    : undefined,
                 },
                 {
                   now: options.now,

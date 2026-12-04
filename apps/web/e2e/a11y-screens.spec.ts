@@ -305,6 +305,16 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "the cross trainer with its answers",
+    open: async (page) => {
+      await page.goto(trainer("cross"));
+      for (let press = 0; press < 3; press++)
+        await page.locator('[data-action="tr-primary"]').click();
+      await page.locator('[data-action="tr-solved"]').click();
+      await expect(part(page, "tr-solutions")).toBeVisible();
+    },
+  },
+  {
     name: "the xcross trainer with its answers",
     open: async (page) => {
       await page.goto(trainer("xcross"));

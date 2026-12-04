@@ -61,6 +61,49 @@ const CUBEFREAK = "https://cubefreak.net/speed/cfop/cross.php";
 const ex = EXAMPLES;
 
 const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
+  cross: {
+    title: "Cross",
+    blocks: [
+      {
+        p: "Use a real cube. You plan the whole cross in inspection and make it without looking, so your eyes are free for the first pair. A cross you finish planning while you turn costs more per move than one you only have to make.",
+      },
+      { h: "Planning" },
+      {
+        steps: [
+          "Find the four edges of the cross colour before you plan a single move.",
+          "Place the edges relative to each other, not to the centres: each next to its neighbours in the order the side colours go round the cube. One turn of the bottom layer at the end lines all four up with the centres.",
+          "Plan from the grip you solve in, with no rotations. Every move of the plan is one you can make from there.",
+          "Go through the whole plan once in your head before you press.",
+        ],
+      },
+      { h: "Making it" },
+      {
+        p: "Close your eyes or look away, make the moves, then look and answer. If you peek, you will not see where the plan broke.",
+      },
+      { h: "With the pair" },
+      {
+        p: "Once the cross comes out without looking, also follow where the first pair's corner and edge go while you make the cross. Cross + pair asks about both.",
+      },
+      { h: "How to practise" },
+      {
+        steps: [
+          "Start at 7: long crosses are where the time goes.",
+          "While you learn, 8 to 12 seconds of inspection is normal. It comes down as planning gets quicker.",
+          "When 9 of 10 come out solved at a level, go up one.",
+          "After each attempt, play the shortest cross and compare it with yours.",
+        ],
+      },
+      {
+        links: [
+          {
+            href: CUBEFREAK,
+            title: "Cubefreak: Cross",
+            note: "Cross planning, looking ahead and the extended cross.",
+          },
+        ],
+      },
+    ],
+  },
   xcross: {
     title: "X-cross",
     blocks: [
@@ -245,6 +288,49 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
 };
 
 const ru: typeof en = {
+  cross: {
+    title: "Крест",
+    blocks: [
+      {
+        p: "Возьмите настоящий куб. Вы планируете весь крест на инспекции и собираете его не глядя, а глаза в это время свободны для первой пары. Крест, который вы допланируете на ходу, обходится в каждом ходе дороже, чем крест, который остаётся только собрать.",
+      },
+      { h: "Планирование" },
+      {
+        steps: [
+          "Сначала найдите все четыре ребра цвета креста и только потом планируйте ходы.",
+          "Ставьте рёбра относительно друг друга, а не центров: каждое рядом с соседями, в том порядке, в каком цвета боковых сторон идут вокруг куба. В конце один поворот нижнего слоя совмещает все четыре с центрами.",
+          "Планируйте из того хвата, в котором собираете, без перехватов куба. Каждый ход плана должен делаться из этого положения.",
+          "Прежде чем нажать, пройдите весь план в уме от начала до конца.",
+        ],
+      },
+      { h: "Сборка" },
+      {
+        p: "Закройте глаза или отведите взгляд, сделайте ходы, потом посмотрите и ответьте. Подглядев, вы не узнаете, где сломался план.",
+      },
+      { h: "С парой" },
+      {
+        p: "Когда крест стабильно выходит не глядя, следите ещё и за тем, куда уходят угол и ребро первой пары, пока вы собираете крест. «Крест + пара» спрашивает об обоих.",
+      },
+      { h: "Как тренироваться" },
+      {
+        steps: [
+          "Начните с уровня 7: больше всего времени уходит на длинные кресты.",
+          "Пока вы учитесь, инспекция в 8–12 секунд — это нормально. Она сократится, когда планирование ускорится.",
+          "Когда на уровне собираются 9 из 10, переходите на следующий.",
+          "После каждой попытки проиграйте кратчайший крест и сравните со своим.",
+        ],
+      },
+      {
+        links: [
+          {
+            href: CUBEFREAK,
+            title: "Cubefreak: Cross",
+            note: "Планирование креста, lookahead и расширенный крест (на английском).",
+          },
+        ],
+      },
+    ],
+  },
   xcross: {
     title: "X-кросс",
     blocks: [

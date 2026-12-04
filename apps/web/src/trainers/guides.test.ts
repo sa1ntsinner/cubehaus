@@ -90,7 +90,7 @@ describe("the guides' examples, played on the model", () => {
 
 describe("the guides in two languages", () => {
   it("have the same parts in the same order, with the same examples, tables and links", () => {
-    for (const id of ["xcross", "pair", "pll", "oll"] as const) {
+    for (const id of ["cross", "xcross", "pair", "pll", "oll"] as const) {
       const en = GUIDES.en[id];
       const ru = GUIDES.ru[id];
       expect(ru.blocks.map(kind), id).toEqual(en.blocks.map(kind));

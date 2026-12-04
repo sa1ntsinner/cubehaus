@@ -32,7 +32,8 @@ const tested: Record<CoachInsight["kind"], string> = {
   plateau: "a daily median that holds still",
   outliers: "a material cost of the slowest solves",
   rate: "a change in the DNF or +2 rate",
-  inspection: "an effect of inspection time",
+  inspection: "an effect of inspection time, with the cross length taken out",
+  cross: "a cost per move of the shortest cross above a planned cross",
   splits: "a split phase that stopped improving",
 };
 

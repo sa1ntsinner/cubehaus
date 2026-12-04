@@ -123,6 +123,11 @@
 [data-part="tr-clock"][data-off] {
   display: none;
 }
+/* The cross trainer keeps the clock's room before and after the inspection. */
+[data-trainer="cross"] [data-part="tr-clock"][data-off] {
+  display: block;
+  visibility: hidden;
+}
 [data-part="tr-field"] {
   box-sizing: border-box;
   width: 100%;
@@ -657,12 +662,15 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   [data-part="tr-row-kind"] {
     display: none;
   }
-  /* Six levels on one line of a phone. */
-  [data-trainer="xcross"] [data-part="train-show"] {
+  /* Five or six levels on one line of a phone. */
+  :is([data-trainer="xcross"], [data-trainer="cross"])
+    [data-part="train-show"] {
     flex-wrap: nowrap;
     gap: 0;
   }
-  [data-trainer="xcross"] [data-part="train-show"] > button {
+  :is([data-trainer="xcross"], [data-trainer="cross"])
+    [data-part="train-show"]
+    > button {
     min-width: 40px;
     white-space: nowrap;
   }
@@ -825,8 +833,21 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   height: 52px;
 }
 
-/* The trainers' four words stand beside the way back on every phone: they are short. */
+/* The trainers' five words stand in one line on every phone; on the narrowest, in
+   Russian, the line scrolls sideways rather than break a word. */
 @media (max-width: 359px) {
+  main[data-trainers] [data-part="train-sets"] {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  main[data-trainers] [data-part="train-sets"] button {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* The xcross trainer's seven levels take two lines on the narrowest phones. */
+  [data-trainer="xcross"] [data-part="train-show"] {
+    flex-wrap: wrap;
+  }
   [data-part="tr-tiles"][data-set="pll"] {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }

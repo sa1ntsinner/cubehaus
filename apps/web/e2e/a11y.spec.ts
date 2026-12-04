@@ -476,6 +476,7 @@ test("the page title follows the screen and language", async ({ page }) => {
   await expect(page).toHaveTitle("cubehaus");
   // The trainer is on by default; a stored Off sends its links back to the timer.
   await expect(page.locator('[data-action="train"]')).toHaveCount(1);
+  await expect(page.locator('[data-action="trainers"]')).toHaveCount(1);
   await page.goto("/#/settings/timer");
   await choose(
     page.locator('[data-setting="algorithms"] [data-part="choice"]'),

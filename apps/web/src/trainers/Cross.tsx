@@ -1,0 +1,512 @@
+import type { Face } from "@cubehaus/cube";
+import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
+import { SLOTS, type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
+import {
+  bestLength,
+  CROSS_LEVELS,
+  type CrossLevel,
+  type CrossPlan,
+  scrambleFor,
+} from "@cubehaus/cube/plan";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { browserCallOutputs, createCaller } from "../calls";
+import { Choice } from "../screens/Choice";
+import { textFor } from "../text";
+import { crossAttempt, LOG } from "./log";
+import { Player } from "./Player";
+import {
+  nextSeed,
+  ProgressLine,
+  STILL,
+  Swatch,
+  TEST,
+  type TrainerProps,
+  useAttempts,
+  useFocusOn,
+  usePlanClient,
+  useStored,
+} from "./shared";
+import type { CrossMode } from "./words";
+
+const MODES: readonly CrossMode[] = ["cross", "pair"];
+const isLevel = (value: string): value is CrossLevel =>
+  (CROSS_LEVELS as readonly string[]).includes(value);
+const isMode = (value: string): value is CrossMode =>
+  (MODES as readonly string[]).includes(value);
+/** The official inspection, with its calls at 8 and 12 seconds. */
+const INSPECTION_S = 15;
+
+type Phase = "ready" | "inspect" | "execute" | "answer" | "revealed";
+type Task = {
+  plan: CrossPlan;
+  faces: Record<Face, Face>;
+  scramble: string;
+  level: CrossLevel;
+  mode: CrossMode;
+};
+type Answer = { cross: boolean; pair: boolean | null };
+type Row = { key: string; slot: Slot | null; moves: string[] };
+
+/**
+ * Planning the cross in inspection and making it without looking (DESIGN.md section
+ * 14c): a scramble for the real cube, the cube as it is held, then three presses of
+ * Space or the screen (start the inspection, the plan is ready, the cross is made) and
+ * the person's word on what came out. The shortest crosses follow, played on the cube;
+ * with the pair asked for, the shortest xcross for each slot too.
+ */
+export function Cross({ app, view, t }: TrainerProps) {
+  const client = usePlanClient();
+  const [level, setLevel] = useStored(
+    app,
+    view,
+    "trainers.cross.level",
+    "seven",
+    isLevel,
+  );
+  const [mode, setMode] = useStored(
+    app,
+    view,
+    "trainers.cross.mode",
+    "cross",
+    isMode,
+  );
+  const { attempts, add } = useAttempts(app, view, LOG.cross);
+  const own = holdingFaces(view.settings.holding).D as Face;
+  const holdingNow = view.settings.holding;
+  const language: "en" | "ru" = view.settings.language === "ru" ? "ru" : "en";
+
+  const [task, setTask] = useState<Task | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [round, setRound] = useState(0);
+  const [phase, setPhase] = useState<Phase>("ready");
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [selected, setSelected] = useState(0);
+  const [left, setLeft] = useState<number | null>(null);
+  // The instants of the presses, on the events' own clock.
+  const marks = useRef({ start: 0, ready: 0, done: 0 });
+
+  // The judge's calls at 8 and 12 seconds, as the timer makes them.
+  const [outputs] = useState(browserCallOutputs);
+  const settings = useRef({ calls: view.settings.calls, language });
+  settings.current = { calls: view.settings.calls, language };
+  const caller = useMemo(
+    () =>
+      createCaller(
+        () => ({
+          mode: settings.current.calls,
+          language: settings.current.language,
+          words: textFor(settings.current.language).calls,
+        }),
+        outputs,
+      ),
+    [outputs],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble.
+  useEffect(() => {
+    if (level === null || mode === null) return;
+    let stale = false;
+    setTask(null);
+    setPhase("ready");
+    setAnswer(null);
+    setSelected(0);
+    const holding = holdingWithBottom(holdingNow, own);
+    client.cross(level, nextSeed()).then(
+      (plan) => {
+        if (stale) return;
+        setFailed(false);
+        setTask({
+          plan,
+          faces: holdingFaces(holding) as Record<Face, Face>,
+          scramble: scrambleFor(plan.held, holding),
+          level,
+          mode,
+        });
+      },
+      () => {
+        if (!stale) setFailed(true);
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [client, level, mode, own, holdingNow, round]);
+
+  // The inspection clock: whole seconds left, down to zero; the plan's time runs on.
+  useEffect(() => {
+    if (phase !== "inspect") {
+      setLeft(null);
+      return;
+    }
+    if (STILL) {
+      setLeft(INSPECTION_S);
+      return;
+    }
+    const called = new Set<number>();
+    const tick = () => {
+      const gone = (performance.now() - marks.current.start) / 1000;
+      for (const at of [8, 12] as const)
+        if (gone >= at && !called.has(at)) {
+          called.add(at);
+          caller.call(at);
+        }
+      setLeft(Math.max(0, Math.ceil(INSPECTION_S - gone)));
+    };
+    tick();
+    const timer = window.setInterval(tick, 100);
+    return () => window.clearInterval(timer);
+  }, [phase, caller]);
+
+  const rows = useMemo<Row[]>(() => {
+    if (!task) return [];
+    const crosses = task.plan.crosses.map((moves, index) => ({
+      key: `cross-${index}`,
+      slot: null,
+      moves,
+    }));
+    if (task.mode === "cross") return crosses;
+    const pairs = SLOTS.map((slot) => ({
+      key: slot,
+      slot,
+      moves: task.plan.slots[slot],
+    })).sort((a, b) => a.moves.length - b.moves.length);
+    return [...crosses, ...pairs];
+  }, [task]);
+
+  const main = useFocusOn(`${round}/${phase}/${task ? 1 : 0}`);
+
+  const record = (said: Answer) => {
+    if (!task) return;
+    const { start, ready, done } = marks.current;
+    add(
+      crossAttempt(
+        {
+          caseId: task.mode === "pair" ? `pair-${task.level}` : task.level,
+          scramble: task.scramble,
+          cross: task.plan.cross.length,
+          best: bestLength(task.plan),
+          planMs: ready - start,
+          execMs: done - ready,
+          crossSolved: said.cross,
+          pairSolved: said.pair,
+        },
+        Date.now(),
+      ),
+    );
+    setAnswer(said);
+    setSelected(0);
+    setPhase("revealed");
+  };
+
+  /** The one press each phase waits for: Space, a tap or a click. */
+  const press = (at: number) => {
+    if (!task) return;
+    if (phase === "ready") {
+      if (view.settings.calls !== "off") outputs.unlock();
+      marks.current.start = at;
+      setPhase("inspect");
+    } else if (phase === "inspect") {
+      marks.current.ready = at;
+      setPhase("execute");
+    } else if (phase === "execute") {
+      marks.current.done = at;
+      setPhase("answer");
+    } else if (phase === "revealed") setRound((n) => n + 1);
+  };
+  const latest = useRef({ press, record, phase, mode: task?.mode });
+  latest.current = { press, record, phase, mode: task?.mode };
+
+  useEffect(() => {
+    const OURS =
+      '[data-action="tr-primary"], [data-action="tr-solved"], [data-action="tr-cross-only"], [data-action="tr-not-solved"]';
+    const kind = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return "page";
+      if (target.closest("input, select, textarea, [contenteditable]"))
+        return "field";
+      if (target.closest(OURS)) return "ours";
+      return target.closest("button, a, summary") ? "control" : "page";
+    };
+    function down(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
+      const on = kind(event.target);
+      if (event.altKey || on === "field") return;
+      const now = latest.current;
+      if (event.code === "Space") {
+        // Another control keeps its own Space; the trainer's buttons are the trainer's.
+        if (on === "control") return;
+        event.preventDefault();
+        if (event.repeat || now.phase === "answer") return;
+        now.press(event.timeStamp);
+        return;
+      }
+      if (now.phase !== "answer" || event.repeat) return;
+      const pair = now.mode === "pair";
+      if (event.code === "KeyY" || (event.code === "Enter" && on === "page")) {
+        event.preventDefault();
+        now.record({ cross: true, pair: pair ? true : null });
+      } else if (event.code === "KeyC" && pair) {
+        event.preventDefault();
+        now.record({ cross: true, pair: false });
+      } else if (event.code === "KeyN") {
+        event.preventDefault();
+        now.record({ cross: false, pair: pair ? false : null });
+      }
+    }
+    // A button activates on the release of Space: kept from doing it twice.
+    function up(event: KeyboardEvent) {
+      const on = kind(event.target);
+      if (event.code === "Space" && (on === "page" || on === "ours"))
+        event.preventDefault();
+    }
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, []);
+
+  if (failed) return <p data-part="tr-note">{t.failed}</p>;
+  if (!task || level === null || mode === null)
+    return (
+      <section data-part="tr-task" data-trainer="cross" data-phase="loading">
+        <p data-part="tr-note" role="status">
+          {t.loading}
+        </p>
+      </section>
+    );
+
+  const c = t.c;
+  const pairMode = task.mode === "pair";
+  const shown = rows[selected] ?? rows[0];
+  const marked =
+    phase === "revealed" && shown?.slot
+      ? [slotCorner(shown.slot), slotEdge(shown.slot)]
+      : undefined;
+  const pairName = (slot: Slot) =>
+    t.pairOf(
+      t.colour[task.faces[slot[0] as Face]],
+      t.colour[task.faces[slot[1] as Face]],
+    );
+  const { start, ready, done } = marks.current;
+  const said =
+    phase === "ready"
+      ? c.say.ready
+      : phase === "inspect"
+        ? pairMode
+          ? c.say.inspectPair
+          : c.say.inspect
+        : phase === "execute"
+          ? c.say.execute
+          : phase === "answer"
+            ? pairMode
+              ? c.say.answerPair
+              : c.say.answer
+            : null;
+  const answerWord = !answer
+    ? ""
+    : !answer.cross
+      ? c.notSolved
+      : answer.pair === null
+        ? c.solved
+        : answer.pair
+          ? c.both
+          : c.crossOnly;
+  const primary =
+    phase === "ready"
+      ? c.start
+      : phase === "inspect"
+        ? c.ready
+        : phase === "execute"
+          ? c.done
+          : t.next;
+
+  return (
+    <section
+      data-part="tr-task"
+      data-trainer="cross"
+      data-phase={phase}
+      data-mode={task.mode}
+      data-test-cross={TEST ? task.plan.cross.join(" ") : undefined}
+    >
+      <div data-part="tr-main">
+        <Player
+          held={task.plan.held}
+          moves={phase === "revealed" && shown ? shown.moves : []}
+          faces={task.faces}
+          marked={marked}
+          label={t.cube(t.colour[task.faces.D])}
+          words={t.player}
+          controls={phase === "revealed"}
+        />
+        <div data-part="tr-side">
+          <p data-part="tr-scramble">{task.scramble}</p>
+          {phase !== "revealed" && (
+            // Kept in place before and after the inspection, so nothing under it moves.
+            <p
+              data-part="tr-clock"
+              role="timer"
+              aria-label={left === 0 ? t.x.over : t.x.clock}
+              data-over={left === 0 || undefined}
+              data-off={left === null || undefined}
+            >
+              {left ?? ""}
+            </p>
+          )}
+          {said && (
+            <p data-part="tr-said" role="status">
+              {said}
+            </p>
+          )}
+          {phase === "answer" ? (
+            <div data-part="tr-actions">
+              <button
+                ref={main}
+                type="button"
+                data-action="tr-solved"
+                aria-keyshortcuts="Y"
+                title="Y"
+                onClick={() =>
+                  record({ cross: true, pair: pairMode ? true : null })
+                }
+              >
+                {pairMode ? c.both : c.solved}
+              </button>
+              {pairMode && (
+                <button
+                  type="button"
+                  data-action="tr-cross-only"
+                  aria-keyshortcuts="C"
+                  title="C"
+                  onClick={() => record({ cross: true, pair: false })}
+                >
+                  {c.crossOnly}
+                </button>
+              )}
+              <button
+                type="button"
+                data-action="tr-not-solved"
+                aria-keyshortcuts="N"
+                title="N"
+                onClick={() =>
+                  record({ cross: false, pair: pairMode ? false : null })
+                }
+              >
+                {c.notSolved}
+              </button>
+            </div>
+          ) : (
+            <>
+              {phase === "revealed" && (
+                <>
+                  <p data-part="tr-verdict" role="status">
+                    {c.verdict(answerWord, ready - start, done - ready)}
+                  </p>
+                  <ol data-part="tr-solutions" aria-label={t.x.solutions}>
+                    {rows.map((row, index) => (
+                      <li key={row.key}>
+                        <button
+                          type="button"
+                          data-action="tr-solution"
+                          data-row={row.slot ?? "cross"}
+                          aria-pressed={index === selected}
+                          onClick={() => setSelected(index)}
+                        >
+                          <span data-part="tr-row-name">
+                            {row.slot === null ? (
+                              // The crosses are one list: named once.
+                              index === 0 ? (
+                                t.x.crossRow
+                              ) : (
+                                ""
+                              )
+                            ) : (
+                              <>
+                                <span data-part="tr-row-kind">
+                                  {t.tabs.xcross}
+                                </span>
+                                {row.slot}
+                                <span data-part="tr-pair-mark">
+                                  <Swatch
+                                    face={task.faces[row.slot[0] as Face]}
+                                  />
+                                  <Swatch
+                                    face={task.faces[row.slot[1] as Face]}
+                                  />
+                                </span>
+                                <span data-part="train-said">
+                                  , {pairName(row.slot)},
+                                </span>
+                              </>
+                            )}
+                          </span>
+                          <span data-part="tr-moves">
+                            {row.moves.join(" ")}
+                          </span>
+                          <span data-part="tr-count">{row.moves.length}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              )}
+              <div data-part="tr-actions">
+                <button
+                  ref={main}
+                  type="button"
+                  data-action="tr-primary"
+                  aria-keyshortcuts="Space"
+                  title={c.space}
+                  onClick={(event) => press(event.timeStamp)}
+                >
+                  {primary}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      <div data-part="tr-options">
+        <fieldset data-part="train-show" aria-label={t.x.level}>
+          {CROSS_LEVELS.map((id) => (
+            <button
+              key={id}
+              type="button"
+              data-action="tr-level"
+              data-level={id}
+              aria-pressed={id === level}
+              title={c.levelNames[id]}
+              onClick={() => setLevel(id)}
+            >
+              {c.levels[id]}
+            </button>
+          ))}
+        </fieldset>
+        <div data-part="tr-choices">
+          <Choice
+            value={mode}
+            data-action="tr-cross-mode"
+            aria-label={c.mode}
+            onChange={(next) => setMode(next as CrossMode)}
+          >
+            {MODES.map((id) => (
+              <option key={id} value={id}>
+                {c.modes[id]}
+              </option>
+            ))}
+          </Choice>
+        </div>
+      </div>
+      <ProgressLine
+        attempts={attempts}
+        caseId={mode === "pair" ? `pair-${level}` : level}
+        t={t}
+        say={(figures) => [
+          t.solvedRate(figures.rate),
+          ...(figures.ms === null ? [] : [c.planMedian(figures.ms)]),
+          ...(figures.execMs === null ? [] : [c.madeMedian(figures.execMs)]),
+        ]}
+      />
+    </section>
+  );
+}

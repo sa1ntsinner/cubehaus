@@ -302,6 +302,50 @@ export function solveCross(scramble: string, face: Face): CrossResult {
   return { moves, length: moves.length };
 }
 
+/** Each face's opposite, by index in U L F R B D. */
+const OPPOSITE_OF = [5, 3, 4, 1, 2, 0];
+
+/**
+ * Several shortest crosses, up to `most`, each a different route: no face turned twice
+ * in a row, and of two opposite faces turned one after the other only one order (the
+ * other is the same route). Found by walking down the distances in move order.
+ */
+export function solveCrosses(
+  scramble: string,
+  face: Face,
+  most = 4,
+): string[][] {
+  const table = crossTable();
+  const found: string[][] = [];
+  const path: number[] = [];
+  const walk = (state: CrossState) => {
+    if (found.length >= most) return;
+    const distance = table[state] as number;
+    if (distance === 0) {
+      found.push(path.map((move) => unframedMove(move, face)));
+      return;
+    }
+    const last = path.at(-1);
+    for (let move = 0; move < CROSS_MOVES.length; move++) {
+      if (last !== undefined) {
+        const lastFace = Math.floor(last / 3);
+        const thisFace = Math.floor(move / 3);
+        if (lastFace === thisFace) continue;
+        // Two opposite faces in a row are one route: only the later face goes second.
+        if (OPPOSITE_OF[thisFace] === lastFace && thisFace < lastFace) continue;
+      }
+      const next = crossMove(state, move);
+      if (table[next] !== distance - 1) continue;
+      path.push(move);
+      walk(next);
+      path.pop();
+      if (found.length >= most) return;
+    }
+  };
+  walk(crossStateOf(scramble, face));
+  return found;
+}
+
 /**
  * The shortest cross on each face asked for (a face is its colour's name in the
  * scramble's orientation: U white), or null when the scramble has a turn other than the

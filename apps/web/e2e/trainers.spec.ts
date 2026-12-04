@@ -94,9 +94,9 @@ test.describe("on a desktop", () => {
     await choose(action(page, "train-puzzle"), "trainers");
     await expect(page).toHaveURL(/#\/trainers/);
     await expect(page.locator("h1")).toHaveText("Trainers");
-    const section = task(page, "xcross");
-    await expect(section).toHaveAttribute("data-phase", "plan");
-    // The timer under this screen hears nothing of it.
+    // The cross trainer comes first; Space is its own, and the timer under it hears nothing.
+    const section = task(page, "cross");
+    await expect(section).toHaveAttribute("data-phase", "ready");
     const timer = page.locator("main[data-phase]");
     const phase = await timer.getAttribute("data-phase");
     await page.locator("h1").click();
@@ -106,7 +106,7 @@ test.describe("on a desktop", () => {
     await page.keyboard.up("Space");
     await page.waitForTimeout(200);
     await expect(timer).toHaveAttribute("data-phase", phase as string);
-    await expect(section).toHaveAttribute("data-phase", "plan");
+    await expect(section).toHaveAttribute("data-phase", "inspect");
     // The word at the bar's far end leads back to a puzzle's sets; Escape to the timer.
     await choose(action(page, "train-puzzle"), "222");
     await expect(page).toHaveURL(/#\/train\/two-oll\/learn/);
@@ -114,6 +114,132 @@ test.describe("on a desktop", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("main[data-part='train']")).toHaveCount(0);
     await expect(page.locator("main[data-phase]")).toBeVisible();
+  });
+
+  test("the trainers have their own picture in the timer's row, reached by keys too", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(sessionButton(page)).toBeEnabled();
+    const link = action(page, "trainers");
+    await expect(link).toHaveAccessibleName("Trainers");
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#\/trainers/);
+    await expect(task(page, "cross")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("main[data-part='train']")).toHaveCount(0);
+  });
+
+  test("cross: planned and made with Space, answered with keys, then the shortest crosses play", async ({
+    page,
+  }) => {
+    await open(page, "cross");
+    const section = task(page, "cross");
+    await expect(section).toHaveAttribute("data-phase", "ready");
+    await expect(
+      page.locator('[data-action="tr-level"][data-level="seven"]'),
+    ).toHaveAttribute("aria-pressed", "true");
+    const cross = (await section.getAttribute("data-test-cross")) as string;
+    expect(cross.split(" ")).toHaveLength(7);
+    const scramble = await part(page, "tr-scramble").textContent();
+
+    await page.locator("h1").click();
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "inspect");
+    await expect(part(page, "tr-clock")).toHaveText(/^1[0-5]$/);
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "execute");
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "answer");
+    // Space does not answer for the person.
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "answer");
+    await page.keyboard.press("y");
+    await expect(section).toHaveAttribute("data-phase", "revealed");
+    await expect(part(page, "tr-verdict")).toContainText("Solved. Plan");
+    // Each cross shown is a shortest one.
+    const counts = await part(page, "tr-solutions")
+      .locator('[data-part="tr-count"]')
+      .allTextContents();
+    expect(counts.length).toBeGreaterThan(0);
+    for (const count of counts) expect(count).toBe("7");
+    await expect(action(page, "tr-solution").first()).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await action(page, "tr-later").click();
+    await expect(part(page, "tr-step")).toHaveText(/^1\s*\/\s*7$/);
+    await expect(part(page, "tr-progress")).toContainText("100% solved");
+    await expect(part(page, "tr-progress")).toContainText("plan");
+
+    // The next scramble, and a miss said with N. A button of the player keeps its own
+    // Space while it has the focus.
+    await page.locator("h1").click();
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "ready");
+    await expect(part(page, "tr-scramble")).not.toHaveText(scramble as string);
+    for (const phase of ["inspect", "execute", "answer"]) {
+      await page.keyboard.press("Space");
+      await expect(section).toHaveAttribute("data-phase", phase);
+    }
+    await page.keyboard.press("n");
+    await expect(part(page, "tr-verdict")).toContainText("Not solved.");
+    await expect(part(page, "tr-progress")).toContainText("50% solved");
+
+    // A level is kept.
+    await level(page, "five");
+    expect(
+      ((await section.getAttribute("data-test-cross")) as string).split(" ")
+        .length,
+    ).toBeLessThanOrEqual(5);
+    await page.reload();
+    await expect(
+      page.locator('[data-action="tr-level"][data-level="five"]'),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("cross + pair: answered for the cross and the pair, the xcross shown for each slot", async ({
+    page,
+  }) => {
+    await open(page, "cross");
+    const section = task(page, "cross");
+    await expect(section).toHaveAttribute("data-phase", "ready");
+    await choose(action(page, "tr-cross-mode"), "pair");
+    await expect(section).toHaveAttribute("data-mode", "pair");
+    await expect(section).toHaveAttribute("data-phase", "ready");
+    for (const phase of ["inspect", "execute", "answer"]) {
+      await action(page, "tr-primary").click();
+      await expect(section).toHaveAttribute("data-phase", phase);
+    }
+    await expect(action(page, "tr-cross-only")).toBeVisible();
+    await page.keyboard.press("c");
+    await expect(part(page, "tr-verdict")).toContainText("Cross only.");
+    // The crosses, then the four pairs' xcrosses, shortest first.
+    await expect(
+      page.locator('[data-action="tr-solution"]:not([data-row="cross"])'),
+    ).toHaveCount(4);
+    const pairs = await page
+      .locator(
+        '[data-action="tr-solution"]:not([data-row="cross"]) [data-part="tr-count"]',
+      )
+      .allTextContents();
+    expect(pairs.map(Number)).toEqual(
+      [...pairs.map(Number)].sort((a, b) => a - b),
+    );
+    await page
+      .locator('[data-action="tr-solution"]:not([data-row="cross"])')
+      .first()
+      .click();
+    await action(page, "tr-later").click();
+    await expect(part(page, "tr-step")).toHaveText(/^1\s*\//);
+    // The mode is its own line of figures.
+    await expect(part(page, "tr-progress")).toContainText("100% solved");
+    await page.reload();
+    await expect(action(page, "tr-cross-mode")).toHaveAttribute(
+      "data-value",
+      "pair",
+    );
   });
 
   test("xcross: a typed solution is checked, the answers play on the cube, and the level is kept", async ({
@@ -178,6 +304,62 @@ test.describe("on a desktop", () => {
     await expect(action(page, "tr-limit")).toHaveAttribute("data-value", "0");
     await expect(part(page, "tr-clock")).toHaveText("");
     await expect(part(page, "tr-progress")).not.toBeEmpty();
+  });
+
+  test("xcross: a typed solution that misses the cross says how far it got", async ({
+    page,
+  }) => {
+    await open(page, "xcross");
+    const section = task(page, "xcross");
+    await expect(section).toHaveAttribute("data-phase", "plan");
+    const best = (
+      (await section.getAttribute("data-test-best")) as string
+    ).split(" ");
+    await action(page, "tr-enter").click();
+    // The shortest answer with a turn of the top added in the middle.
+    await part(page, "tr-field").fill(
+      [...best.slice(0, 1), "U", ...best.slice(1)].join(" "),
+    );
+    await action(page, "tr-primary").click();
+    await expect(section).toHaveAttribute("data-phase", "revealed");
+    await expect(part(page, "tr-verdict")).toContainText(
+      /of 4 cross edges are in place|four edges are together|^Cross/,
+    );
+  });
+
+  test("xcross, Worth it?: an x-cross or the cross and a pair, said in 8 seconds", async ({
+    page,
+  }) => {
+    await open(page, "xcross");
+    const section = task(page, "xcross");
+    await expect(section).toHaveAttribute("data-phase", "plan");
+    await level(page, "worth");
+    await expect(part(page, "tr-clock")).toHaveText(/^[0-8]$/);
+    await expect(action(page, "tr-limit")).toHaveCount(0);
+    await expect(action(page, "tr-primary")).toHaveCount(0);
+    const pays = (await section.getAttribute("data-test-worth")) === "true";
+    await page
+      .locator(
+        `[data-action="tr-worth"][data-value="${pays ? "xcross" : "plus"}"]`,
+      )
+      .click();
+    await expect(part(page, "tr-said").first()).toContainText("Right.");
+    // Then the plan goes on as on any level, and the answer is what was kept.
+    await action(page, "tr-primary").click();
+    await expect(section).toHaveAttribute("data-phase", "revealed");
+    await expect(action(page, "tr-worked")).toHaveCount(0);
+    await expect(part(page, "tr-progress")).toContainText("100% right");
+    const shown = await part(page, "tr-scramble").textContent();
+    await action(page, "tr-next").click();
+    await expect(part(page, "tr-scramble")).not.toHaveText(shown as string);
+    const next = (await section.getAttribute("data-test-worth")) === "true";
+    await page
+      .locator(
+        `[data-action="tr-worth"][data-value="${next ? "plus" : "xcross"}"]`,
+      )
+      .click();
+    await expect(part(page, "tr-said").first()).toContainText("Not this one.");
+    await expect(part(page, "tr-progress")).toContainText("50% right");
   });
 
   test("first pair: a place and its orientation are checked against the cube, then the cross plays", async ({
@@ -335,7 +517,7 @@ test.describe("on a desktop", () => {
   test("each trainer has a guide, in English and in Russian", async ({
     page,
   }) => {
-    for (const id of ["xcross", "pair", "pll", "oll"]) {
+    for (const id of ["cross", "xcross", "pair", "pll", "oll"]) {
       await open(page, id, "guide");
       const guide = page.locator(`[data-part="tr-guide"][data-guide="${id}"]`);
       await expect(guide.locator("h2").first()).toBeVisible();
@@ -368,6 +550,8 @@ test.describe("on a phone", () => {
     await choose(action(page, "train-puzzle"), "trainers");
     await expect(page).toHaveURL(/#\/trainers/);
     for (const [id, mode] of [
+      ["cross", "practice"],
+      ["cross", "guide"],
       ["pair", "practice"],
       ["xcross", "practice"],
       ["pll", "practice"],
@@ -400,6 +584,56 @@ test.describe("on a phone", () => {
     await page.locator('[data-action="train-set"][data-trainer="pair"]').tap();
     await expect(page).toHaveURL(/#\/trainers\/pair\/practice/);
     await expect(task(page, "pair")).toHaveAttribute("data-phase", "plan");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
+  });
+
+  test("one tap on the trainers' picture opens them, upright and on its side", async ({
+    page,
+  }) => {
+    for (const size of [
+      { width: 393, height: 852 },
+      { width: 320, height: 568 },
+      { width: 852, height: 393 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.goto("/");
+      const link = action(page, "trainers");
+      await expect(link).toBeVisible();
+      const box = await link.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size.width);
+      await link.tap();
+      await expect(task(page, "cross")).toBeVisible();
+    }
+  });
+
+  test("cross: the presses and the answer are taps on targets large enough", async ({
+    page,
+  }) => {
+    await open(page, "cross");
+    const section = task(page, "cross");
+    await expect(section).toHaveAttribute("data-phase", "ready");
+    // Measured at rest: a press shrinks a button for a moment.
+    const box = await action(page, "tr-primary").boundingBox();
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    for (const phase of ["inspect", "execute", "answer"]) {
+      await action(page, "tr-primary").tap();
+      await expect(section).toHaveAttribute("data-phase", phase);
+    }
+    for (const name of ["tr-solved", "tr-not-solved"]) {
+      const box = await action(page, name).boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+    await action(page, "tr-not-solved").tap();
+    await expect(section).toHaveAttribute("data-phase", "revealed");
+    await expect(part(page, "tr-verdict")).toContainText("Not solved.");
+    await expect(part(page, "tr-progress")).toContainText("0% solved");
+    await action(page, "tr-primary").tap();
+    await expect(section).toHaveAttribute("data-phase", "ready");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,

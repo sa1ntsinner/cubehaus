@@ -188,6 +188,7 @@ const en = {
     // the sheet of sets.
     trainers: "Trainers",
     trainerNames: {
+      cross: "Cross planning",
       xcross: "X-cross planning",
       pair: "First pair tracking",
       pll: "PLL recognition",
@@ -1406,6 +1407,7 @@ const ru: Text = {
     puzzle: "Головоломка",
     trainers: "Тренажёры",
     trainerNames: {
+      cross: "Планирование креста",
       xcross: "Планирование x-кросса",
       pair: "Слежение за первой парой",
       pll: "Распознавание PLL",

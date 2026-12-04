@@ -82,6 +82,10 @@ export type ProgressSeries = {
   plus2?: Float64Array;
   /** Timed events, from `scopedSeries`: inspection in ms, −1 where none was recorded. */
   inspectionMs?: Float64Array;
+  /** 3×3, from `scopedSeries`: each solve's scramble, for the length of its cross. */
+  scrambles?: string[];
+  /** 3×3, from `scopedSeries`: the colour each cross was built on, where one was. */
+  crossColours?: (CrossColour | null)[];
 };
 export type ColourSeries = ProgressSeries & { colours: CrossColour[] };
 
@@ -1767,7 +1771,21 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
                 plus2, COALESCE(inspection_ms, -1) ${where}`,
               params,
             );
-            return { values, startedAt, plus2, inspectionMs };
+            if (scope.event !== "333")
+              return { values, startedAt, plus2, inspectionMs };
+            // The cross analysis (coach.ts) reads each scramble and its cross colour.
+            const crosses = await db.all<{
+              scramble: string;
+              colour: CrossColour | null;
+            }>(`SELECT scramble, cross_colour AS colour ${where}`, params);
+            return {
+              values,
+              startedAt,
+              plus2,
+              inspectionMs,
+              scrambles: crosses.map((row) => row.scramble),
+              crossColours: crosses.map((row) => row.colour ?? null),
+            };
           }
           const rows = await db.all<SolveRow>(
             `SELECT ${solveFields} ${where}`,

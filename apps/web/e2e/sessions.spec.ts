@@ -1319,7 +1319,7 @@ test("standard and custom rolling averages follow the shown solve and persist", 
     page.locator("[data-solve-id]").first().locator('[data-part="solve-no"]'),
   ).toHaveText("60");
   await slot("ao5").focus();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Shift+Enter");
   await expect(picker).toBeVisible();
   const custom = picker.locator('[data-part="custom-stat"] input');
   await custom.focus();
@@ -1329,12 +1329,12 @@ test("standard and custom rolling averages follow the shown solve and persist", 
   await page.keyboard.up("Space");
   await picker.locator('[data-stat-choice="ao50"]').click();
   await expect(displayed("ao50")).toHaveText(averageAt(50, 59));
-  await slot("ao12").click();
+  await slot("ao12").click({ button: "right" });
   await custom.fill("20");
   await custom.press("Enter");
   await expect(displayed("ao20")).not.toHaveText("");
   await expect(displayed("ao50")).not.toHaveText("");
-  await slot("ao20").click();
+  await slot("ao20").click({ button: "right" });
   await picker.locator('[data-stat-choice="ao50"]').click();
   await expect(
     page.locator('[data-part="stats-now"] [data-slot]').first(),

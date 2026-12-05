@@ -10,7 +10,14 @@ import {
   X_LEVELS,
   type XLevel,
 } from "@cubehaus/cube/plan";
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { isTouchScreen } from "../input/touch-screen";
 import { Choice } from "../screens/Choice";
 import { LOG, xcrossAttempt } from "./log";
@@ -86,6 +93,7 @@ export function XCross({ app, view, t }: TrainerProps) {
   const own = holdingFaces(view.settings.holding).D as Face;
 
   const [task, setTask] = useState<Task | null>(null);
+  const recorded = useRef<Task | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [phase, setPhase] = useState<"plan" | "revealed">("plan");
@@ -101,8 +109,8 @@ export function XCross({ app, view, t }: TrainerProps) {
   const touch = useMemo(() => isTouchScreen(), []);
   const holdingNow = view.settings.holding;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble.
-  useEffect(() => {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble; clear the old one before paint.
+  useLayoutEffect(() => {
     if (level === null || cross === null) return;
     let stale = false;
     setTask(null);
@@ -199,9 +207,10 @@ export function XCross({ app, view, t }: TrainerProps) {
     setPhase("revealed");
   };
   const worth = task.level === "worth";
-  const record = (solved: boolean, solution: readonly string[] | null) =>
+  const record = (solved: boolean, solution: readonly string[] | null) => {
     // Worth it? keeps its one answer, given before the plan.
-    !worth &&
+    if (worth || recorded.current === task) return;
+    recorded.current = task;
     add(
       xcrossAttempt(
         {
@@ -215,6 +224,7 @@ export function XCross({ app, view, t }: TrainerProps) {
         Date.now(),
       ),
     );
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!entering) {
@@ -307,6 +317,7 @@ export function XCross({ app, view, t }: TrainerProps) {
                   {touch && (
                     <MovePad
                       label={t.x.pad}
+                      prime={t.x.prime}
                       erase={t.x.erase}
                       onKey={(key) => {
                         setText((was) => padPress(was, key));
@@ -340,6 +351,8 @@ export function XCross({ app, view, t }: TrainerProps) {
                       data-action="tr-worth"
                       data-value={each}
                       onClick={() => {
+                        if (recorded.current === task) return;
+                        recorded.current = task;
                         setChose(each);
                         add(
                           xcrossAttempt(

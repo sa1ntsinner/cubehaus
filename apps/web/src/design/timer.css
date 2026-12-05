@@ -92,7 +92,8 @@ main > [data-part="focus-history"] {
  * pointer, and Previous `gutter` (unavailable, section 17a) with nothing before it. They
  * take no room, so nothing moves when they come and go. A narrow window and a touch screen
  * have no margin to hold them: both stand under the scramble's right end, 44 px targets on
- * touch, where a thumb finds them and nothing of the timer's own lies. The glyphs are drawn
+ * touch, where a thumb finds them and nothing of the timer's own lies. A phone on its side
+ * brackets the scramble with them instead, on its middle (below). The glyphs are drawn
  * by CSS so the scramble's text (copy, selection) stays the moves alone.
  */
 main > [data-part="scramble"] {
@@ -349,6 +350,28 @@ main > [data-part="scramble"][data-event="333mbf"] {
      320 px phone; the box keeps the height its cubes take. */
   min-height: min-content;
 }
+/* An upright tablet: one 3×3 line across its narrower column set the moves at about 20 px,
+   under the short scrambles' size; two lines take them back up to it. */
+@media (hover: none) and (min-width: 700px) and (orientation: portrait) {
+  main > [data-part="scramble"]:is([data-event="333"], [data-event="333oh"]) {
+    --per: 14;
+    --lines: 2;
+  }
+  main > [data-part="scramble"][data-event="333bf"] {
+    --per: 16;
+    --lines: 2;
+  }
+  /* The line ends where a phone's would, so the two lines are near even (not a full one
+     and two moves under it) and the box stands centred over the time. */
+  main
+    > [data-part="scramble"]:is(
+      [data-event="333"],
+      [data-event="333oh"],
+      [data-event="333bf"]
+    ) {
+    max-width: calc(11 * var(--move-measure) * 1ch);
+  }
+}
 main > [data-part="scramble"][data-event="333mbf"] br {
   display: none;
 }
@@ -410,6 +433,14 @@ main > [data-part="scramble"] [data-part="scramble-wait"] {
   }
   to {
     visibility: visible;
+  }
+}
+/* A wait, not a motion: reduced motion's 1 ms (type.css) flashed the words on every
+   scramble. */
+@media (prefers-reduced-motion: reduce) {
+  main > [data-part="scramble"] [data-part="scramble-wait"] {
+    /* biome-ignore lint/complexity/noImportantStyles: has to beat reduced motion's own !important */
+    animation-duration: 700ms !important;
   }
 }
 main > [data-part="scramble"][data-ready="false"] button {
@@ -1098,11 +1129,34 @@ main > [data-part="last-actions"] {
 [data-part="last-actions"] [data-action="undo"]:disabled {
   display: none;
 }
-/* `Без штрафа` does not fit beside +2, DNF and Delete in the desktop column: it takes the
-   line above them, so they keep their places instead of Delete dropping alone below. */
-:lang(ru) main > [data-part="last-actions"] > [data-action="penalty-ok"] {
-  flex-basis: 100%;
-  text-align: end;
+/* `No penalty` / `Без штрафа` does not fit beside +2, DNF and Delete in the desktop column
+   (in English Delete dropped alone below): it stands on the line above them, out of the
+   flow, so they and the rest of the status row keep their places when it comes. A tablet
+   the same: in its row it ran over the `?` (in Russian by 22 px). */
+@media (min-width: 700px) {
+  main > [data-part="last-actions"] {
+    position: relative;
+  }
+  main > [data-part="last-actions"] > [data-action="penalty-ok"] {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: 100%;
+    margin-bottom: var(--s1);
+  }
+}
+/* Its target reaches up into the totals (a tablet's 44 px; with a pointer it met the last
+   total, and at 200 % zoom ran over it): while it shows, the file ends a step higher, so
+   the word has room under the last total and the two targets do not meet. */
+@media (min-width: 700px) {
+  main:has(
+      > [data-part="last-actions"]:is(
+          [data-penalty="plus2"],
+          [data-penalty="dnf"]
+        ):not([data-selecting])
+    )
+    > [data-part="file"] {
+    margin-bottom: var(--s5);
+  }
 }
 /* With no solve to act on (a new session, typing before the first time) the actions are
    hidden, also from a screen reader, and keep their places so nothing moves when one
@@ -1760,45 +1814,85 @@ main > [data-part="stats"] {
     text-decoration: underline;
   }
 }
+/* The list of statistics (a press held on a slot, a right click, Shift+Enter): a card of
+   the app's own menus (design/choice.css), each line a stat's name and its value now, the
+   one in the slot on a lighter ground, and a field for an average of any length. */
 [data-part="stat-picker"] {
+  --choice-ground: color-mix(in srgb, var(--ink) 6%, var(--ground));
+  --choice-edge: color-mix(in srgb, var(--ink) 16%, var(--ground));
+  --choice-on: color-mix(in srgb, var(--ink) 13%, var(--ground));
   position: absolute;
   z-index: 5;
   inset-inline-start: 50%;
-  inset-block-start: calc(100% + var(--s4));
-  transform: translateX(-50%);
+  inset-block-start: calc(100% + var(--s2));
+  translate: -50% 0;
   box-sizing: border-box;
-  width: min(320px, calc(100vw - 32px));
+  width: min(260px, calc(100vw - 32px));
   max-height: var(--picker-height);
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: var(--ground);
-  padding: var(--s1) var(--s2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--gutter) transparent;
+  padding: var(--s1);
+  border-radius: 16px;
+  background: var(--choice-ground);
+  box-shadow:
+    0 0 0 1px var(--choice-edge),
+    0 16px 44px rgb(0 0 0 / 22%);
   font: 500 15px var(--font-ui);
   color: var(--ink);
+  text-align: start;
+  transform-origin: top center;
+  animation: stat-picker-in 160ms var(--ease);
+}
+@keyframes stat-picker-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
 }
 [data-part="stat-picker"][data-side="above"] {
   inset-block-start: auto;
-  inset-block-end: calc(100% + var(--s4));
+  inset-block-end: calc(100% + var(--s2));
+  transform-origin: bottom center;
 }
 main [data-part="stat-picker"] button[data-stat-choice] {
   display: flex;
+  box-sizing: border-box;
   width: 100%;
-  min-height: 44px;
-  align-items: center;
+  min-height: 40px;
+  align-items: baseline;
+  align-content: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--s2);
+  gap: var(--s3);
+  padding: 8px var(--s3) 0;
+  border-radius: 11px;
   color: var(--dim);
+  transition: background-color 100ms var(--ease);
 }
-[data-stat-choice] + [data-stat-choice] {
-  margin-block-start: var(--s2);
+[data-stat-choice][aria-current="true"] {
+  background: var(--choice-on);
+  color: var(--ink);
 }
 @media (hover: hover) {
   [data-stat-choice]:hover {
-    background: var(--line);
+    background: var(--choice-on);
   }
 }
-[data-stat-choice] span:last-child {
-  font-family: var(--font-mono);
+[data-stat-choice]:active {
+  background: var(--choice-on);
+}
+[data-stat-choice]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+[data-part="stat-choice-name"] {
+  font: 400 15px var(--font-mono);
+}
+[data-part="stat-choice-value"] {
+  font: 700 19px var(--font-solid);
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
 [data-part="custom-stat"] {
@@ -1807,7 +1901,9 @@ main [data-part="stat-picker"] button[data-stat-choice] {
   align-items: center;
   justify-content: space-between;
   gap: var(--s2);
-  margin-block-start: var(--s2);
+  margin: var(--s1) calc(-1 * var(--s1)) calc(-1 * var(--s1));
+  padding: var(--s1) var(--s1) var(--s1) var(--s3);
+  border-top: 1px solid var(--choice-edge);
 }
 [data-part="stat-picker"] [data-part="custom-stat"] label {
   display: flex;
@@ -1816,35 +1912,71 @@ main [data-part="stat-picker"] button[data-stat-choice] {
   color: var(--dim);
 }
 [data-part="custom-stat"] input {
-  width: 5ch;
-  min-height: 44px;
+  box-sizing: border-box;
+  width: 6ch;
+  min-height: 34px;
+  padding: 0 var(--s2);
   appearance: none;
   border: 0;
-  background: transparent;
+  border-radius: 9px;
+  background: var(--choice-on);
   color: var(--ink);
-  font-size: 16px;
-  border-bottom: 1px solid var(--dim);
+  font: 700 16px var(--font-solid);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+[data-part="custom-stat"] input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 0;
 }
 main [data-part="stat-picker"] [data-part="custom-stat"] button {
-  min-height: 44px;
+  min-height: 40px;
+  padding: 0 var(--s3);
+  border-radius: 11px;
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  main [data-part="stat-picker"] [data-part="custom-stat"] button:hover {
+    background: var(--choice-on);
+  }
 }
 [data-part="custom-stat"] [role="alert"] {
+  flex-basis: 100%;
+  padding-bottom: var(--s1);
   color: var(--error);
 }
-/* The picker's two ways into an average's attempts. They stand here, with the picker,
-   and not with the attempts sheet, whose stylesheet loads only when it opens. */
-[data-part="average-picker-actions"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2) var(--s4);
-  grid-column: 1 / -1;
+@media (pointer: coarse) {
+  main [data-part="stat-picker"] button[data-stat-choice] {
+    min-height: 44px;
+  }
 }
-/* biome-ignore lint/style/noDescendingSpecificity: the rule above styles a different element */
-[data-part="average-picker-actions"] button {
-  min-height: 44px;
+@media (prefers-reduced-motion: reduce) {
+  [data-part="stat-picker"] {
+    animation: none;
+  }
 }
-[data-part="average-picker-actions"] button:disabled {
-  color: var(--gutter);
+/* On a phone the slots stand at the right edge of the foot: the list opens from that
+   edge, over the times. */
+main[data-touch-phone] > [data-part="stats"] > [data-part="stat-picker"] {
+  inset-inline: auto 0;
+  translate: none;
+  transform-origin: bottom right;
+}
+/* On its side the height is short: the stats stand in two columns, the field under them. */
+@media (orientation: landscape) {
+  main[data-touch-phone] > [data-part="stats"] > [data-part="stat-picker"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s1);
+    width: min(400px, calc(100vw - 32px));
+  }
+  main[data-touch-phone] [data-part="stat-picker"] button[data-stat-choice] {
+    min-height: 40px;
+  }
+  main[data-touch-phone] [data-part="stat-picker"] [data-part="custom-stat"] {
+    grid-column: 1 / -1;
+  }
 }
 /* The list covers nothing half-way: what it would overlap steps out of its way. */
 main[data-stat-picker-open]
@@ -1866,22 +1998,6 @@ main[data-stat-picker-open]
     pointer-events: none;
   }
 }
-@media (max-width: 360px) {
-  [data-part="stat-picker"] {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
-    gap: var(--s2);
-  }
-  [data-stat-choice] + [data-stat-choice] {
-    margin-block-start: 0;
-  }
-  [data-part="stat-picker"] [data-part="custom-stat"] {
-    grid-column: 1 / -1;
-    margin-block-start: 0;
-  }
-}
-
 /* ---- R: a past scramble timed again. Whose it is, then every attempt on it in time
    order, like lines of the file: the result in its file face, the time of day in the
    gutter, the best in `pb`, the attempt on show on the line fill. ---- */
@@ -2235,7 +2351,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     transition: none;
   }
   main > output[data-part="time"][data-swipe-settling] {
-    transition: transform 300ms cubic-bezier(0.25, 1.25, 0.4, 1);
+    transition: transform var(--spring-snappy-ms) var(--spring-snappy);
   }
 
   /* The individual solve actions stay in the tab order and accessibility tree.
@@ -2321,7 +2437,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
   }
   main[data-commenting] > output[data-part="time"] {
     --phone-time-lift: var(--comment-lift, 0px);
-    transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform var(--spring-snappy-ms) var(--spring-snappy);
   }
   main > [data-part="time-under"] {
     position: relative;
@@ -2330,7 +2446,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     > [data-part="time-under"]
     > :not([data-part="comment-bar"]) {
     transform: translate3d(0, var(--comment-lift, 0px), 0);
-    transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform var(--spring-snappy-ms) var(--spring-snappy);
   }
   /* While Undo is offered no other line stands over the row. */
   [data-part="status-line"]:has([data-action="undo-delete"])
@@ -2522,7 +2638,42 @@ main[data-touch-phone]
   }
 }
 
+/* The two steps bracket the scramble, ‹ before it and › after it, on its middle, in both
+   orientations (owner, 2026-12-05): in the top band with the moves, never under them over
+   the timer's ground. The scramble keeps --step-room clear at each end for them. */
+main[data-touch-phone] {
+  --step-reach: 40px;
+  /* Upright the steps reach into the page's margin, so the moves lose less width. */
+  --step-room: calc(var(--step-reach) - var(--s4));
+}
+main[data-touch-phone] > [data-part="scramble"][data-ready="true"] {
+  --scramble-width: calc(100cqi - 2 * var(--step-room));
+  /* Each line on the axis, so the steps stand evenly at its two ends. */
+  text-align: center;
+}
+main[data-touch-phone] > [data-part="scramble"] > [data-action^="scramble-"] {
+  top: calc(50% - 22px);
+}
+main[data-touch-phone]
+  > [data-part="scramble"]
+  > [data-action="scramble-previous"] {
+  left: calc(-1 * var(--step-reach));
+  right: auto;
+}
+main[data-touch-phone]
+  > [data-part="scramble"]
+  > [data-action="scramble-next"] {
+  right: calc(-1 * var(--step-reach));
+}
+main[data-touch-phone]:has(
+    > [data-part="scramble"] > [data-action^="scramble-"]
+  )
+  > :is([data-part="drill"], [data-part="cross"]) {
+  margin-top: 0;
+}
+
 /* The drill line and the cross mark: under the scramble, in the free row over the time. */
+/* biome-ignore lint/style/noDescendingSpecificity: the steps' rule above overrides this one on purpose */
 main[data-touch-phone] > :is([data-part="drill"], [data-part="cross"]) {
   grid-area: air;
   align-self: start;
@@ -2543,63 +2694,59 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   margin-inline: auto;
 }
 
+/* The phone's arrangement, upright and on its side (owner's pick, 2026-12-05, sketch 04 of
+   ten): the scramble across the top with its two steps beside it, the whole middle the
+   timer's, and one block at the foot: the picture at the left, and at the right the last
+   few times with ao5 and ao12 under them. The session and the screens close the foot. */
 @media (orientation: portrait) {
   main[data-touch-phone][data-layout][data-arrangement] {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows:
       auto var(--phone-air-row, var(--phone-time-room, minmax(0, 1fr)))
-      auto auto auto minmax(0, 1fr) var(--phone-picture-row, auto) auto
-      minmax(44px, auto);
+      auto auto minmax(0, 1fr) auto auto auto minmax(44px, auto);
     grid-template-areas:
-      "scramble"
-      "air"
-      "time"
-      "note"
-      "stats"
-      "file"
-      "picture"
-      "actions"
-      "status";
+      "scramble scramble"
+      "air air"
+      "time time"
+      "note note"
+      "rest rest"
+      "picture file"
+      "picture stats"
+      "actions actions"
+      "status status";
+    column-gap: var(--s4);
   }
-  main[data-touch-phone] > [data-part="file"] {
-    width: 100%;
-    justify-self: center;
-  }
+  /* The block's two columns: the picture as tall as the times and averages beside it,
+     standing on the same foot as ao12. */
   main[data-touch-phone] > [data-part="scramble-picture"] {
-    height: calc(clamp(72px, 19dvh, 180px) * min(var(--size-picture, 1), 1.2));
+    justify-self: start;
+    align-self: end;
+    height: calc(clamp(96px, 17dvh, 144px) * min(var(--size-picture, 1), 1.2));
     max-width: 100%;
   }
-  main[data-touch-phone]:has(> [data-part="last-actions"][data-selecting]) {
-    --phone-picture-row: minmax(0, 0.7fr);
-  }
-  main[data-touch-phone]:has(> [data-part="last-actions"][data-selecting])
-    > [data-part="scramble-picture"] {
-    max-height: 100%;
+  main[data-touch-phone] > [data-part="file"] {
+    justify-self: end;
+    align-self: end;
   }
   main[data-touch-phone]:has(> [data-part="last-actions"][data-selecting])
     > [data-part="status-line"] {
     visibility: hidden;
   }
   @media (max-height: 600px) {
-    main[data-touch-phone]:has(> [data-part="last-actions"][data-selecting]) {
-      --phone-picture-row: 0px;
-    }
     main[data-touch-phone]:has(> [data-part="last-actions"][data-selecting])
       > [data-part="scramble-picture"] {
       display: none;
     }
   }
-  /* Focus replaces the file with a full row of history controls. Use the space left
-     for the picture, so neither it nor the session row covers those controls. */
-  main[data-touch-phone][data-layout="focus"][data-arrangement]:has(
-    > [data-part="focus-history"]
-  ) {
-    grid-template-rows:
-      auto var(--phone-time-room, minmax(0, 1fr))
-      auto auto auto auto minmax(0, 1fr) auto minmax(44px, auto);
+  /* Focus has no file: its history chevrons stand in the file's place, over the
+     averages. */
+  main[data-touch-phone][data-layout="focus"] > [data-part="focus-history"] {
+    grid-area: file;
+    justify-self: end;
+    align-self: end;
   }
-  /* The repeat list can scroll between its header and the averages. It has
-     room for at least two attempt rows before the picture takes the remainder. */
+  /* The repeat list can scroll between its header and the foot block. It has room for at
+     least two attempt rows; the file steps out (its lines are not what is practised). */
   main[data-touch-phone][data-layout][data-arrangement]:has(
     > [data-part="time-under"][data-repeat]
   ) {
@@ -2608,18 +2755,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
         calc(3 * 44px + var(--s1)),
         1fr
       )
-      auto 0 minmax(0, 1fr) auto minmax(44px, auto);
-  }
-  main[data-touch-phone]:has(
-      > :is([data-part="focus-history"], [data-part="time-under"][data-repeat])
-    )
-    > [data-part="scramble-picture"] {
-    height: 100%;
-    max-height: calc(
-      clamp(72px, 19dvh, 180px) *
-      min(var(--size-picture, 1), 1.2)
-    );
-    align-self: end;
+      0 auto auto auto minmax(44px, auto);
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"]:is(
@@ -2703,16 +2839,25 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     --max: 18px;
     --plines: 5;
   }
-  /* Two lines can take up to eleven two-character moves each. */
+  /* Three lines of seven between the two steps, large (sketch 04). */
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"]:is(
       [data-event="333"],
       [data-event="333oh"]
     ) {
-    --per: 11;
+    --per: 7;
     --move-measure: 2.6;
-    --plines: 2;
-    --max: 24px;
+    --plines: 3;
+    --max: 26px;
+  }
+  main[data-touch-phone] [data-part="balanced-scramble-break"] {
+    display: none;
+  }
+  main[data-touch-phone]
+    > [data-part="scramble"][data-ready="true"]:has(
+      [data-part="balanced-scramble-break"]
+    ) {
+    width: calc(var(--per) * var(--move-measure) * 1ch + 0.15ch);
   }
   main[data-touch-phone]:has(
     > [data-part="scramble"]:is([data-event="666"], [data-event="777"])
@@ -2820,6 +2965,10 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     --max: 28px;
     --plines: 2;
   }
+  main[data-touch-phone] {
+    --step-reach: 52px;
+    --step-room: var(--step-reach);
+  }
   main[data-touch-phone] > [data-part="scramble"][data-event="222"] {
     --max: 32px;
     --plines: 1;
@@ -2905,17 +3054,11 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     gap: var(--s3);
   }
   /* On its side Focus's four slots and its history chevrons pushed the session row off a
-     393 px high screen at large sizes (2026-11-26): the slots follow the height too, and
-     the chevrons stand in the empty left column, where the file stands in Lift. */
+     393 px high screen at large sizes (2026-11-26): the slots follow the height too. */
   main[data-touch-phone]:is([data-layout="times"], [data-layout="focus"])
     [data-part="stats-now"] {
     font-size: min(25px * var(--size-averages, 1), 3.1dvw, 5.4dvh);
     row-gap: 0;
-  }
-  main[data-touch-phone][data-layout="focus"] > [data-part="focus-history"] {
-    grid-area: time / 1 / actions / 2;
-    align-self: center;
-    justify-self: start;
   }
   /* The two rows of Times slots keep their touch targets. Give them the space
      between grid tracks so the session and navigation still fit below them. */
@@ -2931,25 +3074,31 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     > [data-phone-nav] {
     visibility: hidden;
   }
-  /* The file to the left of the figure, the picture to its right: both in the band
-     between the scramble and the status row, clear of the figure's middle third. */
-  main[data-touch-phone] > [data-part="file"] {
-    width: min(210px, 25vw);
-    grid-area: time / 1 / actions / 2;
-    align-self: center;
-    height: min(180px, 100%);
-    justify-self: start;
-  }
-  main[data-touch-phone]:has(> [data-part="last-actions"][data-selecting])
-    > [data-part="file"]
-    > [data-part="solves"] {
-    max-height: var(--whole-room, 100%);
-  }
+  /* The middle is the timer's (owner on the iPhone, 2026-12-04: "the only place that
+     starts a solve is the digits"). Every control stands at an edge, its target no larger
+     than what it shows: the picture at the left, the times and the averages at the right,
+     the scramble and its two steps across the top, the session and the screens in the
+     bottom corners. */
   main[data-touch-phone] > [data-part="scramble-picture"] {
+    grid-area: air / 1 / actions / 2;
+    justify-self: start;
+    align-self: center;
+    height: calc(min(150px, 34dvh) * min(var(--size-picture, 1), 1.2));
+    max-width: min(240px, calc(50cqi - 150px));
+  }
+  main[data-touch-phone]
+    > :is([data-part="file"], [data-part="focus-history"]) {
     grid-area: air / 2 / actions / 3;
     justify-self: end;
-    height: calc(min(132px, 30dvh) * min(var(--size-picture, 1), 1.2));
-    max-width: min(240px, calc(50cqi - 150px));
+    align-self: end;
+    margin-bottom: calc(
+      var(--phone-stats-height, 0px) +
+      var(--phone-block-gap)
+    );
+  }
+  main[data-touch-phone] > [data-part="stats"] {
+    grid-area: air / 2 / actions / 3;
+    margin-top: 0;
   }
   main[data-touch-phone][data-layout] > output[data-part="time"] {
     font-size: calc(min(10vw, 19dvh) * min(1.15, var(--size-time, 1)));
@@ -2962,6 +3111,95 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     > output[data-part="time"][data-result-kind="multi"] {
     font-size: calc(min(6vw, 14dvh) * min(1.15, var(--size-time, 1)));
   }
+}
+
+/* The foot block's right column, upright and on its side: the last three times, then
+   ao5 and ao12 a little apart from them, set closer to each other than to the times. The
+   times carry no numbers (owner, 2026-12-05); the averages close them as the totals do on
+   a computer, their figures on the times' right edge. */
+main[data-touch-phone] {
+  --phone-block-gap: 12px;
+}
+main[data-touch-phone] > [data-part="file"] {
+  width: max-content;
+  max-width: 45vw;
+  height: auto;
+  max-height: none;
+  justify-content: flex-end;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
+main[data-touch-phone] > [data-part="file"] > [data-part="solves"] {
+  flex: none;
+  contain: none;
+  height: auto;
+  min-height: 0;
+  max-height: calc(3 * var(--row, 27px));
+  mask-image: none;
+}
+main[data-touch-phone] [data-part="solves"] > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: 0;
+  padding-inline: var(--s2) var(--s1);
+  line-height: 1.25;
+}
+main[data-touch-phone] [data-part="solves"] > li > [data-part="solve-no"] {
+  display: none;
+}
+main[data-touch-phone] [data-part="solves"] > li > [data-part="solve-marks"],
+main[data-touch-phone] [data-part="solves"] > li > [data-action="solve-split"] {
+  grid-column: 1;
+}
+main[data-touch-phone] [data-part="solves"] > li > [data-action="solve-show"] {
+  grid-column: 2;
+}
+main[data-touch-phone] > [data-part="stats"] {
+  justify-self: end;
+  align-self: end;
+  width: max-content;
+  min-width: var(--phone-file-width, 0px);
+  margin-top: calc(var(--phone-block-gap) - var(--s2));
+}
+main[data-touch-phone] [data-part="stats-now"] {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  height: auto;
+  gap: 0;
+  font-size: max(
+    var(--text-floor),
+    min(20px * var(--size-averages, 1), 5.2vw, 6dvh)
+  );
+}
+main[data-touch-phone]
+  [data-part="stats-now"]
+  > :is(button[data-slot], span[data-slot]) {
+  /* One line, its name and figure on one baseline; the lines stand 28 px apart, each
+     its own target. */
+  display: flex;
+  flex-wrap: nowrap;
+  align-content: center;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--s4);
+  min-height: 28px;
+  margin-block: 0;
+  padding-block: 2px 0;
+  padding-inline: 0 var(--s1);
+  box-sizing: border-box;
+}
+main[data-touch-phone]
+  [data-part="stats-now"]
+  > span[data-slot="today"]
+  > span {
+  display: contents;
+}
+main[data-touch-phone] [data-part="stats-now"] [data-part="slot-name"] {
+  font-size: max(12px, 0.68em);
+}
+/* Before the first solves the line under the count stands under the time, not in the
+   foot block. */
+main[data-touch-phone] > [data-part="cue"] {
+  grid-area: note;
 }
 
 /* Older browsers need valid sizes even when they cannot snap to whole pixels. */

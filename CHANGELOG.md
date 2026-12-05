@@ -4,7 +4,7 @@
 
 ### Trainers
 
-- Algorithms has a new place, Trainers, with a picture of its own (a dumbbell) in the row beside Algorithms and Progress, on a phone too. It can also be chosen where the puzzle is chosen. There are five, each with practice and a short guide.
+- A new place, Trainers, with a picture of its own (a dumbbell) in the row beside Algorithms and Progress, on a phone too. It stands apart from Algorithms: no puzzle choice inside it leads there, and its way back is the timer. There are five, each with practice and a short guide.
 - Cross, the first trainer, for your own cube. Scramble it, press Space or the button to start a 15-second inspection, press again when the plan is ready, close your eyes and make the cross, press once more, then say whether it came out. You see your plan and cross times and the shortest crosses played on the cube. Levels go by the length of the shortest cross, five moves or fewer up to eight, and start at seven. Cross + pair asks about the first pair too and shows the x-cross for each pair. Under the task: the share solved, your median plan and your median cross over the last twenty.
 - X-cross. A scramble, the cube as you hold it, and an inspection clock you can lengthen or switch off. Plan, then either type your solution and have it checked (on a phone with move keys), or solve it on your cube and look at the answers: the shortest cross and the shortest x-cross for each of the four pairs, played on the cube step by step with the pair's two pieces marked. Levels go from a pair that comes free with the cross to any scramble. The cross colour is yours, any one you pick, or random.
 - X-cross, Worth it?: a new level. Any scramble and 8 seconds to decide: an x-cross, or the cross and the pair after it. An x-cross is the right call when it is at most two moves longer than the cross. Then the plan and the answers go on as on any level.
@@ -20,6 +20,11 @@
 - A case that is done is not asked for again that day. When every case is done the drill says so; you can keep drilling anyway.
 - A case is Mastered after it was done on three days over at least a week and stays quick and clean. It then rests until its review is due, and falls back if you miss it or slow down.
 - Results (R, or the count under the case) is a table of your cases: attempts, median and best time, recognition, clean share, trend and the verdict, weakest first. Press a verdict for its reason, a case to open it in Learn.
+- On a phone a tap while the drill's clock runs always stops it. It used to open the results when it landed on the count under the case, with the clock still running.
+- On a phone the drill's results go back with a swipe from the left edge, as other screens do, and slide in from the right.
+- The drill's results look calmer and read faster: each case's picture and name, its times in aligned columns, and where it stands with today's count as a row of marks under the word. On a phone the case, its median and its state; tap the state for the reason and the other figures. The title no longer crowds the way back, also under the iPhone's notch.
+- On a phone on its side the drill fits the screen: the choices at the foot (Mine, All, Picture, Scramble, Split) no longer sit below its edge.
+- On an iPhone the full-screen lists (the set list in Algorithms, the scramble drill, the shortcuts) no longer start under their way back: the room under the notch is counted.
 
 ### A solve, opened
 
@@ -37,11 +42,15 @@
 
 ### Averages, opened
 
+- A tap or a click on ao5 or ao12 under the time opens that average in its window, like a single solve: the value, which solves and when, the solves with the dropped ones in brackets, and Copy. On the best single it opens that solve.
+- The window's head switches between this average and the session's best one of the same length.
+- To put another statistic in the slot, hold it (a finger or the mouse button), right-click it, or press Shift+Enter on it. The list now looks like the app's other menus, the current one marked, each with its value.
 - The totals under the list are buttons over their whole row: best opens that solve, best ao5 and best ao12 open that average. The mean stays plain text, since its solves are the list itself.
 - An average opens in a window like a solve's, a sheet on a phone: its value, which solves it spans and when, and its solves in order with the dropped best and worst in brackets. Long averages also show best, worst, mean and spread, and a strip of their times up to 200 solves.
 - A line there opens that solve; closing it comes back to the average where you left it, and a penalty or a delete made in between shows at once.
 - ↓ ↑ walk the solves, Enter opens one, Esc closes, Space starts nothing. Copy gives the text people paste: the average, then the numbered times with brackets and scrambles.
 - The ao5 and ao12 in a solve's window open that average.
+- A click or tap beside a window that is still on its way, such as an average opened from a solve's window, closes it before it shows. It no longer comes up afterwards and blocks the next Space or touch.
 - The head of a solve's window reads 56 of 60 between two clear arrows, and no longer moves while you step through solves.
 
 ### Reconstruction
@@ -111,6 +120,7 @@
 
 ### On a phone
 
+- A new arrangement, upright and on its side: the scramble at the top with ‹ › beside it, and at the foot the picture on the left with the last three times, ao5 and ao12 on the right. The whole middle of the screen is the timer's: a touch anywhere there starts a solve. The times show no solve numbers.
 - Rest a finger on the scramble's moves and slide: the picture shows the puzzle after that move. It stays for three seconds after the finger lifts.
 - Settings, Progress and Algorithms slide in over the timer and swipe back. Sheets pull down and away.
 - Undo after a delete, a penalty or a reset. A hold on inspection's Cancel arms the timer.

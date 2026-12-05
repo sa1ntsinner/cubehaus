@@ -15,7 +15,15 @@ import {
   type TrainerCaseData,
 } from "@cubehaus/algs/trainer";
 import { holdingFaces } from "@cubehaus/cube/holding";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { LOG, lookAttempt } from "./log";
 import { SideView } from "./SideView";
@@ -84,6 +92,7 @@ export function Recognise({
   const [result, setResult] = useState<Result | null>(null);
   const shownAt = useRef(0);
   const typed = useRef<{ text: string; at: number }>({ text: "", at: 0 });
+  const answered = useRef<Shown | null>(null);
   const next = useRef<HTMLButtonElement>(null);
   const faces = useMemo(
     () => holdingFaces(view.settings.holding) as Record<string, string>,
@@ -136,14 +145,15 @@ export function Recognise({
       if (!c) return;
       const auf = Math.floor(chance() * 4);
       const colour = set === "pll" ? Math.floor(chance() * 4) : 0;
+      typed.current = { text: "", at: 0 };
       setResult(null);
       setShown({ c, auf, colour, view: viewOf(c, auf, colour, set === "oll") });
     },
     [set],
   );
   const ready = pool !== null && attempts !== null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new pool starts a new run.
-  useEffect(() => {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: replace the old case before the new group is painted.
+  useLayoutEffect(() => {
     if (ready) draw(null);
   }, [ready, pool, draw]);
   // The clock starts with the frame that shows the picture.
@@ -158,7 +168,8 @@ export function Recognise({
 
   const answer = useCallback(
     (chosen: TrainerCaseData, at: number) => {
-      if (!shown || result) return;
+      if (!shown || answered.current === shown) return;
+      answered.current = shown;
       const ms = Math.max(0, at - shownAt.current);
       const right = chosen.id === shown.c.id;
       add(
@@ -170,7 +181,7 @@ export function Recognise({
       );
       setResult({ right, ms, chosen });
     },
-    [shown, result, add, set],
+    [shown, add, set],
   );
   const onward = useCallback(() => draw(shown?.c.id ?? null), [draw, shown]);
   useEffect(() => {
@@ -188,6 +199,7 @@ export function Recognise({
     function key(event: KeyboardEvent) {
       if (
         event.defaultPrevented ||
+        event.repeat ||
         event.metaKey ||
         event.ctrlKey ||
         event.altKey
@@ -209,19 +221,12 @@ export function Recognise({
         if (/^\d$/.test(event.key)) {
           const text = (buffer + event.key).slice(-2);
           typed.current = { text, at: now };
-          const found = pool.find((c) => c.label === `OLL ${Number(text)}`);
-          if (text.length === 2 && found) {
-            typed.current = { text: "", at: 0 };
-            answer(found, now);
-          }
           event.preventDefault();
         } else if (event.key === "Enter" && buffer) {
           const found = pool.find((c) => c.label === `OLL ${Number(buffer)}`);
           typed.current = { text: "", at: 0 };
-          if (found) {
-            event.preventDefault();
-            answer(found, now);
-          }
+          event.preventDefault();
+          if (found) answer(found, now);
         }
         return;
       }
@@ -254,6 +259,57 @@ export function Recognise({
     return () => window.removeEventListener("keydown", key);
   }, [pool, shown, result, set, answer, onward]);
 
+  // The answers' columns as laid out, for the rows and the arrows.
+  const [grid, setGrid] = useState<HTMLDivElement | null>(null);
+  const [columns, setColumns] = useState(1);
+  useLayoutEffect(() => {
+    if (!grid) return;
+    const measure = () => {
+      const count = getComputedStyle(grid)
+        .gridTemplateColumns.split(" ")
+        .filter(Boolean).length;
+      if (count > 0) setColumns(count);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(grid);
+    return () => observer.disconnect();
+  }, [grid]);
+  const [stopId, setStopId] = useState<string | null>(null);
+  const stop = pool?.some((c) => c.id === stopId) ? stopId : pool?.[0]?.id;
+  const rows = useMemo(() => {
+    const all = pool ?? [];
+    const out: TrainerCaseData[][] = [];
+    for (let i = 0; i < all.length; i += columns)
+      out.push(all.slice(i, i + columns));
+    return out;
+  }, [pool, columns]);
+  const walk = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey || event.metaKey || event.shiftKey) return;
+    const tiles = [
+      ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+        '[data-action="tr-answer"]',
+      ),
+    ];
+    const at = tiles.indexOf(event.target as HTMLButtonElement);
+    if (at < 0) return;
+    const start = at - (at % columns);
+    const whole = event.ctrlKey;
+    const to = {
+      ArrowRight: whole ? undefined : at + 1,
+      ArrowLeft: whole ? undefined : at - 1,
+      ArrowDown: whole ? undefined : at + columns,
+      ArrowUp: whole ? undefined : at - columns,
+      Home: whole ? 0 : start,
+      End: whole
+        ? tiles.length - 1
+        : Math.min(start + columns, tiles.length) - 1,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    tiles[to]?.focus();
+  };
+
   const table = useMemo(
     () => (set === "pll" && cases ? twoSideTable(cases) : null),
     [set, cases],
@@ -269,8 +325,7 @@ export function Recognise({
     [pool, answers],
   );
 
-  // A group just chosen: the case shown is drawn from it before anything is painted.
-  if (!pool || !shown || !cases || !pool.includes(shown.c))
+  if (!pool || !shown || !cases)
     return (
       <section data-part="tr-task" data-trainer={set} data-phase="loading" />
     );
@@ -334,37 +389,59 @@ export function Recognise({
             </p>
           </div>
         )}
-        <fieldset
+        {/* One Tab stop, walked by the arrows like the file of solves. The rows a screen
+            reader counts are the rows on the screen. */}
+        {/* biome-ignore lint/a11y/useSemanticElements: a layout grid whose columns follow the width; a table cannot. */}
+        <div
+          ref={setGrid}
+          role="grid"
           data-part="tr-tiles"
           data-set={set}
           aria-label={t.look.which}
-          disabled={result !== null && !result.right}
+          onKeyDown={walk}
         >
-          {pool.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              data-action="tr-answer"
-              data-case={c.label}
-              data-right={result && c.id === shown.c.id ? "" : undefined}
-              data-wrong={
-                result && !result.right && c.id === result.chosen.id
-                  ? ""
-                  : undefined
-              }
-              aria-label={c.label}
-              onClick={(event) => {
-                if (result?.right) onward();
-                else answer(c, event.timeStamp);
-              }}
-            >
-              <Tile set={set} stickers={pictureOf(c)} faces={faces} arrows />
-              <span data-part="tr-tile-name">
-                {set === "oll" ? c.label.replace("OLL ", "") : c.label}
-              </span>
-            </button>
+          {rows.map((row) => (
+            // biome-ignore lint/a11y/useSemanticElements: rows of the layout grid above.
+            // biome-ignore lint/a11y/useFocusableInteractive: its answer takes the focus.
+            <div key={row[0]?.id} role="row" data-part="tr-tile-row">
+              {row.map((c) => (
+                // biome-ignore lint/a11y/useSemanticElements: a cell of the layout grid above.
+                // biome-ignore lint/a11y/useFocusableInteractive: its answer takes the focus.
+                <div key={c.id} role="gridcell" data-part="tr-tile-cell">
+                  <button
+                    type="button"
+                    data-action="tr-answer"
+                    data-case={c.label}
+                    data-right={result && c.id === shown.c.id ? "" : undefined}
+                    data-wrong={
+                      result && !result.right && c.id === result.chosen.id
+                        ? ""
+                        : undefined
+                    }
+                    aria-label={c.label}
+                    tabIndex={c.id === stop ? 0 : -1}
+                    disabled={result !== null && !result.right}
+                    onFocus={() => setStopId(c.id)}
+                    onClick={(event) => {
+                      if (result?.right) onward();
+                      else answer(c, event.timeStamp);
+                    }}
+                  >
+                    <Tile
+                      set={set}
+                      stickers={pictureOf(c)}
+                      faces={faces}
+                      arrows
+                    />
+                    <span data-part="tr-tile-name">
+                      {set === "oll" ? c.label.replace("OLL ", "") : c.label}
+                    </span>
+                  </button>
+                </div>
+              ))}
+            </div>
           ))}
-        </fieldset>
+        </div>
       </div>
       <p data-part="tr-keys">
         {set === "pll" ? t.look.keysPll : t.look.keysOll}

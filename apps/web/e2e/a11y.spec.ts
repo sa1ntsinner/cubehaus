@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { choose, enableAlgorithms, inspectionOff } from "./helpers";
+import {
+  choose,
+  enableAlgorithms,
+  inspectionOff,
+  spaceStarts,
+} from "./helpers";
 
 // axe-core (MPL-2.0), injected as its own script: every screen, both built-in themes.
 // Evaluated, not added as a <script>: the page's Content-Security-Policy refuses inline
@@ -85,6 +90,14 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "a penalty to clear",
+    open: async (page) => {
+      await page.goto("/?state=stopped-plus2&lang=en&theme=THEME");
+      await ready(page);
+      await expect(page.locator('[data-action="penalty-ok"]')).toBeVisible();
+    },
+  },
+  {
     name: "session switch",
     open: async (page) => {
       await page.goto("/?state=session&lang=en&theme=THEME");
@@ -161,15 +174,23 @@ test.skip(
   "one engine is enough",
 );
 
-for (const theme of ["dark", "light"] as const)
-  test(`every screen passes axe in the ${theme} theme`, async ({ page }) => {
-    const goto = page.goto.bind(page);
-    page.goto = (url, options) => goto(url.replace("THEME", theme), options);
-    for (const screen of screens) {
-      await screen.open(page);
-      expect(await audit(page), screen.name).toEqual([]);
-    }
-  });
+// Russian words are longer: they move and wrap controls, so each screen is read in both.
+for (const lang of ["en", "ru"] as const)
+  for (const theme of ["dark", "light"] as const)
+    test(`every screen passes axe in the ${theme} theme, ${lang}`, async ({
+      page,
+    }) => {
+      const goto = page.goto.bind(page);
+      page.goto = (url, options) =>
+        goto(
+          url.replace("THEME", theme).replace("lang=en", `lang=${lang}`),
+          options,
+        );
+      for (const screen of screens) {
+        await screen.open(page);
+        expect(await audit(page), screen.name).toEqual([]);
+      }
+    });
 
 /** The focused element, and whether a ring or outline is drawn for it. */
 const focusState = (page: Page) =>
@@ -282,7 +303,10 @@ test("Escape closes each sheet and gives focus back to what opened it", async ({
   ] as const) {
     const control = page.locator(opener).first();
     await control.focus();
-    await page.keyboard.press("Enter");
+    // A slot's Enter opens its average; Shift+Enter, its list of statistics.
+    await page.keyboard.press(
+      opener.includes("stats-now") ? "Shift+Enter" : "Enter",
+    );
     await expect(page.locator(sheet)).toBeVisible();
     // Focus is inside the sheet while it is open.
     expect(
@@ -513,4 +537,93 @@ test("the page title follows the screen and language", async ({ page }) => {
     location.hash = "#/";
   });
   await expect(page).toHaveTitle("cubehaus");
+});
+
+test("the line on show and the picked lines say so to a screen reader", async ({
+  page,
+}) => {
+  await page.goto("/?state=session&lang=en&theme=dark");
+  await ready(page);
+  const lines = page.locator('[data-part="solves"] [data-solve-id]');
+  const time = (n: number) =>
+    lines.nth(n).locator('[data-action="solve-show"]');
+  // The newest is on show: it is the current line, and the only one.
+  await expect(time(0)).toHaveAttribute("aria-current", "true");
+  await expect(page.locator('[data-part="solves"] [aria-current]')).toHaveCount(
+    1,
+  );
+  // Shift+Up picks two lines; each picked line says it is picked, in its own name.
+  await page.keyboard.press("Shift+ArrowUp");
+  await expect(lines.nth(1)).toHaveAttribute("data-selected", "true");
+  await expect(time(1)).toHaveAttribute("aria-current", "true");
+  await expect(time(0)).not.toHaveAttribute("aria-current");
+  await expect(time(0)).toHaveAccessibleName(/, picked$/);
+  await expect(time(1)).toHaveAccessibleName(/, picked$/);
+  await expect(time(2)).not.toHaveAccessibleName(/picked/);
+  // Esc drops the pick, and the words with it.
+  await page.keyboard.press("Escape");
+  await expect(time(0)).not.toHaveAccessibleName(/picked/);
+});
+
+test("picked sessions in the grid say so to a screen reader", async ({
+  page,
+}) => {
+  await page.goto("/?state=switch&lang=ru&theme=dark");
+  const grid = page.locator('dialog[data-part="switch"]');
+  // The keys are the grid's once a tile holds the focus.
+  await expect(grid.locator("[data-action='switch-pick']:focus")).toHaveCount(
+    1,
+  );
+  const picked = grid.locator("[data-picked] [data-action='switch-pick']");
+  await expect(picked).toHaveCount(0);
+  // Shift with an arrow picks from the selected tile: the first two sessions.
+  await grid
+    .locator("li[data-tile='session'] [data-action='switch-pick']")
+    .first()
+    .focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(picked).toHaveCount(2);
+  for (const tile of await picked.all())
+    await expect(tile).toHaveAccessibleName(/, выбрано$/);
+  await expect(
+    grid
+      .locator(
+        "li[data-tile='session']:not([data-picked]) [data-action='switch-pick']",
+      )
+      .first(),
+  ).not.toHaveAccessibleName(/выбрано/);
+});
+
+// Found by the sweep (2026-12-04): an average opened from a solve's window goes back to
+// that window on Escape, and a second Escape pressed while it went (within 170 ms) was
+// lost, so the solve's window stood open again over the timer.
+test("two quick Escapes out of an average opened from a solve close both", async ({
+  page,
+}) => {
+  await page.goto("/?state=session&lang=en&theme=dark");
+  await ready(page);
+  const line = page.locator('[data-action="solve-show"]').nth(2);
+  await line.focus();
+  await page.keyboard.press("Enter");
+  const solve = page.locator('dialog[data-part="solve-window"]');
+  const average = page.locator('dialog[data-part="average-window"]');
+  await expect(solve).toBeVisible();
+  await page.locator('[data-action="solve-average"]').first().focus();
+  await page.keyboard.press("Enter");
+  await expect(average).toBeVisible();
+  // One Escape: back to the solve, as DESIGN.md section 8 has it.
+  await page.keyboard.press("Escape");
+  await expect(solve).toBeVisible();
+  await expect(average).toHaveCount(0);
+  // Into the average again; this time two Escapes at once leave both.
+  await page.locator('[data-action="solve-average"]').first().focus();
+  await page.keyboard.press("Enter");
+  await expect(average).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(average).toHaveCount(0);
+  await expect(solve).toHaveCount(0);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // And the keys are the timer's again: Space starts the next attempt.
+  expect(await spaceStarts(page)).toBeNull();
 });

@@ -240,7 +240,7 @@ const ru: CoachWords = {
       case "warm":
         return found.solves <= 1
           ? say`Первая сборка подхода ${b(`на ${time(found.firstMs)} медленнее`, "slower")} медианы подхода, вторая уже в темпе; ${ruOverSittings(found.sittings)}.`
-          : say`На свой темп вы выходите примерно через ${b(`${found.solves} ${plural(found.solves, "сборку", "сборки", "сборок")}`)}: первая ${b(`на ${time(found.firstMs)} медленнее`, "slower")} медианы подхода, первые ${found.solves} в среднем на ${time(found.meanMs)}; ${ruOverSittings(found.sittings)}.`;
+          : say`На свой темп вы выходите примерно через ${b(`${found.solves} ${plural(found.solves, "сборку", "сборки", "сборок")}`)}: первая ${b(`на ${time(found.firstMs)} медленнее`, "slower")} медианы подхода, первые ${found.solves} в среднем на ${time(found.meanMs)} медленнее; ${ruOverSittings(found.sittings)}.`;
       case "fatigue":
         return say`Примерно после ${b(`${found.after} ${plural(found.after, "сборки", "сборок", "сборок")}`)} за один подход (около ${found.minutes} ${plural(found.minutes, "минуты", "минут", "минут")}) вы замедляетесь ${b(`на ${time(found.deltaMs)}`, "slower")}; по ${found.sittings} ${plural(found.sittings, "длинному подходу", "длинным подходам", "длинным подходам")}.`;
       case "gap": {

@@ -21,7 +21,7 @@ test("E36: events.json and WCA ru.yml: event ranks and official names follow A1 
     ["sq1", 150, "Square-1", "Square-1"],
     ["444bf", 160, "4x4x4 Blindfolded", "4x4x4 вслепую"],
     ["555bf", 170, "5x5x5 Blindfolded", "5x5x5 вслепую"],
-    ["333mbf", 180, "3x3x3 Multi-Blind", "Мульти-блайнд"],
+    ["333mbf", 180, "3x3x3 Multi-Blind", "3x3x3 вслепую, несколько кубиков"],
     ["fto", 810, "Face Turning Octahedron", "FTO"],
   ]);
 });

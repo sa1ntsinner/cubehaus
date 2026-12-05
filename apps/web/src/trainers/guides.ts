@@ -65,7 +65,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "Cross",
     blocks: [
       {
-        p: "Use a real cube. You plan the whole cross in inspection and make it without looking, so your eyes are free for the first pair. A cross you finish planning while you turn costs more per move than one you only have to make.",
+        p: "Use a real cube. You plan the whole cross in inspection and make it without looking, so your eyes are free for the first pair. Every move you still have to plan while turning costs more than a move you planned in inspection.",
       },
       { h: "Planning" },
       {
@@ -108,7 +108,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "X-cross",
     blocks: [
       {
-        p: "An x-cross is the cross and one first-two-layers pair solved together. It is planned in inspection and made without a pause. The skill is seeing, before the first move, a pair that the cross moves almost solve.",
+        p: "An x-cross is the cross and one F2L pair solved together. It is planned in inspection and made without a pause. The skill is seeing, before the first move, a pair that the cross moves almost solve.",
       },
       { h: "When it pays" },
       {
@@ -214,7 +214,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           {
             href: CUBEFREAK,
             title: "Cubefreak: Cross",
-            note: "Tracking a first-two-layers piece during the cross.",
+            note: "Tracking an F2L piece during the cross.",
           },
         ],
       },
@@ -231,14 +231,14 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         steps: [
           "A bar: three stickers of one colour on a side.",
           "Headlights: the two outer stickers of a side match, the middle one differs.",
-          "Two alike: the middle sticker matches one neighbour. Note whether the two are by the corner the sides share or at the far end.",
+          "A block: the middle sticker matches one neighbour. Note whether the block is by the corner the sides share or at the far end.",
           "The two far ends: one colour or not.",
           "The odd sticker: the opposite colour of its neighbours, or a neighbouring colour.",
         ],
       },
       { h: "The order" },
       {
-        p: "Look for the largest shape first: a bar, then headlights, then two alike. One more fact from the list above settles the case. The table shows every pattern, grouped by the shapes on the two sides.",
+        p: "Look for the largest shape first: a bar, then headlights, then a block. One more fact from the list above settles the case. The table shows every pattern, grouped by the shapes on the two sides.",
       },
       { table: "pll" },
       { h: "How to practise" },
@@ -292,7 +292,7 @@ const ru: typeof en = {
     title: "Крест",
     blocks: [
       {
-        p: "Возьмите настоящий куб. Вы планируете весь крест на инспекции и собираете его не глядя, а глаза в это время свободны для первой пары. Крест, который вы допланируете на ходу, обходится в каждом ходе дороже, чем крест, который остаётся только собрать.",
+        p: "Возьмите настоящий куб. Вы планируете весь крест на инспекции и собираете его не глядя, а глаза в это время свободны для первой пары. Каждый ход, который вы планируете уже во время сборки, стоит дороже хода, спланированного на инспекции.",
       },
       { h: "Планирование" },
       {

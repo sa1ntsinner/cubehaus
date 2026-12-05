@@ -20,6 +20,13 @@ main > [data-part="drill"] button {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* A finger's target (DESIGN.md section 18b): Change and Solution were 32 px tall. */
+@media (hover: none), (pointer: coarse) {
+  main > [data-part="drill"] button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
 @media (hover: hover) {
   main > [data-part="drill"] button:hover {
     color: var(--ink);

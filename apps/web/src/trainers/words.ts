@@ -37,7 +37,7 @@ const en = {
     oll: "OLL",
   },
   names: {
-    cross: "Cross planning, made without looking",
+    cross: "Cross planning, solved without looking",
     xcross: "X-cross planning",
     pair: "Tracking the first pair",
     pll: "PLL recognition from two sides",
@@ -78,7 +78,7 @@ const en = {
   before: "Before that",
   solvedRate: (rate: number) => `${percent(rate)} solved`,
   rightRate: (rate: number) => `${percent(rate)} right`,
-  extra: (value: number) => `${signed(value)} moves against the shortest`,
+  extra: (value: number) => `${signed(value)} moves over the shortest`,
   median: (ms: number) => `${seconds(ms)} s`,
   seconds,
   c: {
@@ -162,6 +162,7 @@ const en = {
     over: "Inspection time is over",
     reveal: "Show solutions",
     pad: "Move keys",
+    prime: "Prime",
     erase: "Delete the last move",
     enter: "Enter solution",
     field: "Your cross and pair, as moves",
@@ -274,8 +275,8 @@ const en = {
     const shape: Record<SideKind, string> = {
       bar: "a bar",
       lights: "headlights",
-      inner: "two alike by the shared corner",
-      outer: "two alike at the far end",
+      inner: "a block by the shared corner",
+      outer: "a block at the far end",
       none: "three colours",
     };
     const at = ["left", "middle", "right"];
@@ -299,15 +300,15 @@ const en = {
   family: {
     bar: "A bar on one side",
     "lights-lights": "Headlights on both sides",
-    "lights-inner": "Headlights and two alike by the corner",
-    "lights-outer": "Headlights and two alike at the far end",
+    "lights-inner": "Headlights and a block by the corner",
+    "lights-outer": "Headlights and a block at the far end",
     "lights-none": "Headlights and three colours",
-    "inner-inner": "Two alike by the corner on both sides",
-    "outer-outer": "Two alike at the far end on both sides",
+    "inner-inner": "Blocks by the corner on both sides",
+    "outer-outer": "Blocks at the far end on both sides",
     "inner-outer":
-      "Two alike on both sides, one by the corner, one at the far end",
-    "inner-none": "Two alike by the corner, three colours on the other side",
-    "outer-none": "Two alike at the far end, three colours on the other side",
+      "Blocks on both sides, one by the corner, one at the far end",
+    "inner-none": "A block by the corner, three colours on the other side",
+    "outer-none": "A block at the far end, three colours on the other side",
     "none-none": "Three colours on both sides",
   } as Record<string, string>,
   cases: (labels: string) => `Cases: ${labels}.`,
@@ -366,7 +367,7 @@ const ru: TrainerWords = {
   before: "До этого",
   solvedRate: (rate: number) => `собрано ${percent(rate)}`,
   rightRate: (rate: number) => `верно ${percent(rate)}`,
-  extra: (value: number) => `${signed(value)} хода к кратчайшему`,
+  extra: (value: number) => `${signed(value)} хода сверх кратчайшего`,
   median: (ms: number) => `${seconds(ms)} с`,
   seconds,
   c: {
@@ -447,6 +448,7 @@ const ru: TrainerWords = {
     over: "Время инспекции вышло",
     reveal: "Показать решения",
     pad: "Клавиши ходов",
+    prime: "Штрих",
     erase: "Удалить последний ход",
     enter: "Ввести решение",
     field: "Ваш крест с парой, ходами",

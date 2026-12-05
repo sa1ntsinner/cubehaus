@@ -133,7 +133,7 @@ export function accountWords(language: "en" | "ru") {
     clean: "Remove",
     unavailable: "Accounts work only while solves are saved on this device",
     merged: (count: number) =>
-      `Your account has ${grouped(count)} ${count === 1 ? "solve" : "solves"}`,
+      `Your account has ${count.toLocaleString("en-GB")} ${count === 1 ? "solve" : "solves"}`,
     errors: {
       email_unavailable: "Email sending is temporarily unavailable",
       credentials: "Check your email and password",

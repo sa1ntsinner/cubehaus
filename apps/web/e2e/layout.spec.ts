@@ -150,12 +150,25 @@ stored.describe("sizes", () => {
         browserName !== "chromium",
         "The 100k fixture runs in Chromium",
       );
-      stored.setTimeout(120_000);
+      // Writing the 100,000 solves into the page's own database is the fixture, not the
+      // test: 40 to 47 s alone on the PC, 60 to 75 s beside a full run's other browsers
+      // (each 5,000 costs more than the last, 0.9 s at first and 3.1 s at the end). It
+      // gets its own wait; the list then has the usual time to show.
+      stored.setTimeout(240_000);
       await page.goto("/?seed=100000");
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() =>
+              sessionStorage.getItem("cubehaus.test.seed.v1.100000"),
+            ),
+          { timeout: 180_000, intervals: [500] },
+        )
+        .toBe("ready");
       const list = page.locator(solveListSelector);
       await expect(list.locator('[data-part="solve-no"]').first()).toHaveText(
         "100000",
-        { timeout: 60_000 },
+        { timeout: 15_000 },
       );
       const rowHeight = () =>
         list
@@ -325,28 +338,42 @@ test.describe("sizes on a phone", () => {
             )
               out.push("no session name in the status line");
 
-            // The parts follow one another down the screen without touching.
-            const order = [
-              q('main > [data-part="scramble"]'),
-              q('main > output[data-part="time"]'),
-              ...all('[data-part="stats-now"] [data-slot]'),
-              q('main > [data-part="scramble-picture"]'),
-            ].filter(shown);
-            const slotsBottom = Math.max(
-              ...all('[data-part="stats-now"] [data-slot]').map(
-                (slot) => box(slot).bottom,
-              ),
-            );
-            for (let index = 1; index < order.length; index++) {
-              const above = order[index - 1] as HTMLElement;
-              const below = order[index] as HTMLElement;
-              if (below.matches("[data-slot]") && above.matches("[data-slot]"))
-                continue;
-              if (box(below).top < box(above).bottom - 0.5)
-                out.push(
-                  `${below.dataset.part ?? below.dataset.slot} runs into ${above.dataset.part ?? above.dataset.slot} by ${(box(above).bottom - box(below).top).toFixed(1)} px`,
-                );
+            // The scramble, then the time, then the foot: the picture on the left, the
+            // last times over ao5 and ao12 on the right (2026-12-05). Nothing touches.
+            const scrambleBlock = q('main > [data-part="scramble"]');
+            const time = q('main > output[data-part="time"]');
+            const slots = all('[data-part="stats-now"] [data-slot]');
+            const picture = q('main > [data-part="scramble-picture"]');
+            const fileBlock = q('main > [data-part="file"]');
+            const name = (element: HTMLElement) =>
+              element.dataset.part ?? element.dataset.slot;
+            if (shown(scrambleBlock) && shown(time)) {
+              const overlap = box(scrambleBlock).bottom - box(time).top;
+              if (overlap > 0.5)
+                out.push(`time runs into scramble by ${overlap.toFixed(1)} px`);
             }
+            const foot = [...slots, picture, fileBlock].filter(shown);
+            if (shown(time))
+              for (const part of foot) {
+                const overlap = box(time).bottom - box(part).top;
+                if (overlap > 0.5)
+                  out.push(
+                    `${name(part)} runs into time by ${overlap.toFixed(1)} px`,
+                  );
+              }
+            const apart = (a: DOMRect, b: DOMRect) =>
+              a.right <= b.left + 0.5 ||
+              b.right <= a.left + 0.5 ||
+              a.bottom <= b.top + 0.5 ||
+              b.bottom <= a.top + 0.5;
+            if (shown(picture))
+              for (const part of [...slots, fileBlock].filter(shown))
+                if (!apart(box(picture), box(part)))
+                  out.push(`scramble-picture runs into ${name(part)}`);
+            const slotsTop = Math.min(...slots.map((slot) => box(slot).top));
+            const slotsBottom = Math.max(
+              ...slots.map((slot) => box(slot).bottom),
+            );
             const file = q('main > [data-part="file"]');
             const status = q('footer[data-part="status-line"]');
             const controlsTop = Math.min(
@@ -355,9 +382,9 @@ test.describe("sizes on a phone", () => {
             );
             if (shown(file)) {
               const fileBox = box(file);
-              if (fileBox.top < slotsBottom - 0.5)
+              if (fileBox.bottom > slotsTop + 0.5)
                 out.push(
-                  `the file runs into the averages by ${(slotsBottom - fileBox.top).toFixed(1)} px`,
+                  `the file runs into the averages by ${(fileBox.bottom - slotsTop).toFixed(1)} px`,
                 );
               // The newest line, when the list shows, is whole inside it.
               const list = q('[data-part="solves"]');
@@ -385,12 +412,11 @@ test.describe("sizes on a phone", () => {
                     `a total leaves the file (${Math.round(rect.top)}–${Math.round(rect.bottom)} in ${Math.round(fileBox.top)}–${Math.round(fileBox.bottom)})`,
                   );
               }
-              if (fileBox.bottom > controlsTop + 0.5)
-                out.push(
-                  `the file runs into the footer controls by ${(fileBox.bottom - controlsTop).toFixed(1)} px`,
-                );
-            } else if (slotsBottom > controlsTop + 0.5)
+            }
+            if (slotsBottom > controlsTop + 0.5)
               out.push("the averages run into the footer controls");
+            if (shown(picture) && box(picture).bottom > controlsTop + 0.5)
+              out.push("the picture runs into the footer controls");
             return out;
           });
           for (const problem of found)
@@ -499,7 +525,8 @@ test.describe("touch phone timer controls", () => {
   test.use({ ...mobile, viewport: { width: 393, height: 852 } });
 
   // The scramble's letters at the top, the picture at the foot; on its side the picture
-  // stands beside the time (2026-11-24).
+  // stands at the left edge, beside the time (2026-12-05). Upright, a 3×3 scramble is
+  // three lines of seven, its ‹ › beside it.
   test("keeps the scramble above the time and the picture below it, or beside it on its side", async ({
     page,
   }) => {
@@ -550,7 +577,7 @@ test.describe("touch phone timer controls", () => {
           ),
         };
       });
-    expect(lines).toBe(2);
+    expect(lines).toBe(3);
     expect(centerOffset).toBeLessThan(1);
     expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
     const picture = page.locator('main > [data-part="scramble-picture"]');
@@ -596,7 +623,7 @@ test.describe("touch phone timer controls", () => {
       .poll(async () => {
         const side = await boxes();
         return (
-          side.drawing.x > side.time.x + side.time.width &&
+          side.drawing.x + side.drawing.width < side.time.x &&
           apart(side.moves, side.drawing) &&
           side.moves.y + side.moves.height <= side.time.y
         );
@@ -823,3 +850,147 @@ for (const viewport of [
     await page.close();
   });
 }
+
+/** Whether a finger 21 px from the control's middle, on each side, still lands on it. */
+const fingerSized = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((control) => {
+      const box = control.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      const misses = [
+        { px: x - 21, py: y },
+        { px: x + 21, py: y },
+        { px: x, py: y - 21 },
+        { px: x, py: y + 21 },
+      ].flatMap(({ px, py }) => {
+        const at = document.elementFromPoint(px, py);
+        return at?.closest("button, a") === control
+          ? []
+          : [
+              `${Math.round(px)},${Math.round(py)} on ${at?.tagName.toLowerCase()}[${at?.getAttribute("data-part") ?? at?.getAttribute("data-action") ?? ""}]`,
+            ];
+      });
+      return misses.length === 0
+        ? "44"
+        : `${Math.round(box.width)}×${Math.round(box.height)}, ${misses.join("; ")}`;
+    });
+
+// DESIGN.md section 18b: every word a finger presses is a 44 × 44 target. Found in the
+// accessibility pass (2026-12-04): the drills' `All` was 16 px wide, the drill line's words
+// 32 px tall, and Progress's way to the profile 29 px wide.
+stored.describe("a finger's targets", () => {
+  stored.use({ viewport: { width: 390, height: 844 }, ...mobile });
+  stored(
+    "the drill line, the drills' All and None, and the profile are a finger's size on a phone",
+    async ({ page }, testInfo) => {
+      stored.skip(testInfo.project.name !== "chromium", "One engine is enough");
+      for (const lang of ["en", "ru"]) {
+        await page.goto(`/?state=drill-line&lang=${lang}`);
+        await expect(
+          page.locator('[data-action="drill-change"]'),
+        ).toBeVisible();
+        for (const action of ["drill-change", "drill-solution"])
+          expect(
+            await fingerSized(page, `[data-action="${action}"]`),
+            action,
+          ).toBe("44");
+        await page.goto(`/?state=drills&lang=${lang}`);
+        await expect(
+          page.locator('[data-action="training-all"]'),
+        ).toBeVisible();
+        for (const action of ["training-all", "training-none"])
+          expect(
+            await fingerSized(page, `[data-action="${action}"]`),
+            action,
+          ).toBe("44");
+        await page.goto(
+          `/?state=progress&lang=${lang}&now=2026-11-22T12:00#/progress`,
+        );
+        await expect(page.locator('[data-action="profile"]')).toBeVisible();
+        expect(
+          await fingerSized(page, '[data-action="profile"]'),
+          "profile",
+        ).toBe("44");
+      }
+    },
+  );
+});
+
+// A narrow, short window (a small phone on its side, or a laptop at 200 % zoom) gave the
+// solve's window a slit between its head and its comment: the time was cut or scrolled
+// out of sight inside it (accessibility pass, 2026-12-04). The sheet scrolls as one.
+for (const { viewport, touch } of [
+  { viewport: { width: 568, height: 320 }, touch: true },
+  { viewport: { width: 640, height: 400 }, touch: false },
+])
+  test(`a solve's window shows its whole time at ${viewport.width}×${viewport.height}`, async ({
+    browser,
+  }) => {
+    const page = await browser.newPage({
+      viewport,
+      ...(touch ? mobile : {}),
+    });
+    await page.goto("/?state=solve-window");
+    const time = page.locator('[data-part="solve-window-time"]');
+    await expect(time).toBeVisible();
+    await page.waitForTimeout(600);
+    const seen = await time.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      let clip = { top: 0, bottom: innerHeight };
+      for (let up = element.parentElement; up; up = up.parentElement) {
+        if (getComputedStyle(up).overflowY === "visible") continue;
+        const b = up.getBoundingClientRect();
+        clip = {
+          top: Math.max(clip.top, b.top),
+          bottom: Math.min(clip.bottom, b.bottom),
+        };
+      }
+      return {
+        height: Math.round(box.height),
+        visible: Math.round(
+          Math.max(
+            0,
+            Math.min(box.bottom, clip.bottom) - Math.max(box.top, clip.top),
+          ),
+        ),
+      };
+    });
+    expect(seen.visible).toBe(seen.height);
+    // And the parts of the sheet follow one another without running into each other.
+    const overlaps = await page
+      .locator('[data-part="solve-window-box"]')
+      .evaluate((box) => {
+        // The rows in the flow: a heard-only line or a layer laid over them is not one.
+        const rows = [...box.children].filter((child) => {
+          const style = getComputedStyle(child);
+          return (
+            style.position !== "absolute" &&
+            style.position !== "fixed" &&
+            child.getBoundingClientRect().height > 1
+          );
+        });
+        const out: string[] = [];
+        let above: DOMRect | null = null;
+        for (const row of rows) {
+          const box = row.getBoundingClientRect();
+          const name = row.getAttribute("data-part");
+          if (above && box.top < above.bottom - 0.5)
+            out.push(
+              `${name} starts ${Math.round(above.bottom - box.top)} px up`,
+            );
+          // The solve squeezed shorter than what it holds spills over the next row.
+          if (
+            name === "solve-window-body" &&
+            row.scrollHeight > row.clientHeight + 1
+          )
+            out.push(`${name} spills`);
+          above = box;
+        }
+        return out;
+      });
+    expect(overlaps).toEqual([]);
+    await page.close();
+  });

@@ -3,7 +3,7 @@ import { cleanFlags, DAY, masteryOf, poolToday, targetFor } from "./mastery";
 import type { AttemptLike } from "./schedule";
 
 // Today starts at day 100; an attempt `day` days ago at `n` minutes past its noon.
-const dayStart = 100 * DAY;
+const dayStart = new Date(1970, 0, 101).getTime();
 const now = dayStart + DAY / 2;
 let minute = 0;
 const at = (ago: number) => dayStart - ago * DAY + DAY / 2 + minute++ * 60_000;
@@ -227,6 +227,45 @@ describe("the verdict", () => {
   it("gives the same verdict for the same history", () => {
     const history = [...earned(), miss(1), ...run(0, 3)];
     expect(judge(history)).toEqual(judge([...history]));
+  });
+
+  it("keeps the evenings and mornings on their own days across daylight saving", () => {
+    const previous = process.env.TZ;
+    process.env.TZ = "Europe/Berlin";
+    try {
+      const start = new Date(2026, 3, 4).getTime();
+      const daily = (at: number) => run(0, 4).map((a) => ({ ...a, at }));
+      const history = [
+        ...daily(new Date(2026, 2, 28, 23, 30).getTime()),
+        ...daily(new Date(2026, 2, 29, 0, 30).getTime()),
+        ...daily(new Date(2026, 3, 4, 10).getTime()),
+      ];
+      expect(
+        judge(history, { dayStart: start, now: start + 12 * 3_600_000 }),
+      ).toMatchObject({
+        verdict: "mastered",
+        reason: { kind: "mastered", days: 3, span: 7 },
+      });
+    } finally {
+      if (previous === undefined) delete process.env.TZ;
+      else process.env.TZ = previous;
+    }
+  });
+
+  it("reads the best time and count of a very long history", () => {
+    const history = Array.from({ length: 300_000 }, (_, i) => ({
+      caseId: "t",
+      at: dayStart + i * 100,
+      execMs: i === 10 ? 1234 : 2000,
+      missed: false,
+    }));
+    expect(judge(history)).toMatchObject({
+      all: 300_000,
+      today: 300_000,
+      medianMs: 2000,
+      bestMs: 1234,
+      done: true,
+    });
   });
 });
 

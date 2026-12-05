@@ -65,18 +65,23 @@ test("the results say of each case where it stands and why", async ({
   await expect(part(page, "results-detail")).toContainText("clean attempts");
 
   // Another column sorts by its own figure.
-  await page
-    .locator('[data-action="results-sort"][data-column="median"]')
-    .click();
-  await expect(table.locator("tbody tr[data-verdict]").first()).toHaveAttribute(
-    "data-verdict",
-    /./,
-  );
-  const medians = await table
-    .locator('tbody tr[data-verdict] td[data-column="median"]')
-    .allTextContents();
-  const known = medians.map(Number).filter((each) => !Number.isNaN(each));
+  const medianHeader = table.locator('thead th[data-column="median"]');
+  const medianSort = medianHeader.getByRole("button");
+  const medianValues = async () =>
+    (
+      await table
+        .locator('tbody tr[data-verdict] td[data-column="median"]')
+        .allTextContents()
+    )
+      .map(Number)
+      .filter(Number.isFinite);
+  await medianSort.click();
+  const known = await medianValues();
   expect(known).toEqual([...known].sort((a, b) => b - a));
+  await expect(medianHeader).toHaveAttribute("aria-sort", "descending");
+  await medianSort.press("Space");
+  await expect(medianHeader).toHaveAttribute("aria-sort", "ascending");
+  expect(await medianValues()).toEqual([...known].reverse());
 
   // Space is no drill key while the results are open, and Escape closes them.
   await page.keyboard.press("Escape");
@@ -133,4 +138,262 @@ test("the drill asks only for what is not done, and says when the pool is", asyn
   // Keep drilling goes on past the count.
   await end.locator('[data-action="train-keep"]').click();
   await expect(drill).toHaveAttribute("data-phase", "shown");
+});
+
+async function openDatedDrill(page: Page, state: string) {
+  // Open the seeded database before replacing the page's clock.
+  await page.goto(at(state).replace("/drill", "/learn"));
+  await expect(part(page, "train-case-list")).toBeVisible();
+  await page.clock.install({ time: new Date(2026, 10, 22, 12) });
+  await page.getByRole("tab", { name: "Drill", exact: true }).click();
+}
+
+test("results update at local midnight without leaving the drill", async ({
+  page,
+}) => {
+  await openDatedDrill(page, "train-mastery");
+  await action(page, "train-results").click();
+  const attempts = row(page, "Aa").locator('td[data-column="attempts"]');
+  await expect(attempts).toHaveText("2 / 6");
+  await page.clock.fastForward(13 * 60 * 60 * 1000);
+  await expect(attempts).toHaveText("0 / 6");
+});
+
+test("a finished pool offers cases again after local midnight", async ({
+  page,
+}) => {
+  await openDatedDrill(page, "train-mastery-done");
+  await expect(
+    page.locator('[data-part="train-empty"][data-done]'),
+  ).toBeVisible();
+  await page.clock.fastForward(13 * 60 * 60 * 1000);
+  await expect(part(page, "train-drill")).toHaveAttribute(
+    "data-phase",
+    "shown",
+  );
+});
+
+// A finger on the drill, as the phone app sees it (2026-12-05, the owner on the iPhone).
+const PHONES = [
+  { width: 375, height: 667 },
+  { width: 393, height: 852 },
+  { width: 852, height: 393 },
+] as const;
+
+/** Held past the hold time and let go: the clock starts. */
+async function holdAndLift(page: Page) {
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(400);
+  await page.keyboard.up("Space");
+  await expect(part(page, "train-drill")).toHaveAttribute(
+    "data-phase",
+    "running",
+  );
+}
+
+/** A finger from `x`, `y` moved by `dx` over `ms` and lifted, as pointer events. */
+async function stroke(
+  page: Page,
+  from: { x: number; y: number },
+  dx: number,
+  ms: number,
+) {
+  await page.evaluate(
+    async ({ x, y, dx, ms }) => {
+      const target = document.elementFromPoint(x, y);
+      if (!target) throw new Error("nothing under the finger");
+      const fire = (type: string, px: number) =>
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            pointerId: 52,
+            pointerType: "touch",
+            isPrimary: true,
+            button: type === "pointermove" ? -1 : 0,
+            buttons: type === "pointerup" ? 0 : 1,
+            clientX: px,
+            clientY: y,
+          }),
+        );
+      const wait = (time: number) =>
+        new Promise((done) => setTimeout(done, time));
+      fire("pointerdown", x);
+      for (let step = 1; step <= 12; step++) {
+        await wait(ms / 12);
+        fire("pointermove", x + (dx * step) / 12);
+      }
+      fire("pointerup", x + dx);
+    },
+    { ...from, dx, ms },
+  );
+}
+
+test.describe("on a phone", () => {
+  test.use({ hasTouch: true });
+
+  for (const size of PHONES)
+    test(`a tap while the clock runs stops it wherever it lands, and opens nothing (${size.width}×${size.height})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.goto(at("train-mastery"));
+      await expect(part(page, "train-picture").locator("svg")).toBeVisible();
+      const drill = part(page, "train-drill");
+      await expect(drill).toHaveAttribute("data-phase", "shown");
+      await holdAndLift(page);
+      // Every control the stage holds stands somewhere under the finger while the clock
+      // runs, unseen; the time and an empty point of the stage too.
+      const points = await page.evaluate(() => {
+        const stage = document.querySelector('[data-part="train-drill"]');
+        if (!stage) return [];
+        const middle = (element: Element) => {
+          const box = element.getBoundingClientRect();
+          return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        };
+        return [
+          ...[...stage.querySelectorAll("button")]
+            .filter((each) => each.getBoundingClientRect().width > 2)
+            .map(middle),
+          middle(stage),
+        ].filter(({ y }) => y > 0 && y < innerHeight);
+      });
+      expect(points.length).toBeGreaterThan(2);
+      for (const [index, point] of points.entries()) {
+        if (index > 0) {
+          await page.waitForTimeout(800);
+          await page.keyboard.press("Space");
+          await expect(drill).toHaveAttribute("data-phase", "shown");
+          await holdAndLift(page);
+        }
+        await page.waitForTimeout(150);
+        await page.touchscreen.tap(point.x, point.y);
+        await expect(drill, `tap at ${point.x},${point.y}`).toHaveAttribute(
+          "data-phase",
+          "stopped",
+        );
+        await page.waitForTimeout(400);
+        await expect(
+          page.locator('dialog[data-part="train-results"]'),
+        ).toHaveCount(0);
+        await expect(action(page, "train-missed")).toHaveAttribute(
+          "aria-pressed",
+          "false",
+        );
+      }
+    });
+
+  for (const size of PHONES)
+    test(`the results go back with a swipe from the left edge, as a screen does (${size.width}×${size.height})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.goto(at("train-mastery"));
+      await expect(part(page, "train-picture").locator("svg")).toBeVisible();
+      const results = page.locator('dialog[data-part="train-results"]');
+      await action(page, "train-results").tap();
+      await expect(results).toBeVisible();
+      await page.waitForTimeout(500);
+      const y = size.height / 2;
+      // A short, slow pull springs back: the results stay.
+      await stroke(page, { x: 6, y }, 60, 400);
+      await page.waitForTimeout(600);
+      await expect(results).toBeVisible();
+      expect(
+        await results.evaluate((element) => element.getBoundingClientRect().x),
+      ).toBe(0);
+      // A pull past half the width takes them off; the drill stands as it was.
+      await stroke(page, { x: 6, y }, size.width * 0.7, 240);
+      await expect(results).toHaveCount(0);
+      await expect(part(page, "train-drill")).toHaveAttribute(
+        "data-phase",
+        "shown",
+      );
+      // The way back does the same.
+      await action(page, "train-results").tap();
+      await expect(results).toBeVisible();
+      await results.locator('[data-action="dialog-close"]').tap();
+      await expect(results).toHaveCount(0);
+      await expect(page).toHaveURL(/#\/train\/pll\/drill/);
+    });
+
+  for (const size of PHONES)
+    test(`the results' title stands clear of the way back, and every line fits (${size.width}×${size.height})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.goto(at("train-mastery", "&lang=ru"));
+      await expect(part(page, "train-picture").locator("svg")).toBeVisible();
+      await action(page, "train-results").tap();
+      const results = page.locator('dialog[data-part="train-results"]');
+      await expect(results).toBeVisible();
+      await page.waitForTimeout(600);
+      // It opens at its top, with the focus on the window itself: on iOS a focused box
+      // inside it was scrolled up under the status bar, past the way back and the title.
+      expect(await results.evaluate((box) => box.scrollTop)).toBe(0);
+      expect(
+        await results.evaluate((box) => document.activeElement === box),
+      ).toBe(true);
+      const back = await results
+        .locator('[data-action="dialog-close"]')
+        .boundingBox();
+      const title = await results.locator("h2").boundingBox();
+      if (!back || !title) throw new Error("no way back or no title");
+      expect(back.height).toBeGreaterThanOrEqual(44);
+      expect(back.width).toBeGreaterThanOrEqual(44);
+      expect(title.y - (back.y + back.height)).toBeGreaterThanOrEqual(12);
+      // Nothing runs past the screen's edge, and each verdict is a whole target.
+      expect(
+        await results.evaluate((box) => box.scrollWidth - box.clientWidth),
+      ).toBeLessThanOrEqual(0);
+      const lines = results.locator("tbody tr[data-verdict]");
+      await expect(lines).toHaveCount(6);
+      const edges = new Set<number>();
+      for (const line of await lines.all()) {
+        const why = await line
+          .locator('[data-action="results-why"]')
+          .boundingBox();
+        expect(why?.height).toBeGreaterThanOrEqual(44);
+        expect((why?.x ?? 0) + (why?.width ?? 0)).toBeLessThanOrEqual(
+          size.width,
+        );
+        edges.add(Math.round((why?.x ?? 0) + (why?.width ?? 0)));
+      }
+      // The verdicts end on one line.
+      expect(edges.size).toBe(1);
+      // A verdict opens its reason under its line, and the figures with no column.
+      await lines.first().locator('[data-action="results-why"]').tap();
+      await expect(part(page, "results-detail")).toBeVisible();
+    });
+
+  for (const size of [
+    { width: 852, height: 393 },
+    { width: 667, height: 375 },
+  ])
+    test(`on its side the whole drill and its choices are on the screen (${size.width}×${size.height})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await page.goto(at("train-mastery", "&lang=ru"));
+      await expect(part(page, "train-picture").locator("svg")).toBeVisible();
+      await expect(part(page, "train-drill")).toHaveAttribute(
+        "data-phase",
+        "shown",
+      );
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight - innerHeight,
+        ),
+      ).toBeLessThanOrEqual(0);
+      for (const button of await part(page, "train-show")
+        .locator("button")
+        .all()) {
+        const box = await button.boundingBox();
+        expect(box?.height).toBeGreaterThanOrEqual(44);
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(
+          size.height,
+        );
+      }
+    });
 });

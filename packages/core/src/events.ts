@@ -103,11 +103,18 @@ export const EVENTS: readonly EventInfo[] = [
     recognised: "mo3",
     inspectionMs: null,
   }),
-  event("333mbf", 180, "3x3x3 Multi-Blind", "Мульти-блайнд", "MBLD", {
-    format: "bo3",
-    kind: "multi",
-    inspectionMs: null,
-  }),
+  event(
+    "333mbf",
+    180,
+    "3x3x3 Multi-Blind",
+    "3x3x3 вслепую, несколько кубиков",
+    "MBLD",
+    {
+      format: "bo3",
+      kind: "multi",
+      inspectionMs: null,
+    },
+  ),
   event("fto", 810, "Face Turning Octahedron", "FTO", "FTO", {
     officialFrom: "2027-01-02",
   }),

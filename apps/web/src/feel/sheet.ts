@@ -107,13 +107,15 @@ export function veilOf(sheet: HTMLElement): HTMLElement | undefined {
  * material). It is a real element under the sheet, not the dialog's `::backdrop`: WebKit
  * neither blurs behind a backdrop nor fades one. It comes into focus on the sheet's own
  * spring, follows a pull as any dim does, and stays while the sheet stands. The returned
- * function takes it away with the sheet.
+ * function takes it away with the sheet. A veil taken over from a sheet that gave way
+ * (`passVeil`) is in focus already and stays as it is.
  */
 export function sheetVeil(sheet: HTMLDialogElement): () => void {
   sheet.setAttribute("data-veiled", "");
+  const taken = takeVeil(sheet);
   const veil = scrimOf(sheet);
   veil.style.opacity = "1";
-  if (coarse() && !reducedMotion()) {
+  if (!taken && coarse() && !reducedMotion()) {
     const curve = springCurve(SPRINGS.sheet);
     veil.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration: curve.duration,
@@ -124,6 +126,43 @@ export function sheetVeil(sheet: HTMLDialogElement): () => void {
     sheet.removeAttribute("data-veiled");
     dropScrim(sheet);
   };
+}
+
+/** The veil a sheet gave to the one opening in its place, until that one takes it. */
+let passed: HTMLElement | undefined;
+
+/**
+ * Gives a sheet's veil to the next sheet that opens (a window giving way to another), so
+ * the page behind stays out of focus through the change. Nobody takes it within two
+ * frames: it goes.
+ */
+export function passVeil(sheet: HTMLElement): void {
+  const owner = sheet as HTMLElement & { sheetScrim?: HTMLElement | undefined };
+  const veil = owner.sheetScrim;
+  owner.sheetScrim = undefined;
+  if (!veil?.isConnected) return;
+  for (const running of veil.getAnimations()) running.cancel();
+  veil.style.opacity = "1";
+  passed = veil;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (passed !== veil) return;
+      passed = undefined;
+      veil.remove();
+    }),
+  );
+}
+
+/** Whether a veil waits for the next sheet. */
+export const veilPassed = () => passed?.isConnected === true;
+
+/** Whether this sheet took over a veil passed to it. */
+function takeVeil(sheet: HTMLElement): boolean {
+  const veil = passed;
+  passed = undefined;
+  if (!veil?.isConnected) return false;
+  (sheet as HTMLElement & { sheetScrim?: HTMLElement }).sheetScrim = veil;
+  return true;
 }
 
 /** A sheet back in its place: its dim is the stylesheet's again, a veil stays. */

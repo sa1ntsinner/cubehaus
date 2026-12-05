@@ -162,6 +162,11 @@ main[data-part="train"] button:focus-visible {
 [data-part="train-filter"] {
   margin: 0 0 var(--s2) calc(-1 * var(--s2));
 }
+/* `All` is narrower than its 44 px target: its letters start on the column's edge, not
+   centred a few pixels in from it. */
+[data-part="train-filter"] > button:first-child {
+  text-align: start;
+}
 [data-part="train-case-list"] {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
@@ -1097,4 +1102,47 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
 }
 [data-part="train-set-group"]:first-of-type > [data-part="train-set-puzzle"] {
   margin-top: var(--s2);
+}
+
+/* A phone on its side (2026-12-05): the choices at the foot stood under the screen's edge
+   and the page scrolled to reach them. The case and its time take what the bars leave,
+   so the whole drill, its choices included, is on the screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  main[data-part="train"] {
+    padding-block: var(--s3) calc(var(--s2) + env(safe-area-inset-bottom));
+  }
+  /* The bars above it: 12 + 44 + 8 + 44 px, and 8 under it. */
+  [data-part="train-drill"] {
+    min-height: calc(100dvh - 116px - env(safe-area-inset-bottom));
+  }
+  main[data-part="train"]
+    [data-part="train-picture"]
+    [data-part="case-diagram"],
+  main[data-part="train"]
+    [data-phase="stopped"]
+    [data-part="train-picture"]
+    [data-part="case-diagram"] {
+    width: min(132px, 26dvh);
+    height: min(132px, 26dvh);
+  }
+  [data-part="train-time"] {
+    font-size: 48px;
+  }
+  [data-part="train-stage"],
+  [data-phase="stopped"] [data-part="train-stage"] {
+    gap: var(--s1);
+    padding-block: 0;
+  }
+  [data-part="train-drill"]:not([data-phase="stopped"])
+    [data-part="train-stage"] {
+    padding-block-end: 0;
+  }
+  [data-part="train-show"] {
+    margin-top: 0;
+  }
+  [data-part="train-drill"]
+    [data-part="train-show"]
+    > [data-part="train-pool"] {
+    flex-basis: auto;
+  }
 }

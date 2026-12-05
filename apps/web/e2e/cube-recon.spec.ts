@@ -187,12 +187,34 @@ test("a flick runs on a little, a press stops it at once, a double press goes ho
 }) => {
   const centre = await opened(page);
   const home = await attitude(page);
+  // A finger that leaves while it is still moving, a frame apart. Played in the page: one
+  // `page.mouse` call takes 40 to 120 ms in a busy run, so the last move came more than
+  // the cube's 70 ms before the release in about one run in eight, and that is a stop.
   const flick = async () => {
-    await page.mouse.move(centre.x - 60, centre.y);
-    await page.mouse.down();
-    for (let step = 1; step <= 6; step++)
-      await page.mouse.move(centre.x - 60 + step * 20, centre.y);
-    await page.mouse.up();
+    await page.mouse.move(centre.x, centre.y);
+    await cube(page).evaluate(
+      async (canvas, from) => {
+        const fire = (type: string, x: number) =>
+          canvas.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 2,
+              pointerType: "touch",
+              isPrimary: true,
+              clientX: x,
+              clientY: from.y,
+            }),
+          );
+        fire("pointerdown", from.x);
+        for (let step = 1; step <= 6; step++) {
+          await new Promise((done) => setTimeout(done, 16));
+          fire("pointermove", from.x + step * 20);
+        }
+        fire("pointerup", from.x + 120);
+      },
+      { x: centre.x - 60, y: centre.y },
+    );
   };
   await flick();
   expect(await hooks<boolean>(page, "cube.busy()")).toBe(true);

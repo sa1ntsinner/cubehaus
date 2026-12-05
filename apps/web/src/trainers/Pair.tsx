@@ -7,7 +7,14 @@ import {
   type Tracked,
   trackPair,
 } from "@cubehaus/cube/plan";
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Choice } from "../screens/Choice";
 import { LOG, pairAttempt } from "./log";
 import { type Placed, PlacePicker } from "./PlacePicker";
@@ -72,6 +79,8 @@ export function Pair({ app, view, t }: TrainerProps) {
   );
   const { attempts, add } = useAttempts(app, view, LOG.pair);
   const [task, setTask] = useState<Task | null>(null);
+  const recorded = useRef<Task | null>(null);
+  const crossRequest = useRef<symbol | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const [corner, setCorner] = useState<Placed>(EMPTY);
@@ -88,8 +97,8 @@ export function Pair({ app, view, t }: TrainerProps) {
     holdingFaces(view.settings.holding).D as Face,
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble.
-  useEffect(() => {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble; clear the old one before paint.
+  useLayoutEffect(() => {
     if (level === null) return;
     let stale = false;
     setTask(null);
@@ -147,6 +156,7 @@ export function Pair({ app, view, t }: TrainerProps) {
     );
     return () => {
       stale = true;
+      crossRequest.current = null;
     };
   }, [client, level, holding, round]);
 
@@ -206,6 +216,24 @@ export function Pair({ app, view, t }: TrainerProps) {
           ? "full"
           : "turned";
 
+  const record = (placed: boolean, full: boolean) => {
+    if (recorded.current === task) return;
+    recorded.current = task;
+    crossRequest.current = null;
+    add(
+      pairAttempt(
+        {
+          level,
+          scramble: task.scramble,
+          cross: task.cross,
+          ms: performance.now() - task.shownAt,
+          placed,
+          full,
+        },
+        Date.now(),
+      ),
+    );
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (done) {
@@ -222,19 +250,7 @@ export function Pair({ app, view, t }: TrainerProps) {
         return;
       }
       const right = task.pairs[pick].length === shortest;
-      add(
-        pairAttempt(
-          {
-            level,
-            scramble: task.scramble,
-            cross: task.cross,
-            ms: performance.now() - task.shownAt,
-            placed: right,
-            full: right,
-          },
-          Date.now(),
-        ),
-      );
+      record(right, right);
     } else {
       if (
         (askCorner && corner.place === null) ||
@@ -247,24 +263,33 @@ export function Pair({ app, view, t }: TrainerProps) {
         ...(askCorner ? [state(corner, rightCorner)] : []),
         ...(askEdge ? [state(edge, rightEdge)] : []),
       ];
-      add(
-        pairAttempt(
-          {
-            level,
-            scramble: task.scramble,
-            cross: task.cross,
-            ms: performance.now() - task.shownAt,
-            placed: states.every((each) => each !== "wrong"),
-            full: states.every((each) => each === "full"),
-          },
-          Date.now(),
-        ),
+      record(
+        states.every((each) => each !== "wrong"),
+        states.every((each) => each === "full"),
       );
     }
     setNote(null);
     setDone(true);
   };
 
+  const changeCross = (cross: string[]) => {
+    const request = Symbol();
+    crossRequest.current = request;
+    void client.pairs(task.held, cross).then(
+      (pairs) => {
+        if (crossRequest.current !== request) return;
+        crossRequest.current = null;
+        setTask({ ...task, cross, pairs });
+        setOwning(false);
+        setNote(null);
+      },
+      () => {
+        if (crossRequest.current !== request) return;
+        crossRequest.current = null;
+        setFailed(true);
+      },
+    );
+  };
   const applyOwn = () => {
     const checked = checkSolution(task.held, ownText);
     if (
@@ -275,14 +300,7 @@ export function Pair({ app, view, t }: TrainerProps) {
       setNote(t.p.ownBad);
       return;
     }
-    const cross = checked.moves;
-    void client.pairs(task.held, cross).then((pairs) => {
-      setTask((was) =>
-        was && was.held === task.held ? { ...was, cross, pairs } : was,
-      );
-      setOwning(false);
-      setNote(null);
-    });
+    changeCross(checked.moves);
   };
 
   const shownSlot = choosing ? (done ? bestSlot : null) : task.slot;
@@ -356,15 +374,7 @@ export function Pair({ app, view, t }: TrainerProps) {
                   <button
                     type="button"
                     data-action="tr-shortest"
-                    onClick={() => {
-                      void client
-                        .pairs(task.held, task.shortest)
-                        .then((pairs) =>
-                          setTask((was) =>
-                            was ? { ...was, cross: was.shortest, pairs } : was,
-                          ),
-                        );
-                    }}
+                    onClick={() => changeCross(task.shortest)}
                   >
                     {t.p.shortest}
                   </button>

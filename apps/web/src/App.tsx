@@ -198,10 +198,9 @@ const [SolveWindow, warmSolve] = warm(() =>
 
 import type { AverageRequest } from "./screens/AverageWindow";
 
-const AverageWindow = lazy(() =>
-  import("./screens/AverageWindow").then(({ AverageWindow }) => ({
-    default: AverageWindow,
-  })),
+// Warmed while a solve is open: its ao5 and ao12 swap to it with no frame of waiting.
+const [AverageWindow, warmAverage] = warm(() =>
+  import("./screens/AverageWindow").then(({ AverageWindow }) => AverageWindow),
 );
 const [SessionGrid, warmGrid] = warm(() =>
   import("./screens/SessionGrid").then(({ SessionGrid }) => SessionGrid),
@@ -1462,7 +1461,15 @@ function TimerPage({
   const [averagePeek, setAveragePeek] = useState(false);
   // Opened from a solve's window (its ao5 or ao12): closing goes back to that window.
   const averageBack = useRef(false);
-  const averageSwap = useRef<AverageRequest | null>(null);
+  // The solve's window still fading under the average that took its place.
+  const [solveOut, setSolveOut] = useState(false);
+  const solveGoing = useRef(false);
+  // A new solve window, not the one still fading, when the average goes back to it.
+  const [solveKey, setSolveKey] = useState(0);
+  // The same, the other way: the average fading under the solve's window it went back to.
+  const [averageOut, setAverageOut] = useState(false);
+  const averageGoing = useRef(false);
+  const [averageKey, setAverageKey] = useState(0);
   // A phone's whole session opens from the session name's menu, on its newest lines.
   // One solve in its window (screens/SolveWindow.tsx): opened from the live timer, the
   // timer behind it stays on the newest solve and is live again when the window closes;
@@ -1542,6 +1549,38 @@ function TimerPage({
     (back.isConnected ? back : timerPage.current)?.focus({
       preventScroll: true,
     });
+  }, [modal]);
+  // A press on the page while a window is on its way: the person has said no, as with
+  // Escape before its code has loaded (the timer's Escape below). An average opened from a
+  // solve's window comes up only once that window has gone and its code has loaded; a press
+  // beside it in that gap met no window, so the average came up after it, stood over the
+  // timer, and took the next Space and touch (2026-12-04, the sweeps). The press closes
+  // what is coming, the solve it would have gone back to as well, and its click acts on
+  // nothing on the page under it, as a press on a window's backdrop does not.
+  useEffect(() => {
+    if (modal === null) return;
+    let swallow: ((click: MouseEvent) => void) | null = null;
+    const press = (down: PointerEvent) => {
+      if (down.button !== 0) return;
+      if (document.querySelector("dialog[open]") !== null) return;
+      averageBack.current = false;
+      closeNow.current();
+      if (swallow) document.removeEventListener("click", swallow, true);
+      swallow = (click: MouseEvent) => {
+        click.preventDefault();
+        click.stopPropagation();
+      };
+      document.addEventListener("click", swallow, {
+        capture: true,
+        once: true,
+      });
+      // A touch that leaves no click behind must not keep the next one.
+      setTimeout(() => {
+        if (swallow) document.removeEventListener("click", swallow, true);
+      }, 600);
+    };
+    document.addEventListener("pointerdown", press, true);
+    return () => document.removeEventListener("pointerdown", press, true);
   }, [modal]);
   const [notice, setNotice] = useState<string | null>(null);
   // What is said to a screen reader and never drawn.
@@ -2058,6 +2097,7 @@ function TimerPage({
     solveByPointer.current = byPointer;
     solveEditing.current = editing;
     repeating.current = false;
+    void warmAverage();
     void app.showSolve(id).then(() => {
       setSolveFrom(from);
       // A pressed line gave the keys back to the timer already; they return there.
@@ -2068,17 +2108,10 @@ function TimerPage({
     });
   };
   const closeSolve = (id: string | undefined) => {
-    // One of its averages was pressed: that average's window takes the solve's place.
-    const swap = averageSwap.current;
-    if (swap) {
-      averageSwap.current = null;
-      averageBack.current = true;
-      averageOpener.current = null;
-      solveOpener.current = null;
-      setSolveLeaving(false);
-      setAveragePeek(solveFrom === "live");
-      setAverage(swap);
-      setModal("average");
+    // It faded under the average that took its place, which is open already.
+    if (solveGoing.current) {
+      solveGoing.current = false;
+      setSolveOut(false);
       return;
     }
     // Focus goes back to the line of the solve the window ended on, when it is drawn and
@@ -2126,10 +2159,49 @@ function TimerPage({
       );
     });
   };
-  const closeAverage = () => {
+  /** The solve's window an average was opened from opens again in its place. */
+  const backToSolve = () => {
+    // A new one, if that one is still fading.
+    if (solveGoing.current) {
+      solveGoing.current = false;
+      setSolveOut(false);
+      setSolveKey((key) => key + 1);
+    }
+    averageGoing.current = true;
+    setAverageOut(true);
+    averageBack.current = false;
+    solveOpener.current = null;
+    solveEditing.current = false;
+    setModal("solve");
+  };
+  const closeAverage = (again = false) => {
+    // It faded under the solve's window it went back to, which is open already.
+    if (averageGoing.current) {
+      averageGoing.current = false;
+      setAverageOut(false);
+      return;
+    }
     setSolveLeaving(false);
+    // A second Escape while it went back: the solve's window it came from closes too.
+    if (again && averageBack.current && modal === "average") {
+      averageBack.current = false;
+      solveOpener.current = null;
+      solveEditing.current = false;
+      if (solveFrom === "live") {
+        // The file goes back to the newest first: its stop moving after the focus came
+        // back would take the focus along to a line Space then presses.
+        void app.live().then(() => closeNow.current());
+        return;
+      }
+    }
     if (averageBack.current && modal === "average") {
-      // Back to the solve's window it was opened from.
+      // Back to the solve's window it was opened from: a new one, if that one is
+      // still fading.
+      if (solveGoing.current) {
+        solveGoing.current = false;
+        setSolveOut(false);
+        setSolveKey((key) => key + 1);
+      }
       averageBack.current = false;
       setAverage(null);
       solveOpener.current = null;
@@ -3411,7 +3483,7 @@ function TimerPage({
                           {solutionFor.state === "found" &&
                             solutionFor.pair && (
                               <>
-                                {" · "}
+                                {" · "}
                                 {words.drill.slotOf(slotName(solutionFor.pair))}
                               </>
                             )}
@@ -3530,8 +3602,9 @@ function TimerPage({
             onClose={closeDialog}
           />
         )}
-        {modal === "solve" && (
+        {(modal === "solve" || solveOut) && (
           <SolveWindow
+            key={`solve:${solveKey}`}
             app={app}
             view={view}
             words={words}
@@ -3543,20 +3616,29 @@ function TimerPage({
             editing={solveEditing.current}
             onClose={closeSolve}
             onAverage={async (name, solve) => {
-              const { solves, endNo } = await app.averageWindow(
-                solve,
-                name,
-                false,
-              );
+              const [{ solves, endNo }] = await Promise.all([
+                app.averageWindow(solve, name, false),
+                warmAverage(),
+              ]);
               if (solves.length === 0) return null;
-              return () => {
-                averageSwap.current = {
-                  name,
-                  best: false,
-                  solve,
-                  solves,
-                  endNo,
-                };
+              // The average's window opens now, from the figure pressed, as the solve's
+              // fades under it: one move, no empty frame (DESIGN.md section 8).
+              return (from) => {
+                // A new average's window, if the last one is still fading.
+                if (averageGoing.current) {
+                  averageGoing.current = false;
+                  setAverageOut(false);
+                  setAverageKey((key) => key + 1);
+                }
+                solveGoing.current = true;
+                setSolveOut(true);
+                averageBack.current = true;
+                averageOpener.current = from;
+                solveOpener.current = null;
+                setSolveLeaving(false);
+                setAveragePeek(solveFrom === "live");
+                setAverage({ name, best: false, solve, solves, endNo });
+                setModal("average");
               };
             }}
             onRepeat={
@@ -3581,13 +3663,15 @@ function TimerPage({
             }}
           />
         )}
-        {modal === "average" && average && (
+        {(modal === "average" || averageOut) && average && (
           <AverageWindow
+            key={`average:${averageKey}`}
             request={average}
             app={app}
             view={view}
             words={words}
             opener={averageOpener.current}
+            onBack={averageBack.current ? backToSolve : undefined}
             onLeave={() => {
               if (averageBack.current) return;
               setSolveLeaving(true);

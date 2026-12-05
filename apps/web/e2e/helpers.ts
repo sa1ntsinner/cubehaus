@@ -1,7 +1,30 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import {
+  type BrowserContext,
+  expect,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
 export const action = (page: Page, name: string) =>
   page.locator(`[data-action="${name}"]`);
+
+/** Copy stays in the test document, even when a sweep tries every control. */
+export async function stubClipboard(context: BrowserContext) {
+  await context.addInitScript(() => {
+    let text = "";
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          text = value;
+        },
+        readText: async () => text,
+      },
+    });
+    document.addEventListener("copy", (event) => event.preventDefault());
+    document.addEventListener("cut", (event) => event.preventDefault());
+  });
+}
 
 /**
  * Picks a line of one of the app's own menus of choices (screens/Choice.tsx), as
@@ -328,4 +351,34 @@ export async function spaceStarts(
   if (again && before.phase === "stopped" && after.phase === "idle")
     return spaceStarts(page, false);
   return `Space did not start: phase ${after.phase}, dialog ${after.dialog}, focus ${after.focus}, hash ${after.hash} [${after.page}]`;
+}
+
+/**
+ * Whether a sweep's way out of an average opened from a solve's window went back to that
+ * solve, as DESIGN.md section 8 has it ("closing that one comes back to the solve"): one
+ * Escape or a press beside it is a step back, not a way out, so Space is the window's.
+ * The average's window opens once its solves are read: a press beside that comes before
+ * then closes the solve's window, and the average's does not open.
+ */
+export async function backToTheSolve(
+  page: Page,
+  path: string,
+): Promise<boolean> {
+  if (!/solve-average(#\d+)?$/.test(path)) return false;
+  // A sheet goes down and the solve's comes up on their springs: up to a second and a half.
+  return page
+    .waitForFunction(
+      () =>
+        /^(solve|average)-window$/.test(
+          document
+            .querySelector("dialog[open]:not([data-leaving])")
+            ?.getAttribute("data-part") ?? "",
+        ),
+      undefined,
+      { timeout: 1500 },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
 }

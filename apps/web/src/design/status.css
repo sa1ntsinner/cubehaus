@@ -440,7 +440,7 @@ main[data-touch-phone] > footer > [data-part="sessions"] {
   border-radius: 10px;
   background: var(--ground);
   transform-origin: bottom left;
-  animation: session-menu-in 160ms var(--ease);
+  animation: session-menu-in 120ms var(--ease);
 }
 main[data-touch-phone]
   > footer

@@ -84,7 +84,12 @@
 }
 [data-part="training-case-tools"] button {
   min-height: 44px;
+  /* `All` is a 16 px word: its target is a finger's wide (DESIGN.md section 18b). */
+  min-width: 44px;
   color: var(--dim);
+}
+[data-part="training-case-tools"] button:last-child {
+  text-align: end;
 }
 @media (hover: hover) {
   [data-part="training-case-tools"] button:hover {

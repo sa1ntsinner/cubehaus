@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { test } from "./fixtures";
-import { spaceStarts } from "./helpers";
+import { spaceStarts, stubClipboard } from "./helpers";
 
 // Random hands on the app: seeded keys, presses, taps, typing, Back and Forward, reloads
 // and resizes, on every size, theme and language, from several starting screens. After each
@@ -14,6 +14,7 @@ import { spaceStarts } from "./helpers";
 // A finding is repeated with PW_MONKEY_SEED=<its seed> and --repeat-each 1.
 const steps = Number(process.env.PW_MONKEY_STEPS ?? 0);
 test.skip(!(steps > 0), "the monkey runs only when PW_MONKEY_STEPS is set");
+test.beforeEach(({ context }) => stubClipboard(context));
 
 /** A small seeded generator, so a failing run can be repeated step for step. */
 function random(seed: number) {
@@ -54,7 +55,21 @@ const starts = [
   "event-minx",
   "event-clock",
   "event-sq1",
+  "train-mastery",
+  "xcross",
+  "pair",
+  "pll-look",
+  "oll-look",
+  "pll-guide",
 ];
+const routes: Record<string, string> = {
+  "train-mastery": "#/train/pll/drill",
+  xcross: "#/trainers/xcross/practice",
+  pair: "#/trainers/pair/practice",
+  "pll-look": "#/trainers/pll/practice",
+  "oll-look": "#/trainers/oll/practice",
+  "pll-guide": "#/trainers/pll/guide",
+};
 const keys = [
   "Space",
   "Space",
@@ -187,7 +202,7 @@ test("random hands leave the app standing", async ({
   browserName,
 }, testInfo) => {
   const seed =
-    Number(process.env.PW_MONKEY_SEED ?? 1) * 1000 + testInfo.repeatEachIndex;
+    Number(process.env.PW_MONKEY_SEED ?? 1000) + testInfo.repeatEachIndex;
   const next = random(seed);
   const of = <T>(list: readonly T[]) =>
     list[Math.floor(next() * list.length)] as T;
@@ -275,7 +290,7 @@ test("random hands leave the app standing", async ({
       (event) => {
         const was = down;
         down = null;
-        if (!was || !was.control.isConnected || event.detail === 0) return;
+        if (!was?.control.isConnected || event.detail === 0) return;
         if (Math.hypot(event.clientX - was.x, event.clientY - was.y) > 2)
           return;
         if (event.target instanceof Node && was.control.contains(event.target))
@@ -288,11 +303,14 @@ test("random hands leave the app standing", async ({
     );
   });
 
-  const home = `/?state=${start}&theme=${theme}&lang=${lang}`;
+  const state =
+    routes[start] && !start.startsWith("train-") ? "train-learn" : start;
+  const home = `/?state=${state}&theme=${theme}&lang=${lang}&test-seed=${seed}${routes[start] ?? ""}`;
   await page.goto(home);
   await page.waitForTimeout(600);
 
-  for (step = 1; step <= steps; step++) {
+  for (let index = 0; index < steps; index++) {
+    step = index + 1;
     const roll = next();
     let did = "";
     try {
@@ -353,13 +371,9 @@ test("random hands leave the app standing", async ({
         await page.mouse.wheel(0, (next() - 0.4) * 1600);
       } else if (roll < 0.88) {
         did = "back";
-        // Back off the first entry leaves the app: stay on it.
-        if (
-          !(await page.goBack({ timeout: 3000 }).catch(() => "stay")) ||
-          !page.url().startsWith("http")
-        ) {
-          await page.goto(home);
-        }
+        // A hash change has no response. Return home only if Back leaves the app.
+        await page.goBack({ timeout: 3000 }).catch(() => {});
+        if (!page.url().startsWith("http")) await page.goto(home);
       } else if (roll < 0.9) {
         did = "forward";
         await page.goForward({ timeout: 3000 }).catch(() => {});
@@ -382,6 +396,10 @@ test("random hands leave the app standing", async ({
           "#/settings/look",
           "#/progress",
           "#/train",
+          "#/trainers/xcross/practice",
+          "#/trainers/pll/practice",
+          "#/trainers/oll/practice",
+          "#/trainers/oll/guide",
           "#/settings/account",
           "#/nowhere",
           "#/settings/nowhere",

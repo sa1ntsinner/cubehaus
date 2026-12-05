@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CDPSession, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { backToTheSolve, stubClipboard } from "./helpers";
 
 // The sweep (sweep.spec.ts) for a finger on a phone: every control of the timer's page
 // tapped, and every control of what it opened, then left each way a finger leaves (the
@@ -11,10 +12,10 @@ import { expect, test } from "./fixtures";
 //   PW_SWEEP=1 pnpm exec playwright test e2e/sweep-touch.spec.ts --project chromium
 // Findings go to test-results/sweep-touch/<name>.json; the test fails when there are any.
 test.skip(!process.env.PW_SWEEP, "the sweep runs only when PW_SWEEP is set");
-test.skip(({ browserName }) => browserName !== "chromium", "CDP touch");
+test.beforeEach(({ context }) => stubClipboard(context));
 test.use({
   hasTouch: true,
-  isMobile: true,
+  isMobile: ({ browserName }, use) => use(browserName !== "firefox"),
   viewport: { width: 390, height: 844 },
 });
 
@@ -24,6 +25,40 @@ type Leave = (typeof leaves)[number];
 // A sheet goes down on its spring (442 ms at most); a finger comes back no sooner than
 // this after the tap that closed it.
 const AFTER_LEAVE_MS = 150;
+
+for (const trainer of ["xcross", "pair", "pll", "oll"]) {
+  test(`tap through ${trainer} practice and guide back to the timer`, async ({
+    page,
+    browserName,
+  }) => {
+    await page.goto(
+      `/?state=train-learn&test-seed=29#/trainers/${trainer}/practice`,
+    );
+    await page.locator('[data-action="trainer-mode"][data-mode="guide"]').tap();
+    await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
+    await page
+      .locator('[data-action="trainer-mode"][data-mode="practice"]')
+      .tap();
+    await expect(page.locator('[data-part="tr-task"]')).toHaveAttribute(
+      "data-phase",
+      /^(plan|ask)$/,
+    );
+    await page.locator('[data-action="train-close"]:visible').tap();
+    await expect(page.locator("main[data-phase]")).toHaveAttribute(
+      "data-phase",
+      "idle",
+    );
+    await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    if (browserName === "chromium") {
+      const cdp = await page.context().newCDPSession(page);
+      expect(await fingerStarts(page, cdp)).toBeNull();
+      await cdp.detach();
+    }
+  });
+}
 
 // ponytail: the same list as sweep.spec.ts's `controls`, kept apart while that file is
 // being changed elsewhere; one helper when both have settled.
@@ -89,8 +124,17 @@ async function leave(page: Page, how: Leave) {
       .last();
     if (await way.count()) await way.tap({ timeout: 1500 }).catch(() => {});
     else await page.goBack({ timeout: 2000 }).catch(() => {});
-  } else if (how === "beside") await page.touchscreen.tap(6, 60);
-  else await page.goBack({ timeout: 2000 }).catch(() => {});
+  } else if (how === "beside") {
+    // Above the sheet on top: a tall one (an ao12 on a phone) reaches above y 60.
+    const top = await page.evaluate(() => {
+      const open = Array.from(document.querySelectorAll("dialog[open]")).at(-1);
+      return open?.firstElementChild?.getBoundingClientRect().top ?? null;
+    });
+    await page.touchscreen.tap(
+      6,
+      top !== null && top < 70 ? Math.max(2, top - 10) : 60,
+    );
+  } else await page.goBack({ timeout: 2000 }).catch(() => {});
 }
 
 /**
@@ -164,7 +208,9 @@ for (const start of starts)
   for (let share = 0; share < SHARES; share++)
     test(`after any tap and any way out, a finger starts: ${start} ${share}`, async ({
       page,
+      browserName,
     }, testInfo) => {
+      test.skip(browserName !== "chromium", "held touch uses CDP");
       test.setTimeout(120 * 60_000);
       const cdp = await page.context().newCDPSession(page);
       const findings: { path: string; leave: Leave; problem: string }[] = [];
@@ -207,10 +253,28 @@ for (const start of starts)
           }
           if (!tapped) continue;
           errors.length = 0;
+          const average =
+            how === "beside" &&
+            path.at(-1)?.selector.includes('[data-action="solve-average"]');
+          if (average)
+            await expect(
+              page.locator('dialog[data-part="average-window"]'),
+            ).toBeVisible();
           await leave(page, how);
+          if (average) {
+            // The first backdrop tap returns to the solve, which has its own exit.
+            await expect(
+              page.locator('dialog[data-part="solve-window"]'),
+            ).toBeVisible();
+            await leave(page, how);
+          }
           await page.waitForTimeout(AFTER_LEAVE_MS);
           const problem = await fingerStarts(page, cdp);
-          if (problem) findings.push({ path: label, leave: how, problem });
+          if (
+            problem &&
+            !(how === "beside" && (await backToTheSolve(page, label)))
+          )
+            findings.push({ path: label, leave: how, problem });
           for (const error of errors.splice(0))
             findings.push({
               path: label,

@@ -71,6 +71,37 @@ test("batch rolls back every statement when the third violates a CHECK", async (
   expect(await store.solves.count(sessionId)).toBe(1);
 });
 
+test("a session's count reads only the live chronological index, not the table", async () => {
+  // The planner took the time index (session_id, time_ms), which does not hold
+  // deleted_at: each count of 100,000 solves read every row, 16 s from a cold file.
+  const asked: string[] = [];
+  const counting = createStore(
+    {
+      ...db,
+      all: (sql, params) => {
+        asked.push(sql);
+        return db.all(sql, params);
+      },
+    },
+    () => clock++,
+  );
+  await counting.solves.count(sessionId);
+  const [sql] = asked.filter((text) => /count\(\*\)/.test(text));
+  expect(sql).toBeDefined();
+  const plan = await db.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, [
+    sessionId,
+  ]);
+  expect(plan.map(({ detail }) => detail)).toEqual([
+    "SEARCH solve USING INDEX solve_by_session (session_id=?)",
+  ]);
+  // The index's own condition stands for deleted_at: no column of a row is read, so the
+  // deferred seek into the table never happens.
+  const program = await db.all<{ opcode: string }>(`EXPLAIN ${sql}`, [
+    sessionId,
+  ]);
+  expect(program.map(({ opcode }) => opcode)).not.toContain("Column");
+});
+
 test("add, count and cursor pagination preserve chronological ties without gaps", async () => {
   for (const id of ["3", "1", "5", "2", "4"])
     await store.solves.add(solve(id, id === "3" ? 2 : Number(id)));

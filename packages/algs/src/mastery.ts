@@ -76,6 +76,12 @@ export function targetFor(turns: number, fresh: boolean): number {
   return (turns <= 8 ? 3 : turns <= 13 ? 4 : 5) + (fresh ? 2 : 0);
 }
 
+/** Local calendar dates numbered without the changing length of a local day. */
+function calendarDay(at: number): number {
+  const date = new Date(at);
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY;
+}
+
 /** Which attempts are clean, in order: each judged against the case's own usual times. */
 export function cleanFlags(attempts: readonly AttemptLike[]): boolean[] {
   const good = attempts.filter((a) => !a.missed);
@@ -99,7 +105,7 @@ function counted(
   target: number,
 ): { clean: number; missed: boolean; enough: boolean } {
   const lastMiss = day.findLastIndex((a) => a.missed);
-  const since = day.slice(lastMiss + 1).slice(-(target + 1));
+  const since = day.slice(Math.max(lastMiss + 1, day.length - target - 1));
   const clean = since.filter((a) => a.clean).length;
   return {
     clean: Math.min(clean, target),
@@ -131,9 +137,16 @@ export function masteryOf(input: {
     missed: a.missed,
     clean: flags[i] as boolean,
     execMs: a.execMs,
-    day: Math.floor((a.at - dayStart) / DAY),
+    day: calendarDay(a.at),
   }));
-  const todays = marked.filter((a) => a.day >= 0);
+  const today = calendarDay(dayStart);
+  const byDay = new Map<number, (typeof marked)[number][]>();
+  for (const attempt of marked) {
+    const sameDay = byDay.get(attempt.day);
+    if (sameDay) sameDay.push(attempt);
+    else byDay.set(attempt.day, [attempt]);
+  }
+  const todays = byDay.get(today) ?? [];
   const cleanOnes = marked.filter((a) => a.clean);
   const recent = cleanOnes.slice(-WINDOW).map((a) => a.execMs);
   const medianMs = median(recent);
@@ -153,9 +166,10 @@ export function masteryOf(input: {
     today: todays.length,
     all: own.length,
     medianMs,
-    bestMs: cleanOnes.length
-      ? Math.min(...cleanOnes.map((a) => a.execMs))
-      : null,
+    bestMs: cleanOnes.reduce<number | null>(
+      (best, a) => (best === null ? a.execMs : Math.min(best, a.execMs)),
+      null,
+    ),
     recogMs: median(timed),
     cleanRate: last.length
       ? last.filter((a) => a.clean).length / last.length
@@ -181,16 +195,14 @@ export function masteryOf(input: {
     };
 
   // The days it was enough on, each judged by the rule of a case being learned.
-  const days = [...new Set(marked.map((a) => a.day))];
-  const fresh = days.filter((day) => day < 0).length < MASTER_DAYS;
+  const fresh =
+    [...byDay.keys()].filter((day) => day < today).length < MASTER_DAYS;
   const learning = targetFor(turns, false);
-  const enoughDays = days.filter(
-    (day) =>
-      counted(
-        marked.filter((a) => a.day === day),
-        learning,
-      ).enough,
-  );
+  const enoughDays = [...byDay]
+    .filter(
+      ([day, attempts]) => day <= today && counted(attempts, learning).enough,
+    )
+    .map(([day]) => day);
   const span =
     enoughDays.length > 0
       ? (enoughDays.at(-1) as number) - (enoughDays[0] as number)

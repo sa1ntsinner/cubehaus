@@ -69,6 +69,8 @@ const en = {
   },
   spokenRecord: "new PB",
   spokenDeleted: "Deleted.",
+  /** Said after a picked line or session, which the eye tells by its fill. */
+  spokenPicked: "picked",
   noSolve: "No solve yet",
   noEarlier: "No earlier solve",
   noEarlierScramble: "No earlier scramble",
@@ -89,8 +91,6 @@ const en = {
     copyFailed: "Not copied",
   },
   averageDetail: {
-    inspect: "Show solves",
-    inspectBest: "Show best average",
     unavailable: "These solves are unavailable.",
   },
   averageWindow: {
@@ -184,16 +184,8 @@ const en = {
     // The other puzzle, one word at the bar's far end.
     // The puzzle choice at the bar's far end, in the short labels the switcher uses.
     puzzle: "Puzzle",
-    // The trainers (section 14c): one more choice beside the puzzles, and their names in
-    // the sheet of sets.
+    // The trainers (section 14c): the name of their picture in the timer's row.
     trainers: "Trainers",
-    trainerNames: {
-      cross: "Cross planning",
-      xcross: "X-cross planning",
-      pair: "First pair tracking",
-      pll: "PLL recognition",
-      oll: "OLL recognition",
-    },
     puzzles: {
       "333": "3×3",
       "333oh": "OH",
@@ -245,8 +237,8 @@ const en = {
       },
       "two-cll": {
         solved: "Bottom solved",
-        adj: "Bottom pieces swapped side by side",
-        diag: "Bottom pieces swapped across",
+        adj: "Bottom corners swapped side by side",
+        diag: "Bottom corners swapped across",
       },
       "oh-pll": {
         left: "Algorithms for the left hand",
@@ -542,7 +534,7 @@ const en = {
     kind: {
       official: "WCA",
       "easy-cross": "Cross in a few moves",
-      "easy-xcross": "Xcross in a few moves",
+      "easy-xcross": "X-cross in a few moves",
       "cross-solved": "Cross solved",
       "edges-only": "Edges only",
       "corners-only": "Corners only",
@@ -566,10 +558,10 @@ const en = {
     crossIn: (n: number, colour: string) =>
       `${colour} cross in ${n} ${n === 1 ? "move" : "moves"}`,
     xcrossIn: (n: number, colour: string) =>
-      `${colour} xcross in ${n} ${n === 1 ? "move" : "moves"}`,
+      `${colour} x-cross in ${n} ${n === 1 ? "move" : "moves"}`,
     crossSolvedOn: (colour: string) => `${colour} cross solved`,
     anyCrossIn: (n: number) => `cross in ${n} ${n === 1 ? "move" : "moves"}`,
-    anyXcrossIn: (n: number) => `xcross in ${n} ${n === 1 ? "move" : "moves"}`,
+    anyXcrossIn: (n: number) => `x-cross in ${n} ${n === 1 ? "move" : "moves"}`,
     anyCrossSolved: "cross solved",
     choose: "choose the cross",
     edgesOnly: "edges only",
@@ -592,7 +584,7 @@ const en = {
     notFound: "none within 14 moves",
     failed: "Not found.",
     retry: "Try again",
-    slotOf: (slot: string) => `${slot} slot`,
+    slotOf: (slot: string) => `${slot} slot`,
     solved: "already solved",
     open: "Scrambles",
     showSolution: "Show the cross solution",
@@ -1300,6 +1292,7 @@ const ru: Text = {
   },
   spokenRecord: "новый рекорд",
   spokenDeleted: "Удалено.",
+  spokenPicked: "выбрано",
   noSolve: "Сборок ещё нет",
   noEarlier: "Раньше сборок нет",
   noEarlierScramble: "Раньше скрамблов нет",
@@ -1319,8 +1312,6 @@ const ru: Text = {
     copyFailed: "Не скопировано",
   },
   averageDetail: {
-    inspect: "Показать сборки",
-    inspectBest: "Показать лучшее среднее",
     unavailable: "Эти сборки недоступны.",
   },
   averageWindow: {
@@ -1406,13 +1397,6 @@ const ru: Text = {
     twoLook: "В два этапа",
     puzzle: "Головоломка",
     trainers: "Тренажёры",
-    trainerNames: {
-      cross: "Планирование креста",
-      xcross: "Планирование x-кросса",
-      pair: "Слежение за первой парой",
-      pll: "Распознавание PLL",
-      oll: "Распознавание OLL",
-    },
     puzzles: {
       "333": "3×3",
       "333oh": "OH",
@@ -1458,8 +1442,8 @@ const ru: Text = {
       },
       "two-cll": {
         solved: "Низ собран",
-        adj: "Внизу обмен соседних",
-        diag: "Внизу обмен по диагонали",
+        adj: "Внизу переставлены соседние углы",
+        diag: "Внизу переставлены углы по диагонали",
       },
       "oh-pll": {
         left: "Алгоритмы для левой руки",
@@ -1620,7 +1604,7 @@ const ru: Text = {
       input: "Быстрее",
       median: "медиана",
       said: (target: string) =>
-        `Медианы дней за последние 90 дней и цель ${target}.`,
+        `Дневные медианы за последние 90 дней и цель ${target}.`,
       under: (time: string) => `Быстрее ${time}`,
       about: (date: string) => `примерно к ${date}`,
       perDay: (change: string) => `${change} в день`,
@@ -1674,7 +1658,7 @@ const ru: Text = {
     saveFailed: "Не удалось сохранить копию.",
     restoreFile: "Восстановите на cubehaus.app › Настройки › Данные.",
     received: (n: number) =>
-      `Перенесено ${n} ${plural(n, "сборка", "сборки", "сборок")}`,
+      `${plural(n, "Перенесена", "Перенесены", "Перенесено")} ${n} ${plural(n, "сборка", "сборки", "сборок")}`,
   },
   safety: {
     copy: "Сборки хранятся только в этом браузере.",
@@ -1736,7 +1720,7 @@ const ru: Text = {
     kind: {
       official: "WCA",
       "easy-cross": "Крест за несколько ходов",
-      "easy-xcross": "Икс-крест за несколько ходов",
+      "easy-xcross": "X-кросс за несколько ходов",
       "cross-solved": "Крест собран",
       "edges-only": "Только рёбра",
       "corners-only": "Только углы",
@@ -1760,12 +1744,12 @@ const ru: Text = {
     crossIn: (n: number, colour: string) =>
       `${colour} крест, ${n} ${plural(n, "ход", "хода", "ходов")}`,
     xcrossIn: (n: number, colour: string) =>
-      `${colour} икс-крест, ${n} ${plural(n, "ход", "хода", "ходов")}`,
+      `${colour} x-кросс, ${n} ${plural(n, "ход", "хода", "ходов")}`,
     crossSolvedOn: (colour: string) => `${colour} крест собран`,
     anyCrossIn: (n: number) =>
       `крест, ${n} ${plural(n, "ход", "хода", "ходов")}`,
     anyXcrossIn: (n: number) =>
-      `икс-крест, ${n} ${plural(n, "ход", "хода", "ходов")}`,
+      `x-кросс, ${n} ${plural(n, "ход", "хода", "ходов")}`,
     anyCrossSolved: "крест собран",
     choose: "выбор креста",
     edgesOnly: "только рёбра",
@@ -1788,7 +1772,7 @@ const ru: Text = {
     notFound: "нет за 14 ходов",
     failed: "Не найдено.",
     retry: "Ещё раз",
-    slotOf: (slot: string) => `слот ${slot}`,
+    slotOf: (slot: string) => `слот ${slot}`,
     solved: "уже собран",
     open: "Скрамблы",
     showSolution: "Показать решение креста",
@@ -1979,9 +1963,9 @@ const ru: Text = {
     find: "Найти",
     moveTo: "Перенести в…",
     ungroup: "Разгруппировать",
-    deletePicked: (n) => `Удалить ${n}`,
+    deletePicked: (n) => `Удалить: ${n}`,
     folderTile: (name, n) =>
-      `${name}, папка: ${n} ${n % 10 === 1 && n % 100 !== 11 ? "сессия" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "сессии" : "сессий"}`,
+      `${name}, папка: ${n} ${plural(n, "сессия", "сессии", "сессий")}`,
     query: "Найти или создать",
     clearFind: "Очистить · Esc",
     create: (name) => `Создать «${name}»`,
@@ -2141,7 +2125,7 @@ const ru: Text = {
         ? `Это файл ${from}, а не резервная копия. Его сборки можно импортировать.`
         : "Это таблица времён, а не резервная копия. Её сборки можно импортировать.",
     importNamed: (name) =>
-      `В файле нет сессий: сборки войдут в «${name}», по имени файла.`,
+      `В файле не указана сессия: сборки войдут в «${name}», по имени файла.`,
     importUndated: (n) =>
       n === 1
         ? "Дат в файле нет: сборка получит сегодняшнюю дату."

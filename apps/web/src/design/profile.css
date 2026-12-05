@@ -656,8 +656,11 @@ dialog[data-part="photo-crop"]::backdrop {
 [data-part="profile-chip"] {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--s2);
   min-height: 44px;
+  /* The flame and a small photo alone were 29 px wide (DESIGN.md section 18b). */
+  min-width: 44px;
   color: var(--ink);
   -webkit-tap-highlight-color: transparent;
   transition: var(--press-t);
@@ -700,6 +703,7 @@ dialog[data-part="photo-crop"]::backdrop {
 }
 /* Settings › Account: the profile is the account's first row. */
 [data-screen="account"] li[data-setting="profile"] [data-part="profile-chip"] {
+  justify-content: flex-start;
   gap: var(--s3);
   min-width: 0;
   font-size: 17px;

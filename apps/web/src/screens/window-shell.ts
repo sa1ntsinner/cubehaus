@@ -6,7 +6,13 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { leaveSheet, sheetVeil, veilOf } from "../feel/sheet";
+import {
+  leaveSheet,
+  passVeil,
+  sheetVeil,
+  veilOf,
+  veilPassed,
+} from "../feel/sheet";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
 
 /** At this width and under a window is a sheet at the foot (design/solve-window.css). */
@@ -47,6 +53,7 @@ function fade(
   to: 0 | 1,
   duration: number,
   from?: number,
+  easing = "ease-out",
 ): Promise<unknown> {
   if (!element) return Promise.resolve();
   const start = from ?? Number(getComputedStyle(element).opacity);
@@ -54,7 +61,7 @@ function fade(
   element.style.opacity = String(to);
   return element.animate([{ opacity: start }, { opacity: to }], {
     duration,
-    easing: "ease-out",
+    easing,
   }).finished;
 }
 
@@ -70,6 +77,7 @@ export function useWindowShell({
   opener,
   home,
   veil = true,
+  back,
   onLeave,
   onClose,
 }: {
@@ -80,12 +88,20 @@ export function useWindowShell({
   /** False for a window over another window: the page is under that one's veil already. */
   veil?: boolean;
   /**
+   * Opens the window this one was opened from, in its place: set, every way out hands
+   * off to that one (`handOff`) instead of going back to the page.
+   */
+  back?: (() => void) | undefined;
+  /**
    * Called as the window starts to go, on a pointer's screen: from here the keys are the
    * page's again, so a Space pressed right after Esc starts the next attempt.
    */
   onLeave?: (() => void) | undefined;
-  /** Called once the window has left. */
-  onClose(): void;
+  /**
+   * Called once the window has left; `again` when Escape was pressed once more while it
+   * went (a window that goes back to another one closes that one too).
+   */
+  onClose(again: boolean): void;
 }) {
   const modal = useRef<HTMLDialogElement>(null);
   const leaving = useRef(false);
@@ -99,68 +115,125 @@ export function useWindowShell({
   left.current = onLeave;
   const homeOf = useRef(home);
   homeOf.current = home;
+  const backTo = useRef(back);
+  backTo.current = back;
 
-  /** Sends the window back where it came from, then tells the owner. */
-  const leave = useCallback((then?: () => void) => {
+  /**
+   * Gives way to the window that takes this one's place (an average pressed in a solve's
+   * window, or that solve's window again as the average goes back): `then` opens it at
+   * once, over this one and on this one's veil, while this one fades where it stands.
+   * One move, and the keys stay with the windows throughout.
+   */
+  const handOff = useCallback((then: () => void) => {
     const dialog = modal.current;
     if (leaving.current) return;
     leaving.current = true;
     const done = () => {
       if (ended.current) return;
       ended.current = true;
-      then?.();
-      closed.current();
+      closed.current(false);
     };
     endNow.current = done;
-    if (!dialog || reducedMotion()) {
-      done();
-      return;
+    if (dialog) {
+      passVeil(dialog);
+      dialog.setAttribute("data-leaving", "");
+      dialog.style.pointerEvents = "none";
     }
-    dialog.setAttribute("data-leaving", "");
-    const free = () => {
-      // Opened over another sheet or window, it stays as it is: that one is modal still,
-      // and the keys are not the timer's.
-      if (dialog.parentElement?.closest("dialog[open]")) return;
-      // No longer modal while it goes: the page behind is live and takes the keys. `open`
-      // is put back by hand, since show() would move the focus into the window again.
-      dialog.close();
-      dialog.setAttribute("open", "");
-      left.current?.();
-    };
-    if (isSheet()) {
-      if (coarse()) {
-        leaveSheet(dialog, done);
+    then();
+    if (!dialog || reducedMotion()) done();
+    // From the frame the window coming is drawn in, so the two never dip together.
+    else
+      requestAnimationFrame(
+        () =>
+          void fade(
+            dialog,
+            0,
+            140,
+            undefined,
+            "cubic-bezier(0.4, 0, 0.7, 0.2)",
+          ).then(done, done),
+      );
+  }, []);
+
+  /** Sends the window back where it came from, then tells the owner. */
+  const leave = useCallback(
+    (then?: () => void) => {
+      const dialog = modal.current;
+      if (leaving.current) return;
+      if (backTo.current && !then) {
+        handOff(backTo.current);
         return;
       }
-      free();
-      const from = getComputedStyle(dialog).translate;
+      leaving.current = true;
+      // Once it goes the window may no longer be modal, so a second Escape reaches the page,
+      // not its cancel: it is heard here.
+      let again = false;
+      const heard = (key: KeyboardEvent) => {
+        if (key.key !== "Escape") return;
+        // Meant to be out at once: the window is gone now, and the keys are the page's.
+        again = true;
+        done();
+      };
+      document.addEventListener("keydown", heard, true);
+      const done = () => {
+        document.removeEventListener("keydown", heard, true);
+        if (ended.current) return;
+        ended.current = true;
+        then?.();
+        closed.current(again);
+      };
+      endNow.current = done;
+      if (!dialog || reducedMotion()) {
+        done();
+        return;
+      }
+      dialog.setAttribute("data-leaving", "");
+      const free = () => {
+        // Opened over another sheet or window, it stays as it is: that one is modal still,
+        // and the keys are not the timer's.
+        if (dialog.parentElement?.closest("dialog[open]")) return;
+        // No longer modal while it goes: the page behind is live and takes the keys. `open`
+        // is put back by hand, since show() would move the focus into the window again.
+        dialog.close();
+        dialog.setAttribute("open", "");
+        left.current?.();
+      };
+      if (isSheet()) {
+        if (coarse()) {
+          leaveSheet(dialog, done);
+          return;
+        }
+        free();
+        const from = getComputedStyle(dialog).translate;
+        for (const running of dialog.getAnimations()) running.cancel();
+        void Promise.all([
+          dialog.animate(
+            [
+              { translate: from === "none" ? "0 0" : from },
+              { translate: "0 100%" },
+            ],
+            { duration: 200, easing: "cubic-bezier(0.4, 0, 0.7, 0.2)" },
+          ).finished,
+          fade(veilOf(dialog), 0, 200),
+        ]).then(done, done);
+        return;
+      }
+      const style = getComputedStyle(dialog);
+      const from = { transform: style.transform, opacity: style.opacity };
       for (const running of dialog.getAnimations()) running.cancel();
+      free();
+      const line = homeOf.current?.() ?? null;
+      setOrigin(dialog, line?.isConnected ? boxOf(line) : null);
       void Promise.all([
         dialog.animate(
-          [
-            { translate: from === "none" ? "0 0" : from },
-            { translate: "0 100%" },
-          ],
-          { duration: 200, easing: "cubic-bezier(0.4, 0, 0.7, 0.2)" },
+          [from, { transform: `scale(${FROM_SCALE})`, opacity: 0 }],
+          { duration: 170, easing: "cubic-bezier(0.4, 0, 0.7, 0.2)" },
         ).finished,
-        fade(veilOf(dialog), 0, 200),
+        fade(veilOf(dialog), 0, 170),
       ]).then(done, done);
-      return;
-    }
-    const style = getComputedStyle(dialog);
-    const from = { transform: style.transform, opacity: style.opacity };
-    for (const running of dialog.getAnimations()) running.cancel();
-    free();
-    const line = homeOf.current?.() ?? null;
-    setOrigin(dialog, line?.isConnected ? boxOf(line) : null);
-    void Promise.all([
-      dialog.animate(
-        [from, { transform: `scale(${FROM_SCALE})`, opacity: 0 }],
-        { duration: 170, easing: "cubic-bezier(0.4, 0, 0.7, 0.2)" },
-      ).finished,
-      fade(veilOf(dialog), 0, 170),
-    ]).then(done, done);
-  }, []);
+    },
+    [handOff],
+  );
 
   // Opened: the page behind goes out of focus and the window comes from its line.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, as the window opens.
@@ -171,11 +244,19 @@ export function useWindowShell({
     dialog
       .querySelector<HTMLElement>("[data-window-box]")
       ?.focus({ preventScroll: true });
+    // In place of a window that gave way: the veil is in focus already.
+    const handed = veil && veilPassed();
     const unveil = veil ? sheetVeil(dialog) : () => {};
-    const veilElement = veilOf(dialog);
+    const veilElement = handed ? undefined : veilOf(dialog);
     if (reducedMotion()) {
       dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
       void fade(veilElement, 1, 120, 0);
+    } else if (handed && isSheet()) {
+      // A sheet in a sheet's place comes in where that one stands.
+      dialog.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 140,
+        easing: "ease-out",
+      });
     } else if (isSheet()) {
       const curve = springCurve(SPRINGS.sheet);
       dialog.animate([{ translate: "0 100%" }, { translate: "0 0" }], {
@@ -198,6 +279,9 @@ export function useWindowShell({
       void fade(veilElement, 1, 200, 0);
     }
     return () => {
+      // Taken away before its fade ended (a window opened again in its place): the owner
+      // has moved on, and is not told it closed.
+      ended.current = true;
       unveil();
       if (dialog.open) dialog.close();
     };
@@ -218,6 +302,7 @@ export function useWindowShell({
   return {
     modal,
     leave,
+    handOff,
     leaving,
     /** The dialog's own attributes and handlers: what closes it. */
     shell: {

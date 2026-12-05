@@ -2,16 +2,17 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { spaceStarts } from "./helpers";
+import { backToTheSolve, spaceStarts, stubClipboard } from "./helpers";
 
 // Every control of the timer's page pressed, then left each way a person leaves (Esc, Esc
 // twice, a press on the page beside it, Back), and Space pressed at once: the next attempt
 // must start as if nothing had been opened. Then the same one level deeper, through each
 // control of whatever the first one opened. Found by the owner on 2026-12-02: a solve's
 // window closed with Esc, and Space picked a line instead of starting. Off by default:
-//   PW_SWEEP=1 pnpm exec playwright test e2e/sweep.spec.ts --workers 8
+//   PW_SWEEP=1 pnpm exec playwright test e2e/sweep.spec.ts --workers 2
 // Findings go to test-results/sweep/<name>.json; the test fails when there are any.
 test.skip(!process.env.PW_SWEEP, "the sweep runs only when PW_SWEEP is set");
+test.beforeEach(({ context }) => stubClipboard(context));
 
 const starts = ["/?state=session", "/?seed=8", "/?state=one", "/?state=empty"];
 const leaves = ["esc", "esc-esc", "beside", "back"] as const;
@@ -20,6 +21,55 @@ const leaves = ["esc", "esc-esc", "beside", "back"] as const;
 const editorLeaves = ["esc-esc-esc", "beside", "back", "close"] as const;
 type Leave = (typeof leaves)[number] | (typeof editorLeaves)[number];
 const EDITOR = '[data-action="recon-open"]';
+const AVERAGE = '[data-action="solve-average"]';
+
+test("the sweep copies a solve into its test clipboard", async ({ page }) => {
+  await fresh(page, "/?state=one");
+  expect(await page.evaluate(() => Object.hasOwn(navigator, "clipboard"))).toBe(
+    true,
+  );
+  await page.locator('[data-action="solve-show"]').first().click();
+  await page.locator('[data-action="solve-copy"]').click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .not.toBe("");
+});
+
+for (const [trainer, control] of [
+  ["xcross", '[data-action="tr-primary"]'],
+  ["pair", '[data-action="tr-place"]'],
+  ["pll", '[data-action="tr-answer"]'],
+  ["oll", '[data-action="tr-group"][data-group="cross"]'],
+] as const) {
+  test(`Space starts after leaving ${trainer} practice and guide`, async ({
+    page,
+  }) => {
+    await fresh(page, "/?state=train-learn&test-seed=29");
+    await page.evaluate((id) => {
+      location.hash = `#/trainers/${id}/practice`;
+    }, trainer);
+    await page.locator(control).first().click();
+    await page
+      .locator('[data-action="trainer-mode"][data-mode="guide"]')
+      .click();
+    await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('[data-part="tr-task"]')).toHaveAttribute(
+      "data-trainer",
+      trainer,
+    );
+    await leave(page, "esc");
+    await expect(page.locator("main[data-phase]")).toHaveAttribute(
+      "data-phase",
+      "idle",
+    );
+    await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
+    expect(await spaceStarts(page)).toBeNull();
+  });
+}
 
 /** The controls in view, each with a selector that finds it again after a reload. */
 const controls = (page: Page, within: string) =>
@@ -93,6 +143,21 @@ async function leave(page: Page, how: Leave) {
   else if (how === "back") await page.goBack({ timeout: 2000 }).catch(() => {});
 }
 
+async function leaveSolveAverage(page: Page, how: Leave) {
+  if (how === "back") {
+    await leave(page, how);
+    return;
+  }
+  await expect(
+    page.locator('dialog[data-part="average-window"]'),
+  ).toBeVisible();
+  const first = how === "beside" ? "beside" : "esc";
+  await leave(page, first);
+  // This exit returns to the solve. Wait for the handoff before trying its exit.
+  await expect(page.locator('dialog[data-part="solve-window"]')).toBeVisible();
+  if (how === "beside" || how === "esc-esc") await leave(page, first);
+}
+
 // Each start is cut into shares that run side by side: a share takes every sixth control.
 const SHARES = 6;
 test.describe.configure({ mode: "parallel" });
@@ -144,7 +209,9 @@ for (const start of starts)
           }
           if (!pressed) continue;
           errors.length = 0;
-          await leave(page, how);
+          if (path.at(-1)?.selector.includes(AVERAGE))
+            await leaveSolveAverage(page, how);
+          else await leave(page, how);
           // A person's fastest: Space follows Esc within a few frames.
           await page.waitForTimeout(50);
           // Two Escapes close a window and the sheet it stood over.
@@ -160,7 +227,14 @@ for (const start of starts)
           const problem = left
             ? `Escapes left ${left} open`
             : await spaceStarts(page);
-          if (problem) findings.push({ path: label, leave: how, problem });
+          if (
+            problem &&
+            !(
+              (how === "esc" || how === "beside") &&
+              (await backToTheSolve(page, label))
+            )
+          )
+            findings.push({ path: label, leave: how, problem });
           for (const error of errors.splice(0))
             findings.push({
               path: label,
@@ -174,7 +248,10 @@ for (const start of starts)
       await mkdir(dir, { recursive: true });
       const save = () =>
         writeFile(
-          join(dir, `${start.replace(/\W+/g, "-")}-${share}.json`),
+          join(
+            dir,
+            `${start.replace(/\W+/g, "-")}-${share}-${testInfo.project.name}.json`,
+          ),
           JSON.stringify({ start, tried: tried.size, findings }, null, 1),
         );
       for (const control of first) {

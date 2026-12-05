@@ -1,3 +1,4 @@
+import { plural } from "../text";
 import type { HardwareKind, LinkHealth, LinkStatus } from "./link";
 
 export function hardwareWords(language: "en" | "ru") {
@@ -58,7 +59,8 @@ export function hardwareWords(language: "en" | "ru") {
           mode: "Режим",
           back: "← Таймер",
           unknown: "Неизвестно",
-          pads: (pads: number) => `${pads} сенсора`,
+          pads: (pads: number) =>
+            `${pads} ${plural(pads, "сенсор", "сенсора", "сенсоров")}`,
           wav: "Сохранить WAV (CC0)",
           saveFailed: "Не удалось сохранить файл",
           cable: "Кабель или адаптер",

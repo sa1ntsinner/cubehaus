@@ -70,6 +70,7 @@ export function AverageWindow({
   view,
   words,
   opener,
+  onBack,
   onLeave,
   onClose,
   onRepeat,
@@ -80,8 +81,11 @@ export function AverageWindow({
   words: Text;
   /** What was pressed to open it: the window grows from there. */
   opener: HTMLElement | null;
+  /** Opened from a solve's window: that window opens again in this one's place. */
+  onBack?: (() => void) | undefined;
   onLeave?: (() => void) | undefined;
-  onClose(): void;
+  /** `again`: Escape was pressed once more while the window went. */
+  onClose(again: boolean): void;
   /** Solve again, from a solve opened here: the timer takes its scramble (App.tsx). */
   onRepeat?: (() => void) | undefined;
 }) {
@@ -93,6 +97,10 @@ export function AverageWindow({
     solves: request.solves,
     endNo: request.endNo,
   });
+  // The window shows this average or the session's best of its length; the head switches
+  // between the two when they differ.
+  const [best, setBest] = useState(request.best);
+  const [other, setOther] = useState<number | null>(null);
   const detail = useMemo(
     () => (stat ? describeStatWindow(data.solves, stat, precision) : null),
     [data.solves, stat, precision],
@@ -104,6 +112,7 @@ export function AverageWindow({
   const { leave, shell } = useWindowShell({
     opener,
     home: () => (opener?.isConnected ? opener : null),
+    back: onBack,
     onLeave,
     onClose,
   });
@@ -156,15 +165,34 @@ export function AverageWindow({
   // (or undone) shows here, and an average that is no more closes its window.
   const stats = view.stats;
   const read = useCallback(() => {
+    void app.averageWindow(request.solve, request.name, best).then((next) =>
+      setData((was) => ({
+        solves: next.solves,
+        endNo: next.endNo || was.endNo,
+      })),
+    );
+    // Where the other one ends: a switch only where there are two different averages.
     void app
-      .averageWindow(request.solve, request.name, request.best)
-      .then((next) =>
-        setData((was) => ({
-          solves: next.solves,
-          endNo: next.endNo || was.endNo,
-        })),
-      );
-  }, [app, request]);
+      .averageWindow(request.solve, request.name, !best)
+      .then((next) => setOther(next.solves.length > 0 ? next.endNo : null));
+  }, [app, request, best]);
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      void app
+        .averageWindow(request.solve, request.name, !request.best)
+        .then((next) => setOther(next.solves.length > 0 ? next.endNo : null));
+      return;
+    }
+    read();
+  }, [app, request, read]);
+  const switchTo = (next: boolean) => {
+    if (next === best) return;
+    setCursor(null);
+    if (scroller.current) scroller.current.scrollTop = 0;
+    setBest(next);
+  };
   const seen = useRef(stats);
   useEffect(() => {
     if (seen.current === stats || open) return;
@@ -253,7 +281,8 @@ export function AverageWindow({
   if (!detail || !stat) return null;
   const first = data.solves[0] as Solve;
   const last = data.solves[count - 1] as Solve;
-  const title = request.best ? `${words.best} ${detail.name}` : detail.name;
+  const title = best ? `${words.best} ${detail.name}` : detail.name;
+  const switchable = other !== null && other > 0 && other !== data.endNo;
   const dnf = !Number.isFinite(detail.value);
   const oneDay =
     new Date(first.startedAt).toDateString() ===
@@ -288,7 +317,33 @@ export function AverageWindow({
           onKeyDown={keys}
         >
           <header data-part="solve-window-head">
-            <h1 data-part="solve-window-meta">{title}</h1>
+            {switchable ? (
+              <>
+                <h1 data-heard>{title}</h1>
+                {/* This average and the session's best of its length, as two words; the
+                    one on show on the lighter ground (DESIGN.md section 8). */}
+                <div data-part="average-window-switch">
+                  <button
+                    type="button"
+                    data-action="average-current"
+                    aria-pressed={!best}
+                    onClick={() => switchTo(false)}
+                  >
+                    {detail.name}
+                  </button>
+                  <button
+                    type="button"
+                    data-action="average-best"
+                    aria-pressed={best}
+                    onClick={() => switchTo(true)}
+                  >
+                    {`${words.best} ${detail.name}`}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <h1 data-part="solve-window-meta">{title}</h1>
+            )}
             <button
               type="button"
               data-action="dialog-close"

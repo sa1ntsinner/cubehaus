@@ -132,7 +132,7 @@ impl Text {
             Self::BackupsUnavailable => ("Backups are unavailable", "Копии недоступны"),
             Self::NotABackup => ("Not a backup", "Это не копия"),
             Self::NoBackup => ("No backup", "Нет копии"),
-            Self::BrokenReferences => ("broken references", "битых ссылок"),
+            Self::BrokenReferences => ("broken references", "битые ссылки"),
             Self::NoSchema => ("no schema", "нет схемы"),
             Self::UpdateUnavailable => ("The update is unavailable", "Обновление недоступно"),
             Self::SignInUnavailable => ("The sign-in is unavailable", "Вход недоступен"),

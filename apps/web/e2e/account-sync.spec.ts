@@ -562,7 +562,7 @@ test("a sign-in where both sides hold solves asks which devices to keep, and the
       await other.keyboard.press("Space");
       await expect(rows.nth(1).locator("input")).not.toBeChecked();
       await expect(outcome).toHaveText(
-        "2 solves. 1 goes to the Trash for 30 days",
+        "2 solves. 1 goes to the trash for 30 days",
       );
       await expect(sheet.locator('[data-action="source-confirm"]')).toHaveText(
         "Keep",
@@ -592,16 +592,16 @@ test("a sign-in where both sides hold solves asks which devices to keep, and the
           },
           { timeout: 30000, intervals: [1000, 2000] },
         )
-        .toContain("1 in the Trash");
+        .toContain("1 in the trash");
 
       // Later, the second browser brings it back from the trash.
       await other.goto("/#/settings/account");
       await synced(other);
       await other.locator('[data-action="devices-and-solves"]').click();
       await expect(rows).toHaveCount(2);
-      await expect(rows.nth(1)).toContainText("1 in the Trash");
+      await expect(rows.nth(1)).toContainText("1 in the trash");
       await rows.nth(1).click();
-      await expect(outcome).toHaveText("3 solves. 1 comes back from the Trash");
+      await expect(outcome).toHaveText("3 solves. 1 comes back from the trash");
       await sheet.locator('[data-action="source-confirm"]').click();
       await expect(sheet).toHaveCount(0);
       await other.locator('[data-action="devices-and-solves"]').click();

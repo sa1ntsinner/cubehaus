@@ -11,7 +11,7 @@ import {
 import { sheetExitMs } from "../feel/sheet";
 import { type Device, deviceKind, devicePlatform } from "./client";
 import { DeviceIcon } from "./DeviceIcon";
-import { grouped, sourceWords, span } from "./source-words";
+import { sourceWords, span } from "./source-words";
 import { decision, initialTicks, outcome, sourceRows } from "./sources";
 import "./source-sheet.css";
 
@@ -225,7 +225,9 @@ export function SourceSheet({
                     data-trash={!live || undefined}
                     aria-hidden="true"
                   >
-                    {live ? grouped(row.solves) : words.inTrash(row.trashed)}
+                    {live
+                      ? words.number(row.solves)
+                      : words.inTrash(row.trashed)}
                   </span>
                   <span data-part="source-span" aria-hidden="true">
                     {when}

@@ -276,8 +276,15 @@ test.describe("touch", () => {
     if (!line || !rowBox || !nameBox) throw new Error("no box");
     // On a move a finger looks at the cube after it (gestures.spec.ts); beside the moves,
     // on the scramble's own height, a hold is the timer's as it was.
+    // The scramble's › stands beside its middle (2026-12-05): beside its first line,
+    // above the ›, the finger is on neither.
+    const next = await page
+      .locator('[data-action="scramble-next"]')
+      .boundingBox();
+    if (!next) throw new Error("no box");
+    expect(line.y + 8).toBeLessThan(next.y);
     const places = [
-      [(line.x + line.width + 393) / 2, line.y + line.height / 2],
+      [(line.x + line.width + 393) / 2, line.y + 6],
       [
         (nameBox.x + nameBox.width + rowBox.x + rowBox.width) / 2,
         rowBox.y + rowBox.height / 2,
@@ -545,4 +552,20 @@ test.describe("split timing", () => {
     await expect(timer).toHaveAttribute("data-shown-solve", /.+/);
     await expect(parts.locator("[data-split-duration]")).toHaveCount(3);
   });
+});
+
+test("with reduced motion the scramble's waiting words still wait their 0.7 s", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // The wait is timed by its animation alone; reduced motion's 1 ms must not reach it.
+  const duration = await page.evaluate(() => {
+    const wait = document.createElement("span");
+    wait.dataset.part = "scramble-wait";
+    document.querySelector('main > [data-part="scramble"]')?.append(wait);
+    const value = getComputedStyle(wait).animationDuration;
+    wait.remove();
+    return value;
+  });
+  expect(duration).toBe("0.7s");
 });

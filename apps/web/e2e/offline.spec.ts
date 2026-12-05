@@ -277,7 +277,7 @@ test("a drill works offline before any drill was ever asked for", async ({
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('[data-part="drill"]')).toContainText(
-    "Drill: white xcross in 3 moves",
+    "Drill: white x-cross in 3 moves",
   );
   await expect(scramble).toHaveAttribute("data-ready", "true", {
     timeout: 15_000,
@@ -285,7 +285,7 @@ test("a drill works offline before any drill was ever asked for", async ({
   await page.keyboard.press("KeyV");
   const solution = page.locator('[data-part="drill-solution"]');
   await expect(solution).toHaveAttribute("data-state", "found");
-  await expect(solution).toHaveText(/ \(3\) · [UDFBRL]{2} slot$/);
+  await expect(solution).toHaveText(/ \(3\)\s·\s[UDFBRL]{2}\sslot$/);
   await keyboardSolve(page);
   await expect(page.locator('[data-part="solve-time"]')).toHaveCount(1);
 });

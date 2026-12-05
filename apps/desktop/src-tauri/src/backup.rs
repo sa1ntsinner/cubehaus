@@ -227,7 +227,7 @@ pub fn verify(path: &Path) -> Result<()> {
         })?;
     if broken > 0 {
         return Err(Error(format!(
-            "{}: {broken} {}",
+            "{}: {} ({broken})",
             path.display(),
             Text::BrokenReferences.get()
         )));

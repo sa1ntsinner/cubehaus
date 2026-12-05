@@ -225,21 +225,21 @@ test("the cross and xcross solutions follow the scramble, back and forth", async
   await pickDrill(page, "easy-xcross");
   await choose(sheet(page).locator('[data-action="training-length"]'), "3");
   await closeSheet(page);
-  await expect(line(page)).toContainText("Drill: yellow xcross in 3 moves");
+  await expect(line(page)).toContainText("Drill: yellow x-cross in 3 moves");
   const xcross = await readyScramble(page);
   expect(solveXCross(xcross, "D")?.length).toBe(3);
   await page.keyboard.press("KeyV");
-  await expect(solution(page)).toHaveText(/ \(3\) · [UDFBRL]{2} slot$/);
+  await expect(solution(page)).toHaveText(/ \(3\)\s·\s[UDFBRL]{2}\sslot$/);
 
   // Another puzzle has official scrambles and no drill; back, the drill waits as left.
   await createSession(page, "Two", "222");
   await expect(line(page)).toHaveCount(0);
   await readyScramble(page);
   await switchSession(page, "3×3");
-  await expect(line(page)).toContainText("Drill: yellow xcross in 3 moves");
+  await expect(line(page)).toContainText("Drill: yellow x-cross in 3 moves");
   await expect(scramble(page)).toHaveText(xcross);
   await page.reload();
-  await expect(line(page)).toContainText("Drill: yellow xcross in 3 moves");
+  await expect(line(page)).toContainText("Drill: yellow x-cross in 3 moves");
 });
 
 test("a search that runs too long ends and leaves the timer working", async ({

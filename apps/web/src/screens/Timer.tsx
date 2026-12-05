@@ -60,7 +60,21 @@ export function usePhoneTimeLayout(
     if (!main || !phone) return;
     const selector = ':scope > output[data-part="time"]';
     const scrambleSelector = ':scope > [data-part="scramble"]';
+    const fileSelector = ':scope > [data-part="file"]';
+    const statsSelector = ':scope > [data-part="stats"]';
     const measure = () => {
+      // On its side the averages close the file at the left edge: their figures stand on
+      // the file's right edge, so they take at least its width.
+      // The file stands over them and gives them their height.
+      const file = main.querySelector<HTMLElement>(fileSelector);
+      if (file && file.offsetWidth > 0)
+        main.style.setProperty("--phone-file-width", `${file.offsetWidth}px`);
+      else main.style.removeProperty("--phone-file-width");
+      const stats = main.querySelector<HTMLElement>(statsSelector);
+      main.style.setProperty(
+        "--phone-stats-height",
+        `${stats?.offsetHeight ?? 0}px`,
+      );
       const time = main.querySelector<HTMLOutputElement>(selector);
       if (!time) {
         main.style.removeProperty("--phone-time-room");
@@ -103,7 +117,7 @@ export function usePhoneTimeLayout(
       resize.disconnect();
       resize.observe(main);
       for (const part of main.querySelectorAll(
-        `${selector}, ${scrambleSelector}`,
+        `${selector}, ${scrambleSelector}, ${fileSelector}, ${statsSelector}`,
       ))
         resize.observe(part);
       measure();
@@ -116,6 +130,8 @@ export function usePhoneTimeLayout(
       children.disconnect();
       main.style.removeProperty("--phone-time-room");
       main.style.removeProperty("--phone-scramble-room");
+      main.style.removeProperty("--phone-file-width");
+      main.style.removeProperty("--phone-stats-height");
     };
   }, [page, phone]);
 }
@@ -932,17 +948,25 @@ function useLanding(
       return;
     const text = element.firstChild;
     if (text?.nodeType !== Node.TEXT_NODE) return;
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    const whole = range.getBoundingClientRect().width;
-    range.setEnd(text, ran.length);
-    const shift = (whole - range.getBoundingClientRect().width) / 2;
-    if (shift < 1) return;
-    const animation = element.animate(
-      [{ transform: `translateX(${shift}px)` }, { transform: "none" }],
-      { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
-    );
-    animation.id = "land";
+    // Measured at the start of the frame that first shows the result, not in this commit:
+    // a read here forced a layout the rest of the stop's commit threw away, and the result
+    // reached the screen 45 ms later under a 6x slower CPU. Started in that frame's
+    // callback, the move still begins on the frame the result first appears in.
+    const frame = requestAnimationFrame(() => {
+      if (text.parentNode !== element) return;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const whole = range.getBoundingClientRect().width;
+      range.setEnd(text, Math.min(ran.length, text.textContent?.length ?? 0));
+      const shift = (whole - range.getBoundingClientRect().width) / 2;
+      if (shift < 1) return;
+      const animation = element.animate(
+        [{ transform: `translateX(${shift}px)` }, { transform: "none" }],
+        { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+      );
+      animation.id = "land";
+    });
+    return () => cancelAnimationFrame(frame);
   }, [box, phase, time]);
 }
 

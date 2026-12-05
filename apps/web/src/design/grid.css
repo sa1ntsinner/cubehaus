@@ -133,7 +133,9 @@ dialog[data-part="switch"][data-layout="grid"]
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow-wrap: break-word;
-  hyphens: auto;
+  /* A name's words stay whole ("Трени-ровка" read as two words); only a word wider than
+     the tile breaks. */
+  hyphens: manual;
 }
 [data-layout="grid"] li[data-current] [data-part="switch-label"] {
   font-weight: 600;
@@ -602,6 +604,14 @@ dialog[data-part="switch"][data-layout="grid"]
     > [data-part="switch-grid"] {
     margin-top: auto;
   }
+  /* Four to a row leaves a name 86 px: at 14 px, and with the tile's whole width, a long
+     word fits whole (`Тренировка` in 600 took 89 px at 15 and broke inside). */
+  [data-layout="grid"] [data-action="switch-pick"] {
+    padding-inline: 0;
+  }
+  [data-layout="grid"] [data-part="switch-label"] {
+    font-size: 14px;
+  }
   :is([data-layout="grid"], [data-part="train-set-item"])
     [data-part="switch-menu"]
     > button {
@@ -661,6 +671,13 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     background: var(--veil);
     -webkit-backdrop-filter: var(--veil-blur);
     backdrop-filter: var(--veil-blur);
+  }
+  /* The veil takes colour from the timer under it: `gutter` there came to 4.40–4.49:1, on
+     the floor. The foot's words and the trash's note step up to `dim`, as the notes do on
+     the `line` fill. */
+  dialog[data-layout="grid"]
+    :is([data-part="switch-places"] > button, [data-part="switch-foot"]) {
+    color: var(--dim);
   }
   @supports not (
       (backdrop-filter: blur(1px)) or

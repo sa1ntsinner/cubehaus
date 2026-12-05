@@ -82,11 +82,15 @@ export function SolveWindow({
   /** Solve again: the timer takes this solve's scramble. Left out where it cannot. */
   onRepeat?: (() => void) | undefined;
   /**
-   * An average that ended on this solve was pressed: resolves to what opens its window,
-   * run once this one has gone. Left out where the window is over the average's own.
+   * An average that ended on this solve was pressed: resolves to what opens its window
+   * from the figure pressed, run as this one fades under it. Left out where the window
+   * is over the average's own.
    */
   onAverage?:
-    | ((name: "ao5" | "ao12", solve: Solve) => Promise<(() => void) | null>)
+    | ((
+        name: "ao5" | "ao12",
+        solve: Solve,
+      ) => Promise<((from: HTMLElement) => void) | null>)
     | undefined;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -112,7 +116,7 @@ export function SolveWindow({
   const stepping = useRef<-1 | 1 | 0>(0);
   const swiped = useRef<-1 | 1 | 0>(0);
   const [edge, setEdge] = useState<-1 | 0 | 1>(0);
-  const { leave, leaving, shell } = useWindowShell({
+  const { leave, handOff, leaving, shell } = useWindowShell({
     opener,
     veil,
     // Back to the line of the solve it ends on.
@@ -213,11 +217,11 @@ export function SolveWindow({
         onRepeat={onRepeat}
         onAverage={
           onAverage &&
-          ((name) => {
-            // Its solves are read first; the window then goes and the average's window
-            // takes its place.
+          ((name, from) => {
+            // Its solves are read first; the average's window then takes this one's
+            // place as it fades.
             void onAverage(name, solve).then((open) => {
-              if (open) leave(open);
+              if (open) handOff(() => open(from));
             });
           })
         }
@@ -260,7 +264,7 @@ function Content({
   onStep(by: -1 | 1, swipe?: boolean): void;
   onLeave(then?: () => void): void;
   onRepeat: (() => void) | undefined;
-  onAverage: ((name: "ao5" | "ao12") => void) | undefined;
+  onAverage: ((name: "ao5" | "ao12", from: HTMLElement) => void) | undefined;
 }) {
   const precision = view.settings.precision;
   const keymap = view.keymap;
@@ -574,7 +578,7 @@ function Content({
                       data-slot={name}
                       data-action="solve-average"
                       aria-haspopup="dialog"
-                      onClick={() => onAverage(name)}
+                      onClick={(press) => onAverage(name, press.currentTarget)}
                     >
                       <span data-part="slot-name">{words[name]}</span>{" "}
                       <span data-stat={name}>

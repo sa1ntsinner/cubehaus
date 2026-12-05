@@ -48,10 +48,14 @@ export function span(
   return `${clean(month.format(a))} – ${clean(month.format(b))}`;
 }
 
+/** 1,240: English counts as the rest of the English text writes them. */
+const count = (n: number) => n.toLocaleString("en-GB");
+
 export function sourceWords(language: "en" | "ru") {
   if (language === "ru")
     return {
       title: "Какие сборки оставить?",
+      number: grouped,
       here: {
         phone: "Этот телефон",
         tablet: "Этот планшет",
@@ -87,6 +91,7 @@ export function sourceWords(language: "en" | "ru") {
     };
   return {
     title: "Which solves to keep?",
+    number: count,
     here: {
       phone: "This phone",
       tablet: "This tablet",
@@ -106,15 +111,15 @@ export function sourceWords(language: "en" | "ru") {
     row: "Devices and solves",
     none: "Tick at least one device",
     failed: "That didn’t work. Nothing was changed",
-    solves: (n: number) => `${grouped(n)} ${n === 1 ? "solve" : "solves"}`,
-    inTrash: (n: number) => `${grouped(n)} in the Trash`,
+    solves: (n: number) => `${count(n)} ${n === 1 ? "solve" : "solves"}`,
+    inTrash: (n: number) => `${count(n)} in the trash`,
     outcome: (kept: number, trash: number, back: number) =>
       [
-        `${grouped(kept)} ${kept === 1 ? "solve" : "solves"}`,
+        `${count(kept)} ${kept === 1 ? "solve" : "solves"}`,
         trash > 0 &&
-          `${grouped(trash)} ${trash === 1 ? "goes" : "go"} to the Trash for 30 days`,
+          `${count(trash)} ${trash === 1 ? "goes" : "go"} to the trash for 30 days`,
         back > 0 &&
-          `${grouped(back)} ${back === 1 ? "comes" : "come"} back from the Trash`,
+          `${count(back)} ${back === 1 ? "comes" : "come"} back from the trash`,
       ]
         .filter(Boolean)
         .join(". "),

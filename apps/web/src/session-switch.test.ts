@@ -86,7 +86,7 @@ test("aliases in both languages and both x signs", () => {
   expect(first("sq1")).toMatchObject({ id: "sq1" });
   expect(first("мульти", "ru")).toMatchObject({
     id: "333mbf",
-    label: "Мульти-блайнд",
+    label: "3×3×3 вслепую, несколько кубиков",
   });
   expect(first("часы", "ru")).toMatchObject({ id: "clock" });
   expect(first("кубик 4", "ru")).toMatchObject({
@@ -184,7 +184,7 @@ test("every event's official name in both languages, in WCA order, with no sessi
     "Square-1",
     "4×4×4 вслепую",
     "5×5×5 вслепую",
-    "Мульти-блайнд",
+    "3×3×3 вслепую, несколько кубиков",
     "FTO",
   ]);
 });

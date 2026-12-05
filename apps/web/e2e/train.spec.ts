@@ -234,6 +234,22 @@ test("every case of a set can be drilled without adding any", async ({
   await expect(part(page, "train-label")).toHaveText("OLL 1");
 });
 
+test("rapid Next presses advance the whole drill by one case", async ({
+  page,
+}) => {
+  await page.goto("/?test-turn=0#/train/oll/drill");
+  await action(page, "train-drill-all").click();
+  await attempt(page);
+  await expect(part(page, "train-label")).toHaveText("OLL 1");
+
+  await action(page, "train-next").evaluate((next: HTMLButtonElement) => {
+    next.click();
+    next.click();
+  });
+  await attempt(page);
+  await expect(part(page, "train-label")).toHaveText("OLL 2");
+});
+
 test("the colour held on top colours every case picture", async ({ page }) => {
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
@@ -347,9 +363,7 @@ test("an algorithm chosen as mine is the one Learn and the drill show", async ({
   expect(chosen).not.toBe(best);
   await action(page, "train-use").first().click();
   await expect(main).toHaveText(chosen as string, { useInnerText: true });
-  // The choice and the added case are written as the page goes on; a reload at once can
-  // end the database worker before the write. Another set and back reads both from the
-  // database, after the writes, so the reload below finds them stored.
+  // Another set and back reads both from the database, after the writes.
   await page.locator('[data-action="train-set"][data-set="oll"]').click();
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(57);
   await page.locator('[data-action="train-set"][data-set="pll"]').click();
@@ -373,6 +387,54 @@ test("an algorithm chosen as mine is the one Learn and the drill show", async ({
     ?.replace(/\s+/g, " ")
     .trim();
   expect(answer).toBe(chosen);
+});
+
+test("an algorithm choice survives an immediate reload", async ({ page }) => {
+  await page.goto("/#/train/pll/learn");
+  const tile = part(page, "train-case-list").getByRole("button", {
+    name: "Ga",
+    exact: true,
+  });
+  await tile.click();
+  await action(page, "train-more").click();
+  const other = part(page, "train-algs")
+    .nth(1)
+    .locator('[data-part="train-moves"]')
+    .first();
+  const chosen = (await other.textContent())?.replace(/\s+/g, " ").trim() ?? "";
+  expect(chosen).not.toBe("");
+  // Hold the worker write until after this document is gone.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, options) {
+      if (
+        message.method === "batch" &&
+        message.args?.[0]?.some(
+          (statement: { params?: unknown[] }) =>
+            statement.params?.[0] === "trainer.algs",
+        )
+      )
+        return;
+      send.call(
+        this,
+        message,
+        Array.isArray(options) ? { transfer: options } : options,
+      );
+    };
+  });
+  await Promise.all([
+    page.waitForEvent("load"),
+    action(page, "train-use")
+      .first()
+      .evaluate((button: HTMLButtonElement) => {
+        button.click();
+        location.reload();
+      }),
+  ]);
+  await tile.click();
+  await expect(
+    part(page, "train-alg").first().locator('[data-part="train-moves"]'),
+  ).toHaveText(chosen, { useInnerText: true });
 });
 
 test("F2L: the 41 cases from above each slot, each slot learnt and drilled on its own", async ({

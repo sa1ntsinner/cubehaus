@@ -357,11 +357,11 @@ main[data-part="train"] a:focus-visible {
   color: var(--dim);
   transition:
     background-color 120ms ease,
-    scale 140ms var(--ease);
+    var(--press-t);
 }
 [data-part="tr-grid"] > button:active:not(:disabled),
 [data-part="tr-pairs"] > button:active:not(:disabled),
-[data-part="tr-tiles"] > button:active:not(:disabled) {
+[data-part="tr-tiles"] button:active:not(:disabled) {
   scale: 0.95;
   transition-duration: 0ms;
 }
@@ -462,7 +462,7 @@ main[data-part="train"] a:focus-visible {
   font: 500 20px / 1 var(--font-mono);
   -webkit-tap-highlight-color: transparent;
   transition:
-    scale 140ms var(--ease),
+    var(--press-t),
     background-color 140ms ease;
 }
 [data-part="tr-pad"] > button:active {
@@ -559,11 +559,16 @@ main[data-part="train"] a:focus-visible {
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
   gap: var(--s1);
 }
+/* Rows and cells are for a screen reader: the answers lay out as one grid. */
+[data-part="tr-tile-row"],
+[data-part="tr-tile-cell"] {
+  display: contents;
+}
 [data-part="tr-tiles"][data-set="pll"] {
   grid-template-columns: repeat(7, minmax(0, 88px));
   justify-content: center;
 }
-[data-part="tr-tiles"] > button {
+[data-part="tr-tiles"] button {
   display: grid;
   justify-items: center;
   gap: 2px;
@@ -572,10 +577,10 @@ main[data-part="train"] a:focus-visible {
   border-radius: 10px;
   transition:
     background-color 120ms ease,
-    scale 140ms var(--ease);
+    var(--press-t);
 }
 @media (hover: hover) {
-  [data-part="tr-tiles"] > button:hover:not(:disabled) {
+  [data-part="tr-tiles"] button:hover:not(:disabled) {
     background: var(--line);
   }
 }
@@ -591,7 +596,7 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   font: 400 13px / 18px var(--font-mono);
   color: var(--dim);
 }
-[data-part="tr-tiles"]:disabled > button {
+[data-part="tr-tiles"] button:disabled {
   cursor: default;
 }
 [data-part="tr-board"] > [data-part="tr-answer"] + [data-part="tr-tiles"] {
@@ -633,7 +638,7 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: var(--s2) 0;
   }
-  [data-part="tr-tiles"][data-set="pll"] > * {
+  [data-part="tr-tiles"][data-set="pll"] [data-action="tr-answer"] {
     padding-inline: 0;
   }
   [data-part="tr-tiles"] {
@@ -833,12 +838,21 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   height: 52px;
 }
 
+/* Upright on a phone the five words take a line of their own under the way back: the
+   first word's letters on the column's edge, as the modes' are under them (each word's
+   target reaches 8 px past its letters). */
+@media (max-width: 699px) {
+  main[data-trainers] [data-part="train-sets"] {
+    margin-inline-start: calc(-1 * var(--s2));
+  }
+}
 /* The trainers' five words stand in one line on every phone; on the narrowest, in
    Russian, the line scrolls sideways rather than break a word. */
 @media (max-width: 359px) {
   main[data-trainers] [data-part="train-sets"] {
     overflow-x: auto;
     scrollbar-width: none;
+    margin-inline-start: calc(-1 * var(--s1));
   }
   main[data-trainers] [data-part="train-sets"] button {
     flex: none;

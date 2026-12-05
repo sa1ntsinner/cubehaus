@@ -42,6 +42,17 @@
   -webkit-touch-callout: none;
 }
 
+/*
+ * A slot under the time (ao5, ao12) takes a held press for its list of statistics
+ * (screens/SolveList.tsx): no text is picked under the finger and iOS shows no callout,
+ * either of which would cancel the hold.
+ */
+[data-part="stats-now"] > button[data-slot] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 body {
   margin: 0;
 }
@@ -59,12 +70,18 @@ html {
 /*
  * Heard, not seen: a name or an announcement that is there for a screen reader only. It
  * takes no room and draws nothing. Two selectors: above a sheet's rule for its children.
+ * Its size and margin are kept outright: a sheet's column rule with a `:not()` still
+ * outranked them, stretched the 1 px box to the column, and the sheet scrolled sideways
+ * on a phone (the session switch, the drills).
  */
 html [data-heard] {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
+  /* biome-ignore lint/complexity/noImportantStyles: heard text has to beat every sheet's column rule */
+  width: 1px !important;
+  /* biome-ignore lint/complexity/noImportantStyles: heard text has to beat every sheet's column rule */
+  height: 1px !important;
+  /* biome-ignore lint/complexity/noImportantStyles: heard text has to beat every sheet's column rule */
+  margin: 0 !important;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -264,4 +281,13 @@ main[data-touch-phone]:not(
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/*
+ * The drill's results cover the screen and go back as a screen does: a finger from the
+ * left edge takes them off sideways (feel/edge-back.ts). The window scrolls up and down
+ * only, so a sideways move stays the page's to read.
+ */
+dialog[data-part="train-results"] {
+  touch-action: pan-y;
 }

@@ -248,7 +248,7 @@ const russianNames: Record<EventId, string> = {
   sq1: "Square-1",
   "444bf": "4×4×4 вслепую",
   "555bf": "5×5×5 вслепую",
-  "333mbf": "Мульти-блайнд",
+  "333mbf": "3×3×3 вслепую, несколько кубиков",
   fto: "FTO",
 };
 
@@ -282,13 +282,13 @@ test("9b, WCA Russian locale (research A2): the event chooser shows Russian name
   await page.keyboard.press("Escape");
   // A search names a puzzle with no session by its WCA name, the matched letters marked.
   await page.keyboard.type("m");
-  await part(page, "switch-query").fill("мульти");
+  await part(page, "switch-query").fill("несколько");
   const multi = part(page, "switch-grid").locator(
     'li[data-tile="event"][data-event="333mbf"]',
   );
   await expect(multi).toHaveAttribute("data-selected");
   await expect(multi.locator('[data-part="switch-label"]')).toHaveText(
-    "Мульти-блайнд",
+    "3×3×3 вслепую, несколько кубиков",
   );
-  await expect(multi.locator("mark")).toHaveText("Мульти");
+  await expect(multi.locator("mark")).toHaveText("несколько");
 });

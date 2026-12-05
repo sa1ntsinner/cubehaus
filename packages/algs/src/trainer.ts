@@ -30,8 +30,8 @@ export const SET_NAMES: Partial<
 > = {
   "two-adj": {
     short: { en: "Adj", ru: "Сосед" },
-    en: "Top in one go, bottom pieces swapped side by side",
-    ru: "Верх за раз, внизу обмен соседних",
+    en: "Top in one go, bottom corners swapped side by side",
+    ru: "Верх за один алгоритм, внизу переставлены соседние углы",
   },
   "ls-right": {
     short: { en: "LS-R", ru: "LS-R" },
@@ -45,8 +45,8 @@ export const SET_NAMES: Partial<
   },
   "two-diag": {
     short: { en: "Diag", ru: "Диаг" },
-    en: "Top in one go, bottom pieces swapped across",
-    ru: "Верх за раз, внизу обмен по диагонали",
+    en: "Top in one go, bottom corners swapped across",
+    ru: "Верх за один алгоритм, внизу переставлены углы по диагонали",
   },
 };
 

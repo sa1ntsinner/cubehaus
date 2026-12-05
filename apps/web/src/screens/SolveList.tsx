@@ -21,6 +21,7 @@ import {
   useState,
 } from "react";
 import type { AppState, AppView, Records, SolveRow } from "../app-state";
+import { haptic } from "../feel/haptics";
 import type { GestureId } from "../gesture-hints";
 import { isTouchPhone } from "../input/touch-screen";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
@@ -57,6 +58,9 @@ type InspectAverage = (
   byPointer?: boolean,
 ) => void;
 type OpenBest = (opener: HTMLElement, byPointer: boolean) => void;
+
+/** A press held this long on a slot opens the list of statistics (iOS's long press). */
+const HOLD_MS = 450;
 
 export const SolveList = memo(function SolveList({
   app,
@@ -524,7 +528,12 @@ export const SolveList = memo(function SolveList({
                   aria-haspopup="dialog"
                   // What a `+` or a bracket stands for, said and as the tip: the line
                   // itself keeps the file's notation (DESIGN.md section 8).
-                  aria-label={spokenResult(solve, precision)}
+                  aria-label={
+                    picked.has(solve.id)
+                      ? `${spokenResult(solve, precision)}, ${text.spokenPicked}`
+                      : spokenResult(solve, precision)
+                  }
+                  aria-current={solve.id === focusId || undefined}
                   title={solveTip(solve, text, precision)}
                   onPointerDown={(down) => {
                     pressedBy.current = down.pointerType;
@@ -657,6 +666,7 @@ export const SolveList = memo(function SolveList({
         part="slots"
         size={view.settings.sizes.averages}
         onAverage={onAverage}
+        onBest={enabled ? onBest : undefined}
         today={
           view.settings.today && enabled && event !== "333mbf"
             ? view.today
@@ -795,6 +805,7 @@ function StatSlots({
   picker,
   format,
   onAverage,
+  onBest,
   today,
   size,
 }: {
@@ -815,8 +826,19 @@ function StatSlots({
     | undefined;
   format(name: StatId, value: number): string;
   onAverage: InspectAverage | undefined;
+  onBest: OpenBest | undefined;
 }) {
   const tell = picker?.onOpen;
+  // A press held on a slot (a finger, or the mouse's main button): the list of statistics
+  // opens once it has been held HOLD_MS, and the release that follows opens nothing else.
+  const hold = useRef<{
+    timer: number;
+    x: number;
+    y: number;
+    fired: boolean;
+  } | null>(null);
+  const swallowClick = useRef(false);
+  useEffect(() => () => window.clearTimeout(hold.current?.timer), []);
   const [choosing, setChoosing] = useState<{
     index: number;
     above: boolean;
@@ -853,13 +875,49 @@ function StatSlots({
     if (choosing) void picker?.app.setStatSlot(choosing.index, stat);
     close(true);
   }
-  const windowName = chosenStat && parseStat(chosenStat) ? chosenStat : null;
   // An average still waiting for solves says how many, not a bare dash.
   const toGo = (name: StatId) => solvesToGo(name, stats.count);
-  const inspect = (best: boolean) => {
-    if (!windowName) return;
-    close(true);
-    onAverage?.(windowName, best, opener.current);
+  /** The list of statistics for the slot at `index`, opened from `button`. */
+  const choose = (index: number, button: HTMLButtonElement) => {
+    if (choosing?.index === index) return;
+    opener.current = button;
+    setCustom("");
+    setInvalid(false);
+    const rect = button.getBoundingClientRect();
+    // The room below ends at the status row, which the list must not cover
+    // (a tablet opened it downward over the row, its custom field cut off).
+    const foot =
+      button
+        .closest("main")
+        ?.querySelector(':scope > [data-part="status-line"]')
+        ?.getBoundingClientRect().top || window.innerHeight;
+    const below = Math.min(window.innerHeight, foot) - rect.bottom;
+    const above = below < 440 && rect.top > below;
+    setChoosing({
+      index,
+      above,
+      maxHeight: Math.max(90, (above ? rect.top : below) - 24),
+    });
+    tell?.(true);
+  };
+  /**
+   * A tap or a click on a slot opens what it stands for, as a line of the file opens its
+   * solve: an average in the average window, the best single in the solve window. A stat
+   * with no window of its own (the mean) opens the list of statistics instead.
+   */
+  const open = (
+    name: StatId,
+    index: number,
+    button: HTMLButtonElement,
+    byPointer: boolean,
+  ) => {
+    if (parseStat(name) && onAverage) onAverage(name, false, button, byPointer);
+    else if (name === "best" && onBest) onBest(button, byPointer);
+    else choose(index, button);
+  };
+  const letGo = () => {
+    window.clearTimeout(hold.current?.timer);
+    hold.current = null;
   };
   return (
     <section
@@ -906,24 +964,72 @@ function StatSlots({
                 data-slot={name}
                 aria-haspopup="dialog"
                 aria-expanded={choosing?.index === index}
+                aria-keyshortcuts="Shift+Enter"
+                onPointerDown={(event) => {
+                  if (!event.isPrimary || event.button !== 0) return;
+                  letGo();
+                  swallowClick.current = false;
+                  const button = event.currentTarget;
+                  const press = {
+                    x: event.clientX,
+                    y: event.clientY,
+                    fired: false,
+                    timer: window.setTimeout(() => {
+                      press.fired = true;
+                      swallowClick.current = true;
+                      haptic("toggle");
+                      choose(index, button);
+                    }, HOLD_MS),
+                  };
+                  hold.current = press;
+                }}
+                onPointerMove={(event) => {
+                  const press = hold.current;
+                  if (
+                    press &&
+                    !press.fired &&
+                    Math.hypot(
+                      event.clientX - press.x,
+                      event.clientY - press.y,
+                    ) > 10
+                  )
+                    letGo();
+                }}
+                onPointerUp={letGo}
+                onPointerCancel={letGo}
+                onContextMenu={(event) => {
+                  // A right click, or a long press the system names: the list of
+                  // statistics, never the browser's own menu.
+                  event.preventDefault();
+                  if (hold.current?.fired) return;
+                  letGo();
+                  choose(index, event.currentTarget);
+                }}
+                onKeyDown={(event) => {
+                  // Shift+Enter, the menu key, Shift+F10 or Alt with an arrow: the list.
+                  if (
+                    (event.key === "Enter" && event.shiftKey) ||
+                    event.key === "ContextMenu" ||
+                    (event.key === "F10" && event.shiftKey) ||
+                    (event.altKey &&
+                      (event.key === "ArrowDown" || event.key === "ArrowUp"))
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    choose(index, event.currentTarget);
+                  }
+                }}
                 onClick={(event) => {
+                  if (swallowClick.current) {
+                    swallowClick.current = false;
+                    return;
+                  }
                   if (choosing?.index === index) {
                     close(true);
                     return;
                   }
-                  const button = event.currentTarget;
-                  opener.current = button;
-                  setCustom("");
-                  setInvalid(false);
-                  const rect = button.getBoundingClientRect();
-                  const below = window.innerHeight - rect.bottom;
-                  const above = below < 440 && rect.top > below;
-                  setChoosing({
-                    index,
-                    above,
-                    maxHeight: Math.max(90, (above ? rect.top : below) - 24),
-                  });
-                  tell?.(true);
+                  if (choosing) close(false);
+                  open(name, index, event.currentTarget, event.detail > 0);
                 }}
               >
                 {value}
@@ -992,39 +1098,16 @@ function StatSlots({
               type="button"
               key={name}
               data-stat-choice={name}
+              aria-current={name === chosenStat || undefined}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => pick(name)}
             >
-              <span>{statLabel(name, words)}</span>
-              <span>{format(name, preview[name] ?? NaN) || "–"}</span>
+              <span data-part="stat-choice-name">{statLabel(name, words)}</span>
+              <span data-part="stat-choice-value">
+                {format(name, preview[name] ?? NaN) || "–"}
+              </span>
             </button>
           ))}
-          {windowName && onAverage && (
-            <div data-part="average-picker-actions">
-              <button
-                type="button"
-                data-action="average-inspect"
-                disabled={Number.isNaN(stats[windowName] ?? NaN)}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => inspect(false)}
-              >
-                {words.averageDetail.inspect}
-              </button>
-              <button
-                type="button"
-                data-action="average-inspect-best"
-                disabled={
-                  !Number.isFinite(
-                    stats[`${windowName}-best` as keyof SessionStats],
-                  )
-                }
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => inspect(true)}
-              >
-                {words.averageDetail.inspectBest}
-              </button>
-            </div>
-          )}
           {eventInfo(event).kind === "time" && (
             <form
               data-part="custom-stat"
@@ -1114,6 +1197,7 @@ function Stats({
         words={text}
         picker={picker}
         onAverage={onAverage}
+        onBest={onBest}
         today={today}
         format={(name, value) =>
           name === "best" ? single(value) : average(value)

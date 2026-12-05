@@ -28,10 +28,18 @@ async function boxOf(locator: Locator) {
   return box;
 }
 
-/** Sixty seeded solves with the file and its totals on a wide window. */
+/**
+ * Sixty seeded solves, with the page as it settles: the scramble ready and drawn. On a
+ * narrow window the file then has room for its first total only (SolveList's fit), so
+ * the totals are not what tells that the page is there.
+ */
 async function openSixty(page: Page, language = "en") {
   await page.goto(`/?state=stat-picker&lang=${language}`);
-  await expect(total(page, "ao12-best")).toBeVisible();
+  await expect(page.locator('main > [data-part="scramble"]')).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  await expect(page.locator("li[data-solve-id]").first()).toBeVisible();
   await page.locator("main").focus();
 }
 
@@ -41,7 +49,11 @@ async function openLong(page: Page, count: number, name: string) {
   await expect(part(page, "scramble")).toHaveAttribute("data-ready", "true", {
     timeout: 30_000,
   });
-  await page.locator('[data-part="stats-now"] [data-slot]').first().click();
+  // A right click on a slot opens its list of statistics; a plain click, its window.
+  await page
+    .locator('[data-part="stats-now"] [data-slot]')
+    .first()
+    .click({ button: "right" });
   await page
     .locator('[data-part="custom-stat"] input')
     .fill(name.replace("ao", ""));
@@ -49,15 +61,71 @@ async function openLong(page: Page, count: number, name: string) {
   const slot = page.locator(`[data-part="stats-now"] [data-slot="${name}"]`);
   await expect(slot.locator("[data-stat]")).toHaveText(/\d/);
   await slot.click();
-  await page.locator('[data-action="average-inspect"]').click();
   await expect(averageWindow(page)).toBeVisible();
 }
+
+test("a click on ao5 opens its window; a held press, a right click or Shift+Enter its list", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // Fifty solves whose newest ao5 is not the session's best.
+  await page.goto("/?state=event-333&rows=50&lang=en");
+  await expect(total(page, "ao5-best")).toBeVisible();
+  const main = page.locator("main[data-arrangement]");
+  const slot = page.locator('[data-part="stats-now"] [data-slot="ao5"]');
+  const picker = part(page, "stat-picker");
+  const win = averageWindow(page);
+
+  // A click: the current ao5 in the average window, its five solves listed.
+  await slot.click();
+  await expect(win).toBeVisible();
+  await expect(win).toHaveAccessibleName(/^ao5, /);
+  await expect(lines(page)).toHaveCount(5);
+  await expect(picker).toHaveCount(0);
+  // Its head switches to the session's best ao5 and back.
+  await win.locator('[data-action="average-best"]').click();
+  await expect(win).toHaveAccessibleName(/^best ao5, /);
+  await win.locator('[data-action="average-current"]').click();
+  await expect(win).toHaveAccessibleName(/^ao5, /);
+  await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
+
+  // The main button held: the list opens while it is still down, and the release opens
+  // nothing else. The timer neither arms nor starts.
+  const box = await boxOf(slot);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(picker).toBeVisible();
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  await expect(win).toHaveCount(0);
+  await expect(picker).toBeVisible();
+  await expect(main).toHaveAttribute("data-phase", /idle|stopped/);
+  // The stat in the slot is the one marked.
+  await expect(
+    picker.locator('[data-stat-choice][aria-current="true"]'),
+  ).toHaveAttribute("data-stat-choice", "ao5");
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+
+  // A right click, and Shift+Enter on the focused slot, open the same list.
+  await slot.click({ button: "right" });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await slot.focus();
+  await page.keyboard.press("Shift+Enter");
+  await expect(picker).toBeVisible();
+  await expect(win).toHaveCount(0);
+});
 
 test("every total that leads somewhere is one button over its whole row", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSixty(page);
+  // A wide window has room for every total.
+  await expect(total(page, "ao12-best")).toBeVisible();
 
   // The rows stand edge to edge, and each pressable one answers at every point.
   const dead = await page.evaluate(() => {
@@ -398,7 +466,6 @@ test.describe("on a phone", () => {
   }) => {
     await page.goto("/?state=stat-picker");
     await page.locator('[data-part="stats-now"] [data-slot="ao12"]').tap();
-    await page.locator('[data-action="average-inspect"]').tap();
     const win = averageWindow(page);
     await expect(win).toBeVisible();
     await expect(lines(page)).toHaveCount(12);
@@ -426,6 +493,10 @@ test.describe("on a phone", () => {
     await expect(solve.locator('[data-part="solve-window-no"]')).toHaveText(
       "52",
     );
+    // Measured once it has opened: under its opening scale a 44 px target reads 43.99998.
+    await solve.evaluate((element) =>
+      Promise.all(element.getAnimations().map(({ finished }) => finished)),
+    );
     for (const name of ["solve-earlier", "solve-later", "dialog-close"]) {
       const target = await boxOf(solve.locator(`[data-action="${name}"]`));
       expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
@@ -438,3 +509,164 @@ test.describe("on a phone", () => {
     await expect(win).toHaveCount(0);
   });
 });
+
+/**
+ * How much of each window and of the veil is seen, every frame from now: a window counts
+ * by its opacity and the share of it inside the viewport.
+ */
+function watchFrames(page: Page) {
+  return page.evaluate(() => {
+    const frames: { solve: number; average: number; veil: number }[] = [];
+    const seen = (selector: string) => {
+      const dialog = document.querySelector<HTMLDialogElement>(selector);
+      if (!dialog?.open) return 0;
+      const box = dialog.getBoundingClientRect();
+      const inside =
+        Math.max(0, Math.min(box.bottom, innerHeight) - Math.max(box.top, 0)) /
+        Math.max(1, box.height);
+      return Number(getComputedStyle(dialog).opacity) * inside;
+    };
+    const sample = () => {
+      const veils = Array.from(
+        document.querySelectorAll('[data-part="sheet-scrim"]'),
+        (veil) => Number(getComputedStyle(veil).opacity),
+      );
+      frames.push({
+        solve: seen('dialog[data-part="solve-window"]'),
+        average: seen('dialog[data-part="average-window"]'),
+        veil: Math.max(0, ...veils),
+      });
+      if (frames.length < 90) requestAnimationFrame(sample);
+    };
+    (window as unknown as { swapFrames: typeof frames }).swapFrames = frames;
+    requestAnimationFrame(sample);
+  });
+}
+
+for (const [name, viewport, touch] of [
+  ["a desktop", { width: 1440, height: 900 }, false],
+  ["a narrow window", { width: 600, height: 800 }, false],
+  ["a phone", { width: 393, height: 852 }, true],
+] as const)
+  test.describe(`on ${name}`, () => {
+    test.use({ viewport, hasTouch: touch, isMobile: touch });
+
+    test("an average pressed in a solve's window opens as the solve leaves, with no empty frame", async ({
+      page,
+    }) => {
+      if (touch) {
+        await page.goto("/?state=stat-picker");
+        await page
+          .locator('li[data-solve-id] [data-action="solve-show"]')
+          .first()
+          .tap();
+      } else {
+        await openSixty(page);
+        await page.keyboard.press("Enter");
+      }
+      const solve = solveWindow(page);
+      await expect(solve).toBeVisible();
+      await solve.evaluate((element) =>
+        Promise.all(element.getAnimations().map(({ finished }) => finished)),
+      );
+      await watchFrames(page);
+      const ao12 = solve.locator(
+        '[data-action="solve-average"][data-slot="ao12"]',
+      );
+      if (touch) await ao12.tap();
+      else await ao12.click();
+      await expect(averageWindow(page)).toBeVisible();
+      await expect(solve).toHaveCount(0);
+      // The keys stayed with the windows: the faded one gave none back to the page.
+      expect(
+        await averageWindow(page).evaluate((dialog) =>
+          dialog.contains(document.activeElement),
+        ),
+      ).toBe(true);
+      const frames = await page
+        .waitForFunction(() => {
+          const all = (
+            window as unknown as {
+              swapFrames: { solve: number; average: number; veil: number }[];
+            }
+          ).swapFrames;
+          return all.length >= 90 ? all : null;
+        })
+        .then(
+          (handle) =>
+            handle.jsonValue() as Promise<
+              { solve: number; average: number; veil: number }[]
+            >,
+        );
+      // One window or the other is always there, and the veil never lifts.
+      const emptiest = Math.min(
+        ...frames.map(({ solve, average }) => Math.max(solve, average)),
+      );
+      expect(emptiest).toBeGreaterThanOrEqual(0.5);
+      expect(Math.min(...frames.map(({ veil }) => veil))).toBeGreaterThan(0.95);
+      expect(frames.at(-1)?.average).toBeCloseTo(1, 2);
+      // Esc goes back to the solve the same way: the solve opens as the average leaves.
+      await averageWindow(page).evaluate((element) =>
+        Promise.all(element.getAnimations().map(({ finished }) => finished)),
+      );
+      await watchFrames(page);
+      await page.keyboard.press("Escape");
+      await expect(solve).toBeVisible();
+      await expect(averageWindow(page)).toHaveCount(0);
+      expect(
+        await solve.evaluate((dialog) =>
+          dialog.contains(document.activeElement),
+        ),
+      ).toBe(true);
+      const back = await page
+        .waitForFunction(() => {
+          const all = (
+            window as unknown as {
+              swapFrames: { solve: number; average: number; veil: number }[];
+            }
+          ).swapFrames;
+          return all.length >= 90 ? all : null;
+        })
+        .then(
+          (handle) =>
+            handle.jsonValue() as Promise<
+              { solve: number; average: number; veil: number }[]
+            >,
+        );
+      expect(
+        Math.min(...back.map(({ solve, average }) => Math.max(solve, average))),
+      ).toBeGreaterThanOrEqual(0.5);
+      expect(Math.min(...back.map(({ veil }) => veil))).toBeGreaterThan(0.95);
+      expect(back.at(-1)?.solve).toBeCloseTo(1, 2);
+      // Esc again closes the solve: the page is bare.
+      await page.keyboard.press("Escape");
+      await expect(solve).toHaveCount(0);
+    });
+
+    test("two Escapes from an average opened in a solve's window close both", async ({
+      page,
+    }) => {
+      if (touch) {
+        await page.goto("/?state=stat-picker");
+        await page
+          .locator('li[data-solve-id] [data-action="solve-show"]')
+          .first()
+          .tap();
+      } else {
+        await openSixty(page);
+        await page.keyboard.press("Enter");
+      }
+      const solve = solveWindow(page);
+      const ao12 = solve.locator(
+        '[data-action="solve-average"][data-slot="ao12"]',
+      );
+      if (touch) await ao12.tap();
+      else await ao12.click();
+      await expect(averageWindow(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(solve).toHaveCount(0);
+      await expect(averageWindow(page)).toHaveCount(0);
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+    });
+  });

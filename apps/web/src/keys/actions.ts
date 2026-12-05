@@ -102,7 +102,7 @@ export const ACTIONS: readonly ActionSpec[] = [
   },
   {
     id: "solve.split",
-    title: { en: "Divide the session here", ru: "Разделить сессию здесь" },
+    title: { en: "Divide session here", ru: "Разделить сессию здесь" },
     keys: ["Shift+KeyS"],
     when: atRest,
   },
@@ -163,13 +163,13 @@ export const ACTIONS: readonly ActionSpec[] = [
   },
   {
     id: "scramble.copy",
-    title: { en: "Copy scramble", ru: "Скопировать скрамбл" },
+    title: { en: "Copy scramble", ru: "Копировать скрамбл" },
     keys: ["Mod+KeyC"],
     when: atRest,
   },
   {
     id: "solve.copy",
-    title: { en: "Copy solve", ru: "Скопировать сборку" },
+    title: { en: "Copy solve", ru: "Копировать сборку" },
     keys: ["Alt+KeyC"],
     when: atRest,
   },
@@ -183,7 +183,7 @@ export const ACTIONS: readonly ActionSpec[] = [
   context(
     "average.copy",
     "Copy average",
-    "Скопировать среднее",
+    "Копировать среднее",
     "average-detail",
     "Mod+KeyC",
   ),

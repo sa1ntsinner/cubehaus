@@ -239,17 +239,15 @@ describe("the solver's worker", () => {
   it("is started on the first question, answers by number, and rejects what waits when closed", async () => {
     let started = 0;
     const sent: PlanMessage[] = [];
-    const worker = {
-      onmessage: null as ((event: { data: unknown }) => void) | null,
-      onerror: null,
+    const worker = Object.assign(new EventTarget(), {
       postMessage(message: PlanMessage) {
         sent.push(message);
       },
       terminate() {},
-    };
+    });
     const client = createPlanClient(() => {
       started++;
-      return worker as never;
+      return worker;
     });
     expect(started).toBe(0);
     const first = client.plan("R U");
@@ -257,7 +255,9 @@ describe("the solver's worker", () => {
     expect(started).toBe(1);
     expect(sent.map((message) => message.id)).toEqual([1, 2]);
     expect(sent[1]).toMatchObject({ type: "draw", pairs: true, seed: 7 });
-    worker.onmessage?.({ data: handlePlan(sent[0] as PlanMessage) });
+    worker.dispatchEvent(
+      new MessageEvent("message", { data: handlePlan(sent[0] as PlanMessage) }),
+    );
     await expect(first).resolves.toMatchObject({ held: "R U" });
     client.close();
     await expect(second).rejects.toThrow("closed");

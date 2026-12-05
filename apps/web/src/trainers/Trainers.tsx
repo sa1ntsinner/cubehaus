@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { backToTimer } from "../navigation";
-import { Choice } from "../screens/Choice";
 import { Tabs } from "../screens/Tabs";
 import type { Text } from "../text";
 import { Cross } from "./Cross";
@@ -21,16 +20,6 @@ const Guide = lazy(() =>
 const IDS: readonly TrainerId[] = ["cross", "xcross", "pair", "pll", "oll"];
 type Mode = "practice" | "guide";
 const MODES: readonly Mode[] = ["practice", "guide"];
-/** The set Algorithms opens on for each puzzle of its own choice. */
-const PUZZLE_SET = {
-  "333": "pll",
-  "333oh": "oh-pll",
-  "222": "two-oll",
-  "444": "four-parity",
-  "555": "five-l2c",
-} as const;
-type Puzzle = keyof typeof PUZZLE_SET;
-
 export function parseTrainersRoute(hash: string): {
   id: TrainerId;
   mode: Mode;
@@ -44,10 +33,10 @@ export function parseTrainersRoute(hash: string): {
 
 /**
  * The trainers (DESIGN.md section 14c): planning the cross and making it without
- * looking, planning an xcross, following the first pair,
- * and naming a PLL or an OLL at one look. They stand in Algorithms' own frame: the
- * trainers where the sets are, Practice and Guide where the modes are, and the word at
- * the bar's far end leads back to a puzzle's sets.
+ * looking, planning an xcross, following the first pair, and naming a PLL or an OLL at
+ * one look. A place of their own, reached from the timer's dumbbell: they stand in a
+ * frame like Algorithms' (the trainers where the sets are, Practice and Guide where the
+ * modes are), and nothing here leads into Algorithms. The way back is the timer.
  */
 export function Trainers({
   app,
@@ -124,23 +113,6 @@ export function Trainers({
               "data-mode": each,
             })}
           />
-          <Choice
-            value="trainers"
-            data-action="train-puzzle"
-            data-puzzle="trainers"
-            aria-label={`${words.train.puzzle}: ${t.title}`}
-            onChange={(next) => {
-              if (next in PUZZLE_SET)
-                location.hash = `#/train/${PUZZLE_SET[next as Puzzle]}/learn`;
-            }}
-          >
-            {(Object.keys(PUZZLE_SET) as Puzzle[]).map((puzzle) => (
-              <option key={puzzle} value={puzzle}>
-                {words.train.puzzles[puzzle]}
-              </option>
-            ))}
-            <option value="trainers">{t.title}</option>
-          </Choice>
         </div>
       </div>
       {mode === "guide" ? (

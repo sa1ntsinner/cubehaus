@@ -61,6 +61,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { AppView, createAppState } from "../app-state";
+import { readAlgChoices, writeAlgChoice } from "../db/alg-choices";
 import {
   drillChangeWritten,
   noteDrillChange,
@@ -113,7 +114,6 @@ import {
   ollcpListed,
   ollcpMember,
   otherAlgs,
-  parseChoices,
   plainCaseId,
   plainSet,
   setWord,
@@ -240,7 +240,6 @@ const named = (word: string, name: string) =>
 const showKey = "trainer.show";
 const puzzleKey = "trainer.puzzle";
 const poolKey = (set: TrainSet) => `trainer.pool.${set}`;
-const algsKey = "trainer.algs";
 const splitKey = "trainer.split";
 /** F2L's pictures and scrambles on another cross colour (`trainer.f2lCross`). */
 const f2lCrossKey = "trainer.f2lCross";
@@ -469,8 +468,6 @@ export function Train({
   const stored = app.storedSettings();
   const [rows, setRows] = useState<TrainerCase[] | null>(null);
   const membershipWrites = useRef<Promise<unknown>>(Promise.resolve());
-  // Choices of an algorithm are written one after another, each onto the stored ones.
-  const choiceWrites = useRef<Promise<unknown>>(Promise.resolve());
   const [pendingWrites, setPendingWrites] = useState(0);
   const active = useRef({ set, store });
   active.current = { set, store };
@@ -525,9 +522,7 @@ export function Train({
       store.attempts(set),
       stored?.get(showKey) ?? null,
       stored?.get(poolKey(set)) ?? null,
-      choiceWrites.current
-        .catch(() => undefined)
-        .then(() => stored?.get(algsKey) ?? null),
+      stored ? readAlgChoices(stored) : {},
       stored?.get(splitKey) ?? null,
       stored?.get(puzzleKey) ?? null,
       Promise.all(FAMILY_IDS.map((f) => stored?.get(FAMILIES[f].key) ?? null)),
@@ -538,7 +533,7 @@ export function Train({
       setAttempts(a);
       setByPicture(show !== "scramble");
       setWhole(pool === "all");
-      setChoices(parseChoices(algs));
+      setChoices(algs);
       setSplit(splitOn === "on");
       setMembers(
         Object.fromEntries(
@@ -875,18 +870,13 @@ export function Train({
               data-action="train-puzzle"
               data-puzzle={puzzle}
               aria-label={named(t.puzzle, t.puzzleNames[puzzle])}
-              onChange={(next) => {
-                // The trainers stand in this frame as one more choice (section 14c).
-                if (next === "trainers") location.hash = "#/trainers";
-                else choosePuzzle(next as TrainPuzzle);
-              }}
+              onChange={(next) => choosePuzzle(next as TrainPuzzle)}
             >
               {PUZZLES.map((id) => (
                 <option key={id} value={id}>
                   {t.puzzles[id]}
                 </option>
               ))}
-              <option value="trainers">{t.trainers}</option>
             </Choice>
           </div>
         </div>
@@ -918,23 +908,11 @@ export function Train({
             labels={labels}
             choices={shownChoices}
             onChoose={(c, moves) => {
-              const next = chooseAlg(choices, set, c, moves, learnt);
-              setChoices(next);
+              setChoices((was) => chooseAlg(was, set, c, moves, learnt));
               if (!stored) return;
-              // Only this case's choice is written, onto what is stored now: another
-              // device's or another tab's choices, synced in since this screen read
-              // them, are kept instead of being overwritten by what was read then.
               const key = `${set}/${c.id}`;
-              const mine = next[key];
-              choiceWrites.current = choiceWrites.current
-                .catch(() => undefined)
-                .then(async () => {
-                  const now = parseChoices(await stored.get(algsKey));
-                  if (mine === undefined) delete now[key];
-                  else now[key] = mine;
-                  await stored.set(algsKey, JSON.stringify(now));
-                  setChoices(now);
-                });
+              const mine = chooseAlg({}, set, c, moves, learnt)[key];
+              writeAlgChoice(stored, key, mine ?? null);
             }}
             cross={isF2l(set) ? cross : null}
             crossOrder={crossOrder(ownCross)}
@@ -1075,29 +1053,6 @@ export function Train({
               </ul>
             </section>
           ))}
-          <section data-part="train-set-group">
-            <h2 data-part="train-set-puzzle">{t.trainers}</h2>
-            <ul data-part="train-set-list">
-              {(["cross", "xcross", "pair", "pll", "oll"] as const).map(
-                (id) => (
-                  <li key={id}>
-                    <button
-                      type="button"
-                      data-action="train-set"
-                      data-trainer={id}
-                      aria-pressed={false}
-                      onClick={() => {
-                        closeSetSheet();
-                        location.hash = `#/trainers/${id}/practice`;
-                      }}
-                    >
-                      {t.trainerNames[id]}
-                    </button>
-                  </li>
-                ),
-              )}
-            </ul>
-          </section>
         </dialog>
       )}
       {keysOpen && (
@@ -1964,7 +1919,7 @@ function Practice({
   } | null>(null);
   const client = useRef<TrainingClient | null>(null);
   const sequence = useRef(0);
-  const loadingCase = useRef(false);
+  const drawing = useRef(false);
   const live = useRef({ rows, attempts });
   live.current = { rows, attempts };
 
@@ -2013,24 +1968,59 @@ function Practice({
   // The whole set is drilled in rounds: due and weak cases first, then the rest shuffled.
   const round = useRef<string[]>([]);
 
+  const [dayStart, setDayStart] = useState(() =>
+    new Date().setHours(0, 0, 0, 0),
+  );
+  useEffect(() => {
+    if (onlyWeak) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      const at = now.getTime();
+      setDayStart(now.setHours(0, 0, 0, 0));
+      timer = setTimeout(refresh, now.setHours(24, 0, 0, 0) - at);
+    };
+    const visible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    refresh();
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [onlyWeak]);
+
   // Enough for today (DESIGN.md section 14a): each case of the pool judged from its
   // attempts, so the drill offers what still wants drilling and says when none does.
   const judge = useCallback(
-    (list: readonly TrainerAttempt[], cards: readonly TrainerCase[]) => {
+    (
+      list: readonly TrainerAttempt[],
+      cards: readonly TrainerCase[],
+      today?: number,
+    ) => {
       const now = Date.now();
+      const byCase = new Map<string, TrainerAttempt[]>();
+      for (const attempt of list) {
+        const group = byCase.get(attempt.caseId);
+        if (group) group.push(attempt);
+        else byCase.set(attempt.caseId, [attempt]);
+      }
       const medians = ids
-        .map((id) => caseMedian(list, id))
+        .map((id) => caseMedian(byCase.get(id) ?? [], id))
         .filter((ms): ms is number => ms !== null);
+      const setMedian = medians.length >= 3 ? median(medians) : null;
       return ids.map((id) => {
         const c = cases.find((each) => each.id === id);
         return masteryOf({
           caseId: id,
-          attempts: list,
+          attempts: byCase.get(id) ?? [],
           turns: c?.algs[0] ? myAlg(c, choices, set).metrics.moves : 10,
-          setMedian: medians.length >= 3 ? median(medians) : null,
+          setMedian,
           dueAt: cards.find((card) => card.caseId === id)?.dueAt ?? null,
           now,
-          dayStart: new Date(now).setHours(0, 0, 0, 0),
+          dayStart: today ?? new Date(now).setHours(0, 0, 0, 0),
         });
       });
     },
@@ -2039,8 +2029,8 @@ function Practice({
   const judgeNow = useRef(judge);
   judgeNow.current = judge;
   const masteries = useMemo(
-    () => (onlyWeak ? [] : judge(attempts, rows)),
-    [onlyWeak, judge, attempts, rows],
+    () => (onlyWeak ? [] : judge(attempts, rows, dayStart)),
+    [onlyWeak, judge, attempts, rows, dayStart],
   );
   const tally = poolToday(masteries);
   const rt = resultsWords[ru ? "ru" : "en"];
@@ -2059,9 +2049,14 @@ function Practice({
 
   const next = useCallback(
     async (last: string | null) => {
-      if (last !== null && loadingCase.current) return;
-      const draw = loadCase ? ++sequence.current : null;
-      if (loadCase) loadingCase.current = true;
+      // The stop stays on screen while the previous attempt and the draw settle.
+      if (
+        last !== null &&
+        (drawing.current || drillNow.current.phase !== "stopped")
+      )
+        return;
+      const draw = ++sequence.current;
+      drawing.current = true;
       const { rows: current } = live.current;
       const now = Date.now();
       let id: string | null;
@@ -2069,7 +2064,7 @@ function Practice({
       let left: Set<string> | null = null;
       if (!onlyWeak && !over.current) {
         const written = await writes.current;
-        if (draw !== null && draw !== sequence.current) return;
+        if (draw !== sequence.current) return;
         left = new Set(
           poolToday(
             judgeNow.current(
@@ -2084,7 +2079,7 @@ function Practice({
           ).left,
         );
         if (left.size === 0) {
-          if (loadCase) loadingCase.current = false;
+          drawing.current = false;
           setSaved(null);
           setMissed(false);
           missedNow.current = false;
@@ -2104,7 +2099,7 @@ function Practice({
           // The last attempt's new schedule first: a quick Space after the stop must not
           // find the case due as it was before it.
           await writes.current;
-          if (draw !== null && draw !== sequence.current) return;
+          if (draw !== sequence.current) return;
           const dueNow = new Set(
             current
               .filter(
@@ -2131,7 +2126,7 @@ function Practice({
               recall: await recall(r.card, now),
             })),
           );
-          if (draw !== null && draw !== sequence.current) return;
+          if (draw !== sequence.current) return;
           round.current = roundOf(
             queued,
             pool,
@@ -2155,7 +2150,7 @@ function Practice({
             recall: await recall(r.card, now),
           })),
         );
-        if (draw !== null && draw !== sequence.current) return;
+        if (draw !== sequence.current) return;
         id = nextCase(
           queued.filter((each) => wanted(each.caseId)),
           now,
@@ -2174,10 +2169,11 @@ function Practice({
           }
           return;
         } finally {
-          if (draw === sequence.current) loadingCase.current = false;
+          if (draw === sequence.current) drawing.current = false;
         }
         if (draw !== sequence.current) return;
       }
+      drawing.current = false;
       setSaved(null);
       setMissed(false);
       missedNow.current = false;
@@ -2211,7 +2207,6 @@ function Practice({
       setShown(picture);
       // The first case of a sitting comes up on arrival, unasked: its wait is not reading.
       moveDrill(showCase(byPicture, split, last !== null));
-      const ask = draw ?? ++sequence.current;
       const showScramble = (text: string) => {
         if (byPicture) setPictureScramble({ picture, text });
         else setShown({ ...picture, scramble: text });
@@ -2255,9 +2250,9 @@ function Practice({
         caseIds: [other ? `f2l-${id.slice(-4)}` : plainCaseId(set, id)],
       } as const;
       const result = await client.current
-        .requestTraining({ request }, ask)
+        .requestTraining({ request }, draw)
         .catch(() => null);
-      if (!result || ask !== sequence.current) return;
+      if (!result || draw !== sequence.current) return;
       // Written for the cube as it is held while solving: the case comes up on the top
       // layer in the hand that scrambles it, with no turning over afterwards.
       showScramble(
@@ -2290,6 +2285,14 @@ function Practice({
     if (empty) setShown(null);
     else void nextRef.current(null);
   }, [empty, byPicture, split]);
+
+  const previousDay = useRef(dayStart);
+  useEffect(() => {
+    if (previousDay.current === dayStart) return;
+    previousDay.current = dayStart;
+    over.current = false;
+    if (poolDone && tally.done < tally.of) void nextRef.current(null);
+  }, [dayStart, poolDone, tally.done, tally.of]);
 
   // A case left standing while the page is hidden: the time it stood is not recognition.
   useEffect(() => {
@@ -2568,6 +2571,8 @@ function Practice({
     pool.length > 0,
   );
 
+  /** The control a finger or a pointer went down on, if any. */
+  const pressedOn = useRef<Element | null>(null);
   const pointer = (type: "down" | "up") => (event: ReactPointerEvent) => {
     if (drill.phase === "stopped") return;
     if (type === "down")
@@ -2703,6 +2708,22 @@ function Practice({
       data-show={byPicture ? "picture" : "scramble"}
       onPointerDown={pointer("down")}
       onPointerUp={pointer("up")}
+      onPointerDownCapture={(event) => {
+        pressedOn.current =
+          event.target instanceof Element
+            ? event.target.closest("button")
+            : null;
+      }}
+      onClickCapture={(event) => {
+        // A touch screen sends the tap's click where the finger is at its end: the tap
+        // that stopped the clock must not press a control the stop has just put there.
+        if (event.detail === 0 || !(event.target instanceof Element)) return;
+        const button = event.target.closest("button");
+        if (button && button !== pressedOn.current) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
     >
       <div data-part="train-stage" tabIndex={-1}>
         {c && shown && byPicture && (
@@ -2813,7 +2834,10 @@ function Practice({
             </p>
           </div>
         ) : (
-          <p data-part="train-hint">
+          // While the clock runs a tap anywhere stops it: the hint's words, gone from
+          // sight, take no finger either (2026-12-05: a tap on the unseen count opened
+          // the results and left the clock running).
+          <p data-part="train-hint" inert={counting || undefined}>
             {split && (
               <span data-input="keys">
                 {byPicture ? t.splitHint.pictureKey : t.splitHint.scrambleKey}
@@ -2833,7 +2857,11 @@ function Practice({
           </p>
         )}
         {drill.phase !== "stopped" && (
-          <p data-part="train-show" data-no-drill>
+          <p
+            data-part="train-show"
+            data-no-drill
+            inert={!choosable || undefined}
+          >
             {/* Mine and All differ only while some cases, not all, are the person's. */}
             {rows.length > 0 && rows.length < cases.length && poolChoice}
             <span data-part="train-view">
@@ -2884,6 +2912,7 @@ function Practice({
         <DrillResults
           rows={resultRows}
           t={rt}
+          summary={rt.pool(tally.done, tally.of)}
           format={format}
           onClose={() => setResultsOpen(false)}
           onOpen={(caseId) => {

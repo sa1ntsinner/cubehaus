@@ -79,7 +79,7 @@ const BOTTOM_PX = 24;
 /** How long the click after a swipe is swallowed. */
 const CLICK_AFTER_MS = 600;
 /** A companion let go is back in its place by then (design/gestures.css). */
-const RELEASE_MS = 340;
+const RELEASE_MS = springCurve(SPRINGS.snappy).duration + 40;
 /** Down: the figure sinks this much further as it fades. */
 const SINK_PX = 28;
 const SINK_MS = 120;
@@ -205,6 +205,8 @@ export function useSwipe(
       mover.setAttribute("data-swiping", "");
       mover.removeAttribute("data-swipe-settling");
       subject.removeAttribute("data-nudge");
+      for (const shown of subject.getAnimations())
+        if (shown.id === "nudge") shown.cancel();
       mover.style.setProperty("--swipe-x", `${painted.x}px`);
       mover.style.setProperty("--swipe-y", `${painted.y}px`);
       accompany(output.direction);
@@ -380,7 +382,7 @@ export function useSwipe(
               },
               { transform: translate(0, lift), opacity: 1 },
             ],
-            { duration: 120, easing: "cubic-bezier(0.25, 1.25, 0.4, 1)" },
+            { duration: 120, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
           );
           for (const one of sinking) one.cancel();
           // The parts as they are now: a note the change brought lands with the rest.
@@ -397,7 +399,7 @@ export function useSwipe(
                     { transform: translate(0, entry), opacity: 0 },
                     { transform: translate(0, 0), opacity: 1 },
                   ],
-                  { duration: 120, easing: "cubic-bezier(0.25, 1.25, 0.4, 1)" },
+                  { duration: 120, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
                 ),
               );
           return arrival.finished.then(() => {

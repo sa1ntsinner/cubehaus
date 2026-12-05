@@ -1943,7 +1943,11 @@ export function SessionGrid({
           // One tile of the grid takes Tab (arrows move between them); the New session
           // tile always does too, so it is reached without knowing the arrows.
           tabIndex={isSelected || tile.kind === "add" ? 0 : -1}
-          aria-label={tileLabel(tile)}
+          aria-label={
+            tile.kind === "session" && picked.has(tile.id)
+              ? `${tileLabel(tile)}, ${words.spokenPicked}`
+              : tileLabel(tile)
+          }
           aria-current={isCurrent || undefined}
           aria-expanded={
             tile.kind === "folder" ? tile.id === folderOpen : undefined

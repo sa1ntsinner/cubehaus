@@ -228,6 +228,16 @@ export type Answer = { caseId: string; ms: number; wrong: boolean };
 
 const RECENT = 6;
 
+/** A case's figures over its last six answers, for the list of weak cases. */
+export type CaseFigure = {
+  caseId: string;
+  seen: number;
+  missed: number;
+  /** The median time of its right answers among those, or null with none. */
+  ms: number | null;
+  weight: number;
+};
+
 /**
  * How often a case should come up, from its last six answers: 1 for a case answered
  * right at the person's usual speed; up to 3 more for misses (the share missed); up to 2
@@ -238,22 +248,40 @@ export function caseWeights(
   ids: readonly string[],
   answers: readonly Answer[],
 ): Map<string, number> {
-  const right = answers.filter((a) => !a.wrong).map((a) => a.ms);
-  const usual = medianOf(right);
-  const weights = new Map<string, number>();
-  for (const id of ids) {
-    const own = answers.filter((a) => a.caseId === id).slice(-RECENT);
-    if (own.length === 0) {
-      weights.set(id, 2);
-      continue;
-    }
-    const missed = own.filter((a) => a.wrong).length / own.length;
-    const time = medianOf(own.filter((a) => !a.wrong).map((a) => a.ms));
-    const slow =
-      usual && time ? Math.min(2, Math.max(0, time / usual - 1) * 2) : 0;
-    weights.set(id, 1 + 3 * missed + slow);
+  return new Map(
+    caseFigures(ids, answers).map((each) => [each.caseId, each.weight]),
+  );
+}
+
+function caseFigures(
+  ids: readonly string[],
+  answers: readonly Answer[],
+): CaseFigure[] {
+  const recent = new Map(ids.map((id) => [id, [] as Answer[]]));
+  const right: number[] = [];
+  for (const answer of answers) {
+    if (!answer.wrong) right.push(answer.ms);
+    const own = recent.get(answer.caseId);
+    if (!own) continue;
+    if (own.length === RECENT) own.shift();
+    own.push(answer);
   }
-  return weights;
+  const usual = medianOf(right);
+  return ids.map((caseId) => {
+    const own = recent.get(caseId) ?? [];
+    const seen = own.length;
+    const times = own.filter((a) => !a.wrong).map((a) => a.ms);
+    const missed = seen - times.length;
+    const ms = medianOf(times);
+    const slow = usual && ms ? Math.min(2, Math.max(0, ms / usual - 1) * 2) : 0;
+    return {
+      caseId,
+      seen,
+      missed,
+      ms,
+      weight: seen ? 1 + 3 * (missed / seen) + slow : 2,
+    };
+  });
 }
 
 function medianOf(values: readonly number[]): number | null {
@@ -285,34 +313,13 @@ export function drawCase(
   return pool.at(-1) as string;
 }
 
-/** A case's figures over its last six answers, for the list of weak cases. */
-export type CaseFigure = {
-  caseId: string;
-  seen: number;
-  missed: number;
-  /** The median time of its right answers among those, or null with none. */
-  ms: number | null;
-  weight: number;
-};
-
 /** The cases that come up most, heaviest first: those above the weight of a clean case. */
 export function weakest(
   ids: readonly string[],
   answers: readonly Answer[],
   most = 5,
 ): CaseFigure[] {
-  const weights = caseWeights(ids, answers);
-  return ids
-    .map((id) => {
-      const own = answers.filter((a) => a.caseId === id).slice(-RECENT);
-      return {
-        caseId: id,
-        seen: own.length,
-        missed: own.filter((a) => a.wrong).length,
-        ms: medianOf(own.filter((a) => !a.wrong).map((a) => a.ms)),
-        weight: weights.get(id) ?? 1,
-      };
-    })
+  return caseFigures(ids, answers)
     .filter((figure) => figure.seen > 0 && figure.weight > 1.25)
     .sort((x, y) => y.weight - x.weight)
     .slice(0, most);

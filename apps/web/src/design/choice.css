@@ -95,7 +95,7 @@
   letter-spacing: normal;
   text-align: start;
   transform-origin: top right;
-  animation: choice-in 140ms var(--ease);
+  animation: choice-in 120ms var(--ease);
 }
 [data-part="choice-list"][data-side="left"] {
   transform-origin: top left;

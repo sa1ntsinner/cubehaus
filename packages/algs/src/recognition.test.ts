@@ -66,6 +66,18 @@ describe("the view from one angle", () => {
       expect(views, c.label).toEqual(model);
     }
   });
+
+  it("tells every OLL apart from one angle, as the OLL guide says", () => {
+    // The guide: "no two cases look the same from any angle".
+    const owner = new Map<string, string>();
+    for (const c of oll)
+      for (let auf = 0; auf < 4; auf++) {
+        const view = viewOf(c, auf, 0, true);
+        const other = owner.get(view);
+        expect(other ?? c.id, view).toBe(c.id);
+        owner.set(view, c.id);
+      }
+  });
 });
 
 describe("the two-side table of PLL", () => {
@@ -238,5 +250,25 @@ describe("which case comes next", () => {
     const weak = weakest(ids, answers);
     expect(weak.map((figure) => figure.caseId)).toEqual(["b", "c"]);
     expect(weak[0]).toMatchObject({ seen: 6, missed: 6, ms: null });
+  });
+
+  it("reads a long recognition history once when listing weak cases", () => {
+    const cases = Array.from({ length: 57 }, (_, index) => `oll-${index + 1}`);
+    let reads = 0;
+    const answers = Array.from({ length: 100_000 }, (_, index) => {
+      const id = cases[index % cases.length] as string;
+      return {
+        get caseId() {
+          reads++;
+          return id;
+        },
+        ms: 900,
+        wrong: index % cases.length === 2,
+      };
+    });
+    expect(weakest(cases, answers)).toEqual([
+      { caseId: "oll-3", seen: 6, missed: 6, ms: null, weight: 4 },
+    ]);
+    expect(reads).toBeLessThanOrEqual(answers.length);
   });
 });

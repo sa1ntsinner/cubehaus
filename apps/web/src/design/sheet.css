@@ -146,7 +146,13 @@ dialog[data-part="switch"] > [data-action="dialog-close"]::after {
     [data-part="train-set-sheet"],
     [data-part="train-results"]
   ) {
-    padding: calc(var(--s4) + 44px + var(--s2)) var(--s4) var(--s6);
+    /* The way back stands under the safe area at the top (below): so does the room for
+       it, with a full step under it before the content (2026-12-05: on an iPhone the
+       content started under the way back). */
+    padding: calc(var(--s4) + 44px + var(--s4) + env(safe-area-inset-top))
+      max(var(--s4), env(safe-area-inset-right))
+      calc(var(--s6) + env(safe-area-inset-bottom))
+      max(var(--s4), env(safe-area-inset-left));
   }
   dialog:is(
       [data-part="palette"],

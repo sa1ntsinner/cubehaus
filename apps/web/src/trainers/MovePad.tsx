@@ -20,10 +20,12 @@ export function padPress(text: string, key: string): string {
 
 export function MovePad({
   label,
+  prime,
   erase,
   onKey,
 }: {
   label: string;
+  prime: string;
   erase: string;
   onKey(key: string): void;
 }) {
@@ -41,7 +43,7 @@ export function MovePad({
           {face}
         </button>
       ))}
-      <button {...key("'")} data-kind="prime" aria-label="prime">
+      <button {...key("'")} data-kind="prime" aria-label={prime}>
         ′
       </button>
       <button {...key("2")} data-kind="double">

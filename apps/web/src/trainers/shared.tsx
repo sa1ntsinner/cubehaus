@@ -2,7 +2,6 @@ import type { Face } from "@cubehaus/cube";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
-import type { WorkerLike } from "../scramble/training-client";
 import { type Figures, type LogSet, progressOf } from "./log";
 import { createPlanClient, type PlanClient } from "./plan-client";
 import { seeded } from "./plan-work";
@@ -39,7 +38,7 @@ export function usePlanClient(): PlanClient {
     () =>
       new Worker(new URL("./plan-worker.ts", import.meta.url), {
         type: "module",
-      }) as unknown as WorkerLike,
+      }),
   );
   useEffect(
     () => () => {
@@ -51,12 +50,31 @@ export function usePlanClient(): PlanClient {
   return client.current;
 }
 
+/** Writes a choice, and drops it from the journal once the database has it. */
+function keep(
+  stored: NonNullable<ReturnType<App["storedSettings"]>>,
+  key: string,
+  journal: string,
+  next: string,
+) {
+  void stored.set(key, next).then(() => {
+    try {
+      if (localStorage.getItem(journal) === next)
+        localStorage.removeItem(journal);
+    } catch {
+      // Kept for the next read, which writes it again.
+    }
+  });
+}
+
 /**
  * One remembered choice (a stored setting). It is read when the database is open, not
  * before: until then there is no value (the trainer waits, as it does for its attempts),
  * so the default never stands in for a stored choice that has not been read yet. A
  * choice made in the meantime wins over what is read, and is written once there is
- * somewhere to write it. Without a database at all the default is the value.
+ * somewhere to write it. Without a database at all the default is the value. Until the
+ * database has it, a choice is also kept in localStorage (as Learn's algorithm choices
+ * are, db/alg-choices.ts), so a reload right after it does not lose it.
  */
 export function useStored<T extends string>(
   app: App,
@@ -72,15 +90,27 @@ export function useStored<T extends string>(
   const edits = useRef(0);
   // A choice made while there was nowhere to write it.
   const unwritten = useRef<T | null>(null);
+  const journal = `cubehaus.pending-setting.${key}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key, its fallback and its check are fixed per call.
   useEffect(() => {
     if (!stored) {
       if (!opening) setValue((was) => was ?? fallback);
       return;
     }
+    // A choice the database had not taken yet when the page went (a reload right after it).
+    let pending: string | null = null;
+    try {
+      pending = localStorage.getItem(journal);
+    } catch {
+      // Then the database's copy is all there is.
+    }
+    if (unwritten.current === null && pending !== null && valid(pending))
+      unwritten.current = pending;
     if (unwritten.current !== null) {
-      void stored.set(key, unwritten.current);
+      const next = unwritten.current;
       unwritten.current = null;
+      setValue((was) => was ?? next);
+      keep(stored, key, journal, next);
       return;
     }
     let stale = false;
@@ -97,10 +127,15 @@ export function useStored<T extends string>(
     (next: T) => {
       edits.current++;
       setValue(next);
-      if (stored) void stored.set(key, next);
+      try {
+        localStorage.setItem(journal, next);
+      } catch {
+        // The database still takes it; only a reload before that loses it.
+      }
+      if (stored) keep(stored, key, journal, next);
       else unwritten.current = next;
     },
-    [stored, key],
+    [stored, key, journal],
   );
   return [value, choose];
 }
@@ -110,21 +145,38 @@ export function useAttempts(app: App, view: AppView, set: LogSet) {
   const store = app.trainer();
   const opening = view.dbState === null;
   const [attempts, setAttempts] = useState<TrainerAttempt[] | null>(null);
+  const duringLoad = useRef<TrainerAttempt[] | null>(null);
   useEffect(() => {
     let stale = false;
     if (!store) {
       if (!opening) setAttempts([]);
       return;
     }
+    const added: TrainerAttempt[] = [];
+    duringLoad.current = added;
     void store.attempts(set).then((found) => {
-      if (!stale) setAttempts(found);
+      if (stale) return;
+      duringLoad.current = null;
+      // X-cross and First Pair can be answered before the history comes back.
+      if (added.length === 0) {
+        setAttempts(found);
+        return;
+      }
+      const missing = new Set(added.map((attempt) => attempt.id));
+      for (const attempt of found) missing.delete(attempt.id);
+      setAttempts([
+        ...found,
+        ...added.filter((attempt) => missing.has(attempt.id)),
+      ]);
     });
     return () => {
       stale = true;
+      duringLoad.current = null;
     };
   }, [store, set, opening]);
   const add = useCallback(
     (attempt: TrainerAttempt) => {
+      duringLoad.current?.push(attempt);
       setAttempts((was) => [...(was ?? []), attempt]);
       void store?.addAttempt(attempt).catch(() => {});
     },

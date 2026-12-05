@@ -102,10 +102,10 @@ const ru: typeof en = {
   sortBy: (name) => `Сортировать: ${name.toLowerCase()}`,
   verdict: {
     new: "Новый",
-    learning: "Учится",
+    learning: "Изучается",
     today: "На сегодня хватит",
     mastered: "Освоен",
-    slipping: "Сдаёт",
+    slipping: "Забывается",
   },
   trend: { faster: "быстрее", steady: "ровно", slower: "медленнее" },
   none: "—",
@@ -121,17 +121,17 @@ const ru: typeof en = {
           ? `Чистых попыток после сегодняшней ошибки: ${reason.clean} из ${reason.target}; ошибка обнуляет счёт.`
           : `Чистых попыток сегодня: ${reason.clean} из ${reason.target}; чистая — без ошибки и не медленная для этого случая.`;
       case "today":
-        return `Сегодня ${reason.target} ${ruForm(reason.target, "чистая попытка", "чистые попытки", "чистых попыток")}. Освоен после трёх таких дней с разбросом не меньше недели: пока ${reason.days}.`;
+        return `Сегодня ${reason.target} ${ruForm(reason.target, "чистая попытка", "чистые попытки", "чистых попыток")}. Освоен после трёх таких дней с промежутком не меньше недели: пока ${reason.days}.`;
       case "mastered":
         return reason.due
-          ? `Хватило в ${reason.days} ${ruForm(reason.days, "день", "дня", "дней")} за ${reason.span} ${ruForm(reason.span, "день", "дня", "дней")}, недавних ошибок нет; подошёл срок повторения — нужны две чистые попытки.`
-          : `Хватило в ${reason.days} ${ruForm(reason.days, "день", "дня", "дней")} за ${reason.span} ${ruForm(reason.span, "день", "дня", "дней")}, в последних десяти попытках нет ошибок, время держится.`;
+          ? `Дней с нормой: ${reason.days} за ${reason.span} ${ruForm(reason.span, "день", "дня", "дней")}, недавних ошибок нет; подошёл срок повторения, нужны две чистые попытки.`
+          : `Дней с нормой: ${reason.days} за ${reason.span} ${ruForm(reason.span, "день", "дня", "дней")}, в последних десяти попытках нет ошибок, время держится.`;
       case "missed":
         return `Был освоен; ошибок в последних десяти попытках: ${reason.misses}.`;
       case "slower":
-        return `Был освоен; последние пять попыток в ${times(reason.ratio)} медленнее прежних.`;
+        return `Был освоен; последние пять попыток медленнее прежних: ${times(reason.ratio)}.`;
       case "slow-in-set":
-        return `Дней хватает, но медиана в ${times(reason.ratio)} больше медианы набора.`;
+        return `Дней хватает, но медиана ${times(reason.ratio)} от медианы набора.`;
     }
   },
 };

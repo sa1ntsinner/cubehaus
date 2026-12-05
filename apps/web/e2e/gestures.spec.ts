@@ -426,6 +426,47 @@ test.describe("touch gestures", () => {
     await expect(hint).toContainText("Swipe the time down for DNF");
   });
 
+  test("a hold that starts during the hint's nudge takes the time back without a jump", async ({
+    page,
+  }) => {
+    test.skip(
+      !(await page.evaluate(() => matchMedia("(hover: none)").matches)),
+      "this browser does not report hover: none for an emulated phone",
+    );
+    await solve(page);
+    await page.waitForTimeout(1000);
+    await solve(page);
+    const time = page.locator(TIME);
+    await expect(time).toHaveAttribute("data-nudge", "right");
+    // Near the nudge's furthest point (35 % of 900 ms) the frames are watched, then the
+    // hold begins.
+    await page.waitForTimeout(240);
+    await time.evaluate((element) => {
+      const xs: number[] = [];
+      (window as unknown as { xs: number[] }).xs = xs;
+      const sample = () => {
+        xs.push(Number.parseFloat(getComputedStyle(element).translate) || 0);
+        requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    await page.waitForTimeout(30);
+    await page.keyboard.down("Space");
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "ready");
+    await page.keyboard.up("Space");
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "running");
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    const xs = await page.evaluate(
+      () => (window as unknown as { xs: number[] }).xs,
+    );
+    // It really was away from its place, and came back by small steps, not one.
+    expect(Math.max(...xs.map(Math.abs))).toBeGreaterThan(4);
+    const steps = xs.slice(1).map((x, i) => Math.abs(x - (xs[i] ?? 0)));
+    expect(Math.max(...steps)).toBeLessThanOrEqual(3);
+    expect(Math.abs(xs.at(-1) ?? 1)).toBeLessThan(0.5);
+  });
+
   test("Settings › More opens the guide on a touch phone", async ({ page }) => {
     test.skip(
       !(await page.evaluate(
@@ -690,8 +731,11 @@ test.describe("the scramble under a finger", () => {
     const scramble = page.locator(SCRAMBLE);
     const second = await middle(page, 2);
     const fifth = await middle(page, 5);
+    // The first move of the second line, whatever the line holds.
     const count = await scramble.locator("[data-n]").count();
-    const below = await middle(page, count - 2);
+    let below = second;
+    for (let n = 3; n <= count && below.y <= second.y + 10; n++)
+      below = await middle(page, n);
     expect(below.y).toBeGreaterThan(second.y + 10);
     const touch = finger(page);
     await touch.down(second.x, second.y);

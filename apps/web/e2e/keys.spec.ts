@@ -349,8 +349,6 @@ test("copies an older average with both dropped attempts and a clipboard fallbac
   page,
 }) => {
   const slot = page.locator('[data-part="stats-now"] [data-slot="ao5"]');
-  const picker = part(page, "stat-picker");
-  const inspect = picker.locator('[data-action="average-inspect"]');
   const detail = part(page, "average-window");
   const copy = detail.locator('[data-action="average-copy"]');
   const expected = [
@@ -363,9 +361,9 @@ test("copies an older average with both dropped attempts and a clipboard fallbac
     "5. (DNF (15.00))  D",
   ].join("\n");
 
+  // Too few solves for an average: a click on the slot opens no window.
   await slot.click();
-  await expect(inspect).toBeDisabled();
-  await page.keyboard.press("Escape");
+  await expect(detail).toHaveCount(0);
 
   await page.goto("/?state=average-window");
   await expect(part(page, "solve-no").first()).toHaveText("6");
@@ -385,8 +383,9 @@ test("copies an older average with both dropped attempts and a clipboard fallbac
     });
   });
 
-  await slot.click();
-  await inspect.click();
+  // Enter on the slot opens its window, and Escape gives the keys back to the slot.
+  await slot.focus();
+  await page.keyboard.press("Enter");
   await expect(detail).toHaveAccessibleName("ao5, 12.00");
   await expect(detail.locator("li")).toHaveCount(5);
   await expect(detail.locator("li[data-dropped]")).toHaveCount(2);

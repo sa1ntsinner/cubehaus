@@ -47,7 +47,7 @@ export function socialWords(language: "en" | "ru") {
     title: ru ? "Профиль" : "Profile",
     edit: ru ? "Изменить" : "Edit",
     people: ru ? "Люди" : "People",
-    copyLink: ru ? "Скопировать ссылку" : "Copy link",
+    copyLink: ru ? "Копировать ссылку" : "Copy link",
     copied: ru ? "Скопировано" : "Copied",
     private: ru ? "Виден только вам" : "Only you see this",
     signIn: ru

@@ -26,6 +26,96 @@ const budget = {
   max: 50,
   p95: 20,
 };
+
+test("the xcross worker and trainer navigation at 6x CPU throttle", async ({
+  context,
+}) => {
+  const passes = [];
+  for (const rate of [1, 6]) {
+    const page = await context.newPage();
+    try {
+      const cdp = await context.newCDPSession(page);
+      const mainFactor =
+        rate === 6 ? (await throttleFactor(page, cdp, rate)).median : 1;
+      if (rate === 6) expect(mainFactor).toBeGreaterThan(3);
+
+      await page.addInitScript(() => {
+        const send = Worker.prototype.postMessage;
+        const draws: { level: string; ms: number }[] = [];
+        Object.assign(window, { trainerDraws: draws });
+        Worker.prototype.postMessage = function (message, options) {
+          if (message.type === "draw" && typeof message.level === "string") {
+            const start = performance.now();
+            const reply = (event: MessageEvent) => {
+              if (event.data.id !== message.id) return;
+              this.removeEventListener("message", reply);
+              draws.push({
+                level: message.level,
+                ms: performance.now() - start,
+              });
+            };
+            this.addEventListener("message", reply);
+          }
+          send.call(
+            this,
+            message,
+            Array.isArray(options) ? { transfer: options } : options,
+          );
+        };
+      });
+      await page.goto(
+        "/?state=train-learn&test-seed=42#/trainers/xcross/practice",
+      );
+      const task = page.locator('[data-part="tr-task"][data-trainer="xcross"]');
+      await expect(task).toHaveAttribute("data-phase", "plan");
+      const worker = page
+        .workers()
+        .find((each) => each.url().includes("/plan-worker-"));
+      if (!worker) throw new Error("Missing X-cross solver worker");
+      const workerProbe = (await worker.evaluate(busyLoop)).elapsed;
+
+      const scramble = page.locator('[data-part="tr-scramble"]');
+      for (const level of ["free", "five", "six"]) {
+        const previous = await scramble.textContent();
+        await page
+          .locator(`[data-action="tr-level"][data-level="${level}"]`)
+          .click();
+        await expect(scramble).not.toHaveText(previous ?? "");
+        await expect(task).toHaveAttribute("data-phase", "plan");
+        await expect(
+          page.locator(`[data-action="tr-level"][data-level="${level}"]`),
+        ).toHaveAttribute("aria-pressed", "true");
+      }
+      const draws = await page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              trainerDraws: { level: string; ms: number }[];
+            }
+          ).trainerDraws,
+      );
+      expect(draws.map(({ level }) => level)).toEqual([
+        "plus1",
+        "free",
+        "five",
+        "six",
+      ]);
+      const started = performance.now();
+      await page.getByRole("tab", { name: "Guide", exact: true }).click();
+      await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
+      passes.push({
+        rate,
+        mainFactor,
+        workerProbeMs: workerProbe,
+        draws,
+        guideMs: performance.now() - started,
+      });
+    } finally {
+      await page.close();
+    }
+  }
+  console.log("X-cross timing (ms)", JSON.stringify(passes));
+});
 type Metric = keyof typeof budget;
 
 /** Whether a pass at its CPU rate met every budget. */
@@ -195,7 +285,7 @@ async function benchmark(
   );
 
   if (firstWindow > 5) {
-    await page.locator('button[data-slot="ao5"]').click();
+    await page.locator('button[data-slot="ao5"]').click({ button: "right" });
     const custom = page.locator('[data-part="custom-stat"] input');
     await custom.fill(String(firstWindow));
     await custom.press("Enter");

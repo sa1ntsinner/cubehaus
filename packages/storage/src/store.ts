@@ -1685,8 +1685,10 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
         }),
       count: (sessionId) =>
         run(async () => {
+          // The partial chronological index covers this count; left to itself the planner
+          // took the time index and read every row from the table (progressCounts too).
           const [row] = await db.all<{ n: number }>(
-            "SELECT count(*) AS n FROM solve WHERE session_id = ? AND deleted_at IS NULL",
+            "SELECT count(*) AS n FROM solve INDEXED BY solve_by_session WHERE session_id = ? AND deleted_at IS NULL",
             [sessionId],
           );
           return row?.n ?? 0;

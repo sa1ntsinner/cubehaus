@@ -31,7 +31,6 @@ import { type Action, createKeyEngine, type KeyState } from "./keys/engine";
 import { type Keymap, keysFor } from "./keys/keymap";
 import { activeSplitNames, type Settings } from "./settings";
 import type { TimerSeed } from "./testing/seed";
-import { textFor } from "./text";
 
 type SolveEffect = Extract<TimerEffect, { type: "solve" }>;
 type Source = Exclude<InputKind, "manual">;
@@ -225,7 +224,7 @@ export function useTimer(options: {
   const [caller] = useState(() =>
     createCaller(() => {
       const { calls, language } = latest.current.settings;
-      return { mode: calls, language, words: textFor(language).calls };
+      return { mode: calls, language };
     }, outputs),
   );
   const [engine] = useState(() =>
@@ -242,6 +241,15 @@ export function useTimer(options: {
   useLayoutEffect(() => {
     latest.current = options;
   });
+
+  // The spoken calls' clips load once the voice is chosen, ahead of the first inspection.
+  const { calls, language } = options.settings;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new choice or language loads its clips.
+  useEffect(() => {
+    caller.prepare();
+  }, [caller, calls, language]);
+  // Leaving the timer mid-inspection says nothing more.
+  useEffect(() => () => caller.quiet(), [caller]);
 
   const [timer] = useState(() =>
     createTimerController({
@@ -261,6 +269,12 @@ export function useTimer(options: {
         )
           setElapsedMs(0);
         if (next.phase === "stopped") stoppedAt.current = performance.now();
+        // The solve started or inspection ended: the voice says nothing more.
+        if (
+          previous.inspectionStartedAt !== null &&
+          next.inspectionStartedAt === null
+        )
+          caller.quiet();
         // Felt in the phone app, after the input has been timed (feel/haptics.ts).
         if (next.phase !== previous.phase) {
           if (next.phase === "running") haptic("start");
@@ -275,6 +289,7 @@ export function useTimer(options: {
         if (!replaying.current) latest.current.onDiscarded?.(solve);
       },
       onEffect: (effect) => {
+        if (effect.type === "inspectionStarted") caller.inspect(effect.at);
         if (effect.type === "call") caller.call(effect.seconds);
         if (effect.type === "tooShort") stoppedAt.current = performance.now();
         latest.current.onEffect(effect);
@@ -432,6 +447,7 @@ export function useTimer(options: {
     resetKeyboard.current = unbindKeyboard.reset;
     const visibility = (event: Event) => {
       if (document.hidden) {
+        caller.quiet();
         unbindKeyboard.reset();
         timer.dispatch({ type: "blur", at: event.timeStamp });
       }
@@ -443,6 +459,7 @@ export function useTimer(options: {
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [
+    caller,
     engine,
     outputs,
     timer,

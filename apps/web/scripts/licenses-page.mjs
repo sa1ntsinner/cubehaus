@@ -101,6 +101,11 @@ ${list}
 ${fontList}
       </ul>
 
+      <h2>Voice</h2>
+      <ul>
+        <li><b>Qwen3-TTS</b> (the Qwen team, Alibaba Cloud): Apache-2.0 · <a href="https://github.com/QwenLM/Qwen3-TTS">github.com/<wbr />QwenLM/<wbr />Qwen3-TTS</a>. The spoken inspection calls were made with it, in a voice designed from a description; the app ships the recorded calls, not the model.</li>
+      </ul>
+
       <hr />
 
       <div id="ru" lang="ru">
@@ -116,7 +121,7 @@ ${fontList}
           cubehaus бесплатный и открытый, лицензия Mozilla Public License 2.0 (MPL-2.0).
           Код: <a href="https://github.com/sa1ntsinner/cubehaus">github.com/<wbr />sa1ntsinner/<wbr />cubehaus</a>.
         </p>
-        <p>Пакеты, из которых собрано приложение, и шрифты перечислены выше, с их лицензиями и текстами уведомлений. Тексты лицензий даны на английском. cubing.js используется по лицензии MPL-2.0.</p>
+        <p>Пакеты, из которых собрано приложение, и шрифты перечислены выше, с их лицензиями и текстами уведомлений. Голосовые сигналы инспекции записаны моделью Qwen3-TTS (Apache-2.0) голосом, созданным по описанию; в приложении только сами записи, не модель. Тексты лицензий даны на английском. cubing.js используется по лицензии MPL-2.0.</p>
       </div>
     </main>
   </body>

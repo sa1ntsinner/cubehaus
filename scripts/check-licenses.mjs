@@ -31,6 +31,34 @@ export function fontLicenseErrors(directory) {
     });
 }
 
+/**
+ * Every recorded sound the app ships (apps/web/src/voice) is named in the notice beside
+ * it, and the notice says which permissive licence the tool that made it is under.
+ */
+export function voiceNoticeErrors(directory) {
+  const root = resolve(directory);
+  let notice = "";
+  try {
+    notice = readFileSync(resolve(root, "NOTICE.md"), "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return ["NOTICE.md: missing beside the voice clips"];
+  }
+  const licence = notice.match(
+    /\*\*Licence:\*\*[^\n]*?\b(Apache-2\.0|MIT|BSD-[23]-Clause|ISC|MPL-2\.0|CC0-1\.0|Unlicense|0BSD)\b/,
+  );
+  return readdirSync(root)
+    .filter((name) => name !== "NOTICE.md")
+    .flatMap((name) => [
+      ...(notice.includes(`\`${name}\``)
+        ? []
+        : [`${name}: not named in the voice NOTICE.md`]),
+      ...(licence
+        ? []
+        : [`${name}: the voice NOTICE.md names no allowed licence`]),
+    ]);
+}
+
 const allowed = new Set([
   "MIT",
   "BSD-2-Clause",
@@ -146,8 +174,13 @@ if (import.meta.main) {
   );
   for (const error of fontErrors) console.error(error);
   if (fontErrors.length) process.exitCode = 1;
+  const voiceErrors = voiceNoticeErrors(
+    fileURLToPath(new URL("../apps/web/src/voice", import.meta.url)),
+  );
+  for (const error of voiceErrors) console.error(error);
+  if (voiceErrors.length) process.exitCode = 1;
   if (!process.exitCode)
     console.log(
-      `License check passed (${count} production dependencies and font licences).`,
+      `License check passed (${count} production dependencies, font licences and the voice notice).`,
     );
 }

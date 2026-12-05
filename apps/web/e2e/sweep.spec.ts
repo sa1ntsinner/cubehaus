@@ -158,6 +158,84 @@ async function leaveSolveAverage(page: Page, how: Leave) {
   if (how === "beside" || how === "esc-esc") await leave(page, first);
 }
 
+// The window for one's own scramble (Shift+E) is opened by a key, not by a control of the
+// page, so the sweep above never reaches it: its controls, and the editor's inside it, with
+// a draft kept from before that has every control showing.
+const OWN = "dialog[data-own]";
+const OWN_DRAFT = JSON.stringify({
+  scramble: "R U R' U' F2 D L2 B",
+  time: "9.87",
+  text: "B' L2 D' F2 U R U' R'",
+  size: null,
+});
+test("after any control of the own scramble's window and any way out, Space starts", async ({
+  page,
+}) => {
+  test.setTimeout(30 * 60_000);
+  // Back leaves the app for the blank page each start comes from, which has no storage.
+  await page.addInitScript((draft) => {
+    if (location.protocol.startsWith("http"))
+      localStorage.setItem("cubehaus.recon.own", draft);
+  }, OWN_DRAFT);
+  const findings: { path: string; leave: Leave; problem: string }[] = [];
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const open = async () => {
+    await fresh(page, "/?state=session");
+    await page.keyboard.press("Shift+KeyE");
+    await expect(page.locator(OWN)).toBeVisible();
+    await page.waitForTimeout(350);
+  };
+  const press = async (selector: string) =>
+    page
+      .locator(selector)
+      .click({ timeout: 1500 })
+      .then(
+        () => true,
+        () => false,
+      );
+  const check = async (label: string, how: Leave) => {
+    errors.length = 0;
+    await leave(page, how);
+    await page.waitForTimeout(50);
+    const problem = await spaceStarts(page);
+    if (problem) findings.push({ path: label, leave: how, problem });
+    for (const error of errors.splice(0))
+      findings.push({ path: label, leave: how, problem: `error: ${error}` });
+  };
+
+  await open();
+  const first = await controls(page, OWN);
+  expect(first.length).toBeGreaterThan(4);
+  for (const control of first)
+    for (const how of leaves) {
+      await open();
+      if (!(await press(control.selector))) continue;
+      await page.waitForTimeout(350);
+      await check(control.name, how);
+    }
+  await open();
+  await page.locator(EDITOR).click();
+  await expect(page.locator(`${OWN} [data-part="recon-field"]`)).toBeVisible();
+  const inner = (await controls(page, OWN)).slice(0, 20);
+  for (const how of editorLeaves) {
+    await open();
+    await page.locator(EDITOR).click();
+    await page.waitForTimeout(350);
+    await check("recon-open", how);
+  }
+  for (const control of inner)
+    for (const how of editorLeaves) {
+      await open();
+      await page.locator(EDITOR).click();
+      await page.waitForTimeout(350);
+      if (!(await press(control.selector))) continue;
+      await page.waitForTimeout(350);
+      await check(`recon-open > ${control.name}`, how);
+    }
+  expect(findings, JSON.stringify(findings, null, 1)).toEqual([]);
+});
+
 // Each start is cut into shares that run side by side: a share takes every sixth control.
 const SHARES = 6;
 test.describe.configure({ mode: "parallel" });

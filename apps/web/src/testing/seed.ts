@@ -74,6 +74,7 @@ const rowCounts: Partial<Record<string, number>> = {
   "recon-big": 60,
   "recon-two": 60,
   "recon-seven": 60,
+  own: 60,
   repeat: 60,
   "repeat-long": 60,
   comment: 12,

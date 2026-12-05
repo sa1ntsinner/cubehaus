@@ -21,6 +21,11 @@ export {
   type Turn,
 } from "./cube";
 export {
+  guessCubeSize,
+  readScramble,
+  type ScrambleReading,
+} from "./own-scramble";
+export {
   canonicalMove,
   caretAfter,
   countMoves,

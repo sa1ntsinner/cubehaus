@@ -1,0 +1,166 @@
+/*
+ * A reconstruction for one's own scramble (screens/OwnRecon.tsx; DESIGN.md section 8a,
+ * *Your own scramble*): the solve's window with the scramble and the time typed where a
+ * solve shows them. The fields are the window's own type with no box: a hairline under
+ * them while they are pointed at or written in, as the comment has.
+ */
+
+[data-part="own-scramble"] {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  row-gap: var(--s1);
+  width: 100%;
+  min-width: 0;
+}
+/* The moves in their colours once they read; a press puts the caret in them. */
+[data-part="own-scramble"] > [data-action="own-scramble-edit"] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-part="own-scramble-field"] {
+  display: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 44ch;
+  min-height: calc(1lh + 2 * var(--s2));
+  max-height: calc(5lh + 2 * var(--s2));
+  margin: 0;
+  padding: var(--s2) 0;
+  border: 0;
+  border-block-end: 1px solid var(--window-edge);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  caret-color: var(--prime);
+  font: 500 22px / 1.5 var(--font-mono);
+  word-spacing: -0.3ch;
+  text-align: center;
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+  transition: border-color 120ms ease;
+}
+[data-part="own-scramble-field"][data-shown] {
+  display: block;
+}
+[data-part="own-scramble-field"]::placeholder {
+  color: var(--gutter);
+  opacity: 1;
+}
+[data-part="own-scramble-field"]:focus {
+  border-block-end-color: var(--dim);
+}
+/* A word that is no move: said under the field in the error's hue, in a line kept for it. */
+[data-part="own-scramble-note"],
+[data-part="own-time-note"] {
+  min-height: 1.4em;
+  margin: 0;
+  font: 400 14px / 1.4 var(--font-ui);
+  color: var(--error);
+  text-align: center;
+  text-wrap: balance;
+}
+[data-part="own-time-note"]:empty {
+  display: none;
+}
+
+/* The time is typed where a solve's result stands, in its face. */
+[data-part="own-time"] {
+  box-sizing: content-box;
+  width: 5.2ch;
+  margin: 0;
+  padding: 0 0 var(--s1);
+  border: 0;
+  border-block-end: 1px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  caret-color: var(--prime);
+  font: 700 clamp(56px, 6vw, 88px) / 1 var(--font-solid);
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  transition: border-color 120ms ease;
+}
+[data-part="own-time"]::placeholder {
+  color: var(--gutter);
+  opacity: 1;
+}
+[data-part="own-time"]:focus {
+  border-block-end-color: var(--dim);
+}
+[data-part="own-time"][aria-invalid] {
+  color: var(--error);
+}
+@media (hover: hover) {
+  [data-part="own-time"]:hover:not(:focus),
+  [data-part="own-scramble-field"]:hover:not(:focus) {
+    border-block-end-color: var(--gutter);
+  }
+}
+/* The puzzle, a choice where a solve's facts stand. */
+[data-part="own-puzzle"] {
+  margin: 0;
+  font: 400 14px / 1.4 var(--font-mono);
+  color: var(--dim);
+}
+
+/* Add to session is the window's one filled control; it waits in `gutter` until the
+   scramble reads, the time is there and the steps have moves. */
+[data-part="solve-window-actions"] > [data-action="own-save"][data-action] {
+  min-height: 48px;
+  margin-inline: 0 auto;
+  padding: 0 var(--s5);
+  border-radius: 24px;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 16px;
+}
+[data-part="solve-window-actions"] > [data-action="own-save"][data-waiting] {
+  color: var(--gutter);
+}
+@media (hover: hover) {
+  [data-part="solve-window-actions"]
+    > [data-action="own-save"]:not([data-waiting]):hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+  }
+}
+[data-part="solve-window-box"][data-mode="own"]
+  [data-part="solve-window-notes"]
+  > [data-action="recon-open"] {
+  justify-self: start;
+}
+[data-part="solve-window-notes"] > [data-action="recon-open"][aria-disabled] {
+  color: color-mix(in srgb, var(--gutter), transparent 40%);
+}
+
+@media (max-width: 699px) {
+  [data-part="own-scramble-field"] {
+    font-size: clamp(16px, 5vw, 19px);
+    line-height: 1.45;
+  }
+  [data-part="own-time"] {
+    font-size: clamp(56px, 17vw, 72px);
+  }
+  [data-part="solve-window-actions"] > [data-action="own-save"][data-action] {
+    flex: 1 0 100%;
+    margin: 0 0 var(--s1);
+    font-size: 17px;
+  }
+  /* While the scramble or the time is written the keys take half the screen: the cube
+     steps back. */
+  [data-part="solve-window-box"][data-mode="own"]:has(
+      :is([data-part="own-scramble-field"], [data-part="own-time"]):focus
+    )
+    [data-part="solve-window-picture"] {
+    display: none;
+  }
+}

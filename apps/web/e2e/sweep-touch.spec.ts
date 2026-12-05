@@ -202,6 +202,74 @@ async function fingerStarts(
   return `a held finger did not start: phase ${after}, dialog ${state.dialog}, focus ${state.focus}`;
 }
 
+// The window for one's own scramble opens from the session's held menu, which a tap never
+// reaches: each of its controls tapped, with a draft kept from before that shows them all,
+// then left each way a finger leaves.
+test("after any tap in the own scramble's window and any way out, a finger starts", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "a held touch is sent over CDP");
+  test.setTimeout(30 * 60_000);
+  // Back leaves the app for the blank page each start comes from, which has no storage.
+  await page.addInitScript(() => {
+    if (!location.protocol.startsWith("http")) return;
+    localStorage.setItem(
+      "cubehaus.recon.own",
+      JSON.stringify({
+        scramble: "R U R' U' F2 D L2 B",
+        time: "9.87",
+        text: "B' L2 D' F2 U R U' R'",
+        size: null,
+      }),
+    );
+  });
+  const own = "dialog[data-own]";
+  const cdp = await page.context().newCDPSession(page);
+  const findings: { path: string; leave: Leave; problem: string }[] = [];
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const open = async () => {
+    await fresh(page, "/?state=session");
+    await page
+      .locator('[data-part="sessions"] > button')
+      .first()
+      .dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true });
+    await page.locator('[data-action="session-own"]').tap();
+    await expect(page.locator(own)).toBeVisible();
+    await page.waitForTimeout(600);
+  };
+  await open();
+  const all = await controls(page, own);
+  expect(all.length).toBeGreaterThan(4);
+  for (const control of all)
+    for (const how of leaves) {
+      await open();
+      const tapped = await page
+        .locator(control.selector)
+        .tap({ timeout: 1500 })
+        .then(
+          () => true,
+          () => false,
+        );
+      if (!tapped) continue;
+      await page.waitForTimeout(600);
+      errors.length = 0;
+      await leave(page, how);
+      await page.waitForTimeout(AFTER_LEAVE_MS);
+      const problem = await fingerStarts(page, cdp);
+      if (problem) findings.push({ path: control.name, leave: how, problem });
+      for (const error of errors.splice(0))
+        findings.push({
+          path: control.name,
+          leave: how,
+          problem: `error: ${error}`,
+        });
+    }
+  await cdp.detach();
+  expect(findings, JSON.stringify(findings, null, 1)).toEqual([]);
+});
+
 const SHARES = 6;
 test.describe.configure({ mode: "parallel" });
 for (const start of starts)

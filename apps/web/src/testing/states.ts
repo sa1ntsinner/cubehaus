@@ -144,6 +144,8 @@ export const namedStates = [
   "recon-big",
   "recon-two",
   "recon-seven",
+  // A reconstruction for one's own scramble, its window open (screens/OwnRecon.tsx).
+  "own",
   "repeat",
   "comment",
   "selection",

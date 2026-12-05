@@ -283,6 +283,9 @@ export function ReconEditor({
   no,
   words,
   precision,
+  meta,
+  copyHead,
+  onKeep,
   onBack,
   onClose,
 }: {
@@ -292,6 +295,12 @@ export function ReconEditor({
   no: number;
   words: Text;
   precision: 2 | 3;
+  /** What the head says in place of the solve's number and result (an own scramble). */
+  meta?: ReactNode;
+  /** The first line Copy gives, in place of the solve's result and puzzle. */
+  copyHead?: string;
+  /** Keeps the text somewhere else than the stored solve (a draft not saved yet). */
+  onKeep?: (text: string) => void;
   /** Back to the solve; the text is kept. */
   onBack(): void;
   onClose(): void;
@@ -337,6 +346,8 @@ export function ReconEditor({
   const saved = useRef(solve.solution ?? "");
   const latest = useRef({ text, solve });
   latest.current = { text, solve };
+  const keep = useRef(onKeep);
+  keep.current = onKeep;
   const save = useCallback(() => {
     const { text: now, solve: target } = latest.current;
     if (now === saved.current && !start.current.fromComment) return;
@@ -344,7 +355,8 @@ export function ReconEditor({
     const moved = start.current.fromComment && now.trim() !== "";
     saved.current = now;
     start.current = { ...start.current, fromComment: false };
-    void app.setReconstruction(target, now, moved ? null : undefined);
+    if (keep.current) keep.current(now);
+    else void app.setReconstruction(target, now, moved ? null : undefined);
   }, [app]);
   useEffect(() => {
     if (text === saved.current) return;
@@ -526,7 +538,9 @@ export function ReconEditor({
 
   const copy = () => {
     const block = shareBlock({
-      head: `${formatFileResult(solve, precision)}  ${eventInfo(solve.event).label}`,
+      head:
+        copyHead ??
+        `${formatFileResult(solve, precision)}  ${eventInfo(solve.event).label}`,
       scramble: solve.scramble,
       text,
       size,
@@ -662,8 +676,12 @@ export function ReconEditor({
           onClick={onBack}
         />
         <p data-part="solve-window-meta">
-          <span data-part="solve-window-no">{words.solveNo(no)}</span>
-          <span data-part="recon-result">{result}</span>
+          {meta ?? (
+            <>
+              <span data-part="solve-window-no">{words.solveNo(no)}</span>
+              <span data-part="recon-result">{result}</span>
+            </>
+          )}
         </p>
         <span data-part="recon-head-end">
           <Choice

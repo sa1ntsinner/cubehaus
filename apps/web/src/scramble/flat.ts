@@ -96,9 +96,13 @@ async function loadMesh(puzzle: FlatPuzzle) {
   const loader = puzzles[puzzle];
   if (!loader) throw new Error(`Missing flat geometry for ${puzzle}`);
   const source = await loader.svg();
-  // Parse inert geometry, without adding any library markup to the page.
+  // Parse inert geometry, without adding any library markup to the page. The library's
+  // stickers carry their colours as `style="fill: …"`, which only the colours need and
+  // ours come from elsewhere: WebKit holds even an inert parse to the page's
+  // Content-Security-Policy and refuses each one (`style-src-attr`), a console error per
+  // sticker on every visit (2026-12-05, Megaminx 180 of them). The attributes go first.
   const root = new DOMParser().parseFromString(
-    source.slice(source.indexOf("<svg")),
+    source.slice(source.indexOf("<svg")).replace(/\sstyle="[^"]*"/g, ""),
     "image/svg+xml",
   ).documentElement;
   const outlines: Outline[] = [];

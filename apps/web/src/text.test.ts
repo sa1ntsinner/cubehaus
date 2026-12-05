@@ -76,11 +76,6 @@ describe("text", () => {
     expect(ru.formats.bo5).toBe("Лучшая из 5");
   });
 
-  test("A3b3, A3b4: the calls", () => {
-    expect(textFor("en").calls).toEqual({ 8: "8 seconds", 12: "12 seconds" });
-    expect(textFor("ru").calls).toEqual({ 8: "8 секунд", 12: "12 секунд" });
-  });
-
   test("Russian plurals", () => {
     const solves = (n: number) => plural(n, "сборка", "сборки", "сборок");
     expect([1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111].map(solves)).toEqual([

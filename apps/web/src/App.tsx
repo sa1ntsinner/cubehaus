@@ -77,6 +77,13 @@ import { actionKey, keysFor, resolveBindings } from "./keys/keymap";
 import { isMacPlatform, keyLabel } from "./keys/label";
 import { noteRoute, type Screen } from "./navigation";
 import {
+  CUBES,
+  type OwnDraft,
+  ownSolve,
+  ownState,
+  sessionSize,
+} from "./own-recon";
+import {
   copyOffered,
   copySettled,
   copySolves,
@@ -201,6 +208,10 @@ import type { AverageRequest } from "./screens/AverageWindow";
 // Warmed while a solve is open: its ao5 and ao12 swap to it with no frame of waiting.
 const [AverageWindow, warmAverage] = warm(() =>
   import("./screens/AverageWindow").then(({ AverageWindow }) => AverageWindow),
+);
+// Opened from a key, a command or the session's menu: a solve's window with no solve yet.
+const OwnRecon = lazy(() =>
+  import("./screens/OwnRecon").then(({ OwnRecon }) => ({ default: OwnRecon })),
 );
 const [SessionGrid, warmGrid] = warm(() =>
   import("./screens/SessionGrid").then(({ SessionGrid }) => SessionGrid),
@@ -1425,6 +1436,7 @@ function TimerPage({
     | "drills"
     | "history"
     | "solve"
+    | "own"
     | null
   >(
     openCommands || seed?.state === "palette"
@@ -1438,7 +1450,9 @@ function TimerPage({
           ? "help"
           : seed?.state.startsWith("switch") || seed?.state === "move"
             ? "switch"
-            : null,
+            : seed?.state === "own"
+              ? "own"
+              : null,
   );
   const [renameOnOpen, setRenameOnOpen] = useState(false);
   // The switch opened by M picks where solves go.
@@ -1491,7 +1505,8 @@ function TimerPage({
       | "average"
       | "drills"
       | "history"
-      | "solve",
+      | "solve"
+      | "own",
     opener?: HTMLElement,
   ) => {
     const focused = document.activeElement;
@@ -1693,7 +1708,10 @@ function TimerPage({
     // A solve window on its way out has given the keys back already.
     modal:
       (modal !== null &&
-        !((modal === "solve" || modal === "average") && solveLeaving)) ||
+        !(
+          (modal === "solve" || modal === "average" || modal === "own") &&
+          solveLeaving
+        )) ||
       zoom === "open" ||
       statPicker,
     asleep,
@@ -2107,6 +2125,30 @@ function TimerPage({
       );
     });
   };
+  // A reconstruction of the person's own scramble becomes a solve of the session of its
+  // cube (the open one when it is that cube), and opens in its window once it is stored.
+  const ownSaved = useRef<string | null>(null);
+  const saveOwn = async (draft: OwnDraft) => {
+    const before = app.view.current;
+    const { size } = ownState(draft, before?.event);
+    if (sessionSize(before?.event) !== size) {
+      const cube = CUBES[size] ?? "333";
+      await app.openEvent(cube, eventInfo(cube).label);
+    }
+    const into = app.view.current;
+    if (!into) throw new Error("No session to save into");
+    const solve = ownSolve(draft, into, Date.now());
+    await app.add(solve);
+    ownSaved.current = solve.id;
+    if (into.id !== before?.id) setNotice(words.own.added(into.name));
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once the own window has gone.
+  useEffect(() => {
+    const id = ownSaved.current;
+    if (modal !== null || id === null) return;
+    ownSaved.current = null;
+    openSolve(id);
+  }, [modal]);
   const closeSolve = (id: string | undefined) => {
     // It faded under the average that took its place, which is open already.
     if (solveGoing.current) {
@@ -2708,6 +2750,9 @@ function TimerPage({
             `[data-part="solves"] > li[data-solve-id="${CSS.escape(target.id)}"] [data-action="solve-show"]`,
           ),
         );
+    },
+    "recon.own": () => {
+      if (editable) openDialog("own");
     },
     "solve.reconstruct": () => {
       if (!editable || repeat) return;
@@ -3651,6 +3696,23 @@ function TimerPage({
             }
           />
         )}
+        {modal === "own" && (
+          <OwnRecon
+            app={app}
+            view={view}
+            words={words}
+            opener={dialogOpener.current}
+            onLeave={() => {
+              setSolveLeaving(true);
+              timerPage.current?.focus({ preventScroll: true });
+            }}
+            onSave={saveOwn}
+            onClose={() => {
+              setSolveLeaving(false);
+              closeDialog();
+            }}
+          />
+        )}
         {modal === "history" && (
           <SolveHistory
             app={app}
@@ -3782,6 +3844,7 @@ function TimerPage({
             phone && editable
               ? {
                   history: (opener) => openDialog("history", opener),
+                  own: (opener) => openDialog("own", opener),
                   rename: (opener) => {
                     setRenameOnOpen(true);
                     openDialog("switch", opener);

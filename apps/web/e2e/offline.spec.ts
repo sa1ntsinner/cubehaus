@@ -21,6 +21,7 @@ const contentTypes: Record<string, string> = {
   ".css": "text/css",
   ".html": "text/html",
   ".js": "text/javascript",
+  ".mp3": "audio/mpeg",
   ".svg": "image/svg+xml",
   ".wasm": "application/wasm",
   ".webmanifest": "application/manifest+json",
@@ -127,6 +128,54 @@ test("the built app generates a 3×3 scramble and stores a solve offline", async
 
 // The release gate "offline after first load", walked in one fresh profile: the app
 // loaded once, then a practice session's every kind of step with the network off.
+test("offline, the spoken calls' clips load from the offline copy", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/?test-offline=1");
+  await expect(page.locator("html")).toHaveAttribute("data-offline", "ready");
+  await context.setOffline(true);
+  await page.reload();
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.evaluate(() => {
+    location.hash = "#/settings/timer";
+  });
+  // Choosing the voice loads its clips; offline they come from the worker's cache.
+  await choose(
+    page.locator('[data-setting="calls"] [data-part="choice"]'),
+    "voice",
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          performance
+            .getEntriesByType("resource")
+            .map((entry) => entry.name)
+            .filter((name) => /\/(en|ru)-(8|12)-[^/]*\.mp3$/.test(name)).length,
+      ),
+    )
+    .toBeGreaterThanOrEqual(2);
+  const decoded = await page.evaluate(async () => {
+    const urls = performance
+      .getEntriesByType("resource")
+      .map((entry) => entry.name)
+      .filter((name) => /\/en-(8|12)-[^/]*\.mp3$/.test(name));
+    return Promise.all(
+      [...new Set(urls)].map(async (url) => {
+        const response = await fetch(url);
+        const buffer = await new OfflineAudioContext(
+          1,
+          1,
+          48_000,
+        ).decodeAudioData(await response.arrayBuffer());
+        return response.ok && buffer.duration > 0.5;
+      }),
+    );
+  });
+  expect(decoded).toEqual([true, true]);
+});
+
 test("after one load, offline: an edit, a puzzle never opened, Progress, files, a second tab and a second reload", async ({
   page,
   context,

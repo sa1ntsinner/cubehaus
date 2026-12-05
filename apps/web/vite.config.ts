@@ -47,6 +47,72 @@ function iconVersions(): Plugin {
 
 // The preview the e2e suite runs against sends the live site's headers (server/site.ts),
 // its Content-Security-Policy included, so a test sees what a visitor's browser enforces.
+/**
+ * cubing.js starts its search worker one way and, when that fails, tries two more. In
+ * this build only the first can work: the second asks for `search-worker-entry.js`
+ * without its hash, which is not there, and the third gets the entry's source inlined
+ * as a `data:` URL, which cubing then wraps in a `blob:` worker the page's
+ * Content-Security-Policy refuses (`worker-src 'self'`). So a first start cut off (a
+ * reload, a chunk that does not arrive) brought a request for a missing file and a
+ * refused worker (monkey seed 1003, 2026-12-05). The two are made to fail at once.
+ */
+function cubingWorkerOneWay(): Plugin {
+  const resolveWay =
+    'function searchWorkerURLImportMetaResolve() {\n  return import.meta.resolve("./search-worker-entry.js");\n}';
+  const urlWay =
+    'function searchWorkerURLNewURLImportMetaURL() {\n  return new URL("./search-worker-entry.js", import.meta.url);\n}';
+  const fail = (name: string) =>
+    `function ${name}() {\n  throw new Error("cubehaus starts cubing's search worker one way only");\n}`;
+  return {
+    name: "cubehaus-cubing-worker-one-way",
+    apply: "build",
+    enforce: "pre",
+    transform(code, id) {
+      if (!/[\\/]cubing[\\/]dist[\\/]/.test(id)) return;
+      if (!code.includes("function searchWorkerURLImportMetaResolve")) return;
+      if (!code.includes(resolveWay) || !code.includes(urlWay))
+        throw new Error(
+          `cubing's worker start changed in ${id}: see cubingWorkerOneWay in vite.config.ts`,
+        );
+      return {
+        code: code
+          .replace(resolveWay, fail("searchWorkerURLImportMetaResolve"))
+          .replace(urlWay, fail("searchWorkerURLNewURLImportMetaURL")),
+        map: null,
+      };
+    },
+  };
+}
+
+/**
+ * Vite's helper for dynamic imports also runs inside cubing's search worker, which loads
+ * its solver through it. When such an import fails the helper announces it with
+ * `window.dispatchEvent(…)`, and a worker has no `window`: the real failure turned into
+ * `ReferenceError: Can't find variable: window` (monkey seed 1002, 2026-12-05). The page
+ * and a worker both have `globalThis.dispatchEvent`, so the announcement goes there.
+ */
+function preloadErrorAnywhere(): Plugin {
+  return {
+    name: "cubehaus-preload-error-anywhere",
+    apply: "build",
+    renderChunk(code, chunk) {
+      if (!chunk.name.startsWith("preload-helper")) return;
+      const calls = code.match(/\bwindow\.dispatchEvent\(/g)?.length ?? 0;
+      if (calls !== 1)
+        throw new Error(
+          `Vite's preload helper changed (${calls} window.dispatchEvent calls): see preloadErrorAnywhere in vite.config.ts`,
+        );
+      return {
+        code: code.replace(
+          /\bwindow\.dispatchEvent\(/,
+          "globalThis.dispatchEvent(",
+        ),
+        map: null,
+      };
+    },
+  };
+}
+
 function previewHeaders(): Plugin {
   return {
     name: "cubehaus-preview-headers",
@@ -209,6 +275,8 @@ export default defineConfig({
     staticRules(),
     previewHeaders(),
     offlinePrecache(),
+    cubingWorkerOneWay(),
+    preloadErrorAnywhere(),
   ],
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   worker: { format: "es" },

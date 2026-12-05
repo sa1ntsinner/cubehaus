@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, spaceStarts } from "./helpers";
+import { action, choose, spaceStarts } from "./helpers";
 
 // A solve's reconstruction (screens/Reconstruction.tsx; DESIGN.md section 8a): written a
 // step a line in the solve's window, named from the cube, counted, copied and pasted.
@@ -433,5 +433,198 @@ test.describe("on the smallest phone", () => {
     await expect(part(page, "recon-stage")).toBeHidden();
     const scroll = await part(page, "recon-scroll").boundingBox();
     expect(scroll && scroll.height >= 100).toBe(true);
+  });
+});
+
+// A reconstruction for one's own scramble (screens/OwnRecon.tsx; DESIGN.md section 8a,
+// *Your own scramble*): typed or pasted, kept as a draft, then a solve of the session.
+const OWN_SOLUTION = "F R B' U2 L' D B2 R F' D2 L U2 R2 B' L2 D' F2 U' R";
+const invert = (moves: string) =>
+  moves
+    .split(" ")
+    .reverse()
+    .map((move) =>
+      move.endsWith("2") ? move : move.endsWith("'") ? move[0] : `${move}'`,
+    )
+    .join(" ");
+const OWN_SCRAMBLE = invert(OWN_SOLUTION);
+const ownField = (page: Page) => part(page, "own-scramble-field");
+const ownTime = (page: Page) => part(page, "own-time");
+const scrambleReady = (page: Page) =>
+  page
+    .locator('[data-part="scramble"] [data-move]')
+    .first()
+    .waitFor({ timeout: 15_000 });
+const ownWindow = (page: Page) =>
+  page.locator("dialog[data-own][open]:not([data-leaving])");
+
+test("own scramble: typed, checked, reconstructed, replayed, kept and added to the session", async ({
+  page,
+}) => {
+  // A database of its own (no test state), so a reload keeps what was written.
+  await page.goto("/?lang=en&theme=dark");
+  await scrambleReady(page);
+  await page.keyboard.press("Shift+E");
+  await expect(ownWindow(page)).toBeVisible();
+  await expect(ownField(page)).toBeFocused();
+  // A word that is no move is named, and nothing can be added yet.
+  await page.keyboard.type("R U Q R'");
+  await expect(part(page, "own-scramble-note")).toHaveText(
+    "“Q” is not a move of a 3×3.",
+  );
+  await expect(action(page, "own-save")).toHaveAttribute(
+    "data-waiting",
+    "true",
+  );
+  await ownField(page).fill(OWN_SCRAMBLE);
+  await expect(part(page, "own-scramble-note")).toHaveText("");
+  // Space in the window is typing, never the timer.
+  await page.keyboard.press("Space");
+  await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
+  // Enter goes on to the time, and from there to the reconstruction.
+  await page.keyboard.press("Enter");
+  await expect(ownTime(page)).toBeFocused();
+  await page.keyboard.type("nine");
+  await expect(part(page, "own-time-note")).toContainText("12.34");
+  await ownTime(page).fill("9.87");
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type(OWN_SOLUTION);
+  await expect(part(page, "recon-verdict")).toHaveText("Solved");
+  await expect(part(page, "recon-totals")).toContainText("1.93 TPS");
+  // The replay runs on the solve's clock, here at four times its pace.
+  await choose(action(page, "recon-speed"), "4");
+  await action(page, "recon-play").click();
+  await expect(part(page, "recon-clock")).toHaveAttribute(
+    "data-running",
+    "true",
+  );
+  await expect(part(page, "recon-clock")).not.toHaveAttribute(
+    "data-running",
+    "true",
+    { timeout: 6000 },
+  );
+  await expect(part(page, "recon-clock")).toHaveText("9.87");
+  // Esc goes back to the window, where the steps stand.
+  await field(page).focus();
+  await page.keyboard.press("Escape");
+  await expect(part(page, "recon-summary")).toContainText("Solved");
+
+  // A reload loses nothing: the draft is on the device.
+  await page.reload();
+  await scrambleReady(page);
+  await page.keyboard.press("Shift+E");
+  await expect(ownWindow(page)).toBeVisible();
+  await expect(ownTime(page)).toHaveValue("9.87");
+  await expect(part(page, "recon-summary")).toContainText("Solved");
+
+  // Added, it is a solve of the session and opens in its window.
+  await action(page, "own-save").click();
+  await expect(ownWindow(page)).toHaveCount(0);
+  const solve = page.locator(
+    'dialog[data-part="solve-window"][open]:not([data-own])',
+  );
+  await expect(solve).toBeVisible();
+  await expect(solve.locator('[data-part="solve-window-time"]')).toHaveText(
+    "9.87",
+  );
+  await expect(solve.locator('[data-part="recon-summary"]')).toContainText(
+    "Solved",
+  );
+  await page.keyboard.press("Escape");
+  // The newest solve of the session, large on the timer.
+  await expect(page.locator('main [data-part="time"]')).toHaveText("9.87");
+
+  // Kept after a reload, as any solve; the draft is gone.
+  await page.reload();
+  await scrambleReady(page);
+  await page
+    .locator('main [data-part="solves"] button', { hasText: "9.87" })
+    .click();
+  await expect(solve).toBeVisible();
+  await expect(
+    solve.locator('[data-part="solve-window-scramble"]'),
+  ).toContainText(OWN_SCRAMBLE.split(" ")[0] as string);
+  await expect(solve.locator('[data-part="recon-summary"]')).toContainText(
+    "Solved",
+  );
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Shift+E");
+  await expect(ownWindow(page)).toBeVisible();
+  await expect(ownField(page)).toHaveValue("");
+  await expect(ownTime(page)).toHaveValue("");
+});
+
+test("own scramble: a big cube is told by its scramble, and a draft without a time is not added", async ({
+  page,
+}) => {
+  await page.goto(at("session"));
+  await scrambleReady(page);
+  await page.keyboard.press("Shift+E");
+  await expect(ownField(page)).toBeFocused();
+  await page.keyboard.type(`${"R U F ".repeat(10)}Rw Uw2 Fw'`);
+  await expect(action(page, "own-puzzle")).toHaveText(/4×4/);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type("Fw Uw2' Rw'");
+  // No time: the replay keeps a pace of its own, and TPS is not said.
+  await expect(part(page, "recon-totals")).not.toContainText("TPS");
+  await page.keyboard.press("Escape");
+  await action(page, "own-save").click();
+  await expect(ownTime(page)).toBeFocused();
+  await expect(part(page, "own-time-note")).toHaveText(
+    "The time is needed to add it to the session.",
+  );
+  await expect(ownWindow(page)).toBeVisible();
+  // Clear starts again.
+  await action(page, "own-clear").click();
+  await expect(ownField(page)).toHaveValue("");
+  await expect(ownField(page)).toBeFocused();
+});
+
+test.describe("own scramble on a phone", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("from the session name's menu, written with the move keys and added", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", "no mobile emulation");
+    await page.goto(at("session"));
+    await scrambleReady(page);
+    const name = page.locator('[data-part="sessions"] > button').first();
+    await expect(name).toBeVisible();
+    // A held press on the session's name opens its menu.
+    await name.dispatchEvent("pointerdown", {
+      pointerType: "touch",
+      isPrimary: true,
+    });
+    await action(page, "session-own").tap();
+    await expect(ownWindow(page)).toBeVisible();
+    await ownField(page).fill(
+      "R U R' U' F2 D L2 B R2 U2 L' D2 F R' B2 D' L U2 R' F'",
+    );
+    await ownTime(page).fill("12.5");
+    await ownTime(page).blur();
+    // The whole window is on the screen.
+    await expect(action(page, "own-save")).toBeInViewport({ ratio: 1 });
+    await action(page, "recon-open").tap();
+    const pad = part(page, "recon-pad");
+    await expect(pad).toBeVisible();
+    await pad.locator('[data-key="R"]').tap();
+    await pad.locator('[data-key="U"]').tap();
+    await expect(field(page)).toHaveValue("R U");
+    await action(page, "recon-back").tap();
+    await expect(part(page, "recon-summary")).toBeVisible();
+    await action(page, "own-save").tap();
+    await expect(ownWindow(page)).toHaveCount(0);
+    await expect(
+      page.locator('dialog[data-part="solve-window"][open]:not([data-own])'),
+    ).toBeVisible();
   });
 });

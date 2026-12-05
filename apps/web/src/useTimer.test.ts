@@ -3,7 +3,6 @@ import type { TimerEffect, TimerInput } from "@cubehaus/timer";
 import { expect, test } from "vitest";
 import { createCaller } from "./calls";
 import type { Settings } from "./settings";
-import { textFor } from "./text";
 import {
   createTimerController,
   sessionTimerConfig,
@@ -118,10 +117,9 @@ function officialAttempt({
   const solves: Solve[] = [];
   const effects: string[] = [];
   const noise: number[] = [];
-  const caller = createCaller(
-    () => ({ mode, language: "en", words: textFor("en").calls }),
-    { noise: (count) => noise.push(count) },
-  );
+  const caller = createCaller(() => ({ mode, language: "en" }), {
+    noise: (count) => noise.push(count),
+  });
   const timer = createTimerController({
     clock: () => ({ wall: 1_700_000_000_000, perf: 20_000 }),
     scramble: () => scramble,

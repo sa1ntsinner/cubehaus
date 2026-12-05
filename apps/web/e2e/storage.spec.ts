@@ -31,6 +31,39 @@ test("a keyboard solve survives reload", async ({ page }) => {
   await expect(solves(page)).toHaveAttribute("data-solve-id", id as string);
 });
 
+// The database's engine is compiled while it streams in; a load cut off (a page left at
+// that moment, a dropped connection) makes it say `wasm streaming compile failed` and
+// `falling back to ArrayBuffer instantiation`, and fetch it again whole (monkey seed
+// 1001, 2026-12-05). The second way must open the same database.
+test("a database engine whose first load is cut off still opens", async ({
+  page,
+  context,
+}) => {
+  const said: string[] = [];
+  page.on("console", (message) => said.push(message.text()));
+  page.on("worker", (worker) =>
+    worker.on("console", (message) => said.push(message.text())),
+  );
+  let cut = 0;
+  await context.route(/\/sqlite3-[\w-]+\.wasm$/, (route) => {
+    if (cut++ === 0) return route.abort();
+    return route.continue();
+  });
+  await page.goto("/");
+  await expectPersistent(page);
+  expect(cut).toBeGreaterThan(1);
+  expect(said.some((text) => /falling back to ArrayBuffer/.test(text))).toBe(
+    true,
+  );
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
+  const id = await solves(page).getAttribute("data-solve-id");
+  await context.unroute(/\/sqlite3-[\w-]+\.wasm$/);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expectPersistent(page);
+  await expect(solves(page)).toHaveAttribute("data-solve-id", id as string);
+});
+
 test("solves the person deleted are not said to be cleared by the browser", async ({
   page,
 }) => {

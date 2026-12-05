@@ -67,6 +67,22 @@ const en = {
     movePad: "Move keys",
     lineMoves: (n: number, metric: string) => `${n} ${metric}`,
   },
+  // A reconstruction for one's own scramble (screens/OwnRecon.tsx).
+  own: {
+    title: "Own scramble",
+    scramble: "Scramble",
+    time: "Time",
+    puzzle: "Puzzle",
+    notMoves: (words: readonly string[], cube: string) =>
+      words.length === 1
+        ? `“${words[0]}” is not a move of a ${cube}.`
+        : `${words.map((word) => `“${word}”`).join(", ")} are not moves of a ${cube}.`,
+    badTime: "Write the time as 12.34 or 1:02.34.",
+    needTime: "The time is needed to add it to the session.",
+    save: "Add to session",
+    clear: "Clear",
+    added: (name: string) => `Added to “${name}”.`,
+  },
   spokenRecord: "new PB",
   spokenDeleted: "Deleted.",
   /** Said after a picked line or session, which the eye tells by its fill. */
@@ -78,6 +94,7 @@ const en = {
   // A phone's long press on the session name (screens/Sessions.tsx).
   sessionMenu: {
     history: "All solves",
+    own: "Own scramble",
     rename: "Rename",
     scrambles: "Scrambles",
     hidePicture: "Hide picture",
@@ -499,7 +516,6 @@ const en = {
     "Your solve history could not be opened or written. New solves wait in this browser until it opens.",
   // Official terms (WCA Regulations; research A2) and DESIGN.md section 17.
   inspection: "Inspection",
-  calls: { 8: "8 seconds", 12: "12 seconds" } as Record<8 | 12, string>,
   formats: {
     ao5: "Average of 5",
     mo3: "Mean of 3",
@@ -1290,6 +1306,21 @@ const ru: Text = {
     movePad: "Кнопки ходов",
     lineMoves: (n, metric) => `${n} ${metric}`,
   },
+  own: {
+    title: "Свой скрамбл",
+    scramble: "Скрамбл",
+    time: "Время",
+    puzzle: "Головоломка",
+    notMoves: (words, cube) =>
+      words.length === 1
+        ? `«${words[0]}» — не ход для ${cube}.`
+        : `${words.map((word) => `«${word}»`).join(", ")} — не ходы для ${cube}.`,
+    badTime: "Время пишется так: 12.34 или 1:02.34.",
+    needTime: "Чтобы добавить в сессию, нужно время.",
+    save: "Добавить в сессию",
+    clear: "Очистить",
+    added: (name) => `Добавлено в «${name}».`,
+  },
   spokenRecord: "новый рекорд",
   spokenDeleted: "Удалено.",
   spokenPicked: "выбрано",
@@ -1300,6 +1331,7 @@ const ru: Text = {
   solveHistory: "История сборок",
   sessionMenu: {
     history: "Все сборки",
+    own: "Свой скрамбл",
     rename: "Переименовать",
     scrambles: "Скрамблы",
     hidePicture: "Скрыть картинку",
@@ -1688,7 +1720,6 @@ const ru: Text = {
   dbFailed:
     "Историю сборок не удалось открыть или записать. Новые сборки ждут в браузере, пока она не откроется.",
   inspection: "Инспекция",
-  calls: { 8: "8 секунд", 12: "12 секунд" },
   formats: {
     ao5: "Среднее из 5",
     mo3: "Среднее из 3",

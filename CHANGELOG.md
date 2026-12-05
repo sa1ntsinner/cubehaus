@@ -68,6 +68,9 @@
 - A reconstruction is saved as you type, syncs with the solve and is in backups, exports and Download my data. Older versions of the app keep it untouched.
 - A comment that is only the solve's moves opens as its reconstruction and moves there when you edit it; undo puts it back.
 - A comment of several lines (Shift+Enter) now stays several lines. It used to be joined into one when you pressed Enter.
+- A reconstruction for your own scramble, from a competition, a video or another app: Shift+E, Reconstruct own scramble in the command palette, or on a phone Own scramble in the menu you get by holding the session name. Paste or type the scramble, then the time if you have it, and write the steps in the same editor, with the 3D cube, the replay at every speed, the step names and Copy.
+- A word in the scramble that is no move of the cube is named under it. The cube is guessed from the scramble and can be picked by hand, 2×2 to 7×7.
+- What you type is kept on this device until you add it, also through a reload. Add to session needs a time and moves; the reconstruction then becomes a typed solve of that cube's session, counts in its statistics, and syncs and exports with its reconstruction like any solve.
 
 ### Profile and people
 
@@ -132,6 +135,7 @@
 - In Algorithms, the word beside another algorithm is `Choose`. Choosing one on this device no longer drops the choices made on another device or in another tab since the screen was opened.
 - A drill scramble is written for the cube as you hold it while solving, in Algorithms and in the timer's last-layer, F2L and last-slot drills: the case comes up on the top layer as you scramble, and the cube is not turned over afterwards. It used to mix the bottom layer. The timer's scramble picture of such a drill shows the cube in that hold.
 - Inspection is no longer named in words: no Inspection under the count when it starts, no Inspection cancelled at the foot when it is cancelled. A screen reader still hears the cancel.
+- The inspection calls' Voice (Settings › Timer › calls: Click, Voice or Off; Off stays the default) is now a judge's recorded voice saying "Eight seconds" and "Twelve seconds", or «Восемь секунд» and «Двенадцать секунд» when the app is in Russian. It used to be the device's own speech synthesis, which sounded different on every device. The recording ships with the app, so it works offline. The word starts exactly at 8 and 12 seconds, stops the moment the solve starts, and is not said after a cancel or while the app is in the background. The cross trainer's inspection calls the same way. On an iPhone the silent switch mutes it.
 - Divide a session at a solve. A new session of the same puzzle gets a number.
 - Averages count each single as it is shown, as the WCA does, and match csTimer.
 - Import reads any table or list of times, shows every file before writing it and names the session it goes to.

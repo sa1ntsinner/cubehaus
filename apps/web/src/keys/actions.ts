@@ -71,6 +71,15 @@ export const ACTIONS: readonly ActionSpec[] = [
     when: atRest,
   },
   {
+    id: "recon.own",
+    title: {
+      en: "Reconstruct own scramble",
+      ru: "Реконструкция своего скрамбла",
+    },
+    keys: ["Shift+KeyE"],
+    when: atRest,
+  },
+  {
     id: "solve.earlier",
     title: { en: "Earlier solve", ru: "Предыдущая сборка" },
     keys: ["ArrowUp"],

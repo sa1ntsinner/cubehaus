@@ -9,6 +9,8 @@ import type { Text } from "../text";
 export interface SessionMenu {
   /** The whole session, line by line (screens/SolveHistory.tsx). */
   history(opener: HTMLElement): void;
+  /** A reconstruction for a scramble of one's own (screens/OwnRecon.tsx). */
+  own(opener: HTMLElement): void;
   rename(opener: HTMLElement): void;
   /** The drill sheet, for a 3×3 session. */
   scrambles?: ((opener: HTMLElement) => void) | undefined;
@@ -185,6 +187,14 @@ export const Sessions = memo(function Sessions({
             onClick={() => choose(menu.history)}
           >
             {text.sessionMenu.history}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-action="session-own"
+            onClick={() => choose(menu.own)}
+          >
+            {text.sessionMenu.own}
           </button>
           <button
             type="button"

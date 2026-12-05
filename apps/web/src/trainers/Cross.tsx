@@ -11,7 +11,6 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { browserCallOutputs, createCaller } from "../calls";
 import { Choice } from "../screens/Choice";
-import { textFor } from "../text";
 import { crossAttempt, LOG } from "./log";
 import { Player } from "./Player";
 import {
@@ -95,7 +94,6 @@ export function Cross({ app, view, t }: TrainerProps) {
         () => ({
           mode: settings.current.calls,
           language: settings.current.language,
-          words: textFor(settings.current.language).calls,
         }),
         outputs,
       ),
@@ -132,6 +130,11 @@ export function Cross({ app, view, t }: TrainerProps) {
     };
   }, [client, level, mode, own, holdingNow, round]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new choice or language loads its clips.
+  useEffect(() => {
+    caller.prepare();
+  }, [caller, view.settings.calls, language]);
+
   // The inspection clock: whole seconds left, down to zero; the plan's time runs on.
   useEffect(() => {
     if (phase !== "inspect") {
@@ -154,7 +157,17 @@ export function Cross({ app, view, t }: TrainerProps) {
     };
     tick();
     const timer = window.setInterval(tick, 100);
-    return () => window.clearInterval(timer);
+    // The spoken calls, placed on the press's own clock; leaving inspection silences them.
+    caller.inspect(marks.current.start);
+    const hidden = () => {
+      if (document.hidden) caller.quiet();
+    };
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", hidden);
+      caller.quiet();
+    };
   }, [phase, caller]);
 
   const rows = useMemo<Row[]>(() => {

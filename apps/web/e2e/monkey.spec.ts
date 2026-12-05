@@ -49,6 +49,7 @@ const starts = [
   "stopped",
   "solve-window",
   "entry",
+  "own",
   "fm",
   "mbld",
   "event-777",
@@ -94,6 +95,7 @@ const keys = [
   "Control+KeyZ",
   "Control+KeyA",
   "Shift+Slash",
+  "Shift+KeyE",
   "Slash",
   "Comma",
   "Period",
@@ -221,13 +223,26 @@ test("random hands leave the app standing", async ({
   const dir = join(testInfo.project.outputDir, "monkey");
   await mkdir(dir, { recursive: true });
   let step = 0;
+  // Playwright's screenshot in WebKit appends `<style>body {}</style>` to the page to
+  // settle its animations, and the page's Content-Security-Policy refuses it: that line is
+  // the test's own, said while a finding's picture is taken (seed 1000, 2026-12-05).
+  let shooting = false;
+  // The database engine's streamed load cut off by a page left at that moment (Back,
+  // reload): it says so in these two lines and loads again whole, and the database opens
+  // (storage.spec.ts, "a database engine whose first load is cut off still opens").
+  const wasmRetry = [
+    "wasm streaming compile failed: TypeError: Load failed",
+    "falling back to ArrayBuffer instantiation",
+  ];
   const report = async (kind: string, detail: string) => {
     // One of each per run: the same broken thing shows at every later step.
     const key = `${kind}:${detail.replace(/\d+/g, "N").slice(0, 120)}`;
     if (seen.has(key)) return;
     seen.add(key);
     const shot = `${seed}-${browserName}-${findings.length}.png`;
+    shooting = true;
     await page.screenshot({ path: join(dir, shot) }).catch(() => {});
+    shooting = false;
     findings.push({
       kind,
       detail,
@@ -248,7 +263,11 @@ test("random hands leave the app standing", async ({
     // A request refused by the stand-in server is the server's, not the page's.
     if (
       message.type() === "error" &&
-      !message.text().startsWith("Failed to load resource")
+      !message.text().startsWith("Failed to load resource") &&
+      !(
+        shooting && message.text().startsWith("Refused to apply a stylesheet")
+      ) &&
+      !wasmRetry.includes(message.text())
     )
       pending.push(["console", message.text()]);
   });
@@ -291,6 +310,9 @@ test("random hands leave the app standing", async ({
         const was = down;
         down = null;
         if (!was?.control.isConnected || event.detail === 0) return;
+        // The second press of a double press lands on what the first one opened (a
+        // link to a screen, the screen then over it): the first press did its work.
+        if (event.detail > 1) return;
         if (Math.hypot(event.clientX - was.x, event.clientY - was.y) > 2)
           return;
         if (event.target instanceof Node && was.control.contains(event.target))

@@ -106,6 +106,8 @@ for (const event of ["pyram", "skewb", "minx", "fto"])
       });
     });
     page.on("console", (message) => {
+      // An engine without Web Bluetooth says so about the header; no policy is broken.
+      if (/Unrecognized feature: 'bluetooth'/.test(message.text())) return;
       if (security.test(message.text())) violations.push(message.text());
     });
     await page.goto(`/?state=event-${event}`);
@@ -135,6 +137,7 @@ test("a search worker that cannot start tries no other way", async ({
     });
   });
   page.on("console", (message) => {
+    if (/Unrecognized feature: 'bluetooth'/.test(message.text())) return;
     if (security.test(message.text())) tries.push(message.text());
   });
   page.on("request", (request) => {

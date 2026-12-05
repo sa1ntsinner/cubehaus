@@ -852,31 +852,33 @@ for (const viewport of [
 }
 
 /** Whether a finger 21 px from the control's middle, on each side, still lands on it. */
-const fingerSized = (page: Page, selector: string) =>
-  page
-    .locator(selector)
-    .first()
-    .evaluate((control) => {
-      const box = control.getBoundingClientRect();
-      const x = box.left + box.width / 2;
-      const y = box.top + box.height / 2;
-      const misses = [
-        { px: x - 21, py: y },
-        { px: x + 21, py: y },
-        { px: x, py: y - 21 },
-        { px: x, py: y + 21 },
-      ].flatMap(({ px, py }) => {
-        const at = document.elementFromPoint(px, py);
-        return at?.closest("button, a") === control
-          ? []
-          : [
-              `${Math.round(px)},${Math.round(py)} on ${at?.tagName.toLowerCase()}[${at?.getAttribute("data-part") ?? at?.getAttribute("data-action") ?? ""}]`,
-            ];
-      });
-      return misses.length === 0
-        ? "44"
-        : `${Math.round(box.width)}×${Math.round(box.height)}, ${misses.join("; ")}`;
+// The control is measured where it rests: a sheet still sliding in holds it under the
+// screen's foot, where no point finds it.
+const fingerSized = async (page: Page, selector: string) => {
+  const control = page.locator(selector).first();
+  await control.scrollIntoViewIfNeeded();
+  return control.evaluate((control) => {
+    const box = control.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const misses = [
+      { px: x - 21, py: y },
+      { px: x + 21, py: y },
+      { px: x, py: y - 21 },
+      { px: x, py: y + 21 },
+    ].flatMap(({ px, py }) => {
+      const at = document.elementFromPoint(px, py);
+      return at?.closest("button, a") === control
+        ? []
+        : [
+            `${Math.round(px)},${Math.round(py)} on ${at?.tagName.toLowerCase()}[${at?.getAttribute("data-part") ?? at?.getAttribute("data-action") ?? ""}]`,
+          ];
     });
+    return misses.length === 0
+      ? "44"
+      : `${Math.round(box.width)}×${Math.round(box.height)}, ${misses.join("; ")}`;
+  });
+};
 
 // DESIGN.md section 18b: every word a finger presses is a 44 × 44 target. Found in the
 // accessibility pass (2026-12-04): the drills' `All` was 16 px wide, the drill line's words

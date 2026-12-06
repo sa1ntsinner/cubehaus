@@ -332,6 +332,12 @@ export const ACTIONS: readonly ActionSpec[] = [
     when: atRest,
   },
   {
+    id: "tour",
+    title: { en: "Tour", ru: "Обзор" },
+    keys: [],
+    when: atRest,
+  },
+  {
     id: "palette",
     title: { en: "Commands", ru: "Команды" },
     keys: ["Mod+KeyK"],

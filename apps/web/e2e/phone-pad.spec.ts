@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { tourSeen } from "./helpers";
 
 const worker =
   process.env.PAD_TEST_ORIGIN ??
@@ -11,6 +12,7 @@ test("a paired phone times the solve and adds +2 after a delayed stop", async ({
 }) => {
   test.skip(browserName !== "chromium", "Uses Chromium touch input");
   const computer = await browser.newContext();
+  await tourSeen(computer);
   const phone = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
@@ -185,6 +187,7 @@ test("the pairing survives a desktop reload, says who refused, and ends cleanly"
 }) => {
   test.skip(browserName !== "chromium", "Uses Chromium touch input");
   const computer = await browser.newContext();
+  await tourSeen(computer);
   const phoneContext = () =>
     browser.newContext({
       viewport: { width: 390, height: 844 },

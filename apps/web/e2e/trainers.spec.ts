@@ -1017,6 +1017,20 @@ test.describe("on a phone", () => {
       await pad.locator('[data-key="R"]').tap();
       await pad.locator('[data-key="erase"]').tap();
       await expect(part(page, "tr-field")).toHaveValue(best);
+      // A press on Check keeps the focus in the field, as the keys do.
+      // Losing it scrolled the page back under the finger in WebKit, and
+      // the release then fell on a key and checked nothing.
+      await expect(part(page, "tr-field")).toBeFocused();
+      const kept = await action(page, "tr-primary").evaluate(
+        (button) =>
+          !button.dispatchEvent(
+            new PointerEvent("pointerdown", {
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+      );
+      expect(kept).toBe(true);
     });
     for (const key of await part(page, "tr-pad").locator("button").all()) {
       const box = await key.boundingBox();

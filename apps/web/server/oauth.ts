@@ -17,9 +17,10 @@ import {
 import { appleClientSecret, base64url, verifyIdToken } from "./jwt";
 import { nativeBack } from "./native";
 import { passwordScheme } from "./password";
-import { ApiError, type Env, json, readBody } from "./platform";
+import { ApiError, canMail, type Env, json, readBody } from "./platform";
 
-export const providers = ["google", "github", "wca", "apple"] as const;
+/** Every provider, in the order a sign-in screen offers them. */
+export const providers = ["google", "apple", "github", "wca"] as const;
 export type Provider = (typeof providers)[number];
 
 /** The cookie that ties a sign-in under way to the browser that started it. */
@@ -146,7 +147,8 @@ export async function authorizeUrl(
     state: flow.state,
   };
   if (provider === "google") {
-    params.scope = "openid email";
+    // The fewest scopes that sign a person in: no API access, nothing kept at Google.
+    params.scope = "openid email profile";
     params.nonce = flow.nonce;
     params.prompt = "select_account";
   } else if (provider === "github") {
@@ -290,7 +292,8 @@ export async function exchange(
         subject: claims.sub,
         email: vouched && authoritative ? email : null,
         verified: !!(vouched && authoritative && email),
-        name: null,
+        // Shown beside the method, and in place of an address Google does not vouch for.
+        name: cleanName(claims.name),
         wcaId: null,
       };
     }
@@ -751,7 +754,13 @@ export async function oauthCallback(
   return back(settled.result, [...cookies, ...settled.cookies]);
 }
 
-export const oauthEndpoints = ["oauth", "pending", "unlink", "password"];
+export const oauthEndpoints = [
+  "oauth",
+  "pending",
+  "unlink",
+  "password",
+  "providers",
+];
 
 /** The ways into account ?1; a change that would leave none is refused in its statement. */
 export const lastMethodGuard = `(SELECT count(*) FROM auth_identity WHERE account = ?1)
@@ -760,6 +769,14 @@ export const lastMethodGuard = `(SELECT count(*) FROM auth_identity WHERE accoun
 
 /** Start a sign-in or a link, answer the waiting question, unlink, add a password. */
 export async function oauthApi(request: Request, env: Env, endpoint: string) {
+  if (endpoint === "providers") {
+    // What a sign-in screen offers: a provider without its client here has no button.
+    if (request.method !== "GET") throw new ApiError(405, "method_not_allowed");
+    return json({
+      providers: providers.filter((provider) => credentials(env, provider)),
+      email: canMail(env, request),
+    });
+  }
   if (endpoint === "pending" && request.method === "GET") {
     const binder = pendingBinder(request);
     if (!binder || !/^[a-f0-9]{64}$/.test(binder))

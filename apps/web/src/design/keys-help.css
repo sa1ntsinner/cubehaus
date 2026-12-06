@@ -51,6 +51,26 @@
   }
 }
 
+/* The tour again, a quiet word under the list. */
+[data-part="keys-help-tour"] {
+  margin: var(--s5) 0 0;
+}
+[data-part="keys-help-tour"] > button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: inherit;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  [data-part="keys-help-tour"] > button:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+}
+
 /* The gestures in place of the keys: one column, what it does in ink over how in dim. */
 [data-part="keys-help"] dl[data-list="gestures"] {
   width: min(560px, 100%);

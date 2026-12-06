@@ -234,7 +234,22 @@ test("random hands leave the app standing", async ({
     "wasm streaming compile failed: TypeError: Load failed",
     "falling back to ArrayBuffer instantiation",
   ];
+  // A page left while it loads (Back, Forward, reload) has its module requests cut off,
+  // and WebKit says so in the page being left: these words are counted only when no
+  // page was left in this step or the one before (seeds 1002 and 1003, 2026-12-06). The
+  // database engine's load cut off on both its ways says the last three: the page being
+  // left gives up on it, and a page that stays fetches it again (storage.spec.ts, "a
+  // database engine whose load fails twice over still opens"; seed 1001).
+  const cutOff =
+    /due to access control checks|Cross-origin script load denied|Importing a module script (failed|is canceled)|^failed to asynchronously prepare wasm: NetworkError|^Aborted\(NetworkError|^Exception loading sqlite3 module: RuntimeError: Aborted\(NetworkError/;
+  let left = -9;
+  // The engine's note that a size it watched changed again inside its own callback, put
+  // off to the next frame: nothing is lost and nothing is drawn wrong (seed 1001).
+  const deferred =
+    "ResizeObserver loop completed with undelivered notifications";
   const report = async (kind: string, detail: string) => {
+    if (cutOff.test(detail) && step - left <= 1) return;
+    if (detail.startsWith(deferred)) return;
     // One of each per run: the same broken thing shows at every later step.
     const key = `${kind}:${detail.replace(/\d+/g, "N").slice(0, 120)}`;
     if (seen.has(key)) return;
@@ -271,6 +286,14 @@ test("random hands leave the app standing", async ({
     )
       pending.push(["console", message.text()]);
   });
+  // A page is left whenever a new document is asked for: by Back, Forward and reload, by
+  // Backspace, which WebKit takes as Back when nothing on the page uses it (seed 1004,
+  // steps 6 and 180: back to the blank page the test began on), and by this test's own
+  // way home from a page that is not the app.
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      left = step;
+  });
   page.on("crash", () => pending.push(["crash", "the page's process died"]));
   page.on("dialog", (dialog) => void dialog.dismiss().catch(() => {}));
   // Nothing leaves the origin, and no second window stays open.
@@ -290,7 +313,13 @@ test("random hands leave the app standing", async ({
   await page.addInitScript(() => {
     const dead: string[] = [];
     (window as unknown as { deadPresses: string[] }).deadPresses = dead;
-    let down: { control: Element; x: number; y: number } | null = null;
+    let down: {
+      control: Element;
+      x: number;
+      y: number;
+      windowless: boolean;
+    } | null = null;
+    let passed: EventTarget | null = null;
     const name = (element: Element) =>
       `${element.tagName.toLowerCase()}[${element.getAttribute("data-action") ?? element.getAttribute("data-part") ?? ""}]`;
     document.addEventListener(
@@ -300,16 +329,36 @@ test("random hands leave the app standing", async ({
           event.target instanceof Element
             ? event.target.closest("button, a[href], [role='button']")
             : null;
-        down = control ? { control, x: event.clientX, y: event.clientY } : null;
+        // A press while a solve's or an average's window is on its way in closes the
+        // window, and its click is kept from the page under it, as on a backdrop
+        // (App.tsx, seed 1001 step 291): that press did its work.
+        const arriving =
+          document.querySelector("[data-window-box]") !== null &&
+          !(control?.closest("[data-window-box]") ?? null);
+        down =
+          control && !arriving
+            ? {
+                control,
+                x: event.clientX,
+                y: event.clientY,
+                windowless: document.querySelector("dialog[open]") === null,
+              }
+            : null;
       },
       true,
     );
     document.addEventListener(
       "click",
       (event) => {
+        // A click with no press of its own is the app passing a press on to the control
+        // it went down on (window-shell.ts, a control that moved under the press).
+        if (event.detail === 0) {
+          passed = event.target;
+          return;
+        }
         const was = down;
         down = null;
-        if (!was?.control.isConnected || event.detail === 0) return;
+        if (!was?.control.isConnected) return;
         // The second press of a double press lands on what the first one opened (a
         // link to a screen, the screen then over it): the first press did its work.
         if (event.detail > 1) return;
@@ -317,9 +366,19 @@ test("random hands leave the app standing", async ({
           return;
         if (event.target instanceof Node && was.control.contains(event.target))
           return;
-        dead.push(
-          `${name(was.control)} pressed, the click fell on ${event.target instanceof Element ? name(event.target) : "nothing"}`,
-        );
+        const fell =
+          event.target instanceof Element ? name(event.target) : "nothing";
+        passed = null;
+        // Judged once this click has gone through the page, which may pass it on.
+        // A window still loading its code when the press went down has no box yet: App.tsx
+        // closes what is coming on that press and keeps its click from the page, which
+        // is what the box rule above stands for (seed 1001 step 291, Chromium).
+        const swallowed = was.windowless;
+        setTimeout(() => {
+          if (passed === was.control) return;
+          if (swallowed && event.defaultPrevented) return;
+          dead.push(`${name(was.control)} pressed, the click fell on ${fell}`);
+        });
       },
       true,
     );
@@ -446,6 +505,8 @@ test("random hands leave the app standing", async ({
       }
     }
     if (did) trail.push(`${step} ${did}`);
+    // A document restored from the back/forward cache is asked for from no server.
+    if (did === "back" || did === "forward" || did === "reload") left = step;
     await page.waitForTimeout(30);
     // The plain pages (privacy, licences) are not the app: back to it.
     if (new URL(page.url()).pathname !== "/")
@@ -496,7 +557,17 @@ test("random hands leave the app standing", async ({
         .locator('[data-part="scramble"][data-ready="true"]')
         .waitFor({ timeout: 5000 })
         .catch(() => {});
-      const problem = await spaceStarts(page).catch(() => null);
+      // A control the keys have put the focus on (Tab, as at seed 1001 step 160) takes
+      // Space for itself: Space presses a focused button (sessions.spec.ts, "Space on a
+      // focused button"), and Escape leaves the focus where the person put it.
+      const keyed = await page
+        .evaluate(() =>
+          document.activeElement?.matches(
+            ":focus-visible:is(button, a[href], [role='button'], [role='tab'], [role='switch'], summary, input, select, textarea)",
+          ),
+        )
+        .catch(() => false);
+      const problem = keyed ? null : await spaceStarts(page).catch(() => null);
       if (problem) await report("space", problem);
       trail.push(`${step} Esc x3, Space`);
       await page.waitForTimeout(150);

@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type BrowserContext, chromium, type Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { createSession, inspectionOff, sessionButton } from "./helpers";
+import {
+  createSession,
+  inspectionOff,
+  sessionButton,
+  tourSeen,
+} from "./helpers";
 
 // A practice session run long, the release gate's soak in miniature (it does not replace
 // the 14 days of real practice): solves of every length by real key presses, with and
@@ -80,6 +85,7 @@ test("a long practice session loses no solve and changes none", async ({
       acceptDownloads: true,
       locale: "en-US",
     });
+    await tourSeen(context);
     page = context.pages()[0] ?? (await context.newPage());
     page.on("pageerror", (error) => errors.push(`page: ${error.message}`));
     page.on("console", (message) => {

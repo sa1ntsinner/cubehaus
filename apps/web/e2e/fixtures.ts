@@ -31,7 +31,7 @@ async function clearOriginStorage(page: Page, baseURL?: string) {
 // (getDirectory rejects with UnknownError), while Safari itself has one. A
 // persistent profile per test makes WebKit exercise the real storage path.
 export const test = base.extend<{ welcome: boolean }>({
-  // The first-run pictures cover a touch screen's timer; a spec about them turns this on.
+  // The first-run tour covers the timer; a spec about it turns this on (e2e/tour.spec.ts).
   welcome: [false, { option: true }],
   context: async (
     { browserName, browser, baseURL, hasTouch, locale, welcome },

@@ -8,6 +8,18 @@ import {
 export const action = (page: Page, name: string) =>
   page.locator(`[data-action="${name}"]`);
 
+/**
+ * A device that has had its first run: the tour does not open by itself (e2e/fixtures.ts
+ * does this for every spec built on it).
+ */
+export async function tourSeen(context: BrowserContext) {
+  await context.addInitScript(() => {
+    try {
+      localStorage.setItem("cubehaus.welcome", "seen");
+    } catch {}
+  });
+}
+
 /** Copy stays in the test document, even when a sweep tries every control. */
 export async function stubClipboard(context: BrowserContext) {
   await context.addInitScript(() => {

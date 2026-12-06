@@ -13,6 +13,8 @@ export function Help({
   closeLabel,
   commandsLabel,
   onCommands,
+  tourLabel,
+  onTour,
   onClose,
   gestures,
 }: {
@@ -23,6 +25,9 @@ export function Help({
   /** Where the key list has a command palette beside it. */
   commandsLabel?: string;
   onCommands?(): void;
+  /** The tour again, from its foot. */
+  tourLabel?: string;
+  onTour?(): void;
   onClose(): void;
   /** A touch screen has no keys to list: what to do, and what it does. */
   gestures?: readonly (readonly [string, string])[] | undefined;
@@ -78,6 +83,13 @@ export function Help({
             </div>
           ))}
         </dl>
+      )}
+      {tourLabel && onTour && (
+        <p data-part="keys-help-tour">
+          <button type="button" data-action="tour-open" onClick={onTour}>
+            {tourLabel}
+          </button>
+        </p>
       )}
     </dialog>
   );

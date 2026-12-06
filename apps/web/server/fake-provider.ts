@@ -28,6 +28,7 @@ type Grant = {
   challenge: string | null;
   redirect: string;
   clientId: string;
+  scope: string;
 };
 
 const b64 = (value: Buffer | string) =>
@@ -83,6 +84,12 @@ export async function fakeProvider(apple: {
         email_verified: grant.person.email_verified ?? false,
       }),
       ...(grant.person.hd && { hd: grant.person.hd }),
+      // Google puts the name in the ID token only for the `profile` scope.
+      ...(grant.provider === "google" &&
+        grant.person.name &&
+        grant.scope.split(" ").includes("profile") && {
+          name: grant.person.name,
+        }),
     };
     const unsigned = `${b64(JSON.stringify({ alg: "RS256", kid, typ: "JWT" }))}.${b64(JSON.stringify(claims))}`;
     const signer = createSign("RSA-SHA256");
@@ -155,6 +162,7 @@ export async function fakeProvider(apple: {
         challenge: url.searchParams.get("code_challenge"),
         redirect,
         clientId: url.searchParams.get("client_id") ?? "",
+        scope: url.searchParams.get("scope") ?? "",
       });
       if (provider === "apple") {
         // Apple answers with a page that posts the code back (response_mode=form_post).
@@ -304,6 +312,7 @@ export async function fakeProvider(apple: {
         challenge: null,
         redirect: "",
         clientId: audience,
+        scope: "",
       });
     },
     /** A one-time code as the iPhone's sheet gives it, for the app's bundle ID. */
@@ -316,6 +325,7 @@ export async function fakeProvider(apple: {
         challenge: null,
         redirect: "",
         clientId: audience,
+        scope: "",
       });
       return code;
     },

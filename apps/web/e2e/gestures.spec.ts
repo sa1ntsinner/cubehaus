@@ -1019,3 +1019,35 @@ test.describe("touch gestures in Algorithms", () => {
     await expect(drill).toHaveAttribute("data-phase", "shown");
   });
 });
+
+// A press on the sheet's close as it rises: the button went on up under a press that
+// stood still, the press came up on the box, and the browser gave its click to the box,
+// so the sheet stayed (monkey seed 1010, 2026-12-06). A press acts on what it went down on.
+test("a close pressed while the solve's sheet still rises closes it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?state=stopped");
+  await expect(action(page, "solve-show").first()).toBeVisible();
+  await action(page, "solve-show").first().click();
+  // The rise a little way in and slowed down, so the press goes down on the close where
+  // it is at that moment (Chromium may not have started it yet).
+  const rate = (value: number) =>
+    page.evaluate((value) => {
+      for (const animation of document.getAnimations()) {
+        if (value < 1) animation.currentTime = 60;
+        animation.playbackRate = value;
+      }
+    }, value);
+  await rate(0.02);
+  const close = page.locator('dialog[open] [data-action="dialog-close"]');
+  const box = await close.boundingBox();
+  if (!box) throw new Error("the sheet has no close");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await rate(1);
+  await page.waitForTimeout(400);
+  expect((await close.boundingBox())?.y).toBeLessThan(box.y - box.height);
+  await page.mouse.up();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});

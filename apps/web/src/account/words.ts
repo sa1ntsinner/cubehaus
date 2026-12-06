@@ -8,12 +8,22 @@ export function accountWords(language: "en" | "ru") {
   if (language === "ru")
     return {
       title: "Аккаунт",
-      lead: "Сборки одни и те же на всех ваших устройствах. Таймер работает и без аккаунта.",
+      lead: "Сборки на всех ваших устройствах и в сохранности, если одно из них потеряется. Таймер работает и без аккаунта.",
       email: "Почта",
       password: "Пароль",
       newPassword: "Новый пароль",
       login: "Войти",
-      register: "Создать аккаунт",
+      continue: "Продолжить",
+      offer: {
+        browser: "Сборки хранятся только в этом браузере.",
+        device: "Сборки хранятся только на этом устройстве.",
+        signIn: "Войти",
+        notNow: "Не сейчас",
+        everywhere: "С аккаунтом сборки есть на всех ваших устройствах.",
+        elsewhere: "Сборки остались на другом устройстве?",
+      },
+      newOrWrong: (email: string) =>
+        `Если ${email} у нас впервые, мы отправили на неё ссылку, чтобы создать аккаунт. Если аккаунт уже есть, проверьте пароль.`,
       forgot: "Забыли пароль?",
       send: "Отправить ссылку",
       resend: "Отправить снова",
@@ -63,6 +73,8 @@ export function accountWords(language: "en" | "ru") {
       errors: {
         email_unavailable: "Отправка почты пока недоступна",
         credentials: "Проверьте почту и пароль",
+        credentials_short:
+          "Проверьте почту и пароль. Для нового аккаунта нужно не меньше 12 символов",
         verify_email: "Подтвердите почту по ссылке",
         invalid_email: "Проверьте адрес почты",
         invalid_password: "Пароль: не меньше 12 символов",
@@ -84,12 +96,22 @@ export function accountWords(language: "en" | "ru") {
     };
   return {
     title: "Account",
-    lead: "Keeps your solves the same on every device. The timer works without it.",
+    lead: "Keeps your solves on all your devices, and safe if one is lost. The timer works without it.",
     email: "Email",
     password: "Password",
     newPassword: "New password",
     login: "Sign in",
-    register: "Create account",
+    continue: "Continue",
+    offer: {
+      browser: "Your solves are kept only in this browser.",
+      device: "Your solves are kept only on this device.",
+      signIn: "Sign in",
+      notNow: "Not now",
+      everywhere: "An account keeps your solves on all your devices.",
+      elsewhere: "Solves on another device?",
+    },
+    newOrWrong: (email: string) =>
+      `If ${email} is new here, we sent it a link to create your account. If you have an account, check the password.`,
     forgot: "Forgot password?",
     send: "Send link",
     resend: "Send again",
@@ -137,6 +159,8 @@ export function accountWords(language: "en" | "ru") {
     errors: {
       email_unavailable: "Email sending is temporarily unavailable",
       credentials: "Check your email and password",
+      credentials_short:
+        "Check your email and password. A new account needs at least 12 characters",
       verify_email: "Verify your email using the link we sent",
       invalid_email: "Check the email address",
       invalid_password: "Use at least 12 characters",

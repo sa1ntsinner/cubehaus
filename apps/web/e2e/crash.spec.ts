@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type BrowserContext, chromium, type Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { keyboardSolve, sessionButton } from "./helpers";
+import { keyboardSolve, sessionButton, tourSeen } from "./helpers";
 
 // A browser killed while it writes: the whole process dies at once, as when a phone's
 // browser is closed from the app switcher or runs out of memory. The history must open
@@ -11,12 +11,16 @@ import { keyboardSolve, sessionButton } from "./helpers";
 // origin's storage across the kill; the browser is started again on it.
 test.skip(({ browserName }) => browserName !== "chromium", "CDP crash");
 
-const launch = (profile: string, baseURL?: string) =>
-  chromium.launchPersistentContext(profile, {
+const launch = async (profile: string, baseURL?: string) => {
+  const context = await chromium.launchPersistentContext(profile, {
     ...(baseURL ? { baseURL } : {}),
     args: ["--use-angle=metal"],
     acceptDownloads: true,
   });
+  // A device after its first run: the tour would cover the timer.
+  await tourSeen(context);
+  return context;
+};
 
 async function crash(page: Page) {
   const cdp = await page.context().newCDPSession(page);

@@ -1,3 +1,4 @@
+import { passwordProblem } from "@cubehaus/sync/credential";
 import {
   type FormEvent,
   useEffect,
@@ -19,6 +20,8 @@ import {
   ProviderButton,
   ProviderMark,
 } from "./ProviderButton";
+import { offeredProviders, useAvailability } from "./providers";
+import { takeReturn } from "./return-to";
 import { DevicesAndSolves } from "./SourceChoice";
 import { nativeAccount } from "./transport";
 import { accountWords } from "./words";
@@ -38,7 +41,11 @@ function watchOnline(change: () => void) {
 }
 const isOnline = () => navigator.onLine !== false;
 
-type Mode = "login" | "register" | "forgot" | "resend" | "verify" | "reset";
+/**
+ * `login` is the one form for everyone: a known address signs in, a new one is sent the
+ * link that creates its account. The others come from a link or from Forgot password.
+ */
+type Mode = "login" | "forgot" | "resend" | "verify" | "reset";
 
 const providerNames: Record<Provider, string> = {
   apple: "Apple",
@@ -46,7 +53,6 @@ const providerNames: Record<Provider, string> = {
   github: "GitHub",
   wca: "WCA",
 };
-const providerOrder: Provider[] = ["apple", "google", "github", "wca"];
 const oauthResults = [
   "ok",
   "linked",
@@ -98,6 +104,24 @@ export function AccountSettings({
   // The provider whose page is opening: its button says so until the page takes over.
   const [opening, setOpening] = useState<Provider | "passkey">();
   const [downloading, setDownloading] = useState(false);
+  const availability = useAvailability();
+  const native = nativeAccount();
+  // In the iPhone app Apple's own sheet signs in, whatever the website is set up for.
+  const offered = offeredProviders(
+    native?.kind === "phone"
+      ? [...(availability?.providers ?? []), "apple"]
+      : (availability?.providers ?? null),
+    native?.kind ?? null,
+  );
+  // Signed in from somewhere else (the timer's offer): back there once sync has settled.
+  const [returning, setReturning] = useState<string | null>(null);
+  const signedIn = () => setReturning(takeReturn());
+  useEffect(() => {
+    if (!returning) return;
+    // A question about this browser's solves is asked here: the person stays for it.
+    if (state.question) setReturning(null);
+    else if (state.status === "synced") location.hash = returning;
+  }, [returning, state.question, state.status]);
   /** What a provider's sign-in came back with, in the browser or in the app. */
   async function settled(value: string | undefined) {
     if (value === undefined) return;
@@ -106,6 +130,7 @@ export function AccountSettings({
       : "failed";
     if (result === "ok" || result === "linked") {
       await client.adopt();
+      signedIn();
     } else if (result === "confirm") {
       const asked = await accountRequest<{
         email: string;
@@ -181,26 +206,46 @@ export function AccountSettings({
     const password = String(data.get("password") ?? "");
     return act(async () => {
       if (mode === "login") {
-        await client.login(email, password);
+        try {
+          await client.login(email, password);
+        } catch (problem) {
+          // Nobody is told whether an address has an account. A wrong password and a new
+          // address get one answer, and a new address gets the link that creates it (a
+          // known one gets nothing). A password too short for a new account was a wrong
+          // one either way.
+          if (
+            !(problem instanceof AccountError) ||
+            problem.code !== "credentials" ||
+            question ||
+            availability?.email === false
+          )
+            throw problem;
+          if (passwordProblem(password, "new"))
+            throw new AccountError("credentials_short");
+          try {
+            await accountRequest("register", {
+              email,
+              key: await passwordKey(password, email, "new"),
+            });
+          } catch {
+            throw problem;
+          }
+          setMessage(words.newOrWrong(email.trim()));
+          return;
+        }
         setQuestion(undefined);
+        signedIn();
         return;
       }
       if (mode === "verify" || mode === "reset")
         await linkRequest(mode, match?.[2] ?? "", password);
-      else
-        await accountRequest(mode, {
-          email,
-          ...(mode === "register" && {
-            key: await passwordKey(password, email, "new"),
-          }),
-        });
+      else await accountRequest(mode, { email });
       if (mode === "verify" || mode === "reset") {
         setMode("login");
         setMessage(mode === "verify" ? words.verified : words.resetDone);
         history.replaceState(history.state, "", "#/settings/account");
       } else {
         setMessage(words.sent);
-        if (mode === "register") setMode("resend");
       }
     });
   }
@@ -249,7 +294,7 @@ export function AccountSettings({
   // What the providers' buttons wait for; the sign-in form waits alike (a link's form
   // only for the network).
   const closed = !online || (!state.available && !link);
-  const newPassword = mode === "register" || link;
+  const newPassword = link;
 
   return (
     <section
@@ -381,7 +426,17 @@ export function AccountSettings({
                 )}
               </li>
             )}
-            {providerOrder.map((provider) => {
+            {offeredProviders(
+              [
+                ...offered,
+                ...methods.flatMap((item) =>
+                  item.provider === "email" || item.provider === "passkey"
+                    ? []
+                    : [item.provider],
+                ),
+              ],
+              native?.kind ?? null,
+            ).map((provider) => {
               const method = methods.find((item) => item.provider === provider);
               const detail =
                 method &&
@@ -628,7 +683,7 @@ export function AccountSettings({
           {/* The ways in stay put while the form under them changes, so nothing jumps. */}
           {!link && (
             <div data-part="account-providers">
-              {providerOrder
+              {offered
                 .filter((provider) => provider !== question?.provider)
                 .map((provider) => (
                   <ProviderButton
@@ -659,7 +714,9 @@ export function AccountSettings({
                   {words.continuePasskey}
                 </ProviderButton>
               )}
-              <p data-part="account-or">{words.or}</p>
+              {(offered.length > 0 || passkeySignIn) && (
+                <p data-part="account-or">{words.or}</p>
+              )}
             </div>
           )}
           {/* Offline, or with the server away, nothing in the form can act: its fields
@@ -690,9 +747,7 @@ export function AccountSettings({
             {mode !== "forgot" && mode !== "resend" && (
               <label data-part="account-field">
                 <span>
-                  {mode === "reset" || mode === "register"
-                    ? words.newPassword
-                    : words.password}
+                  {mode === "reset" ? words.newPassword : words.password}
                 </span>
                 <input
                   type="password"
@@ -736,7 +791,11 @@ export function AccountSettings({
                 pending || !online || (mode === "login" && !state.available)
               }
             >
-              {mode === "forgot" ? words.send : words[mode]}
+              {mode === "forgot"
+                ? words.send
+                : mode === "login"
+                  ? words.continue
+                  : words[mode]}
             </button>
             <p data-part="account-links">
               {mode === "login" ? (
@@ -755,22 +814,13 @@ export function AccountSettings({
                     {words.cancel}
                   </button>
                 ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => choose("register")}
-                      disabled={pending || closed}
-                    >
-                      {words.register}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => choose("forgot")}
-                      disabled={pending || closed}
-                    >
-                      {words.forgot}
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => choose("forgot")}
+                    disabled={pending || closed}
+                  >
+                    {words.forgot}
+                  </button>
                 )
               ) : (
                 <button

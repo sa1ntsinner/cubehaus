@@ -115,6 +115,11 @@ set -- deploy --config wrangler.json
 if [ -n "${APPLE_TEAM_ID:-}" ]; then
   set -- "$@" --var "APPLE_TEAM_ID:$APPLE_TEAM_ID"
 fi
+# Google's OAuth client ID is public (it is in every sign-in address). Given once, it stays:
+# keep_vars preserves it on later deploys. Its secret is a Worker secret, never a var.
+if [ -n "${GOOGLE_CLIENT_ID:-}" ]; then
+  set -- "$@" --var "GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_ID"
+fi
 if "$dry_run"; then
   set -- "$@" --dry-run
 else

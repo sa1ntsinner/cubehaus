@@ -1,0 +1,591 @@
+import {
+  type CSSProperties,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { matchesBinding } from "../keys/engine";
+import { type Keymap, keysFor } from "../keys/keymap";
+import { isMacPlatform, keyLabel } from "../keys/label";
+import {
+  type CardPlace,
+  placeCard,
+  stepAfter,
+  type TourInput,
+  type TourStepId,
+  tourSteps,
+} from "../tour";
+import { TOUR_KEYS, type TourWords } from "../tour-words";
+import "../design/tour.css";
+import "../input/tour-behavior.css";
+
+/**
+ * The tour (tour.ts): a card beside the real part of the timer it is about, the rest of
+ * the screen dimmed. The timer sleeps under it (no key or touch reaches it), so nothing
+ * here starts a solve or writes one. Two steps are tried for real: the scramble's moves
+ * under the pointer or a finger, and the time's swipes or penalty keys on a demo time in
+ * the card, which is never saved.
+ */
+
+/** The part each step points at: the first that is on the screen, or all of a list. */
+const TARGETS: Record<TourStepId, readonly string[]> = {
+  start: ['main > output[data-part="time"]'],
+  swipe: ['main > output[data-part="time"]'],
+  penalty: ['main > output[data-part="time"]'],
+  scramble: ['main > [data-part="scramble"]'],
+  stats: [
+    'main [data-part="stats-now"]:has([data-stat]:not(:empty))',
+    'main [data-part="solves"] > li',
+  ],
+  session: ['main [data-action="session-switch"]'],
+  screens: [
+    'main [data-action="train"], main [data-action="trainers"], main [data-action="progress"], main [data-action="settings"]',
+  ],
+  commands: ['main [data-action="keys"]'],
+};
+
+/**
+ * What else stays lit, without the card pointing at it: the picture, where the cube after
+ * the move under the pointer or the finger shows.
+ */
+const ALSO: Partial<
+  Record<TourStepId, readonly { selector: string; ring: boolean }[]>
+> = {
+  scramble: [
+    { selector: 'main > [data-part="scramble-picture"]', ring: true },
+    // A finger's look stands in a lens beside the fingertip (input/use-scrub.ts).
+    { selector: 'main [data-part="scrub-lens"]', ring: false },
+  ],
+};
+
+/** Steps whose part takes the pointer and the finger while the step shows. */
+const LIVE: readonly TourStepId[] = ["scramble"];
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function targetBox(selectors: readonly string[]): Box | null {
+  for (const selector of selectors) {
+    const boxes = [...document.querySelectorAll(selector)]
+      .map((element) => element.getBoundingClientRect())
+      .filter((box) => box.width > 0 && box.height > 0);
+    if (boxes.length === 0) continue;
+    const left = Math.min(...boxes.map((box) => box.left));
+    const top = Math.min(...boxes.map((box) => box.top));
+    const right = Math.max(...boxes.map((box) => box.right));
+    const bottom = Math.max(...boxes.map((box) => box.bottom));
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  }
+  return null;
+}
+
+const PAD = 8;
+
+function padded(box: Box | null): Box | null {
+  return (
+    box && {
+      x: box.x - PAD,
+      y: box.y - PAD,
+      width: box.width + 2 * PAD,
+      height: box.height + 2 * PAD,
+    }
+  );
+}
+
+function same(a: Box | null, b: Box | null) {
+  if (!a || !b) return a === b;
+  return (
+    Math.abs(a.x - b.x) < 0.5 &&
+    Math.abs(a.y - b.y) < 0.5 &&
+    Math.abs(a.width - b.width) < 0.5 &&
+    Math.abs(a.height - b.height) < 0.5
+  );
+}
+
+export function Tour({
+  words,
+  language,
+  input,
+  phone,
+  algorithms,
+  keymap,
+  onClose,
+}: {
+  words: TourWords;
+  language: "en" | "ru";
+  input: TourInput;
+  phone: boolean;
+  algorithms: boolean;
+  keymap: Keymap;
+  onClose(): void;
+}) {
+  const steps = tourSteps(input);
+  const [index, setIndex] = useState(0);
+  const step = steps[index] as TourStepId;
+  const last = index === steps.length - 1;
+  const card = useRef<HTMLDivElement>(null);
+  const said = useRef<HTMLParagraphElement>(null);
+  const [hole, setHole] = useState<Box | null>(null);
+  const [also, setAlso] = useState<
+    readonly ({ box: Box; ring: boolean } | null)[]
+  >([]);
+  // A plain name: url(#…) does not take the colons and guillemets of an id from useId.
+  const maskId = `tour-dim-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
+  const [place, setPlace] = useState<CardPlace | null>(null);
+  const [view, setView] = useState({
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+
+  const go = (direction: 1 | -1) => {
+    const next = stepAfter(index, steps.length, direction);
+    if (next === "done") onClose();
+    else setIndex(next);
+  };
+  const goRef = useRef(go);
+  goRef.current = go;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  // The part may move under the card (a scramble arriving, the screen turning): it is
+  // followed each frame while the tour is open, and the state changes only when it moved.
+  useLayoutEffect(() => {
+    let frame = 0;
+    let shown: Box | null | undefined;
+    let shownAlso: readonly ({ box: Box; ring: boolean } | null)[] | undefined;
+    const besides = ALSO[step] ?? [];
+    const follow = () => {
+      const box = padded(targetBox(TARGETS[step]));
+      if (shown === undefined || !same(shown, box)) {
+        shown = box;
+        setHole(box);
+      }
+      const others = besides.map(({ selector, ring }) => {
+        const found = targetBox([selector]);
+        return found
+          ? { box: ring ? (padded(found) as Box) : found, ring }
+          : null;
+      });
+      if (
+        shownAlso === undefined ||
+        others.some(
+          (other, at) =>
+            !same(other?.box ?? null, shownAlso?.[at]?.box ?? null),
+        )
+      ) {
+        shownAlso = others;
+        setAlso(others);
+      }
+      setView((before) =>
+        before.width === window.innerWidth &&
+        before.height === window.innerHeight
+          ? before
+          : { width: window.innerWidth, height: window.innerHeight },
+      );
+      frame = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => cancelAnimationFrame(frame);
+  }, [step]);
+
+  // The card goes where it fits, once its own size is known.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the step changes the card's size.
+  useLayoutEffect(() => {
+    const box = card.current?.getBoundingClientRect();
+    if (!box) return;
+    const next = placeCard(
+      hole,
+      { width: box.width, height: box.height },
+      view,
+    );
+    setPlace((before) =>
+      before &&
+      before.x === next.x &&
+      before.y === next.y &&
+      before.side === next.side
+        ? before
+        : next,
+    );
+  }, [hole, view, step, language]);
+
+  // Each step is read as it comes: the keyboard and a screen reader land on its words.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per step.
+  useEffect(() => {
+    said.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  // Every key is the tour's while it is open: none reaches the timer or its shortcuts.
+  // Escape skips, arrows and Enter or Space walk the steps; the penalty step tries the
+  // person's own keys on the demo time.
+  const demo = useRef<((action: DemoAction) => void) | null>(null);
+  useEffect(() => {
+    const mac = isMacPlatform();
+    const own = (id: string, event: KeyboardEvent) =>
+      keysFor(keymap, id).some((key) => matchesBinding(key, event, mac));
+    const onKey = (event: KeyboardEvent) => {
+      const inCard =
+        event.target instanceof Node && !!card.current?.contains(event.target);
+      const onButton =
+        inCard &&
+        event.target instanceof Element &&
+        event.target.closest("button") !== null;
+      if (
+        onButton &&
+        (event.key === "Enter" || event.key === " " || event.key === "Tab")
+      )
+        return;
+      event.stopPropagation();
+      if (event.type !== "keydown") return;
+      if (event.key === "Tab") return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (demo.current && !event.repeat) {
+        const action: DemoAction | null = own(TOUR_KEYS.plus2, event)
+          ? "plus2"
+          : own(TOUR_KEYS.dnf, event)
+            ? "dnf"
+            : own(TOUR_KEYS.delete, event)
+              ? "delete"
+              : own(TOUR_KEYS.undo, event)
+                ? "undo"
+                : null;
+        if (action) {
+          event.preventDefault();
+          demo.current(action);
+          return;
+        }
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (
+        event.key === "ArrowRight" ||
+        event.key === "PageDown" ||
+        event.key === "Enter" ||
+        event.key === " "
+      ) {
+        event.preventDefault();
+        if (!event.repeat) goRef.current(1);
+      } else if (event.key === "ArrowLeft" || event.key === "PageUp") {
+        event.preventDefault();
+        if (!event.repeat) goRef.current(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKey, true);
+    };
+  }, [keymap]);
+
+  const options = { phone, algorithms };
+  const text =
+    input === "touch"
+      ? words.touch[step as keyof TourWords["touch"]](options)
+      : words.keys[step as keyof TourWords["keys"]](options);
+  const live = LIVE.includes(step) && hole !== null;
+  const lit = [
+    ...(hole ? [{ box: hole, ring: true }] : []),
+    ...also.filter((other) => other !== null),
+  ];
+  const mac = isMacPlatform();
+  const keyName = (name: keyof typeof TOUR_KEYS) => {
+    const [binding] = keysFor(keymap, TOUR_KEYS[name]);
+    return binding ? keyLabel(binding, mac, language) : "—";
+  };
+
+  return (
+    <div
+      data-part="tour"
+      data-no-timer
+      data-step={step}
+      data-input={input}
+      role="dialog"
+      aria-modal="true"
+      aria-label={words.title}
+    >
+      {/* The dim with the parts cut out of it, and a hairline round each; no pointer. */}
+      <svg
+        data-part="tour-dim"
+        aria-hidden="true"
+        width={view.width}
+        height={view.height}
+      >
+        <defs>
+          <mask id={maskId}>
+            <rect width={view.width} height={view.height} fill="#fff" />
+            {lit.map(({ box }, at) => (
+              <rect
+                // biome-ignore lint/suspicious/noArrayIndexKey: the part, then what else is lit.
+                key={at}
+                x={box.x}
+                y={box.y}
+                width={box.width}
+                height={box.height}
+                rx={12}
+                fill="#000"
+              />
+            ))}
+          </mask>
+        </defs>
+        <rect
+          width={view.width}
+          height={view.height}
+          mask={`url(#${maskId})`}
+        />
+      </svg>
+      {lit.map(
+        ({ box, ring }, at) =>
+          ring && (
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: the part, then what else is lit.
+              key={at}
+              data-part="tour-ring"
+              aria-hidden="true"
+              style={{
+                transform: `translate(${box.x}px, ${box.y}px)`,
+                width: `${box.width}px`,
+                height: `${box.height}px`,
+              }}
+            />
+          ),
+      )}
+      {/* What a press outside the card meets: nothing, or the live part in its hole. */}
+      {live && hole ? (
+        <Blockers hole={hole} view={view} />
+      ) : (
+        <div data-part="tour-block" style={{ inset: 0 }} />
+      )}
+      <div
+        ref={card}
+        data-part="tour-card"
+        data-side={place?.side}
+        style={
+          {
+            transform: place
+              ? `translate(${place.x}px, ${place.y}px)`
+              : undefined,
+            // Not hidden: its words take the focus before the first place is known.
+            opacity: place ? undefined : 0,
+          } as CSSProperties
+        }
+      >
+        <div key={step} data-part="tour-step">
+          <p ref={said} tabIndex={-1} data-part="tour-said">
+            <span data-heard>{words.of(index + 1, steps.length)}. </span>
+            {withKeys(text, keyName)}
+          </p>
+          {(step === "swipe" || step === "penalty") && (
+            <DemoTime
+              words={words}
+              input={input}
+              phone={phone}
+              bind={(act) => {
+                demo.current = act;
+              }}
+            />
+          )}
+          {step === "stats" && hole === null && (
+            <p data-part="tour-stats" aria-hidden="true">
+              <span>ao5</span> <b>10.84</b>
+            </p>
+          )}
+        </div>
+        <div data-part="tour-foot">
+          {!last && (
+            <button type="button" data-action="tour-skip" onClick={onClose}>
+              {words.skip}
+            </button>
+          )}
+          <span data-part="tour-dots" aria-hidden="true">
+            {steps.map((id, at) => (
+              <i key={id} data-on={at === index || undefined} />
+            ))}
+          </span>
+          <span>
+            {index > 0 && (
+              <button
+                type="button"
+                data-action="tour-back"
+                onClick={() => go(-1)}
+              >
+                {words.back}
+              </button>
+            )}
+            <button
+              type="button"
+              data-action={last ? "tour-done" : "tour-next"}
+              onClick={() => go(1)}
+            >
+              {last ? words.done : words.next}
+            </button>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The dim's four sides round a live part: presses there meet nothing, the part its own. */
+function Blockers({
+  hole,
+  view,
+}: {
+  hole: Box;
+  view: { width: number; height: number };
+}) {
+  const right = hole.x + hole.width;
+  const bottom = hole.y + hole.height;
+  const sides: CSSProperties[] = [
+    { left: 0, top: 0, width: view.width, height: Math.max(0, hole.y) },
+    {
+      left: 0,
+      top: bottom,
+      width: view.width,
+      height: Math.max(0, view.height - bottom),
+    },
+    { left: 0, top: hole.y, width: Math.max(0, hole.x), height: hole.height },
+    {
+      left: right,
+      top: hole.y,
+      width: Math.max(0, view.width - right),
+      height: hole.height,
+    },
+  ];
+  return sides.map((style, at) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: the four sides keep their order.
+    <div key={at} data-part="tour-block" style={style} />
+  ));
+}
+
+/** `{start}` in the words, shown as the key the person has it on. */
+function withKeys(
+  text: string,
+  name: (key: keyof typeof TOUR_KEYS) => string,
+): ReactNode {
+  return text.split(/(\{[a-zA-Z0-9]+\})/).map((piece, at) => {
+    const key = /^\{([a-zA-Z0-9]+)\}$/.exec(piece)?.[1];
+    return key && key in TOUR_KEYS ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence keep their order.
+      <kbd key={at}>{name(key as keyof typeof TOUR_KEYS)}</kbd>
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence keep their order.
+      <Fragment key={at}>{piece}</Fragment>
+    );
+  });
+}
+
+type DemoAction = "plus2" | "dnf" | "delete" | "undo" | "comment";
+
+/** A time that is not saved anywhere: it takes the swipes or the penalty keys, then comes back. */
+function DemoTime({
+  words,
+  input,
+  phone,
+  bind,
+}: {
+  words: TourWords;
+  input: TourInput;
+  phone: boolean;
+  bind(act: ((action: DemoAction) => void) | null): void;
+}) {
+  const [shown, setShown] = useState<DemoAction | null>(null);
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
+  const back = useRef(0);
+  const act = (action: DemoAction) => {
+    window.clearTimeout(back.current);
+    setShown(action === "undo" ? null : action);
+    if (action !== "undo")
+      back.current = window.setTimeout(() => setShown(null), 1600);
+  };
+  const actRef = useRef(act);
+  actRef.current = act;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: bound once; the latest act is read through the ref.
+  useEffect(() => {
+    bind((action) => actRef.current(action));
+    return () => {
+      bind(null);
+      window.clearTimeout(back.current);
+    };
+  }, []);
+  const time = shown === "plus2" ? "11.41+" : shown === "dnf" ? "DNF" : "9.41";
+  const word =
+    shown === "delete"
+      ? words.demo.deleted
+      : shown === "comment"
+        ? words.demo.comment
+        : shown === "plus2"
+          ? words.demo.plus2
+          : shown === "dnf"
+            ? words.demo.dnf
+            : "";
+  return (
+    <div
+      data-part="tour-demo"
+      data-input={input}
+      data-shown={shown ?? undefined}
+      aria-hidden="true"
+      onPointerDown={(down) => {
+        if (input !== "touch") return;
+        start.current = {
+          x: down.clientX,
+          y: down.clientY,
+          id: down.pointerId,
+        };
+        down.currentTarget.setPointerCapture?.(down.pointerId);
+        setDrag({ x: 0, y: 0 });
+      }}
+      onPointerMove={(move) => {
+        const from = start.current;
+        if (!from || from.id !== move.pointerId) return;
+        setDrag({ x: move.clientX - from.x, y: move.clientY - from.y });
+      }}
+      onPointerUp={(up) => {
+        const from = start.current;
+        start.current = null;
+        setDrag(null);
+        if (!from || from.id !== up.pointerId) return;
+        const dx = up.clientX - from.x;
+        const dy = up.clientY - from.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < 32) return;
+        if (Math.abs(dx) > Math.abs(dy)) act(dx < 0 ? "delete" : "plus2");
+        else if (dy > 0) act("dnf");
+        else if (phone) act("comment");
+      }}
+      onPointerCancel={() => {
+        start.current = null;
+        setDrag(null);
+      }}
+    >
+      <output
+        data-part="tour-demo-time"
+        style={
+          drag
+            ? ({
+                transform: `translate(${clampDrag(drag.x)}px, ${clampDrag(drag.y)}px)`,
+                transition: "none",
+              } as CSSProperties)
+            : undefined
+        }
+      >
+        {time}
+      </output>
+      <span data-part="tour-demo-word">{word}</span>
+    </div>
+  );
+}
+
+function clampDrag(value: number) {
+  return Math.max(-56, Math.min(56, value));
+}

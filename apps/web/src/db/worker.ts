@@ -15,7 +15,7 @@ import sqlite3InitModule, {
 import wasmUrl from "@sqlite.org/sqlite-wasm/sqlite3.wasm?url";
 import type { ImportInput } from "../import";
 import type { LegacyOpenResult, OpenResult } from "./client";
-import { installWhileHeld } from "./install-pool";
+import { installWhileHeld, keepRoom, loadAgain } from "./install-pool";
 import { localSync } from "./local-sync";
 import type { ReadableData, RecoveryResult } from "./recovery";
 import { saveReadable } from "./save-readable";
@@ -140,7 +140,8 @@ function initialize() {
   const init = sqlite3InitModule as (options: {
     locateFile: (path: string) => string;
   }) => ReturnType<typeof sqlite3InitModule>;
-  initialized ??= init({ locateFile: () => wasmUrl });
+  // Each try is a new engine: one whose load was cut off stays aborted.
+  initialized ??= loadAgain(() => init({ locateFile: () => wasmUrl }));
   return initialized;
 }
 
@@ -325,7 +326,7 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
     const sqlite = await initialize();
     if (options.opfs) {
       try {
-        pool = await installWhileHeld((again) => {
+        const installed = await installWhileHeld((again) => {
           // forceReinitIfPreviouslyFailed is in the library, not yet in its types.
           const options: Parameters<typeof sqlite.installOpfsSAHPoolVfs>[0] & {
             forceReinitIfPreviouslyFailed: boolean;
@@ -335,6 +336,7 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
           };
           return sqlite.installOpfsSAHPoolVfs(options);
         });
+        pool = await keepRoom(installed);
       } catch (error) {
         database = new sqlite.oo1.DB(":memory:");
         database.exec("PRAGMA foreign_keys = ON");

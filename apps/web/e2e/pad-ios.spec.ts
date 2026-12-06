@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { tourSeen } from "./helpers";
 
 const worker =
   process.env.PAD_TEST_ORIGIN ??
@@ -10,6 +11,7 @@ test("one tap on Connect after typing the code connects the phone", async ({
   browser,
 }) => {
   const computer = await browser.newContext();
+  await tourSeen(computer);
   const phone = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,

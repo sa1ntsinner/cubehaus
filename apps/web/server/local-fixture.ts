@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,11 +19,42 @@ export function clientKeyOf(password: string, email: string) {
   return key;
 }
 
+/**
+ * The preview sends /api to one fixed port, so one local Worker at a time may hold it:
+ * specs in other Playwright workers wait their turn here instead of failing on "Address
+ * already in use". A lock left by a process that is gone is taken over.
+ */
+async function takePort(port: number) {
+  const path = join(tmpdir(), `cubehaus-local-worker-${port}.lock`);
+  for (let i = 0; i < 3600; i++) {
+    try {
+      const file = await open(path, "wx");
+      await file.writeFile(String(process.pid));
+      await file.close();
+      return async () => {
+        await rm(path, { force: true });
+      };
+    } catch {
+      const holder = Number(await readFile(path, "utf8").catch(() => ""));
+      let alive = holder > 0;
+      try {
+        if (alive) process.kill(holder, 0);
+      } catch {
+        alive = false;
+      }
+      if (!alive) await rm(path, { force: true });
+      else await delay(100);
+    }
+  }
+  throw new Error(`Port ${port} stayed taken by another local Worker`);
+}
+
 export async function localWorker(
   port = 0,
   devEmail = true,
   vars: Record<string, string> = {},
 ) {
+  const release = port ? await takePort(port) : async () => {};
   const dir = await mkdtemp(join(tmpdir(), "cubehaus-d1-"));
   let child: ChildProcess | undefined;
   let log = "";
@@ -50,6 +81,7 @@ export async function localWorker(
       signal("SIGKILL");
     }
     await rm(dir, { recursive: true, force: true });
+    await release();
   }
   async function until(pattern: RegExp, tries = 200) {
     for (let i = 0; i < tries; i++) {

@@ -46,21 +46,30 @@ export default defineConfig({
     {
       name: "webkit",
       // Only what depends on the engine: touch and gestures, the timer's input, layout,
-      // storage, offline, the theme's first paint, the app's own menu of choices and the reconstruction's field. The rest is the same code in both,
+      // the first-run tour, storage, offline, the theme's first paint, the app's own menu of choices and the reconstruction's field. The rest is the same code in both,
       // and Chromium runs it (axe and the keyboard walks too: one engine is enough).
       testMatch:
-        /(ios|gestures|timer|voice|layout|landscape|storage|offline|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery)\.spec\.ts$/,
+        /(ios|gestures|timer|tour|voice|layout|landscape|storage|offline|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery)\.spec\.ts$/,
       use: { browserName: "webkit" },
       // WebKit keeps an origin's file system outside the profile, shared by every WebKit
       // process on the machine (e2e/fixtures.ts): two workers' tests would open, and clear,
       // one database. Chromium's tests still run in parallel.
       workers: 1,
     },
+    // The sign-in screen in WebKit. Every account spec talks to the one local Worker behind
+    // the preview's /api, so this runs after Chromium's (which holds it), one at a time.
+    {
+      name: "webkit-account",
+      testMatch: /account-sign-in\.spec\.ts$/,
+      use: { browserName: "webkit" },
+      dependencies: ["chromium"],
+      workers: 1,
+    },
     {
       name: "perf",
       testMatch: perfSpec,
       use: chromium,
-      dependencies: ["chromium", "webkit"],
+      dependencies: ["chromium", "webkit", "webkit-account"],
       workers: 1,
     },
   ],

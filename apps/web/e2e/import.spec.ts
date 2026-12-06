@@ -13,6 +13,7 @@ import {
   sessionButton,
   sessionNames,
   switchSession,
+  tourSeen,
 } from "./helpers";
 
 const exportFile = {
@@ -152,6 +153,7 @@ test("a native backup restores sessions, solves and order in a fresh profile", a
 
   // WebKit gives an ephemeral context no OPFS: the restore runs in memory there.
   const other = await browser.newContext(baseURL ? { baseURL } : {});
+  await tourSeen(other);
   try {
     const fresh = await other.newPage();
     await fresh.goto("/");

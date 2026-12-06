@@ -22,11 +22,14 @@ export function SafetyLine({
   view,
   words,
   idle,
+  onLine,
 }: {
   app: AppState;
   view: AppView;
   words: Text;
   idle: boolean;
+  /** Whether this line has something to say this visit (the account's offer waits). */
+  onLine?: (said: boolean) => void;
 }) {
   const web = !inPhoneApp() && !inDesktopApp();
   const open = web && view.dbState?.kind === "persistent";
@@ -103,6 +106,9 @@ export function SafetyLine({
   useEffect(() => {
     if (line === "wiped" && total !== null && total > 0) setLine(null);
   }, [line, total]);
+
+  const said = open && line !== null;
+  useEffect(() => onLine?.(said), [onLine, said]);
 
   const [busy, setBusy] = useState(false);
   async function save() {

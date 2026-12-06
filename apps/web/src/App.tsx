@@ -1,3 +1,4 @@
+import { AccountOffer } from "./account/AccountOffer";
 import { type AccountClient, createAccountClient } from "./account/client";
 import { SourceChoice } from "./account/SourceChoice";
 import { accountWords } from "./account/words";
@@ -66,6 +67,7 @@ import { handBack } from "./input/focus-intent";
 import { keysShown } from "./input/hardware-keys";
 import { learnGesture, nudge, takeHint } from "./input/hint-store";
 import {
+  deviceStorage,
   isTouchPhone,
   isTouchScreen,
   watchTouchPhone,
@@ -75,7 +77,7 @@ import { actionsForEvent, bindActions } from "./keys/actions";
 import type { Action } from "./keys/engine";
 import { actionKey, keysFor, resolveBindings } from "./keys/keymap";
 import { isMacPlatform, keyLabel } from "./keys/label";
-import { noteRoute, type Screen } from "./navigation";
+import { noteRoute, replaceRoute, type Screen } from "./navigation";
 import {
   CUBES,
   type OwnDraft,
@@ -145,6 +147,8 @@ import {
   showThemeImage,
   watchTheme,
 } from "./theme";
+import { markTourSeen, readTourSeen, showTourAtStart } from "./tour";
+import { tourWords } from "./tour-words";
 import { runUpdates } from "./updates";
 import { sessionTimerConfig, useTimer } from "./useTimer";
 import {
@@ -156,7 +160,6 @@ import {
   type ViewSizes,
 } from "./view-size";
 import { keepAwake } from "./wake-lock";
-import { markWelcomeSeen, welcomeSeen } from "./welcome";
 import {
   keepWidgetSnapshot,
   WIDGET_SET_KEY,
@@ -248,8 +251,8 @@ const settingsScreen = readyLazy(() =>
   import("./screens/Settings").then(({ Settings }) => Settings),
 );
 const loadSettings = settingsScreen.preload;
-const Welcome = lazy(() =>
-  import("./screens/Welcome").then(({ Welcome }) => ({ default: Welcome })),
+const Tour = lazy(() =>
+  import("./screens/Tour").then(({ Tour }) => ({ default: Tour })),
 );
 const SiteMoveReceiver = lazy(() => import("./screens/SiteMoveReceiver"));
 const HardwareLine = lazy(() =>
@@ -661,25 +664,38 @@ export function App({
     return () => window.removeEventListener("hashchange", update);
   }, []);
 
-  // A touch screen's first visit: the controls as pictures over the timer, once (welcome.ts).
-  const [welcome, setWelcome] = useState(
-    () => isTouchScreen() && !welcomeSeen() && !readStarted(),
+  // A new person's first visit: the tour over the timer, once per device (tour.ts). It
+  // comes back at #/tour (Settings, the command palette, the help sheet).
+  const [tourFirst, setTourFirst] = useState(
+    () => !seed && !readTourSeen(deviceStorage()) && !readStarted(),
   );
   const firstRun =
-    welcome &&
+    tourFirst &&
     view.current !== null &&
-    view.sessions.length <= 1 &&
-    view.rows.length === 0 &&
-    // The pictures teach the timer's touches: over a typed entry they only cover the field.
-    view.settings.entry !== "typing" &&
-    eventInfo(view.current.event).kind === "time";
-  // Solves already here (a restored history): no welcome, now or after they are gone.
+    showTourAtStart({
+      seen: false,
+      started: false,
+      solves: view.rows.length,
+      sessions: view.sessions.length,
+      // The tour points at the timer: over a typed entry it would only cover the field.
+      typing: view.settings.entry === "typing",
+      timed: eventInfo(view.current.event).kind === "time",
+    });
+  // Solves already here (a restored history, someone from before the tour): no tour by
+  // itself, now or after they are gone.
   useEffect(() => {
-    if (welcome && view.current !== null && !firstRun) setWelcome(false);
-  }, [welcome, firstRun, view.current]);
-  const closeWelcome = () => {
-    markWelcomeSeen();
-    setWelcome(false);
+    if (tourFirst && view.current !== null && !firstRun) setTourFirst(false);
+  }, [tourFirst, firstRun, view.current]);
+  const touring =
+    route === "#/tour" || (firstRun && (route === "" || route === "#/"));
+  const closeTour = () => {
+    markTourSeen(deviceStorage());
+    setTourFirst(false);
+    if (location.hash === "#/tour") replaceRoute("#/");
+    // The keys are the timer's again at once: Space starts a solve.
+    document
+      .querySelector<HTMLElement>("main[data-timer-surface]")
+      ?.focus({ preventScroll: true });
   };
 
   // The streak, bests and achievements are counted again a moment after the solves
@@ -786,7 +802,7 @@ export function App({
             dbMessage={dbMessage}
             seed={seed}
             covered={over}
-            asleep={asleep}
+            asleep={asleep || touring}
             openCommands={route === "#/commands"}
             openDrills={route === "#/drills"}
             applyUpdate={applyUpdate}
@@ -797,11 +813,15 @@ export function App({
             localStats={localStats}
           />
           {over && <div data-part="under-dim" aria-hidden="true" />}
-          {firstRun && (route === "" || route === "#/") && (
-            <Welcome
-              words={words}
-              closeLabel={words.gestures.welcome.start}
-              onClose={closeWelcome}
+          {touring && view.current !== null && (
+            <Tour
+              words={tourWords[language]}
+              language={language}
+              input={isTouchScreen() ? "touch" : "keys"}
+              phone={isTouchPhone()}
+              algorithms={view.settings.algorithms}
+              keymap={view.keymap}
+              onClose={closeTour}
             />
           )}
         </div>
@@ -829,6 +849,7 @@ export function App({
           words={words}
           social={social}
           localStats={localStats}
+          account={account}
         />
       );
     if (routeScreen === "social")
@@ -1552,6 +1573,11 @@ function TimerPage({
         preventScroll: true,
       });
   };
+  // The tour again (the palette, the help sheet): it opens over the timer at its address.
+  const openTour = () => {
+    if (modal !== null) closeDialog();
+    location.hash = "#/tour";
+  };
   // For a close that waits for its sheet to go down: the close as it is by then.
   const closeNow = useRef(closeDialog);
   closeNow.current = closeDialog;
@@ -1598,6 +1624,8 @@ function TimerPage({
     return () => document.removeEventListener("pointerdown", press, true);
   }, [modal]);
   const [notice, setNotice] = useState<string | null>(null);
+  // The web's line about keeping the history has something to say: the account's waits.
+  const [safetySaid, setSafetySaid] = useState(false);
   // What is said to a screen reader and never drawn.
   const [heard, setHeard] = useState<string | null>(null);
   useEffect(() => {
@@ -2185,21 +2213,33 @@ function TimerPage({
     if (modal !== null) return;
     const solve = target;
     const live = !view.browsing;
-    void app.averageWindow(solve, name, best).then(({ solves, endNo }) => {
-      if (solves.length === 0) {
-        unavailable(words.averageDetail.unavailable);
-        return;
-      }
-      averageBack.current = false;
-      averageOpener.current = opener;
-      setAveragePeek(live);
-      setAverage({ name, best, solve, solves, endNo });
-      // A pressed row gave the keys back to the timer already; they return there.
-      openDialog(
-        "average",
-        (byPointer ? timerPage.current : opener) ?? undefined,
-      );
-    });
+    // The window opens once its solves are read. A press on the page before then met no
+    // window and is the person's no to it: the window does not come up over that press
+    // after all, which would leave it doing nothing (monkey seed 1001 step 291).
+    let refused = false;
+    const refuse = (down: PointerEvent) => {
+      if (down.button === 0) refused = true;
+    };
+    document.addEventListener("pointerdown", refuse, true);
+    void app
+      .averageWindow(solve, name, best)
+      .finally(() => document.removeEventListener("pointerdown", refuse, true))
+      .then(({ solves, endNo }) => {
+        if (refused) return;
+        if (solves.length === 0) {
+          unavailable(words.averageDetail.unavailable);
+          return;
+        }
+        averageBack.current = false;
+        averageOpener.current = opener;
+        setAveragePeek(live);
+        setAverage({ name, best, solve, solves, endNo });
+        // A pressed row gave the keys back to the timer already; they return there.
+        openDialog(
+          "average",
+          (byPointer ? timerPage.current : opener) ?? undefined,
+        );
+      });
   };
   /** The solve's window an average was opened from opens again in its place. */
   const backToSolve = () => {
@@ -2883,6 +2923,7 @@ function TimerPage({
     },
     help: () => openDialog("help"),
     palette: () => openDialog("palette"),
+    tour: openTour,
     escape: () => {
       if (modal) closeDialog();
       else if (
@@ -3631,6 +3672,8 @@ function TimerPage({
             closeLabel={words.backToTimer}
             commandsLabel={words.paletteTitle}
             onCommands={() => setModal("palette")}
+            tourLabel={tourWords[view.settings.language].open}
+            onTour={openTour}
             onClose={closeDialog}
           />
         )}
@@ -3909,12 +3952,40 @@ function TimerPage({
           app={app}
           view={view}
           words={words}
+          onLine={setSafetySaid}
           idle={
             !moveLine &&
             !dbMessage &&
             view.unsaved === 0 &&
             (state.phase === "idle" || state.phase === "stopped") &&
             state.holdStartedAt === null
+          }
+        />
+        <AccountOffer
+          app={app}
+          client={account}
+          language={view.settings.language}
+          newest={view.rows[0]?.solve.id}
+          sessions={view.sessions.length}
+          quiet={
+            covered ||
+            // The tour stands over the timer: nothing else asks for attention under it.
+            asleep ||
+            modal !== null ||
+            timerActive ||
+            inspecting ||
+            (state.phase !== "idle" && state.phase !== "stopped") ||
+            state.holdStartedAt !== null ||
+            !!moveLine ||
+            !!applyUpdate ||
+            !!installFailed ||
+            !!dbMessage ||
+            dbKind !== "persistent" ||
+            view.unsaved > 0 ||
+            !!undoDelete ||
+            !!undoOffer ||
+            messageShown ||
+            safetySaid
           }
         />
         {view.unsaved > 0 && (

@@ -104,6 +104,16 @@ interface Mailer {
   send(message: Message): Promise<void>;
 }
 
+/** Whether a new account's link can be mailed from here. */
+export function canMail(env: Env, request: Request) {
+  try {
+    mailer(env, request);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function mailer(env: Env, request: Request): Mailer {
   const { hostname } = new URL(request.url);
   if (env.DEV_EMAIL === "1" && ["127.0.0.1", "localhost"].includes(hostname)) {

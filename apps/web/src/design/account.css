@@ -33,6 +33,13 @@
     margin-top: calc(var(--s1) - var(--s5));
   }
 }
+/* A phone on its side keeps a smaller title and less room under it (settings.css): the
+   line starts where that room ends instead of reaching back over the title. */
+@media (max-height: 430px) and (orientation: landscape) and (pointer: coarse) {
+  [data-part="account-lead"] {
+    margin-top: 0;
+  }
+}
 
 /*
  * The controls' one shape. Sign-in buttons follow the theme as the providers' rules allow:
@@ -56,6 +63,13 @@
   --sign-edge: #8e918f;
   --sign-ink: #ffffff;
   --sign-veil: rgb(255 255 255 / 7%);
+}
+/* Google's button takes its own text colours (Sign in with Google branding guidelines). */
+[data-screen="account"] [data-provider="google"] {
+  --sign-ink: #1f1f1f;
+}
+:root[data-theme="dark"] [data-screen="account"] [data-provider="google"] {
+  --sign-ink: #e3e3e3;
 }
 /* Apple's own artwork has a white ground of its own, so its button is white throughout. */
 [data-screen="account"] [data-provider="apple"] {

@@ -1,0 +1,211 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { action, keyboardSolve } from "./helpers";
+
+// The first-run tour (src/tour.ts, screens/Tour.tsx). `welcome: true` starts from a
+// profile that has never had its first run; every other spec has it marked seen.
+
+const tour = (page: Page) => page.locator('[data-part="tour"]');
+const said = (page: Page) => page.locator('[data-part="tour-said"]');
+const rows = (page: Page) => page.locator('[data-part="solve-time"]');
+
+async function touchScreen(page: Page) {
+  return page.evaluate(
+    () => matchMedia("(hover: none) and (pointer: coarse)").matches,
+  );
+}
+
+test.describe("a new person at a keyboard", () => {
+  test.use({ welcome: true });
+
+  test("sees the tour once; Done gives the timer back", async ({ page }) => {
+    await page.goto("/");
+    await expect(tour(page)).toBeVisible();
+    await expect(tour(page)).toHaveAttribute("data-input", "keys");
+    await expect(page.locator('[data-part="tour-dots"] i')).toHaveCount(7);
+    // The step's words have the focus, so a screen reader reads them.
+    await expect(said(page)).toBeFocused();
+    await expect(said(page)).toContainText("1 of 7");
+    await expect(said(page)).toContainText("Hold Space");
+    // Never a swipe at a keyboard.
+    await expect(said(page)).not.toContainText(/swipe/i);
+    for (let step = 1; step < 7; step++)
+      await action(page, "tour-next").click();
+    await expect(tour(page)).toHaveAttribute("data-step", "commands");
+    await expect(action(page, "tour-skip")).toHaveCount(0);
+    await action(page, "tour-done").click();
+    await expect(tour(page)).toHaveCount(0);
+    await keyboardSolve(page);
+    await expect(rows(page)).toHaveCount(1);
+    await page.reload();
+    await expect(page.locator('[data-part="time"]')).toBeVisible();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(tour(page)).toHaveCount(0);
+  });
+
+  test("keys walk it and never reach the timer; Escape skips", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(tour(page)).toBeVisible();
+    // Space and the arrows walk the steps; no attempt starts under the tour.
+    await page.keyboard.press("Space");
+    await expect(tour(page)).toHaveAttribute("data-step", "scramble");
+    await page.keyboard.press("ArrowRight");
+    await expect(tour(page)).toHaveAttribute("data-step", "penalty");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await expect(tour(page)).toHaveAttribute("data-step", "penalty");
+    // The penalty keys try themselves on the demo time, which is saved nowhere.
+    const demo = page.locator('[data-part="tour-demo"]');
+    await page.keyboard.press("Digit2");
+    await expect(demo).toHaveAttribute("data-shown", "plus2");
+    await page.keyboard.press("KeyD");
+    await expect(demo).toHaveAttribute("data-shown", "dnf");
+    await page.keyboard.press("Backspace");
+    await expect(demo).toHaveAttribute("data-shown", "delete");
+    await page.keyboard.press(
+      process.platform === "darwin" ? "Meta+KeyZ" : "Control+KeyZ",
+    );
+    await expect(demo).not.toHaveAttribute("data-shown");
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
+    await page.keyboard.press("Escape");
+    await expect(tour(page)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
+    // Straight after, Space is the timer's.
+    await keyboardSolve(page);
+    await expect(rows(page)).toHaveCount(1);
+    await page.reload();
+    await expect(page.locator('[data-part="time"]')).toBeVisible();
+    await expect(tour(page)).toHaveCount(0);
+  });
+
+  test("Skip in one press", async ({ page }) => {
+    await page.goto("/");
+    await action(page, "tour-skip").click();
+    await expect(tour(page)).toHaveCount(0);
+    await keyboardSolve(page);
+    await expect(rows(page)).toHaveCount(1);
+  });
+});
+
+test.describe("someone who used the app before the tour", () => {
+  test.use({ welcome: true });
+
+  test("is not shown it, and can start it from Settings", async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("cubehaus.started", "1");
+    });
+    await page.goto("/");
+    await expect(page.locator('[data-part="time"]')).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(tour(page)).toHaveCount(0);
+    await page.goto("/#/settings/keys");
+    await page.locator('[data-action="tour-open"]').click();
+    await expect(tour(page)).toBeVisible();
+    await expect(page).toHaveURL(/#\/tour$/);
+    await page.keyboard.press("Escape");
+    await expect(tour(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/$/);
+    await keyboardSolve(page);
+    await expect(rows(page)).toHaveCount(1);
+  });
+});
+
+test.describe("the tour again", () => {
+  test("from the command palette and the help sheet", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator('[data-part="time"]')).toBeVisible();
+    await expect(tour(page)).toHaveCount(0);
+    await page.keyboard.press(
+      process.platform === "darwin" ? "Meta+KeyK" : "Control+KeyK",
+    );
+    await page.keyboard.type("Tour");
+    await page.keyboard.press("Enter");
+    await expect(tour(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tour(page)).toHaveCount(0);
+    await page.keyboard.press("Shift+Slash");
+    await page
+      .locator('[data-part="keys-help"] [data-action="tour-open"]')
+      .click();
+    await expect(tour(page)).toBeVisible();
+    await action(page, "tour-skip").click();
+    await expect(tour(page)).toHaveCount(0);
+    await keyboardSolve(page);
+    await expect(rows(page)).toHaveCount(1);
+  });
+});
+
+test.describe("a new person on a touch phone", () => {
+  test.use({
+    welcome: true,
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("is taught by touch; the swipes are tried on a demo time", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    test.skip(
+      !(await touchScreen(page)),
+      "this browser does not report a touch screen for an emulated phone",
+    );
+    await expect(tour(page)).toHaveAttribute("data-input", "touch");
+    await expect(page.locator('[data-part="tour-dots"] i')).toHaveCount(6);
+    await expect(said(page)).toContainText("Hold the screen");
+    // Never a hover or a key on a phone.
+    await expect(tour(page)).not.toContainText(/point at|click|kbd/i);
+    await expect(tour(page).locator("kbd")).toHaveCount(0);
+    await action(page, "tour-next").tap();
+    await expect(tour(page)).toHaveAttribute("data-step", "swipe");
+    const demo = page.locator('[data-part="tour-demo"]');
+    const box = await demo.boundingBox();
+    if (!box) throw new Error("no demo time");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await demo.dispatchEvent("pointerdown", {
+      pointerId: 7,
+      clientX: x,
+      clientY: y,
+      isPrimary: true,
+    });
+    await demo.dispatchEvent("pointermove", {
+      pointerId: 7,
+      clientX: x - 80,
+      clientY: y,
+    });
+    await demo.dispatchEvent("pointerup", {
+      pointerId: 7,
+      clientX: x - 80,
+      clientY: y,
+    });
+    await expect(demo).toHaveAttribute("data-shown", "delete");
+    await expect(demo).toContainText("Deleted");
+    for (let step = 2; step < 6; step++) await action(page, "tour-next").tap();
+    await action(page, "tour-done").tap();
+    await expect(tour(page)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('[data-part="time"]')).toBeVisible();
+    await expect(tour(page)).toHaveCount(0);
+  });
+});
+
+// The first run takes the browser's language (DESIGN.md 18d).
+for (const [locale, skip, lang] of [
+  ["ru-RU", "Пропустить", "ru"],
+  ["en-US", "Skip", "en"],
+] as const) {
+  test.describe(`the first run in ${locale}`, () => {
+    test.use({ welcome: true, locale });
+
+    test("speaks the browser's language", async ({ page }) => {
+      await page.goto("/");
+      await expect(action(page, "tour-skip")).toHaveText(skip);
+      await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    });
+  });
+}

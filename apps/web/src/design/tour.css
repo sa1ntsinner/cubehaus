@@ -1,0 +1,215 @@
+/*
+ * The tour (screens/Tour.tsx): the screen dimmed to the ground, the part a step is about
+ * cut out of the dim with a hairline round it, and a small card beside it on the ground
+ * colour. No accent, no shadow: the hairline and the dim are the only depth.
+ */
+[data-part="tour"] {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  font-family: var(--font-ui);
+  color: var(--ink);
+  animation: tour-in 180ms var(--ease) both;
+}
+@keyframes tour-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The dim, with the parts cut out of it (a path from screens/Tour.tsx). */
+[data-part="tour-dim"] {
+  position: absolute;
+  inset: 0;
+  fill: color-mix(in srgb, var(--ground) 84%, transparent);
+}
+/* The hairline round each part cut out. */
+[data-part="tour-ring"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ink) 38%, transparent);
+}
+
+/* Only the card and what stands round a live part take a press; the part itself is the
+   timer's own (the scramble under the pointer or a finger). */
+[data-part="tour"],
+[data-part="tour-dim"],
+[data-part="tour-ring"] {
+  pointer-events: none;
+}
+[data-part="tour-block"],
+[data-part="tour-card"] {
+  pointer-events: auto;
+}
+
+[data-part="tour-block"] {
+  position: absolute;
+}
+
+[data-part="tour-card"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  padding: 18px 20px 6px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 14px;
+  background: var(--ground);
+  transition: transform 260ms var(--ease);
+}
+/* A phone on its side: narrower, so it can stand beside the time instead of over it. */
+@media (max-height: 460px) and (orientation: landscape) {
+  [data-part="tour-card"] {
+    width: 300px;
+    padding-top: 14px;
+  }
+}
+[data-part="tour-step"] {
+  animation: tour-step-in 160ms var(--ease) both;
+}
+@keyframes tour-step-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+[data-part="tour-said"] {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+  outline: none;
+  text-wrap: pretty;
+}
+[data-part="tour-said"] kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  box-sizing: border-box;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent);
+  border-radius: 5px;
+  font: 600 13px / 1.5 var(--font-ui);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* The demo time: tried by a finger (swipes) or the keys (penalties), saved nowhere. */
+[data-part="tour-demo"] {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  margin: 14px 0 2px;
+  padding: 10px 0 6px;
+  overflow: hidden;
+}
+[data-part="tour-demo"][data-input="touch"] {
+  cursor: grab;
+}
+[data-part="tour-demo-time"] {
+  font: 700 44px / 1 var(--font-solid);
+  font-variant-numeric: tabular-nums;
+  transition:
+    transform 220ms var(--ease),
+    opacity 220ms var(--ease);
+}
+[data-part="tour-demo"][data-shown="delete"] [data-part="tour-demo-time"] {
+  opacity: 0.18;
+  text-decoration: line-through;
+  text-decoration-thickness: 3px;
+}
+[data-part="tour-demo"][data-shown="plus2"] [data-part="tour-demo-time"] {
+  color: var(--warn);
+}
+[data-part="tour-demo"][data-shown="dnf"] [data-part="tour-demo-time"] {
+  color: var(--error);
+}
+[data-part="tour-demo-word"] {
+  min-height: 20px;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--dim);
+}
+
+/* With no average on the screen yet, the slot it will be. */
+[data-part="tour-stats"] {
+  margin: 14px 0 2px;
+  text-align: center;
+}
+[data-part="tour-stats"] span {
+  font: 15px / 1 var(--font-mono);
+  color: var(--dim);
+}
+[data-part="tour-stats"] b {
+  font: 700 26px / 1 var(--font-solid);
+}
+
+/* Skip at the start, where the step is in the middle, Back and Next at the end. */
+[data-part="tour-foot"] {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin: 8px -10px 0;
+}
+[data-part="tour-foot"] > span:last-child {
+  display: flex;
+  justify-content: flex-end;
+}
+[data-action="tour-skip"] {
+  justify-self: start;
+}
+[data-part="tour-foot"] button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--dim);
+  font: 500 15px / 1 var(--font-ui);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-part="tour-foot"] button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+[data-part="tour-foot"]
+  :is([data-action="tour-next"], [data-action="tour-done"]) {
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  [data-part="tour-foot"] button:hover {
+    color: var(--ink);
+  }
+}
+[data-part="tour-dots"] {
+  grid-column: 2;
+  display: flex;
+  gap: 6px;
+  padding: 0 6px;
+}
+[data-part="tour-dots"] i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+[data-part="tour-dots"] i[data-on] {
+  background: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-part="tour"],
+  [data-part="tour-step"] {
+    animation: none;
+  }
+  [data-part="tour-card"],
+  [data-part="tour-demo-time"] {
+    transition: none;
+  }
+}

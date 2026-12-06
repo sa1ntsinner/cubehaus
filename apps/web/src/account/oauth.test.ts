@@ -546,3 +546,52 @@ it("deletes an account that signs in only through providers, with its identities
   ]);
   expect((await user.api("auth/account")).status).toBe(401);
 });
+
+it("names the sign-ins this server is set up for, and whether it can send email", async () => {
+  const answer = await browser().api("auth/providers");
+  expect(answer.status).toBe(200);
+  expect(answer.headers.get("cache-control")).toBe("no-store");
+  expect(await answer.json()).toEqual({
+    providers: ["google", "apple", "github", "wca"],
+    email: true,
+  });
+  expect((await browser().api("auth/providers", {})).status).toBe(405);
+  // A server with no provider and no way to send mail says so, and starts none.
+  const bare = await localWorker(0, false);
+  try {
+    const response = await fetch(`${bare.origin}/api/auth/providers`);
+    expect(await response.json()).toEqual({ providers: [], email: false });
+    const start = await fetch(`${bare.origin}/api/auth/oauth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider: "google", device: device() }),
+    });
+    expect(start.status).toBe(503);
+  } finally {
+    await bare.close();
+  }
+});
+
+it("asks Google for openid, email and profile only, and keeps the name it gives", async () => {
+  const user = browser();
+  const start = await user.api("auth/oauth", {
+    provider: "google",
+    device: device(),
+  });
+  const { url } = (await start.json()) as { url: string };
+  expect(new URL(url).searchParams.get("scope")).toBe("openid email profile");
+  // An address Google does not speak for (no Gmail, no Workspace domain): the name is
+  // what the account shows.
+  fake.as("google", {
+    sub: "g-named",
+    email: "named@example.invalid",
+    email_verified: true,
+    name: "  Ada   Example ",
+  });
+  expect(await signIn(user, "google")).toBe("ok");
+  const shown = await account(user);
+  expect(shown.email).toBeNull();
+  expect(shown.methods).toEqual([
+    { provider: "google", email: null, name: "Ada Example", wcaId: null },
+  ]);
+});

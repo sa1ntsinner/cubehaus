@@ -64,6 +64,67 @@ test("a database engine whose first load is cut off still opens", async ({
   await expect(solves(page)).toHaveAttribute("data-solve-id", id as string);
 });
 
+// Cut off again on its second way (the whole file fetched after the stream failed), the
+// engine's load gave up for good: "Exception loading sqlite3 module: RuntimeError:
+// Aborted(NetworkError ...)", and the history stayed closed in that page until a reload
+// (2026-12-06). A dropped connection on a first visit, before the engine is kept for
+// offline use, does that. The engine is fetched again.
+test("a database engine whose load fails twice over still opens", async ({
+  page,
+  context,
+}) => {
+  let requests = 0;
+  await context.route(/\/sqlite3-[\w-]+\.wasm$/, (route) => {
+    if (requests++ < 3) return route.abort();
+    return route.continue();
+  });
+  await page.goto("/");
+  await expectPersistent(page);
+  expect(requests).toBeGreaterThan(3);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
+  const id = await solves(page).getAttribute("data-solve-id");
+  await context.unroute(/\/sqlite3-[\w-]+\.wasm$/);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expectPersistent(page);
+  await expect(solves(page)).toHaveAttribute("data-solve-id", id as string);
+});
+
+// The SAH pool makes its slots one by one on its very first start, and only when it finds
+// none: a page left in between (a reload 40-50 ms into the first visit, in WebKit) leaves
+// one. The database took it and its journal found none ("SAH pool is full"), so the
+// history never opened again in that browser (2026-12-06). One empty slot is what such a
+// cut-off start leaves behind.
+test("a history whose pool was cut off on the first visit still opens and keeps a solve", async ({
+  page,
+  baseURL,
+}) => {
+  const seed = new URL("/__seed", baseURL).href;
+  await page.route(seed, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<!doctype html>" }),
+  );
+  await page.goto(seed);
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const pool = await root.getDirectoryHandle(".opfs-sahpool", {
+      create: true,
+    });
+    const opaque = await pool.getDirectoryHandle(".opaque", { create: true });
+    const slot = await opaque.getFileHandle("cutoff", { create: true });
+    const writable = await slot.createWritable();
+    await writable.write(new Uint8Array(4096));
+    await writable.close();
+  });
+  await page.goto("/");
+  await expectPersistent(page);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
+  const id = await solves(page).getAttribute("data-solve-id");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expectPersistent(page);
+  await expect(solves(page)).toHaveAttribute("data-solve-id", id as string);
+});
+
 test("solves the person deleted are not said to be cleared by the browser", async ({
   page,
 }) => {

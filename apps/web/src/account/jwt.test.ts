@@ -190,7 +190,7 @@ it("sends each provider to its authorize address with state, PKCE and the fixed 
     google: [
       "https://accounts.google.com/o/oauth2/v2/auth",
       "g-id",
-      "openid email",
+      "openid email profile",
     ],
     github: ["https://github.com/login/oauth/authorize", "gh-id", "user:email"],
     wca: [

@@ -376,7 +376,20 @@ export function XCross({ app, view, t }: TrainerProps) {
                 </div>
               ) : (
                 <div data-part="tr-actions">
-                  <button ref={main} type="submit" data-action="tr-primary">
+                  <button
+                    ref={main}
+                    type="submit"
+                    data-action="tr-primary"
+                    // While the solution is being written the field keeps the
+                    // focus, as with the move keys. WebKit scrolls the page to
+                    // show the focused field and scrolls it back when the
+                    // field loses focus; that happened between press and
+                    // release, so the release landed on another key and the
+                    // check never ran.
+                    onPointerDown={
+                      entering ? (down) => down.preventDefault() : undefined
+                    }
+                  >
                     {entering ? t.x.check : t.x.reveal}
                   </button>
                   {!entering && (

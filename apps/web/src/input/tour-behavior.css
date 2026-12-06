@@ -1,0 +1,9 @@
+/*
+ * The tour's demo time takes a finger's swipe itself: the page does not scroll or select
+ * under it (screens/Tour.tsx).
+ */
+[data-part="tour-demo"] {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}

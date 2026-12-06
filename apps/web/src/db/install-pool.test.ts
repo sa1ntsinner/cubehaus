@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { installWhileHeld } from "./install-pool";
+import { installWhileHeld, keepRoom, loadAgain } from "./install-pool";
 
 const held = () =>
   new DOMException(
@@ -69,4 +69,87 @@ test("any other failure is not waited for", async () => {
     ),
   ).rejects.toBe(error);
   expect(waits).toEqual([]);
+});
+
+/** A pool as the library keeps it: its slots, and the names given out of them. */
+function slots(capacity: number, files: number) {
+  return {
+    capacity,
+    getFileCount: () => files,
+    async reserveMinimumCapacity(min: number) {
+      this.capacity = Math.max(this.capacity, min);
+      return this.capacity;
+    },
+  };
+}
+
+test("a pool whose first making was cut off is filled up to its usual size", async () => {
+  // The library makes its slots one by one, only when it finds none, and a page left in
+  // between leaves one: the database takes it, and its journal has none (2026-12-06).
+  const pool = slots(1, 1);
+  expect(await keepRoom(pool)).toBe(pool);
+  expect(pool.capacity).toBe(6);
+});
+
+test("a pool with more files than its usual size keeps room for a journal", async () => {
+  const pool = slots(6, 6);
+  await keepRoom(pool);
+  expect(pool.capacity).toBe(8);
+  const roomy = slots(10, 2);
+  await keepRoom(roomy);
+  expect(roomy.capacity).toBe(10);
+});
+
+test("a pool that cannot grow is still opened as it is", async () => {
+  const pool = {
+    getFileCount: () => 1,
+    reserveMinimumCapacity: async () => {
+      throw new DOMException("full", "QuotaExceededError");
+    },
+  };
+  expect(await keepRoom(pool)).toBe(pool);
+});
+
+test("an engine whose load is cut off is fetched again", async () => {
+  const waits: number[] = [];
+  let tries = 0;
+  const engine = await loadAgain(
+    async () => {
+      // WebKit's words, after the library's second way failed too (monkey seed 1001).
+      if (++tries < 3)
+        throw new Error(
+          "RuntimeError: Aborted(NetworkError:  A network error occurred.)",
+        );
+      return "engine";
+    },
+    { sleep: async (ms) => void waits.push(ms) },
+  );
+  expect(engine).toBe("engine");
+  expect(waits).toEqual([250, 500]);
+});
+
+test("an engine that does not load for other reasons fails at once, and a cut-off one in time", async () => {
+  const waits: number[] = [];
+  const broken = new Error("RuntimeError: Aborted(CompileError)");
+  await expect(
+    loadAgain(
+      async () => {
+        throw broken;
+      },
+      { sleep: async (ms) => void waits.push(ms) },
+    ),
+  ).rejects.toBe(broken);
+  expect(waits).toEqual([]);
+  const offline = new TypeError("Failed to fetch");
+  await expect(
+    loadAgain(
+      async () => {
+        throw offline;
+      },
+      { sleep: async (ms) => void waits.push(ms) },
+    ),
+  ).rejects.toBe(offline);
+  const total = waits.reduce((sum, ms) => sum + ms, 0);
+  expect(total).toBeGreaterThanOrEqual(10_000);
+  expect(total).toBeLessThanOrEqual(20_000);
 });

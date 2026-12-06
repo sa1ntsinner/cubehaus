@@ -12,6 +12,8 @@ import { holdingFaces } from "@cubehaus/cube/holding";
 import { type SplitStanding, splitSummary } from "@cubehaus/stats";
 import type { ColourSeries, ProgressScope } from "@cubehaus/storage";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AccountRow } from "../account/AccountRow";
+import type { AccountClient } from "../account/client";
 import { formatOfficial, useOfficialRecords } from "../account/wca-records";
 import type { AppView } from "../app-state";
 import { localDayKey } from "../day";
@@ -103,8 +105,11 @@ export function Progress({
   words: text,
   social,
   localStats,
+  account,
 }: {
   view: AppView;
+  /** Signed out with no solves here: the way to bring them from another device. */
+  account?: AccountClient;
   dbMessage: string | null;
   words: Text;
   /** The profile: its photo and the streak stand at the top, the way into it. */
@@ -631,6 +636,18 @@ export function Progress({
             : labels.none}
         </p>
       )}
+      {details?.count === 0 &&
+        account &&
+        view.rows.length === 0 &&
+        view.sessions.length <= 1 && (
+          <AccountRow
+            client={account}
+            language={text.language}
+            from="#/progress"
+            text="elsewhere"
+            as="p"
+          />
+        )}
       {details && details.count > 0 && (
         <>
           {current ? (

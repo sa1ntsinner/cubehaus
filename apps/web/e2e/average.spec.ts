@@ -670,3 +670,44 @@ for (const [name, viewport, touch] of [
       await expect(page.locator("dialog[open]")).toHaveCount(0);
     });
   });
+
+// An average asked for with its key opens once its solves are read. A press on the page
+// in that gap met no window: the window then came up over the press, which did nothing,
+// neither the DNF pressed nor a close (monkey seed 1001 step 291, Chromium, 2026-12-06).
+// A press before the window is there says no to it, and does what it pressed.
+test("a press made while an average's solves are read keeps the window from coming up over it", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      ...args: Parameters<Worker["postMessage"]>
+    ) {
+      if ((window as unknown as { slowDb?: boolean }).slowDb)
+        setTimeout(() => send.apply(this, args), 400);
+      else send.apply(this, args);
+    } as Worker["postMessage"];
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSixty(page);
+  const dnf = page.locator('[data-action="penalty-dnf"]');
+  await expect(dnf).toBeVisible();
+  // The key alone opens it.
+  await page.keyboard.press("a");
+  await expect(averageWindow(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.evaluate(() => {
+    (window as unknown as { slowDb?: boolean }).slowDb = true;
+  });
+  await page.keyboard.press("a");
+  const box = await boxOf(dnf);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(1500);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator('main [data-part="time"]')).toHaveAttribute(
+    "data-penalty",
+    "dnf",
+  );
+});

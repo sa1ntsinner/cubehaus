@@ -17,6 +17,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { AccountPill } from "../account/AccountPill";
+import { AccountRow } from "../account/AccountRow";
 import { AccountSettings } from "../account/AccountSettings";
 import type { AccountClient } from "../account/client";
 import { accountWords } from "../account/words";
@@ -62,6 +63,7 @@ import {
 } from "../settings";
 import type { Text } from "../text";
 import { isThemeChoice } from "../theme";
+import { tourWords } from "../tour-words";
 import { appVersion } from "../version";
 import {
   DEFAULT_SIZES,
@@ -199,6 +201,12 @@ function ShortcutSettings({
       )}
       <div id="keymap-list" data-part="keymap-list">
         <ul>
+          <li data-setting="tour">
+            <span>{tourWords[language].open}</span>{" "}
+            <a href="#/tour" data-action="tour-open">
+              {t.keysOpen}
+            </a>
+          </li>
           {isTouchScreen() && (
             <li data-setting="gestures">
               <span>{words.gestures.guide}</span>{" "}
@@ -1396,6 +1404,12 @@ export function Settings({
         {section === "data" && (
           <>
             <ul data-part="data">
+              <AccountRow
+                client={account}
+                language={words.language}
+                from="#/settings/data"
+                text="everywhere"
+              />
               <li
                 data-setting="import"
                 onDragOver={(event) => {

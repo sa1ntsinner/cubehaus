@@ -10,6 +10,7 @@ import {
   inspectionOff,
   keyboardSolve,
   sessionButton,
+  tourSeen,
 } from "./helpers";
 
 // Colour neutrality: the cross colour assigned per scramble, kept with the solve, the
@@ -99,6 +100,7 @@ test("an assigned colour is shown, kept with the solve, and survives reload and 
   expect(backup.tables.solve[0]?.scramble).toBe(timed);
 
   const other = await browser.newContext(baseURL ? { baseURL } : {});
+  await tourSeen(other);
   try {
     const fresh = await other.newPage();
     await fresh.goto("/");

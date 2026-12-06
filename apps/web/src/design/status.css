@@ -40,7 +40,8 @@
       [data-kind="unsaved"],
       [data-kind="copy"],
       [data-kind="home"],
-      [data-kind="wiped"]
+      [data-kind="wiped"],
+      [data-kind="account"]
     )
   )
   :is(a, button) {
@@ -57,11 +58,37 @@
         [data-kind="unsaved"],
         [data-kind="copy"],
         [data-kind="home"],
-        [data-kind="wiped"]
+        [data-kind="wiped"],
+        [data-kind="account"]
       )
     )
     :is(a, button):hover {
     text-decoration-line: underline;
+  }
+}
+/* The account's offer: Sign in is the main action, Not now the quiet one (500, `dim`). */
+[data-part="db-state"][data-kind="account"] > [data-action="account-offer-no"] {
+  font-weight: 500;
+  color: var(--dim);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-part="db-state"][data-kind="account"]
+    > [data-action="account-offer-no"]:hover {
+    color: var(--ink);
+  }
+}
+@media (pointer: coarse) {
+  [data-part="db-state"][data-kind="account"] > button {
+    min-height: 44px;
+  }
+}
+/* Narrow, the words take their line and the two actions the next, from the same edge. */
+@media (max-width: 599px) {
+  [data-part="db-state"][data-kind="account"] > span {
+    display: block;
+  }
+  [data-part="db-state"][data-kind="account"] > [data-action="account-offer"] {
+    margin-inline-start: 0;
   }
 }
 
@@ -72,6 +99,38 @@
     min-width: 44px;
     min-height: 44px;
     margin-inline-start: 0;
+  }
+}
+
+/*
+ * Signed out, the way to an account where solves are kept or brought (account/AccountRow):
+ * in Settings › Data a row like its neighbours, its action 600 `ink`; under an empty
+ * Progress the empty line's own quiet words, with the same action.
+ */
+[data-part="account-row"] > a {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+  text-underline-offset: 0.2em;
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-part="account-row"] > a:hover {
+    text-decoration-line: underline;
+  }
+}
+p[data-part="account-row"] {
+  margin: var(--s2) 0 0;
+  font-size: 17px;
+  color: var(--dim);
+}
+p[data-part="account-row"] > a {
+  margin-inline-start: var(--s1);
+}
+@media (pointer: coarse) {
+  [data-part="account-row"] > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
 

@@ -8,6 +8,7 @@ import { padWords } from "./pad/words";
 import { resultsWords } from "./screens/drill-results-words";
 import { socialWords } from "./social/words";
 import { texts } from "./text";
+import { tourWords } from "./tour-words";
 import { GUIDES } from "./trainers/guides";
 import { trainerWords } from "./trainers/words";
 
@@ -24,6 +25,7 @@ const catalogues: Record<string, { en: unknown; ru: unknown }> = {
   trainers: trainerWords,
   guides: GUIDES,
   results: resultsWords,
+  tour: tourWords,
 };
 
 /** Each key path and its value's kind; arrays count their items. */

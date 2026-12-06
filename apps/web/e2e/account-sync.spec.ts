@@ -6,7 +6,12 @@ import cstimer from "../../../packages/importers/src/fixtures/cstimer-small.json
 import { appleTestKey, fakeProvider } from "../server/fake-provider";
 import { clientKeyOf, localWorker } from "../server/local-fixture";
 import { expect, test } from "./fixtures";
-import { chooseDataFile, sessionButton, sessionNames } from "./helpers";
+import {
+  chooseDataFile,
+  sessionButton,
+  sessionNames,
+  tourSeen,
+} from "./helpers";
 
 const password = "browser-test-password";
 const email = "browser-sync@example.invalid";
@@ -21,7 +26,7 @@ async function signIn(page: Page, address = email) {
   await page.goto("/#/settings/account");
   await page.getByLabel("Email", { exact: true }).fill(address);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
     timeout: 15000,
   });
@@ -120,6 +125,8 @@ test("two signed-in browsers exchange solves and comments without reloading", as
       ).status,
     ).toBe(200);
     const second = await browser.newContext({ baseURL });
+    // A device after its first run: the tour would cover the timer.
+    await tourSeen(second);
     try {
       const other = await second.newPage();
       await signIn(page);
@@ -190,7 +197,7 @@ test("signing in to another account asks once, and starting clean leaves the oth
       .click();
     await page.getByLabel("Email", { exact: true }).fill(accounts[1] ?? "");
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(
       page.getByText(
         "This browser has solves from another account. Add them to this account, or remove them from this browser?",
@@ -300,12 +307,13 @@ test("a reset link sets a new password in the browser, and deleting the account 
     await expect(page.getByRole("status")).toHaveText("Password changed");
     await page.getByLabel("Email", { exact: true }).fill(address);
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.getByRole("alert")).toHaveText(
-      "Check your email and password",
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    // A wrong password gets the answer a new address gets: nobody learns which it was.
+    await expect(page.getByRole("status")).toHaveText(
+      `If ${address} is new here, we sent it a link to create your account. If you have an account, check the password.`,
     );
     await page.getByLabel("Password", { exact: true }).fill(replacement);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await synced(page);
     await page.getByRole("button", { name: "Delete account" }).click();
     await page.getByLabel("Password", { exact: true }).fill(password);
@@ -387,7 +395,7 @@ test("a provider sign-in asks before linking to the account with its email, link
       address,
     );
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     const google = page.locator('[data-method="google"]');
     await expect(google).toContainText(address, { timeout: 15000 });
     await expect(
@@ -459,7 +467,7 @@ test("adds a passkey to a signed-in account and signs in with it", async ({
     await page.goto(`${origin}/#/settings/account`);
     await page.getByLabel("Email", { exact: true }).fill(passkeyEmail);
     await page.getByLabel("Password", { exact: true }).fill(passkeyPassword);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
       timeout: 15000,
     });
@@ -517,6 +525,8 @@ test("a sign-in where both sides hold solves asks which devices to keep, and the
     await expect(page.locator('[data-part="source-sheet"]')).toHaveCount(0);
 
     const second = await browser.newContext({ baseURL });
+    // A device after its first run: the tour would cover the timer.
+    await tourSeen(second);
     try {
       const other = await second.newPage();
       await other.goto("/");
@@ -532,7 +542,7 @@ test("a sign-in where both sides hold solves asks which devices to keep, and the
         await other.getByLabel("Email", { exact: true }).fill(address);
         await other.getByLabel("Password", { exact: true }).fill(password);
         await other
-          .getByRole("button", { name: "Sign in", exact: true })
+          .getByRole("button", { name: "Continue", exact: true })
           .click();
         await expect(sheet).toBeVisible({ timeout: 15000 });
       }
@@ -551,7 +561,7 @@ test("a sign-in where both sides hold solves asks which devices to keep, and the
       await other.keyboard.press("Escape");
       await expect(sheet).toHaveCount(0);
       await expect(
-        other.getByRole("button", { name: "Sign in", exact: true }),
+        other.getByRole("button", { name: "Continue", exact: true }),
       ).toBeVisible();
       await other.goto("/");
       await expect(solves(other)).toHaveCount(2);
@@ -696,6 +706,8 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
       userAgent:
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
     });
+    // A device after its first run: the tour would cover the timer.
+    await tourSeen(second);
     try {
       const other = await second.newPage();
       await other.goto("/");
@@ -772,18 +784,15 @@ test("offline, the sign-in form's fields and links are disabled with its buttons
   try {
     await page.goto("/#/settings/account");
     const email = page.getByLabel("Email", { exact: true });
-    const register = page.getByRole("button", { name: "Create account" });
+    const forgot = page.getByRole("button", { name: "Forgot password?" });
     await expect(email).toBeEnabled();
-    await expect(register).toBeEnabled();
+    await expect(forgot).toBeEnabled();
     await page.context().setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
     await expect(page.locator('[data-part="account-submit"]')).toBeDisabled();
     await expect(email).toBeDisabled();
     await expect(page.getByLabel("Password", { exact: true })).toBeDisabled();
-    await expect(register).toBeDisabled();
-    await expect(
-      page.getByRole("button", { name: "Forgot password?" }),
-    ).toBeDisabled();
+    await expect(forgot).toBeDisabled();
     await page.context().setOffline(false);
   } finally {
     await worker.close();

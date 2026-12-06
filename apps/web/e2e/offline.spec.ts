@@ -14,6 +14,7 @@ import {
   keyboardSolve,
   sessionButton,
   switchSession,
+  tourSeen,
 } from "./helpers";
 import { pngFixture } from "./png";
 
@@ -96,6 +97,9 @@ const test = base.extend<{
 
 // Playwright documents service worker support for Chromium only; these pass in its
 // Firefox as well and stay off in WebKit, as before.
+// A device after its first run: the tour would cover the timer these tests use.
+test.beforeEach(({ context }) => tourSeen(context));
+
 test.skip(
   ({ browserName }) => browserName === "webkit",
   "Playwright documents service worker support for Chromium only.",

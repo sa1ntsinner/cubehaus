@@ -49,6 +49,7 @@
       <ul>
         <li>your email address, and a salted hash of your password if you set one;</li>
         <li>for each sign-in service you link: which service it is, the ID it gives you, the email address it vouches for, and the name it shares (Google and the WCA give your name, GitHub your username, Apple your name only the first time and only if you share it), and your WCA ID if you link WCA. From Google, cubehaus asks only for your basic profile and email address, and gets no access to anything else in your Google account;</li>
+        <li>the picture a sign-in service shows for you, if it has one: Google's profile photo, your GitHub avatar, your photo on the WCA site (Apple gives none). cubehaus's server fetches it from the service after you sign in with it or link it, and again only after your next sign-in with it (for GitHub and the WCA, also once for a service linked before pictures were kept), and keeps a copy of at most 64 KB. The apps show you only that copy, so the service is not asked each time you open cubehaus. The copy goes when you unlink the service or delete the account;</li>
         <li>if you link Apple, an encrypted token from Apple, used only to end that sign-in at Apple when you unlink Apple or delete the account;</li>
         <li>for each passkey you add, its public key and the date you added it (the key that signs in never leaves your device or password manager);</li>
         <li>your devices, with the names you give them;</li>
@@ -61,17 +62,18 @@
       <h2>Profile</h2>
       <p>With an account you can make a profile. It is private until you switch Public profile on, and you can switch it off again at any time. For it the account also keeps:</p>
       <ul>
-        <li>the name and the handle you choose, and when the handle last changed;</li>
+        <li>the name and the handle you choose, and when the handle last changed. The handle is your nickname: the apps show it, with your picture, wherever they show who is signed in. Until you choose one they show, from what the account already holds, your GitHub username, the name you typed, the name a sign-in service shares, or the part of your email address before the @;</li>
         <li>your photo, if you add one. It is cut and reduced to 256 pixels on your device before it is sent, so the original and its location or camera details never leave the device;</li>
+        <li>which picture the account shows: your photo, one sign-in service's picture, or none. Until you choose, it shows you the picture of the service you linked first;</li>
         <li>whether the profile is public, whether your times are shown, and when you accepted the <a href="terms.html">rules</a>;</li>
         <li>a summary your device works out from your solves: your streak, the days you practised in the last year, the number of solves, your achievements, and your best single and averages for each puzzle;</li>
         <li>the profiles you follow and the profiles you blocked;</li>
         <li>reports you send about a profile: the reason, your note, and the name the profile had at that moment.</li>
       </ul>
-      <p><b>While the profile is public</b>, anyone who has its link, <code>cubehaus.app/u/</code> and your handle, sees without signing in: your name, handle and photo, your WCA ID if you linked WCA, your streak, your practice days, the number of solves and your achievements. Achievements that name a time are shown only together with your times. <b>With Show my times on</b> they also see your best single and averages for each puzzle and your newest record. Your email address, your sign-in methods, your devices, your solves themselves and the people you follow are never shown. The page asks search engines not to list it.</p>
+      <p><b>While the profile is public</b>, anyone who has its link, <code>cubehaus.app/u/</code> and your handle, sees without signing in: your name, handle and picture, your WCA ID if you linked WCA, your streak, your practice days, the number of solves and your achievements. Achievements that name a time are shown only together with your times. <b>With Show my times on</b> they also see your best single and averages for each puzzle and your newest record. Your email address, your sign-in methods, your devices, your solves themselves and the people you follow are never shown. A sign-in service's picture is shown to others only if you chose it, or made the profile public while it was on show; one that arrives at a profile that is already public stays visible to you alone until you choose it. The page asks search engines not to list it.</p>
       <p><b>When you switch Public profile off</b>, or delete the photo or the account, the server stops showing it at once. A copy the network already made can stay for up to a minute (the photo: five minutes), and a browser that has already loaded the photo can keep it for up to a day.</p>
       <p>You follow a profile by typing its exact handle; there is no directory and no search. Nobody is told who follows them, and no follower numbers are shown. A report is read by the person who runs cubehaus and reaches them by email through the mail service named above, without your address; it does not tell the reported person who sent it. A profile that breaks the rules can be hidden, or its photo or name removed.</p>
-      <p>Download my data includes the profile, its photo, the profiles you follow and blocked, and your reports. Delete account removes them all, together with other people's follows of you.</p>
+      <p>Download my data includes the profile, its photo, the copies of the sign-in services' pictures, the profiles you follow and blocked, and your reports. Delete account removes them all, together with other people's follows of you.</p>
 
       <h2>Deleting your data</h2>
       <ul>
@@ -127,6 +129,7 @@
         <ul>
           <li>адрес почты и хеш пароля с солью, если вы задали пароль;</li>
           <li>для каждого привязанного сервиса входа: какой это сервис, ваш ID в нём, адрес почты, который он подтверждает, и имя, которое он передаёт (Google и WCA — ваше имя, GitHub — имя пользователя, Apple — имя только в первый раз и только если вы его не скрыли), а также ваш WCA ID, если вы привязали WCA. У Google cubehaus запрашивает только основной профиль и адрес почты и не получает доступа ни к чему другому в вашем аккаунте Google;</li>
+          <li>картинку, которую сервис входа показывает для вас, если она есть: фото профиля Google, аватар GitHub, фото на сайте WCA (Apple картинку не даёт). Сервер cubehaus загружает её у сервиса после входа через него или привязки, а снова — только после следующего входа через него (у GitHub и WCA — ещё один раз для сервиса, привязанного до того, как картинки начали храниться), и хранит копию не больше 64 КБ. Приложения показывают только эту копию, поэтому сервис не узнаёт о каждом открытии cubehaus. Копия удаляется, когда вы отвязываете сервис или удаляете аккаунт;</li>
           <li>если вы привязали Apple, зашифрованный токен Apple. Он нужен только для того, чтобы завершить этот вход в Apple, когда вы отвязываете Apple или удаляете аккаунт;</li>
           <li>для каждого добавленного ключа доступа его открытый ключ и дату добавления (ключ, которым выполняется вход, не покидает ваше устройство или менеджер паролей);</li>
           <li>ваши устройства с именами, которые вы им дали;</li>
@@ -139,17 +142,18 @@
         <h3>Профиль</h3>
         <p>С аккаунтом можно завести профиль. Он скрыт, пока вы не включите «Публичный профиль», и его можно снова выключить в любой момент. Для профиля аккаунт дополнительно хранит:</p>
         <ul>
-          <li>имя и ник, которые вы выбрали, и дату последней смены ника;</li>
+          <li>имя и ник, которые вы выбрали, и дату последней смены ника. Ник показывается вместе с картинкой везде, где приложения показывают, кто вошёл. Пока ник не выбран, вместо него показывается то, что аккаунт уже хранит: имя пользователя GitHub, имя, которое вы ввели, имя от сервиса входа или часть адреса почты до @;</li>
           <li>фото, если вы его добавили. Оно обрезается и уменьшается до 256 пикселей на устройстве до отправки, поэтому оригинал и сведения о месте съёмки и камере не покидают устройство;</li>
+          <li>какую картинку показывает аккаунт: ваше фото, картинку одного из сервисов входа или никакую. Пока вы не выбрали, вам показывается картинка сервиса, привязанного первым;</li>
           <li>публичен ли профиль, показаны ли результаты и когда вы приняли <a href="terms.html#ru">правила</a>;</li>
           <li>сводку, которую устройство считает по вашим сборкам: серию дней, дни практики за последний год, число сборок, достижения, лучшую сборку и лучшие средние по каждой головоломке;</li>
           <li>профили, на которые вы подписаны, и профили, которые вы заблокировали;</li>
           <li>ваши жалобы на профили: причину, заметку и имя профиля на тот момент.</li>
         </ul>
-        <p><b>Пока профиль публичен</b>, любой, у кого есть ссылка (<code>cubehaus.app/u/</code> и ваш ник), видит без входа: имя, ник и фото, WCA ID, если вы привязали WCA, серию дней, дни практики, число сборок и достижения. Достижения, в которых названо время, показываются только вместе с результатами. <b>Если включено «Показывать мои результаты»</b>, видны также лучшая сборка и лучшие средние по каждой головоломке и самый новый рекорд. Адрес почты, способы входа, устройства, сами сборки и те, на кого вы подписаны, не показываются никогда. Страница просит поисковые системы её не индексировать.</p>
+        <p><b>Пока профиль публичен</b>, любой, у кого есть ссылка (<code>cubehaus.app/u/</code> и ваш ник), видит без входа: имя, ник и картинку, WCA ID, если вы привязали WCA, серию дней, дни практики, число сборок и достижения. Достижения, в которых названо время, показываются только вместе с результатами. <b>Если включено «Показывать мои результаты»</b>, видны также лучшая сборка и лучшие средние по каждой головоломке и самый новый рекорд. Адрес почты, способы входа, устройства, сами сборки и те, на кого вы подписаны, не показываются никогда. Картинка сервиса входа видна другим, только если вы её выбрали или сделали профиль публичным, пока она была показана; картинка, появившаяся у уже публичного профиля, видна только вам, пока вы её не выберете. Страница просит поисковые системы её не индексировать.</p>
         <p><b>Когда вы выключаете «Публичный профиль»</b>, удаляете фото или аккаунт, сервер сразу перестаёт их показывать. Копия, уже сделанная сетью, может сохраняться до минуты (фото — до пяти минут), а браузер, который уже загрузил фото, может хранить его до суток.</p>
         <p>Подписаться можно, только введя точный ник; каталога и поиска нет. Никому не сообщается, кто на него подписан, и число подписчиков не показывается. Жалобу читает человек, который ведёт cubehaus; она приходит ему письмом через названный выше почтовый сервис, без вашего адреса, и не сообщает тому, на кого жалуются, кто её отправил. Профиль, нарушающий правила, может быть скрыт, а его фото или имя удалены.</p>
-        <p>«Скачать мои данные» включает профиль, фото, профили, на которые вы подписаны и которые заблокировали, и ваши жалобы. «Удалить аккаунт» удаляет всё это, а также подписки других людей на вас.</p>
+        <p>«Скачать мои данные» включает профиль, фото, копии картинок сервисов входа, профили, на которые вы подписаны и которые заблокировали, и ваши жалобы. «Удалить аккаунт» удаляет всё это, а также подписки других людей на вас.</p>
 
         <h3>Как удалить данные</h3>
         <ul>

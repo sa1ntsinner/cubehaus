@@ -17,6 +17,7 @@ import {
 import { appleClientSecret, base64url, verifyIdToken } from "./jwt";
 import { nativeBack } from "./native";
 import { passwordScheme } from "./password";
+import { pictureUrl, wcaAvatar } from "./picture";
 import { ApiError, canMail, type Env, json, readBody } from "./platform";
 
 /** Every provider, in the order a sign-in screen offers them. */
@@ -179,6 +180,11 @@ export type Profile = {
   verified: boolean;
   name: string | null;
   wcaId: string | null;
+  /**
+   * The address of the picture the service shows for the person, on the service's own
+   * picture host; null when it has none, absent when the service never gives one (Apple).
+   */
+  picture?: string | null | undefined;
   /** Apple's refresh token, kept (encrypted) only to revoke it later. */
   refresh?: string | undefined;
 };
@@ -295,6 +301,7 @@ export async function exchange(
         // Shown beside the method, and in place of an address Google does not vouch for.
         name: cleanName(claims.name),
         wcaId: null,
+        picture: pictureUrl(env, request, "google", claims.picture),
       };
     }
     let name: string | null = null;
@@ -364,10 +371,16 @@ export async function exchange(
       verified: !!email,
       name: cleanName(user.login),
       wcaId: null,
+      picture: pictureUrl(env, request, "github", user.avatar_url),
     };
   }
   const body = await fetchJson(urls.user ?? "", { headers });
-  const me = body.me as { id?: unknown; wca_id?: unknown; name?: unknown };
+  const me = body.me as {
+    id?: unknown;
+    wca_id?: unknown;
+    name?: unknown;
+    avatar?: unknown;
+  };
   if (typeof me?.id !== "number") throw new Error("No WCA user");
   const wcaId =
     typeof me.wca_id === "string" && /^\d{4}[A-Z]{4}\d{2}$/.test(me.wca_id)
@@ -380,6 +393,7 @@ export async function exchange(
     verified: false,
     name: cleanName(me.name),
     wcaId,
+    picture: wcaAvatar(env, request, me.avatar),
   };
 }
 
@@ -441,9 +455,10 @@ function insertIdentity(
   provider: string,
   profile: Profile,
 ) {
+  // The picture itself is fetched when the account is next loaded (picture.ts).
   return env.DB.prepare(`INSERT INTO auth_identity
-    (provider, subject, account, email, verified, name, wca_id, created)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`).bind(
+    (provider, subject, account, email, verified, name, wca_id, created, picture)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`).bind(
     provider,
     profile.subject,
     account,
@@ -452,6 +467,7 @@ function insertIdentity(
     profile.name,
     profile.wcaId,
     nowSeconds(),
+    profile.picture ?? null,
   );
 }
 
@@ -485,6 +501,7 @@ export async function linkPending(env: Env, request: Request, account: string) {
       verified: number;
       name: string | null;
       wca_id: string | null;
+      picture: string | null;
     }>();
   if (!row || row.target !== account) return { cookie: clear };
   const linked = await insertIdentity(env, account, row.provider, {
@@ -493,6 +510,7 @@ export async function linkPending(env: Env, request: Request, account: string) {
     verified: !!row.verified,
     name: row.name,
     wcaId: row.wca_id,
+    picture: row.picture,
   }).run();
   return {
     cookie: clear,
@@ -533,10 +551,19 @@ export async function settle(
   if (!flow.device) return { result: "failed", cookies };
   let account = owner?.account;
   if (account) {
-    // What the provider says now replaces what it said before; Apple's name stays.
-    await env.DB.prepare(`UPDATE auth_identity SET email = ?, verified = ?,
-      name = coalesce(?, name), wca_id = coalesce(?, wca_id)
-      WHERE provider = ? AND subject = ?`)
+    // What the provider says now replaces what it said before; Apple's name stays. A
+    // sign-in renews the picture's copy (fetched at the next load); a service that shows
+    // no picture any more takes its copy away.
+    const picture =
+      profile.picture === undefined
+        ? ""
+        : profile.picture === null
+          ? `, picture = NULL, picture_id = NULL, picture_type = NULL,
+            picture_data = NULL, picture_tried = ${nowSeconds()}`
+          : ", picture = ?7, picture_tried = 0";
+    await env.DB.prepare(`UPDATE auth_identity SET email = ?1, verified = ?2,
+      name = coalesce(?3, name), wca_id = coalesce(?4, wca_id)${picture}
+      WHERE provider = ?5 AND subject = ?6`)
       .bind(
         profile.email,
         profile.verified ? 1 : 0,
@@ -544,6 +571,7 @@ export async function settle(
         profile.wcaId,
         flow.provider,
         profile.subject,
+        ...(profile.picture ? [profile.picture] : []),
       )
       .run();
   } else {
@@ -558,8 +586,9 @@ export async function settle(
         // An app's own secret is its binder; a browser gets a cookie.
         const binder = flow.challenge ? null : random(32);
         await env.DB.prepare(`INSERT INTO auth_pending
-          (binder, target, provider, subject, email, verified, name, wca_id, expires)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          (binder, target, provider, subject, email, verified, name, wca_id, expires,
+            picture)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .bind(
             binder === null ? (flow.challenge ?? "") : await hash(binder),
             existing.id,
@@ -570,6 +599,7 @@ export async function settle(
             profile.name,
             profile.wcaId,
             nowSeconds() + pendingSeconds,
+            profile.picture ?? null,
           )
           .run();
         if (binder !== null)

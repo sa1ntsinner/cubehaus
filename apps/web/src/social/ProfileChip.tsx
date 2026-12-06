@@ -15,11 +15,14 @@ export function ProfileChip({
   stats,
   language,
   named = false,
+  label,
 }: {
   social: SocialClient;
   stats?: LocalStats;
   language: "en" | "ru";
   named?: boolean;
+  /** With `named`: the word that stands for the person (account/nickname.ts). */
+  label?: string;
 }) {
   const t = socialWords(language);
   const { me, photo, account } = useSyncExternalStore(
@@ -32,6 +35,7 @@ export function ProfileChip({
     stats?.snapshot ?? none.snapshot,
   );
   const streak = local?.streak;
+  const shown = label ?? (me?.name || (me?.handle ? `@${me.handle}` : ""));
   return (
     <a
       href="#/profile"
@@ -39,7 +43,7 @@ export function ProfileChip({
       data-action="profile"
       aria-label={
         named
-          ? me?.name || me?.handle
+          ? shown
             ? undefined
             : t.title
           : streak
@@ -49,14 +53,14 @@ export function ProfileChip({
       title={t.title}
     >
       {(account || !streak) && (
-        <Photo src={photo} name={me?.name ?? ""} handle={me?.handle ?? null} />
+        <Photo
+          src={photo}
+          name={label ?? me?.name ?? ""}
+          handle={me?.handle ?? null}
+        />
       )}
       {named
-        ? (me?.name || me?.handle) && (
-            <span data-part="profile-chip-name">
-              {me.name || `@${me.handle}`}
-            </span>
-          )
+        ? shown && <span data-part="profile-chip-name">{shown}</span>
         : streak && (
             <span
               data-part="people-streak"

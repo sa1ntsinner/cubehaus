@@ -900,11 +900,8 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 :is([data-action="coach-chart"], [data-action="coach-trainer"]) {
   padding: 0;
   font: inherit;
-  color: var(--dim);
-  text-decoration: underline;
-  text-decoration-color: var(--gutter);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
+  color: var(--ink);
+  font-weight: 500;
   white-space: nowrap;
   transition: color 120ms ease;
 }

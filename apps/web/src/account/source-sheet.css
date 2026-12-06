@@ -268,8 +268,6 @@ dialog[data-part="source-sheet"]::backdrop {
 @media (hover: hover) {
   [data-part="source-actions"] button:not([aria-disabled="true"]):hover {
     color: var(--ink);
-    text-decoration: underline 1px;
-    text-underline-offset: 0.2em;
   }
 }
 

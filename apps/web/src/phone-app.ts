@@ -45,6 +45,8 @@ interface CubehausPlugin {
     text: string;
     base64?: boolean;
   }): Promise<{ completed?: boolean }>;
+  /** Text to the share sheet (Messages, WhatsApp, Mail…); absent before 1.0.2. */
+  shareText(options: { text: string }): Promise<{ completed?: boolean }>;
   keepCopy(options: { text: string }): Promise<void>;
   copySettled(options: Record<string, never>): Promise<void>;
   copyInfo(options: Record<string, never>): Promise<{ solves: number }>;
@@ -181,6 +183,12 @@ export async function shareFile(
     text: encoded,
     base64: true,
   });
+  return completed !== false;
+}
+
+/** Hands text to the app's share sheet: true when it went somewhere. */
+export async function shareTextNative(text: string): Promise<boolean> {
+  const { completed } = await callNative("shareText", { text });
   return completed !== false;
 }
 

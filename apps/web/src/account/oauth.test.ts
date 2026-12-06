@@ -595,3 +595,310 @@ it("asks Google for openid, email and profile only, and keeps the name it gives"
     { provider: "google", email: null, name: "Ada Example", wcaId: null },
   ]);
 });
+
+type OwnProfile = {
+  handle: string | null;
+  photo: string | null;
+  photoFrom: string | null;
+  pictures: { from: string; id: string }[];
+};
+async function me(user: Browser) {
+  const response = await user.api("social/me");
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { profile: OwnProfile }).profile;
+}
+async function myPhoto(user: Browser, id?: string) {
+  const response = await user.api(`social/myphoto${id ? `?id=${id}` : ""}`);
+  return response.ok
+    ? ((await response.json()) as { id: string; type: string; data: string })
+    : null;
+}
+const publicPhoto = (id: string) =>
+  fetch(`${worker.origin}/api/social/photo/${id}`);
+/** These tests sign in more often than the hour's limit on starts from one address. */
+const unlimited = () => worker.query("DELETE FROM auth_rate");
+const copies = (account: string) =>
+  worker.query(`SELECT provider, picture_type AS type,
+    length(picture_data) AS size FROM auth_identity
+    WHERE account = '${account}' AND picture_id IS NOT NULL ORDER BY provider`);
+
+it("keeps a small copy of the picture a service shows, fetched once, and shows it to its owner only", async () => {
+  unlimited();
+  const user = browser();
+  fake.as("github", { sub: "5101", login: "pic_owner", picture: "#3a6ea5" });
+  expect(await signIn(user, "github")).toBe("ok");
+  const { id } = await account(user);
+  const first = await me(user);
+  expect(first.photo).toMatch(/^[a-f0-9]{32}$/);
+  expect(first.photoFrom).toBe("github");
+  expect(first.pictures).toEqual([{ from: "github", id: first.photo }]);
+  // Fetched at the first load after the sign-in, never again on the next loads.
+  await me(user);
+  expect(fake.pictureHits("github", "5101")).toBe(1);
+  const photo = await myPhoto(user);
+  expect(photo?.type).toBe("image/png");
+  expect(photo?.data.startsWith("iVBORw0KGgo")).toBe(true);
+  expect(copies(id)).toEqual([
+    { provider: "github", type: "image/png", size: photo?.data.length },
+  ]);
+  // Never chosen, so nobody else sees it, even with the address.
+  expect((await publicPhoto(first.photo ?? "")).status).toBe(404);
+  // Another account cannot read it.
+  const other = browser();
+  fake.as("github", { sub: "5102", login: "other_one" });
+  expect(await signIn(other, "github")).toBe("ok");
+  expect(await myPhoto(other, first.photo ?? "")).toBeNull();
+  expect((await me(other)).photo).toBeNull();
+});
+
+it("keeps nothing that is not a picture, too big, or not where the service said", async () => {
+  unlimited();
+  for (const [provider, sub, kind] of [
+    ["google", "g-pic-html", "html"],
+    ["github", "5201", "big"],
+  ] as const) {
+    const user = browser();
+    fake.as(provider, {
+      sub,
+      email: `${sub}@gmail.com`,
+      email_verified: true,
+      name: "Pic Test",
+      login: "pic_test",
+      picture: kind,
+    });
+    expect(await signIn(user, provider)).toBe("ok");
+    expect((await me(user)).photo).toBeNull();
+    // Tried once: not again on every load.
+    await me(user);
+    expect(fake.pictureHits(provider, sub)).toBe(1);
+  }
+  // A JPEG by its bytes is kept as a JPEG, whatever the answer called it.
+  const user = browser();
+  fake.as("google", {
+    sub: "g-pic-jpeg",
+    email: "g-pic-jpeg@example.invalid",
+    email_verified: true,
+    picture: "jpeg",
+  });
+  expect(await signIn(user, "google")).toBe("ok");
+  expect((await myPhoto(user))?.type).toBe("image/jpeg");
+});
+
+it("renews the copy at the next sign-in, and drops it when the service shows none", async () => {
+  unlimited();
+  const user = browser();
+  fake.as("github", { sub: "5301", login: "renewed", picture: "#aa3344" });
+  expect(await signIn(user, "github")).toBe("ok");
+  const before = await me(user);
+  fake.as("github", { sub: "5301", login: "renewed", picture: "#33aa44" });
+  expect(await signIn(user, "github")).toBe("ok");
+  const after = await me(user);
+  expect(after.photo).toMatch(/^[a-f0-9]{32}$/);
+  expect(after.photo).not.toBe(before.photo);
+  expect((await myPhoto(user))?.data).not.toBe(
+    (await myPhoto(user, before.photo ?? ""))?.data,
+  );
+
+  const wca = browser();
+  fake.as("wca", { sub: "5302", name: "Wca Person", picture: "#202020" });
+  expect(await signIn(wca, "wca")).toBe("ok");
+  expect((await me(wca)).photoFrom).toBe("wca");
+  // The person took their photo off the WCA's site: the copy goes at the next sign-in.
+  fake.as("wca", { sub: "5302", name: "Wca Person" });
+  expect(await signIn(wca, "wca")).toBe("ok");
+  expect((await me(wca)).photo).toBeNull();
+  const { id } = await account(wca);
+  expect(copies(id)).toEqual([]);
+});
+
+it("finds the picture of a GitHub or WCA identity kept before pictures were, at the next load", async () => {
+  unlimited();
+  const user = browser();
+  fake.as("github", { sub: "5401", login: "old_timer" });
+  expect(await signIn(user, "github")).toBe("ok");
+  fake.as("wca", { sub: "5402", wcaId: "2010OLDT01", name: "Old Timer" });
+  expect(await signIn(user, "wca", true)).toBe("linked");
+  const { id } = await account(user);
+  // As a database migrated with this account in it: no address, never tried.
+  worker.query(`UPDATE auth_identity SET picture = NULL, picture_id = NULL,
+    picture_type = NULL, picture_data = NULL, picture_tried = 0 WHERE account = '${id}'`);
+  fake.picture("github", "5401", "#445566");
+  fake.picture("wca", "5402", "#665544");
+  fake.person("2010OLDT01", {
+    person: {
+      wca_id: "2010OLDT01",
+      avatar: {
+        url: `${fake.origin}/wca/avatar/5402-full`,
+        thumb_url: `${fake.origin}/wca/avatar/5402`,
+        is_default: false,
+      },
+    },
+  });
+  const found = await me(user);
+  expect(found.pictures.map((picture) => picture.from)).toEqual([
+    "github",
+    "wca",
+  ]);
+  // The service linked first is the one shown until another is chosen.
+  expect(found.photoFrom).toBe("github");
+});
+
+it("shows the picture chosen, none, or an upload, and others see only a chosen one on a public profile", async () => {
+  unlimited();
+  const user = browser();
+  fake.as("github", { sub: "5501", login: "chooser", picture: "#0a5f38" });
+  expect(await signIn(user, "github")).toBe("ok");
+  fake.as("google", {
+    sub: "g-chooser",
+    email: "chooser@example.invalid",
+    email_verified: true,
+    picture: "#5f0a38",
+  });
+  expect(await signIn(user, "google", true)).toBe("linked");
+  const both = await me(user);
+  expect(both.pictures.map((picture) => picture.from)).toEqual([
+    "github",
+    "google",
+  ]);
+  const google = both.pictures[1]?.id ?? "";
+  const choose = async (choice: string) =>
+    user.api("social/photo", { choose: choice });
+
+  // Made public while GitHub's picture shows unchosen: it was on show, so it is the one.
+  expect(
+    (
+      await user.api("social/profile", {
+        handle: "chooser",
+        accept: true,
+        public: true,
+      })
+    ).status,
+  ).toBe(200);
+  const seen = async () =>
+    (
+      (await (await user.api("social/user?h=chooser")).json()) as {
+        profile: { photo: string | null };
+      }
+    ).profile.photo;
+  expect(await seen()).toBe(both.photo);
+
+  expect((await choose("google")).status).toBe(200);
+  expect((await me(user)).photoFrom).toBe("google");
+  expect((await myPhoto(user))?.id).toBe(google);
+  expect(await seen()).toBe(google);
+  const served = await publicPhoto(google);
+  expect(served.status).toBe(200);
+  expect(served.headers.get("content-type")).toBe("image/png");
+  expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+
+  expect((await choose("none")).status).toBe(200);
+  expect((await me(user)).photo).toBeNull();
+  expect(await seen()).toBeNull();
+  expect((await publicPhoto(google)).status).toBe(404);
+  // Only a picture there is can be chosen.
+  for (const wrong of ["apple", "upload", "https://example.com/a.png", 3])
+    expect((await choose(wrong as string)).status).toBe(400);
+
+  // An upload is the picture from then on; removed, none (not a service's) shows.
+  const webp = "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=";
+  expect(
+    (await user.api("social/photo", { type: "image/webp", data: webp })).status,
+  ).toBe(200);
+  const uploaded = await me(user);
+  expect(uploaded.photoFrom).toBe("upload");
+  expect(uploaded.pictures.map((picture) => picture.from)).toEqual([
+    "upload",
+    "github",
+    "google",
+  ]);
+  expect((await choose("github")).status).toBe(200);
+  expect((await choose("upload")).status).toBe(200);
+  expect(await seen()).toBe(uploaded.photo);
+  expect((await user.api("social/photo", { remove: true })).status).toBe(200);
+  expect((await me(user)).photo).toBeNull();
+});
+
+it("never shows others a service's picture that arrives at a profile already public", async () => {
+  unlimited();
+  const email = "public-first@example.invalid";
+  const password = "public-first-pass-1";
+  await registered(email, password);
+  const user = browser();
+  expect(
+    (
+      await user.api("auth/login", {
+        email,
+        key: await clientKeyOf(password, email),
+        device: device(),
+      })
+    ).status,
+  ).toBe(200);
+  await user.api("social/profile", {
+    handle: "public_first",
+    accept: true,
+    public: true,
+  });
+  fake.as("github", { sub: "5601", login: "public_first", picture: "#123456" });
+  expect(await signIn(user, "github", true)).toBe("linked");
+  const own = await me(user);
+  expect(own.photoFrom).toBe("github");
+  const seen = (await (
+    await browser().api("social/user?h=public_first")
+  ).json()) as { profile: { photo: string | null } };
+  expect(seen.profile.photo).toBeNull();
+  expect((await publicPhoto(own.photo ?? "")).status).toBe(404);
+});
+
+it("drops a service's picture with the service, and every copy with the account", async () => {
+  unlimited();
+  const user = browser();
+  fake.as("github", { sub: "5701", login: "leaver", picture: "#777777" });
+  expect(await signIn(user, "github")).toBe("ok");
+  fake.as("google", {
+    sub: "g-leaver",
+    email: "leaver@example.invalid",
+    email_verified: true,
+    picture: "#999999",
+  });
+  expect(await signIn(user, "google", true)).toBe("linked");
+  await me(user);
+  const { id } = await account(user);
+  expect(copies(id)).toHaveLength(2);
+  expect((await user.api("auth/unlink", { provider: "github" })).status).toBe(
+    200,
+  );
+  const left = await me(user);
+  expect(left.photoFrom).toBe("google");
+  expect(
+    copies(id).map((row) => (row as { provider: string }).provider),
+  ).toEqual(["google"]);
+  expect((await user.api("auth/delete", {})).status).toBe(200);
+  expect(
+    worker.query(
+      "SELECT count(*) AS n FROM auth_identity WHERE picture_data IS NOT NULL AND subject IN ('5701', 'g-leaver')",
+    ),
+  ).toEqual([{ n: 0 }]);
+});
+
+it("brings the picture of a service that waited to be linked", async () => {
+  unlimited();
+  const email = "waiting-picture@example.invalid";
+  const password = "linking-password-3";
+  await registered(email, password);
+  const user = browser();
+  fake.as("google", {
+    sub: "g-waiting",
+    email,
+    email_verified: true,
+    hd: "example.invalid",
+    picture: "#2b2b80",
+  });
+  expect(await signIn(user, "google")).toBe("confirm");
+  const login = await user.api("auth/login", {
+    email,
+    key: await clientKeyOf(password, email),
+    device: device(),
+  });
+  expect(await login.json()).toEqual({ linked: "google" });
+  expect((await me(user)).photoFrom).toBe("google");
+});

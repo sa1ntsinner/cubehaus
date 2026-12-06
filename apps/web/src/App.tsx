@@ -4147,7 +4147,7 @@ const PICK_KEYS: Record<CrossColour, string> = {
 
 /**
  * After a pick: every colour in play with its shortest cross, the shortest in `pb`, the
- * pick underlined in `ink` with how many turns its cross is longer than the shortest.
+ * pick in `ink` on the `line` fill with how many turns its cross is longer than the shortest.
  */
 function ChoiceResult({
   lengths,

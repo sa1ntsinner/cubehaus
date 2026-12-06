@@ -17,6 +17,7 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "appearance", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reducedTransparency", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "shareText", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepCopy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copySettled", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copyInfo", returnType: CAPPluginReturnPromise),
@@ -182,6 +183,34 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["completed": completed])
             }
             // On an iPad the sheet is a popover and needs a place to point at.
+            if let popover = sheet.popoverPresentationController {
+                popover.sourceView = controller.view
+                popover.sourceRect = CGRect(
+                    x: controller.view.bounds.midX, y: controller.view.bounds.midY, width: 0, height: 0)
+                popover.permittedArrowDirections = []
+            }
+            controller.present(sheet, animated: true)
+        }
+    }
+
+    /// Opens the share sheet on a line of text (a solve, an average, a reconstruction, a
+    /// profile's link), so it goes straight to Messages, WhatsApp or Mail. Resolves when
+    /// the sheet closes, with `completed` as for `share`.
+    @objc func shareText(_ call: CAPPluginCall) {
+        let text = call.getString("text") ?? ""
+        DispatchQueue.main.async {
+            guard let controller = self.bridge?.viewController else {
+                call.reject("no view")
+                return
+            }
+            let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            sheet.completionWithItemsHandler = { _, completed, _, error in
+                if let error {
+                    call.reject("could not share the text", nil, error)
+                    return
+                }
+                call.resolve(["completed": completed])
+            }
             if let popover = sheet.popoverPresentationController {
                 popover.sourceView = controller.view
                 popover.sourceRect = CGRect(

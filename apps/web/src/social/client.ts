@@ -7,6 +7,8 @@ import type { Summary } from "@cubehaus/social";
 import type { AccountClient } from "../account/client";
 import { apiFetch, nativeAccount } from "../account/transport";
 
+/** Where the account's picture comes from: a photo uploaded, or a sign-in service's. */
+export type PhotoFrom = "upload" | "google" | "github" | "wca";
 export type OwnProfile = {
   handle: string | null;
   name: string;
@@ -14,7 +16,12 @@ export type OwnProfile = {
   times: boolean;
   accepted: boolean;
   hidden: boolean;
+  /** The picture the account shows (to its owner, even one others do not see). */
   photo: string | null;
+  /** Where it comes from; null for none (older servers: absent). */
+  photoFrom?: PhotoFrom | null;
+  /** The pictures to choose from (older servers: absent). */
+  pictures?: { from: PhotoFrom; id: string }[];
   wcaId: string | null;
   handleFree: number;
 };
@@ -134,6 +141,17 @@ export function createSocialClient(account: AccountClient) {
   const listeners = new Set<() => void>();
   let summary: Summary | null = null;
   let loading: Promise<void> | null = null;
+  // The account's ways in: a service linked or unlinked brings or takes a picture.
+  let methods = "";
+  const methodsOf = () =>
+    JSON.stringify(
+      account
+        .snapshot()
+        .account?.methods?.map((method) => method.provider)
+        .sort() ?? [],
+    );
+  /** Pictures to choose from, by id, as data addresses: held while the app runs. */
+  const choices = new Map<string, Promise<string>>();
 
   function publish(patch: Partial<Snapshot>) {
     snapshot = { ...snapshot, ...patch };
@@ -196,7 +214,16 @@ export function createSocialClient(account: AccountClient) {
 
   function follow() {
     const id = account.snapshot().account?.id ?? null;
-    if (id === snapshot.account) return;
+    const linked = methodsOf();
+    if (id === snapshot.account) {
+      if (id && linked !== methods) {
+        methods = linked;
+        void load();
+      }
+      return;
+    }
+    methods = linked;
+    choices.clear();
     if (!id) {
       write(kept, null);
       write(`${kept}.photo`, null);
@@ -253,13 +280,61 @@ export function createSocialClient(account: AccountClient) {
       });
       const photo = `data:${file.type};base64,${data}`;
       write(`${kept}.photo`, { id, photo });
-      if (snapshot.me) publish({ me: { ...snapshot.me, photo: id }, photo });
+      choices.set(id, Promise.resolve(photo));
+      if (snapshot.me)
+        publish({
+          me: {
+            ...snapshot.me,
+            photo: id,
+            photoFrom: "upload",
+            pictures: [
+              { from: "upload", id },
+              ...(snapshot.me.pictures ?? []).filter(
+                (picture) => picture.from !== "upload",
+              ),
+            ],
+          },
+          photo,
+        });
     },
+    /** The uploaded photo goes; no picture shows until one is chosen. */
     async removePhoto() {
       await request("photo", { remove: true });
       write(`${kept}.photo`, null);
       if (snapshot.me)
-        publish({ me: { ...snapshot.me, photo: null }, photo: null });
+        publish({
+          me: {
+            ...snapshot.me,
+            photo: null,
+            photoFrom: null,
+            pictures: (snapshot.me.pictures ?? []).filter(
+              (picture) => picture.from !== "upload",
+            ),
+          },
+          photo: null,
+        });
+    },
+    /** Shows one of the pictures there are, or none. */
+    async choosePhoto(from: PhotoFrom | "none") {
+      const { profile } = await request<{ profile: OwnProfile }>("photo", {
+        choose: from,
+      });
+      const photo = await ownPhoto(profile).catch(() => null);
+      publish({ me: profile, photo });
+    },
+    /** One of the pictures to choose from, as a data address. */
+    pictureOf(id: string) {
+      if (id === snapshot.me?.photo && snapshot.photo)
+        return Promise.resolve(snapshot.photo);
+      let found = choices.get(id);
+      if (!found) {
+        found = request<{ type: string; data: string }>(
+          `myphoto?id=${encodeURIComponent(id)}`,
+        ).then(({ type, data }) => `data:${type};base64,${data}`);
+        found.catch(() => choices.delete(id));
+        choices.set(id, found);
+      }
+      return found;
     },
     /** What this device counted, for the public profile; sent only when it changed. */
     offer(next: Summary) {

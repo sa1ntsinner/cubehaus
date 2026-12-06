@@ -25,6 +25,7 @@ import { movesUpTo, pictureSupport } from "../scramble/picture";
 import type { Text } from "../text";
 import { formatFileResult, spokenResult } from "./file-result";
 import { ReconEditor, ReconSummary } from "./Reconstruction";
+import { ShareButton } from "./ShareButton";
 import { Moves, noteOf, SplitLine, solveDate } from "./Timer";
 import { isSheet, useWindowShell } from "./window-shell";
 import "../design/solve-window.css";
@@ -689,6 +690,10 @@ function Content({
               : words.history.copied}
           </span>
         </button>
+        <ShareButton
+          label={words.solveWindow.share}
+          text={() => formatSolveLine(solve, precision)}
+        />
         <button type="button" data-action="solve-delete" onClick={remove}>
           {words.deleteSolve}
         </button>

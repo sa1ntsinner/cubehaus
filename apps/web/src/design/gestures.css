@@ -47,7 +47,7 @@
 /* The hint's nudge is a Web Animation (input/hint-store.ts). */
 
 /* The hint stands where messages do; its one word opens the list: the line's main
-   action (DESIGN.md section 17a), 600 ink, underlined only under a fine pointer, a 44 px
+   action (DESIGN.md section 17a), 600 ink, the hover plate under a pointer (hover.css), a 44 px
    target that does not move the line. */
 [data-part="notice"][data-kind="hint"] button {
   margin-inline-start: var(--s2);
@@ -55,13 +55,6 @@
   margin-block: -12px;
   font-weight: 600;
   color: var(--ink);
-}
-@media (hover: hover) and (pointer: fine) {
-  [data-part="notice"][data-kind="hint"] button {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.2em;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

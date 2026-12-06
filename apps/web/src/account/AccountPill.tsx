@@ -1,32 +1,27 @@
 import { useSyncExternalStore } from "react";
+import type { SocialClient } from "../social/client";
 import type { AccountClient } from "./client";
+import { initialOf, nicknameOf } from "./nickname";
 import { accountWords } from "./words";
 
 /**
  * The account beside Settings' title: the one shaded thing in the header. Signed out it
- * says `Sign in`; signed in, the first letter in a round mark and the email.
+ * says `Sign in`; signed in, the person's picture (or the first letter in a round mark)
+ * and their nickname, never the email address.
  */
 export function AccountPill({
   client,
+  social,
   language,
 }: {
   client: AccountClient;
+  social: SocialClient;
   language: "en" | "ru";
 }) {
   const words = accountWords(language);
   const { account } = useSyncExternalStore(client.subscribe, client.snapshot);
-  const shown = account
-    ? (account.email ??
-      account.methods?.flatMap((method) =>
-        method.provider === "email" || method.provider === "passkey"
-          ? []
-          : [method.email ?? method.wcaId ?? method.name ?? ""],
-      )[0] ??
-      "")
-    : "";
-  const initial = (
-    shown.match(/\p{L}|\p{N}/u)?.[0] ?? words.title.charAt(0)
-  ).toUpperCase();
+  const { me, photo } = useSyncExternalStore(social.subscribe, social.snapshot);
+  const shown = nicknameOf(account, me);
   return (
     <a
       href="#/settings/account"
@@ -39,10 +34,21 @@ export function AccountPill({
       <span data-part="account-pill">
         {account ? (
           <>
-            <span data-part="account-initial" aria-hidden="true">
-              {initial}
-            </span>
-            <span data-part="account-email">{shown || words.title}</span>
+            {photo ? (
+              <img
+                data-part="account-picture"
+                src={photo}
+                alt=""
+                width={28}
+                height={28}
+                draggable={false}
+              />
+            ) : (
+              <span data-part="account-initial" aria-hidden="true">
+                {initialOf(shown, words.title)}
+              </span>
+            )}
+            <span data-part="account-name">{shown || words.title}</span>
           </>
         ) : (
           words.login

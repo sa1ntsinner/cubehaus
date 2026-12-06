@@ -226,7 +226,6 @@
   min-width: 44px;
   min-height: 44px;
   white-space: nowrap;
-  text-underline-offset: 0.2em;
 }
 [data-screen="account"] [data-part="account-value"] {
   overflow-wrap: anywhere;
@@ -290,9 +289,6 @@
 @media (hover: hover) {
   [data-screen="account"] [data-action="account-clean"]:hover {
     color: var(--ink);
-  }
-  [data-screen="account"] li button:hover:enabled {
-    text-decoration: underline;
   }
 }
 /* A wrapped question's answers start at its edge, as the database's ways out do. */

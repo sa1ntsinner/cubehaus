@@ -32,6 +32,7 @@ import {
   type Session,
   session,
 } from "./auth";
+import { type PictureProvider, renewPictures } from "./picture";
 import {
   ApiError,
   type Context,
@@ -47,6 +48,8 @@ const handleRest = 14 * 86400;
 /** Photo bytes: the device sends about 60 KB at most. */
 const photoBytes = 64_000;
 const photoTypes = ["image/webp", "image/jpeg"];
+/** What is served: a photo uploaded, or the copy of a sign-in service's picture. */
+const servedTypes = [...photoTypes, "image/png"];
 const photoId = /^[a-f0-9]{32}$/;
 const reasons = ["photo", "name", "impersonation", "other"];
 /** Seconds a public page and a photo may be served from Cloudflare's cache. */
@@ -71,12 +74,64 @@ type Row = {
   terms: number;
   hidden: number;
   photo: string | null;
+  photo_from: string | null;
+  /** The picture others see (publicPhoto), whether or not the profile is public. */
+  shown: string | null;
   summary: string | null;
   handle_changed: number;
 };
 
-const columns =
-  "account, handle, name, public, times, terms, hidden, photo, summary, handle_changed";
+/**
+ * The id of the picture others may see on a profile (row `p`): the photo uploaded, or the
+ * copy of the service's picture its owner chose. A picture the app shows its owner only
+ * because nothing was chosen yet is never this one.
+ */
+const publicPhoto = (p: string) => `CASE
+  WHEN ${p}.photo_from IN ('google', 'github', 'wca') THEN (SELECT i.picture_id
+    FROM auth_identity i WHERE i.account = ${p}.account AND i.provider = ${p}.photo_from)
+  WHEN ${p}.photo_from = 'none' THEN NULL
+  ELSE ${p}.photo END`;
+
+const columns = `account, handle, name, public, times, terms, hidden, photo, photo_from,
+  ${publicPhoto("profile")} AS shown, summary, handle_changed`;
+
+type Picture = { from: "upload" | PictureProvider; id: string };
+
+/** The copies of the account's services' pictures, in the order they were linked. */
+async function picturesOf(env: Env, account: string): Promise<Picture[]> {
+  const { results } = await env.DB.prepare(`SELECT provider, picture_id AS id
+    FROM auth_identity WHERE account = ? AND picture_id IS NOT NULL
+    ORDER BY created, rowid`)
+    .bind(account)
+    .all<{ provider: PictureProvider; id: string }>();
+  return results.map((row) => ({ from: row.provider, id: row.id }));
+}
+
+/** Every picture the owner can choose from: the photo uploaded first. */
+function choicesOf(row: Row | null, pictures: Picture[]): Picture[] {
+  return [
+    ...(row?.photo ? [{ from: "upload" as const, id: row.photo }] : []),
+    ...pictures,
+  ];
+}
+
+/**
+ * The picture the account shows its owner: the one chosen; never chosen (or the chosen
+ * service unlinked since), the picture of the service linked first, as `auto`.
+ */
+export function shownPicture(
+  row: Pick<Row, "photo" | "photo_from"> | null,
+  pictures: Picture[],
+): (Picture & { auto: boolean }) | null {
+  const from = row?.photo_from ?? null;
+  if (from === "none") return null;
+  if (row?.photo && (from === null || from === "upload"))
+    return { from: "upload", id: row.photo, auto: false };
+  const chosen = pictures.find((picture) => picture.from === from);
+  if (chosen) return { ...chosen, auto: false };
+  const first = pictures[0];
+  return first ? { ...first, auto: true } : null;
+}
 
 function ownRow(env: Env, account: string) {
   return env.DB.prepare(`SELECT ${columns} FROM profile WHERE account = ?`)
@@ -109,22 +164,21 @@ async function publicByHandle(
   handle: string,
 ): Promise<(PublicProfile & { account: string }) | null> {
   if (handleProblem(handle) === "handle_form") return null;
-  const row =
-    await env.DB.prepare(`SELECT p.account, p.handle, p.name, p.times, p.photo,
-      p.summary, i.wca_id AS wcaId
+  const row = await env.DB.prepare(`SELECT p.account, p.handle, p.name, p.times,
+      ${publicPhoto("p")} AS photo, p.summary, i.wca_id AS wcaId
     FROM profile p
     LEFT JOIN auth_identity i ON i.account = p.account AND i.provider = 'wca'
     WHERE p.handle = ? AND p.public = 1 AND p.hidden = 0`)
-      .bind(handle)
-      .first<{
-        account: string;
-        handle: string;
-        name: string;
-        times: number;
-        photo: string | null;
-        summary: string | null;
-        wcaId: string | null;
-      }>();
+    .bind(handle)
+    .first<{
+      account: string;
+      handle: string;
+      name: string;
+      times: number;
+      photo: string | null;
+      summary: string | null;
+      wcaId: string | null;
+    }>();
   if (!row) return null;
   return {
     account: row.account,
@@ -190,7 +244,8 @@ async function optionalSession(request: Request, env: Env) {
   }
 }
 
-function ownView(row: Row | null, wcaId: string | null) {
+function ownView(row: Row | null, wcaId: string | null, pictures: Picture[]) {
+  const shown = shownPicture(row, pictures);
   return {
     handle: row?.handle ?? null,
     name: row?.name ?? "",
@@ -198,7 +253,12 @@ function ownView(row: Row | null, wcaId: string | null) {
     times: row?.times === 1,
     accepted: (row?.terms ?? 0) > 0,
     hidden: row?.hidden === 1,
-    photo: row?.photo ?? null,
+    /** The picture the account shows (its owner may see one others do not). */
+    photo: shown?.id ?? null,
+    /** Where it comes from: `upload` or a service; null for none. */
+    photoFrom: shown?.from ?? null,
+    /** The pictures to choose from. */
+    pictures: choicesOf(row, pictures),
     wcaId,
     /** When the handle can next be changed (seconds), 0 for now. */
     handleFree:
@@ -257,7 +317,8 @@ async function anyByHandle(env: Env, input: unknown, own: string) {
   if (handleProblem(handle) === "handle_form")
     throw new ApiError(404, "not_found");
   const target = await env.DB.prepare(
-    "SELECT account, handle, name, photo, public, hidden FROM profile WHERE handle = ?",
+    `SELECT account, handle, name, ${publicPhoto("profile")} AS photo, public, hidden
+      FROM profile WHERE handle = ?`,
   )
     .bind(handle)
     .first<{
@@ -286,26 +347,46 @@ async function ownApi(
   if (request.method === "GET") {
     if (endpoint === "me") {
       await limit("read", 300);
-      const [row, wcaId] = await Promise.all([
+      // A service signed in through since the last load: its picture's copy is renewed.
+      await renewPictures(env, request, me);
+      const [row, wcaId, pictures] = await Promise.all([
         ownRow(env, me),
         wcaIdOf(env, me),
+        picturesOf(env, me),
       ]);
-      return json({ profile: ownView(row, wcaId) });
+      return json({ profile: ownView(row, wcaId, pictures) });
     }
     if (endpoint === "myphoto") {
+      // The picture the account shows, or with `id` one of those to choose from.
       await limit("read", 300);
-      const row = await env.DB.prepare(
-        "SELECT photo, photo_type AS type, photo_data AS data FROM profile WHERE account = ?",
-      )
-        .bind(me)
-        .first<{ photo: string | null; type: string; data: string }>();
-      if (!row?.photo) throw new ApiError(404, "not_found");
-      return json({ id: row.photo, type: row.type, data: row.data });
+      await renewPictures(env, request, me);
+      const [row, pictures] = await Promise.all([
+        ownRow(env, me),
+        picturesOf(env, me),
+      ]);
+      const wanted = new URL(request.url).searchParams.get("id");
+      const picture = wanted
+        ? choicesOf(row, pictures).find((choice) => choice.id === wanted)
+        : shownPicture(row, pictures);
+      if (!picture) throw new ApiError(404, "not_found");
+      const found =
+        picture.from === "upload"
+          ? await env.DB.prepare(`SELECT photo_type AS type, photo_data AS data
+              FROM profile WHERE account = ? AND photo = ?`)
+              .bind(me, picture.id)
+              .first<{ type: string; data: string }>()
+          : await env.DB.prepare(`SELECT picture_type AS type, picture_data AS data
+              FROM auth_identity WHERE account = ? AND picture_id = ?`)
+              .bind(me, picture.id)
+              .first<{ type: string; data: string }>();
+      if (!found) throw new ApiError(404, "not_found");
+      return json({ id: picture.id, type: found.type, data: found.data });
     }
     if (endpoint === "people") {
       await limit("read", 300);
       const [{ results: following }, { results: blocked }] = await Promise.all([
-        env.DB.prepare(`SELECT p.handle, p.name, p.photo, p.times, p.summary
+        env.DB.prepare(`SELECT p.handle, p.name, ${publicPhoto("p")} AS photo,
+          p.times, p.summary
           FROM profile_follow f JOIN profile p ON p.account = f.target
           WHERE f.account = ?1 AND p.public = 1 AND p.hidden = 0 AND p.handle IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM profile_block b
@@ -343,36 +424,45 @@ async function ownApi(
     }
     if (endpoint === "export") {
       await limit("export", 20);
-      const [row, wcaId, photo, follows, blocks, reports] = await Promise.all([
-        ownRow(env, me),
-        wcaIdOf(env, me),
-        env.DB.prepare(
-          "SELECT photo_type AS type, photo_data AS data FROM profile WHERE account = ? AND photo IS NOT NULL",
-        )
-          .bind(me)
-          .first<{ type: string; data: string }>(),
-        env.DB.prepare(`SELECT p.handle, f.created FROM profile_follow f
+      const [row, wcaId, pictures, photo, copies, follows, blocks, reports] =
+        await Promise.all([
+          ownRow(env, me),
+          wcaIdOf(env, me),
+          picturesOf(env, me),
+          env.DB.prepare(
+            "SELECT photo_type AS type, photo_data AS data FROM profile WHERE account = ? AND photo IS NOT NULL",
+          )
+            .bind(me)
+            .first<{ type: string; data: string }>(),
+          env.DB.prepare(`SELECT provider, picture_type AS type, picture_data AS data
+          FROM auth_identity WHERE account = ? AND picture_id IS NOT NULL
+          ORDER BY created, rowid`)
+            .bind(me)
+            .all<{ provider: string; type: string; data: string }>(),
+          env.DB.prepare(`SELECT p.handle, f.created FROM profile_follow f
           JOIN profile p ON p.account = f.target WHERE f.account = ? ORDER BY f.created`)
-          .bind(me)
-          .all<{ handle: string | null; created: number }>(),
-        env.DB.prepare(`SELECT p.handle, b.created FROM profile_block b
+            .bind(me)
+            .all<{ handle: string | null; created: number }>(),
+          env.DB.prepare(`SELECT p.handle, b.created FROM profile_block b
           JOIN profile p ON p.account = b.target WHERE b.account = ? ORDER BY b.created`)
-          .bind(me)
-          .all<{ handle: string | null; created: number }>(),
-        env.DB.prepare(`SELECT handle, reason, note, created FROM profile_report
+            .bind(me)
+            .all<{ handle: string | null; created: number }>(),
+          env.DB.prepare(`SELECT handle, reason, note, created FROM profile_report
           WHERE reporter = ? ORDER BY created`)
-          .bind(me)
-          .all<{
-            handle: string;
-            reason: string;
-            note: string;
-            created: number;
-          }>(),
-      ]);
+            .bind(me)
+            .all<{
+              handle: string;
+              reason: string;
+              note: string;
+              created: number;
+            }>(),
+        ]);
       return json({
-        profile: ownView(row, wcaId),
+        profile: ownView(row, wcaId, pictures),
         summary: parsedSummary(row?.summary ?? null, true),
         photo,
+        // The copies kept of the sign-in services' pictures.
+        pictures: copies.results,
         following: follows.results,
         blocked: blocks.results,
         reports: reports.results,
@@ -385,16 +475,43 @@ async function ownApi(
   if (endpoint === "photo") {
     await limit("photo", 12);
     const input = await readBody(request, 140_000);
-    const data =
-      input.remove === true ? null : decodePhoto(input.type, input.data);
     await ensureRow(env, me);
     const before = await ownRow(env, me);
+    if (input.choose !== undefined) {
+      // One of the pictures there is (`upload`, a service's) or `none`: nothing is fetched.
+      const from = input.choose;
+      const choices = choicesOf(before, await picturesOf(env, me));
+      if (from !== "none" && !choices.some((choice) => choice.from === from))
+        throw new ApiError(400, "invalid_request");
+      await env.DB.prepare(
+        "UPDATE profile SET photo_from = ?, updated = ? WHERE account = ?",
+      )
+        .bind(from as string, nowSeconds(), me)
+        .run();
+      await forget(request, [before?.handle], [before?.shown]);
+      const [row, wcaId, pictures] = await Promise.all([
+        ownRow(env, me),
+        wcaIdOf(env, me),
+        picturesOf(env, me),
+      ]);
+      return json({ profile: ownView(row, wcaId, pictures) });
+    }
+    // An upload is the picture from now on; removing it leaves none (not a service's).
+    const data =
+      input.remove === true ? null : decodePhoto(input.type, input.data);
     const id = data ? random(16) : null;
     await env.DB.prepare(`UPDATE profile SET photo = ?, photo_type = ?, photo_data = ?,
-      updated = ? WHERE account = ?`)
-      .bind(id, data ? (input.type as string) : null, data, nowSeconds(), me)
+      photo_from = ?, updated = ? WHERE account = ?`)
+      .bind(
+        id,
+        data ? (input.type as string) : null,
+        data,
+        data ? "upload" : "none",
+        nowSeconds(),
+        me,
+      )
       .run();
-    await forget(request, [before?.handle], [before?.photo]);
+    await forget(request, [before?.handle], [before?.photo, before?.shown]);
     return json({ photo: id });
   }
 
@@ -474,6 +591,15 @@ async function ownApi(
       }
       sets.push("public = ?");
       values.push(input.public ? 1 : 0);
+      // Made public with a service's picture on show that was never chosen: the person
+      // saw it beside the switch, so it is the profile's picture from now on.
+      if (input.public && before.public !== 1) {
+        const shown = shownPicture(before, await picturesOf(env, me));
+        if (shown?.auto) {
+          sets.push("photo_from = ?");
+          values.push(shown.from);
+        }
+      }
       // A private profile keeps nothing that was published for it.
       if (!input.public) sets.push("summary = NULL");
     }
@@ -492,10 +618,14 @@ async function ownApi(
           throw new ApiError(409, "handle_taken");
         throw error;
       }
-      await forget(request, [before.handle, handle], [before.photo]);
+      await forget(request, [before.handle, handle], [before.shown]);
     }
-    const [row, wcaId] = await Promise.all([ownRow(env, me), wcaIdOf(env, me)]);
-    return json({ profile: ownView(row, wcaId) });
+    const [row, wcaId, pictures] = await Promise.all([
+      ownRow(env, me),
+      wcaIdOf(env, me),
+      picturesOf(env, me),
+    ]);
+    return json({ profile: ownView(row, wcaId, pictures) });
   }
 
   if (endpoint === "summary") {
@@ -646,18 +776,26 @@ export async function socialApi(
     const held = await cache?.match(key);
     if (held) return held;
     await rate(env, "social-public", [[`ip:${visitor(request)}`, 600]]);
+    // An uploaded photo, or the copy of the service's picture its owner chose; only of a
+    // public profile.
     const row =
       await env.DB.prepare(`SELECT photo_type AS type, photo_data AS data
-      FROM profile WHERE photo = ? AND public = 1 AND hidden = 0`)
+      FROM profile WHERE photo = ?1 AND public = 1 AND hidden = 0
+        AND (photo_from IS NULL OR photo_from = 'upload')
+      UNION ALL
+      SELECT i.picture_type, i.picture_data FROM auth_identity i
+      JOIN profile p ON p.account = i.account AND p.photo_from = i.provider
+      WHERE i.picture_id = ?1 AND p.public = 1 AND p.hidden = 0
+      LIMIT 1`)
         .bind(photo)
         .first<{ type: string; data: string }>();
-    if (!row || !photoTypes.includes(row.type))
+    if (!row || !servedTypes.includes(row.type))
       throw new ApiError(404, "not_found");
     const response = new Response(
       Uint8Array.from(atob(row.data), (char) => char.charCodeAt(0)),
       {
         headers: {
-          // Only ever one of two image types, never guessed, and nothing in it can run.
+          // Only ever one of three image types, never guessed, and nothing in it can run.
           "Content-Type": row.type,
           "X-Content-Type-Options": "nosniff",
           "Content-Security-Policy": "default-src 'none'; sandbox",
@@ -789,7 +927,8 @@ export async function adminApi(request: Request, env: Env): Promise<Response> {
   }
   const handle = typeof input.handle === "string" ? input.handle : "";
   const row = await env.DB.prepare(
-    "SELECT account, handle, photo FROM profile WHERE handle = ?",
+    `SELECT account, handle, ${publicPhoto("profile")} AS photo FROM profile
+      WHERE handle = ?`,
   )
     .bind(handle)
     .first<{ account: string; handle: string; photo: string | null }>();
@@ -797,7 +936,9 @@ export async function adminApi(request: Request, env: Env): Promise<Response> {
   const change: Record<string, string> = {
     hide: "hidden = 1",
     show: "hidden = 0",
-    photo: "photo = NULL, photo_type = NULL, photo_data = NULL",
+    // The uploaded photo goes, and no service's picture takes its place.
+    photo:
+      "photo = NULL, photo_type = NULL, photo_data = NULL, photo_from = 'none'",
     name: "name = ''",
   };
   const set = typeof input.action === "string" ? change[input.action] : null;
@@ -821,7 +962,7 @@ export async function forgetProfile(
   account: string,
 ) {
   const row = await ownRow(env, account).catch(() => null);
-  if (row) await forget(request, [row.handle], [row.photo]);
+  if (row) await forget(request, [row.handle], [row.photo, row.shown]);
 }
 
 /** Hourly: handles nobody holds any more. */

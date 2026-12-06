@@ -20,6 +20,7 @@ import { actionKey } from "../keys/keymap";
 import { windowOf } from "../list/window";
 import type { Text } from "../text";
 import { formatFileResult } from "./file-result";
+import { ShareButton } from "./ShareButton";
 import { SolveWindow } from "./SolveWindow";
 import { solveDate } from "./Timer";
 import { coarse, useWindowShell } from "./window-shell";
@@ -362,11 +363,6 @@ export function AverageWindow({
                 {detail.formatted}
               </output>
               <p data-part="solve-window-facts">
-                {data.endNo > 0 && (
-                  <span data-fact="span">
-                    {labels.span(firstNo, data.endNo)}
-                  </span>
-                )}
                 {oneDay ? (
                   <time dateTime={new Date(last.startedAt).toISOString()}>
                     {solveDate(last.startedAt, language)}
@@ -458,12 +454,7 @@ export function AverageWindow({
               <div
                 ref={scroller}
                 data-part="average-window-scroll"
-                style={
-                  {
-                    "--row": `${row}px`,
-                    "--digits": String(data.endNo || count).length,
-                  } as CSSProperties
-                }
+                style={{ "--row": `${row}px` } as CSSProperties}
                 onScroll={measure}
               >
                 <ol
@@ -509,12 +500,6 @@ export function AverageWindow({
                             {data.endNo > 0 && (
                               <span data-heard>{`${words.solveNo(no)} `}</span>
                             )}
-                            <span
-                              data-part="average-no"
-                              aria-hidden={data.endNo > 0 || undefined}
-                            >
-                              {data.endNo > 0 ? no : `${index + 1} `}
-                            </span>
                             <span data-part="average-time">
                               {dropped ? `(${result})` : result}
                             </span>
@@ -550,6 +535,12 @@ export function AverageWindow({
                 {words.history.copied}
               </span>
             </button>
+            <ShareButton
+              label={words.solveWindow.share}
+              text={() =>
+                formatStatWindow(data.solves, stat, language, precision)
+              }
+            />
           </div>
           <p data-heard role="status">
             {copy.kind === "copied" ? labels.copied : ""}

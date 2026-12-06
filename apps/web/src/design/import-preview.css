@@ -87,8 +87,6 @@
 @media (hover: hover) {
   [data-part="import-actions"] button:hover:enabled {
     color: var(--ink);
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
 }
 [data-part="import-actions"] button:focus-visible {

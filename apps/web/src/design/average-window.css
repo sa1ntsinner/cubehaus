@@ -139,7 +139,7 @@ dialog[data-part="average-window"][data-under] {
 }
 [data-action="average-solve"] {
   display: grid;
-  grid-template-columns: calc(var(--digits, 3) * 1ch) max-content minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: baseline;
   align-content: center;
   column-gap: 2ch;
@@ -181,15 +181,6 @@ dialog[data-part="average-window"][data-under] {
 [data-action="average-solve"]:focus-visible::before {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
-}
-[data-part="average-no"] {
-  /* As wide as the longest number in the list, in its own face's digits. */
-  width: calc(var(--digits, 3) * 1ch);
-  margin-inline-start: calc(100% - var(--digits, 3) * 1ch);
-  color: var(--gutter);
-  font: 500 13px var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
 }
 [data-part="average-time"] {
   min-width: 7ch;

@@ -28,6 +28,7 @@ import type { Text } from "../text";
 import { Choice } from "./Choice";
 import { formatFileResult } from "./file-result";
 import { ReconEditor, ReconSummary } from "./Reconstruction";
+import { ShareButton } from "./ShareButton";
 import { Moves } from "./Timer";
 import { isSheet, useWindowShell } from "./window-shell";
 import "../design/solve-window.css";
@@ -171,8 +172,8 @@ export function OwnRecon({
   }, [draft.scramble, scrambleFocus, editing]);
 
   const head = `${timed ? `${formatFileResult(solve, precision)}  ` : ""}${label}`;
-  const copy = () => {
-    const block = shareBlock({
+  const block = () =>
+    shareBlock({
       head,
       scramble: state.scramble,
       text: draft.text,
@@ -182,7 +183,8 @@ export function OwnRecon({
       timeMs: solve.timeMs,
       language: words.language,
     });
-    navigator.clipboard.writeText(block).then(
+  const copy = () => {
+    navigator.clipboard.writeText(block()).then(
       () => setCopied("done"),
       () => setCopied("failed"),
     );
@@ -457,6 +459,9 @@ export function OwnRecon({
                   : words.history.copied}
               </span>
             </button>
+          )}
+          {moves > 0 && readable && (
+            <ShareButton label={words.solveWindow.share} text={block} />
           )}
           {!isEmpty(draft) && (
             <button type="button" data-action="own-clear" onClick={clear}>

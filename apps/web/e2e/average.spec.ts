@@ -244,7 +244,9 @@ test("the average's window lists exactly its solves, the dropped ones in bracket
   await expect(win.locator('[data-part="solve-window-time"]')).toHaveText(
     "12.00",
   );
-  await expect(win.locator('[data-fact="span"]')).toHaveText("Solves 1–5");
+  // The time and the day only: no solve numbers in this window (owner, 2026-12-06).
+  await expect(win.locator('[data-fact="span"]')).toHaveCount(0);
+  await expect(win.locator('[data-part="average-no"]')).toHaveCount(0);
   expect(
     await lines(page).evaluateAll((items) =>
       items.map((item) => [
@@ -329,23 +331,20 @@ test("a long average builds only the lines in view, and a solve opened from it c
   await openLong(page, 3000, "ao1000");
   const win = averageWindow(page);
   const scroll = part(page, "average-window-scroll");
-  await expect(win.locator('[data-fact="span"]')).toHaveText(
-    "Solves 2001–3000",
-  );
+  await expect(win.locator('[data-fact="span"]')).toHaveCount(0);
   expect(await lines(page).count()).toBeLessThan(60);
   await expect(part(page, "average-window-facts")).toBeVisible();
   // A thousand bars would each be thinner than a pixel: no strip.
   await expect(part(page, "average-window-strip")).toHaveCount(0);
-  await expect(
-    lines(page).first().locator('[data-part="average-no"]'),
-  ).toHaveText("2001");
+  await expect(lines(page).first()).toHaveAttribute("aria-posinset", "1");
 
   await scroll.evaluate((element) => {
     element.scrollTop = 20_000;
   });
-  const line = lines(page).filter({
-    has: page.locator('[data-part="average-no"]:text-is("2560")'),
-  });
+  // The 560th of solves 2001-3000.
+  const line = averageWindow(page).locator(
+    '[data-part="average-window-lines"] > li[aria-posinset="560"]',
+  );
   await expect(line).toBeVisible();
   await line.locator("button").click();
   const solve = solveWindow(page);
@@ -367,9 +366,7 @@ test("a long average builds only the lines in view, and a solve opened from it c
 
   // End and Home reach the ends at once.
   await page.keyboard.press("End");
-  await expect(
-    lines(page).last().locator('[data-part="average-no"]'),
-  ).toHaveText("3000");
+  await expect(lines(page).last()).toHaveAttribute("aria-posinset", "1000");
   await expect(lines(page).last().locator("button")).toBeFocused();
   await page.keyboard.press("Home");
   await expect(lines(page).first().locator("button")).toBeFocused();
@@ -710,4 +707,135 @@ test("a press made while an average's solves are read keeps the window from comi
     "data-penalty",
     "dnf",
   );
+});
+
+// The window shrank and faded away, then stood whole again for one frame before it was
+// taken out: its leaving animation let go of its last frame (owner, 2026-12-06, a press
+// beside the window). Frame by frame, once it has started to go it never comes back.
+test("a window that leaves never stands whole again on its way out", async ({
+  page,
+}) => {
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    await openSixty(page);
+    await page.keyboard.press("KeyA");
+    const win = averageWindow(page);
+    await expect(win).toBeVisible();
+    await page.waitForTimeout(800);
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      (window as unknown as { seen: string[] }).seen = seen;
+      const start = performance.now();
+      const tick = () => {
+        const dialog = document.querySelector<HTMLElement>(
+          'dialog[data-part="average-window"]',
+        );
+        if (dialog) {
+          const style = getComputedStyle(dialog);
+          seen.push(
+            `${style.opacity === "1" && style.transform === "none" && style.translate === "none" ? "whole" : "moving"}`,
+          );
+        }
+        if (performance.now() - start < 700) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    // A press beside the window, on the page behind it.
+    await page.mouse.click(size.width / 2, 12);
+    await expect(win).toHaveCount(0);
+    await page.waitForTimeout(400);
+    const seen = await page.evaluate(
+      () => (window as unknown as { seen: string[] }).seen,
+    );
+    const going = seen.indexOf("moving");
+    expect(going).toBeGreaterThan(-1);
+    expect(seen.slice(going)).not.toContain("whole");
+  }
+});
+
+// Share beside Copy hands the same text to the system's sheet (owner, 2026-12-06), and
+// stands only where a sheet exists: a touch screen with Web Share, or the phone app.
+test("a desktop browser keeps Copy alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSixty(page);
+  await page.locator('[data-part="stats-now"] [data-slot="ao5"]').click();
+  await expect(averageWindow(page)).toBeVisible();
+  await expect(
+    averageWindow(page).locator('[data-action="average-copy"]'),
+  ).toBeVisible();
+  await expect(
+    averageWindow(page).locator('[data-action="share"]'),
+  ).toHaveCount(0);
+});
+
+test.describe("on a phone with a share sheet", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  test("Share beside Copy sends the copied text, in the average's and the solve's window", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const sent: unknown[] = [];
+      Object.assign(window, { sent });
+      Object.defineProperty(navigator, "share", {
+        configurable: true,
+        value: async (data: unknown) => {
+          sent.push(data);
+        },
+      });
+    });
+    await page.goto("/?state=stat-picker");
+    await page.locator('[data-part="stats-now"] [data-slot="ao5"]').tap();
+    const win = averageWindow(page);
+    await expect(win).toBeVisible();
+    await win.locator('[data-action="share"]').tap();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as unknown as { sent: { text: string }[] }).sent,
+        ),
+      )
+      .toEqual([
+        { text: expect.stringMatching(/^ao5: 12\.73\n\n1\. \(19\.06\)/) },
+      ]);
+    await win.locator('[data-action="average-solve"]').first().tap();
+    await expect(
+      solveWindow(page).locator('[data-action="share"]'),
+    ).toBeVisible();
+  });
+});
+
+// Under the pointer a stat's slot lights up whole, on a rounded plate round its words,
+// with no underline (owner, 2026-12-06).
+test("a pointed slot stands on the hover plate, not on an underline", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSixty(page);
+  const slot = page.locator('[data-part="stats-now"] [data-slot="ao12"]');
+  const plate = () =>
+    slot.evaluate((element) => {
+      const after = getComputedStyle(element, "::after");
+      const name = element.querySelector('[data-part="slot-name"]');
+      return {
+        opacity: after.opacity,
+        radius: after.borderTopLeftRadius,
+        underline: name
+          ? getComputedStyle(name).textDecorationLine.includes("underline")
+          : false,
+      };
+    });
+  expect(await plate()).toMatchObject({ opacity: "0", underline: false });
+  const before = await boxOf(slot);
+  await slot.hover();
+  await expect
+    .poll(plate)
+    .toEqual({ opacity: "1", radius: "8px", underline: false });
+  expect(await boxOf(slot)).toEqual(before);
 });

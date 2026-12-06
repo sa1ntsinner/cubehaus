@@ -212,7 +212,13 @@ export function useWindowShell({
               { translate: from === "none" ? "0 0" : from },
               { translate: "0 100%" },
             ],
-            { duration: 200, easing: "cubic-bezier(0.4, 0, 0.7, 0.2)" },
+            // Held at its end until the window is taken out: let go, it would stand
+            // whole again for a frame (FAREWELL below).
+            {
+              duration: 200,
+              easing: "cubic-bezier(0.4, 0, 0.7, 0.2)",
+              fill: "forwards",
+            },
           ).finished,
           fade(veilOf(dialog), 0, 200),
         ]).then(done, done);
@@ -227,7 +233,14 @@ export function useWindowShell({
       void Promise.all([
         dialog.animate(
           [from, { transform: `scale(${FROM_SCALE})`, opacity: 0 }],
-          { duration: 170, easing: "cubic-bezier(0.4, 0, 0.7, 0.2)" },
+          // FAREWELL: held at its end. An animation that lets go of its last frame
+          // gives the window back its own look until React takes it out, one frame of
+          // the whole window after it had faded (owner, 2026-12-06).
+          {
+            duration: 170,
+            easing: "cubic-bezier(0.4, 0, 0.7, 0.2)",
+            fill: "forwards",
+          },
         ).finished,
         fade(veilOf(dialog), 0, 170),
       ]).then(done, done);

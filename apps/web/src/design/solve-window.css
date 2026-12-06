@@ -551,6 +551,30 @@ dialog[data-window]::backdrop {
     color: var(--error);
   }
 }
+/* An average's Share stands beside its Copy, the same pill, and the two lead the row
+   (owner, 2026-12-06): Share holds the room after them. */
+[data-part="solve-window-actions"]
+  > [data-action="average-copy"]:has(+ [data-action="share"]) {
+  margin-inline-end: 0;
+}
+[data-part="solve-window-actions"]
+  > [data-action="average-copy"]
+  + [data-action="share"] {
+  min-height: 48px;
+  margin-inline-end: auto;
+  padding: 0 var(--s5);
+  border-radius: 24px;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 16px;
+}
+@media (hover: hover) {
+  [data-part="solve-window-actions"]
+    > [data-action="average-copy"]
+    + [data-action="share"]:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+  }
+}
 /* Copy and Copied stand in one place, the wider of the two holding its room. */
 [data-part="solve-window-actions"]
   > :is([data-action="solve-copy"], [data-action="average-copy"]) {
@@ -748,6 +772,16 @@ dialog[data-window]::backdrop {
   [data-part="solve-window-actions"]
     > :is([data-action="solve-repeat"], [data-action="average-copy"]) {
     flex: 1 0 100%;
+    margin: 0 0 var(--s1);
+    font-size: 17px;
+  }
+  /* Copy and Share of an average share the line. */
+  [data-part="solve-window-actions"]
+    > :is(
+      [data-action="average-copy"]:has(+ [data-action="share"]),
+      [data-action="average-copy"] + [data-action="share"]
+    ) {
+    flex: 1 1 0;
     margin: 0 0 var(--s1);
     font-size: 17px;
   }

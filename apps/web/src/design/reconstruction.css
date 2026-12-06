@@ -180,7 +180,8 @@
   color: var(--gutter);
   font-weight: 400;
 }
-[data-part="recon-head-end"] > [data-action="recon-copy"] {
+[data-part="recon-head-end"]
+  > :is([data-action="recon-copy"], [data-action="share"]) {
   display: inline-grid;
   place-items: center;
   min-width: 44px;
@@ -209,6 +210,7 @@
 @media (hover: hover) {
   [data-part="recon"] [data-part="choice"]:hover,
   [data-action="recon-copy"]:hover,
+  [data-part="recon-head-end"] > [data-action="share"]:hover,
   [data-action="recon-metric"]:hover {
     color: var(--ink);
   }

@@ -148,8 +148,6 @@ dialog[data-part="switch"][data-layout="grid"]
     li[data-tile="session"][data-current]
     [data-part="switch-label"]:hover {
     cursor: text;
-    text-decoration: underline 1px var(--gutter);
-    text-underline-offset: 3px;
   }
 }
 [data-layout="grid"] :is([data-part="switch-note"], [data-part="switch-left"]) {

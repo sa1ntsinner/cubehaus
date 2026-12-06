@@ -445,8 +445,7 @@ main > [data-part="scramble"] [data-part="scramble-wait"] {
 }
 main > [data-part="scramble"][data-ready="false"] button {
   color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 500;
 }
 
 /* The picture, lower left: picture.css. */
@@ -1248,14 +1247,6 @@ main > footer[data-part="status-line"] {
 [data-part="sessions"]:has(> [data-action="session-switch"]:empty) {
   display: none;
 }
-@media (hover: hover) {
-  [data-action="session-switch"]:enabled:hover {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-decoration-color: var(--gutter);
-    text-underline-offset: 0.25em;
-  }
-}
 /* Physical hand keys stand just above the time while the keyboard mode is active. */
 main > [data-part="hand-keys"] {
   grid-column: 2;
@@ -1273,8 +1264,9 @@ main > [data-part="hand-keys"] {
 }
 [data-part="hand-keys"] [data-held] {
   color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
+  border-radius: 4px;
+  background: var(--line);
+  box-shadow: 0 0 0 4px var(--line);
 }
 @media (max-width: 699px) {
   main > [data-part="hand-keys"] {
@@ -1808,11 +1800,6 @@ main > [data-part="stats"] {
   align-items: center;
   min-height: 44px;
   margin-block: var(--slot-block-margin, -6px);
-}
-@media (hover: hover) {
-  [data-part="stats-now"] > button[data-slot]:hover [data-part="slot-name"] {
-    text-decoration: underline;
-  }
 }
 /* The list of statistics (a press held on a slot, a right click, Shift+Enter): a card of
    the app's own menus (design/choice.css), each line a stat's name and its value now, the

@@ -790,9 +790,7 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   align-items: center;
   min-height: 44px;
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--gutter);
-  text-underline-offset: 3px;
+  font-weight: 500;
 }
 [data-part="tr-links"] span {
   font-size: 14px;

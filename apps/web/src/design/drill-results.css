@@ -209,11 +209,6 @@ dialog[data-part="train-results"] button:focus-visible {
   [data-action="results-why"]:hover [data-part="results-verdict"] {
     color: var(--ink);
   }
-  [data-action="results-open"]:hover [data-part="results-name"] {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
-  }
 }
 
 /* The verdict's reason, under its line; the line and its reason read as one. */

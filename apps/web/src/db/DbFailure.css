@@ -1,8 +1,8 @@
 /*
  * The database that would not open (DESIGN.md section 17). One sentence in the status
  * line's message place, the hue of an error only on the sentence; then the ways out as an
- * action pair (DESIGN.md section 17a): the main one 600 `ink`, the second 500 `dim`, no
- * underline at rest, the 1px underline under a fine pointer, the press of every button.
+ * action pair (DESIGN.md section 17a): the main one 600 `ink`, the second 500 `dim`, the
+ * hover plate under a pointer (design/hover.css), the press of every button.
  */
 [data-part="db-state"][data-kind="failed"] > [data-part="db-message"] {
   color: var(--error);
@@ -28,8 +28,6 @@
   margin-inline: calc(-1 * var(--s1));
   color: var(--ink);
   font-weight: 600;
-  text-underline-offset: 0.2em;
-  text-decoration-thickness: 1px;
 }
 [data-part="db-recovery-actions"] > button[data-quiet] {
   color: var(--dim);
@@ -38,7 +36,6 @@
 @media (hover: hover) and (pointer: fine) {
   [data-part="db-recovery-actions"] > button:not([aria-disabled="true"]):hover {
     color: var(--ink);
-    text-decoration-line: underline;
   }
 }
 [data-part="db-recovery-actions"] > button[aria-disabled="true"] {

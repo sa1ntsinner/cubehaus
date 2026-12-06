@@ -1,0 +1,240 @@
+/*
+ * The hover plate (DESIGN.md section 17a; owner, 2026-12-06: "instead of the underline under
+ * ao12 the whole button lights up, a rectangle round the words in Apple's way; buttons like
+ * that everywhere, not underlines"). Under a pointer a word control stands on a rounded
+ * `line` plate, 8 px past its words at each side and 32 px tall on a 44 px target (2 em at
+ * the least), behind the words. It comes in 120 ms and never moves anything: the plate is
+ * the control's own `::after`, out of the flow, so the words keep their place. An
+ * unavailable control (section 17a) gets none.
+ *
+ * Every control that used to be underlined under the pointer is listed here once, so the
+ * look is one rule. `:where` keeps it at no weight, so a control placed absolutely by its
+ * own sheet stays where it is. A drill result's name lights up when its whole row is
+ * pointed at.
+ */
+:where(
+  [data-screen="account"] li button:not([data-part="provider-button"]),
+  [data-part="import-actions"] button,
+  [data-part="results-name"],
+  [data-part="settings-support"] li a,
+  [data-part="keys-help"] > [data-action="commands-open"],
+  [data-part="notice"][data-kind="hint"] button,
+  [data-part="stats-now"] > button[data-slot],
+  [data-part="profile-actions"] :is(a, button),
+  [data-part="profile-photo-row"] :is(label, button),
+  [data-part="profile-ask-actions"] button,
+  [data-part="profile-ask"] p a,
+  [data-action="account-profile"],
+  [data-part="source-actions"] button,
+  [data-part="db-recovery-actions"] > button,
+  [data-part="update"] :is(a, button),
+  [data-part="db-state"]:is(
+      [data-kind="unsaved"],
+      [data-kind="copy"],
+      [data-kind="home"],
+      [data-kind="wiped"],
+      [data-kind="account"]
+    )
+    :is(a, button),
+  [data-action="coach-chart"],
+  [data-action="coach-trainer"],
+  [data-part="tr-links"] a,
+  [data-part="keys-help-tour"] > button,
+  [data-part="account-row"] > a,
+  [data-part="tour-foot"] button,
+  [data-part="account-form"] > [data-part="account-links"] > button,
+  :is(
+      [data-part="train-case-actions"],
+      [data-part="train-after"],
+      [data-part="train-empty"]
+    )
+    button,
+  main > [data-part="drill"] button,
+  main > [data-part="scramble"][data-ready="false"] button
+) {
+  position: relative;
+  isolation: isolate;
+}
+
+:where(
+  [data-screen="account"] li button:not([data-part="provider-button"]),
+  [data-part="import-actions"] button,
+  [data-part="results-name"],
+  [data-part="settings-support"] li a,
+  [data-part="keys-help"] > [data-action="commands-open"],
+  [data-part="notice"][data-kind="hint"] button,
+  [data-part="stats-now"] > button[data-slot],
+  [data-part="profile-actions"] :is(a, button),
+  [data-part="profile-photo-row"] :is(label, button),
+  [data-part="profile-ask-actions"] button,
+  [data-part="profile-ask"] p a,
+  [data-action="account-profile"],
+  [data-part="source-actions"] button,
+  [data-part="db-recovery-actions"] > button,
+  [data-part="update"] :is(a, button),
+  [data-part="db-state"]:is(
+      [data-kind="unsaved"],
+      [data-kind="copy"],
+      [data-kind="home"],
+      [data-kind="wiped"],
+      [data-kind="account"]
+    )
+    :is(a, button),
+  [data-action="coach-chart"],
+  [data-action="coach-trainer"],
+  [data-part="tr-links"] a,
+  [data-part="keys-help-tour"] > button,
+  [data-part="account-row"] > a,
+  [data-part="tour-foot"] button,
+  [data-part="account-form"] > [data-part="account-links"] > button,
+  :is(
+      [data-part="train-case-actions"],
+      [data-part="train-after"],
+      [data-part="train-empty"]
+    )
+    button,
+  main > [data-part="drill"] button,
+  main > [data-part="scramble"][data-ready="false"] button
+)::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-inline: var(--plate-out, -8px);
+  top: 50%;
+  height: max(2em, 100% - 12px);
+  translate: 0 -50%;
+  border-radius: 8px;
+  background: var(--line);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+@media (hover: hover) {
+  :where(
+    [data-screen="account"] li button:not([data-part="provider-button"]),
+    [data-part="import-actions"] button,
+    [data-part="results-name"],
+    [data-part="settings-support"] li a,
+    [data-part="keys-help"] > [data-action="commands-open"],
+    [data-part="notice"][data-kind="hint"] button,
+    [data-part="stats-now"] > button[data-slot],
+    [data-part="profile-actions"] :is(a, button),
+    [data-part="profile-photo-row"] :is(label, button),
+    [data-part="profile-ask-actions"] button,
+    [data-part="profile-ask"] p a,
+    [data-action="account-profile"],
+    [data-part="source-actions"] button,
+    [data-part="db-recovery-actions"] > button,
+    [data-part="update"] :is(a, button),
+    [data-part="db-state"]:is(
+        [data-kind="unsaved"],
+        [data-kind="copy"],
+        [data-kind="home"],
+        [data-kind="wiped"],
+        [data-kind="account"]
+      )
+      :is(a, button),
+    [data-action="coach-chart"],
+    [data-action="coach-trainer"],
+    [data-part="tr-links"] a,
+    [data-part="keys-help-tour"] > button,
+    [data-part="account-row"] > a,
+    [data-part="tour-foot"] button,
+    [data-part="account-form"] > [data-part="account-links"] > button,
+    :is(
+        [data-part="train-case-actions"],
+        [data-part="train-after"],
+        [data-part="train-empty"]
+      )
+      button,
+    main > [data-part="drill"] button,
+    main > [data-part="scramble"][data-ready="false"] button
+  ):hover:not(:disabled, [aria-disabled="true"])::after,
+  [data-action="results-open"]:hover [data-part="results-name"]::after {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(
+    [data-screen="account"] li button:not([data-part="provider-button"]),
+    [data-part="import-actions"] button,
+    [data-part="results-name"],
+    [data-part="settings-support"] li a,
+    [data-part="keys-help"] > [data-action="commands-open"],
+    [data-part="notice"][data-kind="hint"] button,
+    [data-part="stats-now"] > button[data-slot],
+    [data-part="profile-actions"] :is(a, button),
+    [data-part="profile-photo-row"] :is(label, button),
+    [data-part="profile-ask-actions"] button,
+    [data-part="profile-ask"] p a,
+    [data-action="account-profile"],
+    [data-part="source-actions"] button,
+    [data-part="db-recovery-actions"] > button,
+    [data-part="update"] :is(a, button),
+    [data-part="db-state"]:is(
+        [data-kind="unsaved"],
+        [data-kind="copy"],
+        [data-kind="home"],
+        [data-kind="wiped"],
+        [data-kind="account"]
+      )
+      :is(a, button),
+    [data-action="coach-chart"],
+    [data-action="coach-trainer"],
+    [data-part="tr-links"] a,
+    [data-part="keys-help-tour"] > button,
+    [data-part="account-row"] > a,
+    [data-part="tour-foot"] button,
+    [data-part="account-form"] > [data-part="account-links"] > button,
+    :is(
+        [data-part="train-case-actions"],
+        [data-part="train-after"],
+        [data-part="train-empty"]
+      )
+      button,
+    main > [data-part="drill"] button,
+    main > [data-part="scramble"][data-ready="false"] button
+  )::after {
+    transition: none;
+  }
+}
+
+/* A name cut with an ellipsis clips its own `::after`, so it takes the plate as its own
+   fill, spread 6 px round its words by a shadow that is never clipped. */
+[data-action="session-switch"],
+dialog[data-layout="grid"]
+  li[data-tile="session"][data-current]
+  [data-part="switch-label"] {
+  border-radius: 4px;
+  transition:
+    background-color 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+@media (hover: hover) {
+  [data-action="session-switch"]:enabled:hover,
+  dialog[data-layout="grid"]:not([data-view], [data-searching], [data-dragging])
+    li[data-tile="session"][data-current]
+    [data-part="switch-label"]:hover {
+    background-color: var(--line);
+    box-shadow: 0 0 0 6px var(--line);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-action="session-switch"],
+  dialog[data-layout="grid"]
+    li[data-tile="session"][data-current]
+    [data-part="switch-label"] {
+    transition: none;
+  }
+}
+
+/* A word that already has its own padding (the tour's foot, the sign-in form's links)
+   is its plate's width. */
+:is(
+  [data-part="tour-foot"] button,
+  [data-part="account-form"] > [data-part="account-links"] > button
+) {
+  --plate-out: 0px;
+}

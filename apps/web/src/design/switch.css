@@ -211,12 +211,11 @@ li[data-row="view"] > [data-action="switch-pick"]::before {
 li[data-current] [data-part="switch-label"] {
   font-weight: 600;
 }
-/* Matched letters keep the row's face and gain a hairline under them. */
+/* Matched letters keep the row's face and stand on the `line` fill. */
 [data-part="switch-label"] mark {
-  background: none;
+  border-radius: 3px;
+  background: var(--line);
   color: var(--ink);
-  text-decoration: underline 1px var(--gutter);
-  text-underline-offset: 0.2em;
 }
 [data-part="switch-note"] {
   font-size: 15px;

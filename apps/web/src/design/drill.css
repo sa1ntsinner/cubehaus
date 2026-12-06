@@ -17,8 +17,6 @@ main > :is([data-part="drill"], [data-part="cross"]) {
 main > [data-part="drill"] button {
   min-height: 32px;
   color: var(--dim);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 /* A finger's target (DESIGN.md section 18b): Change and Solution were 32 px tall. */
 @media (hover: none), (pointer: coarse) {
@@ -197,10 +195,12 @@ main > [data-part="drill"] [data-action="cross-pick"] {
 [data-part="cross-cell"][data-shortest] {
   color: var(--pb);
 }
-/* The pick is underlined, so it reads apart from the shortest even when it is one. */
+/* The pick stands on a `line` plate, so it reads apart from the shortest even when it is
+   one (owner, 2026-12-06: plates, not underlines). */
 [data-part="cross-cell"][data-picked] > [data-part="cross-cell-words"] {
-  text-decoration: underline 1px;
-  text-underline-offset: 4px;
+  border-radius: 6px;
+  background: var(--line);
+  box-shadow: 0 0 0 4px var(--line);
 }
 [data-part="choice-over"] {
   color: color-mix(in srgb, var(--warn) 75%, var(--dim));

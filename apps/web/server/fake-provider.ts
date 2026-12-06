@@ -6,6 +6,7 @@ import {
   verify,
 } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { deflateSync } from "node:zlib";
 
 /**
  * A stand-in for Google, GitHub, the WCA and Apple in tests: it signs in whoever the test
@@ -20,7 +21,79 @@ type Person = {
   login?: string;
   wcaId?: string;
   name?: string;
+  /**
+   * The picture the service shows: a small PNG in this colour (`#rrggbb`), `jpeg` (a JPEG's
+   * first bytes), `big` (a PNG past the size kept), `html` (not a picture), or none.
+   */
+  picture?: string;
 };
+
+const crcTable = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(bytes: Buffer) {
+  let c = 0xffffffff;
+  for (const byte of bytes) c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function chunk(type: string, data: Buffer) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+}
+/** A square PNG: the colour, with a lighter disc a little above the middle, like a face. */
+export function testPicture(colour: string, size = 64) {
+  const [r, g, b] = [1, 3, 5].map((at) =>
+    Number.parseInt(colour.slice(at, at + 2), 16),
+  ) as [number, number, number];
+  const rows: number[] = [];
+  for (let y = 0; y < size; y++) {
+    rows.push(0);
+    for (let x = 0; x < size; x++) {
+      const dx = x - size / 2;
+      const dy = y - size * 0.42;
+      const lift = dx * dx + dy * dy < (size * 0.22) ** 2 ? 70 : 0;
+      rows.push(
+        Math.min(255, r + lift),
+        Math.min(255, g + lift),
+        Math.min(255, b + lift),
+      );
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(Buffer.from(rows))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+function pictureBody(kind: string): [string, Buffer] {
+  if (kind === "jpeg")
+    return [
+      "image/jpeg",
+      Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60)]),
+    ];
+  if (kind === "big")
+    return [
+      "image/png",
+      Buffer.concat([testPicture("#808080"), Buffer.alloc(70_000)]),
+    ];
+  if (kind === "html")
+    return [
+      "image/png",
+      Buffer.from("<!doctype html><script>alert(1)</script>"),
+    ];
+  return ["image/png", testPicture(kind)];
+}
 type Grant = {
   provider: string;
   person: Person;
@@ -57,6 +130,10 @@ export async function fakeProvider(apple: {
   const codes = new Map<string, Grant>();
   const tokens = new Map<string, Person>();
   const persons = new Map<string, unknown>();
+  /** Pictures by `<provider>/<subject>`, kept once a person signs in (or set by a test). */
+  const pictures = new Map<string, string>();
+  /** How many times each picture was fetched. */
+  const pictureHits = new Map<string, number>();
   const log: string[] = [];
   /** Apple's refresh tokens as issued, and the revocations Apple was asked for. */
   const refreshTokens: { sub: string; clientId: string; token: string }[] = [];
@@ -84,6 +161,11 @@ export async function fakeProvider(apple: {
         email_verified: grant.person.email_verified ?? false,
       }),
       ...(grant.person.hd && { hd: grant.person.hd }),
+      ...(grant.provider === "google" &&
+        grant.person.picture &&
+        grant.scope.split(" ").includes("profile") && {
+          picture: `${origin()}/google/picture/${grant.person.sub}=s96-c`,
+        }),
       // Google puts the name in the ID token only for the `profile` scope.
       ...(grant.provider === "google" &&
         grant.person.name &&
@@ -143,6 +225,17 @@ export async function fakeProvider(apple: {
       /^Bearer /,
       "",
     );
+    if (action === "avatar" || action === "picture") {
+      // GitHub's /u/<id>, Google's <id>=s256-c, the WCA's <id>: the size is ignored here.
+      const id = `${provider}/${(extra ?? "").replace(/=s\d+(-c)?$/, "")}`;
+      const kind = pictures.get(id);
+      pictureHits.set(id, (pictureHits.get(id) ?? 0) + 1);
+      if (!kind) return send(404, {});
+      const [type, body] = pictureBody(kind);
+      response.writeHead(200, { "Content-Type": type });
+      response.end(body);
+      return;
+    }
     if (action === "authorize") {
       const person = next.get(provider);
       const redirect = url.searchParams.get("redirect_uri") ?? "";
@@ -256,6 +349,7 @@ export async function fakeProvider(apple: {
       return send(200, {
         id: Number(person.sub),
         login: person.login ?? "octo",
+        avatar_url: `${origin()}/github/avatar/${person.sub}?v=4`,
       });
     }
     if (provider === "github" && action === "emails") {
@@ -280,6 +374,17 @@ export async function fakeProvider(apple: {
           id: Number(person.sub),
           wca_id: person.wcaId ?? null,
           name: person.name ?? "Cuber",
+          avatar: person.picture
+            ? {
+                url: `${origin()}/wca/avatar/${person.sub}-full`,
+                thumb_url: `${origin()}/wca/avatar/${person.sub}`,
+                is_default: false,
+              }
+            : {
+                url: `${origin()}/wca/avatar/missing`,
+                thumb_url: `${origin()}/wca/avatar/missing`,
+                is_default: true,
+              },
         },
       });
     }
@@ -292,14 +397,30 @@ export async function fakeProvider(apple: {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("No port");
+  const port = address.port;
+  function origin() {
+    return `http://127.0.0.1:${port}`;
+  }
   return {
-    origin: `http://127.0.0.1:${address.port}`,
+    origin: origin(),
     log,
     /** The person the provider signs in next (until changed); none answers access_denied. */
     as(provider: string, person: Person | null) {
-      if (person) next.set(provider, person);
-      else next.delete(provider);
+      if (person) {
+        next.set(provider, person);
+        if (person.picture)
+          pictures.set(`${provider}/${person.sub}`, person.picture);
+        else pictures.delete(`${provider}/${person.sub}`);
+      } else next.delete(provider);
     },
+    /** The picture a service shows for a subject from now on (none: undefined). */
+    picture(provider: string, subject: string, kind: string | undefined) {
+      if (kind) pictures.set(`${provider}/${subject}`, kind);
+      else pictures.delete(`${provider}/${subject}`);
+    },
+    /** How many times the server fetched a service's picture of a subject. */
+    pictureHits: (provider: string, subject: string) =>
+      pictureHits.get(`${provider}/${subject}`) ?? 0,
     breakNextToken(how: typeof tamper) {
       tamper = how;
     },

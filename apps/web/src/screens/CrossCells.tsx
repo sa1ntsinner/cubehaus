@@ -8,7 +8,7 @@ import type { Text } from "../text";
  * colours share a column (white over yellow) where two rows hold them all; a phone with
  * all six in play gives each opposite pair a row instead. The shortest is `pb` (unless
  * every colour is as short); the
- * colour that counts (the solve's own, or the pick) is `ink`, and a pick is underlined
+ * colour that counts (the solve's own, or the pick) is `ink`, and a pick stands on the fill
  * and followed by how many turns longer it was than the shortest.
  */
 export function CrossCells({

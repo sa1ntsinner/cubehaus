@@ -36,6 +36,7 @@ const en = {
   // One solve, opened (screens/SolveWindow.tsx).
   solveWindow: {
     copy: "Copy",
+    share: "Share",
     inspection: "inspection",
   },
   // How a solve was solved, move by move (screens/Reconstruction.tsx).
@@ -111,7 +112,6 @@ const en = {
     unavailable: "These solves are unavailable.",
   },
   averageWindow: {
-    span: (from: number, to: number) => `Solves ${from}–${to}`,
     solves: "Solves of the average",
     worst: "worst",
     deviation: "standard deviation",
@@ -1276,6 +1276,7 @@ const ru: Text = {
   },
   solveWindow: {
     copy: "Копировать",
+    share: "Поделиться",
     inspection: "инспекция",
   },
   recon: {
@@ -1347,7 +1348,6 @@ const ru: Text = {
     unavailable: "Эти сборки недоступны.",
   },
   averageWindow: {
-    span: (from, to) => `Сборки ${from}–${to}`,
     solves: "Сборки среднего",
     worst: "худшее",
     deviation: "стандартное отклонение",

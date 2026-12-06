@@ -27,8 +27,7 @@ import { nativeAccount } from "./transport";
 import { accountWords } from "./words";
 import "../design/account.css";
 import type { SocialClient } from "../social/client";
-import { ProfileChip } from "../social/ProfileChip";
-import { socialWords } from "../social/words";
+import { AccountIdentity } from "./AccountIdentity";
 
 /** Whether the browser says it has a connection: sign-in needs one. */
 function watchOnline(change: () => void) {
@@ -305,12 +304,11 @@ export function AccountSettings({
       {account && !link ? (
         <>
           <ul>
-            <li data-setting="profile">
-              <ProfileChip social={social} language={language} named />
-              <a href="#/profile" data-action="account-profile" tabIndex={-1}>
-                {socialWords(language).title}
-              </a>
-            </li>
+            <AccountIdentity
+              client={client}
+              social={social}
+              language={language}
+            />
             {account.email && (
               <li>
                 <span>{words.email}</span>

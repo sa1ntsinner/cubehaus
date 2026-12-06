@@ -71,7 +71,7 @@
   display: inline-flex;
   align-items: center;
   min-width: 0;
-  /* A long address is cut before the pill outweighs the title. */
+  /* A long nickname is cut before the pill outweighs the title. */
   max-width: min(280px, 100%);
   min-height: 44px;
   color: var(--ink);
@@ -110,14 +110,25 @@
   font-weight: 600;
   line-height: 1;
 }
-[data-part="account-email"] {
+/* The person's picture in the same round place: a copy kept on this site, never fetched
+   from the service it came from. */
+[data-part="account-picture"] {
+  display: block;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--ink);
+}
+[data-part="account-name"] {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* On the narrowest phones the letter alone stands for the account. */
+/* On the narrowest phones the picture or the letter alone stands for the account. */
 @container settings-heading (max-width: 330px) {
-  [data-part="account-email"] {
+  [data-part="account-name"] {
     display: none;
   }
   [data-signed-in] > [data-part="account-pill"] {
@@ -782,12 +793,6 @@ li[data-setting="crossColours"] > span:first-child {
   max-inline-size: 100%;
   min-height: 44px;
   font-weight: 500;
-}
-@media (hover: hover) {
-  [data-part="settings-support"] li a:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.25em;
-  }
 }
 
 [data-part="pairing-code"] {

@@ -25,6 +25,7 @@ import "../design/settings.css";
 import "../design/account.css";
 import "../design/profile.css";
 import { accountWords } from "../account/words";
+import { ShareButton } from "../screens/ShareButton";
 import type { Text } from "../text";
 import { type Seen, type SocialClient, SocialError } from "./client";
 import { profileOrigin } from "./origin";
@@ -185,6 +186,12 @@ function Profile({ words, account, social, stats }: Props) {
                   >
                     {copied ? t.copied : t.copyLink}
                   </button>
+                )}
+                {me?.public && me.handle && !me.hidden && (
+                  <ShareButton
+                    label={t.shareLink}
+                    text={() => linkOf(me.handle ?? "")}
+                  />
                 )}
               </>
             ) : (
@@ -469,6 +476,10 @@ function ProfileEdit({ words, account, social }: Props) {
             >
               {copied ? t.copied : t.copyLink}
             </button>
+            <ShareButton
+              label={t.shareLink}
+              text={() => linkOf(me.handle ?? "")}
+            />
           </li>
         )}
       </ul>

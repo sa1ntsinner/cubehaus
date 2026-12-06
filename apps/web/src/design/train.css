@@ -951,20 +951,8 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   white-space: nowrap;
 }
 
-/* The trainer's action pairs (DESIGN.md section 17a): with a fine pointer the word under it
-   gains the 1px underline, as every action pair's does. */
-@media (hover: hover) and (pointer: fine) {
-  :is(
-      [data-part="train-case-actions"],
-      [data-part="train-after"],
-      [data-part="train-empty"]
-    )
-    button:hover {
-    text-decoration-line: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.2em;
-  }
-}
+/* The trainer's action pairs (DESIGN.md section 17a) stand on the hover plate
+   (design/hover.css), as every action pair does. */
 
 /* ---- A touch phone (DESIGN.md section 14a, 2026-11-24) ---- */
 /* Keys only where there are keys (DESIGN.md section 18c, input/hardware-keys.ts): a

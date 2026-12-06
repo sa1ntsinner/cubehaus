@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { appleTestKey, fakeProvider } from "../server/fake-provider";
-import { localWorker } from "../server/local-fixture";
+import { clientKeyOf, localWorker } from "../server/local-fixture";
 import { expect, test } from "./fixtures";
 import { chooseDataFile } from "./helpers";
 
@@ -246,5 +246,130 @@ test("the offer waits out the first day, and Not now is kept", async ({
     );
   } finally {
     await worker.close();
+  }
+});
+
+test("who is signed in shows as a picture and a nickname, never the email", async ({
+  page,
+  baseURL,
+  browserName,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.skip(!sessions(browserName), "No session holds in Playwright's WebKit");
+  test.setTimeout(120_000);
+  const apple = appleTestKey();
+  const fake = await fakeProvider({
+    publicKey: apple.publicKey,
+    teamId: "TEAM123456",
+    keyId: "KEY1234567",
+  });
+  const worker = await localWorker(apiPort(baseURL), true, {
+    OAUTH_TEST_BASE: fake.origin,
+    SITE_ORIGIN: new URL(baseURL).origin,
+    GOOGLE_CLIENT_ID: "google-id",
+    GOOGLE_CLIENT_SECRET: "google-secret",
+    GITHUB_CLIENT_ID: "github-id",
+    GITHUB_CLIENT_SECRET: "github-secret",
+  });
+  const pill = page.locator('[data-action="settings-account"]');
+  const picture = pill.locator('[data-part="account-picture"]');
+  const nickname = pill.locator('[data-part="account-name"]');
+  const choice = (from: string) =>
+    page.locator(`[data-part="picture-choice"] input[value="${from}"]`);
+  try {
+    // A service that gives a login and a picture: both show at once.
+    fake.as("github", {
+      sub: "9901",
+      login: "pic_person",
+      email: "pic.person@example.invalid",
+      email_verified: true,
+      picture: "#3d6b8f",
+    });
+    await page.goto("/#/settings/account");
+    await page.getByRole("button", { name: "Continue with GitHub" }).click();
+    await expect(choice("github")).toBeChecked({ timeout: 20_000 });
+    await page.goto("/#/settings");
+    await expect(nickname).toHaveText("pic_person");
+    await expect(picture).toHaveAttribute("src", /^data:image\/png;base64,/);
+    await expect(pill).toHaveAccessibleName("Account, pic_person");
+    await expect(pill).not.toContainText("@");
+    const github = await picture.getAttribute("src");
+
+    // Another service's picture, chosen; then none, and the nickname's first letter.
+    await page.goto("/#/settings/account");
+    fake.as("google", {
+      sub: "g-pic-person",
+      email: "pic.person@example.invalid",
+      email_verified: true,
+      name: "Pic Person",
+      picture: "#8f5a3d",
+    });
+    await page.getByRole("button", { name: "Link Google" }).click();
+    await expect(choice("google")).toHaveCount(1, { timeout: 20_000 });
+    await expect(choice("github")).toBeChecked();
+    await choice("google").check();
+    await expect(choice("google")).toBeChecked();
+    await page.goto("/#/settings");
+    await expect(picture).not.toHaveAttribute("src", github ?? "");
+    await page.goto("/#/settings/account");
+    await choice("none").check();
+    await expect(choice("none")).toBeChecked();
+    await page.goto("/#/settings");
+    await expect(picture).toHaveCount(0);
+    await expect(pill.locator('[data-part="account-initial"]')).toHaveText("P");
+
+    // The nickname, set in place on the account screen.
+    await page.goto("/#/settings/account");
+    await page.locator('[data-action="account-nickname"]').click();
+    const field = page.locator('[data-setting="profile"] input[name="handle"]');
+    await expect(field).toHaveValue("pic_person");
+    await field.fill("ab");
+    await field.press("Enter");
+    await expect(page.locator('[data-setting="identity-error"]')).toHaveText(
+      "3 to 20 characters: a–z, 0–9 and _",
+    );
+    await field.fill("Cube_Fan");
+    await field.press("Enter");
+    await expect(page.locator('[data-setting="profile"]')).toContainText(
+      "cube_fan",
+    );
+    await page.goto("/#/settings");
+    await expect(nickname).toHaveText("cube_fan");
+    await expect(pill.locator('[data-part="account-initial"]')).toHaveText("C");
+
+    // Signed out: nothing of the person stays.
+    await page.goto("/#/settings/account");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.goto("/#/settings");
+    await expect(pill).toHaveText("Sign in");
+    expect(
+      await page.evaluate(() => localStorage.getItem("cubehaus.profile.v1")),
+    ).toBeNull();
+
+    // An account with an email alone: its first part and its first letter.
+    const email = "only.mail@example.invalid";
+    const password = "only-mail-password-1";
+    const key = await clientKeyOf(password, email);
+    await worker.request("auth/register", { email, key });
+    await worker.request("auth/verify", {
+      token: await worker.token("verify"),
+      key,
+    });
+    await page.goto("/#/settings/account");
+    await page.locator('input[name="email"]').fill(email);
+    await page.locator('input[name="password"]').fill(password);
+    await page.locator('[data-part="account-submit"]').click();
+    await expect(page.locator('[data-method="email"]')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator('[data-setting="picture"]')).toHaveCount(0);
+    // The address itself stays where the account's ways in are listed.
+    await expect(page.getByText(email).first()).toBeVisible();
+    await page.goto("/#/settings");
+    await expect(nickname).toHaveText("only.mail");
+    await expect(pill.locator('[data-part="account-initial"]')).toHaveText("O");
+  } finally {
+    await worker.close();
+    await fake.close();
   }
 });

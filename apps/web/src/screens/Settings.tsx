@@ -1064,7 +1064,11 @@ export function Settings({
       </a>
       <header data-part="settings-heading">
         <h1>{t.title}</h1>
-        <AccountPill client={account} language={words.language} />
+        <AccountPill
+          client={account}
+          social={social}
+          language={words.language}
+        />
       </header>
       {view.dbState?.kind === "busy" && (
         // The rows below are off while another tab holds the database: say why, in the

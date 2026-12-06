@@ -33,7 +33,7 @@
   }
 }
 /* The main action of a message, as every action pair (DESIGN.md section 17a): 600 `ink`, the
-   1px underline only under a fine pointer. */
+   hover plate under a pointer (design/hover.css). */
 :is(
     [data-part="update"],
     [data-part="db-state"]:is(
@@ -48,8 +48,6 @@
   margin-inline-start: var(--s2);
   font-weight: 600;
   color: var(--ink);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
 }
 @media (hover: hover) and (pointer: fine) {
   :is(
@@ -63,7 +61,7 @@
       )
     )
     :is(a, button):hover {
-    text-decoration-line: underline;
+    color: var(--ink);
   }
 }
 /* The account's offer: Sign in is the main action, Not now the quiet one (500, `dim`). */
@@ -111,12 +109,6 @@
   font-weight: 600;
   color: var(--ink);
   text-decoration: none;
-  text-underline-offset: 0.2em;
-}
-@media (hover: hover) and (pointer: fine) {
-  [data-part="account-row"] > a:hover {
-    text-decoration-line: underline;
-  }
 }
 p[data-part="account-row"] {
   margin: var(--s2) 0 0;

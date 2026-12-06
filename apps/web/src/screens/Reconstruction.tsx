@@ -58,6 +58,7 @@ import {
 import type { Text } from "../text";
 import { Choice } from "./Choice";
 import { formatFileResult } from "./file-result";
+import { ShareButton } from "./ShareButton";
 import { Moves, moveKind } from "./Timer";
 import "../design/reconstruction.css";
 
@@ -536,8 +537,8 @@ export function ReconEditor({
     return () => clearTimeout(timer);
   }, [copied]);
 
-  const copy = () => {
-    const block = shareBlock({
+  const block = () =>
+    shareBlock({
       head:
         copyHead ??
         `${formatFileResult(solve, precision)}  ${eventInfo(solve.event).label}`,
@@ -549,7 +550,8 @@ export function ReconEditor({
       timeMs: solve.timeMs,
       language,
     });
-    navigator.clipboard.writeText(block).then(
+  const copy = () => {
+    navigator.clipboard.writeText(block()).then(
       () => setCopied("done"),
       () => setCopied("failed"),
     );
@@ -711,6 +713,7 @@ export function ReconEditor({
                 : words.history.copied}
             </span>
           </button>
+          <ShareButton label={words.solveWindow.share} text={block} />
         </span>
         <button
           type="button"

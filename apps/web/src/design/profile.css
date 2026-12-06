@@ -800,6 +800,77 @@ dialog[data-part="photo-crop"]::backdrop {
   > label:has(input:disabled) {
   cursor: progress;
 }
+/* After the rounds, one more: a photo of the person's own, from the device. A plus on the
+   same grey round, `dim`, `ink` under the pointer; it keeps the radios' size and focus. */
+[data-screen="account"] li[data-setting="picture"] > label[data-picture="add"] {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  /* As close to the rounds as they are to each other, across the row's own gap. */
+  margin-inline-start: calc(4px - var(--s5));
+  border-radius: 50%;
+  color: var(--dim);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-screen="account"]
+  li[data-setting="picture"]
+  > label[data-picture="add"]
+  input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 0;
+  cursor: pointer;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: the round of the plus alone, set by nothing earlier. */
+[data-screen="account"]
+  li[data-setting="picture"]
+  > label[data-picture="add"]
+  > span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--line);
+  pointer-events: none;
+}
+[data-screen="account"]
+  li[data-setting="picture"]
+  > label[data-picture="add"]
+  svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+@media (hover: hover) {
+  [data-screen="account"]
+    li[data-setting="picture"]
+    > label[data-picture="add"]:hover:not(:has(input:disabled)) {
+    color: var(--ink);
+  }
+}
+[data-screen="account"]
+  li[data-setting="picture"]
+  > label[data-picture="add"]:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+[data-screen="account"]
+  li[data-setting="picture"]
+  > label[data-picture="add"]:has(input:disabled) {
+  color: var(--gutter);
+  cursor: progress;
+}
 /* A long nickname is cut; the round picture beside it keeps its shape. */
 [data-screen="account"] li[data-setting="profile"] [data-part="profile-photo"] {
   flex: none;

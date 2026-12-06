@@ -296,6 +296,8 @@ export function createSocialClient(account: AccountClient) {
           },
           photo,
         });
+      // The profile had not arrived (an account that never had one, a start offline).
+      else await load();
     },
     /** The uploaded photo goes; no picture shows until one is chosen. */
     async removePhoto() {
@@ -313,6 +315,7 @@ export function createSocialClient(account: AccountClient) {
           },
           photo: null,
         });
+      else await load();
     },
     /** Shows one of the pictures there are, or none. */
     async choosePhoto(from: PhotoFrom | "none") {

@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { SocialError } from "./client";
 import type { SocialWords } from "./words";
 
 export const PHOTO_SIDE = 256;
@@ -114,6 +115,31 @@ export async function photoFile(
   return smallest;
 }
 
+/**
+ * Why a file picked for a photo will not do, before anything opens: not a picture by what
+ * the system calls it, or empty. Null when it may be one; whether it is, `decodes` tells.
+ */
+export function photoProblem(file: { type: string; size: number }) {
+  if (file.size === 0) return "photo_form";
+  if (file.type && !file.type.startsWith("image/")) return "photo_type";
+  return null;
+}
+
+/** Whether this browser can show the picture (a HEIC, say, it may not). */
+export async function decodes(file: Blob) {
+  const address = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = address;
+    await image.decode();
+    return image.naturalWidth > 0 && image.naturalHeight > 0;
+  } catch {
+    return false;
+  } finally {
+    URL.revokeObjectURL(address);
+  }
+}
+
 export function PhotoCrop({
   file,
   words,
@@ -137,7 +163,8 @@ export function PhotoCrop({
   const [stage, setStage] = useState(0);
   const [frame, setFrame] = useState<Frame>({ scale: 0, x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // What went wrong, as an error code: the picture, or sending it.
+  const [failed, setFailed] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -238,11 +265,11 @@ export function PhotoCrop({
     const element = image.current;
     if (!element || !picture || !stage || busy) return;
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     try {
       await onDone(await photoFile(element, cropRect(frame, picture, stage)));
-    } catch {
-      setFailed(true);
+    } catch (failure) {
+      setFailed(failure instanceof SocialError ? failure.code : "photo_form");
       setBusy(false);
     }
   }
@@ -257,6 +284,12 @@ export function PhotoCrop({
         if (!busy) onCancel();
       }}
       onKeyDown={(event) => {
+        // Escape is the crop's alone: a screen under it (Settings) must not close too.
+        if (event.key === "Escape") {
+          event.preventDefault();
+          if (!busy) onCancel();
+          return;
+        }
         const step = event.shiftKey ? 40 : 10;
         const pan: Record<string, readonly [number, number]> = {
           ArrowLeft: [step, 0],
@@ -301,9 +334,9 @@ export function PhotoCrop({
               const { naturalWidth: width, naturalHeight: height } =
                 event.currentTarget;
               if (width && height) setPicture({ width, height });
-              else setFailed(true);
+              else setFailed("photo_form");
             }}
-            onError={() => setFailed(true)}
+            onError={() => setFailed("photo_form")}
             // The picture's own size, placed by the frame: moved, never laid out again.
             style={
               picture
@@ -339,7 +372,7 @@ export function PhotoCrop({
           }}
         />
         <p data-part="photo-crop-message" role="status">
-          {failed ? words.error("photo_form") : ""}
+          {failed ? words.error(failed) : ""}
         </p>
         <p data-part="photo-crop-actions">
           <button

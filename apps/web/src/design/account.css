@@ -480,6 +480,19 @@
   > button:last-child:not(:first-child) {
   padding-inline: var(--s2) var(--control-pad);
 }
+/* The hover plate (hover.css) stands 8 px past the words, not past the uneven padding. */
+[data-screen="account"]
+  [data-part="account-form"]
+  > [data-part="account-links"]
+  > button::after {
+  inset-inline: calc(var(--control-pad) - 8px) calc(var(--s2) - 8px);
+}
+[data-screen="account"]
+  [data-part="account-form"]
+  > [data-part="account-links"]
+  > button:last-child:not(:first-child)::after {
+  inset-inline: calc(var(--s2) - 8px) calc(var(--control-pad) - 8px);
+}
 [data-screen="account"]
   [data-part="account-form"]
   > [data-part="account-links"]

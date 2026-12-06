@@ -362,7 +362,12 @@ test("who is signed in shows as a picture and a nickname, never the email", asyn
     await expect(page.locator('[data-method="email"]')).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.locator('[data-setting="picture"]')).toHaveCount(0);
+    // No service's picture to choose: no picture, and the way to upload one's own.
+    await expect(
+      page.locator('[data-part="picture-choice"] input[type="radio"]'),
+    ).toHaveCount(1);
+    await expect(choice("none")).toBeChecked();
+    await expect(page.locator('[data-action="picture-upload"]')).toBeVisible();
     // The address itself stays where the account's ways in are listed.
     await expect(page.getByText(email).first()).toBeVisible();
     await page.goto("/#/settings");
@@ -371,5 +376,157 @@ test("who is signed in shows as a picture and a nickname, never the email", asyn
   } finally {
     await worker.close();
     await fake.close();
+  }
+});
+
+/** A picture as a phone's camera gives it, in two colours: large, taller than wide. */
+function cameraPicture(page: Page, ground: string, middle: string) {
+  return page.evaluate(
+    async ({ ground, middle }) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 900;
+      canvas.height = 1200;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("no canvas");
+      context.fillStyle = ground;
+      context.fillRect(0, 0, 900, 1200);
+      context.fillStyle = middle;
+      context.fillRect(300, 300, 300, 300);
+      const blob = await new Promise<Blob | null>((done) =>
+        canvas.toBlob(done, "image/jpeg", 0.9),
+      );
+      if (!blob) throw new Error("no picture");
+      let text = "";
+      for (const byte of new Uint8Array(await blob.arrayBuffer()))
+        text += String.fromCharCode(byte);
+      return btoa(text);
+    },
+    { ground, middle },
+  );
+}
+
+test("an account with an email alone uploads its own photo, replaces it and removes it", async ({
+  page,
+  baseURL,
+  browserName,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.skip(!sessions(browserName), "No session holds in Playwright's WebKit");
+  test.setTimeout(120_000);
+  const worker = await localWorker(apiPort(baseURL));
+  const pill = page.locator('[data-action="settings-account"]');
+  const pillPicture = pill.locator('[data-part="account-picture"]');
+  const choice = (from: string) =>
+    page.locator(`[data-part="picture-choice"] input[value="${from}"]`);
+  const thumb = page.locator('[data-picture="upload"] img');
+  const upload = page.locator('[data-action="picture-upload"]');
+  const crop = page.locator('[data-part="photo-crop"]');
+  const problem = page.locator('[data-setting="identity-error"]');
+  const photo = async (ground: string, middle: string) => ({
+    name: "photo.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(await cameraPicture(page, ground, middle), "base64"),
+  });
+  try {
+    const email = "own.photo@example.invalid";
+    const password = "own-photo-password-1";
+    const key = await clientKeyOf(password, email);
+    await worker.request("auth/register", { email, key });
+    await worker.request("auth/verify", {
+      token: await worker.token("verify"),
+      key,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/settings/account");
+    await page.locator('input[name="email"]').fill(email);
+    await page.locator('input[name="password"]').fill(password);
+    await page.locator('[data-part="account-submit"]').click();
+    await expect(page.locator('[data-method="email"]')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(choice("none")).toBeChecked();
+    await expect(upload).toHaveAccessibleName("Upload photo");
+
+    // What is no picture is said at once, and nothing opens.
+    await upload.setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("not a picture at all"),
+    });
+    await expect(problem).toHaveText("That photo didn’t work. Choose another");
+    await expect(crop).toHaveCount(0);
+    // A picture this browser cannot show (a HEIC in Chromium) likewise.
+    await upload.setInputFiles({
+      name: "photo.heic",
+      mimeType: "image/heic",
+      buffer: Buffer.from("ftypheic and nothing a browser can draw"),
+    });
+    await expect(problem).toHaveText("That photo didn’t work. Choose another");
+    await expect(crop).toHaveCount(0);
+
+    // Picked, then left: nothing is sent, and the keyboard is back on the round.
+    await upload.setInputFiles(await photo("#7755aa", "#ddccaa"));
+    await expect(problem).toHaveCount(0);
+    await expect(
+      page.locator('[data-part="photo-crop-stage"][data-ready]'),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(crop).toHaveCount(0);
+    await expect(upload).toBeFocused();
+    await expect(choice("upload")).toHaveCount(0);
+
+    // Sending fails without a connection: the crop stays and says so.
+    await page.route("**/api/social/photo", (route) => route.abort());
+    await upload.setInputFiles(await photo("#7755aa", "#ddccaa"));
+    await expect(
+      page.locator('[data-part="photo-crop-stage"][data-ready]'),
+    ).toBeVisible();
+    await page.locator('[data-action="photo-use"]').click();
+    await expect(page.locator('[data-part="photo-crop-message"]')).toHaveText(
+      "No connection",
+    );
+    await expect(crop).toBeVisible();
+    await page.unroute("**/api/social/photo");
+
+    // Sent: it is the picture at once, here and in the pill.
+    await page.locator('[data-action="photo-use"]').click();
+    await expect(crop).toHaveCount(0);
+    await expect(upload).toBeFocused();
+    await expect(choice("upload")).toBeChecked();
+    await expect(choice("upload")).toHaveAccessibleName("Your photo");
+    await expect(thumb).toHaveAttribute("src", /^data:image\/(webp|jpeg);/);
+    const first = await thumb.getAttribute("src");
+    await expect(
+      page.locator('[data-setting="profile"] img[data-part="profile-photo"]'),
+    ).toHaveAttribute("src", first ?? "");
+    await page.goto("/#/settings");
+    await expect(pillPicture).toHaveAttribute("src", first ?? "");
+
+    // Another, in its place; still the one shown.
+    await page.goto("/#/settings/account");
+    await upload.setInputFiles(await photo("#2f8a5c", "#f0e0a0"));
+    await page.locator('[data-action="photo-use"]').click();
+    await expect(crop).toHaveCount(0);
+    await expect(thumb).not.toHaveAttribute("src", first ?? "");
+    await expect(choice("upload")).toBeChecked();
+    const second = await thumb.getAttribute("src");
+    await page.goto("/#/settings");
+    await expect(pillPicture).toHaveAttribute("src", second ?? "");
+
+    // Kept by the server: a new load shows it too.
+    await page.reload();
+    await page.goto("/#/settings/account");
+    await expect(choice("upload")).toBeChecked();
+
+    // Removed: no picture, the nickname's first letter in the pill.
+    await page.getByRole("button", { name: "Remove your photo" }).click();
+    await expect(choice("upload")).toHaveCount(0);
+    await expect(choice("none")).toBeChecked();
+    await expect(page.locator('[data-action="picture-remove"]')).toHaveCount(0);
+    await page.goto("/#/settings");
+    await expect(pillPicture).toHaveCount(0);
+    await expect(pill.locator('[data-part="account-initial"]')).toHaveText("O");
+  } finally {
+    await worker.close();
   }
 });

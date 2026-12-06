@@ -1,6 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { originAfter } from "./origin";
-import { clampFrame, cropRect } from "./PhotoCrop";
+import { clampFrame, cropRect, photoProblem } from "./PhotoCrop";
+
+describe("a file picked for a photo", () => {
+  it("is turned away when the system says it is no picture, or it is empty", () => {
+    expect(photoProblem({ type: "application/pdf", size: 2000 })).toBe(
+      "photo_type",
+    );
+    expect(photoProblem({ type: "text/plain", size: 10 })).toBe("photo_type");
+    expect(photoProblem({ type: "image/jpeg", size: 0 })).toBe("photo_form");
+  });
+
+  it("goes on to the crop when it may be a picture, HEIC and unnamed types too", () => {
+    expect(photoProblem({ type: "image/jpeg", size: 900_000 })).toBeNull();
+    expect(photoProblem({ type: "image/heic", size: 900_000 })).toBeNull();
+    // Some systems name no type at all: whether it shows is for the browser to say.
+    expect(photoProblem({ type: "", size: 900_000 })).toBeNull();
+  });
+});
 
 describe("the crop frame", () => {
   const picture = { width: 900, height: 1200 };

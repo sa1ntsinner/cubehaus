@@ -74,7 +74,7 @@ export function licensesPage(packages = thirdParty()) {
   <body>
     <!-- Made by the build from the dependency tree (apps/web/scripts/licenses-page.mjs). -->
     <header>
-      <a class="name" href="./">← cubehaus</a>
+      <a class="name back" href="./">cubehaus</a>
       <a href="privacy.html">Privacy</a>
       <a href="terms.html">Rules</a>
       <a href="support.html">Support</a>
@@ -110,7 +110,7 @@ ${fontList}
 
       <div id="ru" lang="ru">
         <header>
-          <a class="name" href="./">← cubehaus</a>
+          <a class="name back" href="./">cubehaus</a>
           <a href="privacy.html#ru">Приватность</a>
           <a href="terms.html#ru">Правила</a>
           <a href="support.html#ru">Поддержка</a>

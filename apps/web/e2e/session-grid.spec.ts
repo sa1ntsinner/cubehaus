@@ -281,3 +281,80 @@ test("a new session's puzzles say each name once, to sight and to a screen reade
     );
   }
 });
+
+// The popover over the dock (DESIGN.md section 10): a card's `…` menu near the panel's
+// foot stays inside the window and the panel, beside its card rather than over the
+// panel's edge; scrolling the panel carries it with its card.
+for (const [width, height, state] of [
+  [1440, 900, "switch"],
+  [1000, 700, "switch-many"],
+  [760, 560, "switch-many"],
+] as const)
+  test(`a card's menu stays inside the window and the panel at ${width}×${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await seeded(page, state);
+    const sheet = page.locator(
+      'dialog[open][data-part="switch"][data-anchored]',
+    );
+    await expect(sheet).toBeVisible();
+    const box = (selector: string) =>
+      page.evaluate((selector) => {
+        const element = document.querySelector(selector);
+        const at = element?.getBoundingClientRect();
+        return at
+          ? { top: at.top, bottom: at.bottom, left: at.left, right: at.right }
+          : null;
+      }, selector);
+    // The lowest card wholly in view.
+    const lowest = await sheet.evaluate((dialog) => {
+      const frame = dialog.getBoundingClientRect();
+      const all = [
+        ...dialog.querySelectorAll('li:has(> [data-action="switch-more"])'),
+      ];
+      return all.findLastIndex((card) => {
+        const at = card.getBoundingClientRect();
+        return at.top >= frame.top && at.bottom <= frame.bottom;
+      });
+    });
+    const card = sheet
+      .locator('li:has(> [data-action="switch-more"])')
+      .nth(lowest);
+    await card.hover();
+    await card.locator('[data-action="switch-more"]').click();
+    await expect(part(page, "switch-menu")).toBeVisible();
+    const menu = await box('[data-part="switch-menu"]');
+    const frame = await box('dialog[open][data-part="switch"]');
+    const own = await card.evaluate((li) => {
+      const at = li.getBoundingClientRect();
+      return { top: at.top, bottom: at.bottom, left: at.left, right: at.right };
+    });
+    if (!menu || !frame) throw new Error("no menu or panel");
+    expect(menu.top).toBeGreaterThanOrEqual(frame.top);
+    expect(menu.bottom).toBeLessThanOrEqual(frame.bottom);
+    expect(menu.left).toBeGreaterThanOrEqual(frame.left);
+    expect(menu.right).toBeLessThanOrEqual(frame.right);
+    expect(menu.bottom).toBeLessThanOrEqual(height);
+    // Its card's name stays in view: the menu is under, over or beside the card.
+    const overlaps =
+      menu.left < own.right &&
+      menu.right > own.left &&
+      menu.top < own.bottom &&
+      menu.bottom > own.top;
+    expect(overlaps).toBe(false);
+    if (state !== "switch-many") return;
+    // A scroll of the panel carries the menu with its card, or closes it.
+    await sheet.evaluate((dialog) => {
+      dialog.scrollTop -= 40;
+    });
+    await expect
+      .poll(async () => {
+        const now = await box('[data-part="switch-menu"]');
+        const at = await card.evaluate((li) => li.getBoundingClientRect().top);
+        return (
+          now === null || Math.abs(now.top - menu.top - (at - own.top)) < 2
+        );
+      })
+      .toBe(true);
+  });

@@ -58,7 +58,7 @@ header {
 header {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 4px 24px;
   margin-bottom: 48px;
 }
@@ -117,6 +117,43 @@ header .name {
   color: var(--ink);
   margin-right: auto;
 }
+/* The way back is the app's back plate (DESIGN.md section 17c): a compact plate, a
+   chevron and the place it leads to; drawn with two edges, so the page needs no image. */
+a.back,
+header a.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  margin: 0;
+  padding: 0 16px 0 14px;
+  border-radius: 20px;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1;
+}
+a.back::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 3px;
+  border-top: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  rotate: -45deg;
+}
+@media (hover: hover) {
+  a.back:hover,
+  header a.back:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+    box-shadow: none;
+  }
+}
+a.back:focus-visible {
+  outline-offset: 2px;
+}
 /* Opened from a screen of the app (terms.html#from-profile): the way back leads to that
    screen, in place of the one to the timer. No script: the address picks the link. */
 header .from {
@@ -127,8 +164,8 @@ header .from {
   color: var(--ink);
   font-weight: 600;
 }
-header .from:target {
-  display: inline-block;
+header a.from:not(:target) {
+  display: none;
 }
 header .from:target + .name {
   display: none;

@@ -748,23 +748,99 @@ export function SessionGrid({
     delete element.dataset.above;
     const margin = 8;
     // In the popover the menu stands over everything, fixed to the window, so the
-    // popover's own edge never cuts it: under its card's end, or over it near the foot.
+    // popover's scrolling edge never cuts it. It hangs from its card's `…` and keeps
+    // inside the popover's visible box where it can (inside the window always): under
+    // the card, else over it, else beside the card on the side with more room, moved
+    // up or down as little as it takes. A scroll of the popover moves it with its card;
+    // a card scrolled out of sight closes it.
     const card = element.closest("li");
     if (anchored && card) {
-      const at = card.getBoundingClientRect();
-      const size = element.getBoundingClientRect();
-      const left = Math.max(
-        margin,
-        Math.min(at.right - size.width, innerWidth - margin - size.width),
-      );
-      const below = at.bottom + 4;
-      const top =
-        below + size.height <= innerHeight - margin
-          ? below
-          : Math.max(margin, at.top - 4 - size.height);
-      element.style.setProperty("--menu-left", `${left}px`);
-      element.style.setProperty("--menu-top", `${top}px`);
-      return;
+      const sheet = dialog.current;
+      const place = () => {
+        if (!sheet || !card.isConnected) return;
+        const at = card.getBoundingClientRect();
+        const more =
+          card
+            .querySelector('[data-action="switch-more"]')
+            ?.getBoundingClientRect() ?? at;
+        const frame = sheet.getBoundingClientRect();
+        if (at.bottom <= frame.top || at.top >= frame.bottom) {
+          setMenu(null);
+          return;
+        }
+        // Where the menu's frame begins: the window, or the card itself while it glides
+        // into place (a transform makes it the frame of what is fixed inside it).
+        element.style.setProperty("--menu-left", "0px");
+        element.style.setProperty("--menu-top", "0px");
+        const size = element.getBoundingClientRect();
+        const room = {
+          top: Math.max(margin, frame.top + margin),
+          bottom: Math.min(innerHeight - margin, frame.bottom - margin),
+          left: Math.max(margin, frame.left + margin),
+          right: Math.min(innerWidth - margin, frame.right - margin),
+        };
+        // A popover too small for the menu lends it the window.
+        if (room.bottom - room.top < size.height) {
+          room.top = margin;
+          room.bottom = innerHeight - margin;
+        }
+        const clampX = (x: number) =>
+          Math.max(room.left, Math.min(x, room.right - size.width));
+        const clampY = (y: number) =>
+          Math.max(room.top, Math.min(y, room.bottom - size.height));
+        let left = clampX(more.right - size.width);
+        let top: number;
+        let side: "below" | "above" | "start" | "end" = "below";
+        if (at.bottom + 4 + size.height <= room.bottom) top = at.bottom + 4;
+        else if (at.top - 4 - size.height >= room.top) {
+          top = at.top - 4 - size.height;
+          side = "above";
+        } else {
+          // Beside the card, over its neighbour, so the card's name stays in view;
+          // beside the `…` when neither side has the room.
+          const before = at.left - 4 - room.left;
+          const after = room.right - (at.right + 4);
+          side = before >= after ? "start" : "end";
+          const fits = Math.max(before, after) >= size.width;
+          const from = fits ? at : more;
+          left =
+            side === "start"
+              ? Math.max(room.left, from.left - 4 - size.width)
+              : Math.min(from.right + 4, room.right - size.width);
+          top = clampY(more.top - 8);
+        }
+        element.dataset.side = side;
+        element.style.setProperty(
+          "--menu-left",
+          `${Math.round(left - size.left)}px`,
+        );
+        element.style.setProperty(
+          "--menu-top",
+          `${Math.round(top - size.top)}px`,
+        );
+        // Placed again once the card stands, when its frame is the window again.
+        const gliding = card.getAnimations();
+        if (gliding.length)
+          void Promise.all(
+            gliding.map((each) => each.finished.catch(() => {})),
+          ).then(() => {
+            if (live) place();
+          });
+      };
+      let live = true;
+      place();
+      // The tiles' glide starts in a layout effect after this one, in the same commit:
+      // placed again once it has, before anything is painted.
+      queueMicrotask(() => {
+        if (live) place();
+      });
+      sheet?.addEventListener("scroll", place, { passive: true });
+      window.addEventListener("resize", place);
+      return () => {
+        live = false;
+        sheet?.removeEventListener("scroll", place);
+        window.removeEventListener("resize", place);
+      };
     }
     const box = element.getBoundingClientRect();
     const shift =

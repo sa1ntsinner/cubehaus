@@ -19,11 +19,13 @@ import {
   ProgressLine,
   STILL,
   Swatch,
+  TaskScramble,
   TEST,
   type TrainerProps,
   useAttempts,
   useFocusOn,
   usePlanClient,
+  useShownTask,
   useStored,
 } from "./shared";
 import type { CrossMode } from "./words";
@@ -188,6 +190,8 @@ export function Cross({ app, view, t }: TrainerProps) {
   }, [task]);
 
   const main = useFocusOn(`${round}/${phase}/${task ? 1 : 0}`);
+  const onScreen = useShownTask(task);
+  const loading = task === null;
 
   const record = (said: Answer) => {
     if (!task) return;
@@ -292,7 +296,7 @@ export function Cross({ app, view, t }: TrainerProps) {
   }, []);
 
   if (failed) return <p data-part="tr-note">{t.failed}</p>;
-  if (!task || level === null || mode === null)
+  if (!onScreen || level === null || mode === null)
     return (
       <section data-part="tr-task" data-trainer="cross" data-phase="loading">
         <p data-part="tr-note" role="status">
@@ -302,7 +306,7 @@ export function Cross({ app, view, t }: TrainerProps) {
     );
 
   const c = t.c;
-  const pairMode = task.mode === "pair";
+  const pairMode = onScreen.mode === "pair";
   const shown = rows[selected] ?? rows[0];
   const marked =
     phase === "revealed" && shown?.slot
@@ -310,8 +314,8 @@ export function Cross({ app, view, t }: TrainerProps) {
       : undefined;
   const pairName = (slot: Slot) =>
     t.pairOf(
-      t.colour[task.faces[slot[0] as Face]],
-      t.colour[task.faces[slot[1] as Face]],
+      t.colour[onScreen.faces[slot[0] as Face]],
+      t.colour[onScreen.faces[slot[1] as Face]],
     );
   const { start, ready, done } = marks.current;
   const said =
@@ -350,149 +354,159 @@ export function Cross({ app, view, t }: TrainerProps) {
     <section
       data-part="tr-task"
       data-trainer="cross"
-      data-phase={phase}
-      data-mode={task.mode}
-      data-test-cross={TEST ? task.plan.cross.join(" ") : undefined}
+      data-phase={loading ? "loading" : phase}
+      data-mode={onScreen.mode}
+      data-test-cross={
+        TEST && !loading ? onScreen.plan.cross.join(" ") : undefined
+      }
+      aria-busy={loading || undefined}
     >
-      <div data-part="tr-top">
-        <p data-part="tr-scramble">{task.scramble}</p>
-      </div>
-      <div data-part="tr-main">
-        <div data-part="tr-left">
-          {phase !== "revealed" && (
-            // Kept in place before and after the inspection, so nothing under it moves.
-            <p
-              data-part="tr-clock"
-              role="timer"
-              aria-label={left === 0 ? t.x.over : t.x.clock}
-              data-over={left === 0 || undefined}
-              data-off={left === null || undefined}
-            >
-              {left ?? ""}
+      {/* The task; while the next one loads, the last one stands busy in its place. */}
+      <div data-part="tr-body" inert={loading}>
+        <div data-part="tr-top">
+          <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
+        </div>
+        <div data-part="tr-main">
+          <div data-part="tr-left">
+            {phase !== "revealed" && (
+              // Kept in place before and after the inspection, so nothing under it moves.
+              <p
+                data-part="tr-clock"
+                role="timer"
+                aria-label={left === 0 ? t.x.over : t.x.clock}
+                data-over={left === 0 || undefined}
+                data-off={left === null || undefined}
+              >
+                {left ?? ""}
+              </p>
+            )}
+          </div>
+          <Player
+            held={onScreen.plan.held}
+            moves={phase === "revealed" && shown ? shown.moves : []}
+            faces={onScreen.faces}
+            marked={marked}
+            label={t.cube(t.colour[onScreen.faces.D])}
+            words={t.player}
+            controls={phase === "revealed"}
+          />
+          <div data-part="tr-aside">
+            {phase === "revealed" && (
+              <ol data-part="tr-solutions" aria-label={t.x.solutions}>
+                {rows.map((row, index) => (
+                  <li key={row.key}>
+                    <button
+                      type="button"
+                      data-action="tr-solution"
+                      data-row={row.slot ?? "cross"}
+                      aria-pressed={index === selected}
+                      onClick={() => setSelected(index)}
+                    >
+                      <span data-part="tr-row-name">
+                        {row.slot === null ? (
+                          // The crosses are one list: named once.
+                          index === 0 ? (
+                            t.x.crossRow
+                          ) : (
+                            ""
+                          )
+                        ) : (
+                          <>
+                            <span data-part="tr-row-kind">{t.tabs.xcross}</span>
+                            {row.slot}
+                            <span data-part="tr-pair-mark">
+                              <Swatch
+                                face={onScreen.faces[row.slot[0] as Face]}
+                              />
+                              <Swatch
+                                face={onScreen.faces[row.slot[1] as Face]}
+                              />
+                            </span>
+                            <span data-part="train-said">
+                              , {pairName(row.slot)},
+                            </span>
+                          </>
+                        )}
+                      </span>
+                      <span data-part="tr-moves">{row.moves.join(" ")}</span>
+                      <span data-part="tr-count">{row.moves.length}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
+        <div data-part="tr-line">
+          {said && (
+            <p data-part="tr-said" role="status">
+              {said}
+            </p>
+          )}
+          {phase === "revealed" && (
+            <p data-part="tr-verdict" role="status">
+              {c.verdict(answerWord, ready - start, done - ready)}
             </p>
           )}
         </div>
-        <Player
-          held={task.plan.held}
-          moves={phase === "revealed" && shown ? shown.moves : []}
-          faces={task.faces}
-          marked={marked}
-          label={t.cube(t.colour[task.faces.D])}
-          words={t.player}
-          controls={phase === "revealed"}
-        />
-        <div data-part="tr-aside">
-          {phase === "revealed" && (
-            <ol data-part="tr-solutions" aria-label={t.x.solutions}>
-              {rows.map((row, index) => (
-                <li key={row.key}>
-                  <button
-                    type="button"
-                    data-action="tr-solution"
-                    data-row={row.slot ?? "cross"}
-                    aria-pressed={index === selected}
-                    onClick={() => setSelected(index)}
-                  >
-                    <span data-part="tr-row-name">
-                      {row.slot === null ? (
-                        // The crosses are one list: named once.
-                        index === 0 ? (
-                          t.x.crossRow
-                        ) : (
-                          ""
-                        )
-                      ) : (
-                        <>
-                          <span data-part="tr-row-kind">{t.tabs.xcross}</span>
-                          {row.slot}
-                          <span data-part="tr-pair-mark">
-                            <Swatch face={task.faces[row.slot[0] as Face]} />
-                            <Swatch face={task.faces[row.slot[1] as Face]} />
-                          </span>
-                          <span data-part="train-said">
-                            , {pairName(row.slot)},
-                          </span>
-                        </>
-                      )}
-                    </span>
-                    <span data-part="tr-moves">{row.moves.join(" ")}</span>
-                    <span data-part="tr-count">{row.moves.length}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-      </div>
-      <div data-part="tr-line">
-        {said && (
-          <p data-part="tr-said" role="status">
-            {said}
-          </p>
-        )}
-        {phase === "revealed" && (
-          <p data-part="tr-verdict" role="status">
-            {c.verdict(answerWord, ready - start, done - ready)}
-          </p>
-        )}
-      </div>
-      {phase === "answer" ? (
-        <div data-part="tr-actions" data-look="plates">
-          <button
-            ref={main}
-            type="button"
-            data-action="tr-solved"
-            data-look="plate"
-            data-weight="primary"
-            aria-keyshortcuts="Y"
-            title="Y"
-            onClick={() =>
-              record({ cross: true, pair: pairMode ? true : null })
-            }
-          >
-            {pairMode ? c.both : c.solved}
-          </button>
-          {pairMode && (
+        {phase === "answer" ? (
+          <div data-part="tr-actions" data-look="plates">
+            <button
+              ref={main}
+              type="button"
+              data-action="tr-solved"
+              data-look="plate"
+              data-weight="primary"
+              aria-keyshortcuts="Y"
+              title="Y"
+              onClick={() =>
+                record({ cross: true, pair: pairMode ? true : null })
+              }
+            >
+              {pairMode ? c.both : c.solved}
+            </button>
+            {pairMode && (
+              <button
+                type="button"
+                data-action="tr-cross-only"
+                data-look="plate"
+                aria-keyshortcuts="C"
+                title="C"
+                onClick={() => record({ cross: true, pair: false })}
+              >
+                {c.crossOnly}
+              </button>
+            )}
             <button
               type="button"
-              data-action="tr-cross-only"
+              data-action="tr-not-solved"
               data-look="plate"
-              aria-keyshortcuts="C"
-              title="C"
-              onClick={() => record({ cross: true, pair: false })}
+              aria-keyshortcuts="N"
+              title="N"
+              onClick={() =>
+                record({ cross: false, pair: pairMode ? false : null })
+              }
             >
-              {c.crossOnly}
+              {c.notSolved}
             </button>
-          )}
-          <button
-            type="button"
-            data-action="tr-not-solved"
-            data-look="plate"
-            aria-keyshortcuts="N"
-            title="N"
-            onClick={() =>
-              record({ cross: false, pair: pairMode ? false : null })
-            }
-          >
-            {c.notSolved}
-          </button>
-        </div>
-      ) : (
-        <div data-part="tr-actions" data-look="plates">
-          <button
-            ref={main}
-            type="button"
-            data-action="tr-primary"
-            data-look="plate"
-            data-weight="primary"
-            aria-keyshortcuts="Space"
-            title={c.space}
-            onClick={(event) => press(event.timeStamp)}
-          >
-            {primary}
-          </button>
-        </div>
-      )}
+          </div>
+        ) : (
+          <div data-part="tr-actions" data-look="plates">
+            <button
+              ref={main}
+              type="button"
+              data-action="tr-primary"
+              data-look="plate"
+              data-weight="primary"
+              aria-keyshortcuts="Space"
+              title={c.space}
+              onClick={(event) => press(event.timeStamp)}
+            >
+              {primary}
+            </button>
+          </div>
+        )}
+      </div>
       <div data-part="tr-options">
         <Segmented
           part="train-show"

@@ -8,7 +8,8 @@
  * Hooks: [data-part="rec-board"], [data-part="rec-options"][data-count],
  * [data-part="rec-option"] with data-right / data-wrong / data-aside,
  * [data-part="rec-option-key"], [data-part="rec-option-name"], [data-part="rec-result"],
- * [data-part="rec-actions"], [data-part="rec-mode"].
+ * [data-part="rec-actions"]. The answers' mode, [data-part="rec-mode"], is the shared
+ * segmented choice (Segmented.tsx).
  */
 [data-part="rec-board"] {
   display: grid;
@@ -56,12 +57,12 @@
   padding: var(--s4) var(--s3) var(--s3);
   border: 0;
   border-radius: 20px;
-  background: var(--line);
+  background: var(--plate-fill);
   color: var(--ink);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition:
-    background-color 120ms ease,
+    background-color var(--colour-t),
     var(--press-t);
 }
 main[data-part="train"] [data-part="rec-option"] [data-part="case-diagram"] {
@@ -97,7 +98,7 @@ main[data-part="train"] [data-part="rec-option"] [data-part="case-diagram"] {
 }
 @media (hover: hover) {
   [data-part="rec-option"]:hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+    background: var(--plate-fill-hover);
   }
 }
 /* The fill says it; the trainers' result outline is not drawn here. */
@@ -106,14 +107,31 @@ main[data-part="train"] [data-part="rec-option"] [data-part="case-diagram"] {
   box-shadow: none;
 }
 [data-part="rec-option"][data-right] {
-  background: color-mix(in srgb, var(--line), var(--pb) 24%);
+  background: color-mix(in srgb, var(--plate-fill), var(--pb) 24%);
 }
 [data-part="rec-option"][data-wrong] {
-  background: color-mix(in srgb, var(--line), var(--error) 24%);
+  background: color-mix(in srgb, var(--plate-fill), var(--error) 24%);
 }
 /* Not in the lesson: the plate and its picture step back, its name stays readable. */
 [data-part="rec-option"][data-aside] {
-  background: color-mix(in srgb, var(--line) 50%, var(--ground));
+  background: color-mix(in srgb, var(--plate-fill) 50%, var(--ground));
+}
+/* A desktop window: the pictures as large as the room under the case allows. */
+@media (min-width: 1100px) and (min-height: 760px) {
+  [data-part="rec-options"] {
+    grid-template-columns: repeat(var(--cols), minmax(0, 224px));
+    gap: var(--s4);
+  }
+  main[data-part="train"] [data-part="rec-option"] [data-part="case-diagram"] {
+    max-width: 168px;
+  }
+  [data-part="rec-option"] {
+    padding: var(--s5) var(--s4) var(--s4);
+    border-radius: 24px;
+  }
+  [data-part="rec-option-name"] {
+    font-size: 17px;
+  }
 }
 main[data-part="train"]
   [data-part="rec-option"][data-aside]
@@ -139,102 +157,9 @@ main[data-part="train"]
   font-size: 17px;
   font-weight: 500;
 }
+/* The ways on are the shared plates (controls.css): Next the one primary. */
 [data-part="rec-actions"] {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--s3);
   margin: 0;
-}
-[data-part="rec-actions"] > :is(button, a) {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  height: 48px;
-  margin: 0;
-  padding: 0 var(--s5);
-  border: 0;
-  border-radius: 24px;
-  background: var(--line);
-  color: var(--dim);
-  font: 500 16px / 1 var(--font-ui);
-  text-decoration: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    var(--press-t);
-}
-[data-part="rec-actions"] > :first-child {
-  background: color-mix(in srgb, var(--line), var(--ink) 14%);
-  color: var(--ink);
-  font-weight: 600;
-}
-[data-part="rec-actions"] > :is(button, a):active {
-  scale: var(--press);
-}
-[data-part="rec-actions"] > :is(button, a):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-@media (hover: hover) {
-  [data-part="rec-actions"] > :is(button, a):hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 7%);
-    color: var(--ink);
-  }
-  [data-part="rec-actions"] > :first-child:hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 18%);
-  }
-}
-
-/* Look-alikes or the whole set: one segmented plate, the one in use brighter. */
-[data-part="rec-mode"] {
-  display: inline-flex;
-  align-items: center;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 2px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--line);
-}
-[data-part="rec-mode"] > button {
-  box-sizing: border-box;
-  min-width: 48px;
-  height: 44px;
-  margin: 0;
-  padding: 0 var(--s4);
-  border: 0;
-  border-radius: 22px;
-  background: transparent;
-  color: var(--dim);
-  font: 500 15px / 1 var(--font-ui);
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    var(--press-t);
-}
-[data-part="rec-mode"] > button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--line), var(--ink) 14%);
-  color: var(--ink);
-  font-weight: 600;
-}
-[data-part="rec-mode"] > button:active {
-  scale: var(--press);
-}
-[data-part="rec-mode"] > button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-@media (hover: hover) {
-  [data-part="rec-mode"] > button:not([aria-pressed="true"]):hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 7%);
-    color: var(--ink);
-  }
 }
 
 /* A phone: four as two by two and more in threes, so each picture stays large. */

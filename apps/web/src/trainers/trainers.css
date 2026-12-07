@@ -69,6 +69,31 @@
 [data-part="tr-body"] {
   display: contents;
 }
+/* The next task loading (shared.tsx, useShownTask): the old question is gone at once, but
+   it keeps its place unseen, so the level row and everything under it stay where they
+   are and no key is lost; the loading word stands where the scramble was. */
+[data-part="tr-task"][aria-busy="true"]
+  > [data-part="tr-body"]
+  > :not([data-part="tr-top"]),
+[data-part="tr-task"][aria-busy="true"]
+  [data-part="tr-top"]
+  > :not([data-part="tr-scramble"]) {
+  visibility: hidden;
+}
+[data-part="tr-scramble"][data-loading] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+[data-part="tr-scramble"][data-loading]::after {
+  content: attr(data-word);
+  grid-area: 1 / 1;
+  color: var(--dim);
+}
+[data-part="tr-stale"] {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
 [data-part="tr-top"] {
   display: flex;
   flex-direction: column;
@@ -808,6 +833,18 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
 [data-part="tr-weak-views"] > svg {
   width: 44px;
 }
+/* A narrow phone: the pictures take a line of their own under the name and figures, so
+   the figures are not squeezed a word a line (Russian at 320 px). */
+@media (max-width: 400px) {
+  [data-part="tr-weak"] li {
+    grid-template-columns: 64px minmax(0, 1fr);
+    row-gap: var(--s1);
+    padding-block: var(--s2);
+  }
+  [data-part="tr-weak-views"] {
+    grid-column: 1 / -1;
+  }
+}
 
 /* ---- the guide: a page to read ---- */
 [data-part="tr-guide"] {
@@ -1335,49 +1372,5 @@ main[data-part="train"]:has(
 @media (prefers-reduced-motion: reduce) {
   [data-part="tr-task"] * {
     transition-duration: 0ms;
-  }
-}
-
-/* OLL's groups (Recognise.tsx keeps its markup): the segmented look of controls.css,
-   drawn here so the answers' file is not touched; the group in use is the brighter
-   plate. */
-[data-trainer="oll"] fieldset[data-part="train-show"] {
-  box-sizing: border-box;
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0;
-  max-width: 100%;
-  padding: var(--plate-inset);
-  border-radius: calc(var(--plate-h) / 2);
-  background: var(--plate-fill);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-[data-trainer="oll"] fieldset[data-part="train-show"] > button {
-  flex: none;
-  height: calc(var(--plate-h) - 2 * var(--plate-inset));
-  padding: 0 var(--s3);
-  border-radius: calc(var(--plate-h) / 2 - var(--plate-inset));
-  color: var(--dim);
-  font: 500 16px / 1 var(--font-ui);
-  white-space: nowrap;
-  transition:
-    background-color var(--colour-t),
-    color var(--colour-t),
-    var(--press-t);
-}
-[data-trainer="oll"]
-  fieldset[data-part="train-show"]
-  > button[aria-pressed="true"] {
-  background: var(--plate-on);
-  color: var(--ink);
-  font-weight: 600;
-}
-@media (hover: hover) {
-  [data-trainer="oll"]
-    fieldset[data-part="train-show"]
-    > button:not([aria-pressed="true"]):hover {
-    background: var(--plate-fill-hover);
-    color: var(--ink);
   }
 }

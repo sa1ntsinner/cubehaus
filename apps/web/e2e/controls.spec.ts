@@ -9,18 +9,11 @@ import { enableAlgorithms } from "./helpers";
 const level = (page: Page, id: string) =>
   page.locator(`[data-action="tr-level"][data-level="${id}"]`);
 
-/**
- * A new level reloads the task; the row is away for that moment and takes no key. The
- * key is pressed until the row, back with the focus, hears it.
- */
+/** A key on the level row: the value it leads to is chosen and keeps the focus. */
 async function press(page: Page, key: string, id: string) {
-  await expect(async () => {
-    await page.keyboard.press(key);
-    await expect(level(page, id)).toHaveAttribute("aria-checked", "true", {
-      timeout: 400,
-    });
-    await expect(level(page, id)).toBeFocused({ timeout: 400 });
-  }).toPass({ timeout: 10_000 });
+  await page.keyboard.press(key);
+  await expect(level(page, id)).toHaveAttribute("aria-checked", "true");
+  await expect(level(page, id)).toBeFocused();
 }
 
 async function openTrainer(page: Page, trainer: string) {
@@ -61,6 +54,42 @@ test("a segmented choice is one Tab stop, walked and chosen by the arrows", asyn
   await expect(group.locator("[data-on]")).toHaveCount(1);
   await expect(group).toHaveAttribute("data-placed", "");
 });
+
+for (const trainer of ["cross", "xcross", "pair"] as const)
+  test(`${trainer}: the level row stays while the task reloads, and keys pressed then are heard`, async ({
+    page,
+  }) => {
+    await enableAlgorithms(page);
+    await openTrainer(page, trainer);
+    const task = page.locator(
+      `[data-part="tr-task"][data-trainer="${trainer}"]`,
+    );
+    const group = page.locator('[data-part="train-show"] [role="radiogroup"]');
+    const ids = await group
+      .locator('[role="radio"]')
+      .evaluateAll((all) => all.map((each) => each.getAttribute("data-value")));
+    // Whether the row ever leaves the page, watched from the first key on.
+    await page.evaluate(() => {
+      const w = window as unknown as { gone: boolean };
+      w.gone = false;
+      new MutationObserver(() => {
+        if (!document.querySelector('[data-part="train-show"]')) w.gone = true;
+      }).observe(document.body, { subtree: true, childList: true });
+    });
+    await group.locator('[tabindex="0"]').focus();
+    await page.keyboard.press("Home");
+    // Every key at once, with no wait for the task each one asks for.
+    for (let step = 1; step < ids.length; step++)
+      await page.keyboard.press("ArrowRight");
+    const last = ids.at(-1) as string;
+    await expect(level(page, last)).toHaveAttribute("aria-checked", "true");
+    await expect(level(page, last)).toBeFocused();
+    await expect(task).not.toHaveAttribute("data-phase", "loading");
+    await expect(task).not.toHaveAttribute("aria-busy", "true");
+    expect(
+      await page.evaluate(() => (window as unknown as { gone: boolean }).gone),
+    ).toBe(false);
+  });
 
 test("the rate's plates keep their arrows: the scramble stays while they walk", async ({
   page,

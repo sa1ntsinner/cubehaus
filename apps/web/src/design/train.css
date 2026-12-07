@@ -57,7 +57,8 @@ main[data-part="train"] > nav {
 [data-part="train-sets"],
 [data-part="train-modes"],
 [data-part="train-filter"],
-[data-part="train-show"] {
+/* The trainers' level row has the same hook and is the shared segmented choice. */
+[data-part="train-show"]:not(:where([data-look="segmented"])) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -85,7 +86,7 @@ main[data-part="train"] > nav {
     [data-part="train-sets"],
     [data-part="train-modes"],
     [data-part="train-filter"],
-    [data-part="train-show"]
+    [data-part="train-show"]:not(:where([data-look="segmented"]))
   )
   button {
   min-width: 44px;
@@ -100,7 +101,7 @@ main[data-part="train"] > nav {
       [data-part="train-sets"],
       [data-part="train-modes"],
       [data-part="train-filter"],
-      [data-part="train-show"]
+      [data-part="train-show"]:not(:where([data-look="segmented"]))
     )
     button:hover {
     color: var(--ink);
@@ -110,7 +111,7 @@ main[data-part="train"] > nav {
     [data-part="train-sets"],
     [data-part="train-modes"],
     [data-part="train-filter"],
-    [data-part="train-show"]
+    [data-part="train-show"]:not(:where([data-look="segmented"]))
   )
   button[aria-pressed="true"] {
   font-weight: 600;
@@ -514,7 +515,7 @@ main[data-part="train"]
   padding-inline: var(--pad);
 }
 /* The way of showing, at the drill's foot where it acts: remembered, so rarely touched. */
-[data-part="train-show"] {
+[data-part="train-show"]:not(:where([data-look="segmented"])) {
   justify-content: center;
   column-gap: var(--s5);
   /* Two lines on a phone: their targets stay 8 px apart. */
@@ -799,7 +800,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   [data-part="train-today"]::before {
     content: "· " / "";
   }
-  [data-part="train-show"] {
+  [data-part="train-show"]:not(:where([data-look="segmented"])) {
     margin-top: calc(-1 * var(--s2));
   }
 }

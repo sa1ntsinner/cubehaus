@@ -404,7 +404,11 @@ test("random hands leave the app standing", async ({
           did = `press ${what}`;
           const target = page.locator("[data-monkey]").first();
           const how = next();
-          if (how < 0.1) await target.click({ timeout: 700, delay: 600 });
+          // The time allowed covers the hold: a click given up between its down and its
+          // up leaves the button down, the next press then drags what it went down on (a
+          // link), and the browser takes no key or press until that drag ends (seed 1000,
+          // step 80, 2026-12-07: "Space did not start", no keydown reaching the page).
+          if (how < 0.1) await target.click({ timeout: 1400, delay: 600 });
           else if (how < 0.16) await target.dblclick({ timeout: 700 });
           else if (how < 0.22)
             await target.click({ timeout: 700, button: "right" });
@@ -499,7 +503,11 @@ test("random hands leave the app standing", async ({
         await page.waitForTimeout(wait);
       }
     } catch (error) {
-      // A control that moved away or was covered is not a finding; a dead page is.
+      // A control that moved away or was covered is not a finding; a dead page is. An
+      // action given up halfway may have left the button or Space down: let go of both,
+      // as a hand would.
+      await page.mouse.up().catch(() => {});
+      await page.keyboard.up("Space").catch(() => {});
       const message = String(error);
       if (
         /Target page, context or browser has been closed|crash/i.test(message)

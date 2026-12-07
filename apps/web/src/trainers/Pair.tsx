@@ -26,11 +26,13 @@ import {
   nextSeed,
   ProgressLine,
   Swatch,
+  TaskScramble,
   TEST,
   type TrainerProps,
   useAttempts,
   useFocusOn,
   usePlanClient,
+  useShownTask,
   useStored,
 } from "./shared";
 import type { PairLevel } from "./words";
@@ -43,6 +45,8 @@ const isLevel = (value: string): value is PairLevel =>
 const isLook = (value: string): value is Look =>
   (LOOKS as readonly string[]).includes(value);
 const EMPTY: Placed = { place: null, facing: null };
+/** How many scrambles ← walks back through, as Slow turning keeps. */
+const KEPT = 20;
 
 type Task = {
   held: string;
@@ -81,7 +85,15 @@ export function Pair({ app, view, t }: TrainerProps) {
   );
   const { attempts, add } = useAttempts(app, view, LOG.pair);
   const [task, setTask] = useState<Task | null>(null);
-  const recorded = useRef<Task | null>(null);
+  // Each scramble is written down once, whichever way it is come back to.
+  const recorded = useRef(new Set<string>());
+  // The scrambles shown, for ← and →: the one on screen at `at`.
+  const deck = useRef<{ list: Task[]; at: number; level: PairLevel | null }>({
+    list: [],
+    at: -1,
+    level: null,
+  });
+  const [visit, setVisit] = useState(0);
   const crossRequest = useRef<symbol | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
@@ -104,14 +116,10 @@ export function Pair({ app, view, t }: TrainerProps) {
     if (level === null) return;
     let stale = false;
     setTask(null);
-    setCorner(EMPTY);
-    setEdge(EMPTY);
-    setPick(null);
-    setDone(false);
-    setNote(null);
-    setOwning(false);
-    setOwnText("");
-    setSeen("before");
+    reset();
+    // Another level asks other questions: the walk back starts again.
+    if (deck.current.level !== level)
+      deck.current = { list: [], at: -1, level };
     client.draw("any", true, nextSeed()).then(
       (plan) => {
         if (stale) return;
@@ -140,7 +148,7 @@ export function Pair({ app, view, t }: TrainerProps) {
               );
         const from = pool.length ? pool : SLOTS;
         setFailed(false);
-        setTask({
+        show({
           held: plan.held,
           scramble: scrambleFor(plan.held, holding),
           faces: holdingFaces(holding) as Record<Face, Face>,
@@ -162,6 +170,44 @@ export function Pair({ app, view, t }: TrainerProps) {
     };
   }, [client, level, holding, round]);
 
+  /** The answer's state, cleared for a scramble newly on screen. */
+  function reset() {
+    setCorner(EMPTY);
+    setEdge(EMPTY);
+    setPick(null);
+    setDone(false);
+    setNote(null);
+    setOwning(false);
+    setOwnText("");
+    setSeen("before");
+  }
+  /** A new scramble on screen, the newest in the walk. */
+  function show(next: Task) {
+    const { list, at } = deck.current;
+    const kept = [...list.slice(0, at + 1), next].slice(-KEPT);
+    deck.current = { ...deck.current, list: kept, at: kept.length - 1 };
+    setTask(next);
+  }
+  /** ← and →: a scramble shown before, or the next (a new one past the newest). */
+  function walk(step: -1 | 1) {
+    const { list, at } = deck.current;
+    const to = at + step;
+    if (to < 0) return;
+    if (to >= list.length) {
+      setRound((n) => n + 1);
+      return;
+    }
+    const again = { ...(list[to] as Task), shownAt: performance.now() };
+    list[to] = again;
+    deck.current.at = to;
+    crossRequest.current = null;
+    reset();
+    setVisit((n) => n + 1);
+    setTask(again);
+  }
+  const walker = useRef(walk);
+  walker.current = walk;
+
   const seconds = Number(look ?? "3");
   useEffect(() => {
     if (seen !== "showing") return;
@@ -170,17 +216,40 @@ export function Pair({ app, view, t }: TrainerProps) {
   }, [seen, seconds]);
 
   const main = useFocusOn(`${round}/${done}/${task ? 1 : 0}/${seen}`);
+  const onScreen = useShownTask(task);
+  const loading = task === null;
   // Space and Enter check, show or go on from the page, and from a choice or a playback
   // control a pointer pressed, as they do on the timer (input/focus-intent.ts). A control
   // the keyboard walked to keeps its own keys, and so does a field.
   useEffect(() => {
     function down(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
-      if (event.altKey || (event.code !== "Space" && event.key !== "Enter"))
-        return;
       const button = main.current;
       const target = event.target;
+      // ← and → walk the scrambles, as in Slow turning; a field, a choice's list and
+      // the tabs and segmented rows keep their arrows.
+      if (
+        (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+        !event.altKey &&
+        !event.shiftKey
+      ) {
+        if (!button || button.closest("[inert]")) return;
+        if (
+          target instanceof Element &&
+          target.closest(
+            "input, select, textarea, [contenteditable], [role='radiogroup'], [role='tablist'], [role='listbox'], [data-part='choice']",
+          )
+        )
+          return;
+        event.preventDefault();
+        walker.current(event.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
+      if (event.altKey || (event.code !== "Space" && event.key !== "Enter"))
+        return;
       if (!button || !(target instanceof Element)) return;
+      // The next task still loading: the last one stands busy and takes no key.
+      if (button.closest("[inert]")) return;
       const page = target === document.body;
       if (!page) {
         if (!button.closest('[data-part="tr-task"]')?.contains(target)) return;
@@ -196,12 +265,13 @@ export function Pair({ app, view, t }: TrainerProps) {
     return () => window.removeEventListener("keydown", down);
   }, [main]);
   const tracked = useMemo(
-    () => (task ? trackPair(task.held, task.cross, task.slot) : null),
-    [task],
+    () =>
+      onScreen ? trackPair(onScreen.held, onScreen.cross, onScreen.slot) : null,
+    [onScreen],
   );
 
   if (failed) return <p data-part="tr-note">{t.failed}</p>;
-  if (!task || !tracked || level === null || look === null)
+  if (!onScreen || !tracked || level === null || look === null)
     return (
       <section data-part="tr-task" data-trainer="pair" data-phase="loading">
         <p data-part="tr-note" role="status">
@@ -212,11 +282,11 @@ export function Pair({ app, view, t }: TrainerProps) {
 
   const choosing = level === "best" || level === "after";
   const askCorner =
-    level === "pair" || (level === "piece" && task.piece === "corner");
+    level === "pair" || (level === "piece" && onScreen.piece === "corner");
   const askEdge =
-    level === "pair" || (level === "piece" && task.piece === "edge");
+    level === "pair" || (level === "piece" && onScreen.piece === "edge");
   // The edge is asked by its first colour: the front's or the back's.
-  const edgeColour = task.slot[0] as Face;
+  const edgeColour = onScreen.slot[0] as Face;
   const rightCorner = {
     place: tracked.corner.after.place,
     facing: tracked.corner.after.facing.D as Face,
@@ -225,14 +295,16 @@ export function Pair({ app, view, t }: TrainerProps) {
     place: tracked.edge.after.place,
     facing: tracked.edge.after.facing[edgeColour] as Face,
   };
-  const shortest = Math.min(...SLOTS.map((slot) => task.pairs[slot].length));
+  const shortest = Math.min(
+    ...SLOTS.map((slot) => onScreen.pairs[slot].length),
+  );
   const bestSlot = SLOTS.find(
-    (slot) => task.pairs[slot].length === shortest,
+    (slot) => onScreen.pairs[slot].length === shortest,
   ) as Slot;
   const pairName = (slot: Slot) =>
     t.pairOf(
-      t.colour[task.faces[slot[0] as Face]],
-      t.colour[task.faces[slot[1] as Face]],
+      t.colour[onScreen.faces[slot[0] as Face]],
+      t.colour[onScreen.faces[slot[1] as Face]],
     );
   const state = (given: Placed, right: { place: number; facing: Face }) =>
     given.place !== right.place
@@ -244,16 +316,16 @@ export function Pair({ app, view, t }: TrainerProps) {
           : "turned";
 
   const record = (placed: boolean, full: boolean) => {
-    if (recorded.current === task) return;
-    recorded.current = task;
+    if (recorded.current.has(onScreen.scramble)) return;
+    recorded.current.add(onScreen.scramble);
     crossRequest.current = null;
     add(
       pairAttempt(
         {
           level,
-          scramble: task.scramble,
-          cross: task.cross,
-          ms: performance.now() - task.shownAt,
+          scramble: onScreen.scramble,
+          cross: onScreen.cross,
+          ms: performance.now() - onScreen.shownAt,
           placed,
           full,
         },
@@ -263,6 +335,7 @@ export function Pair({ app, view, t }: TrainerProps) {
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     if (done) {
       setRound((n) => n + 1);
       return;
@@ -276,7 +349,7 @@ export function Pair({ app, view, t }: TrainerProps) {
         setNote(t.p.pick);
         return;
       }
-      const right = task.pairs[pick].length === shortest;
+      const right = onScreen.pairs[pick].length === shortest;
       record(right, right);
     } else {
       if (
@@ -302,11 +375,14 @@ export function Pair({ app, view, t }: TrainerProps) {
   const changeCross = (cross: string[]) => {
     const request = Symbol();
     crossRequest.current = request;
-    void client.pairs(task.held, cross).then(
+    void client.pairs(onScreen.held, cross).then(
       (pairs) => {
         if (crossRequest.current !== request) return;
         crossRequest.current = null;
-        setTask({ ...task, cross, pairs });
+        const changed = { ...onScreen, cross, pairs };
+        const { list, at } = deck.current;
+        if (list[at] === onScreen) list[at] = changed;
+        setTask(changed);
         setOwning(false);
         setNote(null);
       },
@@ -318,7 +394,7 @@ export function Pair({ app, view, t }: TrainerProps) {
     );
   };
   const applyOwn = () => {
-    const checked = checkSolution(task.held, ownText);
+    const checked = checkSolution(onScreen.held, ownText);
     if (
       !checked.moves ||
       !checked.cross ||
@@ -330,7 +406,7 @@ export function Pair({ app, view, t }: TrainerProps) {
     changeCross(checked.moves);
   };
 
-  const shownSlot = choosing ? (done ? bestSlot : null) : task.slot;
+  const shownSlot = choosing ? (done ? bestSlot : null) : onScreen.slot;
   const marked =
     done && shownSlot
       ? [slotCorner(shownSlot), slotEdge(shownSlot)]
@@ -338,53 +414,64 @@ export function Pair({ app, view, t }: TrainerProps) {
   const hidden = level === "after" && !done && seen !== "showing";
   const moves = done
     ? choosing
-      ? [...task.cross, ...task.pairs[bestSlot]]
-      : task.cross
+      ? [...onScreen.cross, ...onScreen.pairs[bestSlot]]
+      : onScreen.cross
     : level === "after"
-      ? task.cross
+      ? onScreen.cross
       : [];
-  const startAt = level === "after" ? task.cross.length : 0;
+  const startAt = level === "after" ? onScreen.cross.length : 0;
   const pieceLine = (
     name: string,
     spot: { name: string },
     colour: Face,
     facing: Face,
   ) =>
-    t.p.at(name, spot.name, t.colour[task.faces[colour]], t.p.facing[facing]);
+    t.p.at(
+      name,
+      spot.name,
+      t.colour[onScreen.faces[colour]],
+      t.p.facing[facing],
+    );
 
   return (
     <section
       data-part="tr-task"
       data-trainer="pair"
-      data-phase={done ? "revealed" : "plan"}
+      data-phase={loading ? "loading" : done ? "revealed" : "plan"}
       data-level={level}
+      aria-busy={loading || undefined}
       data-test-answer={
-        TEST
+        TEST && !loading
           ? JSON.stringify({
               corner: tracked.corner.after.name,
               cornerFacing: rightCorner.facing,
               edge: tracked.edge.after.name,
               edgeFacing: rightEdge.facing,
               best: bestSlot,
-              ask: choosing ? "best" : level === "pair" ? "pair" : task.piece,
+              ask: choosing
+                ? "best"
+                : level === "pair"
+                  ? "pair"
+                  : onScreen.piece,
             })
           : undefined
       }
     >
-      <form data-part="tr-body" onSubmit={submit}>
+      {/* The task; while the next one loads, the last one stands busy in its place. */}
+      <form data-part="tr-body" onSubmit={submit} inert={loading}>
         <div data-part="tr-top">
-          <p data-part="tr-scramble">{task.scramble}</p>
+          <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
           {level !== "after" && (
             <p data-part="tr-cross">
               <span data-part="tr-label">{t.p.cross}</span>
-              <span data-part="tr-moves">{task.cross.join(" ")}</span>
+              <span data-part="tr-moves">{onScreen.cross.join(" ")}</span>
               {!done &&
-                (task.cross !== task.shortest ? (
+                (onScreen.cross !== onScreen.shortest ? (
                   <button
                     type="button"
                     data-action="tr-shortest"
                     data-look="word"
-                    onClick={() => changeCross(task.shortest)}
+                    onClick={() => changeCross(onScreen.shortest)}
                   >
                     {t.p.shortest}
                   </button>
@@ -441,12 +528,12 @@ export function Pair({ app, view, t }: TrainerProps) {
             </div>
           ) : (
             <Player
-              key={`${round}/${done}/${level}`}
-              held={task.held}
+              key={`${round}/${visit}/${done}/${level}`}
+              held={onScreen.held}
               moves={moves}
-              faces={task.faces}
+              faces={onScreen.faces}
               marked={marked}
-              label={t.cube(t.colour[task.faces.D])}
+              label={t.cube(t.colour[onScreen.faces.D])}
               words={t.player}
               controls={done}
               startAt={startAt}
@@ -459,15 +546,15 @@ export function Pair({ app, view, t }: TrainerProps) {
                 ? t.p.ask[level]
                 : level === "pair"
                   ? t.p.ask.pair
-                  : t.p.ask[task.piece]}
+                  : t.p.ask[onScreen.piece]}
               {!choosing && (
                 <span data-part="tr-pair-mark">
-                  {askCorner && !askEdge && <Swatch face={task.faces.D} />}
+                  {askCorner && !askEdge && <Swatch face={onScreen.faces.D} />}
                   <Swatch
-                    face={task.faces[task.slot[0] as Face]}
-                    name={pairName(task.slot)}
+                    face={onScreen.faces[onScreen.slot[0] as Face]}
+                    name={pairName(onScreen.slot)}
                   />
-                  <Swatch face={task.faces[task.slot[1] as Face]} />
+                  <Swatch face={onScreen.faces[onScreen.slot[1] as Face]} />
                 </span>
               )}
             </p>
@@ -483,18 +570,18 @@ export function Pair({ app, view, t }: TrainerProps) {
                       aria-pressed={pick === slot}
                       aria-label={
                         done
-                          ? `${pairName(slot)}, ${task.pairs[slot].length}`
+                          ? `${pairName(slot)}, ${onScreen.pairs[slot].length}`
                           : pairName(slot)
                       }
                       data-right={
-                        done && task.pairs[slot].length === shortest
+                        done && onScreen.pairs[slot].length === shortest
                           ? ""
                           : undefined
                       }
                       data-wrong={
                         done &&
                         pick === slot &&
-                        task.pairs[slot].length !== shortest
+                        onScreen.pairs[slot].length !== shortest
                           ? ""
                           : undefined
                       }
@@ -504,11 +591,11 @@ export function Pair({ app, view, t }: TrainerProps) {
                         setNote(null);
                       }}
                     >
-                      <Swatch face={task.faces[slot[0] as Face]} />
-                      <Swatch face={task.faces[slot[1] as Face]} />
+                      <Swatch face={onScreen.faces[slot[0] as Face]} />
+                      <Swatch face={onScreen.faces[slot[1] as Face]} />
                       {done && (
                         <span data-part="tr-count">
-                          {task.pairs[slot].length}
+                          {onScreen.pairs[slot].length}
                         </span>
                       )}
                     </button>
@@ -525,7 +612,7 @@ export function Pair({ app, view, t }: TrainerProps) {
                       setCorner(next);
                       setNote(null);
                     }}
-                    faces={task.faces}
+                    faces={onScreen.faces}
                     colour="D"
                     t={t}
                     right={done ? rightCorner : undefined}
@@ -539,7 +626,7 @@ export function Pair({ app, view, t }: TrainerProps) {
                       setEdge(next);
                       setNote(null);
                     }}
-                    faces={task.faces}
+                    faces={onScreen.faces}
                     colour={edgeColour}
                     t={t}
                     right={done ? rightEdge : undefined}
@@ -553,12 +640,12 @@ export function Pair({ app, view, t }: TrainerProps) {
           <div data-part="tr-verdict" role="status">
             {done && choosing && pick && (
               <p>
-                {task.pairs[pick].length === shortest
+                {onScreen.pairs[pick].length === shortest
                   ? t.p.bestRight(pairName(pick), shortest)
                   : t.p.bestWrong(
                       pairName(bestSlot),
                       shortest,
-                      task.pairs[pick].length,
+                      onScreen.pairs[pick].length,
                     )}
               </p>
             )}

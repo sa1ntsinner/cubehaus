@@ -32,11 +32,13 @@ import {
   ProgressLine,
   STILL,
   Swatch,
+  TaskScramble,
   TEST,
   type TrainerProps,
   useAttempts,
   useFocusOn,
   usePlanClient,
+  useShownTask,
   useStored,
 } from "./shared";
 
@@ -155,7 +157,9 @@ export function XCross({ app, view, t }: TrainerProps) {
   // Worth it? has a short clock of its own: the choice is made in a glance.
   const seconds = level === "worth" ? 8 : Number(limit ?? "15");
   useEffect(() => {
-    if (!task || phase !== "plan" || seconds === 0) {
+    // The next task loading: the clock keeps its place (unseen) until it comes.
+    if (!task) return;
+    if (phase !== "plan" || seconds === 0) {
       setLeft(null);
       return;
     }
@@ -184,6 +188,8 @@ export function XCross({ app, view, t }: TrainerProps) {
     return all.sort((a, b) => a.moves.length - b.moves.length);
   }, [task]);
   const main = useFocusOn(`${round}/${phase}/${task ? 1 : 0}`);
+  const onScreen = useShownTask(task);
+  const loading = task === null;
   // The keys of the loop, set on each render below (they need the task in view).
   const keys = useRef<(event: KeyboardEvent) => boolean>(() => false);
   useEffect(() => {
@@ -223,7 +229,7 @@ export function XCross({ app, view, t }: TrainerProps) {
 
   keys.current = () => false;
   if (failed) return <p data-part="tr-note">{t.failed}</p>;
-  if (!task || level === null || limit === null || cross === null)
+  if (!onScreen || level === null || limit === null || cross === null)
     return (
       <section data-part="tr-task" data-trainer="xcross" data-phase="loading">
         <p data-part="tr-note" role="status">
@@ -232,26 +238,26 @@ export function XCross({ app, view, t }: TrainerProps) {
       </section>
     );
 
-  const best = bestLength(task.plan);
+  const best = bestLength(onScreen.plan);
   const firstSlot = rows.find((row) => row.key !== "cross")?.key as Slot;
   const reveal = (result: Checked | null) => {
     setChecked(result);
     setSelected(result?.slots[0] ?? firstSlot);
     setPhase("revealed");
   };
-  const worth = task.level === "worth";
+  const worth = onScreen.level === "worth";
   const record = (solved: boolean, solution: readonly string[] | null) => {
     // Worth it? keeps its one answer, given before the plan.
-    if (worth || recorded.current === task) return;
-    recorded.current = task;
+    if (worth || recorded.current === onScreen) return;
+    recorded.current = onScreen;
     add(
       xcrossAttempt(
         {
-          level: task.level,
-          scramble: task.scramble,
+          level: onScreen.level,
+          scramble: onScreen.scramble,
           solution,
           best,
-          planMs: performance.now() - task.shownAt,
+          planMs: performance.now() - onScreen.shownAt,
           solved,
         },
         Date.now(),
@@ -260,6 +266,7 @@ export function XCross({ app, view, t }: TrainerProps) {
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (loading) return;
     if (!entering) {
       reveal(null);
       return;
@@ -268,7 +275,7 @@ export function XCross({ app, view, t }: TrainerProps) {
       setNote(t.x.empty);
       return;
     }
-    const result = checkSolution(task.plan.held, text);
+    const result = checkSolution(onScreen.plan.held, text);
     if (!result.moves) {
       setNote(t.x.notMoves);
       return;
@@ -283,9 +290,9 @@ export function XCross({ app, view, t }: TrainerProps) {
     const slot = checked.slots[0];
     if (!slot) return t.x.crossOnly(checked.count, best);
     return t.x.solved(
-      pairName(slot, task.faces),
+      pairName(slot, onScreen.faces),
       checked.count,
-      task.plan.slots[slot].length,
+      onScreen.plan.slots[slot].length,
       best,
     );
   };
@@ -294,21 +301,21 @@ export function XCross({ app, view, t }: TrainerProps) {
     phase === "revealed" && shown && shown.key !== "cross"
       ? [slotCorner(shown.key), slotEdge(shown.key)]
       : undefined;
-  const crossFace = task.faces.D;
+  const crossFace = onScreen.faces.D;
 
   const choose = (each: "xcross" | "plus") => {
-    if (recorded.current === task) return;
-    recorded.current = task;
+    if (recorded.current === onScreen) return;
+    recorded.current = onScreen;
     setChose(each);
     add(
       xcrossAttempt(
         {
-          level: task.level,
-          scramble: task.scramble,
+          level: onScreen.level,
+          scramble: onScreen.scramble,
           solution: null,
           best,
-          planMs: performance.now() - task.shownAt,
-          solved: (each === "xcross") === worthIt(task.plan),
+          planMs: performance.now() - onScreen.shownAt,
+          solved: (each === "xcross") === worthIt(onScreen.plan),
         },
         Date.now(),
       ),
@@ -318,7 +325,9 @@ export function XCross({ app, view, t }: TrainerProps) {
   const answered = phase === "revealed" && !checked && !worth;
   // The practice loop from the keys alone (section 14c): Space or Enter shows the answers
   // and goes on, X or C answers Worth it?, Y or N says how the real cube went.
+  // While the next task loads the last one stands busy and takes no key.
   keys.current = (event) => {
+    if (loading) return false;
     const go = event.code === "Space" || event.key === "Enter";
     if (phase === "plan") {
       if (asking) {
@@ -350,15 +359,19 @@ export function XCross({ app, view, t }: TrainerProps) {
     <section
       data-part="tr-task"
       data-trainer="xcross"
-      data-phase={phase}
-      data-test-worth={TEST && worth ? String(worthIt(task.plan)) : undefined}
+      data-phase={loading ? "loading" : phase}
+      data-test-worth={
+        TEST && worth && !loading ? String(worthIt(onScreen.plan)) : undefined
+      }
       data-test-best={
         TEST ? rows.find((r) => r.key !== "cross")?.moves.join(" ") : undefined
       }
+      aria-busy={loading || undefined}
     >
-      <form data-part="tr-body" onSubmit={submit}>
+      {/* The task; while the next one loads, the last one stands busy in its place. */}
+      <form data-part="tr-body" onSubmit={submit} inert={loading}>
         <div data-part="tr-top">
-          <p data-part="tr-scramble">{task.scramble}</p>
+          <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
         </div>
         <div data-part="tr-main">
           <div data-part="tr-left">
@@ -375,9 +388,9 @@ export function XCross({ app, view, t }: TrainerProps) {
             )}
           </div>
           <Player
-            held={task.plan.held}
+            held={onScreen.plan.held}
             moves={phase === "revealed" && shown ? shown.moves : []}
-            faces={task.faces}
+            faces={onScreen.faces}
             marked={marked}
             label={t.cube(t.colour[crossFace])}
             words={t.player}
@@ -442,13 +455,17 @@ export function XCross({ app, view, t }: TrainerProps) {
                           )}
                           {row.key !== "cross" && (
                             <span data-part="tr-pair-mark">
-                              <Swatch face={task.faces[row.key[0] as Face]} />
-                              <Swatch face={task.faces[row.key[1] as Face]} />
+                              <Swatch
+                                face={onScreen.faces[row.key[0] as Face]}
+                              />
+                              <Swatch
+                                face={onScreen.faces[row.key[1] as Face]}
+                              />
                             </span>
                           )}
                           {row.key !== "cross" && (
                             <span data-part="train-said">
-                              , {pairName(row.key, task.faces)},
+                              , {pairName(row.key, onScreen.faces)},
                             </span>
                           )}
                         </span>
@@ -469,9 +486,9 @@ export function XCross({ app, view, t }: TrainerProps) {
                 {worth
                   ? chose === null
                     ? t.x.worth.ask
-                    : (chose === "xcross") === worthIt(task.plan)
-                      ? t.x.worth.right(best, task.plan.cross.length)
-                      : t.x.worth.wrong(best, task.plan.cross.length)
+                    : (chose === "xcross") === worthIt(onScreen.plan)
+                      ? t.x.worth.right(best, onScreen.plan.cross.length)
+                      : t.x.worth.wrong(best, onScreen.plan.cross.length)
                   : note}
               </p>
               {worth && chose !== null && note && (
@@ -510,6 +527,10 @@ export function XCross({ app, view, t }: TrainerProps) {
             ) : (
               <>
                 <button
+                  // Its own key: the Next plate is never reused as this submit
+                  // button while its click is still on its way, which would
+                  // submit the form and show the new task's answers at once.
+                  key="primary"
                   ref={main}
                   type="submit"
                   data-action="tr-primary"
@@ -576,6 +597,7 @@ export function XCross({ app, view, t }: TrainerProps) {
             </>
           ) : (
             <button
+              key="next"
               ref={main}
               type="button"
               data-action="tr-next"

@@ -14,7 +14,7 @@ export function hardwareWords(language: "en" | "ru") {
         connect: "Подключить",
         disconnect: "Отключить",
         done: "Готово",
-        back: "← Настройки",
+        back: "Настройки",
         title: { stackmat: "Stackmat", bluetooth: "Bluetooth-таймер" },
         plug: {
           stackmat: "Подключите кабель ко входу микрофона. Включите таймер.",
@@ -57,7 +57,7 @@ export function hardwareWords(language: "en" | "ru") {
           model: "Модель таймера",
           generation: "Поколение",
           mode: "Режим",
-          back: "← Таймер",
+          back: "Таймер",
           unknown: "Неизвестно",
           pads: (pads: number) =>
             `${pads} ${plural(pads, "сенсор", "сенсора", "сенсоров")}`,
@@ -83,7 +83,7 @@ export function hardwareWords(language: "en" | "ru") {
         connect: "Connect",
         disconnect: "Disconnect",
         done: "Done",
-        back: "← Settings",
+        back: "Settings",
         title: { stackmat: "Stackmat", bluetooth: "Bluetooth timer" },
         plug: {
           stackmat: "Plug the timer into the mic input. Switch it on.",
@@ -126,7 +126,7 @@ export function hardwareWords(language: "en" | "ru") {
           model: "Timer model",
           generation: "Generation",
           mode: "Mode",
-          back: "← Timer",
+          back: "Timer",
           unknown: "Unknown",
           pads: (pads: number) => `${pads} pads`,
           wav: "Save WAV (CC0)",

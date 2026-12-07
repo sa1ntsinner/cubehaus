@@ -25,6 +25,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -32,6 +33,7 @@ import {
 } from "react";
 import { strayControl } from "../input/focus-intent";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
+import { Segmented } from "../screens/Segmented";
 import { LOG, lookAttempt, lookPick } from "./log";
 import "./look-alikes.css";
 import { SideView } from "./SideView";
@@ -124,6 +126,8 @@ export function Recognise({
   const answered = useRef<Shown | null>(null);
   const wrongAt = useRef(0);
   const next = useRef<HTMLButtonElement>(null);
+  // Next takes the focus after a wrong answer: it is read with what the case was.
+  const toldId = useId();
   const faces = useMemo(
     () => holdingFaces(view.settings.holding) as Record<string, string>,
     [view.settings.holding],
@@ -504,7 +508,7 @@ export function Recognise({
                 <Tile set={set} stickers={whole} faces={faces} arrows />
               </span>
               <div data-part="tr-told">
-                <p data-part="tr-verdict">
+                <p data-part="tr-verdict" id={toldId}>
                   {t.look.was(shown.c.label)}{" "}
                   {t.look.chose(result.chosen.label)}
                 </p>
@@ -516,11 +520,14 @@ export function Recognise({
                   </ul>
                 )}
               </div>
-              <p data-part="tr-actions">
+              <p data-part="tr-actions" data-look="plates">
                 <button
                   ref={next}
                   type="button"
                   data-action="tr-next"
+                  data-look="plate"
+                  data-weight="primary"
+                  aria-describedby={toldId}
                   onClick={onward}
                 >
                   {t.next}
@@ -528,6 +535,7 @@ export function Recognise({
                 <a
                   href={`#/train/${set}/learn`}
                   data-action="tr-open-case"
+                  data-look="plate"
                   onClick={() => {
                     try {
                       sessionStorage.setItem("cubehaus.train.open", shown.c.id);
@@ -602,35 +610,25 @@ export function Recognise({
         </p>
       )}
       <div data-part="tr-options">
-        <fieldset data-part="rec-mode" aria-label={t.look.answers}>
-          {MODES.map((id) => (
-            <button
-              key={id}
-              type="button"
-              data-action="rec-mode"
-              data-mode={id}
-              aria-pressed={id === mode}
-              onClick={() => setMode(id)}
-            >
-              {t.look.mode[id]}
-            </button>
-          ))}
-        </fieldset>
+        <Segmented
+          part="rec-mode"
+          options={MODES}
+          value={mode}
+          label={t.look.answers}
+          name={(id) => t.look.mode[id] ?? id}
+          onChange={setMode}
+          item={(id) => ({ "data-action": "rec-mode", "data-mode": id })}
+        />
         {set === "oll" && (
-          <fieldset data-part="train-show" aria-label={t.look.groups}>
-            {GROUPS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                data-action="tr-group"
-                data-group={id}
-                aria-pressed={id === group}
-                onClick={() => setGroup(id)}
-              >
-                {t.look.group[id]}
-              </button>
-            ))}
-          </fieldset>
+          <Segmented
+            part="train-show"
+            options={GROUPS}
+            value={group}
+            label={t.look.groups}
+            name={(id) => t.look.group[id] ?? id}
+            onChange={setGroup}
+            item={(id) => ({ "data-action": "tr-group", "data-group": id })}
+          />
         )}
       </div>
       <ProgressLine
@@ -713,6 +711,7 @@ function LookAlikes({
   );
   const name = (c: TrainerCaseData) =>
     set === "oll" ? c.label.replace("OLL ", "") : c.label;
+  const toldId = useId();
   return (
     <div data-part="rec-board">
       <fieldset
@@ -761,16 +760,24 @@ function LookAlikes({
       <div data-part="rec-result" role="status">
         {wrong && (
           <>
-            <p data-part="tr-verdict">
+            <p data-part="tr-verdict" id={toldId}>
               {t.look.was(shown.c.label)} {t.look.chose(wrong.chosen.label)}
             </p>
-            <p data-part="rec-actions">
-              <button type="button" data-action="tr-next" onClick={onNext}>
+            <p data-part="rec-actions" data-look="plates">
+              <button
+                type="button"
+                data-action="tr-next"
+                data-look="plate"
+                data-weight="primary"
+                aria-describedby={toldId}
+                onClick={onNext}
+              >
                 {t.next}
               </button>
               <a
                 href={`#/train/${set}/learn`}
                 data-action="tr-open-case"
+                data-look="plate"
                 onClick={() => {
                   try {
                     sessionStorage.setItem("cubehaus.train.open", shown.c.id);

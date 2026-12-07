@@ -495,8 +495,15 @@ test.describe("on a desktop", () => {
           (button) =>
             new Promise<boolean>((resolve) => {
               const screen = button.closest("main") as HTMLElement;
-              const scramble = () =>
-                screen.querySelector('[data-part="tr-scramble"]')?.textContent;
+              // What is seen: the old scramble keeps its place unseen while the next
+              // task loads, so the screen under it does not move.
+              const scramble = () => {
+                const line = screen.querySelector<HTMLElement>(
+                  '[data-part="tr-scramble"]',
+                );
+                // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees, the unseen old scramble left out.
+                return line?.innerText;
+              };
               const old = scramble();
               const observer = new MutationObserver(() => {
                 if (
@@ -519,6 +526,34 @@ test.describe("on a desktop", () => {
       await expect(task(page, trainer)).toHaveAttribute("data-phase", "plan");
     });
   }
+
+  test("first pair: ← and → walk the scrambles, as in Slow turning", async ({
+    page,
+  }) => {
+    await open(page, "pair");
+    const section = task(page, "pair");
+    await expect(section).toHaveAttribute("data-phase", "plan");
+    const scramble = part(page, "tr-scramble");
+    const first = (await scramble.textContent()) as string;
+    // Nothing before the first: ← leaves it.
+    await page.keyboard.press("ArrowLeft");
+    await expect(scramble).toHaveText(first);
+    await page.keyboard.press("ArrowRight");
+    await expect(scramble).not.toHaveText(first);
+    await expect(section).toHaveAttribute("data-phase", "plan");
+    const second = (await scramble.textContent()) as string;
+    await page.keyboard.press("ArrowLeft");
+    await expect(scramble).toHaveText(first);
+    // → comes back to the one already drawn, not a new one.
+    await page.keyboard.press("ArrowRight");
+    await expect(scramble).toHaveText(second);
+    // The level row keeps its own arrows.
+    await page.locator('[data-action="tr-level"][data-level="piece"]').focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      page.locator('[data-action="tr-level"][data-level="pair"]'),
+    ).toHaveAttribute("aria-checked", "true");
+  });
 
   test("first pair: a place and its orientation are checked against the cube, then the cross plays", async ({
     page,
@@ -803,7 +838,7 @@ test.describe("on a desktop", () => {
         (cross) =>
           new Promise<string | null | undefined>((resolve) => {
             const observer = new MutationObserver(() => {
-              if (cross.getAttribute("aria-pressed") !== "true") return;
+              if (cross.getAttribute("aria-checked") !== "true") return;
               observer.disconnect();
               resolve(
                 document

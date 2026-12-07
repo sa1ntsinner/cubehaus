@@ -224,6 +224,43 @@ export function ProgressLine({
   );
 }
 
+/**
+ * The task on the screen: the one loaded, or while the next one loads (a new level, the
+ * next scramble), the one before it. The screen keeps its shape and its controls, so a
+ * key pressed on the level row in that moment is heard, and only the task itself stands
+ * busy (`aria-busy`, `inert`) until the new one comes. Null only before the first.
+ */
+export function useShownTask<T>(task: T | null): T | null {
+  const last = useRef<T | null>(null);
+  if (task) last.current = task;
+  return task ?? last.current;
+}
+
+/**
+ * The task's scramble. While the next task loads, the old scramble stays in the line
+ * unseen, so the line keeps its height and its text is not taken for the new one, and
+ * the loading word is drawn in its place (trainers.css).
+ */
+export function TaskScramble({
+  text,
+  loading,
+  t,
+}: {
+  text: string;
+  loading: boolean;
+  t: TrainerWords;
+}) {
+  return loading ? (
+    <p data-part="tr-scramble" data-loading="" data-word={t.loading}>
+      <span data-part="tr-stale" aria-hidden="true">
+        {text}
+      </span>
+    </p>
+  ) : (
+    <p data-part="tr-scramble">{text}</p>
+  );
+}
+
 /** Focus goes to the task's main action when the task changes, if it was in the task. */
 export function useFocusOn(key: string) {
   const target = useRef<HTMLButtonElement>(null);

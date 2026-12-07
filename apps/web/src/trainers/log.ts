@@ -1,5 +1,7 @@
 import { newId } from "@cubehaus/core";
 import type { TrainerAttempt } from "@cubehaus/storage";
+import { formatRate } from "./metronome";
+import { STEADY_TICKS, ticksIn } from "./slow-coach";
 
 /**
  * What the trainers keep: one row per attempt in the algorithm trainer's own table
@@ -19,6 +21,10 @@ import type { TrainerAttempt } from "@cubehaus/storage";
  *   `hard` with the place right alone, `again` otherwise.
  * - `tr-pll`, `tr-oll`: `caseId` the case shown, `auf` the U turn it was shown at,
  *   `recogMs` the time to name it.
+ * - `tr-slow`: `caseId` the rate in turns per second (`3`, `2.5`), `scramble` the
+ *   scramble, `recogMs` the inspection (null without one), `execMs` the run from the
+ *   release to the stop; the ticks it took follow from the two (slow-coach.ts `ticksIn`).
+ *   `missed` and `grade` `again` mean the run took more than 70 ticks.
  * `execMs` is 0 everywhere else (nothing is executed) and `missed` is a wrong answer. `auf`
  * is a U turn and nothing else: the table takes 0 to 3 only.
  */
@@ -28,6 +34,7 @@ export const LOG = {
   pair: "tr-pair",
   pll: "tr-pll",
   oll: "tr-oll",
+  slow: "tr-slow",
 } as const;
 export type LogSet = (typeof LOG)[keyof typeof LOG];
 
@@ -146,6 +153,35 @@ export function lookAttempt(
     },
     at,
   );
+}
+
+export function slowAttempt(
+  entry: {
+    rate: number;
+    scramble: string;
+    runMs: number;
+    inspectionMs: number | null;
+  },
+  at: number,
+): TrainerAttempt {
+  const steady = ticksIn(entry.runMs, entry.rate) <= STEADY_TICKS;
+  return {
+    ...row(
+      LOG.slow,
+      {
+        caseId: formatRate(entry.rate),
+        mode: "scramble",
+        auf: 0,
+        scramble: entry.scramble,
+        recogMs:
+          entry.inspectionMs === null ? null : Math.round(entry.inspectionMs),
+        missed: !steady,
+        grade: steady ? "good" : "again",
+      },
+      at,
+    ),
+    execMs: Math.round(entry.runMs),
+  };
 }
 
 /** The turns typed in an xcross attempt, or null when it was solved on a real cube. */

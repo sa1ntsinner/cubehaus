@@ -289,7 +289,22 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "Slow turning",
     blocks: [
       {
-        p: "Solve at a steady rate, one turn on each tick, with no pauses. The rate is low on purpose: while your hands make a turn, your eyes look for the next piece. When a whole solve goes without a stop, raise the rate a little.",
+        p: "Solve at a steady rate, one turn on each tick, with no pauses. The rate is low on purpose: while your hands make a turn, your eyes look for the next piece.",
+      },
+      {
+        steps: [
+          "Scramble your cube by the scramble.",
+          "Inspect as on the timer, then hold and let go: the beat starts on the release, and its first tick is your first turn.",
+          "Any key or a touch ends the run. The next scramble is already there.",
+        ],
+      },
+      { h: "The figure" },
+      {
+        p: "The large figure counts the ticks. A solve with no pause takes as many ticks as it has turns, about 60; every tick spent looking adds one. At one rate, fewer is better. Before the first run the rate comes from your 3×3 times in the open session, at about 60 % of your own pace.",
+      },
+      { h: "Going faster" },
+      {
+        p: "After three runs in a row within 70 ticks, the next rate is offered under the figure; ↑ takes it. ↑ and ↓ change the rate, ← and → walk the scrambles, I switches inspection.",
       },
     ],
   },
@@ -524,7 +539,22 @@ const ru: typeof en = {
     title: "Слоутёрнинг",
     blocks: [
       {
-        p: "Собирайте в ровном темпе, один поворот на каждый щелчок, без пауз. Темп нарочно низкий: пока руки делают поворот, глаза ищут следующую деталь. Когда вся сборка проходит без остановок, немного поднимите темп.",
+        p: "Собирайте в ровном темпе, один поворот на каждый щелчок, без пауз. Темп нарочно низкий: пока руки делают поворот, глаза ищут следующую деталь.",
+      },
+      {
+        steps: [
+          "Запутайте куб по скрамблу.",
+          "Проведите инспекцию, как на таймере, потом зажмите и отпустите: метроном начинает с отпускания, его первый щелчок — ваш первый поворот.",
+          "Любая клавиша или касание заканчивают попытку. Следующий скрамбл уже на экране.",
+        ],
+      },
+      { h: "Число" },
+      {
+        p: "Большое число считает щелчки. Сборка без пауз занимает столько щелчков, сколько в ней поворотов, около 60; каждый щелчок, потраченный на поиск, добавляет один. На одном темпе чем меньше, тем лучше. До первой попытки темп берётся из ваших сборок 3×3 в открытой сессии: примерно 60 % вашего собственного темпа.",
+      },
+      { h: "Быстрее" },
+      {
+        p: "После трёх попыток подряд не больше чем в 70 щелчков под числом появится следующий темп; ↑ берёт его. ↑ и ↓ меняют темп, ← и → листают скрамблы, I включает и выключает инспекцию.",
       },
     ],
   },

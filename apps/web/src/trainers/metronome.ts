@@ -150,16 +150,36 @@ const WAKE_MS = 25;
 const AHEAD_S = 0.3;
 /** A tick this close is already on its way to the speaker: kept on a change of rate. */
 const GUARD_S = 0.02;
-/** The first tick comes this long after the press. */
+/** The first tick comes this long after the press, unless the start says otherwise. */
 const LEAD_S = 0.06;
+/** A count-in's clicks, against a run's: the same click, quieter. */
+const SOFT_GAIN = 0.15;
+const LOUD_GAIN = 0.5;
 /** How long the audio may take to start before the beat runs without it. */
 const RESUME_WAIT_MS = 800;
 
 export type StopReason = "hidden" | "interrupted";
 
+export type StartOptions = {
+  /** A count-in: the same beat, quieter, before the run itself. */
+  soft?: boolean;
+  /**
+   * Seconds from now to the first tick (0.06 by default). 0 when the audio is already
+   * awake and the first tick is the press itself (slow turning's release).
+   */
+  lead?: number;
+};
+
 export type Metronome = {
   /** Starts at `rate`; call it in the press's handler, where the audio may be started. */
-  start(rate: number): void;
+  start(rate: number, options?: StartOptions): void;
+  /**
+   * Wakes the audio ahead of a start, inside a press's handler (WebKit lets audio start
+   * only there), so the start that follows can place its first tick at once.
+   */
+  prime(): void;
+  /** Whether the audio is awake now. */
+  awake(): boolean;
   setRate(rate: number): void;
   stop(): void;
   /** Ends it for good (the screen is gone). */
@@ -192,6 +212,9 @@ export function createMetronome({
 }): Metronome {
   let context: AudioContext | null = null;
   let output: GainNode | null = null;
+  let softOutput: GainNode | null = null;
+  let soft = false;
+  let lead = LEAD_S;
   let click: AudioBuffer | null = null;
   let wanted = false;
   let mode: "audio" | "silent" | null = null;
@@ -223,7 +246,7 @@ export function createMetronome({
     if (mode !== "audio" || !context || !click || !output) return;
     const source = context.createBufferSource();
     source.buffer = click;
-    source.connect(output);
+    source.connect(soft && softOutput ? softOutput : output);
     source.start(time);
     const entry = { time, source };
     pending.push(entry);
@@ -250,7 +273,7 @@ export function createMetronome({
   const begin = (as: "audio" | "silent") => {
     mode = as;
     times = [];
-    next = now() + LEAD_S;
+    next = now() + lead;
     pump();
     timer = setInterval(pump, WAKE_MS);
   };
@@ -272,8 +295,8 @@ export function createMetronome({
     }
   };
 
-  const halt = () => {
-    if (wanted) session("ambient");
+  const halt = (keepSession = false) => {
+    if (wanted && !keepSession) session("ambient");
     wanted = false;
     run++;
     clearInterval(timer);
@@ -310,8 +333,11 @@ export function createMetronome({
     try {
       context = new AudioContext({ latencyHint: "interactive" });
       output = context.createGain();
-      output.gain.value = muted ? 0 : 0.5;
+      output.gain.value = muted ? 0 : LOUD_GAIN;
       output.connect(context.destination);
+      softOutput = context.createGain();
+      softOutput.gain.value = muted ? 0 : SOFT_GAIN;
+      softOutput.connect(context.destination);
       const samples = clickSamples(context.sampleRate);
       click = context.createBuffer(1, samples.length, context.sampleRate);
       click.copyToChannel(samples, 0);
@@ -323,12 +349,15 @@ export function createMetronome({
   };
 
   return {
-    start(next) {
-      halt();
+    start(next, options = {}) {
+      // A run straight after its count-in keeps the playback session it already has.
+      halt(true);
       wanted = true;
       session("playback");
       mode = null;
       rate = next;
+      soft = options.soft === true;
+      lead = options.lead ?? LEAD_S;
       const ours = run;
       const ctx = audio();
       if (!ctx) {
@@ -352,6 +381,14 @@ export function createMetronome({
       );
       waiting = setTimeout(() => settle(false), RESUME_WAIT_MS);
     },
+    prime() {
+      const ctx = audio();
+      if (!ctx || ctx.state === "running") return;
+      // A sleep asked for after the last run must not undo this wake.
+      if (!wanted) run++;
+      void ctx.resume().catch(() => {});
+    },
+    awake: () => context?.state === "running",
     setRate(value) {
       rate = value;
       if (!wanted || mode === null) return;
@@ -375,6 +412,7 @@ export function createMetronome({
     },
     stop() {
       halt();
+      soft = false;
       // The context sleeps between runs (it costs power on a phone); the next start
       // wakes it inside its press.
       const ctx = context;

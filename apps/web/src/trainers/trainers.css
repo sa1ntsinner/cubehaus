@@ -132,18 +132,17 @@
   box-sizing: border-box;
   width: 100%;
   min-height: 44px;
-  padding: var(--s2) 0;
+  padding: var(--s2) var(--s3);
   border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: none;
+  border-radius: 12px;
+  background: var(--line);
   color: var(--ink);
   font: 400 17px / 1.4 var(--font-mono);
   caret-color: var(--prime);
 }
 [data-part="tr-field"]:focus {
   outline: none;
-  border-bottom-color: var(--dim);
+  background: color-mix(in srgb, var(--line), var(--ink) 8%);
 }
 [data-part="tr-said"] {
   min-height: 20px;
@@ -900,91 +899,470 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
     padding-inline: var(--s1);
   }
 }
-/* ---- slow turning: the scramble, the beat, the rate ---- */
-[data-trainer="slow"] [data-part="tr-side"] {
-  max-width: 560px;
+/*
+ * ---- slow turning (Slow.tsx): composed as the timer is ----
+ * The scramble on top, the large figure in the middle of what is left, one quiet line
+ * under it, and the rate and inspection plates near the foot, where a thumb is. During an
+ * attempt everything but the figure clears, as the timer's screen does.
+ */
+/* What clears for an attempt, and comes back, does so on one short fade. */
+main[data-part="train"]:has(> [data-trainer="slow"]) > *,
+main[data-part="train"]
+  > [data-trainer="slow"]
+  > :not([data-action="inspection-cancel"]),
+[data-part="slow-scramble"] > [data-action^="scramble-"] {
+  transition-property: opacity, visibility;
+  transition-duration: 140ms;
 }
-/* The beat: the ticks counted in the clock's face, and the editor's caret beside them,
-   lit on each tick and dimming until the next (Slow.tsx). Before the first run it reads
-   0 in `gutter`; stopped, its count stays in `dim`. */
-[data-part="tr-beat"] {
+main[data-part="train"]:has(> [data-trainer="slow"]) {
   display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  min-height: 100dvh;
+}
+main[data-part="train"]:has(> [data-trainer="slow"])
+  > :is(nav, [data-part="train-sets"], [data-part="train-modes"]),
+main[data-part="train"]:has(> [data-trainer="slow"])
+  > [data-part="train-bar"]
+  > * {
+  flex: none;
+}
+main[data-part="train"] > [data-trainer="slow"] {
+  position: relative;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.14em;
-  min-height: 72px;
-  font: 400 64px / 72px var(--font-solid);
-  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  margin-top: var(--s6);
+  container-type: inline-size;
+}
+
+/* The scramble: the timer's line (mono 500, the moves as the timer writes them), set in
+   two even lines, its two steps beside it. */
+[data-part="slow-scramble"] {
+  position: relative;
+  box-sizing: border-box;
+  max-width: calc(100% - 2 * 44px);
+  min-height: 1lh;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: clamp(18px, 100cqi / 36, 28px);
+  line-height: round(1.35em, 1px);
+  word-spacing: -0.4ch;
+  text-align: center;
+  text-wrap: balance;
   color: var(--ink);
 }
-[data-trainer="slow"][data-phase="ready"] [data-part="tr-beat"] {
-  color: var(--gutter);
+[data-part="slow-scramble"] [data-move] {
+  display: inline-block;
+  white-space: nowrap;
 }
-[data-trainer="slow"][data-phase="stopped"] [data-part="tr-beat"] {
+[data-part="slow-scramble"] > [data-action^="scramble-"] {
+  position: absolute;
+  /* A 44 px target, centred on its line. */
+  top: calc(0.5lh - 22px);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: clamp(20px, 0.8em, 26px);
   color: var(--dim);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-[data-part="tr-caret"] {
-  width: 3px;
-  height: 0.78em;
-  border-radius: 1.5px;
-  background: currentColor;
-  opacity: 0.25;
+[data-part="slow-scramble"] > [data-action^="scramble-"]::before {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  transition: var(--press-t);
 }
-[data-part="tr-said"][data-elapsed] {
-  font: 400 14px / 20px var(--font-mono);
-  font-variant-numeric: tabular-nums;
+[data-part="slow-scramble"] > [data-action="scramble-previous"] {
+  right: 100%;
+}
+[data-part="slow-scramble"] > [data-action="scramble-previous"]::before {
+  content: "‹";
+}
+[data-part="slow-scramble"] > [data-action="scramble-next"] {
+  top: auto;
+  bottom: calc(0.5lh - 22px);
+  left: 100%;
+}
+[data-part="slow-scramble"] > [data-action="scramble-next"]::before {
+  content: "›";
+}
+[data-part="slow-scramble"] > [data-action^="scramble-"][aria-disabled="true"] {
   color: var(--gutter);
+  cursor: default;
 }
-/* Under a pointer the trainer's words stand on the hover plate (design/hover.css), with no
-   colour of their own. */
+[data-part="slow-scramble"]
+  > [data-action^="scramble-"]:not([aria-disabled="true"]):active::before {
+  scale: var(--press);
+}
+[data-part="slow-scramble"] > [data-action^="scramble-"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
 @media (hover: hover) {
-  [data-trainer="slow"] [data-part="tr-actions"] > :first-child:hover {
+  [data-part="slow-scramble"]
+    > [data-action^="scramble-"]:not([aria-disabled="true"]):hover {
     color: var(--ink);
   }
 }
-/* The quick rates, then a field for any other, then the unit: one line from the column's
-   edge (the first word's letters on it), not centred as Algorithms' foot is. */
-[data-trainer="slow"] [data-part="tr-options"] {
-  justify-content: flex-start;
+
+/* The figure stands in the middle of what is left, its line under it. */
+[data-part="slow-stage"] {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding-block: var(--s5);
 }
-[data-trainer="slow"] [data-part="train-show"] {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  column-gap: var(--s1);
-  margin: 0;
+@property --slow-rise {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
 }
-[data-trainer="slow"] [data-part="train-show"] > button {
-  min-width: 44px;
+/* The timer's large figure, in its face: the ticks, inspection's count, the held zero. */
+[data-part="slow-figure"] {
+  --hue: var(--ink);
+  --stroke: 2.5px;
+  position: relative;
+  font-family: var(--font-solid);
+  font-weight: 700;
+  font-size: clamp(96px, min(19cqi, 26vh), 200px);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+  padding-inline-end: 0.035em;
+  white-space: nowrap;
+  color: var(--hue);
+  transition: scale 70ms ease-out;
 }
-/* Any other rate: a field in the row of quick choices, its value set as the chosen one. */
-[data-part="tr-rate"] {
+[data-part="slow-figure"][data-look="empty"] {
+  --hue: var(--gutter);
+}
+[data-part="slow-figure"][data-record] {
+  --hue: var(--pb);
+}
+[data-part="slow-figure"][data-band="warn"],
+[data-part="slow-figure"][data-penalty="plus2"] {
+  --hue: var(--warn);
+}
+[data-part="slow-figure"][data-band="late"],
+[data-part="slow-figure"][data-penalty="dnf"] {
+  --hue: var(--error);
+}
+/* Armed during inspection: the count turns a timer's ready light, as on the timer. */
+[data-part="slow-figure"][data-look="inspecting"][data-armed][data-penalty="ok"] {
+  --hue: var(--pb);
+}
+/* Hollow: nothing counted yet. Rising ink: held, arming (DESIGN.md section 6). */
+[data-part="slow-figure"]:is([data-look="empty"], [data-look="holding"]),
+[data-phase="holding"] > [data-part="slow-stage"] > [data-part="slow-figure"] {
+  color: transparent;
+  -webkit-text-stroke: var(--stroke) var(--hue);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+[data-phase="holding"] > [data-part="slow-stage"] > [data-part="slow-figure"] {
+  background-image: linear-gradient(
+    to top,
+    var(--hue) var(--slow-rise),
+    transparent var(--slow-rise)
+  );
+  animation: slow-rise var(--hold, 300ms) linear forwards;
+}
+@keyframes slow-rise {
+  to {
+    --slow-rise: 100%;
+  }
+}
+/* A press during inspection shows at once: the count sinks as a pressed key does. */
+[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
+  > [data-part="slow-stage"]
+  > [data-part="slow-figure"] {
+  scale: 0.94;
+}
+/* The editor's caret beside the figure, lit on each tick and dimming until the next. It
+   stands outside the figure's box, so the number keeps the middle. */
+[data-part="slow-figure"] > [data-part="tr-caret"] {
+  position: absolute;
+  top: 0.08em;
+  left: calc(100% + 0.06em);
+  width: max(3px, 0.03em);
+  height: 0.76em;
+  border-radius: 999px;
+  background: var(--hue);
+  opacity: 0.25;
+}
+[data-part="tr-caret"][data-hidden] {
+  visibility: hidden;
+}
+[data-part="slow-line"] {
   box-sizing: border-box;
-  width: 56px;
-  min-height: 44px;
-  margin-inline-start: var(--s1);
-  padding: 0 var(--s1);
-  border: 0;
-  border-bottom: 1px solid var(--gutter);
-  border-radius: 0;
-  background: none;
-  color: var(--ink);
-  font: 400 14px / 1 var(--font-ui);
+  max-width: min(100%, 40ch);
+  min-height: 2lh;
+  margin: var(--s4) 0 0;
+  font: 400 15px / 22px var(--font-ui);
+  font-variant-numeric: tabular-nums;
   text-align: center;
+  text-wrap: balance;
+  color: var(--dim);
+}
+
+/* The plates (DESIGN.md section 17a): the rate as one segmented plate on the `line`
+   fill, the chosen value a brighter plate inside it, as Practice and Guide are; the
+   other rate a plate typed into; inspection a plate of its own, brighter when on. No
+   line under anything. */
+[data-part="slow-controls"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3) var(--s4);
+}
+[data-part="slow-rates"] {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--line);
+}
+:is([data-part="slow-rates"] > button, [data-part="tr-rate"]) {
+  box-sizing: border-box;
+  min-width: 48px;
+  height: 44px;
+  margin: 0;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--dim);
+  font: 500 16px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    var(--press-t);
+}
+[data-part="slow-rates"] > button:active {
+  scale: var(--press);
+}
+:is(
+  [data-part="slow-rates"] > button[aria-pressed="true"],
+  [data-part="tr-rate"][data-custom],
+  [data-part="tr-rate"]:focus
+) {
+  background: color-mix(in srgb, var(--line), var(--ink) 14%);
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="tr-rate"] {
+  width: 76px;
+  text-align: center;
+  cursor: text;
   caret-color: var(--ink);
+  outline: none;
 }
 [data-part="tr-rate"]::placeholder {
   color: var(--dim);
   opacity: 1;
 }
-[data-part="tr-rate"][data-custom] {
+[data-part="tr-rate"]:focus::placeholder {
+  color: transparent;
+}
+[data-part="slow-unit"] {
+  padding: 0 var(--s3) 0 var(--s2);
+  font: 500 14px / 1 var(--font-ui);
+  color: var(--dim);
+}
+[data-action="slow-inspection"] {
+  box-sizing: border-box;
+  height: 48px;
+  margin: 0;
+  padding: 0 var(--s5);
+  border: 0;
+  border-radius: 24px;
+  background: var(--line);
+  color: var(--dim);
+  font: 500 16px / 1 var(--font-ui);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    var(--press-t);
+}
+[data-action="slow-inspection"][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--line), var(--ink) 14%);
+  color: var(--ink);
   font-weight: 600;
 }
-[data-part="tr-rate"]:focus {
-  outline: none;
-  border-bottom-color: var(--ink);
+[data-action="slow-inspection"]:active {
+  scale: var(--press);
 }
-[data-part="tr-unit"] {
-  padding-inline: var(--s2);
-  color: var(--dim);
+:is(
+  [data-part="slow-rates"] > button,
+  [data-action="slow-inspection"]
+):focus-visible,
+[data-part="tr-rate"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  [data-part="slow-rates"] > button:not([aria-pressed="true"]):hover,
+  [data-part="tr-rate"]:not([data-custom]):hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+    color: var(--ink);
+  }
+  [data-action="slow-inspection"]:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+    color: var(--ink);
+  }
+  [data-action="slow-inspection"][aria-pressed="true"]:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 18%);
+  }
+}
+[data-trainer="slow"] > [data-part="tr-progress"] {
+  justify-content: center;
+  margin-top: var(--s4);
+}
+
+/* Inspection's Cancel on a phone: the timer's capsule, centred at the foot. */
+[data-trainer="slow"] > [data-action="inspection-cancel"] {
+  position: fixed;
+  z-index: 1;
+  inset-inline: 0;
+  inset-block-end: calc(env(safe-area-inset-bottom) + var(--s5));
+  width: max-content;
+  margin-inline: auto;
+  transition:
+    opacity 140ms ease,
+    translate 140ms ease,
+    visibility 0s,
+    background-color 120ms ease,
+    var(--press-t);
+}
+[data-trainer="slow"] > [data-action="inspection-cancel"]:not([data-shown]) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 140ms ease,
+    translate 140ms ease,
+    visibility 0s 140ms;
+}
+
+/* An attempt clears the screen round the figure, as the timer's does: the frame, the
+   plates, the line and the steps at once; the scramble steps back while held and goes
+   while the beat runs. Back at rest everything returns. */
+main[data-part="train"]:has(
+    > [data-trainer="slow"]:is(
+        [data-inspecting],
+        [data-phase="holding"],
+        [data-phase="ready"],
+        [data-phase="running"]
+      )
+  )
+  > :not([data-trainer="slow"]),
+[data-trainer="slow"]:is(
+    [data-inspecting],
+    [data-phase="holding"],
+    [data-phase="ready"],
+    [data-phase="running"]
+  )
+  > :is([data-part="slow-controls"], [data-part="tr-progress"]),
+[data-trainer="slow"]:not([data-phase="idle"], [data-phase="stopped"])
+  [data-action^="scramble-"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+[data-trainer="slow"]:is([data-phase="holding"], [data-phase="ready"])
+  > [data-part="slow-scramble"] {
+  opacity: 0.3;
+}
+[data-trainer="slow"][data-phase="running"] > [data-part="slow-scramble"],
+[data-trainer="slow"][data-touch-phone][data-inspecting]
+  > [data-part="slow-scramble"] {
+  opacity: 0;
+}
+
+/* A phone: the frame above, the figure at the timer's phone size, the plates at the
+   foot above the home indicator. */
+@media (max-width: 699px) {
+  main[data-part="train"] > [data-trainer="slow"] {
+    margin-top: var(--s4);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  [data-part="slow-figure"] {
+    --stroke: 1.6px;
+    font-size: 30vw;
+  }
+  [data-part="slow-scramble"] {
+    font-size: clamp(17px, 5.4vw, 22px);
+  }
+}
+/* A narrow window, and any touch screen: both steps under the scramble's right end, as on
+   the timer, so the moves keep the whole width. */
+@media (max-width: 699px), (hover: none), (pointer: coarse) {
+  [data-part="slow-scramble"] {
+    max-width: 100%;
+    margin-bottom: 44px;
+  }
+  [data-part="slow-scramble"]
+    > :is([data-action="scramble-previous"], [data-action="scramble-next"]) {
+    top: 100%;
+    bottom: auto;
+    left: auto;
+  }
+  [data-part="slow-scramble"] > [data-action="scramble-previous"] {
+    right: 44px;
+  }
+  [data-part="slow-scramble"] > [data-action="scramble-next"] {
+    right: -12px;
+  }
+}
+/* A phone on its side: the plates beside the figure, so all of it fits the height. */
+@media (max-height: 500px) and (min-width: 600px) {
+  main[data-part="train"] > [data-trainer="slow"] {
+    margin-top: var(--s2);
+  }
+  [data-part="slow-scramble"] {
+    min-height: 1lh;
+    font-size: clamp(15px, 2.2vw, 20px);
+  }
+  [data-part="slow-stage"] {
+    padding-block: var(--s2);
+  }
+  [data-part="slow-figure"] {
+    font-size: min(20vh, 15vw);
+  }
+  [data-part="slow-line"] {
+    min-height: 1lh;
+    margin-top: var(--s2);
+  }
+  [data-trainer="slow"] > [data-part="tr-progress"] {
+    margin-top: var(--s2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="slow-figure"] {
+    transition: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

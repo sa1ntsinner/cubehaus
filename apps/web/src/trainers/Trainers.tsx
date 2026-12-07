@@ -99,15 +99,24 @@ export function Trainers({
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [id]);
   const props = { app, view, t };
+  // Slow turning times as the timer does: its screen is the surface a finger holds and
+  // Space reaches (Slow.tsx), and only the frame round it is kept from the timer.
+  const timed = id === "slow" && mode === "practice";
+  const apart = timed ? "" : undefined;
   return (
-    <main data-no-timer data-part="train" data-trainers={id} data-mode={mode}>
-      <nav>
+    <main
+      data-no-timer={timed ? undefined : ""}
+      data-part="train"
+      data-trainers={id}
+      data-mode={mode}
+    >
+      <nav data-no-timer={apart}>
         <a href="#/" data-action="train-close" data-back>
           {words.timer}
         </a>
       </nav>
-      <h1>{t.title}</h1>
-      <div data-part="train-bar">
+      <h1 data-no-timer={apart}>{t.title}</h1>
+      <div data-part="train-bar" data-no-timer={apart}>
         <p data-part="train-sets" ref={sets}>
           {IDS.map((each) => (
             <button

@@ -130,11 +130,24 @@ const en = {
     other: "Other",
     otherLabel: "Another rate, turns per second",
     unit: "TPS",
-    start: "Start",
-    stop: "Stop",
-    scramble: "Next scramble",
-    space: "Space",
-    say: "Scramble your cube, then start. One turn on each tick.",
+    inspection: "Inspection",
+    previous: "Previous scramble",
+    next: "Next scramble",
+    cancel: "Cancel",
+    /** The run's ticks follow the large figure: `62` `ticks at 3 TPS · 20.61`. */
+    result: (ticks: number, rate: string, time: string) =>
+      `${ticks === 1 ? "tick" : "ticks"} at ${rate} TPS · ${time}`,
+    /** Three steady runs at a rate: the next one, offered once. */
+    offer: (rate: string) => `try ${rate}`,
+    fromTimes: (rate: string) => `${rate} TPS, from your 3×3 times`,
+    atRate: (rate: string, median: number, best: number) =>
+      `${rate} TPS · median ${median} · best ${best}`,
+    /** Heard once a run ends; the large figure is not live. */
+    heard: (ticks: number, rate: string, time: string) =>
+      `${ticks} ${ticks === 1 ? "tick" : "ticks"} at ${rate} turns per second, ${time} seconds`,
+    press: "Press Space",
+    hold: "Hold Space, let go to start",
+    letGo: "Let go",
   },
   x: {
     level: "Level",
@@ -429,11 +442,21 @@ const ru: TrainerWords = {
     other: "Своя",
     otherLabel: "Своя скорость, поворотов в секунду",
     unit: "TPS",
-    start: "Старт",
-    stop: "Стоп",
-    scramble: "Другой скрамбл",
-    space: "Пробел",
-    say: "Запутайте куб по скрамблу и начните. Один поворот на каждый щелчок.",
+    inspection: "Инспекция",
+    previous: "Предыдущий скрамбл",
+    next: "Другой скрамбл",
+    cancel: "Отмена",
+    result: (ticks: number, rate: string, time: string) =>
+      `${ruPlural(ticks, "щелчок", "щелчка", "щелчков")} на ${rate} TPS · ${time}`,
+    offer: (rate: string) => `дальше ${rate}`,
+    fromTimes: (rate: string) => `${rate} TPS по вашим сборкам 3×3`,
+    atRate: (rate: string, median: number, best: number) =>
+      `${rate} TPS · медиана ${median} · лучшее ${best}`,
+    heard: (ticks: number, rate: string, time: string) =>
+      `${ticks} ${ruPlural(ticks, "щелчок", "щелчка", "щелчков")} на ${rate} поворота в секунду, ${time} с`,
+    press: "Нажмите пробел",
+    hold: "Зажмите пробел и отпустите",
+    letGo: "Отпустите",
   },
   x: {
     level: "Уровень",

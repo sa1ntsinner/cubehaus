@@ -10,6 +10,7 @@ import {
 } from "@cubehaus/cube/plan";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { browserCallOutputs, createCaller } from "../calls";
+import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
 import { crossAttempt, LOG } from "./log";
 import { Player } from "./Player";
@@ -241,7 +242,17 @@ export function Cross({ app, view, t }: TrainerProps) {
     };
     function down(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
-      const on = kind(event.target);
+      // A control a pointer pressed (a level, the tabs, a trainer's name) does not keep
+      // Space or Enter: they are the trainer's, as on the timer (input/focus-intent.ts).
+      const stray =
+        event.code === "Space" || event.key === "Enter"
+          ? strayControl(event.target)
+          : null;
+      if (stray) {
+        if (event.key === "Enter") event.preventDefault();
+        stray.blur();
+      }
+      const on = stray ? "page" : kind(event.target);
       if (event.altKey || on === "field") return;
       const now = latest.current;
       if (event.code === "Space") {
@@ -267,7 +278,7 @@ export function Cross({ app, view, t }: TrainerProps) {
     }
     // A button activates on the release of Space: kept from doing it twice.
     function up(event: KeyboardEvent) {
-      const on = kind(event.target);
+      const on = strayControl(event.target) ? "page" : kind(event.target);
       if (event.code === "Space" && (on === "page" || on === "ours"))
         event.preventDefault();
     }

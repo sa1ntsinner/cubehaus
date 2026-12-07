@@ -1,6 +1,11 @@
 import type { Locator, Page } from "@playwright/test";
 import { test as base, expect } from "./fixtures";
-import { choose, enableAlgorithms, sessionButton } from "./helpers";
+import {
+  choose,
+  enableAlgorithms,
+  keyboardSolve,
+  sessionButton,
+} from "./helpers";
 
 // The trainers (DESIGN.md section 14c): each one's main way through, with keys on a
 // desktop and with fingers on a phone. A test build says the answer in an attribute
@@ -211,6 +216,10 @@ test.describe("on a desktop", () => {
       ((await section.getAttribute("data-test-cross")) as string).split(" ")
         .length,
     ).toBeLessThanOrEqual(5);
+    // The level was clicked: Space is the trainer's, not the level word's.
+    await expect(section).toHaveAttribute("data-phase", "ready");
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "inspect");
     await page.reload();
     await expect(
       page.locator('[data-action="tr-level"][data-level="five"]'),
@@ -1120,109 +1129,295 @@ async function runsAt(page: Page, rate: number) {
   // Placed ahead by at most the look-ahead, and none missing behind.
   expect((ticks.at(-1) as number) - heard).toBeLessThanOrEqual(0.35);
   expect(heard - (ticks.at(-1) as number)).toBeLessThan(1 / rate);
-  await expect(part(page, "tr-ticks")).not.toHaveText("0");
+  await expect(part(page, "slow-figure")).not.toHaveText("0");
+}
+
+const slow = (page: Page) => task(page, "slow");
+const figure = (page: Page) => part(page, "slow-figure");
+const scrambleText = (page: Page) =>
+  page.locator('[data-trainer="slow"] [data-part="scramble-heard"]');
+
+/** One run from the keyboard alone, with inspection: Space, hold, let go, a key to stop. */
+async function keyboardRun(page: Page, ms = 400) {
+  const section = slow(page);
+  await expect(section).toHaveAttribute("data-phase", /^(idle|stopped)$/);
+  const before = await scrambleText(page).textContent();
+  if ((await section.getAttribute("data-inspection")) === "on") {
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect(section).toHaveAttribute("data-inspecting", "true");
+  }
+  await page.keyboard.down("Space");
+  await expect(section).toHaveAttribute("data-phase", "ready");
+  await page.keyboard.up("Space");
+  await expect(section).toHaveAttribute("data-phase", "running");
+  await page.waitForTimeout(ms);
+  // Any key stops it, as on the timer.
+  await page.keyboard.press("KeyK");
+  await expect(figure(page)).toHaveAttribute("data-look", "result");
+  // The next scramble is already there.
+  await expect(scrambleText(page)).not.toHaveText(before as string);
+}
+
+/** A finger held on an element for `ms`, then lifted where it landed. */
+async function holdFinger(page: Page, target: Locator, ms: number) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("no box");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (test.info().project.name === "chromium") {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y, id: 1 }],
+    });
+    await page.waitForTimeout(ms);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    return;
+  }
+  // WebKit has no touch input to drive: the pointer events a finger makes.
+  await target.evaluate(
+    async (element, [x, y, ms]) => {
+      const init = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 7,
+        pointerType: "touch",
+        isPrimary: true,
+        button: 0,
+        clientX: x,
+        clientY: y,
+      };
+      element.dispatchEvent(new PointerEvent("pointerdown", init));
+      await new Promise((done) => setTimeout(done, ms));
+      element.dispatchEvent(new PointerEvent("pointerup", init));
+    },
+    [x, y, ms] as const,
+  );
 }
 
 test.describe("slow turning", () => {
-  test("on a desktop: a rate chosen, Space starts the beat, a new rate takes over with no gap or double tick, the rate is kept", async ({
+  test("from the keyboard alone, as the timer: inspection, hold, the beat from the release, any key stops, the next scramble waits; twice and more, and the next rate is offered", async ({
     page,
   }) => {
     await page.goto("/");
     await open(page, "slow");
-    const section = task(page, "slow");
+    const section = slow(page);
+    await expect(section).toHaveAttribute("data-phase", "idle");
+    // Inspection follows the timer's setting, which is on by default.
+    await expect(section).toHaveAttribute("data-inspection", "on");
+    await expect(section).toHaveAttribute("data-rate", "3");
+    await expect(figure(page)).toHaveAttribute("data-look", "empty");
+    await expect(part(page, "slow-line")).toHaveText("Press Space");
+
+    // The first run, with the beat checked while it runs.
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect(section).toHaveAttribute("data-inspecting", "true");
+    // Inspection's count, in the large figure, as on the timer.
+    await expect(figure(page)).toHaveAttribute("data-look", "inspecting");
+    await page.keyboard.down("Space");
     await expect(section).toHaveAttribute("data-phase", "ready");
-    await expect(
-      page.locator('[data-action="trainer"][data-trainer="slow"]'),
-    ).toHaveText("Slow turning");
-    await expect(part(page, "tr-scramble")).not.toBeEmpty();
+    await page.keyboard.up("Space");
+    await expect(section).toHaveAttribute("data-phase", "running");
+    await runsAt(page, 3);
+    // The first tick is the release: placed before the run's first interval was out.
+    const { ticks } = await beat(page);
+    for (const gap of gaps(ticks)) expect(gap).toBeCloseTo(1 / 3, 6);
+    await page.keyboard.press("KeyK");
+    await expect(figure(page)).toHaveAttribute("data-look", "result");
+    const placed = (await beat(page)).ticks.length;
+    await page.waitForTimeout(500);
+    expect((await beat(page)).ticks.length).toBe(placed);
+    await expect(part(page, "slow-line")).toContainText("ticks at 3 TPS");
+
+    // The second and third straight after, with nothing pressed between.
+    await keyboardRun(page);
+    await keyboardRun(page);
+    // Three runs in a row kept to the beat: the next rate is offered, and ↑ takes it.
+    await expect(part(page, "slow-line")).toContainText("try 3.5");
+    await page.keyboard.press("ArrowUp");
+    await expect(section).toHaveAttribute("data-rate", "3.5");
+    await expect(part(page, "slow-line")).not.toContainText("try");
+    // Nothing run at 3.5 yet: the line says nothing of it.
+    await expect(part(page, "tr-progress")).toHaveText("");
+    await page.keyboard.press("ArrowDown");
+    await expect(part(page, "tr-progress")).toContainText("3 TPS · median");
+
+    // → and ← walk the scrambles while nothing runs.
+    const now = await scrambleText(page).textContent();
+    await page.keyboard.press("ArrowRight");
+    await expect(scrambleText(page)).not.toHaveText(now as string);
+    await page.keyboard.press("ArrowLeft");
+    await expect(scrambleText(page)).toHaveText(now as string);
+
+    // Esc lets go of inspection and stays; then Esc leads back to the timer.
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect(section).toHaveAttribute("data-inspecting", "true");
+    await page.keyboard.press("Escape");
+    await expect(section).not.toHaveAttribute("data-inspecting", "true");
+    await expect(page.locator("main[data-part='train']")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("main[data-part='train']")).toHaveCount(0);
+  });
+
+  test("a clicked button never keeps Space: after a rate, the next scramble or inspection's plate, Space acts on the run", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await open(page, "slow");
+    const section = slow(page);
     await page.locator('[data-action="tr-rate"][data-rate="4"]').click();
     await expect(section).toHaveAttribute("data-rate", "4");
-    await expect(
-      page.locator('[data-action="tr-rate"][data-rate="4"]'),
-    ).toHaveAttribute("aria-pressed", "true");
-
-    // Space on the page starts it; the timer under it hears nothing.
-    await page.locator("h1").click();
     await page.keyboard.press("Space");
-    await expect(section).toHaveAttribute("data-phase", "ticking");
-    await expect(action(page, "tr-primary")).toHaveText("Stop");
-    await runsAt(page, 4);
+    await expect(section).toHaveAttribute("data-inspecting", "true");
+    // Space did not press the 4 again, nor anything else.
+    await expect(section).toHaveAttribute("data-rate", "4");
+    await page.keyboard.press("Escape");
+    await expect(section).toHaveAttribute("data-phase", "idle");
 
-    // Another rate, typed, while it runs.
+    const was = await scrambleText(page).textContent();
+    await page
+      .locator('[data-trainer="slow"] [data-action="scramble-next"]')
+      .click();
+    await expect(scrambleText(page)).not.toHaveText(was as string);
+    const shown = await scrambleText(page).textContent();
+    await keyboardRun(page);
+    expect(await section.getAttribute("data-rate")).toBe("4");
+    // The scramble the run used was the one shown, and only one step was taken.
+    expect(shown).not.toBe(await scrambleText(page).textContent());
+
+    // The inspection plate, clicked off: Space then holds and starts at once.
+    await action(page, "slow-inspection").click();
+    await expect(section).toHaveAttribute("data-inspection", "off");
+    await keyboardRun(page);
+
+    // The other rate, typed: Enter keeps it and gives Space back to the run.
     const field = part(page, "tr-rate");
+    await field.click();
     await field.fill("2,5");
     await field.press("Enter");
     await expect(section).toHaveAttribute("data-rate", "2.5");
     await expect(field).toHaveValue("2.5");
-    await runsAt(page, 2.5);
-    const { ticks } = await beat(page);
-    for (const gap of gaps(ticks)) {
-      expect(gap).toBeGreaterThanOrEqual(0.25 - 1e-6);
-      expect(gap).toBeLessThanOrEqual(0.4 + 1e-6);
-    }
-    // The arrows step by half a turn per second.
-    await field.press("ArrowUp");
-    await expect(section).toHaveAttribute("data-rate", "3");
+    await expect(field).toHaveAttribute("data-custom", "true");
+    await keyboardRun(page);
+
+    // The tabs and the trainer's name, clicked: Space is still the run's.
+    await page.locator('[data-action="trainer"][data-trainer="slow"]').click();
+    await keyboardRun(page);
+  });
+
+  test("inspection's switch and the rate are set from the keyboard and kept after a reload", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await open(page, "slow");
+    const section = slow(page);
+    await page.keyboard.press("KeyI");
+    await expect(section).toHaveAttribute("data-inspection", "off");
+    await expect(action(page, "slow-inspection")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(part(page, "slow-line")).toHaveText(
+      "Hold Space, let go to start",
+    );
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("+");
+    await expect(section).toHaveAttribute("data-rate", "4.5");
+    await page.keyboard.press("-");
+    await expect(section).toHaveAttribute("data-rate", "4");
     await expect(
-      page.locator('[data-action="tr-rate"][data-rate="3"]'),
+      page.locator('[data-action="tr-rate"][data-rate="4"]'),
     ).toHaveAttribute("aria-pressed", "true");
-    await field.press("ArrowDown");
-    await expect(section).toHaveAttribute("data-rate", "2.5");
-
-    // A new scramble does not stop it; the button stops it, and nothing more is placed.
-    const was = await part(page, "tr-scramble").textContent();
-    await action(page, "tr-next-scramble").click();
-    await expect(part(page, "tr-scramble")).not.toHaveText(was as string);
-    await expect(section).toHaveAttribute("data-phase", "ticking");
-    await action(page, "tr-primary").click();
-    await expect(section).toHaveAttribute("data-phase", "stopped");
-    const placed = (await beat(page)).ticks.length;
-    await page.waitForTimeout(600);
-    expect((await beat(page)).ticks.length).toBe(placed);
-
-    // Escape in the field lets go of the typing, not of the screen.
-    await field.fill("7");
-    await field.press("Escape");
-    await expect(page.locator("main[data-part='train']")).toBeVisible();
-    await expect(section).toHaveAttribute("data-rate", "2.5");
-
+    // Without inspection a hold and its release start the run.
+    await keyboardRun(page);
     await page.reload();
-    await expect(task(page, "slow")).toHaveAttribute("data-rate", "2.5");
-    await expect(part(page, "tr-rate")).toHaveValue("2.5");
+    await expect(slow(page)).toHaveAttribute("data-inspection", "off");
+    await expect(slow(page)).toHaveAttribute("data-rate", "4");
+    // The newest run is still on show.
+    await expect(figure(page)).toHaveAttribute("data-look", "result");
+    await page.keyboard.press("KeyI");
+    await expect(slow(page)).toHaveAttribute("data-inspection", "on");
+    await page.reload();
+    await expect(slow(page)).toHaveAttribute("data-inspection", "on");
+  });
+
+  test("a first rate from the person's own 3×3 times, until one is chosen", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(sessionButton(page)).toBeEnabled();
+    for (let n = 0; n < 5; n++) {
+      await keyboardSolve(page);
+      // Keys are ignored for 200 ms after a stop, so a bounce cannot act.
+      await page.waitForTimeout(250);
+    }
+    await open(page, "slow");
+    // Five solves of about a tenth of a second: the fastest suggestion there is.
+    await expect(slow(page)).toHaveAttribute("data-rate", "6");
+    await expect(part(page, "slow-line")).toContainText(
+      "6 TPS, from your 3×3 times",
+    );
+    await page.keyboard.press("ArrowDown");
+    await expect(slow(page)).toHaveAttribute("data-rate", "5.5");
+    await expect(part(page, "slow-line")).not.toContainText("from your");
   });
 
   test.describe("on a phone", () => {
-    test.use({ viewport: { width: 393, height: 852 }, hasTouch: true });
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-    test("taps start and stop the beat, targets are large enough, and nothing is wider than the screen", async ({
-      page,
-    }) => {
-      await page.goto("/");
-      await open(page, "slow");
-      const section = task(page, "slow");
-      await expect(section).toHaveAttribute("data-phase", "ready");
-      for (const name of ["tr-primary", "tr-next-scramble", "tr-rate"]) {
-        const box = await action(page, name).first().boundingBox();
-        expect(box?.height, name).toBeGreaterThanOrEqual(44);
-        expect(box?.width, name).toBeGreaterThanOrEqual(44);
-      }
-      await page.locator('[data-action="tr-rate"][data-rate="3"]').tap();
-      await expect(section).toHaveAttribute("data-rate", "3");
-      await action(page, "tr-primary").tap();
-      await expect(section).toHaveAttribute("data-phase", "ticking");
-      await runsAt(page, 3);
-      await page.locator('[data-action="tr-rate"][data-rate="5"]').tap();
-      await expect(section).toHaveAttribute("data-rate", "5");
-      await runsAt(page, 5);
-      await action(page, "tr-primary").tap();
-      await expect(section).toHaveAttribute("data-phase", "stopped");
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth - window.innerWidth,
-        ),
-      ).toBeLessThanOrEqual(0);
-      await page.reload();
-      await expect(task(page, "slow")).toHaveAttribute("data-rate", "5");
-    });
+    for (const locale of ["en-US", "ru-RU"]) {
+      test.describe(locale, () => {
+        test.use({ locale });
+
+        test("a tap starts inspection, a hold and its release the beat, a tap stops it; targets are large enough and nothing is wider than the screen", async ({
+          page,
+        }) => {
+          await page.goto("/");
+          await open(page, "slow");
+          const section = slow(page);
+          await expect(section).toHaveAttribute("data-phase", "idle");
+          for (const name of ["tr-rate", "slow-inspection", "scramble-next"]) {
+            const box = await page
+              .locator(`[data-trainer="slow"] [data-action="${name}"]`)
+              .first()
+              .boundingBox();
+            expect(box?.height, name).toBeGreaterThanOrEqual(44);
+            expect(box?.width, name).toBeGreaterThanOrEqual(44);
+          }
+          await page.locator('[data-action="tr-rate"][data-rate="5"]').tap();
+          await expect(section).toHaveAttribute("data-rate", "5");
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth - window.innerWidth,
+            ),
+          ).toBeLessThanOrEqual(0);
+
+          // A tap: inspection, with the timer's Cancel at the foot.
+          await holdFinger(page, figure(page), 30);
+          await expect(section).toHaveAttribute("data-inspecting", "true");
+          // A hold past the hold time, let go: the run and its beat.
+          await holdFinger(page, figure(page), 600);
+          await expect(section).toHaveAttribute("data-phase", "running");
+          await runsAt(page, 5);
+          await holdFinger(page, figure(page), 30);
+          await expect(figure(page)).toHaveAttribute("data-look", "result");
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth - window.innerWidth,
+            ),
+          ).toBeLessThanOrEqual(0);
+          await page.reload();
+          await expect(slow(page)).toHaveAttribute("data-rate", "5");
+        });
+      });
+    }
   });
 });

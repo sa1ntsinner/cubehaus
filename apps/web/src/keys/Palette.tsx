@@ -103,18 +103,21 @@ export function Palette({
       <button type="button" data-action="dialog-close" onClick={onClose}>
         {closeLabel}
       </button>
-      <input
-        type="search"
-        data-part="palette-query"
-        aria-label={placeholder}
-        placeholder={placeholder}
-        ref={queryField}
-        value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-          setSelected(0);
-        }}
-      />
+      <label data-part="palette-find" data-look="field">
+        <span aria-hidden="true">›</span>
+        <input
+          type="search"
+          data-part="palette-query"
+          aria-label={placeholder}
+          placeholder={placeholder}
+          ref={queryField}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setSelected(0);
+          }}
+        />
+      </label>
       {/* The arrows move a highlight the field's reader cannot see: the command Enter
           would run is said as it changes. */}
       <p data-heard role="status">

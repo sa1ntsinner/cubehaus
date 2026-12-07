@@ -1,0 +1,197 @@
+/*
+ * The field (DESIGN.md section 17b; owner, 2026-12-07: "you again use those underlines, I
+ * use them nowhere in the app; use button-like looks"). Every place a person types is a
+ * rounded plate on the `line` fill, the hover plate's 8 px radius, never a line under it.
+ * Under the pointer the plate steps a little towards the ink, with the keyboard in it a
+ * little more, and the app's focus ring stands round it. Only colours change: nothing moves.
+ *
+ * One rule for the whole app. Every text-like input and every textarea takes it at no
+ * weight (`:where`), so a screen sets only what is its own (width, face, size, alignment)
+ * and a field with no rule of its own is already right. A screen must not set `border`,
+ * `background`, `border-radius` or `outline: none` on a field: that is how the underlines
+ * came back. Hooks:
+ *   - any `input` of a text type (text, search, email, password, url, number, tel, or no
+ *     type) and any `textarea`: the plate, nothing to add;
+ *   - `[data-look="field"]` on an element that holds a field and its own words (a prompt
+ *     before it, a prefix): the element is the plate, the field inside it is bare, and the
+ *     ring stands round the element while the field inside has the keyboard;
+ *   - `[data-field="bare"]` on an input that is not a field to the eye (the reconstruction's
+ *     editor lies transparent over its own lines): no plate at all;
+ *   - `[aria-invalid="true"]`: a hairline in `--field-flag` (the `error` hue unless the
+ *     screen names another) round the plate, inside it, so nothing moves.
+ * Colours are mixed from the theme's own tokens, so dark, light and a custom theme each
+ * colour it; a forced-colours screen draws the system's edge instead of the fill.
+ */
+:root {
+  --field-fill: var(--line);
+  --field-fill-hover: color-mix(in srgb, var(--line), var(--ink) 4%);
+  --field-fill-focus: color-mix(in srgb, var(--line), var(--ink) 6%);
+  --field-r: 8px;
+  --field-h: 36px;
+  --field-pad: 10px;
+  --field-flag: var(--error);
+}
+@media (pointer: coarse) {
+  :root {
+    --field-h: 44px;
+  }
+}
+
+:where(
+  input:not([type], [data-field="bare"]),
+  input:is(
+    [type="text"],
+    [type="search"],
+    [type="email"],
+    [type="password"],
+    [type="url"],
+    [type="number"],
+    [type="tel"]
+  ):not([data-field="bare"]),
+  textarea:not([data-field="bare"]),
+  [data-look="field"]
+) {
+  box-sizing: border-box;
+  min-height: var(--field-h);
+  margin: 0;
+  padding: 0 var(--field-pad);
+  border: 0;
+  border-radius: var(--field-r);
+  background: var(--field-fill);
+  color: var(--ink);
+  caret-color: var(--prime);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 120ms ease;
+}
+:where(textarea:not([data-field="bare"])) {
+  padding-block: var(--s2);
+  resize: none;
+}
+:where(input, textarea):not([data-field="bare"])::placeholder {
+  color: var(--gutter);
+  opacity: 1;
+}
+:where(input[type="search"])::-webkit-search-cancel-button,
+:where(input[type="search"])::-webkit-search-decoration {
+  appearance: none;
+  -webkit-appearance: none;
+}
+/* The browser's own fill for a remembered value keeps the plate's ground and the ink. */
+:where(input:not([data-field="bare"])):-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  box-shadow: 0 0 0 100px var(--field-fill) inset;
+}
+
+/* A field inside its plate: bare, the plate is the element round it. */
+:where([data-look="field"]) :where(input, textarea) {
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+}
+:where([data-look="field"]) {
+  cursor: text;
+}
+/* Its ring is the plate's, not the field's (the app's ring rule has weight of its own). */
+[data-look="field"] :is(input, textarea):focus-visible {
+  outline: none;
+}
+
+@media (hover: hover) {
+  :where(
+    input:not([type], [data-field="bare"]),
+    input:is(
+      [type="text"],
+      [type="search"],
+      [type="email"],
+      [type="password"],
+      [type="url"],
+      [type="number"],
+      [type="tel"]
+    ):not([data-field="bare"]),
+    textarea:not([data-field="bare"])
+  ):where(:hover:not(:focus, :disabled)),
+  :where([data-look="field"]):where(:hover:not(:focus-within)) {
+    background: var(--field-fill-hover);
+  }
+}
+
+:where(
+  input:not([type], [data-field="bare"]),
+  input:is(
+    [type="text"],
+    [type="search"],
+    [type="email"],
+    [type="password"],
+    [type="url"],
+    [type="number"],
+    [type="tel"]
+  ):not([data-field="bare"]),
+  textarea:not([data-field="bare"])
+):focus,
+:where([data-look="field"]):focus-within {
+  background: var(--field-fill-focus);
+}
+/* The app's ring (design/type.css) at the plate's own radius, 2 px clear of it. On touch
+   the ring is transparent and the brighter plate says where the keys go. */
+:where(
+  input:not([type], [data-field="bare"]),
+  input:is(
+    [type="text"],
+    [type="search"],
+    [type="email"],
+    [type="password"],
+    [type="url"],
+    [type="number"],
+    [type="tel"]
+  ):not([data-field="bare"]),
+  textarea:not([data-field="bare"])
+):focus-visible,
+:where([data-look="field"]):has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--field-r);
+}
+
+:where(input, textarea, [data-look="field"]):where(
+  [aria-invalid="true"],
+  :has([aria-invalid="true"])
+):not([data-field="bare"]) {
+  box-shadow: inset 0 0 0 1px var(--field-flag);
+}
+
+/* Unavailable (section 17a): the plate stays, its words turn `gutter`. */
+:where(input, textarea):where(:disabled):not([data-field="bare"]) {
+  color: var(--gutter);
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(input, textarea, [data-look="field"]) {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :where(
+    input:not([type], [data-field="bare"]),
+    input:is(
+      [type="text"],
+      [type="search"],
+      [type="email"],
+      [type="password"],
+      [type="url"],
+      [type="number"],
+      [type="tel"]
+    ):not([data-field="bare"]),
+    textarea:not([data-field="bare"]),
+    [data-look="field"]
+  ) {
+    border: 1px solid CanvasText;
+  }
+  :where([data-look="field"]) :where(input, textarea) {
+    border: 0;
+  }
+}

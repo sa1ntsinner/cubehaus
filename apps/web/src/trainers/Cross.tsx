@@ -256,8 +256,9 @@ export function Cross({ app, view, t }: TrainerProps) {
       if (event.altKey || on === "field") return;
       const now = latest.current;
       if (event.code === "Space") {
-        // Another control keeps its own Space; the trainer's buttons are the trainer's.
-        if (on === "control") return;
+        // A control reached by keyboard keeps its Space. After a click, Space
+        // continues the practice just as it does from the page.
+        if (on === "control" && !strayControl(event.target)) return;
         event.preventDefault();
         if (event.repeat || now.phase === "answer") return;
         now.press(event.timeStamp);

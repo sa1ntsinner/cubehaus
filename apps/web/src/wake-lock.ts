@@ -25,6 +25,7 @@ export function keepAwake(nav: WakeLockHost, doc: VisibilityHost): () => void {
   let stopped = false;
   let held: Sentinel | null = null;
   let waiting = false;
+  let requestId = 0;
   const unwait = () => {
     if (!waiting) return;
     waiting = false;
@@ -36,13 +37,16 @@ export function keepAwake(nav: WakeLockHost, doc: VisibilityHost): () => void {
   };
   const take = () => {
     if (stopped || doc.visibilityState !== "visible") return;
+    unwait();
+    const id = ++requestId;
     wakeLock.request("screen").then(
       (sentinel) => {
-        if (stopped) void sentinel.release().catch(() => {});
+        if (stopped || id !== requestId)
+          void sentinel.release().catch(() => {});
         else held = sentinel;
       },
       (error: unknown) => {
-        if (stopped || waiting) return;
+        if (stopped || id !== requestId) return;
         if ((error as { name?: unknown } | null)?.name !== "NotAllowedError")
           return;
         waiting = true;
@@ -50,9 +54,17 @@ export function keepAwake(nav: WakeLockHost, doc: VisibilityHost): () => void {
       },
     );
   };
+  const release = () => {
+    void held?.release().catch(() => {});
+    held = null;
+  };
   const onVisibility = () => {
     if (doc.visibilityState === "visible") take();
-    else held = null;
+    else {
+      requestId++;
+      unwait();
+      release();
+    }
   };
   doc.addEventListener("visibilitychange", onVisibility);
   take();
@@ -60,7 +72,6 @@ export function keepAwake(nav: WakeLockHost, doc: VisibilityHost): () => void {
     stopped = true;
     unwait();
     doc.removeEventListener("visibilitychange", onVisibility);
-    void held?.release().catch(() => {});
-    held = null;
+    release();
   };
 }

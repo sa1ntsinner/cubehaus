@@ -226,6 +226,28 @@ test.describe("on a desktop", () => {
     ).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("cross: Space continues after clicking a playback control", async ({
+    page,
+  }) => {
+    await open(page, "cross");
+    const section = task(page, "cross");
+    await expect(section).toHaveAttribute("data-phase", "ready");
+
+    for (const phase of ["inspect", "execute", "answer"]) {
+      await page.keyboard.press("Space");
+      await expect(section).toHaveAttribute("data-phase", phase);
+    }
+    await page.keyboard.press("y");
+    await expect(section).toHaveAttribute("data-phase", "revealed");
+    const scramble = await part(page, "tr-scramble").textContent();
+
+    await action(page, "tr-later").click();
+    await expect(part(page, "tr-step")).toHaveText(/^1\s*\/\s*7$/);
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "ready");
+    await expect(part(page, "tr-scramble")).not.toHaveText(scramble ?? "");
+  });
+
   test("cross + pair: answered for the cross and the pair, the xcross shown for each slot", async ({
     page,
   }) => {
@@ -546,6 +568,24 @@ test.describe("on a desktop", () => {
       .click();
     await action(page, "tr-primary").click();
     await expect(section).toHaveAttribute("data-phase", "revealed");
+  });
+
+  test("first pair: Space and Enter check and go on after the answer is clicked", async ({
+    page,
+  }) => {
+    await open(page, "pair");
+    const section = task(page, "pair");
+    await expect(section).toHaveAttribute("data-phase", "plan");
+    const answer = await pairAnswer(section);
+    if (answer.ask === "corner")
+      await place(page, answer.corner, answer.cornerFacing, "corner");
+    else await place(page, answer.edge, answer.edgeFacing, "edge");
+    const scramble = await part(page, "tr-scramble").textContent();
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "revealed");
+    await page.keyboard.press("Enter");
+    await expect(section).toHaveAttribute("data-phase", "plan");
+    await expect(part(page, "tr-scramble")).not.toHaveText(scramble ?? "");
   });
 
   test("first pair: an own cross is taken when it solves the cross", async ({

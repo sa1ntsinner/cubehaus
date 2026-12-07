@@ -98,6 +98,14 @@ function writeDraft(draft: Draft | null) {
 
 const linkOf = (handle: string) => `https://cubehaus.app/u/${handle}`;
 
+function handleFromRoute(route: string): string {
+  try {
+    return normalizeHandle(decodeURIComponent(route.slice(4)));
+  } catch {
+    return "";
+  }
+}
+
 export function SocialScreens(props: Props) {
   useEscape();
   const { route } = props;
@@ -105,11 +113,7 @@ export function SocialScreens(props: Props) {
   if (route === "#/people") return <People {...props} />;
   if (route.startsWith("#/u/"))
     return (
-      <UserProfile
-        key={route}
-        {...props}
-        handle={normalizeHandle(decodeURIComponent(route.slice(4)))}
-      />
+      <UserProfile key={route} {...props} handle={handleFromRoute(route)} />
     );
   return <Profile {...props} />;
 }
@@ -534,7 +538,10 @@ function People({ words, account, social }: Props) {
     social
       .follow(wanted)
       .then(
-        () => setHandle(""),
+        () =>
+          setHandle((current) =>
+            normalizeHandle(current) === wanted ? "" : current,
+          ),
         (failure) => setError(t.error(codeOf(failure))),
       )
       .finally(() => setPending(false));
@@ -683,6 +690,7 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
   const [note, setNote] = useState("");
   const [reported, setReported] = useState(false);
   useLayoutEffect(() => {
+    if (!handle) return;
     let live = true;
     social.see(handle).then(
       (answer) => live && setSeen(answer),
@@ -714,9 +722,9 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
       <a href="#/people" data-action="settings-close" data-back>
         {t.people}
       </a>
-      {missing && (
+      {(!handle || missing) && (
         <p data-part="profile-missing">
-          {missing === "not_found" ? t.missing : t.error(missing)}
+          {missing && missing !== "not_found" ? t.error(missing) : t.missing}
         </p>
       )}
       {seen && model && (

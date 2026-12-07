@@ -58,29 +58,12 @@
   align-items: center;
   gap: var(--s4);
   margin: 0;
-  border-bottom: 1px solid var(--line);
 }
-[data-part="training-case-tools"]:has([data-part="training-query"]:focus) {
-  border-bottom-color: var(--dim);
-}
+/* The search, a field's plate (field.css), then All and None. */
 [data-part="training-query"] {
   flex: 1;
   min-width: 0;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
   font-size: 15px;
-  caret-color: var(--prime);
-  outline: none;
-  appearance: none;
-}
-[data-part="training-query"]::placeholder {
-  color: var(--gutter);
-}
-[data-part="training-query"]::-webkit-search-cancel-button {
-  appearance: none;
 }
 [data-part="training-case-tools"] button {
   min-height: 44px;

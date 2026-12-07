@@ -100,17 +100,41 @@ export function vibrate(pattern: number[]): void {
   globalThis.navigator?.vibrate?.(pattern);
 }
 
+let nativeWake: { clients: number; started: Promise<void> } | undefined;
+const nativeWakeLock: NonNullable<WakeLockHost["wakeLock"]> = {
+  async request() {
+    // The timer and the pad can hand off while a bridge call is still pending.
+    // The native idle timer stays disabled until the last owner releases it.
+    nativeWake ??= {
+      clients: 0,
+      started: callNative("keepAwake", { on: true }),
+    };
+    const lock = nativeWake;
+    lock.clients++;
+    try {
+      await lock.started;
+    } catch (error) {
+      if (nativeWake === lock) nativeWake = undefined;
+      throw error;
+    }
+    let released = false;
+    return {
+      async release() {
+        if (released) return;
+        released = true;
+        if (--lock.clients === 0) {
+          nativeWake = undefined;
+          await callNative("keepAwake", { on: false });
+        }
+      },
+    };
+  },
+};
+
 /** Where a screen wake lock comes from: the native idle timer in the app. */
 export function wakeLockHost(): WakeLockHost {
   if (!inPhoneApp()) return globalThis.navigator as WakeLockHost;
-  return {
-    wakeLock: {
-      async request() {
-        await callNative("keepAwake", { on: true });
-        return { release: () => callNative("keepAwake", { on: false }) };
-      },
-    },
-  };
+  return { wakeLock: nativeWakeLock };
 }
 
 /** Whether the screen can be kept on here (the setting is shown only then). */

@@ -1,6 +1,7 @@
 @import "./tokens.css";
 @import "./motion.css";
 @import "./type.css";
+@import "./field.css";
 @import "./timer.css";
 @import "./picture.css";
 @import "./entry.css";
@@ -171,13 +172,15 @@ main[data-part="phone-pad"] > output[data-part="time"][data-wide-time] {
 [data-part="pad-entry"] button {
   min-height: 44px;
   font: inherit;
+}
+
+[data-part="pad-entry"] button {
   color: inherit;
   background: transparent;
 }
 
+/* The code on a field's plate (field.css). */
 [data-part="pad-entry"] input {
-  border: 0;
-  border-block-end: 1px solid var(--gutter);
   font-family: var(--font-mono);
 }
 

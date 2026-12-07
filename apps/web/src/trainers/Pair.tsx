@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
 import { LOG, pairAttempt } from "./log";
 import { type Placed, PlacePicker } from "./PlacePicker";
@@ -168,6 +169,31 @@ export function Pair({ app, view, t }: TrainerProps) {
   }, [seen, seconds]);
 
   const main = useFocusOn(`${round}/${done}/${task ? 1 : 0}/${seen}`);
+  // Space and Enter check, show or go on from the page, and from a choice or a playback
+  // control a pointer pressed, as they do on the timer (input/focus-intent.ts). A control
+  // the keyboard walked to keeps its own keys, and so does a field.
+  useEffect(() => {
+    function down(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
+      if (event.altKey || (event.code !== "Space" && event.key !== "Enter"))
+        return;
+      const button = main.current;
+      const target = event.target;
+      if (!button || !(target instanceof Element)) return;
+      const page = target === document.body;
+      if (!page) {
+        if (!button.closest('[data-part="tr-task"]')?.contains(target)) return;
+        if (target.closest("input, select, textarea, [data-part='choice']"))
+          return;
+        if (target.closest("button, a, summary") && !strayControl(target))
+          return;
+      }
+      event.preventDefault();
+      if (!event.repeat) button.click();
+    }
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, [main]);
   const tracked = useMemo(
     () => (task ? trackPair(task.held, task.cross, task.slot) : null),
     [task],

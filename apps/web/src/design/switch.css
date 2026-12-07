@@ -56,18 +56,15 @@ dialog[data-part="switch"] > :not([data-action="dialog-close"]) {
   margin-inline: auto;
 }
 
-/* ---- the query: the first line of the column, after a prompt ---- */
+/* ---- the query: the first line of the column, a field's plate (field.css,
+   `data-look="field"`) with its prompt inside ---- */
 [data-part="switch-find"] {
   display: flex;
   align-items: center;
   gap: var(--s2);
   height: 48px;
   padding-inline: var(--s3);
-  border-bottom: 1px solid var(--line);
   cursor: text;
-}
-dialog[data-purpose="move"] [data-part="switch-find"]:focus-within {
-  border-bottom-color: var(--dim);
 }
 [data-part="switch-find"] > span {
   flex: none;
@@ -80,19 +77,6 @@ dialog[data-purpose="move"] [data-part="switch-find"]:focus-within {
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  caret-color: var(--prime);
-  outline: none;
-  appearance: none;
-}
-[data-part="switch-query"]::placeholder {
-  color: var(--gutter);
-}
-[data-part="switch-query"]::-webkit-search-cancel-button {
-  appearance: none;
 }
 /* In the archive or the trash the line names it, and is the way back: ‹ where › stood. */
 p[data-part="switch-find"] {
@@ -494,25 +478,20 @@ li:is([data-selected], :focus-within, [data-menu])
   color: var(--error);
 }
 
-/* Renaming in place: the row becomes its field, the text where the name stood. */
+/* Renaming in place: the row becomes its field's plate (field.css), the text where the
+   name stood. */
 [data-part="switch-rename"] {
   flex: 1;
   min-width: 0;
   min-height: var(--row);
-  box-sizing: border-box;
   padding: 0 var(--s3) 0 calc(var(--s3) + var(--lead) + var(--s2));
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
   font-weight: 600;
-  caret-color: var(--prime);
-  outline: none;
 }
 li[data-depth="1"] > [data-part="switch-rename"] {
   padding-inline-start: calc(var(--s3) + 2 * (var(--lead) + var(--s2)));
 }
-li[data-renaming] {
-  box-shadow: inset 0 -1px 0 var(--dim);
+[data-part="switch-list"] > li[data-renaming] {
+  background: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

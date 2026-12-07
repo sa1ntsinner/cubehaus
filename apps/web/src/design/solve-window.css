@@ -437,15 +437,14 @@ dialog[data-window]::backdrop {
   transition: none;
 }
 
-/* ---- the comment: a quiet line that is its own field ---- */
+/* ---- the comment: its prefix and its words on one field's plate (field.css,
+   `data-look="field"`) ---- */
 [data-part="solve-window-comment"] {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
   column-gap: 1ch;
-  border-block-end: 1px solid transparent;
-  cursor: text;
-  transition: border-color 120ms ease;
+  padding-inline: var(--s3);
 }
 [data-part="solve-window-comment"] > span {
   font: 400 16px / 1.5 var(--font-mono);
@@ -456,34 +455,15 @@ dialog[data-window]::backdrop {
   width: 100%;
   min-height: calc(1lh + 2 * var(--s2));
   max-height: calc(4lh + 2 * var(--s2));
-  margin: 0;
   padding: var(--s2) 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
   color: var(--dim);
-  caret-color: var(--prime);
   /* 16 px, so iOS does not zoom into the field. */
   font: 400 16px / 1.5 var(--font-ui);
-  resize: none;
-  outline: none;
   overflow-y: auto;
   scrollbar-width: none;
 }
-[data-part="solve-window-comment"] > textarea::placeholder {
-  color: var(--gutter);
-  opacity: 1;
-}
-[data-part="solve-window-comment"]:focus-within {
-  border-block-end-color: var(--dim);
-}
 [data-part="solve-window-comment"]:focus-within > textarea {
   color: var(--ink);
-}
-@media (hover: hover) {
-  [data-part="solve-window-comment"]:hover:not(:focus-within) {
-    border-block-end-color: var(--window-edge);
-  }
 }
 
 /* ---- the actions: Solve again is the window's one filled control; the rest are words on

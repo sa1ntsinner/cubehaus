@@ -111,12 +111,9 @@ dialog[data-part="hardware-sheet"] {
   min-width: 44px;
 }
 
+/* Each field a field's plate (field.css). */
 [data-part="hardware-capture"] input {
   max-width: 100%;
-  color: var(--ink);
-  background: var(--ground);
-  border: 0;
-  border-bottom: 1px solid var(--gutter);
   font: inherit;
 }
 
@@ -154,9 +151,11 @@ dialog[data-part="hardware-sheet"] {
   min-height: 44px;
   min-width: 0;
   max-width: 65%;
+  font: inherit;
+}
+[data-part="hardware-microphone"] [data-part="choice"] {
   color: var(--ink);
   background: var(--ground);
-  font: inherit;
 }
 
 [data-part="hardware-sheet"] [data-action="hardware-done"] {

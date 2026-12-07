@@ -43,6 +43,19 @@ test("detects a cubehaus backup and leaves its data intact", async () => {
   ).resolves.toEqual({ source: "cubehaus", document });
 });
 
+test("recognizes CubeTime exports saved with carriage-return line endings", async () => {
+  const csv = [
+    '"Time","Comment","Scramble","Date"',
+    '"12.345","Warm-up","R U","2026-11-20T12:00:00Z"',
+  ];
+  const readFile = (lineEnding: string) =>
+    detectImport(new File([csv.join(lineEnding)], "CubeTime - practice.csv"));
+
+  const original = await readFile("\n");
+  expect(original).toMatchObject({ source: "cubetime" });
+  expect(await readFile("\r")).toEqual(original);
+});
+
 test("rejects an unrelated CSV", async () => {
   await expect(
     detectImport(new File(["Name,Level\nExample,1"], "other.csv")),

@@ -117,9 +117,7 @@ async function detectFormat(file: File): Promise<TimerImport | BackupImport> {
         .trim() || eventInfo("333").label;
     const guessed = eventNamed(name) ?? eventOfScrType("333", name).id;
     const event = eventInfo(guessed).kind === "time" ? guessed : "333";
-    if (
-      /^\uFEFF?"?Time"?,"?Comment"?,"?Scramble"?,"?Date"?(?:\r?\n|$)/.test(text)
-    ) {
+    if (/^"?Time"?,"?Comment"?,"?Scramble"?,"?Date"?(?:[\r\n]|$)/.test(text)) {
       const result = parseCubeTimeCsv(text, {
         name,
         event,

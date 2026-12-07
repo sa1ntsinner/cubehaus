@@ -128,21 +128,12 @@
   display: block;
   visibility: hidden;
 }
+/* The moves are typed on a field's plate (field.css). */
 [data-part="tr-field"] {
-  box-sizing: border-box;
   width: 100%;
   min-height: 44px;
-  padding: var(--s2) var(--s3);
-  border: 0;
-  border-radius: 12px;
-  background: var(--line);
-  color: var(--ink);
+  padding-block: var(--s2);
   font: 400 17px / 1.4 var(--font-mono);
-  caret-color: var(--prime);
-}
-[data-part="tr-field"]:focus {
-  outline: none;
-  background: color-mix(in srgb, var(--line), var(--ink) 8%);
 }
 [data-part="tr-said"] {
   min-height: 20px;

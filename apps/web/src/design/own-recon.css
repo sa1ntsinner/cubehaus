@@ -30,32 +30,15 @@
   max-width: 44ch;
   min-height: calc(1lh + 2 * var(--s2));
   max-height: calc(5lh + 2 * var(--s2));
-  margin: 0;
-  padding: var(--s2) 0;
-  border: 0;
-  border-block-end: 1px solid var(--window-edge);
-  border-radius: 0;
-  background: none;
-  color: var(--ink);
-  caret-color: var(--prime);
+  padding: var(--s2) var(--s3);
   font: 500 22px / 1.5 var(--font-mono);
   word-spacing: -0.3ch;
   text-align: center;
-  resize: none;
-  outline: none;
   overflow-y: auto;
   scrollbar-width: none;
-  transition: border-color 120ms ease;
 }
 [data-part="own-scramble-field"][data-shown] {
   display: block;
-}
-[data-part="own-scramble-field"]::placeholder {
-  color: var(--gutter);
-  opacity: 1;
-}
-[data-part="own-scramble-field"]:focus {
-  border-block-end-color: var(--dim);
 }
 /* A word that is no move: said under the field in the error's hue, in a line kept for it. */
 [data-part="own-scramble-note"],
@@ -75,36 +58,14 @@
 [data-part="own-time"] {
   box-sizing: content-box;
   width: 5.2ch;
-  margin: 0;
-  padding: 0 0 var(--s1);
-  border: 0;
-  border-block-end: 1px solid transparent;
-  border-radius: 0;
-  background: none;
-  color: var(--ink);
-  caret-color: var(--prime);
+  padding: var(--s1) var(--s3);
   font: 700 clamp(56px, 6vw, 88px) / 1 var(--font-solid);
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
   text-align: center;
-  outline: none;
-  transition: border-color 120ms ease;
-}
-[data-part="own-time"]::placeholder {
-  color: var(--gutter);
-  opacity: 1;
-}
-[data-part="own-time"]:focus {
-  border-block-end-color: var(--dim);
 }
 [data-part="own-time"][aria-invalid] {
   color: var(--error);
-}
-@media (hover: hover) {
-  [data-part="own-time"]:hover:not(:focus),
-  [data-part="own-scramble-field"]:hover:not(:focus) {
-    border-block-end-color: var(--gutter);
-  }
 }
 /* The puzzle, a choice where a solve's facts stand. */
 [data-part="own-puzzle"] {

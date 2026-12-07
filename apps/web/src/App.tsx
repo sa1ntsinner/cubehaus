@@ -3895,9 +3895,12 @@ function TimerPage({
         )}
       {/* The status line: the session on the left, the rest to the right. */}
       <p data-heard role="status">
+        {/* A notice is drawn in a status of its own, which says it. */}
         {undoOffer
           ? words.gestures.offer[undoOffer.kind]
-          : (notice ?? heard ?? (hint ? words.gestures.hint[hint] : ""))}
+          : notice
+            ? ""
+            : (heard ?? (hint ? words.gestures.hint[hint] : ""))}
       </p>
       {phone && <MessagePlace present={messageShown}>{messages}</MessagePlace>}
       <footer data-part="status-line">
@@ -4051,12 +4054,6 @@ function TimerPage({
           ) : (
             <PadLine host={hostPad} language={view.settings.language} />
           ))}
-        {undoOffer && (
-          // What happened is heard; seen, the changed time says it (section 18b).
-          <p data-heard data-part="undo-said" role="status">
-            {words.gestures.offer[undoOffer.kind]}
-          </p>
-        )}
         {!phone && messages}
         {statusNav}
       </footer>

@@ -30,6 +30,32 @@ function picture(page: Page) {
   });
 }
 
+test("a malformed profile link shows the missing profile screen", async ({
+  page,
+}) => {
+  await page.goto("/?state=session&lang=en#/u/%");
+  await expect(page.locator('[data-part="profile-missing"]')).toHaveText(
+    "No such profile",
+  );
+  await page.locator('[data-screen="profile"] [data-back]').click();
+  await expect(page).toHaveURL(/#\/people$/);
+});
+
+test("a reloaded profile keeps its way back to Progress", async ({ page }) => {
+  await page.goto("/?state=session&lang=en");
+  await page.locator('footer [data-action="progress"]').click();
+  await page.locator('[data-action="profile"]').click();
+  const back = page.locator('[data-screen="profile"] [data-back]');
+  await expect(back).toHaveAttribute("href", "#/progress");
+
+  await page.reload();
+  await expect(back).toHaveAttribute("href", "#/progress");
+  await back.click();
+  await expect(page).toHaveURL(/#\/progress$/);
+  await page.goForward();
+  await expect(back).toHaveAttribute("href", "#/progress");
+});
+
 test("a profile goes public, is followed, reported and blocked, and goes private again", async ({
   page,
   baseURL,
@@ -163,9 +189,31 @@ test("a profile goes public, is followed, reported and blocked, and goes private
     await expect(
       page.locator('[data-view="people"] [data-error]'),
     ).toBeVisible();
-    await page.locator('input[name="handle"]').fill("bob_stone");
-    await page.locator('[data-action="people-follow"]').click();
+    const handle = page.locator('input[name="handle"]');
+    const follow = page.locator('[data-action="people-follow"]');
+    await handle.fill("bob_stone");
+    // A second handle typed while the first follow is on its way stays in the field.
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(
+      "**/api/social/follow",
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    try {
+      await follow.click();
+      await handle.fill("next_handle");
+    } finally {
+      answer();
+    }
     await expect(page.locator('[data-part="people"] li')).toHaveCount(1);
+    await expect(follow).not.toHaveAttribute("aria-busy", "true");
+    await expect(handle).toHaveValue("next_handle");
     await page.locator('[data-part="people"] li a').first().click();
     await expect(page.locator('[data-part="profile-view"] h1')).toHaveText(
       "Bob Stone",

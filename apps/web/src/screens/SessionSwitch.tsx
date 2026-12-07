@@ -240,7 +240,7 @@ export function SessionSwitch({
       >
         {words.backToTimer}
       </button>
-      <label data-part="switch-find">
+      <label data-part="switch-find" data-look="field">
         <span aria-hidden="true">›</span>
         <input
           ref={queryInput}

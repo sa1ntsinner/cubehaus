@@ -4,7 +4,20 @@
  */
 export type ProfileOrigin = "#/progress" | "#/settings/account" | "#/";
 
-let origin: ProfileOrigin = "#/";
+const KEY = "cubehausProfileOrigin";
+
+function savedOrigin(): ProfileOrigin | undefined {
+  const saved: unknown = window.history.state?.[KEY];
+  if (
+    saved === "#/progress" ||
+    saved === "#/settings/account" ||
+    saved === "#/"
+  )
+    return saved;
+}
+
+let origin: ProfileOrigin =
+  typeof window === "undefined" ? "#/" : (savedOrigin() ?? "#/");
 let current = typeof location === "undefined" ? "" : location.hash;
 
 /** The origin after the address went from `from` to `to`. */
@@ -27,8 +40,14 @@ export function originAfter(
 
 if (typeof window !== "undefined")
   window.addEventListener("hashchange", () => {
-    origin = originAfter(origin, current, location.hash);
-    current = location.hash;
+    const next = location.hash;
+    if (next === "#/profile") {
+      const saved = savedOrigin();
+      origin = saved ?? originAfter(origin, current, next);
+      if (saved === undefined)
+        history.replaceState({ ...history.state, [KEY]: origin }, "");
+    }
+    current = next;
   });
 
 export const profileOrigin = () => origin;

@@ -569,3 +569,14 @@ test("with reduced motion the scramble's waiting words still wait their 0.7 s", 
   });
   expect(duration).toBe("0.7s");
 });
+
+test("a stop too short to count is said once to a screen reader", async ({
+  page,
+}) => {
+  await page.goto("/?state=too-short&lang=en");
+  const said = page
+    .getByRole("status")
+    .filter({ hasText: /^Under 0\.06 s: not a solve/ });
+  await expect(said.first()).toBeVisible();
+  await expect(said).toHaveCount(1);
+});

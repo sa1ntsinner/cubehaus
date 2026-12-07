@@ -758,7 +758,11 @@ function Comment({
     area.style.height = `${area.scrollHeight}px`;
   }, [value]);
   return (
-    <label data-part="solve-window-comment" data-filled={value !== ""}>
+    <label
+      data-part="solve-window-comment"
+      data-look="field"
+      data-filled={value !== ""}
+    >
       <span aria-hidden="true">{words.commentPrefix.trim()}</span>
       <textarea
         ref={field}

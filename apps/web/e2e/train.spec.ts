@@ -119,6 +119,24 @@ test("a picture drill records recognition and execution apart from solves", asyn
   await expect(page.locator('[data-part="progress-empty"]')).toBeVisible();
 });
 
+test("Space activates a drill option reached by Tab", async ({ page }) => {
+  await page.goto("/#/train/pll/drill");
+  await action(page, "train-drill-all").click();
+  const options = part(page, "train-show");
+  const scramble = options.getByRole("button", { name: "Scramble" });
+  await expect(scramble).toHaveAttribute("aria-pressed", "false");
+
+  await options.getByRole("button", { name: "Picture" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(scramble).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(scramble).toHaveAttribute("aria-pressed", "true");
+  await expect(part(page, "train-drill")).toHaveAttribute(
+    "data-phase",
+    "shown",
+  );
+});
+
 test("a scramble drill records execution only", async ({ page }) => {
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();

@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nativeDatabase } from "./db/open";
-import { inPhoneApp, keepBackupCopy } from "./phone-app";
+import { inPhoneApp, keepBackupCopy, wakeLockHost } from "./phone-app";
+import { keepAwake } from "./wake-lock";
+
+const { nativeAwake } = vi.hoisted(() => ({
+  nativeAwake: vi.fn(async (_: { on: boolean }) => {}),
+}));
+vi.mock("@capacitor/core", () => ({
+  registerPlugin: () => ({ keepAwake: nativeAwake }),
+}));
 
 const backup = (exportedAt: number, solves: string) =>
   `{"format":"cubehaus","version":1,"schema":9,"exportedAt":${exportedAt},"tables":{"solve":[${solves}]}}`;
@@ -21,6 +29,7 @@ function host() {
 }
 
 afterEach(() => {
+  nativeAwake.mockClear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -32,6 +41,32 @@ describe("the phone app", () => {
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
     expect(inPhoneApp()).toBe(true);
     expect(nativeDatabase()).toBe(false);
+  });
+  it("keeps the native screen awake while a second screen still needs it", async () => {
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+    const native = wakeLockHost().wakeLock;
+    if (!native) throw new Error("Missing native wake lock");
+    const timer = await native.request("screen");
+    const pad = await native.request("screen");
+    await timer.release();
+    expect(nativeAwake).toHaveBeenLastCalledWith({ on: true });
+    await pad.release();
+    expect(nativeAwake).toHaveBeenLastCalledWith({ on: false });
+  });
+
+  it("lets go of the native screen wake lock when the app goes to the background", async () => {
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+    const doc = host();
+    const stop = keepAwake(wakeLockHost(), doc);
+    await vi.waitFor(() =>
+      expect(nativeAwake).toHaveBeenLastCalledWith({ on: true }),
+    );
+
+    doc.hide();
+    await vi.waitFor(() =>
+      expect(nativeAwake).toHaveBeenLastCalledWith({ on: false }),
+    );
+    stop();
   });
 });
 

@@ -204,8 +204,7 @@ const focusState = (page: Page) =>
     const ring =
       drawn(style) ||
       drawn(getComputedStyle(el, "::before")) ||
-      style.boxShadow !== "none" ||
-      style.textDecorationLine.includes("underline");
+      style.boxShadow !== "none";
     const box = el.getBoundingClientRect();
     return {
       tag: `${el.tagName.toLowerCase()}[${el.getAttribute("data-action") ?? el.getAttribute("data-part") ?? el.textContent?.trim().slice(0, 20)}]`,

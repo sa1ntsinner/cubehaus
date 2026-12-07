@@ -106,6 +106,35 @@ describe("keep the screen awake", () => {
     expect(f.held.filter((s) => !s.released)).toHaveLength(0);
   });
 
+  it("releases the wake lock after returning to a tab that was waiting for a gesture", async () => {
+    const f = fakes();
+    const denied = new Error("Permission was denied");
+    denied.name = "NotAllowedError";
+    let first = true;
+    const stop = keepAwake(
+      {
+        wakeLock: {
+          request(type) {
+            if (!first) return f.wakeLock.request(type);
+            first = false;
+            return Promise.reject(denied);
+          },
+        },
+      },
+      f.doc,
+    );
+    await f.tick();
+    f.show("hidden");
+    f.show("visible");
+    await f.tick();
+    f.gesture("pointerup");
+    await f.tick();
+
+    stop();
+    await f.tick();
+    expect(f.held.some((lock) => !lock.released)).toBe(false);
+  });
+
   it("stops waiting for a gesture when it is stopped", async () => {
     const f = fakes();
     const error = new Error("Permission was denied");

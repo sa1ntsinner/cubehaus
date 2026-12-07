@@ -2432,6 +2432,14 @@ function Practice({
   );
 
   useEffect(() => {
+    function keepsActivation(target: EventTarget | null) {
+      return (
+        target instanceof Element &&
+        !strayControl(target) &&
+        target.closest("button, a[href], input, select, textarea, summary")
+      );
+    }
+
     function down(event: KeyboardEvent) {
       if (paused || resultsOpen || event.defaultPrevented) return;
       if (event.repeat || event.metaKey || event.ctrlKey || event.altKey)
@@ -2468,21 +2476,12 @@ function Practice({
         step({ type: "down", at: event.timeStamp });
         return;
       }
+      if (
+        (event.code === "Space" || event.key === "Enter") &&
+        keepsActivation(event.target)
+      )
+        return;
       if (drill.phase === "stopped") {
-        // Enter on a focused control presses that control (Missed, a set), not Next;
-        // so does Space on Next and Missed themselves. Space elsewhere (a mode word
-        // left focused by a click) still goes on, as on the timer.
-        const control =
-          !stray &&
-          event.target instanceof Element &&
-          event.target.closest("button, a, input, select, textarea, summary");
-        if (
-          control &&
-          (event.key === "Enter" ||
-            (event.code === "Space" &&
-              control.closest('[data-part="train-after"]')))
-        )
-          return;
         if (event.code === "Space" || event.key === "Enter") {
           event.preventDefault();
           void next(shown?.caseId ?? null);
@@ -2499,13 +2498,8 @@ function Practice({
     }
     function up(event: KeyboardEvent) {
       if (paused || resultsOpen || event.code !== "Space") return;
-      // Space is let through to Next and Missed: the button acts on its key up.
-      if (
-        drill.phase === "stopped" &&
-        !strayControl(event.target) &&
-        event.target instanceof Element &&
-        event.target.closest('[data-part="train-after"] button')
-      )
+      // The focused button activates on release unless the drill is already holding.
+      if (drillNow.current.phase !== "holding" && keepsActivation(event.target))
         return;
       event.preventDefault();
       step({ type: "up", at: event.timeStamp });

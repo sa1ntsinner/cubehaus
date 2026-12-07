@@ -51,17 +51,15 @@ main
     :has([data-part="fm-clock"], [data-part="cubes-solved"])
   )
   [data-part="entry-input"] {
-  width: 5ch;
+  width: calc(5ch + 0.5em);
+  padding: 0.06em 0.25em;
+  border-radius: calc(var(--field-r) * 2);
   font-family: var(--font-solid);
   font-weight: 700;
   font-size: min(9cqi, 18vh);
   line-height: 1;
   letter-spacing: -0.035em;
   text-align: center;
-  border-bottom-width: 2px;
-}
-[data-part="entry-input"]::placeholder {
-  color: var(--gutter);
 }
 
 /* ---- the Fewest Moves clock: the time's face and size ---- */
@@ -109,24 +107,11 @@ main
   font-size: 13px;
   color: var(--gutter);
 }
+/* Each field a field's plate (field.css). */
 [data-part="entry"] input {
+  min-height: 44px;
   font-family: var(--font-mono);
   font-size: 20px;
-  color: var(--ink);
-  background: none;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  padding: var(--s1) 0;
-  caret-color: var(--prime);
-  transition: border-color 120ms ease;
-}
-[data-part="entry"] input:focus {
-  outline: none;
-  border-bottom-color: var(--dim);
-}
-[data-part="entry"] input:disabled {
-  color: var(--dim);
 }
 /* biome-ignore lint/style/noDescendingSpecificity: the narrower rule above overrides this one on purpose */
 [data-part="entry-input"] {
@@ -134,7 +119,7 @@ main
 }
 [data-part="cubes-attempted"],
 [data-part="cubes-solved"] {
-  width: 4ch;
+  width: calc(4ch + 2 * var(--field-pad));
   text-align: center;
   appearance: textfield;
 }
@@ -212,6 +197,11 @@ main > [data-part="entry"]:has([data-part="cubes-solved"]) {
 [data-part="entry"]:has([data-part="cubes-solved"]) button:not([data-action]) {
   grid-area: cancel;
 }
+/* The words stand on the fields' line: as tall as a plate, their words on its middle. */
+[data-part="entry"]:has([data-part="cubes-solved"])
+  :is([data-action="entry-save"], button:not([data-action])) {
+  min-height: 44px;
+}
 [data-part="entry"]:has([data-part="cubes-solved"])
   [data-action="entry-scrambles"] {
   grid-column: 1 / -1;
@@ -275,7 +265,7 @@ main > [data-part="entry"]:has([data-part="cubes-solved"]) {
     [data-part="entry-input"] {
     width: 10ch;
   }
-  /* The fields' 44 px include their underline, so the two rows of counts stay short enough
+  /* The fields' 44 px are their whole plate, so the two rows of counts stay short enough
      for the cubes' scrambles above them on a 320 × 568 phone. */
   [data-part="entry"]:has([data-part="cubes-solved"]) input {
     box-sizing: border-box;
@@ -391,7 +381,7 @@ main[data-touch-phone]:has(> output[data-part="time"])
 
 [data-part="typed-caret-track"] {
   position: absolute;
-  inset: 0 0 2px;
+  inset: 0;
   display: none;
   align-items: center;
   justify-content: center;

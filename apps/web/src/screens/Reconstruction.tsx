@@ -885,6 +885,7 @@ export function ReconEditor({
             <textarea
               ref={field}
               data-part="recon-field"
+              data-field="bare"
               name="solve-reconstruction"
               aria-label={words.recon.title}
               placeholder={`z2 ${words.commentPrefix}${stepName("inspection", language)}`}

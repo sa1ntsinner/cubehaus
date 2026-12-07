@@ -48,12 +48,22 @@
   font-size: 16px;
   line-height: 1.5;
 }
+/* A link in the line is told by its ink and weight; under the pointer it stands on the
+   hover plate, spread past its words so nothing moves. Never a line under it. */
 [data-part="profile-identity"] a {
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--gutter);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.22em;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 4px;
+  transition:
+    background-color 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+@media (hover: hover) {
+  [data-part="profile-identity"] a:hover {
+    background-color: var(--line);
+    box-shadow: 0 0 0 4px var(--line);
+  }
 }
 [data-part="profile-identity"] [data-private] {
   color: var(--gutter);

@@ -605,26 +605,12 @@ main > [data-part="time-under"] {
   color: var(--dim);
   overflow-wrap: anywhere;
 }
-/* C: the comment line becomes its field, the text where the comment stands. */
+/* C: the comment line becomes its field, a field's plate (field.css) where the comment
+   stands. */
 [data-part="time-comment-input"] {
-  box-sizing: border-box;
   width: min(36ch, 80vw);
-  padding: var(--s1) 0;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: none;
   font-size: 16px;
-  color: var(--ink);
   text-align: center;
-  caret-color: var(--prime);
-  outline: none;
-}
-[data-part="time-comment-input"]:focus {
-  border-bottom-color: var(--dim);
-}
-[data-part="time-comment-input"]::placeholder {
-  color: var(--gutter);
 }
 /* Off a touch phone the comment's line is the field alone, where the comment stands. */
 [data-part="comment-bar"] {

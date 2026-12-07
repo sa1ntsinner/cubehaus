@@ -247,18 +247,12 @@
   align-items: center;
   width: 100%;
 }
-/* The fields of a row (a device's name, a new password) on the row's hairline. */
+/* The fields of a row (a device's name, a new password): the field's plate (field.css). */
 [data-screen="account"] li input {
   flex: 1;
   width: auto;
   min-width: 0;
-  min-height: 44px;
   margin-inline-end: auto;
-  padding: 0 2px;
-  border: 0;
-  border-bottom: 1px solid var(--gutter);
-  color: var(--ink);
-  background: transparent;
   font: inherit;
 }
 @media (pointer: coarse) {

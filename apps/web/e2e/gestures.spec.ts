@@ -314,9 +314,10 @@ test.describe("touch gestures", () => {
     const before = await at();
     await expect(undo).toHaveAccessibleName("Undo");
     await expect(undo).toHaveText("");
-    await expect(page.locator('[data-part="undo-said"]')).toHaveText(
-      "Deleted.",
-    );
+    const announced = page
+      .getByRole("status")
+      .filter({ hasText: /^Deleted\.$/ });
+    await expect(announced).toHaveCount(1);
     const box = await undo.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
     expect(box?.height).toBeGreaterThanOrEqual(44);

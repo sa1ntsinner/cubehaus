@@ -745,24 +745,15 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 [data-part="progress-target-answer"][data-reason="estimate"] {
   color: var(--pb);
 }
+/* The time is typed on a field's plate (field.css); a time it cannot read is edged in
+   `warn`, as the words beside it say. */
 [data-part="progress-target"] input {
+  --field-flag: var(--warn);
   width: 7ch;
   min-height: 44px;
-  padding-inline: var(--s2);
-  box-sizing: border-box;
   font: 600 17px var(--font-ui);
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--gutter);
-}
-[data-part="progress-target"] input:focus-visible {
-  outline: none;
-  border-bottom-color: var(--ink);
-}
-[data-part="progress-target"] input[aria-invalid] {
-  border-bottom-color: var(--warn);
+  text-align: center;
 }
 [data-part="progress-target-basis"] {
   flex-basis: 100%;
@@ -985,36 +976,24 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
     color: var(--ink);
   }
 }
-/* A field shows its focus on its own underline. */
 [data-part="progress-ask"] :is(button, pre):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
   border-radius: 3px;
 }
+/* The question on a field's plate (field.css), its Send beside it. */
 [data-part="ask-form"] {
   display: flex;
   align-items: center;
   gap: var(--s4);
-  border-bottom: 1px solid var(--gutter);
-}
-[data-part="ask-form"]:focus-within {
-  border-bottom-color: var(--ink);
 }
 [data-part="ask-form"] input {
   flex: 1;
   min-width: 0;
   min-height: 44px;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--ink);
+  padding-inline: var(--s3);
   /* 16 px and up: iOS zooms the page into a smaller field. */
   font: 17px var(--font-ui);
-}
-[data-part="ask-form"] input::placeholder {
-  color: var(--dim);
-  opacity: 1;
 }
 [data-action="ask-send"] {
   min-height: 44px;
@@ -1061,31 +1040,22 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   display: grid;
   gap: var(--s2);
 }
+/* Each setting: its name, then its field's plate (field.css). */
 [data-part="ask-fields"] label {
   display: grid;
   grid-template-columns: 9ch minmax(0, 1fr);
   align-items: center;
   gap: var(--s4);
-  border-bottom: 1px solid var(--gutter);
-}
-[data-part="ask-fields"] label:focus-within {
-  border-bottom-color: var(--ink);
 }
 [data-part="ask-fields"] label > span {
   color: var(--dim);
 }
 [data-part="ask-fields"] input {
+  --field-flag: var(--warn);
   min-width: 0;
   min-height: 44px;
-  padding: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  color: var(--ink);
+  padding-inline: var(--s3);
   font: 16px var(--font-mono);
-}
-[data-part="ask-fields"] label:has(input[aria-invalid]) {
-  border-bottom-color: var(--warn);
 }
 [data-part="ask-note"] {
   margin: 0;

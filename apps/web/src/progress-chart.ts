@@ -111,6 +111,32 @@ function linePath(
   return commands.join(" ");
 }
 
+/** The plot under a line: each run of its points closed down to `floor`. */
+function areaPath(
+  points: readonly (Point | null)[],
+  y: (value: number) => number,
+  floor: number,
+) {
+  const commands: string[] = [];
+  let run: Point[] = [];
+  const close = () => {
+    const first = run[0];
+    const last = run.at(-1);
+    if (first && last && run.length > 1) {
+      commands.push(`M${first.x} ${floor}`);
+      for (const point of run) commands.push(`L${point.x} ${y(point.value)}`);
+      commands.push(`L${last.x} ${floor}Z`);
+    }
+    run = [];
+  };
+  for (const point of points) {
+    if (point) run.push(point);
+    else close();
+  }
+  close();
+  return commands.join(" ");
+}
+
 export function trendGeometry(
   series: ArrayLike<number>,
   first: number,
@@ -247,6 +273,7 @@ export function sampledTrendGeometry(
     pick,
     stepX: Math.max(1, plotWidth / Math.max(1, span)),
     path: linePath(points, y),
+    fill: areaPath(points, y, bottom),
   };
 }
 
@@ -272,6 +299,8 @@ export const CALENDAR_GUTTER = 32;
 const CALENDAR_LEAST = 16;
 const CALENDAR_MOST = 22;
 const CALENDAR_WEEKS = 53;
+/** The fewest weeks a short history is shown over. */
+const CALENDAR_SHORT = 17;
 // Three letters of the 12 px mono and a clear gap between two months' names.
 const MONTH_NAME_ROOM = 30;
 
@@ -319,7 +348,18 @@ export function yearLayout(
   }[] = [];
   const months: { month: number; x: number }[] = [];
   const room = width - CALENDAR_GUTTER;
-  const weeks = Math.min(CALENDAR_WEEKS, Math.floor(room / CALENDAR_LEAST));
+  const todayAt = Date.parse(today);
+  const history = firstDay(days, today);
+  // A short history is shown whole at the largest size, not lost in a year of empty
+  // days: from its first week (four months at the least) to today.
+  const span = history
+    ? Math.round((monday(todayAt) - monday(Date.parse(history))) / WEEK_MS) + 1
+    : 1;
+  const weeks = Math.min(
+    CALENDAR_WEEKS,
+    Math.floor(room / CALENDAR_LEAST),
+    Math.max(CALENDAR_SHORT, span),
+  );
   const empty = {
     cells,
     months,
@@ -334,8 +374,6 @@ export function yearLayout(
   };
   if (weeks < 4) return empty;
   const pitch = Math.min(CALENDAR_MOST, Math.floor(room / weeks));
-  const todayAt = Date.parse(today);
-  const history = firstDay(days, today);
   // The page never ends after this week, nor before the first full page of the history.
   const oldest = history
     ? monday(Date.parse(history)) + (weeks - 1) * WEEK_MS

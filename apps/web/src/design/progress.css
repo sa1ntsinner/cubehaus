@@ -1,8 +1,11 @@
 /*
- * Progress (DESIGN.md section 14): the sessions, one line of numbers, the trend, then a
- * chart for each question, two abreast where the page is wide and one under another on a
- * phone. No boxes, no legend, nothing folded away; space and alignment group. Colour is
- * kept for results: `pb` where it is faster or a best, `warn` softened where slower.
+ * Progress (DESIGN.md section 14): a dashboard on the window's width. At the top the
+ * average on show over its trend at the left, the bests and two smaller lines at the
+ * right; then where the time goes (the spread, and when: the warm-up, the hours, the
+ * weekdays) over a period; then the days beside the target; Patterns and Ask AI last.
+ * On a phone one calm column in the same order. No boxes, no legend; space and alignment
+ * group. Colour is kept for results: `pb` where it is faster or a best, `warn` softened
+ * where slower; a chart's only gradient is the fill under its line.
  */
 
 main[data-part="progress"] {
@@ -13,6 +16,10 @@ main[data-part="progress"] > nav {
   display: flex;
 }
 main[data-part="progress"] > [data-part="progress-heading"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
   min-height: 44px;
   margin: var(--s4) 0 var(--s5);
 }
@@ -32,90 +39,155 @@ main[data-part="progress"] > [role="alert"] {
   color: var(--error);
 }
 
-/* ---- 1. the sessions: names, each with its count ---- */
-[data-part="progress-events"] {
-  display: flex;
-  gap: 0 var(--s5);
-  margin-inline: calc(-1 * var(--s2));
-  overflow-x: auto;
-  white-space: nowrap;
-}
-[data-part="progress-event"] {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: baseline;
-  gap: var(--s2);
-  min-width: 44px;
-  min-height: 44px;
-  padding-inline: var(--s2);
-  color: var(--dim);
-  transition: color 120ms ease;
-}
-@media (hover: hover) {
-  [data-part="progress-event"]:hover {
-    color: var(--ink);
-  }
-}
-[data-part="progress-event"][aria-pressed="true"] {
-  font-weight: 600;
-  color: var(--ink);
-}
-[data-part="progress-event-count"] {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--gutter);
-}
-
-/* ---- 2. the numbers: the largest average, then how it moved ---- */
-[data-part="progress-now"] {
+/* ---- the bar: the sessions as plates, then what is counted ---- */
+[data-part="progress-bar"] {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--s2) var(--s6);
-  margin-top: var(--s6);
+  align-items: center;
+  gap: var(--s3) var(--s5);
 }
-/* Which average: the words over the figure, the one on show in ink. An event with one
-   average (Fewest Moves) has its name there alone. */
-[data-part="progress-now"] > [data-part="progress-quiet"],
-[data-part="progress-now"] > [data-part="progress-average-name"] {
-  flex-basis: 100%;
+/* One row of plates; a long one scrolls sideways and fades where names go on. */
+[data-part="progress-events"] {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--s2);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+  margin: -2px;
+}
+[data-part="progress-events"]::-webkit-scrollbar {
+  display: none;
+}
+[data-part="progress-event"][data-look="toggle"] {
+  --plate-h: var(--plate-h-compact);
+  flex: none;
+  padding-inline: var(--s4);
+  font-size: 15px;
+}
+/* A session counted in a folder's view is on, as the one on show is. */
+[data-part="progress-event"][data-counted] {
+  background: var(--plate-on);
+  color: var(--ink);
+}
+[data-part="progress-event-body"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+/* The name keeps the width of its bold self, so choosing one moves nothing. */
+[data-part="progress-event-name"] {
+  display: inline-grid;
+}
+[data-part="progress-event-name"]::after {
+  content: attr(data-label) / "";
+  grid-area: 1 / 1;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+}
+[data-part="progress-event"][data-counted] [data-part="progress-event-name"] {
+  font-weight: 600;
+}
+[data-part="progress-event-count"] {
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+[data-part="progress-scope"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  color: var(--dim);
+}
+[data-part="progress-scope"] [data-part="choice"] {
+  min-width: 0;
+  min-height: 44px;
+}
+[data-part="progress-scope-count"] {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+/* ---- the top: the average and its trend, the bests and two small lines ---- */
+[data-part="progress-top"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s6) var(--s7);
+  margin-top: var(--s7);
+}
+@media (min-width: 1100px) {
+  [data-part="progress-top"] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-areas:
+      "now bests"
+      "main main";
+    row-gap: var(--s6);
+  }
+  [data-part="progress-top"][data-side] {
+    grid-template-areas:
+      "now bests"
+      "main side";
+  }
+  [data-part="progress-now"] {
+    grid-area: now;
+  }
+  [data-part="progress-bests"] {
+    grid-area: bests;
+  }
+  [data-part="progress-main"] {
+    grid-area: main;
+  }
+  [data-part="progress-side"] {
+    grid-area: side;
+  }
+}
+[data-part="progress-now"] {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--s4);
 }
 [data-part="progress-now"] > [data-part="progress-average-name"] {
   font-weight: 600;
   font-size: 15px;
-  line-height: 44px;
+  line-height: 40px;
 }
 [data-part="progress-average"] {
   font-family: var(--font-solid);
   font-weight: 700;
-  font-size: 56px;
-  line-height: 1;
-  letter-spacing: -0.02em;
+  font-size: 80px;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
+/* How it moved, as figures over their words on one line. */
 [data-part="progress-deltas"] {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s2) var(--s5);
+  gap: var(--s3) var(--s6);
   margin: 0;
 }
-/* The figure first, its label after: `−0.42 30 d`. */
 [data-part="progress-deltas"] > div {
   display: flex;
-  flex-direction: row-reverse;
-  align-items: baseline;
-  gap: var(--s2);
+  flex-direction: column-reverse;
+  gap: 2px;
 }
 [data-part="progress-deltas"] dt {
-  font-family: var(--font-mono);
   font-size: 13px;
-  color: var(--gutter);
+  color: var(--dim);
 }
 [data-part="progress-deltas"] dd {
   margin: 0;
   font-weight: 600;
-  font-size: 20px;
+  font-size: 22px;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
@@ -126,28 +198,96 @@ main[data-part="progress"] > [role="alert"] {
   color: color-mix(in oklab, var(--warn) 75%, var(--dim));
 }
 :is([data-part="progress-needs"], [data-part="progress-empty"]) {
-  margin: var(--s6) 0 0;
+  margin: 0;
   font-size: 17px;
   color: var(--dim);
 }
 
-/* ---- 3. the trend: one line that turns green as it gets faster ---- */
+/* The bests: a word over each figure over its date, on a grid of two (four on a wide
+   phone row), the WCA's under them. */
+[data-part="progress-bests"] {
+  display: grid;
+  align-content: start;
+  gap: var(--s5);
+}
+:is(
+  [data-part="progress-pbs"],
+  [data-part="progress-official"],
+  [data-part="progress-practice-numbers"]
+) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
+  gap: var(--s5) var(--s5);
+  margin: 0;
+}
+:is(
+    [data-part="progress-pbs"],
+    [data-part="progress-official"],
+    [data-part="progress-practice-numbers"]
+  )
+  dt {
+  font-size: 13px;
+  color: var(--dim);
+}
+/* biome-ignore lint/style/noDescendingSpecificity: the rule above styles a different element */
+:is(
+    [data-part="progress-pbs"],
+    [data-part="progress-official"],
+    [data-part="progress-practice-numbers"]
+  )
+  dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-size: 28px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+[data-part="progress-pbs"] data {
+  display: block;
+  color: var(--pb);
+}
+[data-part="progress-pbs"] time {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--dim);
+}
+/* The WCA's records of a linked WCA ID: one quiet row under the home bests, in ink. */
+[data-part="progress-official"] {
+  color: var(--ink);
+}
+@media (min-width: 1100px) {
+  [data-part="progress-pbs"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+[data-part="progress-side"] {
+  display: grid;
+  align-content: start;
+  gap: var(--s6);
+}
+
+/* ---- the trend: one line that turns green as it gets faster, the plot under it filled ---- */
 [data-part="progress-trend"] {
   position: relative;
-  height: 320px;
-  margin: var(--s4) 0 0;
-  border-radius: 6px;
+  height: 400px;
+  margin: 0;
+  border-radius: 8px;
   outline: none;
 }
 /* Averages that are DNF leave a gap in the line; one quiet line under it says how many. */
 [data-part="progress-trend-dnf"] {
   margin: var(--s2) 0 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--gutter);
 }
-[data-part="progress-trend"]:focus-visible {
-  outline: 1px solid var(--gutter);
+[data-part="progress-trend"]:focus-visible,
+[data-part="progress-chart"] figure:focus-visible {
+  outline: 2px solid var(--ring);
   outline-offset: var(--s2);
 }
 [data-part="progress-trend"] svg {
@@ -163,20 +303,34 @@ main[data-part="progress"] > [role="alert"] {
   fill: var(--gutter);
   font-family: var(--font-mono);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 [data-part="progress-line"] {
-  stroke-width: 2;
+  stroke-width: 2.25;
   stroke-linejoin: round;
   stroke-linecap: round;
-  /* Drawn in once, left to right, as the solves went. */
-  animation: trend-draw 480ms var(--ease);
 }
-@keyframes trend-draw {
+/* A line and the fill under it draw themselves in once, left to right, as the solves
+   went; the bars rise once from the floor. Never again on new data: the group stays. */
+[data-part="progress-draw"] {
+  animation: progress-draw 400ms var(--ease);
+}
+@keyframes progress-draw {
   from {
     clip-path: inset(-8px 100% -8px 0);
   }
   to {
     clip-path: inset(-8px 0 -8px 0);
+  }
+}
+[data-part="progress-rise"] {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: progress-rise 360ms var(--ease);
+}
+@keyframes progress-rise {
+  from {
+    transform: scaleY(0);
   }
 }
 [data-stop="fast"] {
@@ -188,17 +342,35 @@ main[data-part="progress"] > [role="alert"] {
 [data-stop="slow"] {
   stop-color: var(--gutter);
 }
-/* The best average: a ring on the line, in the colour of a record. */
+/* The fill under a line: its colour at the top of the plot, nothing at the floor. */
+[data-stop="area-top"] {
+  stop-color: var(--pb);
+  stop-opacity: 0.22;
+}
+[data-stop="area-floor"] {
+  stop-color: var(--pb);
+  stop-opacity: 0;
+}
+/* The best average: a ring on the line in the colour of a record, named under it. */
 [data-part="progress-best"] {
   fill: var(--ground);
   stroke: var(--pb);
   stroke-width: 2;
-  animation: trend-ring 160ms 360ms var(--ease) backwards;
 }
-@keyframes trend-ring {
+[data-part="progress-best-mark"] {
+  animation: progress-fade 160ms 300ms var(--ease) backwards;
+}
+@keyframes progress-fade {
   from {
     opacity: 0;
   }
+}
+[data-part="progress-goal-label"] {
+  fill: var(--dim);
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 [data-part="progress-crosshair"] {
   stroke: var(--gutter);
@@ -206,109 +378,285 @@ main[data-part="progress"] > [role="alert"] {
   shape-rendering: crispEdges;
 }
 [data-part="progress-cursor"] {
-  r: 4px;
+  r: 4.5px;
   fill: var(--ink);
   stroke: var(--ground);
   stroke-width: 2;
 }
-/* The readout stands at the top beside the crosshair, on the side with room. */
-[data-part="progress-readout"] {
+
+/* What the pointer, a finger or the keys picked: a lifted plate at the top of the plot,
+   beside the crosshair on the side with room (the trend's readout and every tip). */
+:is([data-part="progress-readout"], [data-part="progress-tip"]) {
   position: absolute;
   top: 0;
   left: var(--x);
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--s1) var(--s2);
-  border-radius: 6px;
-  background: var(--ground);
+  padding: var(--s2) var(--s3);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ground), var(--ink) 8%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ground), var(--ink) 14%),
+    0 8px 24px rgb(0 0 0 / 0.18);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
   translate: var(--s3) 0;
 }
-[data-part="progress-trend"][data-side="end"] [data-part="progress-readout"] {
+:is(
+  [data-part="progress-trend"][data-side="end"] [data-part="progress-readout"],
+  [data-part="progress-tip"][data-side="end"]
+) {
   translate: calc(-100% - var(--s3)) 0;
-  text-align: end;
 }
 [data-part="progress-readout"][hidden] {
   display: none;
 }
-[data-part="progress-readout-value"] {
+[data-part="progress-readout-value"],
+[data-part="progress-tip"] > span:first-child {
   font-weight: 600;
   font-size: 15px;
-  font-variant-numeric: tabular-nums;
 }
 [data-part="progress-readout-solve"] {
   font-size: 13px;
   color: var(--dim);
 }
-
-/* ---- 4 and 5. the bests and the practice: a label over each figure ---- */
-:is(
-  [data-part="progress-pbs"],
-  [data-part="progress-official"],
-  [data-part="progress-practice-numbers"]
-) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s4) var(--s7);
-  margin: 0;
-}
-:is(
-    [data-part="progress-pbs"],
-    [data-part="progress-official"],
-    [data-part="progress-practice-numbers"]
-  )
-  dt {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--gutter);
-}
-/* biome-ignore lint/style/noDescendingSpecificity: the rule above styles a different element */
-:is(
-    [data-part="progress-pbs"],
-    [data-part="progress-official"],
-    [data-part="progress-practice-numbers"]
-  )
-  dd {
-  margin: var(--s1) 0 0;
+[data-part="progress-tip"] b {
   font-weight: 600;
-  font-size: 24px;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
 }
-[data-part="progress-pbs"] {
-  margin-top: var(--s3);
-}
-[data-part="progress-pbs"] data {
-  display: block;
-  color: var(--pb);
-}
-/* The WCA's records of a linked WCA ID: one quiet row under the home bests, in ink. */
-[data-part="progress-official"] {
-  margin-top: var(--s5);
-  color: var(--ink);
-}
-[data-part="progress-pbs"] time {
-  display: block;
-  margin-top: var(--s1);
-  font-weight: 400;
+[data-part="progress-tip"] small {
   font-size: 13px;
   color: var(--dim);
 }
-[data-part="progress-practice"] {
+[data-part="progress-tip"] > span:not(:first-child) {
+  font-size: 13px;
+}
+[data-part="progress-tip"] [data-tone="quiet"] b {
+  font-weight: 400;
+  color: var(--dim);
+}
+[data-part="progress-tip"] [data-tone="faster"] b {
+  color: var(--pb);
+}
+[data-part="progress-tip"] [data-tone="slower"] b {
+  color: color-mix(in oklab, var(--warn) 75%, var(--dim));
+}
+
+/* ---- the period, and the rows of charts ---- */
+[data-part="progress-period"] {
+  margin-top: var(--s8);
+}
+[data-part="progress-row"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s7) var(--s7);
   margin-top: var(--s7);
 }
-/* Days in greens: deeper, more solves that day. */
+[data-part="progress-period"] + [data-part="progress-row"] {
+  margin-top: var(--s5);
+}
+@media (min-width: 1100px) {
+  [data-part="progress-row"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-part="progress-row"][data-shape="wide"] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  [data-part="progress-row"] > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+[data-part="progress-row"]:empty {
+  display: none;
+}
+
+/* ---- a chart: its name (or its tabs), the facts beside it, the drawing ---- */
+:is([data-part="progress-chart"], [data-part="progress-practice"]) > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+  min-height: 40px;
+}
+main[data-part="progress"] h2 {
+  margin: 0;
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 28px;
+}
+/* The tabs stand where a name would, the name kept for a reader. */
+:is([data-part="progress-chart"], [data-part="progress-practice"])
+  > header
+  > h2[data-heard] {
+  position: absolute;
+}
+/* A panel of charts behind tabs: the tabs in the name's place, the chart's facts on the
+   same line at its right where the page is wide. */
+[data-part="progress-panel"] {
+  min-width: 0;
+}
+@media (min-width: 700px) {
+  [data-part="progress-panel"][data-tabbed]
+    > [data-part="progress-chart"]
+    > header {
+    justify-content: flex-end;
+    margin-top: -40px;
+    margin-left: auto;
+    width: fit-content;
+    max-width: 50%;
+  }
+}
+[data-part="progress-panel"][data-tabbed]
+  > [data-part="progress-chart"]
+  > header {
+  min-height: 40px;
+}
+
+/* The header's line of facts: the chart's own numbers. */
+[data-part="progress-facts"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 var(--s4);
+  min-height: 28px;
+  margin: 0;
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+[data-fact] {
+  white-space: nowrap;
+}
+/* biome-ignore lint/style/noDescendingSpecificity: a different element from the rule it is compared with */
+[data-fact] b {
+  font-weight: 600;
+}
+[data-fact] small {
+  font-size: 13px;
+  color: var(--dim);
+}
+[data-fact][data-tone="faster"] b {
+  color: var(--pb);
+}
+[data-fact][data-tone="slower"] b {
+  color: color-mix(in oklab, var(--warn) 75%, var(--dim));
+}
+[data-fact][data-tone="quiet"] b {
+  font-weight: 400;
+  color: var(--dim);
+}
+[data-part="progress-chart"] figure {
+  position: relative;
+  margin: var(--s4) 0 0;
+  border-radius: 8px;
+  outline: none;
+}
+/* Two figures of one chart stand on one x axis: the means over their counts. */
+[data-part="progress-chart"] figure + figure {
+  margin-top: 0;
+}
+[data-part="progress-chart"] figure svg {
+  display: block;
+  overflow: visible;
+  cursor: crosshair;
+}
+[data-part="progress-grid"][data-base] {
+  stroke: color-mix(in oklab, var(--gutter) 60%, var(--line));
+}
+/* Bars are lighter than the figures beside them: the shape is read at a glance. The ones
+   under the round time just below the median are green, as "faster" is everywhere. */
+figure[data-kind="bars"] rect {
+  fill: color-mix(in oklab, var(--gutter) 45%, var(--line));
+}
+figure[data-kind="bars"] rect[data-tone="faster"] {
+  fill: color-mix(in oklab, var(--pb) 66%, var(--line));
+}
+figure[data-kind="bars"] rect[data-part="progress-pick"] {
+  fill: var(--ink);
+}
+[data-part="progress-marker"],
+[data-part="progress-rule"] {
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+[data-part="progress-marker"] {
+  stroke: var(--ink);
+}
+[data-part="progress-rule"] {
+  stroke: var(--dim);
+  stroke-dasharray: 3 4;
+}
+:is([data-part="progress-marker-label"], [data-part="progress-ring-label"]) {
+  fill: var(--ink);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+[data-part="progress-ring-label"] {
+  fill: var(--pb);
+}
+[data-part="progress-path"] {
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+[data-part="progress-path"][data-tone="pb"] {
+  stroke: var(--pb);
+}
+[data-part="progress-dot"] {
+  fill: var(--ground);
+  stroke: var(--dim);
+  stroke-width: 1.5;
+}
+[data-part="progress-dot"][data-shape="points"] {
+  fill: var(--dim);
+  stroke: var(--ground);
+}
+[data-part="progress-dot"][data-tone="pb"] {
+  fill: var(--pb);
+  stroke: var(--ground);
+}
+[data-part="progress-ring"] {
+  fill: var(--ground);
+  stroke: var(--pb);
+  stroke-width: 2;
+}
+
+/* ---- the days: the calendar, the figures beside it where there is room ---- */
+[data-part="progress-days-body"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s5) var(--s7);
+  margin-top: var(--s4);
+}
 [data-part="progress-practice-numbers"] {
-  margin-top: var(--s3);
+  flex: 0 1 auto;
+  grid-template-columns: repeat(4, max-content);
+  column-gap: var(--s6);
+  padding-top: var(--s5);
+}
+:is(
+  [data-part="progress-marker-label"],
+  [data-part="progress-ring-label"],
+  [data-part="progress-goal-label"]
+) {
+  paint-order: stroke;
+  stroke: var(--ground);
+  stroke-width: 4px;
+  stroke-linejoin: round;
 }
 [data-part="progress-calendar"] {
   display: block;
-  margin-top: var(--s5);
+  flex: none;
+  max-width: 100%;
   overflow: visible;
   border-radius: 2px;
 }
+/* biome-ignore lint/style/noDescendingSpecificity: a different element from the rule it is compared with */
 [data-part="progress-calendar"] rect {
   rx: 3px;
   fill: var(--line);
@@ -362,352 +710,11 @@ main[data-part="progress"] > [role="alert"] {
 [data-part="progress-pages"] {
   display: flex;
   align-items: center;
-  gap: var(--s1);
+  gap: var(--s2);
   margin: 0;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--dim);
-}
-[data-part="progress-pages"] button {
-  min-width: 32px;
-  min-height: 28px;
-  font-family: var(--font-mono);
-  color: var(--dim);
-  transition: color 120ms ease;
-}
-@media (hover: hover) {
-  [data-part="progress-pages"] button:not([aria-disabled="true"]):hover {
-    color: var(--ink);
-  }
-}
-[data-part="progress-pages"] button[aria-disabled="true"] {
-  color: var(--gutter);
-  cursor: default;
-}
-@media (pointer: coarse) {
-  [data-part="progress-pages"] button {
-    min-width: 44px;
-    min-height: 44px;
-  }
-}
-
-/* ---- a row of words of which one is in use (section 17a, a quiet choice) ---- */
-/* biome-ignore lint/style/noDescendingSpecificity: the rule above only places the row in the numbers' line */
-[data-part="progress-quiet"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--s2);
-  margin: 0;
-  margin-inline: calc(-1 * var(--s2));
-}
-[data-part="progress-quiet"] button {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding-inline: var(--s2);
-  font-size: 15px;
-  color: var(--dim);
-  transition: color 120ms ease;
-}
-/* Each word keeps the width it has in bold, so choosing one moves none. */
-[data-part="progress-quiet"] button::after {
-  content: attr(data-label) / "";
-  height: 0;
-  overflow: hidden;
-  font-weight: 600;
-  visibility: hidden;
-  user-select: none;
-}
-@media (hover: hover) {
-  [data-part="progress-quiet"] button:not([aria-disabled="true"]):hover {
-    color: var(--ink);
-  }
-}
-[data-part="progress-quiet"] button[aria-pressed="true"] {
-  font-weight: 600;
-  color: var(--ink);
-}
-[data-part="progress-quiet"] button[aria-disabled="true"] {
-  color: var(--gutter);
-  cursor: default;
-}
-
-/* ---- the charts: a name, the facts beside it, the drawing ---- */
-[data-part="progress-row"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s7) var(--s8);
-  margin-top: var(--s7);
-}
-[data-part="progress-row"]:empty {
-  display: none;
-}
-[data-part="progress-row"] > * {
-  flex: 1 1 360px;
-  min-width: 0;
-}
-[data-part="progress-row"] > [data-chart="records"] {
-  flex-grow: 7;
-}
-[data-part="progress-row"] > [data-chart="steady"] {
-  flex-grow: 5;
-}
-[data-part="progress-row"] > [data-chart="hours"] {
-  flex: 2 1 480px;
-}
-[data-part="progress-row"] > [data-chart="weekdays"] {
-  flex: 1 1 260px;
-}
-:is([data-part="progress-chart"], [data-part="progress-practice"]) > header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0 var(--s4);
-  min-height: 28px;
-}
-main[data-part="progress"] h2 {
-  margin: 0;
-  font-weight: 600;
-  font-size: 17px;
-  line-height: 28px;
-}
-/* The header's line of facts: the chart's own at rest, the picked mark's while one is. */
-[data-part="progress-facts"] {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0 var(--s4);
-  min-height: 28px;
-  margin: 0;
-  line-height: 28px;
-  font-variant-numeric: tabular-nums;
-}
-/* Over its own chart, under what stands between it and the name (the bests, the field). */
-[data-part="progress-facts"][data-over="chart"] {
-  justify-content: flex-start;
-  margin-top: var(--s3);
-}
-[data-fact] {
-  white-space: nowrap;
-}
-[data-fact] b {
-  font-weight: 600;
-}
-[data-fact] small {
-  font-size: 13px;
-  color: var(--dim);
-}
-[data-fact][data-tone="faster"] b {
-  color: var(--pb);
-}
-[data-fact][data-tone="slower"] b {
-  color: color-mix(in oklab, var(--warn) 75%, var(--dim));
-}
-[data-fact][data-tone="quiet"] b {
-  font-weight: 400;
-  color: var(--dim);
-}
-[data-part="progress-chart"] figure {
-  position: relative;
-  margin: var(--s3) 0 0;
-  border-radius: 6px;
-  outline: none;
-}
-[data-part="progress-chart"] figure:focus-visible {
-  outline: 1px solid var(--gutter);
-  outline-offset: var(--s2);
-}
-/* Two figures of one chart stand on one x axis: the means over their counts. */
-[data-part="progress-chart"]
-  :is(figure, [data-part="progress-facts"][data-over="chart"])
-  + figure {
-  margin-top: 0;
-}
-[data-part="progress-chart"] figure svg {
-  display: block;
-  overflow: visible;
-  cursor: crosshair;
-}
-[data-part="progress-grid"][data-base] {
-  stroke: color-mix(in oklab, var(--gutter) 60%, var(--line));
-}
-/* Bars are lighter than the figures beside them: the shape is read at a glance. The ones
-   under the round time just below the median are green, as "faster" is everywhere. */
-figure[data-kind="bars"] rect {
-  rx: 1.5px;
-  fill: color-mix(in oklab, var(--gutter) 50%, var(--line));
-}
-figure[data-kind="bars"] rect[data-tone="faster"] {
-  fill: color-mix(in oklab, var(--pb) 62%, var(--line));
-}
-figure[data-kind="bars"] rect[data-part="progress-pick"] {
-  fill: var(--ink);
-}
-[data-part="progress-marker"],
-[data-part="progress-rule"] {
-  stroke: var(--gutter);
-  stroke-width: 1;
-  shape-rendering: crispEdges;
-}
-[data-part="progress-marker"] {
-  stroke: var(--ink);
-}
-[data-part="progress-rule"] {
-  stroke: var(--dim);
-}
-:is([data-part="progress-marker-label"], [data-part="progress-ring-label"]) {
-  fill: var(--ink);
-  font-family: var(--font-ui);
-  font-weight: 600;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-[data-part="progress-ring-label"] {
-  fill: var(--pb);
-}
-[data-part="progress-path"] {
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-[data-part="progress-path"][data-tone="pb"] {
-  stroke: var(--pb);
-}
-[data-part="progress-dot"] {
-  fill: var(--ground);
-  stroke: var(--dim);
-  stroke-width: 1.5;
-}
-[data-part="progress-dot"][data-shape="points"] {
-  fill: var(--dim);
-  stroke: var(--ground);
-}
-[data-part="progress-dot"][data-tone="pb"] {
-  fill: var(--pb);
-  stroke: var(--ground);
-}
-[data-part="progress-ring"] {
-  fill: var(--ground);
-  stroke: var(--pb);
-  stroke-width: 2;
-}
-/* The words that say which days the charts under them count. */
-[data-part="progress-quiet"][data-for="period"] {
-  margin-top: var(--s7);
-}
-[data-part="progress-quiet"][data-for="period"] + [data-part="progress-row"] {
-  margin-top: var(--s3);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :is([data-part="progress-line"], [data-part="progress-best"]) {
-    animation: none;
-  }
-}
-
-@media (max-width: 699px) {
-  main[data-part="progress"] {
-    padding: calc(var(--s5) + env(safe-area-inset-top))
-      max(var(--s4), env(safe-area-inset-right))
-      calc(var(--s7) + env(safe-area-inset-bottom))
-      max(var(--s4), env(safe-area-inset-left));
-  }
-  main[data-part="progress"] h1 {
-    margin-top: var(--s3);
-    font-size: 24px;
-  }
-  /* One line of sessions that scrolls sideways, the open one first in reach. */
-  [data-part="progress-events"] {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin-inline: calc(-1 * var(--s4));
-    padding-inline: calc(var(--s4) - var(--s2));
-  }
-  [data-part="progress-event"] {
-    flex: none;
-    white-space: nowrap;
-  }
-  [data-part="progress-now"] {
-    margin-top: var(--s5);
-    column-gap: var(--s5);
-  }
-  [data-part="progress-average-name"] {
-    margin-inline-end: calc(-1 * var(--s5) + var(--s2));
-  }
-  [data-part="progress-average"] {
-    font-size: 44px;
-  }
-  [data-part="progress-deltas"] {
-    flex-basis: 100%;
-  }
-  [data-part="progress-trend"] {
-    height: 220px;
-  }
-  [data-part="progress-row"] {
-    gap: var(--s6) var(--s5);
-    margin-top: var(--s6);
-  }
-  /* On a phone the facts stand under the chart's name, from the left. */
-  [data-part="progress-facts"] {
-    flex-basis: 100%;
-    justify-content: flex-start;
-  }
-  [data-part="progress-day-line"] {
-    min-height: 48px;
-  }
-  /* The spread's own facts take two lines on a narrow phone: the room is kept. */
-  [data-chart="spread"] > header > [data-part="progress-facts"] {
-    min-height: 56px;
-    align-content: flex-start;
-  }
-  :is([data-part="progress-pbs"], [data-part="progress-official"]) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  [data-part="progress-practice"] {
-    margin-top: var(--s6);
-  }
-}
-
-/* The sessions' row fades at both edges it scrolls past, so a cut name reads as "more". */
-@media (max-width: 699px) {
-  [data-part="progress-events"] {
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      black var(--s3),
-      black calc(100% - var(--s6)),
-      transparent
-    );
-  }
-}
-
-/* What is counted: one session, a folder or several, one line under the names. */
-[data-part="progress-scope"] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2) var(--s5);
-  margin-block: var(--s3);
-  color: var(--dim);
-}
-[data-part="progress-scope"] [data-part="choice"] {
-  min-width: 0;
-  min-height: 44px;
-}
-[data-part="progress-scope-count"] {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  color: var(--gutter);
-}
-/* A session counted in a folder's view: in ink, as the one on show is. */
-[data-part="progress-event"][data-counted] {
-  color: var(--ink);
 }
 
 /* A target time and the rough day it may first be beaten. */
@@ -832,6 +839,7 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   margin-top: var(--s7);
   animation: sheet-in 160ms var(--ease);
 }
+/* biome-ignore lint/style/noDescendingSpecificity: a different element from the rule it is compared with */
 [data-part="progress-coach"] > header {
   display: flex;
   flex-wrap: wrap;
@@ -1073,4 +1081,100 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 }
 [data-action="ask-remove"] {
   margin-inline-start: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    [data-part="progress-draw"],
+    [data-part="progress-rise"],
+    [data-part="progress-best-mark"]
+  ) {
+    animation: none;
+  }
+}
+
+/* An empty scope: one calm line where the page would be. */
+[data-part="progress-blank"] {
+  display: grid;
+  gap: var(--s3);
+  margin-top: var(--s8);
+  max-width: 44ch;
+}
+[data-part="progress-blank"] [data-part="progress-empty"] {
+  font-size: 20px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+/* The calendar's pages: a compact plate each way, the months between them. */
+[data-part="progress-pages"] [data-look="plate"] {
+  --plate-h: 36px;
+  min-width: 36px;
+  padding: 0;
+}
+[data-part="progress-chevron"] {
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: var(--chevron-back) center / contain no-repeat;
+  mask: var(--chevron-back) center / contain no-repeat;
+}
+[data-part="progress-chevron"][data-way="on"] {
+  rotate: 180deg;
+}
+
+@media (max-width: 699px) {
+  [data-part="progress-average"] {
+    font-size: 60px;
+  }
+  [data-part="progress-trend"] {
+    height: 240px;
+  }
+  [data-part="progress-top"] {
+    margin-top: var(--s6);
+  }
+  [data-part="progress-row"] {
+    gap: var(--s6);
+    margin-top: var(--s6);
+  }
+  [data-part="progress-period"] {
+    margin-top: var(--s7);
+  }
+  /* On a phone the facts stand under the chart's name, from the left. */
+  [data-part="progress-facts"] {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  [data-part="progress-day-line"] {
+    min-height: 48px;
+  }
+  /* The sessions' row runs to the screen's edges and fades where names go on. */
+  [data-part="progress-events"] {
+    margin-inline: calc(-1 * var(--page-pad));
+    padding-inline: var(--page-pad);
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--s3),
+      black calc(100% - var(--s6)),
+      transparent
+    );
+  }
+  :is([data-part="progress-pbs"], [data-part="progress-official"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-part="progress-practice-numbers"] {
+    flex: 1 1 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: var(--s4);
+    padding-top: 0;
+  }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  [data-part="progress-trend"] {
+    height: 220px;
+  }
+  [data-part="progress-average"] {
+    font-size: 56px;
+  }
 }

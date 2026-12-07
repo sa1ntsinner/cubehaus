@@ -9,6 +9,20 @@ import { enableAlgorithms } from "./helpers";
 const level = (page: Page, id: string) =>
   page.locator(`[data-action="tr-level"][data-level="${id}"]`);
 
+/**
+ * A new level reloads the task; the row is away for that moment and takes no key. The
+ * key is pressed until the row, back with the focus, hears it.
+ */
+async function press(page: Page, key: string, id: string) {
+  await expect(async () => {
+    await page.keyboard.press(key);
+    await expect(level(page, id)).toHaveAttribute("aria-checked", "true", {
+      timeout: 400,
+    });
+    await expect(level(page, id)).toBeFocused({ timeout: 400 });
+  }).toPass({ timeout: 10_000 });
+}
+
 async function openTrainer(page: Page, trainer: string) {
   await page.evaluate((hash) => {
     location.hash = hash;
@@ -36,13 +50,11 @@ test("a segmented choice is one Tab stop, walked and chosen by the arrows", asyn
   await expect(level(page, "eight")).toHaveAttribute("aria-checked", "true");
   await expect(level(page, "eight")).toBeFocused();
   await expect(level(page, "seven")).toHaveAttribute("aria-checked", "false");
-  await page.keyboard.press("End");
-  await expect(level(page, "any")).toHaveAttribute("aria-checked", "true");
+  await press(page, "End", "any");
   // The ends stop the walk.
   await page.keyboard.press("ArrowRight");
   await expect(level(page, "any")).toBeFocused();
-  await page.keyboard.press("Home");
-  await expect(level(page, "five")).toHaveAttribute("aria-checked", "true");
+  await press(page, "Home", "five");
   await page.keyboard.press("ArrowLeft");
   await expect(level(page, "five")).toHaveAttribute("aria-checked", "true");
   // The bright plate stands under the value in use, and only there.

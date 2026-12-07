@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Keymap } from "../keys/keymap";
 import { formatAxisTime, xTicks } from "../progress-chart";
 import type { ProgressSlot, ProgressViews } from "../progress-views";
@@ -10,6 +10,7 @@ import {
   Line,
   type LinePoint,
   type Tick,
+  TipLine,
   timeTicks,
 } from "./ProgressFigure";
 
@@ -23,6 +24,8 @@ type Common = {
   keymap: Keymap;
   numbers: Intl.NumberFormat;
   labels: Text["progress"];
+  /** Shown under the tabs of a panel, which stand in the chart's name's place. */
+  lead?: boolean | undefined;
 };
 
 const percent = (share: number) =>
@@ -36,6 +39,7 @@ export function ProgressSpread({
   keymap,
   numbers,
   labels,
+  lead,
 }: Common & {
   spread: NonNullable<ProgressViews["spread"]>;
   moves: boolean;
@@ -80,43 +84,33 @@ export function ProgressSpread({
     <Chart
       id="spread"
       title={labels.distribution}
+      lead={lead}
       said={
         bin
           ? `${range(bin.start)}: ${labels.solveCount(bin.count)}, ${percent(bin.count / count)}`
           : ""
       }
       facts={
-        bin ? (
-          <>
-            <Fact value={range(bin.start)} tone="quiet" />
-            <Fact value={labels.solveCount(bin.count)} />
-            <Fact value={percent(bin.count / count)} />
-          </>
-        ) : (
-          <>
-            <Fact value={format(mean)} label={labels.mean} />
-            {under && (
-              <Fact
-                value={percent(under.share)}
-                label={labels.under(axis(under.limit))}
-                tone="faster"
-              />
-            )}
-            {over > 0 && (
-              <Fact
-                value={numbers.format(over)}
-                label={labels.over(axis(end))}
-              />
-            )}
-            {dnf > 0 && (
-              <Fact
-                part="progress-distribution-dnf"
-                value={percent(dnf / (count + dnf))}
-                label={labels.dnf}
-              />
-            )}
-          </>
-        )
+        <>
+          <Fact value={format(mean)} label={labels.mean} />
+          {under && (
+            <Fact
+              value={percent(under.share)}
+              label={labels.under(axis(under.limit))}
+              tone="faster"
+            />
+          )}
+          {over > 0 && (
+            <Fact value={numbers.format(over)} label={labels.over(axis(end))} />
+          )}
+          {dnf > 0 && (
+            <Fact
+              part="progress-distribution-dnf"
+              value={percent(dnf / (count + dnf))}
+              label={labels.dnf}
+            />
+          )}
+        </>
       }
     >
       {/* The bars' counts as text: a screen reader reads them without a pointer. */}
@@ -135,7 +129,19 @@ export function ProgressSpread({
           at: (median - first) / step,
           label: `${format(median)} ${labels.median}`,
         }}
-        height={220}
+        height={240}
+        tip={
+          bin && (
+            <>
+              <TipLine value={range(bin.start)} />
+              <TipLine
+                value={labels.solveCount(bin.count)}
+                label={percent(bin.count / count)}
+                tone="quiet"
+              />
+            </>
+          )
+        }
         summary={labels.said.spread(
           labels.solveCount(count),
           format(median),
@@ -176,6 +182,7 @@ export function ProgressSlots({
   keymap,
   numbers,
   labels,
+  lead,
 }: Common & {
   id: "hours" | "weekdays";
   title: string;
@@ -207,6 +214,15 @@ export function ProgressSlots({
   }, [slots]);
   const slot = active === null ? undefined : slots[active];
   const best = slots[fastest];
+  const slotTip = slot && active !== null && (
+    <>
+      <TipLine value={names(active)} />
+      {slot.mean !== null && (
+        <TipLine value={format(slot.mean)} label={labels.mean} />
+      )}
+      <TipLine value={labels.solveCount(slot.count)} tone="quiet" />
+    </>
+  );
   const said =
     best && best.mean !== null
       ? summary(names(fastest), format(best.mean))
@@ -215,24 +231,15 @@ export function ProgressSlots({
     <Chart
       id={id}
       title={title}
+      lead={lead}
       said={
         slot && active !== null
           ? `${names(active)}: ${slot.mean === null ? "" : `${format(slot.mean)} ${labels.mean}, `}${labels.solveCount(slot.count)}`
           : ""
       }
       facts={
-        slot && active !== null ? (
-          <>
-            <Fact value={names(active)} tone="quiet" />
-            {slot.mean !== null && (
-              <Fact value={format(slot.mean)} label={labels.mean} />
-            )}
-            <Fact value={labels.solveCount(slot.count)} />
-          </>
-        ) : (
-          fastest >= 0 && (
-            <Fact value={names(fastest)} label={labels.fastest} tone="faster" />
-          )
+        fastest >= 0 && (
+          <Fact value={names(fastest)} label={labels.fastest} tone="faster" />
         )
       }
     >
@@ -248,6 +255,7 @@ export function ProgressSlots({
       </ul>
       {fastest >= 0 && (
         <Line
+          tip={slotTip}
           points={points}
           domain={[0, slots.length]}
           shape="points"
@@ -256,7 +264,7 @@ export function ProgressSlots({
           flat={1000}
           least={best && best.mean !== null ? best.mean * 0.04 : 0}
           ticks={[]}
-          height={150}
+          height={170}
           summary={said}
           format={formatAxisTime}
           active={active}
@@ -265,6 +273,7 @@ export function ProgressSlots({
         />
       )}
       <Bars
+        tip={fastest >= 0 ? undefined : slotTip}
         bars={bars}
         ticks={ticks}
         height={84}
@@ -348,6 +357,7 @@ export function ProgressWarm({
   keymap,
   numbers,
   labels,
+  lead,
 }: Common & {
   warm: NonNullable<ProgressViews["warm"]>;
   /** A difference with its sign: `+0.84`. */
@@ -374,33 +384,37 @@ export function ProgressWarm({
     <Chart
       id="warm"
       title={labels.warm}
+      lead={lead}
       said={
         picked && active !== null
           ? `${labels.place(active + 1)}: ${picked.label}`
           : ""
       }
       facts={
-        picked && point && active !== null ? (
-          <>
-            <Fact value={labels.place(active + 1)} tone="quiet" />
-            <Fact value={picked.label} tone={tone(picked.sign)} />
-            <Fact value={labels.sittings(point.sittings)} />
-          </>
-        ) : (
-          <Fact
-            value={firstSolve.label}
-            label={labels.firstSolve}
-            tone={tone(firstSolve.sign)}
-          />
-        )
+        <Fact
+          value={firstSolve.label}
+          label={labels.firstSolve}
+          tone={tone(firstSolve.sign)}
+        />
       }
     >
       <Line
+        tip={
+          picked &&
+          point &&
+          active !== null && (
+            <>
+              <TipLine value={labels.place(active + 1)} />
+              <TipLine value={picked.label} tone={tone(picked.sign)} />
+              <TipLine value={labels.sittings(point.sittings)} tone="quiet" />
+            </>
+          )
+        }
         points={points}
         rule={0}
         flat={500}
         ticks={ticks}
-        height={220}
+        height={240}
         summary={labels.said.warm(
           labels.sittings(warm.sittings),
           firstSolve.label,
@@ -424,10 +438,12 @@ export function ProgressSteady({
   keymap,
   numbers,
   labels,
+  height = 220,
 }: Common & {
   steady: NonNullable<ProgressViews["steady"]>;
   count: number;
   format: (value: number) => string;
+  height?: number;
 }) {
   const [active, setActive] = useState<number | null>(null);
   const points = useMemo<LinePoint[]>(
@@ -453,21 +469,21 @@ export function ProgressSteady({
           ? `${name} ${format(point.value)}, ${labels.solveNo(numbers.format(point.index + 1))}`
           : ""
       }
-      facts={
-        point ? (
-          <>
-            <Fact
-              value={labels.solveNo(numbers.format(point.index + 1))}
-              tone="quiet"
-            />
-            <Fact value={format(point.value)} label={name} />
-          </>
-        ) : (
-          last && <Fact value={format(last.value)} label={name} />
-        )
-      }
+      facts={last && <Fact value={format(last.value)} label={name} />}
     >
       <Line
+        area
+        tip={
+          point && (
+            <>
+              <TipLine value={format(point.value)} label={name} />
+              <TipLine
+                value={labels.solveNo(numbers.format(point.index + 1))}
+                tone="quiet"
+              />
+            </>
+          )
+        }
         points={points}
         domain={[steady.window - 1, count - 1]}
         ring={best}
@@ -477,7 +493,7 @@ export function ProgressSteady({
           at: solve - 1,
           label: numbers.format(solve),
         }))}
-        height={220}
+        height={height}
         summary={labels.said.steady(
           steady.window,
           format(first?.value ?? 0),
@@ -493,8 +509,8 @@ export function ProgressSteady({
 }
 
 /**
- * The bests, and under them how the single best fell: a step down at every record, over
- * the dates. Fewer than three records are the bests alone.
+ * How the single best fell: a step down at every record, over the dates, from three
+ * records on. The bests themselves stand as figures at the top of the page.
  */
 export function ProgressRecords({
   records,
@@ -506,7 +522,7 @@ export function ProgressRecords({
   keymap,
   numbers,
   labels,
-  children,
+  height = 170,
 }: Common & {
   records: ProgressViews["records"];
   now: number;
@@ -514,8 +530,7 @@ export function ProgressRecords({
   format: (value: number) => string;
   dates: Intl.DateTimeFormat;
   locale: string;
-  /** The bests themselves, over the chart. */
-  children: ReactNode;
+  height?: number;
 }) {
   const [active, setActive] = useState<number | null>(null);
   const points = useMemo<LinePoint[]>(
@@ -526,57 +541,62 @@ export function ProgressRecords({
   // A history of one day still has a width to draw over.
   const to = Math.max(now, from + 3_600_000);
   const ticks = useMemo(
-    () => timeTicks(from, to, 5, locale),
+    () => timeTicks(from, to, 4, locale),
     [from, to, locale],
   );
   const record = active === null ? undefined : records[active];
   const first = records[0];
   const last = records.at(-1);
+  if (!first || !last || records.length < 3) return null;
   return (
     <Chart
       id="records"
-      title={labels.views.bests}
+      title={labels.views.records}
+      facts={
+        <Fact
+          value={numbers.format(records.length)}
+          label={labels.recordCount(records.length)}
+        />
+      }
       said={
         record
           ? `${format(record.value)}, ${dates.format(record.startedAt)}`
           : ""
       }
     >
-      {children}
-      {first && last && records.length >= 3 && (
-        // The picked record is said over its own chart, under the bests.
-        <p data-part="progress-facts" data-over="chart">
-          {record && (
+      <Line
+        part="progress-records"
+        area
+        points={points}
+        domain={[from, to]}
+        shape="step"
+        dots={records.length <= 60}
+        tone="pb"
+        flat={moves ? 1 : 1000}
+        ticks={ticks}
+        height={height}
+        tip={
+          record && (
             <>
-              <Fact value={dates.format(record.startedAt)} tone="quiet" />
-              <Fact value={format(record.value)} tone="faster" />
-              <Fact value={labels.solveNo(numbers.format(record.index + 1))} />
+              <TipLine value={format(record.value)} tone="faster" />
+              <TipLine value={dates.format(record.startedAt)} tone="quiet" />
+              <TipLine
+                value={labels.solveNo(numbers.format(record.index + 1))}
+                tone="quiet"
+              />
             </>
-          )}
-        </p>
-      )}
-      {first && last && records.length >= 3 && (
-        <Line
-          part="progress-records"
-          points={points}
-          domain={[from, to]}
-          shape="step"
-          dots={records.length <= 60}
-          tone="pb"
-          flat={moves ? 1 : 1000}
-          ticks={ticks}
-          height={170}
-          summary={labels.said.records(
-            format(first.value),
-            format(last.value),
-            dates.format(last.startedAt),
-          )}
-          format={moves ? String : formatAxisTime}
-          active={active}
-          onActive={setActive}
-          keymap={keymap}
-        />
-      )}
+          )
+        }
+        summary={labels.said.records(
+          format(first.value),
+          format(last.value),
+          dates.format(last.startedAt),
+        )}
+        format={moves ? String : formatAxisTime}
+        active={active}
+        onActive={setActive}
+        keymap={keymap}
+      />
     </Chart>
   );
 }

@@ -6,6 +6,7 @@ import {
 } from "react";
 import { type DailyTotal, totalOn } from "../day";
 import {
+  CALENDAR_GUTTER,
   CALENDAR_HEADER,
   calendarPage,
   monthAbbreviation,
@@ -88,6 +89,10 @@ export function ProgressPractice({
     };
   }, [locale]);
 
+  // The calendar is as wide as its weeks, so the figures can stand beside a short one.
+  const drawn = grid.weeks
+    ? Math.min(width, CALENDAR_GUTTER + grid.weeks * grid.pitch)
+    : width;
   const clamp = (day: string) =>
     day < grid.first ? grid.first : day > grid.last ? grid.last : day;
 
@@ -177,103 +182,107 @@ export function ProgressPractice({
             <button
               type="button"
               data-action="progress-earlier"
+              data-look="plate"
               aria-label={labels.earlier}
               title={labels.earlier}
               aria-disabled={!grid.earlier || undefined}
               onClick={() => grid.earlier && page(-1)}
             >
-              ←
+              <span data-part="progress-chevron" data-way="back" />
             </button>
             <span>{range(grid.first, grid.last)}</span>
             <button
               type="button"
               data-action="progress-later"
+              data-look="plate"
               aria-label={labels.later}
               title={labels.later}
               aria-disabled={!grid.later || undefined}
               onClick={() => grid.later && page(1)}
             >
-              →
+              <span data-part="progress-chevron" data-way="on" />
             </button>
           </p>
         )}
       </header>
-      <dl data-part="progress-practice-numbers">
-        <div data-key="days">
-          <dt>{labels.practice.days(days.size)}</dt>
-          <dd>{numbers.format(days.size)}</dd>
-        </div>
-        <div data-key="run">
-          <dt>{labels.practice.run(run)}</dt>
-          <dd>{numbers.format(run)}</dd>
-        </div>
-        {longest > run && (
-          <div data-key="longest">
-            <dt>{labels.longestRun}</dt>
-            <dd>{numbers.format(longest)}</dd>
-          </div>
-        )}
-        <div data-key="today">
-          <dt>{labels.practice.today(todayCount)}</dt>
-          <dd>{numbers.format(todayCount)}</dd>
-        </div>
-      </dl>
-      <svg
-        data-part="progress-calendar"
-        data-shape="weeks"
-        role="img"
-        aria-label={labels.calendar}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: The calendar takes the arrow keys, as the trend does.
-        tabIndex={0}
-        width="100%"
-        height={grid.height}
-        viewBox={grid.height ? `0 0 ${width} ${grid.height}` : undefined}
-        onPointerMove={point}
-        onPointerDown={point}
-        onPointerLeave={() => setHover(null)}
-        onClick={(input) => {
-          const day = (input.target as Element).getAttribute("data-day");
-          if (day) setPicked(day);
-        }}
-        onKeyDown={step}
-      >
-        {grid.months.map(({ month, x }) => (
-          <text
-            data-part="progress-axis"
-            key={`${month}-${x}`}
-            x={x}
-            y={CALENDAR_HEADER - 8}
-          >
-            {monthAbbreviation(locale, month)}
-          </text>
-        ))}
-        {grid.height > 0 &&
-          weekdays.map(({ day, name }) => (
+      <div data-part="progress-days-body">
+        <svg
+          data-part="progress-calendar"
+          data-shape="weeks"
+          role="img"
+          aria-label={labels.calendar}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: The calendar takes the arrow keys, as the trend does.
+          tabIndex={0}
+          width={drawn}
+          height={grid.height}
+          viewBox={grid.height ? `0 0 ${drawn} ${grid.height}` : undefined}
+          onPointerMove={point}
+          onPointerDown={point}
+          onPointerLeave={() => setHover(null)}
+          onClick={(input) => {
+            const day = (input.target as Element).getAttribute("data-day");
+            if (day) setPicked(day);
+          }}
+          onKeyDown={step}
+        >
+          {grid.months.map(({ month, x }) => (
             <text
               data-part="progress-axis"
-              key={day}
-              x={0}
-              y={CALENDAR_HEADER + day * grid.pitch + grid.cell / 2}
-              dominantBaseline="central"
+              key={`${month}-${x}`}
+              x={x}
+              y={CALENDAR_HEADER - 8}
             >
-              {name}
+              {monthAbbreviation(locale, month)}
             </text>
           ))}
-        {grid.cells.map(({ day, count, level, x, y }) => (
-          <rect
-            key={day}
-            data-day={day}
-            data-level={level}
-            data-count={count}
-            data-picked={day === picked || undefined}
-            data-shown={day === shown || undefined}
-            x={x}
-            y={y}
-            width={grid.cell}
-            height={grid.cell}
-          />
-        ))}
-      </svg>
+          {grid.height > 0 &&
+            weekdays.map(({ day, name }) => (
+              <text
+                data-part="progress-axis"
+                key={day}
+                x={0}
+                y={CALENDAR_HEADER + day * grid.pitch + grid.cell / 2}
+                dominantBaseline="central"
+              >
+                {name}
+              </text>
+            ))}
+          {grid.cells.map(({ day, count, level, x, y }) => (
+            <rect
+              key={day}
+              data-day={day}
+              data-level={level}
+              data-count={count}
+              data-picked={day === picked || undefined}
+              data-shown={day === shown || undefined}
+              x={x}
+              y={y}
+              width={grid.cell}
+              height={grid.cell}
+            />
+          ))}
+        </svg>
+        <dl data-part="progress-practice-numbers">
+          <div data-key="days">
+            <dt>{labels.practice.days(days.size)}</dt>
+            <dd>{numbers.format(days.size)}</dd>
+          </div>
+          <div data-key="run">
+            <dt>{labels.practice.run(run)}</dt>
+            <dd>{numbers.format(run)}</dd>
+          </div>
+          {longest > run && (
+            <div data-key="longest">
+              <dt>{labels.longestRun}</dt>
+              <dd>{numbers.format(longest)}</dd>
+            </div>
+          )}
+          <div data-key="today">
+            <dt>{labels.practice.today(todayCount)}</dt>
+            <dd>{numbers.format(todayCount)}</dd>
+          </div>
+        </dl>
+      </div>
       <p data-heard role="status">
         {readout}
       </p>

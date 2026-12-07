@@ -74,7 +74,10 @@ test("progress compares stored solves and shows DNF-only days", async ({
   await expect(
     events.first().locator('[data-part="progress-event-count"]'),
   ).toHaveText("16");
-  await expect(part("average-name")).toHaveText("ao12");
+  // The average on show is the one lit in its segmented choice.
+  await expect(
+    page.locator('[data-action="progress-stat"][aria-checked="true"]'),
+  ).toHaveText("ao12");
   await expect(part("average")).toHaveText("10.20");
   const delta = (key: string) => part("deltas").locator(`[data-key="${key}"]`);
   await expect(delta("30")).toHaveAttribute("data-sign", "faster");
@@ -149,19 +152,19 @@ test("progress compares stored solves and shows DNF-only days", async ({
   await expect(bars.last()).toHaveAttribute("data-count", "12");
   await expect(part("marker-label")).toHaveText("12.00 median");
   await expect(part("distribution-dnf")).toHaveCount(0);
-  // A bar under the pointer says its range, its solves and their share.
+  // A bar under the pointer says its range, its solves and their share on a plate by it;
+  // the header keeps the chart's own numbers.
   const spread = page.locator('[data-chart="spread"]');
+  const tip = spread.locator('[data-part="progress-tip"] > span');
+  const facts = await spread.locator("[data-fact]").allTextContents();
   const plot = await part("distribution").locator("svg").boundingBox();
   if (!plot) throw new Error("Missing spread bounds");
   await page.mouse.move(plot.x + plot.width - 20, plot.y + plot.height / 2);
-  await expect(spread.locator("[data-fact]")).toHaveText([
-    "12.00–13.00",
-    "12 solves",
-    "75%",
-  ]);
+  await expect(tip).toHaveText(["12.00–13.00", "12 solves 75%"]);
+  await expect(spread.locator("[data-fact]")).toHaveText(facts);
   // The arrow keys walk the bars.
   await part("distribution").press("Home");
-  await expect(spread.locator("[data-fact]").first()).toHaveText("6.00–7.00");
+  await expect(tip.first()).toHaveText("6.00–7.00");
   await page.mouse.move(0, 0);
 
   const trend = part("trend");
@@ -221,7 +224,7 @@ test("folder and selected sessions combine one puzzle in chronological order", a
   await page.keyboard.press("Enter");
   await expect(scopeWord("folder")).toHaveAttribute("aria-checked", "true");
   await expect(part("scope-count")).toHaveText("105 solves");
-  await expect(part("average-name")).toHaveText("ao100");
+  await expect(stat("ao100")).toHaveAttribute("aria-checked", "true");
   // The folder's day holds both sessions' solves.
   await part("calendar").locator('rect[data-day="2026-11-01"]').click();
   await expect(part("day").locator('[data-key="count"]')).toHaveText(
@@ -230,8 +233,7 @@ test("folder and selected sessions combine one puzzle in chronological order", a
 
   for (const name of ["ao5", "ao12", "ao100"]) {
     await stat(name).click();
-    await expect(part("average-name")).toHaveText(name);
-    await expect(stat(name)).toHaveAttribute("aria-pressed", "true");
+    await expect(stat(name)).toHaveAttribute("aria-checked", "true");
     await expect(part("best")).toBeAttached();
   }
   await stat("ao5").click();
@@ -408,7 +410,10 @@ test("a target time gets a rough day, or says why it cannot", async ({
   const field = page.locator('[data-action="progress-target"]');
   await expect(field).toBeVisible();
   await expect(answer).toHaveCount(0);
-  await expect(part("target-chart")).toHaveCount(0);
+  // The days' medians are drawn before a target is set, with no level across them.
+  await expect(
+    part("target-chart").locator('[data-part="progress-rule"]'),
+  ).toHaveCount(0);
   await field.fill("9");
   await field.press("Enter");
   await expect(target).toBeVisible();
@@ -478,20 +483,31 @@ test("the habits follow the period, and the page is not put back to loading for 
   await expect(
     part("distribution").locator("rect[data-count]").first(),
   ).toBeAttached();
-  await expect(period("all")).toHaveAttribute("aria-pressed", "true");
+  await expect(period("all")).toHaveAttribute("aria-checked", "true");
   const all = await page
     .locator('[data-chart="spread"] [data-part="progress-marker-label"]')
     .textContent();
   await period("30").click();
-  await expect(period("30")).toHaveAttribute("aria-pressed", "true");
+  await expect(period("30")).toHaveAttribute("aria-checked", "true");
   await expect(
     page.locator('[data-chart="spread"] [data-part="progress-marker-label"]'),
   ).not.toHaveText(all ?? "");
-  // The hours and the weekdays are on the page, each with its fastest named.
-  for (const chart of ["hours", "weekdays"])
-    await expect(
-      page.locator(`[data-chart="${chart}"] [data-part="progress-ring"]`),
-    ).toBeAttached();
+  // The warm-up, the hours and the weekdays share one panel behind its tabs, each with
+  // its fastest named; the arrows walk the tabs.
+  const when = (name: string) =>
+    page.locator(`[data-action="progress-when"][data-value="${name}"]`);
+  await expect(when("warm")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[data-chart="warm"]')).toBeVisible();
+  await when("hours").click();
+  await expect(
+    page.locator('[data-chart="hours"] [data-part="progress-ring"]'),
+  ).toBeAttached();
+  await expect(page.locator('[data-chart="warm"]')).toHaveCount(0);
+  await when("hours").press("ArrowRight");
+  await expect(when("weekdays")).toBeFocused();
+  await expect(
+    page.locator('[data-chart="weekdays"] [data-part="progress-ring"]'),
+  ).toBeAttached();
   // No disclosure is left on Progress.
   await expect(page.locator('[data-part="progress"] details')).toHaveCount(0);
 });
@@ -567,4 +583,60 @@ test("Patterns says what the solves show, links to its chart, and says when ther
   await expect(
     page.locator('[data-part="progress-coach"][data-state="few"]'),
   ).toContainText("Для закономерностей нужно 100 сборок.");
+});
+
+test("on a phone nothing on Progress is wider than the screen", async ({
+  page,
+}) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/?state=progress-coach&now=2026-11-22T12:00#/progress");
+    await expect(page.locator('[data-part="progress-line"]')).toBeAttached();
+    await expect(page.locator('[data-part="progress-coach"]')).toBeAttached({
+      timeout: 15_000,
+    });
+    const wide = await page.evaluate(() => {
+      const screen = document.documentElement.clientWidth;
+      // A row that scrolls sideways inside its own track (the sessions, a segmented
+      // choice) may hold more than the screen; nothing else may.
+      return [
+        ...document.querySelectorAll('main[data-part="progress"] *'),
+      ].flatMap((element) => {
+        if (
+          element.closest(
+            '[data-part="progress-events"], [data-look="segmented"], [data-heard]',
+          )
+        )
+          return [];
+        const box = element.getBoundingClientRect();
+        return box.width > 0 && (box.left < -1 || box.right > screen + 1)
+          ? [`${element.tagName} ${element.getAttribute("data-part") ?? ""}`]
+          : [];
+      });
+    });
+    expect(wide, `${width} px`).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  }
+});
+
+test("a chart's values are read from the keyboard, on a plate and aloud", async ({
+  page,
+}) => {
+  await page.goto("/?state=progress-coach&now=2026-11-22T12:00#/progress");
+  const steady = page.locator('[data-chart="steady"]');
+  const figure = steady.locator("figure");
+  await expect(figure).toBeAttached();
+  await figure.focus();
+  await page.keyboard.press("End");
+  const tip = steady.locator('[data-part="progress-tip"]');
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("σ");
+  await expect(steady.locator("[data-heard][role=status]")).not.toBeEmpty();
+  await page.keyboard.press("ArrowLeft");
+  await expect(tip).toBeVisible();
+  // Leaving the chart puts the plate away.
+  await page.keyboard.press("Tab");
+  await expect(tip).toHaveCount(0);
 });

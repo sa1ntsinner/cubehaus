@@ -3,6 +3,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -32,6 +33,7 @@ export function ProgressTrend({
   dates,
   numbers,
   labels,
+  goal = null,
 }: {
   name: string;
   keymap: Keymap;
@@ -44,6 +46,8 @@ export function ProgressTrend({
   dates: Intl.DateTimeFormat;
   numbers: Intl.NumberFormat;
   labels: Text["progress"];
+  /** The target time, drawn as a level where it falls inside the plot. */
+  goal?: number | null;
 }) {
   const id = useId().replace(/[^A-Za-z0-9-]/g, "");
   const { ref, width, height } = useProgressSize();
@@ -54,9 +58,11 @@ export function ProgressTrend({
   } | null>(null);
   const position = useRef<{ width: number; x: number } | null>(null);
   const { first, record, start, end } = trend;
-  const format = moves
-    ? formatMovesAverage
-    : (value: number) => formatAverage(value, { precision });
+  const format = useCallback(
+    (value: number) =>
+      moves ? formatMovesAverage(value) : formatAverage(value, { precision }),
+    [moves, precision],
+  );
   const plot = useMemo(
     () =>
       sampledTrendGeometry(
@@ -105,9 +111,44 @@ export function ProgressTrend({
 
   const drawing = useMemo(() => {
     if (!plot) return null;
+    // The target, where it falls inside the plot; outside, it would squash the line.
+    const goalY =
+      plot && goal !== null && goal > plot.domain[0] && goal < plot.domain[1]
+        ? Math.floor(plot.y(goal)) + 0.5
+        : null;
+    // The best, ringed and named under the ring (the line comes down to it), kept inside.
+    const bestMark =
+      plot && record
+        ? (() => {
+            const x = plot.x(record.index);
+            const y = plot.y(record.value);
+            // Beside the ring on the side with room, a little under it: the line comes
+            // down to its best from both sides.
+            const end = plot.right - x < 120;
+            return {
+              x,
+              y,
+              labelX: end ? x - 10 : x + 10,
+              labelY: Math.min(plot.bottom - 2, y + 14),
+              anchor: (end ? "end" : "start") as "start" | "end",
+            };
+          })()
+        : null;
+
     return (
       <>
         <defs>
+          <linearGradient
+            id={`${id}-area`}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            x2="0"
+            y1={plot.top}
+            y2={plot.bottom}
+          >
+            <stop data-stop="area-top" offset="0" />
+            <stop data-stop="area-floor" offset="1" />
+          </linearGradient>
           <linearGradient
             id={id}
             gradientUnits="userSpaceOnUse"
@@ -159,24 +200,72 @@ export function ProgressTrend({
             </text>
           ),
         )}
-        <path
-          data-part="progress-line"
-          pathLength="1"
-          stroke={`url(#${id})`}
-          fill="none"
-          d={plot.path}
-        />
-        {record && (
-          <circle
-            data-part="progress-best"
-            r="4.5"
-            cx={plot.x(record.index)}
-            cy={plot.y(record.value)}
+        {goalY !== null && (
+          <g data-part="progress-goal">
+            <line
+              data-part="progress-rule"
+              x1={plot.left}
+              x2={plot.right}
+              y1={goalY}
+              y2={goalY}
+            />
+            <text
+              data-part="progress-goal-label"
+              x={plot.right}
+              y={goalY - 6}
+              textAnchor="end"
+            >
+              {labels.goalMark(format(goal ?? 0))}
+            </text>
+          </g>
+        )}
+        <g data-part="progress-draw">
+          <path
+            data-part="progress-area"
+            fill={`url(#${id}-area)`}
+            d={plot.fill}
           />
+          <path
+            data-part="progress-line"
+            stroke={`url(#${id})`}
+            fill="none"
+            d={plot.path}
+          />
+        </g>
+        {record && bestMark && (
+          <g data-part="progress-best-mark">
+            <circle
+              data-part="progress-best"
+              r="4.5"
+              cx={bestMark.x}
+              cy={bestMark.y}
+            />
+            <text
+              data-part="progress-ring-label"
+              x={bestMark.labelX}
+              y={bestMark.labelY}
+              textAnchor={bestMark.anchor}
+            >
+              {labels.bestMark(format(record.value))}
+            </text>
+          </g>
         )}
       </>
     );
-  }, [count, first, height, id, moves, numbers, plot, record, width]);
+  }, [
+    count,
+    first,
+    height,
+    id,
+    moves,
+    numbers,
+    plot,
+    record,
+    width,
+    goal,
+    labels,
+    format,
+  ]);
 
   function clear() {
     position.current = null;

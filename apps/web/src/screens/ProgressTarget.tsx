@@ -1,11 +1,24 @@
 import { formatAverage, formatTime, parseTime } from "@cubehaus/core";
 import { type ForecastDay, forecast } from "@cubehaus/stats";
-import { useEffect, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Keymap } from "../keys/keymap";
 import { formatAxisTime } from "../progress-chart";
 import { formatProgressDifference } from "../progress-data";
 import type { Text } from "../text";
-import { Chart, Fact, Line, type LinePoint, timeTicks } from "./ProgressFigure";
+import {
+  Chart,
+  Line,
+  type LinePoint,
+  TipLine,
+  timeTicks,
+} from "./ProgressFigure";
 
 type SettingStore = {
   get(key: string): Promise<string | null>;
@@ -16,16 +29,63 @@ type SettingStore = {
 export const targetKey = (event: string) => `progress.target.${event}`;
 
 /**
+ * The event's target time as kept on this device, and the way to change it. Read by the
+ * page, so the trend can draw it as well as the target's own section.
+ */
+export function useTarget(event: string | undefined, settings?: SettingStore) {
+  const [kept, setKept] = useState<{ event: string; value: number | null }>();
+  // The store as last given: a new object for the same store must not read it again.
+  const store = useRef(settings);
+  store.current = settings;
+  const hasStore = !!settings;
+  // A change made here wins over a read that was still on its way.
+  const changed = useRef(0);
+  useEffect(() => {
+    const settings = store.current;
+    if (!event || !hasStore || !settings) return;
+    let live = true;
+    const asked = changed.current;
+    settings.get(targetKey(event)).then(
+      (stored) => {
+        const value = Number(stored);
+        if (live && asked === changed.current)
+          setKept({
+            event,
+            value:
+              stored && Number.isSafeInteger(value) && value > 0 ? value : null,
+          });
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [event, hasStore]);
+  const target = kept && kept.event === event ? kept.value : null;
+  const change = useCallback(
+    (value: number | null) => {
+      const settings = store.current;
+      if (!event || !settings) return;
+      changed.current++;
+      setKept({ event, value });
+      void settings.set(targetKey(event), value === null ? "" : String(value));
+    },
+    [event],
+  );
+  return [target, change] as const;
+}
+
+/**
  * A target time and a rough day it may first be beaten, open on the page: the field, the
  * answer beside it and what the estimate rests on (the daily medians of the last 90
  * days), or why there is none. Once a target is set, those medians are drawn as a line
  * with the target as a level across it, so the distance left is seen.
  */
 export function ProgressTarget({
-  event,
+  target,
+  onTarget,
   recent,
   today,
-  settings,
   dates,
   labels,
   solveCount,
@@ -33,10 +93,11 @@ export function ProgressTarget({
   keymap,
   precision = 2,
 }: {
-  event: string;
+  /** The target kept for the event (useTarget), and the way to change it. */
+  target: number | null;
+  onTarget: (value: number | null) => void;
   recent: readonly ForecastDay[];
   today: string;
-  settings: SettingStore;
   dates: Intl.DateTimeFormat;
   labels: Text["progress"]["target"];
   solveCount: Text["progress"]["solveCount"];
@@ -46,7 +107,6 @@ export function ProgressTarget({
   precision?: 2 | 3;
 }) {
   const id = useId();
-  const [target, setTarget] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [active, setActive] = useState<number | null>(null);
@@ -59,24 +119,10 @@ export function ProgressTarget({
     [recent],
   );
 
+  // The field follows the kept target (another event, a change made elsewhere).
   useEffect(() => {
-    let live = true;
-    setTarget(null);
-    setDraft("");
-    settings.get(targetKey(event)).then(
-      (stored) => {
-        const value = Number(stored);
-        if (!live || !stored || !Number.isSafeInteger(value) || value <= 0)
-          return;
-        setTarget(value);
-        setDraft(formatTime(value, { precision }));
-      },
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [event, settings, precision]);
+    setDraft(target === null ? "" : formatTime(target, { precision }));
+  }, [target, precision]);
 
   const result = useMemo(
     () => (target === null ? null : forecast(recent, target, today)),
@@ -88,8 +134,7 @@ export function ProgressTarget({
     if (text === "") {
       setInvalid(false);
       if (target === null) return;
-      setTarget(null);
-      void settings.set(targetKey(event), "");
+      onTarget(null);
       return;
     }
     const parsed = parseTime(text);
@@ -100,8 +145,7 @@ export function ProgressTarget({
     setInvalid(false);
     setDraft(formatTime(parsed.timeMs, { precision }));
     if (parsed.timeMs === target) return;
-    setTarget(parsed.timeMs);
-    void settings.set(targetKey(event), String(parsed.timeMs));
+    onTarget(parsed.timeMs);
   }
 
   const answer =
@@ -194,29 +238,32 @@ export function ProgressTarget({
           </p>
         )}
       </div>
-      {target !== null && points.length >= 3 && (
-        <p data-part="progress-facts" data-over="chart">
-          {day && (
-            <>
-              <Fact
-                value={dates.format(new Date(`${day.day}T12:00:00`))}
-                tone="quiet"
-              />
-              <Fact value={average(day.medianMs)} label={labels.median} />
-              <Fact value={solveCount(day.finiteCount)} />
-            </>
-          )}
-        </p>
-      )}
-      {target !== null && points.length >= 3 && (
+      {points.length >= 3 && (
         <Line
           part="progress-target-chart"
+          area
+          tip={
+            day && (
+              <>
+                <TipLine value={average(day.medianMs)} label={labels.median} />
+                <TipLine
+                  value={dates.format(new Date(`${day.day}T12:00:00`))}
+                  tone="quiet"
+                />
+                <TipLine value={solveCount(day.finiteCount)} tone="quiet" />
+              </>
+            )
+          }
           points={points}
-          rule={target}
+          {...(target === null ? {} : { rule: target })}
           flat={1000}
           ticks={timeTicks(from, to, 4, locale)}
           height={170}
-          summary={labels.said(formatTime(target, { precision }))}
+          summary={
+            target === null
+              ? labels.saidMedians
+              : labels.said(formatTime(target, { precision }))
+          }
           format={formatAxisTime}
           active={active}
           onActive={setActive}

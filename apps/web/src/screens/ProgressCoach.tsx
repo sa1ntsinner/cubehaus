@@ -53,6 +53,7 @@ export function ProgressCoach({
   format,
   charts,
   trainers = false,
+  reveal,
 }: {
   coach: Coach;
   period: ProgressPeriod;
@@ -62,6 +63,8 @@ export function ProgressCoach({
   charts: Partial<Record<CoachChart, string>>;
   /** The trainers are on (the Algorithms setting): the cross finding links to one. */
   trainers?: boolean;
+  /** Brings a chart that waits behind a tab into view before it is shown. */
+  reveal?: (chart: CoachChart) => void;
 }) {
   const words = coachWords[language];
   const [all, setAll] = useState(false);
@@ -119,7 +122,11 @@ export function ProgressCoach({
                       data-value={found.chart}
                       aria-label={words.chart(name)}
                       onClick={() => {
-                        if (found.chart) showChart(found.chart);
+                        const chart = found.chart;
+                        if (!chart) return;
+                        reveal?.(chart);
+                        // The tab's chart is drawn on the next frame.
+                        requestAnimationFrame(() => showChart(chart));
                       }}
                     >
                       {name}
@@ -133,6 +140,7 @@ export function ProgressCoach({
       )}
       {insights.length > SHOWN && (
         <button
+          data-look="word"
           type="button"
           data-action="coach-more"
           aria-expanded={all}

@@ -115,12 +115,22 @@ test("the calendar is weeks from Monday that stop at today, the months named ove
 });
 
 test("a wide calendar is a year of weeks, and a day is 22 px at the most", () => {
-  const grid = yearLayout(new Map([["2023-06-05", 1]]), "2024-03-01", 1400);
+  const grid = yearLayout(new Map([["2022-06-06", 1]]), "2024-03-01", 1400);
   expect(grid.weeks).toBe(53);
   expect(grid.pitch).toBe(22);
   expect(grid.first).toBe("2023-02-27");
-  expect(grid.earlier).toBe(false);
+  expect(grid.earlier).toBe(true);
   expect(grid.months.length).toBeGreaterThanOrEqual(12);
+});
+
+test("a short history is shown whole, from its first week, four months at the least", () => {
+  const months = yearLayout(new Map([["2023-06-05", 1]]), "2024-03-01", 1400);
+  expect(months.weeks).toBe(39);
+  expect(months.first).toBe("2023-06-05");
+  expect(months.earlier).toBe(false);
+  const days = yearLayout(new Map([["2024-02-28", 1]]), "2024-03-01", 1400);
+  expect(days.weeks).toBe(17);
+  expect(days.pitch).toBe(22);
 });
 
 test("the calendar pages back through the history and stops at its first week", () => {

@@ -165,7 +165,7 @@ export function PictureZoom({
       >
         {children}
       </div>
-      {/* A click anywhere closes the picture (App.tsx); this says so where a hand looks. */}
+      {/* A click anywhere closes the picture (App.tsx). Unseen until Tab lands on it: kept for the keys and a screen reader. */}
       <button
         ref={closeRef}
         type="button"

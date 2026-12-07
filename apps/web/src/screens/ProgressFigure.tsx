@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -12,8 +13,10 @@ import { useProgressSize } from "./useProgressSize";
 /*
  * The small charts of Progress (DESIGN.md section 14): bars and a line, drawn by hand on
  * the same plot edges so two of them stack on one x axis. Neither has a legend or a box;
- * the pointer, a finger drawn across or the arrow keys pick one mark, and the section's
- * header line says what it holds.
+ * the pointer, a finger drawn across or the arrow keys pick one mark, and a plate beside
+ * the crosshair says what it holds while the header keeps the chart's own numbers.
+ * Each draws itself in once when it first appears (the line from the left, the bars
+ * rising), never again on new data; none of it under reduced motion (progress.css).
  */
 
 const LEFT = 44;
@@ -32,13 +35,16 @@ export type Scrub = {
 export function Chart({
   id,
   title,
+  lead,
   facts,
   said = "",
   children,
 }: {
   id: string;
   title: string;
-  /** The header line: the chart's own numbers at rest, the picked mark's while one is. */
+  /** The tabs of its panel stand in the name's place; the name is then for a reader. */
+  lead?: boolean | undefined;
+  /** The header line: the chart's own numbers. */
   facts?: ReactNode | undefined;
   /** The picked mark in words, said as it changes. */
   said?: string;
@@ -47,7 +53,7 @@ export function Chart({
   return (
     <section data-part="progress-chart" data-chart={id}>
       <header>
-        <h2>{title}</h2>
+        <h2 data-heard={lead ? "" : undefined}>{title}</h2>
         {facts !== undefined && <p data-part="progress-facts">{facts}</p>}
       </header>
       <p data-heard role="status">
@@ -126,6 +132,70 @@ function useScrub(
 
 export type Tick = { at: number; label: string };
 
+/**
+ * The picked mark on a plate at the top of the plot, beside the crosshair on the side
+ * with room, so it never covers the mark it names.
+ */
+export function Tip({
+  x,
+  width,
+  children,
+}: {
+  x: number;
+  width: number;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-part="progress-tip"
+      data-side={x > width / 2 ? "end" : "start"}
+      style={{ "--x": `${x}px` } as CSSProperties}
+      aria-hidden="true"
+    >
+      {children}
+    </div>
+  );
+}
+
+/** One line of a tip: a figure in 600 and its word after it. */
+export function TipLine({
+  value,
+  label,
+  tone,
+}: {
+  value: string;
+  label?: string | undefined;
+  tone?: "faster" | "slower" | "quiet" | undefined;
+}) {
+  return (
+    <span data-tone={tone}>
+      <b>{value}</b>
+      {label && <small> {label}</small>}
+    </span>
+  );
+}
+
+/** About how wide a name of the 12 px mono axis is. */
+const AXIS_CHAR = 7.3;
+
+/** The ticks whose names do not run into the one before: a few, never a heap. */
+export function thinTicks(
+  ticks: readonly Tick[],
+  x: (at: number) => number,
+  gap = 14,
+): Tick[] {
+  const kept: Tick[] = [];
+  let end = -Infinity;
+  for (const tick of ticks) {
+    const half = (tick.label.length * AXIS_CHAR) / 2;
+    const px = x(tick.at);
+    if (px - half < end + gap) continue;
+    kept.push(tick);
+    end = px + half;
+  }
+  return kept;
+}
+
 function AxisX({
   ticks,
   x,
@@ -139,7 +209,7 @@ function AxisX({
   left: number;
   right: number;
 }) {
-  return ticks.map(({ at, label }) => {
+  return thinTicks(ticks, x).map(({ at, label }) => {
     const px = x(at);
     // A name at an edge is set from the edge inward, so it is never cut.
     const anchor =
@@ -208,6 +278,7 @@ export function Bars({
   summary,
   format,
   part,
+  tip,
   ...scrub
 }: {
   bars: readonly { count: number; tone?: "faster" }[];
@@ -219,7 +290,10 @@ export function Bars({
   summary: string;
   format: (count: number) => string;
   part?: string;
+  /** What the picked bar holds, on a plate by it. */
+  tip?: ReactNode;
 } & Scrub) {
+  const clip = useId().replace(/[^A-Za-z0-9-]/g, "");
   const { ref, width } = useProgressSize(true);
   const left = LEFT;
   const right = width - RIGHT;
@@ -233,12 +307,22 @@ export function Bars({
   const handlers = useScrub(scrub, count, width, (px) =>
     Math.max(0, Math.min(count - 1, Math.floor((px - left) / band))),
   );
-  const gap = band >= 8 ? 2 : band >= 4 ? 1 : 0;
+  // Room between bars grows with them: a hairline between thin ones, a clear gap between
+  // wide ones, so a few bars read as bars and many as a shape.
+  const gap =
+    band >= 24 ? Math.min(8, band * 0.18) : band >= 8 ? 2 : band >= 4 ? 1 : 0;
+  // The tops are rounded; the bottoms stand square on the floor (cut by the clip).
+  const radius = Math.min(4, Math.max(0, (band - gap) / 2 - 0.5));
   const drawing = useMemo(() => {
     if (right - left < 24 || count === 0) return null;
     const at = (value: number) => bottom - (value / most) * (bottom - top);
     return (
       <>
+        <defs>
+          <clipPath id={clip}>
+            <rect x={left - 1} y={0} width={right - left + 2} height={bottom} />
+          </clipPath>
+        </defs>
         <AxisY
           ticks={roundTicks(0, most, 2).filter((value) => value > 0)}
           y={at}
@@ -246,6 +330,26 @@ export function Bars({
           right={right}
           format={format}
         />
+        <g data-part="progress-rise" clipPath={`url(#${clip})`}>
+          {bars.map((bar, index) => {
+            // A slot with solves is never a bar too low to see.
+            const tall =
+              bar.count > 0 ? Math.max(1.5, bottom - at(bar.count)) : 0;
+            return (
+              <rect
+                // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its place
+                key={index}
+                data-count={bar.count}
+                data-tone={bar.tone}
+                x={left + index * band + gap / 2}
+                width={Math.max(1, band - gap)}
+                y={bottom - tall}
+                height={tall > 0 ? tall + radius : 0}
+                rx={Math.min(radius, tall)}
+              />
+            );
+          })}
+        </g>
         <line
           data-part="progress-grid"
           data-base=""
@@ -254,26 +358,9 @@ export function Bars({
           y1={bottom + 0.5}
           y2={bottom + 0.5}
         />
-        {bars.map((bar, index) => {
-          // A slot with solves is never a bar too low to see.
-          const tall =
-            bar.count > 0 ? Math.max(1.5, bottom - at(bar.count)) : 0;
-          return (
-            <rect
-              // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its place
-              key={index}
-              data-count={bar.count}
-              data-tone={bar.tone}
-              x={left + index * band + gap / 2}
-              width={Math.max(1, band - gap)}
-              y={bottom - tall}
-              height={tall}
-            />
-          );
-        })}
       </>
     );
-  }, [bars, band, bottom, count, format, gap, most, right, top]);
+  }, [bars, band, bottom, clip, count, format, gap, most, radius, right, top]);
   return (
     <figure
       ref={ref}
@@ -297,10 +384,14 @@ export function Bars({
         {drawing && scrub.active !== null && bars[scrub.active] && (
           <rect
             data-part="progress-pick"
+            clipPath={`url(#${clip})`}
             x={x(scrub.active) + gap / 2}
             width={Math.max(1, band - gap)}
             y={Math.min(y(bars[scrub.active]?.count ?? 0), bottom - 1.5)}
-            height={Math.max(1.5, bottom - y(bars[scrub.active]?.count ?? 0))}
+            height={
+              Math.max(1.5, bottom - y(bars[scrub.active]?.count ?? 0)) + radius
+            }
+            rx={radius}
           />
         )}
         {drawing && marker && (
@@ -332,6 +423,11 @@ export function Bars({
           <AxisX ticks={ticks} x={x} y={height - 6} left={left} right={right} />
         )}
       </svg>
+      {drawing && tip && scrub.active !== null && (
+        <Tip x={x(scrub.active + 0.5)} width={width}>
+          {tip}
+        </Tip>
+      )}
     </figure>
   );
 }
@@ -361,6 +457,8 @@ export function Line({
   summary,
   format,
   part,
+  area = false,
+  tip,
   ...scrub
 }: {
   points: readonly LinePoint[];
@@ -386,6 +484,10 @@ export function Line({
   summary: string;
   format: (value: number) => string;
   part?: string;
+  /** The plot under the line filled, the line's colour fading to nothing at the floor. */
+  area?: boolean;
+  /** What the picked point holds, on a plate by it. */
+  tip?: ReactNode;
 } & Scrub) {
   const id = useId().replace(/[^A-Za-z0-9-]/g, "");
   const { ref, width } = useProgressSize(true);
@@ -424,6 +526,16 @@ export function Line({
     const y = (value: number) =>
       top + ((high + pad - value) * (bottom - top)) / (high - low + 2 * pad);
     const commands: string[] = [];
+    // The area: each run of the line closed down to the floor.
+    const fill: string[] = [];
+    let runStart: number | null = null;
+    let runEnd = 0;
+    const close = () => {
+      if (runStart !== null && runEnd > runStart)
+        fill.push(`L${runEnd} ${bottom} L${runStart} ${bottom} Z`);
+      else if (runStart !== null) fill.pop();
+      runStart = null;
+    };
     let drawn = 0;
     let held: number | null = null;
     for (const point of points) {
@@ -431,20 +543,34 @@ export function Line({
         if (drawn === 1) commands.push("h0");
         drawn = 0;
         held = null;
+        close();
         continue;
       }
       const px = x(point.x);
       const py = y(point.y);
-      if (shape === "step" && held !== null) commands.push(`H${px}`);
+      if (shape === "step" && held !== null) {
+        commands.push(`H${px}`);
+        fill.push(`H${px}`);
+      }
       commands.push(`${drawn++ ? "L" : "M"}${px} ${py}`);
+      if (runStart === null) {
+        runStart = px;
+        fill.push(`M${px} ${py}`);
+      } else fill.push(`L${px} ${py}`);
+      runEnd = px;
       held = py;
     }
-    if (shape === "step" && held !== null) commands.push(`H${right}`);
-    else if (drawn === 1) commands.push("h0");
+    if (shape === "step" && held !== null) {
+      commands.push(`H${right}`);
+      fill.push(`H${right}`);
+      runEnd = right;
+    } else if (drawn === 1) commands.push("h0");
+    close();
     return {
       x,
       y,
       path: commands.join(" "),
+      fill: fill.join(" "),
       fastest,
       slowest,
       low: low - pad,
@@ -469,6 +595,21 @@ export function Line({
     const best = ring === undefined ? undefined : points[ring];
     return (
       <>
+        {area && shape !== "points" && (
+          <defs>
+            <linearGradient
+              id={`${id}-area`}
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              x2="0"
+              y1={top}
+              y2={bottom}
+            >
+              <stop data-stop="area-top" data-tone={tone} offset="0" />
+              <stop data-stop="area-floor" data-tone={tone} offset="1" />
+            </linearGradient>
+          </defs>
+        )}
         {tone === "trend" && shape !== "points" && (
           <defs>
             <linearGradient
@@ -502,30 +643,39 @@ export function Line({
             y2={Math.floor(plot.y(rule)) + 0.5}
           />
         )}
-        {shape !== "points" && (
-          <path
-            data-part="progress-path"
-            data-tone={tone}
-            stroke={tone === "trend" ? `url(#${id})` : undefined}
-            fill="none"
-            d={plot.path}
-          />
-        )}
-        {(dots || shape === "points") &&
-          points.map(
-            (point) =>
-              point.y !== null && (
-                <circle
-                  data-part="progress-dot"
-                  data-tone={tone}
-                  key={point.x}
-                  r={shape === "points" ? 3.5 : 2.5}
-                  data-shape={shape}
-                  cx={plot.x(point.x)}
-                  cy={plot.y(point.y)}
-                />
-              ),
+        <g data-part="progress-draw">
+          {area && shape !== "points" && plot.fill && (
+            <path
+              data-part="progress-area"
+              fill={`url(#${id}-area)`}
+              d={plot.fill}
+            />
           )}
+          {shape !== "points" && (
+            <path
+              data-part="progress-path"
+              data-tone={tone}
+              stroke={tone === "trend" ? `url(#${id})` : undefined}
+              fill="none"
+              d={plot.path}
+            />
+          )}
+          {(dots || shape === "points") &&
+            points.map(
+              (point) =>
+                point.y !== null && (
+                  <circle
+                    data-part="progress-dot"
+                    data-tone={tone}
+                    key={point.x}
+                    r={shape === "points" ? 4 : 2.5}
+                    data-shape={shape}
+                    cx={plot.x(point.x)}
+                    cy={plot.y(point.y)}
+                  />
+                ),
+            )}
+        </g>
         {best && best.y !== null && (
           <>
             <circle
@@ -571,6 +721,7 @@ export function Line({
     tone,
     shape,
     id,
+    area,
     height,
     right,
     bottom,
@@ -622,6 +773,11 @@ export function Line({
           </>
         )}
       </svg>
+      {plot && picked && tip && (
+        <Tip x={plot.x(picked.x)} width={width}>
+          {tip}
+        </Tip>
+      )}
     </figure>
   );
 }

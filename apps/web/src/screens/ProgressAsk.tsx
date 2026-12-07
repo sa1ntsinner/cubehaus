@@ -25,6 +25,7 @@ import { buildSummary, systemPrompt, userMessage } from "../ai/summary";
 import { askWords } from "../ai/words";
 import { inDesktopApp } from "../db/native";
 import type { ProgressModel } from "../progress-worker";
+import { Segmented } from "./Segmented";
 
 /** Where a provider's requests go, as the person should read it. */
 function hostOf(config: AiConfig): string {
@@ -151,6 +152,7 @@ export function ProgressAsk({
         <button
           type="button"
           data-action="ask-setup"
+          data-look="word"
           onClick={() => setSetup(true)}
         >
           {words.open}
@@ -184,6 +186,7 @@ export function ProgressAsk({
           <button
             type="button"
             data-action="ask-stop"
+            data-look="plate"
             onClick={() => running.current?.abort()}
           >
             {words.stop}
@@ -192,6 +195,7 @@ export function ProgressAsk({
           <button
             type="submit"
             data-action="ask-send"
+            data-look="plate"
             disabled={!question.trim()}
           >
             {words.ask}
@@ -205,6 +209,7 @@ export function ProgressAsk({
               <button
                 type="button"
                 data-action="ask-question"
+                data-look="word"
                 onClick={() => void send(each)}
               >
                 {each}
@@ -230,6 +235,7 @@ export function ProgressAsk({
       <button
         type="button"
         data-action="ask-setup"
+        data-look="word"
         onClick={() => setSetup(true)}
       >
         {words.using(words.providers[config.provider], config.model)}
@@ -322,29 +328,19 @@ function AskSetup({
         if (event.key === "Escape") onClose();
       }}
     >
-      {/* biome-ignore lint/a11y/useSemanticElements: a row of words, one in use */}
-      <span data-part="progress-quiet" role="group" aria-label={words.provider}>
-        {providers.map((each) => (
-          <button
-            key={each}
-            type="button"
-            data-action="ask-provider"
-            data-value={each}
-            data-label={words.providers[each]}
-            aria-pressed={draft.provider === each}
-            onClick={() => {
-              if (draft.provider === each) return;
-              setDraft(
-                config?.provider === each ? config : defaultConfig(each),
-              );
-              setKey("");
-              setBad(false);
-            }}
-          >
-            {words.providers[each]}
-          </button>
-        ))}
-      </span>
+      <Segmented
+        part="ask-providers"
+        options={providers}
+        value={draft.provider}
+        label={words.provider}
+        name={(each) => words.providers[each]}
+        item={() => ({ "data-action": "ask-provider" })}
+        onChange={(each) => {
+          setDraft(config?.provider === each ? config : defaultConfig(each));
+          setKey("");
+          setBad(false);
+        }}
+      />
       <div data-part="ask-fields">
         {!cli && (
           <label htmlFor={`${id}-key`}>
@@ -422,16 +418,28 @@ function AskSetup({
         {summary}
       </pre>
       <div data-part="ask-actions">
-        <button type="submit" data-action="ask-save" disabled={!ready}>
+        <button
+          type="submit"
+          data-action="ask-save"
+          data-look="plate"
+          data-weight="primary"
+          disabled={!ready}
+        >
           {words.save}
         </button>
-        <button type="button" data-action="ask-cancel" onClick={onClose}>
+        <button
+          type="button"
+          data-action="ask-cancel"
+          data-look="word"
+          onClick={onClose}
+        >
           {words.cancel}
         </button>
         {config && (
           <button
             type="button"
             data-action="ask-remove"
+            data-look="word"
             onClick={() => void remove()}
           >
             {cli ? words.off : words.remove}

@@ -372,7 +372,17 @@ const en = {
     calendar: "Days with solves",
     today: "today",
     distribution: "Distribution",
-    views: { bests: "PBs", days: "Days" },
+    views: {
+      bests: "PBs",
+      days: "Days",
+      records: "Single PBs",
+      when: "When",
+    },
+    /** How many times the single best fell, after its count. */
+    recordCount: (n: number): string => (n === 1 ? "record" : "records"),
+    /** The best average and the target, named on the trend where they stand. */
+    bestMark: (value: string) => `best ${value}`,
+    goalMark: (value: string) => `target ${value}`,
     hours: "Time of day",
     weekdays: "Weekdays",
     warm: "Warm-up",
@@ -429,6 +439,7 @@ const en = {
       median: "median",
       said: (target: string) =>
         `Daily medians of the last 90 days against the target ${target}.`,
+      saidMedians: "Daily medians of the last 90 days.",
       under: (time: string) => `Under ${time}`,
       about: (date: string) => `about ${date}`,
       perDay: (change: string) => `${change} a day`,
@@ -1584,7 +1595,20 @@ const ru: Text = {
     calendar: "Дни со сборками",
     today: "сегодня",
     distribution: "Разброс",
-    views: { bests: "Рекорды", days: "Дни" },
+    views: {
+      bests: "Рекорды",
+      days: "Дни",
+      records: "Рекорды в сингле",
+      when: "Когда",
+    },
+    recordCount: (n: number) =>
+      n % 10 === 1 && n % 100 !== 11
+        ? "рекорд"
+        : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+          ? "рекорда"
+          : "рекордов",
+    bestMark: (value: string) => `лучшее ${value}`,
+    goalMark: (value: string) => `цель ${value}`,
     hours: "Время суток",
     weekdays: "Дни недели",
     warm: "Разогрев",
@@ -1636,6 +1660,7 @@ const ru: Text = {
       median: "медиана",
       said: (target: string) =>
         `Дневные медианы за последние 90 дней и цель ${target}.`,
+      saidMedians: "Дневные медианы за последние 90 дней.",
       under: (time: string) => `Быстрее ${time}`,
       about: (date: string) => `примерно к ${date}`,
       perDay: (change: string) => `${change} в день`,

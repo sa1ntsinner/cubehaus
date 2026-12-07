@@ -153,6 +153,10 @@ const en = {
   deleteCount: (n: number) => `Delete ${n}`,
   clearSelection: "Cancel",
   penaltyOk: "No penalty",
+  /** The three-way choice's first value, drawn short; heard as `penaltyOk`. */
+  penaltyOkShort: "OK",
+  /** The three-way choice's name for a screen reader. */
+  penaltyChoice: "Penalty",
   penaltyPlus2: "+2",
   penaltyDnf: "DNF",
   // The status line's action (DESIGN.md section 17): the solve is the one on screen.
@@ -185,6 +189,9 @@ const en = {
   timer: "Timer",
   // The way back from Progress, Settings, the palette and the key list.
   backToTimer: "Timer",
+  /** The tour's way in on the timer, after it was skipped (screens/TourEntry.tsx). */
+  tourEntry: "Quick tour",
+  tourEntryHide: "Hide the tour",
   // Dates and counts on screen (Intl locale).
   locale: "en-GB",
   train: {
@@ -803,6 +810,15 @@ const en = {
       ["Tap the session name", "All sessions"],
       ["Swipe the session name ← →", "Next or previous session"],
     ] as readonly (readonly [string, string])[],
+    /** The key list on a touch screen: the gestures under what they act on. */
+    on: {
+      screen: "Screen",
+      time: "The time",
+      scramble: "Scramble",
+      list: "Solve list",
+      session: "Session name",
+      algorithms: "Algorithms",
+    },
     algorithms: [
       ["Algorithms: swipe ← after a case", "Next case"],
       ["Algorithms: swipe → after a case", "Missed"],
@@ -811,6 +827,8 @@ const en = {
   },
   switcher: {
     newSession: "New session",
+    /** A card's `…` plate: its menu (rename, move, merge, archive, delete). */
+    more: (name: string) => `More for ${name}`,
     find: "Find",
     moveTo: "Move to…",
     ungroup: "Ungroup",
@@ -843,6 +861,8 @@ const en = {
     trashEmpty: "The trash is empty.",
     trashNote: "Deleted sessions and solves stay here for 30 days.",
     solves: (n: number) => `${n} ${n === 1 ? "solve" : "solves"}`,
+    /** A folder card's figure. */
+    sessions: (n: number) => `${n} ${n === 1 ? "session" : "sessions"}`,
     left: (span: string) => `${span} left`,
     restore: "Restore",
     deleteForever: "Delete forever",
@@ -1021,10 +1041,10 @@ const en = {
       `“${name}”${aside(puzzle)} is not among the file’s sessions: its solves come in under that name.`,
     importUnreadRows: (name: string, rows: number[], puzzle?: string) =>
       `“${name}”${aside(puzzle)}: ${rowList(rows, "row", "rows", "and", (n) => `${n} more`)} can’t be read and will stay out.`,
-    exportCsTimer: "Export as JSON",
-    exportCsv: "Export as CSV",
+    exportCsTimer: "csTimer file",
+    exportCsv: "Table (CSV)",
     exportSession: "This session",
-    exportAll: "All sessions",
+    exportAll: "All",
     savedToDownloads: "Saved to Downloads.",
     exported: (r: { solves: number; fields: string[] }, saved = "Saved.") =>
       r.solves === 0
@@ -1058,7 +1078,7 @@ const en = {
       official: "15 seconds",
       off: "Off",
     },
-    calls: "Inspection calls at 8 and 12 seconds",
+    calls: "Inspection calls",
     callChoices: { tick: "Click", voice: "Voice", off: "Off" },
     keysChange: "Change",
     keysRemove: "Remove",
@@ -1088,9 +1108,9 @@ const en = {
       seconds: "Seconds",
       hidden: "Hidden",
     },
-    precision: "Decimal places",
-    holdingTop: "Colour on top while solving",
-    holdingFront: "Colour in front while solving",
+    precision: "Decimals",
+    holdingTop: "Top",
+    holdingFront: "Front",
     cross: "Cross colour",
     thisSession: "This session",
     apart: "Separate for this session",
@@ -1117,8 +1137,22 @@ const en = {
     resetAllAsk: "Every setting goes back to its default. Solves stay.",
     resetAllCancel: "Cancel",
     resetAllDone: "Settings are back to their defaults.",
-    algorithmsRow: "Algorithm trainer",
+    algorithmsRow: "Algorithms",
     entry: "Time entry",
+    startTwoHand: "Two hands",
+    startHandsNote: "Hold both, let go to start.",
+    statsLabel: "Statistics",
+    statsReset: "Show defaults",
+    sizeLess: "Smaller",
+    sizeMore: "Larger",
+    importExport: "Import and export",
+    about: "About",
+    groups: {
+      cross: "Cross",
+      solving: "While solving",
+      hand: "Cube in hand",
+      theme: "Theme",
+    },
   },
   officialFrom: (date: string) => `Joins the WCA events on ${date}`,
   officialUntil: (date: string) => `WCA event until ${date}`,
@@ -1397,6 +1431,8 @@ const ru: Text = {
   deleteCount: (n) => `Удалить: ${n}`,
   clearSelection: "Отмена",
   penaltyOk: "Без штрафа",
+  penaltyOkShort: "OK",
+  penaltyChoice: "Штраф",
   penaltyPlus2: "+2",
   penaltyDnf: "DNF",
   deleteSolve: "Удалить",
@@ -1427,6 +1463,8 @@ const ru: Text = {
   undoSplit: "Разделение сессии",
   timer: "Таймер",
   backToTimer: "Таймер",
+  tourEntry: "Краткий обзор",
+  tourEntryHide: "Скрыть обзор",
   locale: "ru-RU",
   train: {
     crossOn: (colour: string) => `F2L для креста: ${colour}`,
@@ -2006,6 +2044,14 @@ const ru: Text = {
       ["Коснитесь названия сессии", "Все сессии"],
       ["Смахните название сессии ← →", "Следующая или предыдущая сессия"],
     ] as readonly (readonly [string, string])[],
+    on: {
+      screen: "Экран",
+      time: "Время",
+      scramble: "Скрамбл",
+      list: "Список сборок",
+      session: "Название сессии",
+      algorithms: "Алгоритмы",
+    },
     algorithms: [
       ["Алгоритмы: смахните ← после случая", "Следующий случай"],
       ["Алгоритмы: смахните → после случая", "Ошибка"],
@@ -2014,6 +2060,7 @@ const ru: Text = {
   },
   switcher: {
     newSession: "Новая сессия",
+    more: (name) => `Ещё: ${name}`,
     find: "Найти",
     moveTo: "Перенести в…",
     ungroup: "Разгруппировать",
@@ -2046,6 +2093,7 @@ const ru: Text = {
     trashEmpty: "Корзина пуста.",
     trashNote: "Удалённые сессии и сборки лежат здесь 30 дней.",
     solves: (n) => `${n} ${plural(n, "сборка", "сборки", "сборок")}`,
+    sessions: (n) => `${n} ${plural(n, "сессия", "сессии", "сессий")}`,
     left: (span) => `ещё ${span}`,
     restore: "Восстановить",
     deleteForever: "Удалить навсегда",
@@ -2208,10 +2256,10 @@ const ru: Text = {
       `«${name}»${aside(puzzle)} нет среди сессий файла: её сборки войдут под этим названием.`,
     importUnreadRows: (name, rows, puzzle) =>
       `«${name}»${aside(puzzle)}: ${rowList(rows, "строка", "строки", "и", (n) => `ещё ${n}`)} не ${rows.length === 1 ? "читается и не войдёт" : "читаются и не войдут"}.`,
-    exportCsTimer: "Экспорт в JSON",
-    exportCsv: "Экспорт в CSV",
+    exportCsTimer: "Файл csTimer",
+    exportCsv: "Таблица (CSV)",
     exportSession: "Эта сессия",
-    exportAll: "Все сессии",
+    exportAll: "Все",
     savedToDownloads: "Сохранено в Загрузки.",
     exported: (r, saved = "Сохранено.") =>
       r.solves === 0
@@ -2245,7 +2293,7 @@ const ru: Text = {
       official: "15 секунд",
       off: "Выкл.",
     },
-    calls: "Сигналы инспекции на 8 и 12 секундах",
+    calls: "Сигналы инспекции",
     callChoices: { tick: "Щелчок", voice: "Голос", off: "Выкл." },
     keysChange: "Изменить",
     keysRemove: "Убрать",
@@ -2275,9 +2323,9 @@ const ru: Text = {
       seconds: "Секунды",
       hidden: "Скрыто",
     },
-    precision: "Знаков после точки",
-    holdingTop: "Цвет сверху при сборке",
-    holdingFront: "Цвет спереди при сборке",
+    precision: "Точность",
+    holdingTop: "Сверху",
+    holdingFront: "Спереди",
     cross: "Цвет креста",
     thisSession: "Эта сессия",
     apart: "Отдельно для этой сессии",
@@ -2304,8 +2352,22 @@ const ru: Text = {
       "Все настройки вернутся к значениям по умолчанию. Сборки останутся.",
     resetAllCancel: "Отмена",
     resetAllDone: "Настройки сброшены.",
-    algorithmsRow: "Тренажёр алгоритмов",
+    algorithmsRow: "Алгоритмы",
     entry: "Ввод времени",
+    startTwoHand: "Две руки",
+    startHandsNote: "Зажмите обе и отпустите.",
+    statsLabel: "Показатели",
+    statsReset: "Стандартные",
+    sizeLess: "Мельче",
+    sizeMore: "Крупнее",
+    importExport: "Импорт и экспорт",
+    about: "О приложении",
+    groups: {
+      cross: "Крест",
+      solving: "Во время сборки",
+      hand: "Кубик в руках",
+      theme: "Тема",
+    },
   },
   officialFrom: (date: string) => `войдёт в программу WCA ${date}`,
   officialUntil: (date: string) => `в программе WCA до ${date}`,
@@ -2324,6 +2386,50 @@ export function textFor(language: "en" | "ru"): Text {
 
 // The English table, for code that does not know the language yet.
 export const text: Text = en;
+
+/** What a gesture is (its drawn mark) and what it acts on (its group in the list). */
+export type GestureMark = {
+  kind:
+    | "tap"
+    | "hold"
+    | "left"
+    | "right"
+    | "up"
+    | "down"
+    | "sideways"
+    | "slide";
+  on: keyof Text["gestures"]["on"];
+};
+const timerMarks: readonly GestureMark[] = [
+  { kind: "hold", on: "screen" },
+  { kind: "tap", on: "screen" },
+  { kind: "left", on: "time" },
+  { kind: "right", on: "time" },
+  { kind: "down", on: "time" },
+  { kind: "sideways", on: "scramble" },
+  { kind: "slide", on: "scramble" },
+  { kind: "tap", on: "list" },
+  { kind: "hold", on: "list" },
+  { kind: "left", on: "list" },
+  { kind: "tap", on: "session" },
+  { kind: "sideways", on: "session" },
+];
+/** The marks of `gestureList`'s lines, in the same order. */
+export function gestureMarks(phone: boolean, algorithms = false) {
+  const timer: readonly GestureMark[] = phone
+    ? timerMarks
+        .toSpliced(11, 0, { kind: "hold", on: "session" })
+        .toSpliced(5, 0, { kind: "up", on: "time" })
+    : timerMarks;
+  return algorithms
+    ? [
+        ...timer,
+        { kind: "left", on: "algorithms" } as const,
+        { kind: "right", on: "algorithms" } as const,
+        { kind: "sideways", on: "algorithms" } as const,
+      ]
+    : timer;
+}
 
 /** The phone has a fourth direction on the time, after the three solve actions. */
 export function gestureList(words: Text, phone: boolean, algorithms = false) {

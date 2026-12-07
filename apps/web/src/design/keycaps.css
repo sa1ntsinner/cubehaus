@@ -1,0 +1,69 @@
+/*
+ * Keycaps (keys/Keycaps.tsx; DESIGN.md section 18): a key as a small rounded cap, raised
+ * by its fill alone (the plate's fill, so a cap on a group's ground takes the group's
+ * step), its glyph in the mono face at tabular width. The key list's first group sets
+ * them large. Lit (the key list: the row under the pointer or the keys), a cap turns to
+ * the ink with the ground's glyph. Only colours change: nothing moves.
+ */
+[data-part="keycaps"] {
+  --cap: 28px;
+  --cap-r: 7px;
+  --cap-font: 500 13px / 1 var(--font-ui);
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+[data-part="keycaps"][data-size="large"] {
+  --cap: 40px;
+  --cap-r: 10px;
+  --cap-font: 500 16px / 1 var(--font-ui);
+}
+[data-part="keycap-set"] {
+  display: inline-flex;
+  gap: 3px;
+  white-space: nowrap;
+}
+[data-part="keycap"] {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--cap);
+  height: var(--cap);
+  padding: 0 calc(var(--cap) / 4);
+  border-radius: var(--cap-r);
+  background: var(--plate-fill);
+  color: var(--ink);
+  font: var(--cap-font);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t);
+}
+/* Words on a cap (Enter, Esc, Left Ctrl) a size down, so a cap stays a cap. */
+[data-part="keycap"][data-wide="word"] {
+  font-size: 0.85em;
+}
+[data-part="keycaps"] [data-part="keycap"][data-wide="word"] {
+  font-size: calc(var(--cap) * 0.42);
+}
+[data-part="keycap"][data-wide="space"] {
+  min-width: calc(var(--cap) * 3.2);
+  font-size: calc(var(--cap) * 0.42);
+}
+[data-part="keycaps"][data-lit] [data-part="keycap"] {
+  background: var(--ink);
+  color: var(--ground);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="keycap"] {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  [data-part="keycap"] {
+    border: 1px solid CanvasText;
+  }
+}

@@ -968,197 +968,197 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
   pointer-events: none;
 }
 
-/* The totals at the foot of the file: best and mean; the rest stays for those who look.
-   A line that leads somewhere (the best solve, a best average) is one button over its
-   whole width, the lines standing edge to edge so no press falls between two; under the
-   pointer and the keyboard it answers as a line of the file does. The mean leads nowhere
-   and is plain text. */
+/* The totals at the foot of the file (owner, 2026-12-07: the grey table under the times
+   "looks somehow not unified"): a grid of figure tiles, two to a row, as wide as the list
+   above them. Each tile is a plate: its name small at the top, its figure under it in the
+   file's solid face, tabular; the record hue only on a figure the newest solve just set.
+   A tile that leads somewhere (the best solve, a best average) is one button, the
+   pointer's step under the pointer and the press; the mean leads nowhere and keeps the
+   plate at rest. */
 [data-part="stats-totals"] {
-  /* With each line's own pixel above and below, less the one under the last, the lines
-     stand where they always did. */
-  margin: 0 0 -1px;
-  padding: calc(var(--s3) - 1px) 0 0;
-  border-top: 1px solid var(--line);
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  border: 0;
   list-style: none;
 }
 [data-part="stats-totals"] > li {
   display: flex;
+  min-width: 0;
 }
 [data-part="stats-totals"] > li > * {
   flex: 1 1 auto;
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--s3);
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
   box-sizing: border-box;
   min-width: 0;
+  min-height: 54px;
   margin: 0;
-  padding: 1px var(--s2);
+  padding: var(--s2) var(--s3);
   border: 0;
-  border-radius: 4px;
-  background: none;
+  border-radius: 14px;
+  background: var(--plate-fill);
   color: inherit;
   font: inherit;
   text-align: start;
 }
-/* The button is the row's whole rectangle, corners too; the fill it shows is drawn inside
-   it with the file's rounded corners. */
 [data-part="stats-totals"] [data-action="total-open"] {
-  position: relative;
-  isolation: isolate;
-  border-radius: 0;
-  outline: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-}
-[data-part="stats-totals"] [data-action="total-open"]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: 4px;
-  transition: background-color 100ms var(--ease);
+  transition:
+    background-color var(--colour-t),
+    var(--press-t);
 }
 @media (hover: hover) {
-  [data-part="stats-totals"] [data-action="total-open"]:hover::before {
-    background: var(--line);
+  [data-part="stats-totals"] [data-action="total-open"]:hover {
+    background: var(--plate-fill-hover);
   }
 }
-[data-part="stats-totals"] [data-action="total-open"]:active::before {
-  background: var(--line);
-}
-[data-part="stats-totals"] [data-action="total-open"]:focus-visible::before {
+[data-part="stats-totals"] [data-action="total-open"]:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 @media (pointer: coarse) {
   [data-part="stats-totals"] > li > * {
-    min-height: 44px;
-    align-items: center;
+    min-height: 56px;
   }
 }
 [data-part="stats-totals"] > [data-quiet] {
   display: none;
 }
-/* What the file has no room for (SolveList's fit). */
-main > [data-part="file"] [data-fit-hidden] {
-  display: none;
-}
 [data-part="stats-totals"] [data-part="total-name"] {
-  font-family: var(--font-mono);
-  font-size: max(var(--text-floor), calc(14px * var(--size-times, 1)));
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  font-size: max(var(--text-floor), calc(12px * var(--size-times, 1)));
+  line-height: 1.2;
   color: var(--dim);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 [data-part="stats-totals"] [data-stat] {
   font-family: var(--font-solid);
   font-weight: 700;
   font-size: max(var(--text-floor), calc(19px * var(--size-times, 1)));
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--ink);
   white-space: nowrap;
+}
+[data-part="stats-totals"] > li[data-record] [data-stat] {
+  color: var(--pb);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="stats-totals"] [data-action="total-open"] {
+    transition: none;
+  }
+}
+/* What the file has no room for (SolveList's fit). */
+main > [data-part="file"] [data-fit-hidden] {
+  display: none;
 }
 
-/* ---- the newest solve's actions, under the file ---- */
+/* ---- the solve's actions, under the file ---- */
+/*
+ * The solve on show (the newest, or the one browsed to) and what can be done to it
+ * (owner, 2026-12-07: the bare `+2 DNF Delete` "does not please the eye"). Its penalty is
+ * one of three, so it is the segmented choice, `OK`, `+2`, `DNF`, the one in use filled,
+ * its word in the penalty's hue; beside it a quiet round plate with a bin deletes it,
+ * the error hue only under the pointer. Undo, while there is something to undo, stands
+ * left of the row as one more round plate, out of the flow, so nothing moves when it
+ * comes or goes. The row ends on the file's edge, on the dock's line.
+ */
 main > [data-part="last-actions"] {
   grid-area: actions;
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
-  align-items: baseline;
-  gap: var(--s1) var(--s4);
-  font-family: var(--font-solid);
-  font-weight: 700;
-  font-size: 15px;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
 }
-/* biome-ignore lint/style/noDescendingSpecificity: the rule above styles a different element */
-[data-part="last-actions"] button {
+[data-part="last-actions"]:not([data-selecting]) > [data-look="plate"] {
+  flex: none;
+  padding: 0;
+  width: var(--plate-h-compact);
   color: var(--dim);
-  white-space: nowrap;
 }
-[data-part="last-actions"][data-penalty="plus2"] [data-action="penalty-plus2"] {
-  color: var(--warn);
+[data-part="last-actions"] > [data-look="plate"] > [data-part="nav-icon"] {
+  width: 20px;
+  height: 20px;
 }
 @media (hover: hover) {
   [data-part="last-actions"]
-    [data-action="penalty-plus2"]:hover:not(:disabled) {
-    color: var(--warn);
-  }
-}
-[data-part="last-actions"][data-penalty="dnf"] [data-action="penalty-dnf"] {
-  color: var(--error);
-}
-@media (hover: hover) {
-  [data-part="last-actions"] [data-action="penalty-dnf"]:hover:not(:disabled) {
+    > [data-action="solve-delete"]:hover:not(:disabled) {
     color: var(--error);
   }
-}
-@media (hover: hover) {
-  [data-part="last-actions"] button:hover:not(:disabled) {
+  [data-part="last-actions"] > [data-action="undo"]:hover:not(:disabled) {
     color: var(--ink);
   }
 }
-/* With lines picked the row is what can be done with them, with how many. With a
-   pointer, Esc or a plain click on a line drops the pick; a touch screen gets a ×. */
-[data-part="last-actions"][data-selecting] [data-action="solve-move"] {
-  color: var(--ink);
+[data-part="last-actions"] > [data-action="undo"] {
+  position: absolute;
+  inset-inline-end: calc(100% + var(--s2));
+  top: 50%;
+  translate: 0 -50%;
+}
+[data-part="last-actions"] > [data-action="undo"]:disabled {
+  display: none;
+}
+/* The penalty's word keeps its meaning's hue while it is set. */
+[data-part="penalty"] [data-value="plus2"][data-on] {
+  color: var(--warn);
+}
+[data-part="penalty"] [data-value="dnf"][data-on] {
+  color: var(--error);
+}
+[data-part="penalty"] [data-part="plate-option"] {
+  --opt-pad: var(--s3);
+  min-width: 44px;
+}
+/* With no solve to act on (a new session, typing before the first time) the row is not
+   seen and keeps its place, so nothing moves when the first solve arrives. */
+[data-part="last-actions"]:has(> [data-action="solve-delete"]:disabled) {
+  visibility: hidden;
+}
+/* With lines picked the row is what can be done with them, with how many: Move and
+   Delete as plates. With a pointer, Esc or a plain click on a line drops the pick; a
+   touch screen gets a ×. */
+/* biome-ignore lint/style/noDescendingSpecificity: the scramble's buttons above are other elements */
+[data-part="last-actions"][data-selecting] > button {
+  flex: none;
+}
+[data-part="last-actions"][data-selecting] > [data-action="selection-clear"] {
+  width: var(--plate-h-compact);
+  padding: 0;
+  font-size: 20px;
 }
 @media (hover: hover) {
   [data-part="last-actions"] [data-action="selection-clear"] {
     display: none;
   }
 }
-/* "OK" appears only when there is a penalty to clear; Undo only when there is something to undo. */
-[data-part="last-actions"]:not([data-penalty="plus2"], [data-penalty="dnf"])
-  [data-action="penalty-ok"],
-[data-part="last-actions"] [data-action="undo"]:disabled {
-  display: none;
-}
-/* `No penalty` / `Без штрафа` does not fit beside +2, DNF and Delete in the desktop column
-   (in English Delete dropped alone below): it stands on the line above them, out of the
-   flow, so they and the rest of the status row keep their places when it comes. A tablet
-   the same: in its row it ran over the `?` (in Russian by 22 px). */
-@media (min-width: 700px) {
-  main > [data-part="last-actions"] {
-    position: relative;
-  }
-  main > [data-part="last-actions"] > [data-action="penalty-ok"] {
-    position: absolute;
-    inset-inline-end: 0;
-    bottom: 100%;
-    margin-bottom: var(--s1);
-  }
-}
-/* Its target reaches up into the totals (a tablet's 44 px; with a pointer it met the last
-   total, and at 200 % zoom ran over it): while it shows, the file ends a step higher, so
-   the word has room under the last total and the two targets do not meet. */
-@media (min-width: 700px) {
-  main:has(
-      > [data-part="last-actions"]:is(
-          [data-penalty="plus2"],
-          [data-penalty="dnf"]
-        ):not([data-selecting])
-    )
-    > [data-part="file"] {
-    margin-bottom: var(--s5);
-  }
-}
-/* With no solve to act on (a new session, typing before the first time) the actions are
-   hidden, also from a screen reader, and keep their places so nothing moves when one
-   arrives. */
-[data-part="last-actions"] button:disabled {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-}
 
-/* ---- the status line ---- */
-/* What does not fit wraps onto a second line, never under the first. */
+/* ---- the status line: the dock ---- */
+/*
+ * The dock (owner, 2026-12-07: "at the bottom we already have the buttons; at the very
+ * left of them the session button, which opens the sessions upward"). One body in the
+ * plate language: the session as a compact plate, then the screens' pictures standing in
+ * one track. What does not fit wraps onto a second line, never under the first.
+ */
 main > footer[data-part="status-line"] {
   grid-area: status;
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   column-gap: var(--s5);
   row-gap: var(--s2);
   min-width: 0;
@@ -1167,35 +1167,54 @@ main > footer[data-part="status-line"] {
 }
 [data-part="status-line"] > nav:last-child {
   margin-left: auto;
-  display: flex;
-  gap: var(--s4);
 }
-/* With a pointer on a wide screen the line has three places, one under each column: the
-   session under the picture, the screen's own words on the axis under the time, the last
-   solve's actions under the file (owner, 2026-11-23). A message stands just above the
-   words, on the same axis, and moves nothing. */
+/* With a pointer on a wide screen the dock stands on the window's axis, under the time
+   and its averages: the screens' track centred there, the session plate hung at its left
+   (so the pictures keep their place whatever the session is called). A message stands
+   just above the dock, on the same axis, and moves nothing. The column under the picture
+   holds the tour's way in while it is offered. */
 @media (hover: hover) and (min-width: 700px) {
   main > footer[data-part="status-line"] {
     position: relative;
+    display: grid;
+    /* The session's column never narrower than its plate: on a narrow window the track
+       gives up the axis and moves right instead of squeezing the name away. */
+    grid-template-columns: calc(var(--side) + var(--s6)) minmax(
+        max-content,
+        1fr
+      ) auto minmax(0, 1fr);
+    column-gap: 0;
+    align-items: center;
   }
-  [data-part="status-line"] > nav:last-child,
-  [data-part="status-line"]
-    > :is([data-part="db-state"], [data-part="notice"], [data-part="update"]) {
+  main > footer[data-part="status-line"] > [data-part="sessions"] {
+    grid-area: 1 / 2;
+    justify-self: end;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline-end: var(--s2);
+  }
+  [data-part="status-line"] > nav:last-child {
+    grid-area: 1 / 3;
+    margin: 0;
+  }
+  main > footer[data-part="status-line"] > [data-part="tour-entry"] {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+  main
+    > footer[data-part="status-line"]
+    > :not(
+      [data-part="sessions"],
+      nav:last-child,
+      [data-part="tour-entry"],
+      [data-heard]
+    ) {
     position: absolute;
     left: calc(var(--side) + var(--s6));
     right: 0;
+    bottom: calc(100% + var(--s2));
     justify-content: center;
     text-align: center;
-  }
-  [data-part="status-line"] > nav:last-child {
-    top: 0;
-    bottom: 0;
-    margin: 0;
-    align-items: center;
-  }
-  [data-part="status-line"]
-    > :is([data-part="db-state"], [data-part="notice"], [data-part="update"]) {
-    bottom: calc(100% + var(--s2));
   }
   /* What just happened is said alone: a standing message waits behind it. */
   [data-part="status-line"]:has(> [data-part="notice"])
@@ -1203,30 +1222,57 @@ main > footer[data-part="status-line"] {
     visibility: hidden;
   }
 }
-@media (hover: hover) {
-  [data-part="status-line"] > nav:last-child a:hover {
-    color: var(--ink);
-  }
-}
 [data-part="sessions"] {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--s2) var(--s4);
   max-width: 100%;
 }
-/* The open session's name: a word that opens the switch, cut with an ellipsis. */
+/* The open session: a compact plate, the puzzle's label leading in `dim`, the name in
+   `ink`, cut with an ellipsis, and a small chevron that says the sessions open above. */
 [data-action="session-switch"] {
-  display: block;
-  max-width: 24ch;
+  flex-direction: row;
+  gap: var(--s2);
+  max-width: min(34ch, 100%);
+  padding-inline: var(--s4) var(--s3);
+}
+[data-action="session-switch"] > [data-part="session-name"] {
+  min-width: 0;
+  max-width: 16em;
   overflow: hidden;
   font-weight: 600;
   color: var(--ink);
-  text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.3;
 }
-/* No session yet (the database is busy in another tab): no word, and no gap for it. */
+[data-action="session-switch"] > [data-part="session-name"][data-mark]::before {
+  content: attr(data-mark) " · ";
+  font-weight: 500;
+  color: var(--dim);
+  white-space: pre;
+}
+[data-part="session-chevron"] {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--dim);
+  transition: rotate var(--spring-snappy-ms) var(--spring-snappy);
+}
+[data-action="session-switch"][aria-expanded="true"] {
+  background: var(--plate-on);
+}
+[data-action="session-switch"][aria-expanded="true"]
+  > [data-part="session-chevron"] {
+  rotate: 180deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="session-chevron"] {
+    transition: none;
+  }
+}
+/* No session yet (the database is busy in another tab): no plate, and no gap for it. */
 [data-action="session-switch"]:empty {
   display: none;
 }
@@ -1521,62 +1567,9 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
     contain: size;
     min-height: var(--row, 32px);
   }
+  /* A narrow window: the row on the axis, under the time. */
   main > [data-part="last-actions"] {
     justify-content: center;
-    gap: 0 var(--s5);
-    font-size: 18px;
-  }
-  main > [data-part="last-actions"][data-selecting] {
-    column-gap: var(--s3);
-  }
-  /* Under the thumb: each word is a finger's target. */
-  [data-part="last-actions"] button {
-    min-height: 44px;
-    min-width: 44px;
-  }
-  [data-part="last-actions"] [data-action="penalty-plus2"] {
-    color: var(--warn);
-  }
-  [data-part="last-actions"] [data-action="penalty-dnf"] {
-    color: var(--error);
-  }
-  [data-part="last-actions"] [data-action="solve-delete"] {
-    color: var(--ink);
-  }
-  /* +2, DNF and Delete keep their places under the thumb: OK (a penalty to clear) and Undo
-     come in at their sides instead of pushing them along the row. */
-  main > [data-part="last-actions"]:not([data-selecting]) {
-    display: grid;
-    grid-template-columns: 1fr auto auto auto 1fr;
-    column-gap: var(--s5);
-    align-items: center;
-  }
-  main
-    > [data-part="last-actions"]:not([data-selecting])
-    > [data-action="penalty-ok"] {
-    grid-column: 1;
-    justify-self: end;
-  }
-  main
-    > [data-part="last-actions"]:not([data-selecting])
-    > [data-action="penalty-plus2"] {
-    grid-column: 2;
-  }
-  main
-    > [data-part="last-actions"]:not([data-selecting])
-    > [data-action="penalty-dnf"] {
-    grid-column: 3;
-  }
-  main
-    > [data-part="last-actions"]:not([data-selecting])
-    > [data-action="solve-delete"] {
-    grid-column: 4;
-  }
-  main
-    > [data-part="last-actions"]:not([data-selecting])
-    > [data-action="undo"] {
-    grid-column: 5;
-    justify-self: start;
   }
 }
 
@@ -2121,6 +2114,7 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
 /* A slot breaks only between its name and its value, never inside the value: in a narrow
    middle column (an iPad mini upright) "ao5 in 4" stands as "ao5" over "in 4", as a
    slot with a time stands as its name over the time, not as "ao5 in" over "4". */
+/* biome-ignore lint/style/noDescendingSpecificity: the totals' record rule above is another element */
 [data-part="stats-now"] [data-stat] {
   white-space: nowrap;
 }
@@ -3288,4 +3282,129 @@ main
 [data-part="status-line"]:has(> [data-kind="undo-discard"])
   > [data-part="notice"]:not([data-kind="undo-discard"]) {
   display: none;
+}
+
+/* ---- the tour's way in (screens/TourEntry.tsx, DESIGN.md section 18d) ----
+   A compact plate with a drawn mark, three steps on a path, and a small × beside it.
+   As it first shows, the path draws itself and its steps light one after another, and a
+   soft ring goes out from the plate once; then it rests. */
+[data-part="tour-entry"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  margin: 0;
+  animation: tour-entry-in 320ms var(--ease) both;
+}
+@keyframes tour-entry-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+[data-action="tour-entry"] {
+  flex-direction: row;
+  gap: var(--s2);
+  padding-inline: var(--s3) var(--s4);
+  animation: tour-entry-call 1200ms var(--ease) 900ms 1 both;
+}
+@keyframes tour-entry-call {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink) 28%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+[data-part="tour-entry-mark"] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+[data-part="tour-entry-mark"] circle {
+  fill: currentColor;
+  stroke: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tour-entry-step 360ms var(--ease) both;
+}
+[data-part="tour-entry-mark"] circle:nth-of-type(1) {
+  animation-delay: 400ms;
+}
+[data-part="tour-entry-mark"] circle:nth-of-type(2) {
+  animation-delay: 620ms;
+}
+[data-part="tour-entry-mark"] circle:nth-of-type(3) {
+  animation-delay: 840ms;
+}
+@keyframes tour-entry-step {
+  from {
+    scale: 0;
+  }
+  60% {
+    scale: 1.35;
+  }
+}
+[data-part="tour-entry-path"] {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 0;
+  opacity: 0.55;
+  animation: tour-entry-path 700ms var(--ease) 400ms both;
+}
+@keyframes tour-entry-path {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+[data-action="tour-entry-hide"] {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--gutter);
+  cursor: pointer;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t);
+}
+/* biome-ignore lint/style/noDescendingSpecificity: its own small picture, apart from the dock's. */
+[data-action="tour-entry-hide"] > svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+@media (hover: hover) {
+  [data-action="tour-entry-hide"]:hover {
+    background: var(--plate-fill);
+    color: var(--ink);
+  }
+}
+[data-action="tour-entry-hide"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 0;
+}
+@media (pointer: coarse) {
+  [data-action="tour-entry-hide"] {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="tour-entry"],
+  [data-action="tour-entry"],
+  [data-part="tour-entry-mark"] circle,
+  [data-part="tour-entry-path"] {
+    animation: none;
+  }
 }

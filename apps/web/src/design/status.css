@@ -134,24 +134,20 @@ p[data-part="account-row"] > a {
   width: 26px;
   height: 26px;
 }
-[data-part="status-line"] > nav:last-child > :is(a, button) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 36px;
-  min-height: 36px;
-}
-[data-part="status-line"] > nav:last-child > :is(a, button):focus-visible {
-  color: var(--ink);
-}
+/* The pictures stand in the dock's track (controls.css `[data-look="track"]`): a finger's
+   44 px on touch, the track's own 2 px inset given up there so no target is smaller. */
 @media (pointer: coarse) {
-  [data-part="status-line"] > nav:last-child > :is(a, button) {
-    min-width: 44px;
-    min-height: 44px;
+  [data-part="status-line"] > nav[data-look="track"] {
+    padding: 0;
+    border-radius: 22px;
+  }
+  [data-part="status-line"] > nav[data-look="track"] > :is(a, button) {
+    width: 48px;
+    height: 44px;
+    border-radius: 22px;
   }
 }
 @media (hover: hover) {
-  [data-part="status-line"] > nav:last-child button:hover,
   [data-action="inspection-toggle"]:hover {
     color: var(--ink);
   }
@@ -172,26 +168,12 @@ p[data-part="account-row"] > a {
 /* A wide touch screen (a tablet, a phone on its side): one status row as on a phone, and
    every word is a finger's target. */
 @media (hover: none) and (min-width: 700px) {
-  [data-part="status-line"] :is(select, a, button),
-  main > [data-part="last-actions"] button {
+  [data-part="status-line"]
+    > :not([data-part="sessions"], nav:last-child)
+    :is(select, a, button) {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-  }
-  main > [data-part="last-actions"] {
-    flex-wrap: nowrap;
-    column-gap: var(--s2);
-    white-space: nowrap;
-  }
-  main > [data-part="last-actions"] button {
-    flex: none;
-    justify-content: center;
-    min-width: 44px;
-  }
-  /* The name stays a block, so a long one ends in an ellipsis. */
-  [data-part="status-line"] [data-action="session-switch"] {
-    display: block;
-    line-height: 44px;
   }
   main > footer[data-part="status-line"],
   [data-part="sessions"] {
@@ -227,25 +209,11 @@ p[data-part="account-row"] > a {
   [data-part="sessions"]:has(> [data-action="session-switch"]:empty) {
     display: flex;
   }
-  /* 18 px under the thumb; a name longer than eight letters keeps the line's 15. */
+  /* The plate gives way with an ellipsis before the track does. */
   [data-action="session-switch"] {
     flex: 0 1 auto;
     min-width: 0;
-    min-height: 44px;
-    max-width: 15ch;
-    font-size: 18px;
-    line-height: 44px;
-  }
-  [data-action="session-switch"][data-long] {
-    font-size: 15px;
-  }
-  [data-part="status-line"] > nav:last-child {
-    gap: var(--s4);
-  }
-  [data-part="status-line"] > nav:last-child a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
+    max-width: 100%;
   }
 }
 
@@ -260,9 +228,6 @@ p[data-part="account-row"] > a {
   main > footer[data-part="status-line"] {
     column-gap: var(--s2);
   }
-  [data-part="status-line"] > nav:last-child {
-    gap: var(--s2);
-  }
 }
 
 /* A phone on its side or a tablet: one row whatever happens. A message shares the row,
@@ -274,7 +239,6 @@ p[data-part="account-row"] > a {
   }
   [data-part="status-line"] > nav:last-child {
     flex: none;
-    gap: var(--s4);
   }
   [data-part="status-line"]
     > :is([data-part="db-state"], [data-part="notice"], [data-part="update"]) {
@@ -298,14 +262,8 @@ main[data-touch-phone] > footer[data-part="status-line"] {
   align-self: end;
 }
 main[data-touch-phone] > footer [data-action="session-switch"] {
-  max-width: min(15ch, 100%);
+  max-width: 100%;
   min-width: 44px;
-  min-height: 44px;
-  font-size: 18px;
-  line-height: 44px;
-}
-main[data-touch-phone] > footer [data-action="session-switch"][data-long] {
-  font-size: 15px;
 }
 main[data-touch-phone]
   > footer
@@ -377,14 +335,13 @@ main[data-touch-phone][data-message-over-file]:has(
   }
 }
 main[data-touch-phone] > footer > nav[data-phone-nav] {
-  display: flex;
+  display: inline-flex;
   grid-area: 2 / 2;
-  gap: var(--s2);
   align-self: center;
   justify-self: end;
   color: var(--ink);
-  /* Use the page margin while clearing the right safe area. */
-  margin-inline-end: calc(var(--phone-rail) - var(--phone-inline));
+  /* The track's edge on the page margin, as the session plate's on the other side. */
+  margin-inline-end: 0;
 }
 main[data-touch-phone] > footer > nav[data-phone-nav] > button {
   display: none;
@@ -444,15 +401,7 @@ main[data-touch-phone]
     transition: opacity 1ms;
   }
 }
-main[data-touch-phone] > footer > nav[data-phone-nav] > a {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  -webkit-tap-highlight-color: transparent;
-  /* An icon gives a little more under a finger than a word does. */
-  --press: 0.9;
-}
+
 main[data-touch-phone]:is(
     [data-inspecting],
     [data-commenting],
@@ -547,6 +496,25 @@ main[data-touch-phone]
 @media (pointer: coarse) {
   [data-part="status-line"] [data-action="session-switch"] {
     min-width: 44px;
-    min-height: 44px;
+  }
+}
+
+/* The narrowest phones (320–360 px): the session's name gets the room. The puzzle's label
+   and the chevron step out, and the pictures stand a finger wide, no wider. */
+@media (max-width: 360px) {
+  main[data-touch-phone]
+    > footer
+    [data-action="session-switch"]
+    > [data-part="session-name"]::before {
+    content: none;
+  }
+  main[data-touch-phone] > footer [data-part="session-chevron"] {
+    display: none;
+  }
+  main[data-touch-phone] > footer [data-action="session-switch"] {
+    padding-inline: var(--s3);
+  }
+  main[data-touch-phone] > footer > nav[data-look="track"] > :is(a, button) {
+    width: 44px;
   }
 }

@@ -119,7 +119,7 @@ test("a click on ao5 opens its window; a held press, a right click or Shift+Ente
   await expect(win).toHaveCount(0);
 });
 
-test("every total that leads somewhere is one button over its whole row", async ({
+test("every total that leads somewhere is one button over its whole tile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -127,35 +127,47 @@ test("every total that leads somewhere is one button over its whole row", async 
   // A wide window has room for every total.
   await expect(total(page, "ao12-best")).toBeVisible();
 
-  // The rows stand edge to edge, and each pressable one answers at every point.
+  // The totals are tiles (2026-12-07): each pressable one answers at every point of its
+  // rounded body, its edges and the inside of its corners, and nowhere is another's.
   const dead = await page.evaluate(() => {
     const out: string[] = [];
-    const rows = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-part="stats-totals"] > li',
-      ),
-    ];
-    rows.forEach((row, at) => {
-      const box = row.getBoundingClientRect();
-      const next = rows[at + 1]?.getBoundingClientRect();
-      if (next && Math.abs(next.top - box.bottom) > 0.5)
-        out.push(`a gap under ${row.dataset.total}`);
+    for (const row of document.querySelectorAll<HTMLElement>(
+      '[data-part="stats-totals"] > li',
+    )) {
       const button = row.querySelector("button");
-      if (!button) return;
-      for (const x of [0.5, box.width / 2, box.width - 0.5])
-        for (const y of [0.5, box.height / 2, box.height - 0.5]) {
-          const hit = document
-            .elementFromPoint(box.left + x, box.top + y)
-            ?.closest("button");
-          // On the line between two rows the press is one row's or the other's.
-          const own =
-            y === box.height / 2
-              ? hit === button
-              : hit?.matches('[data-action="total-open"]');
-          if (!own || getComputedStyle(button).cursor !== "pointer")
-            out.push(`${row.dataset.total} at ${x}, ${y}`);
-        }
-    });
+      if (!button) continue;
+      const box = button.getBoundingClientRect();
+      const tile = row.getBoundingClientRect();
+      if (
+        Math.abs(box.left - tile.left) > 0.5 ||
+        Math.abs(box.top - tile.top) > 0.5 ||
+        Math.abs(box.width - tile.width) > 0.5 ||
+        Math.abs(box.height - tile.height) > 0.5
+      )
+        out.push(`${row.dataset.total} is smaller than its tile`);
+      const { width: w, height: h } = box;
+      // A point just inside each rounded corner's arc.
+      const r = Number.parseFloat(getComputedStyle(button).borderTopLeftRadius);
+      const c = r * (1 - Math.SQRT1_2) + 1;
+      const points: [number, number][] = [
+        [w / 2, h / 2],
+        [0.5, h / 2],
+        [w - 0.5, h / 2],
+        [w / 2, 0.5],
+        [w / 2, h - 0.5],
+        [c, c],
+        [w - c, c],
+        [c, h - c],
+        [w - c, h - c],
+      ];
+      for (const [x, y] of points) {
+        const hit = document
+          .elementFromPoint(box.left + x, box.top + y)
+          ?.closest("button");
+        if (hit !== button || getComputedStyle(button).cursor !== "pointer")
+          out.push(`${row.dataset.total} at ${x.toFixed(1)}, ${y.toFixed(1)}`);
+      }
+    }
     return out;
   });
   expect(dead).toEqual([]);

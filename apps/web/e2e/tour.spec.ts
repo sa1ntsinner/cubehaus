@@ -89,6 +89,51 @@ test.describe("a new person at a keyboard", () => {
   });
 });
 
+test.describe("someone who skipped the tour", () => {
+  test.use({ welcome: true });
+
+  test("finds it again on the timer until it is taken or put away", async ({
+    page,
+  }) => {
+    const entry = page.locator('[data-part="tour-entry"]');
+    await page.goto("/");
+    await expect(tour(page)).toBeVisible();
+    // While the tour shows, nothing waits on the timer.
+    await expect(entry).toHaveCount(0);
+    await action(page, "tour-skip").click();
+    await expect(tour(page)).toHaveCount(0);
+    await expect(entry).toBeVisible();
+    await expect(action(page, "tour-entry")).toHaveText("Quick tour");
+    // It stays across a reload, and takes no key from the timer.
+    await page.reload();
+    await expect(entry).toBeVisible();
+    await keyboardSolve(page);
+    await expect(rows(page)).toHaveCount(1);
+    // Taken: the tour opens over the timer and the offer is gone for good.
+    await action(page, "tour-entry").click();
+    await expect(tour(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tour(page)).toHaveCount(0);
+    await expect(entry).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('[data-part="time"]')).toBeVisible();
+    await expect(entry).toHaveCount(0);
+  });
+
+  test("puts the offer away with its ×", async ({ page }) => {
+    const entry = page.locator('[data-part="tour-entry"]');
+    await page.goto("/");
+    await expect(tour(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(entry).toBeVisible();
+    await action(page, "tour-entry-hide").click();
+    await expect(entry).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('[data-part="time"]')).toBeVisible();
+    await expect(entry).toHaveCount(0);
+  });
+});
+
 test.describe("someone who used the app before the tour", () => {
   test.use({ welcome: true });
 

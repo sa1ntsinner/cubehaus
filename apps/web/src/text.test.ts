@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { plural, textFor, texts } from "./text";
+import { gestureList, gestureMarks, plural, textFor, texts } from "./text";
 
 function keys(value: unknown, prefix = ""): string[] {
   if (typeof value !== "object" || value === null || Array.isArray(value))
@@ -38,6 +38,7 @@ describe("text", () => {
         "drill.official",
         "mo3",
         "penaltyDnf",
+        "penaltyOkShort",
         "penaltyPlus2",
         "progress.dnf",
         "recon.methods.cfop",
@@ -152,5 +153,30 @@ describe("text", () => {
     expect(ru.importUndated(21)).toBe(
       "Дат в файле нет: 21 сборка получит сегодняшнюю дату по порядку.",
     );
+  });
+});
+
+describe("gestureMarks", () => {
+  test("gives one mark to each line of the gesture list, in every case", () => {
+    for (const language of ["en", "ru"] as const)
+      for (const phone of [false, true])
+        for (const algorithms of [false, true])
+          expect(gestureMarks(phone, algorithms)).toHaveLength(
+            gestureList(texts[language], phone, algorithms).length,
+          );
+  });
+
+  test("marks the phone's extra lines where the list puts them", () => {
+    const words = texts.en;
+    const lines = gestureList(words, true);
+    const marks = gestureMarks(true);
+    expect(marks[lines.indexOf(words.gestures.comment)]).toEqual({
+      kind: "up",
+      on: "time",
+    });
+    expect(marks[lines.indexOf(words.gestures.phoneSession)]).toEqual({
+      kind: "hold",
+      on: "session",
+    });
   });
 });

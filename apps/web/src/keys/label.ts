@@ -82,5 +82,73 @@ export function keyLabel(
   return isMac ? modifiers.join("") + key : [...modifiers, key].join("+");
 }
 
+/** One keycap of a binding: what is printed on it, and the physical keys it stands for. */
+export type KeyPart = {
+  label: string;
+  /** `KeyboardEvent.code` values this cap is (a modifier is either side). */
+  codes: readonly string[];
+  /** A cap wider than a letter's: Space, and words such as Enter or Left Ctrl. */
+  wide?: "space" | "word";
+};
+
+const modifierCodes: Record<string, (mac: boolean) => string[]> = {
+  Mod: (mac) =>
+    mac ? ["MetaLeft", "MetaRight"] : ["ControlLeft", "ControlRight"],
+  Meta: () => ["MetaLeft", "MetaRight"],
+  Ctrl: () => ["ControlLeft", "ControlRight"],
+  Alt: () => ["AltLeft", "AltRight"],
+  Shift: () => ["ShiftLeft", "ShiftRight"],
+};
+
+/**
+ * A binding as keycaps (DESIGN.md section 18): one cap per key, the Mac's signs on a Mac
+ * (⌘ ⌥ ⇧ ⌃) and their names elsewhere (Ctrl Alt Shift), the shifted character where that
+ * is what a person looks for (`?`), Space as a wide cap. `keyLabel` writes the same
+ * binding as one string.
+ */
+export function keyParts(
+  binding: string,
+  isMac: boolean,
+  language: "en" | "ru" = "en",
+): KeyPart[] {
+  const parts = binding.split("+");
+  const code = parts.pop() as string;
+  if (parts.length === 1 && parts[0] === "Shift" && shifted[code])
+    return [{ label: shifted[code], codes: ["ShiftLeft", code] }];
+  const names = isMac ? mac : other;
+  const caps: KeyPart[] = parts.map((part) => {
+    const label = names[part] ?? part;
+    return {
+      label,
+      codes: modifierCodes[part]?.(isMac) ?? [part],
+      ...(label.length > 2 ? { wide: "word" as const } : {}),
+    };
+  });
+  // A run of digits on one row of the list (sessions 1–9): one cap, every digit's key.
+  const run = /^Digit(\d)-(\d)$/.exec(code);
+  if (run) {
+    const [from, to] = [Number(run[1]), Number(run[2])];
+    caps.push({
+      label: `${from}–${to}`,
+      codes: Array.from(
+        { length: to - from + 1 },
+        (_, i) => `Digit${from + i}`,
+      ),
+    });
+    return caps;
+  }
+  const label = keyName(code, language);
+  caps.push({
+    label,
+    codes: [code],
+    ...(code === "Space"
+      ? { wide: "space" as const }
+      : label.length > 2
+        ? { wide: "word" as const }
+        : {}),
+  });
+  return caps;
+}
+
 export const isMacPlatform = (): boolean =>
   /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");

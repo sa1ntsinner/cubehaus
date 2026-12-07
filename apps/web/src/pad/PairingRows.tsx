@@ -50,6 +50,8 @@ export function PairingRows({
         <button
           type="button"
           data-action="phone-pad-toggle"
+          data-look="plate"
+          data-size="compact"
           aria-describedby="phone-pad-label"
           disabled={!enabled && !open}
           onClick={open ? host.close : host.open}

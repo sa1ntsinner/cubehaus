@@ -484,9 +484,9 @@ test.describe("touch gestures", () => {
       page.locator('[data-part="settings-sections"] [data-section="keys"]'),
     ).toHaveCount(0);
     await expect(page.locator('[data-setting="commands"]')).toHaveCount(0);
-    await expect(page.locator('[data-setting="gestures"] > span')).toHaveText(
-      "Controls",
-    );
+    await expect(
+      page.locator('[data-setting="gestures"] > button > span:first-child'),
+    ).toHaveText("Controls");
     const opener = action(page, "settings-gestures");
     await opener.click();
     const guide = page.locator('dialog[data-part="welcome"]');

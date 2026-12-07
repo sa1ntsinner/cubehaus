@@ -126,18 +126,12 @@ async function withVoice(page: Page, language: "en" | "ru" = "en") {
   await page.clock.install({ time });
   await page.clock.pauseAt(new Date(time.getTime() + 60_000));
   await page.goto("/#/settings/timer");
-  await choose(
-    page.locator('[data-setting="calls"] [data-part="choice"]'),
-    "voice",
-  );
+  await choose(page.locator("#setting-calls"), "voice");
   if (language === "ru") {
     await page.evaluate(() => {
       location.hash = "#/settings/look";
     });
-    await choose(
-      page.locator('[data-setting="language"] [data-part="choice"]'),
-      "ru",
-    );
+    await choose(page.locator("#setting-language"), "ru");
   }
   // Both of the language's clips are fetched and decoded before any inspection.
   await expect

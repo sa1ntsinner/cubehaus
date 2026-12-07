@@ -42,24 +42,49 @@ export async function stubClipboard(context: BrowserContext) {
  * Picks a line of one of the app's own menus of choices (screens/Choice.tsx), as
  * `selectOption` did on the system's: opens the control and presses the line.
  */
+/**
+ * Set a Settings control to a value, whatever its look: a switch (pressed until its value
+ * reads), a segmented choice (its option pressed), a stepper (stepped toward the value) or
+ * the menu (opened and its option picked). Each carries its value in `data-value`.
+ */
 export async function choose(control: Locator, value: string) {
-  await expect(control).toBeEnabled();
+  await expect(control).toBeVisible();
+  await expect(control).not.toHaveAttribute("aria-disabled", "true");
   if ((await control.getAttribute("data-value")) === value) return;
-  await control.click();
-  await control
-    .page()
-    .locator(`[data-part="choice-list"] [role="option"][data-value="${value}"]`)
-    .click();
+  const role = await control.getAttribute("role");
+  const look = await control.getAttribute("data-look");
+  if (role === "switch") {
+    await expect(control).toBeEnabled();
+    await control.click();
+  } else if (role === "radiogroup") {
+    await control.locator(`[role="radio"][data-value="${value}"]`).click();
+  } else if (look === "stepper") {
+    const target = Number(value);
+    for (let i = 0; i < 100; i++) {
+      const now = Number(await control.getAttribute("data-value"));
+      if (now === target) break;
+      await control
+        .locator(`[data-step="${now < target ? "up" : "down"}"]`)
+        .click();
+      await expect(control).not.toHaveAttribute("data-value", String(now));
+    }
+  } else {
+    await expect(control).toBeEnabled();
+    await control.click();
+    await control
+      .page()
+      .locator(
+        `[data-part="choice-list"] [role="option"][data-value="${value}"]`,
+      )
+      .click();
+  }
   await expect(control).toHaveAttribute("data-value", value);
 }
 
 /** Opt in through Settings before opening the trainer in a persistent test. */
 export async function enableAlgorithms(page: Page, section = "timer") {
   await page.goto(`/#/settings/${section}`);
-  const select = page.locator(
-    '[data-setting="algorithms"] [data-part="choice"]',
-  );
-  await choose(select, "on");
+  await choose(page.locator("#setting-algorithms"), "on");
   await action(page, "settings-close").click();
   await expect(action(page, "train")).toBeVisible();
 }
@@ -296,7 +321,8 @@ export async function spaceStarts(
       covered:
         !top?.closest("main") ||
         !!document.querySelector(
-          'dialog[open]:not([data-leaving]), [data-part="switch"]',
+          // The enlarged picture too: Space closes it (section 18), inside `main`.
+          'dialog[open]:not([data-leaving]), [data-part="switch"], [data-part="picture-zoom"][data-no-timer]',
         ),
     };
   });

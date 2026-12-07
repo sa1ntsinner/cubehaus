@@ -210,3 +210,54 @@
     border-top-color: CanvasText;
   }
 }
+
+/*
+ * The menu plate (2026-12-07; DESIGN.md section 17c): a choice of many values in a row of
+ * a list (Settings) stands as a compact plate showing what is chosen, with an up-and-down
+ * chevron at its end. Under the pointer the plate steps towards the ink; open, it is the
+ * one in use. The list it opens is the same list as above.
+ */
+[data-part="choice"][data-look="menu"] {
+  box-sizing: border-box;
+  gap: var(--s2);
+  height: var(--plate-h-compact);
+  min-height: var(--plate-h-compact);
+  padding: 0 var(--s3) 0 var(--s4);
+  border: 0;
+  border-radius: calc(var(--plate-h-compact) / 2);
+  background: var(--plate-fill);
+  font: 500 15px / 1 var(--font-ui);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--colour-t);
+}
+[data-part="choice"][data-look="menu"]::after {
+  width: 10px;
+  height: 14px;
+  margin: 0;
+  border: 0;
+  background: var(--gutter);
+  -webkit-mask: var(--chevron-menu) center / contain no-repeat;
+  mask: var(--chevron-menu) center / contain no-repeat;
+  rotate: none;
+}
+:root {
+  --chevron-menu: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+}
+@media (hover: hover) {
+  [data-part="choice"][data-look="menu"]:hover:enabled {
+    background: var(--plate-fill-hover);
+  }
+}
+[data-part="choice"][data-look="menu"][aria-expanded="true"] {
+  background: var(--plate-on);
+}
+[data-part="choice"][data-look="menu"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="choice"][data-look="menu"] {
+    transition: none;
+  }
+}

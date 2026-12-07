@@ -125,7 +125,8 @@ export function Tour({
   phone: boolean;
   algorithms: boolean;
   keymap: Keymap;
-  onClose(): void;
+  /** `finished`: Done on the last step, not Skip or Escape. */
+  onClose(finished?: boolean): void;
 }) {
   const steps = tourSteps(input);
   const [index, setIndex] = useState(0);
@@ -147,7 +148,7 @@ export function Tour({
 
   const go = (direction: 1 | -1) => {
     const next = stepAfter(index, steps.length, direction);
-    if (next === "done") onClose();
+    if (next === "done") onClose(true);
     else setIndex(next);
   };
   const goRef = useRef(go);
@@ -381,6 +382,13 @@ export function Tour({
         }
       >
         <div key={step} data-part="tour-step">
+          {(step === "start" || step === "scramble") && (
+            <TourPicture
+              step={step}
+              input={input}
+              startKey={keyName("start")}
+            />
+          )}
           <p ref={said} tabIndex={-1} data-part="tour-said">
             <span data-heard>{words.of(index + 1, steps.length)}. </span>
             {withKeys(text, keyName)}
@@ -403,7 +411,13 @@ export function Tour({
         </div>
         <div data-part="tour-foot">
           {!last && (
-            <button type="button" data-action="tour-skip" onClick={onClose}>
+            <button
+              type="button"
+              data-action="tour-skip"
+              data-look="plate"
+              data-size="compact"
+              onClick={() => onClose(false)}
+            >
               {words.skip}
             </button>
           )}
@@ -417,6 +431,8 @@ export function Tour({
               <button
                 type="button"
                 data-action="tour-back"
+                data-look="plate"
+                data-size="compact"
                 onClick={() => go(-1)}
               >
                 {words.back}
@@ -425,6 +441,9 @@ export function Tour({
             <button
               type="button"
               data-action={last ? "tour-done" : "tour-next"}
+              data-look="plate"
+              data-size="compact"
+              data-weight="primary"
               onClick={() => go(1)}
             >
               {last ? words.done : words.next}
@@ -433,6 +452,107 @@ export function Tour({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * A step's small drawing (DESIGN.md section 18d, 2026-12-07): lines in `dim` and `ink`
+ * that act out what the words say, on a calm loop. Hold to start: a key or a fingertip
+ * held while its bar fills, let go, the watch runs. A scramble: the pointer or a finger
+ * rests on one move after another and the face beside it turns. Under reduced motion it
+ * stands still at its telling moment.
+ */
+function TourPicture({
+  step,
+  input,
+  startKey,
+}: {
+  step: "start" | "scramble";
+  input: TourInput;
+  startKey: string;
+}) {
+  if (step === "start")
+    return (
+      <svg
+        data-part="tour-picture"
+        data-step="start"
+        data-input={input}
+        viewBox="0 0 240 64"
+        aria-hidden="true"
+        focusable="false"
+      >
+        {input === "keys" ? (
+          <g data-part="tour-press">
+            <rect
+              data-part="tour-fill"
+              x="36"
+              y="18"
+              width="100"
+              height="28"
+              rx="6"
+            />
+            <rect x="34" y="16" width="104" height="32" rx="8" />
+            <text x="86" y="36.5">
+              {startKey}
+            </text>
+          </g>
+        ) : (
+          <g data-part="tour-press">
+            <circle data-part="tour-tip" cx="86" cy="32" r="10" />
+            <circle
+              data-part="tour-hold"
+              cx="86"
+              cy="32"
+              r="18"
+              pathLength="100"
+            />
+          </g>
+        )}
+        <path data-part="tour-arrow" d="M152 32h16m-5-5l5 5-5 5" />
+        <g data-part="tour-watch">
+          <circle cx="196" cy="34" r="14" />
+          <path d="M196 16v-3M192 13h8" />
+          <path data-part="tour-hand" d="M196 34v-9" />
+        </g>
+      </svg>
+    );
+  const moves = ["R", "U", "R'", "F2", "D'"];
+  return (
+    <svg
+      data-part="tour-picture"
+      data-step="scramble"
+      data-input={input}
+      viewBox="0 0 240 64"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect data-part="tour-lit" x="34" y="18" width="28" height="28" rx="7" />
+      {moves.map((move, at) => (
+        <text key={move} x={48 + at * 30} y="37.5" data-part="tour-move">
+          {move}
+        </text>
+      ))}
+      {input === "keys" ? (
+        <path data-part="tour-pointer" d="M52 38l0 15 4-4 3 6 3-1.5-3-6h5.5z" />
+      ) : (
+        <circle data-part="tour-pointer" cx="50" cy="50" r="6" />
+      )}
+      <g data-part="tour-face">
+        {[0, 1, 2].flatMap((row) =>
+          [0, 1, 2].map((column) => (
+            <rect
+              key={`${row}${column}`}
+              data-cell={row * 3 + column}
+              x={196 + column * 10}
+              y={17 + row * 10}
+              width="8.5"
+              height="8.5"
+              rx="2"
+            />
+          )),
+        )}
+      </g>
+    </svg>
   );
 }
 
@@ -500,11 +620,14 @@ function DemoTime({
   bind(act: ((action: DemoAction) => void) | null): void;
 }) {
   const [shown, setShown] = useState<DemoAction | null>(null);
+  // A fingertip shows a swipe across the time until the person tries one.
+  const [tried, setTried] = useState(false);
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   const back = useRef(0);
   const act = (action: DemoAction) => {
     window.clearTimeout(back.current);
+    setTried(true);
     setShown(action === "undo" ? null : action);
     if (action !== "undo")
       back.current = window.setTimeout(() => setShown(null), 1600);
@@ -538,6 +661,7 @@ function DemoTime({
       aria-hidden="true"
       onPointerDown={(down) => {
         if (input !== "touch") return;
+        setTried(true);
         start.current = {
           x: down.clientX,
           y: down.clientY,
@@ -582,6 +706,7 @@ function DemoTime({
         {time}
       </output>
       <span data-part="tour-demo-word">{word}</span>
+      {input === "touch" && !tried && <span data-part="tour-demo-hint" />}
     </div>
   );
 }

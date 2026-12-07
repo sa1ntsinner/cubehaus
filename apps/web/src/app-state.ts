@@ -10,7 +10,7 @@ import {
   type Session,
   type Solve,
 } from "@cubehaus/core";
-import { parseStat, type StatId } from "@cubehaus/stats";
+import { parseStat, type StatId, statOf } from "@cubehaus/stats";
 import {
   type Layout,
   MergeError,
@@ -59,6 +59,7 @@ import {
   selectedSlots,
   sessionWindows,
   slotKey,
+  slotsFor,
   supportsStat,
 } from "./session-stats";
 import {
@@ -170,7 +171,9 @@ function penaltyOffer(
   const at = performance.now();
   if (action === "ok") return { at, kind: "clean" };
   if (action === "dnf") return { at, kind: after.dnf ? "dnf" : "dnf-off" };
-  return { at, kind: after.plus2 > before.plus2 ? "plus2" : "plus2-off" };
+  // From DNF to +2 by the choice: the solve is now a +2, whatever its count was.
+  const on = after.plus2 > before.plus2 || (before.dnf && !after.dnf);
+  return { at, kind: on ? "plus2" : "plus2-off" };
 }
 
 export interface ShownSolve {
@@ -1341,6 +1344,46 @@ export function createAppState(
       });
       return total;
     },
+    /**
+     * Each session's figures for its card in the switch (DESIGN.md section 10): how many
+     * live solves it holds and the value of its puzzle's first stat (ao5, mo3) over its
+     * newest solves, NaN while it has too few. Read only; two queries and one window a
+     * session.
+     */
+    async sessionFigures(): Promise<
+      Map<string, { count: number; stat: StatId | null; value: number }>
+    > {
+      const figures = new Map<
+        string,
+        { count: number; stat: StatId | null; value: number }
+      >();
+      await run(async () => {
+        if (!store) return;
+        const counts = await store.solves.progressCounts();
+        for (const row of await store.sessions.switchRows()) {
+          const count = counts[row.id] ?? 0;
+          const first = slotsFor(row.event)[0] ?? null;
+          const stat =
+            first && first !== "best" && first !== "mean" ? first : null;
+          const window = stat ? parseStat(stat) : null;
+          let value = Number.NaN;
+          if (window && row.last && count >= window.n) {
+            const solves = await store.solves.getStatWindow(
+              row.id,
+              row.last,
+              window.n,
+            );
+            if (solves.length === window.n)
+              value = statOf(
+                solves.map((solve) => resultValue(solve, settings.precision)),
+                window,
+              );
+          }
+          figures.set(row.id, { count, stat, value });
+        }
+      });
+      return figures;
+    },
     /** Every session with its newest solve, for the switch. */
     async switchRows(): Promise<(Session & { last: Solve | null })[]> {
       let rows: (Session & { last: Solve | null })[] = sessions.map(
@@ -1550,18 +1593,34 @@ export function createAppState(
       queue = result.then(() => {});
       return result;
     },
-    penalty(target: Solve, action: Penalty): Promise<void> {
+    /**
+     * A penalty key on the solve: `ok` clears, D turns DNF on or off, 2 adds a +2 of the
+     * person's own (or takes it off). `choose` is the three-way choice (OK, +2, DNF) on
+     * the screen: the one pressed is what the solve becomes, so +2 from DNF clears the
+     * DNF and keeps or makes one +2, and DNF keeps a +2 under it as a key does.
+     */
+    penalty(target: Solve, action: Penalty, choose = false): Promise<void> {
+      const next = (
+        solve: Pick<Solve, "plus2" | "dnf" | "inspectionMs">,
+      ): { plus2: number; dnf: boolean } =>
+        action === "ok"
+          ? { plus2: 0, dnf: false }
+          : choose
+            ? action === "dnf"
+              ? { plus2: solve.plus2, dnf: true }
+              : {
+                  plus2: solve.plus2 > 0 ? solve.plus2 : nextPlus2(solve),
+                  dnf: false,
+                }
+            : action === "dnf"
+              ? { plus2: solve.plus2, dnf: !solve.dnf }
+              : { plus2: nextPlus2(solve), dnf: solve.dnf };
       return edit(async (db) => {
         if (target.repeatOf !== undefined) {
           const repeat = again?.repeats.find((item) => item.id === target.id);
           if (!repeat) return;
           const before = { plus2: repeat.plus2, dnf: repeat.dnf };
-          const after =
-            action === "ok"
-              ? { plus2: 0, dnf: false }
-              : action === "dnf"
-                ? { ...before, dnf: !repeat.dnf }
-                : { ...before, plus2: nextPlus2(repeat) };
+          const after = next(repeat);
           if (before.plus2 === after.plus2 && before.dnf === after.dnf) return;
           await writeRepeat(db, repeat, after);
           history.push({
@@ -1575,12 +1634,7 @@ export function createAppState(
         if (!solve) return;
         if (action === "plus2" && !hasTimePenalty(solve.event)) return;
         const before = { plus2: solve.plus2, dnf: solve.dnf };
-        const after =
-          action === "ok"
-            ? { plus2: 0, dnf: false }
-            : action === "dnf"
-              ? { ...before, dnf: !solve.dnf }
-              : { ...before, plus2: nextPlus2(solve) };
+        const after = next(solve);
         if (before.plus2 === after.plus2 && before.dnf === after.dnf) return;
         await writePenalty(db, solve, after);
         history.push({

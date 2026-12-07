@@ -34,7 +34,8 @@ test.each([
       },
     }),
   );
-  const actions = html.match(/data-part="last-actions"[^>]*>(.*?)<\/div>/)?.[1];
+  // The block holds the segmented penalty's own div: take everything after it opens.
+  const actions = html.split('data-part="last-actions"')[1];
   expect(
     Array.from(
       (actions ?? "").matchAll(/data-action="([^"]+)"/g),

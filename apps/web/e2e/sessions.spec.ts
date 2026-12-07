@@ -215,6 +215,8 @@ test("S and Enter go back and forth, typing finds, aliases open events once, Tab
     await page.keyboard.type("oh");
     await expect(query).toHaveValue("oh");
     await page.keyboard.press("Enter");
+    // The second time OH is already open: wait for the switch to go, not the name.
+    await expect(sheet).toHaveCount(0);
     await expect(sessionButton(page)).toHaveText("OH");
     await expect(sessionButton(page)).toHaveAttribute("data-event", "333oh");
   }
@@ -222,6 +224,7 @@ test("S and Enter go back and forth, typing finds, aliases open events once, Tab
   await page.keyboard.type("s");
   await query.fill("скьюб");
   await page.keyboard.press("Enter");
+  await expect(sheet).toHaveCount(0);
   await expect(sessionButton(page)).toHaveAttribute("data-event", "skewb");
   expect(await sessionNames(page)).toEqual(["3×3", "Friday", "OH", "Skewb"]);
 
@@ -409,8 +412,14 @@ test("keys alone: arrows walk the grid, Alt moves a tile, Move to… groups, Bac
   await expect
     .poll(() => layoutRows(page))
     .toEqual(["▾ Mine", "  3×3", "B", "C"]);
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
+  // → walks the tiles in their order; how many presses reach C depends on how many cards
+  // stand in a row (two in the popover over the dock).
+  const pick = tileNamed(page, "C").locator('[data-action="switch-pick"]');
+  for (let press = 0; press < 4; press++) {
+    if (await pick.evaluate((element) => element === document.activeElement))
+      break;
+    await page.keyboard.press("ArrowRight");
+  }
   await focused("C");
   await page.keyboard.press("Shift+F10");
   await page.keyboard.press("ArrowDown");

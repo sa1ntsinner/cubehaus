@@ -610,9 +610,13 @@ test.describe("touch phone timer controls", () => {
       await expect(link.locator("svg")).toBeVisible();
       const box = await link.boundingBox();
       if (!box) throw new Error("Phone action has no box");
-      expect(box.width).toBe(44);
+      // In the dock's track each picture is 48 wide and 44 tall (2026-12-07).
+      expect(box.width).toBeGreaterThanOrEqual(44);
       expect(box.height).toBe(44);
-      expect(box.y).toBeCloseTo(sessionRow.y, 0);
+      expect(box.y + box.height / 2).toBeCloseTo(
+        sessionRow.y + sessionRow.height / 2,
+        0,
+      );
       for (const other of Object.values(portrait))
         expect(apart(box, other)).toBe(true);
     }

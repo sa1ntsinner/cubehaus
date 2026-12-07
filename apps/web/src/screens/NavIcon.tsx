@@ -8,7 +8,8 @@ export type NavIconName =
   | "keys"
   | "settings"
   | "help"
-  | "undo";
+  | "undo"
+  | "delete";
 
 const paths: Record<NavIconName, readonly string[]> = {
   // An open book: what is learned from, case by case.
@@ -35,6 +36,13 @@ const paths: Record<NavIconName, readonly string[]> = {
   ],
   // Back along the line it came: a head at the left, the stroke turning round to it.
   undo: ["m8.75 5.25-4 4 4 4", "M4.75 9.25h9.5a5 5 0 0 1 0 10H9.5"],
+  // A bin: its lid and handle, the body narrowing to its foot, two ribs.
+  delete: [
+    "M4.75 7h14.5",
+    "M9.5 7V5.5a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 .75.75V7",
+    "M6.5 7l.8 11.15a1.75 1.75 0 0 0 1.75 1.6h5.9a1.75 1.75 0 0 0 1.75-1.6L17.5 7",
+    "M10.25 10.75v5.5M13.75 10.75v5.5",
+  ],
   help: [
     "M8.75 9a3.25 3.25 0 1 1 4.55 3c-.8.35-1.3 1-1.3 1.85v.65",
     "M12 18h0",

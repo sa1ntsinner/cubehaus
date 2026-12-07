@@ -36,6 +36,13 @@ export function usePlateRow(
       const right = plates.offsetWidth - left - on.offsetWidth;
       plates.style.setProperty("--plate-l", `${left}px`);
       plates.style.setProperty("--plate-r", `${right}px`);
+      // The same cut across, for a row that stands upright (a sidebar).
+      const top = on.offsetTop;
+      plates.style.setProperty("--plate-t", `${top}px`);
+      plates.style.setProperty(
+        "--plate-b",
+        `${plates.offsetHeight - top - on.offsetHeight}px`,
+      );
       // Keep the plate in use whole in view, with its neighbour's edge showing when there
       // is one, so the row says it goes on.
       // In the scroller's own measure (its inset round the list counts): the first plate

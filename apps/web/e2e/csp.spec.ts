@@ -26,10 +26,7 @@ async function session(page: Page, origin: string) {
   await page.evaluate(() => {
     location.hash = "#/settings/timer";
   });
-  await choose(
-    page.locator('[data-setting="calls"] [data-part="choice"]'),
-    "voice",
-  );
+  await choose(page.locator("#setting-calls"), "voice");
   await expect
     .poll(() =>
       page.evaluate(

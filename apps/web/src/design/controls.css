@@ -193,6 +193,68 @@
 [data-look="plate"][aria-busy="true"] {
   color: color-mix(in srgb, currentColor 40%, transparent);
 }
+/* A compact plate (2026-12-07, the timer's dock and Settings' rows): the header rows' height, 40 px with a
+   fine pointer and 44 px on touch, words 15 px. */
+:is([data-look="plate"], [data-look="toggle"])[data-size="compact"] {
+  height: var(--plate-h-compact);
+  min-width: var(--plate-h-compact);
+  padding: 0 var(--s4);
+  border-radius: calc(var(--plate-h-compact) / 2);
+  font-size: 15px;
+}
+
+/*
+ * The track (2026-12-07, the timer's dock): a row of picture buttons standing in one
+ * rounded body on the `line` fill, 2 px inside it, as the segmented choice's values stand
+ * in theirs. It is not a choice: no value is brighter. Each picture is a compact round
+ * plate of its own, clear at rest, the pointer's step under the pointer; `dim` with a
+ * pointer, `ink` under it, `ink` on touch.
+ */
+[data-look="track"] {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  padding: var(--plate-inset);
+  border-radius: calc(var(--plate-h-compact) / 2);
+  background: var(--plate-fill);
+}
+[data-look="track"] > :is(a, button) {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  width: calc(var(--plate-h-compact) - 2 * var(--plate-inset) + var(--s2));
+  height: calc(var(--plate-h-compact) - 2 * var(--plate-inset));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--plate-h-compact) / 2 - var(--plate-inset));
+  background: transparent;
+  color: var(--dim);
+  -webkit-tap-highlight-color: transparent;
+  --press: 0.9;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t),
+    var(--press-t);
+}
+@media (hover: none) {
+  [data-look="track"] > :is(a, button) {
+    color: var(--ink);
+  }
+}
+@media (hover: hover) {
+  [data-look="track"] > :is(a, button):hover:not(:disabled) {
+    background: var(--plate-fill-hover);
+    color: var(--ink);
+  }
+}
+[data-look="track"] > :is(a, button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  color: var(--ink);
+}
+
 /* A row of plates: 12 px apart, wrapping, centred unless the screen says otherwise. */
 [data-look="plates"] {
   display: flex;
@@ -370,13 +432,219 @@
   color: var(--dim);
 }
 
+/* ---- the segmented look standing upright: a sidebar of views (Settings on a wide
+   window). No track: the plates stand on the page, the bright one slides between them. */
+[data-look="segmented"][data-orientation="vertical"] {
+  width: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+  mask-image: none;
+}
+[data-look="segmented"][data-orientation="vertical"]
+  > [data-part="plate-list"] {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  gap: 2px;
+}
+[data-look="segmented"][data-orientation="vertical"]
+  [data-part="plate-option"] {
+  align-items: flex-start;
+  height: 44px;
+  padding: 0 var(--s4);
+  border-radius: 12px;
+  font-size: 16px;
+}
+[data-look="segmented"][data-orientation="vertical"]
+  [data-part="plate-ground"] {
+  clip-path: inset(var(--plate-t, 0) 0 var(--plate-b, 100%) 0 round 12px);
+}
+[data-orientation="vertical"]
+  > [data-part="plate-list"][data-placed]
+  > [data-part="plate-ground"] {
+  transition: clip-path var(--spring-snappy-ms) var(--spring-snappy);
+}
+
+/*
+ * ---- the switch (2026-12-07): one thing on or off in a row of a list ----
+ * `button[role="switch"][data-look="switch"][aria-checked]`. A track with a round knob:
+ * off, the track is the plate's fill and the knob a mid grey at the left; on, the track
+ * is the ink and the knob the ground at the right. The knob crosses on the snappy spring
+ * and widens a little under a press, as the platform's does. No hue: monochrome, so a
+ * custom theme colours it too. A 44 px target round a 52 × 32 track.
+ */
+[data-look="switch"] {
+  --switch-w: 52px;
+  --switch-h: 32px;
+  --knob: calc(var(--switch-h) - 6px);
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  display: inline-block;
+  width: var(--switch-w);
+  height: var(--switch-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--switch-h) / 2);
+  background: var(--plate-fill);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  --press: 1;
+  transition: background-color 160ms ease;
+}
+/* The target reaches 44 px each way past the track. */
+[data-look="switch"]::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--switch-h) - 44px) / 2) -6px;
+}
+[data-look="switch"]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: var(--knob);
+  height: var(--knob);
+  border-radius: calc(var(--knob) / 2);
+  background: color-mix(in srgb, var(--ink) 50%, var(--plate-fill));
+  transition:
+    translate var(--spring-snappy-ms) var(--spring-snappy),
+    width 140ms var(--ease),
+    background-color 160ms ease;
+}
+[data-look="switch"][aria-checked="true"] {
+  background: var(--ink);
+}
+[data-look="switch"][aria-checked="true"]::after {
+  translate: calc(var(--switch-w) - var(--knob) - 6px) 0;
+  background: var(--ground);
+}
+[data-look="switch"]:active:not(:disabled)::after {
+  width: calc(var(--knob) + 5px);
+}
+[data-look="switch"][aria-checked="true"]:active:not(:disabled)::after {
+  translate: calc(var(--switch-w) - var(--knob) - 11px) 0;
+}
+@media (hover: hover) {
+  [data-look="switch"][aria-checked="false"]:hover:not(:disabled) {
+    background: var(--plate-fill-hover);
+  }
+}
+[data-look="switch"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-look="switch"]:disabled {
+  cursor: default;
+}
+[data-look="switch"]:disabled::after {
+  background: var(--gutter);
+}
+[data-look="switch"][aria-checked="true"]:disabled {
+  background: var(--gutter);
+}
+[data-look="switch"][aria-checked="true"]:disabled::after {
+  background: var(--plate-fill);
+}
+
+/*
+ * ---- the stepper (2026-12-07): a number set in steps, `− value +` on one plate ----
+ * `[data-look="stepper"]` holds two buttons (`[data-step="down|up"]`) and the value
+ * (`output`). The plate is the track; each step is a round plate of its own inside it.
+ */
+[data-look="stepper"] {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: var(--plate-h-compact);
+  padding: var(--plate-inset);
+  border-radius: calc(var(--plate-h-compact) / 2);
+  background: var(--plate-fill);
+}
+[data-look="stepper"] > [data-step] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--plate-h-compact) - 2 * var(--plate-inset));
+  height: calc(var(--plate-h-compact) - 2 * var(--plate-inset));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font: 500 20px / 1 var(--font-ui);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t),
+    var(--press-t);
+}
+@media (hover: hover) {
+  [data-look="stepper"] > [data-step]:hover:not(:disabled) {
+    background: var(--plate-fill-hover);
+  }
+}
+[data-look="stepper"] > [data-step]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+[data-look="stepper"] > [data-step]:disabled {
+  color: var(--gutter);
+  cursor: default;
+}
+[data-look="stepper"] > output {
+  min-width: 5ch;
+  padding-inline: var(--s1);
+  text-align: center;
+  font: 500 15px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/*
+ * ---- the group (2026-12-07): the rows of a list on one rounded ground ----
+ * `[data-look="group"]` on a list (`ul`) of rows. One level only: a group never holds a
+ * group, a card or a box. Its ground is the `line` fill; the plates in it take a step more
+ * of the ink, so a plate on it still has a body. Rows are parted by a hairline that starts
+ * at the words' edge (a rule between rows, not a line under a control).
+ */
+[data-look="group"] {
+  --plate-fill: color-mix(in srgb, var(--line), var(--ink) 9%);
+  --plate-fill-hover: color-mix(in srgb, var(--line), var(--ink) 15%);
+  --plate-on: color-mix(in srgb, var(--line), var(--ink) 22%);
+  --plate-on-hover: color-mix(in srgb, var(--line), var(--ink) 26%);
+  --field-fill: color-mix(in srgb, var(--line), var(--ink) 9%);
+  --field-fill-hover: color-mix(in srgb, var(--line), var(--ink) 13%);
+  --field-fill-focus: color-mix(in srgb, var(--line), var(--ink) 15%);
+  --group-r: 16px;
+  --group-pad: var(--s4);
+  --group-rule: color-mix(in srgb, var(--line), var(--ink) 10%);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--group-r);
+  background: var(--line);
+}
+
 @media (prefers-reduced-motion: reduce) {
   :is(
     [data-look="plate"],
     [data-look="toggle"],
     [data-look="back"],
     [data-look="capsule"],
-    [data-look="segmented"] [data-part="plate-option"]
+    [data-look="segmented"] [data-part="plate-option"],
+    [data-look="track"] > :is(a, button),
+    [data-look="switch"],
+    [data-look="switch"]::after,
+    [data-look="stepper"] > [data-step]
   ) {
     transition: none;
   }
@@ -389,9 +657,16 @@
     [data-look="plate"],
     [data-look="toggle"],
     [data-look="back"],
-    [data-look="segmented"]
+    [data-look="segmented"],
+    [data-look="track"],
+    [data-look="switch"],
+    [data-look="stepper"],
+    [data-look="group"]
   ) {
     border: 1px solid ButtonText;
+  }
+  [data-look="switch"][aria-checked="true"] {
+    background: Highlight;
   }
   [data-look="segmented"] [data-part="plate-ground"] {
     background: Highlight;

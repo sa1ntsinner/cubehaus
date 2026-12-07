@@ -6,8 +6,11 @@ import {
 } from "@cubehaus/core";
 import { type FaceLetter, frontsFor } from "@cubehaus/cube/holding";
 import {
+  type CSSProperties,
+  type KeyboardEvent,
   lazy,
   type ReactNode,
+  type Ref,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -39,6 +42,8 @@ import {
   watchTouchPhone,
 } from "../input/touch-screen";
 import { ACTIONS } from "../keys/actions";
+import { groupOf, KEY_GROUPS, shortTitle } from "../keys/groups";
+import { capsText, Keycaps } from "../keys/Keycaps";
 import {
   actionKey,
   captureKey,
@@ -62,7 +67,8 @@ import {
   type Settings as Values,
 } from "../settings";
 import type { Text } from "../text";
-import { isThemeChoice } from "../theme";
+import { isThemeChoice, type ThemeChoice } from "../theme";
+import { BASE_TOKENS, resolvedTokens } from "../theme-editor";
 import { tourWords } from "../tour-words";
 import { appVersion } from "../version";
 import {
@@ -74,13 +80,11 @@ import {
 } from "../view-size";
 import { type DataControl, useDataFiles } from "./data-files";
 import { ImportPreviewPanel } from "./Import";
+import { Segmented } from "./Segmented";
+import { Stepper, Switch } from "./Switch";
 import { Tabs } from "./Tabs";
 import { ThemeEditor } from "./ThemeEditor";
 
-const sizeChoices = Array.from(
-  { length: (SIZE_MAX - SIZE_MIN) / SIZE_STEP + 1 },
-  (_, i) => SIZE_MIN + i * SIZE_STEP,
-);
 const GestureHelp = lazy(() =>
   import("../keys/Help").then(({ Help }) => ({ default: Help })),
 );
@@ -89,6 +93,107 @@ const Welcome = lazy(() =>
 );
 // Every 0.10 s, and 0.55 s, the plan's third named hold.
 const holdChoices = [0, 100, 200, 300, 400, 500, 550, 600, 700, 800, 900, 1000];
+
+/*
+ * The grammar of every row (DESIGN.md section 17c, *The group*): a list is a rounded
+ * group (`ul[data-look="group"]`) of rows, each `li[data-setting]` with its name at the
+ * left and its control at the right; a group may have a heading over it and one quiet
+ * line under it. Controls are the shared ones: a switch for on and off, the segmented
+ * choice for two to four values, the menu plate for more, a stepper for a number, a
+ * compact plate for an action, a whole row as a link for a page.
+ */
+function Group({
+  id,
+  title,
+  action,
+  note,
+  part,
+  children,
+}: {
+  id: string;
+  title?: ReactNode;
+  /** A word at the heading's right end (Sizes' Reset). */
+  action?: ReactNode;
+  note?: ReactNode;
+  /** The list's own hook, where specs or styles name it. */
+  part?: string;
+  children: ReactNode;
+}) {
+  const heading = `settings-group-${id}`;
+  return (
+    <section
+      data-part="settings-group"
+      data-group={id}
+      aria-labelledby={title ? heading : undefined}
+    >
+      {(title || action) && (
+        <header data-part="group-head">
+          {title && <h2 id={heading}>{title}</h2>}
+          {action}
+        </header>
+      )}
+      <ul data-look="group" data-part={part}>
+        {children}
+      </ul>
+      {note && <p data-part="group-note">{note}</p>}
+    </section>
+  );
+}
+
+/** A row that is a way to a page or a sheet: the whole row is the link, a chevron at its end. */
+function LinkRow({
+  setting,
+  label,
+  href,
+  action,
+  external,
+  onClick,
+  buttonRef,
+}: {
+  setting?: string;
+  label: string;
+  href?: string;
+  action?: string;
+  external?: boolean;
+  onClick?: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
+  const inner = (
+    <>
+      <span>{label}</span>
+      <span
+        data-part="row-mark"
+        data-kind={external ? "out" : "in"}
+        aria-hidden="true"
+      />
+    </>
+  );
+  return (
+    <li data-setting={setting} data-row="link">
+      {href ? (
+        <a
+          href={href}
+          data-action={action}
+          {...(external
+            ? { target: "_blank", rel: "noopener noreferrer" }
+            : {})}
+          onClick={onClick}
+        >
+          {inner}
+        </a>
+      ) : (
+        <button
+          ref={buttonRef}
+          type="button"
+          data-action={action}
+          onClick={onClick}
+        >
+          {inner}
+        </button>
+      )}
+    </li>
+  );
+}
 
 function ShortcutSettings({
   app,
@@ -161,6 +266,85 @@ function ShortcutSettings({
         {notice}
       </p>
     ) : null;
+  const bindingRow = (spec: (typeof ACTIONS)[number]) => {
+    const bound = keysFor(view.keymap, spec.id);
+    const active = capture === spec.id;
+    const title = spec.title[language];
+    const shown = bound.length
+      ? bound.map((binding) => capsText(binding, language)).join(" · ")
+      : t.keysUnbound;
+    return (
+      <li
+        key={spec.id}
+        data-binding={spec.id}
+        data-capturing={active || undefined}
+      >
+        <span data-part="binding-name">
+          {shortTitle(spec.id, spec.title)[language]}
+        </span>
+        <button
+          type="button"
+          data-action="binding-remove"
+          disabled={!enabled || bound.length === 0}
+          aria-disabled={saving || undefined}
+          aria-label={`${t.keysRemove} · ${title}`}
+          onClick={(event) => {
+            if (saving) return;
+            // Unbound, the word is off: the keyboard goes to the keys beside it.
+            (
+              event.currentTarget.nextElementSibling as HTMLElement | null
+            )?.focus();
+            void save({ ...view.keymap, [spec.id]: [] }, spec.id);
+          }}
+        >
+          {t.keysRemove}
+        </button>
+        <button
+          type="button"
+          data-action="binding-change"
+          data-unbound={bound.length === 0 || undefined}
+          disabled={!enabled}
+          aria-disabled={saving || undefined}
+          aria-label={`${title}: ${active ? t.keysPress : shown}. ${t.keysChange}`}
+          onClick={(event) => {
+            if (saving) return;
+            event.currentTarget.focus();
+            setNotice("");
+            setCapture(active ? null : spec.id);
+          }}
+          onBlur={() =>
+            setCapture((current) => (current === spec.id ? null : current))
+          }
+          onKeyDown={(event) => {
+            if (!active || event.code === "Tab" || event.repeat) return;
+            if (event.code === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setCapture(null);
+              say(spec.id, t.keysCancel, "note");
+              return;
+            }
+            const binding = captureKey(event, !!spec.input);
+            if (!binding) return;
+            event.preventDefault();
+            event.stopPropagation();
+            void save({ ...view.keymap, [spec.id]: [binding] }, spec.id);
+          }}
+        >
+          <span data-part="binding-keys">
+            {active ? (
+              t.keysPress
+            ) : bound.length ? (
+              <Keycaps bindings={bound} language={language} />
+            ) : (
+              t.keysUnbound
+            )}
+          </span>
+        </button>
+        {noticeLine(spec.id)}
+      </li>
+    );
+  };
   return (
     <section data-part="keymap" data-open>
       {/* Read once, wherever the line under a row shows it. */}
@@ -200,39 +384,74 @@ function ShortcutSettings({
         </div>
       )}
       <div id="keymap-list" data-part="keymap-list">
-        <ul>
-          <li data-setting="tour">
-            <span>{tourWords[language].open}</span>{" "}
-            <a href="#/tour" data-action="tour-open">
-              {t.keysOpen}
-            </a>
-          </li>
-          {isTouchScreen() && (
-            <li data-setting="gestures">
-              <span>{words.gestures.guide}</span>{" "}
-              <button
-                ref={gestureButton}
-                type="button"
-                data-action="settings-gestures"
-                onClick={() => setGuideOpen(true)}
-              >
-                {t.keysOpen}
-              </button>
-            </li>
-          )}
+        <Group id="keys-ways">
           {keys && (
-            <>
-              <li data-setting="commands">
-                <span>{words.paletteTitle}</span>{" "}
-                <a href="#/commands" data-action="commands-open">
-                  {t.keysOpen}
-                </a>
-              </li>
-              <li data-setting="keyboard-reset">
-                <span>{t.keysAll}</span>{" "}
+            <LinkRow
+              setting="commands"
+              label={words.paletteTitle}
+              href="#/commands"
+              action="commands-open"
+            />
+          )}
+          {isTouchScreen() && (
+            <LinkRow
+              setting="gestures"
+              label={words.gestures.guide}
+              action="settings-gestures"
+              buttonRef={gestureButton}
+              onClick={() => setGuideOpen(true)}
+            />
+          )}
+          <LinkRow
+            setting="tour"
+            label={tourWords[language].open}
+            href="#/tour"
+            action="tour-open"
+          />
+        </Group>
+        {keys &&
+          KEY_GROUPS.map((group) => {
+            const specs = ACTIONS.filter(
+              (spec) => groupOf(spec.id) === group.id,
+            );
+            return specs.length === 0 ? null : (
+              <Group
+                key={group.id}
+                id={`keys-${group.id}`}
+                title={group.title[language]}
+                part="bindings"
+              >
+                {specs.map(bindingRow)}
+              </Group>
+            );
+          })}
+        {keys && (
+          <Group id="keys-reset">
+            <li data-setting="keyboard-reset">
+              <span>{t.keysAll}</span>
+              <span data-part="row-actions">
+                {resetFrom && (
+                  <button
+                    type="button"
+                    data-action="keyboard-reset-undo"
+                    data-look="plate"
+                    data-size="compact"
+                    onClick={() => {
+                      const before = resetFrom;
+                      setResetFrom(null);
+                      setNotice("");
+                      void save(before, null);
+                    }}
+                  >
+                    {words.undo}
+                  </button>
+                )}
                 <button
                   type="button"
                   data-action="keyboard-reset"
+                  data-look="plate"
+                  data-size="compact"
+                  data-tone="quiet"
                   // Not disabled while saving: a disabled control drops the keyboard's focus.
                   disabled={!enabled}
                   aria-disabled={saving || undefined}
@@ -253,121 +472,23 @@ function ShortcutSettings({
                 >
                   {t.keysReset}
                 </button>
-                {resetFrom && (
-                  <button
-                    type="button"
-                    data-action="keyboard-reset-undo"
-                    onClick={() => {
-                      const before = resetFrom;
-                      setResetFrom(null);
-                      setNotice("");
-                      void save(before, null);
-                    }}
-                  >
-                    {words.undo}
-                  </button>
-                )}
-                {noticeLine(null)}
-              </li>
-            </>
-          )}
-        </ul>
-        {keys && (
-          <ul data-part="bindings">
-            {ACTIONS.map((spec) => {
-              const keys = keysFor(view.keymap, spec.id);
-              const active = capture === spec.id;
-              const title = spec.title[language];
-              const shown = keys.length
-                ? keys.map(label).join(" · ")
-                : t.keysUnbound;
-              return (
-                <li
-                  key={spec.id}
-                  data-binding={spec.id}
-                  data-capturing={active || undefined}
-                >
-                  <span data-part="binding-name">{title}</span>
-                  <button
-                    type="button"
-                    data-action="binding-remove"
-                    disabled={!enabled || keys.length === 0}
-                    aria-disabled={saving || undefined}
-                    aria-label={`${t.keysRemove} · ${title}`}
-                    onClick={(event) => {
-                      if (saving) return;
-                      // Unbound, the word is off: the keyboard goes to the keys beside it.
-                      (
-                        event.currentTarget
-                          .nextElementSibling as HTMLElement | null
-                      )?.focus();
-                      void save({ ...view.keymap, [spec.id]: [] }, spec.id);
-                    }}
-                  >
-                    {t.keysRemove}
-                  </button>
-                  <button
-                    type="button"
-                    data-action="binding-change"
-                    data-unbound={keys.length === 0 || undefined}
-                    disabled={!enabled}
-                    aria-disabled={saving || undefined}
-                    aria-label={`${title}: ${active ? t.keysPress : shown}. ${t.keysChange}`}
-                    onClick={(event) => {
-                      if (saving) return;
-                      event.currentTarget.focus();
-                      setNotice("");
-                      setCapture(active ? null : spec.id);
-                    }}
-                    onBlur={() =>
-                      setCapture((current) =>
-                        current === spec.id ? null : current,
-                      )
-                    }
-                    onKeyDown={(event) => {
-                      if (!active || event.code === "Tab" || event.repeat)
-                        return;
-                      if (event.code === "Escape") {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        setCapture(null);
-                        say(spec.id, t.keysCancel, "note");
-                        return;
-                      }
-                      const binding = captureKey(event, !!spec.input);
-                      if (!binding) return;
-                      event.preventDefault();
-                      event.stopPropagation();
-                      void save(
-                        { ...view.keymap, [spec.id]: [binding] },
-                        spec.id,
-                      );
-                    }}
-                  >
-                    <span data-part="binding-keys">
-                      {active ? t.keysPress : shown}
-                    </span>
-                  </button>
-                  {noticeLine(spec.id)}
-                </li>
-              );
-            })}
-          </ul>
+              </span>
+              {noticeLine(null)}
+            </li>
+          </Group>
         )}
       </div>
     </section>
   );
 }
 
-// A plain list: the label, then its control. Language, calls, hold, the
-// running display and decimals hold for every session; inspection and entry
-// belong to the session on screen, as the I and E keys change them.
 /** The six colours, white and yellow first, then round the sides. */
 const COLOUR_ORDER: readonly FaceLetter[] = ["U", "D", "F", "R", "B", "L"];
 
 /**
- * Settings is five short lists, one on screen at a time, picked from a row of words. A
- * phone has no keys: its fifth is More, the rows of second rank folded together.
+ * Settings is five short lists, one on screen at a time, picked from a row of words (a
+ * sidebar on a wide window). A phone has no keys: its fifth is More, the rows of second
+ * rank folded together.
  */
 export const SETTINGS_SECTIONS = [
   "session",
@@ -386,6 +507,15 @@ function lastSection() {
   } catch {
     return "";
   }
+}
+
+/** A window wide and tall enough for the sections as a sidebar beside the rows. */
+const sidebarQuery = "(min-width: 960px) and (min-height: 501px)";
+const isWide = () => matchMedia(sidebarQuery).matches;
+function watchWide(change: () => void) {
+  const media = matchMedia(sidebarQuery);
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
 }
 
 function SplitSettings({
@@ -420,6 +550,7 @@ function SplitSettings({
         <label htmlFor="setting-splits">{words.title}</label>
         <Choice
           id="setting-splits"
+          data-look="menu"
           value={choice}
           disabled={!enabled}
           onChange={(picked) => {
@@ -481,6 +612,8 @@ function SplitSettings({
               />
               <button
                 type="button"
+                data-look="plate"
+                data-size="compact"
                 aria-label={words.remove(index + 1)}
                 disabled={!enabled || names.length <= 2}
                 onClick={() =>
@@ -496,6 +629,8 @@ function SplitSettings({
         <li data-setting="split-add">
           <button
             type="button"
+            data-look="plate"
+            data-size="compact"
             disabled={!enabled}
             onClick={() => {
               const part = latest.current.length + 1;
@@ -507,6 +642,149 @@ function SplitSettings({
         </li>
       )}
     </>
+  );
+}
+
+/**
+ * The theme as small pictures of the timer in it (DESIGN.md section 5, *Appearance*): the
+ * ground, a line of scramble in the theme's turn colours, the time and a column of the
+ * file. System is the dark and the light halves; Custom is the saved theme's own colours.
+ * A radio group: one Tab stop, ← → walk it, a press chooses.
+ */
+const THEMES: readonly ThemeChoice[] = ["system", "dark", "light", "custom"];
+function ThemePreview({
+  colours,
+}: {
+  colours: {
+    ground: string;
+    ink: string;
+    dim: string;
+    line: string;
+    prime: string;
+    double: string;
+  };
+}) {
+  return (
+    <span
+      data-part="theme-picture"
+      style={
+        {
+          "--pv-ground": colours.ground,
+          "--pv-ink": colours.ink,
+          "--pv-dim": colours.dim,
+          "--pv-line": colours.line,
+          "--pv-prime": colours.prime,
+          "--pv-double": colours.double,
+        } as CSSProperties
+      }
+    >
+      <span data-part="pv-scramble">
+        <i />
+        <i data-c="prime" />
+        <i />
+        <i data-c="double" />
+        <i />
+        <i data-c="prime" />
+        <i />
+      </span>
+      <span data-part="pv-time">12.34</span>
+      <span data-part="pv-file">
+        <i />
+        <i />
+        <i data-on="" />
+        <i />
+      </span>
+    </span>
+  );
+}
+function ThemePicker({
+  value,
+  names,
+  custom,
+  disabled,
+  onChange,
+}: {
+  value: ThemeChoice;
+  names: Record<ThemeChoice, string>;
+  custom: ReturnType<typeof resolvedTokens> | null;
+  disabled: boolean;
+  onChange: (theme: ThemeChoice) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    const at = THEMES.indexOf(value);
+    const next =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? THEMES[Math.min(at + 1, THEMES.length - 1)]
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? THEMES[Math.max(at - 1, 0)]
+          : event.key === "Home"
+            ? THEMES[0]
+            : event.key === "End"
+              ? THEMES[THEMES.length - 1]
+              : undefined;
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (next !== value) onChange(next);
+    list.current
+      ?.querySelector<HTMLElement>(`[role="radio"][data-value="${next}"]`)
+      ?.focus({ preventScroll: true });
+  };
+  const dark = BASE_TOKENS.dark;
+  const light = BASE_TOKENS.light;
+  return (
+    <div
+      ref={list}
+      id="setting-theme"
+      role="radiogroup"
+      aria-labelledby="settings-group-theme"
+      data-part="theme-choices"
+      data-value={value}
+      onKeyDown={keys}
+    >
+      {THEMES.map((theme) => {
+        const on = theme === value;
+        return (
+          // biome-ignore lint/a11y/useSemanticElements: a picture that presses as every control does; a native radio cannot hold it.
+          <button
+            key={theme}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={on ? 0 : -1}
+            data-value={theme}
+            data-on={on ? "" : undefined}
+            disabled={disabled}
+            onClick={() => {
+              if (!on) onChange(theme);
+            }}
+          >
+            <span data-part="theme-frame" data-theme-choice={theme}>
+              {theme === "system" ? (
+                <>
+                  <ThemePreview colours={dark} />
+                  <ThemePreview colours={light} />
+                </>
+              ) : (
+                <ThemePreview
+                  colours={
+                    theme === "dark"
+                      ? dark
+                      : theme === "light"
+                        ? light
+                        : (custom ?? dark)
+                  }
+                />
+              )}
+            </span>
+            <span data-part="theme-name" data-label={names[theme]}>
+              {names[theme]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -529,6 +807,7 @@ export function Settings({
 }) {
   const phone = useSyncExternalStore(watchTouchPhone, isTouchPhone);
   const keys = useSyncExternalStore(watchKeys, keysShown);
+  const wide = useSyncExternalStore(watchWide, isWide);
   const [hardwareSheet, setHardwareSheet] = useState(false);
   const [resetAsking, setResetAsking] = useState(false);
   const [resetDone, setResetDone] = useState(false);
@@ -576,7 +855,7 @@ export function Settings({
       ?.focus({ preventScroll: true });
   }, []);
   useLayoutEffect(() => {
-    const close = (event: KeyboardEvent) => {
+    const close = (event: globalThis.KeyboardEvent) => {
       if (
         event.defaultPrevented ||
         event.repeat ||
@@ -701,114 +980,126 @@ export function Settings({
       true,
     );
   };
+  /** A row whose control a `<label>` can name (a switch, a menu, a field). */
   const row = (
     key: string,
     label: string,
     control: (id: string) => ReactNode,
   ) => (
     <li data-setting={key}>
-      <label htmlFor={`setting-${key}`}>{label}</label>{" "}
+      <label htmlFor={`setting-${key}`}>{label}</label>
       {control(`setting-${key}`)}
     </li>
   );
+  /** A row whose control is a group (segmented, stepper): the name labels it by id. */
+  const groupRow = (
+    key: string,
+    label: string,
+    control: (id: string, labelId: string) => ReactNode,
+  ) => (
+    <li data-setting={key}>
+      <span id={`setting-${key}-label`}>{label}</span>
+      {control(`setting-${key}`, `setting-${key}-label`)}
+    </li>
+  );
+  const switchRow = (
+    key: string,
+    label: string,
+    checked: boolean,
+    onChange: (on: boolean) => void,
+    value?: readonly [string, string],
+  ) =>
+    row(key, label, (id) => (
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={!enabled}
+        value={value}
+        onChange={onChange}
+      />
+    ));
+  const segmentedRow = <Id extends string>(
+    key: string,
+    label: string,
+    options: readonly Id[],
+    value: Id,
+    name: (id: Id) => string,
+    onChange: (id: Id) => void,
+    heard?: (id: Id) => string,
+  ) =>
+    groupRow(key, label, (id, labelId) => (
+      <Segmented
+        id={id}
+        part={`setting-${key}-choice`}
+        size="compact"
+        labelledBy={labelId}
+        label={label}
+        options={options}
+        value={value}
+        disabled={!enabled}
+        name={name}
+        onChange={onChange}
+        item={heard ? (each) => ({ "aria-label": heard(each) }) : undefined}
+      />
+    ));
   // The two keys of a two-hand start, as Settings › Shortcuts binds them.
-  const handKey = (id: "timer.handLeft" | "timer.handRight") => {
-    const [binding] = keysFor(view.keymap, id);
-    return binding
-      ? keyLabel(binding, isMacPlatform(), values.language)
-      : t.keysUnbound;
-  };
-  const startModeRow = row("startMode", t.startMode, (id) => (
-    <Choice
-      id={id}
-      value={values.startMode}
-      disabled={!enabled}
-      onChange={(picked) =>
-        set("startMode", picked === "two-hand" ? "two-hand" : "space")
-      }
-    >
-      <option value="space">{t.startSpace}</option>
-      <option value="two-hand">
-        {t.startTwoHandKeys(
-          handKey("timer.handLeft"),
-          handKey("timer.handRight"),
-        )}
-      </option>
-    </Choice>
-  ));
-  const precisionRow = row("precision", t.precision, (id) => (
-    <Choice
-      id={id}
-      value={values.precision}
-      disabled={!enabled}
-      onChange={(picked) => set("precision", picked === "3" ? 3 : 2)}
-    >
-      <option value="2">2</option>
-      <option value="3">3</option>
-    </Choice>
-  ));
-  const algorithmsRow = row("algorithms", t.algorithmsRow, (id) => (
-    <Choice
-      id={id}
-      value={values.algorithms ? "on" : "off"}
-      disabled={!enabled}
-      onChange={(picked) => set("algorithms", picked === "on")}
-    >
-      <option value="off">{t.onOff.off}</option>
-      <option value="on">{t.onOff.on}</option>
-    </Choice>
-  ));
+  const handBindings = (["timer.handLeft", "timer.handRight"] as const)
+    .map((id) => keysFor(view.keymap, id)[0])
+    .filter((binding): binding is string => !!binding);
+  const startModeRow = segmentedRow(
+    "startMode",
+    t.startMode,
+    ["space", "two-hand"] as const,
+    values.startMode,
+    (id) => (id === "space" ? t.startSpace : t.startTwoHand),
+    (picked) => set("startMode", picked),
+  );
+  const precisionRow = segmentedRow(
+    "precision",
+    t.precision,
+    ["2", "3"] as const,
+    values.precision === 3 ? "3" : "2",
+    (id) => (id === "3" ? "12.345" : "12.34"),
+    (picked) => set("precision", picked === "3" ? 3 : 2),
+    (id) => id,
+  );
+  const algorithmsRow = switchRow(
+    "algorithms",
+    t.algorithmsRow,
+    values.algorithms,
+    (on) => set("algorithms", on),
+  );
   const awakeRow =
     canKeepAwake() &&
-    row("awake", t.awake, (id) => (
-      <Choice
-        id={id}
-        value={values.awake ? "on" : "off"}
-        disabled={!enabled}
-        onChange={(picked) => set("awake", picked === "on")}
-      >
-        <option value="on">{t.onOff.on}</option>
-        <option value="off">{t.onOff.off}</option>
-      </Choice>
-    ));
+    switchRow("awake", t.awake, values.awake, (on) => set("awake", on));
   // The phone app's haptics: a row only where there are any (section 15a).
   const vibrationRow =
     inPhoneApp() &&
-    row("vibration", t.vibration, (id) => (
-      <Choice
-        id={id}
-        value={values.vibration ? "on" : "off"}
-        disabled={!enabled}
-        onChange={(picked) => set("vibration", picked === "on")}
-      >
-        <option value="on">{t.onOff.on}</option>
-        <option value="off">{t.onOff.off}</option>
-      </Choice>
-    ));
+    switchRow("vibration", t.vibration, values.vibration, (on) =>
+      set("vibration", on),
+    );
   // The one row that sets the open session apart: off, the rows above are every
   // session's; on, they are this session's own.
   const apartRow =
     session &&
     offersApart &&
-    row("apart", t.apart, (id) => (
-      <Choice
-        id={id}
-        value={view.apart ? "on" : "off"}
-        disabled={!enabled}
-        onChange={(picked) => void app.setApart(session.id, picked === "on")}
-      >
-        <option value="off">{t.onOff.off}</option>
-        <option value="on">{t.onOff.on}</option>
-      </Choice>
-    ));
-  // The last row of the list, as `All shortcuts` / `Reset`: one question in a line under
-  // it, then every setting goes back to its default. Solves are not settings.
+    switchRow(
+      "apart",
+      t.apart,
+      view.apart,
+      (on) => void app.setApart(session.id, on),
+    );
+  // The last row of Data: one question in a line under it, then every setting goes back
+  // to its default. Solves are not settings.
   const resetRow = (
     <li data-setting="reset-all">
-      <span>{t.resetAll}</span>{" "}
+      <span>{t.resetAll}</span>
       <button
         type="button"
         data-action="reset-all"
+        data-look="plate"
+        data-size="compact"
+        data-tone="quiet"
         disabled={!enabled}
         aria-expanded={resetAsking}
         onClick={() => {
@@ -821,27 +1112,34 @@ export function Settings({
       </button>
       {resetAsking && (
         <p data-part="backup-confirm" data-for="reset-all">
-          {t.resetAllAsk}{" "}
-          <button
-            type="button"
-            data-action="reset-all-confirm"
-            onClick={() => {
-              setResetAsking(false);
-              void app.resetSettings().then((before) => {
-                setResetUndo(before);
-                setResetDone(true);
-              });
-            }}
-          >
-            {t.resetAllAction}
-          </button>{" "}
-          <button
-            type="button"
-            data-action="reset-all-cancel"
-            onClick={() => setResetAsking(false)}
-          >
-            {t.resetAllCancel}
-          </button>
+          <span>{t.resetAllAsk}</span>
+          <span data-part="row-actions">
+            <button
+              type="button"
+              data-action="reset-all-cancel"
+              data-look="plate"
+              data-size="compact"
+              onClick={() => setResetAsking(false)}
+            >
+              {t.resetAllCancel}
+            </button>
+            <button
+              type="button"
+              data-action="reset-all-confirm"
+              data-look="plate"
+              data-size="compact"
+              data-tone="danger"
+              onClick={() => {
+                setResetAsking(false);
+                void app.resetSettings().then((before) => {
+                  setResetUndo(before);
+                  setResetDone(true);
+                });
+              }}
+            >
+              {t.resetAllAction}
+            </button>
+          </span>
         </p>
       )}
       <p data-part="reset-result" role="status">
@@ -852,6 +1150,8 @@ export function Settings({
             <button
               type="button"
               data-action="reset-all-undo"
+              data-look="plate"
+              data-size="compact"
               onClick={() => {
                 const before = resetUndo;
                 setResetUndo(null);
@@ -866,31 +1166,19 @@ export function Settings({
       </p>
     </li>
   );
-  const recordCueRow = row("recordCue", t.recordCue, (id) => (
-    <Choice
-      id={id}
-      value={values.recordCue ? "on" : "off"}
-      disabled={!enabled}
-      onChange={(picked) => set("recordCue", picked === "on")}
-    >
-      <option value="on">{t.onOff.on}</option>
-      <option value="off">{t.onOff.off}</option>
-    </Choice>
-  ));
-  const todayRow = row("today", t.today, (id) => (
-    <Choice
-      id={id}
-      value={values.today ? "on" : "off"}
-      disabled={!enabled}
-      onChange={(picked) => set("today", picked === "on")}
-    >
-      <option value="on">{t.onOff.on}</option>
-      <option value="off">{t.onOff.off}</option>
-    </Choice>
-  ));
+  const recordCueRow = switchRow(
+    "recordCue",
+    t.recordCue,
+    values.recordCue,
+    (on) => set("recordCue", on),
+  );
+  const todayRow = switchRow("today", t.today, values.today, (on) =>
+    set("today", on),
+  );
   const holdingTopRow = row("holdingTop", t.holdingTop, (id) => (
     <Choice
       id={id}
+      data-look="menu"
       value={values.holding[0]}
       disabled={!enabled}
       onChange={(picked) => {
@@ -910,6 +1198,7 @@ export function Settings({
   const holdingFrontRow = row("holdingFront", t.holdingFront, (id) => (
     <Choice
       id={id}
+      data-look="menu"
       value={values.holding[1]}
       disabled={!enabled}
       onChange={(picked) => set("holding", `${values.holding[0]}${picked}`)}
@@ -921,120 +1210,107 @@ export function Settings({
       ))}
     </Choice>
   ));
-  const resetAveragesButton = Object.hasOwn(
+  const resetAveragesRow = Object.hasOwn(
     values.statSlots,
     slotKey(session?.event ?? "333", values.layout),
   ) && (
-    <button
-      type="button"
-      data-action="reset-averages"
-      onClick={() => void app.resetStatSlots()}
-    >
-      {words.resetAverages}
-    </button>
+    <li data-setting="reset-averages">
+      <span>{t.statsLabel}</span>
+      <button
+        type="button"
+        data-action="reset-averages"
+        data-look="plate"
+        data-size="compact"
+        aria-label={words.resetAverages}
+        onClick={() => void app.resetStatSlots()}
+      >
+        {t.statsReset}
+      </button>
+    </li>
   );
-  const sizeRows = (
-    <>
-      <h2>{words.sizes.title}</h2>
-      <ul data-part="sizes">
-        {VIEW_PARTS.map((part) =>
-          row(`size-${part}`, words.sizes.part[part], (id) => (
-            <Choice
-              id={id}
-              data-size-control={part}
-              value={values.sizes[part]}
-              disabled={!enabled}
-              onChange={(picked) =>
-                set("sizes", {
-                  ...values.sizes,
-                  [part]: Number(picked),
-                })
-              }
-            >
-              {sizeChoices.map((percent) => (
-                <option key={percent} value={percent}>
-                  {percent} %
-                </option>
-              ))}
-            </Choice>
-          )),
-        )}
-      </ul>
-      {VIEW_PARTS.some((part) => values.sizes[part] !== 100) && (
+  const sizeGroup = (
+    <Group
+      id="sizes"
+      title={words.sizes.title}
+      part="sizes"
+      action={
+        VIEW_PARTS.some((part) => values.sizes[part] !== 100) && (
+          <button
+            type="button"
+            data-action="reset-sizes"
+            data-look="plate"
+            data-size="compact"
+            disabled={!enabled}
+            onClick={() => set("sizes", DEFAULT_SIZES)}
+          >
+            {words.sizes.reset}
+          </button>
+        )
+      }
+    >
+      {VIEW_PARTS.map((part) =>
+        groupRow(`size-${part}`, words.sizes.part[part], (id, labelId) => (
+          <Stepper
+            id={id}
+            aria-labelledby={labelId}
+            data-size-control={part}
+            label={words.sizes.part[part]}
+            less={t.sizeLess}
+            more={t.sizeMore}
+            value={values.sizes[part]}
+            min={SIZE_MIN}
+            max={SIZE_MAX}
+            step={SIZE_STEP}
+            format={(percent) => `${percent} %`}
+            disabled={!enabled}
+            onChange={(percent) =>
+              set("sizes", { ...values.sizes, [part]: percent })
+            }
+          />
+        )),
+      )}
+    </Group>
+  );
+  const exportRow = (
+    format: "cstimer" | "csv",
+    setting: string,
+    label: string,
+    sessionAction: string,
+    allAction: string,
+  ) => (
+    <li data-setting={setting}>
+      <span id={`data-${setting}`}>{label}</span>
+      <span data-part="export-choice">
         <button
           type="button"
-          data-action="reset-sizes"
-          disabled={!enabled}
-          onClick={() => set("sizes", DEFAULT_SIZES)}
+          data-action={sessionAction}
+          data-look="plate"
+          data-size="compact"
+          aria-describedby={`data-${setting}`}
+          disabled={!exportEnabled || busy || !view.current}
+          onClick={() => {
+            setExportedFrom(format);
+            void files.saveExport(format, view.current ?? undefined);
+          }}
         >
-          {words.sizes.reset}
+          {t.exportSession}
         </button>
-      )}
-    </>
-  );
-  const exportRows = (
-    <>
-      <li data-setting="export-cstimer">
-        <span id="data-export-cstimer">{t.exportCsTimer}</span>{" "}
-        <span data-part="export-choice">
-          <button
-            type="button"
-            data-action="export-cstimer-session"
-            aria-describedby="data-export-cstimer"
-            disabled={!exportEnabled || busy || !view.current}
-            onClick={() => {
-              setExportedFrom("cstimer");
-              void files.saveExport("cstimer", view.current ?? undefined);
-            }}
-          >
-            {t.exportSession}
-          </button>
-          <button
-            type="button"
-            data-action="export-cstimer"
-            aria-describedby="data-export-cstimer"
-            disabled={!exportEnabled || busy}
-            onClick={() => {
-              setExportedFrom("cstimer");
-              void files.saveExport("cstimer");
-            }}
-          >
-            {t.exportAll}
-          </button>
-        </span>
-      </li>
-      {under("export", exportedFrom === "cstimer")}
-      <li data-setting="export-csv">
-        <span id="data-export-csv">{t.exportCsv}</span>{" "}
-        <span data-part="export-choice">
-          <button
-            type="button"
-            data-action="export-csv-session"
-            aria-describedby="data-export-csv"
-            disabled={!exportEnabled || busy || !view.current}
-            onClick={() => {
-              setExportedFrom("csv");
-              void files.saveExport("csv", view.current ?? undefined);
-            }}
-          >
-            {t.exportSession}
-          </button>
-          <button
-            type="button"
-            data-action="export-csv"
-            aria-describedby="data-export-csv"
-            disabled={!exportEnabled || busy}
-            onClick={() => {
-              setExportedFrom("csv");
-              void files.saveExport("csv");
-            }}
-          >
-            {t.exportAll}
-          </button>
-        </span>
-      </li>
-      {under("export", exportedFrom === "csv")}
-    </>
+        <button
+          type="button"
+          data-action={allAction}
+          data-look="plate"
+          data-size="compact"
+          aria-describedby={`data-${setting}`}
+          disabled={!exportEnabled || busy}
+          onClick={() => {
+            setExportedFrom(format);
+            void files.saveExport(format);
+          }}
+        >
+          {t.exportAll}
+        </button>
+      </span>
+    </li>
   );
   const accountTitle = accountWords(words.language).title;
   const accountRoute =
@@ -1067,8 +1343,17 @@ export function Settings({
       </main>
     );
   }
+  const backupsHere =
+    view.dbState?.kind === "persistent" && view.dbState.backups
+      ? view.dbState.backups
+      : null;
   return (
-    <main data-look="page" data-part="settings" data-no-timer>
+    <main
+      data-look="page"
+      data-part="settings"
+      data-layout={wide ? "sidebar" : "tabs"}
+      data-no-timer
+    >
       <a href="#/" data-action="settings-close" data-look="back" data-back>
         {words.backToTimer}
       </a>
@@ -1087,451 +1372,466 @@ export function Settings({
           {t.busy}
         </p>
       )}
-      <Tabs
-        part="settings-sections"
-        ids={sections}
-        selected={section}
-        label={t.title}
-        panel="settings-panel"
-        href={(id) => `#/settings/${id}`}
-        item={(id) => ({ id: `settings-tab-${id}`, "data-section": id })}
-        name={(id) =>
-          id === "keys" && !keys ? words.gestures.title : t.sections[id]
-        }
-        // One screen: Back leaves Settings, it does not walk the sections.
-        choose={(id) => replaceRoute(`#/settings/${id}`)}
-      />
-      <div
-        key={section}
-        id="settings-panel"
-        role="tabpanel"
-        aria-labelledby={`settings-tab-${section}`}
-        data-part="settings-section"
-      >
-        {section === "session" && session && (
-          // The settings of solving: every session's, or this one's own when it is
-          // set apart (the last row; settings.ts `scopedSettings`).
-          <>
-            <ul data-part="settings-session-rows">
-              {/* Blindfolded and Fewest Moves have no inspection to switch. */}
-              {session &&
-                eventInfo(session.event).inspectionMs !== null &&
-                row("inspection", t.inspection, (id) => (
-                  <Choice
-                    id={id}
-                    value={values.inspection}
-                    disabled={!enabled}
-                    onChange={(picked) =>
-                      set(
-                        "inspection",
-                        picked === "off" ? "off" : "official",
-                        true,
-                      )
-                    }
-                  >
-                    <option value="official">
-                      {t.inspectionChoices.official}
-                    </option>
-                    <option value="off">{t.inspectionChoices.off}</option>
-                  </Choice>
-                ))}
-              {allowsSplits(session.event, values.entry) && (
-                <SplitSettings
-                  key={session.id}
-                  value={values.splits}
-                  presets={hasSplitPresets(session.event)}
-                  enabled={enabled}
-                  words={words.splits}
-                  save={(value) => set("splits", value, true)}
-                />
-              )}
-              {session?.event === "333" && (
-                <li data-setting="training">
-                  <span>{words.drill.setting}</span>{" "}
-                  <span data-part="training-choice">
-                    <span data-part="training-current">
-                      {drillName(values.training, words) ??
-                        words.drill.official}
-                    </span>{" "}
+      <div data-part="settings-body">
+        <nav data-part="settings-nav" aria-label={t.title}>
+          <Tabs
+            part="settings-sections"
+            ids={sections}
+            selected={section}
+            label={t.title}
+            panel="settings-panel"
+            orientation={wide ? "vertical" : undefined}
+            href={(id) => `#/settings/${id}`}
+            item={(id) => ({ id: `settings-tab-${id}`, "data-section": id })}
+            name={(id) =>
+              id === "keys" && !keys ? words.gestures.title : t.sections[id]
+            }
+            // One screen: Back leaves Settings, it does not walk the sections.
+            choose={(id) => replaceRoute(`#/settings/${id}`)}
+          />
+        </nav>
+        <div
+          key={section}
+          id="settings-panel"
+          role="tabpanel"
+          aria-labelledby={`settings-tab-${section}`}
+          data-part="settings-section"
+          data-section={section}
+        >
+          {section === "session" && session && (
+            // The settings of solving: every session's, or this one's own when it is
+            // set apart (the last row; settings.ts `scopedSettings`).
+            <>
+              <Group id="solving" part="settings-session-rows">
+                {/* Blindfolded and Fewest Moves have no inspection to switch. */}
+                {eventInfo(session.event).inspectionMs !== null &&
+                  switchRow(
+                    "inspection",
+                    t.inspection,
+                    values.inspection !== "off",
+                    (on) => set("inspection", on ? "official" : "off", true),
+                    ["official", "off"],
+                  )}
+                {allowsSplits(session.event, values.entry) && (
+                  <SplitSettings
+                    key={session.id}
+                    value={values.splits}
+                    presets={hasSplitPresets(session.event)}
+                    enabled={enabled}
+                    words={words.splits}
+                    save={(value) => set("splits", value, true)}
+                  />
+                )}
+                {session.event === "333" && (
+                  <li data-setting="training">
+                    <span>{words.drill.setting}</span>
                     <a
                       href="#/drills"
                       data-action="training-open"
-                      // Heard alone, "Change" says nothing of what it changes.
+                      data-look="plate"
+                      data-size="compact"
+                      // Heard alone, the drill's name says nothing of what it changes.
                       aria-label={`${words.drill.setting}: ${drillName(values.training, words) ?? words.drill.official}. ${words.drill.change}`}
                     >
-                      {words.drill.change}
+                      <span data-part="training-current">
+                        {drillName(values.training, words) ??
+                          words.drill.official}
+                      </span>
                     </a>
-                  </span>
-                </li>
+                  </li>
+                )}
+              </Group>
+              {session.event === "333" && (
+                <Group id="cross" title={t.groups.cross}>
+                  {segmentedRow(
+                    "cross",
+                    t.cross,
+                    ["any", "assigned"] as const,
+                    values.cross === "assigned" ? "assigned" : "any",
+                    (id) => t.crossChoices[id],
+                    (picked) => set("cross", picked, true),
+                  )}
+                  {values.cross === "assigned" && (
+                    <li data-setting="crossColours">
+                      <span id="setting-crossColours">{t.crossColours}</span>
+                      <fieldset
+                        data-part="cross-colours"
+                        aria-labelledby="setting-crossColours"
+                      >
+                        {CROSS_COLOURS.map((colour) => (
+                          <button
+                            key={colour}
+                            type="button"
+                            data-action="cross-colour"
+                            data-look="toggle"
+                            data-size="compact"
+                            data-colour={colour}
+                            aria-pressed={inPlay.includes(colour)}
+                            disabled={!enabled}
+                            onClick={() => toggleColour(colour)}
+                          >
+                            <span data-part="cross-chip">
+                              <span
+                                data-part="cross-swatch"
+                                data-face={faceOfCrossColour(colour)}
+                                aria-hidden="true"
+                              />
+                              {words.cross.name[colour]}
+                            </span>
+                          </button>
+                        ))}
+                      </fieldset>
+                    </li>
+                  )}
+                </Group>
               )}
-              {session?.event === "333" &&
-                row("cross", t.cross, (id) => (
+              {apartRow && <Group id="apart">{apartRow}</Group>}
+            </>
+          )}
+          {section === "timer" && (
+            <>
+              <Group
+                id="start"
+                note={
+                  keys &&
+                  values.timerInput === "keys" &&
+                  values.startMode === "two-hand" &&
+                  handBindings.length > 0 && (
+                    <span data-part="hand-note">
+                      <Keycaps
+                        bindings={handBindings}
+                        language={values.language}
+                      />
+                      <span>{t.startHandsNote}</span>
+                    </span>
+                  )
+                }
+              >
+                {session &&
+                  timed &&
+                  segmentedRow(
+                    "entry",
+                    t.entry,
+                    ["timer", "typing"] as const,
+                    values.entry === "typing" ? "typing" : "timer",
+                    (id) => (id === "timer" ? words.timer : words.entry.typing),
+                    (picked) => set("entry", picked, true),
+                  )}
+                {timed && (
+                  <HardwareRows
+                    values={values}
+                    enabled={enabled}
+                    set={(value) => set("timerInput", value)}
+                    sheet={hardwareSheet || connectRoute}
+                    onSheet={(open) => {
+                      setHardwareSheet(open);
+                      if (!open && connectRoute)
+                        replaceRoute("#/settings/timer");
+                    }}
+                  />
+                )}
+                {keys && values.timerInput === "keys" && startModeRow}
+                {row("holdMs", t.holdMs, (id) => (
                   <Choice
                     id={id}
-                    value={values.cross}
+                    data-look="menu"
+                    value={values.holdMs}
                     disabled={!enabled}
-                    onChange={(picked) =>
-                      set(
-                        "cross",
-                        picked === "assigned" ? "assigned" : "any",
-                        true,
-                      )
-                    }
+                    onChange={(picked) => set("holdMs", Number(picked))}
                   >
-                    <option value="any">{t.crossChoices.any}</option>
-                    <option value="assigned">{t.crossChoices.assigned}</option>
+                    {(holdChoices.includes(values.holdMs)
+                      ? holdChoices
+                      : [...holdChoices, values.holdMs].sort((a, b) => a - b)
+                    ).map((ms) => (
+                      <option key={ms} value={ms}>
+                        {t.holdValue(ms)}
+                      </option>
+                    ))}
                   </Choice>
                 ))}
-              {session?.event === "333" && values.cross === "assigned" && (
-                <li data-setting="crossColours">
-                  <span id="setting-crossColours">{t.crossColours}</span>{" "}
-                  <fieldset
-                    data-part="cross-colours"
-                    aria-labelledby="setting-crossColours"
-                  >
-                    {CROSS_COLOURS.map((colour) => (
-                      <button
-                        key={colour}
-                        type="button"
-                        data-action="cross-colour"
-                        data-colour={colour}
-                        aria-pressed={inPlay.includes(colour)}
-                        disabled={!enabled}
-                        onClick={() => toggleColour(colour)}
-                      >
-                        <span
-                          data-part="cross-swatch"
-                          data-face={faceOfCrossColour(colour)}
-                          aria-hidden="true"
-                        />
-                        {words.cross.name[colour]}
-                      </button>
-                    ))}
-                  </fieldset>
-                </li>
+              </Group>
+              <Group id="running" title={t.groups.solving}>
+                {segmentedRow(
+                  "running",
+                  t.running,
+                  ["hundredths", "tenths", "seconds", "hidden"] as const,
+                  values.running,
+                  (id) =>
+                    id === "hundredths"
+                      ? "12.34"
+                      : id === "tenths"
+                        ? "12.3"
+                        : id === "seconds"
+                          ? "12"
+                          : t.runningChoices.hidden,
+                  (picked) => set("running", picked),
+                  (id) => t.runningChoices[id],
+                )}
+                {segmentedRow(
+                  "calls",
+                  t.calls,
+                  ["off", "tick", "voice"] as const,
+                  values.calls,
+                  (id) => t.callChoices[id],
+                  (picked) => set("calls", picked),
+                )}
+                {precisionRow}
+              </Group>
+              {(vibrationRow || awakeRow || algorithmsRow) && (
+                <Group id="device">
+                  {vibrationRow}
+                  {awakeRow}
+                  {algorithmsRow}
+                </Group>
               )}
-              {apartRow}
-            </ul>
-          </>
-        )}
-        {section === "timer" && (
-          <ul>
-            {session &&
-              timed &&
-              row("entry", t.entry, (id) => (
-                <Choice
-                  id={id}
-                  value={values.entry}
-                  disabled={!enabled}
-                  onChange={(picked) =>
-                    set("entry", picked === "typing" ? "typing" : "timer", true)
-                  }
-                >
-                  <option value="timer">{words.timer}</option>
-                  <option value="typing">{words.entry.typing}</option>
-                </Choice>
-              ))}
-            {timed && (
-              <HardwareRows
-                values={values}
-                enabled={enabled}
-                set={(value) => set("timerInput", value)}
-                sheet={hardwareSheet || connectRoute}
-                onSheet={(open) => {
-                  setHardwareSheet(open);
-                  if (!open && connectRoute) replaceRoute("#/settings/timer");
-                }}
-              />
-            )}
-            {keys && values.timerInput === "keys" && startModeRow}
-            {row("holdMs", t.holdMs, (id) => (
-              <Choice
-                id={id}
-                value={values.holdMs}
-                disabled={!enabled}
-                onChange={(picked) => set("holdMs", Number(picked))}
-              >
-                {(holdChoices.includes(values.holdMs)
-                  ? holdChoices
-                  : [...holdChoices, values.holdMs].sort((a, b) => a - b)
-                ).map((ms) => (
-                  <option key={ms} value={ms}>
-                    {t.holdValue(ms)}
-                  </option>
-                ))}
-              </Choice>
-            ))}
-            {row("running", t.running, (id) => (
-              <Choice
-                id={id}
-                value={values.running}
-                disabled={!enabled}
-                onChange={(picked) => {
-                  const value = picked;
-                  set(
-                    "running",
-                    value === "hundredths" ||
-                      value === "tenths" ||
-                      value === "hidden"
-                      ? value
-                      : "seconds",
-                  );
-                }}
-              >
-                <option value="tenths">{t.runningChoices.tenths}</option>
-                <option value="hundredths">
-                  {t.runningChoices.hundredths}
-                </option>
-                <option value="seconds">{t.runningChoices.seconds}</option>
-                <option value="hidden">{t.runningChoices.hidden}</option>
-              </Choice>
-            ))}
-            {row("calls", t.calls, (id) => (
-              <Choice
-                id={id}
-                value={values.calls}
-                disabled={!enabled}
-                onChange={(picked) => {
-                  const value = picked;
-                  set(
-                    "calls",
-                    value === "voice"
-                      ? "voice"
-                      : value === "off"
-                        ? "off"
-                        : "tick",
-                  );
-                }}
-              >
-                <option value="tick">{t.callChoices.tick}</option>
-                <option value="voice">{t.callChoices.voice}</option>
-                <option value="off">{t.callChoices.off}</option>
-              </Choice>
-            ))}
-            {vibrationRow}
-            {precisionRow}
-            {awakeRow}
-            {algorithmsRow}
-            {!phone && (
-              <PairingRows
-                host={hostPad}
-                enabled={enabled}
-                language={values.language}
-              />
-            )}
-          </ul>
-        )}
-        {section === "look" && (
-          <>
-            <ul>
-              {row("language", t.language, (id) => (
-                <Choice
-                  id={id}
-                  value={values.language}
-                  disabled={!enabled}
-                  onChange={(picked) =>
-                    set("language", picked === "ru" ? "ru" : "en")
-                  }
-                >
-                  {/* Each language's name is written in that language, and read in it. */}
-                  <option value="en" lang="en">
-                    {t.languages.en}
-                  </option>
-                  <option value="ru" lang="ru">
-                    {t.languages.ru}
-                  </option>
-                </Choice>
-              ))}
-              {row("theme", t.theme, (id) => (
-                <Choice
-                  id={id}
-                  value={values.theme}
-                  disabled={!enabled}
-                  onChange={(picked) => {
-                    const value = picked;
-                    if (value === "custom") void chooseCustom();
-                    else if (isThemeChoice(value)) set("theme", value);
-                  }}
-                >
-                  <option value="system">{t.themeChoices.system}</option>
-                  <option value="dark">{t.themeChoices.dark}</option>
-                  <option value="light">{t.themeChoices.light}</option>
-                  <option value="custom">{t.themeChoices.custom}</option>
-                </Choice>
-              ))}
-              {row("layout", t.layout, (id) => (
-                <Choice
-                  id={id}
-                  value={values.layout}
-                  disabled={!enabled}
-                  onChange={(picked) => {
-                    const next = picked;
-                    if (isLayout(next)) set("layout", next);
-                  }}
-                >
-                  <option value="lift">{t.layouts.lift}</option>
-                  <option value="times">{t.layouts.times}</option>
-                  <option value="focus">{t.layouts.focus}</option>
-                </Choice>
-              ))}
-              {recordCueRow}
-              {todayRow}
-              {holdingTopRow}
-              {holdingFrontRow}
-            </ul>
-            {resetAveragesButton}
-            {values.theme === "custom" && view.customTheme && (
-              <ThemeEditor
-                app={app}
-                saved={view.customTheme}
-                enabled={enabled}
-                words={words}
-              />
-            )}
-            {sizeRows}
-          </>
-        )}
-        {section === "keys" && (
-          <ShortcutSettings
-            app={app}
-            view={view}
-            words={words}
-            enabled={enabled}
-            keys={keys}
-          />
-        )}
-        {section === "more" && (
-          // A phone's second rank: the gestures, then what is set once and left.
-          <>
+              {!phone && (
+                <Group id="pad">
+                  <PairingRows
+                    host={hostPad}
+                    enabled={enabled}
+                    language={values.language}
+                  />
+                </Group>
+              )}
+            </>
+          )}
+          {section === "look" && (
+            <>
+              <Group id="theme" title={t.groups.theme} part="theme">
+                <li data-setting="theme">
+                  <ThemePicker
+                    value={values.theme}
+                    names={t.themeChoices}
+                    custom={
+                      view.customTheme ? resolvedTokens(view.customTheme) : null
+                    }
+                    disabled={!enabled}
+                    onChange={(value) => {
+                      if (value === "custom") void chooseCustom();
+                      else if (isThemeChoice(value)) set("theme", value);
+                    }}
+                  />
+                </li>
+              </Group>
+              {values.theme === "custom" && view.customTheme && (
+                <ThemeEditor
+                  app={app}
+                  saved={view.customTheme}
+                  enabled={enabled}
+                  words={words}
+                />
+              )}
+              <Group id="view">
+                {segmentedRow(
+                  "layout",
+                  t.layout,
+                  ["lift", "times", "focus"] as const,
+                  isLayout(values.layout) ? values.layout : "lift",
+                  (id) => t.layouts[id],
+                  (picked) => set("layout", picked),
+                )}
+                {recordCueRow}
+                {todayRow}
+                {resetAveragesRow}
+                {segmentedRow(
+                  "language",
+                  t.language,
+                  ["en", "ru"] as const,
+                  values.language === "ru" ? "ru" : "en",
+                  (id) => t.languages[id],
+                  (picked) => set("language", picked),
+                )}
+              </Group>
+              <Group id="hand" title={t.groups.hand}>
+                {holdingTopRow}
+                {holdingFrontRow}
+              </Group>
+              {sizeGroup}
+            </>
+          )}
+          {section === "keys" && (
             <ShortcutSettings
               app={app}
               view={view}
               words={words}
               enabled={enabled}
-              keys={false}
+              keys={keys}
             />
-            <ul data-part="data" data-group="about">
-              <AboutRows words={t} />
-            </ul>
-          </>
-        )}
-        {section === "data" && (
-          <>
-            <ul data-part="data">
-              <AccountRow
-                client={account}
-                language={words.language}
-                from="#/settings/data"
-                text="everywhere"
+          )}
+          {section === "more" && (
+            // A phone's second rank: the gestures, then what is set once and left.
+            <>
+              <ShortcutSettings
+                app={app}
+                view={view}
+                words={words}
+                enabled={enabled}
+                keys={false}
               />
-              <li
-                data-setting="import"
-                onDragOver={(event) => {
-                  if (
-                    importEnabled &&
-                    !busy &&
-                    event.dataTransfer.types.includes("Files")
-                  )
-                    event.preventDefault();
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  const file = event.dataTransfer.files[0];
-                  if (file && importEnabled && !busy)
-                    void files.choose(file, "import");
-                }}
-              >
-                <span id="data-import">{t.importFrom}</span>{" "}
-                <label data-action="import-file">
-                  {t.restoreChoose}
-                  <input
-                    type="file"
-                    accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv"
-                    aria-describedby="data-import"
-                    ref={picker}
-                    disabled={!importEnabled || busy}
-                    onChange={({ currentTarget }) => {
-                      const file = currentTarget.files?.[0];
-                      currentTarget.value = "";
-                      if (file) void files.choose(file, "import");
-                    }}
-                  />
-                </label>
-              </li>
-              {under("import")}
-              <li data-setting="backup">
-                <span id="data-backup">{t.backup}</span>{" "}
-                <button
-                  type="button"
-                  data-action="backup-save"
-                  aria-describedby="data-backup"
-                  disabled={!dataEnabled || busy}
-                  onClick={() => void files.saveBackup()}
-                >
-                  {t.backupSave}
-                </button>
-              </li>
-              {under("backup")}
-              <li data-setting="restore">
-                <span id="data-restore">{t.restore}</span>{" "}
-                <label data-action="backup-restore">
-                  {t.restoreChoose}
-                  <input
-                    type="file"
-                    accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv"
-                    aria-describedby="data-restore"
-                    ref={restorePicker}
-                    disabled={!dataEnabled || busy}
-                    onChange={({ currentTarget }) => {
-                      const file = currentTarget.files?.[0];
-                      currentTarget.value = "";
-                      if (file) void files.choose(file, "restore");
-                    }}
-                  />
-                </label>
-              </li>
-              {under("restore")}
-              {earlier && (
-                <li data-setting="earlier">
-                  <span id="data-earlier">{t.earlier}</span>{" "}
+              <Group id="about" title={t.about} part="data">
+                <AboutRows words={t} />
+              </Group>
+            </>
+          )}
+          {section === "data" && (
+            <>
+              <AccountOffer client={account} language={words.language} />
+              <Group id="backup" part="data">
+                <li data-setting="backup">
+                  <span id="data-backup">{t.backup}</span>
                   <button
                     type="button"
-                    data-action="earlier-add"
-                    aria-describedby="data-earlier"
-                    disabled={busy}
-                    onClick={() => void files.addEarlier()}
+                    data-action="backup-save"
+                    data-look="plate"
+                    data-size="compact"
+                    aria-describedby="data-backup"
+                    disabled={!dataEnabled || busy}
+                    onClick={() => void files.saveBackup()}
                   >
-                    {t.earlierAdd}
+                    {t.backupSave}
                   </button>
                 </li>
+                {under("backup")}
+                <li data-setting="restore">
+                  <span id="data-restore">{t.restore}</span>
+                  <label
+                    data-action="backup-restore"
+                    data-look="plate"
+                    data-size="compact"
+                  >
+                    {t.restoreChoose}
+                    <input
+                      type="file"
+                      accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv"
+                      aria-describedby="data-restore"
+                      ref={restorePicker}
+                      disabled={!dataEnabled || busy}
+                      onChange={({ currentTarget }) => {
+                        const file = currentTarget.files?.[0];
+                        currentTarget.value = "";
+                        if (file) void files.choose(file, "restore");
+                      }}
+                    />
+                  </label>
+                </li>
+                {under("restore")}
+                {earlier && (
+                  <li data-setting="earlier">
+                    <span id="data-earlier">{t.earlier}</span>
+                    <button
+                      type="button"
+                      data-action="earlier-add"
+                      data-look="plate"
+                      data-size="compact"
+                      aria-describedby="data-earlier"
+                      disabled={busy}
+                      onClick={() => void files.addEarlier()}
+                    >
+                      {t.earlierAdd}
+                    </button>
+                  </li>
+                )}
+                {earlier && under("earlier")}
+              </Group>
+              <Group id="files" title={t.importExport} part="data">
+                <li
+                  data-setting="import"
+                  onDragOver={(event) => {
+                    if (
+                      importEnabled &&
+                      !busy &&
+                      event.dataTransfer.types.includes("Files")
+                    )
+                      event.preventDefault();
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const file = event.dataTransfer.files[0];
+                    if (file && importEnabled && !busy)
+                      void files.choose(file, "import");
+                  }}
+                >
+                  <span id="data-import">{t.importFrom}</span>
+                  <label
+                    data-action="import-file"
+                    data-look="plate"
+                    data-size="compact"
+                  >
+                    {t.restoreChoose}
+                    <input
+                      type="file"
+                      accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv"
+                      aria-describedby="data-import"
+                      ref={picker}
+                      disabled={!importEnabled || busy}
+                      onChange={({ currentTarget }) => {
+                        const file = currentTarget.files?.[0];
+                        currentTarget.value = "";
+                        if (file) void files.choose(file, "import");
+                      }}
+                    />
+                  </label>
+                </li>
+                {under("import")}
+                {exportRow(
+                  "cstimer",
+                  "export-cstimer",
+                  t.exportCsTimer,
+                  "export-cstimer-session",
+                  "export-cstimer",
+                )}
+                {under("export", exportedFrom === "cstimer")}
+                {exportRow(
+                  "csv",
+                  "export-csv",
+                  t.exportCsv,
+                  "export-csv-session",
+                  "export-csv",
+                )}
+                {under("export", exportedFrom === "csv")}
+              </Group>
+              {backupsHere && (
+                <BackupSettings app={app} backups={backupsHere} words={words} />
               )}
-              {earlier && under("earlier")}
-              {exportRows}
-              {resetRow}
-              {!phone &&
-                !(
-                  view.dbState?.kind === "persistent" && view.dbState.backups
-                ) && <AboutRows words={t} />}
-            </ul>
-            {view.dbState?.kind === "persistent" && view.dbState.backups && (
-              <BackupSettings
-                app={app}
-                backups={view.dbState.backups}
-                words={words}
-              />
-            )}
-            {!phone &&
-              view.dbState?.kind === "persistent" &&
-              view.dbState.backups && (
-                <ul data-part="data">
+              {!phone && (
+                <Group id="about" title={t.about} part="data">
                   <AboutRows words={t} />
-                </ul>
+                </Group>
               )}
-            <SupportRows words={t} />
-          </>
-        )}
+              <SupportRows words={t} />
+              <Group id="reset" part="data">
+                {resetRow}
+              </Group>
+            </>
+          )}
+        </div>
       </div>
     </main>
+  );
+}
+
+/** Signed out: the one row that offers an account, in a group of its own. */
+function AccountOffer({
+  client,
+  language,
+}: {
+  client: AccountClient;
+  language: "en" | "ru";
+}) {
+  const { account, available } = useSyncExternalStore(
+    client.subscribe,
+    client.snapshot,
+  );
+  if (account || !available) return null;
+  return (
+    <Group id="account" part="data">
+      <AccountRow
+        client={client}
+        language={language}
+        from="#/settings/data"
+        text="everywhere"
+      />
+    </Group>
   );
 }
 
@@ -1545,42 +1845,29 @@ function AboutRows({
     privacy: string;
     rules: string;
     licences: string;
-    keysOpen: string;
     version: string;
   };
 }) {
   return (
     <>
-      <li data-setting="privacy">
-        <span id="data-privacy">{words.privacy}</span>{" "}
-        <a
-          href="privacy.html"
-          data-action="page-open"
-          aria-describedby="data-privacy"
-        >
-          {words.keysOpen}
-        </a>
-      </li>
-      <li data-setting="rules">
-        <span id="data-rules">{words.rules}</span>{" "}
-        <a
-          href="terms.html"
-          data-action="page-open"
-          aria-describedby="data-rules"
-        >
-          {words.keysOpen}
-        </a>
-      </li>
-      <li data-setting="licences">
-        <span id="data-licences">{words.licences}</span>{" "}
-        <a
-          href="licenses.html"
-          data-action="page-open"
-          aria-describedby="data-licences"
-        >
-          {words.keysOpen}
-        </a>
-      </li>
+      <LinkRow
+        setting="privacy"
+        label={words.privacy}
+        href="privacy.html"
+        action="page-open"
+      />
+      <LinkRow
+        setting="rules"
+        label={words.rules}
+        href="terms.html"
+        action="page-open"
+      />
+      <LinkRow
+        setting="licences"
+        label={words.licences}
+        href="licenses.html"
+        action="page-open"
+      />
       <VersionRow label={words.version} />
     </>
   );
@@ -1589,23 +1876,23 @@ function AboutRows({
 function SupportRows({ words }: { words: Text["settings"] }) {
   const links = supportLinks(words, inPhoneApp());
   return (
-    <section aria-labelledby="settings-support" data-part="settings-support">
+    <section
+      aria-labelledby="settings-support"
+      data-part="settings-group"
+      data-group="support"
+    >
       {/* The heading is the way to the support page; the lines under it go out. */}
-      <h2 id="settings-support">
-        <a href="support.html" data-action="support-page">
-          {words.support}
-        </a>
-      </h2>
-      <ul>
+      <header data-part="group-head">
+        <h2 id="settings-support">
+          <a href="support.html" data-action="support-page">
+            {words.support}
+          </a>
+        </h2>
+      </header>
+      <ul data-look="group" data-part="settings-support">
         {links.map(
           ([label, url]) =>
-            url && (
-              <li key={url}>
-                <a href={url} target="_blank" rel="noopener noreferrer">
-                  {label}
-                </a>
-              </li>
-            ),
+            url && <LinkRow key={url} label={label} href={url} external />,
         )}
       </ul>
     </section>
@@ -1718,81 +2005,99 @@ function BackupSettings({
 
   const newest = copies[0];
   return (
-    <>
-      <h2>{t.backups}</h2>
-      <ul data-part="backups">
-        <li data-setting="backup-folder">
-          <span>{t.backupFolder}</span>{" "}
-          <span data-part="backup-value">
-            <output title={folder}>
-              <span>{folder}</span>
-            </output>
-            <button
-              type="button"
-              data-action="backup-folder"
-              disabled={busy}
-              onClick={() => void choose()}
-            >
-              {t.backupFolderChange}
-            </button>
+    <Group
+      id="backups"
+      title={t.backups}
+      part="backups"
+      note={
+        <>
+          {asking && (
+            <span data-part="backup-confirm">
+              <span>{t.backupConfirm(when(asking))}</span>
+              <span data-part="row-actions">
+                <button
+                  type="button"
+                  data-action="backup-cancel"
+                  data-look="plate"
+                  data-size="compact"
+                  disabled={busy}
+                  onClick={() => setAsking(null)}
+                >
+                  {t.backupCancel}
+                </button>
+                <button
+                  type="button"
+                  data-action="backup-confirm"
+                  data-look="plate"
+                  data-size="compact"
+                  data-tone="danger"
+                  disabled={busy}
+                  onClick={() => void restore(asking)}
+                >
+                  {t.backupRestore}
+                </button>
+              </span>
+            </span>
+          )}
+          <span
+            data-part="data-result"
+            data-kind={error ? "error" : undefined}
+            role="status"
+          >
+            {error ? t.backupError(error) : status}
           </span>
-        </li>
-        <li data-setting="backup-last">
-          <span>{t.backupLast}</span>{" "}
-          <span data-part="backup-value">
-            <output>{newest ? when(newest) : t.backupNone}</output>
-            <button
-              type="button"
-              data-action="backup-now"
-              disabled={busy}
-              onClick={() => void copyNow()}
-            >
-              {error ? t.backupRetry : t.backupNow}
-            </button>
-          </span>
-        </li>
-        {copies.map((copy) => (
-          <li key={copy.id} data-backup={copy.id}>
-            <span>{when(copy)}</span>{" "}
-            <button
-              type="button"
-              data-action="backup-restore-copy"
-              disabled={busy}
-              onClick={() => setAsking(copy)}
-            >
-              {t.backupRestore}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {asking && (
-        <p data-part="backup-confirm">
-          {t.backupConfirm(when(asking))}{" "}
+        </>
+      }
+    >
+      <li data-setting="backup-folder">
+        <span>{t.backupFolder}</span>
+        <span data-part="backup-value">
+          <output title={folder}>
+            <span>{folder}</span>
+          </output>
           <button
             type="button"
-            data-action="backup-confirm"
+            data-action="backup-folder"
+            data-look="plate"
+            data-size="compact"
             disabled={busy}
-            onClick={() => void restore(asking)}
+            onClick={() => void choose()}
+          >
+            {t.backupFolderChange}
+          </button>
+        </span>
+      </li>
+      <li data-setting="backup-last">
+        <span>{t.backupLast}</span>
+        <span data-part="backup-value">
+          <output>{newest ? when(newest) : t.backupNone}</output>
+          <button
+            type="button"
+            data-action="backup-now"
+            data-look="plate"
+            data-size="compact"
+            disabled={busy}
+            onClick={() => void copyNow()}
+          >
+            {error ? t.backupRetry : t.backupNow}
+          </button>
+        </span>
+      </li>
+      {copies.map((copy) => (
+        <li key={copy.id} data-backup={copy.id}>
+          <span>{when(copy)}</span>
+          <button
+            type="button"
+            data-action="backup-restore-copy"
+            data-look="plate"
+            data-size="compact"
+            disabled={busy}
+            onClick={() => setAsking(copy)}
           >
             {t.backupRestore}
-          </button>{" "}
-          <button
-            type="button"
-            data-action="backup-cancel"
-            disabled={busy}
-            onClick={() => setAsking(null)}
-          >
-            {t.backupCancel}
           </button>
-        </p>
-      )}
-      <p
-        data-part="data-result"
-        data-kind={error ? "error" : undefined}
-        role="status"
-      >
-        {error ? t.backupError(error) : status}
-      </p>
-    </>
+        </li>
+      ))}
+    </Group>
   );
 }

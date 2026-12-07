@@ -1,3 +1,4 @@
+import { eventInfo } from "@cubehaus/core";
 import { memo, useEffect, useRef, useState } from "react";
 import type { AppState, AppView } from "../app-state";
 import type { GestureId } from "../gesture-hints";
@@ -32,6 +33,7 @@ export const Sessions = memo(function Sessions({
   ready,
   onLearned,
   menu,
+  expanded,
 }: {
   app: AppState;
   view: AppView;
@@ -42,6 +44,8 @@ export const Sessions = memo(function Sessions({
   onLearned?(id: GestureId): void;
   /** A phone: a long press opens a few words over the name. */
   menu?: SessionMenu | undefined;
+  /** The sessions are open above it. */
+  expanded?: boolean;
 }) {
   const enabled =
     view.dbState?.kind === "persistent" || view.dbState?.kind === "memory";
@@ -127,9 +131,12 @@ export const Sessions = memo(function Sessions({
         ref={name}
         type="button"
         data-action="session-switch"
+        data-look="plate"
+        data-size="compact"
         data-id={current?.id}
         data-event={current?.event}
         data-long={(current && [...current.name].length > 8) || undefined}
+        aria-expanded={expanded}
         aria-haspopup="dialog"
         aria-label={
           current ? `${text.sessions}: ${current.name}` : text.sessions
@@ -171,7 +178,36 @@ export const Sessions = memo(function Sessions({
           onOpen(click.currentTarget);
         }}
       >
-        {current?.name}
+        {current && (
+          // The puzzle's short label leads, in `dim`, where the name does not already say
+          // it (`3×3 · Practice`; a session named `3×3` says it once). Drawn by CSS, so
+          // the button's text stays the name.
+          <span
+            data-part="session-name"
+            data-mark={
+              current.name.includes(eventInfo(current.event).label)
+                ? undefined
+                : eventInfo(current.event).label
+            }
+          >
+            {current.name}
+          </span>
+        )}
+        {current && (
+          // Up: the sessions open above it.
+          <svg
+            aria-hidden="true"
+            data-part="session-chevron"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.25"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M6 15l6-6 6 6" />
+          </svg>
+        )}
       </button>
       {open && menu && (
         <div

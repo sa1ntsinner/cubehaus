@@ -34,6 +34,9 @@ export function Segmented<Id extends string>({
   item,
   size,
   children,
+  id,
+  labelledBy,
+  disabled,
 }: {
   options: readonly Id[];
   /** The value in use; null when none of these is (a child may hold it). */
@@ -44,10 +47,16 @@ export function Segmented<Id extends string>({
   /** The control's own hook (`data-part`), beside the shared `data-look`. */
   part: string;
   /** Each value's own hooks and tip (`data-action`, `data-level`, `title` …). */
-  item?: (id: Id) => Record<string, string | undefined>;
+  item?: ((id: Id) => Record<string, string | undefined>) | undefined;
   /** `compact`: a screen's header row (40 px with a fine pointer, 44 on touch). */
   size?: "compact";
   children?: ReactNode;
+  /** The group's own id (a row of a list names it, as `#setting-…`). */
+  id?: string;
+  /** Named by the row's label instead of `label` (which then is not read). */
+  labelledBy?: string;
+  /** Every value unavailable (section 17a): kept in place, its words `gutter`. */
+  disabled?: boolean;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -107,8 +116,12 @@ export function Segmented<Id extends string>({
     <div ref={row} data-look="segmented" data-part={part} data-size={size}>
       <div
         ref={list}
+        id={id}
         role="radiogroup"
-        aria-label={label}
+        aria-label={labelledBy ? undefined : label}
+        aria-labelledby={labelledBy}
+        aria-disabled={disabled || undefined}
+        data-value={value ?? undefined}
         data-part="plate-list"
         onKeyDown={keys}
       >
@@ -128,6 +141,7 @@ export function Segmented<Id extends string>({
               data-value={id}
               data-label={text}
               data-on={on ? "" : undefined}
+              disabled={disabled}
               {...item?.(id)}
               onClick={() => {
                 if (!on) onChange(id);

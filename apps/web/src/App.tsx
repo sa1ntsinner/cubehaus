@@ -58,6 +58,7 @@ import { tellDesktopLanguage } from "./desktop-language";
 import { followDesktopQuit } from "./desktop-quit";
 import { inMacDesktopApp, writeDesktopWidgetSnapshot } from "./desktop-widgets";
 import { allowHaptics } from "./feel/haptics";
+import { leavePopover } from "./feel/popover";
 import { leaveScreen, screenArrived, screenShown } from "./feel/screens";
 import { leaveSheet } from "./feel/sheet";
 import { LEARN_SOLVES, readLearned, writeLearned } from "./first-minute";
@@ -133,6 +134,7 @@ import {
   usePhoneCommentBar,
   usePhoneTimeLayout,
 } from "./screens/Timer";
+import { TourEntry } from "./screens/TourEntry";
 import { listed } from "./session-order";
 import { selectedSlots } from "./session-stats";
 import { activeSplitNames, coloursInPlay } from "./settings";
@@ -140,14 +142,20 @@ import { createSocialReader } from "./social/reader";
 import { createLocalStats, type LocalStats } from "./social/stats";
 import { socialWords } from "./social/words";
 import type { LoadedSeed } from "./testing/load";
-import { gestureList, type Text, textFor } from "./text";
+import { gestureList, gestureMarks, type Text, textFor } from "./text";
 import {
   readCustomMirror,
   readThemeMirror,
   showThemeImage,
   watchTheme,
 } from "./theme";
-import { markTourSeen, readTourSeen, showTourAtStart } from "./tour";
+import {
+  markTourSeen,
+  readTourEntry,
+  readTourSeen,
+  showTourAtStart,
+  writeTourEntry,
+} from "./tour";
 import { tourWords } from "./tour-words";
 import { runUpdates } from "./updates";
 import { sessionTimerConfig, useTimer } from "./useTimer";
@@ -688,8 +696,24 @@ export function App({
   }, [tourFirst, firstRun, view.current]);
   const touring =
     route === "#/tour" || (firstRun && (route === "" || route === "#/"));
-  const closeTour = () => {
+  // Skipped at the start, the tour waits on the timer as a plate (screens/TourEntry.tsx)
+  // until it is taken, finished or put away. The empty test state shows it.
+  const [tourEntry, setTourEntry] = useState(
+    () =>
+      seed?.state === "empty" ||
+      (!seed && readTourEntry(deviceStorage()) === "waiting"),
+  );
+  const endTourEntry = () => {
+    if (!seed) writeTourEntry(deviceStorage(), "done");
+    setTourEntry(false);
+  };
+  const closeTour = (finished = false) => {
     markTourSeen(deviceStorage());
+    if (finished) endTourEntry();
+    else if (tourFirst) {
+      writeTourEntry(deviceStorage(), "waiting");
+      setTourEntry(true);
+    }
     setTourFirst(false);
     if (location.hash === "#/tour") replaceRoute("#/");
     // The keys are the timer's again at once: Space starts a solve.
@@ -811,6 +835,17 @@ export function App({
             hostPad={hostPad}
             account={account}
             localStats={localStats}
+            tourEntry={
+              tourEntry && !touring
+                ? {
+                    open: () => {
+                      endTourEntry();
+                      location.hash = "#/tour";
+                    },
+                    hide: endTourEntry,
+                  }
+                : undefined
+            }
           />
           {over && <div data-part="under-dim" aria-hidden="true" />}
           {touring && view.current !== null && (
@@ -1005,6 +1040,7 @@ function TimerPage({
   hostPad,
   account,
   localStats,
+  tourEntry,
 }: {
   app: AppState;
   view: AppView;
@@ -1023,6 +1059,8 @@ function TimerPage({
   moveLine: ReactNode;
   hostPad: HostPad;
   account: AccountClient;
+  /** The tour's way in, while it is offered (screens/TourEntry.tsx). */
+  tourEntry?: { open(): void; hide(): void } | undefined;
 }) {
   const seed = import.meta.env.VITE_TEST_HOOKS === "1" ? fixture : undefined;
   const dbKind = view.dbState?.kind;
@@ -3117,7 +3155,7 @@ function TimerPage({
       : name;
   };
   const statusNav = (
-    <nav data-no-timer data-phone-nav={phone || undefined}>
+    <nav data-no-timer data-look="track" data-phone-nav={phone || undefined}>
       {drawnOffer && (
         // After a delete or a penalty on a phone: Undo for six seconds, as a picture
         // beside the screens' own, in no one's place (DESIGN.md section 18b).
@@ -3666,7 +3704,10 @@ function TimerPage({
               const sheet = document.querySelector<HTMLDialogElement>(
                 'dialog[open][data-part="switch"][data-layout="grid"]',
               );
-              if (sheet) leaveSheet(sheet, () => closeNow.current());
+              // Over the dock with a pointer, it goes back into the session plate.
+              if (sheet?.hasAttribute("data-anchored"))
+                leavePopover(sheet, () => flushSync(() => closeNow.current()));
+              else if (sheet) leaveSheet(sheet, () => closeNow.current());
               else closeDialog();
             }}
           />
@@ -3701,6 +3742,8 @@ function TimerPage({
                 ? undefined
                 : gestureList(words, phone, view.settings.algorithms)
             }
+            marks={gestureMarks(phone, view.settings.algorithms)}
+            markGroups={words.gestures.on}
             closeLabel={words.backToTimer}
             commandsLabel={words.paletteTitle}
             onCommands={() => setModal("palette")}
@@ -3918,6 +3961,7 @@ function TimerPage({
           }}
           ready={gesturesReady}
           onLearned={learned}
+          expanded={modal === "switch"}
           menu={
             phone && editable
               ? {
@@ -3946,6 +3990,14 @@ function TimerPage({
               : undefined
           }
         />
+        {tourEntry && !timerActive && !inspecting && (
+          <TourEntry
+            label={words.tourEntry}
+            hide={words.tourEntryHide}
+            onOpen={tourEntry.open}
+            onHide={tourEntry.hide}
+          />
+        )}
         {moveLine &&
           !timerActive &&
           view.unsaved === 0 &&

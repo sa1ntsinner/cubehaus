@@ -1,97 +1,329 @@
-/* The page's column (controls.css): the way back on its edge, the title in the shared
-   size, the list in up to three columns across the window. */
+/*
+ * The key list (keys/Help.tsx; DESIGN.md section 18). The page's column (controls.css):
+ * the way back on its edge, the title in the shared size with the search field and the way
+ * to the commands beside it. Then the drawn keyboard and the first group, the timing keys,
+ * larger, side by side; then the other groups as rounded blocks in columns across the
+ * window; the rare keys behind "All shortcuts". On a touch screen, the gestures in blocks
+ * under what they act on, each with its small mark.
+ */
 dialog[data-part="keys-help"] {
   --close-left: max(var(--page-pad), calc(50% - var(--page-max) / 2));
   padding-inline: var(--close-left);
 }
-[data-part="keys-help"] > h1 {
+[data-part="keys-help"] > :not([data-action="dialog-close"]) {
   max-width: var(--page-max);
-  margin: 0 auto var(--s5);
+  margin-inline: auto;
 }
-[data-part="keys-help"]:has(> dl[data-list="gestures"]) > h1 {
-  width: min(560px, 100%);
-}
-/* ---- the key list: columns of key and action on a wide screen ---- */
-[data-part="keys-help"] dl {
-  max-width: var(--page-max);
-  margin: 0 auto;
-  columns: 300px 3;
-  column-gap: var(--s7);
-}
-[data-part="keys-help"] dl > div {
-  display: grid;
-  grid-template-columns: 6.5em minmax(0, 1fr);
-  align-items: baseline;
-  column-gap: var(--s4);
-  padding-block: 6px;
-  break-inside: avoid;
-}
-[data-part="keys-help"] dt {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0 var(--s2);
-}
-[data-part="keys-help"] dd {
+[data-part="keys-help"] h1 {
   margin: 0;
+  font: 600 32px / 1.1 var(--font-ui);
+  letter-spacing: -0.02em;
+}
+@media (max-width: 699px) {
+  [data-part="keys-help"] h1 {
+    font-size: 28px;
+  }
+}
+[data-part="keys-help"][data-kind="gestures"] > h1 {
+  margin-bottom: var(--s5);
 }
 
-[data-part="keys-help"] > [data-action="commands-open"] {
-  position: absolute;
-  top: calc(
-    max(var(--s4), calc(12vh - 44px - var(--s4))) +
-    env(safe-area-inset-top)
-  );
-  right: max(var(--close-left), env(safe-area-inset-right));
+/* ---- the head: the title, then the search and the commands at the right ---- */
+[data-part="keys-head"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4) var(--s5);
+  margin-bottom: var(--s6);
+}
+[data-part="keys-tools"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-width: 0;
+}
+[data-part="keys-search"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  width: min(280px, 60vw);
+  height: var(--plate-h-compact);
+  box-sizing: border-box;
+  padding: 0 var(--s4) 0 var(--s3);
+  border-radius: calc(var(--plate-h-compact) / 2);
+}
+[data-part="keys-search"] > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--gutter);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+[data-part="keys-search"] > input {
+  flex: 1;
+  min-width: 0;
+  font: 400 15px var(--font-ui);
+}
+[data-part="keys-search"] > input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+[data-part="keys-help"] [data-action="commands-open"] {
+  flex: none;
   min-height: 44px;
+  padding-inline: var(--s3);
+  font-weight: 500;
   color: var(--dim);
 }
-@media (hover: hover) {
-  [data-part="keys-help"] > [data-action="commands-open"]:hover {
-    color: var(--ink);
+
+/* ---- the keyboard and the first group ---- */
+[data-part="keys-top"] {
+  display: grid;
+  grid-template-columns: minmax(0, 760px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s6) var(--s7);
+  margin-bottom: var(--s6);
+}
+[data-part="keys-board-frame"] {
+  min-width: 0;
+}
+[data-part="keys-board"] {
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+  overflow: visible;
+}
+[data-part="keys-board"] rect {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--ink) 22%, var(--ground));
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  transition:
+    fill var(--colour-t),
+    stroke var(--colour-t);
+}
+[data-part="keys-board"] text {
+  fill: color-mix(in srgb, var(--ink) 38%, var(--ground));
+  font: 500 30px var(--font-ui);
+  transition: fill var(--colour-t);
+  pointer-events: none;
+}
+[data-part="keys-board"] text[data-size="small"] {
+  font-size: 22px;
+}
+[data-part="keys-board"] [data-state="used"] rect {
+  fill: var(--plate-on);
+  stroke: transparent;
+}
+[data-part="keys-board"] [data-state="used"] text {
+  fill: var(--ink);
+}
+[data-part="keys-board"] [data-state="hot"] rect {
+  fill: var(--ink);
+  stroke: transparent;
+}
+[data-part="keys-board"] [data-state="hot"] text {
+  fill: var(--ground);
+}
+[data-part="keys-board"] [data-state]:not([data-state="off"]) {
+  cursor: default;
+}
+/* No room for a keyboard worth reading: the list alone. */
+@media (max-width: 899px) {
+  [data-part="keys-top"] {
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+@media (max-width: 699px) {
+  [data-part="keys-board-frame"] {
+    display: none;
+  }
+}
+
+/* ---- the groups: rounded blocks of rows, in columns across the window ---- */
+[data-part="keys-groups"] {
+  columns: 300px 4;
+  column-gap: var(--s5);
+}
+[data-part="keys-group"] {
+  break-inside: avoid;
+  margin: 0 0 var(--s5);
+}
+[data-part="keys-group"] > h2 {
+  margin: 0 0 var(--s2);
+  padding-inline: var(--s4);
+  font: 600 15px / 1.3 var(--font-ui);
+  color: var(--dim);
+}
+[data-part="keys-group"] li[data-action-id] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 44px;
+  padding: var(--s1) var(--s3) var(--s1) var(--s4);
+  border-radius: var(--group-r);
+  outline: none;
+  transition: background-color var(--colour-t);
+}
+[data-part="keys-group"] li[data-action-id] + li::before,
+[data-part="keys-group"] [data-list="gestures"] > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--s4);
+  right: 0;
+  height: 1px;
+  background: var(--group-rule);
+}
+[data-part="keys-group"] li[data-lit] {
+  background: var(--plate-fill);
+}
+[data-part="keys-group"] li[data-lit] + li::before,
+[data-part="keys-group"] li[data-lit]::before {
+  visibility: hidden;
+}
+[data-part="keys-group"] li[data-action-id]:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+[data-part="key-name"] {
+  min-width: 0;
+  line-height: 1.3;
+}
+[data-part="keys-help"] [data-part="keycap"] {
+  font: var(--cap-font);
+  color: var(--ink);
+}
+[data-part="keys-help"] [data-part="keycaps"] [data-part="keycap"][data-wide] {
+  font-size: calc(var(--cap) * 0.42);
+}
+[data-part="keys-help"] [data-part="keycaps"][data-lit] [data-part="keycap"] {
+  color: var(--ground);
+}
+
+/* The first group, larger: each key a tile, its caps over its name. */
+[data-part="keys-group"][data-size="large"] > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  padding: var(--s2);
+  gap: var(--s1);
+}
+[data-part="keys-group"][data-size="large"] li[data-action-id] {
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4);
+  min-height: 0;
+  border-radius: 12px;
+}
+[data-part="keys-group"][data-size="large"] li[data-action-id]::before {
+  display: none;
+}
+[data-part="keys-group"][data-size="large"] [data-part="keycaps"] {
+  justify-content: flex-start;
+}
+[data-part="keys-group"][data-size="large"] [data-part="key-name"] {
+  font-size: 15px;
+  color: var(--dim);
+}
+[data-part="keys-group"][data-size="large"]
+  li[data-lit]
+  [data-part="key-name"] {
+  color: var(--ink);
+}
+/* Space, the key of every solve, takes the width of two tiles. */
+[data-part="keys-group"][data-size="large"] li:has([data-wide="space"]) {
+  grid-column: span 2;
+}
+
+[data-part="keys-empty"] {
+  margin: var(--s5) 0;
+  padding-inline: var(--s4);
+  color: var(--dim);
+}
+[data-part="keys-more"] {
+  margin: var(--s2) auto 0;
 }
 
 /* The tour again, a quiet word under the list. */
 [data-part="keys-help-tour"] {
-  margin: var(--s5) 0 0;
+  margin: var(--s5) auto 0;
 }
 [data-part="keys-help-tour"] > button {
   min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
+  padding-inline: var(--s3);
+  margin-inline-start: calc(-1 * var(--s3));
   color: var(--dim);
-  font: inherit;
-  cursor: pointer;
-}
-@media (hover: hover) {
-  [data-part="keys-help-tour"] > button:hover {
-    color: var(--ink);
-  }
+  font-weight: 500;
 }
 
-/* The gestures in place of the keys: one column, what it does in ink over how in dim. */
-[data-part="keys-help"] dl[data-list="gestures"] {
-  width: min(560px, 100%);
-  columns: auto;
+/* ---- the gestures: blocks under what they act on, a mark before each line ---- */
+[data-part="gestures"] {
+  columns: 340px 3;
+  column-gap: var(--s5);
 }
-[data-part="keys-help"] dl[data-list="gestures"] > div {
+[data-list="gestures"] > li {
+  position: relative;
   display: flex;
-  flex-direction: column-reverse;
-  gap: 2px;
-  padding-block: var(--s2);
+  align-items: center;
+  gap: var(--s3);
+  min-height: 52px;
+  padding: var(--s1) var(--s4) var(--s1) var(--s3);
 }
-[data-part="keys-help"] dl[data-list="gestures"] dt {
-  display: block;
-  font-size: 14px;
-  color: var(--dim);
+[data-part="gesture-mark"] {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
+[data-part="gesture-mark"] [data-part="finger"] {
+  fill: color-mix(in srgb, var(--ink) 42%, transparent);
+  stroke: none;
+}
+[data-part="gesture-does"] {
+  min-width: 0;
+  line-height: 1.3;
+}
+/* How, in words, is heard: the mark and the block's name show it. */
+[data-part="gesture-how"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-part="keys-help"] [data-list="gestures"] > li + li::before {
+  left: calc(var(--s3) + 28px + var(--s3));
+}
+
 @media (max-width: 699px) {
-  dialog[data-part="keys-help"] {
-    padding: calc(var(--s4) + 44px + var(--s2) + env(safe-area-inset-top))
-      max(var(--s4), env(safe-area-inset-right))
-      calc(var(--s6) + env(safe-area-inset-bottom))
-      max(var(--s4), env(safe-area-inset-left));
+  [data-part="keys-head"] {
+    margin-bottom: var(--s5);
+  }
+  [data-part="keys-tools"] {
+    flex: 1 1 100%;
+  }
+  [data-part="keys-search"] {
+    flex: 1;
+    width: auto;
+  }
+  [data-part="keys-group"][data-size="large"] > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="keys-board"] :is(rect, text),
+  [data-part="keys-group"] li[data-action-id] {
+    transition: none;
   }
 }

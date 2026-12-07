@@ -23,6 +23,7 @@ export function Tabs<Id extends string>({
   part,
   href,
   item,
+  orientation,
 }: {
   ids: readonly Id[];
   selected: Id;
@@ -37,6 +38,8 @@ export function Tabs<Id extends string>({
   href?: (id: Id) => string;
   /** Each tab's own id and hooks (`data-section`, `data-view`, `data-action` …). */
   item: (id: Id) => Record<string, string>;
+  /** `vertical`: the views stand in a column (a sidebar); ↑ ↓ walk it as ← → do. */
+  orientation?: "vertical" | undefined;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -66,10 +69,11 @@ export function Tabs<Id extends string>({
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
     const at = ids.indexOf(selected);
+    const vertical = orientation === "vertical";
     const next =
-      event.key === "ArrowRight"
+      event.key === "ArrowRight" || (vertical && event.key === "ArrowDown")
         ? ids[Math.min(at + 1, ids.length - 1)]
-        : event.key === "ArrowLeft"
+        : event.key === "ArrowLeft" || (vertical && event.key === "ArrowUp")
           ? ids[Math.max(at - 1, 0)]
           : event.key === "Home"
             ? ids[0]
@@ -92,11 +96,13 @@ export function Tabs<Id extends string>({
       data-tabs=""
       data-look="segmented"
       data-size="compact"
+      data-orientation={orientation}
     >
       <div
         ref={list}
         role="tablist"
         aria-label={label}
+        aria-orientation={orientation}
         data-part="plate-list"
         onKeyDown={keys}
       >

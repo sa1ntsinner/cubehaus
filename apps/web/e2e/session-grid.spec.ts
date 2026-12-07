@@ -155,7 +155,7 @@ test.describe("dragging with a mouse", () => {
     await expect(part(page, "switch-undo")).toHaveCount(0);
   });
 
-  test("a click on the open session's name renames it; its picture goes back to the timer", async ({
+  test("a click anywhere on the open session's card goes back; F2 renames it", async ({
     page,
   }) => {
     await page.goto("/");
@@ -164,6 +164,10 @@ test.describe("dragging with a mouse", () => {
       'li[data-tile="session"][data-current]',
     );
     await current.locator('[data-part="switch-label"]').click();
+    await expect(part(page, "switch")).toHaveCount(0);
+    await openSwitch(page);
+    await current.locator('[data-action="switch-pick"]').focus();
+    await page.keyboard.press("F2");
     const field = part(page, "switch-rename");
     await expect(field).toBeFocused();
     await expect(field).toHaveValue("3×3");

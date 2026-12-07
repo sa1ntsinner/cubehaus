@@ -1,3 +1,4 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: the cards and the popover (end of the file) restyle the grid's tiles on purpose, after the tiles' own rules. */
 /*
  * The session switch as a grid of tiles (DESIGN.md section 10, the grid). Each tile is the
  * puzzle's own picture with the session's name under it: no box, no figure, no button at
@@ -144,7 +145,12 @@ dialog[data-part="switch"][data-layout="grid"]
 /* The open session's name is its field: under the pointer it takes the text cursor and
    the hairline the session name has on the status line. */
 @media (hover: hover) {
-  dialog[data-layout="grid"]:not([data-view], [data-searching], [data-dragging])
+  dialog[data-layout="grid"]:not(
+      [data-view],
+      [data-searching],
+      [data-dragging],
+      [data-cards]
+    )
     li[data-tile="session"][data-current]
     [data-part="switch-label"]:hover {
     cursor: text;
@@ -733,4 +739,401 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     );
     pointer-events: none;
   }
+}
+
+/* ---- cards (DESIGN.md section 10, the sessions over the dock, 2026-12-07) ----
+   Over the dock with a pointer, and on a phone, a session is a card: its picture at the
+   start, its name, under it its solves and its first average. The words of a tile stand
+   in one column (`switch-text`); on the big grid that column is not there. */
+[data-part="switch-text"] {
+  display: contents;
+}
+dialog[data-layout="grid"]:not([data-cards]) [data-part="switch-figures"] {
+  display: none;
+}
+dialog[data-part="switch"][data-layout="grid"][data-cards] {
+  --glyph: 44px;
+  --tile-ground: var(--plate-fill);
+}
+dialog[data-cards] [data-part="switch-grid"],
+dialog[data-cards] [data-part="switch-band-tiles"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+}
+dialog[data-cards] [data-part="switch-grid"] {
+  margin-top: 0;
+}
+dialog[data-cards] [data-action="switch-pick"] {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 64px;
+  /* Room at the end for the `…` plate. */
+  padding: var(--s2) calc(36px + var(--s2)) var(--s2) var(--s3);
+  border-radius: 16px;
+  text-align: start;
+}
+dialog[data-cards] li[data-tile="add"] [data-action="switch-pick"],
+dialog[data-cards] li[data-tile="trashed"] [data-action="switch-pick"],
+dialog[data-cards][data-view] [data-action="switch-pick"] {
+  padding-inline-end: var(--s3);
+}
+@media (hover: hover) {
+  dialog[data-cards] [data-action="switch-pick"]:hover {
+    --tile-ground: var(--plate-fill-hover);
+  }
+}
+dialog[data-cards] [data-action="switch-pick"]:focus-visible,
+dialog[data-cards]
+  li:is([data-menu], [data-open])
+  > [data-action="switch-pick"] {
+  --tile-ground: var(--plate-fill-hover);
+}
+/* The open session: its card a step deeper, its name `ink` 600. */
+dialog[data-cards] li[data-current] > [data-action="switch-pick"] {
+  --tile-ground: var(--plate-on);
+}
+dialog[data-cards] li[data-picked] > [data-action="switch-pick"] {
+  --tile-ground: var(--sel);
+}
+dialog[data-cards] [data-part="switch-text"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+dialog[data-cards] [data-part="switch-label"] {
+  display: block;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+dialog[data-cards] [data-part="switch-figures"] {
+  display: flex;
+  gap: var(--s2);
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* On a card's fill `gutter` falls under 4.5:1: the stat's name and the notes keep
+   `dim`; the figure itself stands out by its weight. */
+dialog[data-cards] [data-part="switch-figure-name"] {
+  font-weight: 400;
+}
+dialog[data-cards] [data-part="switch-figure"] {
+  font-weight: 500;
+}
+dialog[data-cards] [data-part="switch-figure"]:first-child {
+  font-weight: 400;
+}
+dialog[data-cards] :is([data-part="switch-note"], [data-part="switch-left"]) {
+  margin-top: 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+dialog[data-cards] [data-part="glyph-mark"] {
+  display: none;
+}
+dialog[data-cards] [data-part="glyph-folder"] {
+  background: var(--ground);
+}
+dialog[data-cards] [data-part="tile-plus"] {
+  font-size: 28px;
+}
+/* New session: a quiet card, its + and words in `dim`. */
+dialog[data-cards] li[data-tile="add"] [data-action="switch-pick"] {
+  --tile-ground: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+dialog[data-cards] li[data-tile="add"] [data-part="switch-label"] {
+  color: var(--dim);
+}
+@media (hover: hover) {
+  dialog[data-cards] li[data-tile="add"] [data-action="switch-pick"]:hover {
+    --tile-ground: var(--plate-fill);
+  }
+}
+dialog[data-cards] li[data-renaming] {
+  flex-direction: row;
+  min-height: 64px;
+  padding: var(--s2) var(--s3);
+  border-radius: 16px;
+  background: var(--plate-fill);
+  box-sizing: border-box;
+}
+dialog[data-cards] li[data-renaming] [data-part="switch-rename"] {
+  width: auto;
+  flex: 1;
+  margin: 0;
+  text-align: start;
+}
+dialog[data-cards] li[data-tile="create"] [data-action="switch-event"] {
+  inset: 0 var(--s3) 0 auto;
+  margin: auto 0;
+}
+
+/* A card's `…`: a small round plate at its end, shown under the pointer, on the card
+   the keys are on and on the open one; always there under a finger. */
+[data-action="switch-more"] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--s2);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-block: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 100ms var(--ease),
+    background-color 100ms var(--ease);
+}
+[data-action="switch-more"] > svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+dialog[data-cards]
+  li:is([data-selected], [data-menu], [data-current])
+  > [data-action="switch-more"],
+[data-action="switch-more"]:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) {
+  dialog[data-cards] li:hover > [data-action="switch-more"] {
+    opacity: 1;
+  }
+  [data-action="switch-more"]:hover {
+    background: var(--plate-fill-hover);
+    color: var(--ink);
+  }
+}
+@media (hover: none) {
+  [data-action="switch-more"] {
+    width: 44px;
+    height: 44px;
+    inset-inline-end: 2px;
+    opacity: 1;
+  }
+}
+dialog[data-cards] li[data-menu] > [data-action="switch-more"] {
+  color: var(--ink);
+}
+/* The menu hangs from the `…`, at the card's end. */
+dialog[data-cards] [data-part="switch-menu"] {
+  top: calc(100% + var(--s1));
+  left: auto;
+  right: 0;
+  translate: var(--shift, 0px) var(--lift, 0px);
+  background: var(--pop-ground, var(--ground));
+}
+dialog[data-cards] [data-part="switch-menu"][data-above] {
+  bottom: calc(100% + var(--s1));
+}
+dialog[data-cards] [data-part="switch-band"] {
+  padding-block: var(--s2);
+}
+dialog[data-cards] > [data-part="switch-ghost"] {
+  /* It grows round its picture, which stays under the pointer. */
+  transform-origin: calc(var(--s3) + var(--glyph) / 2) 50%;
+  flex-direction: row;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  border-radius: 16px;
+  background: var(--plate-on);
+  text-align: start;
+}
+
+/* ---- the popover: over the timer, its foot on the session plate ----
+   Placed by feel/popover.ts (--pop-left, --pop-bottom, --pop-width, --pop-origin); a
+   surface a step off the ground with a hairline edge, the timer clear around it. */
+dialog[data-part="switch"][data-anchored] {
+  --pop-ground: var(--ground);
+  --pop-shadow: 0 16px 40px rgb(0 0 0 / 0.14);
+  --close-left: auto;
+  inset: auto auto var(--pop-bottom) var(--pop-left);
+  width: var(--pop-width);
+  max-height: calc(100dvh - var(--pop-bottom) - var(--s5));
+  padding: var(--s3);
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  border-radius: 22px;
+  background: var(--pop-ground);
+  box-shadow: var(--pop-shadow);
+  transform-origin: var(--pop-origin);
+  font-size: 15px;
+  animation: none;
+  scrollbar-width: thin;
+}
+/* On a dark ground the surface steps up a little from the ground, so it reads apart from
+   the timer behind it. */
+:root[data-theme="dark"] dialog[data-part="switch"][data-anchored] {
+  --pop-ground: color-mix(in srgb, var(--ink) 5%, var(--ground));
+  --pop-shadow: 0 18px 48px rgb(0 0 0 / 0.5);
+}
+/* Behind it the timer steps back a little; the veil fades in and out with it. */
+dialog[data-part="switch"][data-anchored]::backdrop {
+  background: color-mix(in srgb, var(--ground) 45%, transparent);
+  animation: veil-in 160ms var(--ease);
+}
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
+dialog[data-part="switch"][data-anchored]::before,
+dialog[data-part="switch"][data-anchored]::after {
+  content: none;
+}
+dialog[data-part="switch"][data-anchored]
+  > :not(
+    [data-action="dialog-close"],
+    [data-action="switch-new-foot"],
+    [data-heard]
+  ) {
+  width: 100%;
+}
+/* Its head row stays at the top while the cards scroll under it: the way back, a round
+   plate in the corner; beside it Archive and Trash, or the find line, or a view's name. */
+dialog[data-part="switch"][data-anchored] {
+  padding-top: 0;
+  scroll-padding-top: calc(var(--plate-h-compact) + var(--s3) + var(--s2));
+}
+dialog[data-part="switch"][data-anchored] > [data-action="dialog-close"] {
+  position: sticky;
+  top: var(--s3);
+  left: auto;
+  z-index: 3;
+  order: -2;
+  flex: none;
+  align-self: flex-end;
+  width: var(--plate-h-compact);
+  margin-top: var(--s3);
+  margin-bottom: calc(-1 * (var(--plate-h-compact) + var(--s3)));
+  padding: 0;
+}
+dialog[data-part="switch"][data-anchored] > [data-action="dialog-close"] > svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+dialog[data-part="switch"][data-anchored]:not([data-view])
+  > [data-part="switch-places"],
+dialog[data-part="switch"][data-anchored] > [data-part="switch-find"] {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  order: -1;
+  box-sizing: content-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--s1);
+  width: calc(100% - var(--plate-h-compact) - var(--s2));
+  height: var(--plate-h-compact);
+  min-height: 0;
+  margin: 0 calc(-1 * var(--s3)) 0;
+  padding: var(--s3) calc(var(--plate-h-compact) + var(--s2) + var(--s3))
+    var(--s2) var(--s3);
+  background: var(--pop-ground);
+}
+/* The find line is a field: its plate keeps to the row's height, inside the margin. */
+dialog[data-part="switch"][data-anchored] > label[data-part="switch-find"] {
+  top: var(--s3);
+  box-sizing: border-box;
+  width: calc(100% - var(--plate-h-compact) - var(--s2));
+  margin: var(--s3) 0 var(--s2);
+  padding: 0 var(--s3);
+  border-radius: calc(var(--plate-h-compact) / 2);
+  box-shadow: 0 0 0 var(--s3) var(--pop-ground);
+}
+dialog[data-part="switch"][data-anchored]
+  > [data-part="switch-places"]
+  > button,
+dialog[data-part="switch"][data-anchored]
+  > [data-part="switch-find"]
+  > [data-action="switch-back"] {
+  min-height: 36px;
+  padding: 0 var(--s3);
+  border-radius: 18px;
+  font-size: 14px;
+}
+@media (hover: hover) {
+  dialog[data-part="switch"][data-anchored]
+    [data-part="switch-places"]
+    > button:hover {
+    background: var(--plate-fill);
+  }
+}
+dialog[data-part="switch"][data-anchored] [data-part="switch-foot"] {
+  font-size: 14px;
+}
+@media (forced-colors: active) {
+  dialog[data-part="switch"][data-anchored] {
+    border-color: CanvasText;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-action="switch-more"] {
+    transition: none;
+  }
+}
+
+/* A phone: one card a row, full names and figures. */
+@media (max-width: 699px) {
+  dialog[data-cards] [data-part="switch-grid"],
+  dialog[data-cards] [data-part="switch-band-tiles"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  dialog[data-cards] [data-part="switch-label"] {
+    font-size: 16px;
+  }
+  dialog[data-cards] [data-part="switch-figures"] {
+    font-size: 14px;
+  }
+}
+dialog[data-cards] [data-part="switch-menu"] > button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+dialog[data-part="switch"][data-anchored][data-view]
+  > [data-part="switch-places"] {
+  justify-content: flex-start;
+  min-height: 0;
+  margin-top: var(--s2);
+}
+dialog[data-part="switch"][data-anchored][data-view]
+  > [data-part="switch-places"]
+  > button {
+  min-height: 36px;
+  padding: 0 var(--s3);
+  border-radius: 18px;
+  font-size: 14px;
+}
+/* In the popover a card's menu is fixed to the window (SessionGrid places it), so the
+   popover's scrolling edge never cuts it. */
+dialog[data-part="switch"][data-anchored] [data-part="switch-menu"] {
+  position: fixed;
+  top: var(--menu-top, 0);
+  left: var(--menu-left, 0);
+  right: auto;
+  bottom: auto;
+  z-index: 4;
+  translate: none;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 }

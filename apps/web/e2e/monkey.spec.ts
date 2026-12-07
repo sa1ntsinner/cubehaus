@@ -143,10 +143,11 @@ const pick = (page: Page, roll: number) =>
       if (element instanceof HTMLInputElement && element.type === "file")
         return false;
       // Left alone, so that Space stays the timer's key and the check below means
-      // something: the key bindings, and what the timer listens to.
+      // something: the key bindings, and what the timer listens to (the start key: one
+      // press on its segmented row sets two hands, and Space then rightly does not start).
       if (
         element.closest(
-          '[data-setting="keymap"], [data-setting="keyboard-reset"], [data-setting="timerInput"], [data-setting="hardware"], [data-setting="phone-pad"], [data-action^="binding-"]',
+          '[data-setting="keymap"], [data-setting="keyboard-reset"], [data-setting="timerInput"], [data-setting="startMode"], [data-setting="hardware"], [data-setting="phone-pad"], [data-action^="binding-"]',
         )
       )
         return false;

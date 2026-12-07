@@ -91,6 +91,32 @@ export function markTourSeen(storage: Store | null): void {
   }
 }
 
+/**
+ * The tour's way in on the timer (screens/TourEntry.tsx): offered to someone who skipped
+ * the tour at the start, until they take it, finish it or put the offer away. Kept per
+ * device next to the tour's own key.
+ */
+export const TOUR_ENTRY_KEY = "cubehaus.tour-entry";
+
+export type TourEntry = "waiting" | "done";
+
+export function readTourEntry(storage: Store | null): TourEntry | null {
+  try {
+    const value = storage?.getItem(TOUR_ENTRY_KEY);
+    return value === "waiting" || value === "done" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeTourEntry(storage: Store | null, value: TourEntry): void {
+  try {
+    storage?.setItem(TOUR_ENTRY_KEY, value);
+  } catch {
+    // A full or closed store: the offer may stay or go with the page, nothing else.
+  }
+}
+
 /** The step a press leads to: past the last one, the tour is done; back stops at the first. */
 export function stepAfter(
   index: number,

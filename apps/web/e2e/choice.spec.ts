@@ -7,61 +7,66 @@ const list = '[data-part="choice-list"]';
 test("the keys open the list, move, find a line by its letters, choose and leave", async ({
   page,
 }) => {
-  await page.goto("/#/settings/timer");
-  const control = page.locator("#setting-running");
+  await page.goto("/#/settings/look");
+  const control = page.locator("#setting-holdingTop");
   await expect(control).toBeEnabled();
-  await expect(control).toHaveAttribute("data-value", "seconds");
+  await expect(control).toHaveAttribute("data-value", "D");
   // A screen reader hears a combobox named by its row, with the chosen word as its value.
-  await expect(
-    page.getByRole("combobox", { name: "Time while solving" }),
-  ).toHaveText("Seconds");
+  await expect(page.getByRole("combobox", { name: "Top" })).toHaveText(
+    "Yellow",
+  );
   await control.focus();
   await page.keyboard.press("ArrowDown");
   const lines = page.locator(`${list} [role="option"]`);
   await expect(page.locator(list)).toBeVisible();
   await expect(control).toHaveAttribute("aria-expanded", "true");
-  await expect(lines).toHaveText(["Tenths", "Hundredths", "Seconds", "Hidden"]);
+  await expect(lines).toHaveText([
+    "White",
+    "Yellow",
+    "Green",
+    "Red",
+    "Blue",
+    "Orange",
+  ]);
   // It opens on the chosen line, and the control keeps the keyboard.
-  await expect(lines.nth(2)).toHaveAttribute("aria-selected", "true");
-  await expect(lines.nth(2)).toHaveAttribute("data-active", "true");
+  await expect(lines.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(lines.nth(1)).toHaveAttribute("data-active", "true");
   await expect(control).toBeFocused();
   await expect(control).toHaveAttribute(
     "aria-activedescendant",
-    (await lines.nth(2).getAttribute("id")) ?? "",
+    (await lines.nth(1).getAttribute("id")) ?? "",
   );
   await page.keyboard.press("ArrowDown");
-  await expect(lines.nth(3)).toHaveAttribute("data-active", "true");
+  await expect(lines.nth(2)).toHaveAttribute("data-active", "true");
   // No further than the ends.
+  await page.keyboard.press("End");
+  await expect(lines.nth(5)).toHaveAttribute("data-active", "true");
   await page.keyboard.press("ArrowDown");
-  await expect(lines.nth(3)).toHaveAttribute("data-active", "true");
+  await expect(lines.nth(5)).toHaveAttribute("data-active", "true");
   await page.keyboard.press("Home");
   await expect(lines.nth(0)).toHaveAttribute("data-active", "true");
-  await page.keyboard.press("End");
+  // A letter finds a line.
+  await page.keyboard.press("r");
   await expect(lines.nth(3)).toHaveAttribute("data-active", "true");
-  // A letter finds a line; the same letter again the next one that begins with it.
-  await page.keyboard.press("t");
-  await expect(lines.nth(0)).toHaveAttribute("data-active", "true");
-  // (Letters typed close together are one run: `th` finds nothing and changes nothing.)
-  await page.keyboard.press("h");
-  await expect(lines.nth(0)).toHaveAttribute("data-active", "true");
+  // (Letters typed close together are one run: `rx` finds nothing and changes nothing.)
+  await page.keyboard.press("x");
+  await expect(lines.nth(3)).toHaveAttribute("data-active", "true");
   await page.waitForTimeout(800);
-  await page.keyboard.press("h");
-  await expect(lines.nth(1)).toHaveAttribute("data-active", "true");
-  await page.keyboard.press("h");
-  await expect(lines.nth(3)).toHaveAttribute("data-active", "true");
+  await page.keyboard.press("b");
+  await expect(lines.nth(4)).toHaveAttribute("data-active", "true");
   // Escape closes the list only: Settings stays, and nothing is chosen.
   await page.keyboard.press("Escape");
   await expect(page.locator(list)).toHaveCount(0);
   await expect(page.locator('[data-part="settings"]')).toBeVisible();
-  await expect(control).toHaveAttribute("data-value", "seconds");
+  await expect(control).toHaveAttribute("data-value", "D");
   await expect(control).toBeFocused();
   // Enter opens, Enter chooses.
   await page.keyboard.press("Enter");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
   await expect(page.locator(list)).toHaveCount(0);
-  await expect(control).toHaveAttribute("data-value", "hundredths");
-  await expect(control).toHaveText("Hundredths");
+  await expect(control).toHaveAttribute("data-value", "U");
+  await expect(control).toHaveText("White");
   await expect(control).toBeFocused();
   // Space opens and chooses too, and its release is not a second press.
   await page.keyboard.press("Space");
@@ -69,40 +74,40 @@ test("the keys open the list, move, find a line by its letters, choose and leave
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Space");
   await expect(page.locator(list)).toHaveCount(0);
-  await expect(control).toHaveAttribute("data-value", "seconds");
-  await choose(control, "hundredths");
+  await expect(control).toHaveAttribute("data-value", "D");
+  await choose(control, "U");
   await control.focus();
   // A letter on the closed control opens the list on the line it finds.
   await page.waitForTimeout(800);
-  await page.keyboard.press("s");
+  await page.keyboard.press("g");
   await expect(lines.nth(2)).toHaveAttribute("data-active", "true");
   // Tab leaves and takes the list with it.
   await page.keyboard.press("Tab");
   await expect(page.locator(list)).toHaveCount(0);
-  await expect(control).toHaveAttribute("data-value", "hundredths");
+  await expect(control).toHaveAttribute("data-value", "U");
 });
 
 test("a press beside the list closes it and reaches nothing under it; the row's name opens it", async ({
   page,
 }) => {
-  await page.goto("/#/settings/timer");
-  const control = page.locator("#setting-running");
+  await page.goto("/#/settings/look");
+  const control = page.locator("#setting-holdingTop");
   await expect(control).toBeEnabled();
   await control.click();
   await expect(page.locator(list)).toBeVisible();
   // On another row's control: only this list closes.
-  const other = await page.locator("#setting-holdMs").boundingBox();
+  const other = await page.locator("#setting-holdingFront").boundingBox();
   if (!other) throw new Error("no control");
   await page.mouse.click(other.x + other.width / 2, other.y + other.height / 2);
   await expect(page.locator(list)).toHaveCount(0);
-  await expect(page.locator("#setting-holdMs")).toHaveAttribute(
+  await expect(page.locator("#setting-holdingFront")).toHaveAttribute(
     "aria-expanded",
     "false",
   );
-  await page.getByText("Time while solving", { exact: true }).click();
+  await page.getByText("Top", { exact: true }).click();
   await expect(page.locator(list)).toBeVisible();
-  await page.locator(`${list} [role="option"][data-value="tenths"]`).click();
-  await expect(control).toHaveAttribute("data-value", "tenths");
+  await page.locator(`${list} [role="option"][data-value="U"]`).click();
+  await expect(control).toHaveAttribute("data-value", "U");
   await expect(page.locator(list)).toHaveCount(0);
 });
 
@@ -110,10 +115,10 @@ test("a mouse press after a touch keeps the list open and the tap chooses", asyn
   page,
 }) => {
   await page.goto("/#/settings/timer");
-  const control = page.locator("#setting-running");
+  const control = page.locator("#setting-holdMs");
   await expect(control).toBeEnabled();
   await control.click();
-  const line = page.locator(`${list} [role="option"][data-value="tenths"]`);
+  const line = page.locator(`${list} [role="option"][data-value="500"]`);
   await expect(line).toBeVisible();
   // iOS: the pointer's press is refused, and its mouse press still follows the touch. The
   // mouse press, refused too, leaves the keyboard on the control, so the list stays for
@@ -128,7 +133,7 @@ test("a mouse press after a touch keeps the list open and the tap chooses", asyn
   });
   expect(refused).toBe(true);
   await line.dispatchEvent("click");
-  await expect(control).toHaveAttribute("data-value", "tenths");
+  await expect(control).toHaveAttribute("data-value", "500");
   await expect(page.locator(list)).toHaveCount(0);
 });
 
@@ -138,9 +143,9 @@ for (const scheme of ["dark", "light"] as const)
   }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 390, height: 560 });
-    await page.goto("/#/settings/timer");
-    // The last row of a short screen: no room under it, so the list stands over it.
-    const control = page.locator("#setting-algorithms");
+    await page.goto("/#/settings/look");
+    // The last menu of a short screen: little room under it, so the list stands over it.
+    const control = page.locator("#setting-holdingFront");
     await expect(control).toBeEnabled();
     await control.scrollIntoViewIfNeeded();
     await control.click();
@@ -222,9 +227,9 @@ test("a setting of solving holds for every session; one session can be set apart
   await expect(inspection).toBeEnabled();
   // No heading names a session: the rows are every session's.
   await expect(page.locator('[data-part="settings-scope"]')).toHaveCount(0);
-  await expect(page.locator('[data-part="settings-section"] h2')).toHaveCount(
-    0,
-  );
+  await expect(
+    page.locator('[data-part="settings-section"] h2', { hasText: /session/i }),
+  ).toHaveCount(0);
   // One session: nothing to set apart from.
   await expect(page.locator("#setting-apart")).toHaveCount(0);
   await choose(inspection, "off");

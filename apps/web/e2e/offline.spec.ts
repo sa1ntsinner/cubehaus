@@ -145,10 +145,7 @@ test("offline, the spoken calls' clips load from the offline copy", async ({
     location.hash = "#/settings/timer";
   });
   // Choosing the voice loads its clips; offline they come from the worker's cache.
-  await choose(
-    page.locator('[data-setting="calls"] [data-part="choice"]'),
-    "voice",
-  );
+  await choose(page.locator("#setting-calls"), "voice");
   await expect
     .poll(() =>
       page.evaluate(

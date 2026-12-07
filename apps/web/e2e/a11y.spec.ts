@@ -501,10 +501,7 @@ test("the page title follows the screen and language", async ({ page }) => {
   await expect(page.locator('[data-action="train"]')).toHaveCount(1);
   await expect(page.locator('[data-action="trainers"]')).toHaveCount(1);
   await page.goto("/#/settings/timer");
-  await choose(
-    page.locator('[data-setting="algorithms"] [data-part="choice"]'),
-    "off",
-  );
+  await choose(page.locator("#setting-algorithms"), "off");
   await page.goto("/#/train/pll/learn");
   await expect(page).toHaveURL(/#\/$/);
   await expect(page).toHaveTitle("cubehaus");
@@ -519,10 +516,7 @@ test("the page title follows the screen and language", async ({ page }) => {
     location.hash = "#/settings/look";
   });
   await expect(page).toHaveTitle("Settings · cubehaus");
-  await choose(
-    page.locator('[data-setting="language"] [data-part="choice"]'),
-    "ru",
-  );
+  await choose(page.locator("#setting-language"), "ru");
   await expect(page).toHaveTitle("Настройки · cubehaus");
   await page.evaluate(() => {
     location.hash = "#/progress";

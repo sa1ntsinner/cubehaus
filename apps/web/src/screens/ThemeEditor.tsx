@@ -113,13 +113,16 @@ export function ThemeEditor({
   }
 
   return (
-    <>
-      <h2>{t.title}</h2>
-      <ul data-part="theme-editor">
+    <section data-part="settings-group" data-group="theme-editor">
+      <header data-part="group-head">
+        <h2>{t.title}</h2>
+      </header>
+      <ul data-part="theme-editor" data-look="group">
         <li data-setting="theme-base">
           <label htmlFor="theme-base">{t.base}</label>{" "}
           <Choice
             id="theme-base"
+            data-look="menu"
             value={draft.base}
             disabled={!enabled}
             onChange={(picked) =>
@@ -161,6 +164,8 @@ export function ThemeEditor({
               <button
                 type="button"
                 data-action="theme-picture-remove"
+                data-look="plate"
+                data-size="compact"
                 disabled={!enabled}
                 onClick={(event) => {
                   // The word goes with the picture: the keyboard stays on Choose beside it.
@@ -173,7 +178,11 @@ export function ThemeEditor({
                 {t.remove}
               </button>
             )}
-            <label data-action="theme-picture">
+            <label
+              data-action="theme-picture"
+              data-look="plate"
+              data-size="compact"
+            >
               {t.choose}
               <input
                 type="file"
@@ -194,6 +203,7 @@ export function ThemeEditor({
             <label htmlFor="theme-strength">{t.strength}</label>{" "}
             <Choice
               id="theme-strength"
+              data-look="menu"
               value={draft.image.strength}
               disabled={!enabled}
               onChange={(picked) =>
@@ -221,6 +231,8 @@ export function ThemeEditor({
             <button
               type="button"
               data-action="theme-export"
+              data-look="plate"
+              data-size="compact"
               onClick={() => {
                 const writing = download(
                   "cubehaus-theme.json",
@@ -237,7 +249,11 @@ export function ThemeEditor({
             >
               {t.export}
             </button>
-            <label data-action="theme-import">
+            <label
+              data-action="theme-import"
+              data-look="plate"
+              data-size="compact"
+            >
               {t.import}
               <input
                 type="file"
@@ -258,6 +274,8 @@ export function ThemeEditor({
         <button
           type="button"
           data-action="theme-reset-colours"
+          data-look="plate"
+          data-size="compact"
           disabled={!enabled}
           onClick={() => {
             // The word goes once the colours are the base's: the keyboard stays in the list.
@@ -283,7 +301,7 @@ export function ThemeEditor({
               )
             : problem}
       </p>
-    </>
+    </section>
   );
 }
 

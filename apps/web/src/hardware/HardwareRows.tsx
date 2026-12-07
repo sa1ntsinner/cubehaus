@@ -42,6 +42,7 @@ export function HardwareRows({
         <label htmlFor="setting-timerInput">{words.input}</label>{" "}
         <Choice
           id="setting-timerInput"
+          data-look="menu"
           value={values.timerInput}
           disabled={!enabled}
           onChange={(picked) => {
@@ -73,6 +74,8 @@ export function HardwareRows({
             <button
               type="button"
               data-action="hardware-connect"
+              data-look="plate"
+              data-size="compact"
               aria-describedby="hardware-label"
               disabled={!enabled}
               onClick={() => {

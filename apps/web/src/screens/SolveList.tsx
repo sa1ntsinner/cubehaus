@@ -5,6 +5,7 @@ import {
   formatMoves,
   formatTime,
   hasTimePenalty,
+  type Penalty,
   penaltyOf,
   type ResultKind,
   resultValue,
@@ -25,7 +26,8 @@ import { haptic } from "../feel/haptics";
 import type { GestureId } from "../gesture-hints";
 import { isTouchPhone } from "../input/touch-screen";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
-import { actionKey, type Keymap } from "../keys/keymap";
+import { actionKey, type Keymap, keysFor } from "../keys/keymap";
+import { isMacPlatform, keyLabel } from "../keys/label";
 import { fitFile } from "../list/fit";
 import {
   selectedSlots,
@@ -49,6 +51,8 @@ const noRecords: Records = {
 import { windowOf } from "../list/window";
 import type { SessionStats } from "../session-stats";
 import { formatFileResult, solveTip, spokenResult } from "./file-result";
+import { NavIcon } from "./NavIcon";
+import { Segmented } from "./Segmented";
 
 type InspectAverage = (
   name: StatId,
@@ -446,6 +450,24 @@ export const SolveList = memo(function SolveList({
     : undefined;
   const event = view.current?.event ?? "333";
   const timed = eventInfo(event).kind === "time";
+  // The three-way choice (OK, +2, DNF; no +2 where a penalty is no time) and each
+  // control's tip with its key where one is bound.
+  const penaltyChoices: readonly Penalty[] = hasTimePenalty(event)
+    ? ["ok", "plus2", "dnf"]
+    : ["ok", "dnf"];
+  const tip = (name: string, id: string) => {
+    const [binding] = keysFor(view.keymap, id);
+    return binding
+      ? `${name} · ${keyLabel(binding, isMacPlatform(), view.settings.language)}`
+      : name;
+  };
+  const penaltyTips: Record<Penalty, string> = {
+    ok: text.penaltyOk,
+    plus2: tip(text.penaltyPlus2, "solve.plus2"),
+    dnf: tip(text.penaltyDnf, "solve.dnf"),
+  };
+  const deleteTip = tip(text.deleteSolve, "solve.delete");
+  const undoTip = tip(text.undo, "undo");
   const past = peek ? null : view.shown;
   const stats = {
     stats: past ? { ...view.stats, ...past.stats } : view.stats,
@@ -690,6 +712,8 @@ export const SolveList = memo(function SolveList({
             <button
               type="button"
               data-action="solve-move"
+              data-look="plate"
+              data-size="compact"
               onClick={(click) => onMove(click.currentTarget)}
             >
               {text.moveCount(picked.size)}
@@ -697,6 +721,8 @@ export const SolveList = memo(function SolveList({
             <button
               type="button"
               data-action="solve-delete"
+              data-look="plate"
+              data-size="compact"
               onClick={() => void app.deleteSelected()}
             >
               {text.deleteCount(picked.size)}
@@ -704,6 +730,8 @@ export const SolveList = memo(function SolveList({
             <button
               type="button"
               data-action="selection-clear"
+              data-look="plate"
+              data-size="compact"
               aria-label={text.clearSelection}
               onClick={() => void app.clearSelection()}
             >
@@ -712,47 +740,54 @@ export const SolveList = memo(function SolveList({
           </>
         ) : (
           <>
-            <button
-              type="button"
-              data-action="penalty-ok"
-              disabled={!target}
-              onClick={() => target && void app.penalty(target, "ok")}
-            >
-              {text.penaltyOk}
-            </button>
-            {hasTimePenalty(event) && (
-              <button
-                type="button"
-                data-action="penalty-plus2"
-                disabled={!target}
-                onClick={() => target && void app.penalty(target, "plus2")}
-              >
-                {text.penaltyPlus2}
-              </button>
-            )}
-            <button
-              type="button"
-              data-action="penalty-dnf"
-              disabled={!target}
-              onClick={() => target && void app.penalty(target, "dnf")}
-            >
-              {text.penaltyDnf}
-            </button>
+            {/* What the solve on show is: one of three, the one in use filled (DESIGN.md
+                section 8, the actions). The keys 2, D and ⌫ keep their own meanings. */}
+            <Segmented
+              part="penalty"
+              size="compact"
+              options={penaltyChoices}
+              value={target ? penaltyOf(target) : null}
+              label={text.penaltyChoice}
+              name={(id) =>
+                id === "ok"
+                  ? text.penaltyOkShort
+                  : id === "plus2"
+                    ? text.penaltyPlus2
+                    : text.penaltyDnf
+              }
+              item={(id) => ({
+                "data-action": `penalty-${id}`,
+                "aria-label": id === "ok" ? text.penaltyOk : undefined,
+                "aria-disabled": target ? undefined : "true",
+                title: penaltyTips[id],
+              })}
+              onChange={(id) => {
+                if (target) void app.penalty(target, id, true);
+              }}
+            />
             <button
               type="button"
               data-action="solve-delete"
+              data-look="plate"
+              data-size="compact"
+              aria-label={text.deleteSolve}
+              title={deleteTip}
               disabled={!target}
               onClick={() => target && void app.deleteSolve(target)}
             >
-              {text.deleteSolve}
+              <NavIcon name="delete" />
             </button>
             <button
               type="button"
               data-action="undo"
+              data-look="plate"
+              data-size="compact"
+              aria-label={text.undo}
+              title={undoTip}
               disabled={!enabled || !view.canUndo}
               onClick={() => void app.undo()}
             >
-              {text.undo}
+              <NavIcon name="undo" />
             </button>
           </>
         )}
@@ -1226,6 +1261,7 @@ function Stats({
     stat: string,
     value: string,
     open?: (opener: HTMLElement, byPointer: boolean) => void,
+    record?: boolean,
   ) => {
     const cells = (
       <>
@@ -1234,7 +1270,7 @@ function Stats({
       </>
     );
     return (
-      <li key={total} data-total={total}>
+      <li key={total} data-total={total} data-record={record || undefined}>
         {open ? (
           <button
             type="button"
@@ -1252,7 +1288,15 @@ function Stats({
   };
   return (
     <ul data-part="stats-totals" data-no-timer>
-      {showBest && row("best", text.best, "best", single(stats.best), onBest)}
+      {showBest &&
+        row(
+          "best",
+          text.best,
+          "best",
+          single(stats.best),
+          onBest,
+          records.best && newestIsBest,
+        )}
       {showMean &&
         !slots.includes("mean") &&
         row("mean", text.mean, "mean", average(stats.mean))}
@@ -1264,6 +1308,7 @@ function Stats({
           average(stats[`${name}-best`] ?? NaN),
           onAverage &&
             ((opener, byPointer) => onAverage(name, true, opener, byPointer)),
+          records[name],
         ),
       )}
     </ul>

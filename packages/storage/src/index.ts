@@ -1,5 +1,11 @@
 export type { Folder } from "@cubehaus/core";
 export {
+  type ActivityStore,
+  activityColumns,
+  createActivityStore,
+  type StoredStretch,
+} from "./activity";
+export {
   BackupFormatError,
   BackupReferenceError,
   type BackupV1,

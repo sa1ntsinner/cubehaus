@@ -2,6 +2,7 @@ import { AccountOffer } from "./account/AccountOffer";
 import { type AccountClient, createAccountClient } from "./account/client";
 import { SourceChoice } from "./account/SourceChoice";
 import { accountWords } from "./account/words";
+import { useActivityRoute, useTimerActivity } from "./activity/hooks";
 import { hardwareWords } from "./hardware/words";
 import { type HostPad, useHostPad, useHostTimer } from "./pad/host";
 import { PadLine } from "./pad/PadLine";
@@ -343,7 +344,10 @@ export function App({
     return { app: createAppState(journal, setSnapshot), journal };
   });
   const [account] = useState(() =>
-    createAccountClient(() => app.syncChanged()),
+    createAccountClient(
+      () => app.syncChanged(),
+      () => app.activity.flush(true),
+    ),
   );
   const syncDb = app.syncDb();
   useEffect(() => account.connect(syncDb), [account, syncDb]);
@@ -764,6 +768,14 @@ export function App({
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   }, [trainRoute, trainEnabled, dbKind, view.current]);
   const routeScreen = trainRoute && !trainEnabled ? "timer" : screenOf(route);
+  useActivityRoute(
+    app.activity,
+    view.dbState && "store" in view.dbState
+      ? view.dbState.store.activity
+      : undefined,
+    trainRoute && !trainEnabled ? "#/" : route,
+    view.current?.event ?? null,
+  );
   // The screen in view is on the page: a move waiting for it can play (feel/screens.ts).
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs each time the screen changes.
   useLayoutEffect(() => screenShown(), [routeScreen]);
@@ -1865,6 +1877,13 @@ function TimerPage({
     } else timer.cancel();
   };
   const state = remote.state ?? timer.state;
+  useTimerActivity(app.activity, {
+    drill: !!drill || choosing,
+    awake: !asleep,
+    event,
+    phase: state.phase,
+    inspectionStartedAt: state.inspectionStartedAt,
+  });
   const displayMs = remote.state ? remote.displayMs : timer.displayMs;
   const inspecting =
     state.inspectionStartedAt !== null &&
@@ -1915,6 +1934,7 @@ function TimerPage({
     if (!choosing || !inspecting || scramble === null) return;
     if (!inPlay.includes(colour)) return;
     const target = scramble;
+    app.activity.note("drillAttempts");
     quietCancel.current = true;
     cancel();
     setChoice({ scramble: target, pick: colour, lengths: null });

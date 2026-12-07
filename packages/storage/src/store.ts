@@ -12,6 +12,7 @@ import {
   splitsFromCsTimer,
 } from "@cubehaus/core";
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
+import { type ActivityStore, createActivityStore } from "./activity";
 import type { Db, Statement } from "./db";
 import {
   bindingHash,
@@ -97,6 +98,7 @@ export type ColourSeries = ProgressSeries & { colours: CrossColour[] };
 const SCRAMBLE_PAGE = 5000;
 
 export interface Store {
+  activity: ActivityStore;
   sessions: {
     list(): Promise<Session[]>;
     /** `starter`: the app made this session on its own; an import may remove it. */
@@ -758,6 +760,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
   }
 
   const store: Store = {
+    activity: createActivityStore(db, now),
     sessions: {
       list: () =>
         run(async () =>

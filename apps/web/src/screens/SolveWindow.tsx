@@ -287,6 +287,10 @@ function Content({
     startEditing ? solve.id : null,
   );
   const recon = cube !== undefined && editing === solve.id;
+  const event = solve.event;
+  useLayoutEffect(() => {
+    if (recon) return app.activity.reconstruction(event);
+  }, [app, event, recon]);
   const hasRecon = cube !== undefined && (solve.solution ?? "").trim() !== "";
   const moved = useRef<{ height: number } | null>(null);
   const turn = (to: boolean) => {

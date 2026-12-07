@@ -238,6 +238,8 @@ export const LAST_CHANGE_SQL = `SELECT max(m) AS m FROM (
   UNION ALL SELECT max(updated_at) FROM solve_repeat
   UNION ALL SELECT max(updated_at) FROM trainer_case
   UNION ALL SELECT max(updated_at) FROM trainer_attempt
+  UNION ALL SELECT max(updated_at) FROM activity
+  UNION ALL SELECT max(updated_at) FROM activity_draft
   UNION ALL SELECT max(updated_at) FROM session
   UNION ALL SELECT max(updated_at) FROM folder
   UNION ALL SELECT max(updated_at) FROM import_session

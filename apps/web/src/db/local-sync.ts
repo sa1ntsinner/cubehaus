@@ -23,6 +23,7 @@ import {
   outbox,
   pruneStarter,
   refuse,
+  replayParked,
   startClean,
 } from "@cubehaus/sync/local";
 
@@ -37,6 +38,7 @@ export function localSync(
   return {
     async init() {
       await installSyncJournal(db);
+      await transaction(() => replayParked(db));
       return localInfo(db);
     },
     info: () => localInfo(db),

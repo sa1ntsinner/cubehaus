@@ -1,6 +1,6 @@
 import type { Db } from "./db";
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 export class NewerSchemaError extends Error {}
 
 const schemaV1 = [
@@ -124,6 +124,31 @@ const migrations: readonly (readonly string[])[] = [
     "ALTER TABLE solve ADD COLUMN splits TEXT",
     "ALTER TABLE solve_repeat ADD COLUMN splits TEXT",
     `CREATE INDEX solve_splits ON solve (session_id, started_at, id) WHERE ${liveSplits}`,
+  ],
+  [
+    // The person's activity record (activity.ts): finished stretches, synced and backed
+    // up; the stretch in progress, neither; and the switch that stops recording. Only new
+    // tables, so an existing database upgrades without touching a row. `section` has no
+    // CHECK so a later section needs no table rebuild; the app and sync check it.
+    `CREATE TABLE activity (
+      id TEXT PRIMARY KEY, device TEXT, section TEXT NOT NULL, event TEXT,
+      day TEXT NOT NULL, started_at INTEGER NOT NULL,
+      ended_at INTEGER NOT NULL CHECK (ended_at >= started_at),
+      active_ms INTEGER NOT NULL CHECK (active_ms BETWEEN 0 AND ended_at - started_at),
+      counts TEXT NOT NULL CHECK (json_valid(counts) AND json_type(counts) = 'object'),
+      updated_at INTEGER NOT NULL
+    ) STRICT, WITHOUT ROWID`,
+    "CREATE INDEX activity_by_day ON activity (day, section)",
+    `CREATE TABLE activity_draft (
+      id TEXT PRIMARY KEY, writer TEXT NOT NULL, device TEXT, section TEXT NOT NULL,
+      event TEXT, day TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER NOT NULL,
+      active_ms INTEGER NOT NULL, counts TEXT NOT NULL, updated_at INTEGER NOT NULL
+    ) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE activity_control (
+      id INTEGER PRIMARY KEY CHECK (id = 1), enabled INTEGER NOT NULL,
+      generation INTEGER NOT NULL
+    ) STRICT`,
+    "INSERT INTO activity_control VALUES (1, 1, 0)",
   ],
 ];
 

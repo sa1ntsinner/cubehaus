@@ -42,7 +42,9 @@ function shape(
       ? row
       : mode === "delete"
         ? "'{}'"
-        : `(SELECT json_group_object(key, value) FROM json_each(${row})
+        : table === "activity"
+          ? row
+          : `(SELECT json_group_object(key, value) FROM json_each(${row})
        WHERE CASE key ${fields.map((name) => `WHEN ${quote(name)} THEN ${field(table, name, "OLD.")} IS NOT value`).join(" ")} END)`;
   const deleted =
     mode === "delete" ? clock : tombstone ? `${prefix}${tombstone}` : "NULL";
@@ -68,9 +70,11 @@ function trigger(
   const { key, patch, change } = shape(table, prefix, mode);
   const tombstone = tables[table].tombstone;
   const modified =
-    mode === "update"
-      ? ` AND (${patch} <> '{}'${tombstone ? ` OR OLD.${tombstone} IS NOT NEW.${tombstone}` : ""})`
-      : "";
+    mode === "update" && table === "activity"
+      ? ` AND (${tables.activity.fields.map((name) => `OLD.${name} IS NOT NEW.${name}`).join(" OR ")})`
+      : mode === "update"
+        ? ` AND (${patch} <> '{}'${tombstone ? ` OR OLD.${tombstone} IS NOT NEW.${tombstone}` : ""})`
+        : "";
   return {
     sql: `CREATE TRIGGER sync_${table}_${mode} AFTER ${mode} ON ${table}
     WHEN (SELECT applying = 0 FROM sync_meta WHERE id = 1) AND ${eligible(table, prefix)}${modified}
@@ -93,7 +97,7 @@ export function seedSyncJournal(): Statement[] {
       { sql: advance },
       {
         sql: `INSERT INTO sync_outbox (table_name, row_key, payload)
-        SELECT '${table}', ${key}, ${change(`ms || ':' || (counter + row_number() OVER (ORDER BY ${order})) || ':' || device`)}
+        SELECT '${table}', ${key}, ${change(`ms || ':' || (counter + row_number() OVER (ORDER BY ${order})) || ':' || sync_meta.device`)}
         FROM ${table} row CROSS JOIN sync_meta WHERE sync_meta.id = 1 AND ${eligible(table, "row.")}
         ORDER BY ${order}`,
       },

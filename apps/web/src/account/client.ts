@@ -165,7 +165,10 @@ function cached(): Account | null {
   }
 }
 
-export function createAccountClient(onRemoteChange: () => Promise<void>) {
+export function createAccountClient(
+  onRemoteChange: () => Promise<void>,
+  flushActivity?: () => Promise<void>,
+) {
   let snapshot: Snapshot = {
     account: null,
     status: "waiting",
@@ -529,13 +532,13 @@ export function createAccountClient(onRemoteChange: () => Promise<void>) {
         undefined,
         signal,
       );
+      // The activity in progress and anything still waiting to go up are sent first,
+      // so the file holds today too; offline, the file holds what the server has.
+      await flushActivity?.().catch(() => {});
+      await exclusive(signal).catch(() => {});
       const changes: Change[] = [];
       for (let cursor = 0; ; ) {
-        const response = await syncRequest(`pull?cursor=${cursor}`, signal);
-        if (!response.body) throw new AccountError("server_error");
-        const page: Page = await new Response(
-          response.body.pipeThrough(new DecompressionStream("gzip")),
-        ).json();
+        const page = await pullPage(cursor, signal);
         for (const change of page.changes) changes.push(change);
         if (!page.more || page.cursor <= cursor) break;
         cursor = page.cursor;

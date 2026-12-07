@@ -1,3 +1,4 @@
+import { activityColumns, activityRows } from "./activity";
 import type { Db, SqlValue, Statement } from "./db";
 import { SCHEMA_VERSION } from "./migrations";
 
@@ -220,6 +221,11 @@ manifest[10] = (manifest[9] ?? []).map(([name, table]) =>
     : [name, table],
 );
 
+manifest[11] = [
+  ...(manifest[10] ?? []),
+  ["activity", { key: ["id"], columns: activityColumns }],
+];
+
 export function backupTables(
   schema = SCHEMA_VERSION,
 ): readonly [string, Table][] {
@@ -239,7 +245,9 @@ export async function snapshot(
       ([name, { columns }]) =>
         `SELECT '${name}' AS t, json_object(${columns
           .map((column) => `'${column}', ${column}`)
-          .join(", ")}) AS r FROM ${name}`,
+          .join(
+            ", ",
+          )}) AS r FROM ${name === "activity" ? `(${activityRows})` : name}`,
     )
     .join(" UNION ALL ");
   const rows = await db.all<{ t: string; r: string }>(sql);

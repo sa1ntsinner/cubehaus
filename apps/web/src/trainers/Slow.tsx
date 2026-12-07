@@ -216,6 +216,7 @@ export function Slow({ app, view, t }: TrainerProps) {
     const previous = machine.current;
     const { state: next, effects } = reduceTimer(previous, input, config());
     machine.current = next;
+    app.activity.timing("slow", next);
     if (next !== previous) setState(next);
 
     if (

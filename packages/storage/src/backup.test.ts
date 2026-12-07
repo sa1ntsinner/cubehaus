@@ -187,7 +187,7 @@ test("the manifest lists every column of the live schema", async () => {
     expect([...columns].sort()).toEqual(live.map((c) => c.name).sort());
   }
   const tables = await db.all<{ name: string }>(
-    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('activity_control', 'activity_draft')",
   );
   expect(tables.map((t) => t.name).sort()).toEqual(
     backupTables()
@@ -535,6 +535,18 @@ test("cross colour and named splits round-trip; a schema 8 backup restores neith
 async function seedAll(db: Db) {
   await seed(db);
   await db.batch([
+    insert("activity", {
+      id: "stretch",
+      device: "device",
+      section: "timer",
+      event: "333",
+      day: "2026-12-07",
+      started_at: 1000,
+      ended_at: 2000,
+      active_ms: 1000,
+      counts: '{"solves":1}',
+      updated_at: 2000,
+    }),
     insert("trainer_case", {
       set_id: "pll",
       case_id: "pll-T",

@@ -1,0 +1,394 @@
+import { puzzleOf, type SetId } from "@cubehaus/algs";
+import {
+  type ActivityKind,
+  type ActivitySection,
+  type ActivityStretch,
+  createActivity,
+  PREP_CAP_MS,
+  ROUND_CAP_MS,
+  RUN_CAP_MS,
+  type Solve,
+  type TimingMode,
+} from "@cubehaus/core";
+import type { Store, TrainerAttempt } from "@cubehaus/storage";
+import { LOG } from "../trainers/log";
+import { runOf } from "../trainers/slow-coach";
+
+/**
+ * The activity recorder (packages/core activity.ts holds the rules). It is fed by the
+ * route, the page's visibility and input, and by the few places that already save
+ * something: a solve, a trainer attempt (both through app-state), the timer's phase and a
+ * handful of notes. Nothing here runs on the timer's stop: a solve is one counter bump,
+ * and rows reach the database on a ten-second checkpoint, when the page is hidden and
+ * when the section changes.
+ */
+
+type Context = { section: ActivitySection; event: string | null };
+/** How often the stretch in progress is written and other tabs' changes are read. */
+const CHECKPOINT_MS = 10_000;
+/** Pointer moves are many; one a second is enough evidence of someone there. */
+const INPUT_SAMPLE_MS = 1_000;
+const epoch = () => Math.floor(performance.timeOrigin + performance.now());
+
+/** The section a route belongs to (App.tsx routes). */
+export function activityScreen(hash: string, event: string | null): Context {
+  const [, page, item, mode] = hash.split("/");
+  if (!page) return { section: "timer", event };
+  if (page === "trainers") {
+    if (item && Object.hasOwn(LOG, item))
+      return { section: item as keyof typeof LOG, event: "333" };
+    return { section: "other", event: null };
+  }
+  if (page === "train") {
+    const puzzle = item ? puzzleOf(item as SetId) : event;
+    return mode === "drill" || mode === "review"
+      ? { section: "drill", event: puzzle }
+      : { section: "algorithms", event: puzzle };
+  }
+  if (page === "progress" || page === "settings")
+    return { section: page, event: null };
+  return { section: "other", event: null };
+}
+
+function localDay(at: number) {
+  const date = new Date(at);
+  return [
+    String(date.getFullYear()).padStart(4, "0"),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function nextLocalDay(at: number) {
+  const date = new Date(at);
+  date.setHours(24, 0, 0, 0);
+  return +date;
+}
+
+type Phase = { phase: string; inspectionStartedAt: number | null };
+function timingMode({ phase, inspectionStartedAt }: Phase): TimingMode {
+  if (phase === "running") return "running";
+  if (inspectionStartedAt !== null && phase !== "stopped") return "inspecting";
+  return null;
+}
+const sourceOf = (section: ActivitySection) =>
+  section === "slow"
+    ? "slow"
+    : section === "timer" || section === "drill"
+      ? "timer"
+      : null;
+
+export function createActivityRecorder() {
+  const fresh = () =>
+    createActivity(() => crypto.randomUUID(), localDay, nextLocalDay);
+  let timeline: ReturnType<typeof fresh> | undefined;
+  let writer: string | undefined;
+  let store: Store["activity"] | undefined;
+  let device: string | null = null;
+  let status: boolean | null = null;
+  let generation = 0;
+  let route: Context = { section: "timer", event: null };
+  let override: Context | null = null;
+  let recon: Context | null = null;
+  let shown = false;
+  let pending: ActivityStretch[] = [];
+  let draft: ActivityStretch | null = null;
+  let written = "";
+  /** Ids of rows this recorder wrote: one gone since was deleted, not to be rewritten. */
+  let seen = new Set<string>();
+  let queue = Promise.resolve();
+  const modes: { timer: TimingMode; slow: TimingMode } = {
+    timer: null,
+    slow: null,
+  };
+  const listeners = new Set<() => void>();
+  const context = () => recon ?? override ?? route;
+  const writerLock = (id: string) => `cubehaus-activity:${id}`;
+
+  function publish(value: boolean | null) {
+    if (value === status) return;
+    status = value;
+    for (const listener of listeners) listener();
+  }
+
+  function scope(at: number) {
+    const { section, event } = context();
+    timeline?.context(at, section, event, shown);
+    const source = sourceOf(section);
+    if (shown && source) timeline?.timing(at, modes[source]);
+  }
+
+  function reset() {
+    pending = [];
+    draft = null;
+    written = "";
+    seen = new Set();
+    timeline = status ? fresh() : undefined;
+    scope(epoch());
+  }
+
+  function collect(close = false) {
+    const result = timeline?.checkpoint(epoch(), close);
+    if (!result) return;
+    pending.push(...result.closed);
+    draft = result.open;
+  }
+
+  /** Writes what changed. `final`: the page is going away, the open row goes to sync too. */
+  function flush(final = false): Promise<void> {
+    collect();
+    const db = store;
+    const id = writer;
+    const captured = generation;
+    const key = draft ? JSON.stringify(draft) : "";
+    if (
+      !db ||
+      !id ||
+      (!pending.length && (!draft || (key === written && !final)))
+    )
+      return queue;
+    const closed = pending;
+    const open = draft;
+    const origin = device;
+    const known = new Set(seen);
+    pending = [];
+    written = key;
+    queue = queue.then(async () => {
+      if (db !== store || captured !== generation) return;
+      try {
+        await db.write(id, captured, origin, closed, open, {
+          seen: known,
+          final,
+        });
+        if (open) {
+          // Deleted on another device (or by a clear) since it was last written: the
+          // stretch stops here and the next activity starts a new one.
+          if (known.has(open.id) && !(await db.exists(open.id)))
+            timeline?.discard(open.id);
+          else seen.add(open.id);
+        }
+      } catch {
+        if (db !== store || captured !== generation) return;
+        pending.unshift(...closed);
+        if (written === key) written = "";
+      }
+    });
+    return queue;
+  }
+
+  function changed(before: Context) {
+    const after = context();
+    if (before.section === after.section && before.event === after.event)
+      return;
+    scope(epoch());
+    void flush();
+  }
+
+  async function refresh(db: Store["activity"]) {
+    const next = await db.state();
+    if (store !== db) return;
+    if (next.enabled === status && next.generation === generation) return;
+    generation = next.generation;
+    publish(next.enabled);
+    reset();
+  }
+
+  return {
+    /** Recording on (true), off (false), or not known yet (null, no database). */
+    enabled: () => status,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    /** Listens to the page; the returned function stops. */
+    mount() {
+      const id = crypto.randomUUID();
+      writer = id;
+      const abort = new AbortController();
+      // Held while this tab lives, so another tab can tell its draft is not abandoned.
+      const hold = () =>
+        new Promise<void>((done) =>
+          abort.signal.addEventListener("abort", () => done(), { once: true }),
+        );
+      if (navigator.locks)
+        void navigator.locks
+          .request(writerLock(id), { signal: abort.signal }, hold)
+          .catch(() => {});
+      let last = -Infinity;
+      const input = (event: Event) => {
+        if (!event.isTrusted || !timeline) return;
+        const at = epoch();
+        if (event.type === "pointermove" && at - last < INPUT_SAMPLE_MS) return;
+        last = at;
+        timeline.input(at);
+      };
+      const visibility = () => {
+        const now = document.visibilityState === "visible";
+        if (now === shown) return;
+        shown = now;
+        scope(epoch());
+        if (!shown) void flush(true);
+        else if (store) void refresh(store).catch(() => {});
+      };
+      const leave = () => {
+        shown = false;
+        scope(epoch());
+        void flush(true);
+      };
+      for (const type of [
+        "pointerdown",
+        "pointermove",
+        "wheel",
+        "keydown",
+        "scroll",
+      ])
+        window.addEventListener(type, input, {
+          capture: true,
+          passive: true,
+          signal: abort.signal,
+        });
+      document.addEventListener("visibilitychange", visibility, {
+        signal: abort.signal,
+      });
+      document.addEventListener("freeze", leave, { signal: abort.signal });
+      window.addEventListener("pagehide", leave, { signal: abort.signal });
+      window.addEventListener("pageshow", visibility, { signal: abort.signal });
+      const checkpoint = window.setInterval(() => {
+        void flush();
+        if (store) void refresh(store).catch(() => {});
+      }, CHECKPOINT_MS);
+      visibility();
+      return () => {
+        leave();
+        abort.abort();
+        clearInterval(checkpoint);
+      };
+    },
+    /** The open database (or none); a dead tab's stretch in progress is recovered. */
+    async connect(db: Store["activity"] | undefined) {
+      if (store === db) return;
+      await flush(true);
+      store = db;
+      publish(null);
+      reset();
+      if (!db) return;
+      const [origin, writers] = await Promise.all([db.device(), db.writers()]);
+      await Promise.all(
+        writers
+          .filter((row) => row.writer !== writer)
+          .map(({ writer: previous }) =>
+            navigator.locks
+              ? navigator.locks.request(
+                  writerLock(previous),
+                  { ifAvailable: true },
+                  (lock) => (lock ? db.recover(previous) : undefined),
+                )
+              : db.recover(previous),
+          ),
+      );
+      if (db !== store) return;
+      device = origin;
+      await refresh(db);
+    },
+    /** The route's section. */
+    screen(next: Context) {
+      const before = context();
+      route = next;
+      changed(before);
+    },
+    /** A section the route does not show (a drill on the timer); returns the undo. */
+    override(next: Context) {
+      const before = context();
+      override = next;
+      changed(before);
+      return () => {
+        if (override !== next) return;
+        override = null;
+        changed(next);
+      };
+    },
+    /** A solve's reconstruction is being edited; returns the undo. */
+    reconstruction(event: string) {
+      const before = context();
+      const next = { section: "reconstruction", event } as const;
+      recon = next;
+      changed(before);
+      return () => {
+        if (recon !== next) return;
+        recon = null;
+        changed(next);
+      };
+    },
+    /** The timer's or the slow-turning run's phase. */
+    timing(source: "timer" | "slow", state: Phase) {
+      const mode = timingMode(state);
+      if (modes[source] === mode) return;
+      modes[source] = mode;
+      if (sourceOf(context().section) === source)
+        timeline?.timing(epoch(), mode);
+    },
+    note(kind: ActivityKind, n = 1) {
+      if (n > 0) timeline?.note(epoch(), { [kind]: n });
+    },
+    /** A solve saved from the timer (app-state add). Imports are not activity. */
+    solve(solve: Pick<Solve, "input" | "timeMs">) {
+      if (!timeline || solve.input === "imported") return;
+      const { section } = context();
+      if (section !== "timer" && section !== "drill") return;
+      const counts =
+        section === "drill" ? { solves: 1, drillAttempts: 1 } : { solves: 1 };
+      const at = epoch();
+      // A typed time was solved away from the app: it earns its time and preparing it.
+      if (solve.input === "manual")
+        timeline.attempt(
+          at,
+          Math.min(Math.max(0, solve.timeMs ?? 0), RUN_CAP_MS) + PREP_CAP_MS,
+          counts,
+        );
+      else timeline.note(at, counts);
+    },
+    /** A trainer attempt saved (app-state's trainer store). */
+    attempt(attempt: TrainerAttempt) {
+      if (!timeline) return;
+      const { section } = context();
+      const at = epoch();
+      if (section === "slow" && attempt.setId === LOG.slow) {
+        const run = runOf(attempt);
+        if (run) timeline.note(at, { slowRuns: 1, slowTicks: run.ticks });
+      } else if (section === "drill")
+        timeline.attempt(at, ROUND_CAP_MS, { drillAttempts: 1 });
+      else if (
+        Object.hasOwn(LOG, section) &&
+        LOG[section as keyof typeof LOG] === attempt.setId
+      )
+        timeline.attempt(
+          at,
+          ROUND_CAP_MS,
+          attempt.missed ? { wrong: 1 } : { right: 1 },
+        );
+    },
+    flush,
+    async setEnabled(on: boolean) {
+      const db = store;
+      if (!db) return;
+      if (!on) {
+        // What was recorded until now is kept (and offered for deletion).
+        collect(true);
+        await flush(true);
+      }
+      await db.enable(on);
+      await refresh(db);
+    },
+    /** Deletes the whole record (on every synced device too). */
+    async clear() {
+      const db = store;
+      if (!db) return;
+      await db.clear();
+      await refresh(db);
+    },
+  };
+}
+
+export type ActivityRecorder = ReturnType<typeof createActivityRecorder>;

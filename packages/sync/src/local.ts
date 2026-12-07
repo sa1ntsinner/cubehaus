@@ -293,6 +293,47 @@ export async function applyPage(db: Database, account: string, page: Page) {
   return visible;
 }
 
+/**
+ * Changes an older version of the app pulled for a table it did not know yet (the
+ * activity record, added after it) waited in sync_dead as "Unknown table"; the cursor went
+ * past them. Once the table is known they apply like any pulled change: merging goes by
+ * stamp, so applying them after newer changes leaves the newest value in place.
+ */
+export async function replayParked(db: Database) {
+  const known = Object.keys(tables);
+  const parked = await db.all<{ seq: number; payload: string }>(
+    `SELECT seq, payload FROM sync_dead WHERE reason = 'Unknown table'
+      AND table_name IN (${known.map(() => "?").join(", ")}) ORDER BY seq`,
+    known,
+  );
+  if (!parked.length) return 0;
+  const meta = await localInfo(db);
+  if (meta.account === null) return 0;
+  await db.batch([{ sql: "UPDATE sync_meta SET applying = 1 WHERE id = 1" }]);
+  let applied = 0;
+  for (const { seq, payload } of parked) {
+    await db.batch([{ sql: "SAVEPOINT sync_change" }]);
+    try {
+      const change = JSON.parse(payload) as Change;
+      if (!validChange(change, parts(change.stamp ?? "")[2], Infinity))
+        throw new Error("Invalid change");
+      await applyChange(db, meta, change);
+      await db.batch([
+        { sql: "DELETE FROM sync_dead WHERE seq = ?", params: [seq] },
+        { sql: "RELEASE sync_change" },
+      ]);
+      applied++;
+    } catch {
+      await db.batch([
+        { sql: "ROLLBACK TO sync_change" },
+        { sql: "RELEASE sync_change" },
+      ]);
+    }
+  }
+  await db.batch([{ sql: "UPDATE sync_meta SET applying = 0 WHERE id = 1" }]);
+  return applied;
+}
+
 async function applyChange(
   db: Database,
   meta: Awaited<ReturnType<typeof localInfo>>,
@@ -306,7 +347,8 @@ async function applyChange(
     row,
   );
   const before: State = previous ? JSON.parse(previous.state) : {};
-  const after = merge(before, change);
+  const activityDeleted = change.table === "activity" && change.deleted != null;
+  const after = merge(activityDeleted ? {} : before, change);
   await db.batch([
     {
       sql: `INSERT INTO sync_shadow (table_name, row_key, state) VALUES (?, ?, ?)
@@ -314,6 +356,18 @@ async function applyChange(
       params: [...row, JSON.stringify(after)],
     },
     ...originOf(change, key),
+    ...(activityDeleted
+      ? [
+          {
+            sql: "DELETE FROM sync_outbox WHERE table_name = 'activity' AND row_key = ? AND payload->>'deleted' IS NULL",
+            params: [key],
+          },
+          {
+            sql: "DELETE FROM activity_draft WHERE id = ?",
+            params: change.key,
+          },
+        ]
+      : []),
   ]);
   // Our own edit coming back while it still waits in the outbox is already visible,
   // including if it physically removed a row. One that no longer waits there (sent
@@ -453,6 +507,7 @@ const cleared: Table[] = [
   "folder",
   "trainer_attempt",
   "trainer_case",
+  "activity",
 ];
 
 /** Signing in to another account without its history: this device's synced rows go. */
@@ -470,6 +525,10 @@ export async function startClean(db: Database, account: string) {
     .filter((key) => !deviceSetting(key) && key !== "settings.global");
   await db.batch([
     { sql: "UPDATE sync_meta SET applying = 1 WHERE id = 1" },
+    {
+      sql: "UPDATE activity_control SET generation = generation + 1 WHERE id = 1",
+    },
+    { sql: "DELETE FROM activity_draft" },
     ...cleared.map((table) => ({ sql: `DELETE FROM ${table}` })),
     ...synced.map((key) => ({
       sql: "DELETE FROM setting WHERE key = ?",

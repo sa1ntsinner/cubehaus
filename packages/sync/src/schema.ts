@@ -81,6 +81,20 @@ export const tables = {
     ],
     tombstone: null,
   },
+  activity: {
+    keys: ["id"],
+    fields: [
+      "device",
+      "section",
+      "event",
+      "day",
+      "started_at",
+      "ended_at",
+      "active_ms",
+      "counts",
+    ],
+    tombstone: null,
+  },
   import_session: {
     keys: ["source", "source_scope", "source_key"],
     fields: ["session_id", "source_meta"],
@@ -148,6 +162,16 @@ export const columnTypes: { [T in keyof typeof tables]: Record<string, Kind> } =
       at: "i",
       split: "i",
     },
+    activity: {
+      device: "t?",
+      section: "t",
+      event: "t?",
+      day: "t",
+      started_at: "i",
+      ended_at: "i",
+      active_ms: "i",
+      counts: "t",
+    },
     import_session: { session_id: "t", source_meta: "t" },
   };
 /** No single text value is larger than this; a row stays far below the request limit. */
@@ -193,6 +217,57 @@ export function deviceSetting(key: string) {
     key.startsWith("merged.") ||
     key.startsWith("test.")
   );
+}
+
+/**
+ * An activity stretch (packages/core activity.ts) always travels whole, and its parts
+ * agree: active time inside its span, a calendar day, small whole counts. Sections and
+ * count names are checked by shape, not against today's list, so a later app version can
+ * add one without older servers or devices refusing its rows.
+ */
+function validActivity(change: Change) {
+  const { fields, deleted } = change;
+  if (deleted != null) return Object.keys(fields).length === 0;
+  if (!tables.activity.fields.every((name) => Object.hasOwn(fields, name)))
+    return false;
+  const {
+    section,
+    started_at: start,
+    ended_at: end,
+    active_ms: duration,
+    counts,
+    day,
+  } = fields;
+  if (
+    typeof section !== "string" ||
+    !/^[a-z]{1,32}$/.test(section) ||
+    typeof start !== "number" ||
+    typeof end !== "number" ||
+    typeof duration !== "number" ||
+    start < 0 ||
+    end < start ||
+    duration < 0 ||
+    duration > end - start ||
+    typeof day !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+    typeof counts !== "string" ||
+    counts.length > 512
+  )
+    return false;
+  try {
+    const value: unknown = JSON.parse(counts);
+    return (
+      value !== null &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.entries(value).every(
+        ([name, n]) =>
+          /^[a-zA-Z]{1,32}$/.test(name) && Number.isSafeInteger(n) && n > 0,
+      )
+    );
+  } catch {
+    return false;
+  }
 }
 
 function validSetting(key: string, fields: Change["fields"]) {
@@ -252,6 +327,7 @@ export function validChange(
       ([field, data]) =>
         Object.hasOwn(types, field) && validValue(types[field], data),
     ) &&
+    (change.table !== "activity" || validActivity(change)) &&
     (change.table !== "setting" ||
       validSetting(change.key[0] ?? "", change.fields)) &&
     (deleted === undefined ||

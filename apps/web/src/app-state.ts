@@ -22,6 +22,7 @@ import {
   type Store,
   type TrashEntry,
 } from "@cubehaus/storage";
+import { createActivityRecorder } from "./activity/recorder";
 import type { ExportFileResult, RestoreFileResult } from "./backup-file";
 import {
   createDefaultSession,
@@ -233,6 +234,9 @@ export function createAppState(
   { pageSize = defaultPageSize }: { pageSize?: number } = {},
 ) {
   const history = createUndoStack();
+  const activity = createActivityRecorder();
+  let trackedTrainer: Store["trainer"] | undefined;
+  let trainerSource: Store["trainer"] | undefined;
   const knownSessions = new Set<string>();
   // The dropped-write hook can leave a solve visible before replay. The cache
   // already contains these solves, so their eventual insert only confirms them.
@@ -974,7 +978,22 @@ export function createAppState(
     sessionSeries: async () =>
       store && current ? (await store.solves.series(current.id)).values : null,
     /** The algorithm trainer's storage, once a database is open. */
-    trainer: () => store?.trainer ?? null,
+    activity,
+    trainer() {
+      const trainer = store?.trainer;
+      if (!trainer) return null;
+      if (trainer !== trainerSource) {
+        trainerSource = trainer;
+        trackedTrainer = {
+          ...trainer,
+          addAttempt(attempt) {
+            activity.attempt(attempt);
+            return trainer.addAttempt(attempt);
+          },
+        };
+      }
+      return trackedTrainer ?? null;
+    },
     /** Stored settings (in the backup), for screens that keep their own choices. */
     storedSettings: () => store?.settings ?? null,
     /** Every pending solve, for an emergency download. */
@@ -1014,6 +1033,7 @@ export function createAppState(
     add(solve: Solve): Promise<void> {
       // Journal in the same input turn, before any async database work.
       journal.add(solve);
+      activity.solve(solve);
       if (solve.repeatOf !== undefined) {
         // Another attempt on the repeated scramble: listed and on show at once.
         if (again?.root.id === solve.repeatOf) {
@@ -1091,6 +1111,7 @@ export function createAppState(
       let text: string | undefined;
       await run(async () => {
         if (store) await flush(store);
+        await activity.flush();
         text = await exportBackup();
       });
       if (text === undefined) throw new Error("The backup failed");

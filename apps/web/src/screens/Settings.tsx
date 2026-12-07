@@ -24,6 +24,7 @@ import { AccountRow } from "../account/AccountRow";
 import { AccountSettings } from "../account/AccountSettings";
 import type { AccountClient } from "../account/client";
 import { accountWords } from "../account/words";
+import { ActivityRows } from "../activity/ActivityRows";
 import type { AppState, AppView } from "../app-state";
 import type { BackupMeta, NativeBackups } from "../db/native";
 import { HardwareRows } from "../hardware/HardwareRows";
@@ -1732,6 +1733,11 @@ export function Settings({
                   </li>
                 )}
                 {earlier && under("earlier")}
+                <ActivityRows
+                  recorder={app.activity}
+                  language={words.language}
+                  disabled={!dataEnabled}
+                />
               </Group>
               <Group id="files" title={t.importExport} part="data">
                 <li

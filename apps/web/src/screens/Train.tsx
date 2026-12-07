@@ -901,6 +901,7 @@ export function Train({
                 : null
             }
             learning={learning}
+            onView={() => app.activity.note("algorithmsViewed")}
             attempts={attempts}
             words={words}
             ru={ru}
@@ -913,6 +914,7 @@ export function Train({
               const key = `${set}/${c.id}`;
               const mine = chooseAlg({}, set, c, moves, learnt)[key];
               writeAlgChoice(stored, key, mine ?? null);
+              app.activity.note("algorithmsMarked");
             }}
             cross={isF2l(set) ? cross : null}
             crossOrder={crossOrder(ownCross)}
@@ -955,6 +957,10 @@ export function Train({
                 );
                 await store.setCaseMembership(set, cards, removed);
                 drillChangeWritten(noted);
+                app.activity.note(
+                  "algorithmsMarked",
+                  added.length + removed.length,
+                );
                 const next = await store.cases(set);
                 if (
                   active.current.set === set &&
@@ -1129,6 +1135,7 @@ function Learn({
   precision,
   labels,
   onDrill,
+  onView,
   choices,
   onChoose,
   onMember,
@@ -1154,6 +1161,7 @@ function Learn({
     skipWord: string;
     onGroup(oll: number | null): void;
   } | null;
+  onView(): void;
   set: TrainSet;
   cases: readonly TrainerCaseData[];
   learning: ReadonlySet<string>;
@@ -1330,6 +1338,7 @@ function Learn({
     next.focus();
   };
   const choose = (id: string | null, byKey = false) => {
+    if (id && id !== open) onView();
     const narrow = matchMedia("(max-width: 899px)").matches;
     if (id && !open) listScroll.current = window.scrollY;
     setOpen(id);

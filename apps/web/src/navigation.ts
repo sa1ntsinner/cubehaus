@@ -9,6 +9,8 @@
  */
 
 const DEPTH = "cubehausDepth";
+/** The tour's entry stands right over a timer entry (it was opened from the timer). */
+const TOUR = "cubehausTourOverTimer";
 
 /** The screens a route shows; only the timer and the screens over it matter here. */
 export type Screen = "timer" | "over" | "other";
@@ -75,4 +77,47 @@ export function backToTimer(win: Window = window): void {
 export function backWithin(hash: string, win: Window = window): void {
   if (depthHere(win) > 1) win.history.back();
   else replaceRoute(hash, win);
+}
+
+/** Marks the tour's entry when it was opened from the timer, so closing it goes back. */
+export function noteTour(from: string, to: string, win: Window = window): void {
+  if (to !== "#/tour" || from === to || (from !== "" && from !== "#/")) return;
+  win.history.replaceState({ ...(state(win) ?? {}), [TOUR]: true }, "");
+}
+
+/**
+ * Closes the tour's address. Opened from the timer, it goes back to the timer's own entry,
+ * so Back after the tour is not a press that only steps over a second timer entry; opened
+ * any other way (an address, Settings) it is replaced by the timer's, as before. On a
+ * touch screen a guard entry of input/back-field.ts may stand on top while the tour has
+ * the focus: its owner takes it off (with a Back of its own), and the step back from the
+ * tour follows that one, so the two never pass each other.
+ */
+export function leaveTour(win: Window = window): void {
+  if (win.location.hash !== "#/tour") return;
+  if (state(win)?.[TOUR] !== true) {
+    replaceRoute("#/", win);
+    return;
+  }
+  let steps = 0;
+  const done = () => {
+    win.removeEventListener("popstate", step);
+    win.clearTimeout(fallback);
+  };
+  function step() {
+    if (win.location.hash !== "#/tour" || steps > 2) {
+      done();
+      return;
+    }
+    if (state(win)?.cubehausBack === true) return;
+    steps++;
+    win.history.back();
+  }
+  // Nothing came back (a guard that was never taken off): the address is replaced.
+  const fallback = win.setTimeout(() => {
+    done();
+    if (win.location.hash === "#/tour") replaceRoute("#/", win);
+  }, 1000);
+  win.addEventListener("popstate", step);
+  step();
 }

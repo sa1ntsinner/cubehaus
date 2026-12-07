@@ -3,7 +3,9 @@ import {
   backToTimer,
   backWithin,
   depthHere,
+  leaveTour,
   noteRoute,
+  noteTour,
   replaceRoute,
 } from "./navigation";
 
@@ -130,4 +132,77 @@ test("Account steps back to Settings in the history when it came from there", ()
   backWithin("#/settings", g.win);
   expect(g.win.location.hash).toBe("#/settings");
   expect(g.entries).toHaveLength(1);
+});
+
+/** The fake history with popstate listeners, each step back landing a moment later. */
+function poppingWindow(start: string) {
+  const f = fakeWindow(start);
+  const listeners = new Set<() => void>();
+  const pending: (() => void)[] = [];
+  const history = f.win.history as unknown as { go(delta: number): void };
+  const go = history.go.bind(history);
+  history.go = (delta: number) => {
+    pending.push(() => {
+      go(delta);
+      for (const listener of [...listeners]) listener();
+    });
+  };
+  Object.assign(f.win, {
+    addEventListener: (_: string, listener: () => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) =>
+      listeners.delete(listener),
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+  });
+  const settle = () => {
+    while (pending.length) pending.shift()?.();
+  };
+  return { ...f, settle };
+}
+
+test("the tour opened from the timer closes back to the timer's entry", () => {
+  const f = poppingWindow("#/");
+  f.push("#/tour");
+  noteTour("#/", "#/tour", f.win);
+  leaveTour(f.win);
+  f.settle();
+  expect(f.at()).toBe(0);
+  expect(f.win.location.hash).toBe("#/");
+  // The next Back leaves the page: no second timer entry is left in between.
+  expect(f.entries.map((entry) => entry.hash)).toEqual(["#/", "#/tour"]);
+});
+
+test("a touch guard over the tour is taken off by its owner first, then the tour steps back", () => {
+  const f = poppingWindow("#/");
+  f.push("#/tour");
+  noteTour("#/", "#/tour", f.win);
+  // input/back-field.ts: the tour had the focus on a touch screen; the guard copies the
+  // state of the entry under it.
+  const under = f.win.history.state as object;
+  f.push("#/tour");
+  f.win.history.replaceState({ ...under, cubehausBack: true }, "");
+  leaveTour(f.win);
+  f.settle();
+  expect(f.at()).toBe(2);
+  f.win.history.back(); // the guard's owner
+  f.settle();
+  expect(f.at()).toBe(0);
+  expect(f.win.location.hash).toBe("#/");
+});
+
+test("the tour opened by its address or from Settings is replaced by the timer", () => {
+  const direct = poppingWindow("#/tour");
+  noteTour("#/tour", "#/tour", direct.win);
+  leaveTour(direct.win);
+  expect(direct.entries.map((entry) => entry.hash)).toEqual(["#/"]);
+  const settings = poppingWindow("#/settings/look");
+  settings.push("#/tour");
+  noteTour("#/settings/look", "#/tour", settings.win);
+  leaveTour(settings.win);
+  settings.settle();
+  expect(settings.entries.map((entry) => entry.hash)).toEqual([
+    "#/settings/look",
+    "#/",
+  ]);
 });

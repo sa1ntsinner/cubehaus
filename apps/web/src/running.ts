@@ -2,10 +2,16 @@ import { formatTime, inspectionPenalty } from "@cubehaus/core";
 import type { Settings } from "./settings";
 
 // What the large time shows while a solve runs (DESIGN.md section 7): whole seconds
-// by default, truncated like a result. From 10:00 every mode shows whole
-// seconds, which formatTime already does.
-export function formatRunning(ms: number, mode: Settings["running"]): string {
+// by default, truncated like a result, read as a stopwatch past a minute (`4:02`) and
+// an hour (`1:02:03`). From 10:00 every mode shows whole seconds, which formatTime
+// already does; Multi-Blind, whose results are whole seconds, always does.
+export function formatRunning(
+  ms: number,
+  mode: Settings["running"],
+  event?: string,
+): string {
   if (mode === "hidden") return "…";
+  if (event === "333mbf") return formatRunning(ms, "seconds");
   const text = formatTime(ms);
   const point = text.indexOf(".");
   if (point < 0 || mode === "hundredths") return text;

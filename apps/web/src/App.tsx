@@ -79,7 +79,7 @@ import { actionsForEvent, bindActions } from "./keys/actions";
 import type { Action } from "./keys/engine";
 import { actionKey, keysFor, resolveBindings } from "./keys/keymap";
 import { isMacPlatform, keyLabel } from "./keys/label";
-import { noteRoute, replaceRoute, type Screen } from "./navigation";
+import { leaveTour, noteRoute, noteTour, type Screen } from "./navigation";
 import {
   CUBES,
   type OwnDraft,
@@ -646,6 +646,7 @@ export function App({
       const to = layerOf(next);
       const same = screenOf(shown) === screenOf(next);
       depth = noteRoute(from, to, depth);
+      noteTour(shown, next);
       shown = next;
       if (same) {
         setRoute(next);
@@ -719,7 +720,7 @@ export function App({
       setTourEntry(true);
     }
     setTourFirst(false);
-    if (location.hash === "#/tour") replaceRoute("#/");
+    leaveTour();
     // The keys are the timer's again at once: Space starts a solve.
     document
       .querySelector<HTMLElement>("main[data-timer-surface]")

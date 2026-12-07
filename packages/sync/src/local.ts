@@ -8,6 +8,7 @@ import {
   type Value,
 } from "./model";
 import {
+  activityClearedSql,
   type Change,
   deviceGlobalFields,
   deviceSetting,
@@ -249,6 +250,23 @@ export async function writeRow(
   ]);
 }
 
+/**
+ * Stretches that started before the activity record was deleted on every device go, with
+ * their growth still waiting to go up: once per pulled page, so the order in which the
+ * deletion, the mark and a late edit arrive does not matter. Nothing is sent for them;
+ * every device reads the same mark.
+ */
+const purgeCleared: Statement[] = [
+  { sql: `DELETE FROM activity WHERE started_at < ${activityClearedSql}` },
+  {
+    sql: `DELETE FROM activity_draft WHERE started_at < ${activityClearedSql}`,
+  },
+  {
+    sql: `DELETE FROM sync_outbox WHERE table_name = 'activity' AND payload->>'deleted' IS NULL
+      AND CAST(payload->'fields'->>'started_at' AS INTEGER) < ${activityClearedSql}`,
+  },
+];
+
 /** Called inside the database worker's serial queue and one SQLite transaction. */
 export async function applyPage(db: Database, account: string, page: Page) {
   const meta = await localInfo(db);
@@ -279,6 +297,7 @@ export async function applyPage(db: Database, account: string, page: Page) {
   }
   const [ms, counter] = parts(newest);
   await db.batch([
+    ...purgeCleared,
     {
       sql: `UPDATE sync_meta SET cursor = ?, applying = 0,
       counter = CASE WHEN (?2, ?3) > (ms, counter) THEN ?3 ELSE counter END,
@@ -330,7 +349,10 @@ export async function replayParked(db: Database) {
       ]);
     }
   }
-  await db.batch([{ sql: "UPDATE sync_meta SET applying = 0 WHERE id = 1" }]);
+  await db.batch([
+    ...purgeCleared,
+    { sql: "UPDATE sync_meta SET applying = 0 WHERE id = 1" },
+  ]);
   return applied;
 }
 

@@ -454,7 +454,7 @@ export function Timer({
       : shown
         ? formatFileResult(shown, precision)
         : phase === "running"
-          ? formatRunning(displayMs, running)
+          ? formatRunning(displayMs, running, event)
           : formatTime(displayMs, { precision });
   const timeBox = useRef<HTMLOutputElement>(null);
   useLanding(timeBox, phase, time);

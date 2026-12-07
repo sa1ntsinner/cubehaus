@@ -3,6 +3,7 @@ import type {
   ActivitySection,
   ActivityStretch,
 } from "@cubehaus/core";
+import { activityClearedKey, activityClearedSql } from "@cubehaus/sync";
 import type { Db, Statement } from "./db";
 
 /**
@@ -76,15 +77,18 @@ export function createActivityStore(db: Db, now = Date.now) {
     ];
   }
   // Recording is on and the person did not clear the record since this write was made;
-  // a row written before is still there (it was not deleted on another device meanwhile).
+  // a row written before is still there (it was not deleted on another device meanwhile);
+  // the stretch did not start before the record was deleted on any device.
   const allowed = `EXISTS (SELECT 1 FROM activity_control WHERE enabled = 1 AND generation = ?)
     AND (? = 0 OR EXISTS (SELECT 1 FROM activity WHERE id = ?)
-      OR EXISTS (SELECT 1 FROM activity_draft WHERE id = ?))`;
+      OR EXISTS (SELECT 1 FROM activity_draft WHERE id = ?))
+    AND ? >= ${activityClearedSql}`;
   const guard = (row: ActivityStretch, generation: number, seen: boolean) => [
     generation,
     Number(seen),
     row.id,
     row.id,
+    row.startedAt,
   ];
   const final = (
     row: ActivityStretch,
@@ -129,7 +133,8 @@ export function createActivityStore(db: Db, now = Date.now) {
     recover: (writer: string) =>
       db.batch([
         {
-          sql: `INSERT INTO activity (${columns}) SELECT ${columns} FROM activity_draft WHERE writer = ?
+          sql: `INSERT INTO activity (${columns}) SELECT ${columns} FROM activity_draft
+          WHERE writer = ? AND started_at >= ${activityClearedSql}
           ON CONFLICT(id) DO UPDATE SET ${update} WHERE excluded.updated_at > activity.updated_at`,
           params: [writer],
         },
@@ -190,11 +195,20 @@ export function createActivityStore(db: Db, now = Date.now) {
           params: [Number(enabled)],
         },
       ]),
-    /** Deletes the whole record; a write still on its way from before is dropped. */
-    clear: () =>
+    /**
+     * Deletes the whole record; a write still on its way from before is dropped. The
+     * moment is kept as a synced mark, so no device keeps or takes back a stretch that
+     * started before it (schema.ts, activityClearedKey).
+     */
+    clear: (at = now()) =>
       db.batch([
         {
           sql: "UPDATE activity_control SET generation = generation + 1 WHERE id = 1",
+        },
+        {
+          sql: `INSERT INTO setting (key, value, updated_at) VALUES (?1, ?2, ?3)
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          params: [activityClearedKey, String(at), at],
         },
         { sql: "DELETE FROM activity_draft" },
         { sql: "DELETE FROM activity" },

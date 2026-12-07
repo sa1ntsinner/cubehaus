@@ -115,6 +115,59 @@ test("a stationary press still picks a card while the session popover grows", as
   await expect(sheet).not.toBeVisible();
 });
 
+test("Backspace deletes the highlighted session only from a card, not from Close, the foot or the find line", async ({
+  page,
+}) => {
+  await seeded(page, "switch-many");
+  const sheet = part(page, "switch");
+  const count = await tiles(page).count();
+  await tiles(page).nth(2).locator('[data-action="switch-pick"]').focus();
+  await expect(tiles(page).nth(2)).toHaveAttribute("data-selected", /.*/);
+  const undo = part(page, "switch-undo");
+  const controls = [
+    sheet.locator('[data-action="dialog-close"]'),
+    sheet.locator('[data-part="switch-places"] button').first(),
+  ];
+  for (const control of controls) {
+    await control.focus();
+    for (const key of ["Backspace", "Delete"]) await page.keyboard.press(key);
+    await expect(sheet).toBeVisible();
+    await expect(undo).toHaveCount(0);
+    await expect(tiles(page)).toHaveCount(count);
+  }
+  // The find line takes Backspace as a field does.
+  await tiles(page).nth(2).locator('[data-action="switch-pick"]').focus();
+  await page.keyboard.type("P");
+  const query = sheet.locator('[data-part="switch-query"]');
+  await expect(query).toBeFocused();
+  await page.keyboard.press("Backspace");
+  await expect(undo).toHaveCount(0);
+  await expect(query).toHaveCount(0);
+  await expect(tiles(page)).toHaveCount(count);
+  // A card's menu keeps its keys.
+  await tiles(page).nth(2).locator('[data-action="switch-pick"]').focus();
+  await page.keyboard.press("Shift+F10");
+  const menu = part(page, "switch-menu");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Backspace");
+  await expect(undo).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(tiles(page)).toHaveCount(count);
+
+  // On a card it deletes, with undo.
+  const third = tiles(page).nth(2);
+  const name = await third.locator('[data-part="switch-label"]').textContent();
+  await third.locator('[data-action="switch-pick"]').focus();
+  await page.keyboard.press("Backspace");
+  await expect(undo).toContainText("In the trash for 30 days.");
+  await expect(tiles(page)).toHaveCount(count - 1);
+  await expect(
+    tiles(page).locator('[data-part="switch-label"]', { hasText: name ?? "" }),
+  ).toHaveCount(0);
+});
+
 /** The top face's colour of a tile's picture: the face letter it is painted as. */
 const topColour = (page: Page) =>
   part(page, "switch-grid")

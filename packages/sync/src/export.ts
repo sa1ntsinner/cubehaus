@@ -1,5 +1,11 @@
 import { compare, merge, parts, type State, type Value } from "./model";
-import { type Change, type Table, tableNames, tables } from "./schema";
+import {
+  activityClearedKey,
+  type Change,
+  type Table,
+  tableNames,
+  tables,
+} from "./schema";
 
 export type Row = Record<string, Value>;
 
@@ -7,7 +13,8 @@ export type Row = Record<string, Value>;
  * Every row the account holds, as a device stores it: all of the account's changes merged
  * per field, with `updated_at` from the newest edit and the tombstone where the table has
  * one. A row in the trash stays; one removed for good, deleted from a table without a
- * trash, or never sent whole is left out, as a device would leave it out.
+ * trash, or never sent whole is left out, as a device would leave it out. So is an
+ * activity stretch that started before the record was deleted on every device.
  */
 export function accountRows(changes: Iterable<Change>): Record<Table, Row[]> {
   const states = new Map<
@@ -48,6 +55,13 @@ export function accountRows(changes: Iterable<Change>): Record<Table, Row[]> {
     if (tombstone) row[tombstone] = deleted;
     rows[table].push({ id, row });
   }
+  const mark = Number(
+    rows.setting.find(({ row }) => row.key === activityClearedKey)?.row.value,
+  );
+  if (Number.isFinite(mark) && mark > 0)
+    rows.activity = rows.activity.filter(
+      ({ row }) => Number(row.started_at) >= mark,
+    );
   return Object.fromEntries(
     tableNames.map((name) => [
       name,

@@ -11,6 +11,24 @@ describe("the running display", () => {
     expect(formatRunning(12_678, "seconds")).toBe("12");
     expect(formatRunning(12_678, "hidden")).toBe("…");
   });
+  test("a long solve reads as a stopwatch, minutes then hours, in every mode", () => {
+    expect(formatRunning(59_990, "seconds")).toBe("59");
+    expect(formatRunning(60_000, "seconds")).toBe("1:00");
+    expect(formatRunning(242_870, "seconds")).toBe("4:02");
+    expect(formatRunning(242_870, "tenths")).toBe("4:02.8");
+    expect(formatRunning(242_870, "hundredths")).toBe("4:02.87");
+    expect(formatRunning(3_599_999, "tenths")).toBe("59:59");
+    expect(formatRunning(3_600_000, "seconds")).toBe("1:00:00");
+    expect(formatRunning(3_723_450, "hundredths")).toBe("1:02:03");
+    expect(formatRunning(3_723_450, "hidden")).toBe("…");
+  });
+  test("Multi-Blind always shows whole seconds", () => {
+    expect(formatRunning(242_870, "hundredths", "333mbf")).toBe("4:02");
+    expect(formatRunning(42_870, "tenths", "333mbf")).toBe("42");
+    expect(formatRunning(3_723_450, "tenths", "333mbf")).toBe("1:02:03");
+    expect(formatRunning(42_870, "hidden", "333mbf")).toBe("…");
+    expect(formatRunning(242_870, "hundredths", "777")).toBe("4:02.87");
+  });
   test("from 10:00 every mode shows whole seconds", () => {
     expect(formatRunning(729_990, "tenths")).toBe("12:09");
     expect(formatRunning(729_990, "hundredths")).toBe("12:09");

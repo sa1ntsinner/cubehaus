@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { gzipSync } from "node:zlib";
 import { type BrowserContext, chromium, type Page } from "@playwright/test";
 import cstimer from "../../../packages/importers/src/fixtures/cstimer-small.json" with {
   type: "json",
@@ -204,6 +205,185 @@ test("two signed-in browsers exchange solves, comments and offline session renam
       if (peer !== browser) await peer.close();
     }
   } finally {
+    await worker.close();
+  }
+});
+
+/** The timer's activity rows in this device's backup file (Settings › Data), back on the timer after. */
+async function timerActivity(page: Page) {
+  await page.evaluate(() => {
+    location.hash = "#/settings/data";
+  });
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator('[data-action="backup-save"]').click(),
+  ]);
+  const backup = JSON.parse(await readFile(await file.path(), "utf8"));
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(sessionButton(page)).toBeEnabled();
+  return (backup.tables.activity as { id: string; section: string }[])
+    .filter((row) => row.section === "timer")
+    .map((row) => row.id)
+    .sort();
+}
+
+/** The page hidden for a moment (the app sent to the background) and shown again. */
+async function background(page: Page) {
+  for (const state of ["hidden", "visible"])
+    await page.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => state,
+      });
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => state === "hidden",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+}
+
+/** Polls until the device's timer activity rows are `ids`, asking it to sync each time. */
+async function timerActivityBecomes(page: Page, ids: string[]) {
+  await expect
+    .poll(
+      async () => {
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        return timerActivity(page);
+      },
+      { timeout: 30_000, intervals: [1000, 2000, 3000] },
+    )
+    .toEqual([...ids].sort());
+}
+
+test("activity reaches the other device, and deleting it on every device holds against a late edit", async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  if (new URL(baseURL).hostname !== "127.0.0.1")
+    throw new Error("Expected an isolated local origin");
+  test.setTimeout(180_000);
+  const worker = await localWorker(Number(new URL(baseURL).port) + 2);
+  const address = "activity-sync@example.invalid";
+  let second: BrowserContext | undefined;
+  try {
+    expect(
+      (
+        await worker.request("auth/register", {
+          email: address,
+          key: await clientKeyOf(password, address),
+        })
+      ).status,
+    ).toBe(202);
+    expect(
+      (
+        await worker.request("auth/verify", {
+          token: await worker.token("verify"),
+          key: await clientKeyOf(password, address),
+        })
+      ).status,
+    ).toBe(200);
+    second = await browser.newContext({ baseURL });
+    await tourSeen(second);
+    const other = await second.newPage();
+    await signIn(page, address);
+    await signIn(other, address);
+    await expect(sessionButton(page)).toBeEnabled();
+    await expect(sessionButton(other)).toBeEnabled();
+
+    // A stretch timed on the first device appears on the second.
+    await timeSolve(page);
+    const [first] = await timerActivity(page);
+    expect(first).toBeTruthy();
+    await timerActivityBecomes(other, [first ?? ""]);
+
+    // The second device times a stretch and sends it while it is still open.
+    await timeSolve(other);
+    await background(other);
+    let open = "";
+    await expect
+      .poll(
+        async () => {
+          await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+          open = (await timerActivity(page)).find((id) => id !== first) ?? "";
+          return open;
+        },
+        { timeout: 30_000, intervals: [1000, 2000, 3000] },
+      )
+      .not.toBe("");
+
+    // From here the second device hears nothing from the server, but still sends.
+    const pulls = (url: URL) => url.pathname.endsWith("/api/sync/pull");
+    await other.route(pulls, async (route) => {
+      const cursor = Number(
+        new URL(route.request().url()).searchParams.get("cursor"),
+      );
+      await route.fulfill({
+        contentType: "application/octet-stream",
+        body: gzipSync(JSON.stringify({ cursor, more: false, changes: [] })),
+      });
+    });
+
+    // The first device deletes all activity, on every device.
+    await page.evaluate(() => {
+      location.hash = "#/settings/data";
+    });
+    const record = page.getByRole("switch", { name: "Record activity" });
+    await record.click();
+    await expect(record).toHaveAttribute("aria-checked", "false");
+    const deletion = page.waitForResponse(
+      (response) => response.url().includes("/api/sync/push") && response.ok(),
+      { timeout: 20_000 },
+    );
+    await page.locator('[data-action="activity-delete"]').click();
+    await page.locator('[data-action="activity-delete-confirm"]').click();
+    await expect(page.locator('[data-from="activity"]')).toHaveText(
+      "Activity deleted.",
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await deletion;
+
+    // The open stretch grows on the second device and its edit goes up after the deletion.
+    await timeSolve(other);
+    const late = other.waitForResponse(
+      (response) => response.url().includes("/api/sync/push") && response.ok(),
+      { timeout: 20_000 },
+    );
+    await background(other);
+    await other.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await late;
+    await other.unroute(pulls);
+
+    // The second device hears of the deletion; what it times after is kept.
+    await expect
+      .poll(
+        async () => {
+          await other.evaluate(() => window.dispatchEvent(new Event("focus")));
+          await background(other);
+          return (await timerActivity(other)).includes(open);
+        },
+        { timeout: 30_000, intervals: [1000, 2000, 3000] },
+      )
+      .toBe(false);
+    await timeSolve(other);
+    const after = await timerActivity(other);
+    expect(after).toHaveLength(1);
+    expect(after).not.toContain(open);
+    expect(after).not.toContain(first);
+
+    // On the first device only the stretch from after the deletion is there.
+    await page.evaluate(() => {
+      location.hash = "#/";
+    });
+    await timerActivityBecomes(page, after);
+    // And nothing old comes back to the second device later.
+    await timerActivityBecomes(other, after);
+  } finally {
+    await second?.close();
     await worker.close();
   }
 });
@@ -700,7 +880,7 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
   });
   const devices = (target: Page) =>
     target.locator(
-      '[data-part="settings-section"] h2:has-text("Devices") + ul li',
+      '[data-group="account-devices"] > ul[data-look="group"] > li',
     );
   async function google(target: Page) {
     await target.goto("/#/settings/account");

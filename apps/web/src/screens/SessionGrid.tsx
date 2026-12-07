@@ -1737,6 +1737,13 @@ export function SessionGrid({
       return;
     }
     const tile = selectedTile;
+    // Delete reaches the highlighted session only from a session card or the grid
+    // itself, never from Close, a footer control, the find line or a menu.
+    const onCard = (target: EventTarget) =>
+      target instanceof Element &&
+      (target.matches('[data-part="switch-grid"]') ||
+        (target.closest('[data-part="switch-grid"]') !== null &&
+          target.closest('li[data-tile="session"]') !== null));
     const go = (direction: GridKey) => {
       handled();
       if (!selected) return select(order[0]);
@@ -1816,7 +1823,7 @@ export function SessionGrid({
       archive(tile);
     } else if (
       key("sheet.delete") &&
-      !inQuery &&
+      onCard(event.target) &&
       (place === "list" || place === "archive") &&
       tile?.kind === "session"
     ) {

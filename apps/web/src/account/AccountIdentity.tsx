@@ -156,11 +156,19 @@ export function AccountIdentity({
               // biome-ignore lint/a11y/noAutofocus: opened by the person's own press.
               autoFocus
             />
-            <button disabled={pending} type="submit">
+            <button
+              disabled={pending}
+              type="submit"
+              data-look="plate"
+              data-weight="primary"
+              data-size="compact"
+            >
               {words.save}
             </button>
             <button
               type="button"
+              data-look="plate"
+              data-size="compact"
               onClick={() => {
                 setEditing(false);
                 setError(null);
@@ -180,6 +188,8 @@ export function AccountIdentity({
             <button
               type="button"
               data-action="account-nickname"
+              data-look="plate"
+              data-size="compact"
               aria-label={`${words.change} ${t.handle.toLowerCase()}`}
               disabled={pending}
               onClick={() => {
@@ -285,6 +295,9 @@ export function AccountIdentity({
           <button
             type="button"
             data-action="picture-remove"
+            data-look="plate"
+            data-size="compact"
+            data-tone="quiet"
             aria-label={`${words.removeOwn} ${words.ownPhoto.toLowerCase()}`}
             disabled={pending}
             onClick={() => {

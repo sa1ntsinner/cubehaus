@@ -53,6 +53,9 @@ const stoppedTimes: Partial<Record<string, number>> = {
   "stopped-plus2": 11_284,
   "stopped-dnf": 11_284,
   record: 8_284,
+  // A long event's solve still running: past four minutes, and past an hour.
+  "running-minutes": 242_870,
+  "running-hours": 3_723_450,
 };
 
 const rowCounts: Partial<Record<string, number>> = {
@@ -186,6 +189,8 @@ function timerFor(state: string): Pick<Seed, "phase" | "timer"> {
         },
       };
     case "running":
+    case "running-minutes":
+    case "running-hours":
     case "cross-line":
     case "stopped":
     case "stopped-plus2":
@@ -207,14 +212,10 @@ function timerFor(state: string): Pick<Seed, "phase" | "timer"> {
         { type: "press", at: -elapsedMs - 300 },
         { type: "release", at: -elapsedMs },
       );
-      if (state !== "running") steps.push({ type: "press", at: 0 });
+      const running = state.startsWith("running");
+      if (!running) steps.push({ type: "press", at: 0 });
       return {
-        phase:
-          state === "running"
-            ? "running"
-            : state === "too-short"
-              ? "idle"
-              : "stopped",
+        phase: running ? "running" : state === "too-short" ? "idle" : "stopped",
         timer: { steps, elapsedMs },
       };
     }
@@ -289,6 +290,8 @@ export function parseSeed(search: string): Seed | undefined {
       // White on top for these shots; the rest keep the default, yellow on top.
       holding: state.endsWith("-white") ? "UF" : "DF",
       precision: state === "wide-time" ? 3 : 2,
+      // The widest running figure under ten minutes: `4:02.87`.
+      ...(state === "running-minutes" && { running: "hundredths" as const }),
       splits: params.get("splits") === "1" ? "three" : DEFAULT_SETTINGS.splits,
       inspection:
         state.startsWith("two-hand-") ||

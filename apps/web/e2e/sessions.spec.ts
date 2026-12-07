@@ -72,6 +72,34 @@ async function solve(page: Page, attempt: number, ms: number) {
   );
 }
 
+for (const [timezoneId, said] of [
+  ["America/New_York", true],
+  ["Asia/Tokyo", false],
+] as const)
+  test.describe(`on the evening of 1 January 2027 UTC in ${timezoneId}`, () => {
+    test.use({ timezoneId });
+    test(`FTO's official-from note ${said ? "still stands" : "is gone"}: the person's own date counts`, async ({
+      page,
+    }) => {
+      // 08:30 on 2 January in Tokyo, 18:30 on 1 January in New York.
+      await page.clock.setFixedTime(new Date("2027-01-01T23:30:00Z"));
+      await page.goto("/");
+      await expect(sessionButton(page)).toBeEnabled();
+      await openSwitch(page);
+      const grid = part(page, "switch-grid");
+      await grid
+        .locator('li[data-tile="add"] [data-action="switch-pick"]')
+        .click();
+      const fto = grid
+        .locator('li[data-tile="event"][data-event="fto"]')
+        .locator('[data-part="switch-note"]');
+      await expect(grid.locator('li[data-tile="event"]')).toHaveCount(18);
+      if (said)
+        await expect(fto).toHaveText("Joins the WCA events on 2 January 2027");
+      else await expect(fto).toHaveCount(0);
+    });
+  });
+
 test("the switch shows sessions as tiles; + opens a picker of puzzles and opens the new session", async ({
   page,
 }) => {

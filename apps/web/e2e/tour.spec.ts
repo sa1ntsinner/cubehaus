@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, keyboardSolve } from "./helpers";
+import { action, keyboardSolve, sessionButton } from "./helpers";
 
 // The first-run tour (src/tour.ts, screens/Tour.tsx). `welcome: true` starts from a
 // profile that has never had its first run; every other spec has it marked seen.
@@ -115,6 +115,9 @@ test.describe("someone who skipped the tour", () => {
     await page.keyboard.press("Escape");
     await expect(tour(page)).toHaveCount(0);
     await expect(entry).toHaveCount(0);
+    // Closing goes back in the history to the timer's entry; a reload started before
+    // that Back lands would be cancelled by it.
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
     await page.reload();
     await expect(page.locator('[data-part="time"]')).toBeVisible();
     await expect(entry).toHaveCount(0);
@@ -179,6 +182,31 @@ test.describe("the tour again", () => {
     await expect(tour(page)).toHaveCount(0);
     await keyboardSolve(page);
     await expect(rows(page)).toHaveCount(1);
+  });
+});
+
+test.describe("the tour closed again", () => {
+  test("goes back in the history: the next Back leaves the page", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(sessionButton(page)).toBeEnabled();
+    await page.keyboard.press(
+      process.platform === "darwin" ? "Meta+KeyK" : "Control+KeyK",
+    );
+    await page.keyboard.type("Tour");
+    await page.keyboard.press("Enter");
+    await expect(tour(page)).toBeVisible();
+    await expect(page).toHaveURL(/#\/tour$/);
+    await page.keyboard.press("Escape");
+    await expect(tour(page)).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
+    // Space is the timer's at once.
+    await keyboardSolve(page);
+    await expect(rows(page)).toHaveCount(1);
+    // No second timer entry under the tour: Back leaves the app.
+    await page.goBack();
+    await expect(page).not.toHaveURL(/127\.0\.0\.1:\d+\/(#\/?)?$/);
   });
 });
 
@@ -248,6 +276,45 @@ test.describe("a new person on a touch phone", () => {
     await page.reload();
     await expect(page.locator('[data-part="time"]')).toBeVisible();
     await expect(tour(page)).toHaveCount(0);
+  });
+});
+
+test.describe("someone on a touch phone who skipped the tour", () => {
+  test.use({
+    welcome: true,
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("closes it again with the phone's Back, and the next Back leaves", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    test.skip(
+      !(await touchScreen(page)),
+      "this browser does not report a touch screen for an emulated phone",
+    );
+    await action(page, "tour-skip").tap();
+    await expect(tour(page)).toHaveCount(0);
+    await action(page, "tour-entry").tap();
+    await expect(tour(page)).toBeVisible();
+    await expect(page).toHaveURL(/#\/tour$/);
+    // The tour has the focus: Back closes it (input/back-field.ts).
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (history.state as Record<string, unknown> | null)?.cubehausBack ===
+            true,
+        ),
+      )
+      .toBe(true);
+    await page.goBack();
+    await expect(tour(page)).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("");
+    await page.goBack();
+    await expect(page).not.toHaveURL(/127\.0\.0\.1:\d+\/(#\/?)?$/);
   });
 });
 

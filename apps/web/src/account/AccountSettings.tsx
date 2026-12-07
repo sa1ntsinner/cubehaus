@@ -26,6 +26,7 @@ import { DevicesAndSolves } from "./SourceChoice";
 import { nativeAccount } from "./transport";
 import { accountWords } from "./words";
 import "../design/account.css";
+import { Group } from "../screens/SettingsGroup";
 import type { SocialClient } from "../social/client";
 import { AccountIdentity } from "./AccountIdentity";
 
@@ -303,7 +304,7 @@ export function AccountSettings({
     >
       {account && !link ? (
         <>
-          <ul>
+          <Group id="account-identity">
             <AccountIdentity
               client={client}
               social={social}
@@ -322,6 +323,9 @@ export function AccountSettings({
                   <button
                     type="button"
                     data-action="account-merge"
+                    data-look="plate"
+                    data-weight="primary"
+                    data-size="compact"
                     onClick={() => client.decide("merge")}
                   >
                     {words.add}
@@ -329,6 +333,8 @@ export function AccountSettings({
                   <button
                     type="button"
                     data-action="account-clean"
+                    data-look="plate"
+                    data-size="compact"
                     onClick={() => client.decide("clean")}
                   >
                     {words.clean}
@@ -351,16 +357,24 @@ export function AccountSettings({
                     {words[state.status]}
                   </span>
                   {state.status === "error" && (
-                    <button type="button" onClick={client.retry}>
+                    <button
+                      type="button"
+                      data-look="plate"
+                      data-size="compact"
+                      onClick={client.retry}
+                    >
                       {words.retry}
                     </button>
                   )}
                 </li>
               )
             )}
-          </ul>
-          <h2>{words.methods}</h2>
-          <ul data-part="account-methods">
+          </Group>
+          <Group
+            id="account-methods"
+            title={words.methods}
+            part="account-methods"
+          >
             {(account.email || hasPassword) && (
               <li data-method="email">
                 {addPassword ? (
@@ -386,10 +400,21 @@ export function AccountSettings({
                       maxLength={1024}
                       required
                     />
-                    <button disabled={pending} type="submit">
+                    <button
+                      disabled={pending}
+                      type="submit"
+                      data-look="plate"
+                      data-weight="primary"
+                      data-size="compact"
+                    >
                       {words.save}
                     </button>
-                    <button type="button" onClick={() => setAddPassword(false)}>
+                    <button
+                      type="button"
+                      data-look="plate"
+                      data-size="compact"
+                      onClick={() => setAddPassword(false)}
+                    >
                       {words.cancel}
                     </button>
                   </form>
@@ -404,6 +429,9 @@ export function AccountSettings({
                         <button
                           disabled={pending}
                           type="button"
+                          data-look="plate"
+                          data-size="compact"
+                          data-tone="quiet"
                           onClick={() =>
                             void act(() => client.methods("unlink", "email"))
                           }
@@ -415,6 +443,8 @@ export function AccountSettings({
                       <button
                         disabled={pending}
                         type="button"
+                        data-look="plate"
+                        data-size="compact"
                         onClick={() => setAddPassword(true)}
                       >
                         {words.link}
@@ -455,6 +485,9 @@ export function AccountSettings({
                         <button
                           disabled={pending}
                           type="button"
+                          data-look="plate"
+                          data-size="compact"
+                          data-tone="quiet"
                           aria-label={`${words.unlink} ${providerNames[provider]}`}
                           onClick={() =>
                             void act(() => client.methods("unlink", provider))
@@ -467,6 +500,8 @@ export function AccountSettings({
                       <button
                         disabled={pending}
                         type="button"
+                        data-look="plate"
+                        data-size="compact"
                         aria-label={`${words.link} ${providerNames[provider]}`}
                         onClick={() => void signInWith(provider, true)}
                       >
@@ -494,6 +529,9 @@ export function AccountSettings({
                     <button
                       disabled={pending}
                       type="button"
+                      data-look="plate"
+                      data-size="compact"
+                      data-tone="quiet"
                       aria-label={`${words.removePasskey} ${words.passkey}`}
                       onClick={() =>
                         void act(() => client.removePasskey(passkey.id))
@@ -515,6 +553,8 @@ export function AccountSettings({
                   disabled={pending}
                   type="button"
                   data-action="account-passkey-add"
+                  data-look="plate"
+                  data-size="compact"
                   aria-label={`${words.add} ${words.passkey}`}
                   onClick={() => void act(() => client.addPasskey())}
                 >
@@ -522,9 +562,8 @@ export function AccountSettings({
                 </button>
               </li>
             )}
-          </ul>
-          <h2>{words.devices}</h2>
-          <ul>
+          </Group>
+          <Group id="account-devices" title={words.devices}>
             {account.devices.map((device) => (
               <li key={device.id}>
                 {rename === device.id ? (
@@ -548,10 +587,21 @@ export function AccountSettings({
                       maxLength={80}
                       required
                     />
-                    <button disabled={pending} type="submit">
+                    <button
+                      disabled={pending}
+                      type="submit"
+                      data-look="plate"
+                      data-weight="primary"
+                      data-size="compact"
+                    >
                       {words.save}
                     </button>
-                    <button type="button" onClick={() => setRename(undefined)}>
+                    <button
+                      type="button"
+                      data-look="plate"
+                      data-size="compact"
+                      onClick={() => setRename(undefined)}
+                    >
                       {words.cancel}
                     </button>
                   </form>
@@ -565,6 +615,8 @@ export function AccountSettings({
                       <button
                         disabled={pending}
                         type="button"
+                        data-look="plate"
+                        data-size="compact"
                         onClick={() => setRename(device.id)}
                       >
                         {words.rename}
@@ -573,6 +625,9 @@ export function AccountSettings({
                         <button
                           disabled={pending}
                           type="button"
+                          data-look="plate"
+                          data-size="compact"
+                          data-tone="quiet"
                           onClick={() =>
                             void act(() => client.devices("revoke", device.id))
                           }
@@ -592,9 +647,9 @@ export function AccountSettings({
                 devices={account.devices}
               />
             )}
-          </ul>
-          <ul>
-            <li>
+          </Group>
+          <Group id="account-leave">
+            <li data-row="link">
               <button
                 data-action="account-download"
                 disabled={pending}
@@ -615,16 +670,17 @@ export function AccountSettings({
                 {downloading ? words.downloading : words.download}
               </button>
             </li>
-            <li>
+            <li data-row="link">
               <button
                 disabled={pending}
                 type="button"
+                data-action="account-logout"
                 onClick={() => void act(() => client.leave("logout"))}
               >
                 {words.logout}
               </button>
             </li>
-            <li>
+            <li data-row="link">
               <button
                 disabled={pending}
                 type="button"
@@ -635,7 +691,7 @@ export function AccountSettings({
                 {remove ? words.cancel : words.remove}
               </button>
             </li>
-          </ul>
+          </Group>
           {remove && (
             <form
               onSubmit={(event) => {
@@ -652,8 +708,8 @@ export function AccountSettings({
                 });
               }}
             >
-              <p>{words.confirm}</p>
-              <ul>
+              <p data-part="group-note">{words.confirm}</p>
+              <ul data-look="group">
                 {hasPassword && (
                   <li>
                     <label htmlFor="remove-password">{words.password}</label>
@@ -667,7 +723,14 @@ export function AccountSettings({
                   </li>
                 )}
                 <li data-part="account-actions">
-                  <button disabled={pending} type="submit">
+                  <button
+                    disabled={pending}
+                    type="submit"
+                    data-action="account-delete-confirm"
+                    data-look="plate"
+                    data-size="compact"
+                    data-tone="danger"
+                  >
                     {words.remove}
                   </button>
                 </li>

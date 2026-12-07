@@ -205,6 +205,18 @@ export const deviceKeys = [
   "cubehaus.theme.custom",
 ] as const;
 
+/**
+ * When the person deleted the whole activity record on every device: epoch milliseconds
+ * as text, in a synced setting. No stretch that started before it is kept or taken in,
+ * whatever order the changes arrive in, so a stretch another device was still growing
+ * cannot come back through the field merge. Stretches started after it are kept. A
+ * restored backup that holds older stretches moves the mark back to the oldest of them.
+ */
+export const activityClearedKey = "activity.clearedBefore";
+/** The mark as SQL on a device's database: 0 when the record was never deleted. */
+export const activityClearedSql = `coalesce((SELECT CAST(value AS INTEGER) FROM setting
+  WHERE key = '${activityClearedKey}'), 0)`;
+
 export const deviceGlobalFields = [
   "theme",
   "layout",

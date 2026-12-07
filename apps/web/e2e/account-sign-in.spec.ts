@@ -530,3 +530,84 @@ test("an account with an email alone uploads its own photo, replaces it and remo
     await worker.close();
   }
 });
+
+test("the signed-in account screen is a calm list of groups that fits a small phone", async ({
+  page,
+  baseURL,
+  browserName,
+}) => {
+  if (!baseURL) throw new Error("Expected a local preview");
+  test.skip(!sessions(browserName), "No session holds in Playwright's WebKit");
+  test.setTimeout(120_000);
+  const worker = await localWorker(apiPort(baseURL));
+  const group = (id: string) =>
+    page.locator(`[data-group="${id}"] > ul[data-look="group"]`);
+  try {
+    const email = "calm.list@example.invalid";
+    const password = "calm-list-password-1";
+    const key = await clientKeyOf(password, email);
+    await worker.request("auth/register", { email, key });
+    await worker.request("auth/verify", {
+      token: await worker.token("verify"),
+      key,
+    });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/?lang=ru#/settings/account");
+    await page.locator('input[name="email"]').fill(email);
+    await page.locator('input[name="password"]').fill(password);
+    await page.locator('[data-part="account-submit"]').click();
+    await expect(page.locator('[data-method="email"]')).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // Settings' own groups: no list marks, nothing wider than the screen.
+    for (const id of ["account-identity", "account-methods", "account-devices"])
+      await expect(group(id)).toBeVisible();
+    const leave = group("account-leave");
+    await expect(leave.locator('> li[data-row="link"]')).toHaveCount(3);
+    const marks = await page
+      .locator('[data-screen="account"] li')
+      .evaluateAll(
+        (items) =>
+          items.filter((li) => getComputedStyle(li).listStyleType !== "none")
+            .length,
+      );
+    expect(marks).toBe(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    // Each way out is the whole row.
+    const row = await leave.locator("> li").first().boundingBox();
+    const download = await page
+      .locator('[data-action="account-download"]')
+      .boundingBox();
+    expect(download?.width).toBeGreaterThan((row?.width ?? 0) - 2);
+
+    // Deleting asks first, on a plate in the error colour; asked again, it goes away.
+    await page.locator('[data-action="account-delete"]').click();
+    const confirm = page.locator('[data-action="account-delete-confirm"]');
+    await expect(confirm).toHaveAttribute("data-tone", "danger");
+    await expect(confirm).toHaveAttribute("data-look", "plate");
+    const [colour, error] = await confirm.evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--error)";
+      el.append(probe);
+      const resolved = getComputedStyle(probe).color;
+      probe.remove();
+      return [getComputedStyle(el).color, resolved];
+    });
+    expect(colour).toBe(error);
+    await page.locator('[data-action="account-delete"]').click();
+    await expect(confirm).toHaveCount(0);
+
+    // Sign out is its own row, and it signs out.
+    await page.locator('[data-action="account-logout"]').click();
+    await expect(page.locator('input[name="email"]')).toBeVisible({
+      timeout: 20_000,
+    });
+  } finally {
+    await worker.close();
+  }
+});

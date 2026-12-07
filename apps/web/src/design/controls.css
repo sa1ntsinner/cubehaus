@@ -431,6 +431,13 @@
   border-radius: calc(var(--plate-h-compact) / 2 - var(--plate-inset));
   font-size: 15px;
 }
+/* Each value reaches the track's edge, over its 2 px of inset, so a compact row on touch
+   is a 44 px target per value as the track is 44 px tall (2026-12-07). */
+[data-look="segmented"] [data-part="plate-option"]::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--plate-inset)) 0;
+}
 /* Words keep their bold width, so the plates never move when the choice does. */
 [data-look="segmented"] [data-part="plate-option"][data-label]::after {
   content: attr(data-label) / "";
@@ -648,6 +655,13 @@
     background-color var(--colour-t),
     color var(--colour-t),
     var(--press-t);
+}
+/* Each step reaches over the track's inset: a 44 px target on touch, as the track is. */
+[data-look="stepper"] > [data-step]::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--plate-inset));
+  border-radius: 50%;
 }
 @media (hover: hover) {
   [data-look="stepper"] > [data-step]:hover:not(:disabled) {

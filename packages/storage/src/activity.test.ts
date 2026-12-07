@@ -128,14 +128,54 @@ test("off stops writes; clearing drops writes made before it", async () => {
     null,
   );
   expect(await store.read()).toEqual([]);
+  // Started before the clear on any device: not taken back in, even under the new
+  // generation; started after it: kept.
   await store.write(
     "tab",
     generation + 1,
     null,
-    [{ ...stretch, id: "new" }],
+    [{ ...stretch, id: "before" }],
+    null,
+  );
+  expect(await store.read()).toEqual([]);
+  await store.write(
+    "tab",
+    generation + 1,
+    null,
+    [{ ...stretch, id: "new", startedAt: clock + 10, endedAt: clock + 2_010 }],
     null,
   );
   expect((await store.read()).map((row) => row.id)).toEqual(["new"]);
+});
+
+test("a backup from before the clear brings its stretches back and moves the mark", async () => {
+  const store = createActivityStore(db, now);
+  // A database in use (not a first start, whose settings a restore replaces).
+  await db.batch([
+    {
+      sql: "INSERT INTO folder (id, name, order_key, created_at, updated_at) VALUES ('f', 'F', 'a', 1, 1)",
+    },
+  ]);
+  await store.write("tab", 0, null, [stretch], null);
+  const file = await snapshot(db);
+  await store.clear();
+  expect(await store.read()).toEqual([]);
+  await restore(db, file);
+  expect((await store.read()).map((row) => row.id)).toEqual(["stretch"]);
+  const [mark] = await db.all<{ value: string }>(
+    "SELECT value FROM setting WHERE key = 'activity.clearedBefore'",
+  );
+  expect(Number(mark?.value)).toBe(stretch.startedAt);
+  // The rows that came back are written again as they grow.
+  await store.write(
+    "tab",
+    (await store.state()).generation,
+    null,
+    [{ ...stretch, endedAt: 4_000, activeMs: 3_000 }],
+    null,
+    { seen: new Set(["stretch"]) },
+  );
+  expect((await store.read()).map((row) => row.activeMs)).toEqual([3_000]);
 });
 
 test("another tab cannot write activity from before recording was turned off and on", async () => {

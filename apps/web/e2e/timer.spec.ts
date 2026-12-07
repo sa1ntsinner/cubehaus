@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { choose, inspectionOff, keyboardSolve, sessionButton } from "./helpers";
+import {
+  choose,
+  createSession,
+  inspectionOff,
+  keyboardSolve,
+  sessionButton,
+} from "./helpers";
 
 // The plain timer flow: inspection is switched off for the session.
 // official.spec.ts covers the flow with inspection.
@@ -664,4 +670,76 @@ test("a press on the picture as it shrinks back from a move's preview still enla
   await page.waitForTimeout(1700);
   await page.mouse.up();
   await expect(page.locator('[data-part="picture-zoom"]')).toBeVisible();
+});
+
+// A long event's solve reads as a stopwatch (DESIGN.md section 7, the running display):
+// minutes, then hours, whole in view at every size.
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+  { width: 1440, height: 900 },
+])
+  test.describe(`a long solve running at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport });
+    for (const [state, text] of [
+      ["running-minutes", "4:02.87"],
+      ["running-hours", "1:02:03"],
+    ] as const)
+      test(`${state} shows ${text}, whole on the screen`, async ({ page }) => {
+        await page.goto(`/?state=${state}&lang=en&theme=dark`);
+        await expect(page.locator("main")).toHaveAttribute(
+          "data-phase",
+          "running",
+        );
+        const time = page.locator('main > output[data-part="time"]');
+        await expect(time).toHaveText(text);
+        const fits = await time.evaluate((output) => {
+          const box = output.getBoundingClientRect();
+          return (
+            box.left >= 0 &&
+            box.right <= innerWidth &&
+            box.top >= 0 &&
+            box.bottom <= innerHeight &&
+            output.scrollWidth <= output.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= innerWidth
+          );
+        });
+        expect(fits).toBe(true);
+      });
+  });
+
+test("Multi-Blind's running time is whole seconds whatever the running display", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/timer");
+  const hundredths = page.locator(
+    '[data-part="setting-running-choice"] [role="radio"][data-value="hundredths"]',
+  );
+  await hundredths.click();
+  await expect(hundredths).toHaveAttribute("aria-checked", "true");
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(sessionButton(page)).toBeEnabled();
+  await createSession(page, "333mbf", "333mbf");
+  await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  await page.locator('[data-part="cubes-attempted"]').fill("2");
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
+  const main = page.locator("main");
+  // No inspection for Multi-Blind: a hold and a release start it.
+  await page.keyboard.down("Space");
+  await expect(main).toHaveAttribute("data-phase", "ready");
+  await page.keyboard.up("Space");
+  await expect(main).toHaveAttribute("data-phase", "running");
+  const time = page.locator('main > output[data-part="time"]');
+  await expect(time).toHaveText(/^[1-9]$/, { timeout: 3000 });
+  await expect(time).not.toContainText(".");
+  await page.keyboard.press("Space");
+  await expect(main).not.toHaveAttribute("data-phase", "running");
 });

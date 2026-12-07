@@ -175,3 +175,76 @@ it("refuses an activity row whose parts disagree", () => {
     validChange({ ...remote, fields: { section: "pll" } }, other, 10_000),
   ).toBe(false);
 });
+
+it("a stretch deleted on every device stays deleted when its growth reaches the server after the deletion", async () => {
+  const log: Change[] = [];
+  const pause = () => new Promise((done) => setTimeout(done, 5));
+  async function push(db: Db) {
+    log.push(...(await outbox(raw(db))));
+  }
+  async function pull(db: Db) {
+    const { cursor } = await localInfo(db);
+    if (log.length > cursor)
+      await apply(db, {
+        cursor: log.length,
+        more: false,
+        changes: log.slice(cursor),
+      });
+  }
+  const a = await attached();
+  const b = await attached();
+  const first = createActivityStore(a.db);
+  const second = createActivityStore(b.db);
+  const started = Date.now() - 60_000;
+  const open = {
+    ...stretch,
+    id: "open",
+    startedAt: started,
+    endedAt: started + 7_000,
+  };
+  // B has a stretch open and sends it (the page was hidden for a moment).
+  await second.write("tab", 0, b.info.device, [], open, { final: true });
+  await push(b.db);
+  await pull(a.db);
+  expect((await first.read()).map((row) => row.id)).toEqual(["open"]);
+  await pause();
+  // A deletes all activity on every device.
+  await first.clear();
+  await push(a.db);
+  await pause();
+  // B has not heard yet: the stretch grew and its growth goes up after the deletion.
+  const seen = new Set(["open"]);
+  await second.write(
+    "tab",
+    0,
+    b.info.device,
+    [],
+    { ...open, endedAt: open.endedAt + 5_000, activeMs: open.activeMs + 5_000 },
+    { final: true, seen },
+  );
+  await push(b.db);
+  await pull(a.db);
+  await pull(b.db);
+  expect(await first.read()).toEqual([]);
+  expect(await second.read()).toEqual([]);
+  expect(accountRows(log).activity).toEqual([]);
+  // B keeps writing the old stretch: it is not taken back in.
+  await second.write("tab", 0, b.info.device, [], open, { final: true, seen });
+  expect(await second.read()).toEqual([]);
+  // What is recorded after the deletion is kept and reaches the other device.
+  await pause();
+  const later = Date.now() + 1_000;
+  const fresh = {
+    ...stretch,
+    id: "fresh",
+    startedAt: later,
+    endedAt: later + 7_000,
+  };
+  await second.write("tab", 0, b.info.device, [fresh], null);
+  await push(b.db);
+  await pull(a.db);
+  expect((await first.read()).map((row) => row.id)).toEqual(["fresh"]);
+  expect(accountRows(log).activity.map((row) => row.id)).toEqual(["fresh"]);
+  await a.db.close();
+  await b.db.close();
+});

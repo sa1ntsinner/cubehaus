@@ -269,8 +269,8 @@
     font-size: 16px;
   }
 }
-[data-screen="account"]
-  :is(li > span:first-child, [data-part="account-value"]):not([data-error]) {
+/* A row's name is `ink`, as in Settings; its detail (an email, a date) `dim`. */
+[data-screen="account"] [data-part="account-value"]:not([data-error]) {
   color: var(--dim);
 }
 [data-screen="account"] [data-error] {
@@ -333,12 +333,40 @@
   > span:first-child {
   padding-inline-start: 30px;
 }
-/* The account's own actions stand apart from the device list; deleting comes last, quiet. */
-[data-screen="account"] section > ul + ul {
-  margin-top: var(--s7);
-}
-[data-screen="account"] li > [data-action="account-delete"] {
+/* The account's own actions are whole rows; deleting comes last, quiet until the pointer.
+   (Settings' rows give a row's first child `ink`; these say their own colour.) */
+[data-part="settings"][data-screen="account"]
+  [data-look="group"]
+  > li
+  > [data-action="account-delete"] {
   color: var(--dim);
+}
+@media (hover: hover) {
+  [data-part="settings"][data-screen="account"]
+    [data-look="group"]
+    > li
+    > [data-action="account-delete"]:hover {
+    color: var(--error);
+  }
+}
+/* The plate that confirms it stands at the row's end in the error colour. */
+[data-part="settings"][data-screen="account"]
+  [data-look="group"]
+  > li
+  > [data-tone="danger"] {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--error);
+}
+/* Deleting asks under the rows: the question, then its field and the danger plate. */
+[data-screen="account"] [data-group="account-leave"] + form {
+  margin: calc(-1 * var(--s4)) 0 var(--s6);
+}
+[data-screen="account"]
+  [data-group="account-leave"]
+  + form
+  > [data-part="group-note"] {
+  margin: 0 0 var(--s2);
 }
 /* A file being gathered: the word says so, and stays whole while it waits. */
 [data-screen="account"] li > button[aria-busy="true"] {

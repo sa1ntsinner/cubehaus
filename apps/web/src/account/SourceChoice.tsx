@@ -57,7 +57,7 @@ export function DevicesAndSolves({
   const [plan, setPlan] = useState<SourcePlan | null>(null);
   const [loading, setLoading] = useState(false);
   return (
-    <li data-setting="devices-and-solves">
+    <li data-setting="devices-and-solves" data-row="link">
       <button
         type="button"
         data-action="devices-and-solves"
@@ -73,6 +73,7 @@ export function DevicesAndSolves({
         }}
       >
         {words.row}
+        <span data-part="row-mark" aria-hidden="true" />
       </button>
       {plan && (
         <SourceSheet

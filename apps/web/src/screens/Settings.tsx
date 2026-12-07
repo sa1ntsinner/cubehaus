@@ -34,6 +34,7 @@ import { PairingRows } from "../pad/PairingRows";
 import type { SocialClient } from "../social/client";
 import { supportLinks } from "../support-config";
 import { Choice } from "./Choice";
+import { Group } from "./SettingsGroup";
 import "../design/settings.css";
 
 import { keysShown, watchKeys } from "../input/hardware-keys";
@@ -103,44 +104,6 @@ const holdChoices = [0, 100, 200, 300, 400, 500, 550, 600, 700, 800, 900, 1000];
  * choice for two to four values, the menu plate for more, a stepper for a number, a
  * compact plate for an action, a whole row as a link for a page.
  */
-function Group({
-  id,
-  title,
-  action,
-  note,
-  part,
-  children,
-}: {
-  id: string;
-  title?: ReactNode;
-  /** A word at the heading's right end (Sizes' Reset). */
-  action?: ReactNode;
-  note?: ReactNode;
-  /** The list's own hook, where specs or styles name it. */
-  part?: string;
-  children: ReactNode;
-}) {
-  const heading = `settings-group-${id}`;
-  return (
-    <section
-      data-part="settings-group"
-      data-group={id}
-      aria-labelledby={title ? heading : undefined}
-    >
-      {(title || action) && (
-        <header data-part="group-head">
-          {title && <h2 id={heading}>{title}</h2>}
-          {action}
-        </header>
-      )}
-      <ul data-look="group" data-part={part}>
-        {children}
-      </ul>
-      {note && <p data-part="group-note">{note}</p>}
-    </section>
-  );
-}
-
 /** A row that is a way to a page or a sheet: the whole row is the link, a chevron at its end. */
 function LinkRow({
   setting,

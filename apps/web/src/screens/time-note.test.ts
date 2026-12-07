@@ -96,6 +96,7 @@ test("Multi-Blind shows zero with no attempt and a clock while running", () => {
   const idle = render(undefined, "333mbf");
   const running = render(multi, "333mbf", "running", 11_284);
   expect(idle).toContain(">0.00</output>");
-  expect(running).toContain(">11.28</output>");
+  // A running Multi-Blind counts whole seconds whatever the timer shows (DESIGN 7).
+  expect(running).toContain(">11</output>");
   expect(idle + running).not.toContain("data-result-kind");
 });

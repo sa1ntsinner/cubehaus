@@ -1,3 +1,4 @@
+import { activityClearedKey } from "@cubehaus/sync";
 import { activityColumns, activityRows } from "./activity";
 import type { Db, SqlValue, Statement } from "./db";
 import { SCHEMA_VERSION } from "./migrations";
@@ -528,6 +529,19 @@ export async function restore(
       }
     }
   }
+
+  // Restoring is the person's own act: activity from before the record was deleted on
+  // every device comes back with it, so the mark moves back to the oldest such stretch
+  // (and syncs), before the rows are written.
+  let oldest = Number.POSITIVE_INFINITY;
+  for (const row of rowsOf("activity"))
+    oldest = Math.min(oldest, Number(row.started_at));
+  if (Number.isFinite(oldest))
+    statements.push({
+      sql: `UPDATE setting SET value = ?1, updated_at = max(updated_at + 1, ?2)
+        WHERE key = ?3 AND CAST(value AS INTEGER) > ?4`,
+      params: [String(oldest), Date.now(), activityClearedKey, oldest],
+    });
 
   for (const [name, table] of tables) {
     const rows = rowsOf(name);

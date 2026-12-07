@@ -87,6 +87,8 @@ export const namedStates = [
   "ready",
   ...Object.keys(inspectionStates),
   "running",
+  "running-minutes",
+  "running-hours",
   "stopped",
   "stopped-plus2",
   "stopped-dnf",

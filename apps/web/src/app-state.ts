@@ -1318,7 +1318,7 @@ export function createAppState(
     // apart, otherwise every session's (settings.ts `changeSetting`).
     setSetting<K extends keyof Settings>(
       key: K,
-      value: Settings[K],
+      value: Settings[K] | ((current: Settings[K]) => Settings[K]),
       sessionId?: string,
     ): Promise<void> {
       return edit(async (db) => {
@@ -1328,7 +1328,7 @@ export function createAppState(
         await changeSetting(
           db.settings,
           key,
-          value,
+          typeof value === "function" ? value(settings[key]) : value,
           sessionId,
           sessions.find((session) => session.id === sessionId)?.event,
         );

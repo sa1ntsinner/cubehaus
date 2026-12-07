@@ -233,6 +233,18 @@ test.describe("a new person on a touch phone", () => {
     await action(page, "tour-done").tap();
     await expect(tour(page)).toHaveCount(0);
     await expect(rows(page)).toHaveCount(0);
+    // The tour stood on a history entry of its own while it had the focus, so Back closes
+    // it (input/back-field.ts). The page takes that entry off with a Back of its own a
+    // moment after it closes; a reload started before that Back is cancelled by it.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (history.state as Record<string, unknown> | null)?.cubehausBack ===
+            true,
+        ),
+      )
+      .toBe(false);
     await page.reload();
     await expect(page.locator('[data-part="time"]')).toBeVisible();
     await expect(tour(page)).toHaveCount(0);

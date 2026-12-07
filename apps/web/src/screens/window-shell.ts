@@ -14,6 +14,7 @@ import {
   veilPassed,
 } from "../feel/sheet";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
+import { keepPressOnMovingControl } from "../input/moving-press";
 
 /** At this width and under a window is a sheet at the foot (design/solve-window.css). */
 export const SHEET = "(max-width: 699px)";
@@ -340,34 +341,7 @@ export function useWindowShell({
       // beside it, and the browser gives its click to what holds both, so it did nothing
       // (monkey seed 1010). It acts on what it went down on, as long as the pointer
       // stayed put. The click may land outside the window: it is caught on the document.
-      onPointerDownCapture: (down: PointerEvent<HTMLDialogElement>) => {
-        if (down.button !== 0 || !(down.target instanceof Element)) return;
-        const control = down.target.closest<HTMLElement>(
-          "button, a[href], [role='button']",
-        );
-        const moving = down.currentTarget
-          .getAnimations({ subtree: true })
-          .some((animation) => animation.playState === "running");
-        if (!control || !moving) return;
-        const { clientX: x, clientY: y } = down;
-        const click = (event: globalThis.MouseEvent) => {
-          document.removeEventListener("click", click, true);
-          clearTimeout(stale);
-          if (!control.isConnected) return;
-          if (event.target instanceof Node && control.contains(event.target))
-            return;
-          if (Math.hypot(event.clientX - x, event.clientY - y) > 10) return;
-          event.preventDefault();
-          event.stopPropagation();
-          control.click();
-        };
-        document.addEventListener("click", click, true);
-        // A press that leaves no click behind (a pull, a touch moved away) keeps none.
-        const stale = setTimeout(
-          () => document.removeEventListener("click", click, true),
-          2000,
-        );
-      },
+      onPointerDownCapture: keepPressOnMovingControl,
       onPointerDown: (down: PointerEvent<HTMLDialogElement>) => {
         outside.current = down.target === down.currentTarget;
       },

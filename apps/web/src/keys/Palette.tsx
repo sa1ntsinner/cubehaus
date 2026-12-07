@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepFocusInside } from "../input/tab-loop";
 import type { Action } from "./engine";
+import { Keycaps } from "./Keycaps";
 import { actionKey, type Keymap } from "./keymap";
-import { isMacPlatform, keyLabel } from "./label";
 import "../design/sheet.css";
 import "../design/palette.css";
 
@@ -64,7 +64,6 @@ export function Palette({
     () => matchActions(actions, query, language),
     [actions, query, language],
   );
-  const mac = isMacPlatform();
   const run = (action: Action | undefined) => {
     if (!action) return;
     onClose();
@@ -143,9 +142,7 @@ export function Palette({
               {action.title[language]}
             </button>
             {action.keys[0] && (
-              <kbd data-key={action.keys[0]}>
-                {keyLabel(action.keys[0], mac, language)}
-              </kbd>
+              <Keycaps bindings={[action.keys[0]]} language={language} />
             )}
           </li>
         ))}

@@ -8,10 +8,13 @@ import { canShareText, shareText } from "../share";
 export function ShareButton({
   text,
   label,
+  look,
 }: {
   /** Read on the press, so it is the text as it stands then. */
   text: () => string;
   label: string;
+  /** Its shared look beside its Copy (`data-look`, `data-size`), where it has one. */
+  look?: Record<string, string>;
 }) {
   const [can] = useState(canShareText);
   const [open, setOpen] = useState(false);
@@ -21,6 +24,7 @@ export function ShareButton({
       type="button"
       data-action="share"
       data-no-timer
+      {...look}
       aria-disabled={open || undefined}
       onClick={() => {
         if (open) return;

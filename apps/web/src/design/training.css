@@ -1,83 +1,149 @@
 /*
- * Drill scrambles (L, or Change on the drill line), DESIGN.md sections 7 and 10. The sheet
- * covers the screen like the palette: the way back, the drills as one column of choices,
- * and for OLL and PLL a search line and the cases as small top views. A picked case is
- * shown in full on the `line` fill; the others step back. No colour but the stickers'.
+ * Drill scrambles (L, or Change on the drill line), DESIGN.md sections 7, 10 and 17c. The
+ * sheet covers the screen in the page's column (controls.css): the way back on its edge,
+ * the title, then the drills as a group of rows (the chosen one ticked before its name, its own
+ * choices on menu plates beside it), and for OLL and PLL a search field, `All` and `None`
+ * on plates, and the cases as small top views. On a wide window the cases stand beside
+ * the drills. A picked case is shown in full on the `line` fill; the others step back.
  */
 
-[data-part="training"] {
-  --close-left: max(var(--s5), calc(50% - 380px));
-  --row: 40px;
+dialog[data-part="training"] {
+  --close-left: max(var(--page-pad), calc(50% - var(--page-max) / 2));
+  padding-inline: var(--close-left);
 }
 [data-part="training"] > :not([data-action="dialog-close"]) {
   box-sizing: border-box;
-  width: min(760px, 100%);
+  max-width: var(--page-max);
   margin-inline: auto;
 }
+[data-part="training"] > h1 {
+  margin: 0 auto var(--s5);
+  font: 600 32px / 1.1 var(--font-ui);
+  letter-spacing: -0.02em;
+}
+@media (max-width: 699px) {
+  [data-part="training"] > h1 {
+    font-size: 28px;
+  }
+}
+@media (min-width: 1000px) {
+  [data-part="training-body"] {
+    display: grid;
+    grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
+    gap: var(--s7);
+    align-items: start;
+  }
+}
 
-/* ---- the drills ---- */
-[data-part="training-kinds"] {
-  margin-block: 0;
+/* ---- the drills: one group of rows ---- */
+fieldset[data-part="training-kinds"] {
+  min-width: 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
-[data-part="training-kinds"] legend {
-  margin-bottom: var(--s3);
-  padding: 0;
-  font-size: 19px;
-  font-weight: 500;
-}
 [data-part="training-kinds"] > div {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: var(--s5);
+  justify-content: space-between;
+  column-gap: var(--s3);
   min-height: var(--row);
+  padding: 0 var(--group-pad);
 }
-[data-part="training-kinds"] label {
-  display: inline-flex;
+/* A hairline between rows, from the words' edge (controls.css, the group). */
+[data-part="training-kinds"] > div + div::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto var(--group-pad);
+  border-top: 1px solid var(--group-rule);
+}
+/* The drill's name: the whole row is its radio, unseen; the chosen one is ticked. */
+[data-part="training-kinds"] > div > label:first-child {
+  flex: 1 1 auto;
+  display: flex;
   align-items: center;
-  gap: var(--s2);
   min-height: var(--row);
   color: var(--dim);
+  cursor: pointer;
 }
 [data-part="training-kinds"] > div > label:first-child:has(:checked) {
   color: var(--ink);
+  font-weight: 500;
 }
 [data-part="training-kinds"] input[type="radio"] {
-  accent-color: var(--ink);
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
+  border-radius: var(--group-r);
+  cursor: pointer;
+}
+[data-part="training-kinds"] input[type="radio"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+/* A tick before the chosen drill's name, room kept for it on every row, so names line up
+   and a row with its own choices never pushes the tick onto a line of its own. */
+[data-part="training-kinds"] > div > label:first-child::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline-end: var(--s3);
+}
+[data-part="training-kinds"] > div > label:first-child:has(:checked)::before {
+  background: var(--ink);
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
+}
+:root {
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5l5 5 10-11'/%3E%3C/svg%3E");
+}
+@media (hover: hover) {
+  [data-part="training-kinds"] > div:not(:has(:checked)):hover > label {
+    color: var(--ink);
+  }
+}
+/* The chosen drill's own choices (turns, the cross colour): menu plates on its row, over
+   the row's radio. */
+[data-part="training-kinds"]
+  :is([data-part="training-length"], [data-part="training-face"]) {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  padding-block: var(--s1);
+  color: var(--dim);
 }
 
 /* ---- the cases ---- */
 [data-part="training-cases"] {
-  margin-top: var(--s5);
+  margin-top: var(--s6);
+}
+@media (min-width: 1000px) {
+  [data-part="training-cases"] {
+    margin-top: 0;
+  }
 }
 [data-part="training-case-tools"] {
   display: flex;
   align-items: center;
-  gap: var(--s4);
+  gap: var(--s2);
   margin: 0;
 }
 /* The search, a field's plate (field.css), then All and None. */
 [data-part="training-query"] {
   flex: 1;
   min-width: 0;
+  max-width: 360px;
+  margin-inline-end: var(--s2);
   font-size: 15px;
-}
-[data-part="training-case-tools"] button {
-  min-height: 44px;
-  /* `All` is a 16 px word: its target is a finger's wide (DESIGN.md section 18b). */
-  min-width: 44px;
-  color: var(--dim);
-}
-[data-part="training-case-tools"] button:last-child {
-  text-align: end;
-}
-@media (hover: hover) {
-  [data-part="training-case-tools"] button:hover {
-    color: var(--ink);
-  }
 }
 [data-part="training-empty"] {
   margin: var(--s3) 0 0;
@@ -87,7 +153,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: var(--s2);
-  margin: var(--s3) 0 0;
+  margin: var(--s4) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -98,10 +164,13 @@
   gap: var(--s1);
   width: 100%;
   padding: var(--s2) var(--s1);
-  border-radius: 6px;
+  border-radius: 12px;
   font-family: var(--font-mono);
   font-size: 13px;
   color: var(--gutter);
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t);
 }
 @media (hover: hover) {
   [data-part="training-case-list"] button:hover {
@@ -123,8 +192,11 @@
   opacity: 0.5;
 }
 
-@media (max-width: 699px), (pointer: coarse) {
-  [data-part="training"] {
-    --row: 44px;
+[data-part="training"] {
+  --row: 48px;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="training-case-list"] button {
+    transition: none;
   }
 }

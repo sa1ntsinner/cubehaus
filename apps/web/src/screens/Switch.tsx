@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import { type ButtonHTMLAttributes, useLayoutEffect, useRef } from "react";
 import { haptic } from "../feel/haptics";
 
 /**
@@ -48,31 +48,41 @@ export function Stepper({
   value,
   min,
   max,
-  step,
   format,
   label,
   less,
   more,
   disabled,
-  onChange,
+  onStep,
   ...rest
 }: {
   id?: string;
   value: number;
   min: number;
   max: number;
-  step: number;
   format: (value: number) => string;
   /** The row's name, for the group and its two buttons. */
   label: string;
   less: string;
   more: string;
   disabled?: boolean;
-  onChange: (value: number) => void;
+  onStep: (direction: -1 | 1) => void;
 } & Record<`data-${string}`, string | undefined>) {
-  const set = (next: number) => {
-    const clamped = Math.min(max, Math.max(min, next));
-    if (clamped !== value) onChange(clamped);
+  const down = useRef<HTMLButtonElement>(null);
+  const up = useRef<HTMLButtonElement>(null);
+  // The step that held the focus when pressed: once it reaches the end and turns off,
+  // the focus goes to the other step instead of being dropped on the page.
+  const pressed = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const step = pressed.current;
+    if (!step?.disabled) return;
+    pressed.current = null;
+    const other = step === up.current ? down.current : up.current;
+    if (other && !other.disabled) other.focus({ preventScroll: true });
+  });
+  const press = (step: HTMLButtonElement, direction: -1 | 1) => {
+    pressed.current = document.activeElement === step ? step : null;
+    onStep(direction);
   };
   return (
     // biome-ignore lint/a11y/useSemanticElements: a group of two buttons and a value; a fieldset would bring a legend and a border of its own.
@@ -86,20 +96,22 @@ export function Stepper({
     >
       <button
         type="button"
+        ref={down}
         data-step="down"
         aria-label={`${less} · ${label}`}
         disabled={disabled || value <= min}
-        onClick={() => set(value - step)}
+        onClick={(click) => press(click.currentTarget, -1)}
       >
         −
       </button>
       <output aria-live="polite">{format(value)}</output>
       <button
         type="button"
+        ref={up}
         data-step="up"
         aria-label={`${more} · ${label}`}
         disabled={disabled || value >= max}
-        onClick={() => set(value + step)}
+        onClick={(click) => press(click.currentTarget, 1)}
       >
         +
       </button>

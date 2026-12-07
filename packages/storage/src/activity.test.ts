@@ -81,6 +81,20 @@ test("a hidden page's stretch goes to the synced table and may grow after", asyn
   ]);
 });
 
+test("a recorded stretch keeps growing after the wall clock moves backwards", async () => {
+  let wall = 10_000;
+  const store = createActivityStore(db, () => wall);
+  await store.write("tab", 0, null, [], stretch, { final: true });
+
+  wall = 1_000;
+  const grown = { ...stretch, endedAt: 4_000, activeMs: 3_000 };
+  await store.write("tab", 0, null, [], grown);
+  expect(await store.read()).toEqual([{ ...grown, device: null }]);
+
+  await store.recover("tab");
+  expect(await store.read()).toEqual([{ ...grown, device: null }]);
+});
+
 test("a row deleted since it was written is not brought back", async () => {
   const store = createActivityStore(db, now);
   await store.write("tab", 0, null, [], stretch, { final: true });
@@ -98,13 +112,58 @@ test("off stops writes; clearing drops writes made before it", async () => {
   await store.write("tab", 0, null, [stretch], null);
   expect(await store.read()).toEqual([]);
   await store.enable(true);
-  await store.write("tab", 0, null, [stretch], null);
+  const { generation } = await store.state();
+  await store.write("tab", generation, null, [stretch], null);
+  expect(await store.exists(stretch.id)).toBe(true);
   await store.clear();
-  expect(await store.state()).toEqual({ enabled: true, generation: 1 });
-  await store.write("tab", 0, null, [{ ...stretch, id: "late" }], null);
+  expect(await store.state()).toEqual({
+    enabled: true,
+    generation: generation + 1,
+  });
+  await store.write(
+    "tab",
+    generation,
+    null,
+    [{ ...stretch, id: "late" }],
+    null,
+  );
   expect(await store.read()).toEqual([]);
-  await store.write("tab", 1, null, [{ ...stretch, id: "new" }], null);
+  await store.write(
+    "tab",
+    generation + 1,
+    null,
+    [{ ...stretch, id: "new" }],
+    null,
+  );
   expect((await store.read()).map((row) => row.id)).toEqual(["new"]);
+});
+
+test("another tab cannot write activity from before recording was turned off and on", async () => {
+  const first = createActivityStore(db, now);
+  const second = createActivityStore(db, now);
+  const stale = await second.state();
+  await second.write("second", stale.generation, null, [], stretch);
+  await first.enable(false);
+  await first.enable(true);
+
+  await second.write(
+    "second",
+    stale.generation,
+    null,
+    [{ ...stretch, endedAt: 4_000, activeMs: 3_000 }],
+    { ...stretch, id: "while-off" },
+  );
+  expect(await first.read()).toEqual([{ ...stretch, device: null }]);
+
+  const current = await second.state();
+  await second.write("second", current.generation, null, [], {
+    ...stretch,
+    id: "after-enable",
+  });
+  expect((await first.read()).map((row) => row.id).sort()).toEqual([
+    "after-enable",
+    "stretch",
+  ]);
 });
 
 test("the backup holds the record, the stretch in progress included, and restores it once", async () => {

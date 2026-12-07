@@ -56,6 +56,7 @@ export default function SiteMoveReceiver({
       <a href="#/" data-action="settings-close" data-look="back">
         {words.timer}
       </a>
+      <h1>{t.title}</h1>
       <p role="status" data-part="db-state">
         {typeof result === "number"
           ? t.received(result)
@@ -66,8 +67,10 @@ export default function SiteMoveReceiver({
               : t.sending}
       </p>
       {failed && (
-        <p>
-          <a href="#/settings/data">{words.dbRestoreFile}</a>
+        <p data-part="site-move-actions">
+          <a href="#/settings/data" data-look="plate" data-weight="primary">
+            {words.dbRestoreFile}
+          </a>
         </p>
       )}
     </main>

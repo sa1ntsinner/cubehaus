@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action } from "./helpers";
+import { action, sessionButton } from "./helpers";
 
 // Settings as a sidebar beside the rows on a wide window and as tabs over them on a phone
 // (DESIGN.md section 5); the key list's search (section 18).
@@ -59,6 +59,104 @@ test("a phone: the sections are the row of tabs over the rows", async ({
   expect(tabs.y + tabs.height).toBeLessThanOrEqual(rows.y);
 });
 
+test("rapid size steps keep every change, including steps on another row", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/look");
+  const time = page.locator('[data-size-control="time"]');
+  const picture = page.locator('[data-size-control="picture"]');
+  const up = time.locator('[data-step="up"]');
+  await expect(up).toBeEnabled();
+  // Dispatch both presses before the database can acknowledge the first one.
+  await up.evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-size-control="picture"] [data-step="down"]',
+      )
+      ?.click();
+  });
+  await expect(time).toHaveAttribute("data-value", "120");
+  await expect(picture).toHaveAttribute("data-value", "90");
+  await page.reload();
+  await expect(time).toHaveAttribute("data-value", "120");
+  await expect(picture).toHaveAttribute("data-value", "90");
+});
+
+test("a size stepped to its end by the keys keeps the keyboard on its stepper", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/look");
+  const time = page.locator('[data-size-control="time"]');
+  const up = time.locator('[data-step="up"]');
+  const down = time.locator('[data-step="down"]');
+  await expect(up).toBeEnabled();
+  await up.focus();
+  while (await up.isEnabled()) {
+    const before = await time.getAttribute("data-value");
+    await page.keyboard.press("Enter");
+    await expect(time).not.toHaveAttribute("data-value", before ?? "");
+  }
+  // The + is off at the end: the keyboard is on the − beside it, not lost.
+  await expect(down).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(up).toBeEnabled();
+});
+
+test("the questions in Data give the keyboard back to the control that asked", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/data");
+  const reset = action(page, "reset-all");
+  await expect(reset).toBeEnabled();
+  await reset.focus();
+  await page.keyboard.press("Enter");
+  await action(page, "reset-all-cancel").focus();
+  await page.keyboard.press("Enter");
+  await expect(action(page, "reset-all-cancel")).toHaveCount(0);
+  await expect(reset).toBeFocused();
+  await page.keyboard.press("Enter");
+  await action(page, "reset-all-confirm").focus();
+  await page.keyboard.press("Enter");
+  await expect(action(page, "reset-all-undo")).toBeVisible();
+  await expect(reset).toBeFocused();
+
+  const record = page.locator("#setting-activity");
+  await expect(record).toBeEnabled();
+  await record.focus();
+  await page.keyboard.press("Space");
+  await expect(record).toHaveAttribute("aria-checked", "false");
+  const remove = action(page, "activity-delete");
+  await expect(remove).toBeEnabled();
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await action(page, "activity-delete-cancel").focus();
+  await page.keyboard.press("Enter");
+  await expect(action(page, "activity-delete-cancel")).toHaveCount(0);
+  await expect(remove).toBeFocused();
+  await page.keyboard.press("Enter");
+  await action(page, "activity-delete-confirm").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-from="activity"]')).toBeVisible();
+  await expect(remove).toBeFocused();
+});
+
+test("the activity switch keeps the keyboard while it saves", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/data");
+  const record = page.locator("#setting-activity");
+  await expect(record).toBeEnabled();
+  await record.focus();
+  await page.keyboard.press("Space");
+  await expect(record).toHaveAttribute("aria-checked", "false");
+  await expect(record).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(record).toHaveAttribute("aria-checked", "true");
+  await expect(record).toBeFocused();
+});
+
 for (const section of ["session", "timer", "look", "keys", "data"])
   test(`the ${section} section: Tab walks its controls in the order they stand`, async ({
     page,
@@ -67,6 +165,9 @@ for (const section of ["session", "timer", "look", "keys", "data"])
     await page.goto(`/#/settings/${section}`);
     await expect(panel(page)).toHaveAttribute("data-section", section);
     await expect(tab(page, section)).toHaveAttribute("aria-selected", "true");
+    // The rows are off, and Tab passes them by, until the database has opened: slowly
+    // on a hosted runner.
+    await expect(sessionButton(page)).toBeEnabled();
     await tab(page, section).focus();
     await expect(tab(page, section)).toBeFocused();
     const boxes: { x: number; y: number; w: number }[] = [];
@@ -145,4 +246,37 @@ test("the key list: the search keeps the rows that match, says when none does, a
   await expect(rows.first()).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(help).toHaveCount(0);
+});
+
+test("the key list keeps a Tab stop after hiding the row last reached by arrows", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await action(page, "keys").click();
+  const help = page.locator('[data-part="keys-help"]');
+  const rows = help.locator("li[data-action-id]");
+  const stop = rows.and(help.locator('[tabindex="0"]'));
+  const more = help.locator('[data-action="keys-all"]');
+  await expect(rows.first()).toBeVisible();
+  const defaultIds = await rows.evaluateAll((items) =>
+    items.map((row) => row.getAttribute("data-action-id")),
+  );
+  await more.click();
+  const firstExtra = await rows.evaluateAll(
+    (items, ids) =>
+      items.findIndex(
+        (row) => !ids.includes(row.getAttribute("data-action-id")),
+      ),
+    defaultIds,
+  );
+  expect(firstExtra).toBeGreaterThan(0);
+  await stop.focus();
+  for (let i = 0; i < firstExtra; i++) await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(firstExtra)).toBeFocused();
+
+  await more.click();
+  await expect(stop).toHaveCount(1);
+  await help.locator('[data-action="commands-open"]').focus();
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused();
 });

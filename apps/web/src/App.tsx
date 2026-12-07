@@ -840,7 +840,7 @@ export function App({
             covered={over}
             asleep={asleep || touring}
             openCommands={route === "#/commands"}
-            openDrills={route === "#/drills"}
+            openDrills={route === "#/drills" && view.current?.event === "333"}
             applyUpdate={applyUpdate}
             installFailed={installFailed}
             moveLine={siteMove.line}
@@ -1631,10 +1631,15 @@ function TimerPage({
   }, []);
   // The address that opens the palette or the drills (Settings › Shortcuts' link): the
   // timer stays mounted under Settings, so it opens them when the address arrives.
+  const routeSheet = openCommands ? "palette" : openDrills ? "drills" : null;
+  const previousRouteSheet = useRef(routeSheet);
   useLayoutEffect(() => {
-    if (openCommands) setModal("palette");
-    else if (openDrills) setModal("drills");
-  }, [openCommands, openDrills]);
+    const previous = previousRouteSheet.current;
+    if (previous === routeSheet) return;
+    previousRouteSheet.current = routeSheet;
+    if (routeSheet !== null) setModal(routeSheet);
+    else if (previous !== null && modal === previous) closeNow.current();
+  }, [routeSheet, modal]);
   // A screen of its own opened over a sheet (a command, a link): the sheet does not stay
   // on top of it.
   useLayoutEffect(() => {
@@ -1688,7 +1693,13 @@ function TimerPage({
     let swallow: ((click: MouseEvent) => void) | null = null;
     const press = (down: PointerEvent) => {
       if (down.button !== 0) return;
-      if (document.querySelector("dialog[open]") !== null) return;
+      // A window on show takes its own presses. A sheet that ran a command and is gone
+      // can still stand open in the page, hidden by React while the next window's code
+      // loads (the palette, monkey seed 74210): it is no window on show.
+      const shown = [...document.querySelectorAll("dialog[open]")].some(
+        (dialog) => dialog.getClientRects().length > 0,
+      );
+      if (shown) return;
       averageBack.current = false;
       closeNow.current();
       if (swallow) document.removeEventListener("click", swallow, true);

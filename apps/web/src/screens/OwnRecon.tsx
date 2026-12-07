@@ -306,6 +306,7 @@ export function OwnRecon({
           <button
             type="button"
             data-action="dialog-close"
+            data-look="icon"
             aria-label={words.close}
             title={words.close}
             onClick={() => leave()}
@@ -400,6 +401,7 @@ export function OwnRecon({
               <Choice
                 value={state.size}
                 aria-label={words.own.puzzle}
+                data-look="menu"
                 data-action="own-puzzle"
                 onChange={(value) => update({ size: Number(value) })}
               >
@@ -418,6 +420,8 @@ export function OwnRecon({
             <button
               type="button"
               data-action="recon-open"
+              data-look="plate"
+              data-size="compact"
               aria-disabled={!reads || undefined}
               onClick={() => turn(true)}
             >
@@ -437,6 +441,7 @@ export function OwnRecon({
           <button
             type="button"
             data-action="own-save"
+            data-look="plate"
             data-waiting={
               saveCheck(draft, moves) !== "ok" || saving || undefined
             }
@@ -446,7 +451,13 @@ export function OwnRecon({
             {words.own.save}
           </button>
           {moves > 0 && readable && (
-            <button type="button" data-action="solve-copy" onClick={copy}>
+            <button
+              type="button"
+              data-action="solve-copy"
+              data-look="plate"
+              data-size="compact"
+              onClick={copy}
+            >
               <span data-shown={copied === null || undefined}>
                 {words.solveWindow.copy}
               </span>
@@ -461,10 +472,21 @@ export function OwnRecon({
             </button>
           )}
           {moves > 0 && readable && (
-            <ShareButton label={words.solveWindow.share} text={block} />
+            <ShareButton
+              label={words.solveWindow.share}
+              look={{ "data-look": "plate", "data-size": "compact" }}
+              text={block}
+            />
           )}
           {!isEmpty(draft) && (
-            <button type="button" data-action="own-clear" onClick={clear}>
+            <button
+              type="button"
+              data-action="own-clear"
+              data-look="plate"
+              data-size="compact"
+              data-tone="quiet"
+              onClick={clear}
+            >
               {words.own.clear}
             </button>
           )}

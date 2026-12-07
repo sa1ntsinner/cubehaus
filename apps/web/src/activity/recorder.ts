@@ -4,6 +4,7 @@ import {
   type ActivitySection,
   type ActivityStretch,
   createActivity,
+  newId,
   PREP_CAP_MS,
   ROUND_CAP_MS,
   RUN_CAP_MS,
@@ -28,7 +29,8 @@ type Context = { section: ActivitySection; event: string | null };
 const CHECKPOINT_MS = 10_000;
 /** Pointer moves are many; one a second is enough evidence of someone there. */
 const INPUT_SAMPLE_MS = 1_000;
-const epoch = () => Math.floor(performance.timeOrigin + performance.now());
+/** The wall clock this far ahead of the recorder's: the device slept (below, `epoch`). */
+const SLEPT_MS = 5_000;
 
 /** The section a route belongs to (App.tsx routes). */
 export function activityScreen(hash: string, event: string | null): Context {
@@ -79,8 +81,7 @@ const sourceOf = (section: ActivitySection) =>
       : null;
 
 export function createActivityRecorder() {
-  const fresh = () =>
-    createActivity(() => crypto.randomUUID(), localDay, nextLocalDay);
+  const fresh = () => createActivity(newId, localDay, nextLocalDay);
   let timeline: ReturnType<typeof fresh> | undefined;
   let writer: string | undefined;
   let store: Store["activity"] | undefined;
@@ -103,6 +104,23 @@ export function createActivityRecorder() {
   };
   const listeners = new Set<() => void>();
   const context = () => recon ?? override ?? route;
+  // Epoch milliseconds from the monotonic clock, so a wall clock set back neither adds
+  // nor repeats time. That clock stands still while the device sleeps (a phone locked
+  // overnight, a closed lid), and a stretch dated by it would land on the day it fell
+  // asleep: when the wall clock is found ahead, the recorder catches up with it, and the
+  // page counts as hidden across the jump so the sleep earns nothing.
+  let offset = Date.now() - performance.now();
+  const clock = () => Math.floor(offset + performance.now());
+  function epoch() {
+    const at = clock();
+    if (Date.now() - at <= SLEPT_MS) return at;
+    const { section, event } = context();
+    if (shown) timeline?.context(at, section, event, false);
+    offset = Date.now() - performance.now();
+    const next = clock();
+    if (shown) timeline?.context(next, section, event, true);
+    return next;
+  }
   const writerLock = (id: string) => `cubehaus-activity:${id}`;
 
   function publish(value: boolean | null) {
@@ -150,11 +168,12 @@ export function createActivityRecorder() {
     const closed = pending;
     const open = draft;
     const origin = device;
-    const known = new Set(seen);
     pending = [];
     written = key;
     queue = queue.then(async () => {
       if (db !== store || captured !== generation) return;
+      // Earlier writes may still have been in flight when this checkpoint was queued.
+      const known = seen;
       try {
         await db.write(id, captured, origin, closed, open, {
           seen: known,
@@ -165,7 +184,7 @@ export function createActivityRecorder() {
           // stretch stops here and the next activity starts a new one.
           if (known.has(open.id) && !(await db.exists(open.id)))
             timeline?.discard(open.id);
-          else seen.add(open.id);
+          else known.add(open.id);
         }
       } catch {
         if (db !== store || captured !== generation) return;
@@ -204,7 +223,7 @@ export function createActivityRecorder() {
     },
     /** Listens to the page; the returned function stops. */
     mount() {
-      const id = crypto.randomUUID();
+      const id = newId();
       writer = id;
       const abort = new AbortController();
       // Held while this tab lives, so another tab can tell its draft is not abandoned.

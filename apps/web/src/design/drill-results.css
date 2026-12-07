@@ -401,23 +401,10 @@ dialog[data-part="train-results"] button:focus-visible {
 [data-part="train-count"][data-done] {
   color: var(--dim);
 }
-[data-part="train-empty"][data-done] [data-part="train-done-actions"] {
-  display: flex;
-  gap: var(--s5);
-  margin: var(--s2) 0 0 calc(-1 * var(--s2));
-}
-[data-part="train-empty"][data-done] [data-action] {
-  min-height: 44px;
-  padding-inline: var(--s2);
-  color: var(--dim);
-}
-[data-part="train-empty"][data-done] [data-action="train-results"] {
-  font-weight: 600;
-  color: var(--ink);
-}
+/* Done for today: Results and Keep going are plates (train.css, DESIGN.md section 14a). */
 @media (hover: hover) {
-  [data-part="train-drill"] [data-action="train-results"]:hover,
-  [data-part="train-empty"][data-done] [data-action]:hover {
+  [data-part="train-drill"]
+    [data-action="train-results"]:not([data-look]):hover {
     color: var(--ink);
   }
 }

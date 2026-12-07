@@ -25,7 +25,14 @@ export const activityColumns = [
   "updated_at",
 ] as const;
 const columns = activityColumns.join(", ");
-const marks = activityColumns.map(() => "?").join(", ");
+// Drafts and finished rows are two versions of the same stretch. A checkpoint
+// must sort after the previous version even when the wall clock goes backwards.
+const marks = `${activityColumns
+  .slice(0, -1)
+  .map(() => "?")
+  .join(", ")},
+  max(?, coalesce((SELECT updated_at FROM activity WHERE id = ?), -1) + 1,
+    coalesce((SELECT updated_at FROM activity_draft WHERE id = ?), -1) + 1)`;
 const update = activityColumns
   .slice(1)
   .map((field) => `${field} = excluded.${field}`)
@@ -64,6 +71,8 @@ export function createActivityStore(db: Db, now = Date.now) {
       row.activeMs,
       JSON.stringify(row.counts),
       now(),
+      row.id,
+      row.id,
     ];
   }
   // Recording is on and the person did not clear the record since this write was made;
@@ -90,8 +99,9 @@ export function createActivityStore(db: Db, now = Date.now) {
       params: [...values(row, device), ...guard(row, generation, seen)],
     },
     {
-      sql: "DELETE FROM activity_draft WHERE id = ? AND writer = ?",
-      params: [row.id, writer],
+      sql: `DELETE FROM activity_draft WHERE id = ? AND writer = ?
+        AND EXISTS (SELECT 1 FROM activity_control WHERE generation = ?)`,
+      params: [row.id, writer, generation],
     },
   ];
   return {
@@ -173,7 +183,10 @@ export function createActivityStore(db: Db, now = Date.now) {
     enable: (enabled: boolean) =>
       db.batch([
         {
-          sql: "UPDATE activity_control SET enabled = ? WHERE id = 1",
+          // A tab can miss the whole off interval between two checkpoints.
+          sql: `UPDATE activity_control
+            SET enabled = ?1, generation = generation + (enabled = 1 AND ?1 = 0)
+            WHERE id = 1`,
           params: [Number(enabled)],
         },
       ]),

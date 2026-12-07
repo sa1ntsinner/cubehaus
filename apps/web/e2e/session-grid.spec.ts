@@ -23,6 +23,98 @@ async function seeded(page: Page, state: string) {
   );
 }
 
+test("Enter activates the close button instead of opening the highlighted session", async ({
+  page,
+}) => {
+  await seeded(page, "switch-many");
+  const sheet = part(page, "switch");
+  const current = tiles(page).locator('[data-action="switch-pick"]').first();
+  await current.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(sheet.locator("li[data-selected][data-current]")).toHaveCount(0);
+
+  const close = sheet.locator('[data-action="dialog-close"]');
+  await close.focus();
+  await page.keyboard.press("Enter");
+  await expect(sheet).not.toBeVisible();
+
+  await openSwitch(page);
+  await expect(tiles(page).first()).toHaveAttribute("data-current", "true");
+});
+
+test("a stationary press still picks a card while the session popover grows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?state=progress");
+  await expect(sessionButton(page)).toBeEnabled();
+  // Hold the opening animation just after it starts so the press lands while it moves.
+  await sessionButton(page).evaluate((opener) => {
+    const watch = new MutationObserver(() => {
+      const sheet = document.querySelector('dialog[data-part="switch"][open]');
+      const opening = sheet
+        ?.getAnimations()
+        .find((animation) =>
+          (animation.effect as KeyframeEffect | null)
+            ?.getKeyframes()
+            .some((frame) => "transform" in frame),
+        );
+      if (!opening) return;
+      opening.playbackRate = 0;
+      opening.currentTime = 24;
+      watch.disconnect();
+    });
+    watch.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+    });
+    (opener as HTMLButtonElement).click();
+  });
+  const sheet = part(page, "switch");
+  const card = sheet.locator('li[data-current] [data-action="switch-pick"]');
+  await expect(card).toBeVisible();
+  let edge = { x: 0, y: 0 };
+  await expect
+    .poll(async () => {
+      const point = await card.evaluate((button) => {
+        const rect = button.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.bottom - 2;
+        return button.contains(document.elementFromPoint(x, y))
+          ? { x, y }
+          : null;
+      });
+      if (point) edge = point;
+      return point !== null;
+    })
+    .toBe(true);
+  await page.mouse.move(edge.x, edge.y);
+  await page.mouse.down();
+  await sheet.evaluate((dialog) => {
+    const opening = dialog
+      .getAnimations()
+      .find((animation) =>
+        (animation.effect as KeyframeEffect | null)
+          ?.getKeyframes()
+          .some((frame) => "transform" in frame),
+      );
+    const end = opening?.effect?.getComputedTiming().endTime;
+    if (opening && end !== undefined) {
+      opening.playbackRate = 1;
+      opening.currentTime = end;
+    }
+  });
+  await expect
+    .poll(() =>
+      card.evaluate((button) => button.getBoundingClientRect().bottom),
+    )
+    .toBeLessThan(edge.y);
+  await page.mouse.up();
+  await expect(sheet).not.toBeVisible();
+});
+
 /** The top face's colour of a tile's picture: the face letter it is painted as. */
 const topColour = (page: Page) =>
   part(page, "switch-grid")

@@ -1,0 +1,128 @@
+import { createActivityStore, migrate } from "@cubehaus/storage";
+import { createNodeDb } from "@cubehaus/storage/node";
+import { expect, test, vi } from "vitest";
+import { createActivityRecorder } from "./recorder";
+
+test("a queued checkpoint cannot bring back a stretch deleted by sync", async () => {
+  const db = createNodeDb(":memory:");
+  const recorder = createActivityRecorder();
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));
+  vi.stubGlobal(
+    "document",
+    Object.assign(new EventTarget(), { visibilityState: "visible" }),
+  );
+  const stop = recorder.mount();
+  let markPersisted = () => {};
+  const persisted = new Promise<void>((done) => {
+    markPersisted = done;
+  });
+  let acknowledge = () => {};
+  const acknowledged = new Promise<void>((done) => {
+    acknowledge = done;
+  });
+  try {
+    await migrate(db);
+    const store = createActivityStore(db);
+    await recorder.connect({
+      ...store,
+      async write(...args) {
+        await store.write(...args);
+        markPersisted();
+        await acknowledged;
+      },
+    });
+    recorder.solve({ input: "keyboard", timeMs: 1_000 });
+    const first = recorder.flush(true);
+    await persisted;
+    expect(await store.read()).toMatchObject([{ counts: { solves: 1 } }]);
+
+    await db.batch([{ sql: "DELETE FROM activity" }]);
+    const second = recorder.flush(true);
+    acknowledge();
+    await Promise.all([first, second]);
+    expect(await store.read()).toEqual([]);
+  } finally {
+    acknowledge();
+    stop();
+    await recorder.connect(undefined);
+    await db.close();
+    vi.unstubAllGlobals();
+  }
+});
+
+test("practice after the device slept is dated by the wall clock", async () => {
+  const db = createNodeDb(":memory:");
+  // The monotonic clock stands still while the device sleeps; the wall clock does not.
+  let wall = new Date(2026, 11, 7, 21, 0).getTime();
+  let mono = 1_000;
+  const advance = (ms: number, asleep = false) => {
+    wall += ms;
+    if (!asleep) mono += ms;
+  };
+  vi.spyOn(Date, "now").mockImplementation(() => wall);
+  vi.stubGlobal("performance", { timeOrigin: wall - mono, now: () => mono });
+  vi.stubGlobal("navigator", {});
+  let tick = () => {};
+  vi.stubGlobal(
+    "window",
+    Object.assign(new EventTarget(), {
+      setInterval: (run: () => void) => {
+        tick = run;
+        return 0;
+      },
+    }),
+  );
+  const page = Object.assign(new EventTarget(), {
+    visibilityState: "visible",
+  });
+  vi.stubGlobal("document", page);
+  const show = (state: "visible" | "hidden") => {
+    page.visibilityState = state;
+    page.dispatchEvent(new Event("visibilitychange"));
+  };
+  const recorder = createActivityRecorder();
+  const stop = recorder.mount();
+  try {
+    await migrate(db);
+    const store = createActivityStore(db);
+    await recorder.connect(store);
+    recorder.solve({ input: "keyboard", timeMs: 1_000 });
+
+    // A phone locked overnight: the page is hidden, then the device sleeps.
+    show("hidden");
+    advance(11 * 3_600_000, true);
+    show("visible");
+    advance(1_000);
+    recorder.solve({ input: "keyboard", timeMs: 1_000 });
+
+    // A lid closed with the page on show: no hidden page, only the clocks apart.
+    recorder.timing("timer", { phase: "running", inspectionStartedAt: null });
+    advance(2_000);
+    advance(3 * 3_600_000, true);
+    tick();
+    advance(1_000);
+    recorder.timing("timer", { phase: "stopped", inspectionStartedAt: null });
+    recorder.solve({ input: "keyboard", timeMs: 3_000 });
+    await recorder.flush(true);
+
+    const rows = await store.read();
+    const solvesOn = (day: string) =>
+      rows
+        .filter((row) => row.day === day)
+        .reduce((sum, row) => sum + (row.counts.solves ?? 0), 0);
+    expect(solvesOn("2026-12-07")).toBe(1);
+    expect(solvesOn("2026-12-08")).toBe(2);
+    const latest = rows.reduce((a, b) => (a.endedAt > b.endedAt ? a : b));
+    expect(latest.endedAt).toBe(wall);
+    // Nothing is earned across either sleep.
+    const active = rows.reduce((sum, row) => sum + row.activeMs, 0);
+    expect(active).toBeLessThan(10 * 60_000);
+  } finally {
+    stop();
+    await recorder.connect(undefined);
+    await db.close();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});

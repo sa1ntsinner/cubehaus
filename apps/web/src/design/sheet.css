@@ -41,7 +41,7 @@ dialog:is(
   outline: none;
   animation: sheet-in 110ms var(--ease);
 }
-dialog:is([data-part="palette"], [data-part="keys-help"]) kbd {
+dialog[data-part="keys-help"] kbd {
   font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 600;
@@ -92,7 +92,7 @@ dialog[data-part="switch"]::after {
   pointer-events: none;
 }
 [data-part="palette"] {
-  --close-left: max(var(--s5), calc(50% - 280px));
+  --close-left: max(var(--s5), calc(50% - 360px));
 }
 
 @media (prefers-reduced-motion: reduce) {

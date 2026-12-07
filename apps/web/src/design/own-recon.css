@@ -74,33 +74,25 @@
   color: var(--dim);
 }
 
-/* Add to session is the window's one filled control; it waits in `gutter` until the
+/* Add to session is the window's plate (controls.css); it waits in `gutter` until the
    scramble reads, the time is there and the steps have moves. */
 [data-part="solve-window-actions"] > [data-action="own-save"][data-action] {
-  min-height: 48px;
   margin-inline: 0 auto;
-  padding: 0 var(--s5);
-  border-radius: 24px;
-  background: var(--line);
-  color: var(--ink);
-  font-size: 16px;
 }
 [data-part="solve-window-actions"] > [data-action="own-save"][data-waiting] {
   color: var(--gutter);
 }
 @media (hover: hover) {
   [data-part="solve-window-actions"]
-    > [data-action="own-save"]:not([data-waiting]):hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+    > [data-action="own-save"][data-waiting]:hover {
+    background: var(--plate-fill);
+    color: var(--gutter);
   }
 }
 [data-part="solve-window-box"][data-mode="own"]
   [data-part="solve-window-notes"]
   > [data-action="recon-open"] {
   justify-self: start;
-}
-[data-part="solve-window-notes"] > [data-action="recon-open"][aria-disabled] {
-  color: color-mix(in srgb, var(--gutter), transparent 40%);
 }
 
 @media (max-width: 699px) {
@@ -111,10 +103,9 @@
   [data-part="own-time"] {
     font-size: clamp(56px, 17vw, 72px);
   }
-  [data-part="solve-window-actions"] > [data-action="own-save"][data-action] {
+  [data-part="solve-window-actions"] > [data-action="own-save"] {
     flex: 1 0 100%;
     margin: 0 0 var(--s1);
-    font-size: 17px;
   }
   /* While the scramble or the time is written the keys take half the screen: the cube
      steps back. */

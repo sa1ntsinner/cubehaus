@@ -1,11 +1,14 @@
 /* No keys at hand (a phone, a tablet before its keyboard): no key names. */
-:root:not([data-keys]) dialog[data-part="palette"] kbd {
+:root:not([data-keys]) dialog[data-part="palette"] [data-part="keycaps"] {
   display: none;
 }
 
 /* ---- the palette: a query line, then the actions that match ---- */
-[data-part="palette"] > * {
-  width: min(560px, 100%);
+/* One column a little wider than a sentence, in the middle as a search is; the way back
+   on its left edge (sheet.css). */
+[data-part="palette"] > :not([data-action="dialog-close"]) {
+  box-sizing: border-box;
+  width: min(720px, 100%);
   margin-inline: auto;
 }
 [data-part="palette"] {
@@ -50,14 +53,20 @@
   align-items: center;
   gap: var(--s4);
   min-height: var(--row);
-  padding-inline: var(--s3);
-  border-radius: 6px;
+  padding-inline: var(--s3) var(--s2);
+  border-radius: 10px;
+  transition: background-color 100ms ease;
 }
 [data-part="palette-results"] li[data-selected] {
   background: var(--line);
 }
+/* A key's cap on a lit row takes a step more of the ink, so it keeps its body. */
+[data-part="palette-results"] li[data-selected] {
+  --plate-fill: color-mix(in srgb, var(--line), var(--ink) 12%);
+}
 @media (hover: hover) {
   [data-part="palette-results"] li:hover {
+    --plate-fill: color-mix(in srgb, var(--line), var(--ink) 12%);
     background: var(--line);
   }
 }
@@ -84,5 +93,11 @@
 @media (pointer: coarse) {
   [data-part="palette"] {
     --row: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-part="palette-results"] li {
+    transition: none;
   }
 }

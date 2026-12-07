@@ -14,26 +14,9 @@
   row-gap: var(--s2);
   min-width: 0;
 }
+/* The way into the editor: a compact plate beside the comment's field (controls.css). */
 [data-part="solve-window-notes"] > [data-action="recon-open"]:not([data-part]) {
-  min-height: 44px;
-  margin: 0;
-  padding: 0 var(--s1);
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--gutter);
-  font: 400 16px / 1.5 var(--font-ui);
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    color 120ms ease,
-    var(--press-t);
-}
-@media (hover: hover) {
-  [data-part="solve-window-notes"] > [data-action="recon-open"]:hover {
-    color: var(--ink);
-  }
+  align-self: center;
 }
 
 [data-part="recon-summary"] {
@@ -146,11 +129,9 @@
 [data-part="recon"] > [data-part="solve-window-head"] {
   grid-column: 1 / -1;
   justify-content: flex-start;
-  padding-inline-end: 44px;
+  padding-inline-end: calc(var(--plate-h-compact) + var(--s2));
 }
-[data-part="solve-window-head"] > [data-action="recon-back"] {
-  margin-inline-start: calc(-1 * var(--s3));
-}
+
 [data-part="solve-window-head"][data-mode="recon"]
   > [data-part="solve-window-meta"] {
   display: flex;
@@ -169,7 +150,7 @@
   gap: var(--s2);
   margin-inline-start: auto;
 }
-[data-part="recon"] [data-part="choice"] {
+[data-part="recon"] [data-part="choice"]:not([data-look="menu"]) {
   color: var(--dim);
   font: 600 15px / 1.2 var(--font-ui);
 }
@@ -177,25 +158,10 @@
   color: var(--gutter);
   font-weight: 400;
 }
-[data-part="recon-head-end"]
-  > :is([data-action="recon-copy"], [data-action="share"]) {
+/* Copy and Copied stand in one place on their plate, the wider holding its room. */
+[data-action="recon-copy"] {
   display: inline-grid;
   place-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 var(--s3);
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  color: var(--dim);
-  font: 600 15px / 1.2 var(--font-ui);
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    color 120ms ease,
-    var(--press-t);
 }
 [data-action="recon-copy"] > span {
   grid-area: 1 / 1;
@@ -205,9 +171,7 @@
   opacity: 0;
 }
 @media (hover: hover) {
-  [data-part="recon"] [data-part="choice"]:hover,
-  [data-action="recon-copy"]:hover,
-  [data-part="recon-head-end"] > [data-action="share"]:hover,
+  [data-part="recon"] [data-part="choice"]:not([data-look="menu"]):hover,
   [data-action="recon-metric"]:hover {
     color: var(--ink);
   }
@@ -267,27 +231,7 @@
   color: var(--gutter);
   font: 400 14px / 1.5 var(--font-mono);
 }
-[data-part="recon-transport"] {
-  display: flex;
-  gap: var(--s1);
-}
-[data-part="recon-transport"] > button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  color: var(--gutter);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    color 120ms ease,
-    var(--press-t);
-}
+/* The player's three steps stand in one track (controls.css), as the timer's dock. */
 [data-part="recon-transport"] svg {
   width: 20px;
   height: 20px;
@@ -302,13 +246,9 @@
   stroke-width: 1.2;
 }
 [data-part="recon-transport"] > button[aria-disabled="true"] {
-  opacity: 0.35;
+  color: var(--gutter);
+  background: transparent;
   cursor: default;
-}
-@media (hover: hover) {
-  [data-part="recon-transport"] > button:not([aria-disabled="true"]):hover {
-    color: var(--ink);
-  }
 }
 
 /* The scramble, the steps, the totals. */
@@ -609,8 +549,6 @@
   [data-part="solve-window-notes"]
     > [data-action="recon-open"]:not([data-part]) {
     justify-self: start;
-    margin-block: calc(-1 * var(--s1));
-    padding: 0;
   }
   [data-part="recon"] {
     grid-template-columns: minmax(0, 1fr);
@@ -618,7 +556,7 @@
     row-gap: var(--s2);
   }
   [data-part="recon"] > [data-part="solve-window-head"] {
-    padding-inline-end: 36px;
+    padding-inline-end: calc(var(--plate-h-compact) + var(--s1));
   }
   [data-part="recon-head-end"] {
     gap: 0;
@@ -634,9 +572,8 @@
   [data-part="recon-transport"] {
     position: absolute;
     inset-block-end: 0;
-    inset-inline-end: calc(-1 * var(--s2));
+    inset-inline-end: 0;
     flex-direction: column-reverse;
-    gap: 0;
   }
   /* The steps stand at the cube's right, the clock and the speed at its left. */
   [data-part="recon-under"] {
@@ -651,7 +588,7 @@
     inset-block-end: 0;
   }
   [data-part="recon-clock"] {
-    inset-block-end: 44px;
+    inset-block-end: calc(var(--plate-h-compact) + var(--s2));
   }
   [data-part="recon-side"] {
     row-gap: var(--s2);
@@ -677,10 +614,34 @@
     display: none;
   }
 }
-/* The narrowest phone: the head says which solve, and the solve window its result. */
+/* A phone: the head's plates draw closer, and the result gives way to them in Russian
+   (the clock under the cube says it too). */
+@media (max-width: 699px) {
+  [data-part="recon-head-end"] > :is([data-look="plate"], [data-look="menu"]) {
+    padding-inline: var(--s3);
+  }
+  [data-part="recon"] > [data-part="solve-window-head"] {
+    gap: var(--s1);
+  }
+}
+@media (max-width: 419px) {
+  :lang(ru) [data-part="recon-result"] {
+    display: none;
+  }
+}
+/* The narrowest phone: the head says which solve, and its plates take a line of their own
+   under it. */
 @media (max-width: 359px) {
   [data-part="recon-result"] {
     display: none;
+  }
+  [data-part="recon"] > [data-part="solve-window-head"] {
+    flex-wrap: wrap;
+  }
+  [data-part="recon-head-end"] {
+    order: 3;
+    flex-basis: 100%;
+    margin-inline-start: 0;
   }
 }
 /* A phone: four steps in the solve's window, so its picture keeps its size; a short one

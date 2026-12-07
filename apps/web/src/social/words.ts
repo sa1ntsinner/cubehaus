@@ -51,12 +51,8 @@ export function socialWords(language: "en" | "ru") {
     shareLink: ru ? "Поделиться" : "Share",
     copied: ru ? "Скопировано" : "Copied",
     private: ru ? "Виден только вам" : "Only you see this",
-    signIn: ru
-      ? "Войдите, чтобы поделиться профилем"
-      : "Sign in to share your profile",
-    signInFollow: ru
-      ? "Войдите, чтобы подписываться"
-      : "Sign in to follow people",
+    signIn: ru ? "Войти, чтобы делиться профилем" : "Sign in to share",
+    signInFollow: ru ? "Войти, чтобы подписываться" : "Sign in to follow",
     hidden: ru
       ? "Профиль скрыт администратором."
       : "This profile was hidden by the administrator.",

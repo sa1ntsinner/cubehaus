@@ -480,6 +480,7 @@ function Content({
         <button
           type="button"
           data-action="solve-earlier"
+          data-look="icon"
           aria-label={words.earlierSolve}
           title={words.earlierSolve}
           aria-disabled={first || undefined}
@@ -505,6 +506,7 @@ function Content({
         <button
           type="button"
           data-action="solve-later"
+          data-look="icon"
           aria-label={words.laterSolve}
           title={words.laterSolve}
           aria-disabled={last || undefined}
@@ -513,6 +515,7 @@ function Content({
         <button
           type="button"
           data-action="dialog-close"
+          data-look="icon"
           aria-label={words.close}
           title={words.close}
           onClick={() => onLeave()}
@@ -644,6 +647,8 @@ function Content({
           <button
             type="button"
             data-action="recon-open"
+            data-look="plate"
+            data-size="compact"
             onClick={() => turn(true)}
           >
             {words.recon.title}
@@ -661,7 +666,12 @@ function Content({
       </div>
       <div data-part="solve-window-actions">
         {again && (
-          <button type="button" data-action="solve-repeat" onClick={again}>
+          <button
+            type="button"
+            data-action="solve-repeat"
+            data-look="plate"
+            onClick={again}
+          >
             {words.repeat.action}
           </button>
         )}
@@ -669,6 +679,9 @@ function Content({
           <button
             type="button"
             data-action="penalty-plus2"
+            data-look="toggle"
+            data-size="compact"
+            data-label={words.penaltyPlus2}
             aria-pressed={solve.plus2 > 0}
             onClick={() => void app.penalty(solve, "plus2")}
           >
@@ -678,12 +691,21 @@ function Content({
         <button
           type="button"
           data-action="penalty-dnf"
+          data-look="toggle"
+          data-size="compact"
+          data-label={words.penaltyDnf}
           aria-pressed={solve.dnf}
           onClick={() => void app.penalty(solve, "dnf")}
         >
           {words.penaltyDnf}
         </button>
-        <button type="button" data-action="solve-copy" onClick={copy}>
+        <button
+          type="button"
+          data-action="solve-copy"
+          data-look="plate"
+          data-size="compact"
+          onClick={copy}
+        >
           {/* Both words keep their room, so the row does not move when one gives way. */}
           <span data-shown={copied === null || undefined}>
             {words.solveWindow.copy}
@@ -696,9 +718,17 @@ function Content({
         </button>
         <ShareButton
           label={words.solveWindow.share}
+          look={{ "data-look": "plate", "data-size": "compact" }}
           text={() => formatSolveLine(solve, precision)}
         />
-        <button type="button" data-action="solve-delete" onClick={remove}>
+        <button
+          type="button"
+          data-action="solve-delete"
+          data-look="plate"
+          data-size="compact"
+          data-tone="quiet"
+          onClick={remove}
+        >
           {words.deleteSolve}
         </button>
       </div>

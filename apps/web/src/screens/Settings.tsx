@@ -76,7 +76,7 @@ import {
   DEFAULT_SIZES,
   SIZE_MAX,
   SIZE_MIN,
-  SIZE_STEP,
+  stepSize,
   VIEW_PARTS,
 } from "../view-size";
 import { type DataControl, useDataFiles } from "./data-files";
@@ -812,6 +812,7 @@ export function Settings({
   const [hardwareSheet, setHardwareSheet] = useState(false);
   const [resetAsking, setResetAsking] = useState(false);
   const [resetDone, setResetDone] = useState(false);
+  const resetButton = useRef<HTMLButtonElement>(null);
   // What the reset replaced, while its Undo stands.
   const [resetUndo, setResetUndo] = useState<Record<string, string> | null>(
     null,
@@ -1096,6 +1097,7 @@ export function Settings({
     <li data-setting="reset-all">
       <span>{t.resetAll}</span>
       <button
+        ref={resetButton}
         type="button"
         data-action="reset-all"
         data-look="plate"
@@ -1120,7 +1122,11 @@ export function Settings({
               data-action="reset-all-cancel"
               data-look="plate"
               data-size="compact"
-              onClick={() => setResetAsking(false)}
+              onClick={() => {
+                // The question goes: the keyboard goes back to the reset.
+                flushSync(() => setResetAsking(false));
+                resetButton.current?.focus({ preventScroll: true });
+              }}
             >
               {t.resetAllCancel}
             </button>
@@ -1131,7 +1137,8 @@ export function Settings({
               data-size="compact"
               data-tone="danger"
               onClick={() => {
-                setResetAsking(false);
+                flushSync(() => setResetAsking(false));
+                resetButton.current?.focus({ preventScroll: true });
                 void app.resetSettings().then((before) => {
                   setResetUndo(before);
                   setResetDone(true);
@@ -1261,11 +1268,12 @@ export function Settings({
             value={values.sizes[part]}
             min={SIZE_MIN}
             max={SIZE_MAX}
-            step={SIZE_STEP}
             format={(percent) => `${percent} %`}
             disabled={!enabled}
-            onChange={(percent) =>
-              set("sizes", { ...values.sizes, [part]: percent })
+            onStep={(direction) =>
+              void app.setSetting("sizes", (sizes) =>
+                stepSize(part, direction, sizes),
+              )
             }
           />
         )),

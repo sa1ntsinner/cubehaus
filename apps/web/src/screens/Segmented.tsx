@@ -4,6 +4,7 @@ import {
   useCallback,
   useLayoutEffect,
   useRef,
+  useState,
 } from "react";
 import { usePlateRow } from "./plate-row";
 
@@ -151,6 +152,58 @@ export function Segmented<Id extends string>({
             </button>
           );
         })}
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The segmented look round a screen's own presses (2026-12-07, Algorithms' sets and its
+ * drill's foot): the same track and the same bright plate that slides, for buttons that
+ * keep their own meaning and hooks (`aria-pressed`, a long press, a `data-action`) where a
+ * radio group would not fit. Each child is a `button` (or a `span` holding one) marked
+ * `data-part="plate-option"` with `data-label`, and `data-on` on the one in use; the
+ * bright plate goes to the child marked `data-on`. Every button is its own Tab stop.
+ */
+export function SegmentedRow({
+  part,
+  label,
+  size,
+  children,
+  attrs,
+}: {
+  /** The row's own hook (`data-part`), beside the shared `data-look`. */
+  part: string;
+  label: string;
+  size?: "compact";
+  children: ReactNode;
+  /** The row's other hooks (`data-many` …). */
+  attrs?: Record<string, string | undefined>;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [key, setKey] = useState("");
+  // The plate in use is read from the children after each render: a new choice moves it.
+  useLayoutEffect(() => {
+    const plates = list.current;
+    if (!plates) return;
+    const on = plates.querySelector(":scope > [data-on]");
+    const next = `${on ? [...plates.children].indexOf(on) : -1}|${plates.textContent}`;
+    if (next !== key) setKey(next);
+  });
+  usePlateRow(row, list, key);
+  return (
+    <div
+      ref={row}
+      data-look="segmented"
+      data-part={part}
+      data-size={size}
+      {...attrs}
+    >
+      {/* biome-ignore lint/a11y/useSemanticElements: a fieldset's box and legend would break the track's one rounded shape. */}
+      <div ref={list} role="group" aria-label={label} data-part="plate-list">
+        <span data-part="plate-ground" aria-hidden="true" />
         {children}
       </div>
     </div>

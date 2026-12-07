@@ -23,6 +23,7 @@ import { haptic } from "../feel/haptics";
 import { anchorPopover, growPopover, popoverScreen } from "../feel/popover";
 import { sheetVeil } from "../feel/sheet";
 import { titleField } from "../input/fields";
+import { keepPressOnMovingControl } from "../input/moving-press";
 import { isTouchPhone } from "../input/touch-screen";
 import { actionKey } from "../keys/keymap";
 import { puzzleGlyph } from "../puzzle-glyph";
@@ -1789,6 +1790,12 @@ export function SessionGrid({
     else if (!editingQuery && key("sheet.collapse")) go("left");
     else if (!editingQuery && key("sheet.expand")) go("right");
     else if (key("sheet.pick")) {
+      // The focused close, footer or folder control takes its own activation.
+      if (
+        event.target instanceof HTMLButtonElement &&
+        !event.target.matches('[data-action="switch-pick"]')
+      )
+        return;
       handled();
       pick(tile);
     } else if (
@@ -2388,6 +2395,7 @@ export function SessionGrid({
       data-view={place === "list" ? undefined : place}
       data-purpose={place === "merge" ? "merge" : undefined}
       aria-label={place === "merge" ? t.mergeTitle : words.sessions}
+      onPointerDownCapture={anchored ? keepPressOnMovingControl : undefined}
       onKeyDown={onKeys}
       onCancel={(cancel) => {
         cancel.preventDefault();

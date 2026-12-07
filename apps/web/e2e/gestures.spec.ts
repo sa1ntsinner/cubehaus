@@ -439,33 +439,65 @@ test.describe("touch gestures", () => {
     await solve(page);
     const time = page.locator(TIME);
     await expect(time).toHaveAttribute("data-nudge", "right");
-    // Near the nudge's furthest point (35 % of 900 ms) the frames are watched, then the
-    // hold begins.
-    await page.waitForTimeout(240);
-    await time.evaluate((element) => {
-      const xs: number[] = [];
-      (window as unknown as { xs: number[] }).xs = xs;
-      const sample = () => {
-        xs.push(Number.parseFloat(getComputedStyle(element).translate) || 0);
-        requestAnimationFrame(sample);
+    // Measured in the animations' own time, not in frames: a slow runner drops frames,
+    // and a dropped frame doubles a step. The nudge is held near its furthest point (35 %
+    // of 900 ms), still running, and the way back the hold starts is paused where it
+    // begins, so its course can be read step by step.
+    const away = await time.evaluate((element) => {
+      const move = element.getAnimations().find((each) => each.id === "nudge");
+      if (!move) throw new Error("no nudge");
+      move.currentTime = 280;
+      move.playbackRate = 0;
+      const made: Animation[] = [];
+      (window as unknown as { made: Animation[] }).made = made;
+      const animate = element.animate.bind(element);
+      element.animate = (...args: Parameters<Element["animate"]>) => {
+        const animation = animate(...args);
+        animation.pause();
+        made.push(animation);
+        return animation;
       };
-      sample();
+      return Number.parseFloat(getComputedStyle(element).translate) || 0;
     });
-    await page.waitForTimeout(30);
+    // It really is away from its place.
+    expect(away).toBeGreaterThan(4);
     await page.keyboard.down("Space");
     await expect(page.locator("main")).toHaveAttribute("data-phase", "ready");
     await page.keyboard.up("Space");
     await expect(page.locator("main")).toHaveAttribute("data-phase", "running");
     await page.keyboard.down("Space");
     await page.keyboard.up("Space");
-    const xs = await page.evaluate(
-      () => (window as unknown as { xs: number[] }).xs,
-    );
-    // It really was away from its place, and came back by small steps, not one.
-    expect(Math.max(...xs.map(Math.abs))).toBeGreaterThan(4);
+    const { xs, nudges, rest } = await time.evaluate((element) => {
+      const back = (window as unknown as { made: Animation[] }).made.find(
+        (each) =>
+          each.effect instanceof KeyframeEffect &&
+          each.effect.getKeyframes().some((frame) => "translate" in frame),
+      );
+      if (!back?.effect) throw new Error("no way back: the time dropped");
+      const end = Number(back.effect.getComputedTiming().endTime);
+      const read = () =>
+        Number.parseFloat(getComputedStyle(element).translate) || 0;
+      const xs: number[] = [];
+      for (let at = 0; at < end; at += 10) {
+        back.currentTime = at;
+        xs.push(read());
+      }
+      back.finish();
+      return {
+        xs,
+        nudges: element.getAnimations().filter((each) => each.id === "nudge")
+          .length,
+        rest: read(),
+      };
+    });
+    // The way back starts where the nudge stood, so the hold's first frame does not jump,
+    // and takes it home by small steps (at most 2.5 px in 10 ms), not in one.
+    expect(nudges).toBe(0);
+    expect(xs.length).toBeGreaterThan(5);
+    expect(Math.abs((xs[0] ?? 0) - away)).toBeLessThan(0.5);
     const steps = xs.slice(1).map((x, i) => Math.abs(x - (xs[i] ?? 0)));
-    expect(Math.max(...steps)).toBeLessThanOrEqual(3);
-    expect(Math.abs(xs.at(-1) ?? 1)).toBeLessThan(0.5);
+    expect(Math.max(...steps)).toBeLessThanOrEqual(2.5);
+    expect(Math.abs(rest)).toBeLessThan(0.5);
   });
 
   test("Settings › More opens the guide on a touch phone", async ({ page }) => {

@@ -147,6 +147,7 @@ function KeyList({
   const mac = isMacPlatform();
   const [query, setQuery] = useState("");
   const [all, setAll] = useState(false);
+  const [tabRow, setTabRow] = useState<string>();
   // The keys of the row under the pointer or the keys; the rows of the key under the pointer.
   const [hotRow, setHotRow] = useState<KeyRow | null>(null);
   const [hotKey, setHotKey] = useState<string | null>(null);
@@ -182,6 +183,11 @@ function KeyList({
   const shown = groups
     .map((group) => ({ ...group, rows: group.rows.filter(matches) }))
     .filter((group) => group.rows.length > 0);
+  const tabId = shown.some((group) =>
+    group.rows.some((row) => row.ids[0] === tabRow),
+  )
+    ? tabRow
+    : shown[0]?.rows[0]?.ids[0];
   const anyRare = groups.some((group) => group.rows.some((row) => row.rare));
   const used = new Set(
     shown.flatMap((group) =>
@@ -215,24 +221,23 @@ function KeyList({
               : undefined;
     if (!next) return;
     event.preventDefault();
-    target.tabIndex = -1;
-    next.tabIndex = 0;
     next.focus();
   };
-  let first = true;
   const row = (each: KeyRow, large: boolean) => {
-    const stop = first;
-    first = false;
+    const id = each.ids[0];
     return (
       <li
         key={each.ids.join(" ")}
-        data-action-id={each.ids[0]}
+        data-action-id={id}
         data-action-ids={each.ids.join(" ")}
         data-lit={lit(each) || undefined}
-        tabIndex={stop ? 0 : -1}
+        tabIndex={id === tabId ? 0 : -1}
         onPointerEnter={() => setHotRow(each)}
         onPointerLeave={() => setHotRow(null)}
-        onFocus={() => setHotRow(each)}
+        onFocus={() => {
+          setTabRow(id);
+          setHotRow(each);
+        }}
         onBlur={() => setHotRow(null)}
       >
         <span data-part="key-name">{each.title[language]}</span>

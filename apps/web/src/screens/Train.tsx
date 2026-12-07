@@ -126,6 +126,7 @@ import { WIDGET_SET_KEY, widgetsChanged } from "../widget-snapshot";
 import { Choice } from "./Choice";
 import { DrillResults } from "./DrillResults";
 import { resultsWords } from "./drill-results-words";
+import { SegmentedRow } from "./Segmented";
 import { Tabs } from "./Tabs";
 import "../design/safe-area.css";
 import "../design/sheet.css";
@@ -776,6 +777,9 @@ export function Train({
         data-action="train-set"
         data-set={id}
         aria-pressed={id === family}
+        data-part={setSheet && menu ? undefined : "plate-option"}
+        data-label={setSheet && menu ? undefined : setName(id)}
+        data-on={id === family && !(setSheet && menu) ? "" : undefined}
         // In the sheet the same word stands under two puzzles (`OLL`): said with its own.
         aria-label={
           setSheet && puzzleFor(setOfTab(id)) !== "333"
@@ -806,7 +810,11 @@ export function Train({
     if (!phone) return word;
     const chosen = widgetSet === widgetSetOf(id);
     return (
-      <span key={id} data-part="train-set-item">
+      <span
+        key={id}
+        data-part="train-set-item"
+        data-on={id === family && !(setSheet && menu) ? "" : undefined}
+      >
         {word}
         {menu && setMenu === id && (
           <span data-part="switch-menu" role="menu" ref={setMenuBox}>
@@ -836,23 +844,29 @@ export function Train({
         </nav>
         <h1>{t.title}</h1>
         <div data-part="train-bar">
-          <p
-            data-part="train-sets"
-            data-many={rowSets.length > 3 ? "" : undefined}
+          <SegmentedRow
+            part="train-sets"
+            label={t.sets}
+            size="compact"
+            attrs={{ "data-many": rowSets.length > 3 ? "" : undefined }}
           >
             {rowSets.map((id) => setItem(id, !setSheet))}
-            {/* The narrowest phone: the set's own word, which opens the full list. */}
-            <button
-              ref={setOpener}
-              type="button"
-              data-action="train-set-open"
-              aria-haspopup="dialog"
-              aria-expanded={setSheet}
-              onClick={() => setSetSheet(true)}
-            >
-              {setName(family as Tab)}
-            </button>
-          </p>
+          </SegmentedRow>
+          {/* The narrowest phone: the set's own word on a plate, which opens the full
+              list. */}
+          <button
+            ref={setOpener}
+            type="button"
+            data-action="train-set-open"
+            data-look="plate"
+            data-size="compact"
+            data-many={rowSets.length > 3 ? "" : undefined}
+            aria-haspopup="dialog"
+            aria-expanded={setSheet}
+            onClick={() => setSetSheet(true)}
+          >
+            {setName(family as Tab)}
+          </button>
           <div data-part="train-modes">
             <Tabs
               part="train-mode-tabs"
@@ -867,6 +881,7 @@ export function Train({
                 set row holds that puzzle's sets and no other's. */}
             <Choice
               value={puzzle}
+              data-look="menu"
               data-action="train-puzzle"
               data-puzzle={puzzle}
               aria-label={named(t.puzzle, t.puzzleNames[puzzle])}
@@ -1053,7 +1068,7 @@ export function Train({
           {PUZZLES.map((id) => (
             <section key={id} data-part="train-set-group">
               <h2 data-part="train-set-puzzle">{t.puzzles[id]}</h2>
-              <ul data-part="train-set-list">
+              <ul data-part="train-set-list" data-look="group">
                 {PUZZLE_SETS[id].map((tab) => (
                   <li key={tab}>{setItem(tab, true)}</li>
                 ))}
@@ -1456,12 +1471,15 @@ function Learn({
             {setWord(set)}
           </a>
         )}
-        <p data-part="train-filter">
+        <div data-part="train-filter">
           {/* Presets: the one that describes the drills stands pressed, and pressed
               again it empties them, so no third word is needed for none. */}
           <button
             type="button"
             data-action="train-all"
+            data-look="toggle"
+            data-size="compact"
+            data-label={t.all}
             aria-pressed={inDrills(all)}
             onClick={() =>
               void (inDrills(all) ? changeDrill([], all) : changeDrill(all, []))
@@ -1473,6 +1491,9 @@ function Learn({
             <button
               type="button"
               data-action="train-two-look"
+              data-look="toggle"
+              data-size="compact"
+              data-label={t.twoLook}
               aria-pressed={twoLookOnly}
               onClick={() =>
                 twoLookOnly
@@ -1489,7 +1510,12 @@ function Learn({
           {isFamily(family) && (
             // The family's member, at the line's far end, apart from what goes in drills.
             // F2L keeps its slot words and data hooks.
-            <span data-part="train-slot" data-family={family}>
+            <SegmentedRow
+              part="train-slot"
+              size="compact"
+              label={setWord(set)}
+              attrs={{ "data-family": family }}
+            >
               {FAMILIES[family].choices.map((id) => (
                 <button
                   key={id}
@@ -1509,6 +1535,13 @@ function Learn({
                         )
                   }
                   aria-pressed={choiceOf(family, set) === id}
+                  data-part="plate-option"
+                  data-on={choiceOf(family, set) === id ? "" : undefined}
+                  data-label={
+                    family === "f2l"
+                      ? t.slots[id as F2lSlot]
+                      : t.memberWords[family][id as never]
+                  }
                   onClick={() => {
                     // The member opens as a new list: the keyboard stays on its word.
                     if (choiceOf(family, set) !== id)
@@ -1521,9 +1554,9 @@ function Learn({
                     : t.memberWords[family][id as never]}
                 </button>
               ))}
-            </span>
+            </SegmentedRow>
           )}
-        </p>
+        </div>
         {writeFailed && (
           <p data-part="db-state" data-kind="failed" role="alert">
             {words.dbFailed}
@@ -1603,6 +1636,7 @@ function Learn({
           <button
             type="button"
             data-action="train-case-close"
+            data-look="back"
             onClick={() => choose(null)}
           >
             {t.back}
@@ -1734,6 +1768,8 @@ function Learn({
               <button
                 type="button"
                 data-action="train-remove"
+                data-look="plate"
+                data-size="compact"
                 onClick={() => void changeDrill([], [current.id])}
               >
                 {t.remove}
@@ -1742,6 +1778,9 @@ function Learn({
               <button
                 type="button"
                 data-action="train-add"
+                data-look="plate"
+                data-weight="primary"
+                data-size="compact"
                 onClick={() => void changeDrill([current.id], [])}
               >
                 {t.add}
@@ -2592,11 +2631,14 @@ function Practice({
     (drill.phase === "recognising" && byPicture && drill.recognisedAt === null);
 
   const poolChoice = (
-    <span data-part="train-pool">
+    <SegmentedRow part="train-pool" label={t.mine}>
       <button
         type="button"
         data-action="train-pool"
         data-pool="mine"
+        data-part="plate-option"
+        data-label={t.mine}
+        data-on={!whole ? "" : undefined}
         aria-pressed={!whole}
         disabled={!choosable}
         onPointerDown={(e) => e.stopPropagation()}
@@ -2608,6 +2650,9 @@ function Practice({
         type="button"
         data-action="train-pool"
         data-pool="all"
+        data-part="plate-option"
+        data-label={t.everyCase}
+        data-on={whole ? "" : undefined}
         aria-pressed={whole}
         disabled={!choosable}
         onPointerDown={(e) => e.stopPropagation()}
@@ -2615,7 +2660,7 @@ function Practice({
       >
         {t.everyCase}
       </button>
-    </span>
+    </SegmentedRow>
   );
 
   const emptyNotice =
@@ -2628,13 +2673,15 @@ function Practice({
           <button
             type="button"
             data-action="train-drill-all"
+            data-look="plate"
+            data-weight="primary"
             onClick={() => onWhole(true)}
           >
             {t.drillAll}
           </button>
         </p>
       )}
-      {onlyWeak && <p data-part="train-show">{poolChoice}</p>}
+      {onlyWeak && <div data-part="train-show">{poolChoice}</div>}
     </div>
   );
 
@@ -2668,6 +2715,7 @@ function Practice({
         <button
           type="button"
           data-action="train-results"
+          data-look="plate"
           onClick={() => setResultsOpen(true)}
         >
           {rt.results}
@@ -2675,6 +2723,8 @@ function Practice({
         <button
           type="button"
           data-action="train-keep"
+          data-look="plate"
+          data-weight="primary"
           onClick={() => {
             over.current = true;
             setPoolDone(false);
@@ -2808,6 +2858,8 @@ function Practice({
               <button
                 type="button"
                 data-action="train-next"
+                data-look="plate"
+                data-weight="primary"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   // The button goes with the result: the keyboard and a screen reader
@@ -2823,6 +2875,8 @@ function Practice({
               <button
                 type="button"
                 data-action="train-missed"
+                data-look="toggle"
+                data-label={t.missed}
                 aria-pressed={missed}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={toggleMissed}
@@ -2862,16 +2916,22 @@ function Practice({
           </p>
         )}
         {drill.phase !== "stopped" && (
-          <p
+          <div
             data-part="train-show"
             data-no-drill
             inert={!choosable || undefined}
           >
             {/* Mine and All differ only while some cases, not all, are the person's. */}
             {rows.length > 0 && rows.length < cases.length && poolChoice}
-            <span data-part="train-view">
+            <SegmentedRow
+              part="train-view"
+              label={`${t.picture} / ${t.scramble}`}
+            >
               <button
                 type="button"
+                data-part="plate-option"
+                data-label={t.picture}
+                data-on={byPicture ? "" : undefined}
                 aria-pressed={byPicture}
                 disabled={!choosable}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -2881,6 +2941,9 @@ function Practice({
               </button>
               <button
                 type="button"
+                data-part="plate-option"
+                data-label={t.scramble}
+                data-on={!byPicture ? "" : undefined}
                 aria-pressed={!byPicture}
                 disabled={!choosable}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -2888,10 +2951,12 @@ function Practice({
               >
                 {t.scramble}
               </button>
-            </span>
+            </SegmentedRow>
             <button
               type="button"
               data-action="train-split"
+              data-look="toggle"
+              data-label={t.split}
               aria-pressed={split}
               disabled={!choosable}
               onPointerDown={(e) => e.stopPropagation()}
@@ -2899,7 +2964,7 @@ function Practice({
             >
               {t.split}
             </button>
-          </p>
+          </div>
         )}
       </div>
     </section>

@@ -5,7 +5,7 @@ import {
   type LastLayerCase,
   lastLayerCases,
 } from "@cubehaus/scramble/last-layer";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { keepFocusInside } from "../input/tab-loop";
 import { Choice } from "../screens/Choice";
 import type { Text } from "../text";
@@ -91,6 +91,7 @@ export function Training({
   onClose(): void;
 }) {
   const t = words.drill;
+  const titleId = useId();
   // The sheet shows each choice at once; the setting is saved behind it.
   const [draft, setDraft] = useState(profile);
   const latest = useRef(draft);
@@ -193,146 +194,158 @@ export function Training({
       >
         {words.timer}
       </button>
-      <fieldset data-part="training-kinds">
-        <legend>{t.title}</legend>
-        {kinds.map((option) => (
-          <div key={option} data-kind={option}>
-            <label>
-              <input
-                type="radio"
-                name="drill"
-                value={option}
-                checked={kind === option}
-                ref={kind === option ? chosenKind : undefined}
-                onChange={() => {
-                  const next = defaults(option, face);
-                  change(next);
-                  fillFromTrainer(option);
-                }}
-              />{" "}
-              {t.kind[option]}
-            </label>
-            {kind === option &&
-              request &&
-              "length" in request &&
-              (option === "easy-cross" || option === "easy-xcross") && (
-                <label data-part="training-length">
-                  {t.turns}{" "}
-                  <Choice
-                    data-action="training-length"
-                    value={request.length}
-                    onChange={(picked) =>
-                      change({
-                        request: {
-                          ...request,
-                          length: Number(picked),
-                        },
-                      })
-                    }
-                  >
-                    {Array.from(
-                      { length: RANGES[option] + 1 },
-                      (_, n) => n,
-                    ).map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </Choice>
-                </label>
-              )}
-            {kind === option &&
-              request &&
-              "face" in request &&
-              !colourAssigned && (
-                <label data-part="training-face">
-                  {t.cross}{" "}
-                  <Choice
-                    data-action="training-face"
-                    value={request.face}
-                    onChange={(picked) =>
-                      change({
-                        request: {
-                          ...request,
-                          face: picked as Face,
-                        },
-                      })
-                    }
-                  >
-                    {FACES.map((side) => (
-                      <option key={side} value={side}>
-                        {t.colour[side]}
-                      </option>
-                    ))}
-                  </Choice>
-                </label>
-              )}
-          </div>
-        ))}
-      </fieldset>
-      <p data-heard role="status">
-        {(kind === "oll" || kind === "pll") && chosen.size === 0
-          ? t.pickOne
-          : ""}
-      </p>
-      {(kind === "oll" || kind === "pll") && (
-        <section data-part="training-cases">
-          <p data-part="training-case-tools">
-            <input
-              type="search"
-              data-part="training-query"
-              aria-label={t.find}
-              placeholder={t.find}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />{" "}
-            <button
-              type="button"
-              data-action="training-all"
-              onClick={() =>
-                setCases(new Set([...chosen, ...shown.map((c) => c.id)]))
-              }
-            >
-              {t.all}
-            </button>{" "}
-            <button
-              type="button"
-              data-action="training-none"
-              onClick={() =>
-                setCases(
-                  [...chosen].filter((id) => !shown.some((c) => c.id === id)),
-                )
-              }
-            >
-              {t.none}
-            </button>
-          </p>
-          {chosen.size === 0 && <p data-part="training-empty">{t.pickOne}</p>}
-          <ul data-part="training-case-list">
-            {shown.map((c) => (
-              <li key={c.id} data-case-id={c.id}>
-                <button
-                  type="button"
-                  aria-pressed={chosen.has(c.id)}
-                  onClick={() => {
-                    const next = new Set(chosen);
-                    if (next.has(c.id)) next.delete(c.id);
-                    else next.add(c.id);
-                    setCases(next);
+      <h1 id={titleId}>{t.title}</h1>
+      <div data-part="training-body">
+        <fieldset
+          data-part="training-kinds"
+          data-look="group"
+          aria-labelledby={titleId}
+        >
+          {kinds.map((option) => (
+            <div key={option} data-kind={option}>
+              <label>
+                <input
+                  type="radio"
+                  name="drill"
+                  value={option}
+                  checked={kind === option}
+                  ref={kind === option ? chosenKind : undefined}
+                  onChange={() => {
+                    const next = defaults(option, face);
+                    change(next);
+                    fillFromTrainer(option);
                   }}
-                >
-                  <CaseDiagram
-                    stickers={c.stickers}
-                    faces={faces}
-                    orientationOnly={kind === "oll"}
-                  />
-                  <span>{c.label}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+                />{" "}
+                {t.kind[option]}
+              </label>
+              {kind === option &&
+                request &&
+                "length" in request &&
+                (option === "easy-cross" || option === "easy-xcross") && (
+                  <label data-part="training-length">
+                    {t.turns}{" "}
+                    <Choice
+                      data-look="menu"
+                      data-action="training-length"
+                      value={request.length}
+                      onChange={(picked) =>
+                        change({
+                          request: {
+                            ...request,
+                            length: Number(picked),
+                          },
+                        })
+                      }
+                    >
+                      {Array.from(
+                        { length: RANGES[option] + 1 },
+                        (_, n) => n,
+                      ).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </Choice>
+                  </label>
+                )}
+              {kind === option &&
+                request &&
+                "face" in request &&
+                !colourAssigned && (
+                  <label data-part="training-face">
+                    {t.cross}{" "}
+                    <Choice
+                      data-look="menu"
+                      data-action="training-face"
+                      value={request.face}
+                      onChange={(picked) =>
+                        change({
+                          request: {
+                            ...request,
+                            face: picked as Face,
+                          },
+                        })
+                      }
+                    >
+                      {FACES.map((side) => (
+                        <option key={side} value={side}>
+                          {t.colour[side]}
+                        </option>
+                      ))}
+                    </Choice>
+                  </label>
+                )}
+            </div>
+          ))}
+        </fieldset>
+        <p data-heard role="status">
+          {(kind === "oll" || kind === "pll") && chosen.size === 0
+            ? t.pickOne
+            : ""}
+        </p>
+        {(kind === "oll" || kind === "pll") && (
+          <section data-part="training-cases">
+            <p data-part="training-case-tools">
+              <input
+                type="search"
+                data-part="training-query"
+                aria-label={t.find}
+                placeholder={t.find}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />{" "}
+              <button
+                type="button"
+                data-action="training-all"
+                data-look="plate"
+                data-size="compact"
+                onClick={() =>
+                  setCases(new Set([...chosen, ...shown.map((c) => c.id)]))
+                }
+              >
+                {t.all}
+              </button>{" "}
+              <button
+                type="button"
+                data-action="training-none"
+                data-look="plate"
+                data-size="compact"
+                onClick={() =>
+                  setCases(
+                    [...chosen].filter((id) => !shown.some((c) => c.id === id)),
+                  )
+                }
+              >
+                {t.none}
+              </button>
+            </p>
+            {chosen.size === 0 && <p data-part="training-empty">{t.pickOne}</p>}
+            <ul data-part="training-case-list">
+              {shown.map((c) => (
+                <li key={c.id} data-case-id={c.id}>
+                  <button
+                    type="button"
+                    aria-pressed={chosen.has(c.id)}
+                    onClick={() => {
+                      const next = new Set(chosen);
+                      if (next.has(c.id)) next.delete(c.id);
+                      else next.add(c.id);
+                      setCases(next);
+                    }}
+                  >
+                    <CaseDiagram
+                      stickers={c.stickers}
+                      faces={faces}
+                      orientationOnly={kind === "oll"}
+                    />
+                    <span>{c.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
     </dialog>
   );
 }

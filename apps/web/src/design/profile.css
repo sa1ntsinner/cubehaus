@@ -13,24 +13,18 @@
   margin-top: var(--s4);
 }
 
-/* The actions under a profile: words, the main one in ink, the others quiet. */
+/* The actions under a profile: plates (DESIGN.md section 17e); any bare link left keeps the word look. */
 [data-part="profile-actions"] {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--s5);
-  margin: var(--s2) 0 0;
-}
-@media (max-width: 480px) {
-  /* Three Russian words still stand on one line of a phone. */
-  [data-part="profile-actions"] {
-    gap: 0 var(--s4);
-  }
+  gap: var(--s2);
+  margin: var(--s3) 0 0;
 }
 /* Under the name they lead into the figures. */
 [data-part="profile-view"] > [data-part="profile-actions"] + dl {
   margin-top: var(--s4);
 }
-[data-part="profile-actions"] :is(a, button) {
+[data-part="profile-actions"] :is(a, button):not([data-look]) {
   display: inline-flex;
   align-items: center;
   min-width: 44px;
@@ -44,16 +38,18 @@
     var(--press-t);
 }
 [data-part="profile-actions"]
-  :is(a:first-child, [data-main], [data-action="profile-sign-in"]) {
+  :is(a:first-child, [data-main], [data-action="profile-sign-in"]):not(
+    [data-look]
+  ) {
   color: var(--ink);
   font-weight: 600;
 }
-[data-part="profile-actions"] button:disabled {
+[data-part="profile-actions"] button:not([data-look]):disabled {
   color: var(--gutter);
   cursor: default;
 }
 @media (hover: hover) {
-  [data-part="profile-actions"] :is(a, button:enabled):hover {
+  [data-part="profile-actions"] :is(a, button:enabled):not([data-look]):hover {
     color: var(--ink);
   }
 }
@@ -80,10 +76,11 @@
   margin-bottom: var(--s5);
 }
 [data-part="profile-photo-row"] > span {
-  display: grid;
-  justify-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
 }
-[data-part="profile-photo-row"] :is(label, button) {
+[data-part="profile-photo-row"] :is(label, button):not([data-look]) {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -96,14 +93,15 @@
     color 120ms var(--ease),
     var(--press-t);
 }
-[data-part="profile-photo-row"] button {
+[data-part="profile-photo-row"] button:not([data-look]) {
   color: var(--dim);
 }
-[data-part="profile-photo-row"] button:disabled {
+[data-part="profile-photo-row"] button:not([data-look]):disabled {
   color: var(--gutter);
 }
 @media (hover: hover) {
-  [data-part="profile-photo-row"] :is(label, button:enabled):hover {
+  [data-part="profile-photo-row"]
+    :is(label, button:enabled):not([data-look]):hover {
     color: var(--ink);
   }
 }
@@ -225,10 +223,10 @@
 [data-part="settings"] [data-part="profile-ask-actions"] {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--s5);
-  margin: var(--s2) 0 0;
+  gap: var(--s2);
+  margin: var(--s3) 0 0;
 }
-[data-part="profile-ask-actions"] button {
+[data-part="profile-ask-actions"] button:not([data-look]) {
   min-width: 44px;
   min-height: 44px;
   color: var(--dim);
@@ -239,15 +237,15 @@
     color 120ms var(--ease),
     var(--press-t);
 }
-[data-part="profile-ask-actions"] button:first-child {
+[data-part="profile-ask-actions"] button:not([data-look]):first-child {
   color: var(--ink);
   font-weight: 600;
 }
-[data-part="profile-ask-actions"] button:disabled {
+[data-part="profile-ask-actions"] button:not([data-look]):disabled {
   color: var(--gutter);
 }
 @media (hover: hover) {
-  [data-part="profile-ask-actions"] button:enabled:hover {
+  [data-part="profile-ask-actions"] button:not([data-look]):enabled:hover {
     color: var(--ink);
   }
 }
@@ -461,7 +459,7 @@ dialog[data-part="photo-crop"]::backdrop {
   display: flex;
   gap: 2px;
 }
-[data-part="people-follow"] > button {
+[data-part="people-follow"] > button:not([data-look]) {
   height: var(--control-h);
   padding-inline: var(--control-pad);
   border-radius: var(--control-r);
@@ -476,12 +474,12 @@ dialog[data-part="photo-crop"]::backdrop {
     color 120ms ease,
     var(--press-t);
 }
-[data-part="people-follow"] > button:disabled {
+[data-part="people-follow"] > button:not([data-look]):disabled {
   background: var(--line);
   color: var(--gutter);
   cursor: default;
 }
-[data-part="people-follow"] > button:focus-visible {
+[data-part="people-follow"] > button:not([data-look]):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }

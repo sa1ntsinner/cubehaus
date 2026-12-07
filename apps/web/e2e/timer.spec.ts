@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { choose, inspectionOff } from "./helpers";
+import { choose, inspectionOff, keyboardSolve, sessionButton } from "./helpers";
 
 // The plain timer flow: inspection is switched off for the session.
 // official.spec.ts covers the flow with inspection.
@@ -8,6 +8,15 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
   await inspectionOff(page);
+});
+
+test("a drills link leaves the timer usable in a non-3×3 session", async ({
+  page,
+}) => {
+  await page.goto("/?state=event-222#/drills");
+  await expect(sessionButton(page)).toHaveAttribute("data-event", "222");
+  await keyboardSolve(page);
+  await expect(page.locator("[data-solve-id]")).not.toHaveCount(0);
 });
 
 test("the scramble line stays empty until the first scramble, which comes within three seconds", async ({
@@ -579,4 +588,80 @@ test("a stop too short to count is said once to a screen reader", async ({
     .filter({ hasText: /^Under 0\.06 s: not a solve/ });
   await expect(said.first()).toBeVisible();
   await expect(said).toHaveCount(1);
+});
+
+test("a press on the page while a command's window loads stops that window", async ({
+  page,
+}) => {
+  // The window's code is held back, so the press comes while it is on its way.
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  await page.route("**/assets/OwnRecon-*.js", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  const picture = page.locator('[data-action="picture-enlarge"]');
+  await expect(picture).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+KeyK");
+  const palette = page.locator('[data-part="palette"]');
+  await expect(palette).toBeVisible();
+  await page.keyboard.type("Reconstruct own scramble");
+  await page.keyboard.press("Enter");
+  const box = await picture.boundingBox();
+  if (!box) throw new Error("no picture");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  release();
+  // Time for the code to arrive and the window to come up, were it still coming.
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  await expect(page.locator('dialog[data-part="solve-window"]')).toHaveCount(0);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await keyboardSolve(page);
+});
+
+test("a press on the picture as it shrinks back from a move's preview still enlarges it", async ({
+  page,
+}) => {
+  await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  // The picture grows while the pointer is on a move, and shrinks back when it leaves;
+  // slowed down here so the press surely lands while it shrinks.
+  const figure = page.locator('[data-part="scramble-picture"]');
+  const button = page.locator('[data-action="picture-enlarge"]');
+  const art = page.locator('[data-part="picture-art"]');
+  await art.evaluate((element: HTMLElement) => {
+    element.style.transitionDuration = "1.5s";
+  });
+  await page
+    .locator('[data-part="scramble-moves"] > [data-move]')
+    .first()
+    .hover();
+  await expect(figure).toHaveAttribute("data-preview", "");
+  await page.waitForTimeout(1700);
+  const grown = await art.boundingBox();
+  const home = await button.boundingBox();
+  if (!grown || !home) throw new Error("no picture");
+  // On the grown picture, beside the button's own place.
+  const right = home.x + home.width < grown.x + grown.width;
+  const x = right
+    ? (home.x + home.width + grown.x + grown.width) / 2
+    : (grown.x + home.x) / 2;
+  const y = home.y + home.height / 2;
+  await page.mouse.move(x, y);
+  await expect(figure).not.toHaveAttribute("data-preview", "");
+  await page.mouse.down();
+  await page.waitForTimeout(1700);
+  await page.mouse.up();
+  await expect(page.locator('[data-part="picture-zoom"]')).toBeVisible();
 });

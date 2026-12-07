@@ -489,11 +489,12 @@ export function Slow({ app, view, t }: TrainerProps) {
   const progress = atRate(runs, rate);
 
   const quick = (QUICK_RATES as readonly number[]).includes(rate);
-  const commit = () => {
+  const savedRate = quick ? "" : formatRate(rate);
+  const commit = (text: string) => {
     if (draft === null) return;
-    const value = parseRate(draft);
-    setDraft(null);
+    const value = parseRate(text);
     if (value !== null && value !== rate) choose(value);
+    else setDraft(null);
   };
 
   return (
@@ -580,19 +581,14 @@ export function Slow({ app, view, t }: TrainerProps) {
             aria-valuemax={10}
             aria-valuetext={`${formatRate(rate)} ${s.unit}`}
             placeholder={s.other}
-            value={draft ?? (quick ? "" : formatRate(rate))}
+            value={draft ?? savedRate}
             onChange={(input) => setDraft(input.target.value)}
-            onBlur={commit}
+            onBlur={(input) => commit(input.currentTarget.value)}
             onKeyDown={(input) => {
-              if (input.key === "Enter") {
+              if (input.key === "Enter" || input.key === "Escape") {
                 input.preventDefault();
-                commit();
-                // Typed and kept: Space is the run's again.
-                input.currentTarget.blur();
-              } else if (input.key === "Escape") {
-                // The way back to the timer waits until the typing is let go.
-                input.preventDefault();
-                setDraft(null);
+                if (input.key === "Escape")
+                  input.currentTarget.value = savedRate;
                 input.currentTarget.blur();
               } else if (input.key === "ArrowUp" || input.key === "ArrowDown") {
                 input.preventDefault();

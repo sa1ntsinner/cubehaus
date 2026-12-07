@@ -209,11 +209,12 @@ export function Capture({ language }: { language: "en" | "ru" }) {
         {t.back}
       </a>
       <h1>{t.title}</h1>
-      <ul data-part="capture-rows">
+      <ul data-part="capture-rows" data-look="group">
         <li>
           <label htmlFor="capture-kind">{t.kind}</label>
           <Choice
             id="capture-kind"
+            data-look="menu"
             value={kind}
             disabled={recording}
             onChange={(picked) => {
@@ -251,6 +252,7 @@ export function Capture({ language }: { language: "en" | "ru" }) {
               <label htmlFor="capture-mode">{t.mode}</label>
               <Choice
                 id="capture-mode"
+                data-look="menu"
                 value={mode}
                 onChange={(picked) => {
                   const value = picked;
@@ -286,11 +288,22 @@ export function Capture({ language }: { language: "en" | "ru" }) {
       )}
       <div data-part="capture-actions">
         {recording ? (
-          <button type="button" onClick={stop}>
+          <button
+            type="button"
+            data-look="plate"
+            data-weight="primary"
+            onClick={stop}
+          >
             {t.stop}
           </button>
         ) : (
-          <button type="button" disabled={blocked} onClick={start}>
+          <button
+            type="button"
+            data-look="plate"
+            data-weight="primary"
+            disabled={blocked}
+            onClick={start}
+          >
             {t.record}
           </button>
         )}
@@ -315,6 +328,7 @@ export function Capture({ language }: { language: "en" | "ru" }) {
           />
           <button
             type="submit"
+            data-look="plate"
             disabled={!/^[\d]+(?::\d{2})?(?:[.,]\d{1,3})?$/.test(entry.trim())}
           >
             {t.add}
@@ -332,11 +346,11 @@ export function Capture({ language }: { language: "en" | "ru" }) {
       {ready && (
         <div data-part="capture-actions">
           {kind === "stackmat" && (
-            <button type="button" onClick={saveWav}>
+            <button type="button" data-look="plate" onClick={saveWav}>
               {t.wav}
             </button>
           )}
-          <button type="button" onClick={saveJson}>
+          <button type="button" data-look="plate" onClick={saveJson}>
             {t.export}
           </button>
         </div>

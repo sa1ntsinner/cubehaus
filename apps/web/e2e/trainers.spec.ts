@@ -1454,6 +1454,16 @@ async function holdFinger(page: Page, target: Locator, ms: number) {
 }
 
 test.describe("slow turning", () => {
+  test("Escape cancels an uncommitted custom rate", async ({ page }) => {
+    await open(page, "slow");
+    const section = slow(page);
+    await expect(section).toHaveAttribute("data-rate", "3");
+    const field = part(page, "tr-rate");
+    await field.fill("2.5");
+    await field.press("Escape");
+    await expect(field).not.toBeFocused();
+    await expect(section).toHaveAttribute("data-rate", "3");
+  });
   test("from the keyboard alone, as the timer: inspection, hold, the beat from the release, any key stops, the next scramble waits; twice and more, and the next rate is offered", async ({
     page,
   }) => {
@@ -1571,6 +1581,9 @@ test.describe("slow turning", () => {
     await page.goto("/");
     await open(page, "slow");
     const section = slow(page);
+    // Its keys work once the stored choices have loaded: the database opens slowly on a
+    // hosted runner, and an I before that is not taken.
+    await expect(section).toHaveAttribute("data-phase", "idle");
     await page.keyboard.press("KeyI");
     await expect(section).toHaveAttribute("data-inspection", "off");
     await expect(action(page, "slow-inspection")).toHaveAttribute(

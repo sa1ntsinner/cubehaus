@@ -119,18 +119,19 @@ export function ProgressTarget({
     [recent],
   );
 
+  const kept = target === null ? "" : formatTime(target, { precision });
   // The field follows the kept target (another event, a change made elsewhere).
   useEffect(() => {
-    setDraft(target === null ? "" : formatTime(target, { precision }));
-  }, [target, precision]);
+    setDraft(kept);
+  }, [kept]);
 
   const result = useMemo(
     () => (target === null ? null : forecast(recent, target, today)),
     [recent, target, today],
   );
 
-  function commit() {
-    const text = draft.trim();
+  function commit(typed: string) {
+    const text = typed.trim();
     if (text === "") {
       setInvalid(false);
       if (target === null) return;
@@ -218,12 +219,18 @@ export function ProgressTarget({
           aria-invalid={invalid || undefined}
           value={draft}
           onChange={(input) => setDraft(input.currentTarget.value)}
-          onBlur={commit}
+          onBlur={(input) => commit(input.currentTarget.value)}
           onKeyDown={(input) => {
             // The view's keys (T, Esc) stay out of the field.
             input.stopPropagation();
-            if (input.key === "Enter") commit();
-            if (input.key === "Escape") input.currentTarget.blur();
+            if (input.key === "Enter") commit(input.currentTarget.value);
+            if (input.key === "Escape") {
+              // Esc leaves the field as it was: what was typed is not kept.
+              input.currentTarget.value = kept;
+              setDraft(kept);
+              setInvalid(false);
+              input.currentTarget.blur();
+            }
           }}
         />
         {target !== null && answerLine}

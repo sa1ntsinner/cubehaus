@@ -80,12 +80,23 @@
 :root[data-theme="dark"] [data-screen="account"] [data-provider="apple"] {
   --sign-edge: #ffffff;
 }
-/* With a fine pointer the controls need no finger's height. */
-@media (hover: hover) and (pointer: fine) {
-  [data-screen="account"] {
-    --control-h: 40px;
-    --control-r: 20px;
-  }
+/* The sign-in buttons and the fields stand as tall as a plate, so the column reads as
+   one set with its main button (DESIGN.md section 17e). */
+[data-screen="account"]
+  :is(
+    [data-part="account-providers"],
+    [data-part="account-form"],
+    [data-part="people-follow"]
+  ) {
+  --control-h: var(--plate-h);
+  --control-r: calc(var(--plate-h) / 2);
+}
+/* A passkey is no brand: its button is a plain plate, no edge. */
+[data-screen="account"] [data-provider="passkey"] {
+  --sign-ground: var(--plate-fill);
+  --sign-edge: transparent;
+  --sign-ink: var(--ink);
+  --sign-veil: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 /* Marks: 20 px; the WCA's cube fills its square edge to edge, so 22 px weighs the same. */
@@ -412,92 +423,18 @@
   margin: 0;
 }
 
-/* The one main action: the page's ink as its ground. */
+/* The one main action: the primary plate (controls.css), the column's width. */
 [data-part="account-submit"] {
-  height: var(--control-h);
-  border-radius: var(--control-r);
-  background: var(--ink);
-  color: var(--ground);
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  --press: 0.98;
-  transition:
-    background-color 120ms ease,
-    opacity 120ms ease,
-    color 120ms ease,
-    var(--press-t);
-}
-[data-part="account-submit"]:disabled {
-  background: var(--line);
-}
-[data-part="account-submit"][aria-busy="true"] {
-  opacity: 1;
-  color: color-mix(in srgb, var(--ground), var(--ink) 40%);
-  cursor: progress;
-}
-@media (hover: hover) {
-  [data-part="account-submit"]:hover:enabled {
-    background: color-mix(in srgb, var(--ink), var(--ground) 14%);
-  }
+  width: 100%;
 }
 
-/* Two quiet words under it, one at each edge of the fields' text. */
+/* The other way through (forgot, back to sign-in, cancel): a compact plate under the
+   main one, on the column's left edge (DESIGN.md section 17e). */
 [data-part="account-links"] {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  margin: 2px 0 0;
-}
-[data-screen="account"]
-  [data-part="account-form"]
-  > [data-part="account-links"]
-  > button {
-  min-height: 44px;
-  /* The outer side lines the words up with the fields' text; the inner sides are the
-     room between the two, so both fit side by side at 320 px (Russian included). */
-  padding-inline: var(--control-pad) var(--s2);
-  color: var(--dim);
-  font-size: 15px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color 120ms ease,
-    var(--press-t);
-}
-[data-screen="account"]
-  [data-part="account-form"]
-  > [data-part="account-links"]
-  > button:last-child:not(:first-child) {
-  padding-inline: var(--s2) var(--control-pad);
-}
-/* The hover plate (hover.css) stands 8 px past the words, not past the uneven padding. */
-[data-screen="account"]
-  [data-part="account-form"]
-  > [data-part="account-links"]
-  > button::after {
-  inset-inline: calc(var(--control-pad) - 8px) calc(var(--s2) - 8px);
-}
-[data-screen="account"]
-  [data-part="account-form"]
-  > [data-part="account-links"]
-  > button:last-child:not(:first-child)::after {
-  inset-inline: calc(var(--s2) - 8px) calc(var(--control-pad) - 8px);
-}
-[data-screen="account"]
-  [data-part="account-form"]
-  > [data-part="account-links"]
-  > button:disabled {
-  color: var(--gutter);
-  cursor: default;
-}
-@media (hover: hover) {
-  [data-part="account-form"]
-    > [data-part="account-links"]
-    > button:hover:enabled {
-    color: var(--ink);
-  }
+  gap: var(--s2);
+  margin: var(--s2) 0 0;
 }
 
 /* The page the apps open for a passkey: its one button, then the way back to the app. */

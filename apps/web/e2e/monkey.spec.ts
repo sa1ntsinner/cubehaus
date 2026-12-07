@@ -344,7 +344,11 @@ test("random hands leave the app standing", async ({
                 control,
                 x: event.clientX,
                 y: event.clientY,
-                windowless: document.querySelector("dialog[open]") === null,
+                // A sheet React hides while the next window's code loads is open but
+                // not on show (App.tsx, seed 74210): no window.
+                windowless: ![
+                  ...document.querySelectorAll("dialog[open]"),
+                ].some((dialog) => dialog.getClientRects().length > 0),
               }
             : null;
       },

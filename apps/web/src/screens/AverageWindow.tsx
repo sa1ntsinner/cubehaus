@@ -20,6 +20,7 @@ import { actionKey } from "../keys/keymap";
 import { windowOf } from "../list/window";
 import type { Text } from "../text";
 import { formatFileResult } from "./file-result";
+import { SegmentedRow } from "./Segmented";
 import { ShareButton } from "./ShareButton";
 import { SolveWindow } from "./SolveWindow";
 import { solveDate } from "./Timer";
@@ -323,10 +324,17 @@ export function AverageWindow({
                 <h1 data-heard>{title}</h1>
                 {/* This average and the session's best of its length, as two words; the
                     one on show on the lighter ground (DESIGN.md section 8). */}
-                <div data-part="average-window-switch">
+                <SegmentedRow
+                  part="average-window-switch"
+                  size="compact"
+                  label={title}
+                >
                   <button
                     type="button"
                     data-action="average-current"
+                    data-part="plate-option"
+                    data-label={detail.name}
+                    data-on={!best ? "" : undefined}
                     aria-pressed={!best}
                     onClick={() => switchTo(false)}
                   >
@@ -335,12 +343,15 @@ export function AverageWindow({
                   <button
                     type="button"
                     data-action="average-best"
+                    data-part="plate-option"
+                    data-label={`${words.best} ${detail.name}`}
+                    data-on={best ? "" : undefined}
                     aria-pressed={best}
                     onClick={() => switchTo(true)}
                   >
                     {`${words.best} ${detail.name}`}
                   </button>
-                </div>
+                </SegmentedRow>
               </>
             ) : (
               <h1 data-part="solve-window-meta">{title}</h1>
@@ -348,6 +359,7 @@ export function AverageWindow({
             <button
               type="button"
               data-action="dialog-close"
+              data-look="icon"
               aria-label={words.close}
               title={words.close}
               onClick={() => leave()}
@@ -522,6 +534,7 @@ export function AverageWindow({
             <button
               type="button"
               data-action="average-copy"
+              data-look="plate"
               onClick={() => void write()}
             >
               {/* Both words keep their room, so the row does not move when one gives way. */}
@@ -537,6 +550,7 @@ export function AverageWindow({
             </button>
             <ShareButton
               label={words.solveWindow.share}
+              look={{ "data-look": "plate" }}
               text={() =>
                 formatStatWindow(data.solves, stat, language, precision)
               }

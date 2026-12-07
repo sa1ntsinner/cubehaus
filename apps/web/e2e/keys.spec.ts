@@ -88,6 +88,31 @@ test("the palette close button restores the same focus as Escape", async ({
   await expect(input).toBeFocused();
 });
 
+test("Back closes a sheet opened by its hash and Forward opens it again", async ({
+  page,
+}) => {
+  await page.goto("/#/");
+  await expect(page.locator("main[data-timer-surface]")).toBeVisible();
+  for (const [hash, part] of [
+    ["#/commands", "palette"],
+    ["#/drills", "training"],
+  ] as const) {
+    const sheet = page.locator(`dialog[data-part="${part}"]`);
+    await page.evaluate((next) => {
+      location.hash = next;
+    }, hash);
+    await expect(sheet).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/#\/$/);
+    await expect(sheet).not.toBeVisible();
+    await expect(page.locator("main[data-timer-surface]")).toBeFocused();
+    await page.goForward();
+    await expect(sheet).toBeVisible();
+    await page.goBack();
+    await expect(sheet).not.toBeVisible();
+  }
+});
+
 test("scramble history restores the text and picture, copies, and times the shown scramble", async ({
   page,
 }) => {

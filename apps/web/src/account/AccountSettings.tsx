@@ -784,6 +784,8 @@ export function AccountSettings({
             <button
               type="submit"
               data-part="account-submit"
+              data-look="plate"
+              data-weight="primary"
               aria-busy={(pending && !opening) || undefined}
               disabled={
                 pending || !online || (mode === "login" && !state.available)
@@ -801,6 +803,8 @@ export function AccountSettings({
                   <button
                     type="button"
                     data-action="account-question-cancel"
+                    data-look="plate"
+                    data-size="compact"
                     disabled={pending}
                     onClick={() =>
                       void act(async () => {
@@ -814,6 +818,8 @@ export function AccountSettings({
                 ) : (
                   <button
                     type="button"
+                    data-look="plate"
+                    data-size="compact"
                     onClick={() => choose("forgot")}
                     disabled={pending || closed}
                   >
@@ -823,6 +829,8 @@ export function AccountSettings({
               ) : (
                 <button
                   type="button"
+                  data-look="plate"
+                  data-size="compact"
                   onClick={() => {
                     if (link)
                       history.replaceState(

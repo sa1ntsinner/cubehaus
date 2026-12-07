@@ -673,6 +673,7 @@ export function ReconEditor({
         <button
           type="button"
           data-action="recon-back"
+          data-look="icon"
           aria-label={words.recon.back}
           title={words.recon.back}
           onClick={onBack}
@@ -689,6 +690,7 @@ export function ReconEditor({
           <Choice
             value={method}
             aria-label={words.recon.method}
+            data-look="menu"
             data-action="recon-method"
             onChange={(value) => {
               const next = { ...prefs, method: value as Method };
@@ -703,7 +705,13 @@ export function ReconEditor({
               </option>
             ))}
           </Choice>
-          <button type="button" data-action="recon-copy" onClick={copy}>
+          <button
+            type="button"
+            data-action="recon-copy"
+            data-look="plate"
+            data-size="compact"
+            onClick={copy}
+          >
             <span data-shown={copied === null || undefined}>
               {words.solveWindow.copy}
             </span>
@@ -713,11 +721,16 @@ export function ReconEditor({
                 : words.history.copied}
             </span>
           </button>
-          <ShareButton label={words.solveWindow.share} text={block} />
+          <ShareButton
+            label={words.solveWindow.share}
+            look={{ "data-look": "plate", "data-size": "compact" }}
+            text={block}
+          />
         </span>
         <button
           type="button"
           data-action="dialog-close"
+          data-look="icon"
           aria-label={words.close}
           title={words.close}
           onClick={onClose}
@@ -744,7 +757,7 @@ export function ReconEditor({
             aria-label={words.recon.elapsed}
             data-running={playing || undefined}
           />
-          <div data-part="recon-transport">
+          <div data-part="recon-transport" data-look="track">
             <button
               type="button"
               data-action="recon-earlier"
@@ -797,6 +810,7 @@ export function ReconEditor({
           <Choice
             value={prefs.speed}
             aria-label={words.recon.speed}
+            data-look="menu"
             data-action="recon-speed"
             onChange={(value) => {
               const next = { ...prefs, speed: Number(value) as Speed };

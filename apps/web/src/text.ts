@@ -492,6 +492,7 @@ const en = {
     "A backup of your solves is on this device: Settings › Data › Restore from backup.",
   siteMove: {
     moved: "cubehaus moved to cubehaus.app",
+    title: "Moving solves",
     action: "Move my solves",
     sending: "Moving solves…",
     done: "Done.",
@@ -1742,6 +1743,7 @@ const ru: Text = {
     "На устройстве есть копия сборок: Настройки › Данные › Восстановить из копии.",
   siteMove: {
     moved: "cubehaus переехал на cubehaus.app",
+    title: "Перенос сборок",
     action: "Перенести сборки",
     sending: "Перенос сборок…",
     done: "Готово.",

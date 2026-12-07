@@ -26,37 +26,8 @@ dialog[data-part="average-window"][data-under] {
   position: absolute;
 }
 
-/* The head's two words: this average and the session's best of its length. The one on
-   show stands on the lighter ground, as a chosen tab does in Settings. */
-[data-part="average-window-switch"] {
-  display: flex;
-  gap: var(--s1);
-}
-[data-part="average-window-switch"] > button {
-  min-height: 32px;
-  padding: 0 var(--s3);
-  border-radius: 9px;
-  color: var(--dim);
-  font: 600 15px / 1 var(--font-ui);
-  white-space: nowrap;
-  transition:
-    background-color 120ms var(--ease),
-    color 120ms var(--ease);
-}
-[data-part="average-window-switch"] > button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--ink) 10%, var(--ground));
-  color: var(--ink);
-}
-@media (hover: hover) {
-  [data-part="average-window-switch"] > button[aria-pressed="false"]:hover {
-    color: var(--ink);
-  }
-}
-@media (pointer: coarse) {
-  [data-part="average-window-switch"] > button {
-    min-height: 38px;
-  }
-}
+/* The head's two words, this average and the session's best of its length, are a
+   compact segmented row (controls.css): the one on show on the brighter plate. */
 
 [data-part="average-window-body"] {
   min-height: 0;

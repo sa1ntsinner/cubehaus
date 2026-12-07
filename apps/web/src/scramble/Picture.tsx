@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { keepPressOnMovingControl } from "../input/moving-press";
 import { Clock, type ClockState, clockBox } from "./Clock";
 import { polygonPoints } from "./geometry";
 import { PictureZoom, reducedMotion, type ZoomState } from "./PictureZoom";
@@ -387,6 +388,9 @@ export function Picture({
         data-no-timer
         data-preview={preview ? "" : undefined}
         data-stepping={stepping === "jump" ? "jump" : stepping ? "" : undefined}
+        // The drawing shrinks back from a move's preview over 200 ms, out from under a
+        // press that went down on it: the press still enlarges (monkey seed 74210).
+        onPointerDownCapture={keepPressOnMovingControl}
       >
         <button
           ref={buttonRef}

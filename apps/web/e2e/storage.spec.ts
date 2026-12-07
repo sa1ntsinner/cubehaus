@@ -31,6 +31,15 @@ test("a keyboard solve survives reload", async ({ page }) => {
   await expect(solves(page)).toHaveAttribute("data-solve-id", id as string);
 });
 
+test("the timer opens when randomUUID is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(Crypto.prototype, "randomUUID");
+  });
+  await page.goto("/?state=empty&lang=en");
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
+});
+
 // The database's engine is compiled while it streams in; a load cut off (a page left at
 // that moment, a dropped connection) makes it say `wasm streaming compile failed` and
 // `falling back to ArrayBuffer instantiation`, and fetch it again whole (monkey seed

@@ -179,16 +179,28 @@ function Profile({ words, account, social, stats }: Props) {
           <p data-part="profile-actions">
             {signedIn ? (
               <>
-                <a href="#/profile/edit" data-action="profile-edit">
+                <a
+                  href="#/profile/edit"
+                  data-action="profile-edit"
+                  data-look="plate"
+                  data-size="compact"
+                >
                   {t.edit}
                 </a>
-                <a href="#/people" data-action="profile-people">
+                <a
+                  href="#/people"
+                  data-action="profile-people"
+                  data-look="plate"
+                  data-size="compact"
+                >
                   {t.people}
                 </a>
                 {me?.public && me.handle && !me.hidden && (
                   <button
                     type="button"
                     data-action="profile-copy"
+                    data-look="plate"
+                    data-size="compact"
                     onClick={() =>
                       void copyText(linkOf(me.handle ?? "")).then(setCopied)
                     }
@@ -199,12 +211,18 @@ function Profile({ words, account, social, stats }: Props) {
                 {me?.public && me.handle && !me.hidden && (
                   <ShareButton
                     label={t.shareLink}
+                    look={{ "data-look": "plate", "data-size": "compact" }}
                     text={() => linkOf(me.handle ?? "")}
                   />
                 )}
               </>
             ) : (
-              <a href="#/settings/account" data-action="profile-sign-in">
+              <a
+                href="#/settings/account"
+                data-action="profile-sign-in"
+                data-look="plate"
+                data-weight="primary"
+              >
                 {t.signIn}
               </a>
             )}
@@ -318,7 +336,9 @@ function ProfileEdit({ words, account, social }: Props) {
         </a>
         <h1>{t.title}</h1>
         <p data-part="profile-actions">
-          <a href="#/settings/account">{t.signIn}</a>
+          <a href="#/settings/account" data-look="plate" data-weight="primary">
+            {t.signIn}
+          </a>
         </p>
       </main>
     );
@@ -342,7 +362,11 @@ function ProfileEdit({ words, account, social }: Props) {
       <div data-part="profile-photo-row">
         <Photo src={photo} name={name} handle={wanted || null} />
         <span>
-          <label data-action="photo-choose">
+          <label
+            data-action="photo-choose"
+            data-look="plate"
+            data-size="compact"
+          >
             {me?.photo ? t.changePhoto : t.choosePhoto}
             <input
               ref={file}
@@ -363,6 +387,9 @@ function ProfileEdit({ words, account, social }: Props) {
             <button
               type="button"
               data-action="photo-remove"
+              data-look="plate"
+              data-size="compact"
+              data-tone="quiet"
               disabled={pending !== null}
               onClick={() => void act("photo", () => social.removePhoto())}
             >
@@ -453,6 +480,9 @@ function ProfileEdit({ words, account, social }: Props) {
               <button
                 type="button"
                 data-action="profile-make-public"
+                data-look="plate"
+                data-size="compact"
+                data-weight="primary"
                 disabled={pending !== null}
                 onClick={() =>
                   void act("public", () =>
@@ -465,6 +495,8 @@ function ProfileEdit({ words, account, social }: Props) {
               <button
                 type="button"
                 data-action="profile-ask-cancel"
+                data-look="plate"
+                data-size="compact"
                 onClick={() => setAsking(false)}
               >
                 {t.cancel}
@@ -608,6 +640,8 @@ function People({ words, account, social }: Props) {
             <button
               type="submit"
               data-action="people-follow"
+              data-look="plate"
+              data-weight="primary"
               disabled={pending || !handle}
               aria-busy={pending || undefined}
             >
@@ -680,6 +714,8 @@ function People({ words, account, social }: Props) {
                     <span>@{name}</span>
                     <button
                       type="button"
+                      data-look="plate"
+                      data-size="compact"
                       onClick={() =>
                         void social
                           .unblock(name)
@@ -698,7 +734,9 @@ function People({ words, account, social }: Props) {
         </>
       ) : (
         <p data-part="profile-actions">
-          <a href="#/settings/account">{t.signInFollow}</a>
+          <a href="#/settings/account" data-look="plate" data-weight="primary">
+            {t.signInFollow}
+          </a>
         </p>
       )}
     </main>
@@ -775,7 +813,13 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
               <>
                 <p data-part="profile-actions">
                   {!seen.signedIn ? (
-                    <a href="#/settings/account">{t.signInFollow}</a>
+                    <a
+                      href="#/settings/account"
+                      data-look="plate"
+                      data-weight="primary"
+                    >
+                      {t.signInFollow}
+                    </a>
                   ) : (
                     <>
                       <button
@@ -784,6 +828,9 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
                           seen.following ? "profile-unfollow" : "profile-follow"
                         }
                         data-main={seen.following ? undefined : ""}
+                        data-look="plate"
+                        data-size="compact"
+                        data-weight={seen.following ? undefined : "primary"}
                         disabled={pending}
                         onClick={() =>
                           void act(() =>
@@ -805,6 +852,9 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
                       <button
                         type="button"
                         data-action="profile-report"
+                        data-look="plate"
+                        data-size="compact"
+                        data-tone="quiet"
                         aria-expanded={reporting}
                         disabled={pending || reported}
                         onClick={() => setReporting(!reporting)}
@@ -814,6 +864,9 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
                       <button
                         type="button"
                         data-action="profile-block"
+                        data-look="plate"
+                        data-size="compact"
+                        data-tone="quiet"
                         disabled={pending}
                         onClick={() =>
                           void act(() => social.block(handle)).then((done) => {
@@ -878,6 +931,9 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
                       <button
                         type="submit"
                         data-action="profile-report-send"
+                        data-look="plate"
+                        data-size="compact"
+                        data-weight="primary"
                         disabled={pending}
                       >
                         {t.send}
@@ -885,6 +941,8 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
                       <button
                         type="button"
                         data-action="profile-ask-cancel"
+                        data-look="plate"
+                        data-size="compact"
                         onClick={() => setReporting(false)}
                       >
                         {t.cancel}

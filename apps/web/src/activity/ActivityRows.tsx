@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Switch } from "../screens/Switch";
 import type { ActivityRecorder } from "./recorder";
 
@@ -41,6 +41,14 @@ export function ActivityRows({
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   const [result, setResult] = useState<"removed" | "failed" | null>(null);
+  // The question's answers go away with it: the keyboard goes back to Delete.
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    removeButton.current?.focus({ preventScroll: true });
+  });
 
   async function change(work: () => Promise<void>, done: typeof result = null) {
     setBusy(true);
@@ -63,14 +71,19 @@ export function ActivityRows({
         <Switch
           id="setting-activity"
           checked={enabled !== false}
-          disabled={disabled || enabled === null || busy}
-          onChange={(on) => void change(() => recorder.setEnabled(on))}
+          disabled={disabled || enabled === null}
+          // Busy, it stays a focusable control: a disabled one would drop the focus.
+          aria-disabled={busy || undefined}
+          onChange={(on) => {
+            if (!busy) void change(() => recorder.setEnabled(on));
+          }}
         />
       </li>
       {enabled === false && (
         <li data-setting="activity-delete">
           <span id="setting-activity-delete">{t.history}</span>
           <button
+            ref={removeButton}
             type="button"
             data-action="activity-delete"
             data-look="plate"
@@ -99,7 +112,10 @@ export function ActivityRows({
                 data-look="plate"
                 data-size="compact"
                 disabled={busy}
-                onClick={() => setAsking(false)}
+                onClick={() => {
+                  refocus.current = true;
+                  setAsking(false);
+                }}
               >
                 {t.cancel}
               </button>
@@ -110,7 +126,10 @@ export function ActivityRows({
                 data-size="compact"
                 data-tone="danger"
                 disabled={busy}
-                onClick={() => void change(recorder.clear, "removed")}
+                onClick={() => {
+                  refocus.current = true;
+                  void change(recorder.clear, "removed");
+                }}
               >
                 {t.remove}
               </button>

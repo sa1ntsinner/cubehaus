@@ -640,3 +640,22 @@ test("a chart's values are read from the keyboard, on a plate and aloud", async 
   await page.keyboard.press("Tab");
   await expect(tip).toHaveCount(0);
 });
+
+test("Escape in the target field leaves the kept target as it was", async ({
+  page,
+}) => {
+  await page.goto("/?state=progress&lang=en#/progress");
+  const field = page.locator('[data-action="progress-target"]');
+  await expect(field).toBeVisible();
+  await field.fill("9");
+  await field.press("Enter");
+  await expect(field).toHaveValue("9.00");
+  await field.fill("12");
+  await field.press("Escape");
+  await expect(field).not.toBeFocused();
+  await expect(field).toHaveValue("9.00");
+  // Back in the field and out again: 9.00 is still what is kept.
+  await field.focus();
+  await field.blur();
+  await expect(field).toHaveValue("9.00");
+});

@@ -255,6 +255,70 @@
   color: var(--ink);
 }
 
+/*
+ * The icon plate (2026-12-07, the solve window's head): a round compact plate holding a
+ * drawn glyph (a chevron, a cross), for a way out or a step that has no word. The glyph is
+ * the screen's own `::before`, in the words' colour. 40 px with a fine pointer (its target
+ * reaches 44), 44 on touch.
+ */
+[data-look="icon"] {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--plate-h-compact);
+  height: var(--plate-h-compact);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--plate-fill);
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t),
+    var(--press-t);
+}
+[data-look="icon"]::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((var(--plate-h-compact) - 44px) / 2));
+}
+@media (hover: hover) {
+  [data-look="icon"]:hover:not(:disabled, [aria-disabled="true"]) {
+    background: var(--plate-fill-hover);
+  }
+}
+[data-look="icon"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-look="icon"]:is(:disabled, [aria-disabled="true"]) {
+  color: var(--gutter);
+  cursor: default;
+}
+
+/* Tones (section 17d): a destructive plate is quiet until pointed at; the plate that
+   confirms it says its meaning. */
+[data-look="plate"][data-tone="quiet"] {
+  color: var(--dim);
+}
+@media (hover: hover) {
+  [data-look="plate"][data-tone="quiet"]:hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    color: var(--error);
+  }
+}
+[data-look="plate"][data-tone="danger"] {
+  color: var(--error);
+  font-weight: 600;
+}
+
 /* A row of plates: 12 px apart, wrapping, centred unless the screen says otherwise. */
 [data-look="plates"] {
   display: flex;
@@ -642,6 +706,7 @@
     [data-look="capsule"],
     [data-look="segmented"] [data-part="plate-option"],
     [data-look="track"] > :is(a, button),
+    [data-look="icon"],
     [data-look="switch"],
     [data-look="switch"]::after,
     [data-look="stepper"] > [data-step]
@@ -659,6 +724,7 @@
     [data-look="back"],
     [data-look="segmented"],
     [data-look="track"],
+    [data-look="icon"],
     [data-look="switch"],
     [data-look="stepper"],
     [data-look="group"]

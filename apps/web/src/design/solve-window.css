@@ -123,30 +123,10 @@ dialog[data-window]::backdrop {
   color: var(--dim);
   font-weight: 400;
 }
-[data-part="solve-window-head"] > button {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: var(--dim);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    color 120ms ease,
-    background-color 120ms ease,
-    var(--press-t);
-}
-/* A finger's target is 44 px whatever the button's drawn size. */
-[data-part="solve-window-head"] > button::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
+/* The steps and the way out are icon plates (controls.css): round, on the plate's fill,
+   a drawn glyph in the ink. */
+[data-part="solve-window-head"] {
+  gap: var(--s2);
 }
 /* The steps are drawn, two strokes of the ink's own weight: a glyph of the text face
    sat too low and too faint to read as a control. */
@@ -172,8 +152,8 @@ dialog[data-window]::backdrop {
 }
 [data-part="solve-window-head"] > [data-action="dialog-close"] {
   position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: calc(var(--s3) - var(--window-pad) + var(--s2));
+  inset-block-start: calc((44px - var(--plate-h-compact)) / 2);
+  inset-inline-end: 0;
 }
 [data-part="solve-window-head"] > [data-action="dialog-close"]::before {
   content: "";
@@ -184,39 +164,7 @@ dialog[data-window]::backdrop {
     linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
   rotate: 45deg;
 }
-/* Nothing that way: it keeps its place and steps back. */
-[data-part="solve-window-head"] > button[aria-disabled="true"] {
-  opacity: 0.3;
-  cursor: default;
-}
-@media (hover: hover) {
-  [data-part="solve-window-head"] > button:not([aria-disabled="true"]):hover {
-    background: var(--line);
-    color: var(--ink);
-  }
-}
-[data-part="solve-window-head"] > button:not([aria-disabled="true"]):active {
-  background: var(--line);
-  color: var(--ink);
-}
-@media (pointer: coarse) {
-  [data-part="solve-window-head"] > button {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
-  }
-  /* The steps keep close to the words between them. */
-  [data-part="solve-window-head"]
-    > :is([data-action="solve-earlier"], [data-action="solve-later"]) {
-    margin-inline: -4px;
-  }
-  [data-part="solve-window-head"] > button::after {
-    inset: 0;
-  }
-  [data-part="solve-window-head"] > [data-action="dialog-close"] {
-    inset-block-start: 0;
-  }
-}
+/* Nothing that way: it keeps its place, its glyph in `gutter` (controls.css). */
 [data-window] button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
@@ -466,41 +414,18 @@ dialog[data-window]::backdrop {
   color: var(--ink);
 }
 
-/* ---- the actions: Solve again is the window's one filled control; the rest are words on
-   the ground, `dim` at rest, in their meaning's hue only when set (section 17a) ---- */
+/* ---- the actions (section 17c): Solve again a plate at the start; +2 and DNF compact
+   toggles, their word in the meaning's hue when set; Copy, Share and Delete compact
+   plates, Delete quiet until pointed at ---- */
 [data-part="solve-window-actions"] {
   display: flex;
   align-items: center;
   gap: var(--s2);
   min-height: 48px;
 }
-[data-part="solve-window-actions"] > button {
-  min-width: 44px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 var(--s3);
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  color: var(--dim);
-  font: 600 15px / 1.2 var(--font-ui);
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    color 120ms ease,
-    background-color 120ms ease,
-    var(--press-t);
-}
 [data-part="solve-window-actions"]
   > :is([data-action="solve-repeat"], [data-action="average-copy"]) {
-  min-height: 48px;
   margin-inline-end: auto;
-  padding: 0 var(--s5);
-  border-radius: 24px;
-  background: var(--line);
-  color: var(--ink);
-  font-size: 16px;
 }
 /* With no Solve again (a puzzle that is not timed) the words still stand at the end. */
 [data-part="solve-window-actions"]
@@ -519,15 +444,12 @@ dialog[data-window]::backdrop {
   color: var(--error);
 }
 @media (hover: hover) {
-  [data-part="solve-window-actions"] > button:hover {
-    color: var(--ink);
+  [data-part="solve-window-actions"]
+    > [data-action="penalty-plus2"][aria-pressed="true"]:hover {
+    color: var(--warn);
   }
   [data-part="solve-window-actions"]
-    > :is([data-action="solve-repeat"], [data-action="average-copy"]):hover {
-    color: var(--ink);
-    background: color-mix(in srgb, var(--line), var(--ink) 7%);
-  }
-  [data-part="solve-window-actions"] > [data-action="solve-delete"]:hover {
+    > [data-action="penalty-dnf"][aria-pressed="true"]:hover {
     color: var(--error);
   }
 }
@@ -540,20 +462,7 @@ dialog[data-window]::backdrop {
 [data-part="solve-window-actions"]
   > [data-action="average-copy"]
   + [data-action="share"] {
-  min-height: 48px;
   margin-inline-end: auto;
-  padding: 0 var(--s5);
-  border-radius: 24px;
-  background: var(--line);
-  color: var(--ink);
-  font-size: 16px;
-}
-@media (hover: hover) {
-  [data-part="solve-window-actions"]
-    > [data-action="average-copy"]
-    + [data-action="share"]:hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 7%);
-  }
 }
 /* Copy and Copied stand in one place, the wider of the two holding its room. */
 [data-part="solve-window-actions"]
@@ -655,9 +564,6 @@ dialog[data-window]::backdrop {
     padding: var(--s2) var(--window-pad)
       max(var(--s4), env(safe-area-inset-bottom));
   }
-  [data-part="solve-window-head"] > [data-action="dialog-close"] {
-    inset-inline-end: calc(-1 * var(--s2));
-  }
   [data-part="solve-window-body"] {
     display: flex;
     flex-direction: column;
@@ -738,22 +644,19 @@ dialog[data-window]::backdrop {
     ) {
     display: none;
   }
-  /* Solve again across the sheet; under it the four words, each a finger's target. */
+  /* Solve again across the sheet; under it the other plates sharing a line. */
   [data-part="solve-window-actions"] {
     flex-wrap: wrap;
-    gap: var(--s1);
+    gap: var(--s2);
   }
   [data-part="solve-window-actions"] > button {
     flex: 1 1 auto;
-    min-height: 48px;
-    padding: 0 var(--s1);
-    font-size: clamp(14px, 4.2vw, 16px);
+    padding-inline: var(--s2);
   }
   [data-part="solve-window-actions"]
     > :is([data-action="solve-repeat"], [data-action="average-copy"]) {
     flex: 1 0 100%;
-    margin: 0 0 var(--s1);
-    font-size: 17px;
+    margin: 0;
   }
   /* Copy and Share of an average share the line. */
   [data-part="solve-window-actions"]
@@ -762,8 +665,7 @@ dialog[data-window]::backdrop {
       [data-action="average-copy"] + [data-action="share"]
     ) {
     flex: 1 1 0;
-    margin: 0 0 var(--s1);
-    font-size: 17px;
+    margin: 0;
   }
   [data-part="solve-window-actions"]
     > :first-child:not(

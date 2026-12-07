@@ -54,7 +54,6 @@ const photoId = /^[a-f0-9]{32}$/;
 const reasons = ["photo", "name", "impersonation", "other"];
 /** Seconds a public page and a photo may be served from Cloudflare's cache. */
 const pageAge = 60;
-const photoEdgeAge = 300;
 
 export type PublicProfile = {
   handle: string;
@@ -75,8 +74,6 @@ type Row = {
   hidden: number;
   photo: string | null;
   photo_from: string | null;
-  /** The picture others see (publicPhoto), whether or not the profile is public. */
-  shown: string | null;
   summary: string | null;
   handle_changed: number;
 };
@@ -93,7 +90,7 @@ const publicPhoto = (p: string) => `CASE
   ELSE ${p}.photo END`;
 
 const columns = `account, handle, name, public, times, terms, hidden, photo, photo_from,
-  ${publicPhoto("profile")} AS shown, summary, handle_changed`;
+  summary, handle_changed`;
 
 type Picture = { from: "upload" | PictureProvider; id: string };
 
@@ -205,29 +202,19 @@ function edge(): Cache | undefined {
 
 const pageKey = (origin: string, handle: string, language: string) =>
   `${origin}/u/${handle}?l=${language}`;
-const photoKey = (origin: string, id: string) =>
-  `${origin}/api/social/photo/${id}`;
-
-/**
- * Forgets cached copies of a profile's page and photo here. Other locations of the cache
- * keep theirs until they age out: a page for a minute, a photo for five.
- */
+/** Forgets the profile page at this edge location. */
 async function forget(
   request: Request,
   handles: readonly (string | null | undefined)[],
-  photos: readonly (string | null | undefined)[] = [],
 ) {
   const cache = edge();
   if (!cache) return;
   const { origin } = new URL(request.url);
-  const keys = [
-    ...handles.flatMap((handle) =>
-      handle
-        ? [pageKey(origin, handle, "en"), pageKey(origin, handle, "ru")]
-        : [],
-    ),
-    ...photos.flatMap((id) => (id ? [photoKey(origin, id)] : [])),
-  ];
+  const keys = handles.flatMap((handle) =>
+    handle
+      ? [pageKey(origin, handle, "en"), pageKey(origin, handle, "ru")]
+      : [],
+  );
   await Promise.all(keys.map((key) => cache.delete(key).catch(() => false)));
 }
 
@@ -488,7 +475,7 @@ async function ownApi(
       )
         .bind(from as string, nowSeconds(), me)
         .run();
-      await forget(request, [before?.handle], [before?.shown]);
+      await forget(request, [before?.handle]);
       const [row, wcaId, pictures] = await Promise.all([
         ownRow(env, me),
         wcaIdOf(env, me),
@@ -511,7 +498,7 @@ async function ownApi(
         me,
       )
       .run();
-    await forget(request, [before?.handle], [before?.photo, before?.shown]);
+    await forget(request, [before?.handle]);
     return json({ photo: id });
   }
 
@@ -618,7 +605,7 @@ async function ownApi(
           throw new ApiError(409, "handle_taken");
         throw error;
       }
-      await forget(request, [before.handle, handle], [before.shown]);
+      await forget(request, [before.handle, handle]);
     }
     const [row, wcaId, pictures] = await Promise.all([
       ownRow(env, me),
@@ -771,10 +758,6 @@ export async function socialApi(
     if (request.method !== "GET" && request.method !== "HEAD")
       throw new ApiError(405, "method_not_allowed");
     if (!photoId.test(photo)) throw new ApiError(404, "not_found");
-    const cache = edge();
-    const key = photoKey(url.origin, photo);
-    const held = await cache?.match(key);
-    if (held) return held;
     await rate(env, "social-public", [[`ip:${visitor(request)}`, 600]]);
     // An uploaded photo, or the copy of the service's picture its owner chose; only of a
     // public profile.
@@ -791,8 +774,10 @@ export async function socialApi(
         .first<{ type: string; data: string }>();
     if (!row || !servedTypes.includes(row.type))
       throw new ApiError(404, "not_found");
-    const response = new Response(
-      Uint8Array.from(atob(row.data), (char) => char.charCodeAt(0)),
+    return new Response(
+      request.method === "HEAD"
+        ? null
+        : Uint8Array.from(atob(row.data), (char) => char.charCodeAt(0)),
       {
         headers: {
           // Only ever one of three image types, never guessed, and nothing in it can run.
@@ -801,14 +786,11 @@ export async function socialApi(
           "Content-Security-Policy": "default-src 'none'; sandbox",
           "Content-Disposition": "inline",
           "Cross-Origin-Resource-Policy": "cross-origin",
-          // A new photo has a new address, so a browser may keep this one for a day.
-          "Cache-Control": `public, max-age=86400, s-maxage=${photoEdgeAge}`,
+          // The owner can make this photo private at any time.
+          "Cache-Control": "no-store",
         },
       },
     );
-    if (cache && request.method === "GET")
-      await cache.put(key, response.clone()).catch(() => undefined);
-    return response;
   }
 
   if (!/^[a-z]+$/.test(path)) throw new ApiError(404, "not_found");
@@ -927,11 +909,10 @@ export async function adminApi(request: Request, env: Env): Promise<Response> {
   }
   const handle = typeof input.handle === "string" ? input.handle : "";
   const row = await env.DB.prepare(
-    `SELECT account, handle, ${publicPhoto("profile")} AS photo FROM profile
-      WHERE handle = ?`,
+    "SELECT account, handle FROM profile WHERE handle = ?",
   )
     .bind(handle)
-    .first<{ account: string; handle: string; photo: string | null }>();
+    .first<{ account: string; handle: string }>();
   if (!row) throw new ApiError(404, "no_profile");
   const change: Record<string, string> = {
     hide: "hidden = 1",
@@ -951,18 +932,18 @@ export async function adminApi(request: Request, env: Env): Promise<Response> {
       "UPDATE profile_report SET resolved = ? WHERE target = ? AND resolved = 0",
     ).bind(nowSeconds(), row.account),
   ]);
-  await forget(request, [row.handle], [row.photo]);
+  await forget(request, [row.handle]);
   return json({ done: input.action, handle: row.handle });
 }
 
-/** Before an account goes: its public page and photo leave the cache here too. */
+/** Before an account goes: its public page leaves the cache here too. */
 export async function forgetProfile(
   request: Request,
   env: Env,
   account: string,
 ) {
   const row = await ownRow(env, account).catch(() => null);
-  if (row) await forget(request, [row.handle], [row.photo, row.shown]);
+  if (row) await forget(request, [row.handle]);
 }
 
 /** Hourly: handles nobody holds any more. */

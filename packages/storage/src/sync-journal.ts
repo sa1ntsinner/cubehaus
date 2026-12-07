@@ -1,6 +1,7 @@
 import {
   deviceGlobalFields,
   deviceKeys,
+  maxClockLead,
   type Table,
   tableNames,
   tables,
@@ -8,8 +9,12 @@ import {
 import type { Db, Statement } from "./db";
 
 const clock = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
-const advance = `UPDATE sync_meta SET counter = CASE WHEN ${clock} > ms THEN 0 ELSE counter + 1 END,
-  ms = max(ms, ${clock}) WHERE id = 1`;
+// A stamp beyond the accepted horizon can survive a correction to the device clock.
+const useWall = `${clock} > ms OR ms > ${clock} + ${maxClockLead}`;
+const advance = `UPDATE sync_meta
+  SET counter = CASE WHEN ${useWall} THEN 0 ELSE counter + 1 END,
+    ms = CASE WHEN ${useWall} THEN ${clock} ELSE ms END
+  WHERE id = 1`;
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
 function eligible(table: Table, prefix: string) {

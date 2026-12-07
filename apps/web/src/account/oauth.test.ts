@@ -724,7 +724,7 @@ it("finds the picture of a GitHub or WCA identity kept before pictures were, at 
     picture_type = NULL, picture_data = NULL, picture_tried = 0 WHERE account = '${id}'`);
   fake.picture("github", "5401", "#445566");
   fake.picture("wca", "5402", "#665544");
-  fake.person("2010OLDT01", {
+  const wcaPerson = {
     person: {
       wca_id: "2010OLDT01",
       avatar: {
@@ -733,7 +733,17 @@ it("finds the picture of a GitHub or WCA identity kept before pictures were, at 
         is_default: false,
       },
     },
+  };
+  fake.person("2010OLDT01", {
+    ...wcaPerson,
+    competitionHistory: "results ".repeat(9_000),
   });
+  const oversized = await me(user);
+  expect(oversized.pictures.map((picture) => picture.from)).toEqual(["github"]);
+
+  worker.query(`UPDATE auth_identity SET picture_tried = 0
+    WHERE account = '${id}' AND provider = 'wca'`);
+  fake.person("2010OLDT01", wcaPerson);
   const found = await me(user);
   expect(found.pictures.map((picture) => picture.from)).toEqual([
     "github",

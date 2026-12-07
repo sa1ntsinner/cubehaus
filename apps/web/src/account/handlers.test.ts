@@ -201,6 +201,15 @@ it("verifies email, exchanges ordered batches, resets credentials, revokes devic
   expect(await answer.json()).toEqual({
     rejected: [`102:0:${device}`, `102:1:${device}`],
   });
+  for (const cursor of ["", "0x0", "1e0", "0.5", "-1"]) {
+    const response = await request(
+      `sync/pull?cursor=${encodeURIComponent(cursor)}`,
+      undefined,
+      second,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_cursor" });
+  }
   const read = async (cursor: number) => {
     const response = await request(
       `sync/pull?cursor=${cursor}`,

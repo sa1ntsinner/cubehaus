@@ -29,7 +29,7 @@ main > [data-part="scramble-picture"] {
   height: 100%;
   width: auto;
   overflow: visible;
-  transform-origin: 0 100%;
+  transform-origin: left bottom;
   transition: transform 200ms var(--ease);
 }
 @media (hover: hover) {
@@ -40,6 +40,26 @@ main > [data-part="scramble-picture"] {
 [data-action="picture-enlarge"]:active svg[data-part="picture-drawing"] {
   transform: scale(0.99);
   transition-duration: 80ms;
+}
+
+/* The drawing and its sheen grow together while the button keeps its layout box. */
+[data-part="picture-art"] {
+  display: block;
+  position: relative;
+  height: 100%;
+  transform-origin: var(--preview-origin, left bottom);
+  transform: scale(1);
+  transition: transform 200ms var(--ease);
+}
+[data-part="scramble-picture"][data-preview] [data-part="picture-art"] {
+  transform: scale(var(--preview-scale, 1));
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="picture-art"],
+  [data-part="scramble-picture"] svg[data-part="picture-drawing"] {
+    transition: none;
+  }
 }
 
 /* ---- the core and the tiles ---- */

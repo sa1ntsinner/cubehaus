@@ -34,7 +34,15 @@ export const test = base.extend<{ welcome: boolean }>({
   // The first-run tour covers the timer; a spec about it turns this on (e2e/tour.spec.ts).
   welcome: [false, { option: true }],
   context: async (
-    { browserName, browser, baseURL, hasTouch, locale, welcome },
+    {
+      browserName,
+      browser,
+      baseURL,
+      hasTouch,
+      ignoreHTTPSErrors,
+      locale,
+      welcome,
+    },
     use,
     testInfo,
   ) => {
@@ -43,6 +51,7 @@ export const test = base.extend<{ welcome: boolean }>({
     const options = {
       ...(baseURL ? { baseURL } : {}),
       hasTouch,
+      ...(ignoreHTTPSErrors && { ignoreHTTPSErrors }),
       locale: locale ?? "en-US",
     };
     // The profile path is ASCII only: test titles carry "§" and "×", and WebKit's

@@ -642,6 +642,7 @@ export function Timer({
                 ? true
                 : "jump"
           }
+          preview={upto !== null && pictureZoom === null}
           touch={currentStep?.touch === true}
           turn={currentStep?.turn}
           buttonRef={pictureButton}

@@ -40,6 +40,8 @@ export function createScrambleSource<K extends string = EventId>(
      * battery. A scramble asked for with `next` is made regardless.
      */
     active?: () => boolean;
+    /** Reports changes to the ready queue before a platform might suspend the page. */
+    onAhead?: (ready: Partial<Record<K, string[]>>) => void;
     timeoutMs?: number;
     /** Runs when a generate call times out, before anything else retries. */
     onTimeout?: () => void;
@@ -81,7 +83,11 @@ export function createScrambleSource<K extends string = EventId>(
       const pending = prepare(event);
       queue.push(pending);
       void pending.then(
-        (value) => made.set(pending, value),
+        (value) => {
+          made.set(pending, value);
+          if (options?.onAhead && queue.includes(pending))
+            options.onAhead(ahead());
+        },
         () => {},
       );
       // Observe background failures and remove failed entries without retrying in a loop.
@@ -95,7 +101,9 @@ export function createScrambleSource<K extends string = EventId>(
 
   async function next(event: K): Promise<string> {
     prefetch(event);
-    const scramble = await (queueFor(event).shift() ?? prepare(event));
+    const pending = queueFor(event).shift();
+    if (pending && made.has(pending)) options?.onAhead?.(ahead());
+    const scramble = await (pending ?? prepare(event));
     prefetch(event);
     return scramble;
   }

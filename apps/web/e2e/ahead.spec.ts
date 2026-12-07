@@ -147,3 +147,31 @@ test("a hidden page makes no scramble ahead; shown again, it makes them", async 
   await page.waitForTimeout(3000);
   expect(await made(page)).toHaveLength(4);
 });
+
+test("the iPhone keeps its next scramble before the app is suspended", async ({
+  page,
+}) => {
+  await controlVisibility(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "Capacitor", {
+      value: { isNativePlatform: () => true },
+    });
+  });
+  const queued = () =>
+    page.evaluate(() => {
+      const storage = localStorage.getItem("cubehaus.scrambles-ahead");
+      return storage ? (JSON.parse(storage)["333"]?.[0] as string) : null;
+    });
+  await page.goto("/");
+  await expect(scramble(page)).toHaveAttribute("data-ready", "true");
+  // A killed WebView has no pagehide or visibilitychange to save its queue.
+  await expect
+    .poll(async () => (await queued()) ?? "")
+    .toMatch(officialShape["333"]);
+  const next = await queued();
+  expect(next).not.toBe(await scramble(page).textContent());
+
+  await page.reload();
+  await expect(scramble(page)).toHaveText(next ?? "");
+  await expect.poll(queued).not.toBe(next);
+});

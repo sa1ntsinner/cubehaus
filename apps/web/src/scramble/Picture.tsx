@@ -233,6 +233,7 @@ export function Picture({
   scramble,
   alg,
   stepping,
+  preview,
   touch = false,
   turn,
   buttonRef,
@@ -253,6 +254,8 @@ export function Picture({
   faces?: Readonly<Record<FaceLetter, FaceLetter>> | undefined;
   /** The picture follows a pointer or a finger; `jump`: at once, with no fade at all. */
   stepping: boolean | "jump";
+  /** A move is being read, outside the full-size picture. */
+  preview: boolean;
   /** A finger is walking the scramble, or its step still stands. */
   touch?: boolean;
   /** Under a finger, one move on or back: its face turns (a new `id` is a new turn). */
@@ -308,6 +311,69 @@ export function Picture({
     layer.style.width = `${inner.width / scale}px`;
     layer.style.height = `${inner.height / scale}px`;
   }, [apart]);
+  const aspect = drawing ? drawing.viewBox[2] / drawing.viewBox[3] : null;
+  useLayoutEffect(() => {
+    const art = source.current?.parentElement;
+    const button = art?.parentElement;
+    if (!preview || !art || !button || aspect === null) return;
+
+    const fit = () => {
+      // The button keeps the same box while the drawing scales.
+      const home = button.getBoundingClientRect();
+      if (!home.width || !home.height) return;
+      const line = lineRef.current?.getBoundingClientRect();
+      const growLeft = window.innerWidth - home.left < home.right;
+      const main = button.closest("main");
+      const file = main
+        ?.querySelector(':scope > [data-part="file"]:has([data-solve-id])')
+        ?.getBoundingClientRect();
+      // On a portrait phone the recent times stand immediately beside the net.
+      const rightLimit =
+        file &&
+        file.left >= home.right &&
+        file.bottom > home.top - home.height * 0.75
+          ? file.left - 8
+          : window.innerWidth;
+      const across = growLeft ? home.right : rightLimit - home.left;
+      const width = Math.min(home.width * 1.75, across);
+      const left = growLeft ? home.right - width : home.left;
+      const right = growLeft ? home.right : home.left + width;
+      const topLimit =
+        line &&
+        line.bottom <= home.top &&
+        line.left < right &&
+        line.right > left
+          ? line.bottom + 8
+          : 0;
+      const up = home.bottom - topLimit;
+      const footer = main?.querySelector("footer")?.getBoundingClientRect();
+      const down =
+        Math.min(window.innerHeight, footer?.top ?? Infinity) - home.top;
+      const growDown = up < home.height * 1.75 && down > up;
+      const vertical = growDown ? down : up;
+      art.style.setProperty(
+        "--preview-scale",
+        String(
+          Math.max(
+            1,
+            Math.min(1.75, across / home.width, vertical / home.height),
+          ),
+        ),
+      );
+      art.style.setProperty(
+        "--preview-origin",
+        `${growLeft ? "right" : "left"} ${growDown ? "top" : "bottom"}`,
+      );
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(button);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [aspect, lineRef, preview]);
   if (drawing === null) return null;
   const [, , width, height] = drawing.viewBox;
 
@@ -319,6 +385,7 @@ export function Picture({
         data-size={size}
         data-event={event}
         data-no-timer
+        data-preview={preview ? "" : undefined}
         data-stepping={stepping === "jump" ? "jump" : stepping ? "" : undefined}
       >
         <button
@@ -329,19 +396,21 @@ export function Picture({
           aria-expanded={zoom === "open"}
           onClick={onOpen}
         >
-          <Drawing
-            drawing={drawing}
-            scramble={scramble}
-            svgRef={source}
-            sheen={!apart}
-            faces={faces}
-          />
-          {apart && "stickers" in drawing && (
-            <Sheen
-              viewBox={drawing.viewBox.join(" ")}
-              paths={drawing.stickers.map(({ path }) => path)}
+          <span data-part="picture-art">
+            <Drawing
+              drawing={drawing}
+              scramble={scramble}
+              svgRef={source}
+              sheen={!apart}
+              faces={faces}
             />
-          )}
+            {apart && "stickers" in drawing && (
+              <Sheen
+                viewBox={drawing.viewBox.join(" ")}
+                paths={drawing.stickers.map(({ path }) => path)}
+              />
+            )}
+          </span>
         </button>
       </figure>
       {zoom !== null && (

@@ -301,3 +301,49 @@ test("Space after a Tab inside the enlarged picture and Escape starts an attempt
   await expect(page.locator(zoom)).toHaveCount(0);
   expect(await spaceStarts(page)).toBeNull();
 });
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`the scramble preview grows from its lower left corner (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion });
+    await page.goto("/?test-scramble=R%20F%20U");
+    const line = page.locator(scramble);
+    const preview = page.locator(picture).locator(drawing);
+    await expect(preview).toBeVisible();
+    const box = () =>
+      preview.evaluate((element) => {
+        const { left, right, top, bottom, width } =
+          element.getBoundingClientRect();
+        return { left, right, top, bottom, width };
+      });
+    const home = await box();
+    const grown = async () => (await box()).width / home.width;
+    await line.locator('[data-n="0"]').hover();
+    await expect(line).toHaveAttribute("data-upto", "0");
+    if (reducedMotion === "reduce") {
+      expect(await grown()).toBeCloseTo(1.75, 2);
+    } else {
+      await expect.poll(grown).toBeCloseTo(1.75, 2);
+    }
+    const large = await box();
+    expect(large.left).toBeCloseTo(home.left, 1);
+    expect(large.bottom).toBeCloseTo(home.bottom, 1);
+    expect(large.left).toBeGreaterThanOrEqual(0);
+    expect(large.top).toBeGreaterThanOrEqual(0);
+    expect(large.right).toBeLessThanOrEqual(1440);
+    expect(large.bottom).toBeLessThanOrEqual(900);
+    await line.locator('[data-n="1"]').hover();
+    await expect(line).toHaveAttribute("data-upto", "1");
+    expect(await grown()).toBeCloseTo(1.75, 2);
+    expect(await topFace(preview)).toEqual(cubeState(3, "R F").U);
+    await page.mouse.move(4, 200);
+    await expect(line).not.toHaveAttribute("data-upto");
+    if (reducedMotion === "reduce") {
+      expect(await grown()).toBeCloseTo(1, 2);
+    } else {
+      await expect.poll(grown).toBeCloseTo(1, 2);
+    }
+  });
+}

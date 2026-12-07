@@ -18,10 +18,9 @@ import { claimForScrub } from "./target";
 
 /**
  * A finger on the scramble's moves (input/scrub.ts decides). The move under it is marked,
- * and a small card goes with the finger, never under it: the move again (`scrub-lens`)
- * and the cube after it, which is the timer's own picture come over to the card
- * (`data-scrub-raised`) and gone home again when the look ends. Let go, the card stays
- * where it was for a moment and then goes quietly.
+ * and a small card repeats the move beside the finger. A solve window can also
+ * bring its drawing into the card. Let go, the card stays where it was for a
+ * moment and then goes quietly.
  */
 export interface ScrubBinding {
   /** The scramble that can be stepped now; null where a look does not work. */
@@ -32,7 +31,7 @@ export interface ScrubBinding {
   pages(x: number, y: number): boolean;
   /** The move to show, or null for the whole scramble again. */
   onStep(n: number | null): void;
-  /** The picture that comes over to the card; the timer's own where none is named. */
+  /** The solve window picture that comes over to the card. */
   figure?(): HTMLElement | null;
   /** The box the card stays in (a window's own); the screen where none is named. */
   bounds?(): {
@@ -73,7 +72,6 @@ export function useScrub(
   useEffect(() => {
     const element = line.current;
     if (!element || !available) return;
-    const main = element.closest<HTMLElement>("main");
     const part = (name: string) =>
       element.querySelector<HTMLElement>(`:scope > [data-part="${name}"]`);
 
@@ -144,12 +142,7 @@ export function useScrub(
       return null;
     };
 
-    const figureOf = () =>
-      latest.current.figure
-        ? latest.current.figure()
-        : (main?.querySelector<HTMLElement>(
-            ':scope > [data-part="scramble-picture"]',
-          ) ?? null);
+    const figureOf = () => latest.current.figure?.() ?? null;
     // The box the card stays in, read as a look begins.
     let room = { left: 0, top: 0, right: 0, bottom: 0 };
 

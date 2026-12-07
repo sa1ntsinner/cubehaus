@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Page } from "@playwright/test";
+import { type BrowserContext, chromium, type Page } from "@playwright/test";
 import cstimer from "../../../packages/importers/src/fixtures/cstimer-small.json" with {
   type: "json",
 };
@@ -8,6 +8,7 @@ import { clientKeyOf, localWorker } from "../server/local-fixture";
 import { expect, test } from "./fixtures";
 import {
   chooseDataFile,
+  renameCurrentSession,
   sessionButton,
   sessionNames,
   tourSeen,
@@ -97,8 +98,9 @@ async function across(source: Page, recipient: Page, text: string) {
   await sees(recipient, text);
 }
 
-test("two signed-in browsers exchange solves and comments without reloading", async ({
+test("two signed-in browsers exchange solves, comments and offline session renames", async ({
   browser,
+  browserName,
   page,
   baseURL,
 }) => {
@@ -124,10 +126,23 @@ test("two signed-in browsers exchange solves and comments without reloading", as
         })
       ).status,
     ).toBe(200);
-    const second = await browser.newContext({ baseURL });
-    // A device after its first run: the tour would cover the timer.
-    await tourSeen(second);
+    // A second WebKit profile on the same origin would share this Mac's OPFS.
+    // In the WebKit project use Chromium for the other device.
+    const peer =
+      browserName === "webkit"
+        ? await chromium.launch({
+            ...(process.platform === "darwin" && { channel: "chromium" }),
+            args: ["--use-angle=metal", "--enable-gpu"],
+          })
+        : browser;
+    let second: BrowserContext | undefined;
     try {
+      second = await peer.newContext({
+        baseURL,
+        ignoreHTTPSErrors: new URL(baseURL).protocol === "https:",
+      });
+      // A device after its first run: the tour would cover the timer.
+      await tourSeen(second);
       const other = await second.newPage();
       await signIn(page);
       await timeSolve(page);
@@ -146,8 +161,47 @@ test("two signed-in browsers exchange solves and comments without reloading", as
       await comment(other, "Second solve");
       await sees(page, "Second solve", 2);
       await across(page, other, "Edited on the first browser");
+
+      const sessionId = await sessionButton(page).getAttribute("data-id");
+      const originalName = await sessionButton(page).textContent();
+      await expect(sessionButton(other)).toHaveAttribute(
+        "data-id",
+        sessionId ?? "",
+      );
+      const renameOffline = async (
+        source: Page,
+        recipient: Page,
+        name: string,
+        before: string,
+      ) => {
+        await source.context().setOffline(true);
+        try {
+          await renameCurrentSession(source, name);
+          await expect(sessionButton(recipient)).toHaveText(before);
+        } finally {
+          await source.context().setOffline(false);
+        }
+        await expect
+          .poll(
+            async () => {
+              await recipient.evaluate(() =>
+                window.dispatchEvent(new Event("focus")),
+              );
+              return sessionButton(recipient).textContent();
+            },
+            { timeout: 20_000, intervals: [500, 1000, 2000] },
+          )
+          .toBe(name);
+        await expect(sessionButton(recipient)).toHaveAttribute(
+          "data-id",
+          sessionId ?? "",
+        );
+      };
+      await renameOffline(page, other, "PC", originalName ?? "");
+      await renameOffline(other, page, "Mac", "PC");
     } finally {
-      await second.close();
+      await second?.close();
+      if (peer !== browser) await peer.close();
     }
   } finally {
     await worker.close();

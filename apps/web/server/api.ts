@@ -115,8 +115,9 @@ async function sync(request: Request, env: Env, endpoint: string) {
     return keepSession(env, current, json(rejected.length ? { rejected } : {}));
   }
   if (endpoint === "pull" && request.method === "GET") {
-    const from = Number(new URL(request.url).searchParams.get("cursor") ?? 0);
-    if (!Number.isSafeInteger(from) || from < 0)
+    const cursor = new URL(request.url).searchParams.get("cursor") ?? "0";
+    const from = Number(cursor);
+    if (!/^\d+$/.test(cursor) || !Number.isSafeInteger(from))
       throw new ApiError(400, "invalid_cursor");
     // One page is as many batches as fit the budget, in order: an account whose solves
     // came one at a time holds one batch a solve, and a batch a request made a first

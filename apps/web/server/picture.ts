@@ -90,7 +90,10 @@ export function sniff(bytes: Uint8Array): PictureType | null {
 
 async function limitedBytes(response: Response) {
   const length = Number(response.headers.get("content-length") ?? 0);
-  if (length > pictureBytes) return null;
+  if (length > pictureBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    return null;
+  }
   const reader = response.body?.getReader();
   if (!reader) return null;
   const parts: Uint8Array[] = [];
@@ -219,11 +222,16 @@ async function derivedUrl(
         headers: { Accept: "application/json", "User-Agent": "cubehaus" },
         signal: AbortSignal.timeout(pictureSeconds),
       });
-      if (!response.ok) return null;
-      const body = (await response.json()) as {
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        return null;
+      }
+      const bytes = await limitedBytes(response);
+      if (!bytes) return null;
+      const body = JSON.parse(new TextDecoder().decode(bytes)) as {
         person?: { avatar?: unknown };
-      };
-      return wcaAvatar(env, request, body.person?.avatar);
+      } | null;
+      return wcaAvatar(env, request, body?.person?.avatar);
     } catch {
       return null;
     }

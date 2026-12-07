@@ -150,6 +150,7 @@ it("a profile is private until made public, and a private one is not there for a
   const photo = await worker.request(`social/photo/${mine.photo}`);
   expect(photo.status).toBe(200);
   expect(photo.headers.get("content-type")).toBe("image/webp");
+  expect(photo.headers.get("cache-control")).toBe("no-store");
   expect(photo.headers.get("x-content-type-options")).toBe("nosniff");
   expect(photo.headers.get("content-security-policy")).toBe(
     "default-src 'none'; sandbox",

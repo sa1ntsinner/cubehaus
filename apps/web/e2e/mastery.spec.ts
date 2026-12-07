@@ -13,18 +13,31 @@ const row = (page: Page, label: string) =>
     has: page.locator(`[data-action="results-open"]`, { hasText: label }),
   });
 
-/** Hold Space past the hold time, let go to start, press to stop. */
+/** Give every drill attempt the same recognition, hold and execution times. */
 async function attempt(page: Page) {
   const drill = part(page, "train-drill");
+  const space = (type: "keydown" | "keyup") =>
+    page.evaluate((type) => {
+      const event = new KeyboardEvent(type, {
+        code: "Space",
+        key: " ",
+        bubbles: true,
+        cancelable: true,
+      });
+      // Browser events take the platform clock. The drill reads the event stamp.
+      Object.defineProperty(event, "timeStamp", { value: performance.now() });
+      window.dispatchEvent(event);
+    }, type);
   await expect(drill).toHaveAttribute("data-phase", "shown");
   await expect(part(page, "train-picture").locator("svg")).toBeVisible();
-  await page.keyboard.down("Space");
+  await page.clock.runFor(500);
+  await space("keydown");
   await expect(drill).toHaveAttribute("data-phase", "holding");
-  await page.waitForTimeout(400);
-  await page.keyboard.up("Space");
+  await page.clock.runFor(400);
+  await space("keyup");
   await expect(drill).toHaveAttribute("data-phase", "running");
-  await page.waitForTimeout(600);
-  await page.keyboard.press("Space");
+  await page.clock.runFor(600);
+  await space("keydown");
   await expect(drill).toHaveAttribute("data-phase", "stopped");
 }
 
@@ -101,26 +114,19 @@ test("the results say of each case where it stands and why", async ({
 test("the drill asks only for what is not done, and says when the pool is", async ({
   page,
 }) => {
-  await page.goto(at("train-mastery-last"));
+  await openDatedDrill(page, "train-mastery-last");
+  await page.clock.pauseAt(new Date(2026, 10, 22, 12, 0, 2));
   await expect(action(page, "train-results")).toContainText("5 of 6");
   const drill = part(page, "train-drill");
+  const shown = drill.and(page.locator('[data-phase="shown"]'));
+  const end = page.locator('[data-part="train-empty"][data-done]');
   // Only H is left; the drill asks for nothing else until it has had its count.
-  let done = false;
-  for (let i = 0; i < 12 && !done; i++) {
+  for (let i = 0; i < 12; i++) {
     await attempt(page);
     await page.keyboard.press("Space");
-    done = await Promise.race([
-      part(page, "train-empty")
-        .waitFor({ state: "visible" })
-        .then(() => true),
-      drill
-        .and(page.locator('[data-phase="shown"]'))
-        .waitFor({ state: "visible" })
-        .then(() => false),
-    ]);
+    await expect(shown.or(end)).toBeVisible();
+    if (await end.isVisible()) break;
   }
-  expect(done).toBe(true);
-  const end = page.locator('[data-part="train-empty"][data-done]');
   await expect(end).toContainText("Every case is done for today");
 
   await end.locator('[data-action="train-results"]').click();

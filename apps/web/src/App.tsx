@@ -1068,6 +1068,10 @@ function TimerPage({
       {
         depth: (key) => defaultDepth(readAheadKey(key).event),
         active: () => document.visibilityState === "visible",
+        // An iOS app can be terminated before the last visibility event is delivered.
+        ...(inPhoneApp() && {
+          onAhead: (ready) => keepAhead(safeStorage(), ready),
+        }),
       },
     );
   });

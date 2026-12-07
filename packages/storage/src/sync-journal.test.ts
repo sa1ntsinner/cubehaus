@@ -444,6 +444,120 @@ it("does not take a far-future stamp into this device's clock or dates", async (
   }
 });
 
+it("reconciles independent edits and later deletions made offline on two devices", async () => {
+  const pc = createNodeDb(":memory:");
+  const mac = createNodeDb(":memory:");
+  try {
+    await attached(pc);
+    await attached(mac);
+    const now = Date.now();
+    const created = {
+      cursor: 1,
+      more: false,
+      changes: [
+        { ...session, stamp: `${now - 1_000}:0:${other}` },
+        {
+          table: "solve" as const,
+          key: ["a"],
+          fields: solveFields,
+          stamp: `${now - 1_000}:1:${other}`,
+          create: true as const,
+        },
+      ],
+    };
+    for (const db of [pc, mac]) await apply(db, "account", created);
+    await pc.batch([
+      { sql: "UPDATE sync_meta SET ms = ?", params: [now + 10_000] },
+      { sql: "UPDATE solve SET comment = 'PC comment' WHERE id = 'a'" },
+      { sql: "UPDATE session SET name = 'PC' WHERE id = 's'" },
+    ]);
+    await mac.batch([
+      { sql: "UPDATE sync_meta SET ms = ?", params: [now + 20_000] },
+      { sql: "UPDATE solve SET plus2 = 1 WHERE id = 'a'" },
+      { sql: "UPDATE session SET name = 'Mac' WHERE id = 's'" },
+    ]);
+    const first = {
+      cursor: 2,
+      more: false,
+      changes: [...(await outbox(mac)), ...(await outbox(pc))],
+    };
+    for (const db of [pc, mac]) {
+      await apply(db, "account", first);
+      expect(
+        await db.all("SELECT comment, plus2 FROM solve WHERE id = 'a'"),
+      ).toEqual([{ comment: "PC comment", plus2: 1 }]);
+      expect(await db.all("SELECT name FROM session WHERE id = 's'")).toEqual([
+        { name: "Mac" },
+      ]);
+    }
+
+    await pc.batch([
+      { sql: "UPDATE solve SET comment = 'Another comment' WHERE id = 'a'" },
+      { sql: "UPDATE session SET name = 'Practice' WHERE id = 's'" },
+    ]);
+    await mac.batch([
+      { sql: "UPDATE sync_meta SET ms = ?", params: [now + 30_000] },
+      { sql: "UPDATE solve SET deleted_at = ? WHERE id = 'a'", params: [now] },
+      {
+        sql: "UPDATE session SET deleted_at = ? WHERE id = 's'",
+        params: [now],
+      },
+    ]);
+    const second = {
+      cursor: 3,
+      more: false,
+      changes: [...(await outbox(mac)), ...(await outbox(pc))],
+    };
+    for (const db of [pc, mac]) {
+      await apply(db, "account", second);
+      expect(
+        await db.all("SELECT deleted_at FROM solve WHERE id = 'a'"),
+      ).toEqual([{ deleted_at: now }]);
+      expect(
+        await db.all("SELECT deleted_at FROM session WHERE id = 's'"),
+      ).toEqual([{ deleted_at: now }]);
+    }
+  } finally {
+    await pc.close();
+    await mac.close();
+  }
+});
+
+it("sends a session rename after the device clock is corrected", async () => {
+  const pc = createNodeDb(":memory:");
+  const mac = createNodeDb(":memory:");
+  try {
+    await attached(pc);
+    await attached(mac);
+    const created = {
+      cursor: 1,
+      more: false,
+      changes: [{ ...session, stamp: `${Date.now() - 1_000}:0:${other}` }],
+    };
+    await apply(pc, "account", created);
+    await apply(mac, "account", created);
+    // The local journal remembers the previous clock after the wall clock is corrected.
+    await pc.batch([
+      {
+        sql: "UPDATE sync_meta SET ms = ?, counter = 2",
+        params: [Date.now() + 2 * 86_400_000],
+      },
+    ]);
+    await pc.batch([{ sql: "UPDATE session SET name = 'PC' WHERE id = 's'" }]);
+    const changes = await outbox(pc);
+    expect(changes).toMatchObject([
+      { table: "session", fields: { name: "PC" } },
+    ]);
+    await apply(mac, "account", { cursor: 2, more: false, changes });
+    expect(await mac.all("SELECT name FROM session WHERE id = 's'")).toEqual([
+      { name: "PC" },
+    ]);
+  } finally {
+    await pc.close();
+    await mac.close();
+  }
+});
+
 it("keeps both solves on first sign-in when their penalties differ", async () => {
   const db = createNodeDb(":memory:");
   try {

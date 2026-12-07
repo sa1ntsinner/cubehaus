@@ -590,8 +590,10 @@ test.describe("the scramble under a finger", () => {
     await touch.down(third.x, third.y);
     await expect(scramble).toHaveAttribute("data-upto", "3");
     await expect(scramble).toHaveAttribute("data-scrub", "touch");
-    // The move again in the card by the finger, and the picture come over into it.
+    const preview = picture.locator('svg[data-part="picture-drawing"]');
+    // The move stays readable beside the finger. The drawing grows at its own corner.
     await expect(lens).toHaveAttribute("data-on", "");
+    await expect(lens).toHaveAttribute("data-bare", "");
     await expect(lens).toHaveText(
       (await scramble.locator('[data-n="3"]').textContent()) ?? "",
     );
@@ -602,16 +604,23 @@ test.describe("the scramble under a finger", () => {
     await expect(scramble.locator("[data-after]")).toHaveCount(
       (await scramble.locator("[data-n]").count()) - 4,
     );
-    await expect(picture).toHaveAttribute("data-scrub-raised", "follow");
-    const drawing = picture.locator('svg[data-part="picture-drawing"]');
-    const card = await lens.boundingBox();
-    const raised = await drawing.boundingBox();
-    if (!card || !raised) throw new Error("no card");
-    expect(raised.y).toBeLessThan((home?.y ?? 0) - 200);
-    expect(raised.x).toBeGreaterThanOrEqual(card.x);
-    expect(raised.x + raised.width).toBeLessThanOrEqual(card.x + card.width);
-    expect(raised.y).toBeGreaterThan(card.y);
-    expect(raised.y + raised.height).toBeLessThanOrEqual(card.y + card.height);
+    await preview.evaluate(async (svg) => {
+      const transitions = svg.parentElement?.getAnimations() ?? [];
+      await Promise.all(transitions.map((animation) => animation.finished));
+    });
+    await expect
+      .poll(
+        async () =>
+          ((await preview.boundingBox())?.width ?? 0) /
+          (home?.width ?? Infinity),
+      )
+      .toBeCloseTo(1.75, 2);
+    const enlarged = await preview.boundingBox();
+    if (!home || !enlarged) throw new Error("Missing scramble picture");
+    expect(enlarged.x).toBeCloseTo(home.x, 0);
+    expect(enlarged.y + enlarged.height).toBeCloseTo(home.y + home.height, 0);
+    expect(enlarged.y).toBeGreaterThan(third.y + 28);
+    expect(enlarged.x + enlarged.width).toBeLessThanOrEqual(390);
     // Nothing in the page's flow moved for it.
     expect(
       await main.evaluate((element) =>
@@ -653,14 +662,13 @@ test.describe("the scramble under a finger", () => {
     await expect(scramble).toHaveAttribute("data-upto", String(last));
     await expect(lens).toHaveAttribute("data-on", "");
     expect(await lens.boundingBox()).toEqual(left);
-    await expect(picture).toHaveAttribute("data-scrub-raised", /./);
+    expect(await preview.boundingBox()).toEqual(enlarged);
     // After three seconds the whole scramble is back, and the picture in its place.
     await expect(scramble).not.toHaveAttribute("data-upto", /./, {
       timeout: 2500,
     });
     await expect(scramble.locator("[data-after]")).toHaveCount(0);
     await expect(lens).not.toHaveAttribute("data-on", "");
-    await expect(picture).not.toHaveAttribute("data-scrub-raised", /./);
     await expect
       .poll(
         async () =>
@@ -673,10 +681,15 @@ test.describe("the scramble under a finger", () => {
       .toBe(home?.y);
   });
 
-  test("the card with the cube and the move goes with the finger and is never under it", async ({
+  test("the move card follows the finger while the enlarged picture stays clear of it", async ({
     page,
   }) => {
+    await page.goto("/?state=session");
     const main = page.locator("main");
+    const file = main.locator(':scope > [data-part="file"]');
+    await expect(file).toBeVisible();
+    const fileBox = await file.boundingBox();
+    if (!fileBox) throw new Error("Missing solve file");
     const scramble = page.locator(SCRAMBLE);
     const lens = scramble.locator('[data-part="scrub-lens"]');
     const drawing = page
@@ -711,11 +724,9 @@ test.describe("the scramble under a finger", () => {
         y < card.y + card.height;
       expect(inside, `finger at ${x} under the card`).toBe(false);
       expect(card.y + card.height).toBeLessThan(y + 160);
-      // The picture is in the card.
-      expect(picture.x).toBeGreaterThanOrEqual(card.x);
-      expect(picture.x + picture.width).toBeLessThanOrEqual(
-        card.x + card.width,
-      );
+      expect(picture.y).toBeGreaterThan(y + 28);
+      expect(picture.x).toBeGreaterThanOrEqual(0);
+      expect(picture.x + picture.width).toBeLessThanOrEqual(fileBox.x - 4);
     }
     // The scramble stands at the top: no room over it, so beside, on both sides in turn.
     expect([...sides].sort()).toEqual(["left", "right"]);
@@ -946,15 +957,14 @@ test.describe("the scramble under a finger", () => {
     await expect(scramble).not.toHaveAttribute("data-upto", /.*/);
   });
 
-  test("with reduced motion the picture is in the card at once and the look works the same", async ({
+  test("with reduced motion the touch preview grows at once without turning", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const scramble = page.locator(SCRAMBLE);
     const picture = page.locator(PICTURE);
-    const home = await picture
-      .locator('svg[data-part="picture-drawing"]')
-      .boundingBox();
+    const drawing = picture.locator('svg[data-part="picture-drawing"]');
+    const home = await drawing.boundingBox();
     const third = await middle(page, 3);
     const touch = finger(page);
     await touch.down(third.x, third.y);
@@ -963,10 +973,16 @@ test.describe("the scramble under a finger", () => {
     await touch.move(fourth.x, fourth.y);
     await expect(scramble).toHaveAttribute("data-upto", "4");
     await expect(picture.locator('[data-part="picture-turn"]')).toHaveCount(0);
+    const grown = await drawing.boundingBox();
+    if (!home || !grown) throw new Error("Missing scramble picture");
+    expect(grown.width / home.width).toBeCloseTo(1.75, 2);
+    expect(grown.y + grown.height).toBeCloseTo(home.y + home.height, 0);
+    expect(grown.y).toBeGreaterThan(fourth.y + 28);
     expect(
-      (await picture.locator('svg[data-part="picture-drawing"]').boundingBox())
-        ?.y,
-    ).toBeLessThan((home?.y ?? 0) - 200);
+      await drawing.evaluate(
+        (svg) => svg.parentElement?.getAnimations().length,
+      ),
+    ).toBe(0);
     await touch.up(fourth.x, fourth.y);
     await expect(scramble).toHaveAttribute("data-scrub", "rest");
   });

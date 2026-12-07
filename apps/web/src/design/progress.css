@@ -858,8 +858,11 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 }
 
 /* ---- Patterns: what the analyser found, a sentence each (coach.ts) ---- */
+/* Read after the rest of the page, it comes last and fades in as the page did; Ask AI
+   under it with it. */
 [data-part="progress-coach"] {
   margin-top: var(--s7);
+  animation: sheet-in 160ms var(--ease);
 }
 [data-part="progress-coach"] > header {
   display: flex;
@@ -941,10 +944,16 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 
 /* ---- Ask AI: one field under Patterns, the person's own provider (ai/provider.ts) ---- */
 [data-part="progress-ask"] {
+  animation: sheet-in 160ms var(--ease);
   display: grid;
   gap: var(--s3);
   max-width: 68ch;
   margin-top: var(--s4);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-part="progress-coach"], [data-part="progress-ask"]) {
+    animation: none;
+  }
 }
 [data-part="progress-ask"] button {
   font: inherit;

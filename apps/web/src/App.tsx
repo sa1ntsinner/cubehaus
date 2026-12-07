@@ -1087,6 +1087,8 @@ function TimerPage({
     };
   }, [source]);
   const [prepared, setPrepared] = useState<{
+    /** The scrambles it was made among (`historyKey`): the puzzle, drill and holding. */
+    key: string;
     event: EventId;
     group: string;
     value: string | null;
@@ -1241,7 +1243,13 @@ function TimerPage({
       const id = ++request.current;
       if (direction === 1 && failNext.current) {
         failNext.current = false;
-        setPrepared({ event, group, value: null, pending: false });
+        setPrepared({
+          key: historyKey,
+          event,
+          group,
+          value: null,
+          pending: false,
+        });
         return true;
       }
       // A step within the kept scrambles is ready at once; a new one shows the wait,
@@ -1249,20 +1257,33 @@ function TimerPage({
       if (direction === 1 && !history.hasNext())
         setPrepared((shown) =>
           keepShown &&
-          shown?.event === event &&
+          shown?.key === historyKey &&
+          shown.event === event &&
           shown.group === group &&
           shown.value !== null
             ? shown
-            : { event, group, value: null, pending: true },
+            : { key: historyKey, event, group, value: null, pending: true },
         );
       void history.step(direction).then(
         (value) => {
           if (id === request.current && value !== null)
-            setPrepared({ event, group, value, pending: false });
+            setPrepared({
+              key: historyKey,
+              event,
+              group,
+              value,
+              pending: false,
+            });
         },
         () => {
           if (id === request.current)
-            setPrepared({ event, group, value: null, pending: false });
+            setPrepared({
+              key: historyKey,
+              event,
+              group,
+              value: null,
+              pending: false,
+            });
         },
       );
       return true;
@@ -1280,7 +1301,13 @@ function TimerPage({
     const waiting = history.current();
     if (waiting !== null && !failNext.current) {
       request.current++;
-      setPrepared({ event, group, value: waiting, pending: false });
+      setPrepared({
+        key: historyKey,
+        event,
+        group,
+        value: waiting,
+        pending: false,
+      });
     } else stepScramble(1);
     return () => {
       request.current++;
@@ -1385,8 +1412,12 @@ function TimerPage({
     };
   }, [source, shownKey, firstShown, warm]);
 
+  // Only a scramble made for what is asked now: a drill or a holding just chosen shows
+  // the wait, never the scramble before it under the new drill's name.
   const currentScramble =
-    prepared?.event === event && prepared.group === group
+    prepared?.key === historyKey &&
+    prepared.event === event &&
+    prepared.group === group
       ? prepared
       : undefined;
   // A drill with no case picked has no scramble, so the timer cannot start.

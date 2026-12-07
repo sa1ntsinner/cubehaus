@@ -27,6 +27,11 @@ async function open(page: Page, trainer: string, mode = "practice") {
     "data-trainers",
     trainer,
   );
+  // Measured at rest: while the screen moves in from the timer the page is wider and its
+  // targets a fraction smaller. The trainers used to load for longer than the move lasts.
+  await expect(
+    page.locator('[data-part="screen-layer"][data-moving]'),
+  ).toHaveCount(0);
 }
 
 /** Answers a place question as the test build says it is. */

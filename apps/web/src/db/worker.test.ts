@@ -162,3 +162,52 @@ test("recovery refuses a newer backup before staging a replacement", async () =>
   await client.open({ opfs: false, delay: 0 });
   expect(await client.restoreDamaged(file)).toEqual({ problem: "newer" });
 });
+
+test("a stopped coach lets the requests behind it run without working it out", async () => {
+  await client.open({ opfs: false, delay: 0 });
+  await migrate(client);
+  const store = createStore(client);
+  const session = await store.sessions.create({ name: "Big", event: "333" });
+  await store.solves.addImported(
+    Array.from({ length: 12_000 }, (_, index) => ({
+      id: `s${index}`,
+      sessionId: session.id,
+      event: "333" as const,
+      timeMs: 9000 + (index % 7) * 300,
+      plus2: 0,
+      dnf: false,
+      scramble: "R U F",
+      startedAt: index * 60_000,
+      inspectionMs: null,
+      comment: null,
+      input: "imported" as const,
+      importSource: "synthetic",
+      importHash: String(index),
+    })),
+  );
+  const model = await client.progress.readProgress(
+    { kind: "session", id: session.id, event: "333" },
+    {
+      revision: 1,
+      now: 12_000 * 60_000,
+      width: 300,
+      stat: null,
+      timeZone: "UTC",
+    },
+  );
+  // Stopped while it waits in the queue: never started.
+  const waiting = client.progress.coach(model.key);
+  await client.progress.stopCoach(model.key);
+  await expect(waiting).rejects.toThrow("before it started");
+  // Stopped while it reads the scrambles: it ends at its next break.
+  const running = client.progress.coach(model.key);
+  const after = client.all("SELECT 1 AS one");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await client.progress.stopCoach(model.key);
+  await expect(running).rejects.toThrow(/abort/i);
+  expect(await after).toEqual([{ one: 1 }]);
+  // Asked again, it is worked out in full.
+  expect(await client.progress.coach(model.key)).toMatchObject({
+    solves: 12_000,
+  });
+});

@@ -82,12 +82,19 @@ export type ProgressSeries = {
   plus2?: Float64Array;
   /** Timed events, from `scopedSeries`: inspection in ms, −1 where none was recorded. */
   inspectionMs?: Float64Array;
-  /** 3×3, from `scopedSeries`: each solve's scramble, for the length of its cross. */
-  scrambles?: string[];
-  /** 3×3, from `scopedSeries`: the colour each cross was built on, where one was. */
-  crossColours?: (CrossColour | null)[];
+};
+/**
+ * 3×3, from `scopedScrambles`, in the order of `scopedSeries`: each solve's scramble, for
+ * the length of its cross, and the colour the cross was built on, where one was.
+ */
+export type ProgressScrambles = {
+  scrambles: string[];
+  crossColours: (CrossColour | null)[];
 };
 export type ColourSeries = ProgressSeries & { colours: CrossColour[] };
+
+/** Rows of scrambles read in one step (`scopedScrambles`). */
+const SCRAMBLE_PAGE = 5000;
 
 export interface Store {
   sessions: {
@@ -260,6 +267,14 @@ export interface Store {
       sessionId: string,
     ): Promise<{ values: Float64Array; startedAt: Float64Array }>;
     scopedSeries(scope: ProgressScope): Promise<ProgressSeries>;
+    /**
+     * 3×3 only (none for another puzzle): read apart, as they cost as much again. Stops
+     * between two pages once `signal` is aborted, rejecting with its reason.
+     */
+    scopedScrambles(
+      scope: ProgressScope,
+      signal?: AbortSignal,
+    ): Promise<ProgressScrambles>;
     /** The scope's solves that have a cross colour, oldest first; DNF is infinite. */
     colourSeries(scope: ProgressScope): Promise<ColourSeries>;
     splitSeries(sessionId: string): Promise<Array<readonly SplitPart[]>>;
@@ -1773,21 +1788,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
                 plus2, COALESCE(inspection_ms, -1) ${where}`,
               params,
             );
-            if (scope.event !== "333")
-              return { values, startedAt, plus2, inspectionMs };
-            // The cross analysis (coach.ts) reads each scramble and its cross colour.
-            const crosses = await db.all<{
-              scramble: string;
-              colour: CrossColour | null;
-            }>(`SELECT scramble, cross_colour AS colour ${where}`, params);
-            return {
-              values,
-              startedAt,
-              plus2,
-              inspectionMs,
-              scrambles: crosses.map((row) => row.scramble),
-              crossColours: crosses.map((row) => row.colour ?? null),
-            };
+            return { values, startedAt, plus2, inspectionMs };
           }
           const rows = await db.all<SolveRow>(
             `SELECT ${solveFields} ${where}`,
@@ -1800,6 +1801,48 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
             startedAt: Float64Array.from(rows, (row) => row.startedAt),
           };
         }),
+      // Read a page at a time, each a step of its own with a break after it, so a solve
+      // saved meanwhile waits for one page and not for all of them (100,000 took about half a second on OPFS).
+      // The pages follow the table as it was written, and the rows are sorted once.
+      scopedScrambles: async (scope, signal) => {
+        const sessions =
+          scope.event === "333" ? await run(() => scopeSessions(scope)) : [];
+        if (!sessions.length) return { scrambles: [], crossColours: [] };
+        const params = sessions.map(({ id }) => id);
+        const sql = `SELECT rowid AS at, id, started_at AS startedAt, scramble,
+            cross_colour AS colour FROM solve NOT INDEXED
+          WHERE rowid > ? AND deleted_at IS NULL
+            AND session_id IN (${params.map(() => "?").join(",")})
+          ORDER BY rowid LIMIT ${SCRAMBLE_PAGE}`;
+        const rows: {
+          at: number;
+          id: string;
+          startedAt: number;
+          scramble: string;
+          colour: CrossColour | null;
+        }[] = [];
+        for (let after = 0; ; ) {
+          const page = await run(() =>
+            db.all<(typeof rows)[number]>(sql, [after, ...params]),
+          );
+          for (const row of page) rows.push(row);
+          const last = page.at(-1);
+          if (!last || page.length < SCRAMBLE_PAGE) break;
+          after = last.at;
+          // A break between pages: a worker's next message is handled only then.
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          signal?.throwIfAborted();
+        }
+        rows.sort(
+          (a, b) =>
+            a.startedAt - b.startedAt ||
+            (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+        );
+        return {
+          scrambles: rows.map((row) => row.scramble),
+          crossColours: rows.map((row) => row.colour ?? null),
+        };
+      },
       series: (sessionId) =>
         run(async () => {
           const [session] = await db.all<{ event: EventId }>(

@@ -39,6 +39,8 @@ const SHARED = new Set([
   "restoreBackup",
   "progress.counts",
   "progress.read",
+  "progress.coach",
+  "progress.stopCoach",
   "progress.point",
   "social.read",
 ]);

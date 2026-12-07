@@ -1614,6 +1614,55 @@ test("colour series: the scope's solves with a cross colour, oldest first, DNF i
   expect(both.colours).toEqual(["white", "yellow", "yellow", "green"]);
 });
 
+test("a 3×3 progress series leaves the scrambles to a read of their own, in the same order", async () => {
+  await store.solves.add(solve("1", 2, { scramble: "F", crossColour: "red" }));
+  await store.solves.add(solve("2", 1, { scramble: "R U" }));
+  await store.solves.add(solve("3", 3, { scramble: "D2" }));
+  await store.solves.remove("3");
+  const scope = { kind: "session", id: sessionId, event: "333" } as const;
+  const series = await store.solves.scopedSeries(scope);
+  expect([...series.startedAt]).toEqual([1, 2]);
+  expect(series).not.toHaveProperty("scrambles");
+  expect(await store.solves.scopedScrambles(scope)).toEqual({
+    scrambles: ["R U", "F"],
+    crossColours: [null, "red"],
+  });
+  const timed = await store.sessions.create({ name: "2x2", event: "222" });
+  expect(
+    await store.solves.scopedScrambles({
+      kind: "session",
+      id: timed.id,
+      event: "222",
+    }),
+  ).toEqual({ scrambles: [], crossColours: [] });
+});
+
+test("a solve saved while many scrambles are read is not held until the read ends", async () => {
+  const count = 12_000;
+  await store.solves.addImported(
+    Array.from({ length: count }, (_, index) => ({
+      // Written newest first, so the read must sort them.
+      ...solve(`i${index}`, count - index, { scramble: `R${index}` }),
+      input: "imported" as const,
+      importSource: "test",
+      importHash: String(index),
+    })),
+  );
+  const scope = { kind: "session", id: sessionId, event: "333" } as const;
+  const order: string[] = [];
+  const read = store.solves.scopedScrambles(scope).then((result) => {
+    order.push("read");
+    return result;
+  });
+  await Promise.resolve();
+  await store.solves.add(solve("new", count + 1, { scramble: "F" }));
+  order.push("saved");
+  const { scrambles } = await read;
+  expect(order).toEqual(["saved", "read"]);
+  expect(scrambles.slice(0, 2)).toEqual([`R${count - 1}`, `R${count - 2}`]);
+  expect(scrambles.at(-2)).toBe("R0");
+});
+
 test("batching trainer membership matches individual writes and rolls back on failure", async () => {
   const other = createNodeDb(":memory:");
   await migrate(other);

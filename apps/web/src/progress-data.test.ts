@@ -284,6 +284,78 @@ test("folder scope interleaves ties and ignores deleted sessions", async () => {
   }
 });
 
+test("the chart is read without the scrambles; the coach reads them after, once", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    const store = createStore(db);
+    const session = await store.sessions.create({ name: "A", event: "333" });
+    // Each of R, L, F and B moves one edge of the cross: a cross 1 to 4 moves long,
+    // and a solve 0.6 s slower for each of its moves.
+    const crosses = ["R", "R L", "R L F", "R L F B"];
+    const day = Date.UTC(2026, 10, 3, 9);
+    await store.solves.addImported(
+      Array.from({ length: 400 }, (_, index) => ({
+        id: `s${index}`,
+        sessionId: session.id,
+        event: "333" as const,
+        timeMs: 9000 + (index % 4) * 600 + ((index * 37) % 11) * 20,
+        plus2: 0,
+        dnf: false,
+        scramble: crosses[index % 4] as string,
+        // Five sittings of 80 solves, an hour apart.
+        startedAt: day + index * 60_000 + Math.floor(index / 80) * 3_600_000,
+        inspectionMs: null,
+        comment: null,
+        input: "imported" as const,
+        importSource: "test",
+        importHash: String(index),
+      })),
+    );
+    const scrambles = vi.spyOn(store.solves, "scopedScrambles");
+    const reader = createProgressReader(store);
+    const scope = { kind: "session", id: session.id, event: "333" } as const;
+    const model = await reader.readProgress(scope, {
+      revision: 1,
+      now: day + 10 * 3_600_000,
+      width: 300,
+      stat: null,
+      timeZone: "UTC",
+      crossColour: "white",
+    });
+    expect(model.count).toBe(400);
+    expect(model.coach).toBeNull();
+    expect(scrambles).not.toHaveBeenCalled();
+
+    const found = await reader.coach(model.key);
+    expect(found?.state).toBe("ready");
+    expect(found?.insights.map(({ kind }) => kind)).toContain("cross");
+    expect(scrambles).toHaveBeenCalledExactlyOnceWith(
+      scope,
+      expect.any(AbortSignal),
+    );
+    expect(await reader.coach(model.key)).toBe(found);
+    expect(scrambles).toHaveBeenCalledOnce();
+    expect(await reader.coach("unknown")).toBeNull();
+
+    // A page that closes stops the coach being worked out; the next ask starts again.
+    const again = await reader.readProgress(scope, {
+      revision: 2,
+      now: day + 10 * 3_600_000,
+      width: 300,
+      stat: null,
+      timeZone: "UTC",
+      crossColour: "white",
+    });
+    const interrupted = reader.coach(again.key);
+    await reader.stopCoach(again.key);
+    await expect(interrupted).rejects.toThrow();
+    expect((await reader.coach(again.key))?.state).toBe("ready");
+  } finally {
+    await db.close();
+  }
+});
+
 test("daily totals and the spread follow the scope", async () => {
   const db = createNodeDb(":memory:");
   try {

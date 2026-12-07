@@ -29,6 +29,7 @@ export {
   type MergeReceipt,
   MoveError,
   type ProgressScope,
+  type ProgressScrambles,
   type ProgressSeries,
   RepeatError,
   SplitError,

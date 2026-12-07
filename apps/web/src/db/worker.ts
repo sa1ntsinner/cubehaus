@@ -425,6 +425,7 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
     return progress.readProgress(
       ...(args as Parameters<typeof progress.readProgress>),
     );
+  if (method === "progress.coach") return progress.coach(args[0] as string);
   if (method === "progress.point")
     return progress.point(...(args as Parameters<typeof progress.point>));
   if (method === "social.read") return social.read(args[0] as number);
@@ -433,10 +434,29 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
 
 // Serialize even open/close: no second request can enter an unfinished operation.
 let queue = Promise.resolve();
+let arrivals = 0;
+/** The arrival of the last stop of each chart's coach. */
+const coachStops = new Map<string, number>();
 self.addEventListener("message", (event: MessageEvent) => {
   const { id, method, args } = event.data;
+  const arrival = ++arrivals;
+  // Not queued: it touches no file, and the coach it stops is what holds the queue. The
+  // coach stops at its next break (progress-worker.ts), and the requests behind it run;
+  // one asked before the stop and still waiting in the queue is not started.
+  if (method === "progress.stopCoach") {
+    if (coachStops.size > 100) coachStops.clear();
+    coachStops.set(args[0] as string, arrival);
+    void services?.progress.stopCoach(args[0] as string);
+    self.postMessage({ id, result: undefined });
+    return;
+  }
   queue = queue.then(async () => {
     try {
+      if (
+        method === "progress.coach" &&
+        (coachStops.get(args[0] as string) ?? 0) > arrival
+      )
+        throw new Error("The coach was stopped before it started");
       const result = await execute(method, args);
       // Said with the answer, so the tabs that show the history read it again (tabs.ts).
       const changed = wrote;

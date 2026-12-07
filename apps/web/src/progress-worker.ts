@@ -60,7 +60,10 @@ export type ProgressModel = {
   recent: { day: string; medianMs: number; finiteCount: number }[];
   /** The spread, the hours and weekdays, the warm-up, the steadiness, the records. */
   views: ProgressViews;
-  /** What the solves of the period say beyond the charts (coach.ts); times only. */
+  /**
+   * Always null here: what the solves of the period say beyond the charts (coach.ts) is
+   * read after the chart with `coach(key)`, as its scrambles cost as much again.
+   */
   coach: Coach | null;
 };
 
@@ -69,6 +72,10 @@ type Frame = {
   values: Float64Array;
   startedAt: Float64Array;
   finite: number[];
+  /** The coach of this read, worked out on its first ask and kept. */
+  coach: () => Promise<Coach | null>;
+  /** Stops the coach being worked out; the next ask starts it again. */
+  stopCoach: () => void;
 };
 
 function point(
@@ -143,23 +150,37 @@ function closest(
 /** Scrambles whose cross was measured, by colour and scramble; kept across reads. */
 const crossCache = new Map<string, number>();
 
-/** Each solve's shortest cross on its own colour, or the one held; NaN unread. */
-function crossLengthsOf(
+/** Scrambles measured between two breaks (`crossLengthsOf`). */
+const CROSS_STEP = 5000;
+
+/**
+ * Each solve's shortest cross on its own colour, or the one held; NaN unread. Measured a
+ * step at a time with a break between, so a request that comes meanwhile (a solve to
+ * save) waits for one step and not for every scramble.
+ */
+async function crossLengthsOf(
   scrambles: readonly string[],
   colours: readonly (CrossColour | null)[] | undefined,
   held: CrossColour,
-): Float64Array {
+  signal: AbortSignal,
+): Promise<Float64Array> {
   if (crossCache.size > 200_000) crossCache.clear();
-  return Float64Array.from(scrambles, (scramble, index) => {
+  const lengths = new Float64Array(scrambles.length);
+  for (let index = 0; index < scrambles.length; index++) {
+    if (index > 0 && index % CROSS_STEP === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      signal.throwIfAborted();
+    }
     const face = faceOfCrossColour(colours?.[index] ?? held);
-    const key = `${face} ${scramble}`;
+    const key = `${face} ${scrambles[index]}`;
     let length = crossCache.get(key);
     if (length === undefined) {
-      length = crossLengths(scramble, [face])?.[face] ?? NaN;
+      length = crossLengths(scrambles[index] as string, [face])?.[face] ?? NaN;
       crossCache.set(key, length);
     }
-    return length;
-  });
+    lengths[index] = length;
+  }
+  return lengths;
 }
 
 export function createProgressReader(store: Store) {
@@ -251,11 +272,6 @@ export function createProgressReader(store: Store) {
         kind === "time"
           ? dailyMedians(data.startedAt, data.values, options.now, 90, zone)
           : [];
-      // The parts of a session timed in parts; a folder's sessions may be cut differently.
-      const splits =
-        kind === "time" && scope.kind === "session"
-          ? await store.solves.splitSeries(scope.id).catch(() => undefined)
-          : undefined;
       const model: ProgressModel = {
         key,
         event: scope.event,
@@ -283,31 +299,49 @@ export function createProgressReader(store: Store) {
         totals: dailyTotals(data.startedAt, data.values, zone),
         recent,
         views,
-        coach:
-          kind === "time"
-            ? coach(
-                {
-                  values: data.values,
-                  startedAt: data.startedAt,
-                  plus2: data.plus2,
-                  inspectionMs: data.inspectionMs,
-                  splits,
-                  recent,
-                  crossLength: data.scrambles
-                    ? crossLengthsOf(
-                        data.scrambles,
-                        data.crossColours,
-                        options.crossColour ?? "white",
-                      )
-                    : undefined,
-                },
-                {
-                  now: options.now,
-                  from: data.values.length - views.periods[views.period],
-                  timeZone: zone,
-                },
-              )
-            : null,
+        coach: null,
+      };
+      // Read on its first ask, after the chart is on the page: the scrambles of 100,000
+      // solves and their crosses took longer than the whole chart (about 1.1 s on OPFS).
+      let coached:
+        | { promise: Promise<Coach | null>; stop: AbortController }
+        | undefined;
+      const later = async (signal: AbortSignal): Promise<Coach | null> => {
+        if (kind !== "time") return null;
+        // The parts of a session timed in parts; a folder's sessions may be cut differently.
+        const splits =
+          scope.kind === "session"
+            ? await store.solves.splitSeries(scope.id).catch(() => undefined)
+            : undefined;
+        const crosses =
+          scope.event === "333"
+            ? await store.solves.scopedScrambles(scope, signal)
+            : undefined;
+        signal.throwIfAborted();
+        return coach(
+          {
+            values: data.values,
+            startedAt: data.startedAt,
+            plus2: data.plus2,
+            inspectionMs: data.inspectionMs,
+            splits,
+            recent,
+            crossLength:
+              crosses && crosses.scrambles.length === data.values.length
+                ? await crossLengthsOf(
+                    crosses.scrambles,
+                    crosses.crossColours,
+                    options.crossColour ?? "white",
+                    signal,
+                  )
+                : undefined,
+          },
+          {
+            now: options.now,
+            from: data.values.length - views.periods[views.period],
+            timeZone: zone,
+          },
+        );
       };
 
       if (revision === options.revision) {
@@ -317,9 +351,32 @@ export function createProgressReader(store: Store) {
           values,
           startedAt: data.startedAt,
           finite: result.finite,
+          coach: () => {
+            if (!coached) {
+              const stop = new AbortController();
+              coached = { promise: later(stop.signal), stop };
+            }
+            return coached.promise;
+          },
+          stopCoach: () => {
+            coached?.stop.abort();
+            coached = undefined;
+          },
         });
       }
       return model;
+    },
+    /** The coach of a chart read before (by its key); null for one no longer kept. */
+    async coach(key: string): Promise<Coach | null> {
+      return (await frames.get(key)?.coach()) ?? null;
+    },
+    /**
+     * Stops the coach of a chart being worked out (the page that asked for it closed),
+     * so the next request, a solve to save, does not wait for it. A coach already worked
+     * out is dropped too and worked out again on the next ask.
+     */
+    async stopCoach(key: string): Promise<void> {
+      frames.get(key)?.stopCoach();
     },
     async point(key: string, index: number): Promise<ProgressPoint | null> {
       const frame = frames.get(key);

@@ -172,12 +172,35 @@ export function decodeCross(state: CrossState): {
 
 /** The cross state after one of the 18 face turns (an index into CROSS_MOVES). */
 export function crossMove(state: CrossState, move: number): CrossState {
-  const table = edgeMoveTables()[move] as EdgeMove;
-  const { places, flips } = decodeCross(state);
-  return encodeCross(
-    places.map((place) => table.place[place] as number),
-    flips.map((flip, k) => flip ^ (table.flip[places[k] as number] as number)),
-  );
+  const entry = crossMoveTable()[
+    (state >> 4) * CROSS_MOVES.length + move
+  ] as number;
+  return (entry & ~15) | ((state ^ entry) & 15);
+}
+
+let crossMoves: Int32Array | undefined;
+/**
+ * Per placing of the four edges (a state without its flips) and turn: the placing after
+ * the turn times 16, plus the flips the turn adds. Where the edges go and which of them
+ * flip depend only on where they were, so a state turns by one lookup and an xor. Built
+ * once on first use (about 850 kB), a sixteenth of the work of turning every state.
+ */
+function crossMoveTable(): Int32Array {
+  if (crossMoves) return crossMoves;
+  const tables = edgeMoveTables();
+  const table = new Int32Array((CROSS_STATES / 16) * CROSS_MOVES.length);
+  for (let placing = 0; placing < CROSS_STATES / 16; placing++) {
+    const { places } = decodeCross(placing * 16);
+    for (let move = 0; move < CROSS_MOVES.length; move++) {
+      const edges = tables[move] as EdgeMove;
+      table[placing * CROSS_MOVES.length + move] = encodeCross(
+        places.map((place) => edges.place[place] as number),
+        places.map((place) => edges.flip[place] as number),
+      );
+    }
+  }
+  crossMoves = table;
+  return table;
 }
 
 export const SOLVED_CROSS = encodeCross(CROSS_EDGES, [0, 0, 0, 0]);

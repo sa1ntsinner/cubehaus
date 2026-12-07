@@ -16,6 +16,7 @@ import { AccountRow } from "../account/AccountRow";
 import type { AccountClient } from "../account/client";
 import { formatOfficial, useOfficialRecords } from "../account/wca-records";
 import type { AppView } from "../app-state";
+import type { Coach } from "../coach";
 import { localDayKey } from "../day";
 import { DbFailure } from "../db/DbFailure";
 import { actionKey } from "../keys/keymap";
@@ -402,8 +403,40 @@ export function Progress({
       (loaded.model !== null && sameSolves(loaded.request, request)))
       ? loaded
       : undefined;
-  const details = result?.model;
-  const modelKey = details?.key;
+  const modelKey = result?.model?.key;
+  // The coach is read after the chart (progress-worker.ts). The last one stands while the
+  // same scope is read again, as the model does, so a resize does not take it away.
+  const coachScope = JSON.stringify(scope);
+  const [coached, setCoached] = useState<{
+    key: string;
+    scope: string;
+    coach: Coach | null;
+  }>();
+  useEffect(() => {
+    if (!reader || !modelKey) return;
+    let stale = false;
+    let settled = false;
+    const settle = (coach: Coach | null) => {
+      settled = true;
+      if (!stale) setCoached({ key: modelKey, scope: coachScope, coach });
+    };
+    void reader.coach(modelKey).then(settle, () => settle(null));
+    return () => {
+      stale = true;
+      // Left before it came: the database stops working it out, so the timer's next
+      // save does not wait behind it.
+      if (!settled) void reader.stopCoach(modelKey).catch(() => {});
+    };
+  }, [reader, modelKey, coachScope]);
+  const coach =
+    coached && (coached.key === modelKey || coached.scope === coachScope)
+      ? coached.coach
+      : null;
+  const model = result?.model;
+  const details = useMemo(
+    () => (model ? { ...model, coach } : model),
+    [model, coach],
+  );
   const getPoint = useCallback(
     (index: number) =>
       reader && modelKey
@@ -735,7 +768,7 @@ export function Progress({
               // What the model on show was asked, not the model's key: that holds the
               // history's revision, and a second read of the same chart would draw it
               // anew under the pointer.
-              key={`${JSON.stringify(result.request.scope)}-${result.request.width}-${current.name}-${details.count}`}
+              key={`${JSON.stringify(result?.request.scope)}-${result?.request.width}-${current.name}-${details.count}`}
               name={text[current.name]}
               series={details.series}
               trend={current}
@@ -755,34 +788,6 @@ export function Progress({
                 {labels.trendDnf(current.dnf)}
               </p>
             )}
-          {details.coach && views && (
-            <ProgressCoach
-              coach={details.coach}
-              period={views.period}
-              language={text.language}
-              format={{
-                time: (ms) => formatAverage(ms, { precision }),
-                count: (n) => numbers.format(n),
-              }}
-              trainers={view.settings.algorithms}
-              charts={{
-                ...(views.steady ? { steady: labels.steady } : {}),
-                ...(views.spread ? { spread: labels.distribution } : {}),
-                ...(views.warm ? { warm: labels.warm } : {}),
-                ...(views.hours &&
-                views.weekdays &&
-                views.periods[views.period] >= 30
-                  ? { hours: labels.hours, weekdays: labels.weekdays }
-                  : {}),
-                ...(settingStore ? { target: labels.target.title } : {}),
-                ...(parts?.length ? { splits: text.splits.title } : {}),
-              }}
-            />
-          )}
-          {/* Ask AI is not in the iPhone app. */}
-          {details.coach?.state === "ready" && !inPhoneApp() && (
-            <ProgressAsk model={details} language={text.language} />
-          )}
           <div data-part="progress-row">
             {(details.records.length > 0 || official) && (
               <ProgressRecords
@@ -973,6 +978,36 @@ export function Progress({
               words={text}
               precision={precision}
             />
+          )}
+          {/* Patterns is read after the rest of the page (progress-worker.ts), so it comes
+              last: arriving, it moves nothing a person is already looking at. */}
+          {details.coach && views && (
+            <ProgressCoach
+              coach={details.coach}
+              period={views.period}
+              language={text.language}
+              format={{
+                time: (ms) => formatAverage(ms, { precision }),
+                count: (n) => numbers.format(n),
+              }}
+              trainers={view.settings.algorithms}
+              charts={{
+                ...(views.steady ? { steady: labels.steady } : {}),
+                ...(views.spread ? { spread: labels.distribution } : {}),
+                ...(views.warm ? { warm: labels.warm } : {}),
+                ...(views.hours &&
+                views.weekdays &&
+                views.periods[views.period] >= 30
+                  ? { hours: labels.hours, weekdays: labels.weekdays }
+                  : {}),
+                ...(settingStore ? { target: labels.target.title } : {}),
+                ...(parts?.length ? { splits: text.splits.title } : {}),
+              }}
+            />
+          )}
+          {/* Ask AI is not in the iPhone app. */}
+          {details.coach?.state === "ready" && !inPhoneApp() && (
+            <ProgressAsk model={details} language={text.language} />
           )}
         </>
       )}

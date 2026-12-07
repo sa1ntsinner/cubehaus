@@ -143,6 +143,62 @@ test("with Any, X asks for each colour's shortest cross after a solve", async ({
   await expect(page.locator('[data-part="time-cross"]')).toHaveCount(0);
 });
 
+test("a scramble shows as ready only under the drill it was made for, not for one frame", async ({
+  page,
+}) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await inspectionOff(page);
+  await readyScramble(page);
+  // Every DOM state that would be painted: the drill's line and the scramble on show.
+  await page.evaluate(() => {
+    const seen: { line: string; scramble: string }[] = [];
+    Object.assign(window, { shownScrambles: seen });
+    const record = () => {
+      const shown = document.querySelector('[data-part="scramble"]');
+      if (shown?.getAttribute("data-ready") !== "true") return;
+      const line = document.querySelector('[data-part="drill"]')?.textContent;
+      seen.push({ line: line ?? "", scramble: shown.textContent ?? "" });
+    };
+    record();
+    new MutationObserver(record).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+  });
+  await page.keyboard.press("KeyL");
+  await expect(sheet(page)).toBeVisible();
+  await sheet(page).locator('input[type="radio"][value="easy-cross"]').check();
+  await choose(sheet(page).locator('[data-action="training-length"]'), "3");
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-part="drill"]')).toContainText(
+    "Drill: white cross in 3 moves",
+  );
+  const made = await readyScramble(page);
+  expect(solveCross(made, FACE.white).length).toBe(3);
+  const seen = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          shownScrambles: { line: string; scramble: string }[];
+        }
+      ).shownScrambles,
+  );
+  // Each scramble shown as ready was shown under one line only: the one it was made for.
+  const lines = new Map<string, Set<string>>();
+  for (const { line, scramble } of seen)
+    lines.set(scramble, (lines.get(scramble) ?? new Set()).add(line));
+  expect(
+    [...lines]
+      .filter(([, under]) => under.size > 1)
+      .map(([scramble, under]) => ({
+        scramble,
+        under: [...under],
+      })),
+  ).toEqual([]);
+});
+
 test("a cross drill is made for the colour assigned to it", async ({
   page,
 }) => {
@@ -164,12 +220,14 @@ test("a cross drill is made for the colour assigned to it", async ({
     page.locator('[data-part="drill"] > span').first(),
   ).toBeVisible();
   for (let round = 0; round < 2; round++) {
-    const made = await readyScramble(page);
-    const colour = (await mark(page).getAttribute("data-colour")) as Colour;
-    expect(Object.keys(FACE)).toContain(colour);
+    // The length chosen is saved, then the drill asks for its scramble: read it only
+    // once the line names the new length, not the one made for the sheet's first.
     await expect(page.locator('[data-part="drill"]')).toContainText(
       "Drill: cross in 3 moves",
     );
+    const made = await readyScramble(page);
+    const colour = (await mark(page).getAttribute("data-colour")) as Colour;
+    expect(Object.keys(FACE)).toContain(colour);
     expect(solveCross(made, FACE[colour]).length).toBe(3);
     // The solution is for the assigned colour's cross.
     await action(page, "drill-solution").click();

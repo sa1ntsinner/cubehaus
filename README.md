@@ -23,7 +23,8 @@ It is free and always will be. Use it if you like it. If something is missing or
 - Every WCA event, with official scrambles, inspection, +2 and DNF.
 - Sessions, averages from ao5 to ao10000, and a progress view.
 - Your history from csTimer, CubeTime, Twisty Timer and CubeDesk, imported without duplicates.
-- An algorithm trainer for the 3×3 and 2×2, drill scrambles, and training for starting on any cross colour.
+- Algorithm sets with drill scrambles, and training for starting on any cross colour.
+- Trainers for the cross, X-cross, first pair, PLL and OLL, and a metronome for slow turning.
 - Works offline, needs no account, keeps your solves on your device.
 - An account is optional and sync is free.
 - Keyboard first. Dark, light and custom themes. English and Russian.

@@ -285,6 +285,14 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       },
     ],
   },
+  slow: {
+    title: "Slow turning",
+    blocks: [
+      {
+        p: "Solve at a steady rate, one turn on each tick, with no pauses. The rate is low on purpose: while your hands make a turn, your eyes look for the next piece. When a whole solve goes without a stop, raise the rate a little.",
+      },
+    ],
+  },
 };
 
 const ru: typeof en = {
@@ -509,6 +517,14 @@ const ru: typeof en = {
       { h: "Чего здесь нет" },
       {
         p: "Предсказание PLL при завершении OLL — отдельный навык. Этот тренажёр его не отрабатывает.",
+      },
+    ],
+  },
+  slow: {
+    title: "Слоутёрнинг",
+    blocks: [
+      {
+        p: "Собирайте в ровном темпе, один поворот на каждый щелчок, без пауз. Темп нарочно низкий: пока руки делают поворот, глаза ищут следующую деталь. Когда вся сборка проходит без остановок, немного поднимите темп.",
       },
     ],
   },

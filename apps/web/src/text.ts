@@ -542,7 +542,6 @@ const en = {
     bothKeys: "both keys",
     press: (key: string) => `Press ${key}`,
     hold: (key: string) => `hold ${key}, let go to start`,
-    holdTouch: "hold, let go to start",
     overTime: "DNF: over 17 seconds",
   },
   drill: {
@@ -925,7 +924,7 @@ const en = {
     backupConfirm: (when: string) =>
       `Replace the history with the backup from ${when}? The current history is backed up first.`,
     backupCancel: "Cancel",
-    importFrom: "Solves from another timer",
+    importFrom: "Import",
     importReading: "Reading the file…",
     importing: "Importing…",
     importFailed: "The import could not finish. Nothing was changed.",
@@ -1743,7 +1742,6 @@ const ru: Text = {
     bothKeys: "обе клавиши",
     press: (key: string) => `Нажмите ${key}`,
     hold: (key: string) => `зажмите ${key} и отпустите`,
-    holdTouch: "зажмите и отпустите",
     overTime: "DNF: больше 17 секунд",
   },
   drill: {
@@ -2109,7 +2107,7 @@ const ru: Text = {
     backupConfirm: (when) =>
       `Заменить историю копией от ${when}? Сначала текущая история сохранится в копию.`,
     backupCancel: "Отмена",
-    importFrom: "Сборки из другого таймера",
+    importFrom: "Импорт",
     importReading: "Чтение файла…",
     importing: "Импорт…",
     importFailed: "Не удалось завершить импорт. Ничего не изменено.",

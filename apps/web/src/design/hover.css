@@ -39,6 +39,7 @@
   [data-action="coach-chart"],
   [data-action="coach-trainer"],
   [data-part="tr-links"] a,
+  [data-trainer="slow"] [data-part="tr-actions"] > button,
   [data-part="keys-help-tour"] > button,
   [data-part="account-row"] > a,
   [data-part="tour-foot"] button,
@@ -83,6 +84,7 @@
   [data-action="coach-chart"],
   [data-action="coach-trainer"],
   [data-part="tr-links"] a,
+  [data-trainer="slow"] [data-part="tr-actions"] > button,
   [data-part="keys-help-tour"] > button,
   [data-part="account-row"] > a,
   [data-part="tour-foot"] button,
@@ -138,6 +140,7 @@
     [data-action="coach-chart"],
     [data-action="coach-trainer"],
     [data-part="tr-links"] a,
+    [data-trainer="slow"] [data-part="tr-actions"] > button,
     [data-part="keys-help-tour"] > button,
     [data-part="account-row"] > a,
     [data-part="tour-foot"] button,
@@ -184,6 +187,7 @@
     [data-action="coach-chart"],
     [data-action="coach-trainer"],
     [data-part="tr-links"] a,
+    [data-trainer="slow"] [data-part="tr-actions"] > button,
     [data-part="keys-help-tour"] > button,
     [data-part="account-row"] > a,
     [data-part="tour-foot"] button,
@@ -234,7 +238,8 @@ dialog[data-layout="grid"]
    is its plate's width. */
 :is(
   [data-part="tour-foot"] button,
-  [data-part="account-form"] > [data-part="account-links"] > button
+  [data-part="account-form"] > [data-part="account-links"] > button,
+  [data-trainer="slow"] [data-part="tr-actions"] > button
 ) {
   --plate-out: 0px;
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { backToTimer } from "../navigation";
 import { Tabs } from "../screens/Tabs";
@@ -6,6 +6,7 @@ import type { Text } from "../text";
 import { Cross } from "./Cross";
 import { Pair } from "./Pair";
 import { Recognise } from "./Recognise";
+import { Slow } from "./Slow";
 import { type TrainerId, trainerWords } from "./words";
 import { XCross } from "./XCross";
 import "../design/safe-area.css";
@@ -17,7 +18,14 @@ const Guide = lazy(() =>
   import("./Guide").then(({ Guide }) => ({ default: Guide })),
 );
 
-const IDS: readonly TrainerId[] = ["cross", "xcross", "pair", "pll", "oll"];
+const IDS: readonly TrainerId[] = [
+  "cross",
+  "xcross",
+  "pair",
+  "pll",
+  "oll",
+  "slow",
+];
 type Mode = "practice" | "guide";
 const MODES: readonly Mode[] = ["practice", "guide"];
 export function parseTrainersRoute(hash: string): {
@@ -33,8 +41,8 @@ export function parseTrainersRoute(hash: string): {
 
 /**
  * The trainers (DESIGN.md section 14c): planning the cross and making it without
- * looking, planning an xcross, following the first pair, and naming a PLL or an OLL at
- * one look. A place of their own, reached from the timer's dumbbell: they stand in a
+ * looking, planning an xcross, following the first pair, naming a PLL or an OLL at one
+ * look, and slow turning to a metronome. A place of their own, reached from the timer's dumbbell: they stand in a
  * frame like Algorithms' (the trainers where the sets are, Practice and Guide where the
  * modes are), and nothing here leads into Algorithms. The way back is the timer.
  */
@@ -63,7 +71,26 @@ export function Trainers({
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
-  // The trainer on show stays in sight in a line of words that scrolls (the narrowest phones).
+  // A line of words that scrolls (a phone) fades out at an end where words go on.
+  const sets = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const row = sets.current;
+    if (!row) return;
+    const edges = () => {
+      const more = row.scrollWidth - row.clientWidth;
+      row.toggleAttribute("data-more-start", more > 1 && row.scrollLeft > 1);
+      row.toggleAttribute("data-more-end", row.scrollLeft < more - 1);
+    };
+    edges();
+    row.addEventListener("scroll", edges, { passive: true });
+    const sized = new ResizeObserver(edges);
+    sized.observe(row);
+    return () => {
+      row.removeEventListener("scroll", edges);
+      sized.disconnect();
+    };
+  }, []);
+  // The trainer on show stays in sight in a line of words that scrolls (a phone).
   useEffect(() => {
     document
       .querySelector<HTMLElement>(
@@ -81,7 +108,7 @@ export function Trainers({
       </nav>
       <h1>{t.title}</h1>
       <div data-part="train-bar">
-        <p data-part="train-sets">
+        <p data-part="train-sets" ref={sets}>
           {IDS.map((each) => (
             <button
               key={each}
@@ -130,6 +157,8 @@ export function Trainers({
         <XCross {...props} />
       ) : id === "pair" ? (
         <Pair {...props} />
+      ) : id === "slow" ? (
+        <Slow {...props} />
       ) : (
         <Recognise key={id} {...props} set={id} />
       )}

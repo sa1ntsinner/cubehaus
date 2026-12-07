@@ -844,8 +844,40 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
     margin-inline-start: calc(-1 * var(--s2));
   }
 }
-/* The trainers' five words stand in one line on every phone; on the narrowest, in
-   Russian, the line scrolls sideways rather than break a word. */
+/* The trainers' six words stand in one line on a phone: where they do not fit, the line
+   scrolls sideways rather than break a word, and fades out where words go on (as Tabs'
+   rows do, design/tabs.css; Trainers.tsx marks the ends). */
+@media (max-width: 699px) {
+  main[data-trainers] [data-part="train-sets"] {
+    --fade: 28px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  main[data-trainers] [data-part="train-sets"]::-webkit-scrollbar {
+    display: none;
+  }
+  main[data-trainers] [data-part="train-sets"] button {
+    flex: none;
+    white-space: nowrap;
+  }
+  main[data-trainers] [data-part="train-sets"][data-more-end] {
+    mask-image: linear-gradient(to left, transparent, #000 var(--fade));
+  }
+  main[data-trainers] [data-part="train-sets"][data-more-start] {
+    mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+  }
+  main[data-trainers] [data-part="train-sets"][data-more-start][data-more-end] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--fade),
+      #000 calc(100% - var(--fade)),
+      transparent
+    );
+  }
+}
+/* On the narrowest the words draw closer as well. */
 @media (max-width: 359px) {
   main[data-trainers] [data-part="train-sets"] {
     overflow-x: auto;
@@ -868,6 +900,93 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
     padding-inline: var(--s1);
   }
 }
+/* ---- slow turning: the scramble, the beat, the rate ---- */
+[data-trainer="slow"] [data-part="tr-side"] {
+  max-width: 560px;
+}
+/* The beat: the ticks counted in the clock's face, and the editor's caret beside them,
+   lit on each tick and dimming until the next (Slow.tsx). Before the first run it reads
+   0 in `gutter`; stopped, its count stays in `dim`. */
+[data-part="tr-beat"] {
+  display: flex;
+  align-items: center;
+  gap: 0.14em;
+  min-height: 72px;
+  font: 400 64px / 72px var(--font-solid);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+[data-trainer="slow"][data-phase="ready"] [data-part="tr-beat"] {
+  color: var(--gutter);
+}
+[data-trainer="slow"][data-phase="stopped"] [data-part="tr-beat"] {
+  color: var(--dim);
+}
+[data-part="tr-caret"] {
+  width: 3px;
+  height: 0.78em;
+  border-radius: 1.5px;
+  background: currentColor;
+  opacity: 0.25;
+}
+[data-part="tr-said"][data-elapsed] {
+  font: 400 14px / 20px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--gutter);
+}
+/* Under a pointer the trainer's words stand on the hover plate (design/hover.css), with no
+   colour of their own. */
+@media (hover: hover) {
+  [data-trainer="slow"] [data-part="tr-actions"] > :first-child:hover {
+    color: var(--ink);
+  }
+}
+/* The quick rates, then a field for any other, then the unit: one line from the column's
+   edge (the first word's letters on it), not centred as Algorithms' foot is. */
+[data-trainer="slow"] [data-part="tr-options"] {
+  justify-content: flex-start;
+}
+[data-trainer="slow"] [data-part="train-show"] {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  column-gap: var(--s1);
+  margin: 0;
+}
+[data-trainer="slow"] [data-part="train-show"] > button {
+  min-width: 44px;
+}
+/* Any other rate: a field in the row of quick choices, its value set as the chosen one. */
+[data-part="tr-rate"] {
+  box-sizing: border-box;
+  width: 56px;
+  min-height: 44px;
+  margin-inline-start: var(--s1);
+  padding: 0 var(--s1);
+  border: 0;
+  border-bottom: 1px solid var(--gutter);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 14px / 1 var(--font-ui);
+  text-align: center;
+  caret-color: var(--ink);
+}
+[data-part="tr-rate"]::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+[data-part="tr-rate"][data-custom] {
+  font-weight: 600;
+}
+[data-part="tr-rate"]:focus {
+  outline: none;
+  border-bottom-color: var(--ink);
+}
+[data-part="tr-unit"] {
+  padding-inline: var(--s2);
+  color: var(--dim);
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-part="tr-task"] * {
     transition-duration: 0ms;

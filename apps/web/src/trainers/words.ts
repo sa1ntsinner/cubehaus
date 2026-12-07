@@ -6,7 +6,7 @@ import type { CrossLevel, XLevel } from "@cubehaus/cube/plan";
  * with the trainers, not with the timer.
  */
 export type Language = "en" | "ru";
-export type TrainerId = "cross" | "xcross" | "pair" | "pll" | "oll";
+export type TrainerId = "cross" | "xcross" | "pair" | "pll" | "oll" | "slow";
 export type CrossMode = "cross" | "pair";
 export type PairLevel = "piece" | "pair" | "best" | "after";
 type FaceLetter = "U" | "D" | "F" | "B" | "R" | "L";
@@ -35,6 +35,7 @@ const en = {
     pair: "First pair",
     pll: "PLL",
     oll: "OLL",
+    slow: "Slow turning",
   },
   names: {
     cross: "Cross planning, solved without looking",
@@ -42,6 +43,7 @@ const en = {
     pair: "Tracking the first pair",
     pll: "PLL recognition from two sides",
     oll: "OLL recognition from one angle",
+    slow: "Slow turning to a metronome",
   },
   modes: { practice: "Practice", guide: "Guide" },
   next: "Next",
@@ -122,6 +124,17 @@ const en = {
       `${answer}. Plan ${seconds(plan)} s, cross ${seconds(made)} s.`,
     planMedian: (ms: number) => `plan ${seconds(ms)} s`,
     madeMedian: (ms: number) => `cross ${seconds(ms)} s`,
+  },
+  s: {
+    rate: "Turns per second",
+    other: "Other",
+    otherLabel: "Another rate, turns per second",
+    unit: "TPS",
+    start: "Start",
+    stop: "Stop",
+    scramble: "Next scramble",
+    space: "Space",
+    say: "Scramble your cube, then start. One turn on each tick.",
   },
   x: {
     level: "Level",
@@ -324,6 +337,7 @@ const ru: TrainerWords = {
     pair: "Первая пара",
     pll: "PLL",
     oll: "OLL",
+    slow: "Слоутёрнинг",
   },
   names: {
     cross: "Планирование креста и сборка не глядя",
@@ -331,6 +345,7 @@ const ru: TrainerWords = {
     pair: "Слежение за первой парой",
     pll: "Распознавание PLL по двум сторонам",
     oll: "Распознавание OLL с одного ракурса",
+    slow: "Слоутёрнинг под метроном",
   },
   modes: { practice: "Тренировка", guide: "Теория" },
   next: "Дальше",
@@ -408,6 +423,17 @@ const ru: TrainerWords = {
       `${answer}. План ${seconds(plan)} с, крест ${seconds(made)} с.`,
     planMedian: (ms: number) => `план ${seconds(ms)} с`,
     madeMedian: (ms: number) => `крест ${seconds(ms)} с`,
+  },
+  s: {
+    rate: "Поворотов в секунду",
+    other: "Своя",
+    otherLabel: "Своя скорость, поворотов в секунду",
+    unit: "TPS",
+    start: "Старт",
+    stop: "Стоп",
+    scramble: "Другой скрамбл",
+    space: "Пробел",
+    say: "Запутайте куб по скрамблу и начните. Один поворот на каждый щелчок.",
   },
   x: {
     level: "Уровень",

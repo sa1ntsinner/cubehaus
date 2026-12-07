@@ -3049,9 +3049,6 @@ function TimerPage({
       if (displayMs >= 17_000) return words.cue.overTime;
       // The count says it is inspection; the line says only what to do (2026-12-02).
       if (firstKeys) return capitalise(words.cue.hold(startKey));
-      // A phone timed by touch: the same line in the finger's words.
-      if (phone && view.settings.timerInput === "keys" && !phonePaired)
-        return capitalise(words.cue.holdTouch);
       return undefined;
     }
     if (!firstKeys || hasRows) return undefined;

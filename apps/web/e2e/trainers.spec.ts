@@ -1084,3 +1084,140 @@ test.describe("on a phone", () => {
     await expect(part(page, "tr-time")).toContainText(right);
   });
 });
+
+// Slow turning (DESIGN.md section 14c): the beat is judged by the ticks the metronome
+// places on its clock (a test build exposes them and makes no sound), never by ear.
+type Beat = { ticks: number[]; clock: string | null; heard: number };
+const beat = (page: Page): Promise<Beat> =>
+  page.evaluate(() => {
+    const m = (
+      window as unknown as {
+        __slowTurning: {
+          ticks(): readonly number[];
+          clock(): string | null;
+          heard(): number;
+        };
+      }
+    ).__slowTurning;
+    return { ticks: [...m.ticks()], clock: m.clock(), heard: m.heard() };
+  });
+const gaps = (ticks: readonly number[]) =>
+  ticks.slice(1).map((time, index) => time - (ticks[index] as number));
+
+/** Runs for a while at `rate` and checks the beat: one tick per interval, on time. */
+async function runsAt(page: Page, rate: number) {
+  await page.waitForTimeout(1300);
+  const { ticks, clock, heard } = await beat(page);
+  expect(clock === "audio" || clock === "silent").toBe(true);
+  const recent = ticks.filter((time) => time > heard - 1);
+  expect(recent.length).toBeGreaterThanOrEqual(Math.floor(rate) - 1);
+  for (const gap of gaps(recent)) expect(gap).toBeCloseTo(1 / rate, 6);
+  // Placed ahead by at most the look-ahead, and none missing behind.
+  expect((ticks.at(-1) as number) - heard).toBeLessThanOrEqual(0.35);
+  expect(heard - (ticks.at(-1) as number)).toBeLessThan(1 / rate);
+  await expect(part(page, "tr-ticks")).not.toHaveText("0");
+}
+
+test.describe("slow turning", () => {
+  test("on a desktop: a rate chosen, Space starts the beat, a new rate takes over with no gap or double tick, the rate is kept", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await open(page, "slow");
+    const section = task(page, "slow");
+    await expect(section).toHaveAttribute("data-phase", "ready");
+    await expect(
+      page.locator('[data-action="trainer"][data-trainer="slow"]'),
+    ).toHaveText("Slow turning");
+    await expect(part(page, "tr-scramble")).not.toBeEmpty();
+    await page.locator('[data-action="tr-rate"][data-rate="4"]').click();
+    await expect(section).toHaveAttribute("data-rate", "4");
+    await expect(
+      page.locator('[data-action="tr-rate"][data-rate="4"]'),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Space on the page starts it; the timer under it hears nothing.
+    await page.locator("h1").click();
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "ticking");
+    await expect(action(page, "tr-primary")).toHaveText("Stop");
+    await runsAt(page, 4);
+
+    // Another rate, typed, while it runs.
+    const field = part(page, "tr-rate");
+    await field.fill("2,5");
+    await field.press("Enter");
+    await expect(section).toHaveAttribute("data-rate", "2.5");
+    await expect(field).toHaveValue("2.5");
+    await runsAt(page, 2.5);
+    const { ticks } = await beat(page);
+    for (const gap of gaps(ticks)) {
+      expect(gap).toBeGreaterThanOrEqual(0.25 - 1e-6);
+      expect(gap).toBeLessThanOrEqual(0.4 + 1e-6);
+    }
+    // The arrows step by half a turn per second.
+    await field.press("ArrowUp");
+    await expect(section).toHaveAttribute("data-rate", "3");
+    await expect(
+      page.locator('[data-action="tr-rate"][data-rate="3"]'),
+    ).toHaveAttribute("aria-pressed", "true");
+    await field.press("ArrowDown");
+    await expect(section).toHaveAttribute("data-rate", "2.5");
+
+    // A new scramble does not stop it; the button stops it, and nothing more is placed.
+    const was = await part(page, "tr-scramble").textContent();
+    await action(page, "tr-next-scramble").click();
+    await expect(part(page, "tr-scramble")).not.toHaveText(was as string);
+    await expect(section).toHaveAttribute("data-phase", "ticking");
+    await action(page, "tr-primary").click();
+    await expect(section).toHaveAttribute("data-phase", "stopped");
+    const placed = (await beat(page)).ticks.length;
+    await page.waitForTimeout(600);
+    expect((await beat(page)).ticks.length).toBe(placed);
+
+    // Escape in the field lets go of the typing, not of the screen.
+    await field.fill("7");
+    await field.press("Escape");
+    await expect(page.locator("main[data-part='train']")).toBeVisible();
+    await expect(section).toHaveAttribute("data-rate", "2.5");
+
+    await page.reload();
+    await expect(task(page, "slow")).toHaveAttribute("data-rate", "2.5");
+    await expect(part(page, "tr-rate")).toHaveValue("2.5");
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 393, height: 852 }, hasTouch: true });
+
+    test("taps start and stop the beat, targets are large enough, and nothing is wider than the screen", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await open(page, "slow");
+      const section = task(page, "slow");
+      await expect(section).toHaveAttribute("data-phase", "ready");
+      for (const name of ["tr-primary", "tr-next-scramble", "tr-rate"]) {
+        const box = await action(page, name).first().boundingBox();
+        expect(box?.height, name).toBeGreaterThanOrEqual(44);
+        expect(box?.width, name).toBeGreaterThanOrEqual(44);
+      }
+      await page.locator('[data-action="tr-rate"][data-rate="3"]').tap();
+      await expect(section).toHaveAttribute("data-rate", "3");
+      await action(page, "tr-primary").tap();
+      await expect(section).toHaveAttribute("data-phase", "ticking");
+      await runsAt(page, 3);
+      await page.locator('[data-action="tr-rate"][data-rate="5"]').tap();
+      await expect(section).toHaveAttribute("data-rate", "5");
+      await runsAt(page, 5);
+      await action(page, "tr-primary").tap();
+      await expect(section).toHaveAttribute("data-phase", "stopped");
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+      await page.reload();
+      await expect(task(page, "slow")).toHaveAttribute("data-rate", "5");
+    });
+  });
+});

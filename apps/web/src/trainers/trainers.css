@@ -1,21 +1,174 @@
 /*
- * The trainers (DESIGN.md section 14c), in Algorithms' frame (design/train.css): the
- * column, the way back, the title and the bar are its own. Words on the ground, nothing
- * boxed; the `line` fill only under what is pressed or chosen. Colour only for a result:
- * `pb` round what was right, `error` round what was not.
+ * The trainers (DESIGN.md section 14c), composed as Slow turning is (section 17c, the
+ * house look): the page's column (controls.css), one header (the way back, the title,
+ * the trainers and Practice / Guide as two segmented rows), then the task, top to bottom
+ * towards the hand: the scramble, the cube in the middle with the clock on its left and
+ * what is answered on its right, one line said, the plates that act, the plates that set
+ * the level. Words on the ground, nothing boxed. Colour only for a result: `pb` round
+ * what was right, `error` round what was not.
  */
-[data-part="tr-task"] {
-  margin-top: var(--s5);
+
+/* ---- the header ---- */
+[data-part="trainers-head"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "back back"
+    "title title"
+    "sets modes";
+  align-items: center;
+  gap: 0 var(--s4);
 }
+[data-part="trainers-head"] > [data-look="back"] {
+  grid-area: back;
+}
+[data-part="trainers-head"] > h1 {
+  grid-area: title;
+}
+[data-part="trainers-head"] > [data-part="trainer-tabs"] {
+  grid-area: sets;
+}
+[data-part="trainers-head"] > [data-part="train-mode-tabs"] {
+  grid-area: modes;
+}
+/* A phone, or a screen short on height: the title is said to screen readers only
+   (train.css), Practice / Guide stand at the way back's right, the trainers under them. */
+@media (max-width: 699px), (max-height: 520px) {
+  [data-part="trainers-head"] {
+    grid-template-areas:
+      "back modes"
+      "sets sets";
+    row-gap: var(--s3);
+  }
+}
+@media (max-height: 520px) and (min-width: 700px) {
+  [data-part="trainers-head"] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "back sets modes";
+  }
+  [data-part="trainers-head"] > [data-part="trainer-tabs"] {
+    justify-self: center;
+  }
+}
+
+/* ---- the task: one column, top to bottom ---- */
+:is(
+  [data-trainer="cross"],
+  [data-trainer="xcross"],
+  [data-trainer="pair"]
+)[data-part="tr-task"] {
+  --cube: min(360px, 40vh);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s4);
+  margin-top: var(--s6);
+  container-type: inline-size;
+}
+/* A form round the task (the typed answer) is no box of its own. */
+[data-part="tr-body"] {
+  display: contents;
+}
+[data-part="tr-top"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  text-align: center;
+}
+/* The cube in the middle; the clock at its left, what is answered at its right. */
 [data-part="tr-main"] {
   display: grid;
-  gap: var(--s4);
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--cube)) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s6);
+  width: 100%;
 }
-@media (min-width: 900px) {
+[data-part="tr-left"] {
+  justify-self: end;
+  text-align: end;
+}
+[data-part="tr-aside"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  justify-self: start;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+}
+[data-part="tr-aside"]:empty {
+  display: none;
+}
+[data-part="tr-line"] {
+  display: grid;
+  justify-items: center;
+  gap: var(--s1);
+  max-width: min(100%, 64ch);
+  min-height: 20px;
+  text-align: center;
+}
+[data-part="tr-line"] > p {
+  margin: 0;
+}
+[data-part="tr-actions"][data-look="plates"] {
+  min-height: var(--plate-h);
+  margin: 0;
+}
+/* The level and the other settings of the task: plates near the foot. */
+[data-part="tr-options"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3) var(--s4);
+  max-width: 100%;
+  margin-top: var(--s4);
+}
+[data-part="tr-options"] > [data-look="segmented"] {
+  flex: 0 1 auto;
+}
+@media (max-width: 699px) {
+  :is(
+    [data-trainer="cross"],
+    [data-trainer="xcross"],
+    [data-trainer="pair"]
+  )[data-part="tr-task"] {
+    --cube: min(240px, 30dvh);
+    gap: var(--s3);
+    margin-top: var(--s4);
+  }
   [data-part="tr-main"] {
-    grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
-    gap: var(--s7);
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--s3);
+  }
+  [data-part="tr-main"] > [data-part="tr-stage"] {
+    order: -1;
+    width: var(--cube);
+  }
+  [data-part="tr-left"] {
+    justify-self: center;
+    text-align: center;
+  }
+  [data-part="tr-left"]:empty {
+    display: none;
+  }
+  [data-part="tr-aside"] {
+    justify-self: stretch;
+    max-width: none;
+  }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  :is(
+    [data-trainer="cross"],
+    [data-trainer="xcross"],
+    [data-trainer="pair"]
+  )[data-part="tr-task"] {
+    --cube: min(200px, 46dvh);
+    gap: var(--s2);
+    margin-top: var(--s3);
   }
 }
 
@@ -30,7 +183,7 @@
 [data-part="tr-stage"] > [data-part="cube-3d"],
 [data-part="tr-hidden"] {
   width: 100%;
-  max-width: 360px;
+  max-width: var(--cube, 360px);
   aspect-ratio: 1;
   cursor: grab;
 }
@@ -44,12 +197,6 @@
   color: var(--gutter);
   font-size: 14px;
   cursor: default;
-}
-@media (max-width: 899px) {
-  [data-part="tr-stage"] > [data-part="cube-3d"],
-  [data-part="tr-hidden"] {
-    max-width: min(264px, 36dvh);
-  }
 }
 [data-part="tr-transport"] {
   display: flex;
@@ -96,24 +243,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- the task beside the cube ---- */
-[data-part="tr-side"] {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  min-width: 0;
-}
-[data-part="tr-side"] > p {
-  margin: 0;
-}
+/* ---- the scramble, the clock and what is said ---- */
+/* The scramble in the timer's face and Slow turning's size: mono 500, two even lines. */
 [data-part="tr-scramble"] {
-  font: 400 19px / 1.5 var(--font-mono);
+  max-width: 100%;
+  margin: 0;
+  font: 500 clamp(17px, 100cqi / 40, 26px) / 1.4 var(--font-mono);
+  text-wrap: balance;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 [data-part="tr-clock"] {
-  min-height: 48px;
-  font: 400 44px / 48px var(--font-solid);
+  min-height: 72px;
+  margin: 0;
+  font: 400 64px / 72px var(--font-solid);
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
@@ -145,37 +288,11 @@
   margin: var(--s5) 0;
   color: var(--dim);
 }
-[data-part="tr-actions"] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--s5);
-  margin: 0 0 0 calc(-1 * var(--s2));
-}
-[data-part="tr-actions"] > :is(button, a),
+/* The quiet words beside the cross (Shortest, Own cross) and the plates that act. */
 [data-part="tr-cross"] > button,
 [data-part="tr-own"] > button {
-  display: inline-flex;
-  align-items: center;
   min-height: 44px;
   padding-inline: var(--s2);
-  border-radius: 6px;
-  color: var(--dim);
-  transition: color 120ms ease;
-}
-[data-part="tr-actions"] > :first-child {
-  font-weight: 600;
-  color: var(--ink);
-}
-@media (hover: hover) {
-  [data-part="tr-actions"] > :is(button, a):hover,
-  [data-part="tr-cross"] > button:hover,
-  [data-part="tr-own"] > button:hover {
-    color: var(--ink);
-  }
-  [data-part="tr-actions"] > :first-child:hover {
-    color: var(--prime);
-  }
 }
 main[data-part="train"] a:focus-visible {
   outline: 2px solid var(--ring);
@@ -254,15 +371,6 @@ main[data-part="train"] a:focus-visible {
 }
 
 /* ---- the choices under the task, and how it is going ---- */
-[data-part="tr-options"] {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0 var(--s5);
-  margin: var(--s5) calc(-1 * var(--s2)) 0;
-}
-[data-part="tr-options"] > fieldset,
 [data-part="tr-pairs"],
 [data-part="tr-layer"],
 [data-part="tr-facing"],
@@ -276,13 +384,14 @@ main[data-part="train"] a:focus-visible {
 [data-part="tr-choices"] {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0 var(--s4);
-  padding-inline: var(--s2);
   color: var(--dim);
 }
 [data-part="tr-progress"] {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0 var(--s5);
   min-height: 20px;
   margin: var(--s2) 0 0;
@@ -657,18 +766,6 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   [data-part="tr-row-kind"] {
     display: none;
   }
-  /* Five or six levels on one line of a phone. */
-  :is([data-trainer="xcross"], [data-trainer="cross"])
-    [data-part="train-show"] {
-    flex-wrap: nowrap;
-    gap: 0;
-  }
-  :is([data-trainer="xcross"], [data-trainer="cross"])
-    [data-part="train-show"]
-    > button {
-    min-width: 40px;
-    white-space: nowrap;
-  }
   [data-part="tr-layers"] {
     gap: var(--s4);
   }
@@ -826,68 +923,10 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   height: 52px;
 }
 
-/* Upright on a phone the five words take a line of their own under the way back: the
-   first word's letters on the column's edge, as the modes' are under them (each word's
-   target reaches 8 px past its letters). */
-@media (max-width: 699px) {
-  main[data-trainers] [data-part="train-sets"] {
-    margin-inline-start: calc(-1 * var(--s2));
-  }
-}
-/* The trainers' six words stand in one line on a phone: where they do not fit, the line
-   scrolls sideways rather than break a word, and fades out where words go on (as Tabs'
-   rows do, design/tabs.css; Trainers.tsx marks the ends). */
-@media (max-width: 699px) {
-  main[data-trainers] [data-part="train-sets"] {
-    --fade: 28px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-  main[data-trainers] [data-part="train-sets"]::-webkit-scrollbar {
-    display: none;
-  }
-  main[data-trainers] [data-part="train-sets"] button {
-    flex: none;
-    white-space: nowrap;
-  }
-  main[data-trainers] [data-part="train-sets"][data-more-end] {
-    mask-image: linear-gradient(to left, transparent, #000 var(--fade));
-  }
-  main[data-trainers] [data-part="train-sets"][data-more-start] {
-    mask-image: linear-gradient(to right, transparent, #000 var(--fade));
-  }
-  main[data-trainers] [data-part="train-sets"][data-more-start][data-more-end] {
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      #000 var(--fade),
-      #000 calc(100% - var(--fade)),
-      transparent
-    );
-  }
-}
-/* On the narrowest the words draw closer as well. */
+/* The narrowest phones: five PLL answers to a line. */
 @media (max-width: 359px) {
-  main[data-trainers] [data-part="train-sets"] {
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin-inline-start: calc(-1 * var(--s1));
-  }
-  main[data-trainers] [data-part="train-sets"] button {
-    flex: none;
-    white-space: nowrap;
-  }
-  /* The xcross trainer's seven levels take two lines on the narrowest phones. */
-  [data-trainer="xcross"] [data-part="train-show"] {
-    flex-wrap: wrap;
-  }
   [data-part="tr-tiles"][data-set="pll"] {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  main[data-trainers] [data-part="train-sets"] button {
-    min-width: 0;
-    padding-inline: var(--s1);
   }
 }
 /*
@@ -912,10 +951,7 @@ main[data-part="train"]:has(> [data-trainer="slow"]) {
   min-height: 100dvh;
 }
 main[data-part="train"]:has(> [data-trainer="slow"])
-  > :is(nav, [data-part="train-sets"], [data-part="train-modes"]),
-main[data-part="train"]:has(> [data-trainer="slow"])
-  > [data-part="train-bar"]
-  > * {
+  > [data-part="trainers-head"] {
   flex: none;
 }
 main[data-part="train"] > [data-trainer="slow"] {
@@ -1109,10 +1145,9 @@ main[data-part="train"] > [data-trainer="slow"] {
   color: var(--dim);
 }
 
-/* The plates (DESIGN.md section 17a): the rate as one segmented plate on the `line`
-   fill, the chosen value a brighter plate inside it, as Practice and Guide are; the
-   other rate a plate typed into; inspection a plate of its own, brighter when on. No
-   line under anything. */
+/* The plates (DESIGN.md section 17c): the rate a segmented choice (controls.css) with a
+   plate typed into for any other rate and the unit inside its track; inspection a
+   toggle plate beside it. No line under anything. */
 [data-part="slow-controls"] {
   display: flex;
   flex-wrap: wrap;
@@ -1120,53 +1155,36 @@ main[data-part="train"] > [data-trainer="slow"] {
   justify-content: center;
   gap: var(--s3) var(--s4);
 }
-[data-part="slow-rates"] {
-  display: inline-flex;
-  align-items: center;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 2px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--line);
-}
-:is([data-part="slow-rates"] > button, [data-part="tr-rate"]) {
+/* The other rate: a plate of the track that is typed into. It takes the bright plate
+   while its rate is in use, and a plate of its own while the keys are in it. */
+[data-part="tr-rate"] {
   box-sizing: border-box;
-  min-width: 48px;
-  height: 44px;
+  flex: none;
+  width: 76px;
+  height: calc(var(--plate-h) - 2 * var(--plate-inset));
   margin: 0;
   padding: 0 var(--s3);
   border: 0;
-  border-radius: 22px;
+  border-radius: calc(var(--plate-h) / 2 - var(--plate-inset));
   background: transparent;
   color: var(--dim);
   font: 500 16px / 1 var(--font-ui);
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  text-align: center;
+  caret-color: var(--ink);
+  outline: none;
+  cursor: text;
   -webkit-tap-highlight-color: transparent;
   transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    var(--press-t);
+    background-color var(--colour-t),
+    color var(--colour-t);
 }
-[data-part="slow-rates"] > button:active {
-  scale: var(--press);
-}
-:is(
-  [data-part="slow-rates"] > button[aria-pressed="true"],
-  [data-part="tr-rate"][data-custom],
-  [data-part="tr-rate"]:focus
-) {
-  background: color-mix(in srgb, var(--line), var(--ink) 14%);
+[data-part="tr-rate"]:is([data-on], :focus) {
   color: var(--ink);
   font-weight: 600;
 }
-[data-part="tr-rate"] {
-  width: 76px;
-  text-align: center;
-  cursor: text;
-  caret-color: var(--ink);
-  outline: none;
+[data-part="tr-rate"]:focus:not([data-on]) {
+  background: var(--plate-on);
 }
 [data-part="tr-rate"]::placeholder {
   color: var(--dim);
@@ -1175,56 +1193,14 @@ main[data-part="train"] > [data-trainer="slow"] {
 [data-part="tr-rate"]:focus::placeholder {
   color: transparent;
 }
-[data-part="slow-unit"] {
-  padding: 0 var(--s3) 0 var(--s2);
-  font: 500 14px / 1 var(--font-ui);
-  color: var(--dim);
-}
-[data-action="slow-inspection"] {
-  box-sizing: border-box;
-  height: 48px;
-  margin: 0;
-  padding: 0 var(--s5);
-  border: 0;
-  border-radius: 24px;
-  background: var(--line);
-  color: var(--dim);
-  font: 500 16px / 1 var(--font-ui);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    var(--press-t);
-}
-[data-action="slow-inspection"][aria-pressed="true"] {
-  background: color-mix(in srgb, var(--line), var(--ink) 14%);
-  color: var(--ink);
-  font-weight: 600;
-}
-[data-action="slow-inspection"]:active {
-  scale: var(--press);
-}
-:is(
-  [data-part="slow-rates"] > button,
-  [data-action="slow-inspection"]
-):focus-visible,
 [data-part="tr-rate"]:focus-visible {
   outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 @media (hover: hover) {
-  [data-part="slow-rates"] > button:not([aria-pressed="true"]):hover,
-  [data-part="tr-rate"]:not([data-custom]):hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+  [data-part="tr-rate"]:not([data-on], :focus):hover {
+    background: var(--plate-fill-hover);
     color: var(--ink);
-  }
-  [data-action="slow-inspection"]:hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 7%);
-    color: var(--ink);
-  }
-  [data-action="slow-inspection"][aria-pressed="true"]:hover {
-    background: color-mix(in srgb, var(--line), var(--ink) 18%);
   }
 }
 [data-trainer="slow"] > [data-part="tr-progress"] {
@@ -1359,5 +1335,49 @@ main[data-part="train"]:has(
 @media (prefers-reduced-motion: reduce) {
   [data-part="tr-task"] * {
     transition-duration: 0ms;
+  }
+}
+
+/* OLL's groups (Recognise.tsx keeps its markup): the segmented look of controls.css,
+   drawn here so the answers' file is not touched; the group in use is the brighter
+   plate. */
+[data-trainer="oll"] fieldset[data-part="train-show"] {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  max-width: 100%;
+  padding: var(--plate-inset);
+  border-radius: calc(var(--plate-h) / 2);
+  background: var(--plate-fill);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-trainer="oll"] fieldset[data-part="train-show"] > button {
+  flex: none;
+  height: calc(var(--plate-h) - 2 * var(--plate-inset));
+  padding: 0 var(--s3);
+  border-radius: calc(var(--plate-h) / 2 - var(--plate-inset));
+  color: var(--dim);
+  font: 500 16px / 1 var(--font-ui);
+  white-space: nowrap;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t),
+    var(--press-t);
+}
+[data-trainer="oll"]
+  fieldset[data-part="train-show"]
+  > button[aria-pressed="true"] {
+  background: var(--plate-on);
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  [data-trainer="oll"]
+    fieldset[data-part="train-show"]
+    > button:not([aria-pressed="true"]):hover {
+    background: var(--plate-fill-hover);
+    color: var(--ink);
   }
 }

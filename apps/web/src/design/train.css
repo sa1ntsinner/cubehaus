@@ -28,41 +28,13 @@
   }
 }
 
+/* The column is the page's (controls.css); `--pad` is its side margin. */
 main[data-part="train"] {
-  box-sizing: border-box;
-  width: min(960px, 100%);
-  margin: 0 auto;
-  --pad: var(--s5);
-  padding: var(--s7) var(--pad) var(--s8);
-  font-family: var(--font-ui);
-  font-size: 15px;
-  color: var(--ink);
+  --pad: var(--page-pad);
 }
-/* The way back, and in the same form OLLCP's way back from a group to its first list. */
-main[data-part="train"] > nav a,
-[data-action="train-group-close"] {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--dim);
-}
-main[data-part="train"] > nav a::before,
-[data-action="train-group-close"]::before {
-  content: "←" / "";
-  margin-inline-end: var(--s2);
-  font-family: var(--font-mono);
-}
-@media (hover: hover) {
-  main[data-part="train"] > nav a:hover,
-  [data-action="train-group-close"]:hover {
-    color: var(--ink);
-  }
-}
-main[data-part="train"] h1 {
-  margin: var(--s5) 0 var(--s4);
-  font-weight: 600;
-  font-size: 28px;
-  line-height: 1.15;
+/* OLLCP's way back from a group to its first list: the way back's plate (controls.css). */
+main[data-part="train"] > nav {
+  display: flex;
 }
 /* The reset stays below every button rule after it. */
 :where(main[data-part="train"]) button {
@@ -144,7 +116,8 @@ main[data-part="train"] h1 {
   font-weight: 600;
   color: var(--ink);
 }
-main[data-part="train"] button:focus-visible {
+main[data-part="train"]
+  button:not([data-look], [data-part="plate-option"]):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -1061,12 +1034,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   }
 }
 
-/* The modes are the shared row of tabs (tabs.css). The bar's own words stand 8 px in
-   from their row (their padding); a tab's ground reaches past its word, so its letters
-   keep that same edge. */
-[data-part="train-mode-tabs"][data-tabs] {
-  margin-inline: calc(var(--s2) - var(--tab-pad)) 0;
-}
+/* The modes are the shared row of tabs (tabs.css, controls.css): a track of its own. */
 /* The other puzzle keeps its place on the modes' line: on a narrow phone the tabs give up
    room round their words, then scroll, instead of pushing the puzzle onto a line of its own. */
 [data-part="train-modes"]:has(> [data-part="train-mode-tabs"]) {
@@ -1099,9 +1067,10 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   main[data-part="train"] {
     padding-block: var(--s3) calc(var(--s2) + env(safe-area-inset-bottom));
   }
-  /* The bars above it: 12 + 44 + 8 + 44 px, and 8 under it. */
+  /* The bars above it: 12 + 44 + 8 + 48 px (the views' row is a segmented track: its
+     plates and their inset), and 8 under it. */
   [data-part="train-drill"] {
-    min-height: calc(100dvh - 116px - env(safe-area-inset-bottom));
+    min-height: calc(100dvh - 120px - env(safe-area-inset-bottom));
   }
   main[data-part="train"]
     [data-part="train-picture"]

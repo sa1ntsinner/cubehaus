@@ -6,8 +6,8 @@
 @import "../../public/profile-view.css";
 
 /* A profile: a column as wide as the year of days. */
-[data-part="settings"][data-screen="profile"] {
-  width: min(682px, 100%);
+[data-part="settings"][data-screen="profile"] > :not([data-look="back"]) {
+  max-width: 682px;
 }
 [data-screen="profile"] [data-part="profile-view"] {
   margin-top: var(--s4);

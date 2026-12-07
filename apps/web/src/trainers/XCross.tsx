@@ -18,8 +18,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { strayControl } from "../input/focus-intent";
 import { isTouchScreen } from "../input/touch-screen";
 import { Choice } from "../screens/Choice";
+import { Segmented } from "../screens/Segmented";
 import { LOG, xcrossAttempt } from "./log";
 import { MovePad, padPress } from "./MovePad";
 import { Player } from "./Player";
@@ -182,6 +184,36 @@ export function XCross({ app, view, t }: TrainerProps) {
     return all.sort((a, b) => a.moves.length - b.moves.length);
   }, [task]);
   const main = useFocusOn(`${round}/${phase}/${task ? 1 : 0}`);
+  // The keys of the loop, set on each render below (they need the task in view).
+  const keys = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  useEffect(() => {
+    function down(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const go = event.code === "Space" || event.key === "Enter";
+      // A control a pointer pressed (a level, the tabs) gives Space and Enter back to the
+      // trainer, as on the timer (input/focus-intent.ts).
+      const stray = go ? strayControl(event.target) : null;
+      if (stray) {
+        if (event.key === "Enter") event.preventDefault();
+        stray.blur();
+      }
+      const target = stray ? null : event.target;
+      if (target instanceof Element) {
+        if (
+          target.closest(
+            "input, select, textarea, [contenteditable], [data-part='choice']",
+          )
+        )
+          return;
+        // A control the keyboard walked to keeps its own Space and Enter.
+        if (go && target.closest("button, a[href], summary")) return;
+      }
+      if (keys.current(event)) event.preventDefault();
+    }
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, []);
 
   const pairName = (slot: Slot, faces: Record<Face, Face>) =>
     t.pairOf(
@@ -189,6 +221,7 @@ export function XCross({ app, view, t }: TrainerProps) {
       t.colour[faces[slot[1] as Face]],
     );
 
+  keys.current = () => false;
   if (failed) return <p data-part="tr-note">{t.failed}</p>;
   if (!task || level === null || limit === null || cross === null)
     return (
@@ -263,6 +296,56 @@ export function XCross({ app, view, t }: TrainerProps) {
       : undefined;
   const crossFace = task.faces.D;
 
+  const choose = (each: "xcross" | "plus") => {
+    if (recorded.current === task) return;
+    recorded.current = task;
+    setChose(each);
+    add(
+      xcrossAttempt(
+        {
+          level: task.level,
+          scramble: task.scramble,
+          solution: null,
+          best,
+          planMs: performance.now() - task.shownAt,
+          solved: (each === "xcross") === worthIt(task.plan),
+        },
+        Date.now(),
+      ),
+    );
+  };
+  const asking = worth && chose === null;
+  const answered = phase === "revealed" && !checked && !worth;
+  // The practice loop from the keys alone (section 14c): Space or Enter shows the answers
+  // and goes on, X or C answers Worth it?, Y or N says how the real cube went.
+  keys.current = (event) => {
+    const go = event.code === "Space" || event.key === "Enter";
+    if (phase === "plan") {
+      if (asking) {
+        if (event.code === "KeyX") choose("xcross");
+        else if (event.code === "KeyC") choose("plus");
+        else return false;
+        return true;
+      }
+      if (go && !entering) {
+        reveal(null);
+        return true;
+      }
+      return false;
+    }
+    if (answered) {
+      if (event.code !== "KeyY" && event.code !== "KeyN") return false;
+      record(event.code === "KeyY", null);
+      setRound((n) => n + 1);
+      return true;
+    }
+    if (go) {
+      setRound((n) => n + 1);
+      return true;
+    }
+    return false;
+  };
+
   return (
     <section
       data-part="tr-task"
@@ -273,20 +356,13 @@ export function XCross({ app, view, t }: TrainerProps) {
         TEST ? rows.find((r) => r.key !== "cross")?.moves.join(" ") : undefined
       }
     >
-      <div data-part="tr-main">
-        <Player
-          held={task.plan.held}
-          moves={phase === "revealed" && shown ? shown.moves : []}
-          faces={task.faces}
-          marked={marked}
-          label={t.cube(t.colour[crossFace])}
-          words={t.player}
-          controls={phase === "revealed"}
-        />
-        <form data-part="tr-side" onSubmit={submit}>
+      <form data-part="tr-body" onSubmit={submit}>
+        <div data-part="tr-top">
           <p data-part="tr-scramble">{task.scramble}</p>
-          {phase === "plan" ? (
-            <>
+        </div>
+        <div data-part="tr-main">
+          <div data-part="tr-left">
+            {phase === "plan" && (
               <p
                 data-part="tr-clock"
                 role="timer"
@@ -296,122 +372,50 @@ export function XCross({ app, view, t }: TrainerProps) {
               >
                 {left ?? ""}
               </p>
-              {entering && (
-                <>
-                  <input
-                    ref={field}
-                    data-part="tr-field"
-                    type="text"
-                    aria-label={t.x.field}
-                    inputMode={touch ? "none" : "text"}
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={text}
-                    onChange={(event) => {
-                      setText(event.target.value);
+            )}
+          </div>
+          <Player
+            held={task.plan.held}
+            moves={phase === "revealed" && shown ? shown.moves : []}
+            faces={task.faces}
+            marked={marked}
+            label={t.cube(t.colour[crossFace])}
+            words={t.player}
+            controls={phase === "revealed"}
+          />
+          <div data-part="tr-aside">
+            {phase === "plan" && entering && (
+              <>
+                <input
+                  ref={field}
+                  data-part="tr-field"
+                  type="text"
+                  aria-label={t.x.field}
+                  inputMode={touch ? "none" : "text"}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={text}
+                  onChange={(event) => {
+                    setText(event.target.value);
+                    setNote(null);
+                  }}
+                />
+                {touch && (
+                  <MovePad
+                    label={t.x.pad}
+                    prime={t.x.prime}
+                    erase={t.x.erase}
+                    onKey={(key) => {
+                      setText((was) => padPress(was, key));
                       setNote(null);
                     }}
                   />
-                  {touch && (
-                    <MovePad
-                      label={t.x.pad}
-                      prime={t.x.prime}
-                      erase={t.x.erase}
-                      onKey={(key) => {
-                        setText((was) => padPress(was, key));
-                        setNote(null);
-                      }}
-                    />
-                  )}
-                </>
-              )}
-              <p data-part="tr-said" role="status">
-                {worth
-                  ? chose === null
-                    ? t.x.worth.ask
-                    : (chose === "xcross") === worthIt(task.plan)
-                      ? t.x.worth.right(best, task.plan.cross.length)
-                      : t.x.worth.wrong(best, task.plan.cross.length)
-                  : note}
-              </p>
-              {worth && chose !== null && note && (
-                <p data-part="tr-said" role="status">
-                  {note}
-                </p>
-              )}
-              {worth && chose === null ? (
-                <div data-part="tr-actions">
-                  {(["xcross", "plus"] as const).map((each, index) => (
-                    <button
-                      key={each}
-                      ref={index === 0 ? main : undefined}
-                      type="button"
-                      data-action="tr-worth"
-                      data-value={each}
-                      onClick={() => {
-                        if (recorded.current === task) return;
-                        recorded.current = task;
-                        setChose(each);
-                        add(
-                          xcrossAttempt(
-                            {
-                              level: task.level,
-                              scramble: task.scramble,
-                              solution: null,
-                              best,
-                              planMs: performance.now() - task.shownAt,
-                              solved:
-                                (each === "xcross") === worthIt(task.plan),
-                            },
-                            Date.now(),
-                          ),
-                        );
-                      }}
-                    >
-                      {each === "xcross" ? t.x.worth.xcross : t.x.worth.plus}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div data-part="tr-actions">
-                  <button
-                    ref={main}
-                    type="submit"
-                    data-action="tr-primary"
-                    // While the solution is being written the field keeps the
-                    // focus, as with the move keys. WebKit scrolls the page to
-                    // show the focused field and scrolls it back when the
-                    // field loses focus; that happened between press and
-                    // release, so the release landed on another key and the
-                    // check never ran.
-                    onPointerDown={
-                      entering ? (down) => down.preventDefault() : undefined
-                    }
-                  >
-                    {entering ? t.x.check : t.x.reveal}
-                  </button>
-                  {!entering && (
-                    <button
-                      type="button"
-                      data-action="tr-enter"
-                      onClick={() => {
-                        setEntering(true);
-                        requestAnimationFrame(() => field.current?.focus());
-                      }}
-                    >
-                      {t.x.enter}
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <p data-part="tr-verdict" role="status">
-                {verdict()}
-              </p>
+                )}
+              </>
+            )}
+            {phase === "revealed" && (
               <ol data-part="tr-solutions" aria-label={t.x.solutions}>
                 {rows.map((row) => {
                   const kind =
@@ -455,65 +459,150 @@ export function XCross({ app, view, t }: TrainerProps) {
                   );
                 })}
               </ol>
-              {checked || worth ? (
-                <div data-part="tr-actions">
-                  <button
-                    ref={main}
-                    type="button"
-                    data-action="tr-next"
-                    onClick={() => setRound((n) => n + 1)}
-                  >
-                    {t.next}
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <p data-part="tr-said">{t.x.how}</p>
-                  <div data-part="tr-actions">
-                    <button
-                      ref={main}
-                      type="button"
-                      data-action="tr-worked"
-                      onClick={() => {
-                        record(true, null);
-                        setRound((n) => n + 1);
-                      }}
-                    >
-                      {t.x.worked}
-                    </button>
-                    <button
-                      type="button"
-                      data-action="tr-missed"
-                      onClick={() => {
-                        record(false, null);
-                        setRound((n) => n + 1);
-                      }}
-                    >
-                      {t.x.missed}
-                    </button>
-                  </div>
-                </>
+            )}
+          </div>
+        </div>
+        <div data-part="tr-line">
+          {phase === "plan" ? (
+            <>
+              <p data-part="tr-said" role="status">
+                {worth
+                  ? chose === null
+                    ? t.x.worth.ask
+                    : (chose === "xcross") === worthIt(task.plan)
+                      ? t.x.worth.right(best, task.plan.cross.length)
+                      : t.x.worth.wrong(best, task.plan.cross.length)
+                  : note}
+              </p>
+              {worth && chose !== null && note && (
+                <p data-part="tr-said" role="status">
+                  {note}
+                </p>
               )}
             </>
+          ) : (
+            <>
+              <p data-part="tr-verdict" role="status">
+                {verdict()}
+              </p>
+              {answered && <p data-part="tr-said">{t.x.how}</p>}
+            </>
           )}
-        </form>
-      </div>
-      <div data-part="tr-options">
-        <fieldset data-part="train-show" aria-label={t.x.level}>
-          {X_LEVELS.map((id) => (
+        </div>
+        <div data-part="tr-actions" data-look="plates">
+          {phase === "plan" ? (
+            asking ? (
+              (["xcross", "plus"] as const).map((each, index) => (
+                <button
+                  key={each}
+                  ref={index === 0 ? main : undefined}
+                  type="button"
+                  data-action="tr-worth"
+                  data-value={each}
+                  data-look="plate"
+                  aria-keyshortcuts={each === "xcross" ? "X" : "C"}
+                  title={each === "xcross" ? "X" : "C"}
+                  onClick={() => choose(each)}
+                >
+                  {each === "xcross" ? t.x.worth.xcross : t.x.worth.plus}
+                </button>
+              ))
+            ) : (
+              <>
+                <button
+                  ref={main}
+                  type="submit"
+                  data-action="tr-primary"
+                  data-look="plate"
+                  data-weight="primary"
+                  aria-keyshortcuts={entering ? "Enter" : "Space"}
+                  // While the solution is being written the field keeps the
+                  // focus, as with the move keys. WebKit scrolls the page to
+                  // show the focused field and scrolls it back when the
+                  // field loses focus; that happened between press and
+                  // release, so the release landed on another key and the
+                  // check never ran.
+                  onPointerDown={
+                    entering ? (down) => down.preventDefault() : undefined
+                  }
+                >
+                  {entering ? t.x.check : t.x.reveal}
+                </button>
+                {!entering && (
+                  <button
+                    type="button"
+                    data-action="tr-enter"
+                    data-look="plate"
+                    onClick={() => {
+                      setEntering(true);
+                      requestAnimationFrame(() => field.current?.focus());
+                    }}
+                  >
+                    {t.x.enter}
+                  </button>
+                )}
+              </>
+            )
+          ) : answered ? (
+            <>
+              <button
+                ref={main}
+                type="button"
+                data-action="tr-worked"
+                data-look="plate"
+                data-weight="primary"
+                aria-keyshortcuts="Y"
+                title="Y"
+                onClick={() => {
+                  record(true, null);
+                  setRound((n) => n + 1);
+                }}
+              >
+                {t.x.worked}
+              </button>
+              <button
+                type="button"
+                data-action="tr-missed"
+                data-look="plate"
+                aria-keyshortcuts="N"
+                title="N"
+                onClick={() => {
+                  record(false, null);
+                  setRound((n) => n + 1);
+                }}
+              >
+                {t.x.missed}
+              </button>
+            </>
+          ) : (
             <button
-              key={id}
+              ref={main}
               type="button"
-              data-action="tr-level"
-              data-level={id}
-              aria-pressed={id === level}
-              title={t.x.levelNames[id]}
-              onClick={() => setLevel(id)}
+              data-action="tr-next"
+              data-look="plate"
+              data-weight="primary"
+              aria-keyshortcuts="Space"
+              onClick={() => setRound((n) => n + 1)}
             >
-              {t.x.levels[id]}
+              {t.next}
             </button>
-          ))}
-        </fieldset>
+          )}
+        </div>
+      </form>
+      <div data-part="tr-options">
+        <Segmented
+          part="train-show"
+          options={X_LEVELS}
+          value={level}
+          label={t.x.level}
+          name={(id) => t.x.levels[id]}
+          onChange={setLevel}
+          item={(id) => ({
+            "data-action": "tr-level",
+            "data-level": id,
+            title: t.x.levelNames[id],
+          })}
+        />
         <div data-part="tr-choices">
           <Choice
             value={cross === "own" ? own : cross}

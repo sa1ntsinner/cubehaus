@@ -20,7 +20,9 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  *   `recogMs` the time to answer; `grade` is `good` with place and orientation right,
  *   `hard` with the place right alone, `again` otherwise.
  * - `tr-pll`, `tr-oll`: `caseId` the case shown, `auf` the U turn it was shown at,
- *   `recogMs` the time to name it.
+ *   `recogMs` the time to name it; on a wrong answer `scramble` is the id of the case
+ *   picked (null on a right one, and on rows from before 2026-12-07), so the trainer
+ *   knows which cases the person takes for which.
  * - `tr-slow`: `caseId` the rate in turns per second (`3`, `2.5`), `scramble` the
  *   scramble, `recogMs` the inspection (null without one), `execMs` the run from the
  *   release to the stop; the ticks it took follow from the two (slow-coach.ts `ticksIn`).
@@ -137,7 +139,14 @@ export function pairAttempt(
 
 export function lookAttempt(
   set: "pll" | "oll",
-  entry: { caseId: string; auf: number; ms: number; wrong: boolean },
+  entry: {
+    caseId: string;
+    auf: number;
+    ms: number;
+    wrong: boolean;
+    /** The case picked, kept on a wrong answer. */
+    chose?: string;
+  },
   at: number,
 ): TrainerAttempt {
   return row(
@@ -146,7 +155,7 @@ export function lookAttempt(
       caseId: entry.caseId,
       mode: "picture",
       auf: entry.auf,
-      scramble: null,
+      scramble: entry.wrong ? (entry.chose ?? null) : null,
       recogMs: Math.round(entry.ms),
       missed: entry.wrong,
       grade: entry.wrong ? "again" : "good",
@@ -181,6 +190,17 @@ export function slowAttempt(
       at,
     ),
     execMs: Math.round(entry.runMs),
+  };
+}
+
+/** A PLL or OLL answer: the case shown, and the case picked when it was wrong. */
+export function lookPick(attempt: TrainerAttempt): {
+  caseId: string;
+  chose: string | null;
+} {
+  return {
+    caseId: attempt.caseId,
+    chose: attempt.missed ? attempt.scramble : null,
   };
 }
 

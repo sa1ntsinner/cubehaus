@@ -828,9 +828,9 @@ export function Train({
   };
   return (
     <Held.Provider value={faces}>
-      <main data-no-timer data-part="train" data-mode={mode}>
+      <main data-no-timer data-look="page" data-part="train" data-mode={mode}>
         <nav>
-          <a href="#/" data-action="train-close" data-back>
+          <a href="#/" data-action="train-close" data-back data-look="back">
             {words.timer}
           </a>
         </nav>
@@ -1038,6 +1038,7 @@ export function Train({
           <button
             type="button"
             data-action="dialog-close"
+            data-look="back"
             onClick={closeSetSheet}
           >
             {t.title}
@@ -1437,6 +1438,7 @@ function Learn({
           <a
             href={`#/train/${set}/learn`}
             data-action="train-group-close"
+            data-look="back"
             onClick={(click) => {
               click.preventDefault();
               ollcp?.onGroup(null);

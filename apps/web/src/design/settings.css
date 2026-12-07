@@ -4,45 +4,10 @@
  * file's line fill. The way back sits above the title, where the eye starts.
  */
 
-[data-part="settings"] {
-  box-sizing: border-box;
-  width: min(640px, 100%);
-  margin: 0 auto;
-  /* Its own margins, or the safe area where that is larger (DESIGN.md section 4). */
-  padding: calc(var(--s7) + env(safe-area-inset-top))
-    max(var(--s5), env(safe-area-inset-right))
-    calc(var(--s8) + env(safe-area-inset-bottom))
-    max(var(--s5), env(safe-area-inset-left));
-  font-family: var(--font-ui);
-  font-size: 15px;
-  color: var(--ink);
-}
+/* The column is the page's (controls.css): Settings lays its rows out in it. */
 [data-part="settings"] {
   animation: sheet-in 110ms var(--ease);
 }
-[data-part="settings"] h1 {
-  margin: var(--s5) 0 var(--s6);
-  font-weight: 600;
-  font-size: 28px;
-  line-height: 1.15;
-}
-[data-action="settings-close"] {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--dim);
-}
-[data-action="settings-close"]::before {
-  content: "←" / "";
-  margin-inline-end: var(--s2);
-  font-family: var(--font-mono);
-}
-@media (hover: hover) {
-  [data-action="settings-close"]:hover {
-    color: var(--ink);
-  }
-}
-
 /*
  * The header (owner, 2026-11-25, sketch C): three levels told apart by type, not boxes.
  * The title; beside it the account, the one shaded thing in the header; under them the
@@ -61,9 +26,6 @@
 [data-part="settings"] [data-part="settings-heading"] h1 {
   flex: none;
   margin: 0;
-  font-size: 32px;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
 }
 
 /* The account: a pill on the line fill, its target as tall as a finger. */
@@ -290,39 +252,11 @@
 }
 
 @media (max-width: 699px) {
-  [data-part="settings"] {
-    padding: calc(var(--s5) + env(safe-area-inset-top))
-      max(var(--s4), env(safe-area-inset-right))
-      calc(var(--s7) + env(safe-area-inset-bottom))
-      max(var(--s4), env(safe-area-inset-left));
-  }
-  [data-part="settings"] h1 {
-    margin: var(--s3) 0 var(--s5);
-    font-size: 24px;
-  }
   [data-part="settings-heading"] {
     margin: var(--s2) 0 var(--s4);
   }
-  [data-part="settings"] [data-part="settings-heading"] h1 {
-    font-size: 28px;
-  }
   [data-part="settings"] li {
     padding-block: var(--s1);
-  }
-  /* The row runs to the screen's edges, so a long one scrolls from edge to edge; its
-     first word still starts on the column's line. */
-  [data-part="settings-sections"][data-tabs] {
-    --tab-pad-max: 12px;
-    --page-l: max(var(--s4), env(safe-area-inset-left));
-    --page-r: max(var(--s4), env(safe-area-inset-right));
-    margin: 0 calc(-1 * var(--page-r)) var(--s5) calc(-1 * var(--page-l));
-  }
-  [data-part="settings-sections"][data-tabs] > [role="tablist"] {
-    padding-inline: calc(var(--page-l) - var(--tab-pad))
-      calc(var(--page-r) - var(--tab-pad));
-  }
-  [data-part="settings-sections"][data-tabs] [role="tab"] {
-    font-size: 15px;
   }
   /* One line per row, label left and choice right (2026-11-24): a long name takes a
      second line of its own rather than pushing its choice under it. */
@@ -732,18 +666,8 @@ li[data-setting="crossColours"] > span:first-child {
 /* A phone on its side (2026-11-24): the title and the sections take less of the short screen,
    so the rows start in view. */
 @media (max-height: 430px) and (orientation: landscape) and (pointer: coarse) {
-  [data-part="settings"] {
-    padding-top: calc(var(--s3) + env(safe-area-inset-top));
-  }
-  [data-part="settings"] h1 {
-    margin: 0 0 var(--s3);
-    font-size: 20px;
-  }
   [data-part="settings-heading"] {
-    margin: 0 0 var(--s2);
-  }
-  [data-part="settings"] [data-part="settings-heading"] h1 {
-    font-size: 20px;
+    margin: var(--s2) 0 var(--s2);
   }
   [data-part="settings-sections"][data-tabs] {
     margin-bottom: var(--s3);
@@ -856,4 +780,22 @@ li[data-setting="crossColours"] > span:first-child {
   li[data-setting="reset-all"]
   > [data-part="backup-confirm"] {
   margin-top: 0;
+}
+
+/* A wide window (the page is the window's, controls.css): the rows read in two columns,
+   each no wider than a row reads well, rather than one row stretched across the screen.
+   A row and its heading never part. */
+@media (min-width: 1100px) {
+  main[data-part="settings"]:not([data-screen])
+    > [data-part="settings-section"] {
+    columns: 2;
+    column-gap: var(--s8);
+  }
+  [data-part="settings-section"] li,
+  [data-part="settings-section"] [data-part="theme-editor"] {
+    break-inside: avoid;
+  }
+  [data-part="settings-section"] h2 {
+    break-after: avoid;
+  }
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { backToTimer } from "../navigation";
 import { Tabs } from "../screens/Tabs";
@@ -71,33 +71,6 @@ export function Trainers({
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
-  // A line of words that scrolls (a phone) fades out at an end where words go on.
-  const sets = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    const row = sets.current;
-    if (!row) return;
-    const edges = () => {
-      const more = row.scrollWidth - row.clientWidth;
-      row.toggleAttribute("data-more-start", more > 1 && row.scrollLeft > 1);
-      row.toggleAttribute("data-more-end", row.scrollLeft < more - 1);
-    };
-    edges();
-    row.addEventListener("scroll", edges, { passive: true });
-    const sized = new ResizeObserver(edges);
-    sized.observe(row);
-    return () => {
-      row.removeEventListener("scroll", edges);
-      sized.disconnect();
-    };
-  }, []);
-  // The trainer on show stays in sight in a line of words that scrolls (a phone).
-  useEffect(() => {
-    document
-      .querySelector<HTMLElement>(
-        `[data-action="trainer"][data-trainer="${id}"]`,
-      )
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [id]);
   const props = { app, view, t };
   // Slow turning times as the timer does: its screen is the surface a finger holds and
   // Space reaches (Slow.tsx), and only the frame round it is kept from the timer.
@@ -106,51 +79,45 @@ export function Trainers({
   return (
     <main
       data-no-timer={timed ? undefined : ""}
+      data-look="page"
       data-part="train"
       data-trainers={id}
       data-mode={mode}
     >
-      <nav data-no-timer={apart}>
-        <a href="#/" data-action="train-close" data-back>
+      <header data-part="trainers-head" data-no-timer={apart}>
+        <a href="#/" data-action="train-close" data-back data-look="back">
           {words.timer}
         </a>
-      </nav>
-      <h1 data-no-timer={apart}>{t.title}</h1>
-      <div data-part="train-bar" data-no-timer={apart}>
-        <p data-part="train-sets" ref={sets}>
-          {IDS.map((each) => (
-            <button
-              key={each}
-              type="button"
-              data-action="trainer"
-              data-trainer={each}
-              aria-pressed={each === id}
-              aria-label={
-                t.names[each].startsWith(t.tabs[each])
-                  ? t.names[each]
-                  : `${t.tabs[each]}, ${t.names[each]}`
-              }
-              onClick={() => go({ id: each })}
-            >
-              {t.tabs[each]}
-            </button>
-          ))}
-        </p>
-        <div data-part="train-modes">
-          <Tabs
-            part="train-mode-tabs"
-            ids={MODES}
-            selected={mode}
-            label={t.title}
-            name={(each) => t.modes[each]}
-            choose={(each) => go({ mode: each })}
-            item={(each) => ({
-              "data-action": "trainer-mode",
-              "data-mode": each,
-            })}
-          />
-        </div>
-      </div>
+        <h1>{t.title}</h1>
+        <Tabs
+          part="trainer-tabs"
+          ids={IDS}
+          selected={id}
+          label={t.title}
+          name={(each) => t.tabs[each]}
+          href={(each) => `#/trainers/${each}/${mode}`}
+          choose={(each) => go({ id: each })}
+          item={(each) => ({
+            "data-action": "trainer",
+            "data-trainer": each,
+            "aria-label": t.names[each].startsWith(t.tabs[each])
+              ? t.names[each]
+              : `${t.tabs[each]}, ${t.names[each]}`,
+          })}
+        />
+        <Tabs
+          part="train-mode-tabs"
+          ids={MODES}
+          selected={mode}
+          label={t.title}
+          name={(each) => t.modes[each]}
+          choose={(each) => go({ mode: each })}
+          item={(each) => ({
+            "data-action": "trainer-mode",
+            "data-mode": each,
+          })}
+        />
+      </header>
       {mode === "guide" ? (
         <Suspense fallback={null}>
           <Guide

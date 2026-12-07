@@ -50,7 +50,12 @@ export function Help({
       tabIndex={-1}
       onBlur={keepFocusInside}
     >
-      <button type="button" data-action="dialog-close" onClick={onClose}>
+      <button
+        type="button"
+        data-action="dialog-close"
+        data-look="back"
+        onClick={onClose}
+      >
         {closeLabel}
       </button>
       {!gestures && commandsLabel && onCommands && (

@@ -5,19 +5,17 @@
  * the rows of Settings at the same width.
  */
 
-[data-part="settings"][data-screen="account"] {
-  width: min(448px, 100%);
+/* The page is the window's (controls.css); the form keeps its narrow column on the
+   page's left edge, under the way back and the title. */
+[data-part="settings"][data-screen="account"] > :not([data-look="back"]) {
+  max-width: 448px;
 }
 [data-screen="account"] h1 {
-  margin: var(--s4) 0 var(--s6);
-  font-size: 32px;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
+  margin-bottom: var(--s6);
 }
 @media (max-width: 699px) {
   [data-screen="account"] h1 {
-    margin: var(--s2) 0 var(--s5);
-    font-size: 28px;
+    margin-bottom: var(--s5);
   }
 }
 

@@ -36,33 +36,16 @@ dialog[data-part="solve-history"][open] {
 /* The way back and the name: one row, the name centred on the screen as a title is. */
 [data-part="history-head"] {
   display: grid;
-  /* Room for the longest way back (`← Таймер`) on both sides keeps the name centred. */
-  grid-template-columns: 96px minmax(0, 1fr) 96px;
+  /* Room for the longest way back (`Таймер` on its plate) on both sides keeps the name centred. */
+  grid-template-columns: 128px minmax(0, 1fr) 128px;
   align-items: center;
   gap: var(--s2);
   min-height: 44px;
   padding: var(--s3) max(var(--s4), env(safe-area-inset-right)) var(--s2)
     max(var(--s4), env(safe-area-inset-left));
 }
-[data-part="history-head"] > button {
+[data-part="history-head"] > [data-look="back"] {
   justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--dim);
-  font: 400 15px var(--font-ui);
-  cursor: pointer;
-  transition: var(--press-t);
-}
-[data-part="history-head"] > button::before {
-  content: "←" / "";
-  margin-inline-end: var(--s2);
-  font-family: var(--font-mono);
 }
 [data-part="history-head"] > h1 {
   margin: 0;

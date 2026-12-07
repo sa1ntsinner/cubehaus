@@ -161,8 +161,13 @@ function Profile({ words, account, social, stats }: Props) {
         ? accountWords(language).title
         : words.backToTimer;
   return (
-    <main data-part="settings" data-screen="profile" data-no-timer>
-      <a href={origin} data-action="settings-close" data-back>
+    <main
+      data-look="page"
+      data-part="settings"
+      data-screen="profile"
+      data-no-timer
+    >
+      <a href={origin} data-action="settings-close" data-look="back" data-back>
         {back}
       </a>
       <ProfileView
@@ -297,8 +302,18 @@ function ProfileEdit({ words, account, social }: Props) {
   }
   if (!signedIn)
     return (
-      <main data-part="settings" data-screen="account" data-no-timer>
-        <a href="#/profile" data-action="settings-close" data-back>
+      <main
+        data-look="page"
+        data-part="settings"
+        data-screen="account"
+        data-no-timer
+      >
+        <a
+          href="#/profile"
+          data-action="settings-close"
+          data-look="back"
+          data-back
+        >
           {t.title}
         </a>
         <h1>{t.title}</h1>
@@ -309,12 +324,18 @@ function ProfileEdit({ words, account, social }: Props) {
     );
   return (
     <main
+      data-look="page"
       data-part="settings"
       data-screen="account"
       data-view="profile-edit"
       data-no-timer
     >
-      <a href="#/profile" data-action="settings-close" data-back>
+      <a
+        href="#/profile"
+        data-action="settings-close"
+        data-look="back"
+        data-back
+      >
         {t.title}
       </a>
       <h1>{t.title}</h1>
@@ -548,12 +569,18 @@ function People({ words, account, social }: Props) {
   }
   return (
     <main
+      data-look="page"
       data-part="settings"
       data-screen="account"
       data-view="people"
       data-no-timer
     >
-      <a href="#/profile" data-action="settings-close" data-back>
+      <a
+        href="#/profile"
+        data-action="settings-close"
+        data-look="back"
+        data-back
+      >
         {t.title}
       </a>
       <h1>{t.people}</h1>
@@ -718,8 +745,18 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
     }
   }
   return (
-    <main data-part="settings" data-screen="profile" data-no-timer>
-      <a href="#/people" data-action="settings-close" data-back>
+    <main
+      data-look="page"
+      data-part="settings"
+      data-screen="profile"
+      data-no-timer
+    >
+      <a
+        href="#/people"
+        data-action="settings-close"
+        data-look="back"
+        data-back
+      >
         {t.people}
       </a>
       {(!handle || missing) && (

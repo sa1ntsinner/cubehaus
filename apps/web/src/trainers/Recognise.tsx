@@ -8,6 +8,12 @@ import {
   weakest,
 } from "@cubehaus/algs/recognition";
 import {
+  confusions,
+  difference,
+  optionsFor,
+  rivalTiers,
+} from "@cubehaus/algs/rivals";
+import {
   loadTrainerSet,
   pictureOf,
   pllArrows,
@@ -24,8 +30,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { strayControl } from "../input/focus-intent";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
-import { LOG, lookAttempt } from "./log";
+import { LOG, lookAttempt, lookPick } from "./log";
+import "./look-alikes.css";
 import { SideView } from "./SideView";
 import {
   chance,
@@ -40,10 +48,24 @@ const GROUPS = ["all", "cross", "dot", "line", "L", "corners"] as const;
 type Group = (typeof GROUPS)[number];
 const isGroup = (value: string): value is Group =>
   (GROUPS as readonly string[]).includes(value);
+/** How the answer is given: among the case's look-alikes, or from the whole set. */
+const MODES = ["near", "all"] as const;
+type Mode = (typeof MODES)[number];
+const isMode = (value: string): value is Mode =>
+  (MODES as readonly string[]).includes(value);
 /** A right answer stays on show this long before the next case. */
 const RIGHT_MS = 500;
+/** Keys this soon after a wrong answer are the same press, not a wish to go on. */
+const WRONG_HOLD_MS = 300;
 
-type Shown = { c: TrainerCaseData; auf: number; colour: number; view: string };
+type Shown = {
+  c: TrainerCaseData;
+  auf: number;
+  colour: number;
+  view: string;
+  /** Look-alikes: the options, in the order shown (the digit keys). */
+  options: readonly TrainerCaseData[];
+};
 type Result = { right: boolean; ms: number; chosen: TrainerCaseData };
 
 /** The picture of a case in the list of answers and beside a wrong one. */
@@ -87,12 +109,20 @@ export function Recognise({
     "all",
     isGroup,
   );
+  const [mode, setMode] = useStored(
+    app,
+    view,
+    "trainers.look.answer",
+    "near",
+    isMode,
+  );
   const [cases, setCases] = useState<readonly TrainerCaseData[] | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const shownAt = useRef(0);
   const typed = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const answered = useRef<Shown | null>(null);
+  const wrongAt = useRef(0);
   const next = useRef<HTMLButtonElement>(null);
   const faces = useMemo(
     () => holdingFaces(view.settings.holding) as Record<string, string>,
@@ -128,9 +158,39 @@ export function Recognise({
       })),
     [attempts],
   );
-  const latest = useRef({ answers, pool });
-  latest.current = { answers, pool };
+  const tiers = useMemo(
+    () => (cases ? rivalTiers(set, cases) : null),
+    [set, cases],
+  );
+  const confused = useMemo(
+    () => confusions((attempts ?? []).map(lookPick)),
+    [attempts],
+  );
+  const latest = useRef({ answers, pool, tiers, confused, mode, cases });
+  latest.current = { answers, pool, tiers, confused, mode, cases };
 
+  /** Look-alikes: the case and its rivals, shuffled. */
+  const optionsOf = useCallback((c: TrainerCaseData) => {
+    const { tiers, confused, mode, pool, cases } = latest.current;
+    if (mode !== "near" || !tiers || !cases || !pool) return [];
+    const ids = optionsFor(
+      c.id,
+      tiers,
+      confused,
+      new Set(pool.map((each) => each.id)),
+    );
+    const found = ids
+      .map((id) => cases.find((each) => each.id === id))
+      .filter((each): each is TrainerCaseData => each !== undefined);
+    for (let i = found.length - 1; i > 0; i--) {
+      const j = Math.floor(chance() * (i + 1));
+      [found[i], found[j]] = [
+        found[j] as TrainerCaseData,
+        found[i] as TrainerCaseData,
+      ];
+    }
+    return found;
+  }, []);
   const draw = useCallback(
     (last: string | null) => {
       const from = latest.current.pool;
@@ -147,15 +207,21 @@ export function Recognise({
       const colour = set === "pll" ? Math.floor(chance() * 4) : 0;
       typed.current = { text: "", at: 0 };
       setResult(null);
-      setShown({ c, auf, colour, view: viewOf(c, auf, colour, set === "oll") });
+      setShown({
+        c,
+        auf,
+        colour,
+        view: viewOf(c, auf, colour, set === "oll"),
+        options: optionsOf(c),
+      });
     },
-    [set],
+    [set, optionsOf],
   );
-  const ready = pool !== null && attempts !== null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: replace the old case before the new group is painted.
+  const ready = pool !== null && attempts !== null && mode !== null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: replace the old case before the new group or answers are painted.
   useLayoutEffect(() => {
     if (ready) draw(null);
-  }, [ready, pool, draw]);
+  }, [ready, pool, mode, draw]);
   // The clock starts with the frame that shows the picture.
   useEffect(() => {
     if (!shown) return;
@@ -175,10 +241,17 @@ export function Recognise({
       add(
         lookAttempt(
           set,
-          { caseId: shown.c.id, auf: shown.auf, ms, wrong: !right },
+          {
+            caseId: shown.c.id,
+            auf: shown.auf,
+            ms,
+            wrong: !right,
+            chose: chosen.id,
+          },
           Date.now(),
         ),
       );
+      wrongAt.current = performance.now();
       setResult({ right, ms, chosen });
     },
     [shown, add, set],
@@ -187,15 +260,78 @@ export function Recognise({
   useEffect(() => {
     if (!result) return;
     if (!result.right) {
-      next.current?.focus({ preventScroll: true });
+      // Look-alikes go on by any key; the focus stays where it was.
+      if (latest.current.mode === "all")
+        next.current?.focus({ preventScroll: true });
       return;
     }
     const timer = window.setTimeout(onward, RIGHT_MS);
     return () => window.clearTimeout(timer);
   }, [result, onward]);
 
+  // Look-alikes: a digit picks an option; after an answer any key goes on. Space and
+  // Enter belong to the round, whatever a pointer pressed last (as in Cross).
+  useEffect(() => {
+    if (mode !== "near") return;
+    function key(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      )
+        return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [data-part='choice']"))
+        return;
+      const go = event.code === "Space" || event.key === "Enter";
+      if (go) {
+        const stray = strayControl(event.target);
+        if (stray) stray.blur();
+        // A control the keyboard walked to keeps its own Space and Enter.
+        else if (target?.closest("button, a, summary")) return;
+      }
+      if (!shown) return;
+      if (result) {
+        if (event.key.length !== 1 && !go) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        if (
+          !result.right &&
+          performance.now() - wrongAt.current < WRONG_HOLD_MS
+        )
+          return;
+        onward();
+        return;
+      }
+      if (go) {
+        event.preventDefault();
+        return;
+      }
+      if (event.repeat || !/^[1-9]$/.test(event.key)) return;
+      const chosen = shown.options[Number(event.key) - 1];
+      if (!chosen) return;
+      event.preventDefault();
+      answer(chosen, event.timeStamp);
+    }
+    // A button activates on the release of Space: kept from doing it twice.
+    function up(event: KeyboardEvent) {
+      if (event.code !== "Space") return;
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("button, a, summary, input, textarea"))
+        event.preventDefault();
+    }
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", up);
+    };
+  }, [mode, shown, result, answer, onward]);
+
   // Typed answers: a PLL by its name (T, Ja), an OLL by its number and Enter.
   useEffect(() => {
+    if (mode !== "all") return;
     function key(event: KeyboardEvent) {
       if (
         event.defaultPrevented ||
@@ -257,7 +393,7 @@ export function Recognise({
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [pool, shown, result, set, answer, onward]);
+  }, [mode, pool, shown, result, set, answer, onward]);
 
   // The answers' columns as laid out, for the rows and the arrows.
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
@@ -331,10 +467,12 @@ export function Recognise({
     );
 
   const whole = recolour(pictureOf(shown.c, shown.auf), shown.colour);
+  const near = mode === "near";
   return (
     <section
       data-part="tr-task"
       data-trainer={set}
+      data-answer={mode ?? undefined}
       data-phase={result ? (result.right ? "right" : "wrong") : "ask"}
       data-test-answer={TEST ? shown.c.label : undefined}
     >
@@ -344,110 +482,141 @@ export function Recognise({
           {result?.right && `${shown.c.label} · ${t.look.time(result.ms)}`}
         </p>
       </div>
-      <div data-part="tr-board">
-        {result && !result.right && (
-          <div data-part="tr-answer" role="status">
-            <span
-              data-part="tr-whole"
-              role="img"
-              aria-label={t.look.whole(shown.c.label)}
-            >
-              <Tile set={set} stickers={whole} faces={faces} arrows />
-            </span>
-            <div data-part="tr-told">
-              <p data-part="tr-verdict">
-                {t.look.was(shown.c.label)} {t.look.chose(result.chosen.label)}
+      {near ? (
+        <LookAlikes
+          set={set}
+          shown={shown}
+          result={result}
+          faces={faces}
+          t={t}
+          onPick={answer}
+          onNext={onward}
+        />
+      ) : (
+        <div data-part="tr-board">
+          {result && !result.right && (
+            <div data-part="tr-answer" role="status">
+              <span
+                data-part="tr-whole"
+                role="img"
+                aria-label={t.look.whole(shown.c.label)}
+              >
+                <Tile set={set} stickers={whole} faces={faces} arrows />
+              </span>
+              <div data-part="tr-told">
+                <p data-part="tr-verdict">
+                  {t.look.was(shown.c.label)}{" "}
+                  {t.look.chose(result.chosen.label)}
+                </p>
+                {table && (
+                  <ul data-part="tr-facts">
+                    {identifyingFacts(shown.view, table).map((fact) => (
+                      <li key={JSON.stringify(fact)}>{t.fact(fact)}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <p data-part="tr-actions">
+                <button
+                  ref={next}
+                  type="button"
+                  data-action="tr-next"
+                  onClick={onward}
+                >
+                  {t.next}
+                </button>
+                <a
+                  href={`#/train/${set}/learn`}
+                  data-action="tr-open-case"
+                  onClick={() => {
+                    try {
+                      sessionStorage.setItem("cubehaus.train.open", shown.c.id);
+                    } catch {}
+                  }}
+                >
+                  {t.look.open(shown.c.label)}
+                </a>
               </p>
-              {table && (
-                <ul data-part="tr-facts">
-                  {identifyingFacts(shown.view, table).map((fact) => (
-                    <li key={JSON.stringify(fact)}>{t.fact(fact)}</li>
-                  ))}
-                </ul>
-              )}
             </div>
-            <p data-part="tr-actions">
-              <button
-                ref={next}
-                type="button"
-                data-action="tr-next"
-                onClick={onward}
-              >
-                {t.next}
-              </button>
-              <a
-                href={`#/train/${set}/learn`}
-                data-action="tr-open-case"
-                onClick={() => {
-                  try {
-                    sessionStorage.setItem("cubehaus.train.open", shown.c.id);
-                  } catch {}
-                }}
-              >
-                {t.look.open(shown.c.label)}
-              </a>
-            </p>
-          </div>
-        )}
-        {/* One Tab stop, walked by the arrows like the file of solves. The rows a screen
+          )}
+          {/* One Tab stop, walked by the arrows like the file of solves. The rows a screen
             reader counts are the rows on the screen. */}
-        {/* biome-ignore lint/a11y/useSemanticElements: a layout grid whose columns follow the width; a table cannot. */}
-        <div
-          ref={setGrid}
-          role="grid"
-          data-part="tr-tiles"
-          data-set={set}
-          aria-label={t.look.which}
-          onKeyDown={walk}
-        >
-          {rows.map((row) => (
-            // biome-ignore lint/a11y/useSemanticElements: rows of the layout grid above.
-            // biome-ignore lint/a11y/useFocusableInteractive: its answer takes the focus.
-            <div key={row[0]?.id} role="row" data-part="tr-tile-row">
-              {row.map((c) => (
-                // biome-ignore lint/a11y/useSemanticElements: a cell of the layout grid above.
-                // biome-ignore lint/a11y/useFocusableInteractive: its answer takes the focus.
-                <div key={c.id} role="gridcell" data-part="tr-tile-cell">
-                  <button
-                    type="button"
-                    data-action="tr-answer"
-                    data-case={c.label}
-                    data-right={result && c.id === shown.c.id ? "" : undefined}
-                    data-wrong={
-                      result && !result.right && c.id === result.chosen.id
-                        ? ""
-                        : undefined
-                    }
-                    aria-label={c.label}
-                    tabIndex={c.id === stop ? 0 : -1}
-                    disabled={result !== null && !result.right}
-                    onFocus={() => setStopId(c.id)}
-                    onClick={(event) => {
-                      if (result?.right) onward();
-                      else answer(c, event.timeStamp);
-                    }}
-                  >
-                    <Tile
-                      set={set}
-                      stickers={pictureOf(c)}
-                      faces={faces}
-                      arrows
-                    />
-                    <span data-part="tr-tile-name">
-                      {set === "oll" ? c.label.replace("OLL ", "") : c.label}
-                    </span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          ))}
+          {/* biome-ignore lint/a11y/useSemanticElements: a layout grid whose columns follow the width; a table cannot. */}
+          <div
+            ref={setGrid}
+            role="grid"
+            data-part="tr-tiles"
+            data-set={set}
+            aria-label={t.look.which}
+            onKeyDown={walk}
+          >
+            {rows.map((row) => (
+              // biome-ignore lint/a11y/useSemanticElements: rows of the layout grid above.
+              // biome-ignore lint/a11y/useFocusableInteractive: its answer takes the focus.
+              <div key={row[0]?.id} role="row" data-part="tr-tile-row">
+                {row.map((c) => (
+                  // biome-ignore lint/a11y/useSemanticElements: a cell of the layout grid above.
+                  // biome-ignore lint/a11y/useFocusableInteractive: its answer takes the focus.
+                  <div key={c.id} role="gridcell" data-part="tr-tile-cell">
+                    <button
+                      type="button"
+                      data-action="tr-answer"
+                      data-case={c.label}
+                      data-right={
+                        result && c.id === shown.c.id ? "" : undefined
+                      }
+                      data-wrong={
+                        result && !result.right && c.id === result.chosen.id
+                          ? ""
+                          : undefined
+                      }
+                      aria-label={c.label}
+                      tabIndex={c.id === stop ? 0 : -1}
+                      disabled={result !== null && !result.right}
+                      onFocus={() => setStopId(c.id)}
+                      onClick={(event) => {
+                        if (result?.right) onward();
+                        else answer(c, event.timeStamp);
+                      }}
+                    >
+                      <Tile
+                        set={set}
+                        stickers={pictureOf(c)}
+                        faces={faces}
+                        arrows
+                      />
+                      <span data-part="tr-tile-name">
+                        {set === "oll" ? c.label.replace("OLL ", "") : c.label}
+                      </span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
-      <p data-part="tr-keys">
-        {set === "pll" ? t.look.keysPll : t.look.keysOll}
-      </p>
-      {set === "oll" && (
-        <div data-part="tr-options">
+      )}
+      {!near && (
+        <p data-part="tr-keys">
+          {set === "pll" ? t.look.keysPll : t.look.keysOll}
+        </p>
+      )}
+      <div data-part="tr-options">
+        <fieldset data-part="rec-mode" aria-label={t.look.answers}>
+          {MODES.map((id) => (
+            <button
+              key={id}
+              type="button"
+              data-action="rec-mode"
+              data-mode={id}
+              aria-pressed={id === mode}
+              onClick={() => setMode(id)}
+            >
+              {t.look.mode[id]}
+            </button>
+          ))}
+        </fieldset>
+        {set === "oll" && (
           <fieldset data-part="train-show" aria-label={t.look.groups}>
             {GROUPS.map((id) => (
               <button
@@ -462,8 +631,8 @@ export function Recognise({
               </button>
             ))}
           </fieldset>
-        </div>
-      )}
+        )}
+      </div>
       <ProgressLine
         attempts={attempts}
         t={t}
@@ -506,5 +675,114 @@ export function Recognise({
         </section>
       )}
     </section>
+  );
+}
+
+/**
+ * Look-alikes (DESIGN.md section 14c): the case's rivals as plates under the picture, each
+ * the app's own case picture in its usual orientation with its name and, with keys, its
+ * digit. A wrong answer leaves the right plate and the chosen one standing, the chosen
+ * one turned to the right one's angle and both with every sticker but those that differ
+ * quieted: that is the lesson. Any key, or a press on a plate or `Next`, goes on.
+ */
+function LookAlikes({
+  set,
+  shown,
+  result,
+  faces,
+  t,
+  onPick,
+  onNext,
+}: {
+  set: "pll" | "oll";
+  shown: Shown;
+  result: Result | null;
+  faces: Record<string, string>;
+  t: TrainerProps["t"];
+  onPick: (chosen: TrainerCaseData, at: number) => void;
+  onNext: () => void;
+}) {
+  const wrong = result && !result.right ? result : null;
+  const told = useMemo(
+    () => (wrong ? difference(set, shown.c, wrong.chosen) : null),
+    [wrong, set, shown.c],
+  );
+  const marks = useMemo(
+    () => (told ? new Set(told.differ) : undefined),
+    [told],
+  );
+  const name = (c: TrainerCaseData) =>
+    set === "oll" ? c.label.replace("OLL ", "") : c.label;
+  return (
+    <div data-part="rec-board">
+      <fieldset
+        data-part="rec-options"
+        data-count={shown.options.length}
+        aria-label={t.look.which}
+      >
+        {shown.options.map((c, index) => {
+          const isRight = result !== null && c.id === shown.c.id;
+          const isChosen = wrong !== null && c.id === wrong.chosen.id;
+          const stickers = isChosen && told ? told.chosen : pictureOf(c);
+          return (
+            <button
+              key={c.id}
+              type="button"
+              data-part="rec-option"
+              data-action="rec-pick"
+              data-case={c.label}
+              data-key={index + 1}
+              data-right={isRight || undefined}
+              data-wrong={isChosen || undefined}
+              data-aside={(wrong && !isRight && !isChosen) || undefined}
+              aria-keyshortcuts={String(index + 1)}
+              onClick={(event) => {
+                if (result) onNext();
+                else onPick(c, event.timeStamp);
+              }}
+            >
+              <span data-part="rec-option-key" aria-hidden="true">
+                {index + 1}
+              </span>
+              <CaseDiagram
+                stickers={stickers}
+                faces={faces}
+                orientationOnly={set === "oll"}
+                arrows={
+                  set === "pll" && !wrong ? pllArrows(stickers) : undefined
+                }
+                marks={wrong && (isRight || isChosen) ? marks : undefined}
+              />
+              <span data-part="rec-option-name">{name(c)}</span>
+            </button>
+          );
+        })}
+      </fieldset>
+      <div data-part="rec-result" role="status">
+        {wrong && (
+          <>
+            <p data-part="tr-verdict">
+              {t.look.was(shown.c.label)} {t.look.chose(wrong.chosen.label)}
+            </p>
+            <p data-part="rec-actions">
+              <button type="button" data-action="tr-next" onClick={onNext}>
+                {t.next}
+              </button>
+              <a
+                href={`#/train/${set}/learn`}
+                data-action="tr-open-case"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem("cubehaus.train.open", shown.c.id);
+                  } catch {}
+                }}
+              >
+                {t.look.open(shown.c.label)}
+              </a>
+            </p>
+          </>
+        )}
+      </div>
+    </div>
   );
 }

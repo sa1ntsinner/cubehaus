@@ -3,6 +3,7 @@ import {
   crossAttempt,
   LOG,
   lookAttempt,
+  lookPick,
   pairAttempt,
   progressOf,
   shortestOf,
@@ -133,7 +134,23 @@ describe("what a trainer writes down", () => {
       recogMs: 812,
       missed: true,
       mode: "picture",
+      scramble: null,
     });
+    // The case picked is kept on a wrong answer, never on a right one.
+    const wrong = lookAttempt(
+      "oll",
+      { caseId: "oll-a", auf: 0, ms: 900, wrong: true, chose: "oll-b" },
+      1,
+    );
+    expect(wrong.scramble).toBe("oll-b");
+    expect(lookPick(wrong)).toEqual({ caseId: "oll-a", chose: "oll-b" });
+    const right = lookAttempt(
+      "oll",
+      { caseId: "oll-a", auf: 0, ms: 900, wrong: false, chose: "oll-a" },
+      1,
+    );
+    expect(right.scramble).toBeNull();
+    expect(lookPick(right)).toEqual({ caseId: "oll-a", chose: null });
   });
 
   it("sums the last twenty attempts and the twenty before, for one level when asked", () => {

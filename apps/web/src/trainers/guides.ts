@@ -245,7 +245,9 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       {
         steps: [
           "Answer without the clock in mind until the answers are right.",
-          "After a wrong answer, read the facts shown under the picture, then find them in the picture.",
+          "Look-alikes, the usual way: under the picture stand only the cases it is taken for, such as the four G perms, or Ja, Jb, Ra and Rb. Pick one by its digit, or tap it. Cases you have mixed up yourself join them.",
+          "After a wrong answer, the right case and yours stay side by side, with only the stickers that differ left bright. Find them in the picture, then press any key.",
+          "All asks for the case among all 21, typed by name. Use it once the look-alikes are easy.",
           "Cases that are missed or slow come back more often. The list under the trainer names them.",
         ],
       },
@@ -279,6 +281,14 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         p: "The trainer can be limited to one group. Learn each group as shapes, not as numbers: the answer comes from the picture.",
       },
       { table: "oll" },
+      { h: "How to practise" },
+      {
+        steps: [
+          "Look-alikes, the usual way: under the picture stand only the cases with the same top, such as 18 and 19, and when the top alone is not enough their mirrors, such as 7, 8, 11 and 12. Pick one by its digit, or tap it. Cases you have mixed up yourself join them.",
+          "After a wrong answer, the right case and yours stay side by side, with only the stickers that differ left bright. Press any key to go on.",
+          "All asks for the case among all 57, typed by number and Enter.",
+        ],
+      },
       { h: "What is not here" },
       {
         p: "Predicting the PLL while finishing the OLL is a separate skill. This trainer does not drill it.",
@@ -495,7 +505,9 @@ const ru: typeof en = {
       {
         steps: [
           "Пока ответы не станут верными, не думайте о времени.",
-          "После ошибки прочитайте признаки под картинкой и найдите их на картинке.",
+          "«Похожие», обычный способ: под картинкой только те случаи, с которыми её путают, например четыре G или Ja, Jb, Ra и Rb. Выберите цифрой или нажатием. Случаи, которые вы сами путали, добавляются к ним.",
+          "После ошибки верный случай и ваш стоят рядом, яркими остаются только различающиеся наклейки. Найдите их на картинке и нажмите любую клавишу.",
+          "«Все» — выбор из всех 21 случаев, название вводится с клавиатуры. Переходите к нему, когда похожие уже не путаются.",
           "Случаи с ошибками и медленные случаи показываются чаще. Они перечислены под тренажёром.",
         ],
       },
@@ -529,6 +541,14 @@ const ru: typeof en = {
         p: "Тренажёр можно ограничить одной группой. Учите группу как фигуры, а не как номера: ответ читается с картинки.",
       },
       { table: "oll" },
+      { h: "Как тренироваться" },
+      {
+        steps: [
+          "«Похожие», обычный способ: под картинкой только случаи с тем же верхом, например 18 и 19, а когда одного верха мало, и их зеркальные, например 7, 8, 11 и 12. Выберите цифрой или нажатием. Случаи, которые вы сами путали, добавляются к ним.",
+          "После ошибки верный случай и ваш стоят рядом, яркими остаются только различающиеся наклейки. Нажмите любую клавишу, чтобы продолжить.",
+          "«Все» — выбор из всех 57 случаев: номер и Enter.",
+        ],
+      },
       { h: "Чего здесь нет" },
       {
         p: "Предсказание PLL при завершении OLL — отдельный навык. Этот тренажёр его не отрабатывает.",

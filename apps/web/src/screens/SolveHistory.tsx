@@ -96,7 +96,12 @@ export function SolveHistory({
       }}
     >
       <header data-part="history-head">
-        <button type="button" data-action="dialog-close" onClick={close}>
+        <button
+          type="button"
+          data-action="dialog-close"
+          data-look="back"
+          onClick={close}
+        >
           {words.backToTimer}
         </button>
         <h1 id={heading}>{view.current?.name ?? words.solveHistory}</h1>

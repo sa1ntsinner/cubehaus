@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./trainer": "./src/trainer.ts",
     "./ollcp": "./src/ollcp-set.ts",
-    "./recognition": "./src/recognition.ts"
+    "./recognition": "./src/recognition.ts",
+    "./rivals": "./src/rivals.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

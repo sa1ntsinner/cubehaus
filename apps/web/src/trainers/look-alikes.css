@@ -1,0 +1,317 @@
+/*
+ * PLL and OLL at one look, answered among look-alikes (Recognise.tsx `LookAlikes`,
+ * DESIGN.md section 14c). Composed as Slow turning is: the picture on top, the options
+ * under it as plates, the choices at the foot as a segmented plate. Each option is a
+ * plate on the `line` fill holding the case's picture, its name and, with keys, its digit;
+ * a result is told by the plate's fill, the app's `pb` and `error` mixed in lightly, and
+ * the plates not in the lesson step back. No line under anything (section 17b).
+ * Hooks: [data-part="rec-board"], [data-part="rec-options"][data-count],
+ * [data-part="rec-option"] with data-right / data-wrong / data-aside,
+ * [data-part="rec-option-key"], [data-part="rec-option-name"], [data-part="rec-result"],
+ * [data-part="rec-actions"], [data-part="rec-mode"].
+ */
+[data-part="rec-board"] {
+  display: grid;
+  justify-items: center;
+  gap: var(--s4);
+  margin-top: var(--s3);
+}
+[data-part="rec-options"] {
+  --cols: 4;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 176px));
+  justify-content: center;
+  gap: var(--s3);
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-part="rec-options"][data-count="2"] {
+  --cols: 2;
+}
+[data-part="rec-options"][data-count="3"] {
+  --cols: 3;
+}
+[data-part="rec-options"][data-count="5"] {
+  --cols: 5;
+}
+[data-part="rec-options"][data-count="6"] {
+  --cols: 6;
+}
+[data-part="rec-options"]:is([data-count="7"], [data-count="8"]) {
+  --cols: 4;
+}
+[data-part="rec-options"][data-count="9"] {
+  --cols: 5;
+}
+[data-part="rec-option"] {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  padding: var(--s4) var(--s3) var(--s3);
+  border: 0;
+  border-radius: 20px;
+  background: var(--line);
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease,
+    var(--press-t);
+}
+main[data-part="train"] [data-part="rec-option"] [data-part="case-diagram"] {
+  transition: opacity 160ms ease;
+  width: 100%;
+  max-width: 128px;
+  height: auto;
+  aspect-ratio: 1;
+}
+[data-part="rec-option-name"] {
+  font: 500 16px / 20px var(--font-mono);
+  color: var(--ink);
+}
+/* The digit that picks it: quiet, in the plate's corner; never on a touch screen. */
+[data-part="rec-option-key"] {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 14px;
+  font: 500 13px / 1 var(--font-mono);
+  color: var(--gutter);
+}
+@media (hover: none) and (pointer: coarse) {
+  [data-part="rec-option-key"] {
+    display: none;
+  }
+}
+[data-part="rec-option"]:active {
+  scale: var(--press);
+}
+[data-part="rec-option"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  [data-part="rec-option"]:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+  }
+}
+/* The fill says it; the trainers' result outline is not drawn here. */
+[data-part="tr-task"] [data-part="rec-option"]:is([data-right], [data-wrong]) {
+  outline: 0;
+  box-shadow: none;
+}
+[data-part="rec-option"][data-right] {
+  background: color-mix(in srgb, var(--line), var(--pb) 24%);
+}
+[data-part="rec-option"][data-wrong] {
+  background: color-mix(in srgb, var(--line), var(--error) 24%);
+}
+/* Not in the lesson: the plate and its picture step back, its name stays readable. */
+[data-part="rec-option"][data-aside] {
+  background: color-mix(in srgb, var(--line) 50%, var(--ground));
+}
+main[data-part="train"]
+  [data-part="rec-option"][data-aside]
+  > [data-part="case-diagram"] {
+  opacity: 0.25;
+}
+[data-part="rec-option"][data-aside] > [data-part="rec-option-name"] {
+  color: var(--gutter);
+}
+
+/* Under the plates: after a wrong answer, what it was and the ways on. Its room is kept
+   at every phase, so nothing below moves. */
+[data-part="rec-result"] {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--s3);
+  min-height: 108px;
+  text-align: center;
+}
+[data-part="rec-result"] > [data-part="tr-verdict"] {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+}
+[data-part="rec-actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s3);
+  margin: 0;
+}
+[data-part="rec-actions"] > :is(button, a) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  margin: 0;
+  padding: 0 var(--s5);
+  border: 0;
+  border-radius: 24px;
+  background: var(--line);
+  color: var(--dim);
+  font: 500 16px / 1 var(--font-ui);
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    var(--press-t);
+}
+[data-part="rec-actions"] > :first-child {
+  background: color-mix(in srgb, var(--line), var(--ink) 14%);
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="rec-actions"] > :is(button, a):active {
+  scale: var(--press);
+}
+[data-part="rec-actions"] > :is(button, a):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  [data-part="rec-actions"] > :is(button, a):hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+    color: var(--ink);
+  }
+  [data-part="rec-actions"] > :first-child:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 18%);
+  }
+}
+
+/* Look-alikes or the whole set: one segmented plate, the one in use brighter. */
+[data-part="rec-mode"] {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--line);
+}
+[data-part="rec-mode"] > button {
+  box-sizing: border-box;
+  min-width: 48px;
+  height: 44px;
+  margin: 0;
+  padding: 0 var(--s4);
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--dim);
+  font: 500 15px / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    var(--press-t);
+}
+[data-part="rec-mode"] > button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--line), var(--ink) 14%);
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="rec-mode"] > button:active {
+  scale: var(--press);
+}
+[data-part="rec-mode"] > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  [data-part="rec-mode"] > button:not([aria-pressed="true"]):hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 7%);
+    color: var(--ink);
+  }
+}
+
+/* A phone: four as two by two and more in threes, so each picture stays large. */
+@media (max-width: 699px) {
+  [data-part="rec-options"] {
+    gap: var(--s2);
+  }
+  [data-part="rec-options"]:is([data-count="4"]) {
+    --cols: 2;
+  }
+  [data-part="rec-options"]:is(
+    [data-count="5"],
+    [data-count="6"],
+    [data-count="7"],
+    [data-count="8"],
+    [data-count="9"]
+  ) {
+    --cols: 3;
+  }
+  [data-part="rec-options"][data-count="4"] {
+    max-width: 320px;
+  }
+  [data-part="rec-option"] {
+    padding: var(--s3) var(--s2) var(--s2);
+    border-radius: 16px;
+  }
+  main[data-part="train"] [data-part="rec-option"] [data-part="case-diagram"] {
+    max-width: 104px;
+  }
+  [data-part="rec-result"] {
+    min-height: 100px;
+  }
+}
+/* A phone on its side: the picture beside the plates, so a round fits the height. */
+@media (max-height: 500px) and (min-width: 600px) {
+  [data-part="tr-task"][data-answer="near"] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--s5);
+    align-items: start;
+  }
+  [data-part="tr-task"][data-answer="near"] > * {
+    grid-column: 1 / -1;
+  }
+  [data-part="tr-task"][data-answer="near"] > [data-part="tr-look"] {
+    grid-column: 1;
+  }
+  [data-part="tr-task"][data-answer="near"] > [data-part="rec-board"] {
+    grid-column: 2;
+    margin-top: 0;
+  }
+  [data-part="rec-options"][data-count="4"] {
+    --cols: 4;
+    max-width: none;
+  }
+  [data-part="rec-options"]:is(
+    [data-count="5"],
+    [data-count="6"],
+    [data-count="7"],
+    [data-count="8"],
+    [data-count="9"]
+  ) {
+    --cols: 5;
+  }
+  [data-part="rec-options"][data-count="2"] {
+    --cols: 2;
+  }
+  [data-part="rec-options"][data-count="3"] {
+    --cols: 3;
+  }
+  [data-part="rec-options"][data-count="6"] {
+    --cols: 6;
+  }
+  main[data-part="train"] [data-part="rec-option"] [data-part="case-diagram"] {
+    max-width: 84px;
+  }
+  [data-part="rec-result"] {
+    min-height: 0;
+  }
+}

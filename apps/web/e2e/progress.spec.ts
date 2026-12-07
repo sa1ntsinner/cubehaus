@@ -216,10 +216,10 @@ test("folder and selected sessions combine one puzzle in chronological order", a
     page.locator(`[data-action="progress-scope"][data-value="${name}"]`);
   const stat = (name: string) =>
     page.locator(`[data-action="progress-stat"][data-value="${name}"]`);
-  await expect(scopeWord("session")).toHaveAttribute("aria-pressed", "true");
+  await expect(scopeWord("session")).toHaveAttribute("aria-checked", "true");
   await scopeWord("folder").focus();
   await page.keyboard.press("Enter");
-  await expect(scopeWord("folder")).toHaveAttribute("aria-pressed", "true");
+  await expect(scopeWord("folder")).toHaveAttribute("aria-checked", "true");
   await expect(part("scope-count")).toHaveText("105 solves");
   await expect(part("average-name")).toHaveText("ao100");
   // The folder's day holds both sessions' solves.
@@ -458,14 +458,14 @@ test("Z4: the first click on a scope word counts while the page is still loading
   );
   // At once, before the chart has come.
   await several.evaluate((word) => (word as HTMLElement).click());
-  await expect(several).toHaveAttribute("aria-pressed", "true");
+  await expect(several).toHaveAttribute("aria-checked", "true");
   await expect(page.locator('[data-part="progress-loading"]')).toHaveCount(0);
   await expect(
     page.locator('[data-part="progress-event-count"]').first(),
   ).toBeVisible();
   // Whatever loads after it, the choice stands.
   await page.waitForTimeout(2500);
-  await expect(several).toHaveAttribute("aria-pressed", "true");
+  await expect(several).toHaveAttribute("aria-checked", "true");
 });
 
 test("the habits follow the period, and the page is not put back to loading for it", async ({

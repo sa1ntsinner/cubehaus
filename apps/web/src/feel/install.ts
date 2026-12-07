@@ -9,7 +9,7 @@ import { haptic } from "./haptics";
 import { installSheets } from "./sheet";
 
 /** A control that switches something on or off, or picks one of a row. */
-const TOGGLES = '[aria-pressed], [role="tab"], [role="switch"]';
+const TOGGLES = '[aria-pressed], [role="tab"], [role="radio"], [role="switch"]';
 /** A word that deletes or throws away. */
 const DESTROYS =
   '[data-action$="-delete"], [data-action="switch-delete-picked"]';

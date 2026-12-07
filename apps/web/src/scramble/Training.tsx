@@ -185,7 +185,12 @@ export function Training({
         }
       }}
     >
-      <button type="button" data-action="dialog-close" onClick={onClose}>
+      <button
+        type="button"
+        data-action="dialog-close"
+        data-look="back"
+        onClick={onClose}
+      >
         {words.timer}
       </button>
       <fieldset data-part="training-kinds">

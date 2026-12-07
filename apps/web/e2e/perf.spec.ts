@@ -84,7 +84,7 @@ test("the xcross worker and trainer navigation at 6x CPU throttle", async ({
         await expect(task).toHaveAttribute("data-phase", "plan");
         await expect(
           page.locator(`[data-action="tr-level"][data-level="${level}"]`),
-        ).toHaveAttribute("aria-pressed", "true");
+        ).toHaveAttribute("aria-checked", "true");
       }
       const draws = await page.evaluate(
         () =>

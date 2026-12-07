@@ -17,6 +17,7 @@ import {
 } from "react";
 import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
+import { Segmented } from "../screens/Segmented";
 import { LOG, pairAttempt } from "./log";
 import { type Placed, PlacePicker } from "./PlacePicker";
 import { Player } from "./Player";
@@ -370,26 +371,8 @@ export function Pair({ app, view, t }: TrainerProps) {
           : undefined
       }
     >
-      <div data-part="tr-main">
-        {hidden ? (
-          <div data-part="tr-stage">
-            <p data-part="tr-hidden">{t.cubeHidden}</p>
-          </div>
-        ) : (
-          <Player
-            key={`${round}/${done}/${level}`}
-            held={task.held}
-            moves={moves}
-            faces={task.faces}
-            marked={marked}
-            label={t.cube(t.colour[task.faces.D])}
-            words={t.player}
-            controls={done}
-            startAt={startAt}
-            autoPlay={done}
-          />
-        )}
-        <form data-part="tr-side" onSubmit={submit}>
+      <form data-part="tr-body" onSubmit={submit}>
+        <div data-part="tr-top">
           <p data-part="tr-scramble">{task.scramble}</p>
           {level !== "after" && (
             <p data-part="tr-cross">
@@ -400,6 +383,7 @@ export function Pair({ app, view, t }: TrainerProps) {
                   <button
                     type="button"
                     data-action="tr-shortest"
+                    data-look="word"
                     onClick={() => changeCross(task.shortest)}
                   >
                     {t.p.shortest}
@@ -409,6 +393,7 @@ export function Pair({ app, view, t }: TrainerProps) {
                     <button
                       type="button"
                       data-action="tr-own"
+                      data-look="word"
                       onClick={() => setOwning(true)}
                     >
                       {t.p.own}
@@ -437,104 +422,134 @@ export function Pair({ app, view, t }: TrainerProps) {
                   applyOwn();
                 }}
               />
-              <button type="button" data-action="tr-own-use" onClick={applyOwn}>
+              <button
+                type="button"
+                data-action="tr-own-use"
+                data-look="plate"
+                onClick={applyOwn}
+              >
                 {t.p.useOwn}
               </button>
             </p>
           )}
-          <p data-part="tr-ask">
-            {choosing
-              ? t.p.ask[level]
-              : level === "pair"
-                ? t.p.ask.pair
-                : t.p.ask[task.piece]}
-            {!choosing && (
-              <span data-part="tr-pair-mark">
-                {askCorner && !askEdge && <Swatch face={task.faces.D} />}
-                <Swatch
-                  face={task.faces[task.slot[0] as Face]}
-                  name={pairName(task.slot)}
-                />
-                <Swatch face={task.faces[task.slot[1] as Face]} />
-              </span>
-            )}
-          </p>
-          {choosing ? (
-            (level !== "after" || seen === "after" || done) && (
-              <fieldset data-part="tr-pairs" aria-label={t.p.ask[level]}>
-                {SLOTS.map((slot) => (
-                  <button
-                    key={slot}
-                    type="button"
-                    data-action="tr-pair"
-                    data-slot={slot}
-                    aria-pressed={pick === slot}
-                    aria-label={
-                      done
-                        ? `${pairName(slot)}, ${task.pairs[slot].length}`
-                        : pairName(slot)
-                    }
-                    data-right={
-                      done && task.pairs[slot].length === shortest
-                        ? ""
-                        : undefined
-                    }
-                    data-wrong={
-                      done &&
-                      pick === slot &&
-                      task.pairs[slot].length !== shortest
-                        ? ""
-                        : undefined
-                    }
-                    disabled={done}
-                    onClick={() => {
-                      setPick(slot);
+        </div>
+        <div data-part="tr-main">
+          <div data-part="tr-left" />
+          {hidden ? (
+            <div data-part="tr-stage">
+              <p data-part="tr-hidden">{t.cubeHidden}</p>
+            </div>
+          ) : (
+            <Player
+              key={`${round}/${done}/${level}`}
+              held={task.held}
+              moves={moves}
+              faces={task.faces}
+              marked={marked}
+              label={t.cube(t.colour[task.faces.D])}
+              words={t.player}
+              controls={done}
+              startAt={startAt}
+              autoPlay={done}
+            />
+          )}
+          <div data-part="tr-aside">
+            <p data-part="tr-ask">
+              {choosing
+                ? t.p.ask[level]
+                : level === "pair"
+                  ? t.p.ask.pair
+                  : t.p.ask[task.piece]}
+              {!choosing && (
+                <span data-part="tr-pair-mark">
+                  {askCorner && !askEdge && <Swatch face={task.faces.D} />}
+                  <Swatch
+                    face={task.faces[task.slot[0] as Face]}
+                    name={pairName(task.slot)}
+                  />
+                  <Swatch face={task.faces[task.slot[1] as Face]} />
+                </span>
+              )}
+            </p>
+            {choosing ? (
+              (level !== "after" || seen === "after" || done) && (
+                <fieldset data-part="tr-pairs" aria-label={t.p.ask[level]}>
+                  {SLOTS.map((slot) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      data-action="tr-pair"
+                      data-slot={slot}
+                      aria-pressed={pick === slot}
+                      aria-label={
+                        done
+                          ? `${pairName(slot)}, ${task.pairs[slot].length}`
+                          : pairName(slot)
+                      }
+                      data-right={
+                        done && task.pairs[slot].length === shortest
+                          ? ""
+                          : undefined
+                      }
+                      data-wrong={
+                        done &&
+                        pick === slot &&
+                        task.pairs[slot].length !== shortest
+                          ? ""
+                          : undefined
+                      }
+                      disabled={done}
+                      onClick={() => {
+                        setPick(slot);
+                        setNote(null);
+                      }}
+                    >
+                      <Swatch face={task.faces[slot[0] as Face]} />
+                      <Swatch face={task.faces[slot[1] as Face]} />
+                      {done && (
+                        <span data-part="tr-count">
+                          {task.pairs[slot].length}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </fieldset>
+              )
+            ) : (
+              <div data-part="tr-pickers">
+                {askCorner && (
+                  <PlacePicker
+                    kind="corner"
+                    value={corner}
+                    onChange={(next) => {
+                      setCorner(next);
                       setNote(null);
                     }}
-                  >
-                    <Swatch face={task.faces[slot[0] as Face]} />
-                    <Swatch face={task.faces[slot[1] as Face]} />
-                    {done && (
-                      <span data-part="tr-count">
-                        {task.pairs[slot].length}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </fieldset>
-            )
-          ) : (
-            <div data-part="tr-pickers">
-              {askCorner && (
-                <PlacePicker
-                  kind="corner"
-                  value={corner}
-                  onChange={(next) => {
-                    setCorner(next);
-                    setNote(null);
-                  }}
-                  faces={task.faces}
-                  colour="D"
-                  t={t}
-                  right={done ? rightCorner : undefined}
-                />
-              )}
-              {askEdge && (
-                <PlacePicker
-                  kind="edge"
-                  value={edge}
-                  onChange={(next) => {
-                    setEdge(next);
-                    setNote(null);
-                  }}
-                  faces={task.faces}
-                  colour={edgeColour}
-                  t={t}
-                  right={done ? rightEdge : undefined}
-                />
-              )}
-            </div>
-          )}
+                    faces={task.faces}
+                    colour="D"
+                    t={t}
+                    right={done ? rightCorner : undefined}
+                  />
+                )}
+                {askEdge && (
+                  <PlacePicker
+                    kind="edge"
+                    value={edge}
+                    onChange={(next) => {
+                      setEdge(next);
+                      setNote(null);
+                    }}
+                    faces={task.faces}
+                    colour={edgeColour}
+                    t={t}
+                    right={done ? rightEdge : undefined}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        <div data-part="tr-line">
           <div data-part="tr-verdict" role="status">
             {done && choosing && pick && (
               <p>
@@ -577,32 +592,34 @@ export function Pair({ app, view, t }: TrainerProps) {
           <p data-part="tr-said" role="status">
             {note}
           </p>
-          <div data-part="tr-actions">
-            <button ref={main} type="submit" data-action="tr-primary">
-              {done
-                ? t.next
-                : level === "after" && seen !== "after"
-                  ? t.p.show(seconds)
-                  : t.p.check}
-            </button>
-          </div>
-        </form>
-      </div>
+        </div>
+        <div data-part="tr-actions" data-look="plates">
+          <button
+            ref={main}
+            type="submit"
+            data-action="tr-primary"
+            data-look="plate"
+            data-weight="primary"
+            aria-keyshortcuts="Space"
+          >
+            {done
+              ? t.next
+              : level === "after" && seen !== "after"
+                ? t.p.show(seconds)
+                : t.p.check}
+          </button>
+        </div>
+      </form>
       <div data-part="tr-options">
-        <fieldset data-part="train-show" aria-label={t.p.level}>
-          {LEVELS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              data-action="tr-level"
-              data-level={id}
-              aria-pressed={id === level}
-              onClick={() => setLevel(id)}
-            >
-              {t.p.levels[id]}
-            </button>
-          ))}
-        </fieldset>
+        <Segmented
+          part="train-show"
+          options={LEVELS}
+          value={level}
+          label={t.p.level}
+          name={(id) => t.p.levels[id]}
+          onChange={setLevel}
+          item={(id) => ({ "data-action": "tr-level", "data-level": id })}
+        />
         {level === "after" && (
           <div data-part="tr-choices">
             <Choice

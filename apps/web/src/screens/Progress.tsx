@@ -50,6 +50,7 @@ import {
   ProgressWarm,
   ProgressWeekdays,
 } from "./ProgressViews";
+import { Segmented } from "./Segmented";
 import "../design/progress.css";
 import type { SocialClient } from "../social/client";
 import { ProfileChip } from "../social/ProfileChip";
@@ -511,9 +512,9 @@ export function Progress({
       (views.hours !== null && kind === "time"));
 
   return (
-    <main data-no-timer data-part="progress">
+    <main data-no-timer data-part="progress" data-look="page">
       <nav>
-        <a href="#/" data-back>
+        <a href="#/" data-back data-look="back">
           {text.backToTimer}
         </a>
       </nav>
@@ -591,36 +592,27 @@ export function Progress({
         selected &&
         (sessions.length > 1 || view.folders.length > 0) && (
           <div data-part="progress-scope">
-            {/* biome-ignore lint/a11y/useSemanticElements: a row of words, one in use */}
-            <span
-              data-part="progress-quiet"
-              role="group"
-              aria-label={labels.scope.scope}
-            >
-              {scopeModes.map((each) => {
+            <Segmented
+              part="progress-scope-modes"
+              options={scopeModes}
+              value={mode}
+              label={labels.scope.scope}
+              name={(each) => labels.scope[each]}
+              onChange={(each) => {
+                if (each === "folder" && view.folders.length === 0) return;
+                setMode(each);
+                setIncluded(undefined);
+                setEventOverride(undefined);
+              }}
+              item={(each) => {
                 const none = each === "folder" && view.folders.length === 0;
-                return (
-                  <button
-                    key={each}
-                    type="button"
-                    data-action="progress-scope"
-                    data-value={each}
-                    data-label={labels.scope[each]}
-                    aria-pressed={mode === each}
-                    aria-disabled={none || undefined}
-                    title={none ? labels.scope.noFolder : undefined}
-                    onClick={() => {
-                      if (none || mode === each) return;
-                      setMode(each);
-                      setIncluded(undefined);
-                      setEventOverride(undefined);
-                    }}
-                  >
-                    {labels.scope[each]}
-                  </button>
-                );
-              })}
-            </span>
+                return {
+                  "data-action": "progress-scope",
+                  "aria-disabled": none ? "true" : undefined,
+                  title: none ? labels.scope.noFolder : undefined,
+                };
+              }}
+            />
             {mode === "folder" && activeFolder && view.folders.length > 1 && (
               <Choice
                 data-action="progress-folder"

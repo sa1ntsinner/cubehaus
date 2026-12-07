@@ -1,14 +1,16 @@
-import { type KeyboardEvent, useLayoutEffect, useRef } from "react";
+import { type KeyboardEvent, useRef } from "react";
+import { usePlateRow } from "./plate-row";
 import "../design/tabs.css";
 
 /**
- * One row of tabs for every screen (DESIGN.md section 17a, *Tabs*): Settings' sections,
- * Progress's views on a phone, the trainer's modes. Plain words (owner, 2026-11-25,
- * sketch C): the word in view stands on a slightly lighter ground, which slides to the
- * next word when another is chosen. A row a little too long for the screen draws its words closer, down to 8 px of
- * room each side, so it fits whole (Russian on a 393 px phone); one that still does not
- * fit (Russian at 320 px) scrolls sideways, fades out at the edge where words go on, and
- * keeps the chosen word in view.
+ * One row of tabs for every screen (DESIGN.md sections 17a and 17c): Settings' sections,
+ * the trainers and their modes, Algorithms' modes. A row of views in the segmented look
+ * (design/controls.css): a rounded track, the view in sight on a brighter plate that
+ * slides to the next one chosen. A row a little too long for the screen draws its words
+ * closer, down to 8 px of room each side, so it fits whole (Russian on a 393 px phone);
+ * one that still does not fit (Russian at 320 px) scrolls sideways, fades out at the edge
+ * where words go on, and keeps the chosen word in view. Tab semantics (`tablist`, ← →
+ * Home End, one Tab stop); a choice that is not a view is `Segmented`.
  */
 const TIGHTEST = 8;
 export function Tabs<Id extends string>({
@@ -40,80 +42,27 @@ export function Tabs<Id extends string>({
   const list = useRef<HTMLDivElement>(null);
   const names = ids.map(name).join("|");
 
-  // The ground is one shape cut to the chosen word: measured here, moved by CSS, so a
-  // second choice mid-move turns it from where it is.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the words' widths follow `names`.
-  useLayoutEffect(() => {
-    const scroller = row.current;
-    const tabs = list.current;
-    if (!scroller || !tabs) return;
-    const fit = () => {
-      const widest =
-        Number.parseFloat(
-          getComputedStyle(scroller).getPropertyValue("--tab-pad-max"),
-        ) || 14;
-      const now =
-        Number.parseFloat(
-          getComputedStyle(scroller).getPropertyValue("--tab-pad"),
-        ) || widest;
-      // Each step of room changes the row's width by two per word, less the two at its
-      // ends that the column's edge takes back.
-      const per = Math.max(1, 2 * ids.length - 2);
-      const over = scroller.scrollWidth - scroller.clientWidth;
-      const pad = Math.max(
-        TIGHTEST,
-        Math.min(widest, Math.floor((now - over / per) * 2) / 2),
-      );
-      if (Math.abs(pad - now) >= 0.5)
-        scroller.style.setProperty("--tab-pad", `${pad}px`);
-    };
-    const edges = () => {
-      const view = scroller.scrollLeft;
-      const more = scroller.scrollWidth - scroller.clientWidth;
-      scroller.toggleAttribute("data-more-start", view > 1);
-      scroller.toggleAttribute("data-more-end", view < more - 1);
-    };
-    const place = () => {
-      fit();
-      edges();
-      const tab = tabs.querySelector<HTMLElement>('[aria-selected="true"]');
-      if (!tab) return;
-      const left = tab.offsetLeft;
-      const right = tabs.offsetWidth - left - tab.offsetWidth;
-      tabs.style.setProperty("--tab-l", `${left}px`);
-      tabs.style.setProperty("--tab-r", `${right}px`);
-      // Keep the chosen word whole in view, with its neighbour's edge showing when there
-      // is one, so the row says it goes on.
-      const peek = 44;
-      const start = left - (left > 0 ? peek : 0);
-      const end = left + tab.offsetWidth + (right > 0 ? peek : 0);
-      const view = scroller.scrollLeft;
-      const width = scroller.clientWidth;
-      const target =
-        start < view ? start : end > view + width ? end - width : view;
-      if (target !== view) {
-        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const first = !tabs.hasAttribute("data-placed");
-        scroller.scrollTo({
-          left: target,
-          behavior: still || first ? "instant" : "smooth",
-        });
-      }
-      if (!tabs.hasAttribute("data-placed"))
-        // The first place is taken without a move; from the next frame on, it slides.
-        requestAnimationFrame(() => tabs.setAttribute("data-placed", ""));
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(tabs);
-    observer.observe(scroller);
-    scroller.addEventListener("scroll", edges, { passive: true });
-    void document.fonts?.ready.then(place);
-    return () => {
-      observer.disconnect();
-      scroller.removeEventListener("scroll", edges);
-    };
-  }, [selected, names]);
+  // A row a little too long draws its words closer, down to 8 px each side, before it
+  // has to scroll (Russian on a 393 px phone).
+  const fit = (scroller: HTMLElement) => {
+    const widest =
+      Number.parseFloat(
+        getComputedStyle(scroller).getPropertyValue("--tab-pad-max"),
+      ) || 14;
+    const now =
+      Number.parseFloat(
+        getComputedStyle(scroller).getPropertyValue("--tab-pad"),
+      ) || widest;
+    const over = scroller.scrollWidth - scroller.clientWidth;
+    const pad = Math.max(
+      TIGHTEST,
+      Math.min(widest, Math.floor((now - over / (2 * ids.length)) * 2) / 2),
+    );
+    if (Math.abs(pad - now) >= 0.5)
+      scroller.style.setProperty("--tab-pad", `${pad}px`);
+  };
+  // The bright plate is one shape cut to the chosen word, moved by CSS (plate-row.ts).
+  usePlateRow(row, list, `${selected}|${names}`, fit);
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
     const at = ids.indexOf(selected);
@@ -137,9 +86,21 @@ export function Tabs<Id extends string>({
   }
 
   return (
-    <div ref={row} data-part={part} data-tabs="">
-      <div ref={list} role="tablist" aria-label={label} onKeyDown={keys}>
-        <span data-part="tab-ground" aria-hidden="true" />
+    <div
+      ref={row}
+      data-part={part}
+      data-tabs=""
+      data-look="segmented"
+      data-size="compact"
+    >
+      <div
+        ref={list}
+        role="tablist"
+        aria-label={label}
+        data-part="plate-list"
+        onKeyDown={keys}
+      >
+        <span data-part="plate-ground" aria-hidden="true" />
         {ids.map((id) => {
           const text = name(id);
           const on = id === selected;
@@ -149,6 +110,8 @@ export function Tabs<Id extends string>({
             "aria-controls": panel,
             tabIndex: on ? 0 : -1,
             "data-label": text,
+            "data-part": "plate-option",
+            "data-on": on ? "" : undefined,
             ...item(id),
           } as const;
           return href ? (

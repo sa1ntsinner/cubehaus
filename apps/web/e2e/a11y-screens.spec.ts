@@ -345,19 +345,19 @@ const screens: Screen[] = [
       await page.goto(trainer("pll"));
       const task = page.locator('[data-part="tr-task"][data-phase="ask"]');
       const right = await task.getAttribute("data-test-answer");
+      // Among the look-alikes, a plate that is not the case.
       await page
-        .locator(
-          `[data-action="tr-answer"][data-case="${right === "T" ? "Y" : "T"}"]`,
-        )
+        .locator(`[data-action="rec-pick"]:not([data-case="${right}"])`)
+        .first()
         .click();
-      await expect(part(page, "tr-facts")).toBeVisible();
+      await expect(part(page, "tr-verdict")).toBeVisible();
     },
   },
   {
     name: "OLL at one look",
     open: async (page) => {
       await page.goto(trainer("oll"));
-      await expect(part(page, "tr-tiles")).toBeVisible();
+      await expect(part(page, "rec-options")).toBeVisible();
     },
   },
   {

@@ -100,7 +100,12 @@ export function Palette({
         }
       }}
     >
-      <button type="button" data-action="dialog-close" onClick={onClose}>
+      <button
+        type="button"
+        data-action="dialog-close"
+        data-look="back"
+        onClick={onClose}
+      >
         {closeLabel}
       </button>
       <label data-part="palette-find" data-look="field">

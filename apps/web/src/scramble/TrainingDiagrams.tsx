@@ -8,7 +8,13 @@ export function CaseDiagram({
   edgesOnTop = false,
   faces,
   arrows,
+  marks,
 }: {
+  /**
+   * Stickers spoken of (indices into `stickers`): every other sticker is quieted, 72 %
+   * toward the body's colour, as the trainers mark pieces.
+   */
+  marks?: ReadonlySet<number> | undefined;
   /** PLL: which top piece goes where (`pllArrows`), drawn on the top face. */
   arrows?: readonly Arrow[] | undefined;
   stickers: string;
@@ -34,7 +40,14 @@ export function CaseDiagram({
           ? paint("U")
           : "var(--pz-grey)"
         : paint(colour);
-  const cells: { x: number; y: number; w: number; h: number; c: string }[] = [];
+  const cells: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    c: string;
+    i: number;
+  }[] = [];
   for (let i = 0; i < 9; i++)
     cells.push({
       x: 1 + (i % 3),
@@ -42,14 +55,33 @@ export function CaseDiagram({
       w: 1,
       h: 1,
       c: at(i),
+      i,
     });
   const strip = 0.38;
   for (let k = 0; k < 3; k++) {
-    cells.push({ x: 1 + k, y: 4, w: 1, h: strip, c: at(9 + k) }); // F
-    cells.push({ x: 4, y: 3 - k, w: strip, h: 1, c: at(12 + k) }); // R
-    cells.push({ x: 3 - k, y: 1 - strip, w: 1, h: strip, c: at(15 + k) }); // B
-    cells.push({ x: 1 - strip, y: 1 + k, w: strip, h: 1, c: at(18 + k) }); // L
+    cells.push({ x: 1 + k, y: 4, w: 1, h: strip, c: at(9 + k), i: 9 + k }); // F
+    cells.push({ x: 4, y: 3 - k, w: strip, h: 1, c: at(12 + k), i: 12 + k }); // R
+    cells.push({
+      x: 3 - k,
+      y: 1 - strip,
+      w: 1,
+      h: strip,
+      c: at(15 + k),
+      i: 15 + k,
+    }); // B
+    cells.push({
+      x: 1 - strip,
+      y: 1 + k,
+      w: strip,
+      h: 1,
+      c: at(18 + k),
+      i: 18 + k,
+    }); // L
   }
+  const quiet = (i: number, colour: string) =>
+    marks && !marks.has(i)
+      ? `color-mix(in srgb, ${colour}, var(--pz-body) 72%)`
+      : colour;
   const gap = 0.07;
   return (
     <svg
@@ -65,7 +97,8 @@ export function CaseDiagram({
           width={cell.w - gap}
           height={cell.h - gap}
           rx={0.12}
-          fill={fill(cell.c)}
+          fill={quiet(cell.i, fill(cell.c))}
+          data-marked={marks?.has(cell.i) || undefined}
         />
       ))}
       {arrows && arrows.length > 0 && (

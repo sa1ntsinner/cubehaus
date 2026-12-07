@@ -1,0 +1,399 @@
+/*
+ * Shared controls (DESIGN.md section 17c), made from the Slow turning screen the owner
+ * called "wonderful" (2026-12-07): controls have a body. One file, so every screen
+ * composes the same parts and nothing is drawn twice:
+ *
+ *   [data-look="segmented"]  a rounded track holding plates, the one in use brighter; the
+ *                            bright plate slides to the next choice (screens/Segmented.tsx
+ *                            for a choice, screens/Tabs.tsx for a row of views)
+ *   [data-look="toggle"]     a plate that is on or off (`aria-pressed`)
+ *   [data-look="plate"]      an action with a body; `data-weight="primary"` for the one
+ *                            main action of a view (filled with the ink)
+ *   [data-look="word"]       a quiet word, its plate only under the pointer (hover.css's)
+ *   [data-look="back"]       the way back: a compact plate, a chevron and where it leads
+ *   [data-look="page"]       a screen's column: the window's width, read in columns
+ *
+ * Colours are mixed from the theme's own `line`, `ink` and `ground`, so dark, light and a
+ * custom theme each colour them. Only colours change between rest, pointer, focus and
+ * the one in use: nothing moves or changes size (every word keeps its bold width).
+ */
+:root {
+  /* A plate: 48 px, a finger's target with room to spare; compact (the way back, a
+     screen's header rows) 40 px with a fine pointer and 44 px on touch. */
+  --plate-h: 48px;
+  --plate-h-compact: 40px;
+  --plate-inset: 2px;
+  --plate-pad: var(--s5);
+  --plate-fill: var(--line);
+  --plate-fill-hover: color-mix(in srgb, var(--line), var(--ink) 7%);
+  --plate-on: color-mix(in srgb, var(--line), var(--ink) 14%);
+  --plate-on-hover: color-mix(in srgb, var(--line), var(--ink) 18%);
+  --plate-primary: var(--ink);
+  --plate-primary-hover: color-mix(in srgb, var(--ink), var(--ground) 14%);
+  /* The colour step of every control (rest, pointer, on). */
+  --colour-t: 120ms ease;
+  /* A screen's column (section 4): the window's width up to a large monitor's, the
+     margins growing with it. */
+  --page-max: 1600px;
+  --page-pad: clamp(var(--s4), 5vw, 96px);
+  --page-top: var(--s7);
+}
+@media (pointer: coarse) {
+  :root {
+    --plate-h-compact: 44px;
+  }
+}
+@media (max-width: 699px) {
+  :root {
+    --page-top: var(--s4);
+  }
+}
+@media (max-height: 500px) and (min-width: 600px) {
+  :root {
+    --page-top: var(--s3);
+  }
+}
+
+/* ---- the page ---- */
+[data-look="page"] {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--page-max) + 2 * var(--page-pad));
+  margin-inline: auto;
+  /* Its own margins, or the safe area where that is larger (section 4). */
+  padding: calc(var(--page-top) + env(safe-area-inset-top))
+    max(var(--page-pad), env(safe-area-inset-right))
+    calc(var(--s8) + env(safe-area-inset-bottom))
+    max(var(--page-pad), env(safe-area-inset-left));
+  font-family: var(--font-ui);
+  font-size: 15px;
+  color: var(--ink);
+}
+/* The title, one size on every screen: 32 px (28 on a phone). */
+[data-look="page"] h1,
+[data-look="title"] {
+  margin: var(--s4) 0 var(--s5);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+@media (max-width: 699px) {
+  [data-look="page"] h1,
+  [data-look="title"] {
+    font-size: 28px;
+  }
+}
+/* A phone on its side: the short screen keeps its height for the content. */
+@media (max-height: 500px) and (min-width: 600px) {
+  [data-look="page"] h1,
+  [data-look="title"] {
+    margin-block: var(--s2);
+    font-size: 22px;
+  }
+}
+
+/* ---- the plate, in its three weights, and the toggle ---- */
+:is(
+  [data-look="plate"],
+  [data-look="toggle"],
+  [data-look="back"],
+  [data-look="capsule"]
+) {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: var(--plate-h);
+  min-width: var(--plate-h);
+  margin: 0;
+  padding: 0 var(--plate-pad);
+  border: 0;
+  border-radius: calc(var(--plate-h) / 2);
+  background: var(--plate-fill);
+  color: var(--ink);
+  font: 500 16px / 1 var(--font-ui);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t),
+    var(--press-t);
+}
+/* A word that turns bold keeps the width of its bold self: nothing beside it moves. */
+:is([data-look="plate"], [data-look="toggle"])[data-label]::after {
+  content: attr(data-label) / "";
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+}
+[data-look="plate"][data-weight="primary"] {
+  background: var(--plate-primary);
+  color: var(--ground);
+  font-weight: 600;
+}
+[data-look="toggle"] {
+  color: var(--dim);
+}
+[data-look="toggle"][aria-pressed="true"] {
+  background: var(--plate-on);
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (hover: hover) {
+  :is([data-look="plate"], [data-look="back"], [data-look="capsule"]):hover:not(
+    [data-weight="primary"],
+    :disabled,
+    [aria-disabled="true"]
+  ),
+  [data-look="toggle"]:not([aria-pressed="true"], :disabled):hover {
+    background: var(--plate-fill-hover);
+    color: var(--ink);
+  }
+  [data-look="toggle"][aria-pressed="true"]:hover {
+    background: var(--plate-on-hover);
+  }
+  [data-look="plate"][data-weight="primary"]:hover:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+    background: var(--plate-primary-hover);
+  }
+}
+:is(
+  [data-look="plate"],
+  [data-look="toggle"],
+  [data-look="back"],
+  [data-look="capsule"]
+):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* Unavailable (section 17a): the plate stays, its words turn `gutter`, no press. */
+:is([data-look="plate"], [data-look="toggle"]):is(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  color: var(--gutter);
+  cursor: default;
+}
+[data-look="plate"][data-weight="primary"]:is(
+  :disabled,
+  [aria-disabled="true"]
+) {
+  background: var(--plate-fill);
+}
+/* Busy: the words at 40 % on their own fill while it runs. */
+[data-look="plate"][aria-busy="true"] {
+  color: color-mix(in srgb, currentColor 40%, transparent);
+}
+/* A row of plates: 12 px apart, wrapping, centred unless the screen says otherwise. */
+[data-look="plates"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+}
+
+/* ---- the way back ---- */
+[data-look="back"] {
+  flex-direction: row;
+  gap: var(--s1);
+  height: var(--plate-h-compact);
+  min-width: 0;
+  padding: 0 var(--s4) 0 var(--s3);
+  border-radius: calc(var(--plate-h-compact) / 2);
+  font-size: 15px;
+  justify-self: start;
+  align-self: flex-start;
+}
+/* A chevron drawn in the status line's family (24 grid, 1.5 stroke), in the words' ink. */
+[data-look="back"]::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  -webkit-mask: var(--chevron-back) center / contain no-repeat;
+  mask: var(--chevron-back) center / contain no-repeat;
+}
+:root {
+  --chevron-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E");
+}
+
+/* ---- the segmented choice (and the tabs, in the same look) ---- */
+[data-look="segmented"] {
+  --fade: 28px;
+  box-sizing: border-box;
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: var(--plate-inset);
+  border: 0;
+  border-radius: calc(var(--plate-h) / 2);
+  background: var(--plate-fill);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+[data-look="segmented"][data-size="compact"] {
+  border-radius: calc(var(--plate-h-compact) / 2);
+}
+[data-look="segmented"]::-webkit-scrollbar {
+  display: none;
+}
+/* A row that cannot fit scrolls sideways and fades out where plates go on. */
+[data-look="segmented"][data-more-end] {
+  mask-image: linear-gradient(to left, transparent, #000 var(--fade));
+}
+[data-look="segmented"][data-more-start] {
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade));
+}
+[data-look="segmented"][data-more-start][data-more-end] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
+}
+[data-look="segmented"] > [data-part="plate-list"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: max-content;
+}
+[data-look="segmented"] [data-part="plate-option"] {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: calc(var(--plate-h) - 2 * var(--plate-inset));
+  height: calc(var(--plate-h) - 2 * var(--plate-inset));
+  margin: 0;
+  padding: 0 var(--opt-pad, var(--s3));
+  border: 0;
+  border-radius: calc(var(--plate-h) / 2 - var(--plate-inset));
+  background: transparent;
+  color: var(--dim);
+  font: 500 16px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t),
+    var(--press-t);
+}
+[data-look="segmented"][data-size="compact"] [data-part="plate-option"] {
+  height: calc(var(--plate-h-compact) - 2 * var(--plate-inset));
+  border-radius: calc(var(--plate-h-compact) / 2 - var(--plate-inset));
+  font-size: 15px;
+}
+/* Words keep their bold width, so the plates never move when the choice does. */
+[data-look="segmented"] [data-part="plate-option"][data-label]::after {
+  content: attr(data-label) / "";
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 600;
+}
+[data-look="segmented"] [data-part="plate-option"][data-on] {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* The brighter plate is one shape behind the words, cut to the one in use; a new choice
+   moves the cut on the snappy spring, from wherever it stands. */
+[data-look="segmented"] [data-part="plate-ground"] {
+  position: absolute;
+  inset: 0;
+  background: var(--plate-on);
+  clip-path: inset(
+    0 var(--plate-r, 100%) 0 var(--plate-l, 0) round
+      calc(var(--plate-h) / 2 - var(--plate-inset))
+  );
+  pointer-events: none;
+}
+[data-look="segmented"][data-size="compact"] [data-part="plate-ground"] {
+  clip-path: inset(
+    0 var(--plate-r, 100%) 0 var(--plate-l, 0) round
+      calc(var(--plate-h-compact) / 2 - var(--plate-inset))
+  );
+}
+[data-part="plate-list"]:not([data-placed]) > [data-part="plate-ground"],
+[data-part="plate-list"][data-none] > [data-part="plate-ground"] {
+  visibility: hidden;
+}
+[data-part="plate-list"][data-placed] > [data-part="plate-ground"] {
+  transition: clip-path var(--spring-snappy-ms) var(--spring-snappy);
+}
+@media (hover: hover) {
+  [data-look="segmented"]
+    [data-part="plate-option"]:not(
+      [data-on],
+      :disabled,
+      [aria-disabled="true"]
+    ):hover {
+    background: var(--plate-fill-hover);
+    color: var(--ink);
+  }
+}
+[data-look="segmented"] [data-part="plate-option"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+[data-look="segmented"]
+  [data-part="plate-option"]:is(:disabled, [aria-disabled="true"]) {
+  color: var(--gutter);
+  cursor: default;
+}
+/* A word inside the track that is not a choice (a unit). */
+[data-look="segmented"] [data-part="plate-note"] {
+  flex: none;
+  padding: 0 var(--s3) 0 var(--s2);
+  font: 500 14px / 1 var(--font-ui);
+  color: var(--dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    [data-look="plate"],
+    [data-look="toggle"],
+    [data-look="back"],
+    [data-look="capsule"],
+    [data-look="segmented"] [data-part="plate-option"]
+  ) {
+    transition: none;
+  }
+  [data-part="plate-list"][data-placed] > [data-part="plate-ground"] {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  :is(
+    [data-look="plate"],
+    [data-look="toggle"],
+    [data-look="back"],
+    [data-look="segmented"]
+  ) {
+    border: 1px solid ButtonText;
+  }
+  [data-look="segmented"] [data-part="plate-ground"] {
+    background: Highlight;
+  }
+}

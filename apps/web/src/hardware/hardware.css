@@ -42,14 +42,11 @@ dialog[data-part="hardware-sheet"] {
 [data-part="hardware-sheet"] [data-part="hardware-test"] {
   font-family: var(--font-mono);
 }
-[data-part="hardware-sheet"] button {
+[data-part="hardware-sheet"] button:not([data-look]) {
   min-height: 44px;
   min-width: 44px;
   font: 500 17px var(--font-ui);
   color: var(--dim);
-}
-[data-part="hardware-sheet"] [data-action="dialog-close"]::before {
-  content: none;
 }
 [data-part="hardware-sheet"] [data-action="hardware-start"] {
   font-weight: 600;

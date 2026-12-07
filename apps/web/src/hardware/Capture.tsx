@@ -204,8 +204,10 @@ export function Capture({ language }: { language: "en" | "ru" }) {
   }
 
   return (
-    <main data-part="hardware-capture" data-no-timer>
-      <a href="#/">{t.back}</a>
+    <main data-part="hardware-capture" data-look="page" data-no-timer>
+      <a href="#/" data-look="back">
+        {t.back}
+      </a>
       <h1>{t.title}</h1>
       <ul data-part="capture-rows">
         <li>

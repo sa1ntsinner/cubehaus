@@ -49,7 +49,8 @@ dialog:is([data-part="palette"], [data-part="keys-help"]) kbd {
   white-space: nowrap;
 }
 
-/* The way back, top left of the column as in Settings and Progress; Esc does the same. */
+/* The way back (controls.css), top left of the column as in Settings and Progress; Esc
+   does the same. */
 dialog:is(
     [data-part="palette"],
     [data-part="keys-help"],
@@ -65,38 +66,7 @@ dialog:is(
     env(safe-area-inset-top)
   );
   left: max(var(--close-left), env(safe-area-inset-left));
-  display: inline-flex;
-  align-items: center;
-  width: auto;
-  min-height: 44px;
   margin: 0;
-  color: var(--dim);
-}
-dialog:is(
-    [data-part="palette"],
-    [data-part="keys-help"],
-    [data-part="switch"],
-    [data-part="training"],
-    [data-part="train-set-sheet"],
-    [data-part="train-results"]
-  )
-  [data-action="dialog-close"]::before {
-  content: "←" / "";
-  margin-inline-end: var(--s2);
-  font-family: var(--font-mono);
-}
-@media (hover: hover) {
-  dialog:is(
-      [data-part="palette"],
-      [data-part="keys-help"],
-      [data-part="switch"],
-      [data-part="training"],
-      [data-part="train-set-sheet"],
-      [data-part="train-results"]
-    )
-    [data-action="dialog-close"]:hover {
-    color: var(--ink);
-  }
 }
 /* Many sessions scroll the switch: its way back stays where it is, on the ground. */
 dialog[data-part="switch"] > [data-action="dialog-close"] {
@@ -104,11 +74,13 @@ dialog[data-part="switch"] > [data-action="dialog-close"] {
   z-index: 2;
 }
 /* Its band, the screen's width: tiles scroll away under it rather than behind the word.
-   It ends above the column's own top room, so at rest it covers nothing. */
-dialog[data-part="switch"] > [data-action="dialog-close"]::after {
+   It ends above the column's own top room, so at rest it covers nothing. The dialog
+   draws it, under the way back: drawn by the way back itself it would cover the plate's
+   own fill. */
+dialog[data-part="switch"]::after {
   content: "";
   position: fixed;
-  z-index: -1;
+  z-index: 1;
   inset: 0 0 auto;
   height: calc(
     max(var(--s4), calc(12vh - 44px - var(--s4))) +
@@ -121,9 +93,6 @@ dialog[data-part="switch"] > [data-action="dialog-close"]::after {
 }
 [data-part="palette"] {
   --close-left: max(var(--s5), calc(50% - 280px));
-}
-[data-part="keys-help"] {
-  --close-left: max(var(--s5), calc(50% - 380px));
 }
 
 @media (prefers-reduced-motion: reduce) {

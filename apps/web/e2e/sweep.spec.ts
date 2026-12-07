@@ -38,7 +38,7 @@ test("the sweep copies a solve into its test clipboard", async ({ page }) => {
 for (const [trainer, control] of [
   ["xcross", '[data-action="tr-primary"]'],
   ["pair", '[data-action="tr-place"]'],
-  ["pll", '[data-action="tr-answer"]'],
+  ["pll", '[data-action="rec-pick"]'],
   ["oll", '[data-action="tr-group"][data-group="cross"]'],
 ] as const) {
   test(`Space starts after leaving ${trainer} practice and guide`, async ({

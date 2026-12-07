@@ -1042,8 +1042,18 @@ export function Settings({
   // The web keeps a cookie; the apps keep a token in the Keychain or the OS keyring.
   if (accountRoute) {
     return (
-      <main data-part="settings" data-screen="account" data-no-timer>
-        <a href="#/settings" data-action="settings-close" data-back>
+      <main
+        data-look="page"
+        data-part="settings"
+        data-screen="account"
+        data-no-timer
+      >
+        <a
+          href="#/settings"
+          data-action="settings-close"
+          data-look="back"
+          data-back
+        >
           {t.title}
         </a>
         <h1>{accountTitle}</h1>
@@ -1058,8 +1068,8 @@ export function Settings({
     );
   }
   return (
-    <main data-part="settings" data-no-timer>
-      <a href="#/" data-action="settings-close" data-back>
+    <main data-look="page" data-part="settings" data-no-timer>
+      <a href="#/" data-action="settings-close" data-look="back" data-back>
         {words.backToTimer}
       </a>
       <header data-part="settings-heading">

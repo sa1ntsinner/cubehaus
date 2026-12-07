@@ -39,6 +39,16 @@ async function open(page: Page, trainer: string, mode = "practice") {
   ).toHaveCount(0);
 }
 
+/** PLL and OLL: answers from the whole set (`All`) rather than among look-alikes. */
+async function answerFromAll(page: Page, set: "pll" | "oll") {
+  await page.locator('[data-action="rec-mode"][data-mode="all"]').click();
+  await expect(
+    page.locator(`[data-part="tr-task"][data-trainer="${set}"]`),
+  ).toHaveAttribute("data-answer", "all");
+  // The click gave the button no keys: Space and the letters stay the round's.
+  await page.locator('[data-action="rec-mode"][data-mode="all"]').blur();
+}
+
 /** Answers a place question as the test build says it is. */
 async function place(page: Page, name: string, facing: string, kind: string) {
   const picker = page.locator(`[data-part="tr-picker"][data-kind="${kind}"]`);
@@ -162,7 +172,7 @@ test.describe("on a desktop", () => {
     await expect(section).toHaveAttribute("data-phase", "ready");
     await expect(
       page.locator('[data-action="tr-level"][data-level="seven"]'),
-    ).toHaveAttribute("aria-pressed", "true");
+    ).toHaveAttribute("aria-checked", "true");
     const cross = (await section.getAttribute("data-test-cross")) as string;
     expect(cross.split(" ")).toHaveLength(7);
     const scramble = await part(page, "tr-scramble").textContent();
@@ -223,7 +233,7 @@ test.describe("on a desktop", () => {
     await page.reload();
     await expect(
       page.locator('[data-action="tr-level"][data-level="five"]'),
-    ).toHaveAttribute("aria-pressed", "true");
+    ).toHaveAttribute("aria-checked", "true");
   });
 
   test("cross: Space continues after clicking a playback control", async ({
@@ -254,7 +264,9 @@ test.describe("on a desktop", () => {
     await open(page, "cross");
     const section = task(page, "cross");
     await expect(section).toHaveAttribute("data-phase", "ready");
-    await choose(action(page, "tr-cross-mode"), "pair");
+    await page
+      .locator('[data-action="tr-cross-mode"][data-mode="pair"]')
+      .click();
     await expect(section).toHaveAttribute("data-mode", "pair");
     await expect(section).toHaveAttribute("data-phase", "ready");
     for (const phase of ["inspect", "execute", "answer"]) {
@@ -285,10 +297,9 @@ test.describe("on a desktop", () => {
     // The mode is its own line of figures.
     await expect(part(page, "tr-progress")).toContainText("100% solved");
     await page.reload();
-    await expect(action(page, "tr-cross-mode")).toHaveAttribute(
-      "data-value",
-      "pair",
-    );
+    await expect(
+      page.locator('[data-action="tr-cross-mode"][data-mode="pair"]'),
+    ).toHaveAttribute("aria-checked", "true");
   });
 
   test("xcross: a typed solution is checked, the answers play on the cube, and the level is kept", async ({
@@ -355,7 +366,7 @@ test.describe("on a desktop", () => {
     await page.reload();
     await expect(
       page.locator('[data-action="tr-level"][data-level="free"]'),
-    ).toHaveAttribute("aria-pressed", "true");
+    ).toHaveAttribute("aria-checked", "true");
     await expect(action(page, "tr-limit")).toHaveAttribute("data-value", "0");
     await expect(part(page, "tr-clock")).toHaveText("");
     await expect(part(page, "tr-progress")).not.toBeEmpty();
@@ -396,7 +407,7 @@ test.describe("on a desktop", () => {
     ]);
     await expect(
       page.locator('[data-action="tr-level"][data-level="free"]'),
-    ).toHaveAttribute("aria-pressed", "true");
+    ).toHaveAttribute("aria-checked", "true");
   });
 
   test("xcross: a typed solution that misses the cross says how far it got", async ({
@@ -489,7 +500,7 @@ test.describe("on a desktop", () => {
               const old = scramble();
               const observer = new MutationObserver(() => {
                 if (
-                  button.getAttribute("aria-pressed") !== "true" &&
+                  button.getAttribute("aria-checked") !== "true" &&
                   scramble() === old
                 )
                   return;
@@ -728,6 +739,7 @@ test.describe("on a desktop", () => {
     page,
   }) => {
     await open(page, "pll");
+    await answerFromAll(page, "pll");
     const section = task(page, "pll");
     await expect(section).toHaveAttribute("data-phase", "ask");
     await expect(action(page, "tr-answer")).toHaveCount(21);
@@ -778,6 +790,9 @@ test.describe("on a desktop", () => {
   test("OLL at one look: by number, within a group", async ({ page }) => {
     // The full set starts at OLL 22 for this seed, which is also in the cross group.
     await page.goto("/?test-seed=49#/trainers/oll/practice");
+    await answerFromAll(page, "oll");
+    // From the start of the seed's draws, as before there were look-alikes.
+    await page.reload();
     const section = task(page, "oll");
     await expect(section).toHaveAttribute("data-phase", "ask");
     await expect(section).toHaveAttribute("data-test-answer", "OLL 22");
@@ -820,6 +835,7 @@ test.describe("on a desktop", () => {
     page,
   }) => {
     await open(page, "oll");
+    await answerFromAll(page, "oll");
     const section = task(page, "oll");
     await expect(section).toHaveAttribute("data-phase", "ask");
     await page.keyboard.type("2");
@@ -836,6 +852,7 @@ test.describe("on a desktop", () => {
     page,
   }) => {
     await open(page, "pll");
+    await answerFromAll(page, "pll");
     const section = task(page, "pll");
     await expect(section).toHaveAttribute("data-phase", "ask");
     await section.evaluate((section) => {
@@ -860,6 +877,7 @@ test.describe("on a desktop", () => {
       page,
     }) => {
       await open(page, set);
+      await answerFromAll(page, set);
       await expect(task(page, set)).toHaveAttribute("data-phase", "ask");
       const grid = page.getByRole("grid");
       await expect(grid).toHaveAccessibleName(/./);
@@ -916,6 +934,113 @@ test.describe("on a desktop", () => {
       await page.keyboard.press("Shift+Tab");
       expect(await at()).toBe(1);
     });
+
+  /** The digit that picks a case among the look-alikes on show. */
+  const digit = async (page: Page, label: string) =>
+    (await page
+      .locator(`[data-action="rec-pick"][data-case="${label}"]`)
+      .getAttribute("data-key")) as string;
+  const answerOf = async (page: Page, set: string) =>
+    (await task(page, set).getAttribute("data-test-answer")) as string;
+  const pickLabels = (page: Page) =>
+    page
+      .locator('[data-action="rec-pick"]')
+      .evaluateAll((all) =>
+        all.map((each) => (each as HTMLElement).dataset.case),
+      );
+
+  for (const set of ["pll", "oll"] as const)
+    test(`${set.toUpperCase()} among look-alikes: a digit answers, a right one goes on by itself, a wrong one shows the difference and goes on by a key`, async ({
+      page,
+    }) => {
+      await open(page, set);
+      const section = task(page, set);
+      await expect(section).toHaveAttribute("data-phase", "ask");
+      await expect(section).toHaveAttribute("data-answer", "near");
+      const count = await action(page, "rec-pick").count();
+      expect(count).toBeGreaterThanOrEqual(2);
+      expect(count).toBeLessThanOrEqual(9);
+      const right = await answerOf(page, set);
+      await page.keyboard.press(await digit(page, right));
+      await expect(part(page, "tr-time")).toContainText(right);
+      await expect(
+        page.locator(`[data-action="rec-pick"][data-right]`),
+      ).toHaveAttribute("data-case", right);
+      await expect(section).toHaveAttribute("data-phase", "ask", {
+        timeout: 5000,
+      });
+
+      const now = await answerOf(page, set);
+      const wrong = (await pickLabels(page)).find((label) => label !== now);
+      await page.keyboard.press(await digit(page, wrong as string));
+      await expect(section).toHaveAttribute("data-phase", "wrong");
+      await expect(part(page, "tr-verdict")).toContainText(now);
+      await expect(part(page, "tr-verdict")).toContainText(wrong as string);
+      // The right plate and the chosen one stand; only the stickers that differ stay bright.
+      const rightPlate = page.locator('[data-action="rec-pick"][data-right]');
+      const chosenPlate = page.locator('[data-action="rec-pick"][data-wrong]');
+      await expect(rightPlate).toHaveAttribute("data-case", now);
+      await expect(chosenPlate).toHaveAttribute("data-case", wrong as string);
+      const marked = await chosenPlate.locator("[data-marked]").count();
+      expect(marked).toBeGreaterThan(0);
+      expect(marked).toBeLessThan(21);
+      await expect(rightPlate.locator("[data-marked]")).toHaveCount(marked);
+      // It stays until a key: a pause does not move on.
+      await page.waitForTimeout(800);
+      await expect(section).toHaveAttribute("data-phase", "wrong");
+      await page.keyboard.press("Space");
+      await expect(section).toHaveAttribute("data-phase", "ask");
+      // The case picked is remembered with the miss.
+      await expect(part(page, "tr-progress")).toContainText("50%");
+    });
+
+  test("look-alikes: Space and the digits act on the round after a click", async ({
+    page,
+  }) => {
+    await open(page, "oll");
+    const section = task(page, "oll");
+    await expect(section).toHaveAttribute("data-phase", "ask");
+    // A pointer presses the choice of answers: Space and digits are still the round's.
+    await page.locator('[data-action="rec-mode"][data-mode="near"]').click();
+    const now = await answerOf(page, "oll");
+    const wrong = (await pickLabels(page)).find((label) => label !== now);
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "ask");
+    await expect(section).toHaveAttribute("data-answer", "near");
+    // A wrong plate clicked with the mouse, then Space goes on.
+    await page
+      .locator(`[data-action="rec-pick"][data-case="${wrong}"]`)
+      .click();
+    await expect(section).toHaveAttribute("data-phase", "wrong");
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "ask");
+    // The clicked plate keeps no Enter: the next digit still answers.
+    await page.keyboard.press("Enter");
+    await expect(section).toHaveAttribute("data-phase", "ask");
+    const next = await answerOf(page, "oll");
+    await page.keyboard.press(await digit(page, next));
+    await expect(part(page, "tr-time")).toContainText(next);
+  });
+
+  test("look-alikes: OLL 19 is asked among 18 and 19 alone, OLL 8 among 7, 8, 11 and 12", async ({
+    page,
+  }) => {
+    await open(page, "oll");
+    const section = task(page, "oll");
+    await expect(section).toHaveAttribute("data-phase", "ask");
+    const seen = new Map<string, string[]>();
+    for (let round = 0; round < 400 && seen.size < 2; round++) {
+      const now = await answerOf(page, "oll");
+      if (now === "OLL 19" || now === "OLL 8")
+        seen.set(now, ((await pickLabels(page)) as string[]).sort());
+      await page.keyboard.press(await digit(page, now));
+      await page.keyboard.press("x");
+      await expect(section).toHaveAttribute("data-phase", "ask");
+    }
+    expect(seen.get("OLL 19")).toEqual(["OLL 18", "OLL 19"]);
+    expect(seen.get("OLL 8")).toEqual(["OLL 11", "OLL 12", "OLL 7", "OLL 8"]);
+  });
 
   test("each trainer has a guide, in English and in Russian", async ({
     page,
@@ -1128,14 +1253,67 @@ test.describe("on a phone", () => {
     const look = task(page, "pll");
     await expect(look).toHaveAttribute("data-phase", "ask");
     const right = (await look.getAttribute("data-test-answer")) as string;
-    const tile = page.locator(
-      `[data-action="tr-answer"][data-case="${right}"]`,
-    );
+    const tile = page.locator(`[data-action="rec-pick"][data-case="${right}"]`);
     const box = await tile.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
     expect(box?.width).toBeGreaterThanOrEqual(44);
     await tile.tap();
     await expect(part(page, "tr-time")).toContainText(right);
+  });
+});
+
+test.describe("look-alikes on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("a tap answers, a wrong one is told and Next goes on; nothing is wider than the screen", async ({
+    page,
+  }) => {
+    for (const [width, lang] of [
+      [390, "en"],
+      [320, "en"],
+      [390, "ru"],
+      [320, "ru"],
+    ] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/?lang=${lang}#/`);
+      // The timer settles first, so its start does not take the trainer's address back.
+      await expect(action(page, "trainers")).toBeVisible();
+      await expect(page.locator("main[data-phase]")).toBeVisible();
+      for (const set of ["pll", "oll"] as const) {
+        await open(page, set);
+        const section = task(page, set);
+        await expect(section).toHaveAttribute("data-phase", "ask");
+        const wide = () =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth - window.innerWidth,
+          );
+        expect(await wide(), `${set} ${width} ${lang}`).toBeLessThanOrEqual(0);
+        const now = (await section.getAttribute("data-test-answer")) as string;
+        const plates = page.locator('[data-action="rec-pick"]');
+        const box = await plates.first().boundingBox();
+        expect(box?.width).toBeGreaterThanOrEqual(64);
+        // No digits on a touch screen.
+        await expect(
+          page.locator('[data-part="rec-option-key"]').first(),
+        ).toBeHidden();
+        const wrong = page.locator(
+          `[data-action="rec-pick"]:not([data-case="${now}"])`,
+        );
+        await wrong.first().tap();
+        await expect(section).toHaveAttribute("data-phase", "wrong");
+        expect(
+          await wide(),
+          `${set} ${width} ${lang} wrong`,
+        ).toBeLessThanOrEqual(0);
+        await action(page, "tr-next").tap();
+        await expect(section).toHaveAttribute("data-phase", "ask");
+        const next = (await section.getAttribute("data-test-answer")) as string;
+        await page
+          .locator(`[data-action="rec-pick"][data-case="${next}"]`)
+          .tap();
+        await expect(part(page, "tr-time")).toContainText(next);
+      }
+    }
   });
 });
 
@@ -1375,7 +1553,7 @@ test.describe("slow turning", () => {
     await expect(section).toHaveAttribute("data-rate", "4");
     await expect(
       page.locator('[data-action="tr-rate"][data-rate="4"]'),
-    ).toHaveAttribute("aria-pressed", "true");
+    ).toHaveAttribute("aria-checked", "true");
     // Without inspection a hold and its release start the run.
     await keyboardRun(page);
     await page.reload();

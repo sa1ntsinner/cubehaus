@@ -11,7 +11,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { browserCallOutputs, createCaller } from "../calls";
 import { strayControl } from "../input/focus-intent";
-import { Choice } from "../screens/Choice";
+import { Segmented } from "../screens/Segmented";
 import { crossAttempt, LOG } from "./log";
 import { Player } from "./Player";
 import {
@@ -354,18 +354,11 @@ export function Cross({ app, view, t }: TrainerProps) {
       data-mode={task.mode}
       data-test-cross={TEST ? task.plan.cross.join(" ") : undefined}
     >
+      <div data-part="tr-top">
+        <p data-part="tr-scramble">{task.scramble}</p>
+      </div>
       <div data-part="tr-main">
-        <Player
-          held={task.plan.held}
-          moves={phase === "revealed" && shown ? shown.moves : []}
-          faces={task.faces}
-          marked={marked}
-          label={t.cube(t.colour[task.faces.D])}
-          words={t.player}
-          controls={phase === "revealed"}
-        />
-        <div data-part="tr-side">
-          <p data-part="tr-scramble">{task.scramble}</p>
+        <div data-part="tr-left">
           {phase !== "revealed" && (
             // Kept in place before and after the inspection, so nothing under it moves.
             <p
@@ -378,149 +371,151 @@ export function Cross({ app, view, t }: TrainerProps) {
               {left ?? ""}
             </p>
           )}
-          {said && (
-            <p data-part="tr-said" role="status">
-              {said}
-            </p>
-          )}
-          {phase === "answer" ? (
-            <div data-part="tr-actions">
-              <button
-                ref={main}
-                type="button"
-                data-action="tr-solved"
-                aria-keyshortcuts="Y"
-                title="Y"
-                onClick={() =>
-                  record({ cross: true, pair: pairMode ? true : null })
-                }
-              >
-                {pairMode ? c.both : c.solved}
-              </button>
-              {pairMode && (
-                <button
-                  type="button"
-                  data-action="tr-cross-only"
-                  aria-keyshortcuts="C"
-                  title="C"
-                  onClick={() => record({ cross: true, pair: false })}
-                >
-                  {c.crossOnly}
-                </button>
-              )}
-              <button
-                type="button"
-                data-action="tr-not-solved"
-                aria-keyshortcuts="N"
-                title="N"
-                onClick={() =>
-                  record({ cross: false, pair: pairMode ? false : null })
-                }
-              >
-                {c.notSolved}
-              </button>
-            </div>
-          ) : (
-            <>
-              {phase === "revealed" && (
-                <>
-                  <p data-part="tr-verdict" role="status">
-                    {c.verdict(answerWord, ready - start, done - ready)}
-                  </p>
-                  <ol data-part="tr-solutions" aria-label={t.x.solutions}>
-                    {rows.map((row, index) => (
-                      <li key={row.key}>
-                        <button
-                          type="button"
-                          data-action="tr-solution"
-                          data-row={row.slot ?? "cross"}
-                          aria-pressed={index === selected}
-                          onClick={() => setSelected(index)}
-                        >
-                          <span data-part="tr-row-name">
-                            {row.slot === null ? (
-                              // The crosses are one list: named once.
-                              index === 0 ? (
-                                t.x.crossRow
-                              ) : (
-                                ""
-                              )
-                            ) : (
-                              <>
-                                <span data-part="tr-row-kind">
-                                  {t.tabs.xcross}
-                                </span>
-                                {row.slot}
-                                <span data-part="tr-pair-mark">
-                                  <Swatch
-                                    face={task.faces[row.slot[0] as Face]}
-                                  />
-                                  <Swatch
-                                    face={task.faces[row.slot[1] as Face]}
-                                  />
-                                </span>
-                                <span data-part="train-said">
-                                  , {pairName(row.slot)},
-                                </span>
-                              </>
-                            )}
+        </div>
+        <Player
+          held={task.plan.held}
+          moves={phase === "revealed" && shown ? shown.moves : []}
+          faces={task.faces}
+          marked={marked}
+          label={t.cube(t.colour[task.faces.D])}
+          words={t.player}
+          controls={phase === "revealed"}
+        />
+        <div data-part="tr-aside">
+          {phase === "revealed" && (
+            <ol data-part="tr-solutions" aria-label={t.x.solutions}>
+              {rows.map((row, index) => (
+                <li key={row.key}>
+                  <button
+                    type="button"
+                    data-action="tr-solution"
+                    data-row={row.slot ?? "cross"}
+                    aria-pressed={index === selected}
+                    onClick={() => setSelected(index)}
+                  >
+                    <span data-part="tr-row-name">
+                      {row.slot === null ? (
+                        // The crosses are one list: named once.
+                        index === 0 ? (
+                          t.x.crossRow
+                        ) : (
+                          ""
+                        )
+                      ) : (
+                        <>
+                          <span data-part="tr-row-kind">{t.tabs.xcross}</span>
+                          {row.slot}
+                          <span data-part="tr-pair-mark">
+                            <Swatch face={task.faces[row.slot[0] as Face]} />
+                            <Swatch face={task.faces[row.slot[1] as Face]} />
                           </span>
-                          <span data-part="tr-moves">
-                            {row.moves.join(" ")}
+                          <span data-part="train-said">
+                            , {pairName(row.slot)},
                           </span>
-                          <span data-part="tr-count">{row.moves.length}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                </>
-              )}
-              <div data-part="tr-actions">
-                <button
-                  ref={main}
-                  type="button"
-                  data-action="tr-primary"
-                  aria-keyshortcuts="Space"
-                  title={c.space}
-                  onClick={(event) => press(event.timeStamp)}
-                >
-                  {primary}
-                </button>
-              </div>
-            </>
+                        </>
+                      )}
+                    </span>
+                    <span data-part="tr-moves">{row.moves.join(" ")}</span>
+                    <span data-part="tr-count">{row.moves.length}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
           )}
         </div>
       </div>
-      <div data-part="tr-options">
-        <fieldset data-part="train-show" aria-label={t.x.level}>
-          {CROSS_LEVELS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              data-action="tr-level"
-              data-level={id}
-              aria-pressed={id === level}
-              title={c.levelNames[id]}
-              onClick={() => setLevel(id)}
-            >
-              {c.levels[id]}
-            </button>
-          ))}
-        </fieldset>
-        <div data-part="tr-choices">
-          <Choice
-            value={mode}
-            data-action="tr-cross-mode"
-            aria-label={c.mode}
-            onChange={(next) => setMode(next as CrossMode)}
+      <div data-part="tr-line">
+        {said && (
+          <p data-part="tr-said" role="status">
+            {said}
+          </p>
+        )}
+        {phase === "revealed" && (
+          <p data-part="tr-verdict" role="status">
+            {c.verdict(answerWord, ready - start, done - ready)}
+          </p>
+        )}
+      </div>
+      {phase === "answer" ? (
+        <div data-part="tr-actions" data-look="plates">
+          <button
+            ref={main}
+            type="button"
+            data-action="tr-solved"
+            data-look="plate"
+            data-weight="primary"
+            aria-keyshortcuts="Y"
+            title="Y"
+            onClick={() =>
+              record({ cross: true, pair: pairMode ? true : null })
+            }
           >
-            {MODES.map((id) => (
-              <option key={id} value={id}>
-                {c.modes[id]}
-              </option>
-            ))}
-          </Choice>
+            {pairMode ? c.both : c.solved}
+          </button>
+          {pairMode && (
+            <button
+              type="button"
+              data-action="tr-cross-only"
+              data-look="plate"
+              aria-keyshortcuts="C"
+              title="C"
+              onClick={() => record({ cross: true, pair: false })}
+            >
+              {c.crossOnly}
+            </button>
+          )}
+          <button
+            type="button"
+            data-action="tr-not-solved"
+            data-look="plate"
+            aria-keyshortcuts="N"
+            title="N"
+            onClick={() =>
+              record({ cross: false, pair: pairMode ? false : null })
+            }
+          >
+            {c.notSolved}
+          </button>
         </div>
+      ) : (
+        <div data-part="tr-actions" data-look="plates">
+          <button
+            ref={main}
+            type="button"
+            data-action="tr-primary"
+            data-look="plate"
+            data-weight="primary"
+            aria-keyshortcuts="Space"
+            title={c.space}
+            onClick={(event) => press(event.timeStamp)}
+          >
+            {primary}
+          </button>
+        </div>
+      )}
+      <div data-part="tr-options">
+        <Segmented
+          part="train-show"
+          options={CROSS_LEVELS}
+          value={level}
+          label={t.x.level}
+          name={(id) => c.levels[id]}
+          onChange={setLevel}
+          item={(id) => ({
+            "data-action": "tr-level",
+            "data-level": id,
+            title: c.levelNames[id],
+          })}
+        />
+        <Segmented
+          part="tr-cross-mode"
+          options={MODES}
+          value={mode}
+          label={c.mode}
+          name={(id) => c.modes[id]}
+          onChange={setMode}
+          item={(id) => ({ "data-action": "tr-cross-mode", "data-mode": id })}
+        />
       </div>
       <ProgressLine
         attempts={attempts}

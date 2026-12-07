@@ -25,6 +25,7 @@ import { keysFor } from "../keys/keymap";
 import { wakeLockHost } from "../phone-app";
 import { inspectionDisplay } from "../running";
 import { InspectionCancel } from "../screens/InspectionCancel";
+import { Segmented } from "../screens/Segmented";
 import { Moves } from "../screens/Timer";
 import { keepAwake } from "../wake-lock";
 import { LOG, slowAttempt } from "./log";
@@ -47,6 +48,7 @@ import {
 } from "./shared";
 import { atRate, isBest, nextRate, runOf, suggestedRate } from "./slow-coach";
 
+const QUICK_RATE_IDS = QUICK_RATES.map(String);
 const drawScramble = () => randomTurns(SCRAMBLE_TURNS, chance).join(" ");
 /** Scrambles kept for ← (the newest twenty). */
 const KEPT = 20;
@@ -277,8 +279,11 @@ export function Slow({ app, view, t }: TrainerProps) {
     // Esc during an attempt is taken before this (`takeEscape` below).
     if (current === "inspecting") return false;
     if (phase !== "idle" && phase !== "stopped") return false;
-    // The Practice and Guide tabs keep their arrows.
-    if (key.target instanceof Element && key.target.closest('[role="tablist"]'))
+    // The tabs and the rate's plates keep their arrows.
+    if (
+      key.target instanceof Element &&
+      key.target.closest('[role="tablist"], [role="radiogroup"]')
+    )
       return false;
     if (rate === null) return false;
     if (key.key === "ArrowRight") nextScramble();
@@ -548,21 +553,19 @@ export function Slow({ app, view, t }: TrainerProps) {
         <p data-part="slow-line">{cue}</p>
       </div>
       <div data-part="slow-controls" data-no-timer>
-        <fieldset data-part="slow-rates" aria-label={s.rate}>
-          {QUICK_RATES.map((each) => (
-            <button
-              key={each}
-              type="button"
-              data-action="tr-rate"
-              data-rate={each}
-              aria-pressed={each === rate}
-              onClick={() => choose(each)}
-            >
-              {each}
-            </button>
-          ))}
+        <Segmented
+          part="slow-rates"
+          options={QUICK_RATE_IDS}
+          value={quick ? String(rate) : null}
+          label={s.rate}
+          name={(each) => each}
+          onChange={(each) => choose(Number(each))}
+          item={(each) => ({ "data-action": "tr-rate", "data-rate": each })}
+        >
           <input
             data-part="tr-rate"
+            data-field="bare"
+            data-on={!quick || undefined}
             data-custom={!quick || undefined}
             type="text"
             inputMode="decimal"
@@ -596,11 +599,13 @@ export function Slow({ app, view, t }: TrainerProps) {
               }
             }}
           />
-          <span data-part="slow-unit">{s.unit}</span>
-        </fieldset>
+          <span data-part="plate-note">{s.unit}</span>
+        </Segmented>
         <button
           type="button"
           data-action="slow-inspection"
+          data-look="toggle"
+          data-label={s.inspection}
           aria-pressed={inspect}
           aria-keyshortcuts="I"
           title={`${s.inspection} · I`}

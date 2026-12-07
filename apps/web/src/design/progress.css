@@ -7,41 +7,17 @@
 
 main[data-part="progress"] {
   animation: sheet-in 110ms var(--ease);
-  --column: 1280px;
-  box-sizing: border-box;
-  width: min(var(--column), 100%);
-  margin: 0 auto;
-  padding: calc(var(--s7) + env(safe-area-inset-top))
-    max(var(--s5), env(safe-area-inset-right))
-    calc(var(--s8) + env(safe-area-inset-bottom))
-    max(var(--s5), env(safe-area-inset-left));
-  font-family: var(--font-ui);
-  font-size: 15px;
-  color: var(--ink);
 }
-
-/* ---- the way back and the title, as in Settings ---- */
-main[data-part="progress"] > nav:first-child a {
-  display: inline-flex;
-  align-items: center;
+/* The title and the profile beside it, under the way back (controls.css). */
+main[data-part="progress"] > nav {
+  display: flex;
+}
+main[data-part="progress"] > [data-part="progress-heading"] {
   min-height: 44px;
-  color: var(--dim);
-}
-main[data-part="progress"] > nav:first-child a::before {
-  content: "←" / "";
-  margin-inline-end: var(--s2);
-  font-family: var(--font-mono);
-}
-@media (hover: hover) {
-  main[data-part="progress"] > nav:first-child a:hover {
-    color: var(--ink);
-  }
+  margin: var(--s4) 0 var(--s5);
 }
 main[data-part="progress"] h1 {
-  margin: var(--s5) 0 var(--s4);
-  font-weight: 600;
-  font-size: 28px;
-  line-height: 1.15;
+  margin: 0;
 }
 main[data-part="progress"]
   > :is(
@@ -716,7 +692,8 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 var(--s5);
+  gap: var(--s2) var(--s5);
+  margin-block: var(--s3);
   color: var(--dim);
 }
 [data-part="progress-scope"] [data-part="choice"] {

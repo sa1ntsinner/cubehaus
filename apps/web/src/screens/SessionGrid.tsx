@@ -2137,6 +2137,7 @@ export function SessionGrid({
       <button
         type="button"
         data-action="dialog-close"
+        data-look="back"
         onClick={() => onClose()}
       >
         {words.backToTimer}

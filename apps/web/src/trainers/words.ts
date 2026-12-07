@@ -282,6 +282,8 @@ const en = {
     whole: (label: string) => `${label} from above, as it stood`,
     open: (label: string) => `${label} in Algorithms`,
     groups: "Cases",
+    answers: "Answer from",
+    mode: { near: "Look-alikes", all: "All" } as Record<string, string>,
     group: {
       all: "All",
       cross: "Cross",
@@ -595,6 +597,8 @@ const ru: TrainerWords = {
     whole: (label: string) => `${label} сверху, как он стоял`,
     open: (label: string) => `${label} в Алгоритмах`,
     groups: "Случаи",
+    answers: "Варианты ответа",
+    mode: { near: "Похожие", all: "Все" },
     group: {
       all: "Все",
       cross: "Крест",

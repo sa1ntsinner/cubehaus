@@ -1,19 +1,21 @@
-/* The sheet's name at the head of its column, as Settings' is. */
+/* The page's column (controls.css): the way back on its edge, the title in the shared
+   size, the list in up to three columns across the window. */
+dialog[data-part="keys-help"] {
+  --close-left: max(var(--page-pad), calc(50% - var(--page-max) / 2));
+  padding-inline: var(--close-left);
+}
 [data-part="keys-help"] > h1 {
-  width: min(760px, 100%);
+  max-width: var(--page-max);
   margin: 0 auto var(--s5);
-  font-weight: 600;
-  font-size: 28px;
-  line-height: 1.15;
 }
 [data-part="keys-help"]:has(> dl[data-list="gestures"]) > h1 {
   width: min(560px, 100%);
 }
-/* ---- the key list: two columns of key and action on a wide screen ---- */
+/* ---- the key list: columns of key and action on a wide screen ---- */
 [data-part="keys-help"] dl {
-  width: min(760px, 100%);
+  max-width: var(--page-max);
   margin: 0 auto;
-  columns: 2 300px;
+  columns: 300px 3;
   column-gap: var(--s7);
 }
 [data-part="keys-help"] dl > div {

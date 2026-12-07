@@ -236,6 +236,7 @@ export function SessionSwitch({
       <button
         type="button"
         data-action="dialog-close"
+        data-look="back"
         onClick={() => onClose()}
       >
         {words.backToTimer}

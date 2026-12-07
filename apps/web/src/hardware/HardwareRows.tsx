@@ -188,7 +188,12 @@ function ConnectSheet({
       }}
     >
       <section>
-        <button type="button" data-action="dialog-close" onClick={onClose}>
+        <button
+          type="button"
+          data-action="dialog-close"
+          data-look="back"
+          onClick={onClose}
+        >
           {words.back}
         </button>
         <h1 id="hardware-title">{words.title[kind]}</h1>

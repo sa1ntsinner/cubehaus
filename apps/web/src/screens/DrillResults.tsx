@@ -133,7 +133,12 @@ export function DrillResults({
         onClose();
       }}
     >
-      <button type="button" data-action="dialog-close" onClick={back}>
+      <button
+        type="button"
+        data-action="dialog-close"
+        data-look="back"
+        onClick={back}
+      >
         {t.close}
       </button>
       <div data-part="results-box">

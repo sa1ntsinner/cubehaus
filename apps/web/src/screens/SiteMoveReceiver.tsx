@@ -47,8 +47,13 @@ export default function SiteMoveReceiver({
     kind === "memory" ||
     result === "failed";
   return (
-    <main data-part="settings" data-screen="site-move" data-no-timer>
-      <a href="#/" data-action="settings-close">
+    <main
+      data-look="page"
+      data-part="settings"
+      data-screen="site-move"
+      data-no-timer
+    >
+      <a href="#/" data-action="settings-close" data-look="back">
         {words.timer}
       </a>
       <p role="status" data-part="db-state">

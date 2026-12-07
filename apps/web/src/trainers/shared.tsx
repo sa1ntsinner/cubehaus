@@ -236,7 +236,12 @@ export function useFocusOn(key: string) {
     }
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
-    target.current?.focus({ preventScroll: true });
+    // The main plate is plain to see (filled with the ink): the page's own focus on it
+    // draws no ring, the next Tab does.
+    target.current?.focus({
+      preventScroll: true,
+      focusVisible: false,
+    } as FocusOptions);
   }, [key]);
   return target;
 }

@@ -38,6 +38,18 @@ describe("the menu's place", () => {
     expect(placed).toMatchObject({ above: true, top: 496, maxHeight: 688 });
   });
 
+  test("never under the device's own top: a tall list over the control starts below it", () => {
+    const placed = placeList(
+      { left: 700, top: 700, right: 800, bottom: 744 },
+      { width: 160, height: 2000 },
+      viewport,
+      8,
+      4,
+      { top: 59, bottom: 34 },
+    );
+    expect(placed).toMatchObject({ above: true, top: 67, maxHeight: 629 });
+  });
+
   test("stays under when it fits there, however much room is over it", () => {
     const placed = placeList(
       { left: 700, top: 500, right: 800, bottom: 544 },

@@ -42,17 +42,39 @@ test("a cube shows its grid on three faces: 2×2 to 7×7 differ by their sticker
       new Set(["U", "F", "R"]),
     );
   }
-  expect(puzzleGlyph("333oh").mark).toBe("OH");
-  expect(puzzleGlyph("444bf").mark).toBe("BLD");
-  expect(puzzleGlyph("333fm").mark).toBe("FMC");
-  // Where the name says it, the plain cube, drawn as 3×3's.
-  expect(puzzleGlyph("333fm", false).mark).toBeUndefined();
-  expect(puzzleGlyph("333fm", false).shapes).toEqual(puzzleGlyph("333").shapes);
-  expect(puzzleGlyph("333fm").mark).toBe("FMC");
   // Multi-Blind is three cubes.
   expect(
-    puzzleGlyph("333mbf").shapes.filter(({ colour }) => colour).length,
+    puzzleGlyph("333mbf").shapes.filter(
+      ({ colour }) => colour === "U" || colour === "F" || colour === "R",
+    ).length,
   ).toBe(3 * 27);
+});
+
+test("the events of a cube say themselves: a hand, a sleep mask, a pencil", () => {
+  const colours = (id: Parameters<typeof puzzleGlyph>[0]) =>
+    puzzleGlyph(id).shapes.map(({ colour }) => colour);
+  const count = (id: Parameters<typeof puzzleGlyph>[0], colour: string) =>
+    colours(id).filter((c) => c === colour).length;
+  // One-Handed: a 3×3 and a hand (a palm, a wrist, four fingers and a thumb).
+  expect(count("333oh", "U")).toBe(9);
+  expect(count("333oh", "skin")).toBe(7);
+  // Fewest Moves: a 3×3 and a pencil, its eraser at the top.
+  expect(count("333fm", "U")).toBe(9);
+  expect(count("333fm", "pencil")).toBe(2);
+  expect(count("333fm", "pink")).toBe(1);
+  // The Blindfolded events: their own cube, its top whole, in a mask with two eyes.
+  for (const [id, n, masks] of [
+    ["333bf", 3, 1],
+    ["444bf", 4, 1],
+    ["555bf", 5, 1],
+    ["333mbf", 3, 3],
+  ] as const) {
+    expect(count(id, "U"), id).toBe(n * n * masks);
+    expect(count(id, "mask"), id).toBe(2 * masks);
+    expect(count(id, "lash"), id).toBe(2 * masks);
+  }
+  // No letters: the picture says the event, the name under it says it again in words.
+  expect(Object.keys(puzzleGlyph("333oh"))).toEqual(["shapes"]);
 });
 
 test("a big cube's seams stay hairlines, so 6×6 and 7×7 read as a fine grid, not as core", () => {
@@ -171,9 +193,12 @@ test("the drawings show the faces turned to the viewer, in the colours of those 
   // Pyraminx: its green front and its blue right, nine each.
   expect(colours("pyram")).toEqual(new Set(["F", "B"]));
   expect(stickers("pyram")).toHaveLength(18);
-  // Megaminx: white on top, green and red, cream between them below; 11 each.
-  expect(colours("minx")).toEqual(new Set(["U", "F", "R", "cream"]));
-  expect(stickers("minx")).toHaveLength(44);
+  // Megaminx: green to the viewer, white over it, red and purple at its sides, cream
+  // and light blue under it; 11 each.
+  expect(colours("minx")).toEqual(
+    new Set(["F", "U", "R", "purple", "cream", "sky"]),
+  );
+  expect(stickers("minx")).toHaveLength(66);
   // FTO: green and red in front, purple and white over them.
   expect(colours("fto")).toEqual(new Set(["U", "purple", "F", "R"]));
   expect(stickers("fto")).toHaveLength(36);
@@ -182,14 +207,16 @@ test("the drawings show the faces turned to the viewer, in the colours of those 
   expect(stickers("sq1")).toHaveLength(8 + 7 + 8);
   expect(colours("skewb")).toEqual(new Set(["U", "F", "R"]));
   expect(stickers("skewb")).toHaveLength(15);
-  // Clock: nine white dials and four pins; the rim shows.
+  // Clock: nine white dials, four pins (two up, two down); the rim and four wheels show.
   expect(stickers("clock").filter(({ colour }) => colour === "U")).toHaveLength(
     9,
   );
   expect(
-    stickers("clock").filter(({ colour }) => colour === "grey"),
+    stickers("clock").filter(
+      ({ colour }) => colour === "D" || colour === "grey",
+    ),
   ).toHaveLength(4);
-  expect(puzzleGlyph("clock").shapes.filter(({ rim }) => rim)).toHaveLength(1);
+  expect(puzzleGlyph("clock").shapes.filter(({ rim }) => rim)).toHaveLength(5);
   // The faces take the light as the cube's do: the top in full light, the sides darker.
   expect(stickers("minx").some(({ shade }) => !shade)).toBe(true);
   expect(stickers("minx").some(({ shade }) => (shade ?? 0) >= 2)).toBe(true);
@@ -197,7 +224,7 @@ test("the drawings show the faces turned to the viewer, in the colours of those 
 
 test("no picture has a sticker too small to see or a point outside its box", () => {
   for (const { id } of EVENTS) {
-    for (const { d, colour } of puzzleGlyph(id).shapes) {
+    for (const { d, colour, open } of puzzleGlyph(id).shapes) {
       for (const [x, y] of points(d)) {
         expect(x, id).toBeGreaterThanOrEqual(0);
         expect(x, id).toBeLessThanOrEqual(100);
@@ -205,7 +232,8 @@ test("no picture has a sticker too small to see or a point outside its box", () 
         expect(y, id).toBeLessThanOrEqual(100);
       }
       // Seen at 32 px a sticker keeps at least about a pixel square of colour.
-      if (colour)
+      // A pen line (a finger, the eyes' lashes) has its width instead of an area.
+      if (colour && !open)
         expect(area(points(d)), `${id} ${d.slice(0, 30)}`).toBeGreaterThan(3);
     }
   }

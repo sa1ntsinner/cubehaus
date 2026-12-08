@@ -485,15 +485,19 @@ test("a new session's puzzles say each name once, to sight and to a screen reade
   await openSwitch(page);
   await part(page, "switch-grid").locator('li[data-tile="add"] button').click();
   await expect(part(page, "switch")).toHaveAttribute("data-view", "new");
-  for (const [event, name] of [
-    ["333fm", "FMC"],
-    ["333oh", "OH"],
-    ["333bf", "3BLD"],
+  // The picture says the event with a thing, not with letters: a pencil, a hand, a mask.
+  for (const [event, name, thing] of [
+    ["333fm", "FMC", "pencil"],
+    ["333oh", "OH", "skin"],
+    ["333bf", "3BLD", "mask"],
   ] as const) {
     const tile = part(page, "switch-grid").locator(
       `li[data-tile="event"][data-event="${event}"]`,
     );
-    await expect(tile.locator('[data-part="glyph-mark"]')).toHaveCount(0);
+    await expect(tile.locator("svg text")).toHaveCount(0);
+    await expect(
+      tile.locator(`[data-glyph="${thing}"]`).first(),
+    ).toBeAttached();
     await expect(tile.locator('[data-part="switch-label"]')).toHaveText(name);
     await expect(tile.getByRole("button")).toHaveAccessibleName(
       new RegExp(`^${name}, `),
@@ -538,9 +542,10 @@ test("every puzzle in New session is drawn as a solid in its own colours", async
     const box = await picture.boundingBox();
     expect(box?.width ?? 0, `${id}`).toBeGreaterThan(30);
   }
-  // Megaminx in its own scheme: white on top, green and red under it, cream below.
+  // Megaminx in its own scheme: green in front, white over it, red and purple at its
+  // sides, cream and light blue under it.
   const minx = part(page, "switch-grid").locator('li[data-event="minx"] svg');
-  for (const colour of ["U", "F", "R", "cream"])
+  for (const colour of ["F", "U", "R", "purple", "cream", "sky"])
     await expect(
       minx.locator(`[data-glyph="${colour}"]`).first(),
     ).toBeAttached();

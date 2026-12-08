@@ -21,7 +21,7 @@ export const eventLabels: Readonly<Record<string, string>> = {
   "333fm": "FMC",
   "333oh": "OH",
   clock: "Clock",
-  minx: "Mega",
+  minx: "Megaminx",
   pyram: "Pyraminx",
   skewb: "Skewb",
   sq1: "Square-1",

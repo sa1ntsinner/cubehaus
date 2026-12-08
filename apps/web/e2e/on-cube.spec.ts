@@ -247,3 +247,90 @@ test.describe("the inspection's length", () => {
     );
   });
 });
+
+test.describe("the set's list under a finger", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("a tap on a line chooses the set and never holds or starts the clock", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", "no touch emulation");
+    await openCube(page, "#/trainers/f2l/practice");
+    const plate = page.locator('[data-action="tr-cube-set"]');
+    await plate.tap();
+    const line = page.locator(
+      '[data-part="choice-list"] [role="option"][data-value="cmll"]',
+    );
+    await expect(line).toBeVisible();
+    // The plate's own press held nothing either.
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+    await line.scrollIntoViewIfNeeded();
+    await line.tap();
+    await expect(page).toHaveURL(/#\/trainers\/cmll\/practice/);
+    await expect(page.locator('[data-part="choice-list"]')).toHaveCount(0);
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+    // Nothing ran in between: no result and no attempt stands.
+    await page.waitForTimeout(600);
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+    await expect(page.locator('[data-part="train-result"]')).toHaveCount(0);
+    await expect(plate).toHaveAttribute("data-set", "cmll");
+  });
+
+  test("the list stays clear of the status bar and the home line", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", "no touch emulation");
+    await openCube(page, "#/trainers/f2l/practice");
+    // The device's own top and bottom, as the iPhone app has them (env() is 0 here).
+    await page.evaluate(() => {
+      // Through the CSSOM: the page's policy takes no inline style.
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(
+        '[data-part="choice-layer"]{padding:59px 0 34px !important}',
+      );
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    });
+    await page.locator('[data-action="tr-cube-set"]').tap();
+    const list = page.locator('[data-part="choice-list"]');
+    await expect(list).toBeVisible();
+    const box = await list.boundingBox();
+    if (!box) throw new Error("no list");
+    expect(box.y).toBeGreaterThanOrEqual(59 + 8);
+    expect(box.y + box.height).toBeLessThanOrEqual(844 - 34 - 8);
+    // Past its 120 ms arrival: the shot is of the list at rest.
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: test.info().outputPath("set-list.png") });
+  });
+
+  test("a slow press on a line is still a choice, not a hold", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "raw touch points");
+    await openCube(page, "#/trainers/f2l/practice");
+    await page.locator('[data-action="tr-cube-set"]').tap();
+    const line = page.locator(
+      '[data-part="choice-list"] [role="option"][data-value="f2l-left"]',
+    );
+    await expect(line).toBeVisible();
+    const box = await line.boundingBox();
+    if (!box) throw new Error("no line");
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [at],
+    });
+    // Longer than the drill's hold: the old fault armed the clock here.
+    await page.waitForTimeout(700);
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(page).toHaveURL(/#\/trainers\/f2l-left\/practice/);
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+  });
+});

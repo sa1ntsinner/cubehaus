@@ -38,8 +38,9 @@ import {
  * set reads as one family: 2×2 to 7×7 differ by their grid; Skewb and Square-1 are cubes
  * cut their own way; Pyraminx, Megaminx and FTO are built as their solids and projected
  * the same way (puzzle-solid.ts); Clock stands up, turned a little from the viewer.
- * One-Handed, Blindfolded and Fewest Moves are their cube with the event's letters at
- * the foot; Multi-Blind is three cubes.
+ * The events of a cube say themselves with a thing in the same material: One-Handed is
+ * the cube in one hand, the Blindfolded events their cube in a sleep mask (Multi-Blind
+ * three), Fewest Moves the cube with a pencil.
  */
 
 type Point = readonly [number, number];
@@ -56,7 +57,12 @@ export type GlyphColour =
   | "sky"
   | "lime"
   | "pink"
-  | "grey";
+  | "grey"
+  | "skin"
+  | "mask"
+  | "lash"
+  | "pencil"
+  | "face";
 export interface GlyphShape {
   d: string;
   /** A sticker's colour; none for the core. */
@@ -68,11 +74,16 @@ export interface GlyphShape {
   shade?: number;
   /** The rim of a body that has one to show (Clock's side): the core, a step lighter. */
   rim?: true;
+  /**
+   * Drawn with a pen this wide as well as filled: a finger, a strap, an outline of core
+   * round a thing laid on the puzzle. Round at its ends and corners.
+   */
+  pen?: number;
+  /** A pen line only, not filled (a clock's hand, an eye's lashes). */
+  open?: true;
 }
 export interface Glyph {
   shapes: GlyphShape[];
-  /** The event's letters at the foot (`OH`, `BLD`, `FMC`). */
-  mark?: string;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -303,6 +314,7 @@ function seamFor(stickers: readonly (readonly Point[])[]): number {
 export function drawSolid(
   faces: readonly SolidFace<SolidColour>[],
   fit: Fit = TILE,
+  darkest = 8,
 ): GlyphShape[] {
   const seen = seenFaces(faces);
   const outline = hull(seen.flatMap((face) => face.outline.map(project)));
@@ -312,7 +324,7 @@ export function drawSolid(
     face.pieces.map((piece) => ({
       points: piece.corners.map((c) => at(project(c))),
       colour: piece.colour,
-      shade: shadeOf(face.normal),
+      shade: Math.min(darkest, shadeOf(face.normal)),
     })),
   );
   const seam = seamFor(placed.map(({ points }) => points));
@@ -400,10 +412,15 @@ const PHI = (1 + Math.sqrt(5)) / 2;
  * Megaminx: a regular dodecahedron, white on top, each face cut as the puzzle is: a
  * centre pentagon, five edges and five corners, the cuts parallel to the face's edges.
  * The standard scheme: round white green, red, blue, yellow, purple; under them cream
- * (between green and red), pink, lime, orange and light blue; grey at the bottom. Turned
- * so the corner of white, green and red faces the viewer, as a cube's corner does.
+ * (between green and red), pink, lime, orange and light blue; grey at the bottom. Seen
+ * as a megaminx is known: green toward the viewer, a little from above, white over it,
+ * red and purple at its sides, cream and light blue under it, so six faces show round the
+ * one in front and the outline is the solid's ten-sided one.
  */
-export function megaminxFaces(depth = 0.42): SolidFace<SolidColour>[] {
+export function megaminxFaces(
+  depth = 0.42,
+  tilt = 10,
+): SolidFace<SolidColour>[] {
   const ip = 1 / PHI;
   const vertices: Vec[] = [];
   for (const x of [-1, 1])
@@ -446,7 +463,7 @@ export function megaminxFaces(depth = 0.42): SolidFace<SolidColour>[] {
           : best,
       ) as [number, SolidColour]
     )[1];
-  return normals.map((n0) => {
+  const solid = normals.map((n0) => {
     const n = unit(turnVec(m, unit(n0)));
     const top = Math.max(...vertices.map((v) => dot(v, unit(n0))));
     const own = vertices
@@ -476,6 +493,16 @@ export function megaminxFaces(depth = 0.42): SolidFace<SolidColour>[] {
       n,
     );
   });
+  const normalOf = (colour: SolidColour) =>
+    (
+      solid.find(
+        (f) => f.pieces[0]?.colour === colour,
+      ) as SolidFace<SolidColour>
+    ).normal;
+  // Green to the viewer, leaning back `tilt` degrees about the level line across the
+  // view so the top shows a little more, white straight above it.
+  const toward = turnVec(about([1, 0, -1], tilt), VIEW);
+  return turned(solid, frame(normalOf("F"), normalOf("U"), toward, [0, 1, 0]));
 }
 
 /** One Megaminx face's eleven stickers. */
@@ -662,11 +689,259 @@ function ellipse(at: (p: Point) => Point, centre: Vec, u: Vec, v: Vec): string {
   return `${d}Z`;
 }
 
+/** A closed polygon as a path. */
+function polygon(points: readonly Point[]): string {
+  return `${points.map(([x, y], i) => `${i ? "L" : "M"}${r2(x)} ${r2(y)}`).join("")}Z`;
+}
+/** An open line through the points. */
+function polyline(points: readonly Point[]): string {
+  return points
+    .map(([x, y], i) => `${i ? "L" : "M"}${r2(x)} ${r2(y)}`)
+    .join("");
+}
+
+/** A thing laid on a picture: its outline of core under it, then itself. */
+function laid(d: string, edge: number, colour: GlyphColour, shade?: number) {
+  const thing: GlyphShape = { d, colour };
+  if (shade) thing.shade = shade;
+  return [{ d, pen: edge * 2 }, thing];
+}
+
+/** A finger or a strap: a pen line of `width` with its rim of core. */
+function tube(
+  points: readonly Point[],
+  width: number,
+  edge: number,
+  colour: GlyphColour,
+  shade?: number,
+): GlyphShape[] {
+  const d = polyline(points);
+  const body: GlyphShape = { d, colour, pen: width, open: true };
+  if (shade) body.shade = shade;
+  return [{ d, pen: width + edge * 2, open: true }, body];
+}
+
 /**
- * Clock: the round body standing up, its front with nine dials at twelve and the four
- * pins between them, seen from the cubes' height and turned `turn` degrees from facing
- * the viewer, so its rim shows above and at one side. White dials with dark hands in
- * front, as the scramble picture draws the front.
+ * A cube's front and right faces unrolled into one band round its near edge, as
+ * `isoCube` draws them: `s` from −1 (the front's far edge) through 0 (the near edge) to 1
+ * (the right's far edge), `v` from 0 at their top edge to 1 at their foot. A shape drawn
+ * across s = 0 folds round the edge as a strap would.
+ */
+function sideBand(cx: number, cy: number, radius: number) {
+  const c30 = Math.cos(Math.PI / 6);
+  const upLeft: Point = [cx - radius * c30, cy - radius / 2];
+  const centre: Point = [cx, cy];
+  const upRight: Point = [cx + radius * c30, cy - radius / 2];
+  return (s: number, v: number): Point =>
+    s <= 0
+      ? add(add(upLeft, mul(sub(centre, upLeft), 1 + s)), [0, radius * v])
+      : add(add(centre, mul(sub(upRight, centre), s)), [0, radius * v]);
+}
+
+const samples = (from: number, to: number, n: number) =>
+  Array.from({ length: n + 1 }, (_, k) => from + ((to - from) * k) / n);
+
+/**
+ * A sleep mask on a cube: two soft lobes over the eyes, one on the front and one on the
+ * right, the bridge between them on the near edge, the strap going round both sides and
+ * on behind. Black cloth in the faces' light, with a closed eye stitched on each lobe.
+ */
+function sleepMask(
+  cx: number,
+  cy: number,
+  radius: number,
+  seam: number,
+): GlyphShape[] {
+  const at = sideBand(cx, cy, radius);
+  const smooth = (a: number, b: number, x: number) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  // The lobes' middle and half width along the band; the strap beyond them.
+  const mid = 0.46;
+  const half = 0.36;
+  const top = (s: number) => 0.15 + 0.11 * smooth(0.74, 0.9, Math.abs(s));
+  const foot = (s: number) => {
+    const a = (Math.abs(s) - mid) / half;
+    const lobe = Math.abs(a) < 1 ? 0.34 + 0.32 * Math.sqrt(1 - a * a) : 0;
+    return Math.max(0.41, lobe);
+  };
+  const piece = (from: number, to: number) => {
+    const ss = samples(from, to, 48);
+    return [
+      ...ss.map((s) => at(s, top(s))),
+      ...[...ss].reverse().map((s) => at(s, foot(s))),
+    ];
+  };
+  const reach = 1;
+  const edge = Math.max(0.9, seam * 0.8);
+  const outline = polygon(piece(-reach, reach));
+  // A closed eye on each lobe: a lid's curve and three lashes.
+  const eye = (c: number) => {
+    const lid = (t: number) => {
+      const s = c + (t - 0.5) * 0.34;
+      return [s, 0.37 + 0.09 * (1 - (2 * t - 1) ** 2)] as const;
+    };
+    let d = polyline(samples(0, 1, 12).map((t) => at(...lid(t))));
+    for (const t of [0.22, 0.5, 0.78]) {
+      const [s, v] = lid(t);
+      d += polyline([at(s, v), at(s + (t - 0.5) * 0.12, v + 0.08)]);
+    }
+    return d;
+  };
+  const lash = Math.max(0.9, radius * 0.035);
+  return [
+    { d: outline, pen: edge * 2 },
+    { d: polygon(piece(-reach, 0.004)), colour: "mask", shade: 2 },
+    { d: polygon(piece(0, reach)), colour: "mask", shade: 4 },
+    { d: eye(-mid), colour: "lash", shade: 2, pen: lash, open: true },
+    { d: eye(mid), colour: "lash", shade: 4, pen: lash, open: true },
+  ];
+}
+
+/** A cube of `n` in a sleep mask. */
+function maskedCube(n: number, cx = 50, cy = 50, radius = 46): GlyphShape[] {
+  const seam = Math.max(0.8, Math.min(2.4, (radius / n) * 0.1));
+  return [...cube(n, cx, cy, radius), ...sleepMask(cx, cy, radius, seam)];
+}
+
+/**
+ * One-Handed: the cube held in one hand from below: the palm cupped under its foot, four
+ * fingers curled up its right face, the thumb up its front, the wrist going down out of
+ * the picture.
+ */
+function oneHanded(): GlyphShape[] {
+  const [cx, cy, radius] = [52, 36, 35];
+  const at = sideBand(cx, cy, radius);
+  const edge = 1.3;
+  const shapes: GlyphShape[] = [];
+  // The wrist, broad, going down out of the picture: cut square at the box's foot.
+  const [wx, wy] = at(0.05, 1.2);
+  const wrist: Point[] = [
+    [wx - 10, wy],
+    [wx + 10, wy],
+    [wx + 8, 99.2],
+    [wx - 12, 99.2],
+  ];
+  shapes.push(...laid(polygon(wrist), edge, "skin", 3));
+  // The palm under the foot, from the thumb's root to the little finger's.
+  const palm = (
+    [
+      [-0.74, 0.9],
+      [0, 0.9],
+      [0.98, 0.9],
+      [0.98, 1.12],
+      [0.55, 1.33],
+      [-0.15, 1.38],
+      [-0.7, 1.2],
+    ] as const
+  ).map(([s, v]) => at(s, v));
+  shapes.push(...laid(roundedPath(palm, 7), edge, "skin", 2));
+  shapes.push(...cube(3, cx, cy, radius));
+  // Four fingers up the right face, the middle the longest, the little one the shortest.
+  const fingers: [number, number][] = [
+    [0.22, 0.5],
+    [0.43, 0.43],
+    [0.64, 0.47],
+    [0.85, 0.6],
+  ];
+  for (const [s, tip] of fingers)
+    shapes.push(...tube([at(s, 1.06), at(s, tip)], 7.4, edge, "skin", 2));
+  // The thumb up the front from the palm, leaning toward the near edge.
+  shapes.push(
+    ...tube([at(-0.6, 1.12), at(-0.5, 0.8), at(-0.4, 0.58)], 8.4, edge, "skin"),
+  );
+  return shapes;
+}
+
+/**
+ * Fewest Moves: the cube and the pencil the solution is written with, leaning on the
+ * cube's right side, its point down: a body of two facets in the light, the wood and the
+ * lead at the point, the ferrule and the eraser at the top.
+ */
+function fewestMoves(): GlyphShape[] {
+  const [cx, cy, radius] = [41, 52, 38];
+  const tip: Point = [62, 95];
+  const end: Point = [93, 9];
+  const width = 12;
+  const axis = sub(end, tip);
+  const length = len(axis);
+  const d = mul(axis, 1 / length);
+  const n: Point = [-d[1], d[0]];
+  // A point `t` units up the axis from the point, `k` across (−1 to 1).
+  const p = (t: number, k: number): Point =>
+    add(add(tip, mul(d, t)), mul(n, (k * width) / 2));
+  const cone = 20;
+  const lead = 7;
+  const ferrule = 9;
+  const eraser = 8;
+  const bodyEnd = length - ferrule - eraser;
+  const edge = 1.3;
+  const band = (t0: number, t1: number, k0: number, k1: number) =>
+    polygon([p(t0, k0), p(t1, k0), p(t1, k1), p(t0, k1)]);
+  const silhouette = [
+    p(0, 0),
+    p(cone, -1),
+    p(length - 2.5, -1),
+    p(length, -0.6),
+    p(length, 0.6),
+    p(length - 2.5, 1),
+    p(cone, 1),
+  ];
+  // The wood is shaved in scallops where the paint stops.
+  const scallop = samples(-1, 1, 12).map((k) =>
+    p(cone + 1.6 * Math.abs(Math.sin(k * Math.PI * 1.5)), k),
+  );
+  const wood = [
+    p(lead * 0.92, -lead / cone),
+    ...scallop.reverse(),
+    p(lead * 0.92, lead / cone),
+  ];
+  const shapes: GlyphShape[] = [...cube(3, cx, cy, radius)];
+  shapes.push({ d: polygon(silhouette), pen: edge * 2 });
+  shapes.push({ d: polygon(wood), colour: "cream", shade: 1 });
+  shapes.push(
+    { d: band(cone, bodyEnd, 0, 1), colour: "pencil" },
+    { d: band(cone, bodyEnd, -1, 0), colour: "pencil", shade: 4 },
+  );
+  // The paint's edge at the wood: the scallops cut into the facets.
+  shapes.push({
+    d: polygon([...scallop.reverse(), p(cone + 2, 1), p(cone + 2, -1)]),
+    colour: "cream",
+    shade: 1,
+  });
+  shapes.push(
+    { d: band(bodyEnd, bodyEnd + ferrule, 0, 1), colour: "grey" },
+    { d: band(bodyEnd, bodyEnd + ferrule, -1, 0), colour: "grey", shade: 4 },
+    {
+      d: polyline([p(bodyEnd + ferrule / 2, -1), p(bodyEnd + ferrule / 2, 1)]),
+      pen: 0.9,
+      open: true,
+    },
+    {
+      d: roundedPath(
+        [
+          p(bodyEnd + ferrule + 0.6, -1),
+          p(length, -1),
+          p(length, 1),
+          p(bodyEnd + ferrule + 0.6, 1),
+        ],
+        2.6,
+      ),
+      colour: "pink",
+    },
+  );
+  return shapes;
+}
+
+/** The hours Clock's nine front dials show, row by row from the top: a scrambled clock. */
+const HOURS = [0, 3, 8, 10, 0, 5, 7, 1, 4];
+
+/**
+ * Clock: the round body standing up, a wheel at each of its four corners standing out of
+ * its rim, its front with nine dials showing different hours and the four pins between
+ * them (two up, two down), seen from the cubes' height and turned `turn` degrees from
+ * facing the viewer, so its rim shows above and at one side.
  */
 export function clockDrawing(turn = 15, fit: Fit = TILE): GlyphShape[] {
   const n = horizontal(45 - turn);
@@ -675,53 +950,115 @@ export function clockDrawing(turn = 15, fit: Fit = TILE): GlyphShape[] {
   const v: Vec = [0, 1, 0];
   const front = times(n, thick / 2);
   const back = times(n, -thick / 2);
-  const rim = [...ring(front, u, v, 72), ...ring(back, u, v, 72)];
-  const outline = hull(rim.map(project));
-  const { at } = fitter(outline, fit);
-  const shade = shadeOf(n);
-  const onFace = (x: number, y: number): Vec =>
-    plus(front, plus(times(u, x), times(v, y)));
-  const shapes: GlyphShape[] = [
-    { d: roundedPath(outline.map(at), 1.5), rim: true },
-    core(
-      ring(front, u, v, 72).map((p) => at(project(p))),
-      0,
+  const onPlane = (centre: Vec, x: number, y: number): Vec =>
+    plus(centre, plus(times(u, x), times(v, y)));
+  // The wheels: thinner than the body, their middles just inside its rim.
+  const wheel = 0.25;
+  const wheelThick = 0.2;
+  const wheels = [45, 135, 225, 315].map((deg) => {
+    const a = (deg * Math.PI) / 180;
+    return onPlane([0, 0, 0], 0.86 * Math.cos(a), 0.86 * Math.sin(a));
+  });
+  const wheelRings = (c: Vec) => [
+    ...ring(
+      plus(c, times(n, wheelThick / 2)),
+      times(u, wheel),
+      times(v, wheel),
+      36,
+    ),
+    ...ring(
+      plus(c, times(n, -wheelThick / 2)),
+      times(u, wheel),
+      times(v, wheel),
+      36,
     ),
   ];
-  const dial = 0.23;
+  const body = [...ring(front, u, v, 72), ...ring(back, u, v, 72)];
+  const all = [...body, ...wheels.flatMap(wheelRings)];
+  const { at, k } = fitter(hull(all.map(project)), fit);
+  const shade = shadeOf(n);
+  const edge = Math.max(0.9, k * 0.02);
+  const shapes: GlyphShape[] = [];
+  // The wheels behind the body's rim, each in the rim's colour with its knurled front.
+  for (const c of wheels) {
+    const outline = hull(wheelRings(c).map(project)).map(at);
+    shapes.push({ d: roundedPath(outline, 0.6), pen: edge * 2 });
+    shapes.push({ d: roundedPath(outline, 0.6), rim: true });
+    const face = plus(c, times(n, wheelThick / 2));
+    shapes.push({
+      d: ellipse(at, face, times(u, wheel - 0.05), times(v, wheel - 0.05)),
+    });
+  }
+  const outline = hull(body.map(project)).map(at);
+  shapes.push(
+    { d: roundedPath(outline, 1), pen: edge * 2 },
+    { d: roundedPath(outline, 1), rim: true },
+  );
+  // The front: the clock's face in its light on a hairline of core.
+  shapes.push({
+    d: ellipse(at, front, u, v),
+    pen: edge * 2,
+  });
+  shapes.push({
+    d: ellipse(at, front, u, v),
+    colour: "face",
+    ...(shade ? { shade } : {}),
+  });
+  const dial = 0.21;
   const step = 0.5;
-  for (const y of [step, 0, -step])
-    for (const x of [-step, 0, step]) {
-      const c = onFace(x, y);
-      shapes.push({
-        d: ellipse(at, c, times(u, dial), times(v, dial)),
-        colour: "U",
-        ...(shade ? { shade } : {}),
-      });
-      const tip = at(project(onFace(x, y + dial * 0.78)));
-      const l = at(project(onFace(x - 0.045, y)));
-      const r = at(project(onFace(x + 0.045, y)));
-      shapes.push({
-        d: `M${r2(l[0])} ${r2(l[1])}L${r2(tip[0])} ${r2(tip[1])}L${r2(r[0])} ${r2(r[1])}Z${ellipse(at, c, times(u, 0.05), times(v, 0.05))}`,
-      });
-    }
-  for (const y of [step / 2, -step / 2])
-    for (const x of [-step / 2, step / 2])
-      shapes.push({
-        d: ellipse(at, onFace(x, y), times(u, 0.062), times(v, 0.062)),
-        colour: "grey",
-        ...(shade ? { shade } : {}),
-      });
+  HOURS.forEach((hour, index) => {
+    const x = ((index % 3) - 1) * step;
+    const y = (1 - Math.floor(index / 3)) * step;
+    const c = onPlane(front, x, y);
+    shapes.push({
+      d: ellipse(at, c, times(u, dial), times(v, dial)),
+      colour: "U",
+      ...(shade ? { shade } : {}),
+    });
+    // The hand: a narrow wedge from the middle to near the rim, toward its hour.
+    const a = (hour / 12) * 2 * Math.PI;
+    const along: [number, number] = [Math.sin(a), Math.cos(a)];
+    const side: [number, number] = [along[1], -along[0]];
+    const on = (t: number, w: number) =>
+      at(
+        project(
+          onPlane(
+            c,
+            dial * (along[0] * t + side[0] * w),
+            dial * (along[1] * t + side[1] * w),
+          ),
+        ),
+      );
+    shapes.push({
+      d: polygon([on(0.8, 0), on(0, 0.2), on(-0.2, 0), on(0, -0.2)]),
+      pen: 0.6,
+    });
+  });
+  // The pins: up ones bright and standing, down ones flush and grey.
+  const pins: [number, number, boolean][] = [
+    [-0.25, 0.25, true],
+    [0.25, 0.25, false],
+    [-0.25, -0.25, false],
+    [0.25, -0.25, true],
+  ];
+  for (const [x, y, up] of pins)
+    shapes.push({
+      d: ellipse(at, onPlane(front, x, y), times(u, 0.062), times(v, 0.062)),
+      colour: up ? "D" : "grey",
+      ...(shade ? { shade } : {}),
+    });
   return shapes;
 }
 
 /** The tile drawings of the puzzles that are not cubes; sizes even out how big each looks. */
 export const solids = {
   pyram: () => drawSolid(pyraminxFaces(), { ...TILE, size: 92 }),
-  minx: () => drawSolid(megaminxFaces(), { ...TILE, size: 86 }),
+  // No face darker than a cube's right: the cream and light blue under the front keep
+  // their colour rather than going to mud.
+  minx: () => drawSolid(megaminxFaces(), { ...TILE, size: 88 }, 4),
   fto: () => drawSolid(ftoFaces(), { ...TILE, size: 92 }),
   sq1: () => drawSolid(square1Faces()),
-  clock: () => clockDrawing(15, { ...TILE, size: 86 }),
+  clock: () => clockDrawing(15, { ...TILE, size: 90 }),
 };
 
 const cubeSize: Partial<Record<EventId, number>> = {
@@ -731,37 +1068,29 @@ const cubeSize: Partial<Record<EventId, number>> = {
   "555": 5,
   "666": 6,
   "777": 7,
-  "333oh": 3,
-  "333bf": 3,
-  "333fm": 3,
-  "444bf": 4,
-  "555bf": 5,
 };
 
-const marks: Partial<Record<EventId, string>> = {
-  "333oh": "OH",
-  "333bf": "BLD",
-  "444bf": "BLD",
-  "555bf": "BLD",
-  "333fm": "FMC",
-};
-
-function draw(event: EventId, withMark: boolean): Glyph {
+function draw(event: EventId): Glyph {
   const size = cubeSize[event];
-  if (size !== undefined) {
-    const mark = withMark ? marks[event] : undefined;
-    // A mark takes the cube's lower right corner; the cube steps up and left a little.
-    const shapes = mark ? cube(size, 44, 44, 41) : cube(size);
-    return mark ? { shapes, mark } : { shapes };
-  }
+  if (size !== undefined) return { shapes: cube(size) };
   switch (event) {
+    case "333oh":
+      return { shapes: oneHanded() };
+    case "333fm":
+      return { shapes: fewestMoves() };
+    case "333bf":
+      return { shapes: maskedCube(3) };
+    case "444bf":
+      return { shapes: maskedCube(4) };
+    case "555bf":
+      return { shapes: maskedCube(5) };
     case "333mbf":
-      // Three cubes: two behind, one in front.
+      // Three masked cubes: two behind, one in front.
       return {
         shapes: [
-          ...cube(3, 28, 32, 25),
-          ...cube(3, 72, 32, 25),
-          ...cube(3, 50, 66, 30),
+          ...maskedCube(3, 28, 32, 25),
+          ...maskedCube(3, 72, 32, 25),
+          ...maskedCube(3, 50, 66, 30),
         ],
       };
     case "pyram":
@@ -784,6 +1113,11 @@ function draw(event: EventId, withMark: boolean): Glyph {
 /** Puzzles held as a cube: their pictures take the colours the person holds. */
 const heldAsCube = new Set<EventId>([
   ...(Object.keys(cubeSize) as EventId[]),
+  "333oh",
+  "333fm",
+  "333bf",
+  "444bf",
+  "555bf",
   "333mbf",
   "skewb",
   "sq1",
@@ -793,7 +1127,8 @@ const heldAsCube = new Set<EventId>([
  * A sticker's colour as the person holds the puzzle while solving (Settings, colour on
  * top and in front; `holdingFaces`), the way the trainer draws its cases: a cube drawn
  * with white on top shows yellow there for someone who solves yellow on top. Puzzles not
- * held as a cube (Megaminx, Pyraminx, FTO, Clock) keep their own colours.
+ * held as a cube (Megaminx, Pyraminx, FTO, Clock) keep their own colours, and so do the
+ * things drawn with a cube (a hand, a mask, a pencil).
  */
 export function heldColour(
   event: EventId,
@@ -804,18 +1139,14 @@ export function heldColour(
   return faces[colour as FaceLetter];
 }
 
-const drawn = new Map<string, Glyph>();
+const drawn = new Map<EventId, Glyph>();
 
-/**
- * The tile picture of a puzzle, drawn once and kept. Without its mark (`OH`, `BLD`,
- * `FMC`) where the name under it already says it: the plain cube.
- */
-export function puzzleGlyph(event: EventId, withMark = true): Glyph {
-  const key = withMark ? event : `${event} bare`;
-  let glyph = drawn.get(key);
+/** The tile picture of a puzzle, drawn once and kept. */
+export function puzzleGlyph(event: EventId): Glyph {
+  let glyph = drawn.get(event);
   if (!glyph) {
-    glyph = draw(event, withMark);
-    drawn.set(key, glyph);
+    glyph = draw(event);
+    drawn.set(event, glyph);
   }
   return glyph;
 }

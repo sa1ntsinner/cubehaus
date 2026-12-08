@@ -61,7 +61,7 @@ const en = {
   way: {
     label: "How to train",
     recognise: "Recognise",
-    cube: "On the cube",
+    cube: "Solve",
   },
   /** The sets behind More (cube-sets.ts), their full names and the plate's short word. */
   sets: {
@@ -440,7 +440,7 @@ const ru: TrainerWords = {
   way: {
     label: "Как тренировать",
     recognise: "Узнавание",
-    cube: "На кубе",
+    cube: "Сборка",
   },
   sets: {
     label: "Набор",

@@ -161,10 +161,18 @@ export function Choice({
       width: document.documentElement.clientWidth,
       height: window.innerHeight,
     };
+    // The layer's padding is the device's own top and bottom (design/choice.css).
+    const around = getComputedStyle(over);
     const placed = placeList(
       anchor,
       { width: box.width, height: box.height },
       view,
+      8,
+      4,
+      {
+        top: Number.parseFloat(around.paddingTop) || 0,
+        bottom: Number.parseFloat(around.paddingBottom) || 0,
+      },
     );
     lines.style.left = `${Math.round(placed.left)}px`;
     lines.style.top = `${Math.round(placed.top)}px`;
@@ -329,6 +337,8 @@ export function Choice({
         <div
           ref={layer}
           data-part="choice-layer"
+          // A press in the list is never the timer's (input/target.ts).
+          data-no-timer
           popover="manual"
           // The control keeps the keyboard whatever is pressed here. iOS sends the mouse
           // press that follows a touch even when the pointer's was refused, and that press

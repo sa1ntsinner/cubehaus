@@ -89,7 +89,7 @@ export const EVENTS: readonly EventInfo[] = [
   event("clock", 110, "Clock", "Clock", "Clock", {
     officialUntil: "2027-07-18",
   }),
-  event("minx", 120, "Megaminx", "Мегаминкс", "Mega"),
+  event("minx", 120, "Megaminx", "Мегаминкс", "Megaminx"),
   event("pyram", 130, "Pyraminx", "Пираминкс", "Pyraminx"),
   event("skewb", 140, "Skewb", "Скьюб", "Skewb"),
   event("sq1", 150, "Square-1", "Square-1", "Square-1"),

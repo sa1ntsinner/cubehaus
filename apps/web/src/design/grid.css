@@ -170,8 +170,21 @@ dialog[data-part="switch"][data-layout="grid"]
 }
 
 /* ---- the puzzle pictures: the scramble picture's core and colours ---- */
+/* Each shape's paint is `--paint`: its colour in its light. A shape drawn with a pen (a
+   finger, a strap, a clock's hand) is stroked in it too, round at its ends. */
+path[data-glyph] {
+  fill: var(--paint);
+}
+path[data-glyph][data-pen] {
+  stroke: var(--paint);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+path[data-glyph][data-pen="open"] {
+  fill: none;
+}
 [data-glyph="core"] {
-  fill: var(--pz-body);
+  --paint: var(--pz-body);
 }
 /* The colours are the held ones (PuzzleGlyph): a face letter names the colour drawn. */
 [data-glyph="U"] {
@@ -210,48 +223,53 @@ dialog[data-part="switch"][data-layout="grid"]
 [data-glyph="grey"] {
   --sticker: var(--pz-grey);
 }
-[data-glyph]:not([data-glyph="core"], [data-glyph="rim"]) {
-  fill: var(--sticker);
+[data-glyph="skin"] {
+  --sticker: var(--pz-skin);
 }
-/* Clock's rim: the core a step lighter, so the round body reads as a body. */
+[data-glyph="mask"] {
+  --sticker: var(--pz-mask);
+}
+[data-glyph="lash"] {
+  --sticker: var(--pz-lash);
+}
+[data-glyph="pencil"] {
+  --sticker: var(--pz-pencil);
+}
+[data-glyph="face"] {
+  --sticker: var(--pz-face);
+}
+[data-glyph]:not([data-glyph="core"], [data-glyph="rim"]) {
+  --paint: var(--sticker);
+}
+/* A body's rim (Clock's side, its wheels): the core a step lighter, so it reads as a body. */
 [data-glyph="rim"] {
-  fill: color-mix(in srgb, var(--pz-body) 82%, #fff);
+  --paint: color-mix(in srgb, var(--pz-body) 82%, #fff);
 }
 /* A face takes less light the more it turns from the light above the left shoulder, in
    steps of 3.5 % (puzzle-solid.ts): a cube's front 2, its right 4. Never another colour. */
 [data-glyph][data-shade="1"] {
-  fill: color-mix(in srgb, var(--sticker) 96.5%, #000);
+  --paint: color-mix(in srgb, var(--sticker) 96.5%, #000);
 }
 [data-glyph][data-shade="2"] {
-  fill: color-mix(in srgb, var(--sticker) 93%, #000);
+  --paint: color-mix(in srgb, var(--sticker) 93%, #000);
 }
 [data-glyph][data-shade="3"] {
-  fill: color-mix(in srgb, var(--sticker) 89.5%, #000);
+  --paint: color-mix(in srgb, var(--sticker) 89.5%, #000);
 }
 [data-glyph][data-shade="4"] {
-  fill: color-mix(in srgb, var(--sticker) 86%, #000);
+  --paint: color-mix(in srgb, var(--sticker) 86%, #000);
 }
 [data-glyph][data-shade="5"] {
-  fill: color-mix(in srgb, var(--sticker) 82.5%, #000);
+  --paint: color-mix(in srgb, var(--sticker) 82.5%, #000);
 }
 [data-glyph][data-shade="6"] {
-  fill: color-mix(in srgb, var(--sticker) 79%, #000);
+  --paint: color-mix(in srgb, var(--sticker) 79%, #000);
 }
 [data-glyph][data-shade="7"] {
-  fill: color-mix(in srgb, var(--sticker) 75.5%, #000);
+  --paint: color-mix(in srgb, var(--sticker) 75.5%, #000);
 }
 [data-glyph][data-shade="8"] {
-  fill: color-mix(in srgb, var(--sticker) 72%, #000);
-}
-[data-part="glyph-mark"] {
-  font-family: var(--font-mono);
-  font-size: 21px;
-  font-weight: 600;
-  fill: var(--ink);
-  stroke: var(--tile-ground);
-  stroke-width: 6px;
-  stroke-linejoin: round;
-  paint-order: stroke;
+  --paint: color-mix(in srgb, var(--sticker) 72%, #000);
 }
 
 /* A folder: its first four pictures, two by two, on a square of its own. */
@@ -654,10 +672,6 @@ dialog[data-part="switch"][data-layout="grid"]
 dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
   content: none;
 }
-/* In a folder's small pictures the event's letters would be too small to read. */
-[data-part="glyph-folder"] [data-part="glyph-mark"] {
-  display: none;
-}
 
 /* On the `line` fill the notes step up to `dim`: `gutter` there falls under 4.5:1. */
 [data-layout="grid"]
@@ -871,9 +885,6 @@ dialog[data-cards] :is([data-part="switch-note"], [data-part="switch-left"]) {
   margin-top: 0;
   font-size: 13px;
   color: var(--dim);
-}
-dialog[data-cards] [data-part="glyph-mark"] {
-  display: none;
 }
 dialog[data-cards] [data-part="glyph-folder"] {
   background: var(--ground);

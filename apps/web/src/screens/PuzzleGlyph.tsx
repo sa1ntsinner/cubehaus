@@ -6,20 +6,17 @@ type Faces = Readonly<Record<FaceLetter, FaceLetter>>;
 
 /**
  * A puzzle's tile picture (puzzle-glyph.ts): a solved puzzle seen in three dimensions
- * (`data-depth="3d"`), in the colours the person holds (`holdingFaces`); decoration, so
- * screen readers skip it.
+ * (`data-depth="3d"`), in the colours the person holds (`holdingFaces`), with what the
+ * event adds to it (a hand, a sleep mask, a pencil); decoration, so screen readers skip it.
  */
 export function PuzzleGlyph({
   event,
   faces,
-  withMark = true,
 }: {
   event: EventId;
   faces: Faces;
-  /** False where the name beside the picture already says its mark. */
-  withMark?: boolean;
 }) {
-  const { shapes, mark } = puzzleGlyph(event, withMark);
+  const { shapes } = puzzleGlyph(event);
   return (
     <svg
       data-part="glyph"
@@ -27,25 +24,19 @@ export function PuzzleGlyph({
       viewBox="0 0 100 100"
       aria-hidden="true"
     >
-      {shapes.map(({ d, colour, shade, rim }, index) =>
-        colour ? (
-          <path
-            // biome-ignore lint/suspicious/noArrayIndexKey: a drawing's shapes never move.
-            key={index}
-            d={d}
-            data-glyph={heldColour(event, colour, faces)}
-            data-shade={shade}
-          />
-        ) : (
-          // biome-ignore lint/suspicious/noArrayIndexKey: as above.
-          <path key={index} d={d} data-glyph={rim ? "rim" : "core"} />
-        ),
-      )}
-      {mark && (
-        <text data-part="glyph-mark" x="99" y="97" textAnchor="end">
-          {mark}
-        </text>
-      )}
+      {shapes.map(({ d, colour, shade, rim, pen, open }, index) => (
+        <path
+          // biome-ignore lint/suspicious/noArrayIndexKey: a drawing's shapes never move.
+          key={index}
+          d={d}
+          data-glyph={
+            colour ? heldColour(event, colour, faces) : rim ? "rim" : "core"
+          }
+          data-shade={colour ? shade : undefined}
+          data-pen={pen ? (open ? "open" : "closed") : undefined}
+          strokeWidth={pen}
+        />
+      ))}
     </svg>
   );
 }

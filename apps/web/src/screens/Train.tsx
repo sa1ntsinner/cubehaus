@@ -2742,6 +2742,16 @@ export function Practice({
   const pressedOn = useRef<Element | null>(null);
   const pointer = (type: "down" | "up") => (event: ReactPointerEvent) => {
     if (drill.phase === "stopped") return;
+    // The plates at the foot and an open list of choices keep their own presses. The
+    // list stands in the top layer but is still inside the drill: its presses come up
+    // here, and a tap on a line held and started the clock (the iPhone app, 2026-12-08).
+    if (
+      event.target instanceof Element &&
+      event.target.closest(
+        '[data-no-drill], [data-part="choice"], [data-part="choice-layer"]',
+      )
+    )
+      return;
     if (type === "down")
       event.currentTarget.setPointerCapture?.(event.pointerId);
     step({ type, at: event.timeStamp });

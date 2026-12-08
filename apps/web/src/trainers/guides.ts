@@ -270,7 +270,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           "Cases that are missed or slow come back more often. The list under the trainer names them.",
         ],
       },
-      { h: "On the cube" },
+      { h: "Solve" },
       ...enCube,
       {
         links: [
@@ -310,7 +310,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           "All asks for the case among all 57, typed by number and Enter.",
         ],
       },
-      { h: "On the cube" },
+      { h: "Solve" },
       ...enCube,
       { h: "What is not here" },
       {
@@ -571,7 +571,7 @@ const ru: typeof en = {
           "Случаи с ошибками и медленные случаи показываются чаще. Они перечислены под тренажёром.",
         ],
       },
-      { h: "На кубе" },
+      { h: "Сборка" },
       ...ruCube,
       {
         links: [
@@ -611,7 +611,7 @@ const ru: typeof en = {
           "«Все» — выбор из всех 57 случаев: номер и Enter.",
         ],
       },
-      { h: "На кубе" },
+      { h: "Сборка" },
       ...ruCube,
       { h: "Чего здесь нет" },
       {

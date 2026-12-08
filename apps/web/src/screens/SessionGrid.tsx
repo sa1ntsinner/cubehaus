@@ -26,7 +26,6 @@ import { titleField } from "../input/fields";
 import { keepPressOnMovingControl } from "../input/moving-press";
 import { isTouchPhone } from "../input/touch-screen";
 import { actionKey } from "../keys/keymap";
-import { puzzleGlyph } from "../puzzle-glyph";
 import {
   cleanName,
   containerIds,
@@ -1886,12 +1885,7 @@ export function SessionGrid({
         return `${t.create(tile.name)}, ${eventInfo(tile.event).label}`;
       case "trashed":
       case "session": {
-        const mark = puzzleGlyph(tile.event).mark;
-        // The picture's mark is said once: a session called `FMC` is not `FMC FMC`.
-        const name =
-          mark && !tile.name.includes(mark)
-            ? `${mark} ${tile.name}`
-            : tile.name;
+        const name = tile.name;
         if (tile.kind === "trashed")
           return `${name}, ${tile.note}, ${tile.left}. ${t.restore}`;
         const archived =
@@ -1925,15 +1919,7 @@ export function SessionGrid({
       return <FolderGlyph events={tile.events} faces={faces} />;
     if (tile.kind === "add" || tile.kind === "create")
       return <span data-part="tile-plus">+</span>;
-    // The mark is said once to sight too: `FMC` under a cube marked `FMC` is said twice.
-    const mark = puzzleGlyph(tile.event).mark;
-    return (
-      <PuzzleGlyph
-        event={tile.event}
-        faces={faces}
-        withMark={!mark || !tile.name.includes(mark)}
-      />
-    );
+    return <PuzzleGlyph event={tile.event} faces={faces} />;
   }
 
   function renderMenu(tile: Movable) {

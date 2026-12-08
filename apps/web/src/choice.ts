@@ -18,7 +18,8 @@ export type Placement = {
 
 /**
  * Under the control, its edge on the control's nearer edge; over it when there is more
- * room there and the list does not fit under; never past the screen's margins.
+ * room there and the list does not fit under; never past the screen's margins, nor
+ * under the device's own top and bottom.
  */
 export function placeList(
   anchor: Box,
@@ -26,9 +27,11 @@ export function placeList(
   viewport: { width: number; height: number },
   margin = 8,
   gap = 4,
+  /** What the device keeps at the top and the bottom (a status bar, a home line). */
+  safe: { top: number; bottom: number } = { top: 0, bottom: 0 },
 ): Placement {
-  const below = viewport.height - anchor.bottom - gap - margin;
-  const over = anchor.top - gap - margin;
+  const below = viewport.height - safe.bottom - anchor.bottom - gap - margin;
+  const over = anchor.top - safe.top - gap - margin;
   const above = list.height > below && over > below;
   const room = Math.max(0, above ? over : below);
   const height = Math.min(list.height, room);

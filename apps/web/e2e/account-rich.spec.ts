@@ -1,0 +1,290 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+/*
+ * Settings › Account in a real person's state (testing/account-fixture.ts): every way in
+ * linked with long addresses, three services' pictures, an uploaded photo, five devices.
+ * The owner found on an iPhone (2026-12-08) a box behind Apple's mark, the plus parted from
+ * the pictures, empty picture rounds and rows wrapping unlike their neighbours. These hold
+ * at a phone's widths, in both languages, in Chromium and in WebKit.
+ */
+test.use({
+  hasTouch: true,
+  isMobile: ({ browserName }, use) => use(browserName === "chromium"),
+});
+
+const sizes = [
+  { width: 390, height: 844 },
+  { width: 320, height: 568 },
+];
+
+async function open(page: Page, lang: "en" | "ru", extra = "") {
+  await page.goto(
+    `/?account-fixture=rich&lang=${lang}${extra}#/settings/account`,
+  );
+  await expect(page.locator('[data-method="google"]')).toBeVisible();
+  // The pictures arrive after the rows.
+  await expect(
+    page.locator('[data-part="picture-choice"] > label > img'),
+  ).toHaveCount(extra ? 2 : 4);
+  // Measured with the app's own faces, every picture decoded.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(
+      [...document.querySelectorAll("main img")].map((img) =>
+        (img as HTMLImageElement).decode().catch(() => undefined),
+      ),
+    );
+  });
+}
+
+/** Images on the screen that did not load. */
+function unloaded(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLImageElement>("main img")]
+      .filter((img) => img.getClientRects().length > 0)
+      .filter((img) => !img.complete || img.naturalWidth === 0)
+      .map((img) => img.outerHTML.slice(0, 120)),
+  );
+}
+
+/** Elements of the screen that reach past the window's right edge. */
+function pastTheEdge(page: Page) {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>("main *")) {
+      if (
+        el.closest('[data-part="picture-row"]') &&
+        el.dataset.part !== "picture-row"
+      )
+        continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.right > innerWidth + 1)
+        out.push(
+          `${el.tagName} ${el.dataset.part ?? ""} ${Math.round(r.right)}`,
+        );
+    }
+    return out;
+  });
+}
+
+for (const size of sizes)
+  for (const lang of ["en", "ru"] as const)
+    test(`a full account at ${size.width}×${size.height} in ${lang}: every row in one grammar, every picture loaded, nothing past the edge`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      await open(page, lang);
+      expect(await unloaded(page)).toEqual([]);
+      expect(await pastTheEdge(page)).toEqual([]);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
+      ).toBeLessThanOrEqual(1);
+
+      // Every way in: the mark, the name and the action in the same places; rows with an
+      // address one height, rows without one another.
+      const rows = await page
+        .locator('[data-group="account-methods"] li[data-row="item"]')
+        .evaluateAll((items) =>
+          items.map((li) => {
+            const box = (part: string) =>
+              li
+                .querySelector(`:scope > [data-part="${part}"]`)
+                ?.getBoundingClientRect();
+            const title = box("item-title");
+            const actions = box("account-actions");
+            const value = box("account-value");
+            return {
+              method: (li as HTMLElement).dataset.method,
+              mark: !!box("item-mark"),
+              titleLeft: Math.round(title?.left ?? -1),
+              titleLines: Math.round((title?.height ?? 0) / 18),
+              actionsRight: Math.round(actions?.right ?? -1),
+              actionsTop: Math.round(
+                (actions?.top ?? 0) - li.getBoundingClientRect().top,
+              ),
+              valueLines: value ? Math.round(value.height / 18) : 0,
+              height: Math.round(li.getBoundingClientRect().height),
+              withValue: !!value,
+            };
+          }),
+        );
+      expect(rows.map((row) => row.method)).toEqual([
+        "email",
+        "google",
+        "apple",
+        "github",
+        "wca",
+        "passkey",
+        "passkey-add",
+      ]);
+      const first = rows[0];
+      for (const row of rows) {
+        expect(row.mark, row.method).toBe(true);
+        expect(row.titleLeft, row.method).toBe(first?.titleLeft);
+        expect(row.actionsRight, row.method).toBe(first?.actionsRight);
+        expect(row.titleLines, `${row.method} name on one line`).toBe(1);
+        expect(
+          row.valueLines,
+          `${row.method} value on one line`,
+        ).toBeLessThanOrEqual(1);
+      }
+      const withValue = rows.filter((row) => row.withValue);
+      const without = rows.filter((row) => !row.withValue);
+      expect(new Set(withValue.map((row) => row.height)).size).toBe(1);
+      expect(new Set(without.map((row) => row.height)).size).toBe(1);
+      expect(new Set(withValue.map((row) => row.actionsTop)).size).toBe(1);
+
+      // Devices: each the same rows, the name above, the actions on the same right edge.
+      const devices = await page
+        .locator('[data-group="account-devices"] li[data-row="item"]')
+        .evaluateAll((items) =>
+          items.map((li) => {
+            const title = li
+              .querySelector(':scope > [data-part="item-title"]')
+              ?.getBoundingClientRect();
+            const actions = li
+              .querySelector(':scope > [data-part="account-actions"]')
+              ?.getBoundingClientRect();
+            return {
+              left: Math.round(title?.left ?? -1),
+              right: Math.round(actions?.right ?? -1),
+              below: (actions?.top ?? 0) >= (title?.bottom ?? 0) - 1,
+            };
+          }),
+        );
+      expect(devices).toHaveLength(5);
+      for (const device of devices) {
+        expect(device.left).toBe(devices[0]?.left);
+        expect(device.right).toBe(devices[0]?.right);
+        expect(device.below).toBe(devices[0]?.below);
+      }
+
+      // The plus stands on the pictures' line, never parted from them.
+      const rounds = await page
+        .locator('[data-part="picture-row"] > * ')
+        .evaluateAll((items) =>
+          items.map((el) => Math.round(el.getBoundingClientRect().top)),
+        );
+      const plus = await page
+        .locator('[data-picture="add"]')
+        .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+      const first2 = await page
+        .locator('[data-part="picture-choice"] > label')
+        .first()
+        .evaluate((el) => Math.round(el.getBoundingClientRect().top));
+      expect(rounds.length).toBe(2);
+      expect(Math.abs(plus - first2)).toBeLessThanOrEqual(1);
+
+      // A row's actions are the lighter row plate, 44 px to a finger at its middle.
+      const plates = await page
+        .locator(
+          '[data-screen="account"] li [data-look="plate"][data-size="compact"]',
+        )
+        .evaluateAll((items) =>
+          items.map((el) => {
+            el.scrollIntoView({ block: "center" });
+            const r = el.getBoundingClientRect();
+            const x = r.left + r.width / 2;
+            const hits = [-21, 21].map((dy) => {
+              const hit = document.elementFromPoint(
+                x,
+                r.top + r.height / 2 + dy,
+              );
+              return !!hit && (hit === el || el.contains(hit));
+            });
+            return { height: Math.round(r.height), reach: hits.every(Boolean) };
+          }),
+        );
+      for (const plate of plates) {
+        expect(plate.height).toBe(36);
+        expect(plate.reach).toBe(true);
+      }
+    });
+
+test("Apple's mark stands alone on the group's fill, as large as the others, light on dark and dark on light", async ({
+  page,
+}) => {
+  for (const scheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await open(page, "en");
+    const apple = page.locator(
+      '[data-method="apple"] [data-part="provider-mark"]',
+    );
+    // Without Apple's files (the public source) there is no mark, and nothing to check.
+    if ((await apple.count()) === 0) return;
+    const google = page.locator(
+      '[data-method="google"] [data-part="provider-mark"]',
+    );
+    const [a, g] = [await apple.boundingBox(), await google.boundingBox()];
+    expect(a?.width).toBe(g?.width);
+    expect(a?.height).toBe(g?.height);
+    expect(a?.x).toBe(g?.x);
+    // The corners of the mark's square are the group's fill, its middle the logo.
+    const shot = await apple.screenshot();
+    const fill = await page
+      .locator('[data-group="account-methods"] > ul')
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    const [corner, middle, ground] = await page.evaluate(
+      async ([data, fill]) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const g = canvas.getContext("2d");
+        if (!g) throw new Error("no canvas");
+        g.drawImage(image, 0, 0);
+        const at = (x: number, y: number) => [
+          ...g.getImageData(x, y, 1, 1).data,
+        ];
+        const probe = document.createElement("canvas").getContext("2d");
+        if (!probe) throw new Error("no canvas");
+        probe.fillStyle = fill;
+        probe.fillRect(0, 0, 1, 1);
+        return [
+          at(1, 1),
+          at(Math.floor(image.width / 2), Math.floor(image.height * 0.6)),
+          [...probe.getImageData(0, 0, 1, 1).data],
+        ];
+      },
+      [shot.toString("base64"), fill] as const,
+    );
+    const near = (x: number[], y: number[]) =>
+      x.slice(0, 3).every((v, i) => Math.abs(v - (y[i] ?? 0)) <= 6);
+    expect(near(corner, ground), `corner ${corner} vs fill ${ground}`).toBe(
+      true,
+    );
+    const light = (middle[0] ?? 0) > 200;
+    expect(light).toBe(scheme === "dark");
+  }
+});
+
+test("a picture that cannot be had shows its service's mark or the first letter, never an empty round", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "en", "&account-broken=google,upload");
+  const stand = (from: string) =>
+    page.locator(`[data-picture="${from}"] > span[data-stand-in="failed"]`);
+  await expect(
+    stand("google").locator('[data-mark="google"] img'),
+  ).toBeVisible();
+  await expect(stand("upload")).toHaveText("A");
+  expect(await unloaded(page)).toEqual([]);
+  // Every round shows something.
+  const empty = await page
+    .locator('[data-part="picture-choice"] > label')
+    .evaluateAll(
+      (labels) =>
+        labels.filter(
+          (label) =>
+            !label.querySelector("img") &&
+            !(label.querySelector(":scope > span")?.textContent ?? "").trim(),
+        ).length,
+    );
+  expect(empty).toBe(0);
+});

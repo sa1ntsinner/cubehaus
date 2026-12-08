@@ -115,8 +115,17 @@ export function deviceLabel(): string {
   );
 }
 
+type TestApi = (path: string, init?: RequestInit) => Promise<Response>;
+let testApi: TestApi | undefined;
+/** Test hooks only: answers /api in the page (testing/account-fixture.ts). */
+export function setTestApi(answer: TestApi) {
+  if (import.meta.env.VITE_TEST_HOOKS === "1") testApi = answer;
+}
+
 /** fetch for /api, through the app's native code when there is one. */
 export async function apiFetch(path: string, init: RequestInit = {}) {
+  if (import.meta.env.VITE_TEST_HOOKS === "1" && testApi)
+    return testApi(path, init);
   const native = nativeAccount();
   if (!native) return fetch(path, init);
   const headers = new Headers(init.headers);

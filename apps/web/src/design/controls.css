@@ -69,6 +69,17 @@
   font-size: 15px;
   color: var(--ink);
 }
+/* The status bar's strip stays the ground while the page scrolls under it (the iPhone
+   app, a Home Screen web app): nothing shows through under the clock (2026-12-08). */
+[data-look="page"]::before {
+  content: "";
+  position: fixed;
+  z-index: 30;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  background: var(--ground);
+  pointer-events: none;
+}
 /* The title, one size on every screen: 32 px (28 on a phone). */
 [data-look="page"] h1,
 [data-look="title"] {
@@ -710,6 +721,40 @@
   list-style: none;
   border-radius: var(--group-r);
   background: var(--line);
+}
+
+/*
+ * A row's own actions (2026-12-08): in a group's row a compact plate, toggle or menu plate
+ * stands 36 px tall and lighter than a header's, and a finger still gets 44 px: an
+ * invisible edge above and below takes the press. One height for every row's action, in
+ * Settings and on the account screen alike.
+ */
+[data-part="settings"]
+  [data-look="group"]
+  > li
+  :is(
+    :is([data-look="plate"], [data-look="toggle"])[data-size="compact"],
+    [data-part="choice"][data-look="menu"]
+  ) {
+  --plate-h-compact: 36px;
+  position: relative;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li
+  :is([data-look="plate"], [data-look="toggle"])[data-size="compact"] {
+  padding-inline: 14px;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li
+  :is(
+    :is([data-look="plate"], [data-look="toggle"])[data-size="compact"],
+    [data-part="choice"][data-look="menu"]
+  )::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

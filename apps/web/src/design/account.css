@@ -258,13 +258,136 @@
  * Signed in: the rows of Settings at the column's width. A row's name in `dim` at the left,
  * its detail in `dim` and its action in `ink` at the right edge.
  */
-[data-screen="account"] li button {
+[data-screen="account"] li button:not([data-look]) {
   min-width: 44px;
   min-height: 44px;
   white-space: nowrap;
 }
-[data-screen="account"] [data-part="account-value"] {
+[data-screen="account"] li button {
+  white-space: nowrap;
+}
+
+/*
+ * The ways in, the devices and the address (ItemRow, 2026-12-08): one grammar for every
+ * row at every width. The mark and the name on the first line, the row's action at its
+ * right end; the address, ID, date or "This device" under the name in `dim`, on one line,
+ * an email's own part cut first and its domain last. Where the group is narrow (a phone,
+ * the one column) the second line runs on under the action, so an address is not cut for
+ * the plate's sake; a device's two actions take the second line at the right. Where it is
+ * wide the action stands at the right of both lines.
+ */
+[data-screen="account"] [data-look="group"] {
+  container-type: inline-size;
+}
+[data-part="settings"] [data-look="group"] > li[data-row="item"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "title actions"
+    "value value";
+  align-items: center;
+  gap: 2px var(--s3);
+  padding-block: 8px;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li[data-row="item"]:has(> [data-part="item-mark"]) {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "mark title actions"
+    ". value value";
+}
+[data-part="settings"] [data-look="group"] > li[data-row="item"] > [data-part] {
+  flex: none;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+[data-part="item-mark"] {
+  grid-area: mark;
+  display: grid;
+  place-items: center;
+}
+[data-part="settings"] [data-look="group"] > li > [data-part="item-title"] {
+  grid-area: title;
+  color: var(--ink);
   overflow-wrap: anywhere;
+}
+li[data-row="item"] > [data-part="account-value"] {
+  grid-area: value;
+  display: flex;
+  font-size: 14px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+li[data-row="item"] > [data-part="account-value"] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The address's own part gives way long before its domain does. */
+[data-part="value-head"] {
+  flex: 0 1000 auto;
+  min-width: 3ch;
+}
+[data-part="value-tail"] {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+li[data-row="item"] > [data-part="account-actions"] {
+  grid-area: actions;
+  display: flex;
+  gap: var(--s2);
+  justify-self: end;
+}
+/* A device's name has the first line to itself; its actions the second, at the right. */
+[data-part="settings"]
+  [data-group="account-devices"]
+  [data-look="group"]
+  > li[data-row="item"] {
+  grid-template-areas:
+    "title title"
+    "value actions";
+  row-gap: var(--s1);
+}
+/* A row with nothing under its name is one line, the name on the action's middle. */
+[data-part="settings"]
+  [data-look="group"]
+  > li[data-row="item"]:has(> [data-part="item-mark"]):not(
+    :has(> [data-part="account-value"])
+  ) {
+  grid-template-areas: "mark title actions";
+}
+@container (min-width: 480px) {
+  [data-part="settings"] [data-look="group"] > li[data-row="item"],
+  [data-part="settings"]
+    [data-group="account-devices"]
+    [data-look="group"]
+    > li[data-row="item"] {
+    grid-template-areas:
+      "title actions"
+      "value actions";
+  }
+  [data-part="settings"]
+    [data-look="group"]
+    > li[data-row="item"]:has(> [data-part="item-mark"]) {
+    grid-template-areas:
+      "mark title actions"
+      ". value actions";
+  }
+  [data-part="settings"]
+    [data-look="group"]
+    > li[data-row="item"]:not(:has(> [data-part="item-mark"])):not(
+      :has(> [data-part="account-value"])
+    ) {
+    grid-template-areas: "title actions";
+  }
+  [data-part="settings"]
+    [data-look="group"]
+    > li[data-row="item"]:has(> [data-part="item-mark"]):not(
+      :has(> [data-part="account-value"])
+    ) {
+    grid-template-areas: "mark title actions";
+  }
 }
 [data-screen="account"]
   :is([data-part="account-inline"], [data-part="account-actions"]) {
@@ -334,31 +457,19 @@
 [data-screen="account"] [data-part="account-methods"] li button {
   text-align: end;
 }
-/* A sign-in method's mark stands before its name; names share one edge. */
-[data-part="account-methods"] li > span:first-child {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s3);
-}
+/* A sign-in method's mark: 18 px in a 20 px column, so the names share one edge, with a
+   mark or without (Apple's, in the public source). */
 [data-part="account-methods"] [data-part="provider-mark"] {
   width: 18px;
   height: 18px;
 }
-/*
- * Apple's logo-only file is 56 px square around a 15 x 19 logo on its own black or white
- * ground, the page's own: drawn whole at 48 px so the logo weighs as the others, its
- * room spilling past the 18 px place.
- */
-[data-part="account-methods"] [data-mark="apple"] > img {
-  width: 48px;
-  height: 48px;
-  max-width: none;
-  margin: -15px;
+/* Apple's logo alone (ProviderButton's AppleMark): white on a dark ground, black on a
+   light one, as Apple's rules allow, on any fill. */
+[data-part="provider-mark"][data-mark="apple"] {
+  color: #000000;
 }
-[data-part="account-methods"]
-  li:not(:has([data-part="provider-mark"]))
-  > span:first-child {
-  padding-inline-start: 30px;
+:root[data-theme="dark"] [data-part="provider-mark"][data-mark="apple"] {
+  color: #ffffff;
 }
 /* The account's own actions are whole rows; deleting comes last, quiet until the pointer.
    (Settings' rows give a row's first child `ink`; these say their own colour.) */
@@ -434,6 +545,7 @@
   cursor: text;
   transition: background-color 120ms ease;
 }
+/* biome-ignore lint/style/noDescendingSpecificity: a field is never a row's value; the two never meet. */
 [data-part="account-field"] > span {
   color: var(--dim);
 }

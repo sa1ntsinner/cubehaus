@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { apple } from "./apple-artwork";
 import type { Provider } from "./client";
 import githubBlack from "./marks/github-black.svg";
@@ -13,7 +13,6 @@ import wcaPositive from "./marks/wca-positive.svg";
  * light cut shows the one for the ground it stands on.
  */
 const marks: Partial<Record<Provider, { light: string; dark: string }>> = {
-  ...(apple ? { apple: { light: apple.light, dark: apple.dark } } : {}),
   google: { light: google, dark: google },
   github: { light: githubBlack, dark: githubWhite },
   wca: { light: wcaPositive, dark: wcaNegative },
@@ -40,6 +39,8 @@ export function ProviderMark({
       />
     );
   }
+  if (provider === "apple")
+    return apple ? <AppleMark file={apple.dark} /> : null;
   const mark = marks[provider];
   if (!mark) return null;
   return (
@@ -52,6 +53,35 @@ export function ProviderMark({
           <img src={mark.dark} alt="" data-ground="dark" />
         </>
       )}
+    </span>
+  );
+}
+
+/**
+ * Apple's logo-only file is the logo on a square of its own ground (white on black, black
+ * on white). On a group's fill that square showed as a box behind the mark (2026-12-08).
+ * The file is drawn unchanged as a mask: its white logo lets the ink through, its black
+ * square and the room round it do not, so the mark is the logo alone, white on a dark
+ * ground and black on a light one (account.css), on any fill. Without Apple's files (the
+ * public source) there is no mark.
+ */
+function AppleMark({ file }: { file: string }) {
+  const id = `apple-mark-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  return (
+    <span data-part="provider-mark" data-mark="apple" aria-hidden="true">
+      <svg aria-hidden="true" viewBox="18 16 20 20">
+        <mask
+          id={id}
+          maskUnits="userSpaceOnUse"
+          x="0"
+          y="0"
+          width="56"
+          height="56"
+        >
+          <image href={file} width="56" height="56" />
+        </mask>
+        <rect width="56" height="56" fill="currentColor" mask={`url(#${id})`} />
+      </svg>
     </span>
   );
 }

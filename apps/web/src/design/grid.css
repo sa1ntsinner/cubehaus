@@ -756,20 +756,18 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     left: var(--phone-inline);
   }
   /* With the New session tile scrolled away, its + stands in the same band at the right,
-     where the thumb is. */
+     where the thumb is: a round icon plate, as tall as the way back's plate across the
+     band (a bare glyph beside a plate read as two kinds of control in one row). */
   dialog[data-part="switch"][data-layout="grid"]
     > [data-action="switch-new-foot"] {
-    display: inline-flex;
+    display: inline-grid;
     position: fixed;
     z-index: 1;
     bottom: calc(var(--phone-foot) + var(--keyboard-inset, 0px));
     right: var(--phone-inline);
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    color: var(--dim);
-    font: 300 32px / 1 var(--font-ui);
+    /* The dialog's column width (switch.css) would otherwise stretch the plate. */
+    width: var(--plate-h-compact);
+    font: 300 24px / 1 var(--font-ui);
   }
   /* The fixed way back owns the footer band, including while tiles scroll (the dialog
      draws it, under the way back's plate). */

@@ -927,7 +927,7 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     // The first device is the machine the test runs on.
     await expect(devices(page)).toHaveText([
-      /^(Mac|Linux) · Chrome · This deviceRename$/,
+      /^(Mac|Linux) · ChromeThis deviceRename$/,
       "Devices and solves",
     ]);
 
@@ -959,7 +959,7 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
       await synced(other);
       // The choice was made on the sheet: no line repeats it. This device comes first.
       await expect(devices(other)).toContainText([
-        "Windows PC · Chrome · This device",
+        "Windows PC · ChromeThis device",
         /^(Mac|Linux) · Chrome/,
       ]);
       // No reload: one 3×3 holding both devices' solves, and the Mac's other sessions.
@@ -997,7 +997,7 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
       ).toBe(1);
       await page.goto("/#/settings/account");
       await expect(devices(page)).toContainText([
-        /^(Mac|Linux) · Chrome · This device/,
+        /^(Mac|Linux) · ChromeThis device/,
         "Windows PC · Chrome",
       ]);
     } finally {

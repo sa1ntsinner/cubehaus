@@ -731,14 +731,35 @@ dialog[data-part="photo-crop"]::backdrop {
 /* Settings › Account: which picture shows, as small rounds on the row's right; the one on
    show has a ring in ink, set off from it by the ground. The last round is no picture: the
    first letter, as in the account's pill. */
-[data-screen="account"] li[data-setting="picture"] {
-  flex-wrap: nowrap;
+/* The rounds and the plus are one line beside the label, or under it at the right where
+   they do not fit beside it; never parted. Each is a 44 px target whose round is 32 px, so
+   the line reaches 6 px past the row's edge and the last round's edge meets the plates'. A
+   line longer than the row scrolls. */
+[data-part="settings"]
+  [data-look="group"]
+  > li[data-setting="picture"]
+  > :first-child {
+  flex-basis: auto;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li[data-setting="picture"]
+  > [data-part="picture-row"] {
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: calc(100% + 12px);
+  margin: 0 -6px 0 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-part="picture-row"]::-webkit-scrollbar {
+  display: none;
 }
 [data-screen="account"] [data-part="picture-choice"] {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 4px;
-  margin-inline-start: auto;
 }
 [data-screen="account"] [data-part="picture-choice"] > label {
   position: relative;
@@ -775,6 +796,14 @@ dialog[data-part="photo-crop"]::backdrop {
   line-height: 1;
   pointer-events: none;
 }
+/* A picture that could not be had stands in as the service's mark or the first letter,
+   on the plate fill in `dim`: never an empty round. */
+[data-screen="account"]
+  [data-part="picture-choice"]
+  > label
+  > span[data-stand-in="failed"] {
+  color: var(--dim);
+}
 /* biome-ignore lint/style/noDescendingSpecificity: only a background, set by nothing earlier. */
 [data-screen="account"]
   [data-part="picture-choice"]
@@ -803,22 +832,20 @@ dialog[data-part="photo-crop"]::backdrop {
 }
 /* After the rounds, one more: a photo of the person's own, from the device. A plus on the
    same grey round, `dim`, `ink` under the pointer; it keeps the radios' size and focus. */
-[data-screen="account"] li[data-setting="picture"] > label[data-picture="add"] {
+[data-screen="account"] [data-part="picture-row"] > label[data-picture="add"] {
   position: relative;
   flex: none;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  /* As close to the rounds as they are to each other, across the row's own gap. */
-  margin-inline-start: calc(4px - var(--s5));
   border-radius: 50%;
   color: var(--dim);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 [data-screen="account"]
-  li[data-setting="picture"]
+  [data-part="picture-row"]
   > label[data-picture="add"]
   input {
   position: absolute;
@@ -833,7 +860,7 @@ dialog[data-part="photo-crop"]::backdrop {
 }
 /* biome-ignore lint/style/noDescendingSpecificity: the round of the plus alone, set by nothing earlier. */
 [data-screen="account"]
-  li[data-setting="picture"]
+  [data-part="picture-row"]
   > label[data-picture="add"]
   > span {
   display: grid;
@@ -845,7 +872,7 @@ dialog[data-part="photo-crop"]::backdrop {
   pointer-events: none;
 }
 [data-screen="account"]
-  li[data-setting="picture"]
+  [data-part="picture-row"]
   > label[data-picture="add"]
   svg {
   fill: none;
@@ -855,19 +882,19 @@ dialog[data-part="photo-crop"]::backdrop {
 }
 @media (hover: hover) {
   [data-screen="account"]
-    li[data-setting="picture"]
+    [data-part="picture-row"]
     > label[data-picture="add"]:hover:not(:has(input:disabled)) {
     color: var(--ink);
   }
 }
 [data-screen="account"]
-  li[data-setting="picture"]
+  [data-part="picture-row"]
   > label[data-picture="add"]:has(input:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 [data-screen="account"]
-  li[data-setting="picture"]
+  [data-part="picture-row"]
   > label[data-picture="add"]:has(input:disabled) {
   color: var(--gutter);
   cursor: progress;

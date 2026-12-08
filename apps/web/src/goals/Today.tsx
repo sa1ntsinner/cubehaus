@@ -855,11 +855,14 @@ function Starters({
               >
                 <span data-part="starter-name">{t.starterNames[id]}</span>
                 <span data-part="starter-goals">
+                  {/* A goal's last word, its count and the dot after it stay together,
+                      so no line starts with a lone number or a dot. */}
                   {list
                     .map(
-                      (each) => `${goalName(each, t, language)} ${each.target}`,
+                      (each) =>
+                        `${goalName(each, t, language)}\u00a0${each.target}`,
                     )
-                    .join(" · ")}
+                    .join("\u00a0· ")}
                 </span>
               </button>
             </li>

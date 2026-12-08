@@ -82,7 +82,8 @@ pub fn allowed(path: &str) -> bool {
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
         }
-        if let Some(id) = rest.strip_prefix("photo/") {
+        // A photo by its id, or one of the account's own pictures to choose from.
+        if let Some(id) = rest.strip_prefix("photo/").or_else(|| rest.strip_prefix("myphoto?id=")) {
             return id.len() == 32
                 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
         }
@@ -365,6 +366,8 @@ mod tests {
             "/api/social/photo",
             "/api/social/user?h=ann_lee9",
             "/api/social/photo/0123456789abcdef0123456789abcdef",
+            "/api/social/myphoto",
+            "/api/social/myphoto?id=0123456789abcdef0123456789abcdef",
         ] {
             assert!(allowed(path), "{path}");
         }
@@ -372,6 +375,8 @@ mod tests {
             "/api/social/user?h=Ann",
             "/api/social/user?h=ann&x=1",
             "/api/social/photo/../me",
+            "/api/social/myphoto?id=../me",
+            "/api/social/myphoto?id=0123456789abcdef0123456789abcdef&x=1",
             "/api/social/me/x",
             "/api/admin/profile",
             "/api/pad/x",

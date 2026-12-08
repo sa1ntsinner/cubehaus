@@ -633,6 +633,15 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   gap: var(--s5) var(--s7);
   margin-top: var(--s4);
 }
+/* A word that takes two lines (Russian at 320 px) does not lift its neighbours' figures:
+   every figure stands on the row's foot (2026-12-08). */
+[data-part="progress-practice-numbers"] > div {
+  display: flex;
+  flex-direction: column;
+}
+[data-part="progress-practice-numbers"] dt {
+  flex: 1 0 auto;
+}
 [data-part="progress-practice-numbers"] {
   flex: 0 1 auto;
   grid-template-columns: repeat(4, max-content);

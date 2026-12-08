@@ -58,9 +58,10 @@ export default defineConfig({
     },
     // The sign-in screen in WebKit. Every account spec talks to the one local Worker behind
     // the preview's /api, so this runs after Chromium's (which holds it), one at a time.
+    // The full account (account-rich) is answered in the page and needs no Worker.
     {
       name: "webkit-account",
-      testMatch: /account-sign-in\.spec\.ts$/,
+      testMatch: /account-(sign-in|rich)\.spec\.ts$/,
       use: { browserName: "webkit" },
       dependencies: ["chromium"],
       workers: 1,

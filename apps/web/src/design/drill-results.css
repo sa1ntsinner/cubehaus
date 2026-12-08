@@ -333,9 +333,17 @@ dialog[data-part="train-results"] button:focus-visible {
   [data-part="results-table"] thead button {
     min-height: 44px;
   }
-  [data-part="results-table"]
-    td:is([data-column="median"], [data-column="verdict"]) {
+  [data-part="results-table"] td[data-column="median"] {
     width: 1%;
+  }
+  /* The narrowest phones: a long verdict ("На сегодня хватит") takes two lines rather
+     than push the table and its chevrons past the screen's edge; with room it keeps one. */
+  [data-part="results-table"] td[data-column="verdict"] {
+    white-space: normal;
+  }
+  [data-part="results-verdict"] {
+    white-space: normal;
+    text-wrap: balance;
   }
   [data-part="results-picture"],
   dialog[data-part="train-results"] [data-part="results-picture"] svg {

@@ -3,7 +3,8 @@ import { expect, test } from "./fixtures";
 
 // On a touch phone, in Russian (the longer words), every screen of Settings, the session
 // switcher and Progress fit the screen, and a segmented value or a stepper's step is a
-// 44 px target though its plate stands 2 px inside the track (DESIGN 17c, touch targets).
+// 44 px target though its plate stands 2 px inside the track (DESIGN 17c, touch targets),
+// and every picture shown has loaded (an empty disc where a picture should be, 2026-12-08).
 test.use({
   hasTouch: true,
   isMobile: ({ browserName }, use) => use(browserName === "chromium"),
@@ -57,6 +58,30 @@ function shortTargets(page: Page) {
   });
 }
 
+/** Pictures on the screen that did not load: none may stand as an empty box. Waits up
+ *  to 5 s for those still on their way. */
+function unloadedImages(page: Page) {
+  return page.evaluate(async () => {
+    const shown = () =>
+      [...document.images].filter(
+        (img) =>
+          img.getClientRects().length > 0 &&
+          !img.closest("[hidden],[inert]") &&
+          // A lazy picture out of view is not asked for yet.
+          !(
+            img.loading === "lazy" &&
+            img.getBoundingClientRect().top > innerHeight
+          ),
+      );
+    const until = performance.now() + 5_000;
+    while (shown().some((img) => !img.complete) && performance.now() < until)
+      await new Promise((done) => setTimeout(done, 100));
+    return shown()
+      .filter((img) => !img.complete || img.naturalWidth === 0)
+      .map((img) => img.currentSrc || img.alt || img.outerHTML.slice(0, 80));
+  });
+}
+
 for (const size of sizes) {
   test(`at ${size.width}×${size.height} in Russian, the screens fit and their choices are 44 px to a finger`, async ({
     page,
@@ -77,6 +102,10 @@ for (const size of sizes) {
         `${state}${hash} is wider than the screen`,
       ).toBeLessThanOrEqual(1);
       expect(await shortTargets(page), `${state}${hash}`).toEqual([]);
+      expect(
+        await unloadedImages(page),
+        `${state}${hash}: pictures that did not load`,
+      ).toEqual([]);
     }
   });
 }

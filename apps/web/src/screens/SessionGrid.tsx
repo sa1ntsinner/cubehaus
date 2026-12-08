@@ -2455,6 +2455,7 @@ export function SessionGrid({
         <button
           type="button"
           data-action="switch-new-foot"
+          data-look="icon"
           aria-label={t.newSession}
           aria-haspopup="dialog"
           onClick={() => goTo("new")}

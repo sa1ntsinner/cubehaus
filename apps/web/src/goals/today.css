@@ -455,6 +455,19 @@
   color: var(--dim);
   text-align: end;
 }
+/* A phone: the goals go under the plan's name, from the left, rather than a narrow ragged
+   column beside it. */
+@media (max-width: 420px) {
+  [data-action="today-starter"] {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  [data-part="starter-goals"] {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+    text-align: start;
+  }
+}
 [data-action="today-starter"]:disabled {
   cursor: default;
 }
@@ -600,6 +613,18 @@
 }
 [data-part="week-bar"][data-state="none"] {
   background: linear-gradient(to top, var(--line) 3px, transparent 3px);
+}
+/* The narrowest phones: thinner bars, so a goal's name keeps its words whole. */
+@media (max-width: 359px) {
+  [data-part="today-week-goals"] > ul {
+    column-gap: var(--s3);
+  }
+  [data-part="week-bars"] {
+    gap: 2px;
+  }
+  [data-part="week-bar"] {
+    width: 6px;
+  }
 }
 [data-part="week-total"] {
   font: 600 15px / 1 var(--font-ui);

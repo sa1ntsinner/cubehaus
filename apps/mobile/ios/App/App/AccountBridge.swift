@@ -21,7 +21,7 @@ final class AccountBridge: NSObject {
     private static let site = URL(string: "https://cubehaus.app")!
     private static let pathPattern =
         "^/api/(auth/[a-z]+(/[a-z]+)?|sync/(push|pull(\\?cursor=[0-9]+)?)|wca/records"
-        + "|social/([a-z]+|user\\?h=[a-z0-9_]{3,20}|photo/[0-9a-f]{32}))$"
+        + "|social/([a-z]+|user\\?h=[a-z0-9_]{3,20}|photo/[0-9a-f]{32}|myphoto\\?id=[0-9a-f]{32}))$"
     /// Answers that carry a new session token.
     private static let tokenPaths: Set<String> = [
         "/api/auth/login", "/api/auth/handoff", "/api/auth/apple/native",

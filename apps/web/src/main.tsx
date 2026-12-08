@@ -18,6 +18,15 @@ import {
 import { type LoadedSeed, loadSeed } from "./testing/load";
 import "./design/index.css";
 
+// Test hooks: a build for the Simulator carries the address it opens with (the app's page
+// has no address bar to type a state into).
+if (
+  import.meta.env.VITE_TEST_HOOKS === "1" &&
+  import.meta.env.VITE_FIXTURE_URL &&
+  !location.search
+)
+  history.replaceState(null, "", import.meta.env.VITE_FIXTURE_URL);
+
 trackKeyboardInset(window);
 installFeel(document);
 installFocusIntent(document);
@@ -139,6 +148,16 @@ const render = (seed?: LoadedSeed) => {
   };
   renderApp();
 };
+// Test hooks: an account answered in the page (testing/account-fixture.ts), before the
+// app's first request.
+const fixture =
+  import.meta.env.VITE_TEST_HOOKS === "1" &&
+  new URLSearchParams(location.search).has("account-fixture")
+    ? import("./testing/account-fixture").then(({ installAccountFixture }) =>
+        installAccountFixture(new URLSearchParams(location.search)),
+      )
+    : undefined;
 const seed = loadSeed(location.search);
-if (seed) void seed.then(render);
+if (seed || fixture)
+  void Promise.all([seed, fixture]).then(([loaded]) => render(loaded));
 else render();

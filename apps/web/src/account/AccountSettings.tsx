@@ -67,6 +67,57 @@ const oauthResults = [
   "unavailable",
 ] as const;
 
+/**
+ * An address or ID: an email's own part gives way first (cut with an ellipsis) and its
+ * domain last, so a long address stays readable on a narrow phone.
+ */
+function Value({ text }: { text: string }) {
+  const at = text.indexOf("@");
+  return (
+    <span data-part="account-value" title={text}>
+      {at > 0 ? (
+        <>
+          <span data-part="value-head">{text.slice(0, at)}</span>
+          <span data-part="value-tail">{text.slice(at)}</span>
+        </>
+      ) : (
+        <span data-part="value-head">{text}</span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * One row of the ways in and of the devices, in one grammar at every width (2026-12-08):
+ * the mark and the name on the first line with the row's action at its right end, the
+ * address, ID, date or "This device" under the name in `dim`. No row differs from its
+ * neighbours because its words are longer (account.css).
+ */
+function ItemRow({
+  mark,
+  name,
+  value,
+  actions,
+  ...data
+}: {
+  mark?: ReactNode;
+  name: ReactNode;
+  value?: string | null | undefined;
+  actions?: ReactNode;
+  "data-method"?: string;
+  "data-device"?: string;
+  "data-setting"?: string;
+}) {
+  return (
+    <li data-row="item" {...data}>
+      {mark !== undefined && <span data-part="item-mark">{mark}</span>}
+      <span data-part="item-title">{name}</span>
+      {value && <Value text={value} />}
+      {actions && <span data-part="account-actions">{actions}</span>}
+    </li>
+  );
+}
+
 export function AccountSettings({
   client,
   social,
@@ -438,10 +489,11 @@ export function AccountSettings({
                 language={language}
               />
               {account.email && (
-                <li>
-                  <span>{words.email}</span>
-                  <span data-part="account-value">{account.email}</span>
-                </li>
+                <ItemRow
+                  data-setting="account-email"
+                  name={words.email}
+                  value={account.email}
+                />
               )}
               {state.question ? (
                 <li data-setting="sync-question">
@@ -502,9 +554,9 @@ export function AccountSettings({
               title={words.methods}
               part="account-methods"
             >
-              {(account.email || hasPassword) && (
-                <li data-method="email">
-                  {addPassword ? (
+              {(account.email || hasPassword) &&
+                (addPassword ? (
+                  <li data-method="email">
                     <form
                       data-part="account-inline"
                       onSubmit={(event) => {
@@ -546,13 +598,14 @@ export function AccountSettings({
                         {words.cancel}
                       </button>
                     </form>
-                  ) : (
-                    <>
-                      <span>
-                        <EmailMark />
-                        {words.emailPassword}
-                      </span>
-                      {hasPassword ? (
+                  </li>
+                ) : (
+                  <ItemRow
+                    data-method="email"
+                    mark={<EmailMark />}
+                    name={words.emailPassword}
+                    actions={
+                      hasPassword ? (
                         methodCount > 1 && (
                           <button
                             disabled={pending}
@@ -577,11 +630,10 @@ export function AccountSettings({
                         >
                           {words.link}
                         </button>
-                      )}
-                    </>
-                  )}
-                </li>
-              )}
+                      )
+                    }
+                  />
+                ))}
               {offeredProviders(
                 [
                   ...offered,
@@ -603,16 +655,14 @@ export function AccountSettings({
                     ? (method.wcaId ?? method.email ?? method.name)
                     : null;
                 return (
-                  <li key={provider} data-method={provider}>
-                    <span>
-                      <ProviderMark provider={provider} />
-                      {providerNames[provider]}
-                    </span>
-                    <span data-part="account-actions">
-                      {detail && (
-                        <span data-part="account-value">{detail}</span>
-                      )}
-                      {method ? (
+                  <ItemRow
+                    key={provider}
+                    data-method={provider}
+                    mark={<ProviderMark provider={provider} />}
+                    name={providerNames[provider]}
+                    value={detail}
+                    actions={
+                      method ? (
                         methodCount > 1 && (
                           <button
                             disabled={pending}
@@ -639,25 +689,23 @@ export function AccountSettings({
                         >
                           {words.link}
                         </button>
-                      )}
-                    </span>
-                  </li>
+                      )
+                    }
+                  />
                 );
               })}
               {passkeys.map((passkey) => (
-                <li key={passkey.id} data-method="passkey">
-                  <span>
-                    <PasskeyMark />
-                    {words.passkey}
-                  </span>
-                  <span data-part="account-actions">
-                    <span data-part="account-value">
-                      {new Date(passkey.created * 1000).toLocaleDateString(
-                        language,
-                        { day: "numeric", month: "short", year: "numeric" },
-                      )}
-                    </span>
-                    {methodCount > 1 && (
+                <ItemRow
+                  key={passkey.id}
+                  data-method="passkey"
+                  mark={<PasskeyMark />}
+                  name={words.passkey}
+                  value={new Date(passkey.created * 1000).toLocaleDateString(
+                    language,
+                    { day: "numeric", month: "short", year: "numeric" },
+                  )}
+                  actions={
+                    methodCount > 1 && (
                       <button
                         disabled={pending}
                         type="button"
@@ -671,37 +719,38 @@ export function AccountSettings({
                       >
                         {words.removePasskey}
                       </button>
-                    )}
-                  </span>
-                </li>
+                    )
+                  }
+                />
               ))}
               {canPasskey && (
-                <li data-method="passkey-add">
-                  <span>
-                    <PasskeyMark />
-                    {words.passkey}
-                  </span>
-                  <button
-                    disabled={pending}
-                    type="button"
-                    data-action="account-passkey-add"
-                    data-look="plate"
-                    data-size="compact"
-                    aria-label={`${words.add} ${words.passkey}`}
-                    onClick={() => void act(() => client.addPasskey())}
-                  >
-                    {words.add}
-                  </button>
-                </li>
+                <ItemRow
+                  data-method="passkey-add"
+                  mark={<PasskeyMark />}
+                  name={words.passkey}
+                  actions={
+                    <button
+                      disabled={pending}
+                      type="button"
+                      data-action="account-passkey-add"
+                      data-look="plate"
+                      data-size="compact"
+                      aria-label={`${words.add} ${words.passkey}`}
+                      onClick={() => void act(() => client.addPasskey())}
+                    >
+                      {words.add}
+                    </button>
+                  }
+                />
               )}
             </Group>
             {wide && leaveStart && leave}
           </div>
           <div data-part="account-column" data-column="end">
             <Group id="account-devices" title={words.devices}>
-              {devices.map((device) => (
-                <li key={device.id}>
-                  {rename === device.id ? (
+              {devices.map((device) =>
+                rename === device.id ? (
+                  <li key={device.id} data-device={device.id}>
                     <form
                       data-part="account-inline"
                       onSubmit={(event) => {
@@ -740,13 +789,15 @@ export function AccountSettings({
                         {words.cancel}
                       </button>
                     </form>
-                  ) : (
-                    <>
-                      <span data-part="account-value">
-                        {device.name}
-                        {device.current && ` · ${words.current}`}
-                      </span>
-                      <span data-part="account-actions">
+                  </li>
+                ) : (
+                  <ItemRow
+                    key={device.id}
+                    data-device={device.id}
+                    name={device.name}
+                    value={device.current ? words.current : null}
+                    actions={
+                      <>
                         <button
                           disabled={pending}
                           type="button"
@@ -772,11 +823,11 @@ export function AccountSettings({
                             {words.logout}
                           </button>
                         )}
-                      </span>
-                    </>
-                  )}
-                </li>
-              ))}
+                      </>
+                    }
+                  />
+                ),
+              )}
               {!state.sources && (
                 <DevicesAndSolves
                   client={client}

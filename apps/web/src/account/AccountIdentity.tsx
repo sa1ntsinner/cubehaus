@@ -11,6 +11,7 @@ import { ProfileChip } from "../social/ProfileChip";
 import { socialWords } from "../social/words";
 import type { AccountClient } from "./client";
 import { initialOf, nicknameOf } from "./nickname";
+import { ProviderMark } from "./ProviderButton";
 import { accountWords } from "./words";
 
 const serviceNames: Record<Exclude<PhotoFrom, "upload">, string> = {
@@ -47,6 +48,11 @@ export function AccountIdentity({
   const pictures = me?.pictures ?? [];
   // The thumbnails of the pictures to choose from, as they arrive.
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  // Pictures that could not be had or shown: never an empty round (2026-12-08). A service's
+  // shows its mark instead; the person's own photo, their first letter.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  const fail = (id: string) =>
+    setFailed((held) => (held.has(id) ? held : new Set(held).add(id)));
   const ids = pictures.map((picture) => picture.id).join(" ");
   // biome-ignore lint/correctness/useExhaustiveDependencies: `ids` names the pictures.
   useEffect(() => {
@@ -54,7 +60,7 @@ export function AccountIdentity({
     for (const picture of pictures)
       social.pictureOf(picture.id).then(
         (src) => live && setThumbs((held) => ({ ...held, [picture.id]: src })),
-        () => undefined,
+        () => live && fail(picture.id),
       );
     return () => {
       live = false;
@@ -211,69 +217,105 @@ export function AccountIdentity({
       )}
       <li data-setting="picture">
         <span id="account-picture-label">{words.picture}</span>
-        <span
-          role="radiogroup"
-          aria-labelledby="account-picture-label"
-          data-part="picture-choice"
-        >
-          {[
-            ...pictures.map((picture) => ({
-              from: picture.from as PhotoFrom | "none",
-              src:
-                thumbs[picture.id] ?? (current === picture.from ? photo : null),
-              name: label(picture.from),
-            })),
-            { from: "none" as const, src: null, name: words.noPicture },
-          ].map((option) => (
-            <label key={option.from} data-picture={option.from}>
-              <input
-                type="radio"
-                name="account-picture"
-                value={option.from}
-                aria-label={option.name}
-                checked={(choosing ?? current ?? "none") === option.from}
-                disabled={pending}
-                onChange={() => {
-                  setChoosing(option.from);
-                  void act(() => social.choosePhoto(option.from)).finally(() =>
-                    setChoosing(null),
-                  );
-                }}
-              />
-              {option.src ? (
-                <img src={option.src} alt="" draggable={false} />
-              ) : (
-                <span aria-hidden="true">
-                  {option.from === "none"
-                    ? initialOf(nickname, words.title)
-                    : ""}
-                </span>
-              )}
-            </label>
-          ))}
-        </span>
-        {/* Not one of the radios: it opens the device's photos (on a phone, the camera
-            too), then the crop; what is sent is chosen at once. */}
-        <label data-picture="add" title={words.uploadPhoto}>
-          <input
-            ref={upload}
-            type="file"
-            accept="image/*"
-            data-action="picture-upload"
-            aria-label={words.uploadPhoto}
-            disabled={pending || cropping}
-            onChange={(event) => {
-              const picked = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (picked) void pick(picked);
-            }}
-          />
-          <span aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <path d="M12 5.5v13M5.5 12h13" />
-            </svg>
+        {/* The rounds and the plus are one line: it never stands apart (2026-12-08). */}
+        <span data-part="picture-row">
+          <span
+            role="radiogroup"
+            aria-labelledby="account-picture-label"
+            data-part="picture-choice"
+          >
+            {[
+              ...pictures.map((picture) => ({
+                from: picture.from as PhotoFrom | "none",
+                id: picture.id as string | null,
+                src: failed.has(picture.id)
+                  ? null
+                  : (thumbs[picture.id] ??
+                    (current === picture.from ? photo : null)),
+                name: label(picture.from),
+              })),
+              {
+                from: "none" as const,
+                id: null,
+                src: null,
+                name: words.noPicture,
+              },
+            ].map((option) => (
+              <label key={option.from} data-picture={option.from}>
+                <input
+                  type="radio"
+                  name="account-picture"
+                  value={option.from}
+                  aria-label={option.name}
+                  checked={(choosing ?? current ?? "none") === option.from}
+                  disabled={pending}
+                  onChange={() => {
+                    setChoosing(option.from);
+                    void act(() => social.choosePhoto(option.from)).finally(
+                      () => setChoosing(null),
+                    );
+                  }}
+                />
+                {option.src ? (
+                  <img
+                    src={option.src}
+                    alt=""
+                    draggable={false}
+                    onError={() => option.id && fail(option.id)}
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    data-stand-in={
+                      option.from === "none"
+                        ? undefined
+                        : option.id && failed.has(option.id)
+                          ? "failed"
+                          : "waiting"
+                    }
+                  >
+                    {option.from === "none" || option.from === "upload"
+                      ? option.from === "none" ||
+                        (option.id && failed.has(option.id))
+                        ? initialOf(nickname, words.title)
+                        : ""
+                      : option.id &&
+                        failed.has(option.id) && (
+                          <ProviderMark provider={option.from} />
+                        )}
+                  </span>
+                )}
+              </label>
+            ))}
           </span>
-        </label>
+          {/* Not one of the radios: it opens the device's photos (on a phone, the camera
+            too), then the crop; what is sent is chosen at once. */}
+          <label data-picture="add" title={words.uploadPhoto}>
+            <input
+              ref={upload}
+              type="file"
+              accept="image/*"
+              data-action="picture-upload"
+              aria-label={words.uploadPhoto}
+              disabled={pending || cropping}
+              onChange={(event) => {
+                const picked = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (picked) void pick(picked);
+              }}
+            />
+            <span aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                aria-hidden="true"
+              >
+                <path d="M12 5.5v13M5.5 12h13" />
+              </svg>
+            </span>
+          </label>
+        </span>
         {/* Out of the list: the rows' own field styles must not reach the crop. */}
         {chosen &&
           createPortal(

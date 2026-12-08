@@ -72,6 +72,27 @@ test("only the system choice follows changes to the system scheme", async ({
   await expect(html).toHaveAttribute("data-theme", "light");
 });
 
+test("a later theme choice wins while the first custom theme is being created", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/#/settings/look");
+  const choice = page.locator("#setting-theme");
+  const custom = choice.locator('[role="radio"][data-value="custom"]');
+  await expect(custom).toBeEnabled();
+  await choice.evaluate((group) => {
+    group.querySelector<HTMLButtonElement>('[data-value="custom"]')?.click();
+    group.querySelector<HTMLButtonElement>('[data-value="dark"]')?.click();
+  });
+  await expect(custom.locator('[data-part="theme-picture"]')).toHaveCSS(
+    "--pv-ground",
+    "#ffffff",
+  );
+  // This setting is queued after the theme writes. Its update means they settled.
+  await choose(page.locator("#setting-layout"), "focus");
+  await expect(choice).toHaveAttribute("data-value", "dark");
+});
+
 test("the large time keeps its width when the solid face arrives", async ({
   page,
   browserName,

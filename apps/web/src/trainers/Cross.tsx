@@ -12,9 +12,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { browserCallOutputs, createCaller } from "../calls";
 import { strayControl } from "../input/focus-intent";
 import { Segmented } from "../screens/Segmented";
+import { callsOn, inspectionClock, nextLimit } from "./inspection";
 import { crossAttempt, LOG } from "./log";
 import { Player } from "./Player";
 import {
+  InspectionChoice,
   nextSeed,
   ProgressLine,
   STILL,
@@ -24,6 +26,7 @@ import {
   type TrainerProps,
   useAttempts,
   useFocusOn,
+  useInspectionLimit,
   usePlanClient,
   useShownTask,
   useStored,
@@ -35,8 +38,6 @@ const isLevel = (value: string): value is CrossLevel =>
   (CROSS_LEVELS as readonly string[]).includes(value);
 const isMode = (value: string): value is CrossMode =>
   (MODES as readonly string[]).includes(value);
-/** The official inspection, with its calls at 8 and 12 seconds. */
-const INSPECTION_S = 15;
 
 type Phase = "ready" | "inspect" | "execute" | "answer" | "revealed";
 type Task = {
@@ -72,6 +73,13 @@ export function Cross({ app, view, t }: TrainerProps) {
     "cross",
     isMode,
   );
+  // How long the inspection is: the official 15 s (with its calls), 30 s, 60 s or no
+  // limit (the clock counts up); the plan's time is what is kept in every one.
+  const [limit, setLimit] = useInspectionLimit(
+    app,
+    view,
+    "trainers.cross.inspection",
+  );
   const { attempts, add } = useAttempts(app, view, LOG.cross);
   const own = holdingFaces(view.settings.holding).D as Face;
   const holdingNow = view.settings.holding;
@@ -83,7 +91,9 @@ export function Cross({ app, view, t }: TrainerProps) {
   const [phase, setPhase] = useState<Phase>("ready");
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [selected, setSelected] = useState(0);
-  const [left, setLeft] = useState<number | null>(null);
+  const [left, setLeft] = useState<{ shown: number; over: boolean } | null>(
+    null,
+  );
   // The instants of the presses, on the events' own clock.
   const marks = useRef({ start: 0, ready: 0, done: 0 });
 
@@ -138,30 +148,34 @@ export function Cross({ app, view, t }: TrainerProps) {
     caller.prepare();
   }, [caller, view.settings.calls, language]);
 
-  // The inspection clock: whole seconds left, down to zero; the plan's time runs on.
+  // The inspection clock: whole seconds left, down to zero and held there, over; with
+  // no limit the seconds spent, counting up. The plan's time runs on either way.
   useEffect(() => {
-    if (phase !== "inspect") {
+    if (phase !== "inspect" || limit === null) {
       setLeft(null);
       return;
     }
     if (STILL) {
-      setLeft(INSPECTION_S);
+      setLeft(inspectionClock(limit, 0));
       return;
     }
+    const calls = callsOn(limit);
     const called = new Set<number>();
     const tick = () => {
-      const gone = (performance.now() - marks.current.start) / 1000;
-      for (const at of [8, 12] as const)
-        if (gone >= at && !called.has(at)) {
-          called.add(at);
-          caller.call(at);
-        }
-      setLeft(Math.max(0, Math.ceil(INSPECTION_S - gone)));
+      const gone = performance.now() - marks.current.start;
+      if (calls)
+        for (const at of [8, 12] as const)
+          if (gone >= at * 1000 && !called.has(at)) {
+            called.add(at);
+            caller.call(at);
+          }
+      setLeft(inspectionClock(limit, gone));
     };
     tick();
     const timer = window.setInterval(tick, 100);
     // The spoken calls, placed on the press's own clock; leaving inspection silences them.
-    caller.inspect(marks.current.start);
+    // The official 15 seconds only: a longer look has no judge counting it down.
+    if (calls) caller.inspect(marks.current.start);
     const hidden = () => {
       if (document.hidden) caller.quiet();
     };
@@ -171,7 +185,7 @@ export function Cross({ app, view, t }: TrainerProps) {
       document.removeEventListener("visibilitychange", hidden);
       caller.quiet();
     };
-  }, [phase, caller]);
+  }, [phase, caller, limit]);
 
   const rows = useMemo<Row[]>(() => {
     if (!task) return [];
@@ -207,6 +221,7 @@ export function Cross({ app, view, t }: TrainerProps) {
           execMs: done - ready,
           crossSolved: said.cross,
           pairSolved: said.pair,
+          limit: limit ?? "15",
         },
         Date.now(),
       ),
@@ -231,8 +246,11 @@ export function Cross({ app, view, t }: TrainerProps) {
       setPhase("answer");
     } else if (phase === "revealed") setRound((n) => n + 1);
   };
-  const latest = useRef({ press, record, phase, mode: task?.mode });
-  latest.current = { press, record, phase, mode: task?.mode };
+  const stepLimit = () => {
+    if (limit !== null) setLimit(nextLimit(limit));
+  };
+  const latest = useRef({ press, record, phase, mode: task?.mode, stepLimit });
+  latest.current = { press, record, phase, mode: task?.mode, stepLimit };
 
   useEffect(() => {
     const OURS =
@@ -268,6 +286,12 @@ export function Cross({ app, view, t }: TrainerProps) {
         now.press(event.timeStamp);
         return;
       }
+      // I steps through the inspection's lengths, as the timer's I switches inspection.
+      if (event.code === "KeyI" && !event.repeat && !event.shiftKey) {
+        event.preventDefault();
+        now.stepLimit();
+        return;
+      }
       if (now.phase !== "answer" || event.repeat) return;
       const pair = now.mode === "pair";
       if (event.code === "KeyY" || (event.code === "Enter" && on === "page")) {
@@ -296,7 +320,7 @@ export function Cross({ app, view, t }: TrainerProps) {
   }, []);
 
   if (failed) return <p data-part="tr-note">{t.failed}</p>;
-  if (!onScreen || level === null || mode === null)
+  if (!onScreen || level === null || mode === null || limit === null)
     return (
       <section data-part="tr-task" data-trainer="cross" data-phase="loading">
         <p data-part="tr-note" role="status">
@@ -373,11 +397,18 @@ export function Cross({ app, view, t }: TrainerProps) {
               <p
                 data-part="tr-clock"
                 role="timer"
-                aria-label={left === 0 ? t.x.over : t.x.clock}
-                data-over={left === 0 || undefined}
+                aria-label={
+                  left?.over
+                    ? t.x.over
+                    : limit === "0"
+                      ? t.x.clockUp
+                      : t.x.clock
+                }
+                data-over={left?.over || undefined}
+                data-up={limit === "0" || undefined}
                 data-off={left === null || undefined}
               >
-                {left ?? ""}
+                {left?.shown ?? ""}
               </p>
             )}
           </div>
@@ -530,6 +561,9 @@ export function Cross({ app, view, t }: TrainerProps) {
           onChange={setMode}
           item={(id) => ({ "data-action": "tr-cross-mode", "data-mode": id })}
         />
+        <div data-part="tr-choices">
+          <InspectionChoice value={limit} onChange={setLimit} t={t} />
+        </div>
       </div>
       <ProgressLine
         attempts={attempts}

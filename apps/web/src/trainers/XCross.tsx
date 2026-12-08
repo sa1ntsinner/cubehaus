@@ -22,12 +22,14 @@ import { strayControl } from "../input/focus-intent";
 import { isTouchScreen } from "../input/touch-screen";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
+import { inspectionClock, nextLimit } from "./inspection";
 import { LOG, xcrossAttempt } from "./log";
 import { MovePad, padPress } from "./MovePad";
 import { Player } from "./Player";
 import type { Drawn } from "./plan-work";
 import {
   chance,
+  InspectionChoice,
   nextSeed,
   ProgressLine,
   STILL,
@@ -37,19 +39,16 @@ import {
   type TrainerProps,
   useAttempts,
   useFocusOn,
+  useInspectionLimit,
   usePlanClient,
   useShownTask,
   useStored,
 } from "./shared";
 
 const FACES: readonly Face[] = ["U", "D", "F", "B", "R", "L"];
-const LIMITS = ["15", "30", "0"] as const;
-type Limit = (typeof LIMITS)[number];
 type CrossChoice = Face | "any" | "own";
 const isLevel = (value: string): value is XLevel =>
   (X_LEVELS as readonly string[]).includes(value);
-const isLimit = (value: string): value is Limit =>
-  (LIMITS as readonly string[]).includes(value);
 const isCross = (value: string): value is CrossChoice =>
   value === "any" ||
   value === "own" ||
@@ -79,12 +78,12 @@ export function XCross({ app, view, t }: TrainerProps) {
     "plus1",
     isLevel,
   );
-  const [limit, setLimit] = useStored(
+  // The inspection's length (15, 30 or 60 s, or no limit), under the key it has had since
+  // the trainer's first choice of 15, 30 or none.
+  const [limit, setLimit] = useInspectionLimit(
     app,
     view,
     "trainers.xcross.limit",
-    "15",
-    isLimit,
   );
   const [cross, setCross] = useStored(
     app,
@@ -106,7 +105,9 @@ export function XCross({ app, view, t }: TrainerProps) {
   const [note, setNote] = useState<string | null>(null);
   const [checked, setChecked] = useState<Checked | null>(null);
   const [selected, setSelected] = useState<Row["key"]>("cross");
-  const [left, setLeft] = useState<number | null>(null);
+  const [left, setLeft] = useState<{ shown: number; over: boolean } | null>(
+    null,
+  );
   // Worth it?: the person's first answer, before the plan.
   const [chose, setChose] = useState<"xcross" | "plus" | null>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -153,31 +154,27 @@ export function XCross({ app, view, t }: TrainerProps) {
     };
   }, [client, level, cross, own, holdingNow, round]);
 
-  // The inspection clock: whole seconds left, down to zero and no further.
+  // The inspection clock: whole seconds left, down to zero and no further; with no limit
+  // the seconds spent, counting up. It judges nothing: the plan's time is what is kept.
   // Worth it? has a short clock of its own: the choice is made in a glance.
-  const seconds = level === "worth" ? 8 : Number(limit ?? "15");
+  const clockLimit = level === "worth" ? "8" : (limit ?? "15");
   useEffect(() => {
     // The next task loading: the clock keeps its place (unseen) until it comes.
     if (!task) return;
-    if (phase !== "plan" || seconds === 0) {
+    if (phase !== "plan") {
       setLeft(null);
       return;
     }
-    const tick = () =>
-      setLeft(
-        Math.max(
-          0,
-          Math.ceil(seconds - (performance.now() - task.shownAt) / 1000),
-        ),
-      );
+    const of = (gone: number) => inspectionClock(clockLimit, gone);
+    const tick = () => setLeft(of(performance.now() - task.shownAt));
     tick();
     if (STILL) {
-      setLeft(seconds);
+      setLeft(of(0));
       return;
     }
     const timer = window.setInterval(tick, 200);
     return () => window.clearInterval(timer);
-  }, [task, phase, seconds]);
+  }, [task, phase, clockLimit]);
 
   const rows = useMemo<Row[]>(() => {
     if (!task) return [];
@@ -259,6 +256,7 @@ export function XCross({ app, view, t }: TrainerProps) {
           best,
           planMs: performance.now() - onScreen.shownAt,
           solved,
+          limit: clockLimit,
         },
         Date.now(),
       ),
@@ -316,6 +314,7 @@ export function XCross({ app, view, t }: TrainerProps) {
           best,
           planMs: performance.now() - onScreen.shownAt,
           solved: (each === "xcross") === worthIt(onScreen.plan),
+          limit: clockLimit,
         },
         Date.now(),
       ),
@@ -328,6 +327,12 @@ export function XCross({ app, view, t }: TrainerProps) {
   // While the next task loads the last one stands busy and takes no key.
   keys.current = (event) => {
     if (loading) return false;
+    // I steps through the inspection's lengths (not Worth it?'s own 8 seconds).
+    if (event.code === "KeyI" && !event.shiftKey) {
+      if (worth) return false;
+      setLimit(nextLimit(limit));
+      return true;
+    }
     const go = event.code === "Space" || event.key === "Enter";
     if (phase === "plan") {
       if (asking) {
@@ -379,11 +384,18 @@ export function XCross({ app, view, t }: TrainerProps) {
               <p
                 data-part="tr-clock"
                 role="timer"
-                aria-label={left === 0 ? t.x.over : t.x.clock}
-                data-over={left === 0 || undefined}
+                aria-label={
+                  left?.over
+                    ? t.x.over
+                    : clockLimit === "0"
+                      ? t.x.clockUp
+                      : t.x.clock
+                }
+                data-over={left?.over || undefined}
+                data-up={clockLimit === "0" || undefined}
                 data-off={left === null || undefined}
               >
-                {left ?? ""}
+                {left?.shown ?? ""}
               </p>
             )}
           </div>
@@ -640,18 +652,7 @@ export function XCross({ app, view, t }: TrainerProps) {
             <option value="any">{`${t.x.cross}: ${t.x.anyColour}`}</option>
           </Choice>
           {level !== "worth" && (
-            <Choice
-              value={limit}
-              data-action="tr-limit"
-              aria-label={t.x.inspection}
-              onChange={(next) => setLimit(next as Limit)}
-            >
-              {LIMITS.map((id) => (
-                <option key={id} value={id}>
-                  {`${t.x.inspection}: ${id === "0" ? t.x.noLimit : t.p.lookTime(Number(id))}`}
-                </option>
-              ))}
-            </Choice>
+            <InspectionChoice value={limit} onChange={setLimit} t={t} />
           )}
         </div>
       </div>
@@ -664,6 +665,7 @@ export function XCross({ app, view, t }: TrainerProps) {
             ? [t.rightRate(figures.rate)]
             : [
                 t.solvedRate(figures.rate),
+                ...(figures.ms === null ? [] : [t.c.planMedian(figures.ms)]),
                 ...(figures.extra === null ? [] : [t.extra(figures.extra)]),
               ]
         }

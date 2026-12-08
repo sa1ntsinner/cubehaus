@@ -75,7 +75,12 @@ import {
   setSessionApart,
 } from "./settings";
 import { text } from "./text";
-import { loadTheme, saveTheme, type ThemeDocument } from "./theme-document";
+import {
+  loadTheme,
+  saveTheme,
+  type ThemeBase,
+  type ThemeDocument,
+} from "./theme-document";
 import { createUndoStack, type UndoEntry, type UndoOfferKind } from "./undo";
 
 const defaultPageSize = 200;
@@ -1256,6 +1261,25 @@ export function createAppState(
         }
       });
       return saved;
+    },
+    /** Creates and selects the first custom theme in the same queued edit. */
+    selectCustomTheme(base: ThemeBase): Promise<void> {
+      return edit(async (db) => {
+        if (!customTheme) {
+          try {
+            customTheme = await saveTheme(db.settings, {
+              version: 1,
+              base,
+              tokens: {},
+              image: null,
+            });
+          } catch {
+            return;
+          }
+        }
+        await changeSetting(db.settings, "theme", "custom");
+        settings = { ...settings, theme: "custom" };
+      });
     },
     async setKeymap(next: Keymap): Promise<boolean> {
       if (validateBindings(next, isMacPlatform() ? "mac" : "other").length)

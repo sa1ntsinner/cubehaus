@@ -5,8 +5,9 @@ import { heldColour, puzzleGlyph } from "../puzzle-glyph";
 type Faces = Readonly<Record<FaceLetter, FaceLetter>>;
 
 /**
- * A puzzle's tile picture (puzzle-glyph.ts) in the colours the person holds
- * (`holdingFaces`); decoration, so screen readers skip it.
+ * A puzzle's tile picture (puzzle-glyph.ts): a solved puzzle seen in three dimensions
+ * (`data-depth="3d"`), in the colours the person holds (`holdingFaces`); decoration, so
+ * screen readers skip it.
  */
 export function PuzzleGlyph({
   event,
@@ -20,8 +21,13 @@ export function PuzzleGlyph({
 }) {
   const { shapes, mark } = puzzleGlyph(event, withMark);
   return (
-    <svg data-part="glyph" viewBox="0 0 100 100" aria-hidden="true">
-      {shapes.map(({ d, colour, shade }, index) =>
+    <svg
+      data-part="glyph"
+      data-depth="3d"
+      viewBox="0 0 100 100"
+      aria-hidden="true"
+    >
+      {shapes.map(({ d, colour, shade, rim }, index) =>
         colour ? (
           <path
             // biome-ignore lint/suspicious/noArrayIndexKey: a drawing's shapes never move.
@@ -32,7 +38,7 @@ export function PuzzleGlyph({
           />
         ) : (
           // biome-ignore lint/suspicious/noArrayIndexKey: as above.
-          <path key={index} d={d} data-glyph="core" />
+          <path key={index} d={d} data-glyph={rim ? "rim" : "core"} />
         ),
       )}
       {mark && (

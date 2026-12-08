@@ -123,6 +123,7 @@ test("the way back is a button with a body at the top left of every screen", asy
   const places: string[] = [];
   for (const [hash, screen] of [
     ["#/progress", 'main[data-part="progress"]'],
+    ["#/today", 'main[data-part="today"]'],
     ["#/settings", 'main[data-part="settings"]:not([data-screen])'],
     ["#/settings/account", 'main[data-screen="account"]'],
     [

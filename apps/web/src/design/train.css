@@ -651,6 +651,33 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   font-family: var(--font-ui);
   font-weight: 600;
 }
+/* From a scramble the answer shows the case too, small, on a line of its own over its
+   name and algorithm (Trainers › On the cube, Algorithms' drill by scramble). */
+[data-part="train-answer-picture"] {
+  display: flex;
+  flex: 0 0 100%;
+  justify-content: center;
+}
+[data-part="train-answer-picture"] > svg {
+  width: 72px;
+  height: 72px;
+}
+/* How far from the usual time: the record's colour when faster, quiet when slower. */
+[data-part="train-delta"] {
+  color: var(--gutter);
+}
+[data-part="train-delta"][data-faster] {
+  color: var(--pb);
+}
+/* The sitting so far, under the pool's count before a hold; S or its plate repeats the
+   slowest cases. */
+[data-part="train-session"] {
+  display: block;
+  margin-top: var(--s2);
+}
+[data-part="train-hint"] [data-action="train-repeat"] {
+  margin-top: var(--s3);
+}
 [data-part="train-result"] [data-part="train-recognise"] {
   margin: 0;
   text-align: center;
@@ -1082,5 +1109,18 @@ main[data-part="train"] [data-action="train-set-open"] {
   [data-part="train-drill"]
     [data-part="train-show"]:has(> [data-part="train-pool"])::before {
     content: none;
+  }
+}
+
+/* A phone on its side: the sitting's line, its plate and the pool's count share one
+   line, so the drill's foot stays on the screen. */
+@media (max-height: 520px) {
+  [data-part="train-hint"] [data-part="train-session"] {
+    display: inline;
+    margin: 0 var(--s3) 0 0;
+  }
+  [data-part="train-hint"] [data-action="train-repeat"] {
+    margin: 0 var(--s3) 0 0;
+    vertical-align: middle;
   }
 }

@@ -1,7 +1,7 @@
 import type { ActivityStretch } from "@cubehaus/core";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createActivityStore } from "./activity";
-import { restore, snapshot } from "./backup";
+import { BackupFormatError, restore, snapshot } from "./backup";
 import type { Db } from "./db";
 import { migrate } from "./migrations";
 import { createNodeDb } from "./node-db";
@@ -242,3 +242,25 @@ test("the backup holds the record, the stretch in progress included, and restore
     await target.close();
   }
 });
+
+test.each([
+  { column: "day", value: "2026-02-30" },
+  { column: "counts", value: '{"solves":"many"}' },
+])(
+  "the backup preview refuses malformed activity $column",
+  async ({ column, value }) => {
+    const store = createActivityStore(db, now);
+    await store.write("tab", 0, null, [stretch], null);
+    const file = await snapshot(db);
+    file.tables.activity = (file.tables.activity ?? []).map((row) => ({
+      ...row,
+      id: "malformed",
+      [column]: value,
+    }));
+    await expect(restore(db, file, { dryRun: true })).rejects.toThrow(
+      BackupFormatError,
+    );
+    await expect(restore(db, file)).rejects.toThrow(BackupFormatError);
+    expect(await store.read()).toEqual([{ ...stretch, device: null }]);
+  },
+);

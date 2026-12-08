@@ -60,6 +60,24 @@ const CUBEFREAK = "https://cubefreak.net/speed/cfop/cross.php";
 
 const ex = EXAMPLES;
 
+const enCube: readonly Block[] = [
+  {
+    p: "The scramble sets up one case of the set on your own cube, turned by a random U before and after, so you meet it from any side and finish with your own last U turn. There is no inspection and no picture: you first see the case on the cube, as in a solve.",
+  },
+  {
+    steps: [
+      "Scramble your cube by the scramble, eyes on the screen.",
+      "Hold Space or the screen and let go: the clock starts at your first look at the cube.",
+      "Recognise the case, solve it with the last U turn, and press any key or tap to stop.",
+      "The case comes up with its picture, your algorithm and your usual time for it. M marks a wrong algorithm or a miss: it does not count as a success.",
+      "Space brings the next scramble; ← and → walk back and forth. After three attempts the line under the time names the slowest cases, and S drills them again.",
+    ],
+  },
+  {
+    p: "These are the attempts Algorithms keeps: the same schedule, the same figures and the same results (R). Mine drills the cases you added in Algorithms, All the whole set; due and weak cases come more often.",
+  },
+];
+
 const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
   cross: {
     title: "Cross",
@@ -89,6 +107,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         steps: [
           "Start at 7: long crosses are where the time goes.",
           "While you learn, 8 to 12 seconds of inspection is normal. It comes down as planning gets quicker.",
+          "Inspection is 15 seconds, as in a competition, with the calls at 8 and 12. For a cross with its pair take 30 or 60 seconds, or no limit, where the clock counts up; I steps through them. At a limit the clock holds at zero and waits for you. The time you spent looking is kept either way, and the line under the trainer shows it.",
           "When 9 of 10 come out solved at a level, go up one.",
           "After each attempt, play the shortest cross and compare it with yours.",
         ],
@@ -155,7 +174,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         steps: [
           "Start at Free pair with no time limit. Find the pair the cross solves.",
           "Move to +1, then to the levels by length. Type the solution, or solve on a cube and compare.",
-          "Bring the limit down to 15 seconds only when the plans come out right.",
+          "Bring the limit down to 15 seconds only when the plans come out right. With no limit the clock counts up; I steps through the lengths. The time you looked is kept either way: the line under the trainer gives the median plan.",
           "After each reveal, play the shortest answer and follow the two marked pieces.",
         ],
       },
@@ -251,6 +270,8 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           "Cases that are missed or slow come back more often. The list under the trainer names them.",
         ],
       },
+      { h: "On the cube" },
+      ...enCube,
       {
         links: [
           {
@@ -289,10 +310,30 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           "All asks for the case among all 57, typed by number and Enter.",
         ],
       },
+      { h: "On the cube" },
+      ...enCube,
       { h: "What is not here" },
       {
         p: "Predicting the PLL while finishing the OLL is a separate skill. This trainer does not drill it.",
       },
+    ],
+  },
+  coll: {
+    title: "COLL on the cube",
+    blocks: [
+      {
+        p: "COLL solves the last layer's corners in one algorithm when its edges are already oriented, so a PLL skip or an edge cycle is left. It is recognised by the corners: the shape the top colour makes, then the side stickers.",
+      },
+      ...enCube,
+    ],
+  },
+  more: {
+    title: "More sets on the cube",
+    blocks: [
+      {
+        p: "Every other set Algorithms knows, drilled the same way: F2L in each slot, last slot, CMLL, one-handed PLL and OLL, the 2×2's sets, and the last steps of the 4×4 and the 5×5. Choose the set with the plate at the foot.",
+      },
+      ...enCube,
     ],
   },
   slow: {
@@ -319,6 +360,24 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     ],
   },
 };
+
+const ruCube: readonly Block[] = [
+  {
+    p: "Скрамбл выставляет на вашем кубе один случай набора, повёрнутый случайным U до и после, так что случай встречается с любой стороны, а последний поворот U делаете вы сами. Инспекции и картинки нет: случай вы впервые видите на кубе, как в сборке.",
+  },
+  {
+    steps: [
+      "Запутайте куб по скрамблу, глядя на экран.",
+      "Зажмите пробел или экран и отпустите: время пошло с первого взгляда на куб.",
+      "Узнайте случай, соберите его с последним поворотом U и нажмите любую клавишу или коснитесь экрана.",
+      "Появятся случай, его картинка, ваш алгоритм и ваше обычное время на нём. M отмечает неверный алгоритм или срыв: такая попытка не засчитывается как удачная.",
+      "Пробел даёт следующий скрамбл, ← и → ходят назад и вперёд. После трёх попыток строка под временем называет самые медленные случаи, а S повторяет их.",
+    ],
+  },
+  {
+    p: "Это те же попытки, что ведут «Алгоритмы»: то же расписание, те же цифры и те же результаты (R). «Мои» — случаи, добавленные в «Алгоритмах», «Все» — весь набор; случаи к повтору и слабые выпадают чаще.",
+  },
+];
 
 const ru: typeof en = {
   cross: {
@@ -349,6 +408,7 @@ const ru: typeof en = {
         steps: [
           "Начните с уровня 7: больше всего времени уходит на длинные кресты.",
           "Пока вы учитесь, инспекция в 8–12 секунд — это нормально. Она сократится, когда планирование ускорится.",
+          "Инспекция длится 15 секунд, как на соревнованиях, с объявлениями на 8 и 12. Для креста с парой возьмите 30 или 60 секунд или инспекцию без лимита, где время идёт вверх; I переключает их. На лимите часы останавливаются на нуле и ждут вас. Время, потраченное на взгляд, сохраняется в любом случае, и строка под тренажёром его показывает.",
           "Когда на уровне собираются 9 из 10, переходите на следующий.",
           "После каждой попытки проиграйте кратчайший крест и сравните со своим.",
         ],
@@ -415,7 +475,7 @@ const ru: typeof en = {
         steps: [
           "Начните с уровня «Пара даром» без лимита времени. Найдите пару, которую собирает крест.",
           "Перейдите к «+1», затем к уровням по длине. Вводите решение или собирайте на кубе и сравнивайте.",
-          "Лимит 15 секунд включайте, когда планы начнут сходиться.",
+          "Лимит 15 секунд включайте, когда планы начнут сходиться. Без лимита время идёт вверх; I переключает длину инспекции. Время взгляда сохраняется в любом случае: строка под тренажёром даёт медиану плана.",
           "После показа решений проиграйте кратчайшее и проследите за двумя выделенными деталями.",
         ],
       },
@@ -511,6 +571,8 @@ const ru: typeof en = {
           "Случаи с ошибками и медленные случаи показываются чаще. Они перечислены под тренажёром.",
         ],
       },
+      { h: "На кубе" },
+      ...ruCube,
       {
         links: [
           {
@@ -549,10 +611,30 @@ const ru: typeof en = {
           "«Все» — выбор из всех 57 случаев: номер и Enter.",
         ],
       },
+      { h: "На кубе" },
+      ...ruCube,
       { h: "Чего здесь нет" },
       {
         p: "Предсказание PLL при завершении OLL — отдельный навык. Этот тренажёр его не отрабатывает.",
       },
+    ],
+  },
+  coll: {
+    title: "COLL на кубе",
+    blocks: [
+      {
+        p: "COLL собирает углы последнего слоя одним алгоритмом, когда его рёбра уже ориентированы, и остаётся пропуск PLL или цикл рёбер. Случай узнают по углам: фигура верхнего цвета, затем наклейки на сторонах.",
+      },
+      ...ruCube,
+    ],
+  },
+  more: {
+    title: "Другие наборы на кубе",
+    blocks: [
+      {
+        p: "Все остальные наборы «Алгоритмов» отрабатываются так же: F2L в каждом слоте, последний слот, CMLL, PLL и OLL одной рукой, наборы 2×2 и последние шаги 4×4 и 5×5. Набор выбирается пластиной внизу.",
+      },
+      ...ruCube,
     ],
   },
   slow: {

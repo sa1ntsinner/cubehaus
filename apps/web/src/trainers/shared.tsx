@@ -2,6 +2,12 @@ import type { Face } from "@cubehaus/cube";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
+import { Choice } from "../screens/Choice";
+import {
+  INSPECTION_LIMITS,
+  type InspectionLimit,
+  isInspectionLimit,
+} from "./inspection";
 import { type Figures, type LogSet, progressOf } from "./log";
 import { createPlanClient, type PlanClient } from "./plan-client";
 import { seeded } from "./plan-work";
@@ -115,10 +121,13 @@ export function useStored<T extends string>(
     }
     let stale = false;
     const at = edits.current;
-    void stored.get(key).then((found) => {
-      if (stale || edits.current !== at) return;
-      setValue(found !== null && valid(found) ? found : fallback);
-    });
+    void stored
+      .get(key)
+      .catch(() => null)
+      .then((found) => {
+        if (stale || edits.current !== at) return;
+        setValue(found !== null && valid(found) ? found : fallback);
+      });
     return () => {
       stale = true;
     };
@@ -281,4 +290,41 @@ export function useFocusOn(key: string) {
     } as FocusOptions);
   }, [key]);
   return target;
+}
+
+/**
+ * The inspection's length (DESIGN.md section 14c): the app's menu plate, as a time limit
+ * is (section 17c), remembered per trainer under `key`. I steps through the lengths.
+ */
+export function useInspectionLimit(app: App, view: AppView, key: string) {
+  return useStored<InspectionLimit>(app, view, key, "15", isInspectionLimit);
+}
+
+export function InspectionChoice({
+  value,
+  onChange,
+  t,
+}: {
+  value: InspectionLimit;
+  onChange(next: InspectionLimit): void;
+  t: TrainerWords;
+}) {
+  return (
+    <Choice
+      value={value}
+      data-look="menu"
+      data-action="tr-limit"
+      data-limit={value}
+      aria-label={t.x.inspection}
+      aria-keyshortcuts="I"
+      title={`${t.x.inspection} · I`}
+      onChange={(next) => onChange(next as InspectionLimit)}
+    >
+      {INSPECTION_LIMITS.map((id) => (
+        <option key={id} value={id}>
+          {t.x.limitWord(id)}
+        </option>
+      ))}
+    </Choice>
+  );
 }

@@ -1713,6 +1713,11 @@ export function SessionGrid({
       event.preventDefault();
       event.stopPropagation();
     };
+    if (key("sheet.close")) {
+      handled();
+      if (!event.repeat) back();
+      return;
+    }
     const actions =
       event.target instanceof Element
         ? event.target.closest('[data-part="switch-menu"]')
@@ -1729,10 +1734,6 @@ export function SessionGrid({
         const at = buttons.indexOf(event.target as HTMLButtonElement);
         buttons[(at + step + buttons.length) % buttons.length]?.focus();
         return;
-      }
-      if (key("sheet.close")) {
-        handled();
-        back();
       }
       return;
     }
@@ -1757,10 +1758,7 @@ export function SessionGrid({
       focusTile.current = true;
       if (place) changed(app.placeItem(itemOf(tile), place));
     };
-    if (key("sheet.close")) {
-      handled();
-      back();
-    } else if (
+    if (
       key("sheet.menu") &&
       (movable(tile) || tile?.kind === "trashed") &&
       place !== "merge"
@@ -2135,6 +2133,7 @@ export function SessionGrid({
               setRenaming({ ...renaming, name: change.target.value })
             }
             onKeyDown={(key) => {
+              if (key.nativeEvent.isComposing) return;
               if (actionKey(view.keymap, "sheet-rename.save", key)) {
                 key.preventDefault();
                 saveRename(renaming.name);

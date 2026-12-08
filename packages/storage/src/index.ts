@@ -16,6 +16,7 @@ export {
   snapshot,
 } from "./backup";
 export type { Db, SqlValue, Statement } from "./db";
+export { createGoalReader, type GoalReader } from "./goals";
 export {
   type ImportCounts,
   type ImportPlan,

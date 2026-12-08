@@ -187,6 +187,35 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "today, mid-day with weeks of days",
+    open: async (page) => {
+      await page.goto(
+        "/?state=goals-history&lang=en&theme=light&now=2026-12-08T18:00#/today",
+      );
+      await expect(part(page, "today-days")).toBeVisible();
+    },
+  },
+  {
+    name: "today, editing",
+    size: phone,
+    open: async (page) => {
+      await page.goto(
+        "/?state=goals-mid&lang=en&theme=light&now=2026-12-08T18:00#/today",
+      );
+      await page.locator('[data-action="today-edit"]').click();
+      await expect(part(page, "today-plan")).toBeVisible();
+    },
+  },
+  {
+    name: "today, the first visit",
+    open: async (page) => {
+      await page.goto(
+        "/?state=goals-empty&lang=en&theme=light&now=2026-12-08T18:00#/today",
+      );
+      await expect(part(page, "today-first")).toBeVisible();
+    },
+  },
+  {
     name: "progress",
     open: async (page) => {
       await page.goto(at("progress", "#/progress"));
@@ -358,6 +387,34 @@ const screens: Screen[] = [
     open: async (page) => {
       await page.goto(trainer("oll"));
       await expect(part(page, "rec-options")).toBeVisible();
+    },
+  },
+  {
+    name: "OLL on the cube, stopped with its answer, on a phone",
+    size: phone,
+    open: async (page) => {
+      await page.goto(trainer("oll", "practice/cube"));
+      const drill = page.locator('[data-part="train-drill"]');
+      await expect(
+        page.locator('[data-part="train-scramble"][data-ready="true"]'),
+      ).toBeVisible({ timeout: 30_000 });
+      await page.keyboard.down("Space");
+      await page.waitForTimeout(400);
+      await page.keyboard.up("Space");
+      await expect(drill).toHaveAttribute("data-phase", "running");
+      await page.keyboard.press("KeyJ");
+      await expect(part(page, "train-answer")).toBeVisible();
+    },
+  },
+  {
+    name: "the cross trainer with no inspection limit, its menu open",
+    open: async (page) => {
+      await page.goto(trainer("cross"));
+      await expect(
+        page.locator('[data-part="tr-task"][data-phase="ready"]'),
+      ).toBeVisible({ timeout: 60_000 });
+      await page.locator('[data-action="tr-limit"]').click();
+      await expect(page.locator('[data-part="choice-list"]')).toBeVisible();
     },
   },
   {

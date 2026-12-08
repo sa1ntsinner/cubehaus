@@ -321,6 +321,12 @@ const en = {
     next: "Next",
     missed: "Missed",
     afterKeys: "Space next · M missed",
+    // The sitting so far, under the time before a hold (drill-session.ts).
+    session: (n: number, mean: string | null) =>
+      `${n} this sitting${mean === null ? "" : ` · mean ${mean}`}`,
+    slowest: "slowest",
+    repeatSlow: "Repeat slow",
+    repeating: (n: number) => `${n} slow ${n === 1 ? "one" : "ones"} to go`,
     back: "Cases",
     // A quiet choice at the drill's foot: the first press marks the case recognised.
     split: "Split",
@@ -336,7 +342,10 @@ const en = {
       ["Space", "Split: the case is recognised"],
       ["Space", "Stop"],
       ["Space Enter", "Next case"],
+      ["ArrowLeft", "Previous scramble"],
+      ["ArrowRight", "Next scramble"],
       ["KeyM", "Missed"],
+      ["KeyS", "Repeat the slow ones"],
       ["KeyR", "Results"],
       ["Escape", "Back"],
       ["Shift+Slash", "Keyboard shortcuts"],
@@ -1581,6 +1590,12 @@ const ru: Text = {
     next: "Дальше",
     missed: "Ошибка",
     afterKeys: "Пробел — дальше · M — ошибка",
+    session: (n: number, mean: string | null) =>
+      `${n} за подход${mean === null ? "" : ` · среднее ${mean}`}`,
+    slowest: "медленные",
+    repeatSlow: "Повторить медленные",
+    repeating: (n: number) =>
+      `ещё ${n} ${plural(n, "медленный", "медленных", "медленных")}`,
     back: "Случаи",
     split: "Сплит",
     execution: "исполнение",
@@ -1595,7 +1610,10 @@ const ru: Text = {
       ["Space", "Сплит: случай узнан"],
       ["Space", "Стоп"],
       ["Space Enter", "Следующий случай"],
+      ["ArrowLeft", "Предыдущий скрамбл"],
+      ["ArrowRight", "Следующий скрамбл"],
       ["KeyM", "Ошибка"],
+      ["KeyS", "Повторить медленные"],
       ["KeyR", "Результаты"],
       ["Escape", "Назад"],
       ["Shift+Slash", "Клавиши"],

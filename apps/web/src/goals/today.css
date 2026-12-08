@@ -1,0 +1,638 @@
+/*
+ * Today (DESIGN.md section 14d). The page's column (controls.css), the shared parts by
+ * their hooks; this sheet sets only where they stand and the goal rows, whose ground is
+ * the bar of how far each goal has come.
+ */
+
+[data-part="today"] {
+  outline: none;
+}
+[data-part="today-heading"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+/* The actions keep to one line; on a narrow phone in a long language they move under
+   the title, to its right, rather than stacking. */
+[data-part="today-actions"] {
+  display: flex;
+  margin-inline-start: auto;
+  justify-content: flex-end;
+  gap: var(--s2);
+}
+
+/* Wide: the goals take three fifths, the days the rest; a phone, one column. */
+[data-part="today-body"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s7);
+  align-items: start;
+}
+@media (min-width: 1100px) {
+  [data-part="today-body"] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--s8);
+  }
+}
+@media (max-width: 699px) {
+  [data-part="today-body"] {
+    gap: var(--s6);
+  }
+}
+
+/* ---- the top: how the day stands, and what is next ---- */
+[data-part="today-top"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s5);
+  min-height: var(--plate-h);
+  margin: 0 0 var(--s5);
+}
+[data-part="today-summary"] {
+  margin: 0;
+  font: 600 22px / 1.25 var(--font-ui);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+[data-state="done"] [data-part="today-summary"] {
+  color: var(--pb);
+}
+[data-action="today-start"] {
+  max-width: 100%;
+}
+@media (max-width: 699px) {
+  [data-part="today-top"] {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  [data-action="today-start"] {
+    width: 100%;
+  }
+}
+
+/* ---- a goal of today: the row is its bar ---- */
+[data-part="today-list"],
+[data-part="today-plan"],
+[data-part="today-later-list"] {
+  overflow: hidden;
+}
+[data-part="today"] [data-part="goal"] {
+  position: relative;
+  list-style: none;
+}
+[data-part="today"]
+  [data-look="group"]
+  > [data-part="goal"]
+  + [data-part="goal"]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: var(--s4);
+  right: 0;
+  height: 1px;
+  background: var(--group-rule);
+  pointer-events: none;
+}
+[data-action="goal-open"] {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 64px;
+  margin: 0;
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 17px / 1.3 var(--font-ui);
+  text-align: start;
+  cursor: pointer;
+  isolation: isolate;
+  --press: 1;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--colour-t);
+}
+@media (pointer: coarse) {
+  [data-action="goal-open"] {
+    min-height: 60px;
+  }
+}
+[data-part="goal-fill"] {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: color-mix(in srgb, var(--line), var(--ink) 11%);
+  transform: scaleX(var(--share, 0));
+  transform-origin: left center;
+  transition:
+    transform 420ms var(--ease),
+    background-color var(--colour-t);
+}
+:dir(rtl) [data-part="goal-fill"] {
+  transform-origin: right center;
+}
+[data-part="goal"][data-done] [data-part="goal-fill"] {
+  background: color-mix(in srgb, var(--line), var(--pb) 20%);
+}
+@media (hover: hover) {
+  [data-action="goal-open"]:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 4%);
+  }
+}
+[data-action="goal-open"]:active {
+  background: color-mix(in srgb, var(--line), var(--ink) 7%);
+}
+[data-action="goal-open"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--group-r);
+}
+[data-part="today"] [data-part="goal-name"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-part="goal"][data-next] [data-part="goal-name"] {
+  font-weight: 600;
+}
+[data-part="goal-count"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font: 600 20px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+}
+[data-part="goal-target"] {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--dim);
+}
+[data-part="goal-check"] {
+  width: 20px;
+  height: 20px;
+  color: var(--pb);
+}
+[data-part="goal"][data-done] [data-part="goal-name"] {
+  color: var(--dim);
+}
+[data-part="goal"][data-done] [data-part="goal-count"] {
+  color: var(--pb);
+}
+[data-part="goal-off"] {
+  flex: 0 1 auto;
+  font-size: 15px;
+  color: var(--dim);
+  text-align: end;
+}
+[data-part="goal-go"] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--gutter);
+}
+[data-part="goal-go"] > svg {
+  width: 16px;
+  height: 16px;
+}
+[data-part="goal"][data-rest] [data-action="goal-open"] {
+  color: var(--dim);
+}
+
+/* ---- goals not asked for today ---- */
+[data-part="today-later"],
+[data-part="today-starters"],
+[data-part="goal-add"],
+[data-part="today-week-goals"] {
+  margin-top: var(--s6);
+}
+:is(
+    [data-part="today-later"],
+    [data-part="today-starters"],
+    [data-part="goal-add"],
+    [data-part="today-history"],
+    [data-part="today-week-goals"]
+  )
+  h2 {
+  margin: 0 0 var(--s2);
+  padding-inline: var(--s4);
+  font: 600 15px / 1.3 var(--font-ui);
+  color: var(--dim);
+}
+[data-part="today-later-list"] > [data-part="goal"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 52px;
+  padding: 6px var(--s4);
+  font-size: 15px;
+  color: var(--dim);
+}
+[data-part="today"] [data-part="goal-days"] {
+  flex: none;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--dim);
+}
+
+/* ---- the plan, being edited ---- */
+[data-part="goal"][data-editing] {
+  padding: var(--s2) var(--s2) var(--s2) var(--s2);
+}
+[data-part="goal-edit"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+[data-action="goal-days"] {
+  display: flex;
+  flex: 1 1 12em;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: 500 16px / 1.3 var(--font-ui);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--colour-t);
+}
+@media (hover: hover) {
+  [data-action="goal-days"]:hover {
+    background: var(--plate-fill-hover);
+  }
+}
+[data-action="goal-days"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+[data-part="goal"][data-paused] [data-part="goal-name"] {
+  color: var(--dim);
+}
+[data-part="goal-tools"] {
+  display: flex;
+  gap: var(--s1);
+}
+[data-part="goal-tools"] > [data-look="icon"] > svg {
+  width: 20px;
+  height: 20px;
+}
+[data-part="goal-target-edit"] > input {
+  box-sizing: border-box;
+  width: 6ch;
+  height: calc(var(--plate-h-compact) - 2 * var(--plate-inset));
+  margin: 0;
+  padding: 0 var(--s1);
+  border: 0;
+  border-radius: calc(var(--plate-h-compact) / 2 - var(--plate-inset));
+  background: transparent;
+  color: var(--ink);
+  font: 600 16px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  caret-color: var(--ink);
+  outline: none;
+  transition: background-color var(--colour-t);
+}
+[data-part="goal-target-edit"] > input:focus {
+  background: var(--plate-on);
+}
+[data-part="goal-target-edit"] > input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+[data-part="goal-days-edit"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  padding: var(--s2) var(--s2) var(--s1);
+}
+[data-part="goal-weekdays"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-part="goal-weekdays"] > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-part="goal-weekdays"] > [data-look="toggle"] {
+  min-width: var(--plate-h-compact);
+  padding: 0;
+}
+
+/* ---- adding ---- */
+[data-part="goal-kinds"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+[data-part="goal-kind"][aria-disabled="true"] {
+  color: var(--gutter);
+  cursor: default;
+}
+[data-part="goal-add-row"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s4);
+}
+[data-part="goal-typed"] {
+  box-sizing: border-box;
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: calc(var(--plate-h) - 2 * var(--plate-inset));
+  margin: 0;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: calc(var(--plate-h) / 2 - var(--plate-inset));
+  background: transparent;
+  color: var(--dim);
+  font: 500 16px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  caret-color: var(--ink);
+  outline: none;
+  cursor: text;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t);
+}
+[data-part="goal-typed"]:is([data-on], :focus) {
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="goal-typed"]:focus:not([data-on]) {
+  background: var(--plate-on);
+}
+[data-part="goal-typed"]::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+[data-part="goal-typed"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  [data-part="goal-typed"]:not([data-on], :focus):hover {
+    background: var(--plate-fill-hover);
+    color: var(--ink);
+  }
+}
+
+/* ---- ready plans and the first visit ---- */
+[data-part="today-lead"] {
+  max-width: 34em;
+  margin: 0 0 var(--s6);
+  font: 500 20px / 1.35 var(--font-ui);
+  color: var(--ink);
+}
+[data-part="today-starters"] > [data-look="group"] > li {
+  position: relative;
+  list-style: none;
+  display: flex;
+}
+[data-part="today-starters"] > [data-look="group"] > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--s4);
+  right: 0;
+  height: 1px;
+  background: var(--group-rule);
+}
+[data-action="today-starter"] {
+  font-size: 16px;
+}
+[data-action="today-starter"]:first-child {
+  border-radius: 0;
+}
+[data-part="today-starters"] li:first-child > button {
+  border-radius: var(--group-r) var(--group-r) 0 0;
+}
+[data-part="today-starters"] li:last-child > button {
+  border-radius: 0 0 var(--group-r) var(--group-r);
+}
+[data-part="starter-name"] {
+  flex: none;
+  font-weight: 500;
+}
+[data-part="starter-goals"] {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  color: var(--dim);
+  text-align: end;
+}
+[data-action="today-starter"]:disabled {
+  cursor: default;
+}
+[data-action="today-starter"]:disabled > * {
+  color: var(--gutter);
+}
+
+/* ---- what was just done, with its undo; its room is kept ---- */
+[data-part="today-notice"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  margin: var(--s3) 0 0;
+  padding-inline: var(--s4);
+  font-size: 15px;
+  color: var(--dim);
+}
+
+/* ---- the days ---- */
+[data-part="today-history"] {
+  container-type: inline-size;
+  min-width: 0;
+}
+[data-part="today-days-row"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s4) var(--s6);
+  padding-inline: var(--s4);
+}
+[data-part="today-figures"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  margin: 0;
+}
+[data-part="today-figures"] dt {
+  font-size: 13px;
+  color: var(--dim);
+}
+[data-part="today-figures"] dd {
+  margin: 4px 0 0;
+  font: 600 28px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+[data-part="today-days"] {
+  --day: min(24px, calc((100cqi - 2 * var(--s4) - 11 * 4px) / 12));
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--day);
+  gap: 4px;
+  margin: 0;
+  border-radius: 6px;
+  outline: none;
+}
+[data-part="today-days"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-part="today-week"] {
+  display: grid;
+  grid-template-rows: repeat(7, var(--day));
+  gap: 4px;
+}
+[data-part="today-day"] {
+  box-sizing: border-box;
+  width: var(--day);
+  height: var(--day);
+  border-radius: 5px;
+  background: var(--line);
+}
+[data-part="today-day"][data-state="done"] {
+  background: color-mix(in srgb, var(--line), var(--pb) 78%);
+}
+[data-part="today-day"][data-state="part"] {
+  background: color-mix(
+    in srgb,
+    var(--line),
+    var(--pb) calc(14% + var(--share) * 36%)
+  );
+}
+[data-part="today-day"][data-state="rest"] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--line), var(--ink) 22%);
+}
+[data-part="today-day"][data-state="future"] {
+  background: none;
+}
+[data-part="today-day"][data-today] {
+  box-shadow: inset 0 0 0 2px var(--dim);
+}
+[data-part="today-day"][data-picked] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+[data-part="today-day-said"] {
+  min-height: 1.4em;
+  margin: var(--s2) 0 0;
+  padding-inline: var(--s4);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+/* ---- this week, per goal ---- */
+[data-part="today-week-goals"] > ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--s2) var(--s4);
+  align-items: center;
+  margin: 0;
+  padding: 0 var(--s4);
+  list-style: none;
+}
+[data-part="today-week-goals"] > [data-part="week-list"] > li {
+  display: contents;
+}
+[data-part="week-name"] {
+  font-size: 15px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+[data-part="week-bars"] {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 24px;
+}
+[data-part="week-bar"] {
+  width: 8px;
+  height: 24px;
+  border-radius: 3px;
+  background: linear-gradient(
+    to top,
+    var(--bar) calc(var(--share) * 100%),
+    var(--line) calc(var(--share) * 100%)
+  );
+  --bar: color-mix(in srgb, var(--line), var(--ink) 40%);
+}
+[data-part="week-bar"][data-state="done"] {
+  --bar: color-mix(in srgb, var(--line), var(--pb) 78%);
+}
+[data-part="week-bar"][data-state="none"] {
+  background: linear-gradient(to top, var(--line) 3px, transparent 3px);
+}
+[data-part="week-total"] {
+  font: 600 15px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  text-align: end;
+  white-space: nowrap;
+}
+[data-part="week-total"] > span {
+  font-weight: 400;
+  color: var(--dim);
+}
+
+/* The first visit uses the window: the ready plans beside one's own. */
+[data-state="empty"] [data-part="today-body"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-part="today-first"] {
+  display: grid;
+  gap: var(--s6) var(--s8);
+  align-items: start;
+}
+[data-part="today-first"] > section {
+  margin-top: 0;
+}
+@media (min-width: 1100px) {
+  [data-part="today-first"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-part="goal-fill"] {
+    transition: none;
+  }
+}

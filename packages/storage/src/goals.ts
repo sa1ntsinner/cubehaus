@@ -1,0 +1,73 @@
+import { activityRows } from "./activity";
+import type { Db } from "./db";
+
+/**
+ * What the day's goals are counted from (apps/web goals/). Nothing here is stored for the
+ * goals: each read takes what the solves, the trainers' attempts, the cases being learnt
+ * and the activity record already hold, over a span of time, through indexes that exist.
+ * Spans are half open, [from, to), in epoch milliseconds; days are local calendar days.
+ */
+export function createGoalReader(db: Db) {
+  return {
+    /** Live solves started in the span, oldest first: when, and their puzzle. */
+    async solves(from: number, to: number) {
+      // Per session through the chronological index (deleted rows are not in it).
+      return db.all<{ at: number; event: string }>(
+        `SELECT solve.started_at AS at, solve.event AS event FROM session
+          JOIN solve INDEXED BY solve_by_session ON solve.session_id = session.id
+            AND solve.deleted_at IS NULL AND solve.started_at >= ?1 AND solve.started_at < ?2
+          ORDER BY solve.started_at, solve.id`,
+        [from, to],
+      );
+    },
+    /** Trainer attempts in the span, oldest first, with what says how each went. */
+    async attempts(from: number, to: number) {
+      // The case index holds `at`: it is read whole (it is narrow) to find the rows.
+      const rows = await db.all<{
+        setId: string;
+        caseId: string;
+        mode: string;
+        missed: number;
+        grade: string;
+        at: number;
+      }>(
+        `SELECT set_id AS setId, case_id AS caseId, mode, missed, grade, at FROM trainer_attempt
+          WHERE rowid IN (SELECT rowid FROM trainer_attempt INDEXED BY trainer_attempt_by_case
+            WHERE at >= ?1 AND at < ?2)
+          ORDER BY at, id`,
+        [from, to],
+      );
+      return rows.map((row) => ({ ...row, missed: row.missed !== 0 }));
+    },
+    /** Cases put into learning in the span and still in it. */
+    async cases(from: number, to: number) {
+      return db.all<{ setId: string; at: number }>(
+        `SELECT set_id AS setId, added_at AS at FROM trainer_case
+          WHERE removed_at IS NULL AND added_at >= ?1 AND added_at < ?2
+          ORDER BY added_at, set_id, case_id`,
+        [from, to],
+      );
+    },
+    /** Active time of each day from one to another (both in), the stretch in progress too. */
+    async active(fromDay: string, toDay: string) {
+      return db.all<{ day: string; ms: number }>(
+        `SELECT day, sum(active_ms) AS ms FROM (${activityRows})
+          WHERE day >= ?1 AND day <= ?2 GROUP BY day ORDER BY day`,
+        [fromDay, toDay],
+      );
+    },
+    /** Every setting whose key starts with `prefix`, by key. */
+    async settings(prefix: string) {
+      const end =
+        prefix.slice(0, -1) +
+        String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
+      const rows = await db.all<{ key: string; value: string }>(
+        "SELECT key, value FROM setting WHERE key >= ?1 AND key < ?2 ORDER BY key",
+        [prefix, end],
+      );
+      return Object.fromEntries(rows.map((row) => [row.key, row.value]));
+    },
+  };
+}
+
+export type GoalReader = ReturnType<typeof createGoalReader>;

@@ -25,6 +25,7 @@ describe("what a trainer writes down", () => {
         best: 3,
         planMs: 8123.6,
         solved: true,
+        limit: "15",
       },
       1000,
     );
@@ -32,7 +33,7 @@ describe("what a trainer writes down", () => {
       setId: LOG.xcross,
       caseId: "plus1",
       auf: 0,
-      scramble: "R U F // x F' U' R' // 3",
+      scramble: "R U F // x F' U' R' // 3 // 15",
       recogMs: 8124,
       missed: false,
       grade: "good",
@@ -47,10 +48,14 @@ describe("what a trainer writes down", () => {
         best: 3,
         planMs: 5000,
         solved: false,
+        limit: "0",
       },
       2000,
     );
-    expect(onCube).toMatchObject({ scramble: "R U F //  // 3", missed: true });
+    expect(onCube).toMatchObject({
+      scramble: "R U F //  // 3 // 0",
+      missed: true,
+    });
     expect(typedTurns(onCube)).toBeNull();
     // The table takes a U turn in `auf` and nothing else (0 to 3).
     for (const row of [typed, onCube]) expect(row.auf).toBe(0);
@@ -64,6 +69,7 @@ describe("what a trainer writes down", () => {
       best: 8,
       planMs: 9123.4,
       execMs: 2101.6,
+      limit: "30",
     };
     const both = crossAttempt(
       { ...base, crossSolved: true, pairSolved: true },
@@ -73,7 +79,7 @@ describe("what a trainer writes down", () => {
       setId: LOG.cross,
       caseId: "pair-seven",
       mode: "scramble",
-      scramble: "R U F // 7 // 8",
+      scramble: "R U F // 7 // 8 // 30",
       recogMs: 9123,
       execMs: 2102,
       missed: false,
@@ -184,6 +190,7 @@ describe("what a trainer writes down", () => {
           best,
           planMs: 1,
           solved: true,
+          limit: "15",
         },
         1,
       );

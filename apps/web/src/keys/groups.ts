@@ -29,7 +29,7 @@ const byPrefix: readonly [RegExp, KeyGroupId][] = [
     "after",
   ],
   [
-    /^(solve\.(earlier|later|select)|progress|chart\.|help$|palette|settings\.|tour$|view\.|stat-picker\.)/,
+    /^(solve\.(earlier|later|select)|progress|today$|chart\.|help$|palette|settings\.|tour$|view\.|stat-picker\.)/,
     "browse",
   ],
   [/^(session\.|solve\.(move|split)|sheet)/, "sessions"],

@@ -17,6 +17,42 @@ const test = base.extend({
   },
 });
 
+test("X-cross opens when its saved level cannot be read", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, options) {
+      if (
+        message.method === "all" &&
+        message.args?.[1]?.[0] === "trainers.xcross.level"
+      ) {
+        queueMicrotask(() =>
+          this.dispatchEvent(
+            new MessageEvent("message", {
+              data: {
+                id: message.id,
+                error: "Could not read the trainer level",
+              },
+            }),
+          ),
+        );
+        return;
+      }
+      send.call(
+        this,
+        message,
+        Array.isArray(options) ? { transfer: options } : options,
+      );
+    };
+  });
+  await open(page, "xcross");
+  await expect(task(page, "xcross")).toHaveAttribute("data-phase", "plan");
+  await expect(part(page, "tr-scramble")).not.toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
 const action = (page: Page, name: string) =>
@@ -368,7 +404,9 @@ test.describe("on a desktop", () => {
       page.locator('[data-action="tr-level"][data-level="free"]'),
     ).toHaveAttribute("aria-checked", "true");
     await expect(action(page, "tr-limit")).toHaveAttribute("data-value", "0");
-    await expect(part(page, "tr-clock")).toHaveText("");
+    // No limit: the clock counts the seconds spent up (it showed nothing before 2026-12-08).
+    await expect(part(page, "tr-clock")).toHaveAttribute("data-up", "true");
+    await expect(part(page, "tr-clock")).toHaveText(/^\d+$/);
     await expect(part(page, "tr-progress")).not.toBeEmpty();
   });
 
@@ -1454,6 +1492,35 @@ async function holdFinger(page: Page, target: Locator, ms: number) {
 }
 
 test.describe("slow turning", () => {
+  test("holding Escape cancels inspection without leaving Slow turning", async ({
+    page,
+  }) => {
+    await open(page, "slow");
+    const section = slow(page);
+    await expect(section).toHaveAttribute("data-phase", "idle");
+    await expect(section).toHaveAttribute("data-inspection", "on");
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-inspecting", "true");
+    await page.keyboard.press("Escape");
+    await expect(section).not.toHaveAttribute("data-inspecting", "true");
+    const consumed = await section.evaluate((task) => {
+      const repeat = new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      task.dispatchEvent(repeat);
+      return repeat.defaultPrevented;
+    });
+    expect(consumed).toBe(true);
+    await expect(page).toHaveURL(/#\/trainers\/slow\/practice$/);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("main[data-timer-surface]")).toBeVisible();
+    await expect(section).toHaveCount(0);
+  });
+
   test("Escape cancels an uncommitted custom rate", async ({ page }) => {
     await open(page, "slow");
     const section = slow(page);

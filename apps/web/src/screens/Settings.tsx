@@ -895,25 +895,14 @@ export function Settings({
     void app.setSetting(key, value, own ? session?.id : undefined);
   };
   /** Custom: the stored theme, or a new one on the theme in view, then the choice. */
-  async function chooseCustom() {
-    if (!view.customTheme) {
-      const base =
-        values.theme === "light" || values.theme === "dark"
-          ? values.theme
-          : document.documentElement.dataset.theme === "light"
-            ? "light"
-            : "dark";
-      if (
-        !(await app.setCustomTheme({
-          version: 1,
-          base,
-          tokens: {},
-          image: null,
-        }))
-      )
-        return;
-    }
-    set("theme", "custom");
+  function chooseCustom() {
+    const base =
+      values.theme === "light" || values.theme === "dark"
+        ? values.theme
+        : document.documentElement.dataset.theme === "light"
+          ? "light"
+          : "dark";
+    void app.selectCustomTheme(base);
   }
   const colourName = (face: FaceLetter) => {
     const name = words.drill.colour[face];
@@ -1571,7 +1560,7 @@ export function Settings({
                     }
                     disabled={!enabled}
                     onChange={(value) => {
-                      if (value === "custom") void chooseCustom();
+                      if (value === "custom") chooseCustom();
                       else if (isThemeChoice(value)) set("theme", value);
                     }}
                   />

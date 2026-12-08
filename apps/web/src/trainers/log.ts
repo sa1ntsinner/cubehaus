@@ -15,7 +15,8 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  *   the cross and not the pair, `again` without the cross.
  * - `tr-xcross`: `caseId` the level; `scramble` the scramble, then after ` // ` the
  *   solution typed (empty when the person solved on a real cube and said how it went),
- *   then after ` // ` the shortest xcross's length; `recogMs` the planning time.
+ *   then after ` // ` the shortest xcross's length, then after ` // ` the inspection in
+ *   seconds as for `tr-cross` (`8` for Worth it?'s own clock); `recogMs` the planning time.
  * - `tr-pair`: `caseId` the level, `scramble` the scramble and, after ` // `, the cross,
  *   `recogMs` the time to answer; `grade` is `good` with place and orientation right,
  *   `hard` with the place right alone, `again` otherwise.
@@ -58,6 +59,8 @@ export function xcrossAttempt(
     best: number;
     planMs: number;
     solved: boolean;
+    /** The inspection in seconds, `0` for no limit. */
+    limit: string;
   },
   at: number,
 ): TrainerAttempt {
@@ -67,7 +70,7 @@ export function xcrossAttempt(
       caseId: entry.level,
       mode: "scramble",
       auf: 0,
-      scramble: `${entry.scramble} // ${entry.solution?.join(" ") ?? ""} // ${entry.best}`,
+      scramble: `${entry.scramble} // ${entry.solution?.join(" ") ?? ""} // ${entry.best} // ${entry.limit}`,
       recogMs: Math.round(entry.planMs),
       missed: !entry.solved,
       grade: entry.solved ? "good" : "again",
@@ -88,6 +91,8 @@ export function crossAttempt(
     crossSolved: boolean;
     /** Null when the pair was not asked for. */
     pairSolved: boolean | null;
+    /** The inspection in seconds, `0` for no limit. */
+    limit: string;
   },
   at: number,
 ): TrainerAttempt {
@@ -99,7 +104,7 @@ export function crossAttempt(
         caseId: entry.caseId,
         mode: "scramble",
         auf: 0,
-        scramble: `${entry.scramble} // ${entry.cross} // ${entry.best}`,
+        scramble: `${entry.scramble} // ${entry.cross} // ${entry.best} // ${entry.limit}`,
         recogMs: Math.round(entry.planMs),
         missed: !entry.crossSolved,
         grade: all ? "good" : entry.crossSolved ? "hard" : "again",
@@ -211,6 +216,14 @@ export function typedTurns(attempt: TrainerAttempt): number | null {
   return typed
     ? typed.split(/\s+/).filter((move) => move && !/^[xyz]/.test(move)).length
     : null;
+}
+
+/**
+ * The inspection a cross or x-cross attempt was planned under, in seconds (`0` for no
+ * limit); rows from before the choice had the official 15.
+ */
+export function inspectionOf(attempt: TrainerAttempt): string {
+  return attempt.scramble?.split(" // ")[3] || "15";
 }
 
 /** The shortest xcross of an xcross attempt's scramble, in turns. */

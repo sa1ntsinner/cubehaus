@@ -1,0 +1,249 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { action } from "./helpers";
+
+// Trainers › On the cube (DESIGN.md section 14c) and the inspection's length in the cross
+// and x-cross trainers. The drill is Algorithms' own: an attempt made here is in the
+// Algorithms drill's results too.
+
+const drill = (page: Page) => page.locator('[data-part="train-drill"]');
+const scramble = (page: Page) =>
+  page.locator('[data-part="train-scramble"][data-ready="true"]');
+
+/** Opens a set on the cube and waits for its first scramble (the database is open). */
+async function openCube(page: Page, hash: string) {
+  await page.goto(`/${hash}`);
+  await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+  // At rest: while the screen moves in from the timer it takes no keys yet.
+  await expect(
+    page.locator('[data-part="screen-layer"][data-moving]'),
+  ).toHaveCount(0);
+  await page.waitForFunction(() => !document.documentElement.dataset.nav);
+  await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
+}
+
+/** One attempt from the keys: hold, let go, any key stops. */
+async function attempt(page: Page) {
+  // The next case is drawn first: until then the last one's scramble stands.
+  await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+  await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.down("Space");
+  await page.waitForTimeout(450);
+  await page.keyboard.up("Space");
+  await expect(drill(page)).toHaveAttribute("data-phase", "running");
+  await page.waitForTimeout(200);
+  await page.keyboard.press("KeyJ");
+  await expect(drill(page)).toHaveAttribute("data-phase", "stopped");
+  await expect(page.locator('[data-part="train-result"]')).toBeVisible();
+}
+
+test.describe("on the cube, from the keys", () => {
+  test("a scramble, the hold, the stop, the case and the next, with no mouse", async ({
+    page,
+  }) => {
+    await openCube(page, "#/trainers/oll/practice/cube");
+    await expect(page.locator("main[data-part='train']")).toHaveAttribute(
+      "data-way",
+      "cube",
+    );
+    // No picture before the attempt: the case is first seen on the cube.
+    await expect(page.locator('[data-part="train-picture"]')).toHaveCount(0);
+    const first = await scramble(page).textContent();
+    await attempt(page);
+    // The answer: the case's name, its small picture and the algorithm.
+    await expect(page.locator('[data-part="train-label"]')).toHaveText(
+      /^OLL \d+/,
+    );
+    await expect(
+      page.locator('[data-part="train-answer-picture"] svg'),
+    ).toBeVisible();
+    // M marks it missed, and again takes the mark off.
+    await page.keyboard.press("KeyM");
+    await expect(action(page, "train-missed")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.locator('[data-part="train-time"]')).toHaveAttribute(
+      "data-missed",
+      "",
+    );
+    await page.keyboard.press("Space");
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+    await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
+    const second = await scramble(page).textContent();
+    expect(second).not.toBe(first);
+    // ← brings the scramble before back, → the newer one again.
+    await page.keyboard.press("ArrowLeft");
+    await expect(scramble(page)).toHaveText(first as string);
+    await page.keyboard.press("ArrowRight");
+    await expect(scramble(page)).toHaveText(second as string);
+    // Two more: the sitting's line, then S asks for its slowest again.
+    await attempt(page);
+    await page.keyboard.press("Space");
+    await attempt(page);
+    await page.keyboard.press("Space");
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+    await expect(page.locator('[data-part="train-session"]')).toContainText(
+      "3 this sitting",
+    );
+    await page.keyboard.press("KeyS");
+    await expect(page.locator('[data-part="train-session"]')).toContainText(
+      "to go",
+    );
+    // The same attempts in Algorithms › Drill's results.
+    await page.goto("/#/train/oll/drill");
+    // None of OLL's cases is the person's own: the drill offers the whole set.
+    await action(page, "train-drill-all").click();
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+    await page.keyboard.press("KeyR");
+    const results = page.locator('dialog[data-part="train-results"]');
+    await expect(results).toBeVisible();
+    await expect(results.locator("tbody tr").first()).toBeVisible();
+  });
+
+  test("PLL keeps its way to train; COLL and More drill on the cube", async ({
+    page,
+  }) => {
+    await page.goto("/#/trainers/pll/practice");
+    const way = (id: string) =>
+      page.locator(`[data-action="tr-way"][data-way="${id}"]`);
+    await expect(way("recognise")).toHaveAttribute("aria-checked", "true");
+    await way("cube").click();
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+    await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube$/);
+    // Remembered: the tab opens the drill on the cube again.
+    await page.goto("/#/trainers/cross/practice");
+    await page.locator('[data-action="trainer"][data-trainer="pll"]').click();
+    await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube$/);
+    await expect(drill(page)).toBeVisible();
+    await page.locator('[data-action="trainer"][data-trainer="coll"]').click();
+    await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
+    await page.locator('[data-action="trainer"][data-trainer="more"]').click();
+    await expect(page).toHaveURL(/#\/trainers\/f2l\/practice$/);
+    await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
+  });
+});
+
+test.describe("on the cube, with a finger", () => {
+  test.skip(
+    ({ browserName }) => browserName !== "chromium",
+    "Chromium's own touch input",
+  );
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test("hold and let go starts, a tap stops, a swipe goes on", async ({
+    page,
+  }) => {
+    await openCube(page, "#/trainers/oll/practice/cube");
+    const box = await page.locator('[data-part="train-time"]').boundingBox();
+    if (!box) throw new Error("no time");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    // A real touch through Chromium's own input (a synthetic pointer cannot be captured).
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchEnd") =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+    await touch("touchStart");
+    await expect(drill(page)).toHaveAttribute("data-phase", "holding");
+    await page.waitForTimeout(500);
+    await touch("touchEnd");
+    await expect(drill(page)).toHaveAttribute("data-phase", "running");
+    await page.waitForTimeout(200);
+    await touch("touchStart");
+    await touch("touchEnd");
+    await expect(drill(page)).toHaveAttribute("data-phase", "stopped");
+    await expect(page.locator('[data-part="train-label"]')).toBeVisible();
+    // The swipe left is the next case (after the moment the other hand comes down).
+    await page.waitForTimeout(800);
+    const stage = await page.locator('[data-part="train-stage"]').boundingBox();
+    if (!stage) throw new Error("no stage");
+    await page.evaluate(
+      async ({ x, y }) => {
+        const target = document.elementFromPoint(x, y) ?? document.body;
+        const fire = (type: string, px: number) =>
+          target.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              pointerId: 52,
+              pointerType: "touch",
+              isPrimary: true,
+              button: type === "pointermove" ? -1 : 0,
+              buttons: type === "pointerup" ? 0 : 1,
+              clientX: px,
+              clientY: y,
+            }),
+          );
+        fire("pointerdown", x);
+        for (let step = 1; step <= 12; step++) {
+          await new Promise((done) => setTimeout(done, 20));
+          fire("pointermove", x - (120 * step) / 12);
+        }
+        fire("pointerup", x - 120);
+      },
+      { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 },
+    );
+    await expect(drill(page)).toHaveAttribute("data-phase", "shown");
+  });
+});
+
+test.describe("the inspection's length", () => {
+  test("cross: no limit counts up, I steps through, the plan time is said", async ({
+    page,
+  }) => {
+    await page.goto("/#/trainers/cross/practice");
+    const task = page.locator('[data-part="tr-task"][data-trainer="cross"]');
+    await expect(task).toHaveAttribute("data-phase", "ready", {
+      timeout: 60_000,
+    });
+    const limit = action(page, "tr-limit");
+    await expect(limit).toHaveAttribute("data-limit", "15");
+    for (const next of ["30", "60", "0"]) {
+      await page.keyboard.press("KeyI");
+      await expect(limit).toHaveAttribute("data-limit", next);
+    }
+    await page.keyboard.press("Space");
+    await expect(task).toHaveAttribute("data-phase", "inspect");
+    const clock = page.locator('[data-part="tr-clock"]');
+    await expect(clock).toHaveAttribute("data-up", "true");
+    await expect(clock).toHaveText("0");
+    await expect(clock).toHaveText("2", { timeout: 4_000 });
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Space");
+    await expect(task).toHaveAttribute("data-phase", "answer");
+    await page.keyboard.press("KeyY");
+    await expect(task).toHaveAttribute("data-phase", "revealed");
+    await expect(page.locator('[data-part="tr-verdict"]')).toContainText(
+      /Plan [2-9]\.\d\d s/,
+    );
+    await expect(page.locator('[data-part="tr-progress"]')).toContainText(
+      /plan [2-9]\.\d\d s/,
+    );
+    // Remembered with the trainer's other choices.
+    await page.reload();
+    await expect(action(page, "tr-limit")).toHaveAttribute("data-limit", "0");
+  });
+
+  test("x-cross: 60 seconds counts down from 60", async ({ page }) => {
+    await page.goto("/#/trainers/xcross/practice");
+    const task = page.locator('[data-part="tr-task"][data-trainer="xcross"]');
+    await expect(task).toHaveAttribute("data-phase", "plan", {
+      timeout: 60_000,
+    });
+    const limit = action(page, "tr-limit");
+    await page.keyboard.press("KeyI");
+    await page.keyboard.press("KeyI");
+    await expect(limit).toHaveAttribute("data-limit", "60");
+    await expect(page.locator('[data-part="tr-clock"]')).toHaveText(
+      /^(60|59|58)$/,
+    );
+  });
+});

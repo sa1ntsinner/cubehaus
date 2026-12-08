@@ -63,6 +63,9 @@ const starts = [
   "oll-look",
   "pll-guide",
   "slow",
+  "oll-cube",
+  "more-cube",
+  "cross",
 ];
 const routes: Record<string, string> = {
   "train-mastery": "#/train/pll/drill",
@@ -72,6 +75,9 @@ const routes: Record<string, string> = {
   "oll-look": "#/trainers/oll/practice",
   "pll-guide": "#/trainers/pll/guide",
   slow: "#/trainers/slow/practice",
+  "oll-cube": "#/trainers/oll/practice/cube",
+  "more-cube": "#/trainers/two-pbl/practice",
+  cross: "#/trainers/cross/practice",
 };
 const keys = [
   "Space",
@@ -487,11 +493,15 @@ test("random hands leave the app standing", async ({
           "#/settings/timer",
           "#/settings/look",
           "#/progress",
+          "#/today",
           "#/train",
           "#/trainers/xcross/practice",
           "#/trainers/pll/practice",
           "#/trainers/oll/practice",
           "#/trainers/oll/guide",
+          "#/trainers/oll/practice/cube",
+          "#/trainers/coll/practice",
+          "#/trainers/more/practice",
           "#/trainers/slow/practice",
           "#/settings/account",
           "#/nowhere",

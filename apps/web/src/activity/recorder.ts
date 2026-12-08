@@ -13,6 +13,7 @@ import {
 } from "@cubehaus/core";
 import type { Store, TrainerAttempt } from "@cubehaus/storage";
 import { LOG } from "../trainers/log";
+import { cubeSetOf, parseTrainersRoute } from "../trainers/route";
 import { runOf } from "../trainers/slow-coach";
 
 /**
@@ -37,8 +38,15 @@ export function activityScreen(hash: string, event: string | null): Context {
   const [, page, item, mode] = hash.split("/");
   if (!page) return { section: "timer", event };
   if (page === "trainers") {
-    if (item && Object.hasOwn(LOG, item))
-      return { section: item as keyof typeof LOG, event: "333" };
+    // An algorithm set drilled on the real cube is the algorithm drill's, wherever it
+    // is opened: the same attempts, counted the same way.
+    const cube = cubeSetOf(hash);
+    if (cube) return { section: "drill", event: puzzleOf(cube as SetId) };
+    // The screen's own reading of the address, so the dock's bare `#/trainers` is the
+    // Cross it shows.
+    const { id } = parseTrainersRoute(hash);
+    if (Object.hasOwn(LOG, id))
+      return { section: id as keyof typeof LOG, event: "333" };
     return { section: "other", event: null };
   }
   if (page === "train") {

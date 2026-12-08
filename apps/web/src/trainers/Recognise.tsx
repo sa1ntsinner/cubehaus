@@ -23,6 +23,7 @@ import {
 import { holdingFaces } from "@cubehaus/cube/holding";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useId,
@@ -102,7 +103,12 @@ export function Recognise({
   view,
   t,
   set,
-}: TrainerProps & { set: "pll" | "oll" }) {
+  foot,
+}: TrainerProps & {
+  set: "pll" | "oll";
+  /** The way to train (Recognise / On the cube), first at the foot. */
+  foot?: ReactNode;
+}) {
   const { attempts, add } = useAttempts(app, view, LOG[set]);
   const [group, setGroup] = useStored(
     app,
@@ -610,6 +616,7 @@ export function Recognise({
         </p>
       )}
       <div data-part="tr-options">
+        {foot}
         <Segmented
           part="rec-mode"
           options={MODES}

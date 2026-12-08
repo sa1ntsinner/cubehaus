@@ -3396,6 +3396,7 @@ main
 }
 @media (pointer: coarse) {
   [data-action="tour-entry-hide"] {
+    flex: none;
     width: 44px;
     height: 44px;
   }

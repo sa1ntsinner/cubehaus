@@ -42,6 +42,60 @@ test("Enter activates the close button instead of opening the highlighted sessio
   await expect(tiles(page).first()).toHaveAttribute("data-current", "true");
 });
 
+test("committing composed text keeps the session rename field open", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openSwitch(page);
+  const current = part(page, "switch-grid").locator(
+    'li[data-tile="session"][data-current]',
+  );
+  await current.locator('[data-action="switch-pick"]').focus();
+  await page.keyboard.press("F2");
+  const field = part(page, "switch-rename");
+  await expect(field).toBeFocused();
+  await field.fill("れんしゅう");
+  await field.dispatchEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    isComposing: true,
+    cancelable: true,
+    bubbles: true,
+  });
+  await expect(field).toBeFocused();
+  await field.fill("練習");
+  await field.press("Enter");
+  await expect(current.locator('[data-part="switch-label"]')).toHaveText(
+    "練習",
+  );
+});
+
+test("holding Escape dismisses only the session card menu", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 690, height: 900 });
+  await page.goto("/");
+  await openSwitch(page);
+  const sheet = part(page, "switch");
+  const current = sheet.locator("li[data-current]");
+  const card = current.locator('[data-action="switch-pick"]');
+  await card.click({ button: "right" });
+  const menu = part(page, "switch-menu");
+  await menu.getByRole("menuitem").first().press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(card).toBeFocused();
+  await card.dispatchEvent("keydown", {
+    key: "Escape",
+    code: "Escape",
+    repeat: true,
+    cancelable: true,
+    bubbles: true,
+  });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).not.toBeVisible();
+});
+
 test("a stationary press still picks a card while the session popover grows", async ({
   page,
 }) => {
@@ -350,6 +404,26 @@ for (const viewport of [{ width: 390, height: 844 }]) {
   test.describe(`a touch screen ${viewport.width}×${viewport.height}`, () => {
     test.use({ hasTouch: true, isMobile: true, viewport });
 
+    test("the switcher's Timer button stays above the phone keyboard", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await openSwitch(page);
+      const sheet = part(page, "switch");
+      const close = sheet.locator('[data-action="dialog-close"]');
+      await expect(close).toBeVisible();
+      const inset = 300;
+      await page.evaluate((px) => {
+        document.documentElement.style.setProperty(
+          "--keyboard-inset",
+          `${px}px`,
+        );
+      }, inset);
+      const box = await close.boundingBox();
+      if (!box) throw new Error("Missing Timer button");
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - inset);
+    });
+
     test("a long press lifts a tile without the grid moving under the finger, and selects no text", async ({
       page,
     }) => {
@@ -425,6 +499,57 @@ test("a new session's puzzles say each name once, to sight and to a screen reade
       new RegExp(`^${name}, `),
     );
   }
+});
+
+test("every puzzle in New session is drawn as a solid in its own colours", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await openSwitch(page);
+  await part(page, "switch-grid").locator('li[data-tile="add"] button').click();
+  await expect(part(page, "switch")).toHaveAttribute("data-view", "new");
+  const events = part(page, "switch-grid").locator('li[data-tile="event"]');
+  const ids = await events.evaluateAll((items) =>
+    items.map((item) => item.getAttribute("data-event")),
+  );
+  expect(ids).toEqual(
+    expect.arrayContaining([
+      "333",
+      "clock",
+      "minx",
+      "pyram",
+      "skewb",
+      "sq1",
+      "fto",
+    ]),
+  );
+  for (const id of ids) {
+    const picture = events
+      .and(page.locator(`[data-event="${id}"]`))
+      .locator('svg[data-part="glyph"][data-depth="3d"]');
+    await expect(picture, `${id}`).toHaveCount(1);
+    // A body and its stickers, painted and seen.
+    expect(
+      await picture
+        .locator('[data-glyph]:not([data-glyph="core"], [data-glyph="rim"])')
+        .count(),
+      `${id}`,
+    ).toBeGreaterThan(8);
+    const box = await picture.boundingBox();
+    expect(box?.width ?? 0, `${id}`).toBeGreaterThan(30);
+  }
+  // Megaminx in its own scheme: white on top, green and red under it, cream below.
+  const minx = part(page, "switch-grid").locator('li[data-event="minx"] svg');
+  for (const colour of ["U", "F", "R", "cream"])
+    await expect(
+      minx.locator(`[data-glyph="${colour}"]`).first(),
+    ).toBeAttached();
+  expect(
+    await minx
+      .locator('[data-glyph="cream"]')
+      .first()
+      .evaluate((path) => getComputedStyle(path).fill),
+  ).not.toBe("rgb(0, 0, 0)");
 });
 
 // The popover over the dock (DESIGN.md section 10): a card's `…` menu near the panel's

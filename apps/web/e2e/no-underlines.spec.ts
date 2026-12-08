@@ -124,6 +124,16 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "today, adding a goal",
+    open: async (page) => {
+      await page.goto(
+        `/?state=goals-mid&lang=en&theme=dark&now=2026-12-08T18:00#/today`,
+      );
+      await page.locator('[data-action="today-edit"]').click();
+      await expect(part(page, "goal-typed")).toBeVisible();
+    },
+  },
+  {
     name: "progress with a target",
     open: async (page) => {
       await page.goto(at("progress-target", "#/progress"));

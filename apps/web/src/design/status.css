@@ -275,6 +275,9 @@ main[data-touch-phone]
 main[data-touch-phone] > footer > [data-part="sessions"] {
   grid-area: 2 / 1;
 }
+main[data-touch-phone] > footer > [data-part="tour-entry"] {
+  margin-block-end: var(--s2);
+}
 /*
  * What just happened, or a gesture's hint, on a phone (DESIGN.md sections 5 and 18a,
  * 2026-11-27): out of the flow, as the Undo picture is, so nothing moves when it comes or
@@ -515,6 +518,28 @@ main[data-touch-phone]
     padding-inline: var(--s3);
   }
   main[data-touch-phone] > footer > nav[data-look="track"] > :is(a, button) {
+    width: 44px;
+  }
+  /* Five pictures leave the name no room to hold beside: Today's ring steps out while it
+     has nothing to say (no goal for today); with goals it stays, and G and the command
+     palette reach Today either way. */
+  main[data-touch-phone]
+    > footer
+    > nav[data-look="track"]:has(> [data-action="trainers"])
+    > [data-action="today"][data-all="0"] {
+    display: none;
+  }
+}
+
+/* A phone with all five pictures (Algorithms, Trainers, Today, Progress, Settings): each a
+   finger wide and no wider, so the session row keeps a free part to hold on (W2). */
+@media (max-width: 699px) and (pointer: coarse) {
+  main[data-touch-phone]
+    > footer
+    > nav[data-look="track"]:has(> [data-action="trainers"]):has(
+      > [data-action="today"]
+    )
+    > :is(a, button) {
     width: 44px;
   }
 }

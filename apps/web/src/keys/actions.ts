@@ -326,6 +326,12 @@ export const ACTIONS: readonly ActionSpec[] = [
     when: atRest,
   },
   {
+    id: "today",
+    title: { en: "Today", ru: "Сегодня" },
+    keys: ["KeyG"],
+    when: atRest,
+  },
+  {
     id: "help",
     title: { en: "Keyboard shortcuts", ru: "Клавиши" },
     keys: ["Shift+Slash"],

@@ -287,6 +287,36 @@ test.describe("someone on a touch phone who skipped the tour", () => {
     viewport: { width: 390, height: 844 },
   });
 
+  test("the tour dismiss button keeps a full touch target", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 402, height: 874 });
+    await page.goto("/");
+    test.skip(!(await touchScreen(page)), "requires touch input");
+    await action(page, "tour-skip").tap();
+    const hide = action(page, "tour-entry-hide");
+    await expect(hide).toBeVisible();
+    const box = await hide.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test("the tour plate is separated from the session plate", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    test.skip(!(await touchScreen(page)), "requires touch input");
+    await action(page, "tour-skip").tap();
+    const entry = action(page, "tour-entry");
+    await expect(entry).toBeVisible();
+    const session = await action(page, "session-switch").boundingBox();
+    const tour = await entry.boundingBox();
+    expect(
+      session && tour ? session.y - (tour.y + tour.height) : 0,
+    ).toBeGreaterThanOrEqual(8);
+  });
+
   test("closes it again with the phone's Back, and the next Back leaves", async ({
     page,
   }) => {

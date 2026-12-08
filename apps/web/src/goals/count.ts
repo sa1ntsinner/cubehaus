@@ -1,0 +1,127 @@
+import { dayOfMs, tallyKey, type Work } from "./model";
+
+/**
+ * What the goals are counted from, as `Store.goals` reads it for a span of days. Every
+ * count is derived on reading; nothing is entered by hand.
+ */
+export type GoalSource = {
+  solves: readonly { at: number; event: string }[];
+  attempts: readonly TrainerRow[];
+  cases: readonly { setId: string; at: number }[];
+  /** Active ms by day; null while the activity record is off. */
+  active: readonly { day: string; ms: number }[] | null;
+};
+export type TrainerRow = {
+  setId: string;
+  caseId: string;
+  /** `scramble` when set up on a real cube from a scramble, `picture` when shown drawn. */
+  mode: string;
+  missed: boolean;
+  grade: string;
+  at: number;
+};
+
+/** A day's counts by what they count (model.ts `tallyKey`). */
+export type Tally = ReadonlyMap<string, number>;
+
+/**
+ * The algorithm set a trainer row is a clean drill on the real cube of, or null: the one
+ * place that reading lives. A drill keeps one row per attempt in `trainer_attempt` under
+ * the set's own id (`pll`, `oll`, `coll`, `f2l-left` …); one set up on the cube from a
+ * scramble has `mode` `scramble`, one shown as a picture `picture`, and `missed` is set
+ * when the person marked it missed. The trainers' own rows are under `tr-…` (log.ts), the
+ * recognition rounds `tr-pll` and `tr-oll` among them: none of those is a drill.
+ */
+export function drillSuccess(row: TrainerRow): string | null {
+  if (row.setId.startsWith("tr-") || row.mode !== "scramble" || row.missed)
+    return null;
+  return row.setId;
+}
+
+/**
+ * A span's drills of one set on the real cube (`from` inclusive, `to` exclusive): every
+ * attempt set up from a scramble, and those of them not missed (`clean`, what a goal
+ * counts). The same rule as `drillSuccess`, in the shape the drill itself reads.
+ */
+export function drillsOn(
+  attempts: readonly Pick<TrainerRow, "setId" | "mode" | "missed" | "at">[],
+  setId: string,
+  from: number,
+  to: number,
+): { attempts: number; clean: number } {
+  let count = 0;
+  let clean = 0;
+  for (const attempt of attempts) {
+    if (attempt.setId !== setId || attempt.mode !== "scramble") continue;
+    if (attempt.at < from || attempt.at >= to) continue;
+    count++;
+    if (!attempt.missed) clean++;
+  }
+  return { attempts: count, clean };
+}
+
+/** What one trainer row counts towards: only work that went right (log.ts says how). */
+export function attemptKeys(row: TrainerRow): string[] {
+  switch (row.setId) {
+    case "tr-cross":
+      // The cross made; with the pair asked for (`pair-…`), both made is `good`.
+      return row.missed
+        ? []
+        : row.caseId.startsWith("pair-") && row.grade === "good"
+          ? ["cross", "cross-pair"]
+          : ["cross"];
+    case "tr-xcross":
+      return row.missed ? [] : ["xcross"];
+    case "tr-pair":
+      // The place and, where it was asked, the way it faces: `good`.
+      return row.grade === "good" ? ["pair"] : [];
+    case "tr-slow":
+      // Every saved run (a run ended with Esc is not kept).
+      return ["slow"];
+    case "tr-pll":
+      return row.missed ? [] : ["look-pll"];
+    case "tr-oll":
+      return row.missed ? [] : ["look-oll"];
+    default: {
+      const set = drillSuccess(row);
+      return set === null ? [] : [`drill:${set}`];
+    }
+  }
+}
+
+/** Counts by local day (`dayOf`, local midnight by default), then by what they count. */
+export function tallies(
+  source: GoalSource,
+  dayOf: (ms: number) => string = dayOfMs,
+): Map<string, Map<string, number>> {
+  const out = new Map<string, Map<string, number>>();
+  const bump = (day: string, key: string, by = 1) => {
+    let tally = out.get(day);
+    if (!tally) {
+      tally = new Map();
+      out.set(day, tally);
+    }
+    tally.set(key, (tally.get(key) ?? 0) + by);
+  };
+  for (const solve of source.solves) {
+    const day = dayOf(solve.at);
+    bump(day, "solves:*");
+    bump(day, `solves:${solve.event}`);
+  }
+  for (const row of source.attempts) {
+    const day = dayOf(row.at);
+    for (const key of attemptKeys(row)) bump(day, key);
+  }
+  for (const added of source.cases) bump(dayOf(added.at), "cases");
+  if (source.active)
+    for (const { day, ms } of source.active) bump(day, "minutes-ms", ms);
+  return out;
+}
+
+/** What a goal reached in a day's tally. Minutes are whole minutes of active time. */
+export function doneOf(goal: Work, tally: Tally | undefined): number {
+  if (!tally) return 0;
+  if (goal.kind === "minutes")
+    return Math.floor((tally.get("minutes-ms") ?? 0) / 60_000);
+  return tally.get(tallyKey(goal)) ?? 0;
+}

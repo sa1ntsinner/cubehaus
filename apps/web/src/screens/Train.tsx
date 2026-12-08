@@ -68,6 +68,15 @@ import {
   replayDrillChanges,
 } from "../db/drill-journal";
 import { inMacDesktopApp } from "../desktop-widgets";
+import {
+  type DrillWalk,
+  pickOther,
+  type SessionEntry,
+  sessionSummary,
+  walkBack,
+  walkForward,
+  walkPush,
+} from "../drill-session";
 import { haptic } from "../feel/haptics";
 import { HINT_GAP } from "../gesture-hints";
 import { strayControl } from "../input/focus-intent";
@@ -351,7 +360,9 @@ function AlgLine({
 }
 
 /** The colours of the faces as the person holds the cube, for every picture here. */
-const Held = createContext<Record<string, string> | undefined>(undefined);
+export const Held = createContext<Record<string, string> | undefined>(
+  undefined,
+);
 
 /**
  * A case's picture: a last-slot case as its top is read (the pair in colour, the corners
@@ -1088,14 +1099,17 @@ export function Train({
  * The trainer's keys, as the timer's Keys sheet lists its own. They are fixed (Space, M),
  * so they are listed as they are rather than taken from the keymap.
  */
-function TrainKeys({
+export function TrainKeys({
   words,
   ru,
   onClose,
+  back,
 }: {
   words: Text;
   ru: boolean;
   onClose(): void;
+  /** Where the way back leads: Algorithms unless named (Trainers). */
+  back?: string;
 }) {
   useEffect(() => {
     // Esc and ? close the list first, before the trainer hears them.
@@ -1123,7 +1137,7 @@ function TrainKeys({
       bindings={bindings}
       language={ru ? "ru" : "en"}
       title={words.keysTitle}
-      closeLabel={words.train.title}
+      closeLabel={back ?? words.train.title}
       onClose={onClose}
     />
   );
@@ -1882,7 +1896,7 @@ const random4 = () => {
   return (value[0] as number) % 4;
 };
 
-function Practice({
+export function Practice({
   app,
   set,
   review: onlyWeak,
@@ -1905,6 +1919,7 @@ function Practice({
   onSplit,
   paused,
   onSaved,
+  foot,
 }: {
   app: App;
   set: TrainSet;
@@ -1930,6 +1945,8 @@ function Practice({
   /** The key list is open: the drill hears no keys. */
   paused: boolean;
   onSaved(rows: TrainerCase[], attempts: TrainerAttempt[]): void;
+  /** Plates of the screen around the drill, first at its foot (Trainers' way to train). */
+  foot?: ReactNode;
 }) {
   const t = words.train;
   const store = app.trainer();
@@ -2017,6 +2034,14 @@ function Practice({
   const pool = onlyWeak ? (done ? [] : (today?.order ?? [])) : ids;
   // The whole set is drilled in rounds: due and weak cases first, then the rest shuffled.
   const round = useRef<string[]>([]);
+  // What was shown, for ← and →: the scramble walk, as Slow turning's (drill-session.ts).
+  const walk = useRef<DrillWalk<Shown>>({ items: [], at: -1 });
+  // Each case's scramble shown last: the next one for it is another.
+  const lastScramble = useRef(new Map<string, string>());
+  // This sitting's attempts, for its summary; the slow ones asked for again come first.
+  const [session, setSession] = useState<(SessionEntry & { id: string })[]>([]);
+  const repeat = useRef<string[]>([]);
+  const [repeating, setRepeating] = useState(0);
 
   const [dayStart, setDayStart] = useState(() =>
     new Date().setHours(0, 0, 0, 0),
@@ -2098,11 +2123,12 @@ function Practice({
   );
 
   const next = useCallback(
-    async (last: string | null) => {
-      // The stop stays on screen while the previous attempt and the draw settle.
+    async (last: string | null, skip = false) => {
+      // The stop stays on screen while the previous attempt and the draw settle. A case
+      // skipped unattempted (→, or the slow ones asked for) need not wait for a stop.
       if (
         last !== null &&
-        (drawing.current || drillNow.current.phase !== "stopped")
+        (drawing.current || (!skip && drillNow.current.phase !== "stopped"))
       )
         return;
       const draw = ++sequence.current;
@@ -2112,7 +2138,7 @@ function Practice({
       let id: string | null;
       // What still wants drilling today, read after the last attempt is written.
       let left: Set<string> | null = null;
-      if (!onlyWeak && !over.current) {
+      if (!onlyWeak && !over.current && repeat.current.length === 0) {
         const written = await writes.current;
         if (draw !== sequence.current) return;
         left = new Set(
@@ -2142,7 +2168,11 @@ function Practice({
         setPoolDone(false);
       }
       const wanted = (caseId: string) => left === null || left.has(caseId);
-      if (onlyWeak) {
+      if (repeat.current.length > 0) {
+        // The sitting's slow ones, asked for again, each once.
+        id = repeat.current.shift() as string;
+        setRepeating(repeat.current.length);
+      } else if (onlyWeak) {
         if (queue.current.length === 0) {
           // Drawn again: what came due since (a miss comes back within minutes), and
           // what this sitting has not shown yet; a slow case shown once waits for tomorrow.
@@ -2232,6 +2262,7 @@ function Practice({
         setShown(null);
         return;
       }
+      const caseId = id;
       // A last-slot case's pair stands where its insert wants it: no U turn before. The
       // last two centres and edges of a big cube are held as their algorithm starts too.
       const held = isLastSlot(set) || (isBig(set) && set !== "four-parity");
@@ -2255,22 +2286,28 @@ function Practice({
         scramble: null,
       };
       setShown(picture);
+      if (byPicture) walk.current = walkPush(walk.current, picture);
       // The first case of a sitting comes up on arrival, unasked: its wait is not reading.
       moveDrill(showCase(byPicture, split, last !== null));
       const showScramble = (text: string) => {
         if (byPicture) setPictureScramble({ picture, text });
-        else setShown({ ...picture, scramble: text });
+        else {
+          const entry = { ...picture, scramble: text };
+          setShown(entry);
+          walk.current = walkPush(walk.current, entry);
+        }
       };
       if (shipsScrambles(set)) {
-        // The 2×2's and CMLL's scrambles come with the data, each one leading to its case.
+        // The 2×2's and CMLL's scrambles come with the data, each one leading to its case;
+        // never the one this case had last, while it has another.
         const list = (data ?? cases.find((c) => c.id === id))?.scrambles ?? [];
-        const picked =
-          list[
-            byPicture
-              ? auf % list.length
-              : Math.floor(Math.random() * list.length)
-          ];
-        if (picked !== undefined) showScramble(turnScramble(picked, colour));
+        const picked = byPicture
+          ? list[auf % list.length]
+          : pickOther(list, lastScramble.current.get(caseId), Math.random);
+        if (picked !== undefined) {
+          lastScramble.current.set(caseId, picked);
+          showScramble(turnScramble(picked, colour));
+        }
         return;
       }
       client.current ??= createTrainingClient(
@@ -2299,10 +2336,20 @@ function Practice({
                 | "ls-front"),
         caseIds: [other ? `f2l-${id.slice(-4)}` : plainCaseId(set, id)],
       } as const;
-      const result = await client.current
-        .requestTraining({ request }, draw)
-        .catch(() => null);
+      const ask = () =>
+        (client.current as TrainingClient)
+          .requestTraining({ request }, draw)
+          .catch(() => null);
+      let result = await ask();
+      // Never the scramble this case had last.
+      if (
+        result &&
+        draw === sequence.current &&
+        result.scramble === lastScramble.current.get(caseId)
+      )
+        result = await ask();
       if (!result || draw !== sequence.current) return;
+      lastScramble.current.set(caseId, result.scramble);
       // Written for the cube as it is held while solving: the case comes up on the top
       // layer in the hand that scrambles it, with no turning over afterwards.
       showScramble(
@@ -2329,6 +2376,41 @@ function Practice({
   // A new sitting, or the way of showing changed: the first case.
   const nextRef = useRef(next);
   nextRef.current = next;
+
+  // ← and →: a case shown before comes back as it was, scramble and all, ready for a new
+  // attempt; past the newest, → draws the next (the case on screen skipped unattempted).
+  const walkTo = useCallback(
+    (direction: -1 | 1) => {
+      const phase = drillNow.current.phase;
+      if ((phase !== "shown" && phase !== "stopped") || drawing.current) return;
+      const moved =
+        direction < 0 ? walkBack(walk.current) : walkForward(walk.current);
+      if (!moved) {
+        if (direction > 0)
+          void nextRef.current(shownRef.current?.caseId ?? null, true);
+        return;
+      }
+      walk.current = moved;
+      sequence.current++;
+      setSaved(null);
+      setMissed(false);
+      missedNow.current = false;
+      writes.current = Promise.resolve(null);
+      setShown(moved.items[moved.at] as Shown);
+      moveDrill(showCase(byPicture, split, true));
+    },
+    [byPicture, split, moveDrill],
+  );
+  // S: the sitting's slowest cases again, each once, from the next case on.
+  const summary = useMemo(() => sessionSummary(session), [session]);
+  const repeatSlow = useCallback(() => {
+    const phase = drillNow.current.phase;
+    if (summary.slowest.length === 0) return;
+    if (phase !== "shown" && phase !== "stopped") return;
+    repeat.current = [...summary.slowest];
+    setRepeating(repeat.current.length);
+    void nextRef.current(shownRef.current?.caseId ?? null, true);
+  }, [summary]);
   const empty = pool.length === 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new way of showing starts over.
   useEffect(() => {
@@ -2408,6 +2490,15 @@ function Practice({
           rescheduled.current.set(row.caseId, scheduled.dueAt);
         }
         const saved = { attempt, before, card: row?.card ?? null };
+        setSession((was) => [
+          ...was,
+          {
+            id: attempt.id,
+            caseId: attempt.caseId,
+            execMs: attempt.execMs,
+            missed: false,
+          },
+        ]);
         setSaved(saved);
         setStarted(true);
         onSaved(await store.cases(set), [...before, attempt]);
@@ -2434,6 +2525,11 @@ function Practice({
             done.attempt.recogMs,
           );
       await store.markAttempt(done.attempt.id, { missed: now, grade });
+      setSession((was) =>
+        was.map((entry) =>
+          entry.id === done.attempt.id ? { ...entry, missed: now } : entry,
+        ),
+      );
       if (done.card !== null) {
         const scheduled = await review(done.card, grade, done.attempt.at);
         await store.putCase({
@@ -2526,6 +2622,31 @@ function Practice({
         step({ type: "down", at: event.timeStamp });
         return;
       }
+      // ← →: the scramble walk; a field, a choice's list and a row of plates keep theirs.
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        if (
+          event.shiftKey ||
+          (event.target instanceof Element &&
+            event.target.closest(
+              'input, textarea, [contenteditable], [role="radiogroup"], [role="tablist"], [data-look="segmented"], [data-part="choice"], [data-part="choice-list"]',
+            ))
+        )
+          return;
+        if (drill.phase === "shown" || drill.phase === "stopped") {
+          event.preventDefault();
+          walkTo(event.key === "ArrowLeft" ? -1 : 1);
+        }
+        return;
+      }
+      if (
+        event.code === "KeyS" &&
+        !event.shiftKey &&
+        (drill.phase === "shown" || drill.phase === "stopped")
+      ) {
+        event.preventDefault();
+        repeatSlow();
+        return;
+      }
       if (
         (event.code === "Space" || event.key === "Enter") &&
         keepsActivation(event.target)
@@ -2569,6 +2690,8 @@ function Practice({
     paused,
     resultsOpen,
     onlyWeak,
+    walkTo,
+    repeatSlow,
   ]);
 
   // After a case: swipe left for the next, right for missed. Not in the moments after the
@@ -2681,7 +2804,13 @@ function Practice({
           </button>
         </p>
       )}
-      {onlyWeak && <div data-part="train-show">{poolChoice}</div>}
+      {onlyWeak && (
+        <div data-part="train-show">
+          {foot}
+          {poolChoice}
+        </div>
+      )}
+      {!onlyWeak && foot && <div data-part="train-show">{foot}</div>}
     </div>
   );
 
@@ -2839,6 +2968,17 @@ function Practice({
               {typical !== null && (
                 <span>
                   {t.median} <b>{format(typical)}</b>
+                  {/* How far from the usual time, the sign said in words too. */}
+                  {!missed && result.execMs !== typical && (
+                    <span
+                      data-part="train-delta"
+                      data-faster={faster || undefined}
+                    >
+                      {` ${result.execMs < typical ? "−" : "+"}${format(
+                        Math.abs(result.execMs - typical),
+                      )}`}
+                    </span>
+                  )}
                 </span>
               )}
               {counted && (
@@ -2851,6 +2991,12 @@ function Practice({
               )}
             </p>
             <p data-part="train-answer">
+              {/* From a scramble the case was not seen before: the answer shows it. */}
+              {!byPicture && (
+                <span data-part="train-answer-picture" aria-hidden="true">
+                  <Picture set={set} stickers={stickersOf(set, c, 0)} arrows />
+                </span>
+              )}
               <span data-part="train-label">{labels.get(c.id) ?? c.label}</span>
               {c.algs[0] && <Alg moves={myAlg(c, choices, set).moves} />}
             </p>
@@ -2912,6 +3058,44 @@ function Practice({
             {today && !started && (
               <span data-part="train-today">{t.today(today.counts)}</span>
             )}
+            {repeating > 0 ? (
+              <span data-part="train-session">{t.repeating(repeating)}</span>
+            ) : (
+              summary.count >= 3 && (
+                <span data-part="train-session">
+                  {t.session(
+                    summary.count,
+                    summary.mean === null ? null : format(summary.mean),
+                  )}
+                  {summary.slowest.length > 0 &&
+                    ` · ${t.slowest} ${summary.slowest
+                      .map(
+                        (id) =>
+                          labels.get(id) ??
+                          cases.find((each) => each.id === id)?.label ??
+                          id,
+                      )
+                      .join(", ")}`}
+                </span>
+              )
+            )}
+            {repeating === 0 &&
+              summary.count >= 3 &&
+              summary.slowest.length > 0 && (
+                <button
+                  type="button"
+                  data-action="train-repeat"
+                  data-look="plate"
+                  data-size="compact"
+                  data-no-drill
+                  aria-keyshortcuts="S"
+                  title={`${t.repeatSlow} · S`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={repeatSlow}
+                >
+                  {t.repeatSlow}
+                </button>
+              )}
             {resultsButton}
           </p>
         )}
@@ -2921,6 +3105,7 @@ function Practice({
             data-no-drill
             inert={!choosable || undefined}
           >
+            {foot}
             {/* Mine and All differ only while some cases, not all, are the person's. */}
             {rows.length > 0 && rows.length < cases.length && poolChoice}
             <SegmentedRow

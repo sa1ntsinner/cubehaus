@@ -101,6 +101,9 @@ import {
 import { readyLazy } from "./ready-lazy";
 import { createSocialClient } from "./social/client";
 import "./social/origin";
+import { TodayRing, todayStanding } from "./goals/TodayRing";
+import { useToday } from "./goals/useToday";
+import { todayWords } from "./goals/words";
 import { useSiteMove } from "./SiteMove";
 import {
   aheadKey,
@@ -278,6 +281,12 @@ const progressScreen = readyLazy(() =>
 );
 const loadProgress = progressScreen.preload;
 const Progress = progressScreen.Component;
+// Today, the day's goals: loaded like Progress, sooner when the dock's ring is reached.
+const todayScreen = readyLazy(() =>
+  import("./goals/Today").then(({ Today }) => Today),
+);
+const loadToday = todayScreen.preload;
+const Today = todayScreen.Component;
 // The profile, People and someone's profile: loaded when one is opened.
 const SocialScreens = lazy(() =>
   import("./social/Screens").then(({ SocialScreens }) => ({
@@ -306,6 +315,7 @@ export function App({
     const load = () => {
       void loadSettings().catch(() => {});
       void loadProgress().catch(() => {});
+      void loadToday().catch(() => {});
     };
     if (typeof requestIdleCallback !== "function") {
       const later = setTimeout(load, 3000);
@@ -769,12 +779,21 @@ export function App({
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   }, [trainRoute, trainEnabled, dbKind, view.current]);
   const routeScreen = trainRoute && !trainEnabled ? "timer" : screenOf(route);
+  const page = route === "#/capture" || route === "#/move";
+  // An unrecognized address still displays the timer. The activity record follows
+  // that screen, while the routes that open a sheet keep their own context.
+  const timerScreen =
+    routeScreen === "timer" &&
+    !page &&
+    !touring &&
+    route !== "#/commands" &&
+    route !== "#/drills";
   useActivityRoute(
     app.activity,
     view.dbState && "store" in view.dbState
       ? view.dbState.store.activity
       : undefined,
-    trainRoute && !trainEnabled ? "#/" : route,
+    timerScreen ? "#/" : route,
     view.current?.event ?? null,
   );
   // The screen in view is on the page: a move waiting for it can play (feel/screens.ts).
@@ -793,11 +812,13 @@ export function App({
             ? words.settings.title
             : routeScreen === "#/progress"
               ? words.progress.title
-              : routeScreen === "train"
-                ? route.startsWith("#/trainers")
-                  ? words.train.trainers
-                  : words.train.title
-                : null;
+              : routeScreen === "#/today"
+                ? todayWords[words.language === "ru" ? "ru" : "en"].title
+                : routeScreen === "train"
+                  ? route.startsWith("#/trainers")
+                    ? words.train.trainers
+                    : words.train.title
+                  : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
   }, [heading]);
@@ -824,7 +845,6 @@ export function App({
   useEffect(() => {
     if (!over) setWaking(false);
   }, [over]);
-  const page = route === "#/capture" || route === "#/move";
   return (
     <Suspense fallback={null}>
       {!page && (
@@ -889,6 +909,7 @@ export function App({
     if (route === "#/capture") return <Capture language={language} />;
     if (route === "#/move")
       return <SiteMoveReceiver app={app} kind={dbKind} words={words} />;
+    if (route === "#/today") return <Today app={app} view={view} />;
     if (route === "#/progress")
       return (
         <Progress
@@ -952,6 +973,7 @@ const withoutHistory: ReadonlySet<string> = new Set([
   "help",
   "palette",
   "progress",
+  "today",
   "settings.open",
   "scramble.next",
   "scramble.previous",
@@ -1018,7 +1040,8 @@ function screenOf(route: string) {
     /^#\/u\/[^/]+$/.test(route)
   )
     return "social";
-  if (route === "#/progress" || route === "#/settings") return route;
+  if (route === "#/progress" || route === "#/settings" || route === "#/today")
+    return route;
   return "timer";
 }
 
@@ -3026,6 +3049,9 @@ function TimerPage({
     progress: () => {
       location.hash = "#/progress";
     },
+    today: () => {
+      location.hash = "#/today";
+    },
     help: () => openDialog("help"),
     palette: () => openDialog("palette"),
     tour: openTour,
@@ -3179,6 +3205,19 @@ function TimerPage({
       ? event === recent.event
       : recent.sessionId === view.current?.id);
 
+  // Today's ring: counted a moment after the solves change, again on coming back from a
+  // screen (a trainer's rounds), never while a screen covers the timer.
+  const { model: todayModel } = useToday(view, {
+    history: false,
+    delay: 1200,
+    paused: covered,
+  });
+  const standing = todayStanding(todayModel);
+  const todayText = todayWords[view.settings.language === "ru" ? "ru" : "en"];
+  const todayName =
+    standing.all > 0
+      ? `${todayText.title} · ${todayText.of(standing.reached, standing.all)}`
+      : todayText.title;
   // The pictures' native tip: the name, and the key where one is bound.
   const navTip = (name: string, id?: string) => {
     const [binding] = id ? keysFor(view.keymap, id) : [];
@@ -3236,6 +3275,19 @@ function TimerPage({
           <NavIcon name="trainers" />
         </a>
       )}
+      <a
+        href="#/today"
+        data-action="today"
+        data-reached={standing.reached}
+        data-all={standing.all}
+        aria-label={todayName}
+        title={navTip(todayName, "today")}
+        onPointerEnter={() => void loadToday()}
+        onPointerDown={() => void loadToday()}
+        onFocus={() => void loadToday()}
+      >
+        <TodayRing {...standing} />
+      </a>{" "}
       <a
         href="#/progress"
         data-action="progress"
@@ -3394,7 +3446,9 @@ function TimerPage({
         if (
           (stopsSolve || state.phase === "running") &&
           input.target instanceof Element &&
-          input.target.closest('[data-action="progress"]')
+          input.target.closest(
+            '[data-action="progress"], [data-action="today"]',
+          )
         )
           input.preventDefault();
         if (stopsSolve) {

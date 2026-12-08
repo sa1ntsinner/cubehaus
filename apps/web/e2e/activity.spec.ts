@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { test as base, expect } from "./fixtures";
-import { enableAlgorithms, keyboardSolve } from "./helpers";
+import { enableAlgorithms, keyboardSolve, sessionButton } from "./helpers";
 
 // The activity record (packages/core activity.ts): time counts only for what was done,
 // it outlives a reload, it is in the backup file, and it can be stopped and deleted.
@@ -83,6 +83,33 @@ test("trainer rounds count, sitting idle does not, and the stretch outlives a re
   await expect(task(page)).toHaveAttribute("data-phase", "ask");
   const after = await activity(page, "pll", pll);
   expect(after).toEqual([row]);
+});
+
+test("the Trainers dock link records the default Cross practice", async ({
+  page,
+}) => {
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.locator('[data-action="trainers"]').click();
+  const cross = page.locator('[data-part="tr-task"][data-trainer="cross"]');
+  await expect(cross).toHaveAttribute("data-phase", "ready");
+  for (const phase of ["inspect", "execute", "answer"]) {
+    await page.locator('[data-action="tr-primary"]').click();
+    await expect(cross).toHaveAttribute("data-phase", phase);
+  }
+  await page.locator('[data-action="tr-solved"]').click();
+  await expect(cross).toHaveAttribute("data-phase", "revealed");
+  const [row] = await activity(page, "cross", "#/trainers");
+  expect(JSON.parse(row?.counts ?? "{}")).toEqual({ right: 1 });
+});
+
+test("the timer still records practice when reached through an unknown hash", async ({
+  page,
+}) => {
+  await page.goto("/#/progress/missing");
+  await expect(sessionButton(page)).toBeEnabled();
+  await keyboardSolve(page);
+  const [row] = await activity(page, "timer", "#/");
+  expect(JSON.parse(row?.counts ?? "{}")).toEqual({ solves: 1 });
 });
 
 test("timer solves count with their time; the switch stops recording and deletes on request", async ({

@@ -14,6 +14,7 @@ import {
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import { type ActivityStore, createActivityStore } from "./activity";
 import type { Db, Statement } from "./db";
+import { createGoalReader, type GoalReader } from "./goals";
 import {
   bindingHash,
   type ImportCounts,
@@ -99,6 +100,8 @@ const SCRAMBLE_PAGE = 5000;
 
 export interface Store {
   activity: ActivityStore;
+  /** What the day's goals are counted from (goals.ts); reads only. */
+  goals: GoalReader;
   sessions: {
     list(): Promise<Session[]>;
     /** `starter`: the app made this session on its own; an import may remove it. */
@@ -761,6 +764,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
 
   const store: Store = {
     activity: createActivityStore(db, now),
+    goals: createGoalReader(db),
     sessions: {
       list: () =>
         run(async () =>

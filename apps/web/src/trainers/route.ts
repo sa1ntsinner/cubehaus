@@ -1,0 +1,55 @@
+import type { TrainSet } from "../train-state";
+import { isMoreSet, isWay, type Way } from "./cube-sets";
+import type { TrainerId } from "./words";
+
+/**
+ * The trainers' addresses (DESIGN.md section 14c), read in one place for the screen and
+ * the activity record alike: `#/trainers/<id>/<practice|guide>`, and for the algorithm
+ * sets drilled on the real cube the set itself in place of the id
+ * (`#/trainers/f2l-left/practice`), PLL and OLL with the way to train after the mode
+ * (`#/trainers/pll/practice/cube`). An address that names no trainer, such as the dock's
+ * `#/trainers`, is the first one, Cross, as the screen shows it. No React here.
+ */
+export const trainerIds: readonly TrainerId[] = [
+  "cross",
+  "xcross",
+  "pair",
+  "pll",
+  "oll",
+  "coll",
+  "more",
+  "slow",
+];
+
+export type TrainerMode = "practice" | "guide";
+
+export type TrainersRoute = {
+  /** The tab that is lit. */
+  id: TrainerId;
+  mode: TrainerMode;
+  /** The set drilled or recognised, for the algorithm tabs; null for `more` not yet named. */
+  set: TrainSet | null;
+  /** PLL and OLL: the way named in the address, if it names one. */
+  way: Way | null;
+};
+
+export function parseTrainersRoute(hash: string): TrainersRoute {
+  const [, , item = "", modeWord, wayWord] = hash.split("/");
+  const mode: TrainerMode = modeWord === "guide" ? "guide" : "practice";
+  const way = wayWord && isWay(wayWord) ? wayWord : null;
+  if (item === "pll" || item === "oll")
+    return { id: item, mode, set: item, way };
+  if (item === "coll") return { id: "coll", mode, set: "coll", way: "cube" };
+  if (isMoreSet(item)) return { id: "more", mode, set: item, way: "cube" };
+  if (item === "more") return { id: "more", mode, set: null, way: "cube" };
+  const id = trainerIds.includes(item as TrainerId)
+    ? (item as TrainerId)
+    : "cross";
+  return { id, mode, set: null, way: null };
+}
+
+/** The set a route drills on the real cube, or null where it drills none. */
+export function cubeSetOf(hash: string): TrainSet | null {
+  const route = parseTrainersRoute(hash);
+  return route.mode === "practice" && route.way === "cube" ? route.set : null;
+}

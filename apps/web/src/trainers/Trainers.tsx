@@ -1,12 +1,18 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import type { AppView, createAppState } from "../app-state";
-import { backToTimer } from "../navigation";
+import { backToTimer, replaceRoute } from "../navigation";
+import { Choice } from "../screens/Choice";
+import { Segmented } from "../screens/Segmented";
 import { Tabs } from "../screens/Tabs";
 import type { Text } from "../text";
+import type { TrainSet } from "../train-state";
 import { Cross } from "./Cross";
+import { isMoreSet, isWay, MORE_SETS, WAYS, type Way } from "./cube-sets";
 import { Pair } from "./Pair";
 import { Recognise } from "./Recognise";
+import { parseTrainersRoute, type TrainerMode, trainerIds } from "./route";
 import { Slow } from "./Slow";
+import { useStored } from "./shared";
 import { type TrainerId, trainerWords } from "./words";
 import { XCross } from "./XCross";
 import "../design/safe-area.css";
@@ -17,34 +23,21 @@ import "./behavior.css";
 const Guide = lazy(() =>
   import("./Guide").then(({ Guide }) => ({ default: Guide })),
 );
+// The drill on the real cube is Algorithms' own (screens/Train.tsx): loaded when first
+// asked for, so the other trainers do not carry it.
+const OnCube = lazy(() =>
+  import("./OnCube").then(({ OnCube }) => ({ default: OnCube })),
+);
 
-const IDS: readonly TrainerId[] = [
-  "cross",
-  "xcross",
-  "pair",
-  "pll",
-  "oll",
-  "slow",
-];
-type Mode = "practice" | "guide";
-const MODES: readonly Mode[] = ["practice", "guide"];
-export function parseTrainersRoute(hash: string): {
-  id: TrainerId;
-  mode: Mode;
-} {
-  const [, , id, mode] = hash.split("/");
-  return {
-    id: IDS.includes(id as TrainerId) ? (id as TrainerId) : "cross",
-    mode: mode === "guide" ? "guide" : "practice",
-  };
-}
+const MODES: readonly TrainerMode[] = ["practice", "guide"];
 
 /**
  * The trainers (DESIGN.md section 14c): planning the cross and making it without
- * looking, planning an xcross, following the first pair, naming a PLL or an OLL at one
- * look, and slow turning to a metronome. A place of their own, reached from the timer's dumbbell: they stand in a
- * frame like Algorithms' (the trainers where the sets are, Practice and Guide where the
- * modes are), and nothing here leads into Algorithms. The way back is the timer.
+ * looking, planning an xcross, following the first pair, PLL and OLL named at one look
+ * or met on the real cube, COLL and the other algorithm sets on the real cube, and slow
+ * turning to a metronome. A place of their own, reached from the timer's dumbbell: they
+ * stand in a frame like Algorithms' (the trainers where the sets are, Practice and Guide
+ * where the modes are). The way back is the timer.
  */
 export function Trainers({
   app,
@@ -59,14 +52,62 @@ export function Trainers({
 }) {
   const language = view.settings.language === "ru" ? "ru" : "en";
   const t = trainerWords[language];
-  const { id, mode } = parseTrainersRoute(route);
-  const go = (next: { id?: TrainerId; mode?: Mode }) => {
-    location.hash = `#/trainers/${next.id ?? id}/${next.mode ?? mode}`;
+  const parsed = parseTrainersRoute(route);
+  const { id, mode } = parsed;
+  // PLL's and OLL's way to train, and the set More drills, each remembered.
+  const [pllWay, setPllWay] = useStored<Way>(
+    app,
+    view,
+    "trainers.way.pll",
+    "recognise",
+    isWay,
+  );
+  const [ollWay, setOllWay] = useStored<Way>(
+    app,
+    view,
+    "trainers.way.oll",
+    "recognise",
+    isWay,
+  );
+  const [moreSet, setMoreSet] = useStored<TrainSet>(
+    app,
+    view,
+    "trainers.cube.more",
+    "f2l",
+    isMoreSet,
+  );
+  const storedWay = id === "pll" ? pllWay : id === "oll" ? ollWay : null;
+  const way: Way | null =
+    parsed.way ??
+    (id === "pll" || id === "oll" ? storedWay : id === "coll" ? "cube" : null);
+  const set: TrainSet | null = parsed.set ?? (id === "more" ? moreSet : null);
+  // The address names the way and the set, so the activity record counts a drill on the
+  // cube as a drill and a reload opens what was open.
+  useLayoutEffect(() => {
+    if (mode !== "practice") return;
+    if ((id === "pll" || id === "oll") && !parsed.way && way)
+      replaceRoute(`#/trainers/${id}/practice/${way}`);
+    else if (id === "more" && !parsed.set && set)
+      replaceRoute(`#/trainers/${set}/practice`);
+  }, [id, mode, parsed.way, parsed.set, way, set]);
+  // The route the tab and the mode lead to: More opens the set last drilled.
+  const itemOf = (each: TrainerId) =>
+    each === "more"
+      ? ((id === "more" ? set : null) ?? moreSet ?? "more")
+      : each;
+  const go = (next: { id?: TrainerId; mode?: TrainerMode }) => {
+    location.hash = `#/trainers/${itemOf(next.id ?? id)}/${next.mode ?? mode}`;
+  };
+  const chooseWay = (next: Way) => {
+    if (id === "pll") setPllWay(next);
+    else if (id === "oll") setOllWay(next);
+    location.hash = `#/trainers/${id}/practice/${next}`;
   };
   useEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== "Escape") return;
-      backToTimer();
+      event.preventDefault();
+      if (!event.repeat) backToTimer();
     }
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -76,6 +117,41 @@ export function Trainers({
   // Space reaches (Slow.tsx), and only the frame round it is kept from the timer.
   const timed = id === "slow" && mode === "practice";
   const apart = timed ? "" : undefined;
+  // PLL and OLL: the look-alike quiz, or the case met on the person's own cube.
+  const wayChoice =
+    (id === "pll" || id === "oll") && way ? (
+      <Segmented
+        part="tr-way"
+        options={WAYS}
+        value={way}
+        label={t.way.label}
+        name={(each) => t.way[each]}
+        onChange={chooseWay}
+        item={(each) => ({ "data-action": "tr-way", "data-way": each })}
+      />
+    ) : null;
+  // More: the set, a menu plate (a choice of many values with long names, section 17c).
+  const setChoice =
+    id === "more" && set ? (
+      <Choice
+        value={set}
+        data-look="menu"
+        data-action="tr-cube-set"
+        data-set={set}
+        aria-label={t.sets.label}
+        onChange={(next) => {
+          if (!isMoreSet(next)) return;
+          setMoreSet(next);
+          location.hash = `#/trainers/${next}/practice`;
+        }}
+      >
+        {MORE_SETS.map((each) => (
+          <option key={each} value={each} label={t.sets.short[each]}>
+            {t.sets.name[each]}
+          </option>
+        ))}
+      </Choice>
+    ) : null;
   return (
     <main
       data-no-timer={timed ? undefined : ""}
@@ -83,6 +159,7 @@ export function Trainers({
       data-part="train"
       data-trainers={id}
       data-mode={mode}
+      data-way={way ?? undefined}
     >
       <header data-part="trainers-head" data-no-timer={apart}>
         <a href="#/" data-action="train-close" data-back data-look="back">
@@ -91,11 +168,11 @@ export function Trainers({
         <h1>{t.title}</h1>
         <Tabs
           part="trainer-tabs"
-          ids={IDS}
+          ids={trainerIds}
           selected={id}
           label={t.title}
           name={(each) => t.tabs[each]}
-          href={(each) => `#/trainers/${each}/${mode}`}
+          href={(each) => `#/trainers/${itemOf(each)}/${mode}`}
           choose={(each) => go({ id: each })}
           item={(each) => ({
             "data-action": "trainer",
@@ -135,8 +212,29 @@ export function Trainers({
         <Pair {...props} />
       ) : id === "slow" ? (
         <Slow {...props} />
+      ) : way === null || set === null ? (
+        // The remembered way or set is still being read.
+        <section data-part="tr-task" data-phase="loading" />
+      ) : way === "cube" ? (
+        <Suspense
+          fallback={<section data-part="tr-task" data-phase="loading" />}
+        >
+          <OnCube
+            key={set}
+            app={app}
+            view={view}
+            words={words}
+            set={set}
+            foot={wayChoice ?? setChoice}
+          />
+        </Suspense>
       ) : (
-        <Recognise key={id} {...props} set={id} />
+        <Recognise
+          key={id}
+          {...props}
+          set={id as "pll" | "oll"}
+          foot={wayChoice}
+        />
       )}
     </main>
   );

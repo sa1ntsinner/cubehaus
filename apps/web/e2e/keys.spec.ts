@@ -258,7 +258,12 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await expect(part(page, "keymap-notice")).toContainText("J is used by");
   await expect(keys("solve.plus2")).toHaveText("2");
   await capture("picture.zoom", "KeyY", "Y");
-  await capture("timer.start", "KeyG", "G");
+  // G is Today's (a command of its own, in the list): the clash rule refuses it.
+  await expect(row("today")).toBeVisible();
+  await capture("timer.start", "KeyG");
+  await expect(part(page, "keymap-notice")).toContainText("G is used by");
+  await expect(keys("timer.start")).toHaveText("Space");
+  await capture("timer.start", "KeyH", "H");
   await capture("timer.handLeft", "ShiftLeft", "Left Shift");
   await capture("timer.handRight", "ShiftRight", "Right Shift");
   await capture("progress.close", "KeyX", "X");
@@ -297,7 +302,7 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
     "J",
   );
   await expect(help.locator('[data-action-id="timer.start"] kbd')).toHaveText(
-    "G",
+    "H",
   );
   await help.locator('[data-action="commands-open"]').click();
   await expect(palette).toBeVisible();
@@ -327,9 +332,9 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await main.focus();
   await page.keyboard.press("Space");
   await expect(main).toHaveAttribute("data-phase", "idle");
-  await page.keyboard.down("KeyG");
+  await page.keyboard.down("KeyH");
   await expect(main).toHaveAttribute("data-phase", "ready");
-  await page.keyboard.up("KeyG");
+  await page.keyboard.up("KeyH");
   await expect(main).toHaveAttribute("data-phase", "running");
   await page.waitForTimeout(100);
   await page.keyboard.press("KeyA");
@@ -367,7 +372,7 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await expect(undo).toBeVisible();
   await undo.click();
   await expect(keys("solve.dnf")).toHaveText("J");
-  await expect(keys("timer.start")).toHaveText("G");
+  await expect(keys("timer.start")).toHaveText("H");
 });
 
 test("copies an older average with both dropped attempts and a clipboard fallback", async ({

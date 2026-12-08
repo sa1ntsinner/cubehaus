@@ -12,7 +12,8 @@
     "./last-layer-state": "./src/last-layer.ts",
     "./f2l": "./src/f2l.ts",
     "./f2l-state": "./src/f2l-state.ts",
-    "./last-slot": "./src/last-slot.ts"
+    "./last-slot": "./src/last-slot.ts",
+    "./ll-setups": "./src/ll-setups.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.browser.json"

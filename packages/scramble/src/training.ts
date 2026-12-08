@@ -25,6 +25,7 @@ import {
   lastSlotDrawn,
   lastSlotOf,
 } from "./last-slot";
+import { LL_SETUPS } from "./ll-setups";
 import {
   type CubeLayout,
   type Fixed,
@@ -170,6 +171,27 @@ const CROSS_PLACES = [4, 5, 6, 7];
 const SLOT_EDGE = 8;
 const SLOT_CORNER = 4;
 
+const AUFS = ["", "U", "U2", "U'"] as const;
+
+/** Read back from the scramble alone: the class must be the one asked for. */
+async function classOf(
+  kind: TrainingLL["kind"],
+  id: string,
+  scramble: string,
+): Promise<TrainingResult | null> {
+  const kpuzzle = await kpuzzle333();
+  const found = classifyLL(kpuzzle.defaultPattern().applyAlg(scramble));
+  const got =
+    kind === "oll"
+      ? found.oll
+      : kind === "pll"
+        ? found.pll
+        : kind === "coll"
+          ? found.coll
+          : found.ll;
+  return got === id ? { scramble, caseId: id } : null;
+}
+
 export async function generateTraining(
   request: TrainingBase | TrainingLL | TrainingLastSlot,
   rng: () => number,
@@ -255,6 +277,17 @@ async function attemptOnce(
     const id = request.caseIds[
       Math.floor(rng() * request.caseIds.length)
     ] as string;
+    // A PLL, OLL or COLL case drilled on the real cube: one of its short setups (outer
+    // turns, F2L kept), between a random U turn after it and before it, so the case
+    // comes up from any side and ends with any AUF; read back below like any other.
+    const setups = LL_SETUPS[id];
+    if (setups && setups.length > 0) {
+      const setup = setups[Math.floor(rng() * setups.length)] as string;
+      const before = AUFS[Math.floor(rng() * 4)] as string;
+      const after = AUFS[Math.floor(rng() * 4)] as string;
+      const scramble = [before, setup, after].filter(Boolean).join(" ");
+      return classOf(request.kind, id, scramble);
+    }
     const top = memberOf(id, rng);
     const layout: CubeLayout = {
       edges: {
@@ -266,19 +299,7 @@ async function attemptOnce(
         orientation: [...top.co, 0, 0, 0, 0],
       },
     };
-    const scramble = await scrambleFor(layout);
-    // Read back from the scramble alone: the class must be the one asked for.
-    const kpuzzle = await kpuzzle333();
-    const found = classifyLL(kpuzzle.defaultPattern().applyAlg(scramble));
-    const got =
-      request.kind === "oll"
-        ? found.oll
-        : request.kind === "pll"
-          ? found.pll
-          : request.kind === "coll"
-            ? found.coll
-            : found.ll;
-    return got === id ? { scramble, caseId: id } : null;
+    return classOf(request.kind, id, await scrambleFor(layout));
   }
   switch (request.kind) {
     case "easy-cross": {

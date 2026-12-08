@@ -237,10 +237,12 @@ export function deviceSetting(key: string) {
  * count names are checked by shape, not against today's list, so a later app version can
  * add one without older servers or devices refusing its rows.
  */
-function validActivity(change: Change) {
-  const { fields, deleted } = change;
-  if (deleted != null) return Object.keys(fields).length === 0;
-  if (!tables.activity.fields.every((name) => Object.hasOwn(fields, name)))
+export function validActivityFields(fields: Record<string, unknown>) {
+  if (
+    !tables.activity.fields.every((name) =>
+      validValue(columnTypes.activity[name], fields[name]),
+    )
+  )
     return false;
   const {
     section,
@@ -262,6 +264,7 @@ function validActivity(change: Change) {
     duration > end - start ||
     typeof day !== "string" ||
     !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+    new Date(day).toJSON()?.slice(0, 10) !== day ||
     typeof counts !== "string" ||
     counts.length > 512
   )
@@ -339,7 +342,10 @@ export function validChange(
       ([field, data]) =>
         Object.hasOwn(types, field) && validValue(types[field], data),
     ) &&
-    (change.table !== "activity" || validActivity(change)) &&
+    (change.table !== "activity" ||
+      (deleted != null
+        ? Object.keys(change.fields).length === 0
+        : validActivityFields(change.fields))) &&
     (change.table !== "setting" ||
       validSetting(change.key[0] ?? "", change.fields)) &&
     (deleted === undefined ||

@@ -1,0 +1,139 @@
+import { afterEach, beforeEach, expect, test } from "vitest";
+import type { Db } from "./db";
+import { createGoalReader } from "./goals";
+import { migrate } from "./migrations";
+import { createNodeDb } from "./node-db";
+
+let db: Db;
+beforeEach(async () => {
+  db = createNodeDb(":memory:");
+  await migrate(db);
+  await db.batch([
+    {
+      sql: `INSERT INTO session (id, name, event, order_key, created_at, updated_at)
+        VALUES ('a', 'Main', '333', 'a0', 1, 1), ('b', 'Big', '444', 'a1', 1, 1),
+        ('gone', 'Gone', '333', 'a2', 1, 1)`,
+    },
+  ]);
+});
+afterEach(async () => {
+  await db.close();
+});
+
+const solve = (
+  id: string,
+  session: string,
+  event: string,
+  at: number,
+  extra = "",
+) => ({
+  sql: `INSERT INTO solve (id, session_id, event, time_ms, dnf, scramble, started_at, input,
+    updated_at, deleted_at) VALUES (?, ?, ?, 10000, ?, '', ?, 'timer', 1, ?)`,
+  params: [
+    id,
+    session,
+    event,
+    extra === "dnf" ? 1 : 0,
+    at,
+    extra === "deleted" ? 5 : null,
+  ],
+});
+
+test("solves in a span: every live one with its puzzle, a DNF too, none deleted", async () => {
+  await db.batch([
+    solve("1", "a", "333", 100),
+    solve("2", "a", "333", 200, "dnf"),
+    solve("3", "b", "444", 250),
+    solve("4", "a", "333", 300, "deleted"),
+    solve("5", "a", "333", 400),
+    solve("6", "a", "333", 99),
+  ]);
+  const reader = createGoalReader(db);
+  expect(await reader.solves(100, 400)).toEqual([
+    { at: 100, event: "333" },
+    { at: 200, event: "333" },
+    { at: 250, event: "444" },
+  ]);
+});
+
+test("trainer attempts in a span, with what says whether each went right", async () => {
+  const attempt = (id: string, set: string, at: number, missed = 0) => ({
+    sql: `INSERT INTO trainer_attempt (id, set_id, case_id, mode, auf, exec_ms, missed,
+      grade, at, updated_at) VALUES (?, ?, 'c', 'picture', 0, 0, ?, ?, ?, 1)`,
+    params: [id, set, missed, missed ? "again" : "good", at],
+  });
+  await db.batch([
+    attempt("1", "pll", 50),
+    attempt("2", "pll", 150, 1),
+    attempt("3", "tr-cross", 160),
+    attempt("4", "oll", 500),
+  ]);
+  expect(await createGoalReader(db).attempts(100, 500)).toEqual([
+    {
+      setId: "pll",
+      caseId: "c",
+      mode: "picture",
+      missed: true,
+      grade: "again",
+      at: 150,
+    },
+    {
+      setId: "tr-cross",
+      caseId: "c",
+      mode: "picture",
+      missed: false,
+      grade: "good",
+      at: 160,
+    },
+  ]);
+});
+
+test("cases added to learning in a span, not those taken out again", async () => {
+  await db.batch([
+    {
+      sql: `INSERT INTO trainer_case (set_id, case_id, card, due_at, added_at, updated_at,
+        removed_at) VALUES ('pll', 'Aa', '{}', 0, 120, 1, NULL),
+        ('pll', 'Ab', '{}', 0, 130, 1, 140), ('oll', '1', '{}', 0, 10, 1, NULL)`,
+    },
+  ]);
+  expect(await createGoalReader(db).cases(100, 200)).toEqual([
+    { setId: "pll", at: 120 },
+  ]);
+});
+
+test("active time by day, a stretch in progress counted once at its newest", async () => {
+  await db.batch([
+    {
+      sql: `INSERT INTO activity (id, device, section, event, day, started_at, ended_at,
+        active_ms, counts, updated_at) VALUES
+        ('x', NULL, 'timer', '333', '2026-12-07', 0, 100000, 60000, '{}', 1),
+        ('y', NULL, 'cross', NULL, '2026-12-08', 0, 100000, 30000, '{}', 1),
+        ('z', NULL, 'timer', '333', '2026-12-08', 0, 100000, 1000, '{}', 1),
+        ('old', NULL, 'timer', '333', '2026-12-01', 0, 100000, 5000, '{}', 1)`,
+    },
+    {
+      sql: `INSERT INTO activity_draft (id, writer, device, section, event, day, started_at,
+        ended_at, active_ms, counts, updated_at) VALUES
+        ('z', 'tab', NULL, 'timer', '333', '2026-12-08', 0, 100000, 9000, '{}', 2)`,
+    },
+  ]);
+  expect(await createGoalReader(db).active("2026-12-07", "2026-12-08")).toEqual(
+    [
+      { day: "2026-12-07", ms: 60000 },
+      { day: "2026-12-08", ms: 39000 },
+    ],
+  );
+});
+
+test("settings under a prefix, and nothing that only starts like it", async () => {
+  await db.batch([
+    {
+      sql: `INSERT INTO setting (key, value, updated_at) VALUES ('goals.day.2026-12-07', 'a', 1),
+        ('goals.day.2026-12-08', 'b', 1), ('goals.v1', 'c', 1), ('goals.dayz', 'd', 1)`,
+    },
+  ]);
+  expect(await createGoalReader(db).settings("goals.day.")).toEqual({
+    "goals.day.2026-12-07": "a",
+    "goals.day.2026-12-08": "b",
+  });
+});

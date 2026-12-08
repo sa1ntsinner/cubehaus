@@ -1,4 +1,4 @@
-import { activityClearedKey } from "@cubehaus/sync";
+import { activityClearedKey, validActivityFields } from "@cubehaus/sync";
 import { activityColumns, activityRows } from "./activity";
 import type { Db, SqlValue, Statement } from "./db";
 import { SCHEMA_VERSION } from "./migrations";
@@ -315,6 +315,8 @@ function validate(doc: unknown): BackupV1 {
           )
         )
           throw new BackupFormatError(`A row of ${name} has a bad value`);
+      if (name === "activity" && !validActivityFields(row))
+        throw new BackupFormatError("A row of activity has a bad value");
     }
   }
   for (const name of Object.keys(tables))

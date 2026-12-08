@@ -195,18 +195,53 @@ dialog[data-part="switch"][data-layout="grid"]
 [data-glyph="purple"] {
   --sticker: var(--pz-purple);
 }
+[data-glyph="cream"] {
+  --sticker: var(--pz-cream);
+}
+[data-glyph="sky"] {
+  --sticker: var(--pz-sky);
+}
+[data-glyph="lime"] {
+  --sticker: var(--pz-lime);
+}
+[data-glyph="pink"] {
+  --sticker: var(--pz-pink);
+}
 [data-glyph="grey"] {
   --sticker: var(--pz-grey);
 }
-[data-glyph]:not([data-glyph="core"]) {
+[data-glyph]:not([data-glyph="core"], [data-glyph="rim"]) {
   fill: var(--sticker);
 }
-/* A cube's sides take a little less light than its top, so the corner reads as a body. */
+/* Clock's rim: the core a step lighter, so the round body reads as a body. */
+[data-glyph="rim"] {
+  fill: color-mix(in srgb, var(--pz-body) 82%, #fff);
+}
+/* A face takes less light the more it turns from the light above the left shoulder, in
+   steps of 3.5 % (puzzle-solid.ts): a cube's front 2, its right 4. Never another colour. */
 [data-glyph][data-shade="1"] {
-  fill: color-mix(in srgb, var(--sticker) 93%, #000);
+  fill: color-mix(in srgb, var(--sticker) 96.5%, #000);
 }
 [data-glyph][data-shade="2"] {
+  fill: color-mix(in srgb, var(--sticker) 93%, #000);
+}
+[data-glyph][data-shade="3"] {
+  fill: color-mix(in srgb, var(--sticker) 89.5%, #000);
+}
+[data-glyph][data-shade="4"] {
   fill: color-mix(in srgb, var(--sticker) 86%, #000);
+}
+[data-glyph][data-shade="5"] {
+  fill: color-mix(in srgb, var(--sticker) 82.5%, #000);
+}
+[data-glyph][data-shade="6"] {
+  fill: color-mix(in srgb, var(--sticker) 79%, #000);
+}
+[data-glyph][data-shade="7"] {
+  fill: color-mix(in srgb, var(--sticker) 75.5%, #000);
+}
+[data-glyph][data-shade="8"] {
+  fill: color-mix(in srgb, var(--sticker) 72%, #000);
 }
 [data-part="glyph-mark"] {
   font-family: var(--font-mono);
@@ -703,7 +738,7 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     position: fixed;
     z-index: 1;
     top: auto;
-    bottom: var(--phone-foot);
+    bottom: calc(var(--phone-foot) + var(--keyboard-inset, 0px));
     left: var(--phone-inline);
   }
   /* With the New session tile scrolled away, its + stands in the same band at the right,
@@ -713,7 +748,7 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     display: inline-flex;
     position: fixed;
     z-index: 1;
-    bottom: var(--phone-foot);
+    bottom: calc(var(--phone-foot) + var(--keyboard-inset, 0px));
     right: var(--phone-inline);
     align-items: center;
     justify-content: center;
@@ -728,7 +763,7 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     content: "";
     position: fixed;
     z-index: 0;
-    inset: auto 0 0;
+    inset: auto 0 var(--keyboard-inset, 0px);
     /* The band is the ground where the words stand and thins out above them, so tiles
        scrolled under it fade rather than meet an edge. */
     height: calc(var(--phone-foot) + 44px + var(--s5));

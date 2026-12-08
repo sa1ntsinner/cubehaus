@@ -957,10 +957,10 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
       ).toContainText("This PC");
       await sheet.locator('[data-action="source-confirm"]').click();
       await synced(other);
-      // The choice was made on the sheet: no line repeats it.
+      // The choice was made on the sheet: no line repeats it. This device comes first.
       await expect(devices(other)).toContainText([
-        /^(Mac|Linux) · Chrome/,
         "Windows PC · Chrome · This device",
+        /^(Mac|Linux) · Chrome/,
       ]);
       // No reload: one 3×3 holding both devices' solves, and the Mac's other sessions.
       await other.goto("/#/");

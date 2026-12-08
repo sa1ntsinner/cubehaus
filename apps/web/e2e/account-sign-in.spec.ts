@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { appleTestKey, fakeProvider } from "../server/fake-provider";
 import { clientKeyOf, localWorker } from "../server/local-fixture";
 import { expect, test } from "./fixtures";
-import { chooseDataFile } from "./helpers";
+import { choose, chooseDataFile } from "./helpers";
 
 // One local Worker on the preview's API port at a time: these never run side by side.
 test.describe.configure({ mode: "serial" });
@@ -531,7 +531,7 @@ test("an account with an email alone uploads its own photo, replaces it and remo
   }
 });
 
-test("the signed-in account screen is a calm list of groups that fits a small phone", async ({
+test("the signed-in account screen is a calm list of groups: one column on a small phone, two on a wide window", async ({
   page,
   baseURL,
   browserName,
@@ -552,7 +552,10 @@ test("the signed-in account screen is a calm list of groups that fits a small ph
       key,
     });
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto("/?lang=ru#/settings/account");
+    // In Russian, the longer words.
+    await page.goto("/#/settings/look");
+    await choose(page.locator("#setting-language"), "ru");
+    await page.goto("/#/settings/account");
     await page.locator('input[name="email"]').fill(email);
     await page.locator('input[name="password"]').fill(password);
     await page.locator('[data-part="account-submit"]').click();
@@ -602,11 +605,36 @@ test("the signed-in account screen is a calm list of groups that fits a small ph
     await page.locator('[data-action="account-delete"]').click();
     await expect(confirm).toHaveCount(0);
 
-    // Sign out is its own row, and it signs out.
+    // A wide window: who and how at the start, the devices beside them (this device
+    // first), the whole no wider than Settings' two columns.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const box = async (id: string) => {
+      const found = await page.locator(`[data-group="${id}"]`).boundingBox();
+      if (!found) throw new Error(`No ${id}`);
+      return found;
+    };
+    await expect(async () => {
+      const identity = await box("account-identity");
+      const devices = await box("account-devices");
+      expect(devices.x).toBeGreaterThan(identity.x + identity.width);
+      expect(Math.abs(devices.y - identity.y)).toBeLessThan(40);
+      expect(devices.x + devices.width - identity.x).toBeLessThanOrEqual(1121);
+      expect(devices.x + devices.width - identity.x).toBeGreaterThan(900);
+    }).toPass();
+    await expect(
+      page.locator('[data-group="account-devices"] li').first(),
+    ).toContainText("Это устройство");
+
+    // Sign out is its own row, and it signs out; the sign-in form keeps its narrow
+    // column on the wide window.
     await page.locator('[data-action="account-logout"]').click();
     await expect(page.locator('input[name="email"]')).toBeVisible({
       timeout: 20_000,
     });
+    const form = await page
+      .locator('[data-screen="account"] [data-part="settings-section"]')
+      .boundingBox();
+    expect(form?.width).toBeLessThanOrEqual(448);
   } finally {
     await worker.close();
   }

@@ -1,7 +1,10 @@
 import { passwordProblem } from "@cubehaus/sync/credential";
 import {
   type FormEvent,
+  type ReactNode,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -27,6 +30,7 @@ import { nativeAccount } from "./transport";
 import { accountWords } from "./words";
 import "../design/account.css";
 import { Group } from "../screens/SettingsGroup";
+import { isWide, watchWide } from "../screens/wide";
 import type { SocialClient } from "../social/client";
 import { AccountIdentity } from "./AccountIdentity";
 
@@ -94,6 +98,31 @@ export function AccountSettings({
   const state = useSyncExternalStore(client.subscribe, client.snapshot);
   const online = useSyncExternalStore(watchOnline, isOnline, () => true);
   useEffect(() => client.retry(), [client]);
+  // On a wide window the groups stand in two columns: who and how at the start, the
+  // devices at the end, and the ways out under whichever of the two is shorter. Measured
+  // without the ways out, so placing them never moves the answer.
+  const wide = useSyncExternalStore(watchWide, isWide, () => false);
+  const columns = useRef<HTMLDivElement>(null);
+  const listed = !!state.account && mode !== "verify" && mode !== "reset";
+  const [leaveStart, setLeaveStart] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the rows mount when signed in.
+  useLayoutEffect(() => {
+    const box = columns.current;
+    if (!wide || !box) return;
+    const height = (id: string) =>
+      box.querySelector(`[data-group="${id}"]`)?.getBoundingClientRect()
+        .height ?? 0;
+    const measure = () =>
+      setLeaveStart(
+        height("account-devices") >
+          height("account-identity") + height("account-methods"),
+      );
+    measure();
+    const watch = new ResizeObserver(measure);
+    for (const group of box.querySelectorAll('[data-part="settings-group"]'))
+      watch.observe(group);
+    return () => watch.disconnect();
+  }, [wide, listed]);
   // What a provider's sign-in came back with: /#/settings/account/oauth/<result>.
   const returned = /^#\/settings\/account\/oauth\/([a-z]+)$/.exec(route)?.[1];
   const [question, setQuestion] = useState<{
@@ -296,448 +325,469 @@ export function AccountSettings({
   const closed = !online || (!state.available && !link);
   const newPassword = link;
 
+  const leave: ReactNode = account && !link && (
+    <>
+      <Group id="account-leave">
+        <li data-row="link">
+          <button
+            data-action="account-download"
+            disabled={pending}
+            aria-busy={downloading || undefined}
+            type="button"
+            onClick={() => {
+              // Said at once: the file is gathered from the server first.
+              setDownloading(true);
+              void act(async () => {
+                if (
+                  (await client.download(() => social.exported())) ===
+                  "downloads"
+                )
+                  setMessage(words.downloaded);
+              }).finally(() => setDownloading(false));
+            }}
+          >
+            {downloading ? words.downloading : words.download}
+          </button>
+        </li>
+        <li data-row="link">
+          <button
+            disabled={pending}
+            type="button"
+            data-action="account-logout"
+            onClick={() => void act(() => client.leave("logout"))}
+          >
+            {words.logout}
+          </button>
+        </li>
+        <li data-row="link">
+          <button
+            disabled={pending}
+            type="button"
+            data-action="account-delete"
+            aria-expanded={remove}
+            onClick={() => setRemove(!remove)}
+          >
+            {remove ? words.cancel : words.remove}
+          </button>
+        </li>
+      </Group>
+      {remove && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const password = new FormData(event.currentTarget).get("password");
+            void act(async () => {
+              await client.leave(
+                "delete",
+                typeof password === "string" ? password : undefined,
+              );
+              setRemove(false);
+            });
+          }}
+        >
+          <p data-part="group-note">{words.confirm}</p>
+          <ul data-look="group">
+            {hasPassword && (
+              <li>
+                <label htmlFor="remove-password">{words.password}</label>
+                <input
+                  autoComplete="current-password"
+                  id="remove-password"
+                  name="password"
+                  type="password"
+                  required
+                />
+              </li>
+            )}
+            <li data-part="account-actions">
+              <button
+                disabled={pending}
+                type="submit"
+                data-action="account-delete-confirm"
+                data-look="plate"
+                data-size="compact"
+                data-tone="danger"
+              >
+                {words.remove}
+              </button>
+            </li>
+          </ul>
+        </form>
+      )}
+    </>
+  );
+  // This device first, then the others as the server lists them.
+  const devices = account
+    ? [...account.devices].sort((a, b) => Number(b.current) - Number(a.current))
+    : [];
+
   return (
     <section
       data-part="settings-section"
+      data-layout={account && !link ? "columns" : undefined}
       aria-label={words.title}
       data-sync={account && !link ? state.status : undefined}
     >
       {account && !link ? (
-        <>
-          <Group id="account-identity">
-            <AccountIdentity
-              client={client}
-              social={social}
-              language={language}
-            />
-            {account.email && (
-              <li>
-                <span>{words.email}</span>
-                <span data-part="account-value">{account.email}</span>
-              </li>
-            )}
-            {state.question ? (
-              <li data-setting="sync-question">
-                <span role="status">{words.question}</span>
-                <span data-part="account-actions">
-                  <button
-                    type="button"
-                    data-action="account-merge"
-                    data-look="plate"
-                    data-weight="primary"
-                    data-size="compact"
-                    onClick={() => client.decide("merge")}
-                  >
-                    {words.add}
-                  </button>
-                  <button
-                    type="button"
-                    data-action="account-clean"
-                    data-look="plate"
-                    data-size="compact"
-                    onClick={() => client.decide("clean")}
-                  >
-                    {words.clean}
-                  </button>
-                </span>
-              </li>
-            ) : (
-              // Nothing is said while sync works; only a problem gets a line.
-              (state.status === "offline" || state.status === "error") && (
-                <li data-setting="sync-status">
-                  <span
-                    role="status"
-                    data-error={state.status === "error" || undefined}
-                    title={
-                      state.changed
-                        ? new Date(state.changed).toLocaleString(language)
-                        : undefined
-                    }
-                  >
-                    {words[state.status]}
-                  </span>
-                  {state.status === "error" && (
+        <div data-part="account-columns" ref={columns}>
+          <div data-part="account-column" data-column="start">
+            <Group id="account-identity">
+              <AccountIdentity
+                client={client}
+                social={social}
+                language={language}
+              />
+              {account.email && (
+                <li>
+                  <span>{words.email}</span>
+                  <span data-part="account-value">{account.email}</span>
+                </li>
+              )}
+              {state.question ? (
+                <li data-setting="sync-question">
+                  <span role="status">{words.question}</span>
+                  <span data-part="account-actions">
                     <button
                       type="button"
-                      data-look="plate"
-                      data-size="compact"
-                      onClick={client.retry}
-                    >
-                      {words.retry}
-                    </button>
-                  )}
-                </li>
-              )
-            )}
-          </Group>
-          <Group
-            id="account-methods"
-            title={words.methods}
-            part="account-methods"
-          >
-            {(account.email || hasPassword) && (
-              <li data-method="email">
-                {addPassword ? (
-                  <form
-                    data-part="account-inline"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const password = String(
-                        new FormData(event.currentTarget).get("password") ?? "",
-                      );
-                      void act(async () => {
-                        await client.methods("password", password);
-                        setAddPassword(false);
-                      });
-                    }}
-                  >
-                    <input
-                      name="password"
-                      type="password"
-                      aria-label={words.newPassword}
-                      autoComplete="new-password"
-                      minLength={12}
-                      maxLength={1024}
-                      required
-                    />
-                    <button
-                      disabled={pending}
-                      type="submit"
+                      data-action="account-merge"
                       data-look="plate"
                       data-weight="primary"
                       data-size="compact"
+                      onClick={() => client.decide("merge")}
                     >
-                      {words.save}
+                      {words.add}
                     </button>
                     <button
                       type="button"
+                      data-action="account-clean"
                       data-look="plate"
                       data-size="compact"
-                      onClick={() => setAddPassword(false)}
+                      onClick={() => client.decide("clean")}
                     >
-                      {words.cancel}
+                      {words.clean}
                     </button>
-                  </form>
-                ) : (
-                  <>
-                    <span>
-                      <EmailMark />
-                      {words.emailPassword}
-                    </span>
-                    {hasPassword ? (
-                      methodCount > 1 && (
-                        <button
-                          disabled={pending}
-                          type="button"
-                          data-look="plate"
-                          data-size="compact"
-                          data-tone="quiet"
-                          onClick={() =>
-                            void act(() => client.methods("unlink", "email"))
-                          }
-                        >
-                          {words.unlink}
-                        </button>
-                      )
-                    ) : (
-                      <button
-                        disabled={pending}
-                        type="button"
-                        data-look="plate"
-                        data-size="compact"
-                        onClick={() => setAddPassword(true)}
-                      >
-                        {words.link}
-                      </button>
-                    )}
-                  </>
-                )}
-              </li>
-            )}
-            {offeredProviders(
-              [
-                ...offered,
-                ...methods.flatMap((item) =>
-                  item.provider === "email" || item.provider === "passkey"
-                    ? []
-                    : [item.provider],
-                ),
-              ],
-              native?.kind ?? null,
-            ).map((provider) => {
-              const method = methods.find((item) => item.provider === provider);
-              const detail =
-                method &&
-                method.provider !== "email" &&
-                method.provider !== "passkey"
-                  ? (method.wcaId ?? method.email ?? method.name)
-                  : null;
-              return (
-                <li key={provider} data-method={provider}>
-                  <span>
-                    <ProviderMark provider={provider} />
-                    {providerNames[provider]}
-                  </span>
-                  <span data-part="account-actions">
-                    {detail && <span data-part="account-value">{detail}</span>}
-                    {method ? (
-                      methodCount > 1 && (
-                        <button
-                          disabled={pending}
-                          type="button"
-                          data-look="plate"
-                          data-size="compact"
-                          data-tone="quiet"
-                          aria-label={`${words.unlink} ${providerNames[provider]}`}
-                          onClick={() =>
-                            void act(() => client.methods("unlink", provider))
-                          }
-                        >
-                          {words.unlink}
-                        </button>
-                      )
-                    ) : (
-                      <button
-                        disabled={pending}
-                        type="button"
-                        data-look="plate"
-                        data-size="compact"
-                        aria-label={`${words.link} ${providerNames[provider]}`}
-                        onClick={() => void signInWith(provider, true)}
-                      >
-                        {words.link}
-                      </button>
-                    )}
                   </span>
                 </li>
-              );
-            })}
-            {passkeys.map((passkey) => (
-              <li key={passkey.id} data-method="passkey">
-                <span>
-                  <PasskeyMark />
-                  {words.passkey}
-                </span>
-                <span data-part="account-actions">
-                  <span data-part="account-value">
-                    {new Date(passkey.created * 1000).toLocaleDateString(
-                      language,
-                      { day: "numeric", month: "short", year: "numeric" },
-                    )}
-                  </span>
-                  {methodCount > 1 && (
-                    <button
-                      disabled={pending}
-                      type="button"
-                      data-look="plate"
-                      data-size="compact"
-                      data-tone="quiet"
-                      aria-label={`${words.removePasskey} ${words.passkey}`}
-                      onClick={() =>
-                        void act(() => client.removePasskey(passkey.id))
+              ) : (
+                // Nothing is said while sync works; only a problem gets a line.
+                (state.status === "offline" || state.status === "error") && (
+                  <li data-setting="sync-status">
+                    <span
+                      role="status"
+                      data-error={state.status === "error" || undefined}
+                      title={
+                        state.changed
+                          ? new Date(state.changed).toLocaleString(language)
+                          : undefined
                       }
                     >
-                      {words.removePasskey}
-                    </button>
-                  )}
-                </span>
-              </li>
-            ))}
-            {canPasskey && (
-              <li data-method="passkey-add">
-                <span>
-                  <PasskeyMark />
-                  {words.passkey}
-                </span>
-                <button
-                  disabled={pending}
-                  type="button"
-                  data-action="account-passkey-add"
-                  data-look="plate"
-                  data-size="compact"
-                  aria-label={`${words.add} ${words.passkey}`}
-                  onClick={() => void act(() => client.addPasskey())}
-                >
-                  {words.add}
-                </button>
-              </li>
-            )}
-          </Group>
-          <Group id="account-devices" title={words.devices}>
-            {account.devices.map((device) => (
-              <li key={device.id}>
-                {rename === device.id ? (
-                  <form
-                    data-part="account-inline"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const name = String(
-                        new FormData(event.currentTarget).get("name") ?? "",
-                      );
-                      void act(async () => {
-                        await client.devices("rename", device.id, name);
-                        setRename(undefined);
-                      });
-                    }}
-                  >
-                    <input
-                      name="name"
-                      aria-label={words.rename}
-                      defaultValue={device.name}
-                      maxLength={80}
-                      required
-                    />
-                    <button
-                      disabled={pending}
-                      type="submit"
-                      data-look="plate"
-                      data-weight="primary"
-                      data-size="compact"
-                    >
-                      {words.save}
-                    </button>
-                    <button
-                      type="button"
-                      data-look="plate"
-                      data-size="compact"
-                      onClick={() => setRename(undefined)}
-                    >
-                      {words.cancel}
-                    </button>
-                  </form>
-                ) : (
-                  <>
-                    <span data-part="account-value">
-                      {device.name}
-                      {device.current && ` · ${words.current}`}
+                      {words[state.status]}
                     </span>
-                    <span data-part="account-actions">
+                    {state.status === "error" && (
                       <button
-                        disabled={pending}
                         type="button"
                         data-look="plate"
                         data-size="compact"
-                        onClick={() => setRename(device.id)}
+                        onClick={client.retry}
                       >
-                        {words.rename}
+                        {words.retry}
                       </button>
-                      {!device.current && (
+                    )}
+                  </li>
+                )
+              )}
+            </Group>
+            <Group
+              id="account-methods"
+              title={words.methods}
+              part="account-methods"
+            >
+              {(account.email || hasPassword) && (
+                <li data-method="email">
+                  {addPassword ? (
+                    <form
+                      data-part="account-inline"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const password = String(
+                          new FormData(event.currentTarget).get("password") ??
+                            "",
+                        );
+                        void act(async () => {
+                          await client.methods("password", password);
+                          setAddPassword(false);
+                        });
+                      }}
+                    >
+                      <input
+                        name="password"
+                        type="password"
+                        aria-label={words.newPassword}
+                        autoComplete="new-password"
+                        minLength={12}
+                        maxLength={1024}
+                        required
+                      />
+                      <button
+                        disabled={pending}
+                        type="submit"
+                        data-look="plate"
+                        data-weight="primary"
+                        data-size="compact"
+                      >
+                        {words.save}
+                      </button>
+                      <button
+                        type="button"
+                        data-look="plate"
+                        data-size="compact"
+                        onClick={() => setAddPassword(false)}
+                      >
+                        {words.cancel}
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <span>
+                        <EmailMark />
+                        {words.emailPassword}
+                      </span>
+                      {hasPassword ? (
+                        methodCount > 1 && (
+                          <button
+                            disabled={pending}
+                            type="button"
+                            data-look="plate"
+                            data-size="compact"
+                            data-tone="quiet"
+                            onClick={() =>
+                              void act(() => client.methods("unlink", "email"))
+                            }
+                          >
+                            {words.unlink}
+                          </button>
+                        )
+                      ) : (
                         <button
                           disabled={pending}
                           type="button"
                           data-look="plate"
                           data-size="compact"
-                          data-tone="quiet"
-                          onClick={() =>
-                            void act(() => client.devices("revoke", device.id))
-                          }
+                          onClick={() => setAddPassword(true)}
                         >
-                          {words.logout}
+                          {words.link}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </li>
+              )}
+              {offeredProviders(
+                [
+                  ...offered,
+                  ...methods.flatMap((item) =>
+                    item.provider === "email" || item.provider === "passkey"
+                      ? []
+                      : [item.provider],
+                  ),
+                ],
+                native?.kind ?? null,
+              ).map((provider) => {
+                const method = methods.find(
+                  (item) => item.provider === provider,
+                );
+                const detail =
+                  method &&
+                  method.provider !== "email" &&
+                  method.provider !== "passkey"
+                    ? (method.wcaId ?? method.email ?? method.name)
+                    : null;
+                return (
+                  <li key={provider} data-method={provider}>
+                    <span>
+                      <ProviderMark provider={provider} />
+                      {providerNames[provider]}
+                    </span>
+                    <span data-part="account-actions">
+                      {detail && (
+                        <span data-part="account-value">{detail}</span>
+                      )}
+                      {method ? (
+                        methodCount > 1 && (
+                          <button
+                            disabled={pending}
+                            type="button"
+                            data-look="plate"
+                            data-size="compact"
+                            data-tone="quiet"
+                            aria-label={`${words.unlink} ${providerNames[provider]}`}
+                            onClick={() =>
+                              void act(() => client.methods("unlink", provider))
+                            }
+                          >
+                            {words.unlink}
+                          </button>
+                        )
+                      ) : (
+                        <button
+                          disabled={pending}
+                          type="button"
+                          data-look="plate"
+                          data-size="compact"
+                          aria-label={`${words.link} ${providerNames[provider]}`}
+                          onClick={() => void signInWith(provider, true)}
+                        >
+                          {words.link}
                         </button>
                       )}
                     </span>
-                  </>
-                )}
-              </li>
-            ))}
-            {!state.sources && (
-              <DevicesAndSolves
-                client={client}
-                language={language}
-                devices={account.devices}
-              />
-            )}
-          </Group>
-          <Group id="account-leave">
-            <li data-row="link">
-              <button
-                data-action="account-download"
-                disabled={pending}
-                aria-busy={downloading || undefined}
-                type="button"
-                onClick={() => {
-                  // Said at once: the file is gathered from the server first.
-                  setDownloading(true);
-                  void act(async () => {
-                    if (
-                      (await client.download(() => social.exported())) ===
-                      "downloads"
-                    )
-                      setMessage(words.downloaded);
-                  }).finally(() => setDownloading(false));
-                }}
-              >
-                {downloading ? words.downloading : words.download}
-              </button>
-            </li>
-            <li data-row="link">
-              <button
-                disabled={pending}
-                type="button"
-                data-action="account-logout"
-                onClick={() => void act(() => client.leave("logout"))}
-              >
-                {words.logout}
-              </button>
-            </li>
-            <li data-row="link">
-              <button
-                disabled={pending}
-                type="button"
-                data-action="account-delete"
-                aria-expanded={remove}
-                onClick={() => setRemove(!remove)}
-              >
-                {remove ? words.cancel : words.remove}
-              </button>
-            </li>
-          </Group>
-          {remove && (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                const password = new FormData(event.currentTarget).get(
-                  "password",
-                );
-                void act(async () => {
-                  await client.leave(
-                    "delete",
-                    typeof password === "string" ? password : undefined,
-                  );
-                  setRemove(false);
-                });
-              }}
-            >
-              <p data-part="group-note">{words.confirm}</p>
-              <ul data-look="group">
-                {hasPassword && (
-                  <li>
-                    <label htmlFor="remove-password">{words.password}</label>
-                    <input
-                      autoComplete="current-password"
-                      id="remove-password"
-                      name="password"
-                      type="password"
-                      required
-                    />
                   </li>
-                )}
-                <li data-part="account-actions">
+                );
+              })}
+              {passkeys.map((passkey) => (
+                <li key={passkey.id} data-method="passkey">
+                  <span>
+                    <PasskeyMark />
+                    {words.passkey}
+                  </span>
+                  <span data-part="account-actions">
+                    <span data-part="account-value">
+                      {new Date(passkey.created * 1000).toLocaleDateString(
+                        language,
+                        { day: "numeric", month: "short", year: "numeric" },
+                      )}
+                    </span>
+                    {methodCount > 1 && (
+                      <button
+                        disabled={pending}
+                        type="button"
+                        data-look="plate"
+                        data-size="compact"
+                        data-tone="quiet"
+                        aria-label={`${words.removePasskey} ${words.passkey}`}
+                        onClick={() =>
+                          void act(() => client.removePasskey(passkey.id))
+                        }
+                      >
+                        {words.removePasskey}
+                      </button>
+                    )}
+                  </span>
+                </li>
+              ))}
+              {canPasskey && (
+                <li data-method="passkey-add">
+                  <span>
+                    <PasskeyMark />
+                    {words.passkey}
+                  </span>
                   <button
                     disabled={pending}
-                    type="submit"
-                    data-action="account-delete-confirm"
+                    type="button"
+                    data-action="account-passkey-add"
                     data-look="plate"
                     data-size="compact"
-                    data-tone="danger"
+                    aria-label={`${words.add} ${words.passkey}`}
+                    onClick={() => void act(() => client.addPasskey())}
                   >
-                    {words.remove}
+                    {words.add}
                   </button>
                 </li>
-              </ul>
-            </form>
-          )}
-        </>
+              )}
+            </Group>
+            {wide && leaveStart && leave}
+          </div>
+          <div data-part="account-column" data-column="end">
+            <Group id="account-devices" title={words.devices}>
+              {devices.map((device) => (
+                <li key={device.id}>
+                  {rename === device.id ? (
+                    <form
+                      data-part="account-inline"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const name = String(
+                          new FormData(event.currentTarget).get("name") ?? "",
+                        );
+                        void act(async () => {
+                          await client.devices("rename", device.id, name);
+                          setRename(undefined);
+                        });
+                      }}
+                    >
+                      <input
+                        name="name"
+                        aria-label={words.rename}
+                        defaultValue={device.name}
+                        maxLength={80}
+                        required
+                      />
+                      <button
+                        disabled={pending}
+                        type="submit"
+                        data-look="plate"
+                        data-weight="primary"
+                        data-size="compact"
+                      >
+                        {words.save}
+                      </button>
+                      <button
+                        type="button"
+                        data-look="plate"
+                        data-size="compact"
+                        onClick={() => setRename(undefined)}
+                      >
+                        {words.cancel}
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <span data-part="account-value">
+                        {device.name}
+                        {device.current && ` · ${words.current}`}
+                      </span>
+                      <span data-part="account-actions">
+                        <button
+                          disabled={pending}
+                          type="button"
+                          data-look="plate"
+                          data-size="compact"
+                          onClick={() => setRename(device.id)}
+                        >
+                          {words.rename}
+                        </button>
+                        {!device.current && (
+                          <button
+                            disabled={pending}
+                            type="button"
+                            data-look="plate"
+                            data-size="compact"
+                            data-tone="quiet"
+                            onClick={() =>
+                              void act(() =>
+                                client.devices("revoke", device.id),
+                              )
+                            }
+                          >
+                            {words.logout}
+                          </button>
+                        )}
+                      </span>
+                    </>
+                  )}
+                </li>
+              ))}
+              {!state.sources && (
+                <DevicesAndSolves
+                  client={client}
+                  language={language}
+                  devices={account.devices}
+                />
+              )}
+            </Group>
+            {!(wide && leaveStart) && leave}
+          </div>
+        </div>
       ) : (
         <>
           {!link && <p data-part="account-lead">{words.lead}</p>}

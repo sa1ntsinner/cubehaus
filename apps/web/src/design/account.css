@@ -10,6 +10,33 @@
 [data-part="settings"][data-screen="account"] > :not([data-look="back"]) {
   max-width: 448px;
 }
+/* Signed in, the rows of Settings: one column of groups at the form's width, and on a
+   wide window (the same 960 × 501 as Settings' sidebar) two columns of groups up to
+   Settings' measure, so the page uses the window and the rows never stretch apart. The
+   column wrappers take no box until then, so a phone reads the groups in their order. */
+[data-screen="account"] [data-part="settings-section"][data-layout="columns"] {
+  columns: auto;
+}
+[data-part="account-columns"],
+[data-part="account-column"] {
+  display: contents;
+}
+@media (min-width: 960px) and (min-height: 501px) {
+  [data-part="settings"][data-screen="account"]
+    > [data-part="settings-section"][data-layout="columns"] {
+    max-width: 1120px;
+  }
+  [data-part="account-columns"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s6);
+    align-items: start;
+  }
+  [data-part="account-column"] {
+    display: block;
+    min-width: 0;
+  }
+}
 [data-screen="account"] h1 {
   margin-bottom: var(--s6);
 }

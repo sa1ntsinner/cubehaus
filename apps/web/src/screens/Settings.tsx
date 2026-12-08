@@ -86,6 +86,7 @@ import { Segmented } from "./Segmented";
 import { Stepper, Switch } from "./Switch";
 import { Tabs } from "./Tabs";
 import { ThemeEditor } from "./ThemeEditor";
+import { isWide, watchWide } from "./wide";
 
 const GestureHelp = lazy(() =>
   import("../keys/Help").then(({ Help }) => ({ default: Help })),
@@ -471,15 +472,6 @@ function lastSection() {
   } catch {
     return "";
   }
-}
-
-/** A window wide and tall enough for the sections as a sidebar beside the rows. */
-const sidebarQuery = "(min-width: 960px) and (min-height: 501px)";
-const isWide = () => matchMedia(sidebarQuery).matches;
-function watchWide(change: () => void) {
-  const media = matchMedia(sidebarQuery);
-  media.addEventListener("change", change);
-  return () => media.removeEventListener("change", change);
 }
 
 function SplitSettings({

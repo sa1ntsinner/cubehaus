@@ -1,3 +1,4 @@
+import { casesOf, groupOf, type PllGroup } from "@cubehaus/algs/pll-tree";
 import { viewOf } from "@cubehaus/algs/recognition";
 import {
   type AngleKind,
@@ -66,15 +67,19 @@ export function drawView(input: {
   shown: string | null;
   now: number;
   rng: () => number;
+  /** A training group's items (`groupViews`): only these are drawn. */
+  only?: ReadonlySet<string>;
 }): { c: TrainerCaseData; angle: number } | null {
-  const { pool, looks, attempts, shown, now, rng } = input;
+  const { pool, looks, attempts, shown, now, rng, only } = input;
   const traces = lookTraces(attempts, looks);
   const { items: memory } = remember(traces);
   const history = traces.map((trace) => trace.item);
   if (shown !== null && history.at(-1) !== shown) history.push(shown);
-  const items = pool.flatMap((c) =>
-    [...new Set(looks.get(c.id) ?? [0])].map((look) => viewItem(c.id, look)),
-  );
+  const items = pool
+    .flatMap((c) =>
+      [...new Set(looks.get(c.id) ?? [0])].map((look) => viewItem(c.id, look)),
+    )
+    .filter((item) => !only || only.has(item));
   const item = pickNext({ items, memory, history, now, rng });
   if (item === null) return null;
   const at = item.lastIndexOf("@");
@@ -97,6 +102,25 @@ export function drawView(input: {
   const angle =
     ties[Math.min(ties.length - 1, Math.floor(rng() * ties.length))];
   return { c, angle: angle ?? look };
+}
+
+/**
+ * A PLL training group (`@cubehaus/algs` pll-tree.ts): the cases its views can be, in the
+ * set's order (the answers offered), and its items, each case at each look whose view is
+ * in the group. A look is one picture in other colours, so all its angles share a group.
+ */
+export function groupViews(
+  cases: readonly TrainerCaseData[],
+  group: PllGroup,
+): { cases: TrainerCaseData[]; items: Set<string> } {
+  const labels = new Set(casesOf(group));
+  const own = cases.filter((c) => labels.has(c.label));
+  const items = new Set<string>();
+  for (const c of own)
+    for (let angle = 0; angle < 4; angle++)
+      if (groupOf(viewOf(c, angle)) === group)
+        items.add(viewItem(c.id, lookOf(c, angle, "pll")));
+  return { cases: own, items };
 }
 
 /** One look of a case, as the results show it. */

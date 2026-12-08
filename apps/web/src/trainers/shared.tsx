@@ -205,6 +205,9 @@ export function Swatch({ face, name }: { face: Face; name?: string }) {
 }
 
 /** How it is going, in one line: the last twenty and the twenty before. */
+// The dot keeps to the figure after it: a line never ends in a dot.
+const DOT = " ·\u00a0";
+
 export function ProgressLine({
   attempts,
   caseId,
@@ -222,11 +225,11 @@ export function ProgressLine({
   return (
     <p data-part="tr-progress">
       <span>
-        {t.recent(recent.count)}: {say(recent).join(" · ")}
+        {t.recent(recent.count)}: {say(recent).join(DOT)}
       </span>
       {before && before.count >= 5 && (
         <span>
-          {t.before}: {say(before).join(" · ")}
+          {t.before}: {say(before).join(DOT)}
         </span>
       )}
     </p>

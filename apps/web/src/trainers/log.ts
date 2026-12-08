@@ -24,7 +24,9 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  *   U turns its picture in Algorithms is turned by; docs/data-format.md),
  *   `recogMs` the time to name it; on a wrong answer `scramble` is the id of the case
  *   picked (null on a right one, and on rows from before 2026-12-07), so the trainer
- *   knows which cases the person takes for which.
+ *   knows which cases the person takes for which. A PLL answer given in a training group
+ *   (from 2026-12-08) adds ` // ` and the group's id after it (`pll-rb // lights-block`,
+ *   ` // epll` on a right one); an answer in All has none.
  * - `tr-slow`: `caseId` the rate in turns per second (`3`, `2.5`), `scramble` the
  *   scramble, `recogMs` the inspection (null without one), `execMs` the run from the
  *   release to the stop; the ticks it took follow from the two (slow-coach.ts `ticksIn`).
@@ -152,16 +154,19 @@ export function lookAttempt(
     wrong: boolean;
     /** The case picked, kept on a wrong answer. */
     chose?: string;
+    /** PLL: the training group the answer was given in; none in All. */
+    group?: string | undefined;
   },
   at: number,
 ): TrainerAttempt {
+  const chose = entry.wrong ? (entry.chose ?? null) : null;
   return row(
     LOG[set],
     {
       caseId: entry.caseId,
       mode: "picture",
       auf: entry.auf,
-      scramble: entry.wrong ? (entry.chose ?? null) : null,
+      scramble: entry.group ? `${chose ?? ""} // ${entry.group}` : chose,
       recogMs: Math.round(entry.ms),
       missed: entry.wrong,
       grade: entry.wrong ? "again" : "good",
@@ -204,9 +209,35 @@ export function lookPick(attempt: TrainerAttempt): {
   caseId: string;
   chose: string | null;
 } {
+  const chose = attempt.scramble?.split(" // ")[0] || null;
+  return { caseId: attempt.caseId, chose: attempt.missed ? chose : null };
+}
+
+/** The PLL training group an answer was given in, or null (All, and rows from before groups). */
+export function lookGroup(attempt: TrainerAttempt): string | null {
+  return attempt.scramble?.split(" // ")[1] || null;
+}
+
+/** Right answers of the last twenty that make a group learned. */
+export const LEARNED_AT = 18;
+
+/**
+ * A PLL group's figures, or All's with `group` null: its own answers only, the last twenty
+ * and the twenty before; learned at 18 right of the last twenty.
+ */
+export function groupFigures(
+  attempts: readonly TrainerAttempt[],
+  group: string | null,
+): { recent: Figures | null; before: Figures | null; learned: boolean } {
+  const own = attempts.filter((attempt) => lookGroup(attempt) === group);
+  const { recent, before } = progressOf(own);
   return {
-    caseId: attempt.caseId,
-    chose: attempt.missed ? attempt.scramble : null,
+    recent,
+    before,
+    learned:
+      recent !== null &&
+      recent.count >= WINDOW &&
+      Math.round(recent.rate * recent.count) >= LEARNED_AT,
   };
 }
 
@@ -240,6 +271,8 @@ export type Figures = {
   rate: number;
   /** The median time of the right ones, in ms; null with none. */
   ms: number | null;
+  /** The mean time of the right ones, in ms; null with none. */
+  mean: number | null;
   /** The median time the right ones took to make, in ms; null with none made. */
   execMs: number | null;
   /** Xcross: the mean turns over the shortest, over solutions typed and right. */
@@ -279,6 +312,10 @@ function figures(attempts: readonly TrainerAttempt[]): Figures | null {
         : times.length % 2
           ? (times[mid] as number)
           : ((times[mid - 1] as number) + (times[mid] as number)) / 2,
+    mean:
+      times.length === 0
+        ? null
+        : times.reduce((sum, ms) => sum + ms, 0) / times.length,
     execMs:
       made.length === 0
         ? null

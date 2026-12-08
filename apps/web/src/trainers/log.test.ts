@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   crossAttempt,
+  groupFigures,
   LOG,
   lookAttempt,
+  lookGroup,
   lookPick,
   pairAttempt,
   progressOf,
@@ -157,6 +159,65 @@ describe("what a trainer writes down", () => {
     );
     expect(right.scramble).toBeNull();
     expect(lookPick(right)).toEqual({ caseId: "oll-a", chose: null });
+  });
+
+  it("keeps the PLL group an answer was given in, beside the case picked", () => {
+    const wrong = lookAttempt(
+      "pll",
+      {
+        caseId: "pll-ra",
+        auf: 1,
+        ms: 700,
+        wrong: true,
+        chose: "pll-rb",
+        group: "lights-block",
+      },
+      1,
+    );
+    expect(wrong.scramble).toBe("pll-rb // lights-block");
+    expect(lookPick(wrong)).toEqual({ caseId: "pll-ra", chose: "pll-rb" });
+    expect(lookGroup(wrong)).toBe("lights-block");
+    const right = lookAttempt(
+      "pll",
+      { caseId: "pll-ra", auf: 1, ms: 700, wrong: false, group: "epll" },
+      1,
+    );
+    expect(right.scramble).toBe(" // epll");
+    expect(lookPick(right)).toEqual({ caseId: "pll-ra", chose: null });
+    expect(lookGroup(right)).toBe("epll");
+    // Answers in All, and every row from before groups, have none.
+    const plain = lookAttempt(
+      "pll",
+      { caseId: "pll-ra", auf: 1, ms: 700, wrong: true, chose: "pll-rb" },
+      1,
+    );
+    expect(plain.scramble).toBe("pll-rb");
+    expect(lookGroup(plain)).toBeNull();
+    expect(lookGroup({ ...plain, scramble: null })).toBeNull();
+  });
+
+  it("figures a group over its own last twenty, learned at 18 right", () => {
+    const answer = (index: number, group: string | undefined, wrong: boolean) =>
+      lookAttempt(
+        "pll",
+        { caseId: "pll-t", auf: 0, ms: 1000 + index, wrong, group },
+        index,
+      );
+    const attempts = [
+      ...Array.from({ length: 30 }, (_, i) => answer(i, undefined, true)),
+      ...Array.from({ length: 20 }, (_, i) => answer(100 + i, "epll", i < 2)),
+      answer(200, "bars", true),
+    ];
+    const epll = groupFigures(attempts, "epll");
+    expect(epll.recent).toMatchObject({ count: 20, rate: 0.9 });
+    // The mean of the right ones: 1102 to 1119.
+    expect(epll.recent?.mean).toBe(1110.5);
+    expect(epll.learned).toBe(true);
+    const all = groupFigures(attempts, null);
+    expect(all.recent).toMatchObject({ count: 20, rate: 0 });
+    expect(groupFigures(attempts, "bars").learned).toBe(false);
+    // Nineteen answers are not yet twenty.
+    expect(groupFigures(attempts.slice(30, 49), "epll").learned).toBe(false);
   });
 
   it("sums the last twenty attempts and the twenty before, for one level when asked", () => {

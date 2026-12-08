@@ -1,6 +1,7 @@
 import type { Fact, SideKind } from "@cubehaus/algs/recognition";
 import type { CrossLevel, XLevel } from "@cubehaus/cube/plan";
 import { lookWords } from "./look-words";
+import { treeWords } from "./tree-words";
 
 /**
  * The trainers' words, English and Russian, each written for its own readers. They load
@@ -379,6 +380,7 @@ const en = {
     pattern: "Pattern",
     time: (ms: number) => `${seconds(ms)}`,
   },
+  tree: treeWords.en,
   fact(fact: Fact): string {
     const side = (name: "front" | "right") =>
       name === "front" ? "Front" : "Right";
@@ -765,6 +767,7 @@ const ru: TrainerWords = {
     pattern: "Признак",
     time: (ms: number) => `${seconds(ms)}`,
   },
+  tree: treeWords.ru,
   fact(fact: Fact): string {
     const side = (name: "front" | "right") =>
       name === "front" ? "Спереди" : "Справа";

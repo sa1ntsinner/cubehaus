@@ -383,6 +383,24 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "PLL in a group after a wrong answer, with the way through the tree, on a phone",
+    size: phone,
+    open: async (page) => {
+      await page.goto(trainer("pll"));
+      await page.locator('[data-action="tr-pll-group"]').click();
+      await page.locator('[role="option"][data-value="block-outside"]').click();
+      const task = page.locator(
+        '[data-part="tr-task"][data-group="block-outside"][data-phase="ask"]',
+      );
+      const right = await task.getAttribute("data-test-answer");
+      await page
+        .locator(`[data-action="rec-pick"]:not([data-case="${right}"])`)
+        .first()
+        .click();
+      await expect(part(page, "tr-path")).toBeVisible();
+    },
+  },
+  {
     name: "OLL at one look",
     open: async (page) => {
       await page.goto(trainer("oll"));

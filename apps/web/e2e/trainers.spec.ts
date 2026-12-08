@@ -1096,6 +1096,62 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-time")).toContainText(next);
   });
 
+  test("PLL groups: picked with keys, only the group's views and cases, a wrong answer shows the way through the tree, figures apart from All", async ({
+    page,
+  }) => {
+    await open(page, "pll");
+    const section = task(page, "pll");
+    await expect(section).toHaveAttribute("data-phase", "ask");
+    await expect(section).toHaveAttribute("data-group", "all");
+    // The menu with keys alone: All, EPLL, 3×1 or two 2×1, Diagonal with blocks, Diagonal
+    // without blocks.
+    const menu = action(page, "tr-pll-group");
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(section).toHaveAttribute("data-group", "diag-plain");
+    await expect(section).toHaveAttribute("data-phase", "ask");
+    // The group's cases in the set's order, the same every time; no choice of answers.
+    expect(await pickLabels(page)).toEqual(["E", "V", "Y"]);
+    await expect(action(page, "rec-mode")).toHaveCount(0);
+    const right = await answerOf(page, "pll");
+    await page.keyboard.press(await digit(page, right));
+    await expect(part(page, "tr-time")).toContainText(right);
+    await expect(section).toHaveAttribute("data-phase", "ask", {
+      timeout: 5000,
+    });
+    expect(await pickLabels(page)).toEqual(["E", "V", "Y"]);
+
+    const now = await answerOf(page, "pll");
+    const wrong = (await pickLabels(page)).find((label) => label !== now);
+    await page.keyboard.press(await digit(page, wrong as string));
+    await expect(section).toHaveAttribute("data-phase", "wrong");
+    const path = part(page, "tr-path");
+    await expect(path.locator('[data-part="tr-path-step"]').first()).toHaveText(
+      "Corners match on each side? on neither, outer corners differ",
+    );
+    await expect(path.locator('[data-part="tr-path-step"]').nth(1)).toHaveText(
+      "Diagonal CP: how many 2×1 blocks? none",
+    );
+    await expect(part(page, "tr-path-leaf")).toHaveText(now);
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "ask");
+    await expect(part(page, "tr-path")).toHaveCount(0);
+    await expect(part(page, "tr-progress")).toContainText("50% right");
+    await expect(part(page, "tr-progress")).toContainText("mean");
+
+    // Kept over a reload; All has its own figures, which these answers are not in.
+    await page.reload();
+    await expect(section).toHaveAttribute("data-group", "diag-plain");
+    await action(page, "tr-pll-group").click();
+    await page.locator('[role="option"][data-value="all"]').click();
+    await expect(section).toHaveAttribute("data-group", "all");
+    await expect(action(page, "rec-mode").first()).toBeVisible();
+    await expect(part(page, "tr-progress")).toBeEmpty();
+  });
+
   test("look-alikes: OLL 19 is asked among 18 and 19 alone, OLL 8 among 7, 8, 11 and 12", async ({
     page,
   }) => {

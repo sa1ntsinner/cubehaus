@@ -1,4 +1,10 @@
 import {
+  isPllGroup,
+  PLL_GROUP_IDS,
+  type PllGroup,
+  pathOf,
+} from "@cubehaus/algs/pll-tree";
+import {
   identifyingFacts,
   twoSideTable,
   viewOf,
@@ -30,11 +36,12 @@ import {
 } from "react";
 import { strayControl } from "../input/focus-intent";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
+import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
 import { LookBoard } from "./LookBoard";
-import { LOG, lookAttempt, lookPick } from "./log";
+import { groupFigures, LOG, lookAttempt, lookGroup, lookPick } from "./log";
 import "./look-alikes.css";
-import { caseBoard, drawView, lookTable } from "./look-memory";
+import { caseBoard, drawView, groupViews, lookTable } from "./look-memory";
 import { SideView } from "./SideView";
 import {
   chance,
@@ -54,6 +61,10 @@ const MODES = ["near", "all"] as const;
 type Mode = (typeof MODES)[number];
 const isMode = (value: string): value is Mode =>
   (MODES as readonly string[]).includes(value);
+/** PLL's training groups by what is seen (`@cubehaus/algs` pll-tree.ts), or All. */
+type PllChoice = "all" | PllGroup;
+const isPllChoice = (value: string): value is PllChoice =>
+  value === "all" || isPllGroup(value);
 /** A right answer stays on show this long before the next case. */
 const RIGHT_MS = 500;
 /** Keys this soon after a wrong answer are the same press, not a wish to go on. */
@@ -123,6 +134,18 @@ export function Recognise({
     "near",
     isMode,
   );
+  const [pllChoice, choosePll] = useStored(
+    app,
+    view,
+    "trainers.pll.group",
+    "all",
+    isPllChoice,
+  );
+  /** The PLL group trained, or null for All (and for OLL). */
+  const grouped =
+    set === "pll" && pllChoice !== null && pllChoice !== "all"
+      ? pllChoice
+      : null;
   const [cases, setCases] = useState<readonly TrainerCaseData[] | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -148,16 +171,27 @@ export function Recognise({
     };
   }, [set]);
 
-  // No pool until the group is read: the whole set is not shown in its place first.
+  // A PLL group: its cases in the set's order (the answers) and its views (what is drawn).
+  const inGroup = useMemo(
+    () => (grouped && cases ? groupViews(cases, grouped) : null),
+    [grouped, cases],
+  );
+  // No pool until the group is read: the whole set is not shown in its place first. OLL
+  // never waits on PLL's group (a new pool would draw again).
+  const pllRead = set !== "pll" || pllChoice !== null;
   const pool = useMemo(
     () =>
-      set === "oll" && group === null
+      (set === "oll" && group === null) || !pllRead
         ? null
-        : (cases?.filter(
-            (c) => set === "pll" || group === "all" || c.group === group,
-          ) ?? null),
-    [cases, set, group],
+        : inGroup
+          ? inGroup.cases
+          : (cases?.filter(
+              (c) => set === "pll" || group === "all" || c.group === group,
+            ) ?? null),
+    [cases, set, group, pllRead, inGroup],
   );
+  /** How the answer is given: in a PLL group always the group's cases as plates. */
+  const answerMode: Mode | null = inGroup ? "near" : mode;
   // Each case's look at each of its angles: angles that look alike are one item.
   const looks = useMemo(
     () => (cases ? lookTable(cases, set) : null),
@@ -179,12 +213,23 @@ export function Recognise({
     confused,
     mode,
     cases,
+    inGroup,
   });
-  latest.current = { attempts, looks, pool, tiers, confused, mode, cases };
+  latest.current = {
+    attempts,
+    looks,
+    pool,
+    tiers,
+    confused,
+    mode,
+    cases,
+    inGroup,
+  };
 
-  /** Look-alikes: the case and its rivals, shuffled. */
+  /** Look-alikes: the case and its rivals, shuffled; in a PLL group its cases, as they stand. */
   const optionsOf = useCallback((c: TrainerCaseData) => {
-    const { tiers, confused, mode, pool, cases } = latest.current;
+    const { tiers, confused, mode, pool, cases, inGroup } = latest.current;
+    if (inGroup) return inGroup.cases;
     if (mode !== "near" || !tiers || !cases || !pool) return [];
     const ids = optionsFor(
       c.id,
@@ -208,9 +253,10 @@ export function Recognise({
   // shown longest ago (look-memory.ts).
   const draw = useCallback(
     (last: Shown | null) => {
-      const { pool: from, looks, attempts } = latest.current;
+      const { pool: from, looks, attempts, inGroup } = latest.current;
       if (!from || !looks) return;
       const picked = drawView({
+        ...(inGroup ? { only: inGroup.items } : {}),
         pool: from,
         looks,
         attempts: attempts ?? [],
@@ -236,11 +282,11 @@ export function Recognise({
     [set, optionsOf],
   );
   const ready =
-    pool !== null && attempts !== null && mode !== null && looks !== null;
+    pool !== null && attempts !== null && answerMode !== null && looks !== null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: replace the old case before the new group or answers are painted.
   useLayoutEffect(() => {
     if (ready) draw(null);
-  }, [ready, pool, mode, draw]);
+  }, [ready, pool, answerMode, draw]);
   // The clock starts with the frame that shows the picture.
   useEffect(() => {
     if (!shown) return;
@@ -266,6 +312,7 @@ export function Recognise({
             ms,
             wrong: !right,
             chose: chosen.id,
+            group: grouped ?? undefined,
           },
           Date.now(),
         ),
@@ -273,14 +320,14 @@ export function Recognise({
       wrongAt.current = performance.now();
       setResult({ right, ms, chosen });
     },
-    [shown, add, set],
+    [shown, add, set, grouped],
   );
   const onward = useCallback(() => draw(shown), [draw, shown]);
   useEffect(() => {
     if (!result) return;
     if (!result.right) {
       // Look-alikes go on by any key; the focus stays where it was.
-      if (latest.current.mode === "all")
+      if (latest.current.mode === "all" && !latest.current.inGroup)
         next.current?.focus({ preventScroll: true });
       return;
     }
@@ -291,7 +338,7 @@ export function Recognise({
   // Look-alikes: a digit picks an option; after an answer any key goes on. Space and
   // Enter belong to the round, whatever a pointer pressed last (as in Cross).
   useEffect(() => {
-    if (mode !== "near") return;
+    if (answerMode !== "near") return;
     function key(event: KeyboardEvent) {
       if (
         event.defaultPrevented ||
@@ -346,11 +393,11 @@ export function Recognise({
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", up);
     };
-  }, [mode, shown, result, answer, onward]);
+  }, [answerMode, shown, result, answer, onward]);
 
   // Typed answers: a PLL by its name (T, Ja), an OLL by its number and Enter.
   useEffect(() => {
-    if (mode !== "all") return;
+    if (answerMode !== "all") return;
     function key(event: KeyboardEvent) {
       if (
         event.defaultPrevented ||
@@ -412,7 +459,7 @@ export function Recognise({
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [mode, pool, shown, result, set, answer, onward]);
+  }, [answerMode, pool, shown, result, set, answer, onward]);
 
   // The answers' columns as laid out, for the rows and the arrows.
   const [grid, setGrid] = useState<HTMLDivElement | null>(null);
@@ -477,26 +524,62 @@ export function Recognise({
     [pool, looks, attempts, set],
   );
 
+  // Figures apart for All and for each PLL group; a group is learned at 18 of its last 20.
+  const learned = useMemo(
+    () =>
+      new Map(
+        set === "pll" && attempts
+          ? PLL_GROUP_IDS.map((id) => [id, groupFigures(attempts, id).learned])
+          : [],
+      ),
+    [set, attempts],
+  );
+  const own = useMemo(
+    () =>
+      set === "pll" && attempts
+        ? attempts.filter((attempt) => lookGroup(attempt) === grouped)
+        : attempts,
+    [set, attempts, grouped],
+  );
+  const nextUp = grouped
+    ? PLL_GROUP_IDS.slice(PLL_GROUP_IDS.indexOf(grouped) + 1).find(
+        (id) => !learned.get(id),
+      )
+    : undefined;
+
   if (!pool || !shown || !cases)
     return (
       <section data-part="tr-task" data-trainer={set} data-phase="loading" />
     );
 
   const whole = recolour(pictureOf(shown.c, shown.auf), shown.colour);
-  const near = mode === "near";
+  const near = answerMode === "near";
+  const path = inGroup && result && !result.right ? pathOf(shown.view) : null;
   return (
     <section
       data-part="tr-task"
       data-trainer={set}
-      data-answer={mode ?? undefined}
+      data-answer={answerMode ?? undefined}
+      data-group={set === "pll" ? (grouped ?? "all") : undefined}
       data-phase={result ? (result.right ? "right" : "wrong") : "ask"}
       data-test-answer={TEST ? shown.c.label : undefined}
     >
-      <div data-part="tr-look">
+      <div data-part="tr-look" data-path={path ? "" : undefined}>
         <SideView view={shown.view} faces={faces} label={t.look.view} />
         <p data-part="tr-time" role="status">
           {result?.right && `${shown.c.label} · ${t.look.time(result.ms)}`}
         </p>
+        {path && (
+          <ol data-part="tr-path" aria-label={t.tree.pathLabel}>
+            {path.steps.map((step) => (
+              <li key={step.ask + step.answer} data-part="tr-path-step">
+                <span data-part="tr-path-ask">{t.tree.question[step.ask]}</span>{" "}
+                <span data-part="tr-path-answer">{t.tree.answer(step)}</span>
+              </li>
+            ))}
+            <li data-part="tr-path-leaf">{shown.c.label}</li>
+          </ol>
+        )}
       </div>
       {near ? (
         <LookAlikes
@@ -623,15 +706,42 @@ export function Recognise({
       )}
       <div data-part="tr-options">
         {foot}
-        <Segmented
-          part="rec-mode"
-          options={MODES}
-          value={mode}
-          label={t.look.answers}
-          name={(id) => t.look.mode[id] ?? id}
-          onChange={setMode}
-          item={(id) => ({ "data-action": "rec-mode", "data-mode": id })}
-        />
+        {set === "pll" && (
+          <Choice
+            value={pllChoice ?? "all"}
+            data-look="menu"
+            data-action="tr-pll-group"
+            aria-label={t.tree.groupsLabel}
+            title={t.tree.groupsLabel}
+            onChange={(next) => {
+              if (!isPllChoice(next)) return;
+              choosePll(next);
+              // The round's keys (digits, Space) are the answers', not the menu's.
+              (document.activeElement as HTMLElement | null)?.blur();
+            }}
+          >
+            <option value="all">{t.tree.groupAll}</option>
+            {PLL_GROUP_IDS.map((id) => (
+              <option key={id} value={id} label={t.tree.groupName[id]}>
+                {t.tree.groupLine(
+                  t.tree.groupName[id],
+                  learned.get(id) === true,
+                )}
+              </option>
+            ))}
+          </Choice>
+        )}
+        {!inGroup && (
+          <Segmented
+            part="rec-mode"
+            options={MODES}
+            value={mode}
+            label={t.look.answers}
+            name={(id) => t.look.mode[id] ?? id}
+            onChange={setMode}
+            item={(id) => ({ "data-action": "rec-mode", "data-mode": id })}
+          />
+        )}
         {set === "oll" && (
           <Segmented
             part="train-show"
@@ -645,13 +755,40 @@ export function Recognise({
         )}
       </div>
       <ProgressLine
-        attempts={attempts}
+        attempts={own}
         t={t}
-        say={(figures) => [
-          t.rightRate(figures.rate),
-          ...(figures.ms === null ? [] : [t.median(figures.ms)]),
-        ]}
+        say={(figures) =>
+          inGroup
+            ? [
+                t.rightRate(figures.rate),
+                ...(figures.mean === null ? [] : [t.tree.mean(figures.mean)]),
+              ]
+            : [
+                t.rightRate(figures.rate),
+                ...(figures.ms === null ? [] : [t.median(figures.ms)]),
+              ]
+        }
       />
+      {grouped && learned.get(grouped) && (
+        <p data-part="tr-group-state">
+          <span data-part="tr-group-learned">{t.tree.learned}</span>
+          {nextUp && (
+            <button
+              type="button"
+              data-look="plate"
+              data-size="compact"
+              data-action="tr-next-group"
+              data-group={nextUp}
+              onClick={(event) => {
+                choosePll(nextUp);
+                event.currentTarget.blur();
+              }}
+            >
+              {t.tree.nextGroup(t.tree.groupName[nextUp])}
+            </button>
+          )}
+        </p>
+      )}
       {board && (
         <LookBoard
           cases={board.cases}

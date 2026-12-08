@@ -633,6 +633,52 @@ main[data-part="train"] a:focus-visible {
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
+/* A wrong answer in a PLL group: the way the view goes through the tree, each question
+   with this view's answer and the case at the end, beside the picture. */
+[data-part="tr-look"][data-path] {
+  grid-template-columns: auto minmax(0, 440px);
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2) var(--s5);
+  padding-top: var(--s3);
+}
+[data-part="tr-look"][data-path] > [data-part="tr-time"] {
+  display: none;
+}
+[data-part="tr-path"] {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: start;
+}
+[data-part="tr-path-ask"] {
+  color: var(--dim);
+}
+/* An answer moves to the next line whole rather than breaking after its first word. */
+[data-part="tr-path-answer"] {
+  display: inline-block;
+  font-weight: 600;
+  color: var(--ink);
+}
+[data-part="tr-path-leaf"] {
+  font: 600 17px / 24px var(--font-mono);
+  color: var(--ink);
+}
+/* A PLL group learned (18 of its last 20 right): the word, and the next group as a plate. */
+[data-part="tr-group-state"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2) var(--s4);
+  margin: var(--s2) 0 0;
+  font: 500 13px / 20px var(--font-mono);
+  color: var(--ink);
+}
 /* The answers, and over them what a wrong answer is told: one place, so nothing under
    the picture moves between a question and the next. */
 [data-part="tr-board"] {
@@ -748,6 +794,14 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   }
   [data-part="tr-look"] > [data-part="side-view"] {
     width: 168px;
+  }
+  [data-part="tr-look"][data-path] {
+    grid-template-columns: minmax(0, 340px);
+    padding-top: 0;
+  }
+  [data-part="tr-path"] {
+    gap: 4px;
+    font-size: 14px;
   }
   [data-part="tr-answer"] {
     grid-template-columns: minmax(0, 1fr);

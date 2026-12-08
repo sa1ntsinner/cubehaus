@@ -1214,6 +1214,49 @@ async function seedAngles(store: Store): Promise<void> {
           at: now - d * day - 3 * 3_600_000 + n++ * 4_000,
         });
       }
+  // Today, answers in the training groups: the first three learned, the next ones on the
+  // way, the last never opened.
+  const [{ groupOf, PLL_GROUP_IDS }, { viewOf }] = await Promise.all([
+    import("@cubehaus/algs/pll-tree"),
+    import("@cubehaus/algs/recognition"),
+  ]);
+  const plan = [
+    [20, 1],
+    [20, 2],
+    [20, 0],
+    [20, 4],
+    [16, 3],
+    [12, 2],
+    [9, 3],
+    [6, 2],
+    [4, 2],
+  ] as const;
+  for (const [index, group] of PLL_GROUP_IDS.entries()) {
+    const [count, misses] = plan[index] ?? [0, 0];
+    const views = pll.flatMap((c) =>
+      [0, 1, 2, 3]
+        .filter((auf) => groupOf(viewOf(c, auf)) === group)
+        .map((auf) => ({ c, auf })),
+    );
+    for (let i = 0; i < count; i++) {
+      const { c, auf } = views[i % views.length] as (typeof views)[number];
+      const wrong = i < misses;
+      const other = views.find((v) => v.c.id !== c.id)?.c.id ?? c.id;
+      await store.trainer.addAttempt({
+        id: `angles-group-${n}`,
+        setId: "tr-pll",
+        caseId: c.id,
+        mode: "picture",
+        auf,
+        scramble: `${wrong ? other : ""} // ${group}`,
+        recogMs: Math.round(900 + index * 120 + rng() * 400),
+        execMs: 0,
+        missed: wrong,
+        grade: wrong ? "again" : "good",
+        at: now - 2 * 3_600_000 + n++ * 4_000,
+      });
+    }
+  }
   for (const label of ["T", "Ga", "Gb", "Ua", "Ub", "Z", "H", "Jb"]) {
     const c = pll.find((x) => x.label === label);
     const setup = c ? LL_SETUPS[c.id]?.[0] : undefined;

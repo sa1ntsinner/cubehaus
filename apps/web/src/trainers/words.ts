@@ -1,5 +1,6 @@
 import type { Fact, SideKind } from "@cubehaus/algs/recognition";
 import type { CrossLevel, XLevel } from "@cubehaus/cube/plan";
+import { lookWords } from "./look-words";
 
 /**
  * The trainers' words, English and Russian, each written for its own readers. They load
@@ -363,8 +364,18 @@ const en = {
       L: "L shape",
       corners: "Corners done",
     } as Record<string, string>,
-    weak: "Cases that come up most",
-    missedOf: (missed: number, seen: number) => `${missed} of ${seen} missed`,
+    board: "What to work on",
+    more: "All cases",
+    fewer: "Fewer cases",
+    level: {
+      new: "New",
+      learning: "Learning",
+      known: "Known",
+      automatic: "Automatic",
+    } as Record<string, string>,
+    ...lookWords.en,
+    missed: (n: number) => `${n} missed`,
+    against: (diff: string) => `${diff} against your usual`,
     pattern: "Pattern",
     time: (ms: number) => `${seconds(ms)}`,
   },
@@ -739,8 +750,18 @@ const ru: TrainerWords = {
       L: "Уголок",
       corners: "Углы готовы",
     },
-    weak: "Чаще всего повторяются",
-    missedOf: (missed: number, seen: number) => `ошибок: ${missed} из ${seen}`,
+    board: "Над чем работать",
+    more: "Все случаи",
+    fewer: "Меньше случаев",
+    level: {
+      new: "Новый",
+      learning: "Учу",
+      known: "Знаю",
+      automatic: "На автомате",
+    },
+    ...lookWords.ru,
+    missed: (n: number) => `ошибок: ${n}`,
+    against: (diff: string) => `${diff} к вашему обычному`,
     pattern: "Признак",
     time: (ms: number) => `${seconds(ms)}`,
   },

@@ -16,6 +16,7 @@ const times = (ratio: number) => `${ratio.toFixed(2)}×`;
 
 const en = {
   results: "Results",
+  angles: "By angle",
   title: "Drill results",
   close: "Drill",
   pool: (done: number, of: number) => `${done} of ${of} done today`,
@@ -76,6 +77,7 @@ const en = {
 };
 
 const ru: typeof en = {
+  angles: "По углам",
   results: "Результаты",
   title: "Результаты тренировки",
   close: "Тренировка",

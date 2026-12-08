@@ -1,0 +1,47 @@
+/* A case's angles, once for each look: its picture, its usual time and its misses
+   (trainers/LookBoard.tsx). Used by What to work on and by the drill's results. */
+[data-part="tr-case-looks"] {
+  grid-area: looks;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 72px));
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-part="tr-case-looks"] > [data-look] {
+  display: grid;
+  justify-items: center;
+  row-gap: 4px;
+}
+[data-part="tr-case-looks"] svg {
+  width: 52px;
+}
+[data-part="tr-look-time"] {
+  font: 400 13px / 1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+[data-slow] > [data-part="tr-look-time"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-new] > svg {
+  opacity: 0.45;
+}
+[data-new] > [data-part="tr-look-time"] {
+  color: var(--gutter);
+}
+[data-part="tr-look-missed"] {
+  min-height: 16px;
+  font: 400 13px / 1.2 var(--font-mono);
+  color: var(--error);
+}
+@media (max-width: 400px) {
+  [data-part="tr-case-looks"] {
+    gap: var(--s2);
+  }
+  [data-part="tr-case-looks"] svg {
+    width: 44px;
+  }
+}

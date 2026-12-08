@@ -11,6 +11,8 @@ export type ResultRow = {
   /** The chosen algorithm, as written. */
   alg: string;
   picture: ReactNode;
+  /** A last-layer case: its figures from each angle it is met at, shown when opened. */
+  angles?: ReactNode;
 };
 
 const COLUMNS = [
@@ -181,7 +183,7 @@ export function DrillResults({
             </tr>
           </thead>
           <tbody>
-            {order.map(({ mastery: m, label, alg, picture }) => {
+            {order.map(({ mastery: m, label, alg, picture, angles }) => {
               const open = why === m.caseId;
               const figures: [Column, ReactNode][] = [
                 ["alg", <span key="alg">{alg}</span>],
@@ -247,6 +249,12 @@ export function DrillResults({
                     <tr data-part="results-detail">
                       <td colSpan={COLUMNS.length}>
                         <p role="status">{t.reason(m.reason)}</p>
+                        {angles && (
+                          <section data-part="results-angles">
+                            <h3>{t.angles}</h3>
+                            {angles}
+                          </section>
+                        )}
                         {/* Narrower: the figures its columns have no room for. */}
                         <dl>
                           {figures.map(([column, value]) => (

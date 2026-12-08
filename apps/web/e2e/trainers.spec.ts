@@ -853,7 +853,7 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-whole")).toBeVisible();
     // Nothing under the picture moved.
     expect(await stand()).toEqual(box);
-    await expect(part(page, "tr-weak")).toContainText(now);
+    await expect(part(page, "tr-board-cases")).toContainText(now);
 
     await action(page, "tr-open-case").click();
     await expect(page).toHaveURL(/#\/train\/pll\/learn/);
@@ -1753,4 +1753,57 @@ test.describe("slow turning", () => {
       });
     }
   });
+});
+
+test("PLL by angle: what to work on lists each case's angles, once for each look", async ({
+  page,
+}) => {
+  await page.goto("/?state=train-angles#/trainers/pll/practice");
+  await expect(task(page, "pll")).toHaveAttribute("data-phase", "ask");
+  const board = part(page, "tr-board-cases");
+  await expect(board.locator("h2")).toHaveText("What to work on");
+  // The seeded person is slowest on Ga from the back: it is listed, its back angle marked.
+  const ga = board.locator('li[data-case="Ga"]');
+  await expect(ga.locator('[data-part="tr-case-looks"] > li')).toHaveCount(4);
+  await expect(ga.locator('[data-look="2"]')).toHaveAttribute(
+    "data-slow",
+    "true",
+  );
+  await expect(ga.locator('[data-look="2"]')).toHaveAttribute(
+    "aria-label",
+    /^from the back, \d\.\d\d/,
+  );
+  await action(page, "tr-board-all").click();
+  await expect(board.locator("ul > li[data-case]")).toHaveCount(21);
+  // H looks the same from every side, Z from two pairs: never shown as different things.
+  await expect(
+    board.locator('li[data-case="H"] [data-part="tr-case-looks"] > li'),
+  ).toHaveCount(1);
+  await expect(
+    board.locator('li[data-case="Z"] [data-part="tr-case-looks"] > li'),
+  ).toHaveCount(2);
+  await expect(
+    board.locator('li[data-case="H"] [data-part="tr-case-looks"] > li'),
+  ).toHaveAttribute("aria-label", /^from any side/);
+});
+
+test("the drill's results show a PLL case by angle", async ({ page }) => {
+  await page.goto("/?state=train-angles#/trainers/pll/practice/cube");
+  await expect(part(page, "train-drill")).toBeVisible();
+  await expect(part(page, "train-scramble")).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  await page.keyboard.press("r");
+  const results = part(page, "train-results");
+  await expect(results).toBeVisible();
+  await results
+    .locator('tr:has([data-part="results-name"]:text-is("Ga"))')
+    .locator('[data-action="results-why"]')
+    .click();
+  const angles = part(page, "results-angles");
+  await expect(angles.locator("h3")).toHaveText("By angle");
+  await expect(angles.locator('[data-part="tr-case-looks"] > li')).toHaveCount(
+    4,
+  );
 });

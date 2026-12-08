@@ -3,12 +3,9 @@ import {
   type AttemptLike,
   gradeOf,
   newCard,
-  nextCase,
   recall,
   recogMedian,
   review,
-  roundOf,
-  weakCases,
 } from "./schedule";
 
 const attempt = (
@@ -78,61 +75,5 @@ describe("schedule", () => {
     const untimed = before.map((a) => ({ ...a, recogMs: null }));
     expect(gradeOf(1500, false, untimed, "T", 5000)).toBe("easy");
     expect(gradeOf(2000, true, before, "T", 100)).toBe("again");
-  });
-
-  it("due cases come first, never the same twice running", () => {
-    const cases = [
-      { caseId: "A", dueAt: 50, recall: 0.9 },
-      { caseId: "B", dueAt: 10, recall: 0.95 },
-      { caseId: "C", dueAt: 500, recall: 0.2 },
-    ];
-    expect(nextCase(cases, 100, null)).toBe("B");
-    expect(nextCase(cases, 100, "B")).toBe("A");
-    // Nothing due: the least likely remembered.
-    expect(nextCase(cases, 5, null)).toBe("C");
-    expect(nextCase(cases, 5, "C")).toBe("A");
-    // One case alone repeats.
-    expect(nextCase([cases[0] as (typeof cases)[0]], 100, "A")).toBe("A");
-    expect(nextCase([], 100, null)).toBeNull();
-  });
-
-  it("weak cases are the slow and the often missed", () => {
-    const attempts: AttemptLike[] = [];
-    let at = 0;
-    for (const [id, ms] of [
-      ["A", 2000],
-      ["B", 2100],
-      ["C", 1900],
-      ["D", 4000],
-    ] as const)
-      for (let i = 0; i < 4; i++) attempts.push(attempt(id, ms, at++));
-    // E is quick but missed twice in its last five.
-    attempts.push(attempt("E", 1000, at++), attempt("E", 1000, at++, true));
-    attempts.push(attempt("E", 1000, at++, true));
-    expect(weakCases(attempts, ["A", "B", "C", "D", "E"])).toEqual(["E", "D"]);
-  });
-});
-
-describe("the whole set", () => {
-  it("a round of the whole set puts due and weak cases first, the rest shuffled", () => {
-    const now = 1000;
-    const queued = [
-      { caseId: "T", dueAt: 900, recall: 0.5 },
-      { caseId: "Y", dueAt: 5000, recall: 0.9 },
-      { caseId: "Ua", dueAt: 800, recall: 0.4 },
-    ];
-    const all = ["Aa", "Ab", "E", "T", "Y", "Ua", "Ub", "H", "Z"];
-    const reversed = (ids: readonly string[]) => [...ids].reverse();
-    const round = roundOf(queued, all, ["H", "Y"], now, null, reversed);
-    // Due earliest first, then weak, then the rest in the shuffle's order.
-    expect(round).toEqual(["Ua", "T", "H", "Y", "Z", "Ub", "E", "Ab", "Aa"]);
-    // Every case once.
-    expect(new Set(round).size).toBe(all.length);
-    // The case just drilled does not open the next round.
-    const after = roundOf(queued, all, ["H", "Y"], now, "Ua", reversed);
-    expect(after[0]).toBe("T");
-    expect(after).toContain("Ua");
-    expect(roundOf([], ["Aa"], [], now, "Aa", reversed)).toEqual(["Aa"]);
-    expect(roundOf([], [], [], now, null, reversed)).toEqual([]);
   });
 });

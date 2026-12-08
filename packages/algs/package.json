@@ -9,7 +9,9 @@
     "./trainer": "./src/trainer.ts",
     "./ollcp": "./src/ollcp-set.ts",
     "./recognition": "./src/recognition.ts",
-    "./rivals": "./src/rivals.ts"
+    "./rivals": "./src/rivals.ts",
+    "./angles": "./src/angles.ts",
+    "./memory": "./src/memory.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

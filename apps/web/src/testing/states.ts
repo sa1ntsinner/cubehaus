@@ -234,6 +234,8 @@ export const namedStates = [
   "train-mastery-why",
   "train-mastery-done",
   "train-mastery-last",
+  // Ten days of naming PLLs at one look from every angle, and eight drilled on the cube.
+  "train-angles",
   "train-oh",
   "train-oh-oll-list",
   "train-oh-right",

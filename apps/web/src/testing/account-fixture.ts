@@ -1,7 +1,7 @@
 /**
  * Test hooks only: a signed-in account as full as a real person's, answered in the page
  * instead of by the Worker, so the account screens can be looked at on any build with
- * test hooks (the preview, the eyes harness, the iPhone app in the Simulator) without a
+ * test hooks (the preview, the screenshot checks, the iPhone app in the Simulator) without a
  * server or a sign-in anywhere.
  *
  * `?account-fixture=rich`: every way in linked (Apple, Google, GitHub, the WCA, a passkey;

@@ -72,6 +72,17 @@ export {
   slotAlg,
   slotMirrored,
 } from "@cubehaus/scramble/f2l-state";
+export {
+  type AngleKind,
+  type AngleView,
+  angleFromScramble,
+  angleKind,
+  angleViews,
+  lookOf,
+  looksOf,
+  turnTop,
+  viewItem,
+} from "./angles";
 export { type Arrow, pllArrows } from "./arrows";
 export {
   BIG_SETS,
@@ -103,6 +114,16 @@ export {
   type Trend,
   type Verdict,
 } from "./mastery";
+export {
+  type Level,
+  levelOf,
+  type Memory,
+  needOf,
+  pickNext,
+  recallAt,
+  remember,
+  type Trace,
+} from "./memory";
 export { lastSlotTop, pictureOf, slotOf, turnPicture } from "./pictures";
 export {
   type ReviewCounts,
@@ -117,12 +138,9 @@ export {
   gradeOf,
   median,
   newCard,
-  nextCase,
   recall,
   recogMedian,
   review,
-  roundOf,
-  weakCases,
 } from "./schedule";
 export {
   type AlgPiece,

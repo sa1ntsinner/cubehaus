@@ -12,10 +12,8 @@ import { DefaultScheduler, Rating } from "ts-fsrs";
  *   way and the attempt takes the lower of the two grades.
  * - Each case being learnt has one FSRS card (ts-fsrs `DefaultScheduler`, FSRS-7,
  *   desired retention 0.9, no fuzz, so the same history always gives the same days).
- * - What comes next: the cases due now, earliest first; then the rest, least likely to
- *   be remembered first; never the same case twice running when another is there.
- * - Weak cases (Review): a median above 1.25 times the median of the set's medians, or
- *   two misses among the case's last five attempts.
+ * - The card says when a case is due and feeds mastery (mastery.ts); which case the
+ *   drill shows next is the memory model's (memory.ts), read from the attempts.
  */
 export type Grade = "again" | "hard" | "good" | "easy";
 
@@ -147,75 +145,4 @@ export async function recall(card: string, now: number): Promise<number> {
   if (c.lastReviewAt === null) return 1;
   const days = (now - (c.lastReviewAt as Date).getTime()) / 86_400_000;
   return s.model.forgettingCurve(c as never, Math.max(0, days)) as number;
-}
-
-export type Queued = { caseId: string; dueAt: number; recall: number };
-
-/** The case to show next, or null when there is none. */
-export function nextCase(
-  cases: readonly Queued[],
-  now: number,
-  last: string | null,
-): string | null {
-  const others = cases.filter((c) => c.caseId !== last);
-  const pool = others.length > 0 ? others : cases;
-  const due = pool
-    .filter((c) => c.dueAt <= now)
-    .sort((a, b) => a.dueAt - b.dueAt || (a.caseId < b.caseId ? -1 : 1));
-  if (due[0]) return due[0].caseId;
-  const rest = [...pool].sort(
-    (a, b) => a.recall - b.recall || (a.caseId < b.caseId ? -1 : 1),
-  );
-  return rest[0]?.caseId ?? null;
-}
-
-/** The cases that are slow against the set or often missed, slowest first. */
-export function weakCases(
-  attempts: readonly AttemptLike[],
-  caseIds: readonly string[],
-): string[] {
-  const medians = new Map<string, number>();
-  for (const id of caseIds) {
-    const m = caseMedian(attempts, id);
-    if (m !== null) medians.set(id, m);
-  }
-  const setMedian = median([...medians.values()]);
-  const weak: { id: string; ratio: number }[] = [];
-  for (const id of caseIds) {
-    const last5 = attempts.filter((a) => a.caseId === id).slice(-5);
-    const misses = last5.filter((a) => a.missed).length;
-    const m = medians.get(id);
-    const ratio = m !== undefined && setMedian ? m / setMedian : 0;
-    if (misses >= 2 || (medians.size >= 3 && ratio > WEAK))
-      weak.push({ id, ratio: misses >= 2 ? Number.POSITIVE_INFINITY : ratio });
-  }
-  return weak
-    .sort((a, b) => b.ratio - a.ratio || (a.id < b.id ? -1 : 1))
-    .map((w) => w.id);
-}
-
-/**
- * One round through a whole set, for drilling every case and not only those added: the
- * person's due cards first (earliest first), then the weak cases, then the rest in the
- * order `shuffle` gives. Each case once; the case just drilled does not open the round.
- */
-export function roundOf(
-  cards: readonly Queued[],
-  caseIds: readonly string[],
-  weak: readonly string[],
-  now: number,
-  last: string | null,
-  shuffle: (ids: readonly string[]) => string[],
-): string[] {
-  const known = new Set(caseIds);
-  const due = cards
-    .filter((c) => known.has(c.caseId) && c.dueAt <= now)
-    .sort((a, b) => a.dueAt - b.dueAt || (a.caseId < b.caseId ? -1 : 1))
-    .map((c) => c.caseId);
-  const first = new Set(due);
-  for (const id of weak) if (known.has(id)) first.add(id);
-  const round = [...first, ...shuffle(caseIds.filter((id) => !first.has(id)))];
-  if (round.length > 1 && round[0] === last)
-    round.push(round.shift() as string);
-  return round;
 }

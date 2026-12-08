@@ -752,6 +752,7 @@ export async function openSeed(seed: Seed): Promise<DbState> {
       session.id,
     );
   if (seed.state.startsWith("train")) await seedTrainer(store);
+  if (seed.state.startsWith("train-angles")) await seedAngles(store);
   if (seed.state.startsWith("train-ollcp")) await seedOllcp(store);
   if (seed.state.startsWith("train-mastery"))
     await seedMastery(
@@ -1161,6 +1162,87 @@ async function seedTrainer(store: Store): Promise<void> {
       const { card } = await newCard(c.id, now);
       await store.trainer.putCase({ setId, caseId: c.id, card, dueAt: now });
     }
+}
+
+/**
+ * A person who has named PLLs at one look for ten days, every case from every angle, and
+ * drilled eight of them on the cube: G perms slower, Ga from the back the slowest, Gc from
+ * the left often missed, Rb taken for Ra now and then, so What to work on and the drill's
+ * results by angle show a real spread. Deterministic.
+ */
+async function seedAngles(store: Store): Promise<void> {
+  const [{ loadTrainerSet, newCard, turnTop }, { LL_SETUPS }] =
+    await Promise.all([
+      import("@cubehaus/algs/trainer"),
+      import("@cubehaus/scramble/ll-setups"),
+    ]);
+  const now = Date.now();
+  const pll = await loadTrainerSet("pll");
+  let s = 7;
+  const rng = () => {
+    s = (s * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return s / 2_147_483_648;
+  };
+  const day = 86_400_000;
+  let n = 0;
+  for (let d = 9; d >= 0; d--)
+    for (const c of pll)
+      for (let auf = 0; auf < 4; auf++) {
+        if (rng() < 0.15) continue;
+        const g = c.label.startsWith("G");
+        let ms = (g ? 1_750 : 1_150) + rng() * 500;
+        if (c.label === "Ga" && auf === 2) ms = 2_700 + rng() * 400;
+        if (c.label === "Ab" && auf === 1) ms = 2_100 + rng() * 300;
+        const wrong =
+          (c.label === "Gc" && auf === 3 && d < 4) ||
+          (c.label === "Rb" && rng() < 0.2) ||
+          rng() < 0.02;
+        await store.trainer.addAttempt({
+          id: `angles-${n}`,
+          setId: "tr-pll",
+          caseId: c.id,
+          mode: "picture",
+          auf,
+          scramble: wrong
+            ? (pll.find((x) => x.label === (c.label === "Rb" ? "Ra" : "T"))
+                ?.id ?? null)
+            : null,
+          recogMs: Math.round(ms),
+          execMs: 0,
+          missed: wrong,
+          grade: wrong ? "again" : "good",
+          at: now - d * day - 3 * 3_600_000 + n++ * 4_000,
+        });
+      }
+  for (const label of ["T", "Ga", "Gb", "Ua", "Ub", "Z", "H", "Jb"]) {
+    const c = pll.find((x) => x.label === label);
+    const setup = c ? LL_SETUPS[c.id]?.[0] : undefined;
+    if (!c || !setup) continue;
+    const { card } = await newCard(c.id, now);
+    await store.trainer.putCase({
+      setId: "pll",
+      caseId: c.id,
+      card,
+      dueAt: now,
+    });
+    for (let d = 3; d >= 1; d--)
+      for (let turn = 0; turn < 4; turn++) {
+        const slow = label === "Ga" && turn === 2 ? 1_400 : 0;
+        await store.trainer.addAttempt({
+          id: `angles-drill-${n}`,
+          setId: "pll",
+          caseId: c.id,
+          mode: "scramble",
+          auf: 0,
+          scramble: turnTop(setup, turn),
+          recogMs: null,
+          execMs: Math.round(1_600 + slow + rng() * 600),
+          missed: label === "Jb" && turn === 1 && d === 1,
+          grade: "good",
+          at: now - d * day + n++ * 30_000,
+        });
+      }
+  }
 }
 
 /** OLLCP's shots: two cases of OLL 2 and one of OLL 27 in the drills, due now. */

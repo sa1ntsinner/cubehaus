@@ -3,10 +3,7 @@ import { Alg } from "cubing/alg";
 import { describe, expect, it } from "vitest";
 import { trainerSet } from "./index";
 import {
-  type Answer,
   canonOf,
-  caseWeights,
-  drawCase,
   FAMILIES,
   factsOf,
   familyOf,
@@ -16,7 +13,6 @@ import {
   twoSides,
   twoSideTable,
   viewOf,
-  weakest,
 } from "./recognition";
 
 const pll = trainerSet("pll");
@@ -175,100 +171,5 @@ describe("the one-look views of OLL", () => {
       owner.set(sighting.canon, sighting.caseId);
     }
     expect(new Set(owner.values()).size).toBe(oll.length);
-  });
-});
-
-describe("which case comes next", () => {
-  const ids = ["a", "b", "c"];
-  const answer = (caseId: string, ms: number, wrong = false): Answer => ({
-    caseId,
-    ms,
-    wrong,
-  });
-
-  it("weighs a missed or slow case above a clean one, and an unseen one between", () => {
-    const answers = [
-      ...Array.from({ length: 6 }, () => answer("a", 900)),
-      ...Array.from({ length: 3 }, () => answer("b", 900)),
-      ...Array.from({ length: 3 }, () => answer("b", 900, true)),
-    ];
-    const weights = caseWeights(ids, answers);
-    expect(weights.get("a")).toBe(1);
-    expect(weights.get("b")).toBe(2.5);
-    expect(weights.get("c")).toBe(2);
-    const slow = caseWeights(
-      ["a", "d"],
-      [
-        ...Array.from({ length: 6 }, () => answer("a", 1000)),
-        ...Array.from({ length: 2 }, () => answer("d", 1500)),
-      ],
-    );
-    expect(slow.get("d")).toBeGreaterThan(slow.get("a") as number);
-    expect(slow.get("d")).toBeLessThanOrEqual(3);
-  });
-
-  it("reads only the last six answers of a case", () => {
-    const answers = [
-      ...Array.from({ length: 4 }, () => answer("a", 900, true)),
-      ...Array.from({ length: 6 }, () => answer("a", 900)),
-    ];
-    expect(caseWeights(["a"], answers).get("a")).toBe(1);
-  });
-
-  it("never repeats the case just shown, and draws by weight", () => {
-    let seed = 5;
-    const rng = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 2 ** 32;
-    };
-    const answers = [
-      ...Array.from({ length: 6 }, () => answer("a", 900)),
-      ...Array.from({ length: 6 }, () => answer("b", 900, true)),
-      ...Array.from({ length: 6 }, () => answer("c", 900)),
-    ];
-    const counts = { a: 0, b: 0, c: 0 };
-    let last: string | null = null;
-    for (let n = 0; n < 3000; n++) {
-      const next = drawCase(ids, answers, last, rng) as "a" | "b" | "c";
-      expect(next).not.toBe(last);
-      counts[next]++;
-      last = next;
-    }
-    expect(counts.b).toBeGreaterThan(counts.a);
-    expect(counts.b).toBeGreaterThan(counts.c);
-    expect(drawCase(["a"], answers, "a", rng)).toBe("a");
-    expect(drawCase([], answers, null, rng)).toBeNull();
-  });
-
-  it("lists the weak cases heaviest first, and no clean one", () => {
-    const answers = [
-      ...Array.from({ length: 6 }, () => answer("a", 900)),
-      ...Array.from({ length: 6 }, () => answer("b", 900, true)),
-      answer("c", 900, true),
-      answer("c", 900),
-    ];
-    const weak = weakest(ids, answers);
-    expect(weak.map((figure) => figure.caseId)).toEqual(["b", "c"]);
-    expect(weak[0]).toMatchObject({ seen: 6, missed: 6, ms: null });
-  });
-
-  it("reads a long recognition history once when listing weak cases", () => {
-    const cases = Array.from({ length: 57 }, (_, index) => `oll-${index + 1}`);
-    let reads = 0;
-    const answers = Array.from({ length: 100_000 }, (_, index) => {
-      const id = cases[index % cases.length] as string;
-      return {
-        get caseId() {
-          reads++;
-          return id;
-        },
-        ms: 900,
-        wrong: index % cases.length === 2,
-      };
-    });
-    expect(weakest(cases, answers)).toEqual([
-      { caseId: "oll-3", seen: 6, missed: 6, ms: null, weight: 4 },
-    ]);
-    expect(reads).toBeLessThanOrEqual(answers.length);
   });
 });

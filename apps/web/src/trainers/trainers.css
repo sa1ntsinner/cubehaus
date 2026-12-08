@@ -796,54 +796,73 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   }
 }
 
-/* The cases that come up most. */
-[data-part="tr-weak"] {
+/* What to work on: each case with its level, its usual time and its angles. */
+[data-part="tr-board-cases"] {
   margin-top: var(--s6);
 }
-[data-part="tr-weak"] > h2 {
+[data-part="tr-board-cases"] > h2 {
   margin: 0 0 var(--s2);
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--dim);
 }
-[data-part="tr-weak"] > ul {
+[data-part="tr-board-cases"] > ul {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-[data-part="tr-weak"] li {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--s3);
-  min-height: 48px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
+  column-gap: var(--s6);
 }
-[data-part="tr-weak-name"] {
-  font: 400 15px / 1 var(--font-mono);
+[data-part="tr-board-cases"] > ul > [data-case] {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name level time"
+    "looks looks looks";
+  align-items: baseline;
+  column-gap: var(--s3);
+  row-gap: var(--s2);
+  padding-block: var(--s3);
+  border-top: 1px solid var(--group-rule, var(--line));
 }
-[data-part="tr-weak-figures"] {
-  font: 400 13px / 1.4 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--gutter);
+[data-part="tr-case-name"] {
+  grid-area: name;
+  font: 500 16px / 1.2 var(--font-mono);
+  color: var(--ink);
 }
-[data-part="tr-weak-views"] {
+[data-part="tr-case-level"] {
+  grid-area: level;
+  font-size: 15px;
+  color: var(--dim);
+}
+[data-level="learning"] > [data-part="tr-case-level"] {
+  color: var(--ink);
+}
+[data-part="tr-case-time"] {
+  grid-area: time;
   display: flex;
   gap: var(--s2);
+  font: 400 15px / 1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
-[data-part="tr-weak-views"] > svg {
-  width: 44px;
+[data-part="tr-case-diff"] {
+  color: var(--gutter);
 }
-/* A narrow phone: the pictures take a line of their own under the name and figures, so
-   the figures are not squeezed a word a line (Russian at 320 px). */
-@media (max-width: 400px) {
-  [data-part="tr-weak"] li {
-    grid-template-columns: 64px minmax(0, 1fr);
-    row-gap: var(--s1);
-    padding-block: var(--s2);
+[data-part="tr-case-diff"][data-faster] {
+  color: var(--pb);
+}
+/* A wide window: a case reads on one line, its angles beside its figures. */
+@media (min-width: 900px) {
+  [data-part="tr-board-cases"] > ul > [data-case] {
+    grid-template-columns: 52px 128px 136px minmax(0, 1fr);
+    grid-template-areas: "name level time looks";
+    align-items: center;
   }
-  [data-part="tr-weak-views"] {
-    grid-column: 1 / -1;
-  }
+}
+[data-part="tr-board-cases"] > [data-action="tr-board-all"] {
+  margin-top: var(--s3);
 }
 
 /* ---- the guide: a page to read ---- */

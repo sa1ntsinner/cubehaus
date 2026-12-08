@@ -1011,11 +1011,12 @@ test("OLLCP: the OLL tiles open a group, its cases open and go into a drill", as
   await expect(part(page, "train-answer")).toContainText("R");
 });
 
-// The first five draws recorded with the original eager loader and the same seeds.
+// The first five draws with the same seeds: the whole set's drill drawn by the memory
+// model since 2026-12-08 (a case never drilled each time), Review's queue as before.
 const ollcpDraws = {
   drill: {
-    file: "oll-43-45",
-    labels: ["OLL 43-4", "OLL 25-2", "OLL 40-2", "OLL 2-3", "OLL 23-4"],
+    file: "oll-01-03",
+    labels: ["OLL 2-3", "OLL 37-2", "OLL 29-4", "OLL 45-3", "OLL 55-3"],
   },
   review: {
     file: "oll-07-09",

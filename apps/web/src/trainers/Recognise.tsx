@@ -1,11 +1,7 @@
 import {
-  type Answer,
-  drawCase,
   identifyingFacts,
-  sightings,
   twoSideTable,
   viewOf,
-  weakest,
 } from "@cubehaus/algs/recognition";
 import {
   confusions,
@@ -35,8 +31,10 @@ import {
 import { strayControl } from "../input/focus-intent";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { Segmented } from "../screens/Segmented";
+import { LookBoard } from "./LookBoard";
 import { LOG, lookAttempt, lookPick } from "./log";
 import "./look-alikes.css";
+import { caseBoard, drawView, lookTable } from "./look-memory";
 import { SideView } from "./SideView";
 import {
   chance,
@@ -95,8 +93,9 @@ function Tile({
 
 /**
  * Naming a last-layer case at one look (DESIGN.md section 14c): the top and two side
- * rows from one fixed angle, a U turn and the colours drawn at random, and the set's own
- * pictures to answer with. Time runs from the picture to the answer.
+ * rows from one fixed angle, the case and its angle chosen by the memory model (every case
+ * at every angle is its own item), the colours at random, and the set's own pictures to
+ * answer with. Time runs from the picture to the answer.
  */
 export function Recognise({
   app,
@@ -159,14 +158,10 @@ export function Recognise({
           ) ?? null),
     [cases, set, group],
   );
-  const answers = useMemo<Answer[]>(
-    () =>
-      (attempts ?? []).map((attempt) => ({
-        caseId: attempt.caseId,
-        ms: attempt.recogMs ?? 0,
-        wrong: attempt.missed,
-      })),
-    [attempts],
+  // Each case's look at each of its angles: angles that look alike are one item.
+  const looks = useMemo(
+    () => (cases ? lookTable(cases, set) : null),
+    [cases, set],
   );
   const tiers = useMemo(
     () => (cases ? rivalTiers(set, cases) : null),
@@ -176,8 +171,16 @@ export function Recognise({
     () => confusions((attempts ?? []).map(lookPick)),
     [attempts],
   );
-  const latest = useRef({ answers, pool, tiers, confused, mode, cases });
-  latest.current = { answers, pool, tiers, confused, mode, cases };
+  const latest = useRef({
+    attempts,
+    looks,
+    pool,
+    tiers,
+    confused,
+    mode,
+    cases,
+  });
+  latest.current = { attempts, looks, pool, tiers, confused, mode, cases };
 
   /** Look-alikes: the case and its rivals, shuffled. */
   const optionsOf = useCallback((c: TrainerCaseData) => {
@@ -201,19 +204,24 @@ export function Recognise({
     }
     return found;
   }, []);
+  // What comes next: the memory model's choice of case and look, at the look's angle
+  // shown longest ago (look-memory.ts).
   const draw = useCallback(
-    (last: string | null) => {
-      const from = latest.current.pool;
-      if (!from) return;
-      const id = drawCase(
-        from.map((c) => c.id),
-        latest.current.answers,
-        last,
-        chance,
-      );
-      const c = from.find((each) => each.id === id);
-      if (!c) return;
-      const auf = Math.floor(chance() * 4);
+    (last: Shown | null) => {
+      const { pool: from, looks, attempts } = latest.current;
+      if (!from || !looks) return;
+      const picked = drawView({
+        pool: from,
+        looks,
+        attempts: attempts ?? [],
+        shown: last
+          ? `${last.c.id}@${looks.get(last.c.id)?.[last.auf] ?? 0}`
+          : null,
+        now: Date.now(),
+        rng: chance,
+      });
+      if (!picked) return;
+      const { c, angle: auf } = picked;
       const colour = set === "pll" ? Math.floor(chance() * 4) : 0;
       typed.current = { text: "", at: 0 };
       setResult(null);
@@ -227,7 +235,8 @@ export function Recognise({
     },
     [set, optionsOf],
   );
-  const ready = pool !== null && attempts !== null && mode !== null;
+  const ready =
+    pool !== null && attempts !== null && mode !== null && looks !== null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: replace the old case before the new group or answers are painted.
   useLayoutEffect(() => {
     if (ready) draw(null);
@@ -266,7 +275,7 @@ export function Recognise({
     },
     [shown, add, set],
   );
-  const onward = useCallback(() => draw(shown?.c.id ?? null), [draw, shown]);
+  const onward = useCallback(() => draw(shown), [draw, shown]);
   useEffect(() => {
     if (!result) return;
     if (!result.right) {
@@ -460,15 +469,12 @@ export function Recognise({
     () => (set === "pll" && cases ? twoSideTable(cases) : null),
     [set, cases],
   );
-  const weak = useMemo(
+  const board = useMemo(
     () =>
-      pool
-        ? weakest(
-            pool.map((c) => c.id),
-            answers,
-          )
-        : [],
-    [pool, answers],
+      pool && looks && attempts
+        ? caseBoard({ pool, looks, attempts, kind: set, now: Date.now() })
+        : null,
+    [pool, looks, attempts, set],
   );
 
   if (!pool || !shown || !cases)
@@ -646,38 +652,14 @@ export function Recognise({
           ...(figures.ms === null ? [] : [t.median(figures.ms)]),
         ]}
       />
-      {weak.length > 0 && (
-        <section data-part="tr-weak">
-          <h2>{t.look.weak}</h2>
-          <ul>
-            {weak.map((figure) => {
-              const c = cases.find((each) => each.id === figure.caseId);
-              if (!c) return null;
-              const seen = sightings([c], set === "oll");
-              const views = [
-                ...new Map(seen.map((s) => [s.canon, s.view])).values(),
-              ];
-              return (
-                <li key={c.id}>
-                  <span data-part="tr-weak-name">{c.label}</span>
-                  <span data-part="tr-weak-figures">
-                    {[
-                      ...(figure.missed > 0
-                        ? [t.look.missedOf(figure.missed, figure.seen)]
-                        : []),
-                      ...(figure.ms === null ? [] : [t.median(figure.ms)]),
-                    ].join(" · ")}
-                  </span>
-                  <span data-part="tr-weak-views">
-                    {views.map((each) => (
-                      <SideView key={each} view={each} faces={faces} />
-                    ))}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+      {board && (
+        <LookBoard
+          cases={board.cases}
+          typical={board.typical}
+          set={set}
+          faces={faces}
+          t={t}
+        />
       )}
     </section>
   );

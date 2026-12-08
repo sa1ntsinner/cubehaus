@@ -2,6 +2,8 @@ import type { OllcpCaseData, OllcpGroup } from "@cubehaus/algs/ollcp";
 import {
   type AlgPiece,
   algUnits,
+  angleFromScramble,
+  angleKind,
   bigShape,
   bigSize,
   caseMedian,
@@ -11,19 +13,17 @@ import {
   lastSlotTop,
   loadTrainerSet,
   lookalikesFor,
+  lookOf,
   masteryOf,
   median,
   newCard,
-  nextCase,
   pictureOf,
   pllArrows,
   poolToday,
   puzzleOf,
-  recall,
   recolour,
   review,
   reviewQueue,
-  roundOf,
   type SetId,
   slotAlg,
   slotMirrored,
@@ -31,7 +31,7 @@ import {
   type TrainerCaseData,
   type TrainPuzzle,
   turnScramble,
-  weakCases,
+  turnTop,
 } from "@cubehaus/algs/trainer";
 import {
   CROSS_COLOURS,
@@ -68,6 +68,7 @@ import {
   replayDrillChanges,
 } from "../db/drill-journal";
 import { inMacDesktopApp } from "../desktop-widgets";
+import { aimAngle, drillMemory, nextDrillCase } from "../drill-angles";
 import {
   type DrillWalk,
   pickOther,
@@ -131,6 +132,9 @@ import {
   type TrainSet,
   unmeasured,
 } from "../train-state";
+import { LookCells } from "../trainers/LookBoard";
+import { lookFigures } from "../trainers/look-memory";
+import { lookWords } from "../trainers/look-words";
 import { WIDGET_SET_KEY, widgetsChanged } from "../widget-snapshot";
 import { Choice } from "./Choice";
 import { DrillResults } from "./DrillResults";
@@ -1876,17 +1880,12 @@ const pinnedTurn =
     ? new URLSearchParams(location.search).get("test-turn")
     : null;
 
-/** The ids in random order (test builds with `?test-turn` keep them in order). */
-const shuffle = (ids: readonly string[]): string[] => {
-  const out = [...ids];
-  if (pinnedTurn !== null) return out;
-  for (let i = out.length - 1; i > 0; i--) {
-    const value = new Uint32Array(1);
-    crypto.getRandomValues(value);
-    const j = (value[0] as number) % (i + 1);
-    [out[i], out[j]] = [out[j] as string, out[i] as string];
-  }
-  return out;
+/** The drill's chance: fixed in test builds with `?test-turn`, so a draw is known. */
+const drillChance = (): number => {
+  if (pinnedTurn !== null) return 0;
+  const value = new Uint32Array(1);
+  crypto.getRandomValues(value);
+  return (value[0] as number) / 2 ** 32;
 };
 
 const random4 = () => {
@@ -1950,6 +1949,13 @@ export function Practice({
 }) {
   const t = words.train;
   const store = app.trainer();
+  const heldFaces = useContext(Held);
+  // A last-layer set's cases have angles (drill-angles.ts); null for any other set.
+  const kind = angleKind(set);
+  const caseById = useMemo(
+    () => new Map(cases.map((each) => [each.id, each])),
+    [cases],
+  );
   const [shown, setShown] = useState<Shown | null>(null);
   const [drill, setDrill] = useState<Drill>(() => showCase(true, split));
   // The attempt as the input sees it, ahead of the next render: two events can arrive
@@ -2032,8 +2038,6 @@ export function Practice({
   if (!started) held.current = fresh;
   const today = held.current;
   const pool = onlyWeak ? (done ? [] : (today?.order ?? [])) : ids;
-  // The whole set is drilled in rounds: due and weak cases first, then the rest shuffled.
-  const round = useRef<string[]>([]);
   // What was shown, for ← and →: the scramble walk, as Slow turning's (drill-session.ts).
   const walk = useRef<DrillWalk<Shown>>({ items: [], at: -1 });
   // Each case's scramble shown last: the next one for it is another.
@@ -2197,45 +2201,21 @@ export function Practice({
         id = queue.current.shift() ?? null;
         if (!id) setDone(true);
         else reviewed.current.add(id);
-      } else if (whole) {
-        if (round.current.length === 0) {
-          const queued = await Promise.all(
-            current.map(async (r) => ({
-              caseId: r.caseId,
-              dueAt: r.dueAt,
-              recall: await recall(r.card, now),
-            })),
-          );
-          if (draw !== sequence.current) return;
-          round.current = roundOf(
-            queued,
-            pool,
-            weakCases(live.current.attempts, pool),
-            now,
-            last,
-            shuffle,
-          );
-        }
-        round.current = round.current.filter(wanted);
-        if (round.current.length === 0)
-          round.current = shuffle(pool.filter(wanted)).filter(
-            (each) => each !== last || left?.size === 1,
-          );
-        id = round.current.shift() ?? null;
       } else {
-        const queued = await Promise.all(
-          current.map(async (r) => ({
-            caseId: r.caseId,
-            dueAt: r.dueAt,
-            recall: await recall(r.card, now),
-          })),
+        // The memory model's choice among the cases wanted today (drill-angles.ts): a
+        // missed case soon again, every case in turn, new ones steadily, the rest by need.
+        // With Mine, the cases added; with All, the whole set.
+        const ids = (whole ? pool : current.map((r) => r.caseId)).filter(
+          wanted,
         );
-        if (draw !== sequence.current) return;
-        id = nextCase(
-          queued.filter((each) => wanted(each.caseId)),
-          now,
+        id = nextDrillCase({
+          ids,
+          memory: drillMemory(live.current.attempts, caseById, kind),
           last,
-        );
+          now,
+          rng: drillChance,
+          newEvery: whole ? 1 : 3,
+        });
       }
       let data: TrainerCaseData | undefined;
       if (loadCase) {
@@ -2243,10 +2223,8 @@ export function Practice({
           if (id) data = await loadCase(id);
         } catch {
           // Keep the draw, so a later press can retry this group.
-          if (id && draw === sequence.current) {
-            if (onlyWeak) queue.current.unshift(id);
-            else if (whole) round.current.unshift(id);
-          }
+          if (id && draw === sequence.current && onlyWeak)
+            queue.current.unshift(id);
           return;
         } finally {
           if (draw === sequence.current) drawing.current = false;
@@ -2266,7 +2244,20 @@ export function Practice({
       // A last-slot case's pair stands where its insert wants it: no U turn before. The
       // last two centres and edges of a big cube are held as their algorithm starts too.
       const held = isLastSlot(set) || (isBig(set) && set !== "four-parity");
-      const auf = held && byPicture ? 0 : random4();
+      // A last-layer case: the angle it is met at, from the memory of each of its looks.
+      const known = data ?? caseById.get(id ?? "");
+      const aim =
+        kind && known && id
+          ? aimAngle({
+              c: known,
+              kind,
+              memory: drillMemory(live.current.attempts, caseById, kind),
+              attempts: live.current.attempts,
+              now,
+              rng: drillChance,
+            })
+          : null;
+      const auf = held && byPicture ? 0 : (aim ?? random4());
       // A last-layer case comes up with any side in front; an F2L or last-slot case is
       // its slot's, so its colours stay.
       // A CMLL scramble keeps its sides too: the blocks are the left and the right.
@@ -2289,10 +2280,21 @@ export function Practice({
       if (byPicture) walk.current = walkPush(walk.current, picture);
       // The first case of a sitting comes up on arrival, unasked: its wait is not reading.
       moveDrill(showCase(byPicture, split, last !== null));
-      const showScramble = (text: string) => {
+      const showScramble = (written: string) => {
+        // On the real cube the top is turned at the end so the case stands at the angle
+        // chosen; the angle kept is the one the scramble makes.
+        let text = written;
+        let met = picture.auf;
+        if (!byPicture && kind && known) {
+          const from = angleFromScramble(known, written, kind);
+          if (from !== null && aim !== null) {
+            text = turnTop(written, aim - from);
+            met = angleFromScramble(known, text, kind) ?? aim;
+          } else if (from !== null) met = from;
+        }
         if (byPicture) setPictureScramble({ picture, text });
         else {
-          const entry = { ...picture, scramble: text };
+          const entry = { ...picture, auf: met, scramble: text };
           setShown(entry);
           walk.current = walkPush(walk.current, entry);
         }
@@ -2370,6 +2372,8 @@ export function Practice({
       loadCase,
       moveDrill,
       todayQueue,
+      kind,
+      caseById,
     ],
   );
 
@@ -2878,6 +2882,9 @@ export function Practice({
   // In the set's own order, so equal lines stand the same way every time.
   const place = (caseId: string) =>
     cases.findIndex((each) => each.id === caseId);
+  // A last-layer set: each case's figures from each angle it was met at.
+  const angleMemory =
+    resultsOpen && kind ? drillMemory(attempts, caseById, kind) : null;
   const resultRows = resultsOpen
     ? [...masteries]
         .sort((a, b) => place(a.caseId) - place(b.caseId))
@@ -2890,6 +2897,22 @@ export function Practice({
             picture: data ? (
               <Picture set={set} stickers={stickersOf(set, data, 0)} />
             ) : null,
+            angles:
+              data && kind && angleMemory ? (
+                <LookCells
+                  looks={lookFigures(
+                    data,
+                    [0, 1, 2, 3].map((a) => lookOf(data, a, kind)),
+                    angleMemory.looks,
+                    angleMemory.typical,
+                    Date.now(),
+                    kind,
+                  )}
+                  faces={heldFaces ?? {}}
+                  words={lookWords[ru ? "ru" : "en"]}
+                  time={format}
+                />
+              ) : undefined,
           };
         })
     : [];

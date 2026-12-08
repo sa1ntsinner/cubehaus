@@ -20,7 +20,8 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  * - `tr-pair`: `caseId` the level, `scramble` the scramble and, after ` // `, the cross,
  *   `recogMs` the time to answer; `grade` is `good` with place and orientation right,
  *   `hard` with the place right alone, `again` otherwise.
- * - `tr-pll`, `tr-oll`: `caseId` the case shown, `auf` the U turn it was shown at,
+ * - `tr-pll`, `tr-oll`: `caseId` the case shown, `auf` the angle it was shown at (the
+ *   U turns its picture in Algorithms is turned by; docs/data-format.md),
  *   `recogMs` the time to name it; on a wrong answer `scramble` is the id of the case
  *   picked (null on a right one, and on rows from before 2026-12-07), so the trainer
  *   knows which cases the person takes for which.

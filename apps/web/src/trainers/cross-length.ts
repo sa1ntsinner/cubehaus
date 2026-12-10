@@ -1,6 +1,6 @@
 import { checkSolution } from "@cubehaus/cube/plan";
 import type { TrainerAttempt } from "@cubehaus/storage";
-import { LOG, type OwnCross } from "./log";
+import { crossLengths, type OwnCross } from "./log";
 
 /**
  * How long the person's own cross was, against the shortest (DESIGN.md section 14c,
@@ -12,30 +12,7 @@ import { LOG, type OwnCross } from "./log";
  */
 
 export type { OwnCross };
-
-/** A turn of the whole cube is not a move. */
-const turnsIn = (moves: readonly string[]) =>
-  moves.filter((move) => !/^[xyz]/.test(move)).length;
-
-/** The shortest cross and the person's own of a cross attempt; null where not known. */
-export function crossLengths(attempt: TrainerAttempt): {
-  optimum: number | null;
-  own: number | null;
-  moves: string[] | null;
-} {
-  const parts =
-    attempt.setId === LOG.cross ? (attempt.scramble?.split(" // ") ?? []) : [];
-  const shortest = Number(parts[1]);
-  const optimum = Number.isInteger(shortest) && shortest > 0 ? shortest : null;
-  const kept = parts[4]?.trim() ?? "";
-  if (!kept) return { optimum, own: null, moves: null };
-  if (/^\d+$/.test(kept)) {
-    const count = Number(kept);
-    return { optimum, own: count > 0 ? count : null, moves: null };
-  }
-  const moves = kept.split(/\s+/);
-  return { optimum, own: turnsIn(moves), moves };
-}
+export { crossLengths };
 
 /** Attempts with a known length: the share no longer than optimum + 1, the mean excess. */
 export type LengthFigures = { count: number; within: number; excess: number };

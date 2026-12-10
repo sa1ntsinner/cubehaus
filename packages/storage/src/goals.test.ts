@@ -60,9 +60,16 @@ test("solves in a span: every live one with its puzzle and inspection, a DNF too
 
 test("trainer attempts in a span, with what says whether each went right", async () => {
   const attempt = (id: string, set: string, at: number, missed = 0) => ({
-    sql: `INSERT INTO trainer_attempt (id, set_id, case_id, mode, auf, exec_ms, missed,
-      grade, at, updated_at) VALUES (?, ?, 'c', 'picture', 0, 0, ?, ?, ?, 1)`,
-    params: [id, set, missed, missed ? "again" : "good", at],
+    sql: `INSERT INTO trainer_attempt (id, set_id, case_id, mode, auf, scramble, exec_ms,
+      missed, grade, at, updated_at) VALUES (?, ?, 'c', 'picture', 0, ?, 0, ?, ?, ?, 1)`,
+    params: [
+      id,
+      set,
+      set === "tr-cross" ? "R U F // 7 // 8 // 15 // 8" : "pll-x",
+      missed,
+      missed ? "again" : "good",
+      at,
+    ],
   });
   await db.batch([
     attempt("1", "pll", 50),
@@ -78,6 +85,7 @@ test("trainer attempts in a span, with what says whether each went right", async
       missed: true,
       grade: "again",
       at: 150,
+      scramble: null,
     },
     {
       setId: "tr-cross",
@@ -86,6 +94,8 @@ test("trainer attempts in a span, with what says whether each went right", async
       missed: false,
       grade: "good",
       at: 160,
+      // Cross keeps the lengths of its plan there; no other row's is read.
+      scramble: "R U F // 7 // 8 // 15 // 8",
     },
   ]);
 });

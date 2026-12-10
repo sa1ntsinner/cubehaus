@@ -25,6 +25,14 @@ import {
   planText,
   weekdayOf,
 } from "./model";
+import { starterGoals, workOf } from "./plan";
+
+const goalKey = (goal: Goal) =>
+  goal.kind === "drill"
+    ? `drill:${goal.set}`
+    : goal.bound === "max"
+      ? `${goal.kind}:max`
+      : goal.kind;
 
 // 2026-12-08 is a Tuesday. Times are local, so the rules hold in any zone the tests run in.
 const at = (day: string, hour: number, minute = 0) => {
@@ -349,5 +357,97 @@ describe("the plan", () => {
     ).toEqual([
       { id: "d", kind: "slow", target: 9999, days: 127, createdAt: 0 },
     ]);
+  });
+});
+
+describe("the cross plan's length", () => {
+  const cross = (scramble: string, hour = 10) =>
+    row({ setId: "tr-cross", scramble, at: at("2026-12-08", hour) });
+
+  test("the day's share of plans no longer than the shortest + 1, in whole percent", () => {
+    const day = tallies({
+      ...empty,
+      attempts: [
+        cross("R U F // 7 // 8 // 15 // 8"),
+        cross("R U F // 6 // 7 // 15 // 9"),
+        cross("R U F // 5 // 6 // 15 // 5"),
+        // No length given: not in the share.
+        cross("R U F // 7 // 8 // 15"),
+      ],
+    }).get("2026-12-08");
+    expect(doneOf({ kind: "cross-plan" }, day)).toBe(66);
+    // The attempts still count for the cross goal.
+    expect(doneOf({ kind: "cross" }, day)).toBe(4);
+    expect(
+      doneOf({ kind: "cross-plan" }, tallies(empty).get("2026-12-08")),
+    ).toBe(0);
+  });
+
+  test("a target over 100 % is read as 100", () => {
+    expect(
+      parsePlan(
+        JSON.stringify({
+          goals: [
+            {
+              id: "p",
+              kind: "cross-plan",
+              target: 140,
+              days: 127,
+              createdAt: 0,
+            },
+          ],
+        }),
+      ),
+    ).toEqual([
+      { id: "p", kind: "cross-plan", target: 100, days: 127, createdAt: 0 },
+    ]);
+  });
+});
+
+describe("competition runs", () => {
+  test("a day's finished runs are what the goal counts", () => {
+    const tally = tallies({
+      ...empty,
+      competition: [
+        { day: "2026-12-08", count: 1 },
+        { day: "2026-12-07", count: 2 },
+      ],
+    });
+    expect(doneOf({ kind: "competition" }, tally.get("2026-12-08"))).toBe(1);
+    expect(doneOf({ kind: "competition" }, tally.get("2026-12-07"))).toBe(2);
+  });
+});
+
+describe("the targeted day", () => {
+  const MON = 1;
+  const SUN = 64;
+  test("holds the day of targeted work, each kind once, with its weekdays", () => {
+    const made = starterGoals("targeted", 1000);
+    expect(made.map((each) => [goalKey(each), each.target, each.days])).toEqual(
+      [
+        ["cross", 20, 127],
+        ["cross-plan", 80, 127],
+        ["cross-pair", 10, 127],
+        ["slow", 20, 127],
+        ["look-pll", 150, MON | 4 | 16 | SUN],
+        ["look-oll", 150, 2 | 8 | 32],
+        ["drill:f2l", 30, 127],
+        ["inspection", 8, 127],
+        ["solves:max", 100, 127],
+        ["competition", 1, SUN],
+      ],
+    );
+    const ceiling = made.find((each) => each.bound === "max");
+    expect(ceiling).toMatchObject({ night: true, ao12Ms: 12_000 });
+    expect(new Set(made.map((each) => each.id)).size).toBe(made.length);
+    // As stored and read back: ordinary goals.
+    expect(parsePlan(planText(made))).toEqual(made);
+  });
+
+  test("its goals lead into their work", () => {
+    expect(workOf({ kind: "cross-plan" }).route).toBe(
+      "#/trainers/cross/practice",
+    );
+    expect(workOf({ kind: "competition" }).route).toBe("#/competition");
   });
 });

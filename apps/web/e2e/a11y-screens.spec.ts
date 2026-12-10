@@ -207,6 +207,25 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "weak spots, a month of practice",
+    open: async (page) => {
+      await page.goto(
+        "/?state=weak-full&lang=en&theme=light&now=2026-12-13T18:00#/weak",
+      );
+      await expect(part(page, "weak-list")).toBeVisible();
+    },
+  },
+  {
+    name: "weak spots, nothing yet",
+    size: phone,
+    open: async (page) => {
+      await page.goto(
+        "/?state=weak-empty&lang=en&theme=dark&now=2026-12-13T18:00#/weak",
+      );
+      await expect(part(page, "weak-note")).toBeVisible();
+    },
+  },
+  {
     name: "today, the first visit",
     open: async (page) => {
       await page.goto(

@@ -214,6 +214,35 @@ export function slowAttempt(
   };
 }
 
+/** A turn of the whole cube is not a move. */
+const turnsIn = (moves: readonly string[]) =>
+  moves.filter((move) => !/^[xyz]/.test(move)).length;
+
+/**
+ * The shortest cross and the person's own of a cross attempt (cross-length.ts); null where not
+ * known. Here, beside the row it reads, so the day's goals count it without the cube model.
+ */
+export function crossLengths(
+  attempt: Pick<TrainerAttempt, "setId" | "scramble">,
+): {
+  optimum: number | null;
+  own: number | null;
+  moves: string[] | null;
+} {
+  const parts =
+    attempt.setId === LOG.cross ? (attempt.scramble?.split(" // ") ?? []) : [];
+  const shortest = Number(parts[1]);
+  const optimum = Number.isInteger(shortest) && shortest > 0 ? shortest : null;
+  const kept = parts[4]?.trim() ?? "";
+  if (!kept) return { optimum, own: null, moves: null };
+  if (/^\d+$/.test(kept)) {
+    const count = Number(kept);
+    return { optimum, own: count > 0 ? count : null, moves: null };
+  }
+  const moves = kept.split(/\s+/);
+  return { optimum, own: turnsIn(moves), moves };
+}
+
 /** A PLL or OLL answer: the case shown, and the case picked when it was wrong. */
 export function lookPick(attempt: TrainerAttempt): {
   caseId: string;

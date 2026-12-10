@@ -1,3 +1,4 @@
+import { crossLengths } from "../trainers/log";
 import { dayOfMs, tallyKey, type Work } from "./model";
 
 /**
@@ -15,6 +16,8 @@ export type GoalSource = {
   cases: readonly { setId: string; at: number }[];
   /** Active ms by day; null while the activity record is off. */
   active: readonly { day: string; ms: number }[] | null;
+  /** Competition runs finished, by day (competition-runs.ts); none where not read. */
+  competition?: readonly { day: string; count: number }[];
 };
 export type TrainerRow = {
   setId: string;
@@ -24,6 +27,8 @@ export type TrainerRow = {
   missed: boolean;
   grade: string;
   at: number;
+  /** Cross only (`tr-cross`): what the row keeps of the lengths (log.ts). */
+  scramble?: string | null;
 };
 
 /** A day's counts by what they count (model.ts `tallyKey`). */
@@ -68,13 +73,24 @@ export function drillsOn(
 /** What one trainer row counts towards: only work that went right (log.ts says how). */
 export function attemptKeys(row: TrainerRow): string[] {
   switch (row.setId) {
-    case "tr-cross":
+    case "tr-cross": {
       // The cross made; with the pair asked for (`pair-…`), both made is `good`.
-      return row.missed
+      const made = row.missed
         ? []
         : row.caseId.startsWith("pair-") && row.grade === "good"
           ? ["cross", "cross-pair"]
           : ["cross"];
+      // The plan's length, where the person gave theirs: one more with it, and one more
+      // within the shortest + 1.
+      const { optimum, own } = crossLengths({
+        setId: row.setId,
+        scramble: row.scramble ?? null,
+      });
+      if (optimum === null || own === null) return made;
+      return own <= optimum + 1
+        ? [...made, "cross-plan-n", "cross-plan-in"]
+        : [...made, "cross-plan-n"];
+    }
     case "tr-xcross":
       return row.missed ? [] : ["xcross"];
     case "tr-pair":
@@ -130,18 +146,27 @@ export function tallies(
   for (const added of source.cases) bump(dayOf(added.at), "cases");
   if (source.active)
     for (const { day, ms } of source.active) bump(day, "minutes-ms", ms);
+  for (const { day, count } of source.competition ?? [])
+    bump(day, "competition", count);
   return out;
 }
 
 /**
- * What a goal reached in a day's tally. Minutes are whole minutes of active time;
- * inspection is the day's median inspection in whole seconds (0 with none measured), so
- * it is reached when the median is at least the target.
+ * What a goal reached in a day's tally. Minutes are whole minutes of active time; the
+ * cross plan's length is the share in whole percent (66 for two of three); inspection is
+ * the day's median inspection in whole seconds (0 with none measured), so it is reached
+ * when the median is at least the target.
  */
 export function doneOf(goal: Work, tally: Tally | undefined): number {
   if (!tally) return 0;
   if (goal.kind === "minutes")
     return Math.floor((tally.get("minutes-ms") ?? 0) / 60_000);
+  if (goal.kind === "cross-plan") {
+    const n = tally.get("cross-plan-n") ?? 0;
+    return n > 0
+      ? Math.floor(((tally.get("cross-plan-in") ?? 0) * 100) / n)
+      : 0;
+  }
   if (goal.kind === "inspection")
     return (tally.get("inspection-n") ?? 0) > 0
       ? Math.floor((tally.get("inspection-median") ?? 0) / 1000)

@@ -18,7 +18,10 @@ export const GOALS_KEY = "goals.v1";
  * - `cases`: cases put into learning in Algorithms;
  * - `minutes`: active minutes from the activity record;
  * - `inspection`: the day's timed solves inspected no shorter than the target, in whole
- *   seconds: reached when the day's median inspection is at least that long.
+ *   seconds: reached when the day's median inspection is at least that long;
+ * - `cross-plan`: the day's Cross attempts with the person's own length given, the share
+ *   in whole percent whose plan was no longer than the shortest + 1;
+ * - `competition`: competition runs (five ao5 in a row) finished that day.
  *
  * A goal is a minimum unless it says `bound: "max"`: a ceiling, "no more than", which only
  * `solves` takes (the day's timed solves). A plan stored before ceilings existed has no
@@ -37,12 +40,15 @@ export const goalKinds = [
   "cases",
   "minutes",
   "inspection",
+  "cross-plan",
+  "competition",
 ] as const;
 export type GoalKind = (typeof goalKinds)[number];
 
 /** Kinds that open a trainer or Algorithms: they need Algorithms on (Settings). */
 export const algorithmKinds: readonly GoalKind[] = [
   "cross",
+  "cross-plan",
   "cross-pair",
   "xcross",
   "pair",
@@ -85,6 +91,10 @@ export const DEFAULT_AO12_MS = 12_000;
 export const MIN_AO12_MS = 1_000;
 export const MAX_AO12_MS = 600_000;
 
+/** The most a target may be: a share in percent stops at 100. */
+export const maxTargetOf = (kind: GoalKind) =>
+  kind === "cross-plan" ? 100 : MAX_TARGET;
+
 /** A ceiling: no more than its target. */
 export const isCeiling = (goal: { bound?: "max" | undefined }) =>
   goal.bound === "max";
@@ -124,7 +134,7 @@ export function parsePlan(text: string | null | undefined): Goal[] {
     out.push({
       id,
       kind,
-      target: Math.min(target as number, MAX_TARGET),
+      target: Math.min(target as number, maxTargetOf(kind)),
       ...(kind === "solves" && isName(event) ? { event } : {}),
       ...(kind === "drill" ? { set: set as string } : {}),
       ...(max ? { bound: "max" as const } : {}),

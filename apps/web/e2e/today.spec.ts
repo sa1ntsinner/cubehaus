@@ -237,3 +237,72 @@ test("a ceiling and the inspection goal are added from the keys; with inspection
   ).toHaveText("Inspection is off");
   await expect(goal(page, "inspection")).toHaveAttribute("data-off", "true");
 });
+
+test("the targeted day is set up in one press, with its weekdays, and then edited as any plan", async ({
+  page,
+}) => {
+  // Sunday: PLL recognition and the competition are asked for, OLL recognition is not.
+  await page.goto("/?now=2026-12-13T18:00#/today");
+  await expect(part(page, "today-first")).toBeVisible();
+  await page
+    .locator('[data-action="today-starter"][data-starter="targeted"]')
+    .click();
+  const today = page.locator('[data-part="today-list"] > li[data-goal-id]');
+  await expect(today).toHaveCount(9);
+  for (const kind of [
+    "cross",
+    "cross-plan",
+    "cross-pair",
+    "slow",
+    "look-pll",
+    "drill",
+    "inspection",
+    "competition",
+  ])
+    await expect(goal(page, kind)).toHaveCount(1);
+  await expect(page.locator('li[data-bound="max"]')).toHaveCount(1);
+  await expect(count(page, "cross-plan")).toHaveText(/^0\s*\/\s*80\s*%/);
+  const later = page.locator('[data-part="today-later-list"] > li');
+  await expect(later).toHaveCount(1);
+  await expect(later).toContainText("OLL recognition");
+  await expect(later).toContainText("Tue, Thu, Sat");
+
+  // Ordinary goals now: the competition's days and a target are changed in the plan.
+  await page.locator('[data-action="today-edit"]').click();
+  const plan = page.locator('[data-part="today-plan"] > li[data-goal-id]');
+  await expect(plan).toHaveCount(10);
+  await expect(
+    page.locator('[data-part="today-plan"] > li[data-kind="look-pll"]'),
+  ).toContainText("Mon, Wed, Fri, Sun");
+  const competition = page.locator(
+    '[data-part="today-plan"] > li[data-kind="competition"]',
+  );
+  await expect(competition).toContainText("Sun");
+  await competition.locator('[data-action="goal-days"]').click();
+  await competition
+    .locator('[data-action="goal-weekday"][data-day="4"]')
+    .click();
+  await expect(competition).toContainText("Fri, Sun");
+  const crossPlan = page.locator(
+    '[data-part="today-plan"] > li[data-kind="cross-plan"]',
+  );
+  await crossPlan.locator('[data-step="up"]').click();
+  await expect(
+    crossPlan.locator('[data-part="goal-target-edit"]'),
+  ).toHaveAttribute("data-value", "85");
+  // The plan is kept as edited.
+  await page.reload();
+  await page.locator('[data-action="today-edit"]').click();
+  await expect(
+    page.locator('[data-part="today-plan"] > li[data-kind="competition"]'),
+  ).toContainText("Fri, Sun");
+  await expect(
+    page.locator(
+      '[data-part="today-plan"] > li[data-kind="cross-plan"] [data-part="goal-target-edit"]',
+    ),
+  ).toHaveAttribute("data-value", "85");
+  // Pressed again, the ready plan adds nothing it already holds.
+  await expect(
+    page.locator('[data-action="today-starter"][data-starter="targeted"]'),
+  ).toBeDisabled();
+});

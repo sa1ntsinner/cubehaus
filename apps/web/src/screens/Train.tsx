@@ -130,6 +130,7 @@ import {
   showCase,
   storedMember,
   type TrainSet,
+  takeFirstCase,
   unmeasured,
 } from "../train-state";
 import { LookCells } from "../trainers/LookBoard";
@@ -2044,7 +2045,12 @@ export function Practice({
   const lastScramble = useRef(new Map<string, string>());
   // This sitting's attempts, for its summary; the slow ones asked for again come first.
   const [session, setSession] = useState<(SessionEntry & { id: string })[]>([]);
-  const repeat = useRef<string[]>([]);
+  // A case asked for from elsewhere (weak spots) is drawn first, once, then the drill goes
+  // on as it would.
+  const [askedFirst] = useState(() =>
+    takeFirstCase(set, (id) => caseById.has(id)),
+  );
+  const repeat = useRef<string[]>(askedFirst ? [askedFirst] : []);
   const [repeating, setRepeating] = useState(0);
 
   const [dayStart, setDayStart] = useState(() =>
@@ -2923,6 +2929,7 @@ export function Practice({
       data-part="train-drill"
       data-phase={drill.phase}
       data-show={byPicture ? "picture" : "scramble"}
+      data-case-id={shown?.caseId}
       onPointerDown={pointer("down")}
       onPointerUp={pointer("up")}
       onPointerDownCapture={(event) => {

@@ -689,6 +689,8 @@ export function Timer({
             data-size-part="time"
             data-size={sizes.time}
             data-penalty={shown && penaltyOf(shown)}
+            // A result whose solve is still being written: a time, not the empty zero.
+            data-fresh={(settled && justStopped) || undefined}
             data-plus2={shown?.plus2}
             data-record={(shown && record) || undefined}
             data-result-kind={shown?.event === "333mbf" ? "multi" : undefined}

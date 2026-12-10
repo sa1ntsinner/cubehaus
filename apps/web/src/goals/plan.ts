@@ -26,7 +26,9 @@ export const kindChoices: readonly KindChoice[] = [
   { id: "solves", kind: "solves" },
   { id: "solves-max", kind: "solves", bound: "max" },
   { id: "inspection", kind: "inspection" },
+  { id: "competition", kind: "competition" },
   { id: "cross", kind: "cross" },
+  { id: "cross-plan", kind: "cross-plan" },
   { id: "cross-pair", kind: "cross-pair" },
   { id: "xcross", kind: "xcross" },
   { id: "pair", kind: "pair" },
@@ -105,6 +107,10 @@ export function presetsOf(
       return { values: [1, 2, 5], start: 1 };
     case "minutes":
       return { values: [15, 30, 60], start: 30 };
+    case "cross-plan":
+      return { values: [70, 80, 90], start: 80 };
+    case "competition":
+      return { values: [1, 2, 3], start: 1 };
     default:
       return { values: [10, 20, 50], start: 20 };
   }
@@ -112,7 +118,9 @@ export function presetsOf(
 
 /** The stepper's step for a kind's target. */
 export function stepOf(kind: GoalKind, target: number): number {
-  if (kind === "cases" || kind === "inspection") return 1;
+  if (kind === "cases" || kind === "inspection" || kind === "competition")
+    return 1;
+  if (kind === "cross-plan") return 5;
   if (kind === "solves" || kind === "drill" || kind.startsWith("look-"))
     return target < 20 ? 1 : 10;
   return target < 10 ? 1 : 5;
@@ -200,11 +208,21 @@ export function withGoals(
 }
 
 /** Ready plans, one press away: what each holds, in order. */
-export type StarterId = "fundamentals" | "lastLayer" | "full";
-export const starters: Record<
-  StarterId,
-  readonly (Pick<Goal, "kind" | "target"> & { set?: string })[]
-> = {
+export type StarterId = "fundamentals" | "lastLayer" | "full" | "targeted";
+type StarterGoal = Pick<Goal, "kind" | "target"> & {
+  set?: string;
+  bound?: "max";
+  /** The weekdays, Monday the lowest bit; every day when absent. */
+  days?: number;
+};
+const MON = 1;
+const TUE = 2;
+const WED = 4;
+const THU = 8;
+const FRI = 16;
+const SAT = 32;
+const SUN = 64;
+export const starters: Record<StarterId, readonly StarterGoal[]> = {
   fundamentals: [
     { kind: "solves", target: 50 },
     { kind: "cross", target: 20 },
@@ -224,7 +242,31 @@ export const starters: Record<
     { kind: "drill", set: "pll", target: 100 },
     { kind: "drill", set: "coll", target: 100 },
   ],
+  // A day of targeted work and few timed solves. The trainers' minutes are said as counts
+  // a goal can keep (DESIGN.md section 14d): a cross with its plan and length given takes
+  // about 45 s, with the first pair a minute, a slow run a minute, a case named at one look
+  // some 6 to 8 s, an F2L case set up and drilled some 20 s.
+  targeted: [
+    { kind: "cross", target: 20 },
+    { kind: "cross-plan", target: 80 },
+    { kind: "cross-pair", target: 10 },
+    { kind: "slow", target: 20 },
+    { kind: "look-pll", target: 150, days: MON | WED | FRI | SUN },
+    { kind: "look-oll", target: 150, days: TUE | THU | SAT },
+    { kind: "drill", set: "f2l", target: 30 },
+    { kind: "inspection", target: 8 },
+    { kind: "solves", bound: "max", target: 100 },
+    { kind: "competition", target: 1, days: SUN },
+  ],
 };
+
+/** A ready plan's goals, made now: ordinary goals from then on. */
+export function starterGoals(id: StarterId, now = Date.now()): Goal[] {
+  return starters[id].map((each, index) => ({
+    ...makeGoal(each, now + index),
+    days: each.days ?? EVERY_DAY,
+  }));
+}
 
 /** Where a goal's work is done: the route, and the trainer's own choice to set first. */
 export function workOf(goal: Pick<Goal, "kind" | "set">): {
@@ -236,6 +278,10 @@ export function workOf(goal: Pick<Goal, "kind" | "set">): {
       return { route: "#/trainers/cross/practice", crossMode: "cross" };
     case "cross-pair":
       return { route: "#/trainers/cross/practice", crossMode: "pair" };
+    case "cross-plan":
+      return { route: "#/trainers/cross/practice", crossMode: "cross" };
+    case "competition":
+      return { route: "#/competition" };
     case "xcross":
       return { route: "#/trainers/xcross/practice" };
     case "pair":

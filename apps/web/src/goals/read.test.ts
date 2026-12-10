@@ -117,3 +117,32 @@ test("minutes have no count while the activity record is off", async () => {
   expect(model.done.get("m")).toBeNull();
   expect(model.days.get("2026-12-08")?.goals.map((g) => g.id)).toEqual(["g"]);
 });
+
+test("a competition goal counts the runs finished that day, as the runs say", async () => {
+  await plan([
+    {
+      id: "c",
+      kind: "competition",
+      target: 1,
+      days: 127,
+      createdAt: at("2026-12-07", 8),
+    },
+  ]);
+  const asked: string[][] = [];
+  const model = await readToday(store, {
+    now: NOW,
+    runs: async (_settings, days) => {
+      asked.push([...days]);
+      return new Map([
+        ["2026-12-07", 2],
+        ["2026-12-08", 1],
+      ]);
+    },
+  });
+  expect(asked).toEqual([["2026-12-07", "2026-12-08"]]);
+  expect(model.done.get("c")).toBe(1);
+  expect(model.days.get("2026-12-07")?.goals[0]?.done).toBe(2);
+  // With no runs to read, none.
+  const none = await readToday(store, { now: NOW });
+  expect(none.done.get("c")).toBe(0);
+});

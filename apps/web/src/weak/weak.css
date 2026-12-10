@@ -1,0 +1,129 @@
+/*
+ * Weak spots (DESIGN.md section 14f). The page's column and the shared parts come from
+ * controls.css; this sheet sets the heading row and the lines: one group of rows, each a
+ * press into its exercise, the thing on the left and the figure that justifies it on the
+ * right (under it on a phone).
+ */
+
+[data-part="weak"] {
+  outline: none;
+}
+/* The heading row keeps to the list's width, so the window's choice stands over the
+   list's right edge. */
+[data-part="weak-heading"] {
+  max-width: 960px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s5);
+}
+[data-part="weak-heading"] > [data-look="segmented"] {
+  margin-inline-start: auto;
+}
+
+[data-part="weak-list"] {
+  overflow: hidden;
+  max-width: 960px;
+}
+[data-part="spot"] {
+  position: relative;
+  list-style: none;
+}
+[data-part="spot"] + [data-part="spot"]::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: var(--s4);
+  right: 0;
+  height: 1px;
+  background: var(--group-rule);
+  pointer-events: none;
+}
+[data-action="weak-open"] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 17px / 1.3 var(--font-ui);
+  text-align: start;
+  cursor: pointer;
+  --press: 1;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--colour-t);
+}
+@media (hover: hover) {
+  [data-action="weak-open"]:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 4%);
+  }
+}
+[data-action="weak-open"]:active {
+  background: color-mix(in srgb, var(--line), var(--ink) 7%);
+}
+[data-action="weak-open"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--group-r);
+}
+[data-part="spot-name"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+[data-part="spot-figure"] {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 15px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+[data-part="spot-go"] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--gutter);
+}
+[data-part="spot-go"] > svg {
+  width: 16px;
+  height: 16px;
+}
+/* A phone: the figure goes under the thing, from the left; the chevron keeps the row's
+   right edge. */
+@media (max-width: 560px) {
+  [data-action="weak-open"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  [data-part="spot-name"] {
+    grid-column: 1;
+  }
+  [data-part="spot-figure"] {
+    grid-column: 1;
+    grid-row: 2;
+    text-align: start;
+  }
+  [data-part="spot-go"] {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+[data-part="weak-note"] {
+  max-width: 34em;
+  margin: 0;
+  font: 500 20px / 1.35 var(--font-ui);
+  color: var(--ink);
+}

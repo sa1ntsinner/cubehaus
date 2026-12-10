@@ -134,6 +134,15 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "weak spots",
+    open: async (page) => {
+      await page.goto(
+        `/?state=weak-full&lang=en&theme=dark&now=2026-12-13T18:00#/weak`,
+      );
+      await expect(part(page, "weak-list")).toBeVisible();
+    },
+  },
+  {
     name: "progress with a target",
     open: async (page) => {
       await page.goto(at("progress-target", "#/progress"));

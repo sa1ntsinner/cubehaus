@@ -178,6 +178,7 @@ import {
   type ViewSizes,
 } from "./view-size";
 import { keepAwake } from "./wake-lock";
+import { weakWords } from "./weak/words";
 import {
   keepWidgetSnapshot,
   WIDGET_SET_KEY,
@@ -303,6 +304,10 @@ const todayScreen = readyLazy(() =>
 );
 const loadToday = todayScreen.preload;
 const Today = todayScreen.Component;
+// Weak spots: loaded when opened (from Today, or its address).
+const Weak = lazy(() =>
+  import("./weak/Weak").then(({ Weak }) => ({ default: Weak })),
+);
 // The profile, People and someone's profile: loaded when one is opened.
 const SocialScreens = lazy(() =>
   import("./social/Screens").then(({ SocialScreens }) => ({
@@ -833,11 +838,13 @@ export function App({
                 : routeScreen === "#/competition"
                   ? competitionWords[words.language === "ru" ? "ru" : "en"]
                       .title
-                  : routeScreen === "train"
-                    ? route.startsWith("#/trainers")
-                      ? words.train.trainers
-                      : words.train.title
-                    : null;
+                  : routeScreen === "#/weak"
+                    ? weakWords[words.language === "ru" ? "ru" : "en"].title
+                    : routeScreen === "train"
+                      ? route.startsWith("#/trainers")
+                        ? words.train.trainers
+                        : words.train.title
+                      : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
   }, [heading]);
@@ -931,6 +938,7 @@ export function App({
     if (route === "#/today") return <Today app={app} view={view} />;
     if (route === "#/competition")
       return <Competition app={app} view={view} words={words} />;
+    if (route === "#/weak") return <Weak app={app} view={view} />;
     if (route === "#/progress")
       return (
         <Progress
@@ -1066,7 +1074,8 @@ function screenOf(route: string) {
     route === "#/progress" ||
     route === "#/settings" ||
     route === "#/today" ||
-    route === "#/competition"
+    route === "#/competition" ||
+    route === "#/weak"
   )
     return route;
   return "timer";

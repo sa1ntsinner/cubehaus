@@ -81,12 +81,17 @@ export function History({
   };
 
   // This week, Monday on, per goal of the plan: each day's count against the target it had.
-  // A ceiling and the inspection goal are no count to add up over a week: not here.
+  // A ceiling, the inspection goal and the cross plan's share are no count to add up over
+  // a week: not here.
   const monday = weekStart(today);
   const week = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
   const weekly = goals
     .filter(
-      (goal) => !goal.paused && !isCeiling(goal) && goal.kind !== "inspection",
+      (goal) =>
+        !goal.paused &&
+        !isCeiling(goal) &&
+        goal.kind !== "inspection" &&
+        goal.kind !== "cross-plan",
     )
     .map((goal) => {
       const per = week.map((day) => {

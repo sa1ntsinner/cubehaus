@@ -21,6 +21,8 @@ const en = {
     cases: "New cases",
     minutes: "Practice time",
     inspection: "Inspection",
+    "cross-plan": "Cross plan within +1",
+    competition: "Competition",
   } satisfies Record<GoalKind, string>,
   /** What a count is of, said after it to a screen reader and in tips. */
   units: {
@@ -36,6 +38,8 @@ const en = {
     cases: "cases",
     minutes: "min",
     inspection: "s, the median",
+    "cross-plan": "of plans within the shortest + 1",
+    competition: "runs of five ao5",
   } satisfies Record<GoalKind, string>,
   drillOf: (set: string) => `${set} drill`,
   solvesOf: (puzzle: string) => `${puzzle} solves`,
@@ -115,6 +119,7 @@ const en = {
   ],
   dayShort: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
   notToday: "Not today",
+  weak: "Weak spots",
   needsAlgorithms: "Turns Algorithms on in Settings",
   // History.
   days12: "Days",
@@ -132,6 +137,7 @@ const en = {
     fundamentals: "Fundamentals",
     lastLayer: "Last layer",
     full: "Full day",
+    targeted: "Targeted day",
   },
 };
 
@@ -157,6 +163,8 @@ const ru: TodayWords = {
     cases: "Новые случаи",
     minutes: "Время тренировки",
     inspection: "Инспекция",
+    "cross-plan": "План креста до +1",
+    competition: "Соревнование",
   },
   units: {
     solves: "сборок",
@@ -171,6 +179,8 @@ const ru: TodayWords = {
     cases: "случаев",
     minutes: "мин",
     inspection: "с, медиана",
+    "cross-plan": "планов не длиннее кратчайшего + 1",
+    competition: "прогонов по пять ao5",
   },
   drillOf: (set: string) => `Отработка ${set}`,
   solvesOf: (puzzle: string) => `Сборки ${puzzle}`,
@@ -250,6 +260,7 @@ const ru: TodayWords = {
   ],
   dayShort: ["пн", "вт", "ср", "чт", "пт", "сб", "вс"],
   notToday: "Не сегодня",
+  weak: "Слабые места",
   needsAlgorithms: "Включит «Алгоритмы» в настройках",
   days12: "Дни",
   inARow: "подряд",
@@ -266,6 +277,7 @@ const ru: TodayWords = {
     fundamentals: "Основа",
     lastLayer: "Последний слой",
     full: "Полный день",
+    targeted: "Прицельный день",
   },
 };
 

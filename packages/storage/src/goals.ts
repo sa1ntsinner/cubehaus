@@ -43,7 +43,10 @@ export function createGoalReader(db: Db) {
         return mark ? [{ startedAt, mark: mark as SolveMark }] : [];
       });
     },
-    /** Trainer attempts in the span, oldest first, with what says how each went. */
+    /**
+     * Trainer attempts in the span, oldest first, with what says how each went; a Cross
+     * attempt (`tr-cross`) with its `scramble` too, which keeps the lengths of the plan.
+     */
     async attempts(from: number, to: number) {
       // The case index holds `at`: it is read whole (it is narrow) to find the rows.
       const rows = await db.all<{
@@ -53,8 +56,10 @@ export function createGoalReader(db: Db) {
         missed: number;
         grade: string;
         at: number;
+        scramble: string | null;
       }>(
-        `SELECT set_id AS setId, case_id AS caseId, mode, missed, grade, at FROM trainer_attempt
+        `SELECT set_id AS setId, case_id AS caseId, mode, missed, grade, at,
+            CASE WHEN set_id = 'tr-cross' THEN scramble END AS scramble FROM trainer_attempt
           WHERE rowid IN (SELECT rowid FROM trainer_attempt INDEXED BY trainer_attempt_by_case
             WHERE at >= ?1 AND at < ?2)
           ORDER BY at, id`,

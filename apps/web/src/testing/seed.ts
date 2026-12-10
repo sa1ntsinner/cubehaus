@@ -28,6 +28,7 @@ import { history as madeHistory } from "./coach-history";
 import { seedAdvice, seedGoals } from "./goals-seed";
 import { seedMarks } from "./marks-seed";
 import { inspectionStates, namedStates, progressHistories } from "./states";
+import { seedWeak } from "./weak-seed";
 
 export interface TimerSeed {
   steps: readonly TimerInput[];
@@ -753,6 +754,8 @@ export async function openSeed(seed: Seed): Promise<DbState> {
       session.id,
     );
   if (seed.state === "goals-marks") await seedMarks(store, session.id);
+  if (seed.state.startsWith("weak-"))
+    await seedWeak(store, seed.state, session.id);
   if (seed.state.startsWith("advice-"))
     await seedAdvice(store, seed.state, session.id);
   if (seed.state.startsWith("train")) await seedTrainer(store);

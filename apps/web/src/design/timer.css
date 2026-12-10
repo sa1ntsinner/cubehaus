@@ -512,9 +512,10 @@ main
   > output[data-part="time"][data-phase="inspecting"][data-armed][data-penalty="ok"] {
   --hue: var(--pb);
 }
-/* The empty zero of a session without solves. */
+/* The empty zero of a session without solves; never a result just timed, whose solve is
+   still on its way to the list (`data-fresh`). */
 main[data-phase="idle"]
-  > output[data-part="time"]:not([data-phase], [data-penalty]) {
+  > output[data-part="time"]:not([data-phase], [data-penalty], [data-fresh]) {
   --hue: var(--gutter);
 }
 
@@ -525,7 +526,7 @@ main[data-phase="idle"]
 main
   > output[data-part="time"]:is([data-penalty="dnf"], [data-penalty="plus2"]),
 main[data-phase="idle"]
-  > output[data-part="time"]:not([data-phase], [data-penalty]),
+  > output[data-part="time"]:not([data-phase], [data-penalty], [data-fresh]),
 main[data-phase="holding"] > output[data-part="time"] {
   color: transparent;
   -webkit-text-stroke: var(--stroke) var(--hue);

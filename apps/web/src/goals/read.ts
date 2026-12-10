@@ -1,4 +1,5 @@
 import type { Store } from "@cubehaus/storage";
+import { runsFinishedOn } from "./competition-runs";
 import { doneOf, inspectionFigures, measuredOf, tallies } from "./count";
 import {
   DAY_PREFIX,
@@ -66,7 +67,14 @@ export async function readToday(
     now = Date.now(),
     history = true,
     inspectionOn = true,
-  }: { now?: number; history?: boolean; inspectionOn?: boolean } = {},
+    runs = runsFinishedOn,
+  }: {
+    now?: number;
+    history?: boolean;
+    inspectionOn?: boolean;
+    /** Competition runs finished by day: competition-runs.ts unless a test says. */
+    runs?: typeof runsFinishedOn;
+  } = {},
 ): Promise<TodayModel> {
   const today = dayOfMs(now);
   const [planText, storedText, control] = await Promise.all([
@@ -104,13 +112,25 @@ export async function readToday(
 
   const [start] = dayRange(from);
   const [, end] = dayRange(today);
-  const [solves, attempts, cases, active] = await Promise.all([
+  const spanDays: string[] = [];
+  for (let day = from; day <= today; day = addDays(day, 1)) spanDays.push(day);
+  const [solves, attempts, cases, active, finished] = await Promise.all([
     store.goals.solves(start, end),
     store.goals.attempts(start, end),
     store.goals.cases(start, end),
     recordOn ? store.goals.active(from, today) : Promise.resolve(null),
+    // Read only for a plan that asks for runs.
+    goals.some((goal) => goal.kind === "competition")
+      ? runs(store.settings, spanDays).catch(() => new Map<string, number>())
+      : Promise.resolve(new Map<string, number>()),
   ]);
-  const counts = tallies({ solves, attempts, cases, active });
+  const counts = tallies({
+    solves,
+    attempts,
+    cases,
+    active,
+    competition: [...finished].map(([day, count]) => ({ day, count })),
+  });
 
   const days = new Map(stored);
   const writes: Record<string, string> = {};

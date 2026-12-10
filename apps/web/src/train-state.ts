@@ -518,3 +518,33 @@ export function caseFigures(
     recog: mean(recog),
   };
 }
+
+const FIRST_KEY = "cubehaus.drill.first";
+
+/** Asks the drill of `set` to draw `caseId` first when it next opens (this tab only). */
+export function askFirstCase(set: string, caseId: string): void {
+  try {
+    sessionStorage.setItem(FIRST_KEY, JSON.stringify({ set, caseId }));
+  } catch {
+    // The drill then draws as it always does.
+  }
+}
+
+/** The case asked to come first in the drill of `set`, taken once; null for none. */
+export function takeFirstCase(
+  set: string,
+  known: (caseId: string) => boolean,
+): string | null {
+  try {
+    const text = sessionStorage.getItem(FIRST_KEY);
+    if (!text) return null;
+    const asked = JSON.parse(text) as { set?: unknown; caseId?: unknown };
+    if (asked.set !== set) return null;
+    sessionStorage.removeItem(FIRST_KEY);
+    return typeof asked.caseId === "string" && known(asked.caseId)
+      ? asked.caseId
+      : null;
+  } catch {
+    return null;
+  }
+}

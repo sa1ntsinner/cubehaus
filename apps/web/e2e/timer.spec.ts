@@ -743,3 +743,52 @@ test("Multi-Blind's running time is whole seconds whatever the running display",
   await page.keyboard.press("Space");
   await expect(main).not.toHaveAttribute("data-phase", "running");
 });
+
+test("a result is never drawn hollow while its solve is being written", async ({
+  page,
+}) => {
+  // Between the key's release and the solve reaching the list the figure has no solve
+  // behind it yet; it was drawn as the empty zero is, hollow, and filled a moment later.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { hollowSeen: seen });
+    const look = () => {
+      const main = document.querySelector("main");
+      const time = main?.querySelector<HTMLElement>(
+        ':scope > output[data-part="time"]',
+      );
+      // Held, the figure is hollow on purpose: the ink rises in it.
+      if (!main || !time || main.dataset.phase === "holding") return;
+      if (!/[1-9]/.test(time.textContent ?? "")) return;
+      const style = getComputedStyle(time);
+      if (style.color === "rgba(0, 0, 0, 0)" || style.color === "transparent")
+        seen.push(`${main.dataset.phase} ${time.textContent}`);
+    };
+    new MutationObserver(look).observe(document.body, {
+      attributes: true,
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  for (let solve = 0; solve < 3; solve++) {
+    await page.keyboard.down("Space");
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "ready");
+    await page.keyboard.up("Space");
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "running");
+    await page.waitForTimeout(1100);
+    // Down and up in one go: the release comes before the solve is written.
+    await page.evaluate(() => {
+      for (const type of ["keydown", "keyup"])
+        window.dispatchEvent(
+          new KeyboardEvent(type, { code: "Space", key: " ", bubbles: true }),
+        );
+    });
+    await expect(page.locator("[data-solve-id]")).toHaveCount(solve + 1);
+  }
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { hollowSeen: string[] }).hollowSeen,
+    ),
+  ).toEqual([]);
+});

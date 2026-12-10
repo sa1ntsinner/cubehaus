@@ -23,8 +23,8 @@ import {
   isCeiling,
   MAX_AO12_MS,
   MAX_GOALS,
-  MAX_TARGET,
   MIN_AO12_MS,
+  maxTargetOf,
   onDay,
   planText,
   sameWork,
@@ -40,6 +40,7 @@ import {
   presetsOf,
   type StarterId,
   setName,
+  starterGoals,
   starters,
   stepOf,
   withGoals,
@@ -246,10 +247,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
     }
     return added;
   };
-  const addStarter = (id: StarterId) => {
-    const now = Date.now();
-    add(starters[id].map((each, index) => makeGoal(each, now + index)));
-  };
+  const addStarter = (id: StarterId) => add(starterGoals(id));
 
   return (
     <main
@@ -446,6 +444,18 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
             )}
           </p>
           {!editing && <TodayMarks view={view} />}
+          {!editing && model && !empty && (
+            <ul data-look="group" data-part="today-weak">
+              <li>
+                <a href="#/weak" data-action="today-weak">
+                  <span>{t.weak}</span>
+                  <span data-part="goal-go" aria-hidden="true">
+                    <Chevron />
+                  </span>
+                </a>
+              </li>
+            </ul>
+          )}
         </section>
         {model && !empty && (
           <History
@@ -549,7 +559,11 @@ function GoalRow({
             <span data-part="goal-target">
               {" "}
               / {goal.target}
-              {goal.kind === "minutes" ? ` ${t.units.minutes}` : ""}
+              {goal.kind === "minutes"
+                ? ` ${t.units.minutes}`
+                : goal.kind === "cross-plan"
+                  ? "\u00a0%"
+                  : ""}
             </span>
             {goal.kind !== "minutes" && (
               <span data-heard> {t.units[goal.kind]}</span>
@@ -858,7 +872,8 @@ function Target({
   onChange: (target: number) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
-  const clamp = (value: number) => Math.min(Math.max(value, 1), MAX_TARGET);
+  const most = maxTargetOf(goal.kind);
+  const clamp = (value: number) => Math.min(Math.max(value, 1), most);
   const step = (by: -1 | 1) => {
     const size = stepOf(goal.kind, by < 0 ? goal.target - 1 : goal.target);
     const next =
@@ -902,7 +917,7 @@ function Target({
         aria-label={`${t.target}: ${name}`}
         aria-valuenow={goal.target}
         aria-valuemin={1}
-        aria-valuemax={MAX_TARGET}
+        aria-valuemax={most}
         value={text ?? String(goal.target)}
         onChange={(input) => setText(input.target.value.replace(/\D/g, ""))}
         onBlur={(input) => commit(input.currentTarget.value)}
@@ -927,7 +942,7 @@ function Target({
         type="button"
         data-step="up"
         aria-label={t.more}
-        disabled={goal.target >= MAX_TARGET}
+        disabled={goal.target >= most}
         onClick={() => step(1)}
       >
         +
@@ -1098,12 +1113,18 @@ function Starters({
               >
                 <span data-part="starter-name">{t.starterNames[id]}</span>
                 <span data-part="starter-goals">
-                  {/* A goal's last word, its count and the dot after it stay together,
-                      so no line starts with a lone number or a dot. */}
+                  {/* A goal's words, its count and the dot after it stay together, so
+                      no line starts with a lone number or a dot, and no name breaks. */}
                   {list
                     .map(
                       (each) =>
-                        `${goalName(each, t, language)}\u00a0${each.target}`,
+                        `${goalName(each, t, language).replaceAll(" ", "\u00a0")}\u00a0${each.target}${
+                          each.kind === "cross-plan"
+                            ? "\u00a0%"
+                            : each.kind === "inspection"
+                              ? `\u00a0${t.seconds}`
+                              : ""
+                        }`,
                     )
                     .join("\u00a0· ")}
                 </span>
@@ -1200,7 +1221,7 @@ function AddGoal({
     const set = choice.id === "drill-other" ? otherSet : choice.set;
     const goal = makeGoal({
       kind: choice.kind,
-      target: Math.min(number, MAX_TARGET),
+      target: Math.min(number, maxTargetOf(choice.kind)),
       ...(choice.kind === "solves" && event !== "any" ? { event } : {}),
       ...(set ? { set } : {}),
       ...(choice.bound ? { bound: choice.bound } : {}),

@@ -53,10 +53,13 @@ export function Stepper({
   less,
   more,
   disabled,
+  title,
   onStep,
   ...rest
 }: {
   id?: string;
+  /** A tip for the whole plate, as a key that sets the number. */
+  title?: string;
   value: number;
   min: number;
   max: number;
@@ -92,6 +95,7 @@ export function Stepper({
       aria-label={label}
       data-look="stepper"
       data-value={String(value)}
+      title={title}
       {...rest}
     >
       <button

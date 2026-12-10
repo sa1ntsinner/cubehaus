@@ -189,6 +189,20 @@
 [data-part="goal"][data-done] [data-part="goal-count"] {
   color: var(--pb);
 }
+/* A ceiling (no more than) is no task: it never fills. Under it the count is plain; at it
+   and past it the count turns `warn`, the one thing on the row to notice. */
+[data-part="goal"][data-bound="max"] [data-part="goal-fill"] {
+  display: none;
+}
+[data-part="goal"][data-limit] [data-part="goal-count"] > b {
+  color: var(--warn);
+}
+/* The inspection goal's share after its median, in the target's quiet face. */
+[data-part="goal-share"] {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--dim);
+}
 [data-part="goal-off"] {
   flex: 0 1 auto;
   font-size: 15px;
@@ -298,7 +312,8 @@
   width: 20px;
   height: 20px;
 }
-[data-part="goal-target-edit"] > input {
+[data-part="goal-target-edit"] > input,
+[data-part="goal-ao12-edit"] > input {
   box-sizing: border-box;
   width: 6ch;
   height: calc(var(--plate-h-compact) - 2 * var(--plate-inset));
@@ -315,12 +330,30 @@
   outline: none;
   transition: background-color var(--colour-t);
 }
-[data-part="goal-target-edit"] > input:focus {
+[data-part="goal-target-edit"] > input:focus,
+[data-part="goal-ao12-edit"] > input:focus {
   background: var(--plate-on);
 }
-[data-part="goal-target-edit"] > input:focus-visible {
+[data-part="goal-target-edit"] > input:focus-visible,
+[data-part="goal-ao12-edit"] > input:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
+}
+/* A ceiling's rules: two toggles under its name, the ao12's threshold beside its own. */
+[data-part="goal-rules"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s2) var(--s1);
+}
+[data-part="goal-ao12"] {
+  display: inline-flex;
+  /* On a small phone the threshold goes under its toggle, never past the edge. */
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--s2);
 }
 [data-part="goal-days-edit"] {
   display: flex;

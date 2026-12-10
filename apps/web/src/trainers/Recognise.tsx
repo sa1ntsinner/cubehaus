@@ -35,6 +35,7 @@ import {
   useState,
 } from "react";
 import { strayControl } from "../input/focus-intent";
+import { replaceRoute } from "../navigation";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
@@ -114,8 +115,11 @@ export function Recognise({
   t,
   set,
   foot,
+  group: named = null,
 }: TrainerProps & {
   set: "pll" | "oll";
+  /** PLL: the group of views the address names, as written; null where it names none. */
+  group?: string | null;
   /** The way to train (Recognise / On the cube), first at the foot. */
   foot?: ReactNode;
 }) {
@@ -141,6 +145,24 @@ export function Recognise({
     "all",
     isPllChoice,
   );
+  // The address names the group (`#/trainers/pll/practice/recognise/<group>`), so a link
+  // in one's notes opens it: a group named there is chosen, once, and the address then
+  // follows the choice. One that names none opens the group remembered; `all` is All.
+  const taken = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (set !== "pll" || pllChoice === null) return;
+    if (named !== taken.current) {
+      taken.current = named;
+      if (named && isPllChoice(named) && named !== pllChoice) {
+        choosePll(named);
+        return;
+      }
+    }
+    const base = "#/trainers/pll/practice/recognise";
+    // Only on this screen's own address: a way out of it is not turned back.
+    if (!location.hash.startsWith(base)) return;
+    replaceRoute(pllChoice === "all" ? base : `${base}/${pllChoice}`);
+  }, [set, pllChoice, named, choosePll]);
   /** The PLL group trained, or null for All (and for OLL). */
   const grouped =
     set === "pll" && pllChoice !== null && pllChoice !== "all"

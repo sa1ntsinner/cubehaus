@@ -20,7 +20,7 @@ const count = (page: Page, kind: string) =>
 /** Walks the kinds with the arrows to one, types its number and adds it with Enter. */
 async function addByKeys(page: Page, kind: string, target: string) {
   await page.keyboard.press("Home");
-  for (let step = 0; step < 16; step++) {
+  for (let step = 0; step < 20; step++) {
     const on = await page.evaluate(() =>
       document.activeElement?.getAttribute("data-value"),
     );
@@ -150,4 +150,90 @@ test("a rest day is kept, and the timer's ring says nothing is asked", async ({
     "data-today",
     "none",
   );
+});
+
+test("a ceiling and the inspection goal read the right way round", async ({
+  page,
+}) => {
+  // The owner's day: 112 solves today under a ceiling of 100, inspection lengths kept.
+  await page.goto("/?state=goals-plan&now=2026-12-08T18:00#/today");
+  const most = page.locator('li[data-part="goal"][data-bound="max"]');
+  await expect(most).toHaveAttribute("data-limit", "over");
+  await expect(most).not.toHaveAttribute("data-done", /.*/);
+  await expect(most.locator('[data-part="goal-count"]')).toHaveText(
+    /^112\s*\/\s*100\b/,
+  );
+  // Never the next thing to start, never counted among the goals of the day.
+  await expect(most).not.toHaveAttribute("data-next", /.*/);
+  await expect(part(page, "today-summary")).toHaveText("1 of 5 done");
+  // Inspection: the day's median over the target, then the share kept.
+  await expect(count(page, "inspection")).toHaveText(
+    /^\d+\.\d\s*\/\s*8 s · \d+ %/,
+  );
+  await expect(count(page, "inspection")).toHaveAttribute("data-share", /\d+/);
+  // Over its ceiling the day is not all done even when the work is.
+  await page.locator('[data-action="today-edit"]').click();
+  const rules = page.locator('[data-part="goal-rules"]');
+  await expect(rules.locator('[data-action="goal-night"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // The ao12 threshold steps by tenths and is typed with a comma too.
+  const limit = rules.locator('[data-part="goal-ao12-edit"]');
+  await expect(limit).toHaveAttribute("data-value", "12000");
+  await limit.locator('[data-step="down"]').click();
+  await expect(limit).toHaveAttribute("data-value", "11900");
+  await limit.locator("input").fill("11,5");
+  await limit.locator("input").press("Enter");
+  await expect(limit).toHaveAttribute("data-value", "11500");
+  // Off and on: the rules are the ceiling's, changed and taken off in the plan.
+  await rules.locator('[data-action="goal-night"]').click();
+  await expect(rules.locator('[data-action="goal-night"]')).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await rules.locator('[data-action="goal-ao12"]').click();
+  await expect(limit).toHaveCount(0);
+  // Kept in the plan: out of editing and back, the rules stand as left.
+  await page.locator('[data-action="today-edit"]').click();
+  await page.locator('[data-action="today-edit"]').click();
+  await expect(
+    page.locator('[data-part="goal-rules"] [data-action="goal-night"]'),
+  ).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    page.locator('[data-part="goal-rules"] [data-action="goal-ao12"]'),
+  ).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a ceiling and the inspection goal are added from the keys; with inspection off Today says so", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.keyboard.press("KeyG");
+  await page
+    .locator('[data-part="goal-kind"][aria-checked="true"]')
+    .first()
+    .focus();
+  await page.keyboard.press("Enter");
+  await addByKeys(page, "solves-max", "80");
+  await addByKeys(page, "inspection", "8");
+  await page.keyboard.press("Escape");
+  // A minimum and a ceiling of the same solves, side by side.
+  await expect(count(page, "solves")).toHaveCount(2);
+  await expect(
+    page.locator(
+      'li[data-part="goal"][data-bound="max"] [data-part="goal-name"]',
+    ),
+  ).toHaveText("Solves, at most");
+  await expect(count(page, "inspection")).toHaveText(/^–\s*\/\s*8 s/);
+  // Inspection off on the timer: the goal cannot measure, and says so in its place.
+  await page.keyboard.press("Escape");
+  await expect(page.locator('main[data-part="today"]')).toHaveCount(0);
+  await inspectionOff(page);
+  await page.keyboard.press("KeyG");
+  await expect(
+    goal(page, "inspection").locator('[data-part="goal-off"]'),
+  ).toHaveText("Inspection is off");
+  await expect(goal(page, "inspection")).toHaveAttribute("data-off", "true");
 });

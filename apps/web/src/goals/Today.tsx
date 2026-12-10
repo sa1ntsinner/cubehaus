@@ -17,10 +17,14 @@ import type { DaySnapshot } from "./days";
 import { History } from "./History";
 import {
   algorithmKinds,
+  DEFAULT_AO12_MS,
   GOALS_KEY,
   type Goal,
+  isCeiling,
+  MAX_AO12_MS,
   MAX_GOALS,
   MAX_TARGET,
+  MIN_AO12_MS,
   onDay,
   planText,
   sameWork,
@@ -41,12 +45,13 @@ import {
   withGoals,
   workOf,
 } from "./plan";
-import { setRest } from "./read";
+import { type InspectionFigures, setRest } from "./read";
 import { inTurn, storeOf, useToday } from "./useToday";
 import { type TodayWords, todayWords } from "./words";
 import "./today.css";
 
 type Language = "en" | "ru";
+type GoalPatch = { [Key in keyof Goal]?: Goal[Key] | undefined };
 
 /**
  * Today (DESIGN.md section 14d): the day's goals, each counted from what the app records,
@@ -87,26 +92,49 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
   const doneOf = (goal: Goal) => model?.done.get(goal.id) ?? 0;
   const reached = (goal: Goal) => {
     const done = model?.done.get(goal.id);
-    return done !== null && done !== undefined && done >= goal.target;
+    return (
+      !isCeiling(goal) &&
+      done !== null &&
+      done !== undefined &&
+      done >= goal.target
+    );
   };
-  const counted = todays.filter((goal) => model?.done.get(goal.id) !== null);
+  // A ceiling is no work to do: it is not counted among the goals reached or open, and it
+  // stands after the open ones, never moving below as done.
+  const counted = todays.filter(
+    (goal) => !isCeiling(goal) && model?.done.get(goal.id) !== null,
+  );
   const doneCount = counted.filter(reached).length;
   const rest = model?.rest ?? false;
+  const over = todays.some(
+    (goal) => isCeiling(goal) && (model?.done.get(goal.id) ?? 0) > goal.target,
+  );
   const order = [
-    ...todays.filter((goal) => !reached(goal)),
+    ...todays.filter((goal) => !isCeiling(goal) && !reached(goal)),
+    ...todays.filter(isCeiling),
     ...todays.filter(reached),
   ];
   const next = rest
     ? undefined
-    : order.find((goal) => !reached(goal) && model?.done.get(goal.id) !== null);
+    : order.find(
+        (goal) =>
+          !isCeiling(goal) &&
+          !reached(goal) &&
+          model?.done.get(goal.id) !== null,
+      );
   const notToday = goals.filter((goal) => !todays.includes(goal));
-  const allDone = counted.length > 0 && doneCount === counted.length && !rest;
+  const allDone =
+    counted.length > 0 && doneCount === counted.length && !rest && !over;
 
   const open = async (goal: Goal) => {
     if (algorithmKinds.includes(goal.kind) && !view.settings.algorithms)
       await app.setSetting("algorithms", true);
     if (goal.kind === "minutes" && model && !model.recordOn) {
       location.hash = "#/settings/data";
+      return;
+    }
+    if (goal.kind === "inspection" && model?.done.get(goal.id) === null) {
+      location.hash = "#/settings/timer";
       return;
     }
     const work = workOf(goal);
@@ -176,9 +204,18 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
       { text: t.removed(name), undo: goals },
     );
   };
-  const change = (goal: Goal, patch: Partial<Goal>) =>
+  // A field patched to undefined is taken off the goal (a ceiling's rule turned off).
+  const change = (goal: Goal, patch: GoalPatch) =>
     void save(
-      goals.map((each) => (each.id === goal.id ? { ...each, ...patch } : each)),
+      goals.map((each) =>
+        each.id === goal.id
+          ? (Object.fromEntries(
+              Object.entries({ ...each, ...patch }).filter(
+                ([, value]) => value !== undefined,
+              ),
+            ) as Goal)
+          : each,
+      ),
     );
   const move = (goal: Goal, by: -1 | 1) => {
     const at = goals.indexOf(goal);
@@ -357,6 +394,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
                       key={goal.id}
                       goal={goal}
                       done={model?.done.get(goal.id) ?? null}
+                      figures={model?.figures.get(goal.id)}
                       next={goal === next}
                       rest={rest}
                       t={t}
@@ -437,6 +475,7 @@ function allDoneLine(
 function GoalRow({
   goal,
   done,
+  figures,
   next,
   rest,
   t,
@@ -445,6 +484,7 @@ function GoalRow({
 }: {
   goal: Goal;
   done: number | null;
+  figures: InspectionFigures | undefined;
   next: boolean;
   rest: boolean;
   t: TodayWords;
@@ -454,13 +494,25 @@ function GoalRow({
   const name = goalName(goal, t, language);
   const off = done === null;
   const value = done ?? 0;
-  const reached = !off && value >= goal.target;
-  const share = off ? 0 : Math.min(value / goal.target, 1);
+  const ceiling = isCeiling(goal);
+  const inspection = goal.kind === "inspection";
+  // A ceiling is never filled as work to do: under it nothing is said, at it and past it
+  // the count is what to notice.
+  const reached = !off && !ceiling && value >= goal.target;
+  const limit = ceiling && value >= goal.target;
+  const share =
+    off || ceiling
+      ? 0
+      : inspection
+        ? Math.min((figures?.medianMs ?? 0) / (goal.target * 1000), 1)
+        : Math.min(value / goal.target, 1);
   return (
     <li
       data-part="goal"
       data-goal-id={goal.id}
       data-kind={goal.kind}
+      data-bound={ceiling ? "max" : undefined}
+      data-limit={limit ? (value > goal.target ? "over" : "at") : undefined}
       data-done={reached || undefined}
       data-next={next || undefined}
       data-off={off || undefined}
@@ -470,13 +522,24 @@ function GoalRow({
       <button
         type="button"
         data-action="goal-open"
-        title={off ? t.recordOffTip : undefined}
+        title={
+          off ? (inspection ? t.inspectionOffTip : t.recordOffTip) : undefined
+        }
         onClick={onOpen}
       >
         <span data-part="goal-fill" aria-hidden="true" />
         <span data-part="goal-name">{name}</span>
         {off ? (
-          <span data-part="goal-off">{t.recordOff}</span>
+          <span data-part="goal-off">
+            {inspection ? t.inspectionOff : t.recordOff}
+          </span>
+        ) : inspection ? (
+          <InspectionCount
+            goal={goal}
+            figures={figures}
+            reached={reached}
+            t={t}
+          />
         ) : (
           <span data-part="goal-count" data-value={value}>
             {reached && <Check />}
@@ -496,6 +559,52 @@ function GoalRow({
         </span>
       </button>
     </li>
+  );
+}
+
+/**
+ * The inspection goal's figures: the day's median over the target (`7.4 / 8 s`), then the
+ * share of solves inspected that long (`62 %`); a dash before the first solve measured.
+ */
+function InspectionCount({
+  goal,
+  figures,
+  reached,
+  t,
+}: {
+  goal: Goal;
+  figures: InspectionFigures | undefined;
+  reached: boolean;
+  t: TodayWords;
+}) {
+  const median = figures?.medianMs ?? null;
+  const share = figures?.share ?? null;
+  // Truncated to tenths, as a time is: 7.99 shows 7.9 and is short of 8.
+  const shown =
+    median === null ? "–" : (Math.floor(median / 100) / 10).toFixed(1);
+  const percent = share === null ? null : Math.round(share * 100);
+  return (
+    <span
+      data-part="goal-count"
+      data-value={median ?? undefined}
+      data-share={percent ?? undefined}
+      title={
+        median === null || percent === null
+          ? undefined
+          : t.inspectionTip(shown, percent, goal.target)
+      }
+    >
+      {reached && <Check />}
+      <b>{shown}</b>
+      <span data-part="goal-target">
+        {" "}
+        / {goal.target} {t.seconds}
+      </span>
+      {percent !== null && (
+        <span data-part="goal-share"> · {t.keptShare(percent)}</span>
+      )}
+      <span data-heard> {t.units.inspection}</span>
+    </span>
   );
 }
 
@@ -555,7 +664,7 @@ function EditRow({
   language: Language;
   first: boolean;
   last: boolean;
-  onChange: (patch: Partial<Goal>) => void;
+  onChange: (patch: GoalPatch) => void;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
@@ -645,6 +754,48 @@ function EditRow({
           </button>
         </span>
       </div>
+      {isCeiling(goal) && (
+        <div data-part="goal-rules">
+          <button
+            type="button"
+            data-action="goal-night"
+            data-look="toggle"
+            data-size="compact"
+            data-label={t.night}
+            aria-pressed={goal.night === true}
+            title={t.nightTip}
+            onClick={() => onChange({ night: goal.night ? undefined : true })}
+          >
+            {t.night}
+          </button>
+          <span data-part="goal-ao12">
+            <button
+              type="button"
+              data-action="goal-ao12"
+              data-look="toggle"
+              data-size="compact"
+              data-label={t.ao12Rule}
+              aria-pressed={goal.ao12Ms !== undefined}
+              title={t.ao12Tip}
+              onClick={() =>
+                onChange({
+                  ao12Ms:
+                    goal.ao12Ms === undefined ? DEFAULT_AO12_MS : undefined,
+                })
+              }
+            >
+              {t.ao12Rule}
+            </button>
+            {goal.ao12Ms !== undefined && (
+              <Ao12Limit
+                value={goal.ao12Ms}
+                t={t}
+                onChange={(ao12Ms) => onChange({ ao12Ms })}
+              />
+            )}
+          </span>
+        </div>
+      )}
       {days && (
         <div data-part="goal-days-edit">
           <fieldset data-part="goal-weekdays">
@@ -783,6 +934,96 @@ function Target({
   );
 }
 
+/**
+ * A ceiling's ao12 threshold in seconds to tenths: − and + step 0.1 s (↑ ↓ too), a typed
+ * `11.5` or `11,5` is taken on Enter or on leaving the field.
+ */
+function Ao12Limit({
+  value,
+  t,
+  onChange,
+}: {
+  value: number;
+  t: TodayWords;
+  onChange: (ms: number) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = (value / 1000).toFixed(1);
+  const clamp = (ms: number) =>
+    Math.min(Math.max(Math.round(ms / 100) * 100, MIN_AO12_MS), MAX_AO12_MS);
+  const commit = (typed: string) => {
+    setText(null);
+    const seconds = Number.parseFloat(typed.replace(",", "."));
+    if (Number.isFinite(seconds) && seconds > 0) {
+      const ms = clamp(seconds * 1000);
+      if (ms !== value) onChange(ms);
+    }
+  };
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: the stepper's group (Switch.tsx), a fieldset would draw a box.
+    <span
+      role="group"
+      data-look="stepper"
+      data-part="goal-ao12-edit"
+      data-value={value}
+      aria-label={t.ao12Rule}
+    >
+      <button
+        type="button"
+        data-step="down"
+        aria-label={t.less}
+        disabled={value <= MIN_AO12_MS}
+        onClick={() => onChange(clamp(value - 100))}
+      >
+        −
+      </button>
+      <input
+        data-field="bare"
+        type="text"
+        inputMode="decimal"
+        enterKeyHint="done"
+        autoComplete="off"
+        spellCheck={false}
+        role="spinbutton"
+        aria-label={t.ao12Rule}
+        aria-valuenow={value / 1000}
+        aria-valuemin={MIN_AO12_MS / 1000}
+        aria-valuemax={MAX_AO12_MS / 1000}
+        value={text ?? shown}
+        onChange={(input) =>
+          setText(input.target.value.replace(/[^\d.,]/g, "").slice(0, 5))
+        }
+        onBlur={(input) => commit(input.currentTarget.value)}
+        onKeyDown={(input) => {
+          if (input.key === "Enter") {
+            input.preventDefault();
+            commit(input.currentTarget.value);
+          } else if (input.key === "Escape") {
+            input.preventDefault();
+            setText(null);
+          } else if (
+            !input.altKey &&
+            (input.key === "ArrowUp" || input.key === "ArrowDown")
+          ) {
+            input.preventDefault();
+            setText(null);
+            onChange(clamp(value + (input.key === "ArrowUp" ? 100 : -100)));
+          }
+        }}
+      />
+      <button
+        type="button"
+        data-step="up"
+        aria-label={t.more}
+        disabled={value >= MAX_AO12_MS}
+        onClick={() => onChange(clamp(value + 100))}
+      >
+        +
+      </button>
+    </span>
+  );
+}
+
 /** The first visit: what a day can hold, ready-made or one's own. */
 function Empty({
   t,
@@ -898,7 +1139,11 @@ function AddGoal({
   const taken = (choice: KindChoice) =>
     choice.id !== "drill-other" &&
     goals.some((goal) =>
-      sameWork(goal, { kind: choice.kind, set: choice.set }),
+      sameWork(goal, {
+        kind: choice.kind,
+        set: choice.set,
+        bound: choice.bound,
+      }),
     );
   const firstFree =
     kindChoices.find((choice) => !taken(choice)) ?? kindChoices[0];
@@ -906,7 +1151,7 @@ function AddGoal({
   const choice =
     kindChoices.find((each) => each.id === choiceId) ??
     (kindChoices[0] as KindChoice);
-  const presets = presetsOf(choice.kind);
+  const presets = presetsOf(choice.kind, choice.bound);
   const [target, setTarget] = useState<number>(presets.start);
   const [typed, setTyped] = useState<string | null>(null);
   const [event, setEvent] = useState<string>("any");
@@ -941,8 +1186,8 @@ function AddGoal({
 
   function pick(next: KindChoice) {
     setChoiceId(next.id);
-    if (next.kind !== choice.kind) {
-      setTarget(presetsOf(next.kind).start);
+    if (next.kind !== choice.kind || next.bound !== choice.bound) {
+      setTarget(presetsOf(next.kind, next.bound).start);
       setTyped(null);
     }
   }
@@ -956,6 +1201,7 @@ function AddGoal({
       target: Math.min(number, MAX_TARGET),
       ...(choice.kind === "solves" && event !== "any" ? { event } : {}),
       ...(set ? { set } : {}),
+      ...(choice.bound ? { bound: choice.bound } : {}),
     });
     return goals.some((each) => sameWork(each, goal)) ? null : goal;
   };

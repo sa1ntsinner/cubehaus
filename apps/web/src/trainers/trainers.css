@@ -422,7 +422,20 @@ main[data-part="train"] a:focus-visible {
   margin: var(--s2) 0 0;
   font: 400 13px / 20px var(--font-mono);
   font-variant-numeric: tabular-nums;
+  text-align: center;
   color: var(--gutter);
+}
+
+/* A phone has room for how it goes now; the run before that is the desktop's. */
+@media (max-width: 600px) {
+  [data-part="tr-progress-before"] {
+    display: none;
+  }
+}
+
+/* A trainer's own figures (Cross's lengths) take a line of their own under the runs. */
+[data-part="tr-progress-break"] {
+  flex-basis: 100%;
 }
 
 /* ---- the first pair ---- */
@@ -1445,5 +1458,35 @@ main[data-part="train"]:has(
 @media (prefers-reduced-motion: reduce) {
   [data-part="tr-task"] * {
     transition-duration: 0ms;
+  }
+}
+
+/* ---- Cross: the person's own cross, given after the attempt ---- */
+/* The count (a stepper) and the way to type the moves, at the cube's right. */
+[data-part="tr-length"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+/* Typing the moves: the field and Use on one line, the move keys under them. */
+[data-trainer="cross"] [data-part="tr-own"] {
+  flex-wrap: nowrap;
+}
+[data-trainer="cross"] [data-part="tr-own"]:has(> [data-part="tr-pad"]) {
+  flex-wrap: wrap;
+}
+[data-trainer="cross"] [data-part="tr-own"] > input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+[data-trainer="cross"] [data-part="tr-own"] > [data-part="tr-pad"] {
+  flex: 1 0 100%;
+  order: 1;
+  margin-top: var(--s2);
+}
+@media (max-width: 699px) {
+  [data-part="tr-length"] {
+    justify-content: center;
   }
 }

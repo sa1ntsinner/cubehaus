@@ -7,7 +7,8 @@ import type { TrainerId } from "./words";
  * the activity record alike: `#/trainers/<id>/<practice|guide>`, and for the algorithm
  * sets drilled on the real cube the set itself in place of the id
  * (`#/trainers/f2l-left/practice`), PLL and OLL with the way to train after the mode
- * (`#/trainers/pll/practice/cube`). An address that names no trainer, such as the dock's
+ * (`#/trainers/pll/practice/cube`), and PLL recognised in one group of views with the
+ * group after the way (`#/trainers/pll/practice/recognise/epll`). An address that names no trainer, such as the dock's
  * `#/trainers`, is the first one, Cross, as the screen shows it. No React here.
  */
 export const trainerIds: readonly TrainerId[] = [
@@ -31,21 +32,35 @@ export type TrainersRoute = {
   set: TrainSet | null;
   /** PLL and OLL: the way named in the address, if it names one. */
   way: Way | null;
+  /**
+   * PLL recognised: the group of views the address names, as written (the screen knows
+   * the groups and takes an unknown one for none); null where it names none.
+   */
+  group: string | null;
 };
 
 export function parseTrainersRoute(hash: string): TrainersRoute {
-  const [, , item = "", modeWord, wayWord] = hash.split("/");
+  const [, , item = "", modeWord, wayWord, groupWord] = hash.split("/");
   const mode: TrainerMode = modeWord === "guide" ? "guide" : "practice";
   const way = wayWord && isWay(wayWord) ? wayWord : null;
-  if (item === "pll" || item === "oll")
-    return { id: item, mode, set: item, way };
-  if (item === "coll") return { id: "coll", mode, set: "coll", way: "cube" };
-  if (isMoreSet(item)) return { id: "more", mode, set: item, way: "cube" };
-  if (item === "more") return { id: "more", mode, set: null, way: "cube" };
+  if (item === "pll" || item === "oll") {
+    const group =
+      item === "pll" && mode === "practice" && way === "recognise" && groupWord
+        ? groupWord
+        : null;
+    return { id: item, mode, set: item, way, group };
+  }
+  const group = null;
+  if (item === "coll")
+    return { id: "coll", mode, set: "coll", way: "cube", group };
+  if (isMoreSet(item))
+    return { id: "more", mode, set: item, way: "cube", group };
+  if (item === "more")
+    return { id: "more", mode, set: null, way: "cube", group };
   const id = trainerIds.includes(item as TrainerId)
     ? (item as TrainerId)
     : "cross";
-  return { id, mode, set: null, way: null };
+  return { id, mode, set: null, way: null, group };
 }
 
 /** The set a route drills on the real cube, or null where it drills none. */

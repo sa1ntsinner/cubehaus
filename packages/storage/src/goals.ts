@@ -9,11 +9,15 @@ import type { Db } from "./db";
  */
 export function createGoalReader(db: Db) {
   return {
-    /** Live solves started in the span, oldest first: when, and their puzzle. */
+    /**
+     * Live solves started in the span, oldest first: when, their puzzle, and how long
+     * inspection ran (null without inspection).
+     */
     async solves(from: number, to: number) {
       // Per session through the chronological index (deleted rows are not in it).
-      return db.all<{ at: number; event: string }>(
-        `SELECT solve.started_at AS at, solve.event AS event FROM session
+      return db.all<{ at: number; event: string; inspectionMs: number | null }>(
+        `SELECT solve.started_at AS at, solve.event AS event,
+            solve.inspection_ms AS inspectionMs FROM session
           JOIN solve INDEXED BY solve_by_session ON solve.session_id = session.id
             AND solve.deleted_at IS NULL AND solve.started_at >= ?1 AND solve.started_at < ?2
           ORDER BY solve.started_at, solve.id`,

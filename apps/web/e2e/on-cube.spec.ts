@@ -225,7 +225,7 @@ test.describe("the inspection's length", () => {
       /Plan [2-9]\.\d\d s/,
     );
     await expect(page.locator('[data-part="tr-progress"]')).toContainText(
-      /plan [2-9]\.\d\d s/,
+      /plan\s[2-9]\.\d\d\ss/,
     );
     // Remembered with the trainer's other choices.
     await page.reload();

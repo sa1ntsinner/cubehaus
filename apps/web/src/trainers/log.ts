@@ -10,7 +10,9 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  *
  * - `tr-cross`: `caseId` the level, after `pair-` when the pair was asked for too;
  *   `scramble` the scramble, then after ` // ` the shortest cross's length, then after
- *   ` // ` the shortest xcross's; `recogMs` the planning time, `execMs` the time the
+ *   ` // ` the shortest xcross's, then after ` // ` the inspection in seconds, and from
+ *   2026-12-10, when the person gave it, after ` // ` their own cross: its moves as typed
+ *   and checked, or a bare count (cross-length.ts); `recogMs` the planning time, `execMs` the time the
  *   cross took without looking; `grade` is `good` with all asked for solved, `hard` with
  *   the cross and not the pair, `again` without the cross.
  * - `tr-xcross`: `caseId` the level; `scramble` the scramble, then after ` // ` the
@@ -82,6 +84,9 @@ export function xcrossAttempt(
   );
 }
 
+/** The length of the person's own cross: a count, and the moves when they were typed. */
+export type OwnCross = { count: number; moves: readonly string[] | null };
+
 export function crossAttempt(
   entry: {
     /** The level, after `pair-` with the pair asked for. */
@@ -96,9 +101,14 @@ export function crossAttempt(
     pairSolved: boolean | null;
     /** The inspection in seconds, `0` for no limit. */
     limit: string;
+    /** The person's own cross, when they gave it. */
+    own?: OwnCross | null;
   },
   at: number,
 ): TrainerAttempt {
+  const own = !entry.own
+    ? ""
+    : ` // ${entry.own.moves?.length ? entry.own.moves.join(" ") : entry.own.count}`;
   const all = entry.crossSolved && entry.pairSolved !== false;
   return {
     ...row(
@@ -107,7 +117,7 @@ export function crossAttempt(
         caseId: entry.caseId,
         mode: "scramble",
         auf: 0,
-        scramble: `${entry.scramble} // ${entry.cross} // ${entry.best} // ${entry.limit}`,
+        scramble: `${entry.scramble} // ${entry.cross} // ${entry.best} // ${entry.limit}${own}`,
         recogMs: Math.round(entry.planMs),
         missed: !entry.crossSolved,
         grade: all ? "good" : entry.crossSolved ? "hard" : "again",

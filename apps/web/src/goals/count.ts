@@ -5,7 +5,12 @@ import { dayOfMs, tallyKey, type Work } from "./model";
  * count is derived on reading; nothing is entered by hand.
  */
 export type GoalSource = {
-  solves: readonly { at: number; event: string }[];
+  /** `inspectionMs`: how long inspection ran; null or absent where none was kept. */
+  solves: readonly {
+    at: number;
+    event: string;
+    inspectionMs?: number | null;
+  }[];
   attempts: readonly TrainerRow[];
   cases: readonly { setId: string; at: number }[];
   /** Active ms by day; null while the activity record is off. */
@@ -95,6 +100,7 @@ export function tallies(
   dayOf: (ms: number) => string = dayOfMs,
 ): Map<string, Map<string, number>> {
   const out = new Map<string, Map<string, number>>();
+  const inspections = new Map<string, number[]>();
   const bump = (day: string, key: string, by = 1) => {
     let tally = out.get(day);
     if (!tally) {
@@ -107,6 +113,15 @@ export function tallies(
     const day = dayOf(solve.at);
     bump(day, "solves:*");
     bump(day, `solves:${solve.event}`);
+    if (typeof solve.inspectionMs === "number") {
+      const list = inspections.get(day);
+      if (list) list.push(solve.inspectionMs);
+      else inspections.set(day, [solve.inspectionMs]);
+    }
+  }
+  for (const [day, list] of inspections) {
+    bump(day, "inspection-n", list.length);
+    bump(day, "inspection-median", medianOf(list) ?? 0);
   }
   for (const row of source.attempts) {
     const day = dayOf(row.at);
@@ -118,10 +133,48 @@ export function tallies(
   return out;
 }
 
-/** What a goal reached in a day's tally. Minutes are whole minutes of active time. */
+/**
+ * What a goal reached in a day's tally. Minutes are whole minutes of active time;
+ * inspection is the day's median inspection in whole seconds (0 with none measured), so
+ * it is reached when the median is at least the target.
+ */
 export function doneOf(goal: Work, tally: Tally | undefined): number {
   if (!tally) return 0;
   if (goal.kind === "minutes")
     return Math.floor((tally.get("minutes-ms") ?? 0) / 60_000);
+  if (goal.kind === "inspection")
+    return (tally.get("inspection-n") ?? 0) > 0
+      ? Math.floor((tally.get("inspection-median") ?? 0) / 1000)
+      : 0;
   return tally.get(tallyKey(goal)) ?? 0;
+}
+
+/** How many of a day's solves kept an inspection length. */
+export const measuredOf = (tally: Tally | undefined) =>
+  tally?.get("inspection-n") ?? 0;
+
+/** The middle value (the mean of the two middle ones for an even count); null for none. */
+export function medianOf(values: readonly number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2
+    ? (sorted[middle] as number)
+    : ((sorted[middle - 1] as number) + (sorted[middle] as number)) / 2;
+}
+
+/**
+ * The inspection goal's figures for a day: the solves with an inspection length, their
+ * median, and the share inspected no shorter than `targetS` seconds (8.00 s keeps 8,
+ * 7.99 does not). Solves without a length (inspection off, typed, imported, made before
+ * lengths were kept) are not in them.
+ */
+export function inspectionFigures(
+  values: readonly number[],
+  targetS: number,
+): { count: number; medianMs: number | null; share: number | null } {
+  const count = values.length;
+  if (count === 0) return { count, medianMs: null, share: null };
+  const met = values.filter((ms) => ms >= targetS * 1000).length;
+  return { count, medianMs: medianOf(values), share: met / count };
 }

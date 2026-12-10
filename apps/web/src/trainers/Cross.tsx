@@ -12,8 +12,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { browserCallOutputs, createCaller } from "../calls";
 import { strayControl } from "../input/focus-intent";
 import { Segmented } from "../screens/Segmented";
+import { Stepper } from "../screens/Switch";
+import {
+  checkOwnCross,
+  lengthSummary,
+  MAX_COUNT,
+  type OwnCross,
+  typeCount,
+} from "./cross-length";
 import { callsOn, inspectionClock, nextLimit } from "./inspection";
 import { crossAttempt, LOG } from "./log";
+import { MovesField } from "./MovePad";
 import { Player } from "./Player";
 import {
   InspectionChoice,
@@ -49,6 +58,17 @@ type Task = {
 };
 type Answer = { cross: boolean; pair: boolean | null };
 type Row = { key: string; slot: Slot | null; moves: string[] };
+
+/** Where the count of moves starts when stepped: the level's own shortest cross. */
+const BASE: Record<CrossLevel, number> = {
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  any: 7,
+};
+/** Two digits typed within this many milliseconds make one count. */
+const DIGITS_MS = 1500;
 
 /**
  * Planning the cross in inspection and making it without looking (DESIGN.md section
@@ -96,6 +116,16 @@ export function Cross({ app, view, t }: TrainerProps) {
   );
   // The instants of the presses, on the events' own clock.
   const marks = useRef({ start: 0, ready: 0, done: 0 });
+  // The person's own cross, given after the attempt (optional): a count from the digits
+  // or the stepper, or the moves typed and checked on the model.
+  const [mine, setMine] = useState<OwnCross | null>(null);
+  const [typing, setTyping] = useState(false);
+  const [ownText, setOwnText] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const lastDigit = useRef(Number.NEGATIVE_INFINITY);
+  const field = useRef<HTMLInputElement>(null);
+  // This sitting: the attempts made since the screen was opened.
+  const [opened] = useState(() => Date.now());
 
   // The judge's calls at 8 and 12 seconds, as the timer makes them.
   const [outputs] = useState(browserCallOutputs);
@@ -121,6 +151,10 @@ export function Cross({ app, view, t }: TrainerProps) {
     setPhase("ready");
     setAnswer(null);
     setSelected(0);
+    setMine(null);
+    setTyping(false);
+    setOwnText("");
+    setNote(null);
     const holding = holdingWithBottom(holdingNow, own);
     client.cross(level, nextSeed()).then(
       (plan) => {
@@ -222,13 +256,70 @@ export function Cross({ app, view, t }: TrainerProps) {
           crossSolved: said.cross,
           pairSolved: said.pair,
           limit: limit ?? "15",
+          own: mine,
         },
         Date.now(),
       ),
     );
     setAnswer(said);
     setSelected(0);
+    setTyping(false);
+    setNote(null);
     setPhase("revealed");
+  };
+
+  /** A digit for the count: one, or two typed close together (`typeCount`). */
+  const digit = (value: number, at: number) => {
+    const fresh = at - lastDigit.current > DIGITS_MS;
+    lastDigit.current = at;
+    setMine((was) => {
+      const typed = was && !was.moves ? was.count : null;
+      const count = typeCount(typed, value, fresh || typed === null);
+      return count === null ? was : { count, moves: null };
+    });
+  };
+  const step = (direction: -1 | 1) => {
+    lastDigit.current = Number.NEGATIVE_INFINITY;
+    setMine((was) =>
+      was
+        ? {
+            count: Math.min(MAX_COUNT, Math.max(1, was.count + direction)),
+            moves: null,
+          }
+        : { count: task ? BASE[task.level] : 7, moves: null },
+    );
+  };
+  const backToAnswer = () => {
+    setTyping(false);
+    setNote(null);
+    requestAnimationFrame(() =>
+      main.current?.focus({
+        preventScroll: true,
+        focusVisible: false,
+      } as FocusOptions),
+    );
+  };
+  const openTyping = () => {
+    setOwnText(mine?.moves?.join(" ") ?? "");
+    setNote(null);
+    setTyping(true);
+    requestAnimationFrame(() => field.current?.focus());
+  };
+  const applyOwn = () => {
+    if (!task) return;
+    const checked = checkOwnCross(task.plan.held, ownText);
+    if (!checked.ok) {
+      setNote(
+        checked.why === "noCross"
+          ? t.x.noCross(checked.edges, checked.turn)
+          : checked.why === "empty"
+            ? t.x.empty
+            : t.x.notMoves,
+      );
+      return;
+    }
+    setMine({ count: checked.count, moves: checked.moves });
+    backToAnswer();
   };
 
   /** The one press each phase waits for: Space, a tap or a click. */
@@ -249,8 +340,27 @@ export function Cross({ app, view, t }: TrainerProps) {
   const stepLimit = () => {
     if (limit !== null) setLimit(nextLimit(limit));
   };
-  const latest = useRef({ press, record, phase, mode: task?.mode, stepLimit });
-  latest.current = { press, record, phase, mode: task?.mode, stepLimit };
+  const clearOwn = () => setMine(null);
+  const latest = useRef({
+    press,
+    record,
+    phase,
+    mode: task?.mode,
+    stepLimit,
+    digit,
+    clearOwn,
+    openTyping,
+  });
+  latest.current = {
+    press,
+    record,
+    phase,
+    mode: task?.mode,
+    stepLimit,
+    digit,
+    clearOwn,
+    openTyping,
+  };
 
   useEffect(() => {
     const OURS =
@@ -293,6 +403,24 @@ export function Cross({ app, view, t }: TrainerProps) {
         return;
       }
       if (now.phase !== "answer" || event.repeat) return;
+      // The person's own cross: digits for the count, Backspace takes it back, M to type
+      // the moves themselves.
+      const typed = /^(?:Digit|Numpad)([0-9])$/.exec(event.code);
+      if (typed && !event.shiftKey) {
+        event.preventDefault();
+        now.digit(Number(typed[1]), event.timeStamp);
+        return;
+      }
+      if (event.code === "Backspace" || event.code === "Delete") {
+        event.preventDefault();
+        now.clearOwn();
+        return;
+      }
+      if (event.code === "KeyM") {
+        event.preventDefault();
+        now.openTyping();
+        return;
+      }
       const pair = now.mode === "pair";
       if (event.code === "KeyY" || (event.code === "Enter" && on === "page")) {
         event.preventDefault();
@@ -330,6 +458,15 @@ export function Cross({ app, view, t }: TrainerProps) {
     );
 
   const c = t.c;
+  // The person's own crosses against the shortest: this sitting and the last 7 days,
+  // every level and both modes, the attempts with a length only.
+  const lengths = lengthSummary(attempts ?? [], opened, Date.now());
+  const lengthLines = [
+    ...(lengths.sitting
+      ? [c.sitting(lengths.sitting.within, lengths.sitting.excess)]
+      : []),
+    ...(lengths.week ? [c.week(lengths.week.within, lengths.week.excess)] : []),
+  ];
   const pairMode = onScreen.mode === "pair";
   const shown = rows[selected] ?? rows[0];
   const marked =
@@ -380,6 +517,7 @@ export function Cross({ app, view, t }: TrainerProps) {
       data-trainer="cross"
       data-phase={loading ? "loading" : phase}
       data-mode={onScreen.mode}
+      data-own={mine ? String(mine.count) : undefined}
       data-test-cross={
         TEST && !loading ? onScreen.plan.cross.join(" ") : undefined
       }
@@ -422,6 +560,69 @@ export function Cross({ app, view, t }: TrainerProps) {
             controls={phase === "revealed"}
           />
           <div data-part="tr-aside">
+            {phase === "answer" &&
+              (typing ? (
+                <div data-part="tr-own">
+                  <MovesField
+                    inputRef={field}
+                    label={t.p.ownField}
+                    words={t.x}
+                    value={ownText}
+                    onChange={(next) => {
+                      setOwnText(next);
+                      setNote(null);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        applyOwn();
+                      } else if (event.key === "Escape") {
+                        event.preventDefault();
+                        backToAnswer();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    data-action="tr-own-use"
+                    data-look="plate"
+                    data-size="compact"
+                    aria-keyshortcuts="Enter"
+                    // The field keeps the focus (and the move keys their place).
+                    onPointerDown={(down) => down.preventDefault()}
+                    onClick={applyOwn}
+                  >
+                    {t.p.useOwn}
+                  </button>
+                </div>
+              ) : (
+                <div data-part="tr-length">
+                  <Stepper
+                    data-action="tr-length"
+                    data-unset={mine ? undefined : ""}
+                    title={c.lengthTip}
+                    label={c.length}
+                    less={c.fewer}
+                    more={c.more}
+                    value={mine?.count ?? BASE[onScreen.level]}
+                    min={1}
+                    max={MAX_COUNT}
+                    format={(count) => (mine ? c.moves(count) : c.length)}
+                    onStep={step}
+                  />
+                  <button
+                    type="button"
+                    data-action="tr-as-moves"
+                    data-look="plate"
+                    data-size="compact"
+                    aria-keyshortcuts="M"
+                    title={`${c.asMoves} · M`}
+                    onClick={openTyping}
+                  >
+                    {c.asMoves}
+                  </button>
+                </div>
+              ))}
             {phase === "revealed" && (
               <ol data-part="tr-solutions" aria-label={t.x.solutions}>
                 {rows.map((row, index) => (
@@ -469,14 +670,19 @@ export function Cross({ app, view, t }: TrainerProps) {
           </div>
         </div>
         <div data-part="tr-line">
-          {said && (
+          {(note ?? said) && (
             <p data-part="tr-said" role="status">
-              {said}
+              {note ?? said}
             </p>
           )}
           {phase === "revealed" && (
             <p data-part="tr-verdict" role="status">
-              {c.verdict(answerWord, ready - start, done - ready)}
+              {c.verdict(
+                answerWord,
+                ready - start,
+                done - ready,
+                mine?.count ?? null,
+              )}
             </p>
           )}
         </div>
@@ -574,6 +780,7 @@ export function Cross({ app, view, t }: TrainerProps) {
           ...(figures.ms === null ? [] : [c.planMedian(figures.ms)]),
           ...(figures.execMs === null ? [] : [c.madeMedian(figures.execMs)]),
         ]}
+        more={lengthLines}
       />
     </section>
   );

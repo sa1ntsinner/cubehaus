@@ -16,7 +16,13 @@ export const GOALS_KEY = "goals.v1";
  * - `look-pll`, `look-oll`: cases named right at one look;
  * - `drill`: algorithm drill attempts not marked missed, of one set (`set`);
  * - `cases`: cases put into learning in Algorithms;
- * - `minutes`: active minutes from the activity record.
+ * - `minutes`: active minutes from the activity record;
+ * - `inspection`: the day's timed solves inspected no shorter than the target, in whole
+ *   seconds: reached when the day's median inspection is at least that long.
+ *
+ * A goal is a minimum unless it says `bound: "max"`: a ceiling, "no more than", which only
+ * `solves` takes (the day's timed solves). A plan stored before ceilings existed has no
+ * bound and reads as minimums.
  */
 export const goalKinds = [
   "solves",
@@ -30,6 +36,7 @@ export const goalKinds = [
   "drill",
   "cases",
   "minutes",
+  "inspection",
 ] as const;
 export type GoalKind = (typeof goalKinds)[number];
 
@@ -54,6 +61,12 @@ export type Goal = {
   event?: string;
   /** `drill`: the algorithm set. */
   set?: string;
+  /** `solves` only: a ceiling, no more than `target` a day. Absent: a minimum. */
+  bound?: "max";
+  /** A ceiling's rule: solving from 00:00 to 05:00 local time is advised against. */
+  night?: true;
+  /** A ceiling's rule: two ao12 in a row over this (ms) are advised against. */
+  ao12Ms?: number;
   /** The days of the week it is for, Monday the lowest bit; 127 is every day. */
   days: number;
   /** Kept in the plan and not asked for until taken up again. */
@@ -67,6 +80,14 @@ export const WEEKDAYS = 31;
 export const MAX_TARGET = 9999;
 /** The most goals a plan holds: a day of more is a list, not a plan. */
 export const MAX_GOALS = 24;
+/** A ceiling's ao12 rule: 12.0 s unless changed, in tenths from 1.0 s to 10 minutes. */
+export const DEFAULT_AO12_MS = 12_000;
+export const MIN_AO12_MS = 1_000;
+export const MAX_AO12_MS = 600_000;
+
+/** A ceiling: no more than its target. */
+export const isCeiling = (goal: { bound?: "max" | undefined }) =>
+  goal.bound === "max";
 
 const isKind = (value: unknown): value is GoalKind =>
   typeof value === "string" && (goalKinds as readonly string[]).includes(value);
@@ -92,11 +113,13 @@ export function parsePlan(text: string | null | undefined): Goal[] {
     if (!item || typeof item !== "object") continue;
     const raw = item as Record<string, unknown>;
     const { id, kind, target, event, set, days, paused, createdAt } = raw;
+    const { bound, night, ao12Ms } = raw;
     if (typeof id !== "string" || !id || id.length > 64 || seen.has(id))
       continue;
     if (!isKind(kind)) continue;
     if (!Number.isInteger(target) || (target as number) < 1) continue;
     if (kind === "drill" && !isName(set)) continue;
+    const max = kind === "solves" && bound === "max";
     seen.add(id);
     out.push({
       id,
@@ -104,6 +127,14 @@ export function parsePlan(text: string | null | undefined): Goal[] {
       target: Math.min(target as number, MAX_TARGET),
       ...(kind === "solves" && isName(event) ? { event } : {}),
       ...(kind === "drill" ? { set: set as string } : {}),
+      ...(max ? { bound: "max" as const } : {}),
+      ...(max && night === true ? { night: true as const } : {}),
+      ...(max &&
+      Number.isInteger(ao12Ms) &&
+      (ao12Ms as number) >= MIN_AO12_MS &&
+      (ao12Ms as number) <= MAX_AO12_MS
+        ? { ao12Ms: ao12Ms as number }
+        : {}),
       days:
         Number.isInteger(days) &&
         (days as number) > 0 &&
@@ -171,6 +202,7 @@ export type Work = {
   kind: GoalKind;
   event?: string | undefined;
   set?: string | undefined;
+  bound?: "max" | undefined;
 };
 
 /** What a goal counts, as a key of a day's tally (count.ts). */
@@ -180,5 +212,9 @@ export function tallyKey(goal: Work): string {
   return goal.kind;
 }
 
-/** Two goals that count the same thing (a plan keeps one of each). */
-export const sameWork = (a: Work, b: Work) => tallyKey(a) === tallyKey(b);
+/**
+ * Two goals that ask the same of the same work (a plan keeps one of each): a ceiling and a
+ * minimum of the same solves are two goals.
+ */
+export const sameWork = (a: Work, b: Work) =>
+  tallyKey(a) === tallyKey(b) && isCeiling(a) === isCeiling(b);

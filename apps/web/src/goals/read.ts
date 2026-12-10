@@ -1,5 +1,5 @@
 import type { Store } from "@cubehaus/storage";
-import { doneOf, tallies } from "./count";
+import { doneOf, inspectionFigures, measuredOf, tallies } from "./count";
 import {
   DAY_PREFIX,
   type DaySnapshot,
@@ -24,11 +24,20 @@ const FILL_DAYS = 60;
 /** Days back a kept day may still grow (work from another device synced late). */
 const GROW_DAYS = 7;
 
+export type InspectionFigures = ReturnType<typeof inspectionFigures>;
+
 export type TodayModel = {
   today: string;
+  /** When the read began (epoch ms): it holds every solve saved before then. */
+  at: number;
   goals: Goal[];
-  /** What each goal of the plan reached today; null for minutes while the record is off. */
+  /**
+   * What each goal of the plan reached today; null for minutes while the record is off,
+   * and for inspection while it is off and no solve of today kept a length.
+   */
   done: ReadonlyMap<string, number | null>;
+  /** The inspection goal's figures for today, by goal id. */
+  figures: ReadonlyMap<string, InspectionFigures>;
   recordOn: boolean;
   /** Today taken as a rest day. */
   rest: boolean;
@@ -56,7 +65,8 @@ export async function readToday(
   {
     now = Date.now(),
     history = true,
-  }: { now?: number; history?: boolean } = {},
+    inspectionOn = true,
+  }: { now?: number; history?: boolean; inspectionOn?: boolean } = {},
 ): Promise<TodayModel> {
   const today = dayOfMs(now);
   const [planText, storedText, control] = await Promise.all([
@@ -109,7 +119,7 @@ export async function readToday(
     if (!was && (planFirst === null || day < planFirst)) continue;
     const settled = settleDay(
       was,
-      deriveDay(goals, day, counts.get(day), recordOn),
+      deriveDay(goals, day, counts.get(day), recordOn, inspectionOn),
       day < today,
     );
     days.set(day, settled);
@@ -123,14 +133,30 @@ export async function readToday(
     await store.settings.setAll(writes).catch(() => {});
 
   const tally = counts.get(today);
+  const [todayStart] = dayRange(today);
+  const inspected = solves.flatMap((solve) =>
+    solve.at >= todayStart && typeof solve.inspectionMs === "number"
+      ? [solve.inspectionMs]
+      : [],
+  );
+  const unmeasured = !inspectionOn && measuredOf(tally) === 0;
   return {
     today,
+    at: now,
     goals,
     done: new Map(
       goals.map((goal) => [
         goal.id,
-        goal.kind === "minutes" && !recordOn ? null : doneOf(goal, tally),
+        (goal.kind === "minutes" && !recordOn) ||
+        (goal.kind === "inspection" && unmeasured)
+          ? null
+          : doneOf(goal, tally),
       ]),
+    ),
+    figures: new Map(
+      goals
+        .filter((goal) => goal.kind === "inspection")
+        .map((goal) => [goal.id, inspectionFigures(inspected, goal.target)]),
     ),
     recordOn,
     rest: days.get(today)?.rest === true,

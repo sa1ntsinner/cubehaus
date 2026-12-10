@@ -1152,6 +1152,55 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-progress")).toBeEmpty();
   });
 
+  test("PLL groups by address: a link opens its group, the address follows the choice, an unknown group is All", async ({
+    page,
+  }) => {
+    const base = "#/trainers/pll/practice/recognise";
+    const hash = () => page.evaluate(() => location.hash);
+    await page.goto(`/${base}/epll`);
+    const section = task(page, "pll");
+    await expect(section).toHaveAttribute("data-phase", "ask");
+    await expect(section).toHaveAttribute("data-group", "epll");
+    expect(await pickLabels(page)).toEqual(["H", "Ua", "Ub", "Z"]);
+    expect(await hash()).toBe(`${base}/epll`);
+
+    // Another group from the menu: the address names it, with no new step back.
+    const steps = await page.evaluate(() => history.length);
+    await action(page, "tr-pll-group").click();
+    await page.locator('[role="option"][data-value="diag-plain"]').click();
+    await expect(section).toHaveAttribute("data-group", "diag-plain");
+    await expect.poll(hash).toBe(`${base}/diag-plain`);
+    expect(await page.evaluate(() => history.length)).toBe(steps);
+    await page.reload();
+    await expect(section).toHaveAttribute("data-group", "diag-plain");
+    expect(await hash()).toBe(`${base}/diag-plain`);
+
+    // The address without a group, as before: the group remembered, and it is named.
+    await page.goto("/#/");
+    await page.goto(`/${base}`);
+    await expect(section).toHaveAttribute("data-group", "diag-plain");
+    await expect.poll(hash).toBe(`${base}/diag-plain`);
+    // A link written by hand over the one open.
+    await page.evaluate((to) => {
+      location.hash = to;
+    }, `${base}/epll`);
+    await expect(section).toHaveAttribute("data-group", "epll");
+    // All by name, and a group there is none of: the address is put right.
+    await page.evaluate((to) => {
+      location.hash = to;
+    }, `${base}/all`);
+    await expect(section).toHaveAttribute("data-group", "all");
+    await expect.poll(hash).toBe(base);
+    await page.evaluate((to) => {
+      location.hash = to;
+    }, `${base}/nonsense`);
+    await expect.poll(hash).toBe(base);
+    await expect(section).toHaveAttribute("data-group", "all");
+    // The way on the cube is not held back by the group's address.
+    await action(page, "tr-way").filter({ hasText: "Solve" }).click();
+    await expect.poll(hash).toBe("#/trainers/pll/practice/cube");
+  });
+
   test("look-alikes: OLL 19 is asked among 18 and 19 alone, OLL 8 among 7, 8, 11 and 12", async ({
     page,
   }) => {

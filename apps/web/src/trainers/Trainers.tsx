@@ -234,6 +234,7 @@ export function Trainers({
           {...props}
           set={id as "pll" | "oll"}
           foot={wayChoice}
+          group={parsed.group}
         />
       )}
     </main>

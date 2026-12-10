@@ -20,6 +20,7 @@ const en = {
     drill: "Drill",
     cases: "New cases",
     minutes: "Practice time",
+    inspection: "Inspection",
   } satisfies Record<GoalKind, string>,
   /** What a count is of, said after it to a screen reader and in tips. */
   units: {
@@ -34,9 +35,33 @@ const en = {
     drill: "not missed",
     cases: "cases",
     minutes: "min",
+    inspection: "s, the median",
   } satisfies Record<GoalKind, string>,
   drillOf: (set: string) => `${set} drill`,
   solvesOf: (puzzle: string) => `${puzzle} solves`,
+  /** A ceiling's name. */
+  atMost: (puzzle: string | null) =>
+    puzzle ? `${puzzle} solves, at most` : "Solves, at most",
+  /** The share of the day's solves that kept the inspection goal, said after the median. */
+  keptShare: (percent: number) => `${percent} %`,
+  inspectionTip: (median: string, percent: number, target: number) =>
+    `Median ${median} s · ${percent} % of solves inspected ${target} s or more`,
+  inspectionOff: "Inspection is off",
+  inspectionOffTip: "Settings › Timer › Inspection",
+  // A ceiling's rules in the plan.
+  night: "Not after midnight",
+  nightTip: "Advice for solves from 00:00 to 05:00",
+  ao12Rule: "Two ao12 over",
+  ao12Tip: "Advice when two ao12 in a row are over this",
+  seconds: "s",
+  // The timer's advice.
+  advice: {
+    ceiling: (n: number) => `${n} solves today, your limit`,
+    night: "Past midnight solves get slower",
+    ao12: (limit: string) => `Two ao12 in a row over ${limit}`,
+    trainers: "Trainers",
+    close: "Close",
+  },
   otherDrill: "Other drill",
   anyPuzzle: "Any puzzle",
   puzzle: "Puzzle",
@@ -131,6 +156,7 @@ const ru: TodayWords = {
     drill: "Отработка",
     cases: "Новые случаи",
     minutes: "Время тренировки",
+    inspection: "Инспекция",
   },
   units: {
     solves: "сборок",
@@ -144,9 +170,29 @@ const ru: TodayWords = {
     drill: "без промаха",
     cases: "случаев",
     minutes: "мин",
+    inspection: "с, медиана",
   },
   drillOf: (set: string) => `Отработка ${set}`,
   solvesOf: (puzzle: string) => `Сборки ${puzzle}`,
+  atMost: (puzzle: string | null) =>
+    puzzle ? `Сборки ${puzzle}, не больше` : "Сборки, не больше",
+  keptShare: (percent: number) => `${percent} %`,
+  inspectionTip: (median: string, percent: number, target: number) =>
+    `Медиана ${median} с · ${percent} % сборок с инспекцией от ${target} с`,
+  inspectionOff: "Инспекция выключена",
+  inspectionOffTip: "Настройки › Таймер › Инспекция",
+  night: "Не после полуночи",
+  nightTip: "Совет для сборок с 00:00 до 05:00",
+  ao12Rule: "Два ao12 хуже",
+  ao12Tip: "Совет, когда два ao12 подряд хуже этого",
+  seconds: "с",
+  advice: {
+    ceiling: (n: number) => `${n} ${solvesWord(n)} за день, ваш предел`,
+    night: "После полуночи сборки медленнее",
+    ao12: (limit: string) => `Два ao12 подряд хуже ${limit}`,
+    trainers: "Тренажёры",
+    close: "Закрыть",
+  },
   otherDrill: "Другая отработка",
   anyPuzzle: "Любая головоломка",
   puzzle: "Головоломка",
@@ -222,5 +268,14 @@ const ru: TodayWords = {
     full: "Полный день",
   },
 };
+
+/** `сборка`, `сборки`, `сборок` for a count. */
+function solvesWord(n: number): string {
+  const ten = n % 10;
+  const hundred = n % 100;
+  if (ten === 1 && hundred !== 11) return "сборка";
+  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return "сборки";
+  return "сборок";
+}
 
 export const todayWords = { en, ru } as const;

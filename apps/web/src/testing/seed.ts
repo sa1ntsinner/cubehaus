@@ -25,7 +25,7 @@ import {
   viewSizesKey,
 } from "../view-size";
 import { history as madeHistory } from "./coach-history";
-import { seedGoals } from "./goals-seed";
+import { seedAdvice, seedGoals } from "./goals-seed";
 import { inspectionStates, namedStates, progressHistories } from "./states";
 
 export interface TimerSeed {
@@ -751,6 +751,8 @@ export async function openSeed(seed: Seed): Promise<DbState> {
         : seed.state,
       session.id,
     );
+  if (seed.state.startsWith("advice-"))
+    await seedAdvice(store, seed.state, session.id);
   if (seed.state.startsWith("train")) await seedTrainer(store);
   if (seed.state.startsWith("train-angles")) await seedAngles(store);
   if (seed.state.startsWith("train-ollcp")) await seedOllcp(store);

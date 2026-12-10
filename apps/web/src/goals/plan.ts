@@ -1,8 +1,10 @@
 import { type EventId, eventInfo, isEventId, newId } from "@cubehaus/core";
 import {
+  DEFAULT_AO12_MS,
   EVERY_DAY,
   type Goal,
   type GoalKind,
+  isCeiling,
   MAX_GOALS,
   sameWork,
   WEEKDAYS,
@@ -14,9 +16,16 @@ import type { TodayWords } from "./words";
  * What a goal is made from in the add row: one plate per kind, with the three drills a
  * cuber reaches for first as plates of their own, and any other set behind `Other drill`.
  */
-export type KindChoice = { id: string; kind: GoalKind; set?: string };
+export type KindChoice = {
+  id: string;
+  kind: GoalKind;
+  set?: string;
+  bound?: "max";
+};
 export const kindChoices: readonly KindChoice[] = [
   { id: "solves", kind: "solves" },
+  { id: "solves-max", kind: "solves", bound: "max" },
+  { id: "inspection", kind: "inspection" },
   { id: "cross", kind: "cross" },
   { id: "cross-pair", kind: "cross-pair" },
   { id: "xcross", kind: "xcross" },
@@ -77,10 +86,16 @@ export function setName(set: string, language: "en" | "ru"): string {
 }
 
 /** The three values offered first for a kind, and the one it starts on. */
-export function presetsOf(kind: GoalKind): { values: number[]; start: number } {
+export function presetsOf(
+  kind: GoalKind,
+  bound?: "max",
+): { values: number[]; start: number } {
+  if (bound === "max") return { values: [50, 100, 150], start: 100 };
   switch (kind) {
     case "solves":
       return { values: [50, 100, 200], start: 100 };
+    case "inspection":
+      return { values: [5, 8, 10], start: 8 };
     case "drill":
       return { values: [50, 100, 200], start: 100 };
     case "look-pll":
@@ -97,13 +112,13 @@ export function presetsOf(kind: GoalKind): { values: number[]; start: number } {
 
 /** The stepper's step for a kind's target. */
 export function stepOf(kind: GoalKind, target: number): number {
-  if (kind === "cases") return 1;
+  if (kind === "cases" || kind === "inspection") return 1;
   if (kind === "solves" || kind === "drill" || kind.startsWith("look-"))
     return target < 20 ? 1 : 10;
   return target < 10 ? 1 : 5;
 }
 
-/** A goal's name: `Solves`, `3×3 solves`, `PLL drill`. */
+/** A goal's name: `Solves`, `3×3 solves`, `PLL drill`, `Solves, at most`, `Inspection`. */
 export function goalName(
   goal: Work,
   t: TodayWords,
@@ -111,8 +126,12 @@ export function goalName(
 ): string {
   if (goal.kind === "drill" && goal.set)
     return t.drillOf(setName(goal.set, language));
-  if (goal.kind === "solves" && goal.event && isEventId(goal.event))
-    return t.solvesOf(eventInfo(goal.event as EventId).label);
+  const puzzle =
+    goal.kind === "solves" && goal.event && isEventId(goal.event)
+      ? eventInfo(goal.event as EventId).label
+      : null;
+  if (isCeiling(goal)) return t.atMost(puzzle);
+  if (puzzle) return t.solvesOf(puzzle);
   return t.kinds[goal.kind];
 }
 
@@ -123,7 +142,11 @@ export const choiceName = (
 ) =>
   choice.id === "drill-other"
     ? t.otherDrill
-    : goalName({ kind: choice.kind, set: choice.set }, t, language);
+    : goalName(
+        { kind: choice.kind, set: choice.set, bound: choice.bound },
+        t,
+        language,
+      );
 
 /** Days as said: `Every day`, `Weekdays`, `Mon, Wed, Fri`. */
 export function daysName(days: number, t: TodayWords): string {
@@ -133,16 +156,28 @@ export function daysName(days: number, t: TodayWords): string {
   return t.dayShort.filter((_, index) => days & (1 << index)).join(", ");
 }
 
+/**
+ * A new goal. A ceiling of solves comes with its two rules on: not after midnight, and two
+ * ao12 in a row over 12.0 s; both are changed or taken off in the plan.
+ */
 export function makeGoal(
-  input: Pick<Goal, "kind" | "target"> & { event?: string; set?: string },
+  input: Pick<Goal, "kind" | "target"> & {
+    event?: string;
+    set?: string;
+    bound?: "max";
+  },
   now = Date.now(),
 ): Goal {
+  const max = input.kind === "solves" && input.bound === "max";
   return {
     id: newId(now),
     kind: input.kind,
     target: input.target,
     ...(input.kind === "solves" && input.event ? { event: input.event } : {}),
     ...(input.kind === "drill" && input.set ? { set: input.set } : {}),
+    ...(max
+      ? { bound: "max" as const, night: true as const, ao12Ms: DEFAULT_AO12_MS }
+      : {}),
     days: EVERY_DAY,
     createdAt: now,
   };

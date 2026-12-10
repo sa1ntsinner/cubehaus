@@ -1,6 +1,6 @@
 import { type CSSProperties, useMemo, useState } from "react";
 import { type DaySnapshot, shareOf, stateOf } from "./days";
-import { addDays, type Goal, weekStart } from "./model";
+import { addDays, type Goal, isCeiling, weekStart } from "./model";
 import { goalName } from "./plan";
 import type { TodayModel } from "./read";
 import type { TodayWords } from "./words";
@@ -67,7 +67,8 @@ export function History({
     );
     if (!snapshot) return date;
     const state = stateOf(snapshot);
-    const reached = snapshot.goals.filter((goal) => goal.done >= goal.target);
+    const work = snapshot.goals.filter((goal) => !isCeiling(goal));
+    const reached = work.filter((goal) => goal.done >= goal.target);
     return `${date} · ${
       state === "rest"
         ? t.dayRest
@@ -75,15 +76,18 @@ export function History({
           ? t.dayKept
           : state === "none"
             ? t.dayNone
-            : t.dayPart(reached.length, snapshot.goals.length)
+            : t.dayPart(reached.length, work.length)
     }`;
   };
 
   // This week, Monday on, per goal of the plan: each day's count against the target it had.
+  // A ceiling and the inspection goal are no count to add up over a week: not here.
   const monday = weekStart(today);
   const week = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
   const weekly = goals
-    .filter((goal) => !goal.paused)
+    .filter(
+      (goal) => !goal.paused && !isCeiling(goal) && goal.kind !== "inspection",
+    )
     .map((goal) => {
       const per = week.map((day) => {
         if (day > today) return null;

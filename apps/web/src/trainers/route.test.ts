@@ -10,6 +10,7 @@ describe("the trainers' addresses", () => {
       mode: "practice",
       set: "pll",
       way: null,
+      group: null,
     });
     expect(parseTrainersRoute("#/trainers/oll/practice/cube").way).toBe("cube");
     expect(parseTrainersRoute("#/trainers/coll/guide")).toMatchObject({
@@ -31,6 +32,34 @@ describe("the trainers' addresses", () => {
     expect(parseTrainersRoute("#/trainers/nonsense")).toMatchObject({
       id: "cross",
       set: null,
+    });
+  });
+  it("reads the group of views PLL is recognised in, and nowhere else", () => {
+    const group = (hash: string) => parseTrainersRoute(hash).group;
+    expect(group("#/trainers/pll/practice/recognise/epll")).toBe("epll");
+    expect(group("#/trainers/pll/practice/recognise/all")).toBe("all");
+    // As written: the screen knows the groups and takes an unknown one for none.
+    expect(group("#/trainers/pll/practice/recognise/nonsense")).toBe(
+      "nonsense",
+    );
+    for (const none of [
+      "#/trainers/pll/practice",
+      "#/trainers/pll/practice/recognise",
+      "#/trainers/pll/practice/recognise/",
+      "#/trainers/pll/practice/cube/epll",
+      "#/trainers/pll/guide/recognise/epll",
+      "#/trainers/oll/practice/recognise/epll",
+      "#/trainers/cross/practice/recognise/epll",
+    ])
+      expect(group(none)).toBeNull();
+    // The way and the set are read as before with a group after them.
+    expect(
+      parseTrainersRoute("#/trainers/pll/practice/recognise/epll"),
+    ).toMatchObject({
+      id: "pll",
+      mode: "practice",
+      set: "pll",
+      way: "recognise",
     });
   });
   it("names the set drilled on the cube, and nothing for a quiz or a guide", () => {

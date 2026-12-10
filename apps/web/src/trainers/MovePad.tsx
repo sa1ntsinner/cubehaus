@@ -1,3 +1,6 @@
+import { type KeyboardEvent, type Ref, useMemo } from "react";
+import { isTouchScreen } from "../input/touch-screen";
+
 /**
  * Move keys for a touch screen, in the reconstruction editor's form: a face writes a
  * turn, ′ and 2 change the last one, the last key takes it back.
@@ -56,5 +59,54 @@ export function MovePad({
         </svg>
       </button>
     </fieldset>
+  );
+}
+
+/**
+ * A field for moves, as the trainers take a typed cross or solution: a field's plate in
+ * mono, and on a touch screen the move keys under it in place of the system keyboard.
+ * The moves are checked by the trainer (`checkSolution`, `@cubehaus/cube/plan`).
+ */
+export function MovesField({
+  value,
+  onChange,
+  label,
+  words,
+  inputRef,
+  onKeyDown,
+}: {
+  value: string;
+  onChange(next: string): void;
+  label: string;
+  words: { pad: string; prime: string; erase: string };
+  inputRef?: Ref<HTMLInputElement>;
+  onKeyDown?(event: KeyboardEvent<HTMLInputElement>): void;
+}) {
+  const touch = useMemo(() => isTouchScreen(), []);
+  return (
+    <>
+      <input
+        ref={inputRef}
+        data-part="tr-field"
+        type="text"
+        aria-label={label}
+        inputMode={touch ? "none" : "text"}
+        autoCapitalize="off"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      {touch && (
+        <MovePad
+          label={words.pad}
+          prime={words.prime}
+          erase={words.erase}
+          onKey={(key) => onChange(padPress(value, key))}
+        />
+      )}
+    </>
   );
 }

@@ -543,3 +543,71 @@ main[data-touch-phone]
     width: 44px;
   }
 }
+
+/*
+ * Today's advice (goals/DayAdvice.tsx, DESIGN.md section 14d): one line in the row's
+ * message place, its words in `dim`, then the way to Trainers as a compact plate and a
+ * round plate with a cross that closes it. The words take what room there is and the two
+ * plates keep theirs, so a long Russian line wraps its words, never the plates.
+ */
+[data-part="db-state"][data-kind="advice"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+[data-part="db-state"][data-kind="advice"] > [data-part="advice-text"] {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-inline-end: var(--s1);
+  color: var(--ink);
+}
+[data-part="db-state"][data-kind="advice"] > [data-look] {
+  flex: none;
+  text-decoration: none;
+}
+[data-action="advice-close"]::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 1.75px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 1.75px 100% no-repeat;
+  rotate: 45deg;
+}
+[data-action="advice-close"] {
+  color: var(--dim);
+}
+/* Narrow, the words keep one line of their own and the two plates take the next, from
+   the same edge, as the account's offer does. */
+@media (max-width: 599px) {
+  [data-part="db-state"][data-kind="advice"] {
+    flex-wrap: wrap;
+    row-gap: var(--s1);
+  }
+  [data-part="db-state"][data-kind="advice"] > [data-part="advice-text"] {
+    flex: 1 0 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-inline-end: 0;
+  }
+}
+/* On a phone the advice is one of the messages over the time: centred, the words on their
+   line and the plates under them. */
+main[data-touch-phone]
+  > [data-part="message-place"]
+  > [data-part="db-state"][data-kind="advice"] {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: var(--s2);
+  max-width: 100%;
+}
+main[data-touch-phone]
+  > [data-part="message-place"]
+  > [data-kind="advice"]
+  > [data-part="advice-text"] {
+  flex: 1 0 100%;
+  margin-inline-end: 0;
+  text-align: center;
+}

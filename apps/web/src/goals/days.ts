@@ -1,5 +1,5 @@
-import { doneOf, type Tally } from "./count";
-import { addDays, type Goal, type GoalKind, onDay } from "./model";
+import { doneOf, measuredOf, type Tally } from "./count";
+import { addDays, type Goal, type GoalKind, isCeiling, onDay } from "./model";
 
 /**
  * Each day keeps a small record of its goals: the target each had that day and what it
@@ -18,6 +18,8 @@ export type DayGoal = {
   kind: GoalKind;
   event?: string;
   set?: string;
+  /** A ceiling (no more than the target); absent for a minimum, as every day before. */
+  bound?: "max";
   target: number;
   done: number;
 };
@@ -32,16 +34,22 @@ export function parseDay(text: string | null | undefined): DaySnapshot | null {
   try {
     const value = JSON.parse(text) as Partial<DaySnapshot> | null;
     if (!value || !Array.isArray(value.goals)) return null;
-    const goals = value.goals.filter(
-      (goal): goal is DayGoal =>
-        !!goal &&
-        typeof goal.id === "string" &&
-        typeof goal.kind === "string" &&
-        Number.isInteger(goal.target) &&
-        goal.target > 0 &&
-        Number.isInteger(goal.done) &&
-        goal.done >= 0,
-    );
+    const goals = value.goals
+      .filter(
+        (goal): goal is DayGoal =>
+          !!goal &&
+          typeof goal.id === "string" &&
+          typeof goal.kind === "string" &&
+          Number.isInteger(goal.target) &&
+          goal.target > 0 &&
+          Number.isInteger(goal.done) &&
+          goal.done >= 0,
+      )
+      .map((goal) => {
+        if (goal.bound === undefined || goal.bound === "max") return goal;
+        const { bound: _, ...minimum } = goal;
+        return minimum;
+      });
     return { goals, ...(value.rest === true ? { rest: true } : {}) };
   } catch {
     return null;
@@ -52,24 +60,30 @@ export const dayText = (snapshot: DaySnapshot) => JSON.stringify(snapshot);
 
 /**
  * A day as the plan and the records give it: each goal asked for that day with what it
- * reached. `minutes` goals are left out while the activity record is off.
+ * reached. `minutes` goals are left out while the activity record is off; `inspection`
+ * while inspection is off and no solve of the day kept a length.
  */
 export function deriveDay(
   goals: readonly Goal[],
   day: string,
   tally: Tally | undefined,
   recordOn = true,
+  inspectionOn = true,
 ): DaySnapshot {
   return {
     goals: goals
       .filter(
-        (goal) => onDay(goal, day) && (recordOn || goal.kind !== "minutes"),
+        (goal) =>
+          onDay(goal, day) &&
+          (recordOn || goal.kind !== "minutes") &&
+          (inspectionOn || goal.kind !== "inspection" || measuredOf(tally) > 0),
       )
       .map((goal) => ({
         id: goal.id,
         kind: goal.kind,
         ...(goal.event ? { event: goal.event } : {}),
         ...(goal.set ? { set: goal.set } : {}),
+        ...(isCeiling(goal) ? { bound: "max" as const } : {}),
         target: goal.target,
         done: doneOf(goal, tally),
       })),
@@ -103,21 +117,33 @@ export const sameDay = (a: DaySnapshot | null, b: DaySnapshot) =>
 
 export type DayState = "done" | "part" | "none" | "rest";
 
-/** A day at a glance: every goal reached, some work, none, or nothing asked (a rest day). */
+/** A ceiling gone past: more than its target (at the target is still within it). */
+export const overOf = (goal: Pick<DayGoal, "bound" | "target" | "done">) =>
+  isCeiling(goal) && goal.done > goal.target;
+
+/**
+ * A day at a glance: every goal reached, some work, none, or nothing asked (a rest day).
+ * A ceiling is no work to do: it neither asks for the day nor fills it, and a day that
+ * went past one is not kept.
+ */
 export function stateOf(snapshot: DaySnapshot): DayState {
-  if (snapshot.rest || snapshot.goals.length === 0) return "rest";
-  if (snapshot.goals.every((goal) => goal.done >= goal.target)) return "done";
-  return snapshot.goals.some((goal) => goal.done > 0) ? "part" : "none";
+  const work = snapshot.goals.filter((goal) => !isCeiling(goal));
+  if (snapshot.rest || work.length === 0) return "rest";
+  const reached = work.every((goal) => goal.done >= goal.target);
+  if (reached && !snapshot.goals.some(overOf)) return "done";
+  return reached || work.some((goal) => goal.done > 0) ? "part" : "none";
 }
 
-/** How much of the day was done, 0 to 1: each goal's share, capped at its target, averaged. */
+/**
+ * How much of the day was done, 0 to 1: each goal's share, capped at its target, averaged
+ * over the work asked for (ceilings are not work).
+ */
 export function shareOf(snapshot: DaySnapshot): number {
-  if (snapshot.goals.length === 0) return 0;
+  const work = snapshot.goals.filter((goal) => !isCeiling(goal));
+  if (work.length === 0) return 0;
   return (
-    snapshot.goals.reduce(
-      (sum, goal) => sum + Math.min(goal.done / goal.target, 1),
-      0,
-    ) / snapshot.goals.length
+    work.reduce((sum, goal) => sum + Math.min(goal.done / goal.target, 1), 0) /
+    work.length
   );
 }
 

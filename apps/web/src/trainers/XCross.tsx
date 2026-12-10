@@ -19,12 +19,11 @@ import {
   useState,
 } from "react";
 import { strayControl } from "../input/focus-intent";
-import { isTouchScreen } from "../input/touch-screen";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
 import { inspectionClock, nextLimit } from "./inspection";
 import { LOG, xcrossAttempt } from "./log";
-import { MovePad, padPress } from "./MovePad";
+import { MovesField } from "./MovePad";
 import { Player } from "./Player";
 import type { Drawn } from "./plan-work";
 import {
@@ -111,7 +110,6 @@ export function XCross({ app, view, t }: TrainerProps) {
   // Worth it?: the person's first answer, before the plan.
   const [chose, setChose] = useState<"xcross" | "plus" | null>(null);
   const field = useRef<HTMLInputElement>(null);
-  const touch = useMemo(() => isTouchScreen(), []);
   const holdingNow = view.settings.holding;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble; clear the old one before paint.
@@ -410,35 +408,16 @@ export function XCross({ app, view, t }: TrainerProps) {
           />
           <div data-part="tr-aside">
             {phase === "plan" && entering && (
-              <>
-                <input
-                  ref={field}
-                  data-part="tr-field"
-                  type="text"
-                  aria-label={t.x.field}
-                  inputMode={touch ? "none" : "text"}
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={text}
-                  onChange={(event) => {
-                    setText(event.target.value);
-                    setNote(null);
-                  }}
-                />
-                {touch && (
-                  <MovePad
-                    label={t.x.pad}
-                    prime={t.x.prime}
-                    erase={t.x.erase}
-                    onKey={(key) => {
-                      setText((was) => padPress(was, key));
-                      setNote(null);
-                    }}
-                  />
-                )}
-              </>
+              <MovesField
+                inputRef={field}
+                label={t.x.field}
+                words={t.x}
+                value={text}
+                onChange={(next) => {
+                  setText(next);
+                  setNote(null);
+                }}
+              />
             )}
             {phase === "revealed" && (
               <ol data-part="tr-solutions" aria-label={t.x.solutions}>

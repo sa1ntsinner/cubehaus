@@ -27,21 +27,23 @@ const solve = (
   at: number,
   extra = "",
 ) => ({
-  sql: `INSERT INTO solve (id, session_id, event, time_ms, dnf, scramble, started_at, input,
-    updated_at, deleted_at) VALUES (?, ?, ?, 10000, ?, '', ?, 'timer', 1, ?)`,
+  sql: `INSERT INTO solve (id, session_id, event, time_ms, dnf, scramble, started_at,
+    inspection_ms, input, updated_at, deleted_at)
+    VALUES (?, ?, ?, 10000, ?, '', ?, ?, 'timer', 1, ?)`,
   params: [
     id,
     session,
     event,
     extra === "dnf" ? 1 : 0,
     at,
+    extra === "inspected" ? 8_120 : null,
     extra === "deleted" ? 5 : null,
   ],
 });
 
-test("solves in a span: every live one with its puzzle, a DNF too, none deleted", async () => {
+test("solves in a span: every live one with its puzzle and inspection, a DNF too, none deleted", async () => {
   await db.batch([
-    solve("1", "a", "333", 100),
+    solve("1", "a", "333", 100, "inspected"),
     solve("2", "a", "333", 200, "dnf"),
     solve("3", "b", "444", 250),
     solve("4", "a", "333", 300, "deleted"),
@@ -50,9 +52,9 @@ test("solves in a span: every live one with its puzzle, a DNF too, none deleted"
   ]);
   const reader = createGoalReader(db);
   expect(await reader.solves(100, 400)).toEqual([
-    { at: 100, event: "333" },
-    { at: 200, event: "333" },
-    { at: 250, event: "444" },
+    { at: 100, event: "333", inspectionMs: 8_120 },
+    { at: 200, event: "333", inspectionMs: null },
+    { at: 250, event: "444", inspectionMs: null },
   ]);
 });
 

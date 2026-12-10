@@ -190,10 +190,22 @@ const en = {
     notSolved: "Not solved",
     both: "Cross and pair",
     crossOnly: "Cross only",
-    verdict: (answer: string, plan: number, made: number) =>
-      `${answer}. Plan ${seconds(plan)} s, cross ${seconds(made)} s.`,
-    planMedian: (ms: number) => `plan ${seconds(ms)} s`,
-    madeMedian: (ms: number) => `cross ${seconds(ms)} s`,
+    verdict: (answer: string, plan: number, made: number, own: number | null) =>
+      `${answer}. Plan ${seconds(plan)} s, cross ${seconds(made)} s${own === null ? "" : `, ${enMoves(own)}`}.`,
+    planMedian: (ms: number) => `plan\u00a0${seconds(ms)}\u00a0s`,
+    madeMedian: (ms: number) => `cross\u00a0${seconds(ms)}\u00a0s`,
+    /** The person's own cross, in moves: a stepper, digits, or the moves typed. */
+    length: "Moves",
+    lengthTip: "Your cross in moves · 0–9",
+    moves: enMoves,
+    fewer: "Fewer",
+    more: "More",
+    asMoves: "Type moves",
+    /** The share no longer than the shortest + 1, and the mean moves over it. */
+    sitting: (within: number, excess: number) =>
+      `This sitting: ${percent(within)} within\u00a0+1 ·\u00a0${signed(excess)}\u00a0moves`,
+    week: (within: number, excess: number) =>
+      `7\u00a0days: ${percent(within)} within\u00a0+1 ·\u00a0${signed(excess)}\u00a0moves`,
   },
   s: {
     rate: "Turns per second",
@@ -576,10 +588,20 @@ const ru: TrainerWords = {
     notSolved: "Не собран",
     both: "Крест и пара",
     crossOnly: "Только крест",
-    verdict: (answer: string, plan: number, made: number) =>
-      `${answer}. План ${seconds(plan)} с, крест ${seconds(made)} с.`,
-    planMedian: (ms: number) => `план ${seconds(ms)} с`,
-    madeMedian: (ms: number) => `крест ${seconds(ms)} с`,
+    verdict: (answer: string, plan: number, made: number, own: number | null) =>
+      `${answer}. План ${seconds(plan)} с, крест ${seconds(made)} с${own === null ? "" : `, ${ruMoves(own)}`}.`,
+    planMedian: (ms: number) => `план\u00a0${seconds(ms)}\u00a0с`,
+    madeMedian: (ms: number) => `крест\u00a0${seconds(ms)}\u00a0с`,
+    length: "Ходы",
+    lengthTip: "Ваш крест в ходах · 0–9",
+    moves: ruMoves,
+    fewer: "Меньше",
+    more: "Больше",
+    asMoves: "Ввести ходы",
+    sitting: (within: number, excess: number) =>
+      `Этот подход: ${percent(within)} в\u00a0пределах\u00a0+1 ·\u00a0${signed(excess)}\u00a0хода`,
+    week: (within: number, excess: number) =>
+      `7\u00a0дней: ${percent(within)} в\u00a0пределах\u00a0+1 ·\u00a0${signed(excess)}\u00a0хода`,
   },
   s: {
     rate: "Поворотов в секунду",

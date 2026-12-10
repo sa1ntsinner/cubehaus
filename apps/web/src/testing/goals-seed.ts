@@ -40,6 +40,7 @@ export async function seedGoals(
   sessionId: string,
 ): Promise<void> {
   if (state === "goals-empty") return;
+  if (state.startsWith("goals-plan")) return seedDayPlan(store, sessionId);
   const today = dayOfMs(Date.now());
   const [start] = dayRange(today);
   const weeks = state === "goals-history" ? 6 : 0;
@@ -138,4 +139,152 @@ export async function seedGoals(
     records[dayKey(day)] = dayText(snapshot);
   }
   if (Object.keys(records).length > 0) await store.settings.setAll(records);
+}
+
+/**
+ * Test hooks only: `goals-plan` is a full day of the owner's plan (DESIGN.md section 14d):
+ * timed solves at most 100 with both rules, inspection no shorter than 8 s, cross and
+ * cross + pair, slow turning, PLL recognition on Mon, Wed, Fri and Sun and OLL on the
+ * other days; 112 timed solves today, most with an inspection length, some without.
+ */
+async function seedDayPlan(store: Store, sessionId: string): Promise<void> {
+  const today = dayOfMs(Date.now());
+  const [start] = dayRange(today);
+  const createdAt = dayRange(addDays(today, -3))[0] + 9 * 3600_000;
+  const goals: Goal[] = [
+    {
+      id: "plan-cross",
+      kind: "cross",
+      target: 40,
+      days: 127,
+      createdAt,
+    },
+    { id: "plan-pair", kind: "cross-pair", target: 20, days: 127, createdAt },
+    { id: "plan-slow", kind: "slow", target: 50, days: 127, createdAt },
+    // Monday is the lowest bit: Mon, Wed, Fri, Sun and Tue, Thu, Sat.
+    { id: "plan-pll", kind: "look-pll", target: 50, days: 85, createdAt },
+    { id: "plan-oll", kind: "look-oll", target: 50, days: 42, createdAt },
+    {
+      id: "plan-most",
+      kind: "solves",
+      bound: "max",
+      night: true,
+      ao12Ms: 12_000,
+      target: 100,
+      days: 127,
+      createdAt,
+    },
+    { id: "plan-inspect", kind: "inspection", target: 8, days: 127, createdAt },
+  ];
+  await store.settings.set(GOALS_KEY, planText(goals));
+  // Inspection lengths of a person learning to look longer: four in ten 8 s or more, the
+  // median under it; every fifteenth solve has none (inspection was off).
+  const looks = [
+    3100, 6400, 8200, 9050, 7480, 4800, 10_400, 5200, 7900, 12_100,
+  ];
+  let at = start + 17 * 3600_000;
+  for (let index = 0; index < 112; index++) {
+    at += 47_000;
+    await store.solves.add({
+      id: `plan-solve-${index}`,
+      sessionId,
+      event: "333",
+      timeMs: 10_200 + ((index * 619) % 3100),
+      plus2: 0,
+      dnf: false,
+      scramble: "R U R' U'",
+      startedAt: at,
+      inspectionMs: index % 15 === 14 ? null : (looks[index % 10] as number),
+      comment: null,
+      input: "keyboard",
+    });
+  }
+  const rows: TrainerAttempt[] = [];
+  const attempt = (setId: string, caseId: string, index: number) => {
+    at += 9_000;
+    rows.push({
+      id: `plan-${setId}-${index}`,
+      setId,
+      caseId,
+      mode: "scramble",
+      auf: 0,
+      scramble: null,
+      recogMs: 1200,
+      execMs: 1500,
+      missed: false,
+      grade: "good",
+      at,
+    });
+  };
+  for (let index = 0; index < 26; index++) attempt("tr-cross", "seven", index);
+  for (let index = 0; index < 12; index++)
+    attempt("tr-cross", "pair-seven", 100 + index);
+  for (let index = 0; index < 50; index++) attempt("tr-slow", "2.5", index);
+  for (let index = 0; index < 31; index++)
+    attempt("tr-oll", `oll-${index % 21}`, index);
+  for (const row of rows) await store.trainer.addAttempt(row);
+}
+
+/**
+ * Test hooks only: the timer one solve before each of Today's advice (DESIGN.md section
+ * 14d). `advice-ceiling`: 99 solves today under a ceiling of 100. `advice-ao12`: 23
+ * solves today of about 13 s under a ceiling whose ao12 rule is 12.0 s; any next solve
+ * makes two ao12 in a row over it. `advice-night`: a ceiling with its night rule and a few
+ * solves; the page is opened at night (`?now=…T01:30`).
+ */
+export async function seedAdvice(
+  store: Store,
+  state: string,
+  sessionId: string,
+): Promise<void> {
+  const today = dayOfMs(Date.now());
+  const [start] = dayRange(today);
+  const createdAt = dayRange(addDays(today, -1))[0];
+  const most: Goal = {
+    id: "advice-most",
+    kind: "solves",
+    bound: "max",
+    target: state === "advice-ceiling" ? 100 : 300,
+    ...(state === "advice-night" ? { night: true as const } : {}),
+    ...(state === "advice-ao12" ? { ao12Ms: 12_000 } : {}),
+    days: 127,
+    createdAt,
+  };
+  await store.settings.set(
+    GOALS_KEY,
+    planText([
+      {
+        id: "advice-pair",
+        kind: "cross-pair",
+        target: 20,
+        days: 127,
+        createdAt,
+      },
+      most,
+    ]),
+  );
+  const count =
+    state === "advice-ceiling" ? 99 : state === "advice-ao12" ? 23 : 4;
+  // The solves end a minute before now, so the next one is the newest.
+  const step = 20_000;
+  let at = Math.max(start, Date.now() - 60_000 - count * step);
+  for (let index = 0; index < count; index++) {
+    at += step;
+    await store.solves.add({
+      id: `advice-solve-${index}`,
+      sessionId,
+      event: "333",
+      timeMs:
+        state === "advice-ao12"
+          ? 12_600 + ((index * 389) % 900)
+          : 10_400 + ((index * 619) % 2600),
+      plus2: 0,
+      dnf: false,
+      scramble: "R U R' U'",
+      startedAt: Math.min(at, Date.now() - 1000),
+      inspectionMs: 6000 + ((index * 977) % 4000),
+      comment: null,
+      input: "keyboard",
+    });
+  }
 }

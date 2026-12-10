@@ -1,16 +1,26 @@
-import { onDay } from "./model";
+import { isCeiling, onDay } from "./model";
 import type { TodayModel } from "./read";
 
-/** How today stands, for the timer's ring: goals asked for, reached, and the share done. */
+/**
+ * How today stands, for the timer's ring: goals asked for, reached, and the share done.
+ * A ceiling is no work asked for: it is not among them and fills nothing; `over` says one
+ * was gone past, and the ring then keeps its count instead of the tick.
+ */
 export function todayStanding(model: TodayModel | null): {
   all: number;
   reached: number;
   share: number;
+  over: boolean;
 } {
-  if (!model || model.rest) return { all: 0, reached: 0, share: 0 };
-  const goals = model.goals.filter(
+  if (!model || model.rest)
+    return { all: 0, reached: 0, share: 0, over: false };
+  const asked = model.goals.filter(
     (goal) => onDay(goal, model.today) && model.done.get(goal.id) !== null,
   );
+  const over = asked.some(
+    (goal) => isCeiling(goal) && (model.done.get(goal.id) ?? 0) > goal.target,
+  );
+  const goals = asked.filter((goal) => !isCeiling(goal));
   let share = 0;
   let reached = 0;
   for (const goal of goals) {
@@ -22,6 +32,7 @@ export function todayStanding(model: TodayModel | null): {
     all: goals.length,
     reached,
     share: goals.length ? share / goals.length : 0,
+    over,
   };
 }
 
@@ -34,14 +45,16 @@ export function TodayRing({
   share,
   all,
   reached,
+  over = false,
 }: {
   share: number;
   all: number;
   reached: number;
+  over?: boolean;
 }) {
   const r = 8.25;
   const length = 2 * Math.PI * r;
-  const done = all > 0 && reached === all;
+  const done = all > 0 && reached === all && !over;
   return (
     <svg
       aria-hidden="true"

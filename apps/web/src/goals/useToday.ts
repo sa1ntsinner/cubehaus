@@ -1,3 +1,4 @@
+import { eventInfo, isEventId } from "@cubehaus/core";
 import type { Store } from "@cubehaus/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppView } from "../app-state";
@@ -33,18 +34,26 @@ export function useToday(
   }: { history: boolean; delay: number; paused?: boolean },
 ): { model: TodayModel | null; reload: () => Promise<void> } {
   const store = storeOf(view);
+  // Inspection's goal is measured only with inspection on: the open session's setting, and
+  // a puzzle that has it (blindfolded events and Fewest Moves do not).
+  const event = view.current?.event;
+  const inspectionOn =
+    view.settings.inspection === "official" &&
+    (!event || !isEventId(event) || eventInfo(event).inspectionMs !== null);
   const [model, setModel] = useState<TodayModel | null>(null);
   const asked = useRef(0);
   const reload = useCallback(async () => {
     if (!store) return;
     const ask = ++asked.current;
     try {
-      const next = await inTurn(() => readToday(store, { history }));
+      const next = await inTurn(() =>
+        readToday(store, { history, inspectionOn }),
+      );
       if (ask === asked.current) setModel(next);
     } catch {
       // A read that fails leaves what is shown.
     }
-  }, [store, history]);
+  }, [store, history, inspectionOn]);
 
   // The solves, the sessions and the open session say when to count again.
   const rows = view.rows;

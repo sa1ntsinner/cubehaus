@@ -213,11 +213,14 @@ export function ProgressLine({
   caseId,
   t,
   say,
+  more = [],
 }: {
   attempts: readonly TrainerAttempt[] | null;
   caseId?: string;
   t: TrainerWords;
   say: (figures: Figures) => string[];
+  /** Figures of the trainer's own after the two runs (Cross: its lengths). */
+  more?: readonly string[];
 }) {
   if (!attempts) return <p data-part="tr-progress" />;
   const { recent, before } = progressOf(attempts, caseId);
@@ -228,10 +231,16 @@ export function ProgressLine({
         {t.recent(recent.count)}: {say(recent).join(DOT)}
       </span>
       {before && before.count >= 5 && (
-        <span>
+        <span data-part="tr-progress-before">
           {t.before}: {say(before).join(DOT)}
         </span>
       )}
+      {more.length > 0 && <span data-part="tr-progress-break" />}
+      {more.map((line) => (
+        <span key={line} data-part="tr-progress-more">
+          {line}
+        </span>
+      ))}
     </p>
   );
 }

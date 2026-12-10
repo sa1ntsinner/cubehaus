@@ -101,6 +101,7 @@ import {
 import { readyLazy } from "./ready-lazy";
 import { createSocialClient } from "./social/client";
 import "./social/origin";
+import { DayAdvice, useDayAdvice } from "./goals/DayAdvice";
 import { TodayRing, todayStanding } from "./goals/TodayRing";
 import { useToday } from "./goals/useToday";
 import { todayWords } from "./goals/words";
@@ -1416,6 +1417,8 @@ function TimerPage({
   // The scramble timed again (R), read when a solve lands, not when the timer started.
   const repeatRoot = useRef<Solve | null>(null);
   repeatRoot.current = view.repeat?.root ?? null;
+  // Today's advice is asked once a solve is written (goals/DayAdvice.tsx), never on the stop.
+  const adviceSaved = useRef<(solve: Solve) => void>(() => {});
   const save = useCallback(
     (timed: Solve) => {
       const root = repeatRoot.current;
@@ -1441,9 +1444,10 @@ function TimerPage({
           : timed;
       if (solve.event === "333mbf") setTimedMulti(null);
       setRecent(solve);
-      void app
-        .add(solve)
-        .then(() => setRecent((item) => (item?.id === solve.id ? null : item)));
+      void app.add(solve).then(() => {
+        setRecent((item) => (item?.id === solve.id ? null : item));
+        if (solve.repeatOf === undefined) adviceSaved.current(solve);
+      });
       if (solve.repeatOf !== undefined) return;
       if (event === solve.event && (!entry || sessionId === solve.sessionId))
         nextScramble();
@@ -3213,6 +3217,13 @@ function TimerPage({
     paused: covered,
   });
   const standing = todayStanding(todayModel);
+  const atRest =
+    !covered &&
+    !inspecting &&
+    (state.phase === "idle" || state.phase === "stopped") &&
+    state.holdStartedAt === null;
+  const dayAdvice = useDayAdvice(view, todayModel, atRest);
+  adviceSaved.current = dayAdvice.saved;
   const todayText = todayWords[view.settings.language === "ru" ? "ru" : "en"];
   const todayName =
     standing.all > 0
@@ -3340,12 +3351,39 @@ function TimerPage({
     </nav>
   );
 
+  // Anything else going on keeps the row's offers and advice out of the way.
+  const statusBusy =
+    covered ||
+    // The tour stands over the timer: nothing else asks for attention under it.
+    asleep ||
+    modal !== null ||
+    timerActive ||
+    inspecting ||
+    (state.phase !== "idle" && state.phase !== "stopped") ||
+    state.holdStartedAt !== null ||
+    !!moveLine ||
+    !!applyUpdate ||
+    !!installFailed ||
+    !!dbMessage ||
+    view.unsaved > 0 ||
+    !!undoDelete ||
+    !!undoOffer;
   // What just happened, or a gesture's hint. On a phone they stand apart from the status
   // row, in no one's place (MessagePlace); elsewhere in the row's message place.
   const discardShown = discarded !== null && !undoDelete;
   const noticeShown = !!notice || (merged > 0 && !syncBusy && !undoDelete);
   const hintShown = !notice && (merged === 0 || syncBusy) && hint !== null;
-  const messageShown = discardShown || noticeShown || hintShown;
+  // The day's advice (goals/DayAdvice.tsx) is a message too, after what just happened;
+  // it stands before the line about keeping the history, which waits.
+  const adviceShown =
+    !!dayAdvice.advice &&
+    !statusBusy &&
+    !discardShown &&
+    !noticeShown &&
+    !hintShown;
+  const messageShown = discardShown || noticeShown || hintShown || adviceShown;
+  const statusQuiet =
+    statusBusy || messageShown || safetySaid || dbKind !== "persistent";
   const messages = (
     <>
       {discardShown && (
@@ -3386,6 +3424,22 @@ function TimerPage({
             {words.gestures.title}
           </button>
         </p>
+      )}
+      {adviceShown && dayAdvice.advice && (
+        <DayAdvice
+          advice={dayAdvice.advice}
+          language={view.settings.language === "ru" ? "ru" : "en"}
+          precision={view.settings.precision}
+          onClose={dayAdvice.close}
+          onTrainers={() => {
+            dayAdvice.close();
+            const go = () => {
+              location.hash = "#/trainers";
+            };
+            if (view.settings.algorithms) go();
+            else void app.setSetting("algorithms", true).then(go);
+          }}
+        />
       )}
     </>
   );
@@ -4127,6 +4181,7 @@ function TimerPage({
           words={words}
           onLine={setSafetySaid}
           idle={
+            !adviceShown &&
             !moveLine &&
             !dbMessage &&
             view.unsaved === 0 &&
@@ -4140,26 +4195,7 @@ function TimerPage({
           language={view.settings.language}
           newest={view.rows[0]?.solve.id}
           sessions={view.sessions.length}
-          quiet={
-            covered ||
-            // The tour stands over the timer: nothing else asks for attention under it.
-            asleep ||
-            modal !== null ||
-            timerActive ||
-            inspecting ||
-            (state.phase !== "idle" && state.phase !== "stopped") ||
-            state.holdStartedAt !== null ||
-            !!moveLine ||
-            !!applyUpdate ||
-            !!installFailed ||
-            !!dbMessage ||
-            dbKind !== "persistent" ||
-            view.unsaved > 0 ||
-            !!undoDelete ||
-            !!undoOffer ||
-            messageShown ||
-            safetySaid
-          }
+          quiet={statusQuiet}
         />
         {view.unsaved > 0 && (
           <p data-part="db-state" data-kind="unsaved" role="alert">

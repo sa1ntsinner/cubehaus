@@ -665,3 +665,51 @@ test("a backup of every older schema restores into the current one", async () =>
     });
   }
 });
+
+test("a solve's mark goes round a backup file in its comment; an old file's comments read as before", async () => {
+  const source = await fresh();
+  await source.batch([
+    insert("session", {
+      id: "s1",
+      name: "3×3",
+      event: "333",
+      order_key: "a",
+      folder_id: null,
+      archived: 0,
+      created_at: 1,
+      updated_at: 1,
+      deleted_at: null,
+    }),
+    insert("solve", solveRow("a", { comment: "slow pairs\n#f2l" })),
+    insert("solve", solveRow("b", { comment: "#pll", started_at: 6000 })),
+    insert("solve", solveRow("c", { comment: "words", started_at: 7000 })),
+  ]);
+  const file = JSON.parse(JSON.stringify(await snapshot(source)));
+  const target = await fresh();
+  await restore(target, file);
+  const store = createStore(target);
+  expect(await store.solves.get("a")).toMatchObject({
+    comment: "slow pairs",
+    mark: "f2l",
+  });
+  expect(await store.solves.get("b")).toMatchObject({
+    comment: null,
+    mark: "pll",
+  });
+  expect(await store.solves.get("c")).toMatchObject({ comment: "words" });
+  // A file from schema 3, before marks: its comment is its comment.
+  const old = await fresh();
+  await restore(old, {
+    ...file,
+    schema: 3,
+    tables: Object.fromEntries(
+      backupTables(3).map(([name, { columns }]) => [
+        name,
+        (file.tables[name] ?? []).map((row: Record<string, unknown>) =>
+          Object.fromEntries(columns.map((column) => [column, row[column]])),
+        ),
+      ]),
+    ),
+  });
+  expect((await createStore(old).solves.get("c"))?.comment).toBe("words");
+});

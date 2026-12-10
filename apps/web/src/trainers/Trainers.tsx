@@ -205,7 +205,7 @@ export function Trainers({
           />
         </Suspense>
       ) : id === "cross" ? (
-        <Cross {...props} />
+        <Cross {...props} part={parsed.group} />
       ) : id === "xcross" ? (
         <XCross {...props} />
       ) : id === "pair" ? (

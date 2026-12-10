@@ -27,6 +27,7 @@ import { solveDate } from "./Timer";
 import { coarse, useWindowShell } from "./window-shell";
 import "../design/solve-window.css";
 import "../design/average-window.css";
+import { dateFormat } from "../intl";
 
 /** One line of the list, in px: a pointer's line, and a finger's target. */
 const ROW = { fine: 36, coarse: 44 };
@@ -53,7 +54,7 @@ function daysOf(from: number, to: number, language: "en" | "ru") {
   const plain =
     new Date(from).getFullYear() === thisYear &&
     new Date(to).getFullYear() === thisYear;
-  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "ru", {
+  return dateFormat(language === "en" ? "en-GB" : "ru", {
     day: "numeric",
     month: "short",
     year: plain ? undefined : "numeric",

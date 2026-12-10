@@ -1,5 +1,6 @@
 import type { ResultKind } from "@cubehaus/core";
 import { pbHistory, quantile } from "@cubehaus/stats";
+import { dateFormat } from "./intl";
 
 /**
  * The views of Progress that are counted over the whole scope in the worker: how the
@@ -144,7 +145,7 @@ function clockOf(timeZone: string | undefined) {
       const date = new Date(at);
       return { hour: date.getHours(), weekday: (date.getDay() + 6) % 7 };
     };
-  const format = new Intl.DateTimeFormat("en-US", {
+  const format = dateFormat("en-US", {
     timeZone,
     hourCycle: "h23",
     hour: "2-digit",

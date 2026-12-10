@@ -4,6 +4,7 @@ import {
   inspectionPenalty,
   type Solve,
 } from "@cubehaus/core";
+import { dateFormat } from "../intl";
 import type { Text } from "../text";
 
 export function formatFileResult(solve: Solve, precision: 2 | 3 = 2): string {
@@ -41,8 +42,37 @@ export function solveTip(
   >,
   precision: 2 | 3 = 2,
 ): string {
+  // A list asks again for every line it draws, each time a solve is added; a solve that
+  // has not changed (a new object when it has) says the same, within a year.
+  const year = new Date().getFullYear();
+  const kept = tips.get(solve);
+  if (
+    kept &&
+    kept.words === words &&
+    kept.precision === precision &&
+    kept.year === year
+  )
+    return kept.tip;
+  const tip = writeTip(solve, words, precision);
+  tips.set(solve, { words, precision, year, tip });
+  return tip;
+}
+
+const tips = new WeakMap<
+  Solve,
+  { words: object; precision: number; year: number; tip: string }
+>();
+
+function writeTip(
+  solve: Solve,
+  words: Pick<
+    Text,
+    "language" | "plus2Sum" | "inspectionPenalty" | "handPlus2" | "dnfAt"
+  >,
+  precision: 2 | 3,
+): string {
   const lines = [
-    new Intl.DateTimeFormat(words.language === "en" ? "en-GB" : "ru", {
+    dateFormat(words.language === "en" ? "en-GB" : "ru", {
       day: "numeric",
       month: "short",
       year:

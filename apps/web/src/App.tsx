@@ -16,7 +16,10 @@ import {
   faceOfCrossColour,
   formatSolve,
   hasTimePenalty,
+  marksFor,
+  SOLVE_MARKS,
   type Solve,
+  toggleMark,
 } from "@cubehaus/core";
 import { createScrambleSource, defaultDepth } from "@cubehaus/scramble";
 import { cubingGenerate } from "@cubehaus/scramble/cubing";
@@ -101,6 +104,7 @@ import {
 import { readyLazy } from "./ready-lazy";
 import { createSocialClient } from "./social/client";
 import "./social/origin";
+import { competitionWords } from "./competition/words";
 import { DayAdvice, useDayAdvice } from "./goals/DayAdvice";
 import { TodayRing, todayStanding } from "./goals/TodayRing";
 import { useToday } from "./goals/useToday";
@@ -130,6 +134,7 @@ import {
 import { CrossCells } from "./screens/CrossCells";
 import { Entry } from "./screens/Entry";
 import { InspectionCancel } from "./screens/InspectionCancel";
+import { MarkChoice } from "./screens/MarkRow";
 import { NavIcon } from "./screens/NavIcon";
 import { Sessions } from "./screens/Sessions";
 import { SolveList } from "./screens/SolveList";
@@ -246,6 +251,10 @@ if (typeof window !== "undefined")
     ])
       void start().catch(() => {});
   }, 0);
+// The timer's F2L case sheet: the cases' data and pictures load when it opens.
+const F2lCases = lazy(() =>
+  import("./screens/F2lCases").then(({ F2lCases }) => ({ default: F2lCases })),
+);
 const Training = lazy(() =>
   import("./scramble/Training").then(({ Training }) => ({ default: Training })),
 );
@@ -266,6 +275,12 @@ const settingsScreen = readyLazy(() =>
 const loadSettings = settingsScreen.preload;
 const Tour = lazy(() =>
   import("./screens/Tour").then(({ Tour }) => ({ default: Tour })),
+);
+// The competition run (#/competition): loaded when it is opened.
+const Competition = lazy(() =>
+  import("./competition/Competition").then(({ Competition }) => ({
+    default: Competition,
+  })),
 );
 const SiteMoveReceiver = lazy(() => import("./screens/SiteMoveReceiver"));
 const HardwareLine = lazy(() =>
@@ -815,11 +830,14 @@ export function App({
               ? words.progress.title
               : routeScreen === "#/today"
                 ? todayWords[words.language === "ru" ? "ru" : "en"].title
-                : routeScreen === "train"
-                  ? route.startsWith("#/trainers")
-                    ? words.train.trainers
-                    : words.train.title
-                  : null;
+                : routeScreen === "#/competition"
+                  ? competitionWords[words.language === "ru" ? "ru" : "en"]
+                      .title
+                  : routeScreen === "train"
+                    ? route.startsWith("#/trainers")
+                      ? words.train.trainers
+                      : words.train.title
+                    : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
   }, [heading]);
@@ -911,6 +929,8 @@ export function App({
     if (route === "#/move")
       return <SiteMoveReceiver app={app} kind={dbKind} words={words} />;
     if (route === "#/today") return <Today app={app} view={view} />;
+    if (route === "#/competition")
+      return <Competition app={app} view={view} words={words} />;
     if (route === "#/progress")
       return (
         <Progress
@@ -975,6 +995,7 @@ const withoutHistory: ReadonlySet<string> = new Set([
   "palette",
   "progress",
   "today",
+  "competition",
   "settings.open",
   "scramble.next",
   "scramble.previous",
@@ -1041,7 +1062,12 @@ function screenOf(route: string) {
     /^#\/u\/[^/]+$/.test(route)
   )
     return "social";
-  if (route === "#/progress" || route === "#/settings" || route === "#/today")
+  if (
+    route === "#/progress" ||
+    route === "#/settings" ||
+    route === "#/today" ||
+    route === "#/competition"
+  )
     return route;
   return "timer";
 }
@@ -1571,6 +1597,7 @@ function TimerPage({
     | "history"
     | "solve"
     | "own"
+    | "f2l"
     | null
   >(
     openCommands || seed?.state === "palette"
@@ -1640,7 +1667,8 @@ function TimerPage({
       | "drills"
       | "history"
       | "solve"
-      | "own",
+      | "own"
+      | "f2l",
     opener?: HTMLElement,
   ) => {
     const focused = document.activeElement;
@@ -2201,6 +2229,8 @@ function TimerPage({
   // R: the attempt on show takes the edits, and the timer its root's scramble.
   const repeat = view.repeat;
   const target = repeat?.shown ?? shownSolve ?? newestSolve;
+  // The solve whose time is on show, as the timer shows it: its mark's plate on a phone.
+  const markShown = stageSolve ?? newestSolve;
   // After a solve, each colour in play's shortest cross on its scramble: always with an
   // assigned colour, else while X has asked for it. Counted in a worker, so the result
   // never waits for it.
@@ -2889,6 +2919,23 @@ function TimerPage({
       if (!target) unavailable(words.noSolve);
       else setCommenting(target);
     },
+    ...Object.fromEntries(
+      [...SOLVE_MARKS, "clear" as const].map((mark) => [
+        `solve.mark.${mark}`,
+        () => {
+          if (!editable || repeat) return;
+          if (!target) unavailable(words.noSolve);
+          else
+            void app.setMark(
+              target,
+              mark === "clear" ? null : toggleMark(target.mark, mark),
+            );
+        },
+      ]),
+    ),
+    "solve.f2lCase": () => {
+      if (editable && view.dbState) openDialog("f2l");
+    },
     "solve.earlier": () => {
       if (!editable) return;
       if (repeat) stepAttempt(-1);
@@ -3055,6 +3102,9 @@ function TimerPage({
     },
     today: () => {
       location.hash = "#/today";
+    },
+    competition: () => {
+      location.hash = "#/competition";
     },
     help: () => openDialog("help"),
     palette: () => openDialog("palette"),
@@ -3517,7 +3567,7 @@ function TimerPage({
           input.target instanceof Element &&
           input.target.closest("button") &&
           !input.target.closest(
-            '[data-action="keys"], [data-part="solve-window"], [data-action="dialog-close"], [data-part="stats-now"], [data-part="stat-picker"], [data-part="average-window"], [data-part="stats-totals"], [data-part="training"]',
+            '[data-action="keys"], [data-part="solve-window"], [data-action="dialog-close"], [data-part="stats-now"], [data-part="stat-picker"], [data-part="average-window"], [data-part="stats-totals"], [data-part="training"], [data-part="mark-place"]',
           )
         )
           input.currentTarget.focus({ preventScroll: true });
@@ -3638,6 +3688,19 @@ function TimerPage({
                 view: repeat,
                 onShow: (id) => void app.showAttempt(id),
                 onLeave: () => void app.leaveRepeat(),
+              }
+            : undefined
+        }
+        marks={
+          editable && dbKind !== undefined
+            ? {
+                keymap: view.keymap,
+                language: view.settings.language,
+                onMark: (mark) => {
+                  const solve = repeat?.shown ?? stageSolve ?? newestSolve;
+                  if (solve) void app.setMark(solve, mark);
+                },
+                onCase: () => openDialog("f2l"),
               }
             : undefined
         }
@@ -3954,6 +4017,15 @@ function TimerPage({
             }
           />
         )}
+        {modal === "f2l" && (
+          <F2lCases
+            app={app}
+            view={view}
+            words={words}
+            onClose={closeDialog}
+            onAdded={setNotice}
+          />
+        )}
         {modal === "own" && (
           <OwnRecon
             app={app}
@@ -4130,6 +4202,23 @@ function TimerPage({
               : undefined
           }
         />
+        {phone &&
+          editable &&
+          dbKind !== undefined &&
+          !repeat &&
+          !timerActive &&
+          !inspecting &&
+          commenting === null &&
+          markShown &&
+          marksFor(markShown.event) && (
+            <MarkChoice
+              mark={markShown.mark}
+              words={words}
+              onMark={(mark) => void app.setMark(markShown, mark)}
+              onCase={() => openDialog("f2l")}
+              onDone={() => timerPage.current?.focus({ preventScroll: true })}
+            />
+          )}
         {tourEntry && !timerActive && !inspecting && (
           <TourEntry
             label={words.tourEntry}

@@ -17,6 +17,10 @@ import type { AccountClient } from "../account/client";
 import { formatOfficial, useOfficialRecords } from "../account/wca-records";
 import type { AppView } from "../app-state";
 import type { Coach } from "../coach";
+import { ProgressCompetition } from "../competition/ProgressCompetition";
+import type { Run } from "../competition/run";
+import { readRuns } from "../competition/store";
+import { competitionWords } from "../competition/words";
 import { localDayKey } from "../day";
 import { DbFailure } from "../db/DbFailure";
 import { actionKey } from "../keys/keymap";
@@ -53,6 +57,7 @@ import {
 import { Segmented } from "./Segmented";
 import { Tabs } from "./Tabs";
 import "../design/progress.css";
+import { dateFormat, numberFormat } from "../intl";
 import type { SocialClient } from "../social/client";
 import { ProfileChip } from "../social/ProfileChip";
 import type { LocalStats } from "../social/stats";
@@ -189,6 +194,23 @@ export function Progress({
       ? db.store.settings
       : undefined;
   const revision = revisionFor(view);
+  // Competition runs, their own series apart from the sessions (DESIGN.md section 14e):
+  // a plate at the end of the row while one is finished.
+  const [competitionRuns, setCompetitionRuns] = useState<readonly Run[]>([]);
+  const [competition, setCompetition] = useState(false);
+  useEffect(() => {
+    if (!settingStore) return;
+    let stale = false;
+    void readRuns(settingStore)
+      .catch(() => [])
+      .then((runs) => {
+        if (!stale)
+          setCompetitionRuns(runs.filter((run) => run.stage === "done"));
+      });
+    return () => {
+      stale = true;
+    };
+  }, [settingStore]);
   const selected =
     view.sessions.find((session) => session.id === selection) ??
     view.sessions.find((session) => session.id === view.current?.id) ??
@@ -471,8 +493,8 @@ export function Progress({
     : null;
   const { numbers, dates } = useMemo(
     () => ({
-      numbers: new Intl.NumberFormat(text.locale),
-      dates: new Intl.DateTimeFormat(text.locale, {
+      numbers: numberFormat(text.locale),
+      dates: dateFormat(text.locale, {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -592,8 +614,12 @@ export function Progress({
                 data-part="progress-event"
                 data-look="toggle"
                 data-session-id={session.id}
-                aria-pressed={mode === "folder" ? false : counted(session.id)}
-                data-counted={counted(session.id) || undefined}
+                aria-pressed={
+                  mode === "folder" || competition ? false : counted(session.id)
+                }
+                data-counted={
+                  (!competition && counted(session.id)) || undefined
+                }
                 // The bare count is read with its unit: "3×3, 60 solves".
                 aria-label={
                   count > 0
@@ -601,6 +627,7 @@ export function Progress({
                     : undefined
                 }
                 onClick={() => {
+                  setCompetition(false);
                   if (mode === "selection" && scope?.kind === "selection") {
                     // Several sessions: a name is a tick. One of another puzzle turns the
                     // view to that puzzle, whose own ticks are kept.
@@ -641,75 +668,121 @@ export function Progress({
                 </span>
               </button>
             ))}
+            {competitionRuns.length > 0 && (
+              <button
+                type="button"
+                data-part="progress-event"
+                data-look="toggle"
+                data-action="progress-competition"
+                aria-pressed={competition}
+                data-counted={competition || undefined}
+                aria-label={`${competitionWords[text.language === "ru" ? "ru" : "en"].series}, ${competitionRuns.length}`}
+                onClick={() => setCompetition(true)}
+              >
+                <span data-part="progress-event-body">
+                  <span
+                    data-part="progress-event-name"
+                    data-label={
+                      competitionWords[text.language === "ru" ? "ru" : "en"]
+                        .series
+                    }
+                  >
+                    {
+                      competitionWords[text.language === "ru" ? "ru" : "en"]
+                        .series
+                    }
+                  </span>{" "}
+                  <data
+                    data-part="progress-event-count"
+                    value={competitionRuns.length}
+                  >
+                    {numbers.format(competitionRuns.length)}
+                  </data>
+                </span>
+              </button>
+            )}
           </nav>
-          {selected && (sessions.length > 1 || view.folders.length > 0) && (
-            <div data-part="progress-scope">
-              <Segmented
-                part="progress-scope-modes"
-                size="compact"
-                options={scopeModes}
-                value={mode}
-                label={labels.scope.scope}
-                name={(each) => labels.scope[each]}
-                onChange={(each) => {
-                  if (each === "folder" && view.folders.length === 0) return;
-                  setMode(each);
-                  setIncluded(undefined);
-                  setEventOverride(undefined);
-                }}
-                item={(each) => {
-                  const none = each === "folder" && view.folders.length === 0;
-                  return {
-                    "data-action": "progress-scope",
-                    "aria-disabled": none ? "true" : undefined,
-                    title: none ? labels.scope.noFolder : undefined,
-                  };
-                }}
-              />
-              {mode === "folder" && activeFolder && view.folders.length > 1 && (
-                <Choice
-                  data-action="progress-folder"
-                  aria-label={labels.scope.folder}
-                  value={activeFolder.id}
-                  onChange={(picked) => {
-                    setFolderId(picked);
+          {!competition &&
+            selected &&
+            (sessions.length > 1 || view.folders.length > 0) && (
+              <div data-part="progress-scope">
+                <Segmented
+                  part="progress-scope-modes"
+                  size="compact"
+                  options={scopeModes}
+                  value={mode}
+                  label={labels.scope.scope}
+                  name={(each) => labels.scope[each]}
+                  onChange={(each) => {
+                    if (each === "folder" && view.folders.length === 0) return;
+                    setMode(each);
+                    setIncluded(undefined);
                     setEventOverride(undefined);
                   }}
-                >
-                  {view.folders.map((folder) => (
-                    <option key={folder.id} value={folder.id}>
-                      {folder.name}
-                    </option>
-                  ))}
-                </Choice>
-              )}
-              {mode === "folder" && event && puzzles.length > 1 && (
-                <Choice
-                  data-action="progress-puzzle"
-                  aria-label={labels.scope.puzzle}
-                  value={event}
-                  onChange={(picked) => {
-                    setEventOverride(puzzles.find((item) => item === picked));
-                    setStat(null);
+                  item={(each) => {
+                    const none = each === "folder" && view.folders.length === 0;
+                    return {
+                      "data-action": "progress-scope",
+                      "aria-disabled": none ? "true" : undefined,
+                      title: none ? labels.scope.noFolder : undefined,
+                    };
                   }}
-                >
-                  {puzzles.map((id) => (
-                    <option key={id} value={id}>
-                      {eventInfo(id).label}
-                    </option>
-                  ))}
-                </Choice>
-              )}
-              {details && details.count > 0 && mode !== "session" && (
-                <span data-part="progress-scope-count">
-                  {labels.scope.count(details.count)}
-                </span>
-              )}
-            </div>
-          )}
+                />
+                {mode === "folder" &&
+                  activeFolder &&
+                  view.folders.length > 1 && (
+                    <Choice
+                      data-action="progress-folder"
+                      aria-label={labels.scope.folder}
+                      value={activeFolder.id}
+                      onChange={(picked) => {
+                        setFolderId(picked);
+                        setEventOverride(undefined);
+                      }}
+                    >
+                      {view.folders.map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.name}
+                        </option>
+                      ))}
+                    </Choice>
+                  )}
+                {mode === "folder" && event && puzzles.length > 1 && (
+                  <Choice
+                    data-action="progress-puzzle"
+                    aria-label={labels.scope.puzzle}
+                    value={event}
+                    onChange={(picked) => {
+                      setEventOverride(puzzles.find((item) => item === picked));
+                      setStat(null);
+                    }}
+                  >
+                    {puzzles.map((id) => (
+                      <option key={id} value={id}>
+                        {eventInfo(id).label}
+                      </option>
+                    ))}
+                  </Choice>
+                )}
+                {details && details.count > 0 && mode !== "session" && (
+                  <span data-part="progress-scope-count">
+                    {labels.scope.count(details.count)}
+                  </span>
+                )}
+              </div>
+            )}
         </div>
       )}
-      {details?.count === 0 && (
+      {competition && (
+        <ProgressCompetition
+          runs={competitionRuns}
+          language={text.language === "ru" ? "ru" : "en"}
+          locale={text.locale}
+          precision={precision}
+          keymap={view.keymap}
+        />
+      )}
+      {!competition && details?.count === 0 && (
         <div data-part="progress-blank">
           <p data-part="progress-empty">
             {scope?.kind === "selection" && scope.ids.length === 0
@@ -727,7 +800,7 @@ export function Progress({
           )}
         </div>
       )}
-      {details && details.count > 0 && (
+      {!competition && details && details.count > 0 && (
         <>
           {/* Am I getting faster, and what are my bests: the average on show over its
               trend at the left, the bests and the smaller lines at the right. */}

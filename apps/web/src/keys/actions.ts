@@ -1,4 +1,9 @@
-import { type EventId, eventInfo, hasTimePenalty } from "@cubehaus/core";
+import {
+  type EventId,
+  eventInfo,
+  hasTimePenalty,
+  marksFor,
+} from "@cubehaus/core";
 import type { Action, KeyState } from "./engine";
 
 // The whole table of keyboard actions
@@ -63,6 +68,33 @@ export const ACTIONS: readonly ActionSpec[] = [
     title: { en: "Comment", ru: "Комментарий" },
     keys: ["KeyC"],
     when: atRest,
+  },
+  // What cost the solve its time (DESIGN.md section 7, *The mark*): the digits round the
+  // 2 of +2, in the order of a solve; the same digit again takes the mark off.
+  ...(
+    [
+      ["cross", "Mark: cross", "Отметка: крест", "Digit1"],
+      ["f2l", "Mark: F2L", "Отметка: F2L", "Digit3"],
+      ["oll", "Mark: OLL", "Отметка: OLL", "Digit4"],
+      ["pll", "Mark: PLL", "Отметка: PLL", "Digit5"],
+      ["lockup", "Mark: lockup", "Отметка: клин", "Digit6"],
+      ["clear", "No mark", "Без отметки", "Digit0"],
+    ] as const
+  ).map(
+    ([mark, en, ru, key]): ActionSpec => ({
+      id: `solve.mark.${mark}`,
+      title: { en, ru },
+      keys: [key],
+      when: atRest,
+      forEvent: marksFor,
+    }),
+  ),
+  {
+    id: "solve.f2lCase",
+    title: { en: "F2L case to Mine", ru: "Случай F2L в мои" },
+    keys: ["KeyK"],
+    when: atRest,
+    forEvent: marksFor,
   },
   {
     id: "solve.reconstruct",
@@ -329,6 +361,12 @@ export const ACTIONS: readonly ActionSpec[] = [
     id: "today",
     title: { en: "Today", ru: "Сегодня" },
     keys: ["KeyG"],
+    when: atRest,
+  },
+  {
+    id: "competition",
+    title: { en: "Competition", ru: "Соревнование" },
+    keys: [],
     when: atRest,
   },
   {

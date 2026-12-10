@@ -12,6 +12,7 @@ import type { Text } from "../text";
 import { formatFileResult, solveTip, spokenResult } from "./file-result";
 import { SolveWindow } from "./SolveWindow";
 import "../design/history.css";
+import { dateFormat } from "../intl";
 
 /** One line of the list, in px: a finger's target (design/history.css). */
 const ROW = 44;
@@ -160,7 +161,7 @@ export function SolveHistory({
 /** The day a solve was done, for the first line of each day: `26 Nov`, `3 Mar 2025`. */
 function dayOf(at: number, language: "en" | "ru") {
   const date = new Date(at);
-  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "ru", {
+  return dateFormat(language === "en" ? "en-GB" : "ru", {
     day: "numeric",
     month: "short",
     year:

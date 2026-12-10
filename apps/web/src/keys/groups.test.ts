@@ -51,6 +51,12 @@ describe("groupRows", () => {
     expect(groupOf("trainer.next")).toBeNull();
   });
 
+  it("puts the marks and the F2L case with what is done after a solve", () => {
+    for (const id of ["solve.mark.cross", "solve.mark.clear", "solve.f2lCase"])
+      expect(groupOf(id)).toBe("after");
+    expect(isRare("solve.mark.f2l")).toBe(false);
+  });
+
   it("keeps the rare ones apart", () => {
     expect(isRare("solve.copy")).toBe(true);
     expect(isRare("solve.dnf")).toBe(false);

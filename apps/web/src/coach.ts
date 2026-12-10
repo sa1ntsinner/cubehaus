@@ -11,6 +11,7 @@ import {
   twoShares,
   welch,
 } from "./coach-stats";
+import { dateFormat } from "./intl";
 
 /**
  * The session analyser: what the solves of a scope say that a chart does not say by
@@ -240,7 +241,7 @@ function clockOf(timeZone: string | undefined) {
         ),
       };
     };
-  const format = new Intl.DateTimeFormat("en-US", {
+  const format = dateFormat("en-US", {
     timeZone,
     calendar: "iso8601",
     numberingSystem: "latn",

@@ -8,9 +8,10 @@ import {
   type CrossPlan,
   scrambleFor,
 } from "@cubehaus/cube/plan";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { browserCallOutputs, createCaller } from "../calls";
 import { strayControl } from "../input/focus-intent";
+import { replaceRoute } from "../navigation";
 import { Segmented } from "../screens/Segmented";
 import { Stepper } from "../screens/Switch";
 import {
@@ -77,7 +78,15 @@ const DIGITS_MS = 1500;
  * the person's word on what came out. The shortest crosses follow, played on the cube;
  * with the pair asked for, the shortest xcross for each slot too.
  */
-export function Cross({ app, view, t }: TrainerProps) {
+export function Cross({
+  app,
+  view,
+  t,
+  part: named = null,
+}: TrainerProps & {
+  /** What the address names to train, as written (`cross`, `pair`); null for none. */
+  part?: string | null;
+}) {
   const client = usePlanClient();
   const [level, setLevel] = useStored(
     app,
@@ -93,6 +102,24 @@ export function Cross({ app, view, t }: TrainerProps) {
     "cross",
     isMode,
   );
+  // The address names what is trained (`#/trainers/cross/practice/pair`), so a link in
+  // one's notes opens it: what is named there is chosen, once, and the address then
+  // follows the choice. One that names nothing opens what was trained last.
+  const taken = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (mode === null) return;
+    if (named !== taken.current) {
+      taken.current = named;
+      if (named && isMode(named) && named !== mode) {
+        setMode(named);
+        return;
+      }
+    }
+    const base = "#/trainers/cross/practice";
+    // Only on this screen's own address: a way out of it is not turned back.
+    if (location.hash !== base && !location.hash.startsWith(`${base}/`)) return;
+    replaceRoute(mode === "pair" ? `${base}/pair` : base);
+  }, [mode, named, setMode]);
   // How long the inspection is: the official 15 s (with its calls), 30 s, 60 s or no
   // limit (the clock counts up); the plan's time is what is kept in every one.
   const [limit, setLimit] = useInspectionLimit(

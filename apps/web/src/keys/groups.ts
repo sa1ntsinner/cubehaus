@@ -25,11 +25,11 @@ export const KEY_GROUPS: readonly { id: KeyGroupId; title: Words }[] = [
 const byPrefix: readonly [RegExp, KeyGroupId][] = [
   [/^(timer\.|inspection\.|escape$|entry\.)/, "timing"],
   [
-    /^(solve\.(plus2|dnf|delete|comment|open|repeat|reconstruct|copy)|undo$|average\.)/,
+    /^(solve\.(plus2|dnf|delete|comment|mark\.|f2lCase|open|repeat|reconstruct|copy)|undo$|average\.)/,
     "after",
   ],
   [
-    /^(solve\.(earlier|later|select)|progress|today$|chart\.|help$|palette|settings\.|tour$|view\.|stat-picker\.)/,
+    /^(solve\.(earlier|later|select)|progress|today$|competition$|chart\.|help$|palette|settings\.|tour$|view\.|stat-picker\.)/,
     "browse",
   ],
   [/^(session\.|solve\.(move|split)|sheet)/, "sessions"],

@@ -5,6 +5,7 @@ import {
   useState,
 } from "react";
 import { type DailyTotal, totalOn } from "../day";
+import { dateFormat } from "../intl";
 import {
   CALENDAR_GUTTER,
   CALENDAR_HEADER,
@@ -67,11 +68,11 @@ export function ProgressPractice({
   );
   const { weekdays, range } = useMemo(() => {
     // 1 January 2024 was a Monday.
-    const weekday = new Intl.DateTimeFormat(locale, {
+    const weekday = dateFormat(locale, {
       weekday: "short",
       timeZone: "UTC",
     });
-    const month = new Intl.DateTimeFormat(locale, {
+    const month = dateFormat(locale, {
       month: "short",
       year: "numeric",
       timeZone: "UTC",

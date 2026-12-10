@@ -4,11 +4,14 @@ import {
   eventInfo,
   type Folder,
   hasTimePenalty,
+  marksFor,
   nextPlus2,
   type Penalty,
+  packComment,
   resultValue,
   type Session,
   type Solve,
+  type SolveMark,
 } from "@cubehaus/core";
 import { parseStat, type StatId, statOf } from "@cubehaus/stats";
 import {
@@ -850,12 +853,22 @@ export function createAppState(
       again = { ...again, root: { ...again.root, ...penalty } };
   }
 
-  async function writeComment(db: Store, id: string, comment: string | null) {
-    await db.solves.setComment(id, comment);
-    rows = rows.map((row) => (row.id === id ? { ...row, comment } : row));
-    if (shown?.id === id) shown = { ...shown, comment };
+  /**
+   * The person's words and the solve's mark, stored together as its comment (the mark on
+   * the comment's last line, @cubehaus/core mark.ts): changing one keeps the other.
+   */
+  async function writeComment(
+    db: Store,
+    id: string,
+    comment: string | null,
+    mark: SolveMark | null,
+  ) {
+    await db.solves.setComment(id, packComment(comment, mark));
+    const change = { comment, mark: mark ?? undefined };
+    rows = rows.map((row) => (row.id === id ? { ...row, ...change } : row));
+    if (shown?.id === id) shown = { ...shown, ...change };
     if (again?.root.id === id)
-      again = { ...again, root: { ...again.root, comment } };
+      again = { ...again, root: { ...again.root, ...change } };
   }
 
   async function writeReconstruction(
@@ -863,8 +876,14 @@ export function createAppState(
     id: string,
     solution: string | null,
     comment?: string | null,
+    mark: SolveMark | null = null,
   ) {
-    await db.solves.setReconstruction(id, solution, comment);
+    // The words move into the reconstruction; the mark stays on the comment.
+    await db.solves.setReconstruction(
+      id,
+      solution,
+      comment === undefined ? undefined : packComment(comment, mark),
+    );
     const change = comment === undefined ? { solution } : { solution, comment };
     rows = rows.map((row) => (row.id === id ? { ...row, ...change } : row));
     if (shown?.id === id) shown = { ...shown, ...change };
@@ -1706,10 +1725,29 @@ export function createAppState(
         const solve = onScreen(target.id) ?? (await db.solves.get(target.id));
         const next = comment === "" ? null : comment;
         if (!solve || solve.comment === next) return;
-        await writeComment(db, solve.id, next);
+        const mark = solve.mark ?? null;
+        await writeComment(db, solve.id, next, mark);
         history.push({
           label: text.undoComment,
-          undo: () => writeComment(db, solve.id, solve.comment),
+          undo: () => writeComment(db, solve.id, solve.comment, mark),
+        });
+      });
+    },
+    /**
+     * What cost a solve its time (DESIGN.md section 7, *The mark*): `mark` set, or taken
+     * off with null. The comment's words stay as they are. Repeats carry no mark.
+     */
+    setMark(target: Solve, mark: SolveMark | null): Promise<void> {
+      return edit(async (db) => {
+        if (target.repeatOf !== undefined || !marksFor(target.event)) return;
+        const solve = onScreen(target.id) ?? (await db.solves.get(target.id));
+        if (!solve) return;
+        const before = solve.mark ?? null;
+        if (before === mark) return;
+        await writeComment(db, solve.id, solve.comment, mark);
+        history.push({
+          label: text.undoMark,
+          undo: () => writeComment(db, solve.id, solve.comment, before),
         });
       });
     },
@@ -1735,7 +1773,7 @@ export function createAppState(
         const before = solve.solution ?? null;
         if (before === next && (note === undefined || note === solve.comment))
           return;
-        await writeReconstruction(db, solve.id, next, note);
+        await writeReconstruction(db, solve.id, next, note, solve.mark ?? null);
         if (reconUndo?.id === solve.id && history.top === reconUndo.entry)
           return;
         const entry: UndoEntry = {
@@ -1746,6 +1784,7 @@ export function createAppState(
               solve.id,
               before,
               note === undefined ? undefined : solve.comment,
+              solve.mark ?? null,
             ),
         };
         reconUndo = { id: solve.id, entry };

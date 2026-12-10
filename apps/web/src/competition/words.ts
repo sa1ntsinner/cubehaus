@@ -1,0 +1,76 @@
+/**
+ * The competition run's words (DESIGN.md section 14e), English and Russian. They load with
+ * the screen and with Progress's series.
+ */
+const en = {
+  title: "Competition",
+  start: "Start",
+  event: "Puzzle",
+  round: (n: number) => `Round ${n}`,
+  roundOf: (n: number, all: number) => `Round ${n} of ${all}`,
+  format: "5 × ao5 · inspection 15 s",
+  solveOf: (n: number) => `Solve ${n} of 5`,
+  nextRound: "Next round",
+  results: "Results",
+  done: "Done",
+  abandon: "Abandon",
+  abandonAsk: "It ends here and is not kept as a result.",
+  cancel: "Cancel",
+  plus2: "+2",
+  dnf: "DNF",
+  ao5: "ao5",
+  mean: "Mean",
+  worst: "Worst",
+  averages: "Averages",
+  preparing: "Preparing the scramble…",
+  noScramble: "No scramble. Try again",
+  retry: "Retry",
+  pressSpace: "Press Space",
+  hold: "Hold Space, let go to start",
+  letGo: "Let go",
+  over17: "DNF: over 17 seconds",
+  left: "left mid-solve",
+  said: (time: string) => `Solve: ${time}`,
+  roundSaid: (n: number, average: string) => `Round ${n}: ${average}`,
+  series: "Competitions",
+  saidSeries: "The mean of the five averages of each competition.",
+};
+
+type Words = typeof en;
+
+const ru: Words = {
+  title: "Соревнование",
+  start: "Начать",
+  event: "Головоломка",
+  round: (n) => `Раунд ${n}`,
+  roundOf: (n, all) => `Раунд ${n} из ${all}`,
+  format: "5 × ao5 · инспекция 15 с",
+  solveOf: (n) => `Сборка ${n} из 5`,
+  nextRound: "Следующий раунд",
+  results: "Итоги",
+  done: "Готово",
+  abandon: "Прервать",
+  abandonAsk: "Соревнование закончится здесь и не войдёт в результаты.",
+  cancel: "Отмена",
+  plus2: "+2",
+  dnf: "DNF",
+  ao5: "ao5",
+  mean: "Среднее",
+  worst: "Худшая",
+  averages: "Средние",
+  preparing: "Готовим скрамбл…",
+  noScramble: "Нет скрамбла. Попробуйте ещё раз",
+  retry: "Повторить",
+  pressSpace: "Нажмите пробел",
+  hold: "Зажмите пробел и отпустите",
+  letGo: "Отпустите",
+  over17: "DNF: больше 17 секунд",
+  left: "прервана",
+  said: (time) => `Сборка: ${time}`,
+  roundSaid: (n, average) => `Раунд ${n}: ${average}`,
+  series: "Соревнования",
+  saidSeries: "Среднее пяти средних каждого соревнования.",
+};
+
+export const competitionWords = { en, ru } as const;
+export type CompetitionWords = Words;

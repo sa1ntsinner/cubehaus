@@ -4,9 +4,11 @@ import {
   eventInfo,
   formatSolve,
   formatTime,
+  marksFor,
   penaltyOf,
   resultValue,
   type Solve,
+  type SolveMark,
   type SplitPart,
 } from "@cubehaus/core";
 import type { FaceLetter } from "@cubehaus/cube/holding";
@@ -26,6 +28,8 @@ import { haptic } from "../feel/haptics";
 import { type MoveBox, moveAt, moveLines } from "../input/scrub";
 import { isTouchPhone } from "../input/touch-screen";
 import { useScrub } from "../input/use-scrub";
+import { dateFormat } from "../intl";
+import type { Keymap } from "../keys/keymap";
 import { formatRunning, inspectionDisplay } from "../running";
 import { Picture } from "../scramble/Picture.tsx";
 import type { ZoomState } from "../scramble/PictureZoom";
@@ -42,6 +46,7 @@ import { type Text, text } from "../text";
 import { DEFAULT_SIZES, type ViewSizes } from "../view-size";
 import { CrossCells } from "./CrossCells";
 import { formatFileResult, spokenResult } from "./file-result";
+import { markTip } from "./MarkRow";
 
 /** Moves under a finger closer together than this are a run (DESIGN.md section 12). */
 const TURN_APART_MS = 110;
@@ -271,6 +276,7 @@ export function Timer({
   shownNo,
   commenting,
   onCommentDone,
+  marks,
   feedback = null,
   repeat,
   sizes = DEFAULT_SIZES,
@@ -326,6 +332,8 @@ export function Timer({
   commenting?: Solve | undefined;
   /** The field's end: the text to keep (empty clears it), or undefined to leave it. */
   onCommentDone?: (comment: string | undefined) => void;
+  /** What cost the solve on show its time: one quiet word under the time (MarkRow.tsx). */
+  marks?: TimeMarks | undefined;
   /** An action that cannot apply: the figures nudge, the reason goes to the status. */
   feedback?: { reason: string; key: number } | null;
   /** R: a past scramble timed again, its attempts, and the ways to pick one or leave. */
@@ -703,6 +711,7 @@ export function Timer({
             words={words}
             commenting={commenting}
             onCommentDone={onCommentDone}
+            marks={marks}
             repeat={repeat}
             crossLine={crossLine}
             splitLine={splitLine}
@@ -746,7 +755,7 @@ export function noteOf(
 /** When a past solve was done: day, month, the year only when it is not this one, time. */
 export function solveDate(at: number, language: "en" | "ru") {
   const date = new Date(at);
-  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "ru", {
+  return dateFormat(language === "en" ? "en-GB" : "ru", {
     day: "numeric",
     month: "short",
     year:
@@ -818,10 +827,12 @@ function TimeUnder({
   words,
   commenting,
   onCommentDone,
+  marks,
   repeat,
   crossLine,
   splitLine,
 }: {
+  marks: TimeMarks | undefined;
   crossLine: CrossLine | null;
   splitLine: ReactNode;
   solve: Solve;
@@ -838,10 +849,14 @@ function TimeUnder({
     | undefined;
 }) {
   const note = noteOf(solve, precision);
+  // A solve of the 3×3 takes a mark; a repeat of one does not.
+  const markable =
+    marks !== undefined && !repeat && marksFor(solve.event) ? marks : undefined;
   if (
     !note &&
     !repeat &&
     !commenting &&
+    !(markable && solve.mark) &&
     solve.comment === null &&
     !crossLine &&
     !splitLine
@@ -896,16 +911,53 @@ function TimeUnder({
           </p>
         )
       )}
+      {markable && (
+        <>
+          {/* The keys set it, and the mark stands as one quiet word; on a touch phone it
+              is the status row's plate instead (App.tsx, design/marks.css). */}
+          {solve.mark && (
+            <p data-part="time-mark" data-mark={solve.mark}>
+              <span>{words.mark.names[solve.mark]}</span>
+              {solve.mark === "f2l" && markable.onCase && (
+                <button
+                  type="button"
+                  data-action="time-f2l-case"
+                  data-look="word"
+                  data-no-timer
+                  aria-haspopup="dialog"
+                  title={markTip(
+                    words,
+                    markable.keymap,
+                    markable.language,
+                    "case",
+                  )}
+                  onClick={markable.onCase}
+                >
+                  {words.mark.which}
+                </button>
+              )}
+            </p>
+          )}
+        </>
+      )}
     </div>
   );
 }
+
+/** The mark's row under the time: its keys' names, and what a press does. */
+export type TimeMarks = {
+  keymap: Keymap;
+  language: "en" | "ru";
+  onMark: (mark: SolveMark | null) => void;
+  onCase?: (() => void) | undefined;
+};
 
 /** When an attempt was made: its time of day, with the day when it was not today. */
 function attemptDate(at: number, language: "en" | "ru") {
   const date = new Date(at);
   if (date.toDateString() !== new Date().toDateString())
     return solveDate(at, language);
-  return new Intl.DateTimeFormat(language === "en" ? "en-GB" : "ru", {
+  return dateFormat(language === "en" ? "en-GB" : "ru", {
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
@@ -926,14 +978,17 @@ function useLanding(
     phase,
     time,
   });
+  const landing = useRef<Animation | null>(null);
   useLayoutEffect(() => {
     const before = last.current;
     last.current = { phase, time };
     const element = box.current;
     if (!element) return;
     if (phase !== "stopped") {
-      for (const animation of element.getAnimations())
-        if (animation.id === "land") animation.cancel();
+      // Its own move, kept: asking the element for its animations made the browser work
+      // out styles on every figure the running time showed.
+      landing.current?.cancel();
+      landing.current = null;
       return;
     }
     const ran = before.time;
@@ -966,6 +1021,7 @@ function useLanding(
         { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
       );
       animation.id = "land";
+      landing.current = animation;
     });
     return () => cancelAnimationFrame(frame);
   }, [box, phase, time]);

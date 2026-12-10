@@ -6,6 +6,7 @@ import {
   useId,
   useMemo,
 } from "react";
+import { dateFormat } from "../intl";
 import { actionKey, type Keymap } from "../keys/keymap";
 import { roundTicks } from "../progress-chart";
 import { useProgressSize } from "./useProgressSize";
@@ -797,11 +798,11 @@ export function timeTicks(
   const span = to - from;
   if (!(span > 0)) return [];
   const limit = Math.max(2, most);
-  const dayName = new Intl.DateTimeFormat(locale, {
+  const dayName = dateFormat(locale, {
     day: "numeric",
     month: "short",
   });
-  const monthName = new Intl.DateTimeFormat(locale, { month: "short" });
+  const monthName = dateFormat(locale, { month: "short" });
   for (const days of [1, 7, 14]) {
     if (span / (days * DAY) > limit) continue;
     const ticks: Tick[] = [];

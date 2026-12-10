@@ -1,0 +1,413 @@
+/* The competition run (DESIGN.md section 14e): Slow turning's layout and the timer's large
+   figure, the shared plates of controls.css for every control. */
+
+main[data-part="competition"] {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding-bottom: max(var(--s5), env(safe-area-inset-bottom));
+  container-type: inline-size;
+}
+main[data-part="competition"] > * {
+  transition-property: opacity, visibility;
+  transition-duration: 140ms;
+}
+[data-part="comp-head"] {
+  flex: none;
+}
+[data-part="comp-head"] > h1 {
+  margin-bottom: 0;
+}
+
+/* ---- before a run: the puzzle and Start, side by side in the middle ---- */
+[data-part="comp-start"] {
+  flex: 1 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  align-content: center;
+  gap: var(--s4);
+  padding-block: var(--s6);
+}
+/* What a run is, in one line over its two controls. */
+[data-part="comp-format"] {
+  flex: 1 1 100%;
+  margin: 0 0 var(--s3);
+  font: 400 15px / 22px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--dim);
+}
+
+/* ---- the round: where it stands, its five times ---- */
+[data-part="comp-place"] {
+  margin: var(--s5) 0 0;
+  font: 600 15px / 22px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--dim);
+}
+/* The round's five, as a scorecard's line: mono, the one due in ink, the dropped two in
+   brackets, as the WCA writes an average's. */
+[data-part="comp-times"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2) var(--s5);
+  margin: var(--s3) 0 0;
+  padding: 0;
+  list-style: none;
+  font: 500 17px / 24px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+[data-part="comp-times"] > li {
+  position: relative;
+  min-width: 4.5ch;
+  text-align: center;
+}
+[data-part="comp-times"] > li:not([data-penalty]) {
+  color: var(--gutter);
+}
+[data-part="comp-times"] > li[data-due] {
+  color: var(--dim);
+}
+[data-part="comp-times"] > li[data-penalty="plus2"] {
+  color: var(--warn);
+}
+[data-part="comp-times"] > li[data-penalty="dnf"] {
+  color: var(--error);
+}
+/* The brackets of the best and the worst stand outside the time, so the five keep one
+   line on a narrow phone. */
+[data-part="comp-times"] > li[data-dropped]::before,
+[data-part="comp-times"] > li[data-dropped]::after {
+  position: absolute;
+  top: 0;
+}
+[data-part="comp-times"] > li[data-dropped]::before {
+  content: "(";
+  right: 100%;
+}
+[data-part="comp-times"] > li[data-dropped]::after {
+  content: ")";
+  left: 100%;
+}
+
+/* ---- the scramble: the timer's line ---- */
+[data-part="comp-scramble"] {
+  box-sizing: border-box;
+  max-width: min(100%, 44ch);
+  min-height: 2lh;
+  margin: var(--s5) auto 0;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: clamp(18px, 100cqi / 36, 28px);
+  line-height: round(1.35em, 1px);
+  word-spacing: -0.4ch;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--ink);
+}
+[data-part="comp-scramble"] [data-move] {
+  display: inline-block;
+  white-space: nowrap;
+}
+[data-event="minx"] [data-part="comp-scramble"],
+[data-event="sq1"] [data-part="comp-scramble"] {
+  font-size: clamp(15px, 100cqi / 52, 20px);
+  max-width: min(100%, 64ch);
+}
+
+/* ---- the figure in the middle of what is left, its line and the penalties under it ---- */
+[data-part="comp-stage"] {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding-block: var(--s5);
+}
+@property --comp-rise {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+[data-part="comp-figure"] {
+  --hue: var(--ink);
+  --stroke: 2.5px;
+  position: relative;
+  font-family: var(--font-solid);
+  font-weight: 700;
+  font-size: clamp(96px, min(17cqi, 24vh), 200px);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+  padding-inline-end: 0.035em;
+  white-space: nowrap;
+  color: var(--hue);
+  transition: scale 70ms ease-out;
+}
+[data-part="comp-figure"][data-look="empty"] {
+  --hue: var(--gutter);
+}
+[data-part="comp-figure"][data-look="plus2"],
+[data-part="comp-figure"][data-band="warn"],
+[data-part="comp-figure"][data-penalty="plus2"] {
+  --hue: var(--warn);
+}
+[data-part="comp-figure"][data-look="dnf"],
+[data-part="comp-figure"][data-band="late"],
+[data-part="comp-figure"][data-penalty="dnf"] {
+  --hue: var(--error);
+}
+[data-part="comp-figure"][data-look="inspecting"][data-armed][data-penalty="ok"] {
+  --hue: var(--pb);
+}
+/* Hollow: nothing counted (the empty zero, a DNF). Rising ink: held, arming. */
+[data-part="comp-figure"]:is(
+  [data-look="empty"],
+  [data-look="holding"],
+  [data-look="dnf"]
+),
+[data-phase="holding"] [data-part="comp-figure"] {
+  color: transparent;
+  -webkit-text-stroke: var(--stroke) var(--hue);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+[data-phase="holding"] [data-part="comp-figure"] {
+  background-image: linear-gradient(
+    to top,
+    var(--hue) var(--comp-rise),
+    transparent var(--comp-rise)
+  );
+  animation: comp-rise var(--hold, 300ms) linear forwards;
+}
+@keyframes comp-rise {
+  to {
+    --comp-rise: 100%;
+  }
+}
+[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
+  [data-part="comp-figure"] {
+  scale: 0.94;
+}
+[data-part="comp-line"] {
+  box-sizing: border-box;
+  max-width: min(100%, 40ch);
+  min-height: 22px;
+  margin: var(--s4) 0 0;
+  font: 400 15px / 22px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--dim);
+}
+[data-phase="ready"] [data-part="comp-line"] {
+  color: var(--ink);
+}
+/* +2 and DNF, the judge's: compact toggles that keep their colour when given. Their room
+   stays when they are not offered, so nothing under them moves. */
+[data-part="comp-penalties"] {
+  display: flex;
+  justify-content: center;
+  gap: var(--s3);
+  margin: var(--s4) 0 0;
+}
+[data-part="comp-penalties"]:not([data-shown]) {
+  visibility: hidden;
+}
+[data-part="comp-penalties"] > [data-tone="warn"][aria-pressed="true"] {
+  color: var(--warn);
+}
+[data-part="comp-penalties"] > [data-tone="error"][aria-pressed="true"] {
+  color: var(--error);
+}
+
+/* ---- the foot: the next round, and the way to abandon ---- */
+[data-part="comp-foot"] {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3) var(--s4);
+  min-height: var(--plate-h);
+}
+[data-part="comp-ask"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s3);
+  margin: 0;
+  font: 400 15px / 22px var(--font-ui);
+  color: var(--dim);
+  text-align: center;
+}
+[data-part="comp-ask"] > span {
+  flex: 1 1 100%;
+}
+
+/* ---- an attempt: everything but the figure steps back, as on the timer ---- */
+main[data-part="competition"]:is(
+    [data-inspecting],
+    [data-phase="holding"],
+    [data-phase="ready"],
+    [data-phase="running"]
+  )
+  > :is(
+    [data-part="comp-head"],
+    [data-part="comp-place"],
+    [data-part="comp-times"],
+    [data-part="comp-foot"]
+  ),
+main[data-part="competition"]:is(
+    [data-inspecting],
+    [data-phase="holding"],
+    [data-phase="ready"],
+    [data-phase="running"]
+  )
+  [data-part="comp-penalties"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+/* The timer's own fade (timer.css) keeps only its time: here the figure's stage stays. */
+main[data-part="competition"][data-look="page"][data-stage]:is(
+    [data-phase="ready"],
+    [data-phase="running"]
+  )
+  > [data-part="comp-stage"] {
+  opacity: 1;
+}
+main[data-part="competition"]:is([data-phase="holding"], [data-phase="ready"])
+  > [data-part="comp-scramble"] {
+  opacity: 0.3;
+}
+main[data-part="competition"][data-phase="running"]
+  > [data-part="comp-scramble"],
+main[data-part="competition"][data-touch-phone][data-inspecting]
+  > [data-part="comp-scramble"] {
+  opacity: 0;
+}
+
+/* ---- the end: the mean, then the five and the worst as a list ---- */
+[data-part="comp-results"] {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s5);
+  padding-block: var(--s6);
+}
+[data-part="comp-mean"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0;
+}
+[data-part="comp-mean-value"] {
+  font-family: var(--font-solid);
+  font-weight: 700;
+  font-size: clamp(72px, min(13cqi, 18vh), 140px);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+[data-part="comp-mean-name"] {
+  font: 400 15px / 22px var(--font-ui);
+  color: var(--dim);
+}
+[data-part="comp-averages"] {
+  width: min(100%, 420px);
+}
+[data-part="comp-averages"] > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  min-height: 48px;
+  padding: 0 var(--s4);
+  font: 400 15px / 22px var(--font-ui);
+  color: var(--dim);
+}
+[data-part="comp-averages"] > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--s4);
+  right: 0;
+  height: 1px;
+  background: var(--group-rule);
+}
+[data-part="comp-averages"] > li > data {
+  font: 500 17px / 24px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+[data-part="comp-averages"] > li[data-dnf] > data {
+  color: var(--error);
+}
+[data-part="comp-actions"] {
+  display: flex;
+  justify-content: center;
+  margin: 0;
+}
+
+/* A phone: the figure at the timer's phone size. */
+@media (max-width: 699px) {
+  [data-part="comp-figure"] {
+    --stroke: 1.6px;
+    font-size: 24vw;
+  }
+  [data-part="comp-scramble"] {
+    font-size: clamp(17px, 5.4vw, 22px);
+  }
+  [data-part="comp-times"] {
+    gap: var(--s2) var(--s4);
+    font-size: 15px;
+  }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  [data-part="comp-figure"] {
+    font-size: clamp(64px, 20vh, 120px);
+  }
+  [data-part="comp-place"],
+  [data-part="comp-scramble"] {
+    margin-top: var(--s2);
+  }
+}
+/* A short phone (320 × 568): the figure gives way, so the foot stays on the screen. */
+@media (max-width: 699px) and (max-height: 640px) {
+  [data-part="comp-mean-value"] {
+    font-size: min(20vw, 11vh);
+  }
+  [data-part="comp-averages"] > li {
+    min-height: 40px;
+  }
+  [data-part="comp-figure"] {
+    font-size: min(24vw, 13vh);
+  }
+  [data-part="comp-stage"] {
+    padding-block: var(--s3);
+  }
+  [data-part="comp-head"] > h1 {
+    margin-top: var(--s2);
+  }
+}
+/* The narrowest phone: the round's five on one line. */
+@media (max-width: 359px) {
+  [data-part="comp-times"] {
+    column-gap: 14px;
+    font-size: 14px;
+  }
+}

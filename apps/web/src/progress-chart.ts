@@ -1,3 +1,4 @@
+import { dateFormat } from "./intl";
 import type { ProgressPoint } from "./progress-worker";
 
 const PLOT_LEFT = 40;
@@ -307,7 +308,7 @@ const MONTH_NAME_ROOM = 30;
 /** A month's name in three letters (`Jun`, `июн`): one letter would make June and July
  * the same `J` or `И`. */
 export function monthAbbreviation(locale: string, month: number): string {
-  return new Intl.DateTimeFormat(locale, { month: "short" })
+  return dateFormat(locale, { month: "short" })
     .format(new Date(2000, month, 1))
     .replace(/\./g, "")
     .slice(0, 3);

@@ -1,0 +1,891 @@
+import {
+  type EventId,
+  eventInfo,
+  formatAverage,
+  formatTime,
+  newId,
+} from "@cubehaus/core";
+import {
+  createTimerState,
+  OFFICIAL_TIMER_CONFIG,
+  reduceTimer,
+  type TimerConfig,
+  type TimerInput,
+  type TimerState,
+} from "@cubehaus/timer";
+import {
+  type CSSProperties,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { AppView, createAppState } from "../app-state";
+import { browserCallOutputs, type CallOutputs, createCaller } from "../calls";
+import { haptic } from "../feel/haptics";
+import { bindKeyboard } from "../input/keyboard";
+import { bindTouch } from "../input/touch";
+import { isTouchPhone, isTouchScreen } from "../input/touch-screen";
+import { actionKey, keysFor } from "../keys/keymap";
+import { backToTimer } from "../navigation";
+import { wakeLockHost } from "../phone-app";
+import { formatRunning, inspectionDisplay } from "../running";
+import { Choice } from "../screens/Choice";
+import { Moves } from "../screens/Timer";
+import type { Text } from "../text";
+import { useStored } from "../trainers/shared";
+import { keepAwake } from "../wake-lock";
+import {
+  abandon,
+  addScramble,
+  begin,
+  COMPETITION_EVENTS,
+  callMode,
+  countOf,
+  createRun,
+  declare,
+  nextRound,
+  PER_ROUND,
+  penaltyOpen,
+  placeOf,
+  ROUNDS,
+  type Run,
+  type RunSolve,
+  record,
+  resultText,
+  resume,
+  roundAverage,
+  scrambleNow,
+  summaryOf,
+  TOTAL,
+} from "./run";
+import { liveRun, readRuns, saveRun } from "./store";
+import { type CompetitionWords, competitionWords } from "./words";
+import "../design/safe-area.css";
+import "./competition.css";
+import "./behavior.css";
+
+const TEST = import.meta.env.VITE_TEST_HOOKS === "1";
+/** Where the mouse may time as Space does: the large figure (DESIGN.md section 18). */
+const FIGURE = '[data-part="competition"] [data-part="comp-figure"]';
+const isCompetitionEvent = (value: string): value is EventId =>
+  (COMPETITION_EVENTS as readonly string[]).includes(value);
+
+/**
+ * A test build places the judge's calls on a stand-in output that only writes them down
+ * (`window.cubehausCalls`), unless it is asked to sound (`?test-sound=1`): no test plays
+ * through the speakers.
+ */
+function callOutputs(): CallOutputs & { unlock(): void } {
+  if (!TEST || new URLSearchParams(location.search).get("test-sound") === "1")
+    return browserCallOutputs();
+  const host = window as unknown as { cubehausCalls?: string[] };
+  host.cubehausCalls = [];
+  return {
+    unlock() {},
+    voice: {
+      play(clip) {
+        host.cubehausCalls?.push(clip);
+        return () => {};
+      },
+    },
+  };
+}
+
+/** A scramble of the event: the official generator, or a test build's fixed one. */
+async function drawScramble(event: EventId): Promise<string> {
+  const fixed = TEST
+    ? new URLSearchParams(location.search).get("test-scramble")
+    : null;
+  if (fixed && event === "333") return fixed;
+  const { cubingGenerate } = await import("@cubehaus/scramble/cubing");
+  return cubingGenerate(event);
+}
+
+/**
+ * The competition run (DESIGN.md section 14e, `#/competition`): five rounds of an average
+ * of five, timed as the timer times, on the timer's own parts: its machine
+ * (`@cubehaus/timer`), its keys and touch (`input/keyboard.ts`, `input/touch.ts`), the
+ * inspection count and the judge's calls. Inspection is the official 15 seconds whatever
+ * the person's setting. A solve is timed once: no delete, no re-solve, no skipped
+ * scramble; a +2 or a DNF is declared on the newest solve until the next attempt begins.
+ * Between rounds the round's average stands until Space, Enter or a tap goes on. The run
+ * is kept apart from the sessions (run.ts, store.ts); opened again, it goes on where it
+ * stopped, or is abandoned on purpose.
+ */
+export function Competition({
+  app,
+  view,
+  words,
+}: {
+  app: ReturnType<typeof createAppState>;
+  view: AppView;
+  words: Text;
+}) {
+  const language: "ru" | "en" = view.settings.language === "ru" ? "ru" : "en";
+  const c = competitionWords[language];
+  const precision = view.settings.precision;
+  const settings = app.storedSettings();
+  const opening = view.dbState === null;
+  const [storedEvent, storeEvent] = useStored<EventId>(
+    app,
+    view,
+    "competition.event",
+    "333",
+    isCompetitionEvent,
+  );
+
+  // The run on screen: going on, or just finished (its results stand until it is left).
+  const [run, setRun] = useState<Run | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const current = useRef<Run | null>(null);
+  current.current = run;
+  const [asking, setAsking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const unsaved = useRef(false);
+  // The run as last written: the page says when what it shows is kept (data-kept).
+  const [kept, setKept] = useState<Run | null>(null);
+
+  // The runs kept: the one going on is taken up again where it stopped.
+  useEffect(() => {
+    if (!settings) {
+      if (!opening) setLoaded(true);
+      return;
+    }
+    let stale = false;
+    void readRuns(settings)
+      .catch(() => [])
+      .then((runs) => {
+        if (stale) return;
+        const going = liveRun(runs);
+        if (going && !current.current) {
+          const back = resume(going);
+          unsaved.current = back !== going && back.begun !== going.begun;
+          if (back.solves.length !== going.solves.length)
+            unsaved.current = true;
+          setRun(back);
+        }
+        setLoaded(true);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [settings, opening]);
+
+  // Every change is kept as it happens, after the screen has drawn it: nothing is written
+  // on the press or release that times a solve.
+  useEffect(() => {
+    if (!run || !unsaved.current) return;
+    unsaved.current = false;
+    if (settings)
+      void saveRun(settings, run).then(
+        () => setKept(run),
+        () => {},
+      );
+  }, [run, settings]);
+  const change = (next: Run) => {
+    if (next === current.current) return;
+    current.current = next;
+    unsaved.current = true;
+    setRun(next);
+  };
+
+  // The scrambles are drawn ahead, one at a time, and kept in the run before they show.
+  const drawing = useRef(false);
+  const live =
+    run !== null && (run.stage === "solving" || run.stage === "pause");
+  const drawn = run?.scrambles.length ?? 0;
+  const runId = run?.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new scramble or run draws the next.
+  useEffect(() => {
+    const now = current.current;
+    if (!now || !live || drawing.current || drawn >= TOTAL || failed) return;
+    drawing.current = true;
+    void drawScramble(now.event).then(
+      (scramble) => {
+        drawing.current = false;
+        const latest = current.current;
+        if (latest?.id === now.id) change(addScramble(latest, scramble));
+      },
+      () => {
+        drawing.current = false;
+        setFailed(true);
+      },
+    );
+  }, [runId, live, drawn, failed]);
+
+  // The timer's machine, as the timer runs it.
+  const [state, setState] = useState<TimerState>(createTimerState);
+  const machine = useRef(state);
+  const [shownMs, setShownMs] = useState(0);
+  const [said, setSaid] = useState("");
+  const latest = useRef<{
+    dispatch(input: TimerInput): void;
+    handle(key: KeyboardEvent, current: string): boolean;
+  }>({ dispatch: () => {}, handle: () => false });
+
+  // The judge's calls at 8 and 12: the person's own sound, or the judge's voice when the
+  // calls are off (a competition has them).
+  const [outputs] = useState(callOutputs);
+  const callSettings = useRef({
+    mode: callMode(view.settings.calls),
+    language,
+  });
+  callSettings.current = { mode: callMode(view.settings.calls), language };
+  const [caller] = useState(() =>
+    createCaller(() => callSettings.current, outputs),
+  );
+  const callsNow = callSettings.current.mode;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new choice or language loads its clips.
+  useEffect(() => {
+    caller.prepare();
+  }, [caller, callsNow, language]);
+  useEffect(() => () => caller.quiet(), [caller]);
+
+  const config = (event: EventId): TimerConfig => ({
+    ...OFFICIAL_TIMER_CONFIG,
+    inspectionMs: eventInfo(event).inspectionMs ?? 15_000,
+    holdMs: view.settings.holdMs,
+  });
+
+  const dispatch = (input: TimerInput) => {
+    const now = current.current;
+    const previous = machine.current;
+    const idle = previous.phase === "idle" || previous.phase === "stopped";
+    // An attempt starts only on a solve that is due and whose scramble is there.
+    if (
+      idle &&
+      previous.inspectionStartedAt === null &&
+      previous.holdStartedAt === null
+    ) {
+      if (
+        input.type === "press" &&
+        (!now || scrambleNow(now) === null || asking)
+      )
+        return;
+    }
+    if (!now) return;
+    if (
+      (input.type === "press" || input.type === "release") &&
+      callSettings.current.mode !== "off"
+    )
+      outputs.unlock();
+    const { state: next, effects } = reduceTimer(
+      previous,
+      input,
+      config(now.event),
+    );
+    machine.current = next;
+    app.activity.timing("timer", next);
+    if (next !== previous) setState(next);
+    if (
+      previous.inspectionStartedAt === null &&
+      next.inspectionStartedAt !== null
+    ) {
+      setShownMs(0);
+      setSaid("");
+    }
+    if (
+      previous.inspectionStartedAt !== null &&
+      next.inspectionStartedAt === null
+    )
+      caller.quiet();
+    if (next.phase === "running" && previous.phase !== "running") {
+      setShownMs(0);
+      haptic("start");
+    }
+    if (previous.phase === "running" && next.phase !== "running")
+      haptic("stop");
+    for (const effect of effects) {
+      if (effect.type === "inspectionStarted") {
+        caller.inspect(effect.at);
+        change(begin(now));
+      } else if (effect.type === "call") caller.call(effect.seconds);
+      else if (effect.type === "solve") {
+        const solve: RunSolve = {
+          timeMs: effect.timeMs,
+          plus2: effect.plus2,
+          dnf: effect.dnf,
+          inspectionMs: effect.inspectionMs,
+          startedAt: Math.round(
+            Date.now() - (performance.now() - effect.startedAt),
+          ),
+        };
+        const after = record(current.current ?? now, solve);
+        change(after);
+        app.activity.solve({ input: "keyboard", timeMs: effect.timeMs });
+        setSaid(c.said(resultText(solve, precision)));
+      }
+    }
+  };
+
+  /** Keys the timer's binding does not take: the judge's penalties, the next round. */
+  const handle = (key: KeyboardEvent, state: string): boolean => {
+    const now = current.current;
+    if (
+      !now ||
+      state === "typing" ||
+      state === "modal" ||
+      state === "inspecting"
+    )
+      return false;
+    if (key.metaKey || key.ctrlKey || key.altKey) return false;
+    const phase = machine.current.phase;
+    if (phase !== "idle" && phase !== "stopped") return false;
+    if (asking) return false;
+    if (
+      now.stage === "pause" &&
+      (key.code === "Space" || key.key === "Enter")
+    ) {
+      if (!key.repeat) goOn();
+      return true;
+    }
+    if (penaltyOpen(now) && actionKey(view.keymap, "solve.plus2", key)) {
+      change(declare(now, "plus2"));
+      return true;
+    }
+    if (penaltyOpen(now) && actionKey(view.keymap, "solve.dnf", key)) {
+      change(declare(now, "dnf"));
+      return true;
+    }
+    return false;
+  };
+
+  const goOn = () => {
+    const now = current.current;
+    if (now?.stage !== "pause") return;
+    // The new round starts from an empty figure; the stopped time was the last round's.
+    machine.current = createTimerState();
+    setState(machine.current);
+    setSaid("");
+    change(nextRound(now, Date.now()));
+  };
+
+  latest.current = { dispatch, handle };
+
+  const { startMode, holdMs } = view.settings;
+  const [startCode = null] = keysFor(view.keymap, "timer.start");
+  const [leftCode = ""] = keysFor(view.keymap, "timer.handLeft");
+  const [rightCode = ""] = keysFor(view.keymap, "timer.handRight");
+  const holdRef = useRef(holdMs);
+  holdRef.current = holdMs;
+  const timing = live;
+  useEffect(() => {
+    if (!timing) return;
+    const unbindKeyboard = bindKeyboard(
+      window,
+      (input) => latest.current.dispatch(input),
+      () => machine.current.phase,
+      {
+        startMode,
+        startCode,
+        handCodes: [leftCode, rightCode],
+        get holdMs() {
+          return holdRef.current;
+        },
+        inspecting: () => machine.current.inspectionStartedAt !== null,
+        holding: () => machine.current.holdStartedAt !== null,
+        handle: (key, current) => latest.current.handle(key, current),
+      },
+    );
+    const unbindTouch = bindTouch(
+      window,
+      (input) => latest.current.dispatch(input),
+      () => machine.current.phase,
+      { mouseOn: FIGURE, holdMs: () => holdRef.current },
+    );
+    // No Escape out of an attempt: a judge does not give the scramble back. Heard before
+    // the timer's binding and the screen's own Escape, and kept from both.
+    const keepEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const now = machine.current;
+      const busy =
+        now.inspectionStartedAt !== null ||
+        now.holdStartedAt !== null ||
+        now.phase === "holding" ||
+        now.phase === "ready" ||
+        now.phase === "running";
+      if (!busy) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", keepEscape, true);
+    const hidden = (event: Event) => {
+      if (!document.hidden) return;
+      caller.quiet();
+      unbindKeyboard.reset();
+      latest.current.dispatch({ type: "blur", at: event.timeStamp });
+    };
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      unbindKeyboard();
+      unbindTouch();
+      window.removeEventListener("keydown", keepEscape, true);
+      document.removeEventListener("visibilitychange", hidden);
+      // Leaving in the middle of an attempt: the run keeps it as begun, and taken up
+      // again it is a DNF (run.ts, resume).
+      if (
+        machine.current.phase !== "stopped" &&
+        machine.current.phase !== "idle"
+      )
+        machine.current = createTimerState();
+    };
+  }, [timing, startMode, startCode, leftCode, rightCode, caller]);
+
+  // The clock: inspection counted, the calls made, the running time shown.
+  const phase = state.phase;
+  const inspecting = state.inspectionStartedAt !== null;
+  useEffect(() => {
+    if (!inspecting && phase !== "holding" && phase !== "running") return;
+    let frame = 0;
+    const tick = (at: number) => {
+      latest.current.dispatch({ type: "tick", at });
+      const now = machine.current;
+      const from = now.startedAt ?? now.inspectionStartedAt;
+      if (from !== null) setShownMs(Math.max(0, at - from));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [inspecting, phase]);
+
+  // The screen stays on through the run, unless the app's own setting keeps it on.
+  const awake = view.settings.awake;
+  useEffect(() => {
+    if (!live || awake) return;
+    return keepAwake(wakeLockHost(), document);
+  }, [live, awake]);
+
+  // Escape at rest goes back to the timer, the run kept; with the question open, it
+  // closes the question.
+  useEffect(() => {
+    function close(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.key !== "Escape" || event.repeat)
+        return;
+      event.preventDefault();
+      if (asking) setAsking(false);
+      else backToTimer();
+    }
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [asking]);
+
+  const start = (event: EventId) => {
+    setFailed(false);
+    machine.current = createTimerState();
+    setState(machine.current);
+    setSaid("");
+    change(createRun(newId(Date.now()), event, Date.now()));
+  };
+
+  // Before a run: Space or Enter starts it, as the plate does.
+  const choosing = loaded && (run === null || run.stage === "abandoned");
+  const chosen = storedEvent;
+  // Bound with the start screen's commit, so a key the moment it shows is not lost.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: start reads the run through refs.
+  useLayoutEffect(() => {
+    if (!choosing || chosen === null) return;
+    function key(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.code !== "Space" && event.key !== "Enter") return;
+      const target = event.target as Element | null;
+      if (
+        target?.closest?.(
+          '[role="combobox"], [role="listbox"], [data-part="choice-list"]',
+        )
+      )
+        return;
+      if (
+        target?.closest?.("button, a") &&
+        !target.closest('[data-action="competition-start"]')
+      )
+        return;
+      event.preventDefault();
+      if (chosen) start(chosen);
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [choosing, chosen]);
+
+  // The new round's figure and the start's: the focus is the page's, so Space times.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the stage changes.
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      active.closest('[data-part="competition"] button')
+    )
+      active.blur();
+  }, [run?.stage]);
+
+  const header = (
+    <header data-part="comp-head" data-no-timer="">
+      <a href="#/" data-back data-look="back" data-action="competition-close">
+        {words.timer}
+      </a>
+      <h1>{c.title}</h1>
+    </header>
+  );
+
+  if (!loaded || (choosing && chosen === null))
+    return (
+      <main data-part="competition" data-look="page" data-stage="loading">
+        {header}
+      </main>
+    );
+
+  if (choosing && chosen !== null)
+    return (
+      <main data-part="competition" data-look="page" data-stage="start">
+        {header}
+        <section data-part="comp-start" data-no-timer="">
+          <p data-part="comp-format">{c.format}</p>
+          <Choice
+            value={chosen}
+            data-look="menu"
+            data-action="competition-event"
+            aria-label={c.event}
+            onChange={(next) => {
+              if (isCompetitionEvent(next)) storeEvent(next);
+            }}
+          >
+            {COMPETITION_EVENTS.map((id) => (
+              <option key={id} value={id}>
+                {eventInfo(id).label}
+              </option>
+            ))}
+          </Choice>
+          <button
+            type="button"
+            data-action="competition-start"
+            data-look="plate"
+            data-weight="primary"
+            aria-keyshortcuts="Space Enter"
+            onClick={() => start(chosen)}
+          >
+            {c.start}
+          </button>
+        </section>
+      </main>
+    );
+
+  if (!run) return null;
+
+  if (run.stage === "done")
+    return (
+      <main
+        data-part="competition"
+        data-look="page"
+        data-stage="done"
+        data-kept={kept === run || undefined}
+      >
+        {header}
+        <Results run={run} c={c} precision={precision} />
+        <p data-part="comp-actions" data-no-timer="">
+          <button
+            type="button"
+            data-action="competition-done"
+            data-look="plate"
+            data-weight="primary"
+            onClick={() => backToTimer()}
+          >
+            {c.done}
+          </button>
+        </p>
+      </main>
+    );
+
+  const place = placeOf(run);
+  const round = run.solves.slice(
+    place.round * PER_ROUND,
+    (place.round + 1) * PER_ROUND,
+  );
+  const scramble = scrambleNow(run);
+  const pause = run.stage === "pause";
+  const average = pause ? roundAverage(round, precision) : Number.NaN;
+  const newest = round.at(-1);
+  const settled = phase === "idle" || phase === "stopped";
+  const open = settled && penaltyOpen(run);
+  const touch = isTouchScreen();
+
+  // The large figure: inspection's count, the held zero, the running time, the newest
+  // solve of the round at rest, the round's average in its pause.
+  const shownInspection =
+    inspecting && phase !== "running" ? inspectionDisplay(shownMs) : null;
+  const figure = shownInspection
+    ? shownInspection.text
+    : phase === "running"
+      ? formatRunning(shownMs, view.settings.running, run.event)
+      : phase === "holding" || phase === "ready"
+        ? formatTime(0, { precision })
+        : pause
+          ? formatAverage(average, { precision })
+          : newest && settled
+            ? resultText(newest, precision)
+            : formatTime(0, { precision });
+  const look = shownInspection
+    ? "inspecting"
+    : phase === "holding"
+      ? "holding"
+      : phase === "ready"
+        ? "ready"
+        : phase === "running"
+          ? "running"
+          : pause
+            ? Number.isFinite(average)
+              ? "average"
+              : "dnf"
+            : newest
+              ? newest.dnf
+                ? "dnf"
+                : newest.plus2 > 0
+                  ? "plus2"
+                  : "result"
+              : "empty";
+  const cue = (() => {
+    if (phase === "ready") return touch ? "" : c.letGo;
+    if (shownInspection?.penalty === "dnf") return c.over17;
+    if (!settled) return "";
+    if (pause) return c.ao5;
+    if (scramble === null) return failed ? c.noScramble : c.preparing;
+    if (run.solves.length === 0 && !touch) return c.pressSpace;
+    return "";
+  })();
+  const dropped = new Set<number>();
+  if (round.length === PER_ROUND) {
+    const values = round.map((solve) => countOf(solve, precision));
+    const order = values.map((value, index) => ({ value, index }));
+    order.sort((a, b) => a.value - b.value || a.index - b.index);
+    dropped.add((order[0] as { index: number }).index);
+    dropped.add((order.at(-1) as { index: number }).index);
+  }
+
+  return (
+    <main
+      data-part="competition"
+      data-look="page"
+      data-stage={run.stage}
+      data-kept={kept === run || undefined}
+      data-phase={phase}
+      data-inspecting={inspecting || undefined}
+      data-event={run.event}
+      data-calls={callsNow}
+      data-touch-phone={isTouchPhone() || undefined}
+      style={{ "--hold": `${holdMs}ms` } as CSSProperties}
+    >
+      {header}
+      <p data-part="comp-place" data-no-timer="" data-round={place.round + 1}>
+        {c.roundOf(place.round + 1, ROUNDS)}
+      </p>
+      <ol data-part="comp-times" aria-label={c.round(place.round + 1)}>
+        {Array.from({ length: PER_ROUND }, (_, index) => {
+          const solve = round[index];
+          const due = !pause && index === round.length;
+          return (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: five fixed places.
+              key={index}
+              data-solve={index + 1}
+              data-due={due || undefined}
+              data-dropped={(solve && dropped.has(index)) || undefined}
+              data-penalty={
+                solve
+                  ? solve.dnf
+                    ? "dnf"
+                    : solve.plus2 > 0
+                      ? "plus2"
+                      : "ok"
+                  : undefined
+              }
+            >
+              {solve ? resultText(solve, precision) : "–"}
+            </li>
+          );
+        })}
+      </ol>
+      <p data-heard data-part="scramble-heard">
+        {pause ? "" : (scramble ?? "")}
+      </p>
+      <p
+        data-part="comp-scramble"
+        data-no-timer="mouse"
+        data-ready={scramble !== null || undefined}
+      >
+        {!pause && scramble !== null && (
+          <span data-part="scramble-moves" aria-hidden="true">
+            <Moves line={scramble} event={run.event} upto={null} />
+          </span>
+        )}
+      </p>
+      <div data-part="comp-stage">
+        <output
+          data-part="comp-figure"
+          aria-live="off"
+          data-look={look}
+          data-band={shownInspection?.band}
+          data-penalty={shownInspection?.penalty}
+          data-armed={phase === "ready" || undefined}
+        >
+          {figure}
+        </output>
+        <p data-part="comp-line">{cue}</p>
+        <p
+          data-part="comp-penalties"
+          data-no-timer=""
+          data-shown={open || undefined}
+        >
+          <button
+            type="button"
+            data-action="competition-plus2"
+            data-look="toggle"
+            data-size="compact"
+            data-tone="warn"
+            data-label={c.plus2}
+            aria-pressed={!!newest && !newest.dnf && newest.plus2 > 0}
+            aria-keyshortcuts="2"
+            title={`${c.plus2} · 2`}
+            disabled={!open}
+            onClick={() =>
+              current.current && change(declare(current.current, "plus2"))
+            }
+          >
+            {newest && newest.plus2 > 1 ? "+4" : c.plus2}
+          </button>
+          <button
+            type="button"
+            data-action="competition-dnf"
+            data-look="toggle"
+            data-size="compact"
+            data-tone="error"
+            data-label={c.dnf}
+            aria-pressed={!!newest?.dnf}
+            aria-keyshortcuts="D"
+            title={`${c.dnf} · D`}
+            disabled={!open}
+            onClick={() =>
+              current.current && change(declare(current.current, "dnf"))
+            }
+          >
+            {c.dnf}
+          </button>
+        </p>
+      </div>
+      <div data-part="comp-foot" data-no-timer="">
+        {asking ? (
+          <p data-part="comp-ask">
+            <span>{c.abandonAsk}</span>
+            <button
+              type="button"
+              data-action="competition-abandon-yes"
+              data-look="plate"
+              data-size="compact"
+              data-tone="danger"
+              onClick={() => {
+                setAsking(false);
+                if (current.current)
+                  change(abandon(current.current, Date.now()));
+              }}
+            >
+              {c.abandon}
+            </button>
+            <button
+              type="button"
+              data-action="competition-abandon-no"
+              data-look="plate"
+              data-size="compact"
+              onClick={() => setAsking(false)}
+            >
+              {c.cancel}
+            </button>
+          </p>
+        ) : (
+          <>
+            {pause && (
+              <button
+                type="button"
+                data-action="competition-next"
+                data-look="plate"
+                data-weight="primary"
+                aria-keyshortcuts="Space Enter"
+                onClick={goOn}
+              >
+                {run.solves.length >= TOTAL ? c.results : c.nextRound}
+              </button>
+            )}
+            {failed && scramble === null && !pause && (
+              <button
+                type="button"
+                data-action="competition-retry"
+                data-look="plate"
+                onClick={() => setFailed(false)}
+              >
+                {c.retry}
+              </button>
+            )}
+            <button
+              type="button"
+              data-action="competition-abandon"
+              data-look="plate"
+              data-size="compact"
+              data-tone="quiet"
+              onClick={() => setAsking(true)}
+            >
+              {c.abandon}
+            </button>
+          </>
+        )}
+      </div>
+      <p data-part="time-said" data-heard aria-live="polite">
+        {pause
+          ? c.roundSaid(place.round + 1, formatAverage(average, { precision }))
+          : said}
+      </p>
+    </main>
+  );
+}
+
+/** The end: the five averages, their mean, the worst solve. */
+export function Results({
+  run,
+  c,
+  precision,
+}: {
+  run: Run;
+  c: CompetitionWords;
+  precision: 2 | 3;
+}) {
+  const summary = summaryOf(run, precision);
+  const worst = summary.worst;
+  const worstSolve = worst ? run.solves[worst.index] : undefined;
+  return (
+    <section data-part="comp-results" data-no-timer="">
+      <p data-part="comp-mean">
+        <data data-part="comp-mean-value" value={summary.mean}>
+          {formatAverage(summary.mean, { precision })}
+        </data>
+        <span data-part="comp-mean-name">{c.mean}</span>
+      </p>
+      <ul data-look="group" data-part="comp-averages" aria-label={c.averages}>
+        {summary.averages
+          .map((value, index) => ({ value, round: index + 1 }))
+          .map(({ value, round }) => (
+            <li
+              key={round}
+              data-round={round}
+              data-dnf={value === Infinity || undefined}
+            >
+              <span>{c.round(round)}</span>
+              <data value={value}>{formatAverage(value, { precision })}</data>
+            </li>
+          ))}
+        {worst && worstSolve && (
+          <li data-part="comp-worst" data-dnf={worstSolve.dnf || undefined}>
+            <span>{c.worst}</span>
+            <data value={worst.value}>{resultText(worstSolve, precision)}</data>
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}

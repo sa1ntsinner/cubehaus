@@ -1,0 +1,9 @@
+/* The competition screen's input rules (engineer's, kept apart from the design): the
+   screen times as the timer does, so a hold on it neither scrolls, picks text nor opens
+   the iOS callout, any of which would cancel the touch. */
+main[data-part="competition"]:not([data-stage="start"], [data-stage="done"]) {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

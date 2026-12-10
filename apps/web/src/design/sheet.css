@@ -10,6 +10,7 @@ dialog:is(
   [data-part="palette"],
   [data-part="keys-help"],
   [data-part="training"],
+  [data-part="f2l-cases"],
   [data-part="train-set-sheet"],
   [data-part="train-results"]
 ) {
@@ -56,6 +57,7 @@ dialog:is(
     [data-part="keys-help"],
     [data-part="switch"],
     [data-part="training"],
+    [data-part="f2l-cases"],
     [data-part="train-set-sheet"],
     [data-part="train-results"]
   )
@@ -100,6 +102,7 @@ dialog[data-part="switch"]::after {
     [data-part="palette"],
     [data-part="keys-help"],
     [data-part="training"],
+    [data-part="f2l-cases"],
     [data-part="train-set-sheet"],
     [data-part="train-results"]
   ) {
@@ -112,6 +115,7 @@ dialog[data-part="switch"]::after {
     [data-part="palette"],
     [data-part="keys-help"],
     [data-part="training"],
+    [data-part="f2l-cases"],
     [data-part="train-set-sheet"],
     [data-part="train-results"]
   ) {
@@ -128,6 +132,7 @@ dialog[data-part="switch"]::after {
       [data-part="keys-help"],
       [data-part="switch"],
       [data-part="training"],
+      [data-part="f2l-cases"],
       [data-part="train-set-sheet"],
       [data-part="train-results"]
     )
@@ -138,6 +143,7 @@ dialog[data-part="switch"]::after {
     [data-part="palette"],
     [data-part="keys-help"],
     [data-part="training"],
+    [data-part="f2l-cases"],
     [data-part="train-set-sheet"],
     [data-part="train-results"]
   ) {

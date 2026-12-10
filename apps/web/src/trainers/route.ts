@@ -8,7 +8,8 @@ import type { TrainerId } from "./words";
  * sets drilled on the real cube the set itself in place of the id
  * (`#/trainers/f2l-left/practice`), PLL and OLL with the way to train after the mode
  * (`#/trainers/pll/practice/cube`), and PLL recognised in one group of views with the
- * group after the way (`#/trainers/pll/practice/recognise/epll`). An address that names no trainer, such as the dock's
+ * group after the way (`#/trainers/pll/practice/recognise/epll`); Cross with what is
+ * trained after the mode (`#/trainers/cross/practice/pair`). An address that names no trainer, such as the dock's
  * `#/trainers`, is the first one, Cross, as the screen shows it. No React here.
  */
 export const trainerIds: readonly TrainerId[] = [
@@ -33,8 +34,9 @@ export type TrainersRoute = {
   /** PLL and OLL: the way named in the address, if it names one. */
   way: Way | null;
   /**
-   * PLL recognised: the group of views the address names, as written (the screen knows
-   * the groups and takes an unknown one for none); null where it names none.
+   * What the address names after the way to train, as written (the screen knows its own
+   * words and takes an unknown one for none); null where it names none. PLL recognised:
+   * the group of views. Cross: `cross` or `pair` (the cross with its first pair).
    */
   group: string | null;
 };
@@ -60,7 +62,10 @@ export function parseTrainersRoute(hash: string): TrainersRoute {
   const id = trainerIds.includes(item as TrainerId)
     ? (item as TrainerId)
     : "cross";
-  return { id, mode, set: null, way: null, group };
+  // Cross names what is trained after the mode: `#/trainers/cross/practice/pair`.
+  const part =
+    item === "cross" && mode === "practice" && wayWord ? wayWord : null;
+  return { id, mode, set: null, way: null, group: part };
 }
 
 /** The set a route drills on the real cube, or null where it drills none. */

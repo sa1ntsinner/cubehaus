@@ -6,6 +6,7 @@ import {
   leftDrillChanges,
   noteDrillChange,
   replayDrillChanges,
+  writeDrillChange,
 } from "./drill-journal";
 import { memoryStorage } from "./pending";
 
@@ -77,4 +78,26 @@ test("a change the database refuses stays for the next page; unreadable text goe
   expect([...storage.map.keys()]).toEqual([
     "cubehaus.drill.000001700000001.0.a",
   ]);
+});
+
+test("a change written from the timer goes in as Algorithms writes it and leaves no note", async () => {
+  const storage = memoryStorage();
+  const { store, writes } = trainer();
+  await writeDrillChange(
+    store,
+    { set: "f2l", added: ["f2l-1"], removed: [] },
+    storage,
+  );
+  expect(writes).toEqual([{ set: "f2l", added: ["f2l-1"], removed: [] }]);
+  expect(storage.map.size).toBe(0);
+  await writeDrillChange(
+    store,
+    { set: "f2l-left", added: [], removed: ["f2l-left-1"] },
+    storage,
+  );
+  expect(writes[1]).toEqual({
+    set: "f2l-left",
+    added: [],
+    removed: ["f2l-left-1"],
+  });
 });

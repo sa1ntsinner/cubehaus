@@ -49,7 +49,7 @@ describe("the trainers' addresses", () => {
       "#/trainers/pll/practice/cube/epll",
       "#/trainers/pll/guide/recognise/epll",
       "#/trainers/oll/practice/recognise/epll",
-      "#/trainers/cross/practice/recognise/epll",
+      "#/trainers/xcross/practice/recognise/epll",
     ])
       expect(group(none)).toBeNull();
     // The way and the set are read as before with a group after them.
@@ -60,6 +60,21 @@ describe("the trainers' addresses", () => {
       mode: "practice",
       set: "pll",
       way: "recognise",
+    });
+  });
+  it("reads what Cross trains, the cross alone or with its pair", () => {
+    const part = (hash: string) => parseTrainersRoute(hash).group;
+    expect(part("#/trainers/cross/practice/pair")).toBe("pair");
+    expect(part("#/trainers/cross/practice/cross")).toBe("cross");
+    expect(part("#/trainers/cross/practice")).toBeNull();
+    expect(part("#/trainers/cross/guide/pair")).toBeNull();
+    expect(part("#/trainers/xcross/practice/pair")).toBeNull();
+    expect(part("#/trainers")).toBeNull();
+    expect(parseTrainersRoute("#/trainers/cross/practice/pair")).toMatchObject({
+      id: "cross",
+      mode: "practice",
+      set: null,
+      way: null,
     });
   });
   it("names the set drilled on the cube, and nothing for a quiz or a guide", () => {

@@ -46,6 +46,7 @@ import {
   workOf,
 } from "./plan";
 import { type InspectionFigures, setRest } from "./read";
+import { TodayMarks } from "./TodayMarks";
 import { inTurn, storeOf, useToday } from "./useToday";
 import { type TodayWords, todayWords } from "./words";
 import "./today.css";
@@ -444,6 +445,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
               </>
             )}
           </p>
+          {!editing && <TodayMarks view={view} />}
         </section>
         {model && !empty && (
           <History

@@ -1152,6 +1152,57 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-progress")).toBeEmpty();
   });
 
+  test("Cross by address: a link opens the cross with its pair, the address follows the choice", async ({
+    page,
+  }) => {
+    const base = "#/trainers/cross/practice";
+    const hash = () => page.evaluate(() => location.hash);
+    await page.goto(`/${base}/pair`);
+    const section = task(page, "cross");
+    await expect(section).toHaveAttribute("data-mode", "pair", {
+      timeout: 30_000,
+    });
+    expect(await hash()).toBe(`${base}/pair`);
+    // The plate changes what is trained and the address with it, with no new step back.
+    const steps = await page.evaluate(() => history.length);
+    await page
+      .locator('[data-action="tr-cross-mode"][data-mode="cross"]')
+      .click();
+    await expect(section).toHaveAttribute("data-mode", "cross", {
+      timeout: 30_000,
+    });
+    await expect.poll(hash).toBe(base);
+    expect(await page.evaluate(() => history.length)).toBe(steps);
+    await page
+      .locator('[data-action="tr-cross-mode"][data-mode="pair"]')
+      .click();
+    await expect.poll(hash).toBe(`${base}/pair`);
+    // The address without it, as before: what was trained last, and it is named.
+    await page.goto("/#/");
+    await page.goto(`/${base}`);
+    await expect(section).toHaveAttribute("data-mode", "pair", {
+      timeout: 30_000,
+    });
+    await expect.poll(hash).toBe(`${base}/pair`);
+    // The cross alone by name, and a word there is none of.
+    await page.evaluate((to) => {
+      location.hash = to;
+    }, `${base}/cross`);
+    await expect(section).toHaveAttribute("data-mode", "cross", {
+      timeout: 30_000,
+    });
+    await expect.poll(hash).toBe(base);
+    await page.evaluate((to) => {
+      location.hash = to;
+    }, `${base}/nonsense`);
+    await expect.poll(hash).toBe(base);
+    // Another trainer's tab is not held back.
+    await page.evaluate(() => {
+      location.hash = "#/trainers/xcross/practice";
+    });
+    await expect.poll(hash).toBe("#/trainers/xcross/practice");
+  });
+
   test("PLL groups by address: a link opens its group, the address follows the choice, an unknown group is All", async ({
     page,
   }) => {

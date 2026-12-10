@@ -8,6 +8,7 @@ import {
   type Solve,
 } from "@cubehaus/core";
 import { type Stat, statOf, trimCount } from "@cubehaus/stats";
+import { numberFormat } from "./intl";
 
 /** A result as the copies write it: a DNF keeps its raw time, `DNF (11.28)`. */
 function copiedResult(solve: Solve, precision: 2 | 3): string {
@@ -115,7 +116,7 @@ export function formatStatWindow(
 ): string {
   const view = describeStatWindow(rows, stat, precision);
   if (!view) return "";
-  const number = new Intl.NumberFormat(language, { useGrouping: false });
+  const number = numberFormat(language, { useGrouping: false });
   return [
     `${view.name}: ${view.formatted}`,
     "",

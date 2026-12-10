@@ -1,0 +1,90 @@
+/* Competition runs in Progress (DESIGN.md section 14e): the chart is Progress's own; the
+   runs are a group of rows (controls.css), each a whole-row button that opens in place. */
+[data-part="progress-comp-runs"] {
+  margin-top: var(--s5);
+  max-width: 720px;
+}
+[data-part="progress-comp-runs"] > li {
+  position: relative;
+}
+[data-part="progress-comp-runs"] > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--s4);
+  right: 0;
+  height: 1px;
+  background: var(--group-rule);
+  pointer-events: none;
+}
+[data-action="progress-competition-run"] {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s4);
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 6px var(--s4);
+  border: 0;
+  border-radius: var(--group-r);
+  background: none;
+  font: 400 15px / 22px var(--font-ui);
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--colour-t);
+}
+[data-action="progress-competition-run"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  [data-action="progress-competition-run"]:hover {
+    background: var(--plate-fill-hover);
+  }
+}
+[data-part="progress-comp-event"] {
+  color: var(--dim);
+}
+[data-part="progress-comp-mean"] {
+  min-width: 5ch;
+  font: 500 17px / 24px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+[data-part="progress-comp-mean"][data-dnf],
+[data-part="progress-comp-detail"] [data-dnf] {
+  color: var(--error);
+}
+/* An open run: its five averages on one line, its worst solve after them. */
+[data-part="progress-comp-detail"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2) var(--s5);
+  padding: 0 var(--s4) var(--s4);
+}
+[data-part="progress-comp-detail"] > ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 500 15px / 22px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+[data-part="progress-comp-worst"] {
+  margin: 0;
+  font: 400 15px / 22px var(--font-ui);
+  color: var(--dim);
+}
+[data-part="progress-comp-worst"] > b {
+  font: 500 15px / 22px var(--font-mono);
+  color: var(--ink);
+}

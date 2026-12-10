@@ -1,4 +1,4 @@
-import type { Page } from "@cubehaus/sync";
+import { type Page, validChange } from "@cubehaus/sync";
 import {
   applyPage,
   type Database,
@@ -11,6 +11,7 @@ import { expect, it } from "vitest";
 import type { Db } from "./db";
 import { migrate } from "./migrations";
 import { createNodeDb } from "./node-db";
+import { createStore } from "./store";
 import { installSyncJournal } from "./sync-journal";
 
 /** As the browser's database worker runs a page: one transaction, foreign keys at COMMIT. */
@@ -640,5 +641,50 @@ it("starts clean for another account but keeps this device's own settings", asyn
     });
   } finally {
     await db.close();
+  }
+});
+
+it("a solve's mark goes out as its comment, passes the server's check, and lands on another device", async () => {
+  const phone = createNodeDb(":memory:");
+  const laptop = createNodeDb(":memory:");
+  try {
+    const from = await attached(phone);
+    await attached(laptop);
+    const store = createStore(phone);
+    await apply(phone, "account", { cursor: 1, more: false, changes: [] });
+    await phone.batch([
+      {
+        sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('s', '3×3', '333', 'a', 1, 1)",
+      },
+    ]);
+    await store.solves.add({
+      id: "marked",
+      sessionId: "s",
+      event: "333",
+      timeMs: 11280,
+      plus2: 0,
+      dnf: false,
+      scramble: "R U",
+      startedAt: 3000,
+      inspectionMs: null,
+      comment: "slow pairs",
+      mark: "f2l",
+      input: "keyboard",
+    });
+    await store.solves.setComment("marked", "slow pairs\n#lockup");
+    const changes = await outbox(phone);
+    for (const change of changes)
+      expect(validChange(change, from.device, Date.now())).toBe(true);
+    expect(
+      changes.filter((change) => change.table === "solve").at(-1)?.fields,
+    ).toEqual({ comment: "slow pairs\n#lockup" });
+    await apply(laptop, "account", { cursor: 2, more: false, changes });
+    expect(await createStore(laptop).solves.get("marked")).toMatchObject({
+      comment: "slow pairs",
+      mark: "lockup",
+    });
+  } finally {
+    await phone.close();
+    await laptop.close();
   }
 });

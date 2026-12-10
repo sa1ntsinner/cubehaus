@@ -4,6 +4,8 @@ import {
   eventInfo,
   type Folder,
   newId,
+  packComment,
+  readComment,
   readSplitParts,
   resultValue,
   type Session,
@@ -338,6 +340,8 @@ export interface Store {
     set(key: string, value: string): Promise<void>;
     /** Several keys in one transaction. */
     setAll(values: Readonly<Record<string, string>>): Promise<void>;
+    /** Every key that starts with `prefix`, in key order, with its value. */
+    entries(prefix: string): Promise<{ key: string; value: string }[]>;
   };
   /** One import, in one transaction. */
   importBatch(plan: ImportPlan): Promise<ImportCounts>;
@@ -448,7 +452,9 @@ type SplitRow = {
   splits?: string | null;
   legacySplits?: string | null;
 };
-type SolveRow = Omit<Solve, "dnf" | "splits"> & { dnf: number } & SplitRow;
+type SolveRow = Omit<Solve, "dnf" | "splits" | "mark"> & {
+  dnf: number;
+} & SplitRow;
 const sessionFields =
   "id, name, event, order_key AS orderKey, folder_id AS folderId, archived, created_at AS createdAt";
 const legacySplits =
@@ -479,8 +485,12 @@ function solveOf<T extends SolveRow>(
 ): Omit<T, "dnf" | "splits" | "legacySplits"> & Solve {
   const { crossColour, splits: _splits, legacySplits: _legacy, ...rest } = row;
   const parts = splitsOf(row);
+  // The mark rides on the comment's last line (docs/data-format.md): read out here.
+  const { comment, mark } = readComment(row.comment);
   return {
     ...rest,
+    comment,
+    ...(mark ? { mark } : {}),
     dnf: row.dnf !== 0,
     ...(crossColour ? { crossColour } : {}),
     ...(parts ? { splits: parts } : {}),
@@ -529,7 +539,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
         solve.scramble,
         solve.startedAt,
         solve.inspectionMs,
-        solve.comment,
+        packComment(solve.comment, solve.mark ?? null),
         solve.input,
         source,
         hash,
@@ -2085,6 +2095,16 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
           );
           return row?.value ?? null;
         }),
+      entries: (prefix) =>
+        run(() =>
+          // A range on the key, so the primary key's index finds them and `%` or `_`
+          // in a prefix mean only themselves.
+          db.all<{ key: string; value: string }>(
+            `SELECT key, value FROM setting WHERE key >= ? AND key < ?
+              ORDER BY key`,
+            [prefix, `${prefix}\uffff`],
+          ),
+        ),
       set: (key, value) =>
         run(() =>
           db.batch([

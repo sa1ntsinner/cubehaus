@@ -318,6 +318,11 @@ test.describe("touch gestures", () => {
       .getByRole("status")
       .filter({ hasText: /^Deleted\.$/ });
     await expect(announced).toHaveCount(1);
+    // Measured once it has come in: mid-way its slide leaves the width a float's
+    // rounding under 44.
+    await undo.evaluate((button) =>
+      Promise.all(button.getAnimations().map((each) => each.finished)),
+    );
     const box = await undo.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);
     expect(box?.height).toBeGreaterThanOrEqual(44);

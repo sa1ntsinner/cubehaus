@@ -139,3 +139,22 @@ test("settings under a prefix, and nothing that only starts like it", async () =
     "goals.day.2026-12-08": "b",
   });
 });
+
+test("marked solves in a span: their start and stored comment, none deleted", async () => {
+  await db.batch([
+    solve("m1", "a", "333", 100),
+    solve("m2", "a", "333", 200),
+    solve("m3", "a", "333", 300, "deleted"),
+    solve("m4", "a", "333", 400),
+    solve("m5", "a", "333", 500),
+    {
+      sql: `UPDATE solve SET comment = CASE id WHEN 'm1' THEN '#f2l' WHEN 'm2' THEN 'x
+#cross' WHEN 'm3' THEN '#pll' WHEN 'm4' THEN 'only words' WHEN 'm5' THEN '#oll' END`,
+    },
+  ]);
+  const reader = createGoalReader(db);
+  expect(await reader.marks(100, 500)).toEqual([
+    { startedAt: 100, mark: "f2l" },
+    { startedAt: 200, mark: "cross" },
+  ]);
+});

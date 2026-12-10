@@ -3,8 +3,11 @@ import {
   formatAverage,
   formatTime,
   hasTimePenalty,
+  marksFor,
   penaltyOf,
+  SOLVE_MARKS,
   type Solve,
+  toggleMark,
 } from "@cubehaus/core";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -24,6 +27,7 @@ import { Drawing, useDrawing } from "../scramble/Picture.tsx";
 import { movesUpTo, pictureSupport } from "../scramble/picture";
 import type { Text } from "../text";
 import { formatFileResult, spokenResult } from "./file-result";
+import { MarkRow } from "./MarkRow";
 import { ReconEditor, ReconSummary } from "./Reconstruction";
 import { ShareButton } from "./ShareButton";
 import { Moves, noteOf, SplitLine, solveDate } from "./Timer";
@@ -269,6 +273,8 @@ function Content({
 }) {
   const precision = view.settings.precision;
   const keymap = view.keymap;
+  // What cost the solve its time: the 3×3's, never a repeat's (MarkRow.tsx).
+  const markable = marksFor(solve.event) && solve.repeatOf === undefined;
   const count = Math.max(view.stats.count, no);
   const kind = eventInfo(solve.event).kind;
   const note = noteOf(solve, precision);
@@ -396,7 +402,24 @@ function Content({
     else if (actionKey(keymap, "solve.delete", key)) act(remove);
     else if (actionKey(keymap, "solve.comment", key))
       act(() => box.current?.querySelector("textarea")?.focus());
-    else if (actionKey(keymap, "solve.reconstruct", key)) {
+    else if (
+      markable &&
+      [...SOLVE_MARKS, "clear"].some((mark) =>
+        actionKey(keymap, `solve.mark.${mark}`, key),
+      )
+    ) {
+      const pressed =
+        SOLVE_MARKS.find((mark) =>
+          actionKey(keymap, `solve.mark.${mark}`, key),
+        ) ?? null;
+      act(
+        () =>
+          void app.setMark(
+            solve,
+            pressed === null ? null : toggleMark(solve.mark, pressed),
+          ),
+      );
+    } else if (actionKey(keymap, "solve.reconstruct", key)) {
       if (cube !== undefined) act(() => turn(true));
     } else if (actionKey(keymap, "solve.repeat", key)) {
       if (again) act(again);
@@ -664,6 +687,16 @@ function Content({
           />
         )}
       </div>
+      {markable && (
+        <MarkRow
+          part="solve-marks"
+          mark={solve.mark}
+          words={words}
+          keymap={keymap}
+          language={words.language}
+          onMark={(mark) => void app.setMark(solve, mark)}
+        />
+      )}
       <div data-part="solve-window-actions">
         {again && (
           <button

@@ -55,6 +55,8 @@ export function activityScreen(hash: string, event: string | null): Context {
       ? { section: "drill", event: puzzle }
       : { section: "algorithms", event: puzzle };
   }
+  // A competition run is timed on the timer's machine: its practice is the timer's.
+  if (page === "competition") return { section: "timer", event };
   if (page === "progress" || page === "settings")
     return { section: page, event: null };
   return { section: "other", event: null };

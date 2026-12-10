@@ -176,6 +176,7 @@ export const namedStates = [
   "goals-done",
   "goals-rest",
   "goals-history",
+  "goals-marks",
   "goals-edit",
   "goals-adding",
   "goals-plan",

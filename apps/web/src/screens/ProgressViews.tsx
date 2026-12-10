@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { dateFormat } from "../intl";
 import type { Keymap } from "../keys/keymap";
 import { formatAxisTime, xTicks } from "../progress-chart";
 import type { ProgressSlot, ProgressViews } from "../progress-views";
@@ -324,7 +325,7 @@ export function ProgressWeekdays({
   const { short, long } = useMemo(() => {
     // 1 January 2024 was a Monday.
     const name = (weekday: "short" | "long") => {
-      const format = new Intl.DateTimeFormat(locale, {
+      const format = dateFormat(locale, {
         weekday,
         timeZone: "UTC",
       });

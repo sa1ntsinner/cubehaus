@@ -52,6 +52,7 @@ import { formatFileResult } from "./file-result";
 import { FolderGlyph, PuzzleGlyph } from "./PuzzleGlyph";
 import { officialNote } from "./SessionSwitch";
 import "../design/grid.css";
+import { numberFormat } from "../intl";
 
 /** What the screen shows: the sessions, the archive, the trash, the puzzle picker for a
  * new session, or the sessions picked ones can merge into. */
@@ -142,7 +143,7 @@ function timeLeft(ms: number, language: "en" | "ru"): string {
   const hours = Math.max(1, Math.ceil(ms / 3_600_000));
   const [value, unit] =
     hours < 24 ? [hours, "hour"] : [Math.ceil(hours / 24), "day"];
-  return new Intl.NumberFormat(language, {
+  return numberFormat(language, {
     style: "unit",
     unit,
     unitDisplay: "long",
@@ -2620,6 +2621,18 @@ export function SessionGrid({
         // While a tile is held the words keep their room, hidden: the grid stands at
         // the foot on a phone, and would drop under the finger if they went.
         <p data-part="switch-places" data-hidden={drag ? "" : undefined}>
+          {/* The competition run is not a session: its results are kept apart, and
+              this is the way to it from where sessions are chosen (DESIGN.md 14e). */}
+          <button
+            type="button"
+            data-action="switch-competition"
+            onClick={() => {
+              onClose(true);
+              location.hash = "#/competition";
+            }}
+          >
+            {t.competition}
+          </button>
           {/* A touch screen has no typing to start a find; with a few rows the grid
               is seen whole, and `Find` would only be one more word. */}
           {liveCount > FIND_FROM && (

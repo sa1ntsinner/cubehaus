@@ -1150,6 +1150,28 @@ test("settings upsert leaves one row and missing keys are null", async () => {
   expect(await db.all("SELECT count(*) AS n FROM setting")).toEqual([{ n: 1 }]);
 });
 
+test("settings under a prefix are read together, in key order, and nothing else", async () => {
+  expect(await store.settings.entries("competition.run.")).toEqual([]);
+  await store.settings.setAll({
+    "competition.run.b": "2",
+    "competition.run.a": "1",
+    "competition.runs": "no",
+    "competition.run": "no",
+    "competitionXrun.a": "no",
+    theme: "dark",
+  });
+  expect(await store.settings.entries("competition.run.")).toEqual([
+    { key: "competition.run.a", value: "1" },
+    { key: "competition.run.b", value: "2" },
+  ]);
+  // A prefix's wildcard characters are only characters.
+  await store.settings.set("x%_y", "1");
+  expect(await store.settings.entries("x%")).toEqual([
+    { key: "x%_y", value: "1" },
+  ]);
+  expect(await store.settings.entries("x_")).toEqual([]);
+});
+
 test("columns preserve duplicate selected names and reject nonnumeric values", async () => {
   expect(await db.columns("SELECT 1, 2 UNION ALL SELECT 3, 4")).toEqual([
     new Float64Array([1, 3]),
@@ -1731,4 +1753,58 @@ test("batching trainer membership matches individual writes and rolls back on fa
   } finally {
     await other.close();
   }
+});
+
+test("a solve's mark is kept on its comment's last line and read back apart from it", async () => {
+  await store.solves.add(
+    solve("1", 1, { comment: "Lost a pair", mark: "f2l" }),
+  );
+  await store.solves.add(solve("2", 2, { mark: "pll" }));
+  await store.solves.add(solve("3", 3, { comment: "plain" }));
+  const raw = await db.all<{ id: string; comment: string | null }>(
+    "SELECT id, comment FROM solve ORDER BY id",
+  );
+  expect(raw).toEqual([
+    { id: "1", comment: "Lost a pair\n#f2l" },
+    { id: "2", comment: "#pll" },
+    { id: "3", comment: "plain" },
+  ]);
+  expect(await store.solves.get("1")).toMatchObject({
+    comment: "Lost a pair",
+    mark: "f2l",
+  });
+  expect(await store.solves.get("2")).toMatchObject({
+    comment: null,
+    mark: "pll",
+  });
+  expect(await store.solves.get("3")).toMatchObject({ comment: "plain" });
+  expect((await store.solves.get("3"))?.mark).toBeUndefined();
+  // A comment written as stored (app-state packs the mark in) keeps both.
+  await store.solves.setComment("3", "plain\n#lockup");
+  expect(await store.solves.get("3")).toMatchObject({
+    comment: "plain",
+    mark: "lockup",
+  });
+});
+
+test("an old solve's comment reads as before, a hand-written last line `#oll` as its mark", async () => {
+  await db.batch([
+    {
+      sql: `INSERT INTO solve (id, session_id, event, time_ms, dnf, scramble, started_at,
+        inspection_ms, comment, input, updated_at) VALUES
+        ('old1', ?1, '333', 9000, 0, '', 5, NULL, 'Nice #1', 'keyboard', 1),
+        ('old2', ?1, '333', 9000, 0, '', 6, NULL, NULL, 'keyboard', 1),
+        ('old3', ?1, '333', 9000, 0, '', 7, NULL, 'bad last layer
+#oll', 'keyboard', 1)`,
+      params: [sessionId],
+    },
+  ]);
+  expect(await store.solves.get("old1")).toMatchObject({ comment: "Nice #1" });
+  expect(await store.solves.get("old2")).toMatchObject({ comment: null });
+  expect((await store.solves.get("old1"))?.mark).toBeUndefined();
+  expect((await store.solves.get("old2"))?.mark).toBeUndefined();
+  expect(await store.solves.get("old3")).toMatchObject({
+    comment: "bad last layer",
+    mark: "oll",
+  });
 });

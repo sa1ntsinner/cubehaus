@@ -1,5 +1,6 @@
 import type { CrossColour } from "./cross-colour";
 import type { EventId } from "./events";
+import type { SolveMark } from "./mark";
 import type { SplitPart } from "./splits";
 
 export type Penalty = "ok" | "plus2" | "dnf";
@@ -22,7 +23,10 @@ export interface Solve {
   scramble: string;
   startedAt: number;
   inspectionMs: number | null;
+  /** The person's words; a mark stored with them is read out into `mark`. */
   comment: string | null;
+  /** What cost the solve its time (mark.ts); kept on the comment's last line. */
+  mark?: SolveMark | null | undefined;
   input: InputKind;
   moves?: number | null;
   solution?: string | null;

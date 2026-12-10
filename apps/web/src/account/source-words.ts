@@ -1,3 +1,4 @@
+import { dateFormat } from "../intl";
 import { plural } from "../text";
 import type { DeviceKind } from "./device-name";
 
@@ -22,11 +23,11 @@ export function span(
   const a = new Date(first);
   const b = new Date(last);
   const thisYear = new Date(now).getFullYear();
-  const day = new Intl.DateTimeFormat(locale, {
+  const day = dateFormat(locale, {
     day: "numeric",
     month: "short",
   });
-  const month = new Intl.DateTimeFormat(locale, {
+  const month = dateFormat(locale, {
     month: "short",
     year: "numeric",
   });
@@ -34,9 +35,7 @@ export function span(
   if (sameDay(a, b))
     return a.getFullYear() === thisYear
       ? clean(day.format(a))
-      : clean(
-          new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(a),
-        );
+      : clean(dateFormat(locale, { dateStyle: "medium" }).format(a));
   if (
     a.getFullYear() === b.getFullYear() &&
     a.getMonth() === b.getMonth() &&

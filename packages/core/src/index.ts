@@ -27,6 +27,19 @@ export {
   isRecord,
 } from "./format";
 export { newId } from "./id";
+export {
+  isSolveMark,
+  type MarkCounts,
+  type MarkedSolve,
+  markOrder,
+  marksFor,
+  marksOn,
+  packComment,
+  readComment,
+  SOLVE_MARKS,
+  type SolveMark,
+  toggleMark,
+} from "./mark";
 export { parseTime } from "./parse";
 export {
   countMoves,

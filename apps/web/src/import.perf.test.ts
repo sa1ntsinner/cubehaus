@@ -67,4 +67,5 @@ test("50,000 solves preview and import within a minute, once only", async () => 
   console.info(
     `Their backup (${(backup.size / 1e6).toFixed(1)} MB) restores in ${(performance.now() - at).toFixed(0)} ms`,
   );
-});
+  // Its own budget is the minute it names; the default five seconds fail on a busy machine.
+}, 60_000);

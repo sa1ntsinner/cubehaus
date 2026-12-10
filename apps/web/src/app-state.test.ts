@@ -954,3 +954,60 @@ test("N4: a second session of a puzzle is numbered, in the order made", async ()
     app.view.sessions.filter(({ name }) => name === first.name),
   ).toHaveLength(2);
 });
+
+test("a mark is set, replaced and taken off, and the comment's words keep it", async () => {
+  const { db, app, store, open } = await setup();
+  try {
+    await open();
+    const session = app.view.current;
+    ok(session);
+    await app.add(solve(session, 1, 11_280, { comment: "smooth" }));
+    const row = () => app.view.rows[0]?.solve as Solve;
+    const stored = () => store.solves.get(row().id);
+    await app.setMark(row(), "f2l");
+    expect(row()).toMatchObject({ comment: "smooth", mark: "f2l" });
+    expect(await stored()).toMatchObject({ comment: "smooth", mark: "f2l" });
+    await app.setMark(row(), "pll");
+    expect((await stored())?.mark).toBe("pll");
+    // Editing the comment keeps the mark; emptying it keeps the mark alone.
+    await app.setComment(row(), "lost the pll");
+    expect(await stored()).toMatchObject({
+      comment: "lost the pll",
+      mark: "pll",
+    });
+    await app.setComment(row(), "");
+    expect(await stored()).toMatchObject({ comment: null, mark: "pll" });
+    // A comment of moves moving into the reconstruction leaves the mark.
+    await app.setComment(row(), "R U R' U'");
+    await app.setReconstruction(row(), "R U R' U'", null);
+    expect(await stored()).toMatchObject({
+      solution: "R U R' U'",
+      comment: null,
+      mark: "pll",
+    });
+    await app.setMark(row(), null);
+    expect((await stored())?.mark).toBeUndefined();
+    expect(row().mark).toBeUndefined();
+    // Undo puts the mark back.
+    await app.undo();
+    expect((await stored())?.mark).toBe("pll");
+    expect(row().mark).toBe("pll");
+  } finally {
+    await db.close();
+  }
+});
+
+test("a solve of a puzzle without these stages takes no mark", async () => {
+  const { db, app, store, open } = await setup();
+  try {
+    await open();
+    const session = app.view.current;
+    ok(session);
+    const two = solve({ ...session, event: "222" }, 1, 3_000);
+    await app.add(two);
+    await app.setMark(two, "f2l");
+    expect((await store.solves.get(two.id))?.comment).toBeNull();
+  } finally {
+    await db.close();
+  }
+});

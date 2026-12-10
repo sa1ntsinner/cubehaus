@@ -1,0 +1,136 @@
+/*
+ * The mark "what cost time" (DESIGN.md section 7, *The mark*). The keys set it, and it
+ * stands under the time as one quiet word. On a touch phone the middle of the screen is
+ * the timer's, so the mark is one compact plate in the status row instead, between the
+ * session and the pictures (MarkChoice in screens/MarkRow.tsx). In the solve's window a
+ * segmented row of five stands with the solve's actions.
+ */
+
+[data-part="solve-marks-place"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s2);
+  max-width: 100%;
+}
+[data-part="time-mark"] {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--s3);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  color: var(--dim);
+}
+[data-part="time-mark"] > [data-look="word"] {
+  font-family: var(--font-ui);
+}
+main[data-touch-phone] [data-part="time-mark"] {
+  display: none;
+}
+
+/* The status row on a phone: the session, the mark, the pictures. The session's name
+   gives way first; the mark's word is short. */
+main[data-touch-phone]
+  > footer[data-part="status-line"]:has(> [data-part="mark-place"]) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+main[data-touch-phone] > footer > [data-part="mark-place"] {
+  display: flex;
+  grid-area: 2 / 2;
+  align-self: center;
+}
+main[data-touch-phone]
+  > footer:has(> [data-part="mark-place"])
+  > nav[data-phone-nav] {
+  grid-area: 2 / 3;
+}
+/* Undo stands where the mark does for its six seconds (status.css): the mark steps out
+   meanwhile, keeping its room, so nothing moves. */
+main[data-touch-phone]
+  > footer:has(> nav [data-action="undo-delete"]:not([data-leaving]))
+  > [data-part="mark-place"] {
+  visibility: hidden;
+}
+/* A plate as the session's is: its word on one line, no list mark (the plate opens it). */
+main[data-touch-phone] [data-part="mark-place"] > [data-action="mark"] {
+  flex-direction: row;
+  justify-content: center;
+  padding-inline: var(--s3);
+}
+[data-part="mark-place"] > [data-action="mark"]::after {
+  content: none;
+}
+[data-part="mark-place"] > [data-action="mark"]:not([data-mark]) {
+  color: var(--dim);
+}
+/* Upright the row is narrow: beside the mark the session says its name alone, as it does
+   on the narrowest phones (status.css), so the name keeps its room. */
+@media (orientation: portrait) {
+  main[data-touch-phone]
+    > footer:has(> [data-part="mark-place"])
+    [data-action="session-switch"]
+    > [data-part="session-name"]::before {
+    content: none;
+  }
+  main[data-touch-phone]
+    > footer:has(> [data-part="mark-place"])
+    [data-part="session-chevron"] {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  main[data-touch-phone]
+    > footer[data-part="status-line"]:has(> [data-part="mark-place"]) {
+    column-gap: var(--s2);
+  }
+  main[data-touch-phone] [data-part="mark-place"] > [data-action="mark"] {
+    padding-inline: var(--s2);
+  }
+}
+
+/* ---- Today: what cost time, today and this week (goals/TodayMarks.tsx) ---- */
+[data-part="today-marks"] {
+  margin-top: var(--s6);
+}
+[data-part="today-marks"] > h2 {
+  margin: 0 0 var(--s2);
+  padding-inline: var(--s4);
+  font: 600 15px / 1.3 var(--font-ui);
+  color: var(--dim);
+}
+[data-part="today-marks-list"] {
+  margin: 0;
+  padding: 0;
+}
+[data-part="today-marks-list"] > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 52px;
+  padding: 6px var(--s4);
+  font-size: 15px;
+  color: var(--ink);
+  list-style: none;
+}
+[data-part="today-marks-list"] > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--s4);
+  right: 0;
+  height: 1px;
+  background: var(--group-rule);
+}
+/* The span's name keeps one line; the counts wrap at a dot when the phone is narrow. */
+[data-part="today-marks-list"] > li > span:first-child {
+  flex: none;
+  white-space: nowrap;
+}
+[data-part="marks-line"] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}

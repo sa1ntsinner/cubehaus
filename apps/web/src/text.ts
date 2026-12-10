@@ -1,5 +1,6 @@
 import { EVENTS, eventInfo, type RoundFormat } from "@cubehaus/core";
 import type { CsvIssueCode, FileProblem } from "./import";
+import { dateFormat } from "./intl";
 
 const en = {
   language: "en" as "en" | "ru",
@@ -180,6 +181,25 @@ const en = {
   undoOrder: "Session order",
   undoPenalty: "Change penalty",
   undoComment: "Change comment",
+  undoMark: "Change mark",
+  mark: {
+    label: "What cost time",
+    names: {
+      cross: "Cross",
+      f2l: "F2L",
+      oll: "OLL",
+      pll: "PLL",
+      lockup: "Lockup",
+    },
+    which: "Which case?",
+    plate: "Mark",
+    none: "No mark",
+    caseTitle: "F2L case to Mine",
+    today: "Today",
+    week: "This week",
+    added: (name: string) => `${name} is in Mine`,
+    removed: (name: string) => `${name} taken out of Mine`,
+  },
   undoReconstruction: "Change reconstruction",
   undoSolve: "Delete solve",
   undoSolves: "Delete solves",
@@ -866,6 +886,7 @@ const en = {
     trashed: "In the trash for 30 days.",
     archiveView: "Archive",
     trashView: "Trash",
+    competition: "Competition",
     back: "Back to sessions",
     restored: (name: string) => `Restored: ${name}`,
     trashEmpty: "The trash is empty.",
@@ -1185,7 +1206,7 @@ function lost(fields: readonly string[], words: Record<string, string>) {
 /** "18 Nov", with the year when it is not this one. */
 function dayOf(locale: string, at: number) {
   const year = new Date(at).getFullYear() !== new Date().getFullYear();
-  return new Intl.DateTimeFormat(locale, {
+  return dateFormat(locale, {
     day: "numeric",
     month: "short",
     ...(year ? { year: "numeric" } : {}),
@@ -1465,6 +1486,25 @@ const ru: Text = {
   undoOrder: "Порядок сессий",
   undoPenalty: "Смена штрафа",
   undoComment: "Смена комментария",
+  undoMark: "Смена отметки",
+  mark: {
+    label: "Что стоило времени",
+    names: {
+      cross: "Крест",
+      f2l: "F2L",
+      oll: "OLL",
+      pll: "PLL",
+      lockup: "Клин",
+    },
+    which: "Какой случай?",
+    plate: "Метка",
+    none: "Без отметки",
+    caseTitle: "Случай F2L в мои",
+    today: "Сегодня",
+    week: "Эта неделя",
+    added: (name: string) => `${name} в моих`,
+    removed: (name: string) => `${name} убран из моих`,
+  },
   undoReconstruction: "Смена реконструкции",
   undoSolve: "Удаление сборки",
   undoSolves: "Удаление сборок",
@@ -2108,6 +2148,7 @@ const ru: Text = {
     trashed: "В корзине 30 дней.",
     archiveView: "Архив",
     trashView: "Корзина",
+    competition: "Соревнование",
     back: "Назад к сессиям",
     restored: (name) => `Восстановлено: ${name}`,
     trashEmpty: "Корзина пуста.",

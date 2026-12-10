@@ -1,3 +1,4 @@
+import { readComment, type SolveMark } from "@cubehaus/core";
 import { activityRows } from "./activity";
 import type { Db } from "./db";
 
@@ -23,6 +24,24 @@ export function createGoalReader(db: Db) {
           ORDER BY solve.started_at, solve.id`,
         [from, to],
       );
+    },
+    /**
+     * Live solves started in the span that carry a mark (what cost them time, kept on the
+     * comment's last line), oldest first: for marksOn in @cubehaus/core.
+     */
+    async marks(from: number, to: number) {
+      const rows = await db.all<{ startedAt: number; comment: string }>(
+        `SELECT solve.started_at AS startedAt, solve.comment AS comment FROM session
+          JOIN solve INDEXED BY solve_by_session ON solve.session_id = session.id
+            AND solve.deleted_at IS NULL AND solve.started_at >= ?1 AND solve.started_at < ?2
+          WHERE solve.comment LIKE '%#%'
+          ORDER BY solve.started_at, solve.id`,
+        [from, to],
+      );
+      return rows.flatMap(({ startedAt, comment }) => {
+        const { mark } = readComment(comment);
+        return mark ? [{ startedAt, mark: mark as SolveMark }] : [];
+      });
     },
     /** Trainer attempts in the span, oldest first, with what says how each went. */
     async attempts(from: number, to: number) {

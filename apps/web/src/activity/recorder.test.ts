@@ -1,7 +1,7 @@
 import { createActivityStore, migrate } from "@cubehaus/storage";
 import { createNodeDb } from "@cubehaus/storage/node";
 import { expect, test, vi } from "vitest";
-import { createActivityRecorder } from "./recorder";
+import { activityScreen, createActivityRecorder } from "./recorder";
 
 test("a queued checkpoint cannot bring back a stretch deleted by sync", async () => {
   const db = createNodeDb(":memory:");
@@ -125,4 +125,11 @@ test("practice after the device slept is dated by the wall clock", async () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
+});
+
+test("a competition run is timed practice, as the timer's solves are", () => {
+  expect(activityScreen("#/competition", "333")).toEqual({
+    section: "timer",
+    event: "333",
+  });
 });

@@ -27,6 +27,7 @@ import type { Text } from "../text";
 import { formatFileResult } from "./file-result";
 import "../design/sheet.css";
 import "../design/switch.css";
+import { dateFormat } from "../intl";
 
 type Row = Session & { last: Solve | null };
 
@@ -58,7 +59,7 @@ export function officialNote(
   // The day stays with its month, so a narrow tile breaks only before the year;
   // Russian drops the `г.`, which the year does not need.
   const day = (iso: string) =>
-    new Intl.DateTimeFormat(text.language === "en" ? "en-GB" : "ru", {
+    dateFormat(text.language === "en" ? "en-GB" : "ru", {
       day: "numeric",
       month: "long",
       year: "numeric",

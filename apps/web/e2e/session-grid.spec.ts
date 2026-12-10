@@ -117,6 +117,13 @@ test("a stationary press still picks a card while the session popover grows", as
       if (!opening) return;
       opening.playbackRate = 0;
       opening.currentTime = 24;
+      // The cards' own moves are over, so only the sheet moves and the press lands
+      // where it was aimed.
+      for (const animation of sheet?.getAnimations({ subtree: true }) ?? []) {
+        const end = animation.effect?.getComputedTiming().endTime;
+        if (animation !== opening && typeof end === "number" && end < 5000)
+          animation.currentTime = end;
+      }
       watch.disconnect();
     });
     watch.observe(document.body, {

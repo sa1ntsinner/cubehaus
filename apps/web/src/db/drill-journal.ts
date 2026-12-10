@@ -147,3 +147,26 @@ export function replayDrillChanges(
   }
   return replay;
 }
+
+/**
+ * One change to the drills written as Algorithms writes it (screens/Train.tsx): noted
+ * here first, each added case given its first card, then the membership in one write.
+ * The timer's F2L case sheet uses it, so a case added there is in Mine everywhere.
+ */
+export async function writeDrillChange(
+  trainer: Store["trainer"],
+  change: DrillChange,
+  into: DrillStorage | null = storage(),
+): Promise<void> {
+  const noted = noteDrillChange(change, into);
+  const now = Date.now();
+  const { newCard } = await import("@cubehaus/algs/trainer");
+  const cards = await Promise.all(
+    change.added.map(async (caseId) => ({
+      caseId,
+      ...(await newCard(caseId, now)),
+    })),
+  );
+  await trainer.setCaseMembership(change.set, cards, change.removed);
+  drillChangeWritten(noted, into);
+}

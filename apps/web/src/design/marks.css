@@ -1,17 +1,24 @@
 /*
- * The mark "what cost time" (DESIGN.md section 7, *The mark*). The keys set it, and it
- * stands under the time as one quiet word. On a touch phone the middle of the screen is
- * the timer's, so the mark is one compact plate in the status row instead, between the
- * session and the pictures (MarkChoice in screens/MarkRow.tsx). In the solve's window a
- * segmented row of five stands with the solve's actions.
+ * The mark "what cost time" (DESIGN.md section 7, *The mark*). It is set in one place on
+ * every platform, the solve's window: one labelled row, the label, the five plates and,
+ * for F2L, `Which case?`. The keys set it on the timer too. Under the time it stands as one
+ * quiet word; on a touch phone that word is no control and lets a finger through to the
+ * timer, whose middle it is.
  */
 
 [data-part="solve-marks-place"] {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2);
+  justify-content: center;
+  column-gap: var(--s3);
+  row-gap: var(--s2);
   max-width: 100%;
+}
+[data-part="solve-marks-label"] {
+  font-size: 15px;
+  color: var(--dim);
+  white-space: nowrap;
 }
 [data-part="time-mark"] {
   display: flex;
@@ -26,67 +33,7 @@
   font-family: var(--font-ui);
 }
 main[data-touch-phone] [data-part="time-mark"] {
-  display: none;
-}
-
-/* The status row on a phone: the session, the mark, the pictures. The session's name
-   gives way first; the mark's word is short. */
-main[data-touch-phone]
-  > footer[data-part="status-line"]:has(> [data-part="mark-place"]) {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-main[data-touch-phone] > footer > [data-part="mark-place"] {
-  display: flex;
-  grid-area: 2 / 2;
-  align-self: center;
-}
-main[data-touch-phone]
-  > footer:has(> [data-part="mark-place"])
-  > nav[data-phone-nav] {
-  grid-area: 2 / 3;
-}
-/* Undo stands where the mark does for its six seconds (status.css): the mark steps out
-   meanwhile, keeping its room, so nothing moves. */
-main[data-touch-phone]
-  > footer:has(> nav [data-action="undo-delete"]:not([data-leaving]))
-  > [data-part="mark-place"] {
-  visibility: hidden;
-}
-/* A plate as the session's is: its word on one line, no list mark (the plate opens it). */
-main[data-touch-phone] [data-part="mark-place"] > [data-action="mark"] {
-  flex-direction: row;
-  justify-content: center;
-  padding-inline: var(--s3);
-}
-[data-part="mark-place"] > [data-action="mark"]::after {
-  content: none;
-}
-[data-part="mark-place"] > [data-action="mark"]:not([data-mark]) {
-  color: var(--dim);
-}
-/* Upright the row is narrow: beside the mark the session says its name alone, as it does
-   on the narrowest phones (status.css), so the name keeps its room. */
-@media (orientation: portrait) {
-  main[data-touch-phone]
-    > footer:has(> [data-part="mark-place"])
-    [data-action="session-switch"]
-    > [data-part="session-name"]::before {
-    content: none;
-  }
-  main[data-touch-phone]
-    > footer:has(> [data-part="mark-place"])
-    [data-part="session-chevron"] {
-    display: none;
-  }
-}
-@media (max-width: 360px) {
-  main[data-touch-phone]
-    > footer[data-part="status-line"]:has(> [data-part="mark-place"]) {
-    column-gap: var(--s2);
-  }
-  main[data-touch-phone] [data-part="mark-place"] > [data-action="mark"] {
-    padding-inline: var(--s2);
-  }
+  pointer-events: none;
 }
 
 /* ---- Today: what cost time, today and this week (goals/TodayMarks.tsx) ---- */

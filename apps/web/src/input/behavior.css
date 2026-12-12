@@ -42,6 +42,15 @@
   -webkit-touch-callout: none;
 }
 
+/* The grabber over a phone's last times is pulled up: the finger's move is its own, not a
+   scroll of the page (screens/SolveList.tsx). */
+[data-action="solves-history"][data-no-timer] {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 /*
  * A slot under the time (ao5, ao12) takes a held press for its list of statistics
  * (screens/SolveList.tsx): no text is picked under the finger and iOS shows no callout,

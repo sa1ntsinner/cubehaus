@@ -406,5 +406,98 @@ for (const { width, height, insets } of phones) {
       ).toBeVisible();
       await expect(picker).toHaveCount(0);
     });
+
+    // The owner on an iPhone on its side, build 52: the last two moves of the first line
+    // stood glued ("F2D2"). WebKit kept the row's width from the scramble before when
+    // the moves were patched in place, one gap short, and dropped that gap. Every step
+    // of the scramble now draws its moves anew; this walks hundreds of seeded scrambles
+    // of every long puzzle and measures each pair of neighbours on a line.
+    test("no two neighbouring moves on a line are closer than the gap, scramble after scramble", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName === "firefox", "no touch");
+      test.setTimeout(240_000);
+      if (test.info().project.name === "chromium") {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
+      }
+      const walks: [string, number][] = [
+        ["333", 240],
+        ["444", 30],
+        ["555", 20],
+        ["666", 15],
+        ["777", 15],
+        ["minx", 15],
+      ];
+      for (const [event, count] of walks) {
+        await page.goto(
+          `/?state=event-${event}&rows=12&lang=en&test-seed=${width * 7 + height}`,
+        );
+        const moves = page.locator(
+          'main > [data-part="scramble"][data-ready="true"] [data-move]',
+        );
+        await expect(moves.first()).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator("main")).toHaveAttribute(
+          "data-phase",
+          /idle|stopped/,
+        );
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        for (let index = 0; index < count; index++) {
+          const { gap, pair, text } = await page.evaluate(() => {
+            const line = document.querySelector<HTMLElement>(
+              'main > [data-part="scramble"]',
+            );
+            if (!line) throw new Error("no scramble");
+            // The usual gap: 0.6ch, a move's advance being 1ch in the mono face.
+            const usual =
+              Number.parseFloat(getComputedStyle(line).fontSize) * 0.6 * 0.6;
+            const boxes = [...line.querySelectorAll("[data-move]")].map(
+              (move) => ({
+                move: move.textContent ?? "",
+                box: move.getBoundingClientRect(),
+              }),
+            );
+            let gap = Number.POSITIVE_INFINITY;
+            let pair = "";
+            for (let at = 1; at < boxes.length; at++) {
+              const before = boxes[at - 1];
+              const after = boxes[at];
+              if (!before || !after) continue;
+              if (Math.abs(after.box.top - before.box.top) > 2) continue;
+              const apart = (after.box.left - before.box.right) / usual;
+              if (apart < gap) {
+                gap = apart;
+                pair = `${before.move}|${after.move}`;
+              }
+            }
+            return { gap, pair, text: boxes.map(({ move }) => move).join(" ") };
+          });
+          expect(
+            gap,
+            `${event} at ${width}×${height}: ${pair} in "${text}"`,
+          ).toBeGreaterThan(0.97);
+          await page.locator('[data-action="scramble-next"]').click();
+          await page.waitForFunction(
+            (before) =>
+              [
+                ...document.querySelectorAll(
+                  'main > [data-part="scramble"] [data-move]',
+                ),
+              ]
+                .map((move) => move.textContent)
+                .join(" ") !== before,
+            text,
+          );
+          // Its layout settled, as a person would see it.
+          await page.evaluate(
+            () =>
+              new Promise((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(done)),
+              ),
+          );
+        }
+      }
+    });
   });
 }

@@ -51,7 +51,7 @@ dialog[data-part="keys-help"] {
   height: var(--plate-h-compact);
   box-sizing: border-box;
   padding: 0 var(--s4) 0 var(--s3);
-  border-radius: calc(var(--plate-h-compact) / 2);
+  border-radius: var(--plate-radius-compact);
 }
 [data-part="keys-search"] > svg {
   flex: none;

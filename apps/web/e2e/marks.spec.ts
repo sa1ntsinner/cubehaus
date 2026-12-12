@@ -8,9 +8,9 @@ import {
 } from "./helpers";
 
 // The mark "what cost time" on a solve (DESIGN.md section 7, *The mark*): one key right
-// after a solve, the same key again takes it off; a row of plates under the time on a
-// phone; the same row in the solve's window; the day's and the week's marks in Today; and
-// a bad F2L case put in Mine from the timer, as Algorithms puts it.
+// after a solve, the same key again takes it off; one labelled row in the solve's window,
+// its only place on every platform; a quiet word under the time; the day's and the week's
+// marks in Today; and a bad F2L case put in Mine from the timer, as Algorithms puts it.
 
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
@@ -95,9 +95,10 @@ async function tapFor(page: Page, target: Locator, ms = 120) {
 
 for (const viewport of [
   { width: 320, height: 568 },
+  { width: 390, height: 844 },
   { width: 844, height: 390 },
 ])
-  test(`on a phone at ${viewport.width}×${viewport.height} the mark is a plate in the status row; a long press on it or its list starts nothing`, async ({
+  test(`on a phone at ${viewport.width}×${viewport.height} the mark is set in the solve's window and shows as a word under the time that takes no touch`, async ({
     browser,
     browserName,
   }) => {
@@ -117,55 +118,66 @@ for (const viewport of [
       await expect(main).toHaveAttribute("data-phase", /^(idle|stopped)$/);
       await expect(main).not.toHaveAttribute("data-inspecting", /.*/);
     };
-    // Nothing of the mark under the time: the middle is the timer's.
-    await expect(part(page, "time-mark")).toBeHidden();
-    const plate = page.locator(
-      'footer[data-part="status-line"] [data-action="mark"]',
-    );
-    // The seed's newest solve is marked F2L: the plate says so.
-    await expect(plate).toHaveText("F2L");
-    const box = await plate.boundingBox();
+    // No plate at the foot: the session plate has its puzzle and its chevron again.
+    await expect(page.locator('[data-action="mark"]')).toHaveCount(0);
+    if (viewport.width > 360)
+      await expect(
+        sessionButton(page).locator('[data-part="session-chevron"]'),
+      ).toBeVisible();
+    // The seed's newest solve is marked F2L: one quiet word under the time, no control.
+    const word = timeMark(page);
+    await expect(word).toBeVisible();
+    await expect(word).toHaveText("F2L");
+    await expect(word.locator("button")).toHaveCount(0);
     expect(
-      box &&
-        box.x >= 0 &&
-        box.x + box.width <= viewport.width &&
-        box.y + box.height <= viewport.height,
-    ).toBe(true);
-    // A finger held on the plate as long as a hold to start opens its list, nothing else.
-    await tapFor(page, plate, 700);
-    const list = page.locator('[data-part="choice-list"]');
-    await expect(list).toBeVisible();
-    await expect(main).toHaveAttribute("data-phase", /^(idle|stopped)$/);
-    await expect(
-      list.getByRole("option", { name: "Which case?" }),
-    ).toBeVisible();
-    // A long press on a line chooses it, and the timer stays at rest.
-    await tapFor(page, list.getByRole("option", { name: "Cross" }), 700);
-    await expect(list).toHaveCount(0);
-    await expect(plate).toHaveText("Cross");
-    await atRest();
-    // `No mark` takes it off; the plate says `Mark`, and there is no case to ask about.
-    await tapFor(page, plate);
-    await tapFor(page, list.getByRole("option", { name: "No mark" }));
-    await expect(plate).toHaveText("Mark");
-    await expect(plate).not.toHaveAttribute("data-mark", /.*/);
-    await atRest();
-    await tapFor(page, plate);
-    await expect(list.getByRole("option", { name: "Which case?" })).toHaveCount(
-      0,
+      await word.evaluate((element) => getComputedStyle(element).pointerEvents),
+    ).toBe("none");
+    // One tap on the newest line opens its window, with the labelled row.
+    await tapFor(
+      page,
+      page.locator(
+        'main > [data-part="file"] li[data-newest] [data-action="solve-show"]',
+      ),
     );
-    await tapFor(page, list.getByRole("option", { name: "F2L" }));
-    await expect(plate).toHaveText("F2L");
-    // `Which case?` from the list opens the F2L cases.
-    await tapFor(page, plate);
-    await tapFor(page, list.getByRole("option", { name: "Which case?" }));
+    const window = page.locator('dialog[data-part="solve-window"]');
+    await expect(window).toBeVisible();
+    // Grown into place, so a finger lands where the plates stand.
+    await window.evaluate((element) =>
+      Promise.all(
+        element
+          .getAnimations({ subtree: true })
+          .map((animation) => animation.finished.catch(() => undefined)),
+      ),
+    );
+    const place = window.locator('[data-part="solve-marks-place"]');
+    await expect(place).toContainText("What cost time");
+    const row = place.locator('[data-part="solve-marks"]');
+    await expect(row.locator('[data-action="mark-f2l"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    // `Which case?` beside an F2L mark.
+    await expect(place.locator('[data-action="mark-case"]')).toBeVisible();
+    // A press as long as a hold to start sets the mark, and starts nothing.
+    await tapFor(page, row.locator('[data-action="mark-cross"]'), 700);
+    await expect(row.locator('[data-action="mark-cross"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(place.locator('[data-action="mark-case"]')).toHaveCount(0);
+    // The same again takes it off.
+    await tapFor(page, row.locator('[data-action="mark-cross"]'), 700);
+    await expect(row.locator("[aria-pressed=true]")).toHaveCount(0);
+    await tapFor(page, row.locator('[data-action="mark-f2l"]'));
+    await tapFor(page, place.locator('[data-action="mark-case"]'));
     const sheet = page.locator('dialog[data-part="f2l-cases"]');
     await expect(sheet).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
-    // The very next finger on the time starts as usual (inspection is on by default).
     await atRest();
-    await tapFor(page, page.locator('main > output[data-part="time"]'));
+    await expect(word).toHaveText("F2L");
+    // The word lets a finger through: a tap on it is the timer's (inspection is on).
+    await tapFor(page, word);
     await expect(main).toHaveAttribute("data-inspecting", /.*/);
     await context.close();
   });

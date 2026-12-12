@@ -649,7 +649,15 @@ test.describe("a finger on a solve's line", () => {
     const line = solves(page).first();
     const box = await line.boundingBox();
     if (!box) throw new Error("no line");
-    for (const point of linePoints(box)) {
+    // A finger's point is a whole pixel, and a line's edge may stand between two: the
+    // points are taken from the whole pixels inside the line.
+    const top = Math.ceil(box.y);
+    const whole = {
+      ...box,
+      y: top,
+      height: Math.floor(box.y + box.height) - top,
+    };
+    for (const point of linePoints(whole)) {
       await page.touchscreen.tap(point.x, point.y);
       await expect(
         solveWindow(page).locator('[data-part="solve-window-no"]'),

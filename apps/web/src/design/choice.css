@@ -225,7 +225,9 @@
   min-height: var(--plate-h-compact);
   padding: 0 var(--s3) 0 var(--s4);
   border: 0;
-  border-radius: calc(var(--plate-h-compact) / 2);
+  border-radius: var(--plate-radius-compact);
+  corner-shape: var(--plate-corner);
+  box-shadow: var(--plate-rim);
   background: var(--plate-fill);
   font: 500 15px / 1 var(--font-ui);
   cursor: pointer;

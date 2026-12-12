@@ -94,21 +94,76 @@ function decimate(
   });
 }
 
+/**
+ * A run of points as one smooth line that passes through every one of them (2026-12-12):
+ * a monotone cubic (Fritsch and Carlson), so the curve never rises above a peak nor dips
+ * under a low that the data does not have. The figures stay exact; only the corners go.
+ */
+function curve(
+  run: readonly Point[],
+  y: (value: number) => number,
+  round = (n: number) => Math.round(n * 100) / 100,
+): string[] {
+  const xs = run.map((point) => point.x);
+  const ys = run.map((point) => y(point.value));
+  const n = run.length;
+  const slope: number[] = [];
+  for (let i = 0; i < n - 1; i++)
+    slope.push(
+      ((ys[i + 1] as number) - (ys[i] as number)) /
+        ((xs[i + 1] as number) - (xs[i] as number) || 1),
+    );
+  const tangent: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const before = slope[i - 1];
+    const after = slope[i];
+    if (before === undefined || after === undefined)
+      tangent.push(before ?? after ?? 0);
+    else if (before * after <= 0) tangent.push(0);
+    else {
+      const h0 = (xs[i] as number) - (xs[i - 1] as number);
+      const h1 = (xs[i + 1] as number) - (xs[i] as number);
+      tangent.push(
+        (3 * (h0 + h1)) / ((2 * h1 + h0) / before + (h1 + 2 * h0) / after),
+      );
+    }
+  }
+  const commands: string[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const h = ((xs[i + 1] as number) - (xs[i] as number)) / 3;
+    commands.push(
+      `C${round((xs[i] as number) + h)} ${round((ys[i] as number) + (tangent[i] as number) * h)} ${round((xs[i + 1] as number) - h)} ${round((ys[i + 1] as number) - (tangent[i + 1] as number) * h)} ${xs[i + 1]} ${ys[i + 1]}`,
+    );
+  }
+  return commands;
+}
+
+/** The runs of points between gaps. */
+function runsOf(points: readonly (Point | null)[]): Point[][] {
+  const runs: Point[][] = [];
+  let run: Point[] = [];
+  for (const point of points) {
+    if (point) run.push(point);
+    else if (run.length) {
+      runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length) runs.push(run);
+  return runs;
+}
+
 function linePath(
   points: readonly (Point | null)[],
   y: (value: number) => number,
 ) {
   const commands: string[] = [];
-  let length = 0;
-  for (const point of points) {
-    if (point) {
-      commands.push(`${length++ ? "L" : "M"}${point.x} ${y(point.value)}`);
-    } else {
-      if (length === 1) commands.push("h0");
-      length = 0;
-    }
+  for (const run of runsOf(points)) {
+    const first = run[0] as Point;
+    commands.push(`M${first.x} ${y(first.value)}`);
+    if (run.length === 1) commands.push("h0");
+    else commands.push(...curve(run, y));
   }
-  if (length === 1) commands.push("h0");
   return commands.join(" ");
 }
 
@@ -119,22 +174,14 @@ function areaPath(
   floor: number,
 ) {
   const commands: string[] = [];
-  let run: Point[] = [];
-  const close = () => {
-    const first = run[0];
-    const last = run.at(-1);
-    if (first && last && run.length > 1) {
-      commands.push(`M${first.x} ${floor}`);
-      for (const point of run) commands.push(`L${point.x} ${y(point.value)}`);
-      commands.push(`L${last.x} ${floor}Z`);
-    }
-    run = [];
-  };
-  for (const point of points) {
-    if (point) run.push(point);
-    else close();
+  for (const run of runsOf(points)) {
+    const first = run[0] as Point;
+    const last = run.at(-1) as Point;
+    if (run.length < 2) continue;
+    commands.push(`M${first.x} ${floor}`, `L${first.x} ${y(first.value)}`);
+    commands.push(...curve(run, y));
+    commands.push(`L${last.x} ${floor}Z`);
   }
-  close();
   return commands.join(" ");
 }
 

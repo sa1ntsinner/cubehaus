@@ -13,7 +13,7 @@ import {
   type Solve,
   type SolveMark,
 } from "@cubehaus/core";
-import { parseStat, type StatId, statOf } from "@cubehaus/stats";
+import { parseStat, type StatId } from "@cubehaus/stats";
 import {
   type Layout,
   MergeError,
@@ -63,7 +63,6 @@ import {
   selectedSlots,
   sessionWindows,
   slotKey,
-  slotsFor,
   supportsStat,
 } from "./session-stats";
 import {
@@ -1409,44 +1408,15 @@ export function createAppState(
       return total;
     },
     /**
-     * Each session's figures for its card in the switch (DESIGN.md section 10): how many
-     * live solves it holds and the value of its puzzle's first stat (ao5, mo3) over its
-     * newest solves, NaN while it has too few. Read only; two queries and one window a
-     * session.
+     * How many live solves each session holds, for its card in the switch (DESIGN.md
+     * section 10). One query for all of them.
      */
-    async sessionFigures(): Promise<
-      Map<string, { count: number; stat: StatId | null; value: number }>
-    > {
-      const figures = new Map<
-        string,
-        { count: number; stat: StatId | null; value: number }
-      >();
+    async sessionCounts(): Promise<Map<string, number>> {
+      let counts: Record<string, number> = {};
       await run(async () => {
-        if (!store) return;
-        const counts = await store.solves.progressCounts();
-        for (const row of await store.sessions.switchRows()) {
-          const count = counts[row.id] ?? 0;
-          const first = slotsFor(row.event)[0] ?? null;
-          const stat =
-            first && first !== "best" && first !== "mean" ? first : null;
-          const window = stat ? parseStat(stat) : null;
-          let value = Number.NaN;
-          if (window && row.last && count >= window.n) {
-            const solves = await store.solves.getStatWindow(
-              row.id,
-              row.last,
-              window.n,
-            );
-            if (solves.length === window.n)
-              value = statOf(
-                solves.map((solve) => resultValue(solve, settings.precision)),
-                window,
-              );
-          }
-          figures.set(row.id, { count, stat, value });
-        }
+        if (store) counts = await store.solves.progressCounts();
       });
-      return figures;
+      return new Map(Object.entries(counts));
     },
     /** Every session with its newest solve, for the switch. */
     async switchRows(): Promise<(Session & { last: Solve | null })[]> {

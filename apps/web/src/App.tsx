@@ -1,3 +1,4 @@
+import { AccountInvite } from "./account/AccountInvite";
 import { AccountOffer } from "./account/AccountOffer";
 import { type AccountClient, createAccountClient } from "./account/client";
 import { SourceChoice } from "./account/SourceChoice";
@@ -16,7 +17,6 @@ import {
   faceOfCrossColour,
   formatSolve,
   hasTimePenalty,
-  marksFor,
   SOLVE_MARKS,
   type Solve,
   toggleMark,
@@ -134,7 +134,6 @@ import {
 import { CrossCells } from "./screens/CrossCells";
 import { Entry } from "./screens/Entry";
 import { InspectionCancel } from "./screens/InspectionCancel";
-import { MarkChoice } from "./screens/MarkRow";
 import { NavIcon } from "./screens/NavIcon";
 import { Sessions } from "./screens/Sessions";
 import { SolveList } from "./screens/SolveList";
@@ -929,6 +928,7 @@ export function App({
         </div>
       )}
       <SourceChoice client={account} language={language} />
+      <AccountInvite client={account} language={language} />
     </Suspense>
   );
   function screen() {
@@ -1159,6 +1159,20 @@ function TimerPage({
       ? new URLSearchParams(location.search).get("test-scramble")
       : null,
   );
+  // Test builds only: `test-seed=N` makes every NxN and Megaminx scramble a seeded one
+  // (testing/seeded-scramble.ts), so a layout spec can walk hundreds quickly.
+  const [seededSource] = useState(() => {
+    if (import.meta.env.VITE_TEST_HOOKS !== "1") return null;
+    const seed = new URLSearchParams(location.search).get("test-seed");
+    return seed === null
+      ? null
+      : import("./testing/seeded-scramble").then(
+          ({ seededRandom, seededScramble }) => {
+            const random = seededRandom(Number(seed));
+            return (event: EventId) => seededScramble(event, random);
+          },
+        );
+  });
   // Every scramble the timer shows comes from here, made ahead per puzzle (and per
   // Multi-Blind count), and none ahead while the page is hidden.
   const [source] = useState(() => {
@@ -1169,6 +1183,14 @@ function TimerPage({
         const { event, cubes } = readAheadKey(key);
         if (import.meta.env.VITE_TEST_HOOKS === "1") countScramble(key);
         if (fixed && event === "333") return Promise.resolve(fixed);
+        if (seededSource)
+          return seededSource.then(
+            (made) =>
+              made(event) ??
+              (cubes === null
+                ? cubingGenerate(event)
+                : cubingGenerate(event, { cubes })),
+          );
         const before = kept.next(key);
         if (before !== null) return Promise.resolve(before);
         return cubes === null
@@ -2238,8 +2260,6 @@ function TimerPage({
   // R: the attempt on show takes the edits, and the timer its root's scramble.
   const repeat = view.repeat;
   const target = repeat?.shown ?? shownSolve ?? newestSolve;
-  // The solve whose time is on show, as the timer shows it: its mark's plate on a phone.
-  const markShown = stageSolve ?? newestSolve;
   // After a solve, each colour in play's shortest cross on its scramble: always with an
   // assigned colour, else while X has asked for it. Counted in a worker, so the result
   // never waits for it.
@@ -3576,7 +3596,7 @@ function TimerPage({
           input.target instanceof Element &&
           input.target.closest("button") &&
           !input.target.closest(
-            '[data-action="keys"], [data-part="solve-window"], [data-action="dialog-close"], [data-part="stats-now"], [data-part="stat-picker"], [data-part="average-window"], [data-part="stats-totals"], [data-part="training"], [data-part="mark-place"]',
+            '[data-action="keys"], [data-part="solve-window"], [data-action="dialog-close"], [data-part="stats-now"], [data-part="stat-picker"], [data-part="average-window"], [data-part="stats-totals"], [data-part="training"]',
           )
         )
           input.currentTarget.focus({ preventScroll: true });
@@ -3709,7 +3729,9 @@ function TimerPage({
                   const solve = repeat?.shown ?? stageSolve ?? newestSolve;
                   if (solve) void app.setMark(solve, mark);
                 },
-                onCase: () => openDialog("f2l"),
+                // On a phone the word under the time is no control: the middle is
+                // the timer's, and the solve's window has `Which case?`.
+                onCase: phone ? undefined : () => openDialog("f2l"),
               }
             : undefined
         }
@@ -3983,6 +4005,7 @@ function TimerPage({
             app={app}
             view={view}
             words={words}
+            onCase={editable ? () => openDialog("f2l") : undefined}
             opener={solveOpener.current}
             onLeave={() => {
               setSolveLeaving(true);
@@ -4128,6 +4151,11 @@ function TimerPage({
         gesturesReady={gesturesReady}
         onLearned={learned}
         onOpen={openSolve}
+        onHistory={
+          phone && editable
+            ? (opener) => openDialog("history", opener)
+            : undefined
+        }
         peek={peeking}
       />
       {view.settings.layout === "focus" &&
@@ -4211,23 +4239,6 @@ function TimerPage({
               : undefined
           }
         />
-        {phone &&
-          editable &&
-          dbKind !== undefined &&
-          !repeat &&
-          !timerActive &&
-          !inspecting &&
-          commenting === null &&
-          markShown &&
-          marksFor(markShown.event) && (
-            <MarkChoice
-              mark={markShown.mark}
-              words={words}
-              onMark={(mark) => void app.setMark(markShown, mark)}
-              onCase={() => openDialog("f2l")}
-              onDone={() => timerPage.current?.focus({ preventScroll: true })}
-            />
-          )}
         {tourEntry && !timerActive && !inspecting && (
           <TourEntry
             label={words.tourEntry}

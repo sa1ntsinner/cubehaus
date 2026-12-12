@@ -21,6 +21,7 @@ export function accountWords(language: "en" | "ru") {
         notNow: "Не сейчас",
         everywhere: "С аккаунтом сборки есть на всех ваших устройствах.",
         elsewhere: "Сборки остались на другом устройстве?",
+        invite: "Сборки на всех ваших устройствах",
       },
       newOrWrong: (email: string) =>
         `Если ${email} у нас впервые, мы отправили на неё ссылку, чтобы создать аккаунт. Если аккаунт уже есть, проверьте пароль.`,
@@ -115,6 +116,7 @@ export function accountWords(language: "en" | "ru") {
       notNow: "Not now",
       everywhere: "An account keeps your solves on all your devices.",
       elsewhere: "Solves on another device?",
+      invite: "Your solves on every device",
     },
     newOrWrong: (email: string) =>
       `If ${email} is new here, we sent it a link to create your account. If you have an account, check the password.`,

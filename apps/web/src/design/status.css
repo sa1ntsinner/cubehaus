@@ -139,12 +139,12 @@ p[data-part="account-row"] > a {
 @media (pointer: coarse) {
   [data-part="status-line"] > nav[data-look="track"] {
     padding: 0;
-    border-radius: 22px;
+    border-radius: var(--plate-radius);
   }
   [data-part="status-line"] > nav[data-look="track"] > :is(a, button) {
     width: 48px;
     height: 44px;
-    border-radius: 22px;
+    border-radius: var(--plate-radius);
   }
 }
 @media (hover: hover) {

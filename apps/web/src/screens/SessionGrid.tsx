@@ -1,11 +1,4 @@
-import {
-  EVENTS,
-  type EventId,
-  eventInfo,
-  formatAverage,
-  formatMoves,
-  type Session,
-} from "@cubehaus/core";
+import { EVENTS, type EventId, eventInfo, type Session } from "@cubehaus/core";
 import { holdingFaces } from "@cubehaus/cube/holding";
 import type { TrashEntry } from "@cubehaus/storage";
 import {
@@ -346,9 +339,7 @@ export function SessionGrid({
   const [anchored, setAnchored] = useState(false);
   const [phone] = useState(isTouchPhone);
   const cards = anchored || phone;
-  const [figures, setFigures] = useState<Awaited<
-    ReturnType<AppState["sessionFigures"]>
-  > | null>(null);
+  const [counts, setCounts] = useState<Map<string, number> | null>(null);
   const busy = useRef(false);
   const gesture = useRef<Gesture | null>(null);
   const swallowClick = useRef(false);
@@ -379,15 +370,15 @@ export function SessionGrid({
   const sessionsKey = view.sessions
     .map(({ id, archived, folderId }) => `${id}:${archived}:${folderId}`)
     .join("|");
-  // The cards' figures: read once the sheet is up, again when the sessions change.
+  // The cards' solve counts: read once the sheet is up, again when the sessions change.
   const solvedKey = view.rows.length;
   useEffect(() => {
     if (!cards) return;
     let live = true;
     void sessionsKey;
     void solvedKey;
-    void app.sessionFigures().then((next) => {
-      if (live) setFigures(next);
+    void app.sessionCounts().then((next) => {
+      if (live) setCounts(next);
     });
     return () => {
       live = false;
@@ -1893,8 +1884,9 @@ export function SessionGrid({
           tile.archived && place === "list" ? t.archivedMark : null;
         // A session named after its puzzle says it once, not "3×3, 3×3".
         const puzzle = eventInfo(tile.event).label;
-        // A card says its figures as they stand, after the name.
-        const said = cards ? figureWords(tile) : [];
+        // A card says its count of solves, after the name.
+        const count = cards ? solveCount(tile) : null;
+        const said = count !== null ? [count] : [];
         return [name, archived, ...said, puzzle === tile.name ? null : puzzle]
           .filter(Boolean)
           .join(", ");
@@ -2039,43 +2031,17 @@ export function SessionGrid({
     );
   }
 
-  /** A session card's figures: its solves, and its first average when it has one. The
-   * line stands empty while they are read, so the cards keep their height. */
-  function figureValue(tile: Extract<Tile, { kind: "session" }>) {
-    const figure = figures?.get(tile.id);
-    return figure?.stat && Number.isFinite(figure.value)
-      ? eventInfo(tile.event).kind === "moves"
-        ? formatMoves(figure.value, { mean: true })
-        : formatAverage(figure.value, { precision: view.settings.precision })
-      : null;
-  }
-  /** A session card's figures in words, for its name. */
-  function figureWords(tile: Extract<Tile, { kind: "session" }>): string[] {
-    const figure = figures?.get(tile.id);
-    if (!figure) return [];
-    const value = figureValue(tile);
-    return [
-      t.solves(figure.count),
-      ...(value !== null ? [`${figure.stat} ${value}`] : []),
-    ];
+  /** A session card's count of solves (owner, 2026-12-12: nothing else on a card). The
+   * line stands empty while it is read, so the cards keep their height. */
+  function solveCount(tile: Extract<Tile, { kind: "session" }>) {
+    return counts ? t.solves(counts.get(tile.id) ?? 0) : null;
   }
   function cardFigures(tile: Extract<Tile, { kind: "session" }>) {
-    const figure = figures?.get(tile.id);
-    const value = figureValue(tile);
+    const count = solveCount(tile);
     return (
       <span data-part="switch-figures">
-        {figure ? (
-          <>
-            <span data-part="switch-figure">{t.solves(figure.count)}</span>
-            {/* Spaces between the words, for what reads the text (a flex row drops them). */}
-            {value !== null && " "}
-            {value !== null && (
-              <span data-part="switch-figure">
-                <span data-part="switch-figure-name">{figure.stat}</span>{" "}
-                {value}
-              </span>
-            )}
-          </>
+        {count !== null ? (
+          <span data-part="switch-figure">{count}</span>
         ) : (
           "\u00a0"
         )}

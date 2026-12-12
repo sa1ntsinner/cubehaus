@@ -69,6 +69,10 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
   const [draft, setDraft] = useState<Goal[] | null>(null);
   const goals = draft ?? model?.goals ?? [];
   const [editing, setEditing] = useState(false);
+  // The days gone by stand open where there is a column for them, shut on a phone.
+  const [more, setMore] = useState(
+    () => window.matchMedia("(min-width: 1100px)").matches,
+  );
   const [carry, setCarry] = useState(false);
   const [notice, setNotice] = useState<{
     text: string;
@@ -127,6 +131,8 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
   const notToday = goals.filter((goal) => !todays.includes(goal));
   const allDone =
     counted.length > 0 && doneCount === counted.length && !rest && !over;
+  // While goals are open the day is drawn, not said: a sticker for each goal.
+  const standing = counted.length > 0 && !rest && !allDone;
 
   const open = async (goal: Goal) => {
     if (algorithmKinds.includes(goal.kind) && !view.settings.algorithms)
@@ -281,9 +287,8 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
               <button
                 type="button"
                 data-action="today-rest"
-                data-look="toggle"
-                data-size="compact"
-                data-label={t.rest}
+                data-look="icon"
+                aria-label={t.rest}
                 aria-pressed={rest}
                 title={t.restTip}
                 onClick={() => {
@@ -298,20 +303,22 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
                     ).then(reload);
                 }}
               >
-                {t.rest}
+                <RestMark />
               </button>
             )}
             <button
               ref={editButton}
               type="button"
               data-action="today-edit"
-              data-look="toggle"
-              data-size="compact"
-              data-label={editing ? t.done : t.edit}
+              data-look={editing ? "plate" : "icon"}
+              data-size={editing ? "compact" : undefined}
+              data-weight={editing ? "primary" : undefined}
+              aria-label={editing ? undefined : t.edit}
               aria-pressed={editing}
+              title={editing ? undefined : t.edit}
               onClick={() => setEditing((now) => !now)}
             >
-              {editing ? t.done : t.edit}
+              {editing ? t.done : <EditMark />}
             </button>
           </div>
         )}
@@ -362,7 +369,35 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
           ) : (
             <>
               <div data-part="today-top">
-                <p data-part="today-summary">
+                {standing && (
+                  <div data-part="today-stand" aria-hidden="true">
+                    <span data-part="today-figure">
+                      <b>{doneCount}</b>
+                      <span>/{counted.length}</span>
+                    </span>
+                    <span data-part="today-stickers">
+                      {order
+                        .filter((goal) => counted.includes(goal))
+                        .map((goal) => (
+                          <span
+                            key={goal.id}
+                            data-part="today-sticker"
+                            data-done={reached(goal) || undefined}
+                            style={
+                              {
+                                "--share": shareOf(
+                                  goal,
+                                  model.done.get(goal.id) ?? null,
+                                  model.figures.get(goal.id),
+                                ),
+                              } as CSSProperties
+                            }
+                          />
+                        ))}
+                    </span>
+                  </div>
+                )}
+                <p data-part="today-summary" data-heard={standing || undefined}>
                   {rest
                     ? t.restToday
                     : todays.length === 0
@@ -443,7 +478,6 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
               </>
             )}
           </p>
-          {!editing && <TodayMarks view={view} />}
           {!editing && model && !empty && (
             <ul data-look="group" data-part="today-weak">
               <li>
@@ -458,13 +492,26 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
           )}
         </section>
         {model && !empty && (
-          <History
-            model={model}
-            goals={goals}
-            t={t}
-            language={language}
-            doneOf={doneOf}
-          />
+          <details
+            data-part="today-more"
+            open={more}
+            onToggle={(event) => setMore(event.currentTarget.open)}
+          >
+            <summary data-action="today-more">
+              <span>{t.history}</span>
+              <span data-part="goal-go" aria-hidden="true">
+                <Chevron down />
+              </span>
+            </summary>
+            <History
+              model={model}
+              goals={goals}
+              t={t}
+              language={language}
+              doneOf={doneOf}
+            />
+            {!editing && <TodayMarks view={view} />}
+          </details>
         )}
       </div>
     </main>
@@ -512,12 +559,7 @@ function GoalRow({
   // the count is what to notice.
   const reached = !off && !ceiling && value >= goal.target;
   const limit = ceiling && value >= goal.target;
-  const share =
-    off || ceiling
-      ? 0
-      : inspection
-        ? Math.min((figures?.medianMs ?? 0) / (goal.target * 1000), 1)
-        : Math.min(value / goal.target, 1);
+  const share = shareOf(goal, done, figures);
   return (
     <li
       data-part="goal"
@@ -621,6 +663,51 @@ function InspectionCount({
       )}
       <span data-heard> {t.units.inspection}</span>
     </span>
+  );
+}
+
+/** How far a goal has come, 0 to 1; a ceiling and a goal that cannot be counted, 0. */
+function shareOf(
+  goal: Goal,
+  done: number | null,
+  figures: InspectionFigures | undefined,
+): number {
+  if (done === null || isCeiling(goal)) return 0;
+  if (goal.kind === "inspection")
+    return Math.min((figures?.medianMs ?? 0) / (goal.target * 1000), 1);
+  return Math.min(done / goal.target, 1);
+}
+
+function RestMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5a7.8 7.8 0 1 0 9.7 9.7z" />
+    </svg>
+  );
+}
+
+function EditMark() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4.5 19.5l1-4.2L16.3 4.5a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L8.7 18.5z" />
+      <path d="M14.5 6.3l3.2 3.2" />
+    </svg>
   );
 }
 

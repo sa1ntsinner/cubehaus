@@ -1,5 +1,5 @@
 import type { TrainSet } from "../train-state";
-import { isMoreSet, isWay, type Way } from "./cube-sets";
+import { isMoreSet, isWay, type Way, waysFor } from "./cube-sets";
 import type { TrainerId } from "./words";
 
 /**
@@ -7,7 +7,7 @@ import type { TrainerId } from "./words";
  * the activity record alike: `#/trainers/<id>/<practice|guide>`, and for the algorithm
  * sets drilled on the real cube the set itself in place of the id
  * (`#/trainers/f2l-left/practice`), PLL and OLL with the way to train after the mode
- * (`#/trainers/pll/practice/cube`), and PLL recognised in one group of views with the
+ * (`#/trainers/pll/practice/cube`, PLL's time attack `#/trainers/pll/practice/attack`), and PLL recognised in one group of views with the
  * group after the way (`#/trainers/pll/practice/recognise/epll`); Cross with what is
  * trained after the mode (`#/trainers/cross/practice/pair`). An address that names no trainer, such as the dock's
  * `#/trainers`, is the first one, Cross, as the screen shows it. No React here.
@@ -44,8 +44,9 @@ export type TrainersRoute = {
 export function parseTrainersRoute(hash: string): TrainersRoute {
   const [, , item = "", modeWord, wayWord, groupWord] = hash.split("/");
   const mode: TrainerMode = modeWord === "guide" ? "guide" : "practice";
-  const way = wayWord && isWay(wayWord) ? wayWord : null;
+  const named = wayWord && isWay(wayWord) ? wayWord : null;
   if (item === "pll" || item === "oll") {
+    const way = named && waysFor(item).includes(named) ? named : null;
     const group =
       item === "pll" && mode === "practice" && way === "recognise" && groupWord
         ? groupWord

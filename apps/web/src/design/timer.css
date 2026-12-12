@@ -3104,6 +3104,63 @@ main[data-touch-phone] > [data-part="file"] > [data-part="solves"] {
   max-height: calc(3 * var(--row, 27px));
   mask-image: none;
 }
+/* More than three solves (owner, 2026-12-12: "only three are visible; it is not even clear
+   one can scroll"): the list shows three whole lines and the lower half of a fourth,
+   which fades into the ground, so it reads as a list going on; the grabber's strip at
+   its top is clear of figures. The mask is alpha only,
+   the same in every theme. */
+/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
+main[data-touch-phone] > [data-part="file"][data-more] > [data-part="solves"] {
+  max-height: calc(3.5 * var(--row, 27px));
+  mask-image: linear-gradient(
+    to bottom,
+    transparent calc(0.3 * var(--row, 27px)),
+    #000 calc(1 * var(--row, 27px))
+  );
+}
+/* The grabber: a short rounded bar centred over the times' column, the system's sign for
+   "pull". It lies over the faded half line, so it costs no room the middle (the timer's)
+   could use, and its target is that half line, never higher. */
+[data-action="solves-history"] {
+  display: none;
+}
+main[data-touch-phone] > [data-part="file"][data-more] {
+  position: relative;
+}
+main[data-touch-phone] > [data-part="file"] > [data-action="solves-history"] {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  height: calc(0.5 * var(--row, 27px));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+/* No room for them (a small phone, or large sizes): where the half line would take the
+   middle under half the screen or meet the figure, the list keeps its three lines and
+   the grabber steps out (usePhoneTimeLayout sets data-tight). The whole session stays
+   in the session's menu. */
+main[data-touch-phone]
+  > [data-part="file"][data-tight]
+  > [data-action="solves-history"] {
+  display: none;
+}
+main[data-touch-phone]
+  > [data-part="file"][data-more][data-tight]
+  > [data-part="solves"] {
+  max-height: calc(3 * var(--row, 27px));
+  mask-image: none;
+}
+[data-action="solves-history"] > [data-part="grabber"] {
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--gutter);
+}
 main[data-touch-phone] [data-part="solves"] > li {
   grid-template-columns: minmax(0, 1fr) auto;
   padding-block: 0;

@@ -108,7 +108,7 @@
   width: 100%;
   min-height: 64px;
   margin: 0;
-  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  padding: var(--s2) var(--s3) 18px var(--s4);
   border: 0;
   background: none;
   color: var(--ink);
@@ -125,22 +125,31 @@
     min-height: 60px;
   }
 }
+/* How far the goal has come: a fine bar under its words, the fill in `ink`, in `pb`
+   once it is reached (2026-12-12: the row is no longer its own bar). */
 [data-part="goal-fill"] {
   position: absolute;
-  z-index: -1;
+  inset: auto var(--s4) 12px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--group-rule);
+  overflow: hidden;
+}
+[data-part="goal-fill"]::after {
+  content: "";
+  position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--line), var(--ink) 11%);
+  border-radius: inherit;
+  background: var(--ink);
   transform: scaleX(var(--share, 0));
   transform-origin: left center;
-  transition:
-    transform 420ms var(--ease),
-    background-color var(--colour-t);
+  transition: transform 420ms var(--ease);
 }
-:dir(rtl) [data-part="goal-fill"] {
+:dir(rtl) [data-part="goal-fill"]::after {
   transform-origin: right center;
 }
-[data-part="goal"][data-done] [data-part="goal-fill"] {
-  background: color-mix(in srgb, var(--line), var(--pb) 20%);
+[data-part="goal"][data-done] [data-part="goal-fill"]::after {
+  background: var(--pb);
 }
 @media (hover: hover) {
   [data-action="goal-open"]:hover {
@@ -320,7 +329,7 @@
   margin: 0;
   padding: 0 var(--s1);
   border: 0;
-  border-radius: calc(var(--plate-h-compact) / 2 - var(--plate-inset));
+  border-radius: calc(var(--plate-radius-compact) - var(--plate-inset));
   background: transparent;
   color: var(--ink);
   font: 600 16px / 1 var(--font-ui);
@@ -409,7 +418,7 @@
   margin: 0;
   padding: 0 var(--s3);
   border: 0;
-  border-radius: calc(var(--plate-h) / 2 - var(--plate-inset));
+  border-radius: calc(var(--plate-radius) - var(--plate-inset));
   background: transparent;
   color: var(--dim);
   font: 500 16px / 1 var(--font-ui);
@@ -513,11 +522,15 @@
   display: flex;
   align-items: center;
   gap: var(--s2);
-  min-height: 44px;
-  margin: var(--s3) 0 0;
+  margin: 0;
   padding-inline: var(--s4);
   font-size: 15px;
   color: var(--dim);
+}
+/* Said only when there is something to say: an empty line holds no room. */
+[data-part="today-notice"]:not(:empty) {
+  min-height: 44px;
+  margin-top: var(--s3);
 }
 
 /* ---- the days ---- */
@@ -697,7 +710,7 @@
 
 /* ---- the way into weak spots: one quiet row under the day ---- */
 [data-part="today-weak"] {
-  margin-top: var(--s6);
+  margin-top: var(--s3);
   overflow: hidden;
 }
 [data-action="today-weak"] {
@@ -727,4 +740,113 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
   border-radius: var(--group-r);
+}
+
+/* ---- the day drawn (2026-12-12): the count, and a sticker for each goal ---- */
+[data-part="today-stand"] {
+  display: flex;
+  align-items: center;
+  gap: var(--s4);
+  min-width: 0;
+}
+[data-part="today-figure"] {
+  flex: none;
+  font: 600 40px / 1 var(--font-ui);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+[data-part="today-figure"] > span {
+  color: var(--gutter);
+}
+[data-part="today-stickers"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+[data-part="today-sticker"] {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  corner-shape: var(--plate-corner);
+  background: var(--plate-fill);
+  box-shadow: inset 0 0 0 1px var(--plate-edge);
+  overflow: hidden;
+}
+[data-part="today-sticker"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink) 55%, var(--ground));
+  transform: scaleY(var(--share, 0));
+  transform-origin: center bottom;
+  transition: transform 420ms var(--ease);
+}
+[data-part="today-sticker"][data-done]::after {
+  background: var(--pb);
+}
+[data-part="today-actions"] > [data-look="icon"] > svg {
+  width: 20px;
+  height: 20px;
+}
+[data-part="today-actions"] > [data-look="icon"][aria-pressed="true"] {
+  background: var(--plate-on);
+}
+
+/* ---- the days gone by, folded away on a phone ---- */
+[data-part="today-more"] {
+  min-width: 0;
+}
+[data-action="today-more"] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0 var(--s3) 0 var(--s4);
+  border-radius: 16px;
+  corner-shape: var(--plate-corner);
+  background: var(--line);
+  color: var(--ink);
+  font: 500 17px / 1.3 var(--font-ui);
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-action="today-more"]::-webkit-details-marker {
+  display: none;
+}
+[data-action="today-more"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-part="today-more"][open] > [data-action="today-more"] {
+  margin-bottom: var(--s5);
+}
+[data-part="today-more"][open] > [data-action="today-more"] svg {
+  rotate: 180deg;
+}
+@media (min-width: 1100px) {
+  [data-action="today-more"] {
+    display: none;
+  }
+}
+/* A goal's bar parts it from the next: no rule between the rows of today's list. */
+[data-part="today"]
+  [data-look="group"][data-part="today-list"]
+  > [data-part="goal"]
+  + [data-part="goal"]::before {
+  display: none;
+}
+[data-part="today-list"]
+  > [data-part="goal"][data-bound="max"]
+  > [data-action="goal-open"] {
+  padding-bottom: var(--s2);
+}
+@media (max-width: 1099px) {
+  [data-part="today-body"] {
+    gap: var(--s3);
+  }
 }

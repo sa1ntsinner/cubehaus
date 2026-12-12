@@ -38,8 +38,9 @@ export function todayStanding(model: TodayModel | null): {
 
 /**
  * The timer's picture for Today (DESIGN.md section 14d), in the status line's family: a
- * ring that closes as the day's goals come, the number reached inside, whole and with a tick in `pb` when every one
- * is reached; with nothing asked for today, an open ring with a plus.
+ * sticker whose edge closes as the day's goals come, the number reached inside; whole
+ * and with a tick in `pb` when every one is reached. With nothing asked for today it is
+ * the tick alone in the sticker, the mark of a task (2026-12-12: no ring, no plus).
  */
 export function TodayRing({
   share,
@@ -52,9 +53,11 @@ export function TodayRing({
   reached: number;
   over?: boolean;
 }) {
-  const r = 8.25;
-  const length = 2 * Math.PI * r;
   const done = all > 0 && reached === all && !over;
+  // The sticker's edge, drawn from the middle of its top, clockwise.
+  const edge =
+    "M12 3.75h3.75a4.5 4.5 0 0 1 4.5 4.5v7.5a4.5 4.5 0 0 1-4.5 4.5h-7.5a4.5 4.5 0 0 1-4.5-4.5v-7.5a4.5 4.5 0 0 1 4.5-4.5z";
+  const tick = "M8.5 12.25l2.4 2.4 4.6-4.9";
   return (
     <svg
       aria-hidden="true"
@@ -69,25 +72,22 @@ export function TodayRing({
     >
       {all === 0 ? (
         <>
-          <circle cx="12" cy="12" r={r} />
-          <path d="M12 8.75v6.5M8.75 12h6.5" />
+          <path d={edge} />
+          <path d={tick} />
         </>
       ) : (
         <>
-          <circle cx="12" cy="12" r={r} opacity="0.32" />
-          <circle
+          <path d={edge} opacity="0.32" />
+          <path
             data-part="today-arc"
-            cx="12"
-            cy="12"
-            r={r}
+            d={edge}
+            pathLength={1}
             stroke={done ? "var(--pb)" : "currentColor"}
             strokeWidth="2"
-            strokeDasharray={`${Math.max(share, 0.0001) * length} ${length}`}
-            transform="rotate(-90 12 12)"
+            strokeDasharray={`${Math.max(share, 0.0001)} 1`}
             opacity={share > 0 ? 1 : 0}
           />
-          {/* The goals reached so far sit inside, so the ring reads as a count and never
-              as a spinner. */}
+          {/* The goals reached so far sit inside, so the sticker reads as a count. */}
           {!done && (
             <text
               x="12"
@@ -103,13 +103,7 @@ export function TodayRing({
               {reached}
             </text>
           )}
-          {done && (
-            <path
-              d="M8.5 12.25l2.4 2.4 4.6-4.9"
-              stroke="var(--pb)"
-              strokeWidth="1.75"
-            />
-          )}
+          {done && <path d={tick} stroke="var(--pb)" strokeWidth="1.75" />}
         </>
       )}
     </svg>

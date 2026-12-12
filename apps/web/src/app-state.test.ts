@@ -1011,3 +1011,24 @@ test("a solve of a puzzle without these stages takes no mark", async () => {
     await db.close();
   }
 });
+
+test("a session's card reads only how many live solves it holds, in one query, no average", async () => {
+  const { db, app, store, open } = await setup();
+  try {
+    const one = await store.sessions.create({ name: "One", event: "333" });
+    const two = await store.sessions.create({ name: "Two", event: "444" });
+    for (let n = 1; n <= 7; n++)
+      await store.solves.add(solve(one, n, 10_000 + n));
+    await store.solves.add(solve(two, 100, 50_000));
+    await store.solves.remove("00003");
+    await open();
+    const window = vi.spyOn(store.solves, "getStatWindow");
+    const counts = await app.sessionCounts();
+    expect(counts.get(one.id)).toBe(6);
+    expect(counts.get(two.id)).toBe(1);
+    expect(window).not.toHaveBeenCalled();
+    expect("sessionFigures" in app).toBe(false);
+  } finally {
+    await db.close();
+  }
+});

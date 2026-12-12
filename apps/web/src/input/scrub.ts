@@ -19,7 +19,8 @@ export interface ScrubConfig {
   swipePx: number;
   /** … within this long of touching down. */
   swipeWithinMs: number;
-  /** How long the step stays once the finger has gone. */
+  /** How long the step stays once the finger has gone: no time at all (2026-12-12, the
+      owner: the hold itself is the look; the scramble returns the moment it ends). */
   lingerMs: number;
 }
 
@@ -28,7 +29,7 @@ export const SCRUB: ScrubConfig = {
   stillPx: 6,
   swipePx: 12,
   swipeWithinMs: 250,
-  lingerMs: 3000,
+  lingerMs: 0,
 };
 
 interface Point {

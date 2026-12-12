@@ -294,9 +294,11 @@ main[data-part="progress"] > [role="alert"] {
   overflow: visible;
   cursor: crosshair;
 }
+/* The grid is barely there: dashes a step off the ground, so the line is what is read. */
 [data-part="progress-grid"] {
-  stroke: var(--line);
+  stroke: color-mix(in srgb, var(--ink) 9%, transparent);
   stroke-width: 1;
+  stroke-dasharray: 2 5;
   shape-rendering: crispEdges;
 }
 [data-part="progress-axis"] {
@@ -345,7 +347,7 @@ main[data-part="progress"] > [role="alert"] {
 /* The fill under a line: its colour at the top of the plot, nothing at the floor. */
 [data-stop="area-top"] {
   stop-color: var(--pb);
-  stop-opacity: 0.22;
+  stop-opacity: 0.34;
 }
 [data-stop="area-floor"] {
   stop-color: var(--pb);
@@ -599,7 +601,7 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   fill: var(--pb);
 }
 [data-part="progress-path"] {
-  stroke-width: 2;
+  stroke-width: 2.25;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
@@ -1077,7 +1079,7 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 [data-action="ask-save"] {
   min-height: 44px;
   padding-inline: var(--s5);
-  border-radius: 22px;
+  border-radius: var(--plate-radius);
   background: var(--ink);
   color: var(--ground);
   font-weight: 600;

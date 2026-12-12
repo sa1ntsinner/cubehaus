@@ -1,0 +1,476 @@
+import {
+  loadTrainerSet,
+  pictureOf,
+  pllArrows,
+  type TrainerCaseData,
+} from "@cubehaus/algs/trainer";
+import { formatAverage, formatTime, newId } from "@cubehaus/core";
+import { holdingFaces } from "@cubehaus/cube/holding";
+import {
+  createTimerState,
+  OFFICIAL_TIMER_CONFIG,
+  reduceTimer,
+  type TimerConfig,
+  type TimerInput,
+  type TimerState,
+} from "@cubehaus/timer";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { haptic } from "../feel/haptics";
+import { bindKeyboard } from "../input/keyboard";
+import { bindTouch } from "../input/touch";
+import { isTouchPhone } from "../input/touch-screen";
+import { keysFor } from "../keys/keymap";
+import { wakeLockHost } from "../phone-app";
+import { formatRunning } from "../running";
+import { CaseDiagram } from "../scramble/TrainingDiagrams";
+import { Segmented } from "../screens/Segmented";
+import { keepAwake } from "../wake-lock";
+import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
+import "./attack.css";
+import {
+  type AttackRun,
+  type AttackSet,
+  attackAttempt,
+  attackLog,
+  attackRunOf,
+  deckOf,
+  isOrder,
+  isPace,
+  isRecord,
+  lastRuns,
+  ORDERS,
+  type Order,
+  PACES,
+  type Pace,
+  perCase,
+  slowest,
+} from "./time-attack";
+
+/** Where the mouse may time as Space does: the large time (DESIGN.md section 18). */
+const FIGURE = '[data-trainer="attack"] [data-part="atk-time"]';
+
+type Result = { run: AttackRun; record: boolean };
+
+/** One case as a small card: its picture from above, with its arrows, and its name. */
+function Card({
+  set,
+  c,
+  faces,
+  split,
+  slow,
+  part = "atk-case",
+}: {
+  set: AttackSet;
+  c: TrainerCaseData;
+  faces: Record<string, string>;
+  /** One by one, after a run: the time this case took. */
+  split?: string | undefined;
+  slow?: boolean;
+  part?: string;
+}) {
+  const stickers = pictureOf(c);
+  return (
+    <li data-part={part} data-case={c.label} data-slow={slow || undefined}>
+      <CaseDiagram
+        stickers={stickers}
+        faces={faces}
+        orientationOnly={false}
+        arrows={set === "pll" ? pllArrows(stickers) : undefined}
+      />
+      <span data-part="atk-name">{c.label}</span>
+      {split !== undefined && <span data-part="atk-split">{split}</span>}
+    </li>
+  );
+}
+
+/**
+ * Time attack (DESIGN.md section 14c): every case of a set done in a row on the real cube,
+ * against one clock. It times as the timer does and on the timer's own parts, as Slow
+ * turning does: the timer's machine (`@cubehaus/timer`), its keys and touch, no
+ * inspection. A hold and its release start the run. All at once, the whole set stays in
+ * view and one press stops it. One by one, the case to do stands large with the next one
+ * beside it, and each press is the next case (the machine's splits), the last one the
+ * stop. Esc lets go of a run and keeps nothing.
+ */
+export function Attack({
+  app,
+  view,
+  t,
+  set,
+  foot,
+}: TrainerProps & { set: AttackSet; foot: ReactNode }) {
+  const a = t.attack;
+  const [order, storeOrder] = useStored<Order>(
+    app,
+    view,
+    `trainers.attack.${set}.order`,
+    "order",
+    isOrder,
+  );
+  const [pace, storePace] = useStored<Pace>(
+    app,
+    view,
+    `trainers.attack.${set}.pace`,
+    "all",
+    isPace,
+  );
+  const { attempts, add } = useAttempts(app, view, attackLog(set));
+  const runs = useMemo(
+    () =>
+      (attempts ?? [])
+        .map(attackRunOf)
+        .filter((run): run is AttackRun => run !== null),
+    [attempts],
+  );
+  const [cases, setCases] = useState<readonly TrainerCaseData[] | null>(null);
+  useEffect(() => {
+    let stale = false;
+    void loadTrainerSet(set).then((found) => {
+      if (!stale) setCases(found);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [set]);
+  const faces = useMemo(
+    () => holdingFaces(view.settings.holding) as Record<string, string>,
+    [view.settings.holding],
+  );
+  const byName = useMemo(
+    () => new Map((cases ?? []).map((c) => [c.label, c])),
+    [cases],
+  );
+
+  // The run's cases: the set's order, or a new shuffle for each run.
+  const [deck, setDeck] = useState<TrainerCaseData[] | null>(null);
+  useEffect(() => {
+    if (cases && order) setDeck(deckOf(cases, order, chance));
+  }, [cases, order]);
+
+  const [state, setState] = useState<TimerState>(createTimerState);
+  const machine = useRef(state);
+  const [result, setResult] = useState<Result | null>(null);
+  const [said, setSaid] = useState("");
+  const [now, setNow] = useState(0);
+  const latest = useRef<{ dispatch(input: TimerInput): void }>({
+    dispatch: () => {},
+  });
+
+  const config = (): TimerConfig => ({
+    ...OFFICIAL_TIMER_CONFIG,
+    inspectionMs: null,
+    holdMs: view.settings.holdMs,
+    ...(pace === "one" && deck ? { splitNames: deck.map((c) => c.label) } : {}),
+  });
+
+  const dispatch = (input: TimerInput) => {
+    if (!deck || !cases || !pace || !order) return;
+    const previous = machine.current;
+    const { state: next, effects } = reduceTimer(previous, input, config());
+    machine.current = next;
+    if (next !== previous) setState(next);
+    if (next.phase === "running" && previous.phase !== "running") {
+      setResult(null);
+      setSaid("");
+      haptic("start");
+    }
+    if (previous.phase === "running" && next.phase !== "running")
+      haptic("stop");
+    for (const effect of effects) {
+      if (effect.type !== "solve") continue;
+      const run: AttackRun = {
+        id: newId(),
+        at: Date.now(),
+        pace,
+        order,
+        ms: effect.timeMs,
+        cases: deck.map((c) => c.label),
+        splits:
+          pace === "one" && effect.splits
+            ? effect.splits.map((part) => part.durationMs)
+            : null,
+      };
+      add(attackAttempt(set, run, run.id, run.at));
+      const record = isRecord([...runs, run], run);
+      setResult({ run, record });
+      setSaid(a.heard(formatTime(run.ms), record));
+      // The next run's cases are drawn before the result is read, as the timer's
+      // next scramble is.
+      setDeck(deckOf(cases, order, chance));
+    }
+  };
+  latest.current = { dispatch };
+
+  const { startMode, holdMs } = view.settings;
+  const [startCode = null] = keysFor(view.keymap, "timer.start");
+  const [leftCode = ""] = keysFor(view.keymap, "timer.handLeft");
+  const [rightCode = ""] = keysFor(view.keymap, "timer.handRight");
+  const holdRef = useRef(holdMs);
+  holdRef.current = holdMs;
+  const loaded = order !== null && pace !== null && deck !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    const unbindKeyboard = bindKeyboard(
+      window,
+      (input) => latest.current.dispatch(input),
+      () => machine.current.phase,
+      {
+        startMode,
+        startCode,
+        handCodes: [leftCode, rightCode],
+        get holdMs() {
+          return holdRef.current;
+        },
+        inspecting: () => false,
+        holding: () => machine.current.holdStartedAt !== null,
+        handle: () => false,
+      },
+    );
+    const unbindTouch = bindTouch(
+      window,
+      (input) => latest.current.dispatch(input),
+      () => machine.current.phase,
+      { mouseOn: FIGURE, holdMs: () => holdRef.current },
+    );
+    // Esc during a run lets go of it here and stays: heard before the screen's own Esc
+    // (back to the timer), which waits for a key nobody took.
+    const takeEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const phase = machine.current.phase;
+      const busy =
+        machine.current.holdStartedAt !== null ||
+        phase === "holding" ||
+        phase === "ready" ||
+        phase === "running";
+      if (!busy) return;
+      event.preventDefault();
+      unbindKeyboard.reset();
+      latest.current.dispatch({ type: "cancel", at: event.timeStamp });
+    };
+    window.addEventListener("keydown", takeEscape, true);
+    const hidden = (event: Event) => {
+      if (!document.hidden) return;
+      unbindKeyboard.reset();
+      latest.current.dispatch({ type: "blur", at: event.timeStamp });
+    };
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      unbindKeyboard();
+      unbindTouch();
+      window.removeEventListener("keydown", takeEscape, true);
+      document.removeEventListener("visibilitychange", hidden);
+      // Leaving mid-run: nothing is kept.
+      if (machine.current.phase !== "stopped")
+        latest.current.dispatch({ type: "cancel", at: performance.now() });
+    };
+  }, [loaded, startMode, startCode, leftCode, rightCode]);
+
+  // The clock: the hold armed, and the running time drawn each frame.
+  const phase = state.phase;
+  useEffect(() => {
+    if (phase !== "holding" && phase !== "running") return;
+    let frame = 0;
+    const tick = (at: number) => {
+      if (machine.current.phase === "holding")
+        latest.current.dispatch({ type: "tick", at });
+      else setNow(at);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [phase]);
+
+  // The screen stays on through a run, unless the app's own setting keeps it on.
+  const awake = view.settings.awake;
+  const attempt = phase !== "idle" && phase !== "stopped";
+  useEffect(() => {
+    if (!attempt || awake) return;
+    return keepAwake(wakeLockHost(), document);
+  }, [attempt, awake]);
+
+  if (!loaded || !cases || order === null || pace === null || deck === null)
+    return (
+      <section data-part="tr-task" data-trainer="attack" data-phase="loading" />
+    );
+
+  const running = phase === "running";
+  const shown: "wait" | "run" | "result" = running
+    ? "run"
+    : (phase === "idle" || phase === "stopped") && result
+      ? "result"
+      : "wait";
+  const precision = view.settings.precision;
+  const elapsed =
+    running && state.startedAt !== null
+      ? Math.max(0, now - state.startedAt)
+      : 0;
+  const figure =
+    shown === "run"
+      ? formatRunning(elapsed, view.settings.running)
+      : shown === "result" && result
+        ? formatTime(result.run.ms, { precision })
+        : formatTime(0, { precision });
+  const look =
+    shown === "result"
+      ? "result"
+      : phase === "holding"
+        ? "holding"
+        : phase === "ready"
+          ? "ready"
+          : running
+            ? "running"
+            : "empty";
+  const at = Math.min(state.splits?.length ?? 0, deck.length - 1);
+  const current = deck[at];
+  const upcoming = deck[at + 1];
+  const done = result?.run;
+  const splitGrid = shown === "result" && done?.splits ? done.splits : null;
+  const slow = new Set(splitGrid ? slowest(splitGrid) : []);
+  const recent = shown === "result" ? lastRuns(runs, pace, order) : [];
+  const grid =
+    shown === "result" && done
+      ? done.cases
+          .map((name) => byName.get(name))
+          .filter((c): c is TrainerCaseData => c !== undefined)
+      : shown === "wait"
+        ? order === "order"
+          ? deck
+          : cases
+        : deck;
+
+  return (
+    <section
+      data-part="tr-task"
+      data-trainer="attack"
+      data-set={set}
+      data-phase={phase}
+      data-shown={shown}
+      data-pace={pace}
+      data-order={order}
+      data-touch-phone={isTouchPhone() || undefined}
+      style={{ "--hold": `${holdMs}ms` } as CSSProperties}
+    >
+      <div data-part="atk-stage">
+        <output
+          data-part="atk-time"
+          aria-live="off"
+          data-look={look}
+          data-armed={phase === "ready" || undefined}
+          data-record={(shown === "result" && result?.record) || undefined}
+        >
+          {figure}
+        </output>
+        {shown === "result" && done && (
+          <p data-part="atk-line">
+            <span data-part="atk-per-case">
+              {a.perCase(formatAverage(perCase(done.ms, done.cases.length)))}
+            </span>
+            {result?.record && <span data-part="atk-record">{a.record}</span>}
+          </p>
+        )}
+        {shown === "run" && pace === "one" && (
+          <p data-part="atk-line">
+            <span data-part="atk-count">{a.count(at + 1, deck.length)}</span>
+          </p>
+        )}
+        {recent.length > 0 && (
+          <ol data-part="atk-runs" aria-label={a.runs}>
+            {recent.map(({ run, best }) => (
+              <li
+                key={run.id}
+                data-part="atk-run"
+                data-best={best || undefined}
+                data-now={run.id === done?.id || undefined}
+              >
+                {formatTime(run.ms, { precision })}
+              </li>
+            ))}
+          </ol>
+        )}
+        {shown === "result" && (
+          <button
+            type="button"
+            data-look="plate"
+            data-weight="primary"
+            data-action="atk-again"
+            data-no-timer
+            aria-keyshortcuts="Space"
+            onClick={() => setResult(null)}
+          >
+            {a.again}
+          </button>
+        )}
+      </div>
+      {shown === "run" && pace === "one" && current ? (
+        <ol data-part="atk-now" aria-label={a.cases}>
+          <Card
+            set={set}
+            c={current}
+            faces={faces}
+            part="atk-current"
+            key={`${current.id}-${at}`}
+          />
+          {upcoming && (
+            <Card set={set} c={upcoming} faces={faces} part="atk-next" />
+          )}
+        </ol>
+      ) : (
+        <ol data-part="atk-cases" aria-label={a.cases}>
+          {grid.map((c, index) => (
+            <Card
+              key={c.id}
+              set={set}
+              c={c}
+              faces={faces}
+              split={
+                splitGrid
+                  ? formatTime(splitGrid[index] ?? 0, { precision })
+                  : undefined
+              }
+              slow={slow.has(index)}
+            />
+          ))}
+        </ol>
+      )}
+      <div data-part="atk-controls" data-no-timer>
+        <Segmented
+          part="atk-order"
+          options={ORDERS}
+          value={order}
+          label={a.order}
+          name={(each) => (each === "order" ? a.inOrder : a.shuffled)}
+          onChange={(each) => {
+            storeOrder(each);
+            setResult(null);
+          }}
+          item={(each) => ({ "data-action": "atk-order", "data-order": each })}
+          size="compact"
+        />
+        <Segmented
+          part="atk-pace"
+          options={PACES}
+          value={pace}
+          label={a.pace}
+          name={(each) => (each === "all" ? a.all : a.one)}
+          onChange={(each) => {
+            storePace(each);
+            setResult(null);
+          }}
+          item={(each) => ({ "data-action": "atk-pace", "data-pace": each })}
+          size="compact"
+        />
+        {foot}
+      </div>
+      <p data-part="time-said" data-heard aria-live="polite">
+        {said}
+      </p>
+    </section>
+  );
+}

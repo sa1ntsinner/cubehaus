@@ -640,3 +640,70 @@ for (const [width, height, state] of [
       })
       .toBe(true);
   });
+
+// Owner, 2026-12-12: "why is that ao5 there? ... where one card stands two would fit".
+// A card says its name and its count, nothing else, and a phone upright holds two a row.
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 430, height: 932 },
+])
+  test(`a phone at ${viewport.width}×${viewport.height}: session cards two a row, each its name and its count of solves, no average`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      hasTouch: true,
+      isMobile: true,
+      viewport,
+      locale: "en-US",
+    });
+    const page = await context.newPage();
+    await page.goto("/?state=switch-many&bulk=40&lang=en&theme=dark");
+    const cards = part(page, "switch-grid").locator(
+      ':scope > li:is([data-tile="session"], [data-tile="folder"])',
+    );
+    await expect(cards.first()).toBeVisible();
+    await expect(
+      cards.first().locator('[data-part="switch-figures"]'),
+    ).toHaveText(/^\d+ solves$/);
+    await page.evaluate(() =>
+      Promise.all(
+        document.getAnimations().map((a) => a.finished.catch(() => {})),
+      ),
+    );
+    // Nothing on any card names or shows an average.
+    const words = (await part(page, "switch-grid").textContent()) ?? "";
+    expect(words).not.toMatch(/\bao\d|\bmo3/);
+    expect(
+      await part(page, "switch-grid")
+        .locator('[data-action="switch-pick"]')
+        .evaluateAll((picks) =>
+          picks.map((pick) => pick.getAttribute("aria-label") ?? ""),
+        ),
+    ).not.toContainEqual(expect.stringMatching(/\bao\d|\bmo3/));
+    // Two a row, the same size, inside the screen.
+    const [one, two, three] = await Promise.all(
+      [0, 1, 2].map((index) => cards.nth(index).boundingBox()),
+    );
+    if (!one || !two || !three) throw new Error("no cards");
+    expect(Math.abs(one.y - two.y)).toBeLessThan(1);
+    expect(two.x).toBeGreaterThan(one.x + one.width);
+    expect(three.y).toBeGreaterThan(one.y + one.height - 1);
+    expect(Math.abs(one.width - two.width)).toBeLessThan(1);
+    expect(two.x + two.width).toBeLessThanOrEqual(viewport.width);
+    // A name too long for its card keeps one line, cut with an ellipsis.
+    const label = cards.first().locator('[data-part="switch-label"]');
+    await label.evaluate((element) => {
+      element.textContent = "Saturday evening practice at the club";
+    });
+    const line = await label.evaluate((element) => ({
+      lines: Math.round(
+        element.getBoundingClientRect().height /
+          Number.parseFloat(getComputedStyle(element).lineHeight),
+      ),
+      cut: element.scrollWidth > element.clientWidth,
+      overflow: getComputedStyle(element).textOverflow,
+    }));
+    expect(line).toEqual({ lines: 1, cut: true, overflow: "ellipsis" });
+    await context.close();
+  });

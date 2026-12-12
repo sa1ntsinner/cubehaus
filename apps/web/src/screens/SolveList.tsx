@@ -63,6 +63,65 @@ type InspectAverage = (
 ) => void;
 type OpenBest = (opener: HTMLElement, byPointer: boolean) => void;
 
+/** How far a finger pulls the grabber up, or the list down past its oldest line, to open
+ * the whole session. */
+const PULL_PX = 40;
+
+/**
+ * The grabber over a phone's last times (owner, 2026-12-12: three lines and nothing said
+ * they scroll or that more lies above): the system's own sign for "pull", a short rounded
+ * bar. A tap or a pull up opens the whole session.
+ */
+function HistoryGrabber({
+  label,
+  onOpen,
+}: {
+  label: string;
+  onOpen(opener: HTMLElement): void;
+}) {
+  const from = useRef<{ id: number; y: number } | null>(null);
+  const opened = useRef(false);
+  return (
+    <button
+      type="button"
+      data-action="solves-history"
+      data-no-timer
+      aria-haspopup="dialog"
+      aria-label={label}
+      title={label}
+      onPointerDown={(down) => {
+        opened.current = false;
+        from.current = { id: down.pointerId, y: down.clientY };
+      }}
+      onPointerMove={(move) => {
+        const start = from.current;
+        if (!start || start.id !== move.pointerId) return;
+        if (start.y - move.clientY > PULL_PX) {
+          from.current = null;
+          opened.current = true;
+          onOpen(move.currentTarget);
+        }
+      }}
+      onPointerUp={() => {
+        from.current = null;
+      }}
+      onPointerCancel={() => {
+        from.current = null;
+      }}
+      onClick={(click) => {
+        // A pull opened it already; the click its release brings does nothing more.
+        if (opened.current) {
+          opened.current = false;
+          return;
+        }
+        onOpen(click.currentTarget);
+      }}
+    >
+      <span data-part="grabber" aria-hidden="true" />
+    </button>
+  );
+}
+
 /** A press held this long on a slot opens the list of statistics (iOS's long press). */
 const HOLD_MS = 450;
 
@@ -79,6 +138,7 @@ export const SolveList = memo(function SolveList({
   gesturesReady,
   onLearned,
   onOpen,
+  onHistory,
   peek = false,
 }: {
   app: AppState;
@@ -102,6 +162,11 @@ export const SolveList = memo(function SolveList({
   onOpen?:
     | ((id: string, opener: HTMLElement, byPointer: boolean) => void)
     | undefined;
+  /**
+   * A phone's whole session (screens/SolveHistory.tsx): the grabber over the last times
+   * opens it, a tap or a pull up, and so does a pull down past the list's oldest line.
+   */
+  onHistory?: ((opener: HTMLElement) => void) | undefined;
   /**
    * A solve is open in its window over the live timer: its line stays marked, while the
    * averages under the time and the actions keep to the newest solve, as the time does.
@@ -252,8 +317,15 @@ export const SolveList = memo(function SolveList({
         total.removeAttribute("data-fit-hidden");
       const shown = (part: Element) => part.getClientRects().length > 0;
       const gap = Number.parseFloat(getComputedStyle(aside).rowGap) || 0;
+      // The grabber lies over the list's faded half line and takes no room of its own.
       const fixed = parts
-        .filter((part) => part !== element && part !== totals && shown(part))
+        .filter(
+          (part) =>
+            part !== element &&
+            part !== totals &&
+            part.dataset.action !== "solves-history" &&
+            shown(part),
+        )
         .reduce((sum, part) => sum + part.offsetHeight + gap, 0);
       const rows = totals
         ? ([...totals.children] as HTMLElement[]).filter(shown)
@@ -369,6 +441,8 @@ export const SolveList = memo(function SolveList({
   const handsOn = () => {
     follow.current = null;
   };
+  // A finger that came down on the list at its oldest line, for a pull past it.
+  const pull = useRef<{ y: number; top: boolean } | null>(null);
 
   // Picking several lines: Shift+click a range, Mod+click one more; on a touch screen a
   // long press picks one, and while any are picked a tap picks or drops another.
@@ -489,8 +563,16 @@ export const SolveList = memo(function SolveList({
           data-part="file"
           data-size-part="times"
           data-size={view.settings.sizes.times}
+          // More lines than a phone shows: its list fades out at the top (design/timer.css).
+          data-more={count > 3 ? "" : undefined}
           aria-label={text.progress.solves}
         >
+          {onHistory && count > 3 && (
+            <HistoryGrabber
+              label={text.sessionMenu.history}
+              onOpen={onHistory}
+            />
+          )}
           <ol
             ref={list}
             data-part="solves"
@@ -514,7 +596,30 @@ export const SolveList = memo(function SolveList({
             }}
             onKeyDown={walkRow}
             onWheel={handsOn}
-            onTouchStart={handsOn}
+            onTouchStart={(touch) => {
+              handsOn();
+              const element = touch.currentTarget;
+              const finger = touch.touches[0];
+              // At the oldest line already: a pull further down opens the whole session.
+              pull.current =
+                onHistory && finger && touch.touches.length === 1
+                  ? {
+                      y: finger.clientY,
+                      top:
+                        -element.scrollTop >=
+                        element.scrollHeight - element.clientHeight - 1,
+                    }
+                  : null;
+            }}
+            onTouchMove={(touch) => {
+              const start = pull.current;
+              const finger = touch.touches[0];
+              if (!start?.top || !finger || !onHistory) return;
+              if (finger.clientY - start.y > PULL_PX) {
+                pull.current = null;
+                onHistory(touch.currentTarget);
+              }
+            }}
             onPointerDown={handsOn}
             style={{ overflowAnchor: "none" }}
           >

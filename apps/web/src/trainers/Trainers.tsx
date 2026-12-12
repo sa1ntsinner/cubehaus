@@ -6,8 +6,9 @@ import { Segmented } from "../screens/Segmented";
 import { Tabs } from "../screens/Tabs";
 import type { Text } from "../text";
 import type { TrainSet } from "../train-state";
+import { Attack } from "./Attack";
 import { Cross } from "./Cross";
-import { isMoreSet, isWay, MORE_SETS, WAYS, type Way } from "./cube-sets";
+import { isMoreSet, MORE_SETS, type Way, wayOf, waysFor } from "./cube-sets";
 import { Pair } from "./Pair";
 import { Recognise } from "./Recognise";
 import { parseTrainersRoute, type TrainerMode, trainerIds } from "./route";
@@ -34,7 +35,7 @@ const MODES: readonly TrainerMode[] = ["practice", "guide"];
 /**
  * The trainers (DESIGN.md section 14c): planning the cross and making it without
  * looking, planning an xcross, following the first pair, PLL and OLL named at one look
- * or met on the real cube, COLL and the other algorithm sets on the real cube, and slow
+ * or met on the real cube, every PLL in a row against one clock, COLL and the other algorithm sets on the real cube, and slow
  * turning to a metronome. A place of their own, reached from the timer's dumbbell: they
  * stand in a frame like Algorithms' (the trainers where the sets are, Practice and Guide
  * where the modes are). The way back is the timer.
@@ -60,14 +61,14 @@ export function Trainers({
     view,
     "trainers.way.pll",
     "recognise",
-    isWay,
+    wayOf("pll"),
   );
   const [ollWay, setOllWay] = useStored<Way>(
     app,
     view,
     "trainers.way.oll",
     "recognise",
-    isWay,
+    wayOf("oll"),
   );
   const [moreSet, setMoreSet] = useStored<TrainSet>(
     app,
@@ -115,14 +116,16 @@ export function Trainers({
   const props = { app, view, t };
   // Slow turning times as the timer does: its screen is the surface a finger holds and
   // Space reaches (Slow.tsx), and only the frame round it is kept from the timer.
-  const timed = id === "slow" && mode === "practice";
+  const timed =
+    mode === "practice" &&
+    (id === "slow" || (id === "pll" && way === "attack"));
   const apart = timed ? "" : undefined;
   // PLL and OLL: the look-alike quiz, or the case met on the person's own cube.
   const wayChoice =
     (id === "pll" || id === "oll") && way ? (
       <Segmented
         part="tr-way"
-        options={WAYS}
+        options={waysFor(id)}
         value={way}
         label={t.way.label}
         name={(each) => t.way[each]}
@@ -215,6 +218,8 @@ export function Trainers({
       ) : way === null || set === null ? (
         // The remembered way or set is still being read.
         <section data-part="tr-task" data-phase="loading" />
+      ) : way === "attack" && id === "pll" ? (
+        <Attack key={id} {...props} set="pll" foot={wayChoice} />
       ) : way === "cube" ? (
         <Suspense
           fallback={<section data-part="tr-task" data-phase="loading" />}

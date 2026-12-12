@@ -67,7 +67,42 @@ export function usePhoneTimeLayout(
     const scrambleSelector = ':scope > [data-part="scramble"]';
     const fileSelector = ':scope > [data-part="file"]';
     const statsSelector = ':scope > [data-part="stats"]';
+    // The last times with more above them take half a line more (DESIGN.md section 4).
+    // Where that half line would take the middle under half the screen (a little less on
+    // a short one) or meet the figure, it gives way, and the grabber with it.
+    const crowded = (file: HTMLElement) => {
+      const time = main.querySelector<HTMLElement>(selector);
+      const box = file.getBoundingClientRect();
+      const fileTop = box.top;
+      const figure = time?.getBoundingClientRect();
+      if (
+        figure &&
+        figure.bottom > box.top + 0.5 &&
+        figure.top < box.bottom - 0.5 &&
+        figure.right > box.left + 0.5 &&
+        figure.left < box.right - 0.5
+      )
+        return true;
+      if (innerHeight <= innerWidth) return false;
+      const bottom = (part: string) =>
+        main.querySelector(part)?.getBoundingClientRect().bottom ?? 0;
+      const top = Math.max(
+        bottom(scrambleSelector),
+        bottom('[data-action="scramble-previous"]'),
+        bottom('[data-action="scramble-next"]'),
+      );
+      const floor = innerHeight * (innerHeight < 700 ? 0.48 : 0.5);
+      return fileTop - top < floor;
+    };
     const measure = () => {
+      const file = main.querySelector<HTMLElement>(fileSelector);
+      file?.removeAttribute("data-tight");
+      place();
+      if (!file?.hasAttribute("data-more") || !crowded(file)) return;
+      file.setAttribute("data-tight", "");
+      place();
+    };
+    const place = () => {
       // On its side the averages close the file at the left edge: their figures stand on
       // the file's right edge, so they take at least its width.
       // The file stands over them and gives them their height.
@@ -133,6 +168,9 @@ export function usePhoneTimeLayout(
     return () => {
       resize.disconnect();
       children.disconnect();
+      main
+        .querySelector<HTMLElement>(fileSelector)
+        ?.removeAttribute("data-tight");
       main.style.removeProperty("--phone-time-room");
       main.style.removeProperty("--phone-scramble-room");
       main.style.removeProperty("--phone-file-width");
@@ -1290,8 +1328,11 @@ export function Moves({
       </Fragment>
     ));
     return (
+      // Keyed by the scramble too: a new scramble draws its moves anew rather than patching
+      // the old ones. WebKit (iPhone, on its side) kept a patched row's fitted width from
+      // the scramble before, one gap short, and glued the row's last two moves together.
       // biome-ignore lint/suspicious/noArrayIndexKey: rows repeat; their order is the identity.
-      <Fragment key={rowIndex}>
+      <Fragment key={`${line}:${rowIndex}`}>
         {rowIndex > 0 && <br />}
         {event === "333mbf" ? (
           <span data-part="cube-scramble">{moves}</span>

@@ -133,3 +133,49 @@ test("a competition run is timed practice, as the timer's solves are", () => {
     event: "333",
   });
 });
+
+test("a PLL time attack earns its run and getting ready for it, as one drill attempt", async () => {
+  const db = createNodeDb(":memory:");
+  let mono = 1_000;
+  const wall = new Date(2026, 11, 12, 18, 0).getTime();
+  vi.spyOn(Date, "now").mockImplementation(() => wall - 1_000 + mono);
+  vi.stubGlobal("performance", { timeOrigin: wall - 1_000, now: () => mono });
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));
+  vi.stubGlobal(
+    "document",
+    Object.assign(new EventTarget(), { visibilityState: "visible" }),
+  );
+  const recorder = createActivityRecorder();
+  const stop = recorder.mount();
+  try {
+    await migrate(db);
+    const store = createActivityStore(db);
+    await recorder.connect(store);
+    recorder.screen(activityScreen("#/trainers/pll/practice/attack", null));
+    mono += 5 * 60_000;
+    recorder.attempt({
+      id: "run",
+      setId: "tr-pll-attack",
+      caseId: "all/order",
+      mode: "picture",
+      auf: 0,
+      scramble: "Aa Ab",
+      recogMs: null,
+      execMs: 50_000,
+      missed: false,
+      grade: "good",
+      at: wall,
+    });
+    await recorder.flush(true);
+    const rows = (await store.read()).filter((row) => row.section === "pll");
+    expect(rows.reduce((sum, row) => sum + row.activeMs, 0)).toBe(140_000);
+    expect(rows[0]?.counts).toEqual({ drillAttempts: 1 });
+  } finally {
+    stop();
+    await recorder.connect(undefined);
+    await db.close();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});

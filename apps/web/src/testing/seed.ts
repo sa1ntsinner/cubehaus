@@ -27,6 +27,7 @@ import {
 import { history as madeHistory } from "./coach-history";
 import { seedAdvice, seedGoals } from "./goals-seed";
 import { seedMarks } from "./marks-seed";
+import { performanceSolve } from "./performance-data";
 import { inspectionStates, namedStates, progressHistories } from "./states";
 import { seedWeak } from "./weak-seed";
 
@@ -48,6 +49,8 @@ export interface Seed {
   rows?: number;
   /** `splits=1`: Cross · F2L · LL on, and the newest solve split into those parts. */
   splits?: boolean;
+  /** `bulk=N`: N more made-up solves, older than the rest, in the open session (a full one). */
+  bulk?: number;
 }
 
 const stoppedTimes: Partial<Record<string, number>> = {
@@ -258,6 +261,9 @@ export function parseSeed(search: string): Seed | undefined {
   return {
     ...(eventState && rows > 0 ? { rows: Math.min(60, rows) } : {}),
     ...(params.get("splits") === "1" ? { splits: true } : {}),
+    ...(Number(params.get("bulk")) > 0
+      ? { bulk: Math.min(20_000, Math.floor(Number(params.get("bulk")))) }
+      : {}),
     state,
     event,
     base: theme === "light" ? "light" : "dark",
@@ -743,6 +749,20 @@ export async function openSeed(seed: Seed): Promise<DbState> {
       customThemeKey,
       JSON.stringify(seededTheme(seed.state, seed.base)),
     );
+  if (seed.bulk)
+    await store.solves.addImported(
+      Array.from({ length: seed.bulk }, (_, index) => {
+        const solve = performanceSolve(index, session.id, 3);
+        return {
+          ...solve,
+          event: seed.event,
+          // Before the seed's own solves, which are dated from today.
+          startedAt: Date.UTC(2024, 0, 1) + index * 120_000,
+          importSource: "cubehaus-test-seed",
+          importHash: solve.id,
+        };
+      }),
+    );
   for (const solve of seededSolves(seed, session.id))
     await store.solves.add(solve);
   if (seed.state.startsWith("goals-"))
@@ -945,6 +965,20 @@ export async function openSeed(seed: Seed): Promise<DbState> {
       });
       made.push(other.id);
       if (index === 0) await store.settings.set(previousSessionKey, other.id);
+      // A full switch: each session holds a different number of older solves.
+      if (seed.bulk)
+        await store.solves.addImported(
+          Array.from({ length: (index * 397) % 2400 }, (_, at) => {
+            const solve = performanceSolve(at, other.id, index);
+            return {
+              ...solve,
+              event: item.event,
+              startedAt: Date.UTC(2024, 0, 1) + at * 120_000,
+              importSource: "cubehaus-test-seed",
+              importHash: solve.id,
+            };
+          }),
+        );
       await store.solves.add({
         id: `eyes-switch-${index}`,
         sessionId: other.id,

@@ -688,22 +688,15 @@ test.describe("the scramble under a finger", () => {
     expect(below.y).toBeGreaterThan(sixth.y + 10);
     await touch.move(below.x, below.y);
     await expect(scramble).toHaveAttribute("data-upto", String(last));
-    // Lifted: nothing starts, the step and the card stay where they were.
+    // Lifted: nothing starts, and the whole scramble is back at once, the picture in
+    // its place (2026-12-12: the look lasts as long as the finger, no longer).
     await page.waitForTimeout(40);
     await expect(lens).toHaveAttribute("data-move", "follow");
-    const left = await lens.boundingBox();
     await touch.up(below.x, below.y);
-    await expect(scramble).toHaveAttribute("data-scrub", "rest");
-    await page.waitForTimeout(1500);
-    await expect(main).toHaveAttribute("data-phase", "idle");
-    await expect(scramble).toHaveAttribute("data-upto", String(last));
-    await expect(lens).toHaveAttribute("data-on", "");
-    expect(await lens.boundingBox()).toEqual(left);
-    expect(await preview.boundingBox()).toEqual(enlarged);
-    // After three seconds the whole scramble is back, and the picture in its place.
     await expect(scramble).not.toHaveAttribute("data-upto", /./, {
-      timeout: 2500,
+      timeout: 1000,
     });
+    await expect(main).toHaveAttribute("data-phase", "idle");
     await expect(scramble.locator("[data-after]")).toHaveCount(0);
     await expect(lens).not.toHaveAttribute("data-on", "");
     await expect
@@ -771,7 +764,7 @@ test.describe("the scramble under a finger", () => {
     await page.waitForTimeout(400);
     await expect(main).toHaveAttribute("data-phase", "idle");
     await touch.up(372, first.y + 6);
-    await expect(scramble).toHaveAttribute("data-scrub", "rest");
+    await expect(scramble).not.toHaveAttribute("data-scrub", /./);
   });
 
   test("a slide along the first line that drifts onto the second stays on the first", async ({
@@ -797,7 +790,7 @@ test.describe("the scramble under a finger", () => {
     await touch.up(fifth.x, drift);
   });
 
-  test("a tap on a move stays; a new touch on a move goes on from there, a touch elsewhere ends it and times", async ({
+  test("a look ends as the finger lifts; a new touch on a move looks again, a touch elsewhere times", async ({
     page,
   }) => {
     const main = page.locator("main");
@@ -805,15 +798,15 @@ test.describe("the scramble under a finger", () => {
     const touch = finger(page);
     const second = await middle(page, 2);
     await touch.down(second.x, second.y);
-    await touch.up(second.x, second.y);
     await expect(scramble).toHaveAttribute("data-upto", "2");
-    await expect(scramble).toHaveAttribute("data-scrub", "rest");
-    await page.waitForTimeout(600);
+    await touch.up(second.x, second.y);
+    await expect(scramble).not.toHaveAttribute("data-upto", /./);
+    await expect(scramble).not.toHaveAttribute("data-scrub", /./);
     const fifth = await middle(page, 5);
     await touch.down(fifth.x, fifth.y);
     await expect(scramble).toHaveAttribute("data-upto", "5");
     await touch.up(fifth.x, fifth.y);
-    await expect(scramble).toHaveAttribute("data-scrub", "rest");
+    await expect(scramble).not.toHaveAttribute("data-upto", /./);
     // A finger on the ground: the step is gone at once, and the hold is the timer's.
     const time = await page.locator(TIME).boundingBox();
     const ground = { x: 12, y: (time?.y ?? 400) + (time?.height ?? 0) / 2 };
@@ -889,8 +882,9 @@ test.describe("the scramble under a finger", () => {
     const touch = finger(page);
     const third = await middle(page, 3);
     await touch.down(third.x, third.y);
-    await touch.up(third.x, third.y);
     await expect(scramble).toHaveAttribute("data-upto", "3");
+    await touch.up(third.x, third.y);
+    await expect(scramble).not.toHaveAttribute("data-upto", /./);
     await page.waitForTimeout(300);
     await expect(main).not.toHaveAttribute("data-inspecting", /./);
     // A tap on the ground starts inspection, and ends the step with it.
@@ -971,7 +965,7 @@ test.describe("the scramble under a finger", () => {
     await expect(scramble).toHaveAttribute("data-upto", "5");
     await drag(fifth, { x: fifth.x, y: fifth.y + 260 });
     await touch("touchEnd", []);
-    await expect(scramble).toHaveAttribute("data-scrub", "rest");
+    await expect(scramble).not.toHaveAttribute("data-scrub", /./);
     await page.waitForTimeout(400);
     await expect(sheet).toBeVisible();
     await expect(sheet).not.toHaveAttribute("data-leaving", /.*/);
@@ -1021,7 +1015,7 @@ test.describe("the scramble under a finger", () => {
       ),
     ).toBe(0);
     await touch.up(fourth.x, fourth.y);
-    await expect(scramble).toHaveAttribute("data-scrub", "rest");
+    await expect(scramble).not.toHaveAttribute("data-scrub", /./);
   });
 });
 

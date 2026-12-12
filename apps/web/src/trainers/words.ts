@@ -53,7 +53,7 @@ const en = {
     cross: "Cross planning, solved without looking",
     xcross: "X-cross planning",
     pair: "Tracking the first pair",
-    pll: "PLL recognition, and drills on the cube",
+    pll: "PLL recognition, drills on the cube and a time attack",
     oll: "OLL recognition, and drills on the cube",
     coll: "COLL drills on the cube",
     more: "More sets to drill on the cube",
@@ -64,6 +64,28 @@ const en = {
     label: "How to train",
     recognise: "Recognise",
     cube: "Solve",
+    attack: "Time attack",
+  },
+  /** Time attack (Attack.tsx): every case in a row against one clock. */
+  attack: {
+    order: "Order",
+    inOrder: "In order",
+    shuffled: "Shuffled",
+    pace: "Pace",
+    all: "All at once",
+    one: "One by one",
+    cases: "Cases",
+    again: "Again",
+    record: "Record",
+    runs: "Last runs",
+    /** The time a case took on average, after the run's time. */
+    perCase: (time: string) => `${time} a case`,
+    /** One by one: the case being done, of how many. */
+    count: (at: number, of: number) => `${at} / ${of}`,
+    next: "Next",
+    /** Said once a run ends; the large time is not live. */
+    heard: (time: string, record: boolean) =>
+      `${time} seconds${record ? ", a record" : ""}`,
   },
   /** The sets behind More (cube-sets.ts), their full names and the plate's short word. */
   sets: {
@@ -456,7 +478,7 @@ const ru: TrainerWords = {
     cross: "Планирование креста и сборка не глядя",
     xcross: "Планирование x-кросса",
     pair: "Слежение за первой парой",
-    pll: "Распознавание PLL и отработка на кубе",
+    pll: "Распознавание PLL, отработка на кубе и тайм-атака",
     oll: "Распознавание OLL и отработка на кубе",
     coll: "Отработка COLL на кубе",
     more: "Другие наборы для отработки на кубе",
@@ -466,6 +488,24 @@ const ru: TrainerWords = {
     label: "Как тренировать",
     recognise: "Узнавание",
     cube: "Сборка",
+    attack: "Тайм-атака",
+  },
+  attack: {
+    order: "Порядок",
+    inOrder: "По порядку",
+    shuffled: "Вперемешку",
+    pace: "Темп",
+    all: "Все сразу",
+    one: "По одному",
+    cases: "Кейсы",
+    again: "Ещё раз",
+    record: "Рекорд",
+    runs: "Последние попытки",
+    perCase: (time: string) => `${time} на кейс`,
+    count: (at: number, of: number) => `${at} / ${of}`,
+    next: "Следующий",
+    heard: (time: string, record: boolean) =>
+      `${time} с${record ? ", рекорд" : ""}`,
   },
   sets: {
     label: "Набор",

@@ -81,6 +81,16 @@ export const test = base.extend<{ welcome: boolean }>({
           localStorage.setItem("cubehaus.welcome", "seen");
         } catch {}
       });
+    // The account's plate at the top is its own test's to open: closed everywhere else.
+    await context.addInitScript(() => {
+      try {
+        if (!localStorage.getItem("cubehaus.account.invite"))
+          localStorage.setItem(
+            "cubehaus.account.invite",
+            JSON.stringify({ shown: [], closed: true }),
+          );
+      } catch {}
+    });
     await use(context);
     await context.close();
     if (browserName === "webkit")

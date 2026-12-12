@@ -65,6 +65,7 @@ export function SolveWindow({
   onClose,
   onRepeat,
   onAverage,
+  onCase,
 }: {
   app: AppState;
   view: AppView;
@@ -84,6 +85,8 @@ export function SolveWindow({
   onLeave?: (() => void) | undefined;
   /** Called once the window has left; `id` is the solve it ended on, if it is still there. */
   onClose(id: string | undefined): void;
+  /** `Which case?` beside an F2L mark: opens the F2L cases. Left out where it cannot. */
+  onCase?: (() => void) | undefined;
   /** Solve again: the timer takes this solve's scramble. Left out where it cannot. */
   onRepeat?: (() => void) | undefined;
   /**
@@ -220,6 +223,7 @@ export function SolveWindow({
         onStep={step}
         onLeave={leave}
         onRepeat={onRepeat}
+        onCase={onCase}
         onAverage={
           onAverage &&
           ((name, from) => {
@@ -252,6 +256,7 @@ function Content({
   onLeave,
   onRepeat,
   onAverage,
+  onCase,
 }: {
   app: AppState;
   view: AppView;
@@ -270,6 +275,7 @@ function Content({
   onLeave(then?: () => void): void;
   onRepeat: (() => void) | undefined;
   onAverage: ((name: "ao5" | "ao12", from: HTMLElement) => void) | undefined;
+  onCase: (() => void) | undefined;
 }) {
   const precision = view.settings.precision;
   const keymap = view.keymap;
@@ -695,6 +701,7 @@ function Content({
           keymap={keymap}
           language={words.language}
           onMark={(mark) => void app.setMark(solve, mark)}
+          onCase={onCase}
         />
       )}
       <div data-part="solve-window-actions">

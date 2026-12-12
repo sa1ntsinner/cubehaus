@@ -76,7 +76,7 @@
  */
 [data-screen="account"] {
   --control-h: 44px;
-  --control-r: 22px;
+  --control-r: var(--plate-radius);
   --control-pad: 18px;
   --sign-ground: #ffffff;
   --sign-edge: #747775;
@@ -116,7 +116,7 @@
     [data-part="people-follow"]
   ) {
   --control-h: var(--plate-h);
-  --control-r: calc(var(--plate-h) / 2);
+  --control-r: var(--plate-radius);
 }
 /* A passkey is no brand: its button is a plain plate, no edge. */
 [data-screen="account"] [data-provider="passkey"] {

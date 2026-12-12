@@ -3,6 +3,7 @@ import type { GoalKind } from "./model";
 /** The words of Today (DESIGN.md section 14d), English and Russian. */
 const en = {
   title: "Today",
+  history: "History",
   back: "Timer",
   edit: "Edit",
   done: "Done",
@@ -145,6 +146,7 @@ export type TodayWords = typeof en;
 
 const ru: TodayWords = {
   title: "Сегодня",
+  history: "История",
   back: "Таймер",
   edit: "Изменить",
   done: "Готово",

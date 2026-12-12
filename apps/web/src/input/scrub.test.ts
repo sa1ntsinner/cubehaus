@@ -66,11 +66,11 @@ test("a finger that rests on a move begins the look after 90 ms, where it rests"
   });
 });
 
-test("a tap on a move shows that move and stays three seconds", () => {
+test("a tap on a move shows that move, and it goes as the finger does", () => {
   const { state, outputs } = run([down(0), up(60, 101, 51)]);
   expect(outputs).toEqual([{ type: "rest", begin: { x: 101, y: 51 } }]);
-  expect(state).toEqual({ phase: "lingering", until: 60 + 3000 });
-  expect(scrubDeadline(state)).toBe(3060);
+  expect(state).toEqual({ phase: "lingering", until: 60 + SCRUB.lingerMs });
+  expect(scrubDeadline(state)).toBe(60 + SCRUB.lingerMs);
 });
 
 test("a quick sideways move from touch-down is the page swipe's: nothing is shown", () => {
@@ -171,26 +171,28 @@ test("a second finger before the look began: no look", () => {
   expect(outputs).toEqual([]);
 });
 
-test("lifted, the step stays 3 s and then goes quietly", () => {
+test("lifted, the step goes quietly at once", () => {
   const lifted = run([down(0), tick(90), move(200, 140), up(1000, 140)]);
   expect(lifted.outputs.at(-1)).toEqual({ type: "rest", begin: null });
-  expect(lifted.state).toEqual({ phase: "lingering", until: 4000 });
-  expect(run([tick(3999)], lifted.state).outputs).toEqual([]);
-  expect(run([tick(4000)], lifted.state)).toEqual({
+  expect(lifted.state).toEqual({
+    phase: "lingering",
+    until: 1000 + SCRUB.lingerMs,
+  });
+  expect(SCRUB.lingerMs).toBe(0);
+  expect(run([tick(1000)], lifted.state)).toEqual({
     state: { phase: "idle" },
     outputs: [{ type: "end", quiet: true }],
   });
 });
 
-test("a new touch on a move within the stay goes on from there: nothing ends in between", () => {
+test("a new touch on a move before the step has gone goes on from there: nothing ends in between", () => {
   const lifted = run([down(0), tick(90), up(1000)]);
-  const again = run([down(2000), tick(3999), tick(4000)], lifted.state);
+  const again = run([down(1000), tick(1090), tick(4000)], lifted.state);
   expect(again.outputs).toEqual([{ type: "begin", x: 100, y: 50 }]);
   expect(again.state.phase).toBe("scrubbing");
-  // And lifted again, the three seconds start over.
   expect(run([up(5000)], again.state).state).toEqual({
     phase: "lingering",
-    until: 8000,
+    until: 5000 + SCRUB.lingerMs,
   });
 });
 
@@ -229,14 +231,14 @@ test("a timer start, another scramble or another screen ends it at once, from an
   expect(run([stop]).outputs).toEqual([]);
 });
 
-test("a touch the system took: a look under way stays as a lifted one does", () => {
+test("a touch the system took: a look under way goes as a lifted one does", () => {
   const { state, outputs } = run([
     down(0),
     tick(90),
     { type: "cancel", id: 1, at: 500 },
   ]);
   expect(outputs.at(-1)).toEqual({ type: "rest", begin: null });
-  expect(state).toEqual({ phase: "lingering", until: 3500 });
+  expect(state).toEqual({ phase: "lingering", until: 500 + SCRUB.lingerMs });
   expect(run([down(0), { type: "cancel", id: 1, at: 50 }])).toEqual({
     state: { phase: "idle" },
     outputs: [],

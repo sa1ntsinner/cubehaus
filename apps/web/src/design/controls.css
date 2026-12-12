@@ -20,14 +20,25 @@
 :root {
   /* A plate: 48 px, a finger's target with room to spare; compact (the way back, a
      screen's header rows) 40 px with a fine pointer and 44 px on touch. */
-  --plate-h: 48px;
+  --plate-h: 44px;
   --plate-h-compact: 40px;
-  --plate-inset: 2px;
-  --plate-pad: var(--s5);
-  --plate-fill: var(--line);
-  --plate-fill-hover: color-mix(in srgb, var(--line), var(--ink) 7%);
-  --plate-on: color-mix(in srgb, var(--line), var(--ink) 14%);
-  --plate-on-hover: color-mix(in srgb, var(--line), var(--ink) 18%);
+  --plate-inset: 3px;
+  --plate-pad: 18px;
+  /* The shape is a sticker's (2026-12-12): a rounded square with continuous corners where
+     the browser draws them, never a capsule. */
+  --plate-radius: 13px;
+  --plate-radius-compact: 11px;
+  --plate-corner: superellipse(1.6);
+  /* The body is barely a step off the ground, drawn by its edge: a hairline all round and
+     a brighter one along the top, as light catches a sticker's rim. */
+  --plate-fill: color-mix(in srgb, var(--ink) 5%, var(--ground));
+  --plate-fill-hover: color-mix(in srgb, var(--ink) 9%, var(--ground));
+  --plate-on: color-mix(in srgb, var(--ink) 15%, var(--ground));
+  --plate-on-hover: color-mix(in srgb, var(--ink) 19%, var(--ground));
+  --plate-edge: color-mix(in srgb, var(--ink) 11%, transparent);
+  --plate-edge-top: color-mix(in srgb, var(--ink) 20%, transparent);
+  --plate-rim:
+    inset 0 0 0 1px var(--plate-edge), inset 0 1px 0 0 var(--plate-edge-top);
   --plate-primary: var(--ink);
   --plate-primary-hover: color-mix(in srgb, var(--ink), var(--ground) 14%);
   /* The colour step of every control (rest, pointer, on). */
@@ -38,9 +49,13 @@
   --page-pad: clamp(var(--s4), 5vw, 96px);
   --page-top: var(--s7);
 }
+/* On touch a plate is 48 px and a track's inset 2 px, so a value inside a track is still
+   a finger's 44 px. */
 @media (pointer: coarse) {
   :root {
+    --plate-h: 48px;
     --plate-h-compact: 44px;
+    --plate-inset: 2px;
   }
 }
 @media (max-width: 699px) {
@@ -123,10 +138,13 @@
   margin: 0;
   padding: 0 var(--plate-pad);
   border: 0;
-  border-radius: calc(var(--plate-h) / 2);
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
   background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
   color: var(--ink);
-  font: 500 16px / 1 var(--font-ui);
+  font: 500 15px / 1 var(--font-ui);
+  letter-spacing: -0.005em;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -145,6 +163,7 @@
   font-weight: 600;
 }
 [data-look="plate"][data-weight="primary"] {
+  box-shadow: none;
   background: var(--plate-primary);
   color: var(--ground);
   font-weight: 600;
@@ -209,8 +228,8 @@
 :is([data-look="plate"], [data-look="toggle"])[data-size="compact"] {
   height: var(--plate-h-compact);
   min-width: var(--plate-h-compact);
-  padding: 0 var(--s4);
-  border-radius: calc(var(--plate-h-compact) / 2);
+  padding: 0 14px;
+  border-radius: var(--plate-radius-compact);
   font-size: 15px;
 }
 
@@ -227,8 +246,10 @@
   align-items: center;
   gap: 0;
   padding: var(--plate-inset);
-  border-radius: calc(var(--plate-h-compact) / 2);
+  border-radius: var(--plate-radius-compact);
+  corner-shape: var(--plate-corner);
   background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
 }
 [data-look="track"] > :is(a, button) {
   box-sizing: border-box;
@@ -239,7 +260,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: calc(var(--plate-h-compact) / 2 - var(--plate-inset));
+  border-radius: calc(var(--plate-radius-compact) - var(--plate-inset));
   background: transparent;
   color: var(--dim);
   -webkit-tap-highlight-color: transparent;
@@ -283,8 +304,10 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--plate-radius-compact);
+  corner-shape: var(--plate-corner);
   background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
   color: var(--ink);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -346,7 +369,7 @@
   height: var(--plate-h-compact);
   min-width: 0;
   padding: 0 var(--s4) 0 var(--s3);
-  border-radius: calc(var(--plate-h-compact) / 2);
+  border-radius: var(--plate-radius-compact);
   font-size: 15px;
   justify-self: start;
   align-self: flex-start;
@@ -376,14 +399,16 @@
   margin: 0;
   padding: var(--plate-inset);
   border: 0;
-  border-radius: calc(var(--plate-h) / 2);
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
   background: var(--plate-fill);
+  box-shadow: inset 0 0 0 1px var(--plate-edge);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 [data-look="segmented"][data-size="compact"] {
-  border-radius: calc(var(--plate-h-compact) / 2);
+  border-radius: var(--plate-radius-compact);
 }
 [data-look="segmented"]::-webkit-scrollbar {
   display: none;
@@ -423,7 +448,7 @@
   margin: 0;
   padding: 0 var(--opt-pad, var(--s3));
   border: 0;
-  border-radius: calc(var(--plate-h) / 2 - var(--plate-inset));
+  border-radius: calc(var(--plate-radius) - var(--plate-inset));
   background: transparent;
   color: var(--dim);
   font: 500 16px / 1 var(--font-ui);
@@ -439,7 +464,7 @@
 }
 [data-look="segmented"][data-size="compact"] [data-part="plate-option"] {
   height: calc(var(--plate-h-compact) - 2 * var(--plate-inset));
-  border-radius: calc(var(--plate-h-compact) / 2 - var(--plate-inset));
+  border-radius: calc(var(--plate-radius-compact) - var(--plate-inset));
   font-size: 15px;
 }
 /* Each value reaches the track's edge, over its 2 px of inset, so a compact row on touch
@@ -469,14 +494,14 @@
   background: var(--plate-on);
   clip-path: inset(
     0 var(--plate-r, 100%) 0 var(--plate-l, 0) round
-      calc(var(--plate-h) / 2 - var(--plate-inset))
+      calc(var(--plate-radius) - var(--plate-inset))
   );
   pointer-events: none;
 }
 [data-look="segmented"][data-size="compact"] [data-part="plate-ground"] {
   clip-path: inset(
     0 var(--plate-r, 100%) 0 var(--plate-l, 0) round
-      calc(var(--plate-h-compact) / 2 - var(--plate-inset))
+      calc(var(--plate-radius-compact) - var(--plate-inset))
   );
 }
 [data-part="plate-list"]:not([data-placed]) > [data-part="plate-ground"],
@@ -570,8 +595,10 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: calc(var(--switch-h) / 2);
+  border-radius: 9px;
+  corner-shape: var(--plate-corner);
   background: var(--plate-fill);
+  box-shadow: inset 0 0 0 1px var(--plate-edge);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   --press: 1;
@@ -590,19 +617,21 @@
   left: 3px;
   width: var(--knob);
   height: var(--knob);
-  border-radius: calc(var(--knob) / 2);
-  background: color-mix(in srgb, var(--ink) 50%, var(--plate-fill));
+  border-radius: 6px;
+  corner-shape: var(--plate-corner);
+  background: var(--gutter);
   transition:
     translate var(--spring-snappy-ms) var(--spring-snappy),
     width 140ms var(--ease),
     background-color 160ms ease;
 }
 [data-look="switch"][aria-checked="true"] {
-  background: var(--ink);
+  background: var(--plate-on);
+  box-shadow: var(--plate-rim);
 }
 [data-look="switch"][aria-checked="true"]::after {
   translate: calc(var(--switch-w) - var(--knob) - 6px) 0;
-  background: var(--ground);
+  background: var(--ink);
 }
 [data-look="switch"]:active:not(:disabled)::after {
   width: calc(var(--knob) + 5px);
@@ -626,10 +655,10 @@
   background: var(--gutter);
 }
 [data-look="switch"][aria-checked="true"]:disabled {
-  background: var(--gutter);
+  background: var(--plate-fill);
 }
 [data-look="switch"][aria-checked="true"]:disabled::after {
-  background: var(--plate-fill);
+  background: var(--gutter);
 }
 
 /*
@@ -644,8 +673,10 @@
   flex: none;
   height: var(--plate-h-compact);
   padding: var(--plate-inset);
-  border-radius: calc(var(--plate-h-compact) / 2);
+  border-radius: var(--plate-radius-compact);
+  corner-shape: var(--plate-corner);
   background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
 }
 [data-look="stepper"] > [data-step] {
   position: relative;
@@ -656,7 +687,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: calc(var(--plate-radius-compact) - var(--plate-inset));
   background: transparent;
   color: var(--ink);
   font: 500 20px / 1 var(--font-ui);
@@ -672,7 +703,7 @@
   content: "";
   position: absolute;
   inset: calc(-1 * var(--plate-inset));
-  border-radius: 50%;
+  border-radius: calc(var(--plate-radius-compact) - var(--plate-inset));
 }
 @media (hover: hover) {
   [data-look="stepper"] > [data-step]:hover:not(:disabled) {

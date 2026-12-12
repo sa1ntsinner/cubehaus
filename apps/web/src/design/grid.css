@@ -790,7 +790,7 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
 
 /* ---- cards (DESIGN.md section 10, the sessions over the dock, 2026-12-07) ----
    Over the dock with a pointer, and on a phone, a session is a card: its picture at the
-   start, its name, under it its solves and its first average. The words of a tile stand
+   start, its name, under it its count of solves (2026-12-12: no average). The words of a tile stand
    in one column (`switch-text`); on the big grid that column is not there. */
 [data-part="switch-text"] {
   display: contents;
@@ -804,7 +804,8 @@ dialog[data-part="switch"][data-layout="grid"][data-cards] {
 }
 dialog[data-cards] [data-part="switch-grid"],
 dialog[data-cards] [data-part="switch-band-tiles"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* As many cards a row as the room holds: two in the 600 px popover, more beside it. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
   gap: var(--s2);
 }
 dialog[data-cards] [data-part="switch-grid"] {
@@ -868,15 +869,8 @@ dialog[data-cards] [data-part="switch-figures"] {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-/* On a card's fill `gutter` falls under 4.5:1: the stat's name and the notes keep
-   `dim`; the figure itself stands out by its weight. */
-dialog[data-cards] [data-part="switch-figure-name"] {
-  font-weight: 400;
-}
+/* On a card's fill `gutter` falls under 4.5:1: the count and the notes keep `dim`. */
 dialog[data-cards] [data-part="switch-figure"] {
-  font-weight: 500;
-}
-dialog[data-cards] [data-part="switch-figure"]:first-child {
   font-weight: 400;
 }
 dialog[data-cards] :is([data-part="switch-note"], [data-part="switch-left"]) {
@@ -1102,7 +1096,7 @@ dialog[data-part="switch"][data-anchored] > label[data-part="switch-find"] {
   width: calc(100% - var(--plate-h-compact) - var(--s2));
   margin: var(--s3) 0 var(--s2);
   padding: 0 var(--s3);
-  border-radius: calc(var(--plate-h-compact) / 2);
+  border-radius: var(--plate-radius-compact);
   box-shadow: 0 0 0 var(--s3) var(--pop-ground);
 }
 dialog[data-part="switch"][data-anchored]
@@ -1137,17 +1131,50 @@ dialog[data-part="switch"][data-anchored] [data-part="switch-foot"] {
   }
 }
 
-/* A phone: one card a row, full names and figures. */
+/* A phone (owner, 2026-12-12: "where one card stands two would fit"): two cards a row
+   from 320 px up, each a compact, nearly square card: the picture at the top, the name
+   on one line under it (an ellipsis when it does not fit), the count under the name. The
+   `…` stands in the card's top corner, clear of the name. */
 @media (max-width: 699px) {
   dialog[data-cards] [data-part="switch-grid"],
   dialog[data-cards] [data-part="switch-band-tiles"] {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  dialog[data-part="switch"][data-layout="grid"][data-cards] {
+    --glyph: 40px;
+  }
+  dialog[data-cards] [data-action="switch-pick"],
+  dialog[data-cards] li[data-tile="add"] [data-action="switch-pick"],
+  dialog[data-cards] li[data-tile="trashed"] [data-action="switch-pick"],
+  dialog[data-cards][data-view] [data-action="switch-pick"] {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s2);
+    min-height: 112px;
+    padding: var(--s3);
+  }
+  dialog[data-cards] [data-part="switch-text"] {
+    align-self: stretch;
   }
   dialog[data-cards] [data-part="switch-label"] {
     font-size: 16px;
   }
   dialog[data-cards] [data-part="switch-figures"] {
     font-size: 14px;
+  }
+  dialog[data-cards] [data-action="switch-more"] {
+    inset-block: 2px auto;
+    margin-block: 0;
+  }
+  dialog[data-cards] li[data-renaming] {
+    min-height: 112px;
+  }
+  dialog[data-cards] > [data-part="switch-ghost"] {
+    flex-direction: column;
+    align-items: flex-start;
+    transform-origin: calc(var(--s3) + var(--glyph) / 2)
+      calc(var(--s3) + var(--glyph) / 2);
   }
 }
 dialog[data-cards] [data-part="switch-menu"] > button {

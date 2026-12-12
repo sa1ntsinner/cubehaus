@@ -1288,7 +1288,7 @@ main[data-part="train"] > [data-trainer="slow"] {
   margin: 0;
   padding: 0 var(--s3);
   border: 0;
-  border-radius: calc(var(--plate-h) / 2 - var(--plate-inset));
+  border-radius: calc(var(--plate-radius) - var(--plate-inset));
   background: transparent;
   color: var(--dim);
   font: 500 16px / 1 var(--font-ui);

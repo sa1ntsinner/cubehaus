@@ -49,8 +49,10 @@
   height: 36px;
   box-sizing: border-box;
   padding-inline: var(--s4);
-  border-radius: 18px;
-  background: var(--line);
+  border-radius: var(--plate-radius-compact);
+  corner-shape: var(--plate-corner);
+  background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
   font-weight: 500;
   white-space: nowrap;
   transition: background-color 120ms ease;

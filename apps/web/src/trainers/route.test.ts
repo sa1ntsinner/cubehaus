@@ -113,4 +113,21 @@ describe("the trainers' addresses", () => {
       event: "333",
     });
   });
+
+  it("takes PLL's time attack as a way of its own, and OLL's as none", () => {
+    expect(parseTrainersRoute("#/trainers/pll/practice/attack")).toEqual({
+      id: "pll",
+      mode: "practice",
+      set: "pll",
+      way: "attack",
+      group: null,
+    });
+    expect(parseTrainersRoute("#/trainers/oll/practice/attack").way).toBeNull();
+    expect(cubeSetOf("#/trainers/pll/practice/attack")).toBeNull();
+    // Its practice counts as PLL's, not as a drill.
+    expect(activityScreen("#/trainers/pll/practice/attack", null)).toEqual({
+      section: "pll",
+      event: "333",
+    });
+  });
 });

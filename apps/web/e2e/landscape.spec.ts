@@ -449,9 +449,14 @@ for (const { width, height, insets } of phones) {
               'main > [data-part="scramble"]',
             );
             if (!line) throw new Error("no scramble");
-            // The usual gap: 0.6ch, a move's advance being 1ch in the mono face.
-            const usual =
-              Number.parseFloat(getComputedStyle(line).fontSize) * 0.6 * 0.6;
+            // The usual gap: 0.6ch. The ch is measured, not taken as 0.6em: the mono face
+            // a Linux machine falls back to has another advance.
+            const probe = document.createElement("span");
+            probe.style.cssText =
+              "position:absolute;visibility:hidden;display:block;width:10ch";
+            line.append(probe);
+            const usual = (probe.getBoundingClientRect().width / 10) * 0.6;
+            probe.remove();
             const boxes = [...line.querySelectorAll("[data-move]")].map(
               (move) => ({
                 move: move.textContent ?? "",

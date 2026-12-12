@@ -31,6 +31,15 @@ export function formatOfficial(
   return kind === "single" ? formatTime(value * 10) : formatAverage(value * 10);
 }
 
+/**
+ * A person's page on the WCA site, on one event's results when one is named. The same
+ * address the profile's WCA ID links to (social/ProfileView.tsx).
+ */
+export function wcaPersonUrl(wcaId: string, event?: string) {
+  const base = `https://www.worldcubeassociation.org/persons/${encodeURIComponent(wcaId)}`;
+  return event ? `${base}?event=${encodeURIComponent(event)}` : base;
+}
+
 /** The signed-in account's WCA ID, from the account this browser remembers. */
 export function linkedWcaId(storage: Pick<Storage, "getItem">) {
   try {
@@ -60,11 +69,19 @@ export function freshRecords(
   return null;
 }
 
-export function useOfficialRecords(): OfficialRecords | null {
-  const [records, setRecords] = useState<OfficialRecords | null>(() => {
+/** The linked WCA ID's records, with the ID, for a link to the person's page. */
+export function useOfficialRecords(): {
+  wcaId: string;
+  records: OfficialRecords;
+} | null {
+  const [records, setRecords] = useState<{
+    wcaId: string;
+    records: OfficialRecords;
+  } | null>(() => {
     try {
-      const id = linkedWcaId(localStorage);
-      return id ? freshRecords(localStorage, id, Date.now()) : null;
+      const wcaId = linkedWcaId(localStorage);
+      const records = wcaId && freshRecords(localStorage, wcaId, Date.now());
+      return wcaId && records ? { wcaId, records } : null;
     } catch {
       return null;
     }
@@ -83,7 +100,7 @@ export function useOfficialRecords(): OfficialRecords | null {
       .then(
         (body: { wcaId: string | null; records: OfficialRecords } | null) => {
           if (!body?.wcaId) return;
-          setRecords(body.records);
+          setRecords({ wcaId: body.wcaId, records: body.records });
           try {
             localStorage.setItem(
               cacheKey,

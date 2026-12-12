@@ -199,6 +199,36 @@ test("deleting the only session opens a fresh 3×3", async () => {
   }
 });
 
+test("a visited session is open for a while: its solves show, and the one open last stays as it was", async () => {
+  const { db, app, store, open } = await setup();
+  try {
+    await open();
+    const a = app.view.current;
+    ok(a);
+    for (const n of [1, 2]) await app.add(solve(a, n, 10000 + n));
+    await app.newSession("B", "333");
+    const b = app.view.current;
+    ok(b);
+    await app.add(solve(b, 3, 9000));
+    await app.add(solve(b, 4, 9500));
+    await app.selectSession(a.id);
+    const stored = await store.settings.entries("");
+    expect(app.view.previousId).toBe(b.id);
+
+    await app.visitSession(b.id);
+    expect(app.view.current?.id).toBe(b.id);
+    await app.showSolve("00003");
+    expect(app.view.shown?.solve.id).toBe("00003");
+    await app.visitSession(a.id);
+    expect(app.view.current?.id).toBe(a.id);
+    expect(app.view.shown).toBeNull();
+    expect(app.view.previousId).toBe(b.id);
+    expect(await store.settings.entries("")).toEqual(stored);
+  } finally {
+    await db.close();
+  }
+});
+
 test("archive and trash: out of the list, back by undo or from the trash, the last one gives a fresh 3×3", async () => {
   const { db, app, store, open } = await setup();
   try {

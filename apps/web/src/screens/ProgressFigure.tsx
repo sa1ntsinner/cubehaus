@@ -33,6 +33,82 @@ export type Scrub = {
 };
 
 /** A chart's section: its name, the facts beside it, the same facts for a reader. */
+/** A chart's colours as one gradient, from the fastest value to the slowest. */
+export function Spectrum({
+  id,
+  from,
+  to,
+}: {
+  id: string;
+  /** Where the fastest value stands, and the slowest, in the drawing's own units. */
+  from: readonly [number, number];
+  to: readonly [number, number];
+}) {
+  return (
+    <linearGradient
+      id={id}
+      gradientUnits="userSpaceOnUse"
+      x1={from[0]}
+      y1={from[1]}
+      x2={to[0]}
+      y2={to[1]}
+    >
+      <stop data-stop="1" offset="0" />
+      <stop data-stop="2" offset="0.25" />
+      <stop data-stop="3" offset="0.5" />
+      <stop data-stop="4" offset="0.75" />
+      <stop data-stop="5" offset="1" />
+    </linearGradient>
+  );
+}
+
+/** The fill under a line thins out towards the floor: a mask the fill is drawn through. */
+export function Fade({
+  id,
+  left,
+  right,
+  top,
+  bottom,
+}: {
+  id: string;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}) {
+  return (
+    <>
+      <linearGradient
+        id={`${id}-run`}
+        gradientUnits="userSpaceOnUse"
+        x1="0"
+        x2="0"
+        y1={top}
+        y2={bottom}
+      >
+        <stop data-stop="area-top" offset="0" />
+        <stop data-stop="area-floor" offset="1" />
+      </linearGradient>
+      <mask
+        id={id}
+        maskUnits="userSpaceOnUse"
+        x={left - 4}
+        y={top - 8}
+        width={right - left + 8}
+        height={bottom - top + 16}
+      >
+        <rect
+          x={left - 4}
+          y={top - 8}
+          width={right - left + 8}
+          height={bottom - top + 16}
+          fill={`url(#${id}-run)`}
+        />
+      </mask>
+    </>
+  );
+}
+
 export function Chart({
   id,
   title,
@@ -280,9 +356,12 @@ export function Bars({
   format,
   part,
   tip,
+  spectrum,
   ...scrub
 }: {
   bars: readonly { count: number; tone?: "faster" }[];
+  /** The bars stand along a scale of times: coloured from the fastest to the slowest. */
+  spectrum?: boolean;
   ticks: readonly Tick[];
   /** A hairline through the plot with its value over it (the median). */
   marker?: Tick;
@@ -323,6 +402,9 @@ export function Bars({
           <clipPath id={clip}>
             <rect x={left - 1} y={0} width={right - left + 2} height={bottom} />
           </clipPath>
+          {spectrum && (
+            <Spectrum id={`${clip}-hue`} from={[left, 0]} to={[right, 0]} />
+          )}
         </defs>
         <AxisY
           ticks={roundTicks(0, most, 2).filter((value) => value > 0)}
@@ -342,6 +424,8 @@ export function Bars({
                 key={index}
                 data-count={bar.count}
                 data-tone={bar.tone}
+                data-spectrum={spectrum ? "" : undefined}
+                style={spectrum ? { fill: `url(#${clip}-hue)` } : undefined}
                 x={left + index * band + gap / 2}
                 width={Math.max(1, band - gap)}
                 y={bottom - tall}
@@ -361,7 +445,20 @@ export function Bars({
         />
       </>
     );
-  }, [bars, band, bottom, clip, count, format, gap, most, radius, right, top]);
+  }, [
+    bars,
+    band,
+    bottom,
+    clip,
+    count,
+    format,
+    gap,
+    most,
+    radius,
+    right,
+    spectrum,
+    top,
+  ]);
   return (
     <figure
       ref={ref}
@@ -596,38 +693,23 @@ export function Line({
     const best = ring === undefined ? undefined : points[ring];
     return (
       <>
-        {area && shape !== "points" && (
-          <defs>
-            <linearGradient
-              id={`${id}-area`}
-              gradientUnits="userSpaceOnUse"
-              x1="0"
-              x2="0"
-              y1={top}
-              y2={bottom}
-            >
-              <stop data-stop="area-top" data-tone={tone} offset="0" />
-              <stop data-stop="area-floor" data-tone={tone} offset="1" />
-            </linearGradient>
-          </defs>
-        )}
-        {tone === "trend" && shape !== "points" && (
-          <defs>
-            <linearGradient
-              id={id}
-              gradientUnits="userSpaceOnUse"
-              x1="0"
-              x2="0"
-              y1={plot.y(plot.fastest)}
-              // A flat line has no height for the colours to run over.
-              y2={plot.y(plot.slowest) - 0.01}
-            >
-              <stop data-stop="fast" offset="0" />
-              <stop data-stop="mid" offset="0.5" />
-              <stop data-stop="slow" offset="1" />
-            </linearGradient>
-          </defs>
-        )}
+        <defs>
+          <Spectrum
+            id={id}
+            from={[0, plot.y(plot.fastest)]}
+            // A flat line has no height for the colours to run over.
+            to={[0, plot.y(plot.slowest) - 0.01]}
+          />
+          {area && shape !== "points" && (
+            <Fade
+              id={`${id}-fade`}
+              left={left}
+              right={right}
+              top={top}
+              bottom={bottom}
+            />
+          )}
+        </defs>
         <AxisY
           ticks={roundTicks(plot.low, plot.high, height < 150 ? 3 : 4)}
           y={plot.y}
@@ -648,18 +730,27 @@ export function Line({
           {area && shape !== "points" && plot.fill && (
             <path
               data-part="progress-area"
-              fill={`url(#${id}-area)`}
+              fill={`url(#${id})`}
+              mask={`url(#${id}-fade)`}
               d={plot.fill}
             />
           )}
           {shape !== "points" && (
-            <path
-              data-part="progress-path"
-              data-tone={tone}
-              stroke={tone === "trend" ? `url(#${id})` : undefined}
-              fill="none"
-              d={plot.path}
-            />
+            <>
+              <path
+                data-part="progress-glow"
+                stroke={`url(#${id})`}
+                fill="none"
+                d={plot.path}
+              />
+              <path
+                data-part="progress-path"
+                data-tone={tone}
+                stroke={`url(#${id})`}
+                fill="none"
+                d={plot.path}
+              />
+            </>
           )}
           {(dots || shape === "points") &&
             points.map(
@@ -671,6 +762,9 @@ export function Line({
                     key={point.x}
                     r={shape === "points" ? 4 : 2.5}
                     data-shape={shape}
+                    style={
+                      shape === "points" ? { fill: `url(#${id})` } : undefined
+                    }
                     cx={plot.x(point.x)}
                     cy={plot.y(point.y)}
                   />

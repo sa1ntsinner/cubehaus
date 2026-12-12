@@ -1397,6 +1397,19 @@ export function createAppState(
         }
       });
     },
+    /**
+     * Opens a session on the timer for a while without keeping it as the one open (no
+     * session open last, no session before it is stored): Progress shows a best of
+     * another session in the solve and average windows, which work on the open one, and
+     * comes back to the session it left.
+     */
+    visitSession(id: string): Promise<void> {
+      return edit(async (db) => {
+        const session = sessions.find((item) => item.id === id);
+        if (session && current?.id !== id)
+          await select(db, session, limit, false);
+      });
+    },
     /** Live solves in every session, archived ones too. */
     async solveTotal(): Promise<number> {
       let total = 0;

@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { formatOfficial, freshRecords, linkedWcaId } from "./wca-records";
+import {
+  formatOfficial,
+  freshRecords,
+  linkedWcaId,
+  wcaPersonUrl,
+} from "./wca-records";
 
 function storage(values: Record<string, unknown>) {
   return {
@@ -42,4 +47,13 @@ it("finds the WCA ID of the remembered account and keeps records a day", () => {
   expect(freshRecords(cached, "2015ABCD01", 1000 + 86_400_000)).toBeNull();
   expect(freshRecords(cached, "2016WXYZ02", 2000)).toBeNull();
   expect(freshRecords(cached, "2015ABCD01", 0)).toBeNull();
+});
+
+it("a WCA ID's page, on one event's results when one is named", () => {
+  expect(wcaPersonUrl("2016ABCD01")).toBe(
+    "https://www.worldcubeassociation.org/persons/2016ABCD01",
+  );
+  expect(wcaPersonUrl("2016ABCD01", "333oh")).toBe(
+    "https://www.worldcubeassociation.org/persons/2016ABCD01?event=333oh",
+  );
 });

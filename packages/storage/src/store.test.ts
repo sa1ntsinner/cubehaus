@@ -1636,6 +1636,41 @@ test("colour series: the scope's solves with a cross colour, oldest first, DNF i
   expect(both.colours).toEqual(["white", "yellow", "yellow", "green"]);
 });
 
+test("a scope's window: the solves ending at one of its series, across sessions and equal starts", async () => {
+  const other = await store.sessions.create({ name: "B", event: "333" });
+  await store.solves.add(solve("a", 1));
+  await store.solves.add({ ...solve("b", 2), sessionId: other.id });
+  await store.solves.add(solve("c", 3));
+  await store.solves.add(solve("d", 3));
+  await store.solves.add({ ...solve("e", 3), sessionId: other.id });
+  await store.solves.add(solve("f", 4));
+  await store.solves.add(solve("x", 2));
+  await store.solves.remove("x");
+  const both = {
+    kind: "selection",
+    ids: [sessionId, other.id],
+    event: "333",
+  } as const;
+  const ids = async (later: number, n: number, startedAt = 3) =>
+    (await store.solves.scopedWindow(both, { startedAt, later }, n)).map(
+      ({ id }) => id,
+    );
+  // The series reads a b c d e f: d is the second of the three started at 3.
+  expect(await ids(1, 3)).toEqual(["b", "c", "d"]);
+  expect(await ids(0, 5)).toEqual(["a", "b", "c", "d", "e"]);
+  expect(await ids(2, 1)).toEqual(["c"]);
+  expect(await ids(0, 1, 4)).toEqual(["f"]);
+  // Fewer solves before it than asked for, or no solve at that start.
+  expect(await ids(2, 4)).toEqual([]);
+  expect(await ids(0, 1, 2.5)).toEqual([]);
+  const one = { kind: "session", id: sessionId, event: "333" } as const;
+  expect(
+    (await store.solves.scopedWindow(one, { startedAt: 4, later: 0 }, 2)).map(
+      ({ id }) => id,
+    ),
+  ).toEqual(["d", "f"]);
+});
+
 test("a 3×3 progress series leaves the scrambles to a read of their own, in the same order", async () => {
   await store.solves.add(solve("1", 2, { scramble: "F", crossColour: "red" }));
   await store.solves.add(solve("2", 1, { scramble: "R U" }));

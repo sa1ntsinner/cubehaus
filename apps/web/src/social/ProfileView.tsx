@@ -1,5 +1,6 @@
 import { CAL_CELL, type ProfileModel, viewWords } from "@cubehaus/social";
 import type { ReactNode } from "react";
+import { wcaPersonUrl } from "../account/wca-records";
 import { Flame } from "./parts";
 import type { SocialWords } from "./words";
 
@@ -39,7 +40,7 @@ export function ProfileView({
             {model.handle && <span>@{model.handle}</span>}
             {model.wcaId && (
               <a
-                href={`https://www.worldcubeassociation.org/persons/${model.wcaId}`}
+                href={wcaPersonUrl(model.wcaId)}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`${view.wca}: ${model.wcaId}`}

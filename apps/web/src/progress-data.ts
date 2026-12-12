@@ -47,7 +47,20 @@ type Best = {
   value: number;
   at: number;
   index: number;
+  /**
+   * Solves after it in the series started at the same moment: with `at`, where its
+   * window is found in the store (`scopedWindow`).
+   */
+  later: number;
 };
+
+/** How many solves after `index` started at the same moment (the series is in order). */
+export function laterAtSameStart(startedAt: ArrayLike<number>, index: number) {
+  const at = startedAt[index];
+  let later = 0;
+  while (startedAt[index + later + 1] === at) later++;
+  return later;
+}
 
 // Compare the figures as Progress shows them, at the precision on show.
 function displayedAverageMs(value: number, precision: 2 | 3 = 2): number {
@@ -110,6 +123,7 @@ export function progressDetails(
       value: single.value,
       at: startedAt[single.index] as number,
       index: single.index,
+      later: laterAtSameStart(startedAt, single.index),
     });
 
   const windows = windowsForKind
@@ -126,6 +140,7 @@ export function progressDetails(
           value: series[record] as number,
           at: startedAt[record] as number,
           index: record,
+          later: laterAtSameStart(startedAt, record),
         });
       return { name, first: n - 1, series, record };
     });

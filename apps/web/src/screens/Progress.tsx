@@ -11,11 +11,24 @@ import {
 import { holdingFaces } from "@cubehaus/cube/holding";
 import { type SplitStanding, splitSummary } from "@cubehaus/stats";
 import type { ColourSeries, ProgressScope } from "@cubehaus/storage";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AccountRow } from "../account/AccountRow";
 import type { AccountClient } from "../account/client";
-import { formatOfficial, useOfficialRecords } from "../account/wca-records";
-import type { AppView } from "../app-state";
+import {
+  formatOfficial,
+  useOfficialRecords,
+  wcaPersonUrl,
+} from "../account/wca-records";
+import type { AppState, AppView } from "../app-state";
 import type { Coach } from "../coach";
 import { ProgressCompetition } from "../competition/ProgressCompetition";
 import type { Run } from "../competition/run";
@@ -39,6 +52,7 @@ import {
 import { type ProgressPeriod, progressPeriods } from "../progress-views";
 import { createProgressReader, type ProgressModel } from "../progress-worker";
 import type { Text } from "../text";
+import type { AverageRequest } from "./AverageWindow";
 import { Choice } from "./Choice";
 import { ProgressAsk } from "./ProgressAsk";
 import { ProgressCoach } from "./ProgressCoach";
@@ -55,12 +69,36 @@ import {
   ProgressWeekdays,
 } from "./ProgressViews";
 import { Segmented } from "./Segmented";
+import { SolveWindow } from "./SolveWindow";
 import { Tabs } from "./Tabs";
 import "../design/progress.css";
 import { dateFormat, numberFormat } from "../intl";
 import type { SocialClient } from "../social/client";
 import { ProfileChip } from "../social/ProfileChip";
 import type { LocalStats } from "../social/stats";
+
+const AverageWindow = lazy(() =>
+  import("./AverageWindow").then(({ AverageWindow }) => ({
+    default: AverageWindow,
+  })),
+);
+
+/** A best of the page, as the model gives it. */
+type Best = ProgressModel["records"][number];
+/** The solves a best spans. */
+const bestSizes = { single: 1, mo3: 3, ao5: 5, ao12: 12, ao100: 100 } as const;
+
+/**
+ * A best open in the solve window or the average window: the row it was opened from, and
+ * the session and solve the timer showed before, which it goes back to.
+ */
+type OpenBest = {
+  row: HTMLElement;
+  back: { session: string | undefined; shown: string | undefined };
+} & (
+  | { kind: "single"; id: string }
+  | { kind: "average"; request: AverageRequest }
+);
 
 const revisions = new WeakMap<AppView, number>();
 let latestRevision = 0;
@@ -119,6 +157,7 @@ type When = "warm" | "hours" | "weekdays";
 const scopeModes = ["session", "folder", "selection"] as const;
 
 export function Progress({
+  app,
   view,
   dbMessage,
   words: text,
@@ -126,6 +165,8 @@ export function Progress({
   localStats,
   account,
 }: {
+  /** The windows a best opens in work on the timer's history. */
+  app?: AppState;
   view: AppView;
   /** Signed out with no solves here: the way to bring them from another device. */
   account?: AccountClient;
@@ -193,7 +234,15 @@ export function Progress({
     db?.kind === "memory" || db?.kind === "persistent"
       ? db.store.settings
       : undefined;
-  const revision = revisionFor(view);
+  // A best open in its window holds the page's read: opening it shows its solve on the
+  // timer, and the page reads its scope again only once the window has gone.
+  const [held, setHeld] = useState<number | null>(null);
+  const [open, setOpen] = useState<OpenBest | null>(null);
+  // While a best opens or is open, Esc is its window's, not the page's.
+  const windowUp = useRef(false);
+  const bestsId = useId();
+  const live = revisionFor(view);
+  const revision = held ?? live;
   // Competition runs, their own series apart from the sessions (DESIGN.md section 14e):
   // a plate at the end of the row while one is finished.
   const [competitionRuns, setCompetitionRuns] = useState<readonly Run[]>([]);
@@ -357,6 +406,7 @@ export function Progress({
     function close(event: KeyboardEvent) {
       if (
         event.defaultPrevented ||
+        windowUp.current ||
         event.repeat ||
         !actionKey(view.keymap, "progress.close", event)
       )
@@ -375,6 +425,93 @@ export function Progress({
   // 3×3 by cross colour: only the solves that were assigned one (none: nothing shown).
   const store =
     db?.kind === "memory" || db?.kind === "persistent" ? db.store : undefined;
+
+  /** The timer back on the session and the solve it showed before a best opened. */
+  const restore = async (back: OpenBest["back"]) => {
+    if (app) {
+      if (back.session && app.view.current?.id !== back.session)
+        await app.visitSession(back.session);
+      await (back.shown ? app.showSolve(back.shown) : app.live());
+    }
+    windowUp.current = false;
+    setHeld(null);
+  };
+  /**
+   * A best opens in the window the timer opens it in: a single in the solve window, an
+   * average in the average window over its own solves. Those work on the session open on
+   * the timer, so a best of another session opens that one there for the while.
+   */
+  const openBest = async (best: Best, row: HTMLElement) => {
+    if (!app || !store || !scope || windowUp.current) return;
+    windowUp.current = true;
+    setHeld(revision);
+    const back = {
+      session: app.view.current?.id,
+      shown: app.view.shown?.solve.id,
+    };
+    let opened = false;
+    try {
+      const n = bestSizes[best.name];
+      const solves = await store.solves.scopedWindow(
+        scope,
+        { startedAt: best.at, later: best.later },
+        n,
+      );
+      const end = solves.at(-1);
+      if (!end || solves.length < n) return;
+      if (end.sessionId !== app.view.current?.id)
+        await app.visitSession(end.sessionId);
+      await app.showSolve(end.id);
+      const now = app.view;
+      // The newest solve shows as the timer's own, not as a picked one.
+      const no =
+        now.current?.id !== end.sessionId
+          ? 0
+          : now.shown?.solve.id === end.id
+            ? now.shown.no
+            : now.rows[0]?.solve.id === end.id
+              ? now.stats.count
+              : 0;
+      if (!no) return;
+      opened = true;
+      setOpen(
+        best.name === "single"
+          ? { kind: "single", id: end.id, row, back }
+          : {
+              kind: "average",
+              row,
+              back,
+              request: {
+                name: best.name,
+                best: true,
+                solve: end,
+                solves,
+                fixed: true,
+                // Solves of several sessions have no one number to count from.
+                endNo: solves.every(
+                  ({ sessionId }) => sessionId === end.sessionId,
+                )
+                  ? no
+                  : 0,
+              },
+            },
+      );
+    } catch {
+      // Nothing opens; the page stays as it was.
+    } finally {
+      if (!opened) void restore(back);
+    }
+  };
+  /** The window went: the timer as it was, and the keys back on the row. */
+  const closeBest = () => {
+    if (!open) return;
+    setOpen(null);
+    void restore(open.back);
+    const { row } = open;
+    requestAnimationFrame(() => {
+      if (row.isConnected) row.focus({ preventScroll: true });
+    });
+  };
   const [colours, setColours] = useState<{
     request: object;
     series: ColourSeries;
@@ -505,12 +642,15 @@ export function Progress({
   );
 
   const kind = event ? eventInfo(event).kind : "time";
-  const officialEntry = details ? officialRecords?.[details.event] : undefined;
+  const officialEntry = details
+    ? officialRecords?.records[details.event]
+    : undefined;
   const official =
     officialEntry &&
     (officialEntry.single !== undefined || officialEntry.average !== undefined)
       ? officialEntry
       : null;
+  const wcaId = officialRecords?.wcaId ?? "";
   const current = details?.trend;
   const average = (value: number) =>
     kind === "moves"
@@ -910,34 +1050,72 @@ export function Progress({
               >
                 {details.records.length > 0 && (
                   <dl data-part="progress-pbs">
-                    {details.records.map(({ name, value, at }) => (
-                      <div key={name} data-name={name}>
-                        <dt>
-                          {name === "single" ? labels.single : text[name]}
-                        </dt>
-                        <dd>
+                    {details.records.map((best) => {
+                      const { name, value, at } = best;
+                      const figure = (
+                        <>
                           <data value={value}>
                             {name === "single" ? single(value) : average(value)}
                           </data>{" "}
                           <time dateTime={localDayKey(at, timeZone)}>
                             {dates.format(at)}
                           </time>
-                        </dd>
-                      </div>
-                    ))}
+                        </>
+                      );
+                      const word = `${bestsId}-${name}`;
+                      return (
+                        <div key={name} data-name={name}>
+                          <dt id={word}>
+                            {name === "single" ? labels.single : text[name]}
+                          </dt>
+                          <dd>
+                            {/* The whole row is the press (progress.css): it opens
+                                the solve, or the average over its solves. */}
+                            {app ? (
+                              <button
+                                type="button"
+                                id={`${word}-figure`}
+                                data-action="progress-best"
+                                aria-haspopup="dialog"
+                                aria-labelledby={`${word} ${word}-figure`}
+                                onClick={(click) =>
+                                  void openBest(best, click.currentTarget)
+                                }
+                              >
+                                {figure}
+                              </button>
+                            ) : (
+                              figure
+                            )}
+                          </dd>
+                        </div>
+                      );
+                    })}
                   </dl>
                 )}
                 {official && (
                   <dl data-part="progress-official">
                     {(["single", "average"] as const).map((name) => {
                       const value = official[name];
+                      const word = `${bestsId}-wca-${name}`;
                       return value === undefined ? null : (
                         <div key={name} data-name={name}>
-                          <dt>{labels.official[name]}</dt>
+                          <dt id={word}>{labels.official[name]}</dt>
                           <dd>
-                            <data value={value}>
-                              {formatOfficial(details.event, name, value)}
-                            </data>
+                            {/* The person's results on the WCA site, opened as the
+                                app's other outside links are. */}
+                            <a
+                              id={`${word}-figure`}
+                              href={wcaPersonUrl(wcaId, details.event)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              data-action="progress-wca"
+                              aria-labelledby={`${word} ${word}-figure`}
+                            >
+                              <data value={value}>
+                                {formatOfficial(details.event, name, value)}
+                              </data>
+                            </a>
                           </dd>
                         </div>
                       );
@@ -1162,6 +1340,28 @@ export function Progress({
             <ProgressAsk model={details} language={text.language} />
           )}
         </>
+      )}
+      {app && open?.kind === "single" && (
+        <SolveWindow
+          app={app}
+          view={view}
+          words={text}
+          opener={open.row}
+          find={(id) => (id === open.id ? open.row : null)}
+          onClose={closeBest}
+        />
+      )}
+      {app && open?.kind === "average" && (
+        <Suspense fallback={null}>
+          <AverageWindow
+            request={open.request}
+            app={app}
+            view={view}
+            words={text}
+            opener={open.row}
+            onClose={closeBest}
+          />
+        </Suspense>
       )}
     </main>
   );

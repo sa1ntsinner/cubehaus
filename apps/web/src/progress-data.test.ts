@@ -5,6 +5,7 @@ import { createNodeDb } from "@cubehaus/storage/node";
 import { expect, test, vi } from "vitest";
 import {
   formatProgressDifference,
+  laterAtSameStart,
   progressDetails,
   progressEvents,
 } from "./progress-data";
@@ -91,9 +92,55 @@ test("loads and computes progress for 100,000 stored solves", async () => {
         n: 100,
       }),
     );
+    // Each best opens on its own solves, read from the store without the whole series.
+    const scope = {
+      kind: "session",
+      id: session.id,
+      event: session.event,
+    } as const;
+    const sizes = { single: 1, ao5: 5, ao12: 12, ao100: 100 } as const;
+    for (const best of progressDetails(
+      { ...loaded, values: countedSeries(loaded.values) },
+      first + count * 600_000,
+    ).pbs) {
+      const n = sizes[best.name as keyof typeof sizes];
+      const solves = await store.solves.scopedWindow(
+        scope,
+        { startedAt: best.at, later: best.later },
+        n,
+      );
+      expect(solves.at(-1)?.id).toBe(String(best.index));
+      const values = countedSeries(
+        Float64Array.from(solves, (solve) =>
+          solve.dnf ? Infinity : solve.timeMs + 2000 * solve.plus2,
+        ),
+      );
+      expect(
+        n === 1 ? values[0] : statOf(values, { kind: "ao", n }),
+      ).toBeCloseTo(best.value);
+    }
   } finally {
     await db.close();
   }
+});
+
+test("a best's later count: the solves after it that started at the same moment", () => {
+  expect(laterAtSameStart([1, 2, 2, 2, 3], 1)).toBe(2);
+  expect(laterAtSameStart([1, 2, 2, 2, 3], 3)).toBe(0);
+  expect(laterAtSameStart([5], 0)).toBe(0);
+  const details = progressDetails(
+    {
+      values: Float64Array.from([9000, 8000, 7000, 8000, 9000]),
+      startedAt: Float64Array.from([1, 2, 2, 3, 3]),
+    },
+    10,
+  );
+  expect(
+    details.pbs.map(({ name, index, later }) => [name, index, later]),
+  ).toEqual([
+    ["single", 2, 0],
+    ["ao5", 4, 0],
+  ]);
 });
 
 test("G5: events keep view order; an empty session can be chosen, an archived empty one only when on show", () => {

@@ -19,6 +19,7 @@ import {
 } from "../progress-chart";
 import type { ProgressModel, ProgressPoint } from "../progress-worker";
 import type { Text } from "../text";
+import { Fade, Spectrum } from "./ProgressFigure";
 import { useProgressSize } from "./useProgressSize";
 
 export function ProgressTrend({
@@ -138,29 +139,19 @@ export function ProgressTrend({
     return (
       <>
         <defs>
-          <linearGradient
-            id={`${id}-area`}
-            gradientUnits="userSpaceOnUse"
-            x1="0"
-            x2="0"
-            y1={plot.top}
-            y2={plot.bottom}
-          >
-            <stop data-stop="area-top" offset="0" />
-            <stop data-stop="area-floor" offset="1" />
-          </linearGradient>
-          <linearGradient
+          <Spectrum
             id={id}
-            gradientUnits="userSpaceOnUse"
-            x1="0"
-            x2="0"
-            y1={plot.y(plot.fastest)}
-            y2={plot.y(plot.slowest)}
-          >
-            <stop data-stop="fast" offset="0" />
-            <stop data-stop="mid" offset="0.5" />
-            <stop data-stop="slow" offset="1" />
-          </linearGradient>
+            from={[0, plot.y(plot.fastest)]}
+            // A flat line has no height for the colours to run over.
+            to={[0, plot.y(plot.slowest) - 0.01]}
+          />
+          <Fade
+            id={`${id}-fade`}
+            left={plot.left}
+            right={plot.right}
+            top={plot.top}
+            bottom={plot.bottom}
+          />
         </defs>
         {yTicks(...plot.domain).map((value) => {
           const y = Math.floor(plot.y(value)) + 0.5;
@@ -222,8 +213,15 @@ export function ProgressTrend({
         <g data-part="progress-draw">
           <path
             data-part="progress-area"
-            fill={`url(#${id}-area)`}
+            fill={`url(#${id})`}
+            mask={`url(#${id}-fade)`}
             d={plot.fill}
+          />
+          <path
+            data-part="progress-glow"
+            stroke={`url(#${id})`}
+            fill="none"
+            d={plot.path}
           />
           <path
             data-part="progress-line"

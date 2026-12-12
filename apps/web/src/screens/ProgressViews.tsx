@@ -123,6 +123,7 @@ export function ProgressSpread({
         ))}
       </ul>
       <Bars
+        spectrum
         part="progress-distribution"
         bars={bars}
         ticks={ticks}

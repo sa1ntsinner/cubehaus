@@ -46,6 +46,12 @@ export type AverageRequest = {
   /** Its solves, oldest first, and the number of the last one (app.averageWindow). */
   solves: readonly Solve[];
   endNo: number;
+  /**
+   * A best of Progress's scope (screens/Progress.tsx): these solves, which may be of
+   * several sessions, are the average; they are read again as they are, by id, and
+   * there is no other average to switch to.
+   */
+  fixed?: boolean;
 };
 
 /** The days of an average that took more than one: `3–5 Jan 2025`, `28 Dec – 2 Jan`. */
@@ -168,6 +174,23 @@ export function AverageWindow({
   // (or undone) shows here, and an average that is no more closes its window.
   const stats = view.stats;
   const read = useCallback(() => {
+    const store =
+      view.dbState?.kind === "persistent" || view.dbState?.kind === "memory"
+        ? view.dbState.store
+        : undefined;
+    if (request.fixed) {
+      // A solve deleted meanwhile takes the average with it: the window goes.
+      if (store)
+        void Promise.all(
+          request.solves.map(({ id }) => store.solves.get(id)),
+        ).then((solves) =>
+          setData((was) => ({
+            solves: solves.every(Boolean) ? (solves as Solve[]) : [],
+            endNo: was.endNo,
+          })),
+        );
+      return;
+    }
     void app.averageWindow(request.solve, request.name, best).then((next) =>
       setData((was) => ({
         solves: next.solves,
@@ -178,11 +201,12 @@ export function AverageWindow({
     void app
       .averageWindow(request.solve, request.name, !best)
       .then((next) => setOther(next.solves.length > 0 ? next.endNo : null));
-  }, [app, request, best]);
+  }, [app, request, best, view.dbState]);
   const mounted = useRef(false);
   useEffect(() => {
     if (!mounted.current) {
       mounted.current = true;
+      if (request.fixed) return;
       void app
         .averageWindow(request.solve, request.name, !request.best)
         .then((next) => setOther(next.solves.length > 0 ? next.endNo : null));
@@ -499,6 +523,9 @@ export function AverageWindow({
                             tabIndex={index === tab ? 0 : -1}
                             onFocus={() => setCursor(index)}
                             onClick={(click) => {
+                              // A best of several sessions (Progress) can span
+                              // them; a solve opens only in the session open.
+                              if (solve.sessionId !== view.current?.id) return;
                               const pressed = click.currentTarget;
                               const before = view.shown?.solve.id;
                               setCursor(index);

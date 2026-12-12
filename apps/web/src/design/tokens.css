@@ -32,6 +32,12 @@
   --warn: #f0bd4a;
   --error: #ff8f9a;
   --pb: #8ff09a;
+  /* A chart's colours, from the fastest time to the slowest (DESIGN.md section 14g). */
+  --heat-1: #6df2a4;
+  --heat-2: #4fd8ee;
+  --heat-3: #7d9dff;
+  --heat-4: #c48cff;
+  --heat-5: #ff9478;
 }
 
 :root[data-theme="light"] {
@@ -48,6 +54,11 @@
   --warn: #735000;
   --error: #ad1420;
   --pb: #116329;
+  --heat-1: #0f8a4a;
+  --heat-2: #0a86a8;
+  --heat-3: #3b5bdb;
+  --heat-4: #8a3fd1;
+  --heat-5: #d2503a;
 }
 
 /* The puzzle's own colours (DESIGN.md section 12): the same in both themes but the white

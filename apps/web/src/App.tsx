@@ -942,6 +942,7 @@ export function App({
     if (route === "#/progress")
       return (
         <Progress
+          app={app}
           view={view}
           dbMessage={dbMessage}
           words={words}

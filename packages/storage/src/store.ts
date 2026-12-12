@@ -275,6 +275,16 @@ export interface Store {
     ): Promise<{ values: Float64Array; startedAt: Float64Array }>;
     scopedSeries(scope: ProgressScope): Promise<ProgressSeries>;
     /**
+     * The `n` solves of a scope, oldest first, that end at one of its series: the solve
+     * started at `end.startedAt` with `end.later` solves of the same start after it in
+     * the series' order (started_at, id). Empty when the scope has fewer before it.
+     */
+    scopedWindow(
+      scope: ProgressScope,
+      end: { startedAt: number; later: number },
+      n: number,
+    ): Promise<Solve[]>;
+    /**
      * 3×3 only (none for another puzzle): read apart, as they cost as much again. Stops
      * between two pages once `signal` is aborted, rejecting with its reason.
      */
@@ -1776,6 +1786,39 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
             values: Float64Array.from(rows, (row) => row.value ?? Infinity),
             startedAt: Float64Array.from(rows, (row) => row.startedAt),
           };
+        }),
+      // Each session's newest solves up to that start, read by its chronological index, and
+      // merged: a few rows a session, however long the history.
+      scopedWindow: (scope, end, n) =>
+        run(async () => {
+          const { startedAt, later } = end;
+          if (
+            !Number.isSafeInteger(n) ||
+            n < 1 ||
+            !Number.isSafeInteger(later) ||
+            later < 0 ||
+            !Number.isFinite(startedAt)
+          )
+            return [];
+          const take = n + later;
+          const rows: SolveRow[] = [];
+          for (const { id } of await scopeSessions(scope))
+            rows.push(
+              ...(await db.all<SolveRow>(
+                `SELECT ${solveFields} FROM solve WHERE session_id = ? AND deleted_at IS NULL
+                  AND started_at <= ? ORDER BY started_at DESC, id DESC LIMIT ?`,
+                [id, startedAt, take],
+              )),
+            );
+          rows.sort(
+            (a, b) =>
+              b.startedAt - a.startedAt ||
+              (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+          );
+          const window = rows.slice(later, take);
+          if (window.length < n || window[0]?.startedAt !== startedAt)
+            return [];
+          return window.reverse().map(solveOf);
         }),
       scopedSeries: (scope) =>
         run(async () => {

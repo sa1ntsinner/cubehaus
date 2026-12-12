@@ -259,6 +259,71 @@ main[data-part="progress"] > [role="alert"] {
 [data-part="progress-official"] {
   color: var(--ink);
 }
+/* A best opens (DESIGN.md section 14): the whole row is the press, its figures as they
+   were, a quiet plate under it on hover and press; a WCA one goes to the person's page
+   on the WCA site. The plate reaches past the row into the gap, at least a finger high. */
+:is([data-part="progress-pbs"], [data-part="progress-official"]) > div {
+  position: relative;
+  isolation: isolate;
+}
+:is([data-part="progress-pbs"], [data-part="progress-official"])
+  :is([data-action="progress-best"], [data-action="progress-wca"]) {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+:is([data-part="progress-pbs"], [data-part="progress-official"])
+  :is([data-action="progress-best"], [data-action="progress-wca"])::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--s2));
+  min-height: 44px;
+  z-index: -1;
+  border-radius: var(--plate-radius-compact);
+  corner-shape: var(--plate-corner);
+  transition: background-color 120ms ease-out;
+}
+@media (hover: hover) {
+  :is([data-part="progress-pbs"], [data-part="progress-official"])
+    :is(
+      [data-action="progress-best"],
+      [data-action="progress-wca"]
+    ):hover::after {
+    background: var(--plate-fill);
+  }
+}
+:is([data-part="progress-pbs"], [data-part="progress-official"])
+  :is(
+    [data-action="progress-best"],
+    [data-action="progress-wca"]
+  ):active::after {
+  background: var(--plate-fill-hover);
+  transition: none;
+}
+:is([data-part="progress-pbs"], [data-part="progress-official"])
+  :is(
+    [data-action="progress-best"],
+    [data-action="progress-wca"]
+  ):focus-visible {
+  outline: none;
+}
+:is([data-part="progress-pbs"], [data-part="progress-official"])
+  :is(
+    [data-action="progress-best"],
+    [data-action="progress-wca"]
+  ):focus-visible::after {
+  outline: 2px solid var(--ring);
+}
 @media (min-width: 1100px) {
   [data-part="progress-pbs"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -335,23 +400,43 @@ main[data-part="progress"] > [role="alert"] {
     transform: scaleY(0);
   }
 }
-[data-stop="fast"] {
-  stop-color: var(--pb);
+/* A chart's colours run from the fastest time to the slowest (DESIGN.md section 14g). */
+[data-stop="1"] {
+  stop-color: var(--heat-1);
 }
-[data-stop="mid"] {
-  stop-color: color-mix(in oklab, var(--pb) 45%, var(--gutter));
+[data-stop="2"] {
+  stop-color: var(--heat-2);
 }
-[data-stop="slow"] {
-  stop-color: var(--gutter);
+[data-stop="3"] {
+  stop-color: var(--heat-3);
 }
-/* The fill under a line: its colour at the top of the plot, nothing at the floor. */
+[data-stop="4"] {
+  stop-color: var(--heat-4);
+}
+[data-stop="5"] {
+  stop-color: var(--heat-5);
+}
+/* The fill under a line is the line's own colours, seen through a mask that thins out
+   towards the floor. */
 [data-stop="area-top"] {
-  stop-color: var(--pb);
-  stop-opacity: 0.34;
+  stop-color: #fff;
+  stop-opacity: 0.46;
 }
 [data-stop="area-floor"] {
-  stop-color: var(--pb);
+  stop-color: #fff;
   stop-opacity: 0;
+}
+/* The line's own light under it. */
+[data-part="progress-glow"] {
+  stroke-width: 7;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: 0.5;
+  filter: blur(9px);
+  pointer-events: none;
+}
+:root[data-theme="light"] [data-part="progress-glow"] {
+  opacity: 0.22;
 }
 /* The best average: a ring on the line in the colour of a record, named under it. */
 [data-part="progress-best"] {
@@ -575,6 +660,10 @@ figure[data-kind="bars"] rect {
 figure[data-kind="bars"] rect[data-tone="faster"] {
   fill: color-mix(in oklab, var(--pb) 66%, var(--line));
 }
+/* Bars along a scale of times take the scale's colours (the fill is on the bar). */
+figure[data-kind="bars"] rect[data-spectrum] {
+  fill-opacity: 0.92;
+}
 figure[data-kind="bars"] rect[data-part="progress-pick"] {
   fill: var(--ink);
 }
@@ -604,9 +693,6 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   stroke-width: 2.25;
   stroke-linejoin: round;
   stroke-linecap: round;
-}
-[data-part="progress-path"][data-tone="pb"] {
-  stroke: var(--pb);
 }
 [data-part="progress-dot"] {
   fill: var(--ground);
@@ -673,16 +759,16 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   fill: var(--line);
 }
 [data-part="progress-calendar"] rect[data-level="1"] {
-  fill: color-mix(in oklab, var(--pb) 32%, var(--line));
+  fill: color-mix(in oklab, var(--heat-4) 50%, var(--line));
 }
 [data-part="progress-calendar"] rect[data-level="2"] {
-  fill: color-mix(in oklab, var(--pb) 54%, var(--line));
+  fill: var(--heat-3);
 }
 [data-part="progress-calendar"] rect[data-level="3"] {
-  fill: color-mix(in oklab, var(--pb) 76%, var(--line));
+  fill: var(--heat-2);
 }
 [data-part="progress-calendar"] rect[data-level="4"] {
-  fill: var(--pb);
+  fill: var(--heat-1);
 }
 [data-part="progress-calendar"]:focus-visible {
   outline: 1px solid var(--gutter);

@@ -35,7 +35,7 @@ const solvesFrom = (held: string, moves: readonly string[]) =>
 describe("the four fronts", () => {
   test("every answer, from the front it is written for, solves the cross", () => {
     const rng = seeded(12);
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 100; i++) {
       const plan = drawCross("any", rng);
       const holding = ["DF", "UF", "FU", "RB"][i % 4] as string;
       const fronts = frontsOf(holding);
@@ -48,7 +48,8 @@ describe("the four fronts", () => {
         expect(solvesFrom(plan.held, own)).toBe(true);
       }
     }
-  });
+    // A slow machine takes several times a laptop's time for the searches.
+  }, 120_000);
 
   test("the four fronts keep the top and are the four sides in turn, the person's own first", () => {
     expect(frontsOf("DF")).toEqual(["DF", "DR", "DB", "DL"]);

@@ -1,0 +1,115 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+// The range of the trend on Progress, and a picked point's solves. Named to end in
+// `layout.spec.ts`, so WebKit runs it too (playwright.config.ts).
+
+const range = (page: Page, value: string) =>
+  page.locator(`[data-action="progress-range"][data-value="${value}"]`);
+const trend = (page: Page) => page.locator('[data-part="progress-trend"]');
+const averageWindow = (page: Page) =>
+  page.locator('dialog[data-part="average-window"]');
+const lines = (page: Page) =>
+  averageWindow(page).locator('[data-part="average-window-lines"] > li');
+/** 8,060 solves, the newest more than 30 days ago (seed.ts). */
+const big = (lang: string) =>
+  `/?state=progress&bulk=8000&lang=${lang}#/progress`;
+
+test.describe("on a phone", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  for (const width of [390, 320])
+    test(`ru, ${width} px: a long history opens on its last 100, the choice stays, a tapped point opens its solves`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(big("ru"));
+      await expect(range(page, "last100")).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect(range(page, "last100")).toHaveText("100 сборок");
+      // Nothing in the last 30 days: that one cannot be chosen.
+      await expect(range(page, "days30")).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      // The whole choice on the screen, no word cut.
+      for (const value of ["last100", "days30", "all"]) {
+        const box = await range(page, value).boundingBox();
+        expect(box && box.x + box.width).toBeLessThanOrEqual(width);
+        expect(
+          await range(page, value).evaluate(
+            (element) => element.scrollWidth <= element.clientWidth,
+          ),
+        ).toBe(true);
+      }
+
+      // A tap on the line picks a point; its readout opens that average's solves.
+      const svg = trend(page).locator("svg");
+      await svg.scrollIntoViewIfNeeded();
+      const box = await svg.boundingBox();
+      if (!box) throw new Error("no plot");
+      await page.touchscreen.tap(
+        box.x + box.width * 0.6,
+        box.y + box.height / 2,
+      );
+      const point = page.locator('[data-action="progress-point"]');
+      await expect(point).toBeVisible();
+      const value = (
+        await point
+          .locator('[data-part="progress-readout-value"]')
+          .textContent()
+      )?.replace("ao100 ", "");
+      expect((await point.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(
+        44,
+      );
+      await point.tap();
+      const win = averageWindow(page);
+      await expect(win).toBeVisible();
+      await expect(win.locator('[data-part="solve-window-time"]')).toHaveText(
+        value ?? "",
+      );
+      await expect(lines(page)).not.toHaveCount(0);
+      await win.evaluate((element) =>
+        Promise.all(element.getAnimations().map(({ finished }) => finished)),
+      );
+      await win.locator('[data-action="dialog-close"]').tap();
+      await expect(win).toHaveCount(0);
+      // Back on Progress with the same point picked.
+      await expect(point).toBeVisible();
+      await expect(
+        point.locator('[data-part="progress-readout-value"]'),
+      ).toHaveText(`ao100 ${value}`);
+
+      // All of it, kept on this device.
+      await range(page, "all").tap();
+      await expect(range(page, "all")).toHaveAttribute("aria-checked", "true");
+      await page.reload();
+      await expect(range(page, "all")).toHaveAttribute("aria-checked", "true");
+    });
+});
+
+test("a short history opens whole; the keys pick a point and open its solves", async ({
+  page,
+}) => {
+  await page.goto("/?state=progress&lang=en#/progress");
+  await expect(range(page, "all")).toHaveAttribute("aria-checked", "true");
+  await expect(range(page, "last100")).toHaveText("Last 100");
+  await trend(page).focus();
+  await page.keyboard.press("ArrowLeft");
+  const point = page.locator('[data-action="progress-point"]');
+  await expect(point).toBeVisible();
+  const value = (
+    await point.locator('[data-part="progress-readout-value"]').textContent()
+  )?.split(" ")[1];
+  await page.keyboard.press("Enter");
+  const win = averageWindow(page);
+  await expect(win).toBeVisible();
+  await expect(win.locator('[data-part="solve-window-time"]')).toHaveText(
+    value ?? "",
+  );
+  await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
+  await expect(point).toBeFocused();
+});

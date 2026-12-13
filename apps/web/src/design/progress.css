@@ -464,16 +464,45 @@ main[data-part="progress"] > [role="alert"] {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
-  translate: var(--s3) 0;
+  translate: calc(var(--s3) + var(--nudge, 0px)) 0;
 }
 :is(
   [data-part="progress-trend"][data-side="end"] [data-part="progress-readout"],
   [data-part="progress-tip"][data-side="end"]
 ) {
-  translate: calc(-100% - var(--s3)) 0;
+  translate: calc(-100% - var(--s3) + var(--nudge, 0px)) 0;
 }
 [data-part="progress-readout"][hidden] {
   display: none;
+}
+/* A point picked and kept: the readout is a button to the solves of that average (the
+   average window); the whole plate is the press. */
+[data-part="progress-readout"][data-open] {
+  padding: 0;
+  pointer-events: auto;
+}
+[data-part="progress-readout"][data-open] > button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-part="progress-readout"][data-open] > button:active {
+  opacity: 0.7;
+}
+[data-part="progress-readout"][data-open] > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 [data-part="progress-readout-value"],
 [data-part="progress-tip"] > span:first-child {
@@ -1001,6 +1030,7 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
     animation: none;
   }
 }
+/* biome-ignore lint/style/noDescendingSpecificity: a different button from the readout's */
 [data-part="progress-ask"] button {
   font: inherit;
   transition: color 120ms ease;
@@ -1247,4 +1277,9 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   [data-part="progress-average"] {
     font-size: 56px;
   }
+}
+/* The range over the trend: room under it for the readout's plate, which stands at the
+   plot's top. */
+[data-part="progress-range"] {
+  margin-block-end: var(--s3);
 }

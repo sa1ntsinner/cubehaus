@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -35,6 +36,7 @@ export function ProgressTrend({
   numbers,
   labels,
   goal = null,
+  onOpen,
 }: {
   name: string;
   keymap: Keymap;
@@ -49,16 +51,43 @@ export function ProgressTrend({
   labels: Text["progress"];
   /** The target time, drawn as a level where it falls inside the plot. */
   goal?: number | null;
+  /** The picked point's solves: its readout is then a button that opens them. */
+  onOpen?: ((point: ProgressPoint, from: HTMLElement) => void) | undefined;
 }) {
   const id = useId().replace(/[^A-Za-z0-9-]/g, "");
   const { ref, width, height } = useProgressSize();
   const [picked, setPicked] = useState<number | null>(null);
+  // A point pressed or reached with the keys stays picked when the pointer goes, so its
+  // readout can be pressed; one under a passing mouse goes with it.
+  const [pinned, setPinned] = useState(false);
   const [resolved, setResolved] = useState<{
     requested: number;
     point: ProgressPoint | null;
   } | null>(null);
   const position = useRef<{ width: number; x: number } | null>(null);
-  const { first, record, start, end } = trend;
+  const button = useRef<HTMLButtonElement>(null);
+  const plate = useRef<HTMLElement>(null);
+  // The readout stays whole inside the plot: on a narrow screen it is wider than the room
+  // beside the crosshair, and is moved in by what would hang over the edge.
+  useLayoutEffect(() => {
+    const element = plate.current;
+    const frame = element?.parentElement;
+    if (!element || !frame || element.hidden) return;
+    element.style.setProperty("--nudge", "0px");
+    const box = element.getBoundingClientRect();
+    const room = frame.getBoundingClientRect();
+    const nudge =
+      box.left < room.left
+        ? room.left - box.left
+        : box.right > room.right
+          ? room.right - box.right
+          : 0;
+    element.style.setProperty("--nudge", `${nudge}px`);
+  });
+  // The line starts where the range does; the best is ringed only when it is inside.
+  const { from: first, start, end } = trend;
+  const record =
+    trend.record && trend.record.index >= first ? trend.record : null;
   const format = useCallback(
     (value: number) =>
       moves ? formatMovesAverage(value) : formatAverage(value, { precision }),
@@ -268,6 +297,7 @@ export function ProgressTrend({
   function clear() {
     position.current = null;
     setPicked(null);
+    setPinned(false);
   }
 
   function pick(x: number) {
@@ -278,12 +308,33 @@ export function ProgressTrend({
   }
 
   function pointerPick(event: PointerEvent<SVGSVGElement>) {
+    // A passing mouse leaves a pinned point as it is.
+    if (
+      pinned &&
+      event.type === "pointermove" &&
+      event.pointerType === "mouse" &&
+      event.buttons === 0
+    )
+      return;
+    if (event.type === "pointerdown") setPinned(true);
     const rect = event.currentTarget.getBoundingClientRect();
     if (rect.width > 0)
       pick(((event.clientX - rect.left) * width) / rect.width);
   }
 
   function keyPick(event: KeyboardEvent<HTMLElement>) {
+    if (event.target !== event.currentTarget) return;
+    if (
+      (event.key === "Enter" || event.key === " ") &&
+      onOpen &&
+      selected &&
+      button.current
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      onOpen(selected, button.current);
+      return;
+    }
     const action = (["previous", "next", "first", "last"] as const).find((id) =>
       actionKey(keymap, `chart.${id}`, event),
     );
@@ -291,6 +342,7 @@ export function ProgressTrend({
     event.preventDefault();
     event.stopPropagation();
     if (!plot) return;
+    setPinned(true);
     if (action === "first") pick(plot.left);
     else if (action === "last") pick(plot.right);
     else {
@@ -353,7 +405,7 @@ export function ProgressTrend({
         onPointerMove={pointerPick}
         onPointerDown={pointerPick}
         onPointerLeave={(event) => {
-          if (event.pointerType === "mouse") clear();
+          if (event.pointerType === "mouse" && !pinned) clear();
         }}
         onPointerCancel={clear}
       >
@@ -371,13 +423,31 @@ export function ProgressTrend({
           </>
         )}
       </svg>
-      <figcaption data-part="progress-readout" hidden={!readout}>
-        {readout && (
-          <>
-            <span data-part="progress-readout-value">{readout.value}</span>{" "}
-            <span data-part="progress-readout-solve">{readout.solve}</span>
-          </>
-        )}
+      <figcaption
+        ref={plate}
+        data-part="progress-readout"
+        data-open={onOpen && pinned && readout ? "" : undefined}
+        hidden={!readout}
+      >
+        {readout &&
+          (onOpen && pinned && selected ? (
+            // Picked and kept: the readout opens the solves of that average.
+            <button
+              ref={button}
+              type="button"
+              data-action="progress-point"
+              aria-haspopup="dialog"
+              onClick={(click) => onOpen(selected, click.currentTarget)}
+            >
+              <span data-part="progress-readout-value">{readout.value}</span>{" "}
+              <span data-part="progress-readout-solve">{readout.solve}</span>
+            </button>
+          ) : (
+            <>
+              <span data-part="progress-readout-value">{readout.value}</span>{" "}
+              <span data-part="progress-readout-solve">{readout.solve}</span>
+            </>
+          ))}
       </figcaption>
     </figure>
   );

@@ -8,14 +8,25 @@ import { crossLengths } from "@cubehaus/cube/cross";
 import type { ProgressScope, ProgressSeries, Store } from "@cubehaus/storage";
 import { type Coach, coach } from "./coach";
 import { type DailyTotal, dailyMedians, dailyTotals, localDayKey } from "./day";
-import { type ProgressStat, progressDetails } from "./progress-data";
+import {
+  laterAtSameStart,
+  type ProgressStat,
+  progressDetails,
+} from "./progress-data";
+import { chosenRange, type ProgressRange, rangeStarts } from "./progress-range";
 import {
   type ProgressPeriod,
   type ProgressViews,
   progressViews,
 } from "./progress-views";
 
-export type ProgressPoint = { index: number; startedAt: number; value: number };
+export type ProgressPoint = {
+  index: number;
+  startedAt: number;
+  value: number;
+  /** Solves after it started at the same moment: where its solves are in the store. */
+  later: number;
+};
 
 export type ProgressRequest = {
   revision: number;
@@ -29,6 +40,8 @@ export type ProgressRequest = {
   precision?: 2 | 3;
   /** 3×3: the colour held at the bottom, for solves with no cross colour of their own. */
   crossColour?: CrossColour | undefined;
+  /** The trend's range as this device chose it (progress-range.ts); none: the default. */
+  range?: string | null;
 };
 
 type Details = ReturnType<typeof progressDetails>;
@@ -42,6 +55,10 @@ export type ProgressModel = {
     name: ProgressStat;
     value: number;
     first: number;
+    /** The range drawn, where its line starts, and where each range would start. */
+    range: ProgressRange;
+    from: number;
+    ranges: Record<ProgressRange, number>;
     record: ProgressPoint | null;
     start: ProgressPoint | null;
     end: ProgressPoint | null;
@@ -87,6 +104,7 @@ function point(
     index,
     startedAt: dates[index] as number,
     value: values[index] as number,
+    later: laterAtSameStart(dates, index),
   };
 }
 
@@ -222,6 +240,7 @@ export function createProgressReader(store: Store) {
         options.period ?? null,
         options.precision ?? 2,
         options.crossColour ?? null,
+        options.range ?? null,
         options.timeZone,
         localDayKey(options.now, options.timeZone),
       ]);
@@ -249,12 +268,14 @@ export function createProgressReader(store: Store) {
       });
       const selected = details.current;
       const values = selected?.series ?? new Float64Array();
-      const result = sample(
-        values,
+      const ranges = rangeStarts(
         data.startedAt,
         selected?.first ?? 0,
-        width,
+        options.now,
       );
+      const range = chosenRange(options.range, ranges, data.values.length);
+      const from = ranges[range];
+      const result = sample(values, data.startedAt, from, width);
       const at = (index: number | undefined) =>
         index === undefined ? null : point(values, data.startedAt, index);
       const kind = eventInfo(scope.event).kind;
@@ -283,12 +304,15 @@ export function createProgressReader(store: Store) {
           name: selected.name,
           value: selected.value,
           first: selected.first,
+          range,
+          from,
+          ranges,
           record: at(selected.record),
           start: at(result.finite[0]),
           end: at(result.finite.at(-1)),
           comparisons: selected.comparisons,
           dnf: values
-            .subarray(selected.first)
+            .subarray(from)
             .reduce((n, value) => n + (value === Infinity ? 1 : 0), 0),
         },
         series: result.points,

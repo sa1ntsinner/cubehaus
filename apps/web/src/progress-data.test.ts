@@ -310,7 +310,12 @@ test("folder scope interleaves ties and ignores deleted sessions", async () => {
     expect([...raw.startedAt]).toEqual([1000, 1000, 2000, 2000, 3000]);
     expect(await reader.counts(1)).toEqual({ [a.id]: 3, [b.id]: 2, [c.id]: 1 });
     const point = await reader.point(first.key, 4);
-    expect(point).toEqual({ index: 4, startedAt: 3000, value: 12000 });
+    expect(point).toEqual({
+      index: 4,
+      startedAt: 3000,
+      value: 12000,
+      later: 0,
+    });
 
     await store.sessions.remove(b.id);
     expect(
@@ -477,4 +482,67 @@ test("G4: Automatic picks the longest average that has a value, not one that is 
   });
   expect(asked.current?.name).toBe("ao12");
   expect(asked.current?.value).toBe(Infinity);
+});
+
+test("a range moves where the trend starts, not the average: the first point counts the solves before it", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    const store = createStore(db, () => 0);
+    const session = await store.sessions.create({
+      name: "Practice",
+      event: "333",
+    });
+    const day = 86_400_000;
+    const now = 1000 * day;
+    const times = Array.from(
+      { length: 400 },
+      (_, i) => 10_000 + ((i * 37) % 11) * 300,
+    );
+    await store.solves.addImported(
+      times.map((timeMs, index) => ({
+        id: String(index).padStart(4, "0"),
+        sessionId: session.id,
+        event: session.event,
+        timeMs,
+        plus2: 0,
+        dnf: false,
+        scramble: "R U",
+        startedAt: now - (399 - index) * day,
+        inspectionMs: null,
+        comment: null,
+        input: "imported" as const,
+        importSource: "test",
+        importHash: String(index),
+      })),
+    );
+    const reader = createProgressReader(store);
+    const scope = { kind: "session", id: session.id, event: "333" } as const;
+    const ask = (range: string | null) =>
+      reader.readProgress(scope, {
+        revision: 1,
+        now,
+        width: 1000,
+        stat: "ao12",
+        timeZone: "UTC",
+        range,
+      });
+    const long = await ask(null);
+    // 400 solves: the default is the last 100.
+    expect(long.trend?.range).toBe("last100");
+    expect(long.trend?.from).toBe(300);
+    expect(long.series[0]?.index).toBe(300);
+    // The first point is the ao12 of solves 289 to 300, not one started at 300.
+    expect(long.series[0]?.value).toBeCloseTo(
+      statOf(Float64Array.from(times.slice(289, 301)), { kind: "ao", n: 12 }),
+    );
+    const all = await ask("all");
+    expect(all.trend?.from).toBe(11);
+    expect(all.trend?.value).toBe(long.trend?.value);
+    const month = await ask("days30");
+    expect(month.trend?.from).toBe(369);
+    expect(month.trend?.ranges).toEqual({ last100: 300, days30: 369, all: 11 });
+  } finally {
+    await db.close();
+  }
 });

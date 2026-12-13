@@ -49,6 +49,12 @@ import {
   recallProgress,
   rememberProgress,
 } from "../progress-memory";
+import {
+  type ProgressRange,
+  progressRangeKey,
+  progressRanges,
+  rangeOpen,
+} from "../progress-range";
 import { type ProgressPeriod, progressPeriods } from "../progress-views";
 import { createProgressReader, type ProgressModel } from "../progress-worker";
 import type { Text } from "../text";
@@ -213,6 +219,14 @@ export function Progress({
   const [stat, setStat] = useState<ProgressStat | null>(null);
   // The days the habits are counted over; none until one is picked (the worker's pick).
   const [period, setPeriod] = useState<ProgressPeriod | null>(null);
+  // The trend's range as this device last chose it; none: the default (progress-range.ts).
+  const [range, setRange] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(progressRangeKey);
+    } catch {
+      return null;
+    }
+  });
   const [width, setWidth] = useState(sampleWidth);
   const [now] = useState(Date.now);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -340,6 +354,7 @@ export function Progress({
       now,
       precision,
       crossColour,
+      range,
     }),
     [
       scope,
@@ -351,6 +366,7 @@ export function Progress({
       now,
       precision,
       crossColour,
+      range,
     ],
   );
 
@@ -441,7 +457,12 @@ export function Progress({
    * average in the average window over its own solves. Those work on the session open on
    * the timer, so a best of another session opens that one there for the while.
    */
-  const openBest = async (best: Best, row: HTMLElement) => {
+  const openBest = async (
+    best: Pick<Best, "name" | "at" | "later">,
+    row: HTMLElement,
+    /** A best of the scope, or any average of the trend (a point picked on it). */
+    isBest = true,
+  ) => {
     if (!app || !store || !scope || windowUp.current) return;
     windowUp.current = true;
     setHeld(revision);
@@ -483,7 +504,7 @@ export function Progress({
               back,
               request: {
                 name: best.name,
-                best: true,
+                best: isBest,
                 solve: end,
                 solves,
                 fixed: true,
@@ -1008,6 +1029,33 @@ export function Progress({
               )}
             </section>
             <div data-part="progress-main">
+              {/* How much of the history the line takes; the average stays the same. */}
+              {current?.record && details.count - current.first >= 2 && (
+                <Segmented
+                  part="progress-range"
+                  size="compact"
+                  options={progressRanges}
+                  value={current.range}
+                  label={labels.range.label}
+                  name={(each) => labels.range[each]}
+                  onChange={(each) => {
+                    if (!rangeOpen(current.ranges[each], details.count)) return;
+                    setRange(each);
+                    try {
+                      localStorage.setItem(progressRangeKey, each);
+                    } catch {}
+                  }}
+                  item={(each: ProgressRange) => ({
+                    "data-action": "progress-range",
+                    "aria-disabled": rangeOpen(
+                      current.ranges[each],
+                      details.count,
+                    )
+                      ? undefined
+                      : "true",
+                  })}
+                />
+              )}
               {/* One average is one dot in an empty plot: until there are two, say when
                   the line starts. */}
               {current?.record && details.count - current.first < 2 && (
@@ -1021,7 +1069,7 @@ export function Progress({
                   // What the model on show was asked, not the model's key: that holds the
                   // history's revision, and a second read of the same chart would draw it
                   // anew under the pointer.
-                  key={`${JSON.stringify(result?.request.scope)}-${result?.request.width}-${current.name}-${details.count}`}
+                  key={`${JSON.stringify(result?.request.scope)}-${result?.request.width}-${current.name}-${current.range}-${details.count}`}
                   name={text[current.name]}
                   series={details.series}
                   trend={current}
@@ -1033,6 +1081,20 @@ export function Progress({
                   numbers={numbers}
                   labels={labels}
                   goal={kind === "time" ? target : null}
+                  onOpen={
+                    app
+                      ? (point, from) =>
+                          void openBest(
+                            {
+                              name: current.name,
+                              at: point.startedAt,
+                              later: point.later,
+                            },
+                            from,
+                            false,
+                          )
+                      : undefined
+                  }
                 />
               )}
               {current?.record &&

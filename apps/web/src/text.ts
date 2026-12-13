@@ -490,6 +490,13 @@ const en = {
         distant: "more than a year away",
       },
     },
+    /** How much of the history the trend draws (progress-range.ts). */
+    range: {
+      label: "Range",
+      last100: "Last 100",
+      days30: "30 days",
+      all: "All",
+    },
     loading: "Loading progress…",
     failed: "Progress could not be loaded.",
     scope: {
@@ -1778,6 +1785,12 @@ const ru: Text = {
         rising: "в последнее время медленнее",
         distant: "больше чем через год",
       },
+    },
+    range: {
+      label: "Отрезок",
+      last100: "100 сборок",
+      days30: "30 дней",
+      all: "Всё",
     },
     loading: "Загрузка прогресса…",
     failed: "Не удалось загрузить прогресс.",

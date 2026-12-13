@@ -19,7 +19,11 @@ const test = base.extend({
 
 test("X-cross opens when its saved level cannot be read", async ({ page }) => {
   const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  // WebKit's notice of a layout that settles a frame later is not an error of the app.
+  page.on("pageerror", (error) => {
+    if (!error.message.startsWith("ResizeObserver loop completed"))
+      errors.push(error.message);
+  });
   await expect(sessionButton(page)).toBeEnabled();
   await page.evaluate(() => {
     const send = Worker.prototype.postMessage;

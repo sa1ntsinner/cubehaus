@@ -18,6 +18,10 @@ async function addCeiling(page: Page, target: string) {
   await page.keyboard.press("KeyG");
   await expect(page).toHaveURL(/#\/today$/);
   const kind = page.locator('[data-part="goal-kind"][data-value="solves-max"]');
+  // An empty day shows its start first: the kinds open from "Choose an exercise".
+  const choose = page.locator('[data-action="today-choose"]');
+  await expect(choose.or(kind).first()).toBeVisible();
+  if (await choose.isVisible()) await choose.click();
   await kind.click();
   await page.keyboard.type(target);
   await page.keyboard.press("Enter");

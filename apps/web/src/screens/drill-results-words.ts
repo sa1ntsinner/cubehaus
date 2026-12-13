@@ -19,7 +19,8 @@ const en = {
   angles: "By angle",
   title: "Drill results",
   close: "Drill",
-  pool: (done: number, of: number) => `${done} of ${of} done today`,
+  // The cases done for today out of those drilled: named, so it is not read as a goal.
+  pool: (done: number, of: number) => `Cases for today: ${done} of ${of}`,
   allDone: "Every case is done for today.",
   keep: "Keep drilling",
   count: (m: Mastery) =>
@@ -81,7 +82,7 @@ const ru: typeof en = {
   results: "Результаты",
   title: "Результаты тренировки",
   close: "Тренировка",
-  pool: (done, of) => `Готово на сегодня: ${done} из ${of}`,
+  pool: (done, of) => `Случаи на сегодня: ${done} из ${of}`,
   allDone: "На сегодня все случаи отработаны.",
   keep: "Продолжить",
   count: (m) =>

@@ -62,6 +62,18 @@
 [data-state="done"] [data-part="today-summary"] {
   color: var(--pb);
 }
+/* A line alone (all done, a rest day) keeps no room for a plate that is not there. */
+[data-part="today-top"]:not(:has(> button)) {
+  min-height: 0;
+}
+/* The goal that leads: what is left of it, then the one plate that goes on with it. */
+[data-part="today-left"] {
+  margin: 0;
+  font: 600 22px / 1.25 var(--font-ui);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
 [data-action="today-start"] {
   max-width: 100%;
 }
@@ -168,9 +180,6 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-[data-part="goal"][data-next] [data-part="goal-name"] {
-  font-weight: 600;
 }
 [data-part="goal-count"] {
   display: inline-flex;
@@ -453,13 +462,6 @@
   }
 }
 
-/* ---- ready plans and the first visit ---- */
-[data-part="today-lead"] {
-  max-width: 34em;
-  margin: 0 0 var(--s6);
-  font: 500 20px / 1.35 var(--font-ui);
-  color: var(--ink);
-}
 [data-part="today-starters"] > [data-look="group"] > li {
   position: relative;
   list-style: none;
@@ -473,9 +475,6 @@
   right: 0;
   height: 1px;
   background: var(--group-rule);
-}
-[data-action="today-starter"] {
-  font-size: 16px;
 }
 [data-action="today-starter"]:first-child {
   border-radius: 0;
@@ -684,24 +683,6 @@
   color: var(--dim);
 }
 
-/* The first visit uses the window: the ready plans beside one's own. */
-[data-state="empty"] [data-part="today-body"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-[data-part="today-first"] {
-  display: grid;
-  gap: var(--s6) var(--s8);
-  align-items: start;
-}
-[data-part="today-first"] > section {
-  margin-top: 0;
-}
-@media (min-width: 1100px) {
-  [data-part="today-first"] {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   [data-part="goal-fill"] {
     transition: none;
@@ -742,51 +723,6 @@
   border-radius: var(--group-r);
 }
 
-/* ---- the day drawn (2026-12-12): the count, and a sticker for each goal ---- */
-[data-part="today-stand"] {
-  display: flex;
-  align-items: center;
-  gap: var(--s4);
-  min-width: 0;
-}
-[data-part="today-figure"] {
-  flex: none;
-  font: 600 40px / 1 var(--font-ui);
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-[data-part="today-figure"] > span {
-  color: var(--gutter);
-}
-[data-part="today-stickers"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  min-width: 0;
-}
-[data-part="today-sticker"] {
-  position: relative;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  corner-shape: var(--plate-corner);
-  background: var(--plate-fill);
-  box-shadow: inset 0 0 0 1px var(--plate-edge);
-  overflow: hidden;
-}
-[data-part="today-sticker"]::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--ink) 55%, var(--ground));
-  transform: scaleY(var(--share, 0));
-  transform-origin: center bottom;
-  transition: transform 420ms var(--ease);
-}
-[data-part="today-sticker"][data-done]::after {
-  background: var(--pb);
-}
 [data-part="today-actions"] > [data-look="icon"] > svg {
   width: 20px;
   height: 20px;
@@ -849,4 +785,87 @@
   [data-part="today-body"] {
     gap: var(--s3);
   }
+}
+
+/* ---- the goals reached, folded into one line ---- */
+[data-part="today-done"] {
+  margin-top: var(--s3);
+}
+[data-action="today-done"] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0 var(--s3) 0 var(--s4);
+  border-radius: 16px;
+  corner-shape: var(--plate-corner);
+  background: var(--line);
+  color: var(--ink);
+  font: 500 17px / 1.3 var(--font-ui);
+  list-style: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--colour-t);
+}
+[data-action="today-done"]::-webkit-details-marker {
+  display: none;
+}
+@media (hover: hover) {
+  [data-action="today-done"]:hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 4%);
+  }
+}
+[data-action="today-done"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-part="today-done"][open] > [data-action="today-done"] {
+  margin-bottom: var(--s3);
+}
+[data-part="today-done"][open] > [data-action="today-done"] svg {
+  rotate: 180deg;
+}
+
+/* ---- an empty plan: the goal ready in place, then the other ways in ---- */
+[data-state="empty"] [data-part="today-plan"] {
+  margin-bottom: var(--s5);
+}
+[data-part="today-ways"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+/* A ready plan is a row that adds it: its name, its goals under or beside it. Its own
+   look here, as Settings' rows are not on this page. */
+[data-action="today-starter"] {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding: var(--s2) var(--s4);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 16px / 1.35 var(--font-ui);
+  text-align: start;
+  cursor: pointer;
+  --press: 1;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--colour-t);
+}
+@media (hover: hover) {
+  [data-action="today-starter"]:not(:disabled):hover {
+    background: color-mix(in srgb, var(--line), var(--ink) 5%);
+  }
+}
+[data-action="today-starter"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--group-r);
 }

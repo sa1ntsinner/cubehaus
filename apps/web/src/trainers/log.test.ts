@@ -288,10 +288,37 @@ describe("the solver's worker", () => {
       value: { cross: plan.cross },
     });
     // A scramble for the cross trainer, the same for the same seed.
-    const cross = handlePlan({ id: 9, type: "cross", level: "seven", seed: 4 });
-    expect(cross).toEqual(
-      handlePlan({ id: 9, type: "cross", level: "seven", seed: 4 }),
+    const ask = { id: 9, type: "cross", level: "seven", seed: 4 } as const;
+    const cross = handlePlan(ask);
+    expect(cross).toEqual(handlePlan(ask));
+    // Its answers from every front, asked apart, quickest first.
+    const answered = handlePlan({
+      id: 11,
+      type: "answers",
+      held: cross.ok ? (cross.value as { held: string }).held : "",
+      holding: "DF",
+      fronts: ["DF", "DR", "DB", "DL"],
+    });
+    const answers = answered.ok
+      ? (answered.value as { seconds: number }[])
+      : [];
+    expect(answers.length).toBeGreaterThan(0);
+    expect(answers.map((a) => a.seconds)).toEqual(
+      answers.map((a) => a.seconds).sort((a, b) => a - b),
     );
+    const fronted = handlePlan({
+      id: 10,
+      type: "fronts",
+      answers: [["B", "R"]],
+      holding: "DF",
+      fronts: ["DF", "DR", "DB", "DL"],
+    });
+    // A B turn is not the quickest way: another front turns it as another face.
+    const [best] = fronted.ok
+      ? (fronted.value as { holding: string; moves: string[] }[])
+      : [];
+    expect(best?.holding).not.toBe("DF");
+    expect(best?.moves.some((move) => move.startsWith("B"))).toBe(false);
     expect(cross.ok && (cross.value as { cross: string[] }).cross).toHaveLength(
       7,
     );

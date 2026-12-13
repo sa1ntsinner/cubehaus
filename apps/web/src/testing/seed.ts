@@ -26,6 +26,7 @@ import {
   viewSizesKey,
 } from "../view-size";
 import { history as madeHistory } from "./coach-history";
+import { seedCompetition } from "./competition-seed";
 import { seedAdvice, seedGoals } from "./goals-seed";
 import { seedMarks } from "./marks-seed";
 import { performanceSolve } from "./performance-data";
@@ -795,6 +796,7 @@ export async function openSeed(seed: Seed): Promise<DbState> {
       session.id,
     );
   if (seed.state === "goals-marks") await seedMarks(store, session.id);
+  if (seed.state === "competition-rounds") await seedCompetition(store);
   if (seed.state.startsWith("weak-"))
     await seedWeak(store, seed.state, session.id);
   if (seed.state.startsWith("advice-"))

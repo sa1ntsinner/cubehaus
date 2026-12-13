@@ -431,14 +431,24 @@ main[data-part="train"]
 [data-part="train-algs-wait"] {
   visibility: hidden;
 }
+/* The open case's drill, the primary, before its notes and its other algorithms; adding
+   it to the drills beside it. */
 [data-part="train-case-actions"] {
-  margin: var(--s5) 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin: var(--s5) 0 var(--s4);
 }
 
+/* A wide window: the cases keep a grid's comfortable width (eight tiles or so, not one
+   long row), and the open case takes the rest. */
 @media (min-width: 900px) {
+  [data-part="train-cases"] {
+    max-width: 720px;
+  }
   [data-part="train-learn"][data-open] {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 720px) minmax(360px, 1fr);
     gap: var(--s7);
     align-items: start;
   }
@@ -462,6 +472,16 @@ main[data-part="train"]
 }
 
 /* ---- Drill and Review: one case at a time, in the middle ---- */
+/* One case drilled on its own: its name, and the way on to the pool. */
+[data-part="train-only"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s4);
+  margin: var(--s5) 0 0;
+  font: 600 17px / 24px var(--font-ui);
+  color: var(--ink);
+}
 [data-part="train-empty"] {
   margin: var(--s6) 0 0;
   max-width: 52ch;
@@ -972,6 +992,30 @@ main[data-part="train"] [data-action="train-set-open"] {
 @media (max-width: 359px) {
   [data-part="train-sets"][data-many] {
     display: none;
+  }
+  /* The puzzle joins the way back and the set's plate on the first line, so the three
+     modes have the whole second line and no word fades (Russian at 320). */
+  [data-part="train-modes"] {
+    display: contents;
+  }
+  main[data-part="train"] > nav {
+    order: -3;
+  }
+  main[data-part="train"] [data-action="train-set-open"][data-many] {
+    order: -2;
+  }
+  [data-part="train-modes"] > [data-action="train-puzzle"] {
+    order: -1;
+    margin-inline-start: var(--s3);
+  }
+  [data-part="train-mode-tabs"][data-tabs] {
+    flex: 0 0 100%;
+    margin-top: var(--s3);
+  }
+  /* A puzzle with few sets (the 2×2's three) keeps them as a row: it is the second line,
+     under the way back and the puzzle, then the modes. */
+  [data-part="train-sets"]:not([data-many]) {
+    margin: var(--s3) 0 0;
   }
   main[data-part="train"] [data-action="train-set-open"][data-many] {
     display: inline-flex;

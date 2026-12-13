@@ -31,33 +31,42 @@ import { backToTimer } from "../navigation";
 import { wakeLockHost } from "../phone-app";
 import { formatRunning, inspectionDisplay } from "../running";
 import { Choice } from "../screens/Choice";
+import { Segmented } from "../screens/Segmented";
 import { Moves } from "../screens/Timer";
 import type { Text } from "../text";
 import { useStored } from "../trainers/shared";
 import { keepAwake } from "../wake-lock";
+import { RoundTimes } from "./RoundTimes";
 import {
   abandon,
   addScramble,
   begin,
   COMPETITION_EVENTS,
   callMode,
-  countOf,
   createRun,
   declare,
+  droppedOf,
+  finish,
+  moreRounds,
   nextRound,
-  PER_ROUND,
+  pauseLeadsOn,
   penaltyOpen,
+  perRound,
   placeOf,
   ROUNDS,
   type Run,
+  type RunLength,
   type RunSolve,
+  readLength,
   record,
   resultText,
   resume,
   roundAverage,
+  roundFormat,
+  roundsOf,
   scrambleNow,
+  scramblesWanted,
   summaryOf,
-  TOTAL,
 } from "./run";
 import { liveRun, readRuns, saveRun } from "./store";
 import { type CompetitionWords, competitionWords } from "./words";
@@ -66,6 +75,24 @@ import "./competition.css";
 import "./behavior.css";
 
 const TEST = import.meta.env.VITE_TEST_HOOKS === "1";
+
+/** One round or five: a choice of this device's, not synced (the browser keeps it). */
+const LENGTH_KEY = "cubehaus.competition.rounds";
+const LENGTHS = ["1", "5"] as const;
+function readKept(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function keep(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Then it is chosen for this visit only.
+  }
+}
 /** Where the mouse may time as Space does: the large figure (DESIGN.md section 18). */
 const FIGURE = '[data-part="competition"] [data-part="comp-figure"]';
 const isCompetitionEvent = (value: string): value is EventId =>
@@ -103,13 +130,14 @@ async function drawScramble(event: EventId): Promise<string> {
 }
 
 /**
- * The competition run (DESIGN.md section 14e, `#/competition`): five rounds of an average
- * of five, timed as the timer times, on the timer's own parts: its machine
- * (`@cubehaus/timer`), its keys and touch (`input/keyboard.ts`, `input/touch.ts`), the
- * inspection count and the judge's calls. Inspection is the official 15 seconds whatever
- * the person's setting. A solve is timed once: no delete, no re-solve, no skipped
- * scramble; a +2 or a DNF is declared on the newest solve until the next attempt begins.
- * Between rounds the round's average stands until Space, Enter or a tap goes on. The run
+ * The competition run (DESIGN.md section 14e, `#/competition`): one round or five of the
+ * event's own format (an average of five, or a mean of three), timed as the timer times,
+ * on the timer's own parts: its machine (`@cubehaus/timer`), its keys and touch
+ * (`input/keyboard.ts`, `input/touch.ts`), the inspection count and the judge's calls.
+ * Inspection is the official 15 seconds whatever the person's setting. A solve is timed
+ * once: no delete, no re-solve, no skipped scramble; a +2 or a DNF is declared on the
+ * newest solve until the next attempt begins. After a round its result stands until the
+ * next round or the finish is chosen; each finished round is a result of its own. The run
  * is kept apart from the sessions (run.ts, store.ts); opened again, it goes on where it
  * stopped, or is abandoned on purpose.
  */
@@ -133,6 +161,11 @@ export function Competition({
     "competition.event",
     "333",
     isCompetitionEvent,
+  );
+
+  // One round or five: this device's own choice, kept for next time.
+  const [length, setLength] = useState<RunLength>(() =>
+    readLength(readKept(LENGTH_KEY)),
   );
 
   // The run on screen: going on, or just finished (its results stand until it is left).
@@ -183,10 +216,22 @@ export function Competition({
         () => {},
       );
   }, [run, settings]);
-  const change = (next: Run) => {
+  /**
+   * A change to the run. One that changes the screen (a start, the next round, Finish,
+   * Abandon) is written before it is drawn, so a page left at once keeps it (store.ts
+   * journals it synchronously); one made by the press or the release that times is
+   * written once the screen has drawn it.
+   */
+  const change = (next: Run, at: "now" | "drawn" = "drawn") => {
     if (next === current.current) return;
     current.current = next;
-    unsaved.current = true;
+    if (at === "now" && settings) {
+      unsaved.current = false;
+      void saveRun(settings, next).then(
+        () => setKept(next),
+        () => {},
+      );
+    } else unsaved.current = true;
     setRun(next);
   };
 
@@ -199,7 +244,14 @@ export function Competition({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new scramble or run draws the next.
   useEffect(() => {
     const now = current.current;
-    if (!now || !live || drawing.current || drawn >= TOTAL || failed) return;
+    if (
+      !now ||
+      !live ||
+      drawing.current ||
+      drawn >= scramblesWanted(now) ||
+      failed
+    )
+      return;
     drawing.current = true;
     void drawScramble(now.event).then(
       (scramble) => {
@@ -212,7 +264,7 @@ export function Competition({
         setFailed(true);
       },
     );
-  }, [runId, live, drawn, failed]);
+  }, [runId, live, drawn, failed, run?.stage]);
 
   // The timer's machine, as the timer runs it.
   const [state, setState] = useState<TimerState>(createTimerState);
@@ -351,14 +403,16 @@ export function Competition({
     return false;
   };
 
-  const goOn = () => {
+  /** From the pause: `next` round, or `finish` here; the pause's primary when not said. */
+  const goOn = (way?: "next" | "finish") => {
     const now = current.current;
     if (now?.stage !== "pause") return;
+    const next = way ? way === "next" && moreRounds(now) : pauseLeadsOn(now);
     // The new round starts from an empty figure; the stopped time was the last round's.
     machine.current = createTimerState();
     setState(machine.current);
     setSaid("");
-    change(nextRound(now, Date.now()));
+    change(next ? nextRound(now, Date.now()) : finish(now, Date.now()), "now");
   };
 
   latest.current = { dispatch, handle };
@@ -475,7 +529,7 @@ export function Competition({
     machine.current = createTimerState();
     setState(machine.current);
     setSaid("");
-    change(createRun(newId(Date.now()), event, Date.now()));
+    change(createRun(newId(Date.now()), event, Date.now(), length), "now");
   };
 
   // Before a run: Space or Enter starts it, as the plate does.
@@ -506,7 +560,7 @@ export function Competition({
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [choosing, chosen]);
+  }, [choosing, chosen, length]);
 
   // The new round's figure and the start's: the focus is the page's, so Space times.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the stage changes.
@@ -540,7 +594,24 @@ export function Competition({
       <main data-part="competition" data-look="page" data-stage="start">
         {header}
         <section data-part="comp-start" data-no-timer="">
-          <p data-part="comp-format">{c.format}</p>
+          <div data-part="comp-length-row">
+            <Segmented
+              part="comp-length"
+              options={LENGTHS}
+              value={length === 5 ? "5" : "1"}
+              label={c.rounds}
+              name={(each) => (each === "1" ? c.one : c.five)}
+              onChange={(each) => {
+                const next = readLength(each);
+                setLength(next);
+                keep(LENGTH_KEY, String(next));
+              }}
+              item={(each) => ({
+                "data-action": "competition-length",
+                "data-length": each,
+              })}
+            />
+          </div>
           <Choice
             value={chosen}
             data-look="menu"
@@ -597,13 +668,13 @@ export function Competition({
     );
 
   const place = placeOf(run);
-  const round = run.solves.slice(
-    place.round * PER_ROUND,
-    (place.round + 1) * PER_ROUND,
-  );
+  const per = perRound(run.event);
+  const format = roundFormat(run.event);
+  const round = run.solves.slice(place.round * per, (place.round + 1) * per);
   const scramble = scrambleNow(run);
   const pause = run.stage === "pause";
-  const average = pause ? roundAverage(round, precision) : Number.NaN;
+  const average = pause ? roundAverage(round, precision, format) : Number.NaN;
+  const leads = pause && pauseLeadsOn(run);
   const newest = round.at(-1);
   const settled = phase === "idle" || phase === "stopped";
   const open = settled && penaltyOpen(run);
@@ -647,19 +718,12 @@ export function Competition({
     if (phase === "ready") return touch ? "" : c.letGo;
     if (shownInspection?.penalty === "dnf") return c.over17;
     if (!settled) return "";
-    if (pause) return c.ao5;
+    if (pause) return format;
     if (scramble === null) return failed ? c.noScramble : c.preparing;
     if (run.solves.length === 0 && !touch) return c.pressSpace;
     return "";
   })();
-  const dropped = new Set<number>();
-  if (round.length === PER_ROUND) {
-    const values = round.map((solve) => countOf(solve, precision));
-    const order = values.map((value, index) => ({ value, index }));
-    order.sort((a, b) => a.value - b.value || a.index - b.index);
-    dropped.add((order[0] as { index: number }).index);
-    dropped.add((order.at(-1) as { index: number }).index);
-  }
+  const dropped = droppedOf(round, precision, format);
 
   return (
     <main
@@ -676,15 +740,17 @@ export function Competition({
     >
       {header}
       <p data-part="comp-place" data-no-timer="" data-round={place.round + 1}>
-        {c.roundOf(place.round + 1, ROUNDS)}
+        {run.rounds === ROUNDS
+          ? c.roundOf(place.round + 1, ROUNDS)
+          : c.round(place.round + 1)}
       </p>
       <ol data-part="comp-times" aria-label={c.round(place.round + 1)}>
-        {Array.from({ length: PER_ROUND }, (_, index) => {
+        {Array.from({ length: per }, (_, index) => {
           const solve = round[index];
           const due = !pause && index === round.length;
           return (
             <li
-              // biome-ignore lint/suspicious/noArrayIndexKey: five fixed places.
+              // biome-ignore lint/suspicious/noArrayIndexKey: the round's fixed places.
               key={index}
               data-solve={index + 1}
               data-due={due || undefined}
@@ -784,7 +850,7 @@ export function Competition({
               onClick={() => {
                 setAsking(false);
                 if (current.current)
-                  change(abandon(current.current, Date.now()));
+                  change(abandon(current.current, Date.now()), "now");
               }}
             >
               {c.abandon}
@@ -801,16 +867,28 @@ export function Competition({
           </p>
         ) : (
           <>
-            {pause && (
+            {pause && moreRounds(run) && (
               <button
                 type="button"
                 data-action="competition-next"
                 data-look="plate"
-                data-weight="primary"
-                aria-keyshortcuts="Space Enter"
-                onClick={goOn}
+                data-weight={leads ? "primary" : undefined}
+                aria-keyshortcuts={leads ? "Space Enter" : undefined}
+                onClick={() => goOn("next")}
               >
-                {run.solves.length >= TOTAL ? c.results : c.nextRound}
+                {c.nextRound}
+              </button>
+            )}
+            {pause && (
+              <button
+                type="button"
+                data-action="competition-finish"
+                data-look="plate"
+                data-weight={leads ? undefined : "primary"}
+                aria-keyshortcuts={leads ? undefined : "Space Enter"}
+                onClick={() => goOn("finish")}
+              >
+                {c.finish}
               </button>
             )}
             {failed && scramble === null && !pause && (
@@ -823,16 +901,18 @@ export function Competition({
                 {c.retry}
               </button>
             )}
-            <button
-              type="button"
-              data-action="competition-abandon"
-              data-look="plate"
-              data-size="compact"
-              data-tone="quiet"
-              onClick={() => setAsking(true)}
-            >
-              {c.abandon}
-            </button>
+            {!pause && (
+              <button
+                type="button"
+                data-action="competition-abandon"
+                data-look="plate"
+                data-size="compact"
+                data-tone="quiet"
+                onClick={() => setAsking(true)}
+              >
+                {c.abandon}
+              </button>
+            )}
           </>
         )}
       </div>
@@ -845,7 +925,10 @@ export function Competition({
   );
 }
 
-/** The end: the five averages, their mean, the worst solve. */
+/**
+ * The end. One round: its result large, its times under it. More: the mean of the rounds'
+ * results large, one row a round, and the worst solve.
+ */
 export function Results({
   run,
   c,
@@ -855,6 +938,20 @@ export function Results({
   c: CompetitionWords;
   precision: 2 | 3;
 }) {
+  const rounds = roundsOf(run, precision);
+  const [only] = rounds;
+  if (rounds.length === 1 && only)
+    return (
+      <section data-part="comp-results" data-no-timer="" data-rounds="1">
+        <p data-part="comp-mean">
+          <data data-part="comp-mean-value" value={only.average}>
+            {formatAverage(only.average, { precision })}
+          </data>
+          <span data-part="comp-mean-name">{only.format}</span>
+        </p>
+        <RoundTimes round={only} precision={precision} />
+      </section>
+    );
   const summary = summaryOf(run, precision);
   const worst = summary.worst;
   const worstSolve = worst ? run.solves[worst.index] : undefined;
@@ -867,18 +964,18 @@ export function Results({
         <span data-part="comp-mean-name">{c.mean}</span>
       </p>
       <ul data-look="group" data-part="comp-averages" aria-label={c.averages}>
-        {summary.averages
-          .map((value, index) => ({ value, round: index + 1 }))
-          .map(({ value, round }) => (
-            <li
-              key={round}
-              data-round={round}
-              data-dnf={value === Infinity || undefined}
-            >
-              <span>{c.round(round)}</span>
-              <data value={value}>{formatAverage(value, { precision })}</data>
-            </li>
-          ))}
+        {rounds.map((round) => (
+          <li
+            key={round.round}
+            data-round={round.round + 1}
+            data-dnf={round.average === Infinity || undefined}
+          >
+            <span>{c.round(round.round + 1)}</span>
+            <data value={round.average}>
+              {formatAverage(round.average, { precision })}
+            </data>
+          </li>
+        ))}
         {worst && worstSolve && (
           <li data-part="comp-worst" data-dnf={worstSolve.dnf || undefined}>
             <span>{c.worst}</span>

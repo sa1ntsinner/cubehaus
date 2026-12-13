@@ -18,7 +18,7 @@ import ollcpScrambles from "../src/candidates/ollcp-scrambles.json";
 import ollcp from "../src/candidates/ollcp-search.json";
 import { catalogReview } from "../src/catalog-review";
 import { buildCmll, renderCmll } from "../src/cmll";
-import { type ScoreSet, scoreExecution } from "../src/execution";
+import { type LibrarySet as ScoreSet, scoreExecution } from "../src/execution";
 import { calibration } from "../src/execution-fixtures";
 import { buildLastSlot, renderLastSlot } from "../src/last-slot";
 import { loadTrainerSet, trainerSetIds } from "../src/load-set";

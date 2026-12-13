@@ -12,7 +12,8 @@
     "./rivals": "./src/rivals.ts",
     "./angles": "./src/angles.ts",
     "./memory": "./src/memory.ts",
-    "./pll-tree": "./src/pll-tree.ts"
+    "./pll-tree": "./src/pll-tree.ts",
+    "./cross": "./src/cross-answers.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

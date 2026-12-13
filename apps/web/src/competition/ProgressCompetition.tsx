@@ -7,18 +7,22 @@ import {
   Line,
   type LinePoint,
   TipLine,
-  timeTicks,
 } from "../screens/ProgressFigure";
-import { type Run, resultText, summaryOf } from "./run";
+import { RoundTimes } from "./RoundTimes";
+import { roundTicks } from "./round-axis";
+import { type Run, roundsOf } from "./run";
 import { competitionWords } from "./words";
 import "./progress-competition.css";
 import { dateFormat } from "../intl";
 
 /**
- * Competition runs in Progress (DESIGN.md section 14e): their own series, apart from the
- * sessions. The line is each finished run's mean of its five averages over the dates, in
- * Progress's own chart; under it the runs, newest first, each opening to its five
- * averages and its worst solve. Abandoned and unfinished runs are not results.
+ * Competition rounds in Progress (DESIGN.md section 14e): their own series, apart from the
+ * sessions. A finished round is a result on its own, from a run of one or of five, the
+ * run finished or not; a round under way is none. The line is each round's average over
+ * the dates, in Progress's own chart, for the puzzle with the most rounds (a 6×6 mean
+ * and a 3×3 average on one scale would flatten both); under it the rounds, newest first, one row each:
+ * the date and the puzzle, the average, the round's times with the dropped two in
+ * brackets.
  */
 export function ProgressCompetition({
   runs,
@@ -35,13 +39,11 @@ export function ProgressCompetition({
 }) {
   const c = competitionWords[language];
   const [active, setActive] = useState<number | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
   const done = useMemo(
     () =>
       runs
-        .filter((run) => run.stage === "done" && run.endedAt !== null)
-        .map((run) => ({ run, summary: summaryOf(run, precision) }))
-        .sort((a, b) => (a.run.endedAt ?? 0) - (b.run.endedAt ?? 0)),
+        .flatMap((run) => roundsOf(run, precision))
+        .sort((a, b) => a.at - b.at || a.round - b.round),
     [runs, precision],
   );
   const dates = useMemo(
@@ -53,38 +55,66 @@ export function ProgressCompetition({
       }),
     [locale],
   );
+  // A row's date: the year only when it is not this one, so a phone keeps the row whole.
+  const days = useMemo(
+    () => dateFormat(locale, { day: "numeric", month: "short" }),
+    [locale],
+  );
+  const thisYear = new Date().getFullYear();
+  const rowDate = (at: number) =>
+    new Date(at).getFullYear() === thisYear
+      ? days.format(at)
+      : dates.format(at);
+  const drawn = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const round of done)
+      counts.set(round.run.event, (counts.get(round.run.event) ?? 0) + 1);
+    let most = "";
+    for (const [event, count] of counts)
+      if (count > (counts.get(most) ?? 0)) most = event;
+    return done.filter((round) => round.run.event === most);
+  }, [done]);
   const points = useMemo<LinePoint[]>(
     () =>
-      done.map(({ run, summary }) => ({
-        x: run.endedAt ?? 0,
-        y: Number.isFinite(summary.mean) ? summary.mean : null,
+      // One step a round, in order: rounds of one day do not stand on one date.
+      drawn.map((round, index) => ({
+        x: index,
+        y: Number.isFinite(round.average) ? round.average : null,
       })),
-    [done],
+    [drawn],
   );
   const average = (value: number) => formatAverage(value, { precision });
   let best: number | undefined;
-  done.forEach(({ summary }, index) => {
-    const value = summary.mean;
+  drawn.forEach((round, index) => {
     if (
-      Number.isFinite(value) &&
+      Number.isFinite(round.average) &&
       (best === undefined ||
-        value < (done[best]?.summary.mean ?? Number.POSITIVE_INFINITY))
+        round.average < (drawn[best]?.average ?? Number.POSITIVE_INFINITY))
     )
       best = index;
   });
-  const from = done[0]?.run.endedAt ?? 0;
-  const to = Math.max(done.at(-1)?.run.endedAt ?? 0, from + 86_400_000);
-  const picked = active === null ? undefined : done[active];
-  const bestEntry = best === undefined ? undefined : done[best];
+  const ticks = useMemo(
+    () =>
+      roundTicks(
+        drawn.map((round) => round.at),
+        (at) => days.format(at),
+        4,
+      ),
+    [drawn, days],
+  );
+  const picked = active === null ? undefined : drawn[active];
+  const bestEntry = best === undefined ? undefined : drawn[best];
+  // A run of more than one round names each round in its row.
+  const several = new Set(
+    done.filter((round) => round.round > 0).map((round) => round.run.id),
+  );
   return (
     <div data-part="progress-row" data-shape="wide">
       <Chart
         id="competition"
         title={c.series}
         said={
-          picked
-            ? `${average(picked.summary.mean)}, ${dates.format(picked.run.endedAt ?? 0)}`
-            : ""
+          picked ? `${average(picked.average)}, ${dates.format(picked.at)}` : ""
         }
       >
         {points.filter((point) => point.y !== null).length >= 2 && (
@@ -93,23 +123,20 @@ export function ProgressCompetition({
             area
             dots
             points={points}
-            domain={[from, to]}
+            domain={[0, Math.max(1, drawn.length - 1)]}
             {...(best === undefined ? {} : { ring: best })}
-            ringLabel={bestEntry ? average(bestEntry.summary.mean) : undefined}
+            ringLabel={bestEntry ? average(bestEntry.average) : undefined}
             flat={1000}
-            ticks={timeTicks(from, to, 4, locale)}
+            ticks={ticks}
             height={220}
             tip={
               picked && (
                 <>
                   <TipLine
-                    value={average(picked.summary.mean)}
-                    label={c.mean}
+                    value={average(picked.average)}
+                    label={picked.format}
                   />
-                  <TipLine
-                    value={dates.format(picked.run.endedAt ?? 0)}
-                    tone="quiet"
-                  />
+                  <TipLine value={dates.format(picked.at)} tone="quiet" />
                   <TipLine
                     value={eventInfo(picked.run.event).label}
                     tone="quiet"
@@ -125,64 +152,31 @@ export function ProgressCompetition({
           />
         )}
         <ul data-look="group" data-part="progress-comp-runs">
-          {[...done].reverse().map(({ run, summary }) => {
-            const expanded = open === run.id;
-            const worst = summary.worst;
-            const worstSolve = worst ? run.solves[worst.index] : undefined;
-            return (
-              <li
-                key={run.id}
-                data-run={run.id}
-                data-open={expanded || undefined}
+          {[...done].reverse().map((round) => (
+            <li
+              key={`${round.run.id}-${round.round}`}
+              data-run={round.run.id}
+              data-round={round.round + 1}
+            >
+              <span data-part="progress-comp-what">
+                {[
+                  rowDate(round.at),
+                  eventInfo(round.run.event).label,
+                  ...(several.has(round.run.id)
+                    ? [c.round(round.round + 1)]
+                    : []),
+                ].join(" · ")}
+              </span>
+              <data
+                data-part="progress-comp-mean"
+                value={round.average}
+                data-dnf={round.average === Infinity || undefined}
               >
-                <button
-                  type="button"
-                  data-action="progress-competition-run"
-                  aria-expanded={expanded}
-                  onClick={() => setOpen(expanded ? null : run.id)}
-                >
-                  <span data-part="progress-comp-date">
-                    {dates.format(run.endedAt ?? 0)}
-                  </span>
-                  <span data-part="progress-comp-event">
-                    {eventInfo(run.event).label}
-                  </span>
-                  <data
-                    data-part="progress-comp-mean"
-                    value={summary.mean}
-                    data-dnf={summary.mean === Infinity || undefined}
-                  >
-                    {average(summary.mean)}
-                  </data>
-                </button>
-                {expanded && (
-                  <div data-part="progress-comp-detail">
-                    <ol aria-label={c.averages}>
-                      {summary.averages
-                        .map((value, index) => ({ value, round: index + 1 }))
-                        .map(({ value, round }) => (
-                          <li
-                            key={round}
-                            data-dnf={value === Infinity || undefined}
-                            title={c.round(round)}
-                          >
-                            {average(value)}
-                          </li>
-                        ))}
-                    </ol>
-                    {worst && worstSolve && (
-                      <p data-part="progress-comp-worst">
-                        <span>{c.worst}</span>{" "}
-                        <b data-dnf={worstSolve.dnf || undefined}>
-                          {resultText(worstSolve, precision)}
-                        </b>
-                      </p>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
+                {average(round.average)}
+              </data>
+              <RoundTimes round={round} precision={precision} />
+            </li>
+          ))}
         </ul>
       </Chart>
     </div>

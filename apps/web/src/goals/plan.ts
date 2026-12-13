@@ -110,7 +110,7 @@ export function presetsOf(
     case "cross-plan":
       return { values: [70, 80, 90], start: 80 };
     case "competition":
-      return { values: [1, 2, 3], start: 1 };
+      return { values: [1, 3, 5], start: 1 };
     default:
       return { values: [10, 20, 50], start: 20 };
   }
@@ -143,6 +143,29 @@ export function goalName(
   return t.kinds[goal.kind];
 }
 
+/**
+ * What the plate that goes on with a goal names (`Continue 3×3`, `Continue PLL drill`): the
+ * puzzle for the work done on the timer, else the goal's own name (in Russian as the
+ * object of the verb).
+ */
+export function goOnName(
+  goal: Work,
+  puzzle: string,
+  t: TodayWords,
+  language: "en" | "ru",
+): string {
+  if (workOf(goal).route === "#/") {
+    const own =
+      goal.kind === "solves" && goal.event && isEventId(goal.event)
+        ? eventInfo(goal.event as EventId).label
+        : null;
+    return own ?? puzzle;
+  }
+  if (goal.kind === "drill" && goal.set)
+    return t.goOnDrill(setName(goal.set, language));
+  return t.goOnKinds[goal.kind] ?? goalName(goal, t, language);
+}
+
 export const choiceName = (
   choice: KindChoice,
   t: TodayWords,
@@ -168,6 +191,9 @@ export function daysName(days: number, t: TodayWords): string {
  * A new goal. A ceiling of solves comes with its two rules on: not after midnight, and two
  * ao12 in a row over 12.0 s; both are changed or taken off in the plan.
  */
+/** The goal an empty plan holds ready: solves, this many. */
+export const FIRST_SOLVES = 25;
+
 export function makeGoal(
   input: Pick<Goal, "kind" | "target"> & {
     event?: string;
@@ -256,7 +282,8 @@ export const starters: Record<StarterId, readonly StarterGoal[]> = {
     { kind: "drill", set: "f2l", target: 30 },
     { kind: "inspection", target: 8 },
     { kind: "solves", bound: "max", target: 100 },
-    { kind: "competition", target: 1, days: SUN },
+    // Five rounds: the one competition of five ao5 the plan asked for on Sundays.
+    { kind: "competition", target: 5, days: SUN },
   ],
 };
 
@@ -269,7 +296,7 @@ export function starterGoals(id: StarterId, now = Date.now()): Goal[] {
 }
 
 /** Where a goal's work is done: the route, and the trainer's own choice to set first. */
-export function workOf(goal: Pick<Goal, "kind" | "set">): {
+export function workOf(goal: Pick<Work, "kind" | "set">): {
   route: string;
   crossMode?: "cross" | "pair";
 } {

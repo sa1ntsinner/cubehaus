@@ -14,7 +14,10 @@ import type { SetId } from "./types";
  * right-handed solver; the scale matters less than the order it gives the algorithms of
  * one case (execution-fixtures.ts holds the calibration).
  */
-export type ScoreSet = SetId | "ollcp";
+/** A set of the algorithm library. */
+export type LibrarySet = SetId | "ollcp";
+/** Or `cross`: a cross (or an xcross) before the first pair, made with the cube as held. */
+export type ScoreSet = LibrarySet | "cross";
 
 export type ExecutionOptions = {
   set?: ScoreSet;
@@ -517,9 +520,35 @@ type Path = {
   strain: number;
   flow: number;
   regrips: number;
-  steps: readonly string[];
+  /** The way here, last step first: kept as a chain, written out only for the best. */
+  steps: Step | null;
 };
+type Step = { text: string; note: string; how: string; prev: Step | null };
+function stepsOf(last: Step | null): string[] {
+  const out: string[] = [];
+  for (let at = last; at; at = at.prev)
+    out.push(at.how ? `${at.text} (${at.note}${at.how})` : at.text);
+  return out.reverse();
+}
 const total = (p: Path) => p.raw + p.risk + p.strain + p.flow;
+const GRIP_KEY = (grip: number) => (grip === FREE ? 3 : grip + 1);
+const HAND_KEY = (hand: Path["hand"]) =>
+  hand === null ? 0 : hand === "left" ? 1 : hand === "right" ? 2 : 3;
+const KIND_KEY: Record<Kind, number> = {
+  wrist: 1,
+  index: 2,
+  ring: 3,
+  thumb: 4,
+  palm: 5,
+  cube: 6,
+};
+/** One number for what the next turn depends on: the grips, the last hand and finger, the hold. */
+const stateKey = (p: Path) =>
+  GRIP_KEY(p.left) +
+  4 * GRIP_KEY(p.right) +
+  16 * HAND_KEY(p.hand) +
+  64 * (p.kind === null ? 0 : KIND_KEY[p.kind]) +
+  448 * HAND_KEY(p.turning);
 const AXIS: Record<string, string> = {
   R: "x",
   L: "x",
@@ -559,13 +588,14 @@ function profileOf(set: ScoreSet, table: boolean): Profile {
     cube,
     oneHand,
     table,
-    view: set.startsWith("f2l")
-      ? "slots"
-      : cube === 2
-        ? "small"
-        : cube > 3
-          ? "big"
-          : "last",
+    view:
+      set.startsWith("f2l") || set === "cross"
+        ? "slots"
+        : cube === 2
+          ? "small"
+          : cube > 3
+            ? "big"
+            : "last",
     final:
       set === "pll" ||
       set.startsWith("oh-pll") ||
@@ -647,13 +677,13 @@ function run(tokens: readonly Token[], p: Profile): Path {
       strain: 0,
       flow: 0,
       regrips: 0,
-      steps: [],
+      steps: null,
     },
   ];
   for (const t of tokens) {
-    const next = new Map<string, Path>();
+    const next = new Map<number, Path>();
     const keep = (path: Path) => {
-      const key = `${path.left}/${path.right}/${path.hand}/${path.kind}/${path.turning}`;
+      const key = stateKey(path);
       const prior = next.get(key);
       if (!prior || total(path) < total(prior)) next.set(key, path);
     };
@@ -683,7 +713,12 @@ function run(tokens: readonly Token[], p: Profile): Path {
           risk: path.risk + (t.place ? 2 : 7) * p.riskScale,
           strain: path.strain + (t.place ? 1 : 4),
           flow: path.flow + view,
-          steps: [...path.steps, `${t.text} (turn the cube)`],
+          steps: {
+            text: t.text,
+            note: "",
+            how: "turn the cube",
+            prev: path.steps,
+          },
         });
       paths = [...next.values()];
       continue;
@@ -773,10 +808,12 @@ function run(tokens: readonly Token[], p: Profile): Path {
           strain: path.strain + strain,
           flow: path.flow + flow,
           regrips,
-          steps: [
-            ...path.steps,
-            `${t.text} (${note}${p.oneHand ? "" : `${o.hand} `}${o.name})`,
-          ],
+          steps: {
+            text: t.text,
+            note,
+            how: p.oneHand ? o.name : `${o.hand} ${o.name}`,
+            prev: path.steps,
+          },
         });
       }
     paths = [...next.values()];
@@ -895,16 +932,18 @@ export function scoreExecution(
   let risk = 0;
   let strain = 0;
   let flow = 0;
+  let plain: ReturnType<typeof once> | null = null;
   for (const before of befores)
     for (const after of afters) {
       const best = once(moves, p, before, after);
+      if (!before && !after) plain = best;
       raw += best.raw;
       risk += best.risk;
       strain += best.strain;
       flow += best.flow;
     }
   const n = befores.length * afters.length * 1000;
-  const plain = once(moves, p, 0, 0);
+  plain ??= once(moves, p, 0, 0);
   return {
     seconds: (raw + risk + strain + flow) / n,
     raw: raw / n,
@@ -913,6 +952,54 @@ export function scoreExecution(
     flow: flow / n,
     ...counts(moves),
     regrips: plain.regrips,
-    fingering: plain.steps.join(" · "),
+    fingering: stepsOf(plain.steps).join(" · "),
   };
+}
+
+const floors = new Map<string, readonly [number, number, number]>();
+/**
+ * A floor under `scoreExecution(moves, { set, before: 0, after: 0 }).seconds` for face
+ * turns without rotations: each turn at its cheapest trick, with the most a turn can
+ * overlap the one before it (the opposite face's together, else another hand's overlap),
+ * and no regrip, change of hold or grip left away from home. A search weighs many
+ * answers by it and plays out only those that may still beat the ones it has.
+ */
+export function executionFloor(
+  moves: readonly string[],
+  set: ScoreSet = "pll",
+): number {
+  const p = profileOf(set, true);
+  let ms = 0;
+  let axis = "";
+  for (const text of moves) {
+    const key = `${set}/${text}`;
+    let floor = floors.get(key);
+    if (!floor) {
+      const t = tokensOf(text)[0] as Token;
+      const options = choices(t, p);
+      const upper = t.face.toUpperCase();
+      const flow =
+        p.view === "slots" && AXIS[upper] === "z"
+          ? upper === "F"
+            ? 4
+            : 12
+          : 0;
+      const best = (cut: number) =>
+        flow +
+        Math.min(
+          ...options.map(
+            (o) =>
+              Math.max(o.ms * p.speed - cut, o.ms * p.speed * 0.4) +
+              (o.risk ?? 0) * p.riskScale +
+              (o.strain ?? 0),
+          ),
+        );
+      floor = [best(0), best(W.overlap), best(W.together)];
+      floors.set(key, floor);
+    }
+    const now = AXIS[(text[0] as string).toUpperCase()] as string;
+    ms += !axis ? floor[0] : now === axis ? floor[2] : floor[1];
+    axis = now;
+  }
+  return ms / 1000;
 }

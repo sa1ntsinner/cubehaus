@@ -31,7 +31,7 @@ import {
 import type { AppState, AppView } from "../app-state";
 import type { Coach } from "../coach";
 import { ProgressCompetition } from "../competition/ProgressCompetition";
-import type { Run } from "../competition/run";
+import { type Run, roundsOf } from "../competition/run";
 import { readRuns } from "../competition/store";
 import { competitionWords } from "../competition/words";
 import { localDayKey } from "../day";
@@ -257,9 +257,13 @@ export function Progress({
   const bestsId = useId();
   const live = revisionFor(view);
   const revision = held ?? live;
-  // Competition runs, their own series apart from the sessions (DESIGN.md section 14e):
-  // a plate at the end of the row while one is finished.
+  // Competition rounds, their own series apart from the sessions (DESIGN.md section 14e):
+  // a plate at the end of the row while a round is finished.
   const [competitionRuns, setCompetitionRuns] = useState<readonly Run[]>([]);
+  const competitionCount = competitionRuns.reduce(
+    (sum, run) => sum + roundsOf(run).length,
+    0,
+  );
   const [competition, setCompetition] = useState(false);
   useEffect(() => {
     if (!settingStore) return;
@@ -268,7 +272,7 @@ export function Progress({
       .catch(() => [])
       .then((runs) => {
         if (!stale)
-          setCompetitionRuns(runs.filter((run) => run.stage === "done"));
+          setCompetitionRuns(runs.filter((run) => roundsOf(run).length > 0));
       });
     return () => {
       stale = true;
@@ -829,7 +833,7 @@ export function Progress({
                 </span>
               </button>
             ))}
-            {competitionRuns.length > 0 && (
+            {competitionCount > 0 && (
               <button
                 type="button"
                 data-part="progress-event"
@@ -837,7 +841,7 @@ export function Progress({
                 data-action="progress-competition"
                 aria-pressed={competition}
                 data-counted={competition || undefined}
-                aria-label={`${competitionWords[text.language === "ru" ? "ru" : "en"].series}, ${competitionRuns.length}`}
+                aria-label={`${competitionWords[text.language === "ru" ? "ru" : "en"].series}, ${competitionCount}`}
                 onClick={() => setCompetition(true)}
               >
                 <span data-part="progress-event-body">
@@ -855,9 +859,9 @@ export function Progress({
                   </span>{" "}
                   <data
                     data-part="progress-event-count"
-                    value={competitionRuns.length}
+                    value={competitionCount}
                   >
-                    {numbers.format(competitionRuns.length)}
+                    {numbers.format(competitionCount)}
                   </data>
                 </span>
               </button>

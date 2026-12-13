@@ -1161,10 +1161,20 @@ export function Settings({
     <Choice
       id={id}
       data-look="menu"
-      value={values.holding[1]}
+      value={values.front === "any" ? "any" : values.holding[1]}
       disabled={!enabled}
-      onChange={(picked) => set("holding", `${values.holding[0]}${picked}`)}
+      onChange={(picked) => {
+        if (picked === "any") {
+          set("front", "any");
+          return;
+        }
+        // One after the other: both are in the one stored row of settings.
+        void app
+          .setSetting("holding", `${values.holding[0]}${picked}`)
+          .then(() => app.setSetting("front", "fixed"));
+      }}
     >
+      <option value="any">{t.holdingAny}</option>
       {frontsFor(values.holding[0] as FaceLetter).map((face) => (
         <option key={face} value={face}>
           {colourName(face)}

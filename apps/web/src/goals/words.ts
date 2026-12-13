@@ -40,7 +40,7 @@ const en = {
     minutes: "min",
     inspection: "s, the median",
     "cross-plan": "of plans within the shortest + 1",
-    competition: "runs of five ao5",
+    competition: "rounds",
   } satisfies Record<GoalKind, string>,
   drillOf: (set: string) => `${set} drill`,
   solvesOf: (puzzle: string) => `${puzzle} solves`,
@@ -83,6 +83,23 @@ const en = {
   nothingToday: "Nothing is planned for today.",
   start: "Start",
   startTip: (name: string) => `${name} · Enter`,
+  // The goal that leads the day: what is left of it, and the plate that goes on with it.
+  left: (goal: GoalKind, n: number) => {
+    const [one, many] = enLeft[goal];
+    return many === ""
+      ? `${n} ${one} left`
+      : `${n} ${n === 1 ? one : many} left`;
+  },
+  goOn: (what: string) => `Continue ${what}`,
+  /** What the plate names, where it is not the goal's own name. */
+  goOnKinds: {} as Partial<Record<GoalKind, string>>,
+  goOnDrill: (set: string) => `${set} drill`,
+  /** The goals reached, folded into one line. */
+  doneFold: (n: number) => `${n} done`,
+  chooseExercise: "Choose an exercise",
+  /** The way back to Today from the work a goal opened, with the goal's count. */
+  goalBack: (name: string, done: number, target: number) =>
+    `${name}: ${done} of ${target}. Back to Today`,
   recordOff: "Activity is not recorded",
   recordOffTip: "Settings › Data › Record activity",
   // Adding and editing.
@@ -91,8 +108,6 @@ const en = {
   howMany: "How many",
   inPlan: "Already in the plan",
   starters: "Ready plans",
-  emptyLead: "Set what a day of practice holds. It counts itself.",
-  orOwn: "Or your own",
   target: "Target",
   less: "Less",
   more: "More",
@@ -182,7 +197,7 @@ const ru: TodayWords = {
     minutes: "мин",
     inspection: "с, медиана",
     "cross-plan": "планов не длиннее кратчайшего + 1",
-    competition: "прогонов по пять ao5",
+    competition: "раундов",
   },
   drillOf: (set: string) => `Отработка ${set}`,
   solvesOf: (puzzle: string) => `Сборки ${puzzle}`,
@@ -221,6 +236,33 @@ const ru: TodayWords = {
   nothingToday: "На сегодня ничего не запланировано.",
   start: "Начать",
   startTip: (name: string) => `${name} · Enter`,
+  left: (goal: GoalKind, n: number) => {
+    const [one, few, many, gender] = ruLeft[goal];
+    if (few === "") return `Осталось ${n} ${one}`;
+    const form = ruForm(n, one, few, many);
+    const verb =
+      form === one ? (gender === "f" ? "Осталась" : "Остался") : "Осталось";
+    return `${verb} ${n} ${form}`;
+  },
+  goOn: (what: string) => `Продолжить ${what}`,
+  goOnKinds: {
+    cross: "крест",
+    "cross-pair": "крест + пару",
+    xcross: "X-кросс",
+    pair: "первую пару",
+    slow: "слоутёрнинг",
+    "look-pll": "распознавание PLL",
+    "look-oll": "распознавание OLL",
+    cases: "новые случаи",
+    "cross-plan": "крест",
+    competition: "соревнование",
+  },
+  goOnDrill: (set: string) => `отработку ${set}`,
+  doneFold: (n: number) =>
+    `${n} ${n % 10 === 1 && n % 100 !== 11 ? "выполнена" : "выполнено"}`,
+  chooseExercise: "Выбрать упражнение",
+  goalBack: (name: string, done: number, target: number) =>
+    `${name}: ${done} из ${target}. Назад к «Сегодня»`,
   recordOff: "Активность не записывается",
   recordOffTip: "Настройки › Данные › Записывать активность",
   add: "Добавить",
@@ -228,8 +270,6 @@ const ru: TodayWords = {
   howMany: "Сколько",
   inPlan: "Уже в плане",
   starters: "Готовые планы",
-  emptyLead: "Задайте, из чего состоит день тренировки. Счёт идёт сам.",
-  orOwn: "Или свой",
   target: "Цель",
   less: "Меньше",
   more: "Больше",
@@ -282,6 +322,50 @@ const ru: TodayWords = {
     targeted: "Прицельный день",
   },
 };
+
+/** What is left of a goal, by kind: the word for one and for more (empty: one word). */
+const enLeft: Record<GoalKind, [string, string]> = {
+  solves: ["solve", "solves"],
+  cross: ["cross", "crosses"],
+  "cross-pair": ["attempt", "attempts"],
+  xcross: ["attempt", "attempts"],
+  pair: ["attempt", "attempts"],
+  slow: ["run", "runs"],
+  "look-pll": ["answer", "answers"],
+  "look-oll": ["answer", "answers"],
+  drill: ["attempt", "attempts"],
+  cases: ["case", "cases"],
+  minutes: ["min", ""],
+  inspection: ["s", ""],
+  "cross-plan": ["%", ""],
+  competition: ["round", "rounds"],
+};
+
+/** The same in Russian: one, few, many, and the gender the verb takes for one. */
+const ruLeft: Record<GoalKind, [string, string, string, "m" | "f"]> = {
+  solves: ["сборка", "сборки", "сборок", "f"],
+  cross: ["крест", "креста", "крестов", "m"],
+  "cross-pair": ["попытка", "попытки", "попыток", "f"],
+  xcross: ["попытка", "попытки", "попыток", "f"],
+  pair: ["попытка", "попытки", "попыток", "f"],
+  slow: ["прогон", "прогона", "прогонов", "m"],
+  "look-pll": ["ответ", "ответа", "ответов", "m"],
+  "look-oll": ["ответ", "ответа", "ответов", "m"],
+  drill: ["попытка", "попытки", "попыток", "f"],
+  cases: ["случай", "случая", "случаев", "m"],
+  minutes: ["мин", "", "", "f"],
+  inspection: ["с", "", "", "f"],
+  "cross-plan": ["%", "", "", "m"],
+  competition: ["раунд", "раунда", "раундов", "m"],
+};
+
+function ruForm(n: number, one: string, few: string, many: string): string {
+  const ten = n % 10;
+  const hundred = n % 100;
+  if (ten === 1 && hundred !== 11) return one;
+  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return few;
+  return many;
+}
 
 /** `сборка`, `сборки`, `сборок` for a count. */
 function solvesWord(n: number): string {

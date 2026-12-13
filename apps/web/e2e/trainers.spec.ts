@@ -204,6 +204,101 @@ test.describe("on a desktop", () => {
     await expect(page.locator("main[data-part='train']")).toHaveCount(0);
   });
 
+  test("cross: each answer starts from its quickest front, shown by a square; a front fixed in the settings takes the square away", async ({
+    page,
+  }) => {
+    const section = task(page, "cross");
+    const reveal = async () => {
+      await expect(section).toHaveAttribute("data-phase", "ready");
+      await page.locator("h1").click();
+      for (const phase of ["inspect", "execute", "answer"]) {
+        await page.keyboard.press("Space");
+        await expect(section).toHaveAttribute("data-phase", phase);
+      }
+      await page.keyboard.press("y");
+      await expect(section).toHaveAttribute("data-phase", "revealed");
+    };
+    await open(page, "cross");
+    // The scramble's own front is green (yellow on top). Rounds until the quickest answer
+    // starts from another side.
+    let other = false;
+    for (let round = 0; round < 12 && !other; round++) {
+      await reveal();
+      const rows = action(page, "tr-solution");
+      const count = await rows.count();
+      for (let i = 0; i < count; i++) {
+        const square = rows
+          .nth(i)
+          .locator('[data-part="tr-front"] [role="img"]');
+        await expect(square).toHaveAccessibleName(/^\w+ in front$/);
+      }
+      const first = await rows.first().getAttribute("data-front");
+      if (first && first !== "F") {
+        other = true;
+        const names = { R: "red", B: "blue", L: "orange" } as const;
+        await expect(rows.first()).toHaveAccessibleName(
+          new RegExp(`^${names[first as keyof typeof names]} in front`),
+        );
+        // Choosing another row leaves every row where it was.
+        const before = await rows.evaluateAll((all) =>
+          all.map((row) => row.getBoundingClientRect().top),
+        );
+        await rows.nth(1).click();
+        await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
+        expect(
+          await rows.evaluateAll((all) =>
+            all.map((row) => row.getBoundingClientRect().top),
+          ),
+        ).toEqual(before);
+      } else await page.keyboard.press("Space");
+    }
+    expect(other).toBe(true);
+
+    // Green in front, always: one front, no square.
+    await page.evaluate(() => {
+      location.hash = "#/settings/look";
+    });
+    const front = page.locator("#setting-holdingFront");
+    await expect(front).toHaveAttribute("data-value", "any");
+    await front.click();
+    await page
+      .locator('[data-part="choice-list"] [role="option"][data-value="F"]')
+      .click();
+    await expect(front).toHaveAttribute("data-value", "F");
+    await open(page, "cross");
+    await reveal();
+    await expect(action(page, "tr-solution").first()).toBeVisible();
+    await expect(part(page, "tr-front")).toHaveCount(0);
+    await expect(action(page, "tr-solution").first()).not.toHaveAttribute(
+      "data-front",
+    );
+  });
+
+  test("the trainers' scramble is coloured as the timer's: a move's kind is its colour", async ({
+    page,
+  }) => {
+    for (const trainer of ["cross", "xcross", "pair"]) {
+      await open(page, trainer);
+      const moves = part(page, "tr-scramble").locator("[data-move]");
+      await expect(moves.first()).toBeVisible();
+      const colours = await moves.evaluateAll((all) =>
+        Object.fromEntries(
+          all.map((move) => [
+            move.getAttribute("data-move"),
+            getComputedStyle(move).color,
+          ]),
+        ),
+      );
+      // A quarter turn back, a half turn and a plain one: three colours.
+      expect(new Set(Object.values(colours)).size).toBe(
+        Object.keys(colours).length,
+      );
+      expect(Object.keys(colours)).toEqual(
+        expect.arrayContaining(["prime", "double"]),
+      );
+    }
+  });
+
   test("cross: planned and made with Space, answered with keys, then the shortest crosses play", async ({
     page,
   }) => {
@@ -231,18 +326,26 @@ test.describe("on a desktop", () => {
     await page.keyboard.press("y");
     await expect(section).toHaveAttribute("data-phase", "revealed");
     await expect(part(page, "tr-verdict")).toContainText("Solved. Plan");
-    // Each cross shown is a shortest one.
-    const counts = await part(page, "tr-solutions")
-      .locator('[data-part="tr-count"]')
-      .allTextContents();
-    expect(counts.length).toBeGreaterThan(0);
-    for (const count of counts) expect(count).toBe("7");
+    // The answers: a shortest one among them, none more than two turns longer, and no
+    // count or name on a row, only the moves (with the front's square before them).
+    const lengths = (
+      await part(page, "tr-solutions")
+        .locator('[data-part="tr-moves"]')
+        .allTextContents()
+    ).map((moves) => moves.split(" ").length);
+    expect(lengths).toContain(7);
+    for (const length of lengths) expect(length).toBeLessThanOrEqual(9);
+    await expect(
+      part(page, "tr-solutions").locator('[data-part="tr-count"]'),
+    ).toHaveCount(0);
     await expect(action(page, "tr-solution").first()).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await action(page, "tr-later").click();
-    await expect(part(page, "tr-step")).toHaveText(/^1\s*\/\s*7$/);
+    await expect(part(page, "tr-step")).toHaveText(
+      new RegExp(`^1\\s*/\\s*${lengths[0]}$`),
+    );
     await expect(part(page, "tr-progress")).toContainText("100% solved");
     await expect(part(page, "tr-progress")).toContainText("plan");
 
@@ -292,7 +395,7 @@ test.describe("on a desktop", () => {
     const scramble = await part(page, "tr-scramble").textContent();
 
     await action(page, "tr-later").click();
-    await expect(part(page, "tr-step")).toHaveText(/^1\s*\/\s*7$/);
+    await expect(part(page, "tr-step")).toHaveText(/^1\s*\/\s*\d+$/);
     await page.keyboard.press("Space");
     await expect(section).toHaveAttribute("data-phase", "ready");
     await expect(part(page, "tr-scramble")).not.toHaveText(scramble ?? "");

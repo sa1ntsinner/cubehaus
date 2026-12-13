@@ -1,3 +1,4 @@
+import { bestFront, crossAnswers, type Fronted } from "@cubehaus/algs/cross";
 import type { Slot } from "@cubehaus/cube/pieces";
 import {
   type CrossLevel,
@@ -19,11 +20,31 @@ export type PlanMessage =
   | { id: number; type: "draw"; level: XLevel; pairs?: boolean; seed?: number }
   | { id: number; type: "plan"; held: string }
   | { id: number; type: "pairs"; held: string; cross: readonly string[] }
-  | { id: number; type: "cross"; level: CrossLevel; seed?: number };
+  | { id: number; type: "cross"; level: CrossLevel; seed?: number }
+  | {
+      /** The crosses to show for `held`, each from its quickest front, quickest first. */
+      id: number;
+      type: "answers";
+      held: string;
+      /** The holding `held` is written for, and the fronts the answers may take. */
+      holding: string;
+      fronts: readonly string[];
+    }
+  | {
+      id: number;
+      type: "fronts";
+      answers: readonly (readonly string[])[];
+      holding: string;
+      fronts: readonly string[];
+    };
 
 export type Drawn = Plan & { pairs?: Record<Slot, string[]> };
 export type PlanReply =
-  | { id: number; ok: true; value: Drawn | CrossPlan | Record<Slot, string[]> }
+  | {
+      id: number;
+      ok: true;
+      value: Drawn | CrossPlan | Fronted[] | Record<Slot, string[]>;
+    }
   | { id: number; ok: false; error: string };
 
 const random = () => {
@@ -55,6 +76,20 @@ export function handlePlan(
         value: drawCross(
           message.level,
           message.seed === undefined ? rng : seeded(message.seed),
+        ),
+      };
+    if (message.type === "answers")
+      return {
+        id: message.id,
+        ok: true,
+        value: crossAnswers(message.held, message.holding, message.fronts),
+      };
+    if (message.type === "fronts")
+      return {
+        id: message.id,
+        ok: true,
+        value: message.answers.map((moves) =>
+          bestFront(moves, message.holding, message.fronts),
         ),
       };
     if (message.type === "pairs")

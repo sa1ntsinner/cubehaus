@@ -69,6 +69,7 @@ import { leaveSheet } from "./feel/sheet";
 import { LEARN_SOLVES, readLearned, writeLearned } from "./first-minute";
 import { canFullscreen, toggleFullscreen } from "./fullscreen";
 import type { GestureId } from "./gesture-hints";
+import { noteGoalRoute } from "./goals/goal-return";
 import { handBack } from "./input/focus-intent";
 import { keysShown } from "./input/hardware-keys";
 import { learnGesture, nudge, takeHint } from "./input/hint-store";
@@ -693,6 +694,7 @@ export function App({
       depth = noteRoute(from, to, depth);
       noteTour(shown, next);
       notePracticeRoute(shown, next);
+      noteGoalRoute(next);
       shown = next;
       if (same) {
         setRoute(next);

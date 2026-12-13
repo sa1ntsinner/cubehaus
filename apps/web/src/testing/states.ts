@@ -173,6 +173,8 @@ export const namedStates = [
   "keymap",
   "keymap-capture",
   "keymap-conflict",
+  // Competition results: an old five-round run, a round of one, a mean of three.
+  "competition-rounds",
   "goals-empty",
   "goals-mid",
   "goals-done",

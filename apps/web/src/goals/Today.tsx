@@ -13,7 +13,9 @@ import { backToTimer } from "../navigation";
 import { Choice } from "../screens/Choice";
 import { NavIcon } from "../screens/NavIcon";
 import { Segmented } from "../screens/Segmented";
+import { trainerOf } from "../weak/practice-return";
 import type { DaySnapshot } from "./days";
+import { noteFromGoal } from "./goal-return";
 import { History } from "./History";
 import {
   algorithmKinds,
@@ -33,7 +35,9 @@ import {
   choiceName,
   daysName,
   drillSets,
+  FIRST_SOLVES,
   goalName,
+  goOnName,
   type KindChoice,
   kindChoices,
   makeGoal,
@@ -131,8 +135,25 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
   const notToday = goals.filter((goal) => !todays.includes(goal));
   const allDone =
     counted.length > 0 && doneCount === counted.length && !rest && !over;
-  // While goals are open the day is drawn, not said: a sticker for each goal.
-  const standing = counted.length > 0 && !rest && !allDone;
+  // The first goal still open leads; the others stand under it, those reached fold away.
+  const rows = order.filter((goal) => goal !== next && !reached(goal));
+  const finished = order.filter(reached);
+  const currentEvent = view.current?.event;
+  const puzzle = eventInfo(
+    currentEvent && isEventId(currentEvent) ? currentEvent : "333",
+  ).label;
+  const row = (goal: Goal) => (
+    <GoalRow
+      key={goal.id}
+      goal={goal}
+      done={model?.done.get(goal.id) ?? null}
+      figures={model?.figures.get(goal.id)}
+      rest={rest}
+      t={t}
+      language={language}
+      onOpen={() => void open(goal)}
+    />
+  );
 
   const open = async (goal: Goal) => {
     if (algorithmKinds.includes(goal.kind) && !view.settings.algorithms)
@@ -159,7 +180,12 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
       return;
     }
     if (work.route === "#/") backToTimer();
-    else location.hash = work.route;
+    else {
+      // The trainer's header holds this goal's count, a press away from Today.
+      if (work.route.startsWith("#/trainers/"))
+        noteFromGoal({ id: goal.id, trainer: trainerOf(work.route) });
+      location.hash = work.route;
+    }
   };
 
   // Esc and the screen's own key lead back; Enter starts what is next.
@@ -331,6 +357,10 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
               language={language}
               goals={goals}
               view={view}
+              puzzle={puzzle}
+              onStart={(goal) => {
+                void save([goal]).then(() => backToTimer());
+              }}
               onStarter={addStarter}
               onAdd={addFirst}
             />
@@ -369,74 +399,53 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
           ) : (
             <>
               <div data-part="today-top">
-                {standing && (
-                  <div data-part="today-stand" aria-hidden="true">
-                    <span data-part="today-figure">
-                      <b>{doneCount}</b>
-                      <span>/{counted.length}</span>
-                    </span>
-                    <span data-part="today-stickers">
-                      {order
-                        .filter((goal) => counted.includes(goal))
-                        .map((goal) => (
-                          <span
-                            key={goal.id}
-                            data-part="today-sticker"
-                            data-done={reached(goal) || undefined}
-                            style={
-                              {
-                                "--share": shareOf(
-                                  goal,
-                                  model.done.get(goal.id) ?? null,
-                                  model.figures.get(goal.id),
-                                ),
-                              } as CSSProperties
-                            }
-                          />
-                        ))}
-                    </span>
-                  </div>
-                )}
-                <p data-part="today-summary" data-heard={standing || undefined}>
-                  {rest
-                    ? t.restToday
-                    : todays.length === 0
-                      ? t.nothingToday
-                      : allDone
-                        ? allDoneLine(model, t)
-                        : t.summary(doneCount, counted.length)}
-                </p>
-                {next && (
-                  <button
-                    type="button"
-                    data-action="today-start"
-                    data-look="plate"
-                    data-weight="primary"
-                    data-goal-id={next.id}
-                    aria-keyshortcuts="Enter"
-                    title={t.startTip(goalName(next, t, language))}
-                    onClick={() => void open(next)}
-                  >
-                    {t.start} · {goalName(next, t, language)}
-                  </button>
+                {next && model ? (
+                  <>
+                    <p data-part="today-left">
+                      {leftOf(next, model, t, language)}
+                    </p>
+                    <button
+                      type="button"
+                      data-action="today-start"
+                      data-look="plate"
+                      data-weight="primary"
+                      data-goal-id={next.id}
+                      aria-keyshortcuts="Enter"
+                      title={t.startTip(goalName(next, t, language))}
+                      onClick={() => void open(next)}
+                    >
+                      {t.goOn(goOnName(next, puzzle, t, language))}
+                    </button>
+                  </>
+                ) : (
+                  <p data-part="today-summary">
+                    {rest
+                      ? t.restToday
+                      : todays.length === 0
+                        ? t.nothingToday
+                        : allDone
+                          ? allDoneLine(model, t)
+                          : t.summary(doneCount, counted.length)}
+                  </p>
                 )}
               </div>
-              {order.length > 0 && (
+              {rows.length > 0 && (
                 <ul data-look="group" data-part="today-list">
-                  {order.map((goal) => (
-                    <GoalRow
-                      key={goal.id}
-                      goal={goal}
-                      done={model?.done.get(goal.id) ?? null}
-                      figures={model?.figures.get(goal.id)}
-                      next={goal === next}
-                      rest={rest}
-                      t={t}
-                      language={language}
-                      onOpen={() => void open(goal)}
-                    />
-                  ))}
+                  {rows.map(row)}
                 </ul>
+              )}
+              {finished.length > 0 && (
+                <details data-part="today-done">
+                  <summary data-action="today-done">
+                    <span>{t.doneFold(finished.length)}</span>
+                    <span data-part="goal-go" aria-hidden="true">
+                      <Chevron down />
+                    </span>
+                  </summary>
+                  <ul data-look="group" data-part="today-list">
+                    {finished.map(row)}
+                  </ul>
+                </details>
               )}
               {notToday.length > 0 && (
                 <section data-part="today-later">
@@ -530,12 +539,36 @@ function allDoneLine(
     : t.allDone;
 }
 
+/**
+ * What is left of the goal that leads the day (`36 solves left`); a goal that is a share
+ * or a median says where it stands against its target instead (`Inspection 7.4 / 8 s`).
+ */
+function leftOf(
+  goal: Goal,
+  model: {
+    done: ReadonlyMap<string, number | null>;
+    figures: ReadonlyMap<string, InspectionFigures>;
+  },
+  t: TodayWords,
+  language: Language,
+): string {
+  const done = model.done.get(goal.id) ?? 0;
+  if (goal.kind === "inspection") {
+    const median = model.figures.get(goal.id)?.medianMs ?? null;
+    const shown =
+      median === null ? "–" : (Math.floor(median / 100) / 10).toFixed(1);
+    return `${goalName(goal, t, language)} ${shown} / ${goal.target} ${t.seconds}`;
+  }
+  if (goal.kind === "cross-plan")
+    return `${goalName(goal, t, language)} ${done} / ${goal.target}\u00a0%`;
+  return t.left(goal.kind, goal.target - done);
+}
+
 /** A goal of today: the row is its bar, filled as far as it has come; a press opens its work. */
 function GoalRow({
   goal,
   done,
   figures,
-  next,
   rest,
   t,
   language,
@@ -544,7 +577,6 @@ function GoalRow({
   goal: Goal;
   done: number | null;
   figures: InspectionFigures | undefined;
-  next: boolean;
   rest: boolean;
   t: TodayWords;
   language: Language;
@@ -568,7 +600,6 @@ function GoalRow({
       data-bound={ceiling ? "max" : undefined}
       data-limit={limit ? (value > goal.target ? "over" : "at") : undefined}
       data-done={reached || undefined}
-      data-next={next || undefined}
       data-off={off || undefined}
       data-rest={rest || undefined}
       style={{ "--share": share } as CSSProperties}
@@ -1128,12 +1159,17 @@ function Ao12Limit({
   );
 }
 
-/** The first visit: what a day can hold, ready-made or one's own. */
+/**
+ * An empty plan: one goal ready in place, 25 solves, its number to change; `Start` keeps it
+ * and goes to the timer. An exercise of one's own, or a ready plan, a press away.
+ */
 function Empty({
   t,
   language,
   goals,
   view,
+  puzzle,
+  onStart,
   onStarter,
   onAdd,
 }: {
@@ -1141,47 +1177,109 @@ function Empty({
   language: Language;
   goals: Goal[];
   view: AppView;
+  puzzle: string;
+  onStart: (goal: Goal) => void;
   onStarter: (id: StarterId) => void;
   onAdd: (goals: Goal[]) => number;
 }) {
+  const [first, setFirst] = useState(() =>
+    makeGoal({ kind: "solves", target: FIRST_SOLVES }),
+  );
+  const [open, setOpen] = useState<"choose" | "plans" | null>(null);
+  const name = goalName(first, t, language);
   return (
     <>
-      <p data-part="today-lead">{t.emptyLead}</p>
-      <div data-part="today-first">
-        <Starters
-          t={t}
-          language={language}
-          goals={goals}
-          onStarter={onStarter}
-        />
+      <ul data-look="group" data-part="today-plan">
+        <li data-part="goal" data-editing data-kind="solves">
+          <div data-part="goal-edit">
+            <span data-part="goal-name">{name}</span>
+            <Target
+              goal={first}
+              t={t}
+              name={name}
+              onChange={(target) => setFirst((was) => ({ ...was, target }))}
+            />
+          </div>
+        </li>
+      </ul>
+      <div data-part="today-top">
+        <button
+          type="button"
+          data-action="today-first-start"
+          data-look="plate"
+          data-weight="primary"
+          onClick={() => onStart(first)}
+        >
+          {t.start} {puzzle}
+        </button>
+      </div>
+      <div data-part="today-ways">
+        <button
+          type="button"
+          id="today-choose"
+          data-action="today-choose"
+          data-look="plate"
+          aria-expanded={open === "choose"}
+          onClick={() => setOpen((now) => (now === "choose" ? null : "choose"))}
+        >
+          {t.chooseExercise}
+        </button>
+        <button
+          type="button"
+          id="today-plans"
+          data-action="today-plans"
+          data-look="plate"
+          aria-expanded={open === "plans"}
+          onClick={() => setOpen((now) => (now === "plans" ? null : "plans"))}
+        >
+          {t.starters}
+        </button>
+      </div>
+      {open === "choose" && (
         <AddGoal
           t={t}
           language={language}
           goals={goals}
           view={view}
           onAdd={onAdd}
-          title={t.orOwn}
+          labelledBy="today-choose"
+          focus
         />
-      </div>
+      )}
+      {open === "plans" && (
+        <Starters
+          t={t}
+          language={language}
+          goals={goals}
+          onStarter={onStarter}
+          labelledBy="today-plans"
+        />
+      )}
     </>
   );
 }
 
+/** The ready plans; under the plate that opened them they need no heading of their own. */
 function Starters({
   t,
   language,
   goals,
   onStarter,
+  labelledBy,
 }: {
   t: TodayWords;
   language: Language;
   goals: Goal[];
   onStarter: (id: StarterId) => void;
+  labelledBy?: string;
 }) {
   const ids = Object.keys(starters) as StarterId[];
   return (
-    <section data-part="today-starters" aria-labelledby="today-starters">
-      <h2 id="today-starters">{t.starters}</h2>
+    <section
+      data-part="today-starters"
+      aria-labelledby={labelledBy ?? "today-starters"}
+    >
+      {!labelledBy && <h2 id="today-starters">{t.starters}</h2>}
       <ul data-look="group">
         {ids.map((id) => {
           const list = starters[id];
@@ -1235,16 +1333,17 @@ function AddGoal({
   goals,
   view,
   onAdd,
-  title,
   focus,
+  labelledBy,
 }: {
   t: TodayWords;
   language: Language;
   goals: Goal[];
   view: AppView;
   onAdd: (goals: Goal[]) => number;
-  title?: string;
   focus?: boolean;
+  /** Opened by a plate that names it: no heading, and Add is no second primary. */
+  labelledBy?: string;
 }) {
   const taken = (choice: KindChoice) =>
     choice.id !== "drill-other" &&
@@ -1374,12 +1473,15 @@ function AddGoal({
   const shown =
     typed ?? (presets.values.includes(target) ? "" : String(target));
   return (
-    <section data-part="goal-add" aria-labelledby="goal-add-title">
-      <h2 id="goal-add-title">{title ?? t.addTitle}</h2>
+    <section
+      data-part="goal-add"
+      aria-labelledby={labelledBy ?? "goal-add-title"}
+    >
+      {!labelledBy && <h2 id="goal-add-title">{t.addTitle}</h2>}
       <div
         ref={kinds}
         role="radiogroup"
-        aria-labelledby="goal-add-title"
+        aria-labelledby={labelledBy ?? "goal-add-title"}
         data-part="goal-kinds"
         onKeyDown={kindKeys}
       >
@@ -1499,7 +1601,7 @@ function AddGoal({
           type="button"
           data-action="goal-add"
           data-look="plate"
-          data-weight="primary"
+          data-weight={labelledBy ? undefined : "primary"}
           aria-keyshortcuts="Enter"
           disabled={made() === null}
           onClick={submit}

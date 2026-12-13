@@ -11,6 +11,7 @@ import { validChange } from "@cubehaus/sync";
 import { localInfo, outbox } from "@cubehaus/sync/local";
 import { afterEach, expect, test } from "vitest";
 import {
+  abandon,
   addScramble,
   begin,
   createRun,
@@ -109,4 +110,41 @@ test("each change of a run is one synced setting change another device takes", a
   expect(change?.fields).toEqual({ value: runText(run) });
   const { device } = await localInfo(db);
   expect(validChange(change, device)).toBe(true);
+});
+
+/** The browser's synchronous storage, as a map. */
+function memoryJournal() {
+  const items = new Map<string, string>();
+  return {
+    items,
+    get length() {
+      return items.size;
+    },
+    key: (i: number) => [...items.keys()][i] ?? null,
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  };
+}
+
+test("a run abandoned the moment before the page goes is abandoned when read again", async () => {
+  const { store } = await fresh();
+  const journal = memoryJournal();
+  const going = aRun("r1", 1000);
+  await saveRun(store.settings, going, journal);
+  expect(journal.items.size).toBe(0);
+  // The database's write never finishes: the page went.
+  const dying = {
+    ...store.settings,
+    set: () => new Promise<void>(() => {}),
+  };
+  void saveRun(dying, abandon(going, 2000), journal);
+  expect(journal.items.size).toBe(1);
+  // Opened again: the journal's copy wins, and is written to the database.
+  const runs = await readRuns(store.settings, journal);
+  expect(runs.map((run) => run.stage)).toEqual(["abandoned"]);
+  expect(liveRun(runs)).toBeNull();
+  await new Promise((done) => setTimeout(done, 20));
+  expect(journal.items.size).toBe(0);
+  expect((await readRuns(store.settings, null))[0]?.stage).toBe("abandoned");
 });

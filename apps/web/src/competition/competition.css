@@ -32,14 +32,12 @@ main[data-part="competition"] > * {
   gap: var(--s4);
   padding-block: var(--s6);
 }
-/* What a run is, in one line over its two controls. */
-[data-part="comp-format"] {
+/* One round or five: a row of its own over the puzzle and Start. */
+[data-part="comp-length-row"] {
   flex: 1 1 100%;
-  margin: 0 0 var(--s3);
-  font: 400 15px / 22px var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: var(--dim);
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--s3);
 }
 
 /* ---- the round: where it stands, its five times ---- */
@@ -81,20 +79,14 @@ main[data-part="competition"] > * {
 [data-part="comp-times"] > li[data-penalty="dnf"] {
   color: var(--error);
 }
-/* The brackets of the best and the worst stand outside the time, so the five keep one
-   line on a narrow phone. */
-[data-part="comp-times"] > li[data-dropped]::before,
-[data-part="comp-times"] > li[data-dropped]::after {
-  position: absolute;
-  top: 0;
-}
+/* The brackets of the best and the worst take their own room in the line, so two
+   dropped times side by side never touch; the five keep one line (the phone sizes
+   below). */
 [data-part="comp-times"] > li[data-dropped]::before {
   content: "(";
-  right: 100%;
 }
 [data-part="comp-times"] > li[data-dropped]::after {
   content: ")";
-  left: 100%;
 }
 
 /* ---- the scramble: the timer's line ---- */
@@ -373,7 +365,8 @@ main[data-part="competition"][data-touch-phone][data-inspecting]
     font-size: clamp(17px, 5.4vw, 22px);
   }
   [data-part="comp-times"] {
-    gap: var(--s2) var(--s4);
+    flex-wrap: nowrap;
+    gap: var(--s2) var(--s3);
     font-size: 15px;
   }
 }
@@ -404,10 +397,10 @@ main[data-part="competition"][data-touch-phone][data-inspecting]
     margin-top: var(--s2);
   }
 }
-/* The narrowest phone: the round's five on one line. */
+/* The narrowest phone (320): the five times and two pairs of brackets on one line. */
 @media (max-width: 359px) {
   [data-part="comp-times"] {
-    column-gap: 14px;
+    column-gap: var(--s2);
     font-size: 14px;
   }
 }

@@ -230,7 +230,7 @@ test("Today sums the marks of the day and of the week", async ({ page }) => {
 
 test("Today shows no marks line where no solve is marked", async ({ page }) => {
   await page.goto("/?state=goals-mid&now=2026-12-10T18:00#/today");
-  await expect(part(page, "today-list")).toBeVisible();
+  await expect(part(page, "today-list").first()).toBeVisible();
   await page.waitForTimeout(600);
   await expect(part(page, "today-marks")).toHaveCount(0);
 });

@@ -21,6 +21,7 @@ import {
 import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
+import { frontsFor, heldFrom, slotIn } from "./fronts";
 import { inspectionClock, nextLimit } from "./inspection";
 import { LOG, xcrossAttempt } from "./log";
 import { MovesField } from "./MovePad";
@@ -56,12 +57,21 @@ const isCross = (value: string): value is CrossChoice =>
 type Task = {
   plan: Drawn;
   holding: string;
+  fronts: readonly string[];
+  /** The cross and each slot's xcross, each from its quickest front: cross, then SLOTS. */
+  answers: readonly { holding: string; moves: string[] }[];
   faces: Record<Face, Face>;
   scramble: string;
   level: XLevel;
   shownAt: number;
 };
-type Row = { key: "cross" | Slot; moves: string[] };
+/** An answer: its moves written for `holding`; `slot` named as held there. */
+type Row = {
+  key: "cross" | Slot;
+  slot: Slot | null;
+  moves: string[];
+  holding: string;
+};
 
 /**
  * Planning an xcross in inspection (DESIGN.md section 14c): a scramble, the cube as it is
@@ -111,6 +121,7 @@ export function XCross({ app, view, t }: TrainerProps) {
   const [chose, setChose] = useState<"xcross" | "plus" | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const holdingNow = view.settings.holding;
+  const frontNow = view.settings.front;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next scramble; clear the old one before paint.
   useLayoutEffect(() => {
@@ -130,27 +141,40 @@ export function XCross({ app, view, t }: TrainerProps) {
           ? (FACES[Math.floor(chance() * 6)] as Face)
           : cross;
     const holding = holdingWithBottom(holdingNow, face);
-    client.draw(level, false, nextSeed()).then(
-      (plan) => {
-        if (stale) return;
-        setFailed(false);
-        setTask({
-          plan,
+    const fronts = frontsFor(holding, frontNow);
+    client
+      .draw(level, false, nextSeed())
+      .then(async (plan) => ({
+        plan,
+        answers: await client.fronts(
+          [plan.cross, ...SLOTS.map((slot) => plan.slots[slot])],
           holding,
-          faces: holdingFaces(holding) as Record<Face, Face>,
-          scramble: scrambleFor(plan.held, holding),
-          level,
-          shownAt: performance.now(),
-        });
-      },
-      () => {
-        if (!stale) setFailed(true);
-      },
-    );
+          fronts,
+        ),
+      }))
+      .then(
+        ({ plan, answers }) => {
+          if (stale) return;
+          setFailed(false);
+          setTask({
+            plan,
+            holding,
+            fronts,
+            answers,
+            faces: holdingFaces(holding) as Record<Face, Face>,
+            scramble: scrambleFor(plan.held, holding),
+            level,
+            shownAt: performance.now(),
+          });
+        },
+        () => {
+          if (!stale) setFailed(true);
+        },
+      );
     return () => {
       stale = true;
     };
-  }, [client, level, cross, own, holdingNow, round]);
+  }, [client, level, cross, own, holdingNow, frontNow, round]);
 
   // The inspection clock: whole seconds left, down to zero and no further; with no limit
   // the seconds spent, counting up. It judges nothing: the plan's time is what is kept.
@@ -176,10 +200,20 @@ export function XCross({ app, view, t }: TrainerProps) {
 
   const rows = useMemo<Row[]>(() => {
     if (!task) return [];
-    const all: Row[] = [
-      { key: "cross", moves: task.plan.cross },
-      ...SLOTS.map((slot) => ({ key: slot, moves: task.plan.slots[slot] })),
-    ];
+    const keys: Row["key"][] = ["cross", ...SLOTS];
+    const all: Row[] = keys.flatMap((key, index) => {
+      const answer = task.answers[index];
+      if (!answer) return [];
+      return [
+        {
+          key,
+          slot:
+            key === "cross" ? null : slotIn(key, task.holding, answer.holding),
+          moves: answer.moves,
+          holding: answer.holding,
+        },
+      ];
+    });
     return all.sort((a, b) => a.moves.length - b.moves.length);
   }, [task]);
   const main = useFocusOn(`${round}/${phase}/${task ? 1 : 0}`);
@@ -294,9 +328,15 @@ export function XCross({ app, view, t }: TrainerProps) {
   };
   const shown = rows.find((row) => row.key === selected) ?? rows[0];
   const marked =
-    phase === "revealed" && shown && shown.key !== "cross"
-      ? [slotCorner(shown.key), slotEdge(shown.key)]
+    phase === "revealed" && shown?.slot
+      ? [slotCorner(shown.slot), slotEdge(shown.slot)]
       : undefined;
+  // Revealed, the cube is held as the chosen answer is: its front, its letters.
+  const holdingShown =
+    phase === "revealed" && shown ? shown.holding : onScreen.holding;
+  const facesOf = (holding: string) =>
+    holdingFaces(holding) as Record<Face, Face>;
+  const fronted = onScreen.fronts.length > 1;
   const crossFace = onScreen.faces.D;
 
   const choose = (each: "xcross" | "plus") => {
@@ -367,7 +407,15 @@ export function XCross({ app, view, t }: TrainerProps) {
         TEST && worth && !loading ? String(worthIt(onScreen.plan)) : undefined
       }
       data-test-best={
-        TEST ? rows.find((r) => r.key !== "cross")?.moves.join(" ") : undefined
+        // Written for the scramble's own front, as a typed answer is checked.
+        TEST
+          ? (() => {
+              const key = rows.find((r) => r.key !== "cross")?.key;
+              return key && key !== "cross"
+                ? onScreen.plan.slots[key].join(" ")
+                : undefined;
+            })()
+          : undefined
       }
       aria-busy={loading || undefined}
     >
@@ -398,9 +446,9 @@ export function XCross({ app, view, t }: TrainerProps) {
             )}
           </div>
           <Player
-            held={onScreen.plan.held}
+            held={heldFrom(onScreen.plan.held, onScreen.holding, holdingShown)}
             moves={phase === "revealed" && shown ? shown.moves : []}
-            faces={onScreen.faces}
+            faces={facesOf(holdingShown)}
             marked={marked}
             label={t.cube(t.colour[crossFace])}
             words={t.player}
@@ -420,44 +468,49 @@ export function XCross({ app, view, t }: TrainerProps) {
               />
             )}
             {phase === "revealed" && (
-              <ol data-part="tr-solutions" aria-label={t.x.solutions}>
+              <ol
+                data-part="tr-solutions"
+                aria-label={t.x.solutions}
+                data-fronts={fronted || undefined}
+                data-named=""
+              >
                 {rows.map((row) => {
-                  const kind =
-                    row.key === "cross" ? t.x.crossRow : t.x.xcrossRow(row.key);
+                  const faces = facesOf(row.holding);
                   return (
                     <li key={row.key}>
                       <button
                         type="button"
                         data-action="tr-solution"
                         data-row={row.key}
+                        data-front={fronted ? faces.F : undefined}
                         aria-pressed={row.key === selected}
                         onClick={() => setSelected(row.key)}
                       >
+                        {fronted && (
+                          <span data-part="tr-front">
+                            <Swatch
+                              face={faces.F}
+                              name={t.x.inFront(t.colour[faces.F])}
+                            />
+                          </span>
+                        )}
                         <span data-part="tr-row-name">
-                          {row.key === "cross" ? (
-                            kind
+                          {row.slot === null ? (
+                            t.x.crossRow
                           ) : (
                             <>
                               <span data-part="tr-row-kind">
                                 {t.tabs.xcross}
                               </span>
-                              {row.key}
+                              {row.slot}
+                              <span data-part="tr-pair-mark">
+                                <Swatch face={faces[row.slot[0] as Face]} />
+                                <Swatch face={faces[row.slot[1] as Face]} />
+                              </span>
+                              <span data-part="train-said">
+                                , {pairName(row.slot, faces)},
+                              </span>
                             </>
-                          )}
-                          {row.key !== "cross" && (
-                            <span data-part="tr-pair-mark">
-                              <Swatch
-                                face={onScreen.faces[row.key[0] as Face]}
-                              />
-                              <Swatch
-                                face={onScreen.faces[row.key[1] as Face]}
-                              />
-                            </span>
-                          )}
-                          {row.key !== "cross" && (
-                            <span data-part="train-said">
-                              , {pairName(row.key, onScreen.faces)},
-                            </span>
                           )}
                         </span>
                         <span data-part="tr-moves">{row.moves.join(" ")}</span>

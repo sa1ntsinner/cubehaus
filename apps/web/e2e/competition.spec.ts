@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { action, sessionButton } from "./helpers";
 
-// The competition run (DESIGN.md section 14e): five rounds of five, inspection always on,
-// no re-solve, no deleting, its results apart from the sessions.
+// The competition run (DESIGN.md section 14e): one round or five, inspection always on,
+// no re-solve, no deleting, each finished round a result apart from the sessions.
 
 const SCRAMBLE = "R U R' U'";
 const screen = (page: Page) => page.locator('main[data-part="competition"]');
@@ -72,12 +72,16 @@ async function goOn(page: Page) {
 const roundTimes = (round: number) =>
   [10_000, 11_000, 12_000, 13_000, 14_000].map((ms) => ms + 100 * round);
 
-test("a whole run from the keyboard: rounds, a pause between them, a DNF declared, the results, and Progress shows it apart", async ({
+test("a whole five-round run from the keyboard: rounds, a pause between them, a DNF declared, the results, and Progress shows each round apart", async ({
   page,
 }) => {
   await open(page);
   // The address opens the start, and nothing runs until Start.
   await expect(screen(page)).toHaveAttribute("data-stage", "start");
+  await action(page, "competition-length")
+    .and(page.locator('[data-length="5"]'))
+    .click();
+  await action(page, "competition-start").focus();
   await page.keyboard.press("Space");
   await expect(screen(page)).toHaveAttribute("data-stage", "solving");
   await expect(part(page, "comp-place")).toHaveAttribute("data-round", "1");
@@ -129,23 +133,101 @@ test("a whole run from the keyboard: rounds, a pause between them, a DNF declare
     page.locator('[data-part="solves"] [data-solve-id]'),
   ).toHaveCount(0);
 
-  // Progress: the competitions are a plate of their own, with the run's mean in its list.
+  // Progress: the competitions are a plate of their own, one row a round, newest first.
   await page.goto("/#/progress");
   const plate = action(page, "progress-competition");
-  await expect(plate).toContainText("1");
+  await expect(plate).toContainText("5");
   await plate.click();
-  const run = action(page, "progress-competition-run");
-  await expect(run).toHaveCount(1);
-  await expect(run).toContainText("12.50");
-  await run.click();
-  await expect(part(page, "progress-comp-detail").locator("li")).toHaveText([
-    "12.10",
-    "13.20",
-    "12.30",
-    "12.40",
+  const rows = part(page, "progress-comp-runs").locator("> li");
+  await expect(rows.locator('[data-part="progress-comp-mean"]')).toHaveText([
     "12.50",
+    "12.40",
+    "12.30",
+    "13.20",
+    "12.10",
   ]);
-  await expect(part(page, "progress-comp-worst")).toContainText("DNF");
+  // Round 2 opened on the judge's DNF: it is the worst, in brackets.
+  await expect(
+    rows.nth(3).locator('[data-part="comp-round-times"] li'),
+  ).toHaveText(["(DNF)", "(11.20)", "12.20", "13.20", "14.20"]);
+});
+
+test("one round, chosen by default and kept: finished, it is a result; asked for, a second round follows", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(
+    action(page, "competition-length").and(page.locator('[data-length="1"]')),
+  ).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Enter");
+  await expect(part(page, "comp-place")).toHaveText("Round 1");
+  for (const ms of roundTimes(0)) await attempt(page, ms);
+  await expect(screen(page)).toHaveAttribute("data-stage", "pause");
+  // A round of one leads to the end; another round is there for the asking.
+  await expect(action(page, "competition-finish")).toHaveAttribute(
+    "data-weight",
+    "primary",
+  );
+  await expect(action(page, "competition-next")).not.toHaveAttribute(
+    "data-weight",
+    "primary",
+  );
+  await expect(action(page, "competition-abandon")).toHaveCount(0);
+  await action(page, "competition-next").click();
+  await expect(part(page, "comp-place")).toHaveText("Round 2");
+  // Left after one solve of the second: the first stands as a result, the second does not.
+  await attempt(page, 9000);
+  await action(page, "competition-abandon").click();
+  await expect(part(page, "comp-ask")).toContainText(
+    "This round ends here and is not kept.",
+  );
+  await action(page, "competition-abandon-yes").click();
+  await expect(screen(page)).toHaveAttribute("data-stage", "start");
+  await page.goto("/#/progress");
+  await action(page, "progress-competition").click();
+  const rows = part(page, "progress-comp-runs").locator("> li");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator('[data-part="progress-comp-mean"]')).toHaveText(
+    "12.00",
+  );
+  await expect(rows.locator('[data-part="comp-round-times"] li')).toHaveText([
+    "(10.00)",
+    "11.00",
+    "12.00",
+    "13.00",
+    "(14.00)",
+  ]);
+
+  // One round straight through, finished from the keyboard: its result alone.
+  await page.goto(
+    `/?test-scramble=${encodeURIComponent(SCRAMBLE)}#/competition`,
+  );
+  await expect(screen(page)).toHaveAttribute("data-stage", "start");
+  await page.keyboard.press("Space");
+  for (const ms of roundTimes(1)) await attempt(page, ms);
+  await goOn(page);
+  await expect(screen(page)).toHaveAttribute("data-stage", "done");
+  await expect(part(page, "comp-mean-value")).toHaveText("12.10");
+  await expect(part(page, "comp-mean-name")).toHaveText("ao5");
+  await expect(part(page, "comp-averages")).toHaveCount(0);
+});
+
+test("results kept before one round was a choice still read, a round a row; a mean of three has no brackets", async ({
+  page,
+}) => {
+  await page.goto("/?state=competition-rounds#/progress");
+  await action(page, "progress-competition").click();
+  const rows = part(page, "progress-comp-runs").locator("> li");
+  // 6×6 and 3×3 today, then the old run's five rounds.
+  await expect(rows).toHaveCount(7);
+  await expect(rows.first()).toContainText("6×6");
+  await expect(
+    rows.first().locator('[data-part="comp-round-times"] li'),
+  ).toHaveText(["2:08.40", "2:01.90", "2:13.70"]);
+  await expect(rows.nth(2)).toContainText("Round 5");
+  await expect(
+    rows.nth(2).locator('[data-part="comp-round-times"] [data-dropped]'),
+  ).toHaveCount(2);
 });
 
 test("a run left in the middle comes back where it stopped; an attempt left under way is a DNF; abandoned, it is gone", async ({

@@ -1,3 +1,4 @@
+import type { Fronted } from "@cubehaus/algs/cross";
 import type { Face } from "@cubehaus/cube";
 import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
 import { SLOTS, type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
@@ -21,6 +22,7 @@ import {
   type OwnCross,
   typeCount,
 } from "./cross-length";
+import { frontsFor, heldFrom, slotIn } from "./fronts";
 import { callsOn, inspectionClock, nextLimit } from "./inspection";
 import { crossAttempt, LOG } from "./log";
 import { MovesField } from "./MovePad";
@@ -52,13 +54,26 @@ const isMode = (value: string): value is CrossMode =>
 type Phase = "ready" | "inspect" | "execute" | "answer" | "revealed";
 type Task = {
   plan: CrossPlan;
+  /** The holding the scramble is written for, and the fronts its answers may take. */
+  holding: string;
+  fronts: readonly string[];
+  /** The crosses to show, each from its quickest front, quickest first; null until found. */
+  answers: readonly Fronted[] | null;
+  /** Each slot's shortest xcross from its quickest front, in SLOTS order (Cross + pair). */
+  pairs: readonly { holding: string; moves: string[] }[] | null;
   faces: Record<Face, Face>;
   scramble: string;
   level: CrossLevel;
   mode: CrossMode;
 };
 type Answer = { cross: boolean; pair: boolean | null };
-type Row = { key: string; slot: Slot | null; moves: string[] };
+/** An answer: its moves written for `holding`, and the slot (named as held there). */
+type Row = {
+  key: string;
+  slot: Slot | null;
+  moves: string[];
+  holding: string;
+};
 
 /** Where the count of moves starts when stepped: the level's own shortest cross. */
 const BASE: Record<CrossLevel, number> = {
@@ -130,6 +145,7 @@ export function Cross({
   const { attempts, add } = useAttempts(app, view, LOG.cross);
   const own = holdingFaces(view.settings.holding).D as Face;
   const holdingNow = view.settings.holding;
+  const frontNow = view.settings.front;
   const language: "en" | "ru" = view.settings.language === "ru" ? "ru" : "en";
 
   const [task, setTask] = useState<Task | null>(null);
@@ -183,17 +199,44 @@ export function Cross({
     setOwnText("");
     setNote(null);
     const holding = holdingWithBottom(holdingNow, own);
+    const fronts = frontsFor(holding, frontNow);
     client.cross(level, nextSeed()).then(
       (plan) => {
         if (stale) return;
         setFailed(false);
         setTask({
           plan,
+          holding,
+          fronts,
+          answers: null,
+          pairs: null,
           faces: holdingFaces(holding) as Record<Face, Face>,
           scramble: scrambleFor(plan.held, holding),
           level,
           mode,
         });
+        // The answers from every front are searched while the person inspects: the
+        // scramble does not wait for them (docs/algorithm-scoring.md, "The cross").
+        void Promise.all([
+          client.answers(plan.held, holding, fronts),
+          mode === "pair"
+            ? client.fronts(
+                SLOTS.map((slot) => plan.slots[slot]),
+                holding,
+                fronts,
+              )
+            : null,
+        ]).then(
+          ([answers, pairs]) => {
+            if (stale) return;
+            setTask((was) =>
+              was?.plan === plan ? { ...was, answers, pairs } : was,
+            );
+          },
+          () => {
+            if (!stale) setFailed(true);
+          },
+        );
       },
       () => {
         if (!stale) setFailed(true);
@@ -202,7 +245,7 @@ export function Cross({
     return () => {
       stale = true;
     };
-  }, [client, level, mode, own, holdingNow, round]);
+  }, [client, level, mode, own, holdingNow, frontNow, round]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new choice or language loads its clips.
   useEffect(() => {
@@ -250,17 +293,27 @@ export function Cross({
 
   const rows = useMemo<Row[]>(() => {
     if (!task) return [];
-    const crosses = task.plan.crosses.map((moves, index) => ({
+    // The answers come ordered by the time they take, each from its quickest front.
+    const crosses = (task.answers ?? []).map((answer, index) => ({
       key: `cross-${index}`,
       slot: null,
-      moves,
+      moves: answer.moves,
+      holding: answer.holding,
     }));
-    if (task.mode === "cross") return crosses;
-    const pairs = SLOTS.map((slot) => ({
-      key: slot,
-      slot,
-      moves: task.plan.slots[slot],
-    })).sort((a, b) => a.moves.length - b.moves.length);
+    if (task.mode === "cross" || !task.pairs) return crosses;
+    const pairs = SLOTS.flatMap((slot, index) => {
+      const answer = task.pairs?.[index];
+      return answer
+        ? [
+            {
+              key: slot,
+              slot: slotIn(slot, task.holding, answer.holding),
+              moves: answer.moves,
+              holding: answer.holding,
+            },
+          ]
+        : [];
+    }).sort((a, b) => a.moves.length - b.moves.length);
     return [...crosses, ...pairs];
   }, [task]);
 
@@ -500,11 +553,19 @@ export function Cross({
     phase === "revealed" && shown?.slot
       ? [slotCorner(shown.slot), slotEdge(shown.slot)]
       : undefined;
-  const pairName = (slot: Slot) =>
+  // Revealed, the cube is held as the chosen answer is: its front, its letters.
+  const holdingShown =
+    phase === "revealed" && shown ? shown.holding : onScreen.holding;
+  const facesShown = holdingFaces(holdingShown) as Record<Face, Face>;
+  const facesOf = (row: Row) => holdingFaces(row.holding) as Record<Face, Face>;
+  const pairName = (row: Row, slot: Slot) =>
     t.pairOf(
-      t.colour[onScreen.faces[slot[0] as Face]],
-      t.colour[onScreen.faces[slot[1] as Face]],
+      t.colour[facesOf(row)[slot[0] as Face]],
+      t.colour[facesOf(row)[slot[1] as Face]],
     );
+  // A square for the front only where there is a front to choose.
+  const fronted = onScreen.fronts.length > 1;
+  const slotted = rows.some((row) => row.slot !== null);
   const { start, ready, done } = marks.current;
   const said =
     phase === "ready"
@@ -578,9 +639,9 @@ export function Cross({
             )}
           </div>
           <Player
-            held={onScreen.plan.held}
+            held={heldFrom(onScreen.plan.held, onScreen.holding, holdingShown)}
             moves={phase === "revealed" && shown ? shown.moves : []}
-            faces={onScreen.faces}
+            faces={facesShown}
             marked={marked}
             label={t.cube(t.colour[onScreen.faces.D])}
             words={t.player}
@@ -651,47 +712,65 @@ export function Cross({
                 </div>
               ))}
             {phase === "revealed" && (
-              <ol data-part="tr-solutions" aria-label={t.x.solutions}>
-                {rows.map((row, index) => (
-                  <li key={row.key}>
-                    <button
-                      type="button"
-                      data-action="tr-solution"
-                      data-row={row.slot ?? "cross"}
-                      aria-pressed={index === selected}
-                      onClick={() => setSelected(index)}
-                    >
-                      <span data-part="tr-row-name">
-                        {row.slot === null ? (
-                          // The crosses are one list: named once.
-                          index === 0 ? (
-                            t.x.crossRow
-                          ) : (
-                            ""
-                          )
-                        ) : (
-                          <>
-                            <span data-part="tr-row-kind">{t.tabs.xcross}</span>
-                            {row.slot}
-                            <span data-part="tr-pair-mark">
-                              <Swatch
-                                face={onScreen.faces[row.slot[0] as Face]}
-                              />
-                              <Swatch
-                                face={onScreen.faces[row.slot[1] as Face]}
-                              />
-                            </span>
-                            <span data-part="train-said">
-                              , {pairName(row.slot)},
-                            </span>
-                          </>
+              <ol
+                data-part="tr-solutions"
+                aria-label={t.x.solutions}
+                data-fronts={fronted || undefined}
+                data-named={slotted || undefined}
+              >
+                {rows.map((row, index) => {
+                  const front = facesOf(row).F;
+                  return (
+                    <li key={row.key}>
+                      <button
+                        type="button"
+                        data-action="tr-solution"
+                        data-row={row.slot ?? "cross"}
+                        data-front={fronted ? front : undefined}
+                        aria-pressed={index === selected}
+                        onClick={() => setSelected(index)}
+                      >
+                        {fronted && (
+                          <span data-part="tr-front">
+                            <Swatch
+                              face={front}
+                              name={t.x.inFront(t.colour[front])}
+                            />
+                          </span>
                         )}
-                      </span>
-                      <span data-part="tr-moves">{row.moves.join(" ")}</span>
-                      <span data-part="tr-count">{row.moves.length}</span>
-                    </button>
-                  </li>
-                ))}
+                        {slotted && (
+                          <span data-part="tr-row-name">
+                            {row.slot !== null && (
+                              <>
+                                <span data-part="tr-row-kind">
+                                  {t.tabs.xcross}
+                                </span>
+                                {row.slot}
+                                <span data-part="tr-pair-mark">
+                                  <Swatch
+                                    face={facesOf(row)[row.slot[0] as Face]}
+                                  />
+                                  <Swatch
+                                    face={facesOf(row)[row.slot[1] as Face]}
+                                  />
+                                </span>
+                                <span data-part="train-said">
+                                  , {pairName(row, row.slot)},
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        )}
+                        <span data-part="tr-moves">{row.moves.join(" ")}</span>
+                        {slotted && (
+                          <span data-part="tr-count">
+                            {row.slot === null ? "" : row.moves.length}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </div>

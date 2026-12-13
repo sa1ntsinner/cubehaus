@@ -42,12 +42,18 @@ test("the owner's six goals are set up from the keys alone", async ({
   await expect(sessionButton(page)).toBeEnabled();
   await page.keyboard.press("KeyG");
   await expect(page).toHaveURL(/#\/today$/);
-  await expect(part(page, "today-first")).toBeVisible();
-  // The first kind is where Tab lands in the add row: one Tab from the last plan.
-  await page
-    .locator('[data-part="goal-kind"][aria-checked="true"]')
-    .first()
-    .focus();
+  // An empty plan holds 25 solves ready; an exercise of one's own is a press away, and
+  // the kinds then have the keys.
+  await expect(page.locator('[data-part="goal-target-edit"]')).toHaveAttribute(
+    "data-value",
+    "25",
+  );
+  await page.locator('[data-action="today-choose"]').focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(":focus")).toHaveAttribute(
+    "data-part",
+    "goal-kind",
+  );
   await page.keyboard.press("Enter");
   // The first goal leads into the plan with the kinds still in hand.
   await expect(page.locator('main[data-part="today"]')).toHaveAttribute(
@@ -71,13 +77,17 @@ test("the owner's six goals are set up from the keys alone", async ({
     "data-mode",
     "view",
   );
-  await expect(goal(page, "solves")).toHaveAttribute("data-next", "true");
-  await expect(count(page, "solves")).toHaveText(/^0\s*\/\s*100\b/);
+  // The first goal leads, with what is left of it; the other five stand under it.
+  await expect(part(page, "today-left")).toHaveText("100 solves left");
+  await expect(page.locator('[data-action="today-start"]')).toHaveText(
+    "Continue 3×3",
+  );
   await expect(count(page, "cross-pair")).toHaveText(/^0\s*\/\s*20\b/);
   await expect(count(page, "drill")).toHaveCount(3);
   // The plan is kept: a reload shows the same six.
   await page.reload();
-  await expect(page.locator('li[data-part="goal"]')).toHaveCount(6);
+  await expect(part(page, "today-left")).toHaveText("100 solves left");
+  await expect(page.locator('li[data-part="goal"]')).toHaveCount(5);
 });
 
 test("a solve and a trainer round move the counts, and a goal opens its work", async ({
@@ -88,6 +98,7 @@ test("a solve and a trainer round move the counts, and a goal opens its work", a
   await keyboardSolve(page);
   await page.waitForTimeout(250);
   await page.keyboard.press("KeyG");
+  await page.locator('[data-action="today-choose"]').click();
   await page
     .locator('[data-part="goal-kind"][aria-checked="true"]')
     .first()
@@ -97,7 +108,7 @@ test("a solve and a trainer round move the counts, and a goal opens its work", a
   await addByKeys(page, "cross", "10");
   await page.keyboard.press("Escape");
   // The solve made before the goal existed counts: the day is the day.
-  await expect(count(page, "solves")).toHaveText(/^1\s*\/\s*5\b/);
+  await expect(part(page, "today-left")).toHaveText("4 solves left");
   await expect(count(page, "cross")).toHaveText(/^0\s*\/\s*10\b/);
 
   // Enter starts the first open goal: Solves, on the timer.
@@ -111,11 +122,14 @@ test("a solve and a trainer round move the counts, and a goal opens its work", a
     "2",
   );
   await page.keyboard.press("KeyG");
-  await expect(count(page, "solves")).toHaveText(/^2\s*\/\s*5\b/);
+  await expect(part(page, "today-left")).toHaveText("3 solves left");
 
-  // The cross goal opens the cross trainer in the cross mode; one round made counts.
+  // The cross goal opens the cross trainer in the cross mode, its count in the header;
+  // one round made counts there at once.
   await goal(page, "cross").locator('[data-action="goal-open"]').click();
   await expect(page).toHaveURL(/#\/trainers\/cross\/practice$/);
+  const back = page.locator('[data-action="train-goal"]');
+  await expect(back).toHaveText("0/10");
   const section = page.locator('[data-part="tr-task"][data-trainer="cross"]');
   await expect(section).toHaveAttribute("data-phase", "ready");
   await page.locator("h1").click();
@@ -127,9 +141,9 @@ test("a solve and a trainer round move the counts, and a goal opens its work", a
   await expect(section).toHaveAttribute("data-phase", "answer");
   await page.keyboard.press("y");
   await expect(section).toHaveAttribute("data-phase", "revealed");
-  await page.evaluate(() => {
-    location.hash = "#/today";
-  });
+  await expect(back).toHaveText("1/10");
+  await back.click();
+  await expect(page).toHaveURL(/#\/today$/);
   await expect(count(page, "cross")).toHaveText(/^1\s*\/\s*10\b/);
 });
 
@@ -137,9 +151,10 @@ test("a rest day is kept, and the timer's ring says nothing is asked", async ({
   page,
 }) => {
   await page.goto("/#/today");
-  await expect(part(page, "today-first")).toBeVisible();
+  await page.locator('[data-action="today-plans"]').click();
   await page.locator('[data-action="today-starter"]').first().click();
-  await expect(page.locator('li[data-part="goal"]')).toHaveCount(3);
+  await expect(page.locator('[data-action="today-start"]')).toBeVisible();
+  await expect(page.locator('li[data-part="goal"]')).toHaveCount(2);
   await page.locator('[data-action="today-rest"]').click();
   await expect(page.locator('main[data-part="today"]')).toHaveAttribute(
     "data-state",
@@ -165,7 +180,7 @@ test("a ceiling and the inspection goal read the right way round", async ({
   );
   // Never the next thing to start, never counted among the goals of the day.
   await expect(most).not.toHaveAttribute("data-next", /.*/);
-  await expect(part(page, "today-summary")).toHaveText("1 of 5 done");
+  await expect(page.locator('[data-action="today-done"]')).toHaveText("1 done");
   // Inspection: the day's median over the target, then the share kept.
   await expect(count(page, "inspection")).toHaveText(
     /^\d+\.\d\s*\/\s*8 s · \d+ %/,
@@ -211,6 +226,7 @@ test("a ceiling and the inspection goal are added from the keys; with inspection
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.keyboard.press("KeyG");
+  await page.locator('[data-action="today-choose"]').click();
   await page
     .locator('[data-part="goal-kind"][aria-checked="true"]')
     .first()
@@ -219,8 +235,9 @@ test("a ceiling and the inspection goal are added from the keys; with inspection
   await addByKeys(page, "solves-max", "80");
   await addByKeys(page, "inspection", "8");
   await page.keyboard.press("Escape");
-  // A minimum and a ceiling of the same solves, side by side.
-  await expect(count(page, "solves")).toHaveCount(2);
+  // A minimum and a ceiling of the same solves: the minimum leads, the ceiling is a row.
+  await expect(part(page, "today-left")).toHaveText("100 solves left");
+  await expect(count(page, "solves")).toHaveCount(1);
   await expect(
     page.locator(
       'li[data-part="goal"][data-bound="max"] [data-part="goal-name"]',
@@ -243,14 +260,17 @@ test("the targeted day is set up in one press, with its weekdays, and then edite
 }) => {
   // Sunday: PLL recognition and the competition are asked for, OLL recognition is not.
   await page.goto("/?now=2026-12-13T18:00#/today");
-  await expect(part(page, "today-first")).toBeVisible();
+  await page.locator('[data-action="today-plans"]').click();
   await page
     .locator('[data-action="today-starter"][data-starter="targeted"]')
     .click();
+  // The cross leads; the other eight asked for today stand under it.
+  await expect(page.locator('[data-action="today-start"]')).toHaveText(
+    "Continue Cross",
+  );
   const today = page.locator('[data-part="today-list"] > li[data-goal-id]');
-  await expect(today).toHaveCount(9);
+  await expect(today).toHaveCount(8);
   for (const kind of [
-    "cross",
     "cross-plan",
     "cross-pair",
     "slow",
@@ -305,4 +325,58 @@ test("the targeted day is set up in one press, with its weekdays, and then edite
   await expect(
     page.locator('[data-action="today-starter"][data-starter="targeted"]'),
   ).toBeDisabled();
+});
+
+test("an empty plan starts with the 25 solves it holds, changed in place", async ({
+  page,
+}) => {
+  await page.goto("/#/today");
+  const first = page.locator('[data-part="goal-target-edit"]');
+  await first.locator('[data-step="up"]').click();
+  await expect(first).toHaveAttribute("data-value", "30");
+  // Nothing is kept until it starts: then the plan holds it and the timer is in view.
+  await page.locator('[data-action="today-first-start"]').click();
+  await expect(page.locator("[data-timer-surface]")).toBeVisible();
+  await page.keyboard.press("KeyG");
+  await expect(part(page, "today-left")).toHaveText("30 solves left");
+});
+
+test("a day under way: one goal leads, the reached fold into one line", async ({
+  page,
+}) => {
+  await page.goto("/?state=goals-mid&algorithms=1&lang=ru#/today");
+  await expect(part(page, "today-left")).toHaveText("Осталось 36 сборок");
+  await expect(page.locator('[data-action="today-start"]')).toHaveText(
+    "Продолжить 3×3",
+  );
+  await expect(page.locator('[data-weight="primary"]')).toHaveCount(1);
+  const reached = page.locator('[data-action="today-done"]');
+  await expect(reached).toHaveText("2 выполнено");
+  await expect(
+    page.locator('[data-part="today-done"] li[data-part="goal"]').first(),
+  ).toBeHidden();
+  await reached.click();
+  await expect(
+    page.locator('[data-part="today-done"] li[data-part="goal"]'),
+  ).toHaveCount(2);
+  // A drill opened from its goal holds the goal's count, a press back to Today; the
+  // drill's own tally is named for what it counts.
+  await goal(page, "drill")
+    .filter({ hasText: "PLL" })
+    .locator('[data-action="goal-open"]')
+    .click();
+  await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube$/);
+  const back = page.locator('[data-action="train-goal"]');
+  await expect(back).toHaveText("37/100");
+  await expect(page.locator('[data-action="train-results"]')).toHaveText(
+    /^Случаи на сегодня: \d+ из \d+$/,
+  );
+  await back.click();
+  await expect(page).toHaveURL(/#\/today$/);
+  // Another trainer is no goal's: its header holds no count.
+  await page.evaluate(() => {
+    location.hash = "#/trainers/oll/practice/cube";
+  });
+  await expect(page.locator('[data-part="trainers-head"]')).toBeVisible();
+  await expect(page.locator('[data-action="train-goal"]')).toHaveCount(0);
 });

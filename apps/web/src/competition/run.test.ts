@@ -8,9 +8,10 @@ import {
   callMode,
   createRun,
   declare,
-  finishedOn,
+  finish,
   nextRound,
   parseRun,
+  pauseLeadsOn,
   penaltyOpen,
   placeOf,
   type Run,
@@ -19,8 +20,11 @@ import {
   resultText,
   resume,
   roundAverage,
+  roundsFinishedOn,
+  roundsOf,
   runText,
   scrambleNow,
+  scramblesWanted,
   summaryOf,
 } from "./run";
 
@@ -99,12 +103,17 @@ describe("the run's course", () => {
     expect(record(run, solve(10000))).toBe(run);
   });
 
-  test("abandoning ends the run with nothing to show", () => {
+  test("abandoning ends the run; the round under way is no result, a finished one stays", () => {
     const run = abandon(solved([10000, 11000]), T0 + 9);
     expect(run.stage).toBe("abandoned");
     expect(run.endedAt).toBe(T0 + 9);
     expect(record(begin(run), solve(1))).toBe(run);
-    expect(finishedOn([run], "2026-12-13", "UTC")).toEqual([]);
+    expect(roundsFinishedOn([run], "2026-12-13", "UTC")).toEqual([]);
+    const later = abandon(
+      solved([10000, 11000, 12000, 13000, 14000, 9000]),
+      T0 + 9,
+    );
+    expect(roundsFinishedOn([later], "2026-12-13", "UTC")).toHaveLength(1);
   });
 });
 
@@ -338,7 +347,7 @@ describe("stored text", () => {
     expect(parseRun("")).toBeNull();
     expect(parseRun("{")).toBeNull();
     expect(parseRun("[]")).toBeNull();
-    expect(parseRun(JSON.stringify({ v: 2 }))).toBeNull();
+    expect(parseRun(JSON.stringify({ v: 3 }))).toBeNull();
     const good = JSON.parse(runText(solved([10000])));
     expect(parseRun(JSON.stringify({ ...good, event: "nope" }))).toBeNull();
     expect(parseRun(JSON.stringify({ ...good, stage: "x" }))).toBeNull();
@@ -360,35 +369,95 @@ describe("stored text", () => {
   });
 });
 
-describe("runs finished on a local day", () => {
-  const done = (id: string, endedAt: number): Run => ({
-    ...nextRound(solved(Array.from({ length: 25 }, () => 10000)), endedAt),
-    id,
-  });
-
-  test("counts runs done on that day in the person's time zone, never one in progress", () => {
+describe("rounds finished on a local day", () => {
+  test("counts each complete round on its own day in the person's time zone, never one under way", () => {
     const late = Date.UTC(2026, 11, 13, 23, 30);
-    const runs = [done("a", T0), done("b", late), solved([10000])];
-    expect(finishedOn(runs, "2026-12-13", "UTC").map((run) => run.id)).toEqual([
-      "a",
-      "b",
-    ]);
+    const at = (startedAt: number) => solve(10000, { startedAt });
+    const runs = [
+      // A round at noon and one late that night; a third under way.
+      solved([...Array(5).fill(at(T0)), ...Array(5).fill(at(late)), at(late)]),
+    ];
+    expect(roundsFinishedOn(runs, "2026-12-13", "UTC")).toHaveLength(2);
     // 23:30 UTC is already the 14th in Berlin.
-    expect(
-      finishedOn(runs, "2026-12-13", "Europe/Berlin").map((run) => run.id),
-    ).toEqual(["a"]);
-    expect(
-      finishedOn(runs, "2026-12-14", "Europe/Berlin").map((run) => run.id),
-    ).toEqual(["b"]);
+    expect(roundsFinishedOn(runs, "2026-12-13", "Europe/Berlin")).toHaveLength(
+      1,
+    );
+    expect(roundsFinishedOn(runs, "2026-12-14", "Europe/Berlin")).toHaveLength(
+      1,
+    );
   });
 });
 
-test("the events offered are those decided by an average of five", () => {
+test("the events offered are those whose rounds are an average of five or a mean of three", () => {
   expect(COMPETITION_EVENTS[0]).toBe("333");
-  expect(COMPETITION_EVENTS).not.toContain("666");
+  expect(COMPETITION_EVENTS).toContain("222");
+  expect(COMPETITION_EVENTS).toContain("666");
+  expect(COMPETITION_EVENTS).toContain("777");
+  // No inspection, or not timed: no run.
   expect(COMPETITION_EVENTS).not.toContain("333bf");
   expect(COMPETITION_EVENTS).not.toContain("333fm");
-  expect(COMPETITION_EVENTS).toContain("222");
+});
+
+describe("one round, or five; the event's own format", () => {
+  test("a round of one pauses after its round, leads to the end, and may go on", () => {
+    let run = createRun("r1", "333", T0, 1);
+    for (let i = 0; i < 25; i++) run = addScramble(run, `S${i}`);
+    for (const ms of [10000, 11000, 12000, 13000, 14000])
+      run = record(begin(run), solve(ms));
+    expect(run.stage).toBe("pause");
+    expect(pauseLeadsOn(run)).toBe(false);
+    expect(finish(run, T0 + 1).stage).toBe("done");
+    const more = nextRound(run, T0 + 1);
+    expect(more.stage).toBe("solving");
+    expect(placeOf(more).round).toBe(1);
+  });
+
+  test("a five-round run leads on to its next round until the fifth", () => {
+    const run = solved([10000, 11000, 12000, 13000, 14000]);
+    expect(pauseLeadsOn(run)).toBe(true);
+    expect(finish(run, T0).stage).toBe("done");
+  });
+
+  test("6×6 rounds are a mean of three: three solves, none dropped", () => {
+    const run = solved([60000, 62000, 64000], "666");
+    expect(run.stage).toBe("pause");
+    expect(placeOf(run)).toEqual({ round: 0, solve: 3, index: 3 });
+    const [round] = roundsOf(run);
+    expect(round?.format).toBe("mo3");
+    expect(round?.average).toBe(62000);
+    expect(round?.dropped.size).toBe(0);
+    expect(roundAverage(run.solves, 2, "mo3")).toBe(62000);
+  });
+
+  test("an average of five keeps its best and worst places to bracket", () => {
+    const [round] = roundsOf(solved([12000, 10000, 13000, 11000, 14000]));
+    expect([...(round?.dropped ?? [])].sort()).toEqual([1, 4]);
+    expect(round?.average).toBe(12000);
+  });
+
+  test("a run kept before the choice reads as a run of five; abandoned, none of it is a result", () => {
+    const {
+      rounds: _,
+      v: __,
+      ...old
+    } = solved([10000, 11000, 12000, 13000, 14000, 9000]);
+    const back = parseRun(JSON.stringify({ v: 1, ...old }));
+    expect(back?.v).toBe(1);
+    expect(back?.rounds).toBe(5);
+    expect(roundsOf(back as Run)).toHaveLength(1);
+    // It was abandoned on the word that nothing of it would be kept.
+    expect(roundsOf(abandon(back as Run, T0))).toEqual([]);
+    // A shape-1 run with a length, or a shape-2 run without, is not one this reads.
+    expect(parseRun(JSON.stringify({ v: 1, rounds: 1, ...old }))).toBeNull();
+    expect(parseRun(JSON.stringify({ v: 2, ...old }))).toBeNull();
+    expect(parseRun(runText(createRun("r2", "333", T0, 1)))?.rounds).toBe(1);
+  });
+
+  test("a run of one draws its round's scrambles, and the next round's once taken on", () => {
+    const run = createRun("r1", "666", T0, 1);
+    expect(scramblesWanted(run)).toBe(3);
+    expect(scramblesWanted(createRun("r1", "333", T0))).toBe(25);
+  });
 });
 
 test("a competition always has the judge's calls: the person's sound, or the voice", () => {

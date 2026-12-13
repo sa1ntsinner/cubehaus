@@ -281,15 +281,15 @@ test("the colour held on top colours every case picture", async ({ page }) => {
   await expect(top).toHaveAttribute("fill", "var(--pz-D)");
   await page.goto("/#/settings/look");
   await choose(page.locator("#setting-holdingTop"), "U");
-  // Only the four colours that can be in front with white on top.
+  // Any side, then only the four colours that can be in front with white on top.
   await page.locator("#setting-holdingFront").click();
   await expect(
     page.locator('[data-part="choice-list"] [role="option"]'),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   await page.keyboard.press("Escape");
   await expect(page.locator("#setting-holdingFront")).toHaveAttribute(
     "data-value",
-    "F",
+    "any",
   );
   await page.goto("/#/train/pll/learn");
   await expect(top).toHaveAttribute("fill", "var(--pz-U)");
@@ -942,11 +942,16 @@ test("wide Learn tabs between the picked tile and its case controls", async ({
   await page.keyboard.press("Enter");
   const more = action(page, "train-more");
   await expect(more).toBeVisible();
+  // The case's drill first, adding it beside, then its other algorithms.
   await page.keyboard.press("Tab");
-  await expect(more).toBeFocused();
+  await expect(action(page, "train-drill-case")).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(tile).toBeFocused();
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(action(page, "train-add")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(more).toBeFocused();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
   await expect(action(page, "train-use").first()).toBeFocused();
@@ -954,14 +959,12 @@ test("wide Learn tabs between the picked tile and its case controls", async ({
     name: "Ga",
     exact: true,
   });
-  // Add to drills, the case's last control, then the picked tile's ring.
+  // The case's last control, then the picked tile's ring.
   await action(page, "train-use").last().focus();
-  await page.keyboard.press("Tab");
-  await expect(action(page, "train-add")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(picks).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(action(page, "train-add")).toBeFocused();
+  await expect(action(page, "train-use").last()).toBeFocused();
 });
 
 test("OLLCP: the OLL tiles open a group, its cases open and go into a drill", async ({
@@ -1125,4 +1128,84 @@ test("beside the list, the open case says Add to drills and does it", async ({
   await action(page, "train-add").click();
   await expect(pick).toBeChecked();
   await expect(action(page, "train-remove")).toBeVisible();
+});
+
+test("Drill this case runs that case alone, names it, goes on to the pool, and Learn opens on it again", async ({
+  page,
+}) => {
+  await page.goto("/#/train/pll/learn");
+  const tile = part(page, "train-case-list")
+    .locator("li")
+    .filter({ has: page.locator('button[aria-label="T"]') });
+  const id = await tile.getAttribute("data-case-id");
+  await tile.locator("button").click();
+  // The one primary of the case, above its notes and its other algorithms.
+  const drillCase = action(page, "train-drill-case");
+  await expect(
+    part(page, "train-case").locator('[data-weight="primary"]'),
+  ).toHaveCount(1);
+  await expect(drillCase).toHaveText("Drill this case");
+  const above = await page.evaluate(() => {
+    const at = (selector: string) =>
+      document.querySelector(selector)?.getBoundingClientRect().top ??
+      Number.POSITIVE_INFINITY;
+    return (
+      at('[data-action="train-drill-case"]') <
+        at('[data-part="train-recognise"]') &&
+      at('[data-action="train-drill-case"]') < at('[data-action="train-more"]')
+    );
+  });
+  expect(above).toBe(true);
+  await drillCase.click();
+  await expect(page).toHaveURL(/#\/train\/pll\/drill$/);
+  await expect(part(page, "train-only")).toContainText("Drilling T");
+  // Not one of the person's cases, and still the case drawn, twice running.
+  for (let round = 0; round < 2; round++) {
+    await expect(part(page, "train-drill")).toHaveAttribute(
+      "data-case-id",
+      id ?? "",
+    );
+    await attempt(page);
+    await page.keyboard.press("Space");
+  }
+  await expect(action(page, "train-pool")).toHaveCount(0);
+
+  // Learn again: the same case's page.
+  await page.locator('[data-action="train-mode"][data-mode="learn"]').click();
+  await expect(part(page, "train-case").locator("h2")).toHaveText("T");
+  // And from the timer and back through the dock: the set, the mode and the case kept.
+  await page.locator('[data-action="train-mode"][data-mode="drill"]').click();
+  await expect(page.locator('main[data-part="train"]')).toHaveAttribute(
+    "data-mode",
+    "drill",
+  );
+  await expect(part(page, "train-only")).toHaveCount(0);
+  await page.goto("/#/");
+  await page.locator('[data-action="train"]').click();
+  await expect(page).toHaveURL(/#\/train\/pll\/drill$/);
+  await page.locator('[data-action="train-mode"][data-mode="learn"]').click();
+  await expect(part(page, "train-case").locator("h2")).toHaveText("T");
+
+  // The way on: the pool, without the case's name.
+  await action(page, "train-drill-case").click();
+  await action(page, "train-only-pool").click();
+  await expect(part(page, "train-only")).toHaveCount(0);
+});
+
+test("a wide window: the cases keep a grid's width and the open case takes the rest", async ({
+  page,
+}) => {
+  for (const width of [1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/#/train/pll/learn");
+    const list = part(page, "train-case-list").first();
+    await expect(list).toBeVisible();
+    expect((await list.boundingBox())?.width ?? 0).toBeLessThanOrEqual(720);
+    await list.locator('li button[aria-label="T"]').click();
+    const box = await part(page, "train-case").boundingBox();
+    const listBox = await list.boundingBox();
+    expect(box && listBox && box.x > listBox.x + listBox.width).toBe(true);
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(360);
+    await expect(action(page, "train-drill-case")).toBeInViewport();
+  }
 });

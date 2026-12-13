@@ -454,10 +454,26 @@ export function Train({
   // address, so the choice holds for the rest of the visit.
   const timerEvent = view.current?.event;
   const sessionOpening = view.dbState === null;
+  // Back from anywhere, the set and the mode left are kept (for the visit), unless the
+  // timer is on another puzzle that has sets of its own.
   useLayoutEffect(() => {
     if ((route !== "#/train" && route !== "#/train/") || sessionOpening) return;
-    replaceRoute(`#/train/${firstSet(puzzleOfEvent(timerEvent))}/learn`);
+    const timerPuzzle = puzzleOfEvent(timerEvent);
+    const kept = keptRoute();
+    replaceRoute(
+      kept &&
+        (timerPuzzle === "333" ||
+          puzzleFor(parseTrainRoute(kept).set) === timerPuzzle)
+        ? kept
+        : `#/train/${firstSet(timerPuzzle)}/learn`,
+    );
   }, [route, timerEvent, sessionOpening]);
+  useEffect(() => {
+    if (route.startsWith("#/train/")) keepRoute(route);
+  }, [route]);
+  // A case drilled on its own, from its page: the drill runs it alone until the way on.
+  const [only, setOnly] = useState<{ set: TrainSet; id: string } | null>(null);
+  const drillOnly = mode === "drill" && only?.set === set ? only.id : null;
   const [loaded, setLoaded] = useState<{
     set: SetId;
     cases: readonly TrainerCaseData[];
@@ -695,6 +711,7 @@ export function Train({
 
   // A mode keeps OLLCP's group; another set, or the way back to the first list, leaves it.
   const go = (next: { set?: TrainSet; mode?: Mode; group?: number | null }) => {
+    setOnly(null);
     const to = next.set ?? set;
     const at =
       next.group !== undefined ? next.group : to === set ? group : null;
@@ -933,6 +950,10 @@ export function Train({
             }
             learning={learning}
             onView={() => app.activity.note("algorithmsViewed")}
+            onDrillCase={(id) => {
+              go({ mode: "drill" });
+              setOnly({ set, id });
+            }}
             attempts={attempts}
             words={words}
             ru={ru}
@@ -1010,9 +1031,21 @@ export function Train({
           />
         ) : pendingWrites > 0 || (set === "ollcp" && !ollcpLoaded) ? null : (
           <Practice
-            key={`${set}/${group}/${mode}/${whole}`}
+            key={`${set}/${group}/${mode}/${whole}/${drillOnly}`}
             set={set}
             review={mode === "review"}
+            only={
+              drillOnly
+                ? {
+                    id: drillOnly,
+                    name:
+                      labels.get(drillOnly) ??
+                      cases.find((c) => c.id === drillOnly)?.label ??
+                      drillOnly,
+                  }
+                : null
+            }
+            onPool={() => setOnly(null)}
             cases={cases}
             loadCase={loadPracticeCase}
             rows={scoped}
@@ -1150,6 +1183,27 @@ export function TrainKeys({
 
 const wideLearn = () => matchMedia("(min-width: 900px)");
 const isWideLearn = () => wideLearn().matches;
+/** The visit's last Algorithms address, and each set's case left open (sessionStorage). */
+const ROUTE_KEY = "cubehaus.train.route";
+const caseKey = (set: TrainSet) => `cubehaus.train.case.${set}`;
+function readSession(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writeSession(key: string, value: string | null) {
+  try {
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
+  } catch {
+    // Then it is not kept past this screen.
+  }
+}
+const keptRoute = () => readSession(ROUTE_KEY);
+const keepRoute = (route: string) => writeSession(ROUTE_KEY, route);
+
 /** A family's word just pressed: the next list focuses it (the list is new, the word too). */
 let memberFocus: { set: TrainSet; id: string } | null = null;
 
@@ -1170,6 +1224,7 @@ function Learn({
   labels,
   onDrill,
   onView,
+  onDrillCase,
   choices,
   onChoose,
   onMember,
@@ -1196,6 +1251,8 @@ function Learn({
     onGroup(oll: number | null): void;
   } | null;
   onView(): void;
+  /** The case drilled on its own, in Drill. */
+  onDrillCase(id: string): void;
   set: TrainSet;
   cases: readonly TrainerCaseData[];
   learning: ReadonlySet<string>;
@@ -1236,15 +1293,13 @@ function Learn({
         }))
       : [{ id: "all", name: null, cases }];
   }, [set, cases, ru]);
-  // A trainer's link to a case (`cubehaus.train.open`) opens it here, once.
+  // A trainer's link to a case (`cubehaus.train.open`) opens it here, once; otherwise
+  // the case left open in this set (its drill and back, or Algorithms left and back).
   const [open, setOpen] = useState<string | null>(() => {
-    try {
-      const asked = sessionStorage.getItem("cubehaus.train.open");
-      if (asked) sessionStorage.removeItem("cubehaus.train.open");
-      return asked && cases.some((c) => c.id === asked) ? asked : null;
-    } catch {
-      return null;
-    }
+    const asked = readSession("cubehaus.train.open");
+    if (asked) writeSession("cubehaus.train.open", null);
+    const wanted = asked ?? readSession(caseKey(set));
+    return wanted && cases.some((c) => c.id === wanted) ? wanted : null;
   });
   // The other algorithms of the open case, one tap away.
   const [more, setMore] = useState(false);
@@ -1376,6 +1431,7 @@ function Learn({
     const narrow = matchMedia("(max-width: 899px)").matches;
     if (id && !open) listScroll.current = window.scrollY;
     setOpen(id);
+    writeSession(caseKey(set), id);
     setMore(false);
     const was = open;
     requestAnimationFrame(() => {
@@ -1457,6 +1513,45 @@ function Learn({
     window.addEventListener("keydown", back, true);
     return () => window.removeEventListener("keydown", back, true);
   }, [groupAt, open]);
+
+  // The open case's one primary, its drill, before its other lines and its notes.
+  const actions = current && (
+    <p data-part="train-case-actions">
+      <button
+        type="button"
+        data-action="train-drill-case"
+        data-look="plate"
+        data-weight="primary"
+        onClick={() => onDrillCase(current.id)}
+      >
+        {t.drillCase}
+      </button>
+      {selected.has(current.id) ? (
+        <button
+          type="button"
+          data-action="train-remove"
+          data-look="plate"
+          onClick={() => void changeDrill([], [current.id])}
+        >
+          {t.remove}
+        </button>
+      ) : (
+        <button
+          type="button"
+          data-action="train-add"
+          data-look="plate"
+          onClick={() => void changeDrill([current.id], [])}
+        >
+          {t.add}
+        </button>
+      )}
+    </p>
+  );
+  // One line: how to recognise it, or for F2L what the algorithm does.
+  const note = current?.recognise ?? current?.idea;
+  const recognise = note && (
+    <p data-part="train-recognise">{ru ? note.ru : note.en}</p>
+  );
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Tab is delegated from the tile and case controls.
@@ -1710,14 +1805,6 @@ function Learn({
             words={words}
             precision={precision}
           />
-          {/* One line: how to recognise it, or for F2L what the algorithm does. */}
-          {(current.recognise ?? current.idea) && (
-            <p data-part="train-recognise">
-              {ru
-                ? (current.recognise ?? current.idea)?.ru
-                : (current.recognise ?? current.idea)?.en}
-            </p>
-          )}
           {current.algs.length === 0 && ollcp?.loading ? (
             // The group's algorithms are on their way: their room is kept, so nothing
             // under them moves when they come.
@@ -1735,12 +1822,18 @@ function Learn({
               </button>
             </div>
           ) : current.algs.length === 0 ? (
-            <p data-part="train-recognise">{t.noAlg}</p>
+            <>
+              <p data-part="train-recognise">{t.noAlg}</p>
+              {actions}
+              {recognise}
+            </>
           ) : (
             <>
               <ol data-part="train-algs">
                 <AlgLine alg={myAlg(current, choices, set)} words={words} />
               </ol>
+              {actions}
+              {recognise}
               {otherAlgs(current, choices, set).length > 0 && (
                 <>
                   <button
@@ -1782,30 +1875,6 @@ function Learn({
               )}
             </>
           )}
-          <p data-part="train-case-actions">
-            {selected.has(current.id) ? (
-              <button
-                type="button"
-                data-action="train-remove"
-                data-look="plate"
-                data-size="compact"
-                onClick={() => void changeDrill([], [current.id])}
-              >
-                {t.remove}
-              </button>
-            ) : (
-              <button
-                type="button"
-                data-action="train-add"
-                data-look="plate"
-                data-weight="primary"
-                data-size="compact"
-                onClick={() => void changeDrill([current.id], [])}
-              >
-                {t.add}
-              </button>
-            )}
-          </p>
         </article>
       )}
     </div>
@@ -1920,7 +1989,13 @@ export function Practice({
   paused,
   onSaved,
   foot,
+  only = null,
+  onPool,
 }: {
+  /** One case drilled on its own (from its page): drawn every time, named at the top. */
+  only?: { id: string; name: string } | null;
+  /** From one case on to the pool. */
+  onPool?: () => void;
   app: App;
   set: TrainSet;
   review: boolean;
@@ -1997,9 +2072,15 @@ export function Practice({
   const live = useRef({ rows, attempts });
   live.current = { rows, attempts };
 
+  const onlyId = only?.id ?? null;
   const ids = useMemo(
-    () => (whole ? cases.map((c) => c.id) : rows.map((r) => r.caseId)),
-    [whole, cases, rows],
+    () =>
+      onlyId
+        ? [onlyId]
+        : whole
+          ? cases.map((c) => c.id)
+          : rows.map((r) => r.caseId),
+    [onlyId, whole, cases, rows],
   );
   // Review: what today holds (due, slow, missed, each with its look-alike), worked
   // through in order and drawn again once done; the counts are said before the first case.
@@ -2122,7 +2203,8 @@ export function Practice({
   const [resultsOpen, setResultsOpen] = useState(false);
   // Every case is done for today; `over`: the person drills on all the same.
   const [poolDone, setPoolDone] = useState(false);
-  const over = useRef(false);
+  // One case on its own is drilled for as long as asked, done for today or not.
+  const over = useRef(only !== null);
 
   useEffect(
     () => () => {
@@ -2178,7 +2260,9 @@ export function Practice({
         setPoolDone(false);
       }
       const wanted = (caseId: string) => left === null || left.has(caseId);
-      if (repeat.current.length > 0) {
+      if (onlyId) {
+        id = onlyId;
+      } else if (repeat.current.length > 0) {
         // The sitting's slow ones, asked for again, each once.
         id = repeat.current.shift() as string;
         setRepeating(repeat.current.length);
@@ -2380,6 +2464,7 @@ export function Practice({
       todayQueue,
       kind,
       caseById,
+      onlyId,
     ],
   );
 
@@ -2846,7 +2931,8 @@ export function Practice({
     drill.phase === "stopped" && c && saved
       ? (masteries.find((m) => m.caseId === c.id) ?? null)
       : null;
-  const resultsButton = !onlyWeak && tally.of > 0 && (
+  // The pool's count: none while one case runs on its own (it is no pool's).
+  const resultsButton = !onlyWeak && !only && tally.of > 0 && (
     <button
       type="button"
       data-action="train-results"
@@ -3147,7 +3233,10 @@ export function Practice({
           >
             {foot}
             {/* Mine and All differ only while some cases, not all, are the person's. */}
-            {rows.length > 0 && rows.length < cases.length && poolChoice}
+            {!only &&
+              rows.length > 0 &&
+              rows.length < cases.length &&
+              poolChoice}
             <SegmentedRow
               part="train-view"
               label={`${t.picture} / ${t.scramble}`}
@@ -3196,6 +3285,21 @@ export function Practice({
   );
   return (
     <>
+      {only && (
+        // The case it runs, in the list's words, and the plain way on to the pool.
+        <p data-part="train-only">
+          <span>{t.drillingCase(only.name)}</span>
+          <button
+            type="button"
+            data-action="train-only-pool"
+            data-look="plate"
+            data-size="compact"
+            onClick={onPool}
+          >
+            {t.drillPool}
+          </button>
+        </p>
+      )}
       <p data-heard role="status">
         {emptyNotice}
       </p>

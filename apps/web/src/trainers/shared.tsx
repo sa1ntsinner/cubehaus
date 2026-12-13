@@ -3,6 +3,7 @@ import type { TrainerAttempt } from "@cubehaus/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { Choice } from "../screens/Choice";
+import { Moves } from "../screens/Timer";
 import {
   INSPECTION_LIMITS,
   type InspectionLimit,
@@ -297,14 +298,17 @@ export function TaskScramble({
   loading: boolean;
   t: TrainerWords;
 }) {
+  // Each move in its kind's colour, by the timer's own rule (`Moves`, DESIGN.md section 4).
   return loading ? (
     <p data-part="tr-scramble" data-loading="" data-word={t.loading}>
       <span data-part="tr-stale" aria-hidden="true">
-        {text}
+        <Moves line={text} event="333" upto={null} />
       </span>
     </p>
   ) : (
-    <p data-part="tr-scramble">{text}</p>
+    <p data-part="tr-scramble">
+      <Moves line={text} event="333" upto={null} />
+    </p>
   );
 }
 

@@ -244,6 +244,12 @@ export function createAppState(
   const activity = createActivityRecorder();
   let trackedTrainer: Store["trainer"] | undefined;
   let trainerSource: Store["trainer"] | undefined;
+  // Told once a trainer attempt is kept or marked: a goal's count shown over a trainer.
+  const attemptWatchers = new Set<() => void>();
+  const attemptsChanged = <T>(value: T) => {
+    for (const watcher of attemptWatchers) watcher();
+    return value;
+  };
   const knownSessions = new Set<string>();
   // The dropped-write hook can leave a solve visible before replay. The cache
   // already contains these solves, so their eventual insert only confirms them.
@@ -1011,11 +1017,19 @@ export function createAppState(
           ...trainer,
           addAttempt(attempt) {
             activity.attempt(attempt);
-            return trainer.addAttempt(attempt);
+            return trainer.addAttempt(attempt).then(attemptsChanged);
+          },
+          markAttempt(id, change) {
+            return trainer.markAttempt(id, change).then(attemptsChanged);
           },
         };
       }
       return trackedTrainer ?? null;
+    },
+    /** Calls `watcher` each time a trainer attempt is kept or marked; returns the stop. */
+    watchAttempts(watcher: () => void): () => void {
+      attemptWatchers.add(watcher);
+      return () => attemptWatchers.delete(watcher);
     },
     /** Stored settings (in the backup), for screens that keep their own choices. */
     storedSettings: () => store?.settings ?? null,

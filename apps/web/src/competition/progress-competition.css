@@ -17,36 +17,27 @@
   background: var(--group-rule);
   pointer-events: none;
 }
-[data-action="progress-competition-run"] {
-  box-sizing: border-box;
+/* A round: its date and puzzle, its result at the end; its times on the line under. */
+[data-part="progress-comp-runs"] > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--s4);
-  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s1) var(--s4);
   min-height: 52px;
-  margin: 0;
-  padding: 6px var(--s4);
-  border: 0;
-  border-radius: var(--group-r);
-  background: none;
+  padding: var(--s3) var(--s4);
+  box-sizing: border-box;
   font: 400 15px / 22px var(--font-ui);
   color: var(--ink);
-  text-align: start;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--colour-t);
 }
-[data-action="progress-competition-run"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
+[data-part="progress-comp-runs"] [data-part="comp-round-times"] {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  font-weight: 400;
 }
-@media (hover: hover) {
-  [data-action="progress-competition-run"]:hover {
-    background: var(--plate-fill-hover);
-  }
-}
-[data-part="progress-comp-event"] {
+/* Date · puzzle · round on one line, the result at its end; the times on the next. */
+[data-part="progress-comp-what"] {
+  min-width: 0;
+  white-space: nowrap;
   color: var(--dim);
 }
 [data-part="progress-comp-mean"] {
@@ -55,36 +46,19 @@
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
-[data-part="progress-comp-mean"][data-dnf],
-[data-part="progress-comp-detail"] [data-dnf] {
+[data-part="progress-comp-mean"][data-dnf] {
   color: var(--error);
 }
-/* An open run: its five averages on one line, its worst solve after them. */
-[data-part="progress-comp-detail"] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s2) var(--s5);
-  padding: 0 var(--s4) var(--s4);
-}
-[data-part="progress-comp-detail"] > ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2) var(--s4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font: 500 15px / 22px var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-[data-part="progress-comp-worst"] {
-  margin: 0;
-  font: 400 15px / 22px var(--font-ui);
-  color: var(--dim);
-}
-[data-part="progress-comp-worst"] > b {
-  font: 500 15px / 22px var(--font-mono);
-  color: var(--ink);
+/* A phone: a round's five times keep one line down to 320. */
+@media (max-width: 699px) {
+  [data-part="progress-comp-runs"] > li {
+    padding-inline: var(--s3);
+  }
+  [data-part="progress-comp-runs"] [data-part="comp-round-times"] {
+    flex-wrap: nowrap;
+    font-size: 13px;
+  }
+  [data-part="progress-comp-what"] {
+    font-size: 14px;
+  }
 }

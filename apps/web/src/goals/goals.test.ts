@@ -434,7 +434,7 @@ describe("the targeted day", () => {
         ["drill:f2l", 30, 127],
         ["inspection", 8, 127],
         ["solves:max", 100, 127],
-        ["competition", 1, SUN],
+        ["competition", 5, SUN],
       ],
     );
     const ceiling = made.find((each) => each.bound === "max");

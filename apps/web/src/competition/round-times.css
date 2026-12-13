@@ -1,0 +1,27 @@
+/* A round's times, the dropped two in brackets (RoundTimes.tsx). */
+[data-part="comp-round-times"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2) var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 500 17px / 24px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+[data-part="comp-round-times"] > li[data-dropped] {
+  color: var(--dim);
+}
+[data-part="comp-round-times"] > li[data-dnf] {
+  color: var(--error);
+}
+/* A phone: the five keep one line down to 320, brackets and all. */
+@media (max-width: 699px) {
+  [data-part="comp-round-times"] {
+    column-gap: var(--s2);
+    font-size: 14px;
+    line-height: 22px;
+  }
+}

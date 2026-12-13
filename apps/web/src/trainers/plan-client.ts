@@ -1,3 +1,4 @@
+import type { Fronted } from "@cubehaus/algs/cross";
 import type { Slot } from "@cubehaus/cube/pieces";
 import type { CrossLevel, CrossPlan, XLevel } from "@cubehaus/cube/plan";
 import type { Drawn, PlanMessage, PlanReply } from "./plan-work";
@@ -7,7 +8,19 @@ type Ask =
   | { type: "draw"; level: XLevel; pairs?: boolean; seed?: number }
   | { type: "plan"; held: string }
   | { type: "pairs"; held: string; cross: readonly string[] }
-  | { type: "cross"; level: CrossLevel; seed?: number };
+  | { type: "cross"; level: CrossLevel; seed?: number }
+  | {
+      type: "answers";
+      held: string;
+      holding: string;
+      fronts: readonly string[];
+    }
+  | {
+      type: "fronts";
+      answers: readonly (readonly string[])[];
+      holding: string;
+      fronts: readonly string[];
+    };
 
 type PlanWorker = EventTarget & {
   postMessage(message: PlanMessage): void;
@@ -18,8 +31,24 @@ export type PlanClient = {
   /** A scramble for the level with its answers; `pairs`: the pairs after its cross too. */
   draw(level: XLevel, pairs?: boolean, seed?: number): Promise<Drawn>;
   plan(held: string): Promise<Drawn>;
-  /** A scramble whose shortest cross fits the level, with its answers. */
+  /** A scramble whose shortest cross fits the level, with its shortest answers. */
   cross(level: CrossLevel, seed?: number): Promise<CrossPlan>;
+  /**
+   * The crosses to show for `held` (written for `holding`), each from its quickest of
+   * `fronts`. Asked once the scramble is on screen: the search runs while the person
+   * inspects, and the scramble does not wait for it.
+   */
+  answers(
+    held: string,
+    holding: string,
+    fronts: readonly string[],
+  ): Promise<Fronted[]>;
+  /** Each answer (written for `holding`) from its quickest of `fronts`. */
+  fronts(
+    answers: readonly (readonly string[])[],
+    holding: string,
+    fronts: readonly string[],
+  ): Promise<Fronted[]>;
   pairs(
     held: string,
     cross: readonly string[],
@@ -86,6 +115,10 @@ export function createPlanClient(spawn: () => PlanWorker): PlanClient {
     plan: (held) => ask({ type: "plan", held }),
     cross: (level, seed) =>
       ask({ type: "cross", level, ...(seed === undefined ? {} : { seed }) }),
+    answers: (held, holding, fronts) =>
+      ask({ type: "answers", held, holding, fronts }),
+    fronts: (answers, holding, fronts) =>
+      ask({ type: "fronts", answers, holding, fronts }),
     pairs: (held, cross) => ask({ type: "pairs", held, cross }),
     close() {
       stop(new Error("The solver was closed"));

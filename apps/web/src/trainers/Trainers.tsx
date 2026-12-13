@@ -20,6 +20,7 @@ import "../design/safe-area.css";
 import "../design/train.css";
 import "./trainers.css";
 import "./behavior.css";
+import { GoalBack } from "../goals/GoalBack";
 import { practisedFrom } from "../weak/practice-return";
 
 const Guide = lazy(() =>
@@ -172,9 +173,12 @@ export function Trainers({
       data-way={way ?? undefined}
     >
       <header data-part="trainers-head" data-no-timer={apart}>
-        <a href="#/" data-action="train-close" data-back data-look="back">
-          {back}
-        </a>
+        <div data-part="trainers-way">
+          <a href="#/" data-action="train-close" data-back data-look="back">
+            {back}
+          </a>
+          <GoalBack app={app} view={view} route={route} />
+        </div>
         <h1>{t.title}</h1>
         <Tabs
           part="trainer-tabs"

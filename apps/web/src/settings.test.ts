@@ -87,6 +87,7 @@ describe("settings", () => {
         times: 100,
       },
       holding: "DF",
+      front: "any",
       awake: true,
       vibration: true,
       cross: "any",
@@ -151,6 +152,20 @@ describe("settings", () => {
     await expect(changeSetting(store, "holding", "DU")).rejects.toThrow();
     store.values.set("settings.global", JSON.stringify({ holding: "DU" }));
     expect((await loadSettings(store, "s1")).holding).toBe("DF");
+  });
+
+  test("the front: any side unless one was picked by hand before the choice existed", () => {
+    expect(resolveSettings({}, {}).front).toBe("any");
+    // Green in front with yellow on top is the top's first front: nothing was picked.
+    expect(resolveSettings({ holding: "DF" }, {}).front).toBe("any");
+    // Red in front was picked by hand: it stays the person's front.
+    expect(resolveSettings({ holding: "DR" }, {}).front).toBe("fixed");
+    expect(resolveSettings({ holding: "DR", front: "any" }, {}).front).toBe(
+      "any",
+    );
+    expect(resolveSettings({ front: "sideways" } as never, {}).front).toBe(
+      "any",
+    );
   });
 
   test("a drill is kept as chosen and a malformed one is ignored", async () => {

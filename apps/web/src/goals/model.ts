@@ -21,7 +21,7 @@ export const GOALS_KEY = "goals.v1";
  *   seconds: reached when the day's median inspection is at least that long;
  * - `cross-plan`: the day's Cross attempts with the person's own length given, the share
  *   in whole percent whose plan was no longer than the shortest + 1;
- * - `competition`: competition runs (five ao5 in a row) finished that day.
+ * - `competition`: competition rounds (an ao5, or a mo3) finished that day.
  *
  * A goal is a minimum unless it says `bound: "max"`: a ceiling, "no more than", which only
  * `solves` takes (the day's timed solves). A plan stored before ceilings existed has no

@@ -19,8 +19,19 @@
   align-items: center;
   gap: 0 var(--s4);
 }
-[data-part="trainers-head"] > [data-look="back"] {
+[data-part="trainers-head"] > [data-part="trainers-way"] {
   grid-area: back;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+/* The goal this trainer was opened from: its count, a plate back to Today. */
+[data-action="train-goal"] {
+  font-variant-numeric: tabular-nums;
+}
+[data-action="train-goal"][data-done] {
+  color: var(--pb);
 }
 [data-part="trainers-head"] > h1 {
   grid-area: title;
@@ -290,6 +301,11 @@
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+/* A move never breaks inside itself; the line breaks between moves. */
+[data-part="tr-scramble"] [data-move] {
+  display: inline-block;
+  white-space: nowrap;
+}
 [data-part="tr-clock"] {
   min-height: 72px;
   margin: 0;
@@ -364,6 +380,10 @@ main[data-part="train"] a:focus-visible {
   border-radius: 8px;
   text-align: start;
   transition: background-color 120ms ease;
+}
+[data-part="tr-front"] {
+  display: inline-flex;
+  align-self: center;
 }
 [data-part="tr-solutions"] button[aria-pressed="true"] {
   background: var(--line);
@@ -1500,5 +1520,22 @@ main[data-part="train"]:has(
 @media (max-width: 699px) {
   [data-part="tr-length"] {
     justify-content: center;
+  }
+}
+
+/* The cross answers alone are their moves; with a front to choose, the front's square
+   first (DESIGN.md section 14c). Kept last: they set the columns of the rules above. */
+[data-part="tr-solutions"]:where(:not([data-named])) button {
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-part="tr-solutions"]:where(:not([data-named])[data-fronts]) button {
+  grid-template-columns: 12px minmax(0, 1fr);
+}
+[data-part="tr-solutions"]:where([data-named][data-fronts]) button {
+  grid-template-columns: 12px 116px minmax(0, 1fr) auto;
+}
+@media (max-width: 699px) {
+  [data-part="tr-solutions"]:where([data-named][data-fronts]) button {
+    grid-template-columns: 12px 64px minmax(0, 1fr) auto;
   }
 }

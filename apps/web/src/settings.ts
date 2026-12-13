@@ -8,6 +8,8 @@ import {
 } from "@cubehaus/core";
 import {
   DEFAULT_HOLDING,
+  type FaceLetter,
+  frontsFor,
   holdingFaces,
   isHolding,
 } from "@cubehaus/cube/holding";
@@ -96,6 +98,13 @@ export interface Settings {
   sizes: ViewSizes;
   /** The colours held on top and in front while solving (`@cubehaus/cube/holding`). */
   holding: string;
+  /**
+   * `fixed`: the person always solves with `holding`'s front colour in front, and the cross
+   * trainers' answers are written for it. `any`: they turn the cube to whichever side suits
+   * the cross, and each answer is written for its quickest front (the front still sets
+   * how pictures are drawn).
+   */
+  front: "any" | "fixed";
   /** The screen stays on while the app shows (Screen Wake Lock, where there is one). */
   awake: boolean;
   /** The phone app's haptics (feel/haptics.ts); only where there are any. */
@@ -136,6 +145,7 @@ export const DEFAULT_SETTINGS: Settings = {
   training: { request: null },
   sizes: DEFAULT_SIZES,
   holding: DEFAULT_HOLDING,
+  front: "any",
   awake: true,
   vibration: true,
   cross: "any",
@@ -209,6 +219,7 @@ const choices: {
   training: isTrainingProfile,
   sizes: isViewSizes,
   holding: isHolding,
+  front: (v): v is Settings["front"] => v === "any" || v === "fixed",
   awake: (v): v is boolean => typeof v === "boolean",
   vibration: (v): v is boolean => typeof v === "boolean",
   cross: (v): v is Settings["cross"] => v === "any" || v === "assigned",
@@ -352,12 +363,25 @@ export function resolveSettings(
   session: Partial<Settings>,
   forEvent: Partial<Settings> = {},
 ): Settings {
-  const shared = { ...defaultSettings(), ...cleanSettings(global) };
+  const stored = cleanSettings(global);
+  const shared = {
+    ...defaultSettings(),
+    // Stored before the choice of front existed: a front other than the top's first was
+    // picked by hand, and stays the person's fixed front.
+    ...(stored.holding && !stored.front && pickedFront(stored.holding)
+      ? { front: "fixed" as const }
+      : {}),
+    ...stored,
+  };
   return {
     ...shared,
     splits: cleanSettings(forEvent).splits ?? null,
     ...scopedOf(cleanSettings(session)),
   };
+}
+
+function pickedFront(holding: string): boolean {
+  return holding[1] !== frontsFor(holding[0] as FaceLetter)[0];
 }
 
 export const globalSettingsKey = "settings.global";

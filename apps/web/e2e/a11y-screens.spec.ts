@@ -231,7 +231,8 @@ const screens: Screen[] = [
       await page.goto(
         "/?state=goals-empty&lang=en&theme=light&now=2026-12-08T18:00#/today",
       );
-      await expect(part(page, "today-first")).toBeVisible();
+      await page.locator('[data-action="today-plans"]').click();
+      await expect(part(page, "today-starters")).toBeVisible();
     },
   },
   {

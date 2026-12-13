@@ -16,6 +16,7 @@ import {
   describeStatWindow,
   formatStatWindow,
 } from "../average-copy";
+import { heatOf } from "../heat";
 import { actionKey } from "../keys/keymap";
 import { windowOf } from "../list/window";
 import type { Text } from "../text";
@@ -324,6 +325,14 @@ export function AverageWindow({
         0,
       )
     : 0;
+  // Each bar takes the colour of its time, the fastest green, the slowest coral
+  // (DESIGN.md section 14g).
+  const fastest = showStrip
+    ? detail.values.reduce(
+        (min, value) => (Number.isFinite(value) && value < min ? value : min),
+        Infinity,
+      )
+    : 0;
   const tab = cursor ?? 0;
 
   return (
@@ -471,6 +480,17 @@ export function AverageWindow({
                         y={40 - height}
                         width={0.7}
                         height={height}
+                        style={
+                          finite
+                            ? {
+                                fill: heatOf(
+                                  tallest > fastest
+                                    ? (value - fastest) / (tallest - fastest)
+                                    : 0,
+                                ),
+                              }
+                            : undefined
+                        }
                       />
                     );
                   })}

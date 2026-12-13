@@ -397,6 +397,13 @@ test("an average of a hundred has its facts and its strip, the dropped five at e
       'rect[data-bar="dropped"], rect[data-bar="dnf"]',
     ),
   ).toHaveCount(10);
+  // Each bar in the colour of its time: the fastest green, the slowest coral.
+  const fills = await part(page, "average-window-strip")
+    .locator('rect:not([data-bar="dnf"])')
+    .evaluateAll((bars) => bars.map((bar) => (bar as SVGElement).style.fill));
+  expect(fills.every((fill) => fill.includes("--heat-"))).toBe(true);
+  expect(fills).toContain("var(--heat-1)");
+  expect(fills).toContain("var(--heat-5)");
   await expect(
     part(page, "average-window-facts").locator("[data-fact]"),
   ).toHaveCount(4);

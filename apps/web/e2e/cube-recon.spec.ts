@@ -58,6 +58,18 @@ async function opened(page: Page, state = "recon-edit", more = "") {
   await page.goto(at(state, more));
   await expect(cube(page)).toBeVisible();
   await expect.poll(() => hooks<string>(page, "cube.drawn()")).not.toBe("");
+  // A sheet that is still coming up carries the cube with it: the box is read once it rests.
+  const place = () =>
+    cube(page).evaluate((canvas) => {
+      const rect = canvas.getBoundingClientRect();
+      return new Promise<number>((done) =>
+        setTimeout(() => {
+          const later = canvas.getBoundingClientRect();
+          done(Math.abs(later.x - rect.x) + Math.abs(later.y - rect.y));
+        }, 120),
+      );
+    });
+  await expect.poll(place).toBeLessThan(0.5);
   const box = await cube(page).boundingBox();
   if (!box) throw new Error("The cube has no box");
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };

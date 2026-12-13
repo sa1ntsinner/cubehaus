@@ -64,7 +64,8 @@ dialog[data-part="average-window"][data-under] {
 [data-part="average-window-facts"] dd {
   margin: 0;
 }
-/* Its times in order, a bar each, standing on zero; the dropped ones step back. */
+/* Its times in order, a bar each, standing on zero, each in the colour of its time
+   (AverageWindow.tsx, DESIGN.md section 14g); the dropped ones step back. */
 [data-part="average-window-strip"] {
   display: block;
   width: min(100%, 360px);
@@ -76,8 +77,7 @@ dialog[data-part="average-window"][data-under] {
   fill: var(--dim);
 }
 [data-part="average-window-strip"] > [data-bar="dropped"] {
-  fill: var(--gutter);
-  opacity: 0.45;
+  opacity: 0.35;
 }
 [data-part="average-window-strip"] > [data-bar="dnf"] {
   fill: var(--error);

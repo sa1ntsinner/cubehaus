@@ -1,0 +1,27 @@
+/* Shared by every chart of times (screens/Spectrum.tsx). */
+/* A chart's colours run from the fastest time to the slowest (DESIGN.md section 14g). */
+[data-stop="1"] {
+  stop-color: var(--heat-1);
+}
+[data-stop="2"] {
+  stop-color: var(--heat-2);
+}
+[data-stop="3"] {
+  stop-color: var(--heat-3);
+}
+[data-stop="4"] {
+  stop-color: var(--heat-4);
+}
+[data-stop="5"] {
+  stop-color: var(--heat-5);
+}
+/* The fill under a line is the line's own colours, seen through a mask that thins out
+   towards the floor. */
+[data-stop="area-top"] {
+  stop-color: #fff;
+  stop-opacity: 0.46;
+}
+[data-stop="area-floor"] {
+  stop-color: #fff;
+  stop-opacity: 0;
+}

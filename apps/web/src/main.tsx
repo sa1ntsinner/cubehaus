@@ -18,6 +18,17 @@ import {
 import { type LoadedSeed, loadSeed } from "./testing/load";
 import "./design/index.css";
 
+// A look for the controls that is being tried (design/buttons-try.css).
+try {
+  const asked = new URLSearchParams(location.search).get("buttons");
+  if (asked) localStorage.setItem("cubehaus.buttons-try", asked);
+  const look = localStorage.getItem("cubehaus.buttons-try");
+  if (look === "b" || look === "c" || look === "d")
+    document.documentElement.dataset.buttons = look;
+} catch {
+  // No storage: the present look.
+}
+
 // Test hooks: a build for the Simulator carries the address it opens with (the app's page
 // has no address bar to type a state into).
 if (

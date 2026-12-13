@@ -12,8 +12,9 @@ import {
   gapTrend,
 } from "@cubehaus/stats";
 import type { ColourSeries } from "@cubehaus/storage";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import type { Text } from "../text";
+import { Spectrum } from "./Spectrum";
 
 /** Points a colour's gap line keeps at most. */
 const POINTS = 48;
@@ -53,6 +54,12 @@ export function ProgressColours({
       ),
     };
   }, [series, precision]);
+  const id = useId().replace(/[^A-Za-z0-9-]/g, "");
+  // One scale of colour for every colour's line: no gap green, the largest gap any of
+  // them reached coral, so two lines' colours compare though each has its own height.
+  let widest = 0;
+  for (const each of model.lines.values())
+    if (each && each.top > widest) widest = each.top;
   if (model.standings.length === 0) return null;
   return (
     <dl data-part="progress-colours" aria-label={words.progress.colours}>
@@ -98,8 +105,17 @@ export function ProgressColours({
                   height={HEIGHT}
                   aria-hidden="true"
                 >
+                  {/* No gap is the best colour's own pace, in green; the line warms as
+                      the gap grows (DESIGN.md section 14g). Small: no light, no fill. */}
+                  <defs>
+                    <Spectrum
+                      id={`${id}-${colour}`}
+                      from={[0, path.y(0)]}
+                      to={[0, path.y(widest) - 0.01]}
+                    />
+                  </defs>
                   <line x1={0} x2={WIDTH} y1={HEIGHT - 1} y2={HEIGHT - 1} />
-                  <path d={path} />
+                  <path d={path.d} stroke={`url(#${id}-${colour})`} />
                 </svg>
               )}
             </dd>
@@ -121,11 +137,16 @@ function line(points: readonly { index: number; gap: number }[]) {
   );
   const first = kept[0]?.index ?? 0;
   const span = Math.max(1, (kept.at(-1)?.index ?? 1) - first);
-  return kept
-    .map(({ index, gap }, i) => {
-      const x = ((index - first) / span) * WIDTH;
-      const y = HEIGHT - 1 - (Math.max(0, gap) / top) * (HEIGHT - 4);
-      return `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
-    .join(" ");
+  const y = (gap: number) =>
+    HEIGHT - 1 - (Math.max(0, gap) / top) * (HEIGHT - 4);
+  return {
+    top,
+    y,
+    d: kept
+      .map(({ index, gap }, i) => {
+        const x = ((index - first) / span) * WIDTH;
+        return `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y(gap).toFixed(1)}`;
+      })
+      .join(" "),
+  };
 }

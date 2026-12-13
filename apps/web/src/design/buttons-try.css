@@ -1,0 +1,154 @@
+/*
+ * Three looks for the controls, to choose from (2026-12-13). `?buttons=b`, `c` or `d` puts
+ * one on; `?buttons=a` goes back to the present look. The one chosen moves into
+ * controls.css and this file goes.
+ *
+ *   b  the key: every plate stands 2 px proud on a lip and goes down under the finger; a
+ *      toggle that is on stays down
+ *   c  the colour: the one main action and the value in use take the record's green
+ *   d  the block: no edges, heavier bodies, the value in use is the ink itself
+ */
+
+/* ---- b: the key ---- */
+:root[data-buttons="b"] {
+  --plate-fill: color-mix(in srgb, var(--ink) 8%, var(--ground));
+  --plate-fill-hover: color-mix(in srgb, var(--ink) 12%, var(--ground));
+  --key-lip: color-mix(in srgb, var(--ink) 26%, var(--ground));
+  --key-lip-primary: color-mix(in srgb, var(--ink) 58%, var(--ground));
+  --key-rise: 3px;
+  --press: 1;
+}
+:root[data-buttons="b"][data-theme="light"] {
+  --key-lip: color-mix(in srgb, var(--ink) 30%, var(--ground));
+}
+:root[data-buttons="b"]
+  :is(
+    [data-look="plate"],
+    [data-look="toggle"],
+    [data-look="back"],
+    [data-look="capsule"],
+    [data-look="icon"]
+  ) {
+  box-shadow:
+    var(--plate-rim),
+    0 var(--key-rise) 0 0 var(--key-lip);
+  translate: 0 calc(-1 * var(--key-rise) / 2);
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t),
+    translate 90ms var(--ease),
+    box-shadow 90ms var(--ease);
+}
+:root[data-buttons="b"] [data-look="plate"][data-weight="primary"] {
+  box-shadow: 0 var(--key-rise) 0 0 var(--key-lip-primary);
+}
+:root[data-buttons="b"]
+  :is(
+    [data-look="plate"],
+    [data-look="toggle"],
+    [data-look="back"],
+    [data-look="capsule"],
+    [data-look="icon"]
+  ):active:not(:disabled, [aria-disabled="true"]),
+:root[data-buttons="b"] [data-look="toggle"][aria-pressed="true"] {
+  translate: 0 calc(var(--key-rise) / 2);
+  box-shadow:
+    var(--plate-rim),
+    0 0 0 0 var(--key-lip);
+}
+:root[data-buttons="b"] [data-look="toggle"][aria-pressed="true"] {
+  box-shadow:
+    inset 0 0 0 1px var(--plate-edge),
+    inset 0 2px 0 0 color-mix(in srgb, var(--ground) 40%, transparent);
+}
+/* A track is a tray: its floor lies under the page, the value in use stands in it. */
+:root[data-buttons="b"] :is([data-look="segmented"], [data-look="track"]) {
+  background: color-mix(in srgb, var(--ink) 4%, var(--ground));
+  box-shadow:
+    inset 0 0 0 1px var(--plate-edge),
+    inset 0 2px 0 0 color-mix(in srgb, var(--ground) 55%, transparent);
+}
+:root[data-buttons="b"] [data-look="segmented"] [data-part="plate-ground"] {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--ink) 20%, var(--ground)) calc(100% - 3px),
+    color-mix(in srgb, var(--ink) 36%, var(--ground)) calc(100% - 3px)
+  );
+}
+
+/* ---- c: the colour ---- */
+:root[data-buttons="c"] {
+  --go-1: var(--heat-1);
+  --go-2: var(--heat-2);
+  --plate-on: color-mix(in srgb, var(--heat-1) 24%, var(--ground));
+  --plate-on-hover: color-mix(in srgb, var(--heat-1) 30%, var(--ground));
+}
+:root[data-buttons="c"] [data-look="plate"][data-weight="primary"] {
+  background: linear-gradient(135deg, var(--go-1), var(--go-2));
+  color: var(--ground);
+}
+@media (hover: hover) {
+  :root[data-buttons="c"]
+    [data-look="plate"][data-weight="primary"]:hover:not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--go-1), var(--ink) 14%),
+      color-mix(in srgb, var(--go-2), var(--ink) 14%)
+    );
+  }
+}
+:root[data-buttons="c"]
+  [data-look="plate"][data-weight="primary"]:is(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  background: var(--plate-fill);
+  color: var(--gutter);
+}
+:root[data-buttons="c"] [data-look="toggle"][aria-pressed="true"],
+:root[data-buttons="c"]
+  [data-look="segmented"]
+  [data-part="plate-option"][data-on] {
+  color: var(--heat-1);
+}
+:root[data-buttons="c"] [data-look="segmented"] [data-part="plate-ground"] {
+  background: color-mix(in srgb, var(--heat-1) 24%, var(--ground));
+}
+:root[data-buttons="c"] [data-look="toggle"][aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--heat-1) 46%, transparent);
+}
+
+/* ---- d: the block ---- */
+:root[data-buttons="d"] {
+  --plate-radius: 14px;
+  --plate-radius-compact: 12px;
+  --plate-fill: color-mix(in srgb, var(--ink) 11%, var(--ground));
+  --plate-fill-hover: color-mix(in srgb, var(--ink) 16%, var(--ground));
+  --plate-rim: 0 0 0 0 transparent;
+  --plate-edge: transparent;
+}
+:root[data-buttons="d"]
+  :is(
+    [data-look="plate"],
+    [data-look="toggle"],
+    [data-look="back"],
+    [data-look="capsule"]
+  ) {
+  font-weight: 600;
+}
+:root[data-buttons="d"] [data-look="toggle"][aria-pressed="true"],
+:root[data-buttons="d"]
+  [data-look="segmented"]
+  [data-part="plate-option"][data-on] {
+  color: var(--ground);
+}
+:root[data-buttons="d"] [data-look="toggle"][aria-pressed="true"],
+:root[data-buttons="d"] [data-look="segmented"] [data-part="plate-ground"] {
+  background: var(--ink);
+}
+:root[data-buttons="d"] :is([data-look="segmented"], [data-look="track"]) {
+  background: color-mix(in srgb, var(--ink) 8%, var(--ground));
+}

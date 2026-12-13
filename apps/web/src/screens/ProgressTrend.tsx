@@ -19,7 +19,7 @@ import {
 } from "../progress-chart";
 import type { ProgressModel, ProgressPoint } from "../progress-worker";
 import type { Text } from "../text";
-import { Fade, Spectrum } from "./ProgressFigure";
+import { Fade, Spectrum } from "./Spectrum";
 import { useProgressSize } from "./useProgressSize";
 
 export function ProgressTrend({

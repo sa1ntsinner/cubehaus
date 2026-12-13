@@ -171,8 +171,8 @@ describe("where the card stands", () => {
 
 describe("the words of each step", () => {
   const options = [
-    { phone: true, algorithms: true },
-    { phone: false, algorithms: false },
+    { phone: true, algorithms: true, inspection: true },
+    { phone: false, algorithms: false, inspection: false },
   ];
 
   test("every step on every device has its words in both languages", () => {
@@ -198,12 +198,14 @@ describe("the words of each step", () => {
         const line = words.touch[step as keyof typeof words.touch]({
           phone: true,
           algorithms: true,
+          inspection: true,
         });
         expect(line).not.toMatch(/\{|point at|click|навед|правой кнопкой/i);
       }
       for (const step of tourSteps("keys")) {
         const line = words.keys[step as keyof typeof words.keys]({
           algorithms: true,
+          inspection: true,
         });
         expect(line).not.toMatch(/swipe|tap|смахн/i);
         for (const [, key] of line.matchAll(/\{(\w+)\}/g))
@@ -213,11 +215,23 @@ describe("the words of each step", () => {
   });
 
   test("the comment swipe is a phone's alone", () => {
-    expect(tourWords.en.touch.swipe({ phone: true, algorithms: true })).toMatch(
+    const options = { algorithms: true, inspection: true };
+    expect(tourWords.en.touch.swipe({ phone: true, ...options })).toMatch(
       "comment",
     );
-    expect(
-      tourWords.en.touch.swipe({ phone: false, algorithms: true }),
-    ).not.toMatch("comment");
+    expect(tourWords.en.touch.swipe({ phone: false, ...options })).not.toMatch(
+      "comment",
+    );
+  });
+
+  test("with inspection on, the start step says the first release starts inspection", () => {
+    for (const language of ["en", "ru"] as const) {
+      const words = tourWords[language];
+      const on = { phone: true, algorithms: true, inspection: true };
+      const off = { ...on, inspection: false };
+      expect(words.touch.start(on)).toMatch(/inspection|инспекция/);
+      expect(words.touch.start(off)).not.toMatch(/inspection|инспекция/);
+      expect(words.keys.start(on)).not.toBe(words.keys.start(off));
+    }
   });
 });

@@ -920,6 +920,7 @@ export function App({
               input={isTouchScreen() ? "touch" : "keys"}
               phone={isTouchPhone()}
               algorithms={view.settings.algorithms}
+              inspection={view.settings.inspection !== "off"}
               keymap={view.keymap}
               onClose={closeTour}
             />

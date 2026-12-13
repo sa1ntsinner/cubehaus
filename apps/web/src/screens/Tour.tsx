@@ -116,6 +116,7 @@ export function Tour({
   input,
   phone,
   algorithms,
+  inspection,
   keymap,
   onClose,
 }: {
@@ -124,6 +125,8 @@ export function Tour({
   input: TourInput;
   phone: boolean;
   algorithms: boolean;
+  /** Inspection runs before the time: the start step says so. */
+  inspection: boolean;
   keymap: Keymap;
   /** `finished`: Done on the last step, not Skip or Escape. */
   onClose(finished?: boolean): void;
@@ -289,7 +292,7 @@ export function Tour({
     };
   }, [keymap]);
 
-  const options = { phone, algorithms };
+  const options = { phone, algorithms, inspection };
   const text =
     input === "touch"
       ? words.touch[step as keyof TourWords["touch"]](options)

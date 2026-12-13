@@ -91,7 +91,6 @@ export function AccountInvite({
         data-action="invite-sign-in"
         data-look="plate"
         data-size="compact"
-        data-weight="primary"
         onClick={() => {
           signInFrom("#/");
           location.hash = "#/settings/account";

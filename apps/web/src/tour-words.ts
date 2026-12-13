@@ -33,11 +33,15 @@ export interface TourWords {
   open: string;
   touch: Record<
     Exclude<TourStepId, "penalty" | "commands">,
-    (options: { phone: boolean; algorithms: boolean }) => string
+    (options: {
+      phone: boolean;
+      algorithms: boolean;
+      inspection: boolean;
+    }) => string
   >;
   keys: Record<
     Exclude<TourStepId, "swipe">,
-    (options: { algorithms: boolean }) => string
+    (options: { algorithms: boolean; inspection: boolean }) => string
   >;
   /** The demo time's word after each try. */
   demo: {
@@ -58,7 +62,10 @@ const en: TourWords = {
   of: (step, steps) => `${step} of ${steps}`,
   open: "Tour",
   touch: {
-    start: () => "Hold the screen, let go: the timer starts. Touch to stop.",
+    start: ({ inspection }) =>
+      inspection
+        ? "Hold the screen, let go: inspection counts down. Hold and let go again: the timer starts. Touch to stop."
+        : "Hold the screen, let go: the timer starts. Touch to stop.",
     swipe: ({ phone }) =>
       `Swipe the time: ← delete, → +2, ↓ DNF${phone ? ", ↑ comment" : ""}. Try it here.`,
     scramble: () =>
@@ -73,8 +80,10 @@ const en: TourWords = {
         : "Progress with patterns in your times, settings with import and themes.",
   },
   keys: {
-    start: () =>
-      "Hold {start}, let go: the timer starts. Any key stops it. {inspection} turns inspection on or off.",
+    start: ({ inspection }) =>
+      inspection
+        ? "Hold {start}, let go: inspection counts down. Once more: the timer starts. Any key stops it. {inspection} turns inspection off."
+        : "Hold {start}, let go: the timer starts. Any key stops it. {inspection} turns inspection on.",
     scramble: () =>
       "Point at a move to see the cube after it. Try it. {previous} {next} for other scrambles.",
     penalty: () =>
@@ -107,8 +116,10 @@ const ru: TourWords = {
   of: (step, steps) => `${step} из ${steps}`,
   open: "Обзор",
   touch: {
-    start: () =>
-      "Держите палец на экране и отпустите — время пошло. Коснитесь — стоп.",
+    start: ({ inspection }) =>
+      inspection
+        ? "Держите палец на экране и отпустите — пошла инспекция. Ещё раз — время пошло. Коснитесь — стоп."
+        : "Держите палец на экране и отпустите — время пошло. Коснитесь — стоп.",
     swipe: ({ phone }) =>
       `Смахните время: ← удалить, → +2, ↓ DNF${phone ? ", ↑ комментарий" : ""}. Попробуйте здесь.`,
     scramble: () =>
@@ -123,8 +134,10 @@ const ru: TourWords = {
         : "Прогресс с закономерностями ваших времён, настройки с импортом и темами.",
   },
   keys: {
-    start: () =>
-      "Держите {start} и отпустите — время пошло. Любая клавиша — стоп. {inspection} включает и выключает инспекцию.",
+    start: ({ inspection }) =>
+      inspection
+        ? "Держите {start} и отпустите — пошла инспекция. Ещё раз — время пошло. Любая клавиша — стоп. {inspection} выключает инспекцию."
+        : "Держите {start} и отпустите — время пошло. Любая клавиша — стоп. {inspection} включает инспекцию.",
     scramble: () =>
       "Наведите на ход — увидите куб после него. Попробуйте. {previous} {next} — другие скрамблы.",
     penalty: () =>

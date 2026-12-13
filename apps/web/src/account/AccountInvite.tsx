@@ -40,7 +40,13 @@ export function AccountInvite({
         setState("gone");
         return;
       }
+      // Never over a solve: the timer at rest, nothing held, inspected or running.
+      const page = document.querySelector("main[data-phase]");
+      const resting =
+        page?.getAttribute("data-phase") === "idle" &&
+        !page.hasAttribute("data-inspecting");
       const bare =
+        resting &&
         (location.hash === "" || location.hash === "#/") &&
         !document.querySelector(
           '[data-part="welcome"], [data-part="tour"], [role="dialog"]',

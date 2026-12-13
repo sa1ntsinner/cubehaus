@@ -539,7 +539,18 @@ export function AverageWindow({
                           <button
                             type="button"
                             data-action="average-solve"
-                            aria-haspopup="dialog"
+                            // A solve of another session does not open from here:
+                            // its line says so and does not answer as one that does.
+                            aria-haspopup={
+                              solve.sessionId === view.current?.id
+                                ? "dialog"
+                                : undefined
+                            }
+                            aria-disabled={
+                              solve.sessionId === view.current?.id
+                                ? undefined
+                                : true
+                            }
                             tabIndex={index === tab ? 0 : -1}
                             onFocus={() => setCursor(index)}
                             onClick={(click) => {

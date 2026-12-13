@@ -244,3 +244,12 @@ li[data-penalty="dnf"] [data-part="average-time"] {
     }
   }
 }
+
+/* A solve of another session (a best across several, from Progress) does not open here:
+   its line takes no hover and no press. */
+[data-action="average-solve"][aria-disabled="true"] {
+  cursor: default;
+}
+[data-action="average-solve"][aria-disabled="true"]::before {
+  display: none;
+}

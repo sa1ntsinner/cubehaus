@@ -57,3 +57,23 @@ test("the plate rests a day after a visit that showed it", async ({ page }) => {
   await page.waitForTimeout(2500);
   await expect(page.locator(plate)).toHaveCount(0);
 });
+
+test("the plate never arrives over inspection or a running solve", async ({
+  page,
+}) => {
+  await page.addInitScript(open({ shown: [], closed: false }));
+  await page.goto("/");
+  // Inspection is on by default: the first press starts it before the plate is due.
+  await expect(page.locator('[data-part="scramble"]')).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  await page.keyboard.press("Space");
+  await expect(
+    page.locator('[data-part="time"][data-phase="inspecting"]'),
+  ).toBeVisible();
+  await page.waitForTimeout(3500);
+  await expect(page.locator(plate)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(plate)).toBeVisible();
+});

@@ -41,6 +41,18 @@
     row-gap: var(--s3);
   }
 }
+/* The smallest phone: the way back and Practice / Guide do not fit one line in every
+   language, so each has its own. */
+@media (max-width: 349px) {
+  [data-part="trainers-head"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "back"
+      "modes"
+      "sets";
+    justify-items: start;
+  }
+}
 @media (max-height: 520px) and (min-width: 700px) {
   [data-part="trainers-head"] {
     grid-template-columns: auto minmax(0, 1fr) auto;

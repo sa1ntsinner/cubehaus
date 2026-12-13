@@ -64,7 +64,7 @@ const en: TourWords = {
   touch: {
     start: ({ inspection }) =>
       inspection
-        ? "Hold the screen, let go: inspection counts down. Hold and let go again: the timer starts. Touch to stop."
+        ? "Hold the screen, let go: inspection starts. Hold and let go again: the timer starts. Touch to stop."
         : "Hold the screen, let go: the timer starts. Touch to stop.",
     swipe: ({ phone }) =>
       `Swipe the time: ← delete, → +2, ↓ DNF${phone ? ", ↑ comment" : ""}. Try it here.`,
@@ -82,7 +82,7 @@ const en: TourWords = {
   keys: {
     start: ({ inspection }) =>
       inspection
-        ? "Hold {start}, let go: inspection counts down. Once more: the timer starts. Any key stops it. {inspection} turns inspection off."
+        ? "Hold {start}, let go: inspection starts. Once more: the timer starts. Any key stops it. {inspection} turns inspection off."
         : "Hold {start}, let go: the timer starts. Any key stops it. {inspection} turns inspection on.",
     scramble: () =>
       "Point at a move to see the cube after it. Try it. {previous} {next} for other scrambles.",

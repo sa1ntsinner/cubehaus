@@ -11,6 +11,7 @@ import {
   holdingFaces,
   isHolding,
 } from "@cubehaus/cube/holding";
+import { type AccentChoice, isAccentChoice } from "./accent";
 import { browserLanguage } from "./browser-language";
 import type { TrainingProfile } from "./scramble/training-client";
 import { type SlotPreferences, statId } from "./session-stats";
@@ -73,6 +74,7 @@ export interface Settings {
   language: "en" | "ru";
   algorithms: boolean;
   theme: ThemeChoice;
+  accent: AccentChoice;
   // "official" follows the event: 15 s, none for blindfolded and Fewest Moves.
   inspection: "official" | "off";
   calls: "off" | "tick" | "voice";
@@ -117,6 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // On for everyone (2026-11-26): behind a switch three groups of new users never found it.
   algorithms: true,
   theme: "system",
+  accent: "green",
   inspection: "official",
   calls: "off",
   startMode: "space",
@@ -156,6 +159,7 @@ const choices: {
   language: (v): v is Settings["language"] => v === "en" || v === "ru",
   algorithms: (v): v is boolean => typeof v === "boolean",
   theme: isThemeChoice,
+  accent: isAccentChoice,
   inspection: (v): v is Settings["inspection"] =>
     v === "official" || v === "off",
   calls: (v): v is Settings["calls"] =>

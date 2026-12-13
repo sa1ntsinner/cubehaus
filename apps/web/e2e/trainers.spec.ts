@@ -697,7 +697,12 @@ test.describe("on a desktop", () => {
     page,
   }) => {
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    // The engine's note that a size changed again inside its own callback is put off a
+    // frame and loses nothing (monkey.spec.ts): it is not the page's error.
+    page.on("pageerror", (error) => {
+      if (!error.message.startsWith("ResizeObserver loop completed"))
+        errors.push(error.message);
+    });
     await open(page, "pair");
     const shortest = part(page, "tr-cross").locator('[data-part="tr-moves"]');
     await expect(shortest).not.toBeEmpty();

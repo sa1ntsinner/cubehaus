@@ -33,14 +33,24 @@
      a brighter one along the top, as light catches a sticker's rim. */
   --plate-fill: color-mix(in srgb, var(--ink) 5%, var(--ground));
   --plate-fill-hover: color-mix(in srgb, var(--ink) 9%, var(--ground));
-  --plate-on: color-mix(in srgb, var(--ink) 15%, var(--ground));
-  --plate-on-hover: color-mix(in srgb, var(--ink) 19%, var(--ground));
+  /* The value in use is the accent laid thin over the ground, its words the accent. */
+  --plate-on: color-mix(in srgb, var(--accent) 22%, var(--ground));
+  --plate-on-hover: color-mix(in srgb, var(--accent) 28%, var(--ground));
+  --on-ink: var(--accent);
   --plate-edge: color-mix(in srgb, var(--ink) 11%, transparent);
   --plate-edge-top: color-mix(in srgb, var(--ink) 20%, transparent);
   --plate-rim:
     inset 0 0 0 1px var(--plate-edge), inset 0 1px 0 0 var(--plate-edge-top);
-  --plate-primary: var(--ink);
-  --plate-primary-hover: color-mix(in srgb, var(--ink), var(--ground) 14%);
+  --plate-primary: linear-gradient(135deg, var(--accent), var(--accent-2));
+  --plate-primary-hover: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent), var(--ink) 16%),
+    color-mix(in srgb, var(--accent-2), var(--ink) 16%)
+  );
+  /* The main action's light: a line along its top and its own colour under it. */
+  --plate-primary-rim:
+    inset 0 1px 0 0 color-mix(in srgb, #fff 34%, transparent),
+    0 8px 22px -12px color-mix(in srgb, var(--accent) 70%, transparent);
   /* The colour step of every control (rest, pointer, on). */
   --colour-t: 120ms ease;
   /* A screen's column (section 4): the window's width up to a large monitor's, the
@@ -51,6 +61,17 @@
 }
 /* On touch a plate is 48 px and a track's inset 2 px, so a value inside a track is still
    a finger's 44 px. */
+:root[data-theme="light"] {
+  --on-ink: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  --plate-on: color-mix(in srgb, var(--accent) 15%, var(--ground));
+  --plate-on-hover: color-mix(in srgb, var(--accent) 21%, var(--ground));
+}
+:root[data-accent="ink"] {
+  --on-ink: var(--ink);
+  --plate-on: color-mix(in srgb, var(--ink) 15%, var(--ground));
+  --plate-on-hover: color-mix(in srgb, var(--ink) 19%, var(--ground));
+  --plate-primary-rim: 0 0 0 0 transparent;
+}
 @media (pointer: coarse) {
   :root {
     --plate-h: 48px;
@@ -163,7 +184,7 @@
   font-weight: 600;
 }
 [data-look="plate"][data-weight="primary"] {
-  box-shadow: none;
+  box-shadow: var(--plate-primary-rim);
   background: var(--plate-primary);
   color: var(--ground);
   font-weight: 600;
@@ -171,9 +192,12 @@
 [data-look="toggle"] {
   color: var(--dim);
 }
+/* On: the accent thin over the ground, its words and edge the accent. A toggle whose
+   meaning has a colour of its own (a penalty, solve-window.css) keeps that colour. */
 [data-look="toggle"][aria-pressed="true"] {
   background: var(--plate-on);
-  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
+  color: var(--on-ink);
   font-weight: 600;
 }
 @media (hover: hover) {
@@ -218,6 +242,7 @@
   [aria-disabled="true"]
 ) {
   background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
 }
 /* Busy: the words at 40 % on their own fill while it runs. */
 [data-look="plate"][aria-busy="true"] {
@@ -483,7 +508,7 @@
   font-weight: 600;
 }
 [data-look="segmented"] [data-part="plate-option"][data-on] {
-  color: var(--ink);
+  color: var(--on-ink);
   font-weight: 600;
 }
 /* The brighter plate is one shape behind the words, cut to the one in use; a new choice
@@ -626,12 +651,12 @@
     background-color 160ms ease;
 }
 [data-look="switch"][aria-checked="true"] {
-  background: var(--plate-on);
-  box-shadow: var(--plate-rim);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: none;
 }
 [data-look="switch"][aria-checked="true"]::after {
   translate: calc(var(--switch-w) - var(--knob) - 6px) 0;
-  background: var(--ink);
+  background: var(--ground);
 }
 [data-look="switch"]:active:not(:disabled)::after {
   width: calc(var(--knob) + 5px);
@@ -738,8 +763,8 @@
 [data-look="group"] {
   --plate-fill: color-mix(in srgb, var(--line), var(--ink) 9%);
   --plate-fill-hover: color-mix(in srgb, var(--line), var(--ink) 15%);
-  --plate-on: color-mix(in srgb, var(--line), var(--ink) 22%);
-  --plate-on-hover: color-mix(in srgb, var(--line), var(--ink) 26%);
+  --plate-on: color-mix(in srgb, var(--accent) 26%, var(--line));
+  --plate-on-hover: color-mix(in srgb, var(--accent) 32%, var(--line));
   --field-fill: color-mix(in srgb, var(--line), var(--ink) 9%);
   --field-fill-hover: color-mix(in srgb, var(--line), var(--ink) 13%);
   --field-fill-focus: color-mix(in srgb, var(--line), var(--ink) 15%);
@@ -827,4 +852,14 @@
   [data-look="segmented"] [data-part="plate-ground"] {
     background: Highlight;
   }
+}
+
+/* The value in use inside a group: the accent over the group's own ground. */
+:root[data-theme="light"] [data-look="group"] {
+  --plate-on: color-mix(in srgb, var(--accent) 20%, var(--ground));
+  --plate-on-hover: color-mix(in srgb, var(--accent) 26%, var(--ground));
+}
+:root:root[data-accent="ink"] [data-look="group"] {
+  --plate-on: color-mix(in srgb, var(--line), var(--ink) 22%);
+  --plate-on-hover: color-mix(in srgb, var(--line), var(--ink) 26%);
 }

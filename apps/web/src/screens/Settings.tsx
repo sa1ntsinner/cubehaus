@@ -37,6 +37,7 @@ import { Choice } from "./Choice";
 import { Group } from "./SettingsGroup";
 import "../design/settings.css";
 
+import { ACCENTS } from "../accent";
 import { keysShown, watchKeys } from "../input/hardware-keys";
 import {
   isTouchPhone,
@@ -1000,6 +1001,15 @@ export function Settings({
     (id) => (id === "space" ? t.startSpace : t.startTwoHand),
     (picked) => set("startMode", picked),
   );
+  const accentRow = segmentedRow(
+    "accent",
+    t.accent,
+    ACCENTS,
+    values.accent,
+    (id) => t.accentChoices[id],
+    (picked) => set("accent", picked),
+    (id) => t.accentChoices[id],
+  );
   const precisionRow = segmentedRow(
     "precision",
     t.precision,
@@ -1565,6 +1575,9 @@ export function Settings({
                     }}
                   />
                 </li>
+              </Group>
+              <Group id="accent" part="accent">
+                {accentRow}
               </Group>
               {values.theme === "custom" && view.customTheme && (
                 <ThemeEditor

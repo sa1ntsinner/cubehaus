@@ -915,3 +915,31 @@
     outline: 3px solid Highlight;
   }
 }
+
+/*
+ * The accent (DESIGN.md section 17c): a row of stickers, each one a colour the main action
+ * can take; the last is the ink, no colour. The words are read, not drawn.
+ */
+[data-look="segmented"][data-part="setting-accent-choice"][data-size="compact"]
+  [data-part="plate-option"] {
+  width: calc(var(--plate-h-compact) - 2 * var(--plate-inset) + var(--s1));
+  min-width: 0;
+  padding: 0;
+  font-size: 0;
+}
+[data-part="setting-accent-choice"]
+  [data-part="plate-option"][data-label]::after {
+  content: "";
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+  visibility: visible;
+  border-radius: 6px;
+  corner-shape: var(--plate-corner);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: inset 0 1px 0 0 color-mix(in srgb, #fff 30%, transparent);
+  transition: scale var(--spring-snappy-ms) var(--spring-snappy);
+}
+[data-part="setting-accent-choice"] [data-part="plate-option"][data-on]::after {
+  scale: 1.15;
+}

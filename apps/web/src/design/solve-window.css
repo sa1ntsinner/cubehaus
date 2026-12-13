@@ -435,22 +435,31 @@ dialog[data-window]::backdrop {
   ) {
   margin-inline-start: auto;
 }
-[data-part="solve-window-actions"]
-  > [data-action="penalty-plus2"][aria-pressed="true"] {
-  color: var(--warn);
+/* A penalty that is on is its own colour, not the accent: +2 the warning's, DNF the
+   error's. */
+[data-part="solve-window-actions"] > [data-action="penalty-plus2"] {
+  --on-hue: var(--warn);
+}
+[data-part="solve-window-actions"] > [data-action="penalty-dnf"] {
+  --on-hue: var(--error);
 }
 [data-part="solve-window-actions"]
-  > [data-action="penalty-dnf"][aria-pressed="true"] {
-  color: var(--error);
+  > :is(
+    [data-action="penalty-plus2"],
+    [data-action="penalty-dnf"]
+  )[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--on-hue) 20%, var(--ground));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-hue) 42%, transparent);
+  color: var(--on-hue);
 }
 @media (hover: hover) {
   [data-part="solve-window-actions"]
-    > [data-action="penalty-plus2"][aria-pressed="true"]:hover {
-    color: var(--warn);
-  }
-  [data-part="solve-window-actions"]
-    > [data-action="penalty-dnf"][aria-pressed="true"]:hover {
-    color: var(--error);
+    > :is(
+      [data-action="penalty-plus2"],
+      [data-action="penalty-dnf"]
+    )[aria-pressed="true"]:hover {
+    background: color-mix(in srgb, var(--on-hue) 26%, var(--ground));
+    color: var(--on-hue);
   }
 }
 /* An average's Share stands beside its Copy, the same pill, and the two lead the row

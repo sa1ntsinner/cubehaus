@@ -1,3 +1,4 @@
+import { applyAccent } from "./accent";
 import { AccountInvite } from "./account/AccountInvite";
 import { AccountOffer } from "./account/AccountOffer";
 import { type AccountClient, createAccountClient } from "./account/client";
@@ -627,6 +628,12 @@ export function App({
     () => watchTheme(theme, mirrorTheme, customColours),
     [theme, mirrorTheme, customColours],
   );
+  // The accent, once the settings are here; until then the first paint's stands.
+  const settled = !!(snapshot?.current || seed);
+  const accent = view.settings.accent;
+  useLayoutEffect(() => {
+    if (settled) applyAccent(accent, mirrorTheme);
+  }, [settled, accent, mirrorTheme]);
   // The window's title bar in the page's theme; the System theme leaves it to the system.
   const windowTheme =
     theme === "system"

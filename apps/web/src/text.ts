@@ -1092,6 +1092,15 @@ const en = {
           )}. A backup keeps everything.`,
     imported: (r: ImportCounts) => importedEn(r),
     theme: "Theme",
+    accent: "Accent",
+    accentChoices: {
+      green: "Green",
+      cyan: "Cyan",
+      blue: "Blue",
+      violet: "Violet",
+      coral: "Coral",
+      ink: "No colour",
+    },
     themeChoices: {
       system: "System",
       dark: "Dark",
@@ -2335,6 +2344,15 @@ const ru: Text = {
           )}. Резервная копия хранит всё.`,
     imported: (r) => importedRu(r),
     theme: "Тема",
+    accent: "Акцент",
+    accentChoices: {
+      green: "Зелёный",
+      cyan: "Бирюзовый",
+      blue: "Синий",
+      violet: "Фиолетовый",
+      coral: "Коралловый",
+      ink: "Без цвета",
+    },
     themeChoices: {
       system: "Системная",
       dark: "Тёмная",

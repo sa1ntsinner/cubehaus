@@ -91,3 +91,75 @@
   --pz-U: #f4f4f1;
   --pz-body: #202124;
 }
+
+/*
+ * The accent (2026-12-13, DESIGN.md section 17c): the colour of the one main action and of
+ * the value in use. The person picks it in Settings › Appearance; `ink` is no colour at
+ * all. Two stops, for the main action's fill; bright on a dark ground, deep on a light
+ * one, so the ground's colour reads on it as words.
+ */
+:root,
+[data-part="setting-accent-choice"] [data-value="green"] {
+  --accent: #6df2a4;
+  --accent-2: #4fd8ee;
+}
+:root[data-accent="cyan"],
+[data-part="setting-accent-choice"] [data-value="cyan"] {
+  --accent: #4fd8ee;
+  --accent-2: #7d9dff;
+}
+:root[data-accent="blue"],
+[data-part="setting-accent-choice"] [data-value="blue"] {
+  --accent: #7d9dff;
+  --accent-2: #c48cff;
+}
+:root[data-accent="violet"],
+[data-part="setting-accent-choice"] [data-value="violet"] {
+  --accent: #c48cff;
+  --accent-2: #ff8fc0;
+}
+:root[data-accent="coral"],
+[data-part="setting-accent-choice"] [data-value="coral"] {
+  --accent: #ff9478;
+  --accent-2: #ffc46b;
+}
+:root[data-theme="light"],
+:root[data-theme="light"]
+  [data-part="setting-accent-choice"]
+  [data-value="green"] {
+  --accent: #0b7a40;
+  --accent-2: #08768c;
+}
+:root[data-theme="light"][data-accent="cyan"],
+:root[data-theme="light"]
+  [data-part="setting-accent-choice"]
+  [data-value="cyan"] {
+  --accent: #087792;
+  --accent-2: #3451c7;
+}
+:root[data-theme="light"][data-accent="blue"],
+:root[data-theme="light"]
+  [data-part="setting-accent-choice"]
+  [data-value="blue"] {
+  --accent: #3451c7;
+  --accent-2: #7c35c0;
+}
+:root[data-theme="light"][data-accent="violet"],
+:root[data-theme="light"]
+  [data-part="setting-accent-choice"]
+  [data-value="violet"] {
+  --accent: #7c35c0;
+  --accent-2: #b83a6e;
+}
+:root[data-theme="light"][data-accent="coral"],
+:root[data-theme="light"]
+  [data-part="setting-accent-choice"]
+  [data-value="coral"] {
+  --accent: #c0432e;
+  --accent-2: #9a5b00;
+}
+:root:root[data-accent="ink"],
+:root:root [data-part="setting-accent-choice"] [data-value="ink"] {
+  --accent: var(--ink);
+  --accent-2: var(--ink);
+}

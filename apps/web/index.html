@@ -40,6 +40,10 @@
               window.matchMedia("(prefers-color-scheme: dark)").matches);
         const root = document.documentElement;
         root.dataset.theme = dark ? "dark" : "light";
+        try {
+          const accent = window.localStorage.getItem("cubehaus.accent");
+          if (/^(green|cyan|blue|violet|coral|ink)$/.test(accent)) root.dataset.accent = accent;
+        } catch {}
         let ground = dark ? "#000000" : "#ffffff";
         const tokens = base && custom.tokens ? custom.tokens : {};
         const valid = names

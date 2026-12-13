@@ -62,6 +62,7 @@ describe("settings", () => {
       language: "en",
       algorithms: true,
       theme: "system",
+      accent: "green",
       inspection: "official",
       // Inspection calls are off until chosen (owner, 2026-11-23).
       calls: "off",

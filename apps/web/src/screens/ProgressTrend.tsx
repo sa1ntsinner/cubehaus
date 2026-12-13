@@ -13,6 +13,7 @@ import {
 } from "react";
 import { actionKey, type Keymap } from "../keys/keymap";
 import {
+  finestStep,
   formatAxisTime,
   sampledTrendGeometry,
   xTicks,
@@ -102,9 +103,19 @@ export function ProgressTrend({
         width,
         height,
         moves ? 1 : 1000,
+        trend.median,
       ),
-    [series, first, count, width, height, moves],
+    [series, first, count, width, height, moves, trend.median],
   );
+  // Singles too many for one line to be read (a column's fastest and slowest zigzag into
+  // a block): each is a dot instead, so an outlier stands alone (progress-worker.ts).
+  const scatter = trend.scatter;
+  // The colours run between the scope's own bounds for this average, the same in every
+  // range, so a time keeps its colour (progress-chart.ts, `heatBounds`).
+  const [heatFast, heatSlow] = trend.heat ?? [
+    plot?.fastest ?? 0,
+    plot?.slowest ?? 0,
+  ];
   const visiblePoints = useMemo(() => {
     const points = new Map<number, ProgressPoint>();
     for (const item of series) if (item) points.set(item.index, item);
@@ -170,9 +181,9 @@ export function ProgressTrend({
         <defs>
           <Spectrum
             id={id}
-            from={[0, plot.y(plot.fastest)]}
-            // A flat line has no height for the colours to run over.
-            to={[0, plot.y(plot.slowest) - 0.01]}
+            from={[0, plot.y(heatFast)]}
+            // Bounds on one value have no height for the colours to run over.
+            to={[0, plot.y(heatSlow) - 0.01]}
           />
           <Fade
             id={`${id}-fade`}
@@ -182,31 +193,33 @@ export function ProgressTrend({
             bottom={plot.bottom}
           />
         </defs>
-        {yTicks(...plot.domain).map((value) => {
-          const y = Math.floor(plot.y(value)) + 0.5;
-          return (
-            <g key={value}>
-              <line
-                data-part="progress-grid"
-                x1={plot.left}
-                x2={plot.right}
-                y1={y}
-                y2={y}
-              />
-              <text
-                data-part="progress-axis"
-                x={plot.left - 6}
-                y={y}
-                textAnchor="end"
-                dominantBaseline="middle"
-              >
-                {moves
-                  ? String(value).replace("-", "−")
-                  : formatAxisTime(value)}
-              </text>
-            </g>
-          );
-        })}
+        {yTicks(...plot.domain, moves ? 0 : finestStep(precision)).map(
+          (value) => {
+            const y = Math.floor(plot.y(value)) + 0.5;
+            return (
+              <g key={value}>
+                <line
+                  data-part="progress-grid"
+                  x1={plot.left}
+                  x2={plot.right}
+                  y1={y}
+                  y2={y}
+                />
+                <text
+                  data-part="progress-axis"
+                  x={plot.left - 6}
+                  y={y}
+                  textAnchor="end"
+                  dominantBaseline="middle"
+                >
+                  {moves
+                    ? String(value).replace("-", "−")
+                    : formatAxisTime(value)}
+                </text>
+              </g>
+            );
+          },
+        )}
         {xTicks(first + 1, count, plot.right - plot.left, width).map(
           (value) => (
             <text
@@ -246,18 +259,21 @@ export function ProgressTrend({
             mask={`url(#${id}-fade)`}
             d={plot.fill}
           />
-          <path
-            data-part="progress-glow"
-            stroke={`url(#${id})`}
-            fill="none"
-            d={plot.path}
-          />
-          <path
-            data-part="progress-line"
-            stroke={`url(#${id})`}
-            fill="none"
-            d={plot.path}
-          />
+          {scatter ? (
+            <path
+              data-part="progress-dots"
+              stroke={`url(#${id})`}
+              fill="none"
+              d={plot.dots}
+            />
+          ) : (
+            <path
+              data-part="progress-line"
+              stroke={`url(#${id})`}
+              fill="none"
+              d={plot.path}
+            />
+          )}
         </g>
         {record && bestMark && (
           <g data-part="progress-best-mark">
@@ -292,6 +308,10 @@ export function ProgressTrend({
     goal,
     labels,
     format,
+    heatFast,
+    heatSlow,
+    precision,
+    scatter,
   ]);
 
   function clear() {
@@ -382,6 +402,9 @@ export function ProgressTrend({
     <figure
       ref={ref}
       data-part="progress-trend"
+      data-stat={trend.name}
+      data-heat-fast={trend.heat?.[0]}
+      data-heat-slow={trend.heat?.[1]}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: The chart supports keyboard scrubbing.
       tabIndex={0}
       // The chart's text alternative is the figure's own name: what focus lands on.

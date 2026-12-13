@@ -472,7 +472,12 @@ test("G4: Automatic picks the longest average that has a value, not one that is 
   const details = progressDetails({ values, startedAt }, 12 * 60_000, {
     timeZone: "UTC",
   });
-  expect(details.windows.map(({ name }) => name)).toEqual(["ao5", "ao12"]);
+  // The singles are a line of their own, never the automatic pick.
+  expect(details.windows.map(({ name }) => name)).toEqual([
+    "single",
+    "ao5",
+    "ao12",
+  ]);
   expect(details.current?.name).toBe("ao5");
   expect(details.current?.record).toBeDefined();
   // Asked for by name, ao12 stays, DNF and with no record.
@@ -545,4 +550,27 @@ test("a range moves where the trend starts, not the average: the first point cou
   } finally {
     await db.close();
   }
+});
+
+test("Single draws each solve as counted (a +2 with its two seconds, from countedSeries): a DNF a gap", () => {
+  const values = Float64Array.from([12_000, Infinity, 14_000]);
+  const startedAt = Float64Array.from([0, 60_000, 120_000]);
+  const details = progressDetails({ values, startedAt }, 180_000, {
+    timeZone: "UTC",
+    stat: "single",
+  });
+  // Three solves: no average yet, but the singles are there to draw.
+  expect(details.current?.name).toBe("single");
+  expect([...(details.current?.series ?? [])]).toEqual([
+    12_000,
+    Infinity,
+    14_000,
+  ]);
+  expect(details.current?.first).toBe(0);
+  expect(details.current?.record).toBe(0);
+  // Asked for nothing, a history this short has no average to draw: no line, as before.
+  expect(
+    progressDetails({ values, startedAt }, 180_000, { timeZone: "UTC" })
+      .current,
+  ).toBeNull();
 });

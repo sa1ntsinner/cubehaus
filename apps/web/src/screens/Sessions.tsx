@@ -6,7 +6,8 @@ import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import { listed } from "../session-order";
 import type { Text } from "../text";
 
-/** What a phone's long press on the session name offers (DESIGN.md section 18a). */
+/** What a long press, a right click or the menu key on the session name offers (DESIGN.md
+ * section 18a). */
 export interface SessionMenu {
   /** The whole session, line by line (screens/SolveHistory.tsx). */
   history(opener: HTMLElement): void;
@@ -42,7 +43,7 @@ export const Sessions = memo(function Sessions({
   /** Whether a gesture may act now (between solves, nothing open). */
   ready?(): boolean;
   onLearned?(id: GestureId): void;
-  /** A phone: a long press opens a few words over the name. */
+  /** A few words over the name: a phone's long press, a right click or the menu key. */
   menu?: SessionMenu | undefined;
   /** The sessions are open above it. */
   expanded?: boolean;
@@ -168,7 +169,21 @@ export const Sessions = memo(function Sessions({
         onPointerUp={endPress}
         onPointerCancel={endPress}
         onContextMenu={(event) => {
-          if (menu) event.preventDefault();
+          if (!menu) return;
+          event.preventDefault();
+          // A right click (or the menu key) opens it; a finger's long press has its own
+          // timer above.
+          if (press.current === null && !swallow.current) setOpen(true);
+        }}
+        onKeyDown={(down) => {
+          if (!menu) return;
+          if (
+            down.key === "ContextMenu" ||
+            (down.shiftKey && down.key === "F10")
+          ) {
+            down.preventDefault();
+            setOpen(true);
+          }
         }}
         onClick={(click) => {
           if (swallow.current) {

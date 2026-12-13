@@ -2,6 +2,7 @@ import {
   type EventId,
   inspectionPenalty,
   isEventId,
+  SOLVE_MARKS,
   type Solve,
 } from "@cubehaus/core";
 import type { Store } from "@cubehaus/storage";
@@ -72,6 +73,7 @@ const rowCounts: Partial<Record<string, number>> = {
   long: 1,
   mbld: 1,
   session: 60,
+  history: 60,
   today: 12,
   progress: 60,
   browsing: 60,
@@ -631,6 +633,24 @@ function colourHistory(sessionId: string): Solve[] {
   return solves;
 }
 
+/** Words for the whole session's search: a comment on one solve in 97, a mark on one in 23. */
+function historyWords(index: number): Pick<Solve, "comment" | "mark"> {
+  const comments = [
+    "Lucky PLL skip",
+    "Lost the cross, found it again",
+    "New F2L trick",
+    "Warm-up",
+  ];
+  return {
+    comment:
+      index % 97 === 13 ? (comments[index % comments.length] ?? null) : null,
+    mark:
+      index % 23 === 4
+        ? (SOLVE_MARKS[index % SOLVE_MARKS.length] ?? null)
+        : null,
+  };
+}
+
 type ProgressHistory = keyof typeof progressHistories;
 
 /**
@@ -755,6 +775,7 @@ export async function openSeed(seed: Seed): Promise<DbState> {
         const solve = performanceSolve(index, session.id, 3);
         return {
           ...solve,
+          ...(seed.state === "history" ? historyWords(index) : {}),
           event: seed.event,
           // Before the seed's own solves, which are dated from today.
           startedAt: Date.UTC(2024, 0, 1) + index * 120_000,

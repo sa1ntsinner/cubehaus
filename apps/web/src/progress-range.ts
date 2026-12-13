@@ -54,8 +54,28 @@ export const defaultRange = (count: number): ProgressRange =>
   count <= ALL_UP_TO ? "all" : "last100";
 
 /**
+ * The range that draws the same solves as `range` and is offered in its place: the last
+ * one in the list starting where it does (Last 100 of 60 solves is All).
+ */
+export function sameRange(
+  range: ProgressRange,
+  starts: Record<ProgressRange, number>,
+): ProgressRange {
+  return (
+    progressRanges.findLast((each) => starts[each] === starts[range]) ?? range
+  );
+}
+
+/** The ranges offered: none that would draw the same solves as another (2026-12-13). */
+export function shownRanges(
+  starts: Record<ProgressRange, number>,
+): ProgressRange[] {
+  return progressRanges.filter((range) => sameRange(range, starts) === range);
+}
+
+/**
  * The range on show: the one this device chose while it has a line to draw; else the
- * default, else all of it.
+ * default, else all of it; one that draws the same solves as another is that other.
  */
 export function chosenRange(
   stored: string | null | undefined,
@@ -63,7 +83,10 @@ export function chosenRange(
   count: number,
 ): ProgressRange {
   const kept = progressRanges.find((range) => range === stored);
-  if (kept && rangeOpen(starts[kept], count)) return kept;
+  if (kept && rangeOpen(starts[kept], count)) return sameRange(kept, starts);
   const fallback = defaultRange(count);
-  return rangeOpen(starts[fallback], count) ? fallback : "all";
+  return sameRange(
+    rangeOpen(starts[fallback], count) ? fallback : "all",
+    starts,
+  );
 }

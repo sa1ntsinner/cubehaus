@@ -424,10 +424,12 @@ main[data-touch-phone]:is(
 }
 
 /*
- * A phone's long press on the session name: a few words over it, on the ground with a
- * `line` hairline, as a tile's menu in the session grid (DESIGN.md section 18a).
+ * A phone's long press on the session name, a right click or the menu key: a few words
+ * over it, on the ground with a `line` hairline, as a tile's menu in the session grid
+ * (DESIGN.md section 18a).
  */
-main[data-touch-phone] > footer > [data-part="sessions"] {
+/* biome-ignore lint/style/noDescendingSpecificity: a different element; nothing to override */
+footer > [data-part="sessions"] {
   position: relative;
 }
 [data-part="session-menu"] {
@@ -445,11 +447,8 @@ main[data-touch-phone] > footer > [data-part="sessions"] {
   transform-origin: bottom left;
   animation: session-menu-in 120ms var(--ease);
 }
-main[data-touch-phone]
-  > footer
-  > nav[data-part="sessions"]
-  > [data-part="session-menu"]
-  > button {
+/* biome-ignore lint/style/noDescendingSpecificity: a different element; nothing to override */
+footer > nav[data-part="sessions"] > [data-part="session-menu"] > button {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -462,15 +461,21 @@ main[data-touch-phone]
   -webkit-touch-callout: none;
   --press: 1;
 }
-main[data-touch-phone]
-  > footer
+footer
   > nav[data-part="sessions"]
   > [data-part="session-menu"]
   > button:active {
   background: var(--line);
 }
-main[data-touch-phone]
-  > footer
+@media (hover: hover) {
+  footer
+    > nav[data-part="sessions"]
+    > [data-part="session-menu"]
+    > button:hover {
+    background: var(--line);
+  }
+}
+footer
   > nav[data-part="sessions"]
   > [data-part="session-menu"]
   > button:focus-visible {

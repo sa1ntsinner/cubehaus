@@ -8,6 +8,7 @@ import { crossLengths } from "@cubehaus/cube/cross";
 import type { ProgressScope, ProgressSeries, Store } from "@cubehaus/storage";
 import { type Coach, coach } from "./coach";
 import { type DailyTotal, dailyMedians, dailyTotals, localDayKey } from "./day";
+import { heatBounds, medianFrom } from "./progress-chart";
 import {
   laterAtSameStart,
   type ProgressStat,
@@ -63,8 +64,15 @@ export type ProgressModel = {
     start: ProgressPoint | null;
     end: ProgressPoint | null;
     comparisons: NonNullable<Details["current"]>["comparisons"];
-    /** Points of the average that are DNF and so not drawn (the line has a gap there). */
-    dnf: number;
+    /** The median of what is drawn: the plot's height spans 2 % of it at least. */
+    median: number;
+    /**
+     * The times the colours run between, the same in every range of this scope and
+     * average (progress-chart.ts, `heatBounds`).
+     */
+    heat: readonly [number, number] | null;
+    /** Singles more than the plot has columns: drawn as dots, not a line. */
+    scatter: boolean;
   } | null;
   series: (ProgressPoint | null)[];
   records: Details["pbs"];
@@ -115,11 +123,19 @@ function point(
  */
 const MAX_COLUMNS = 960;
 
+/**
+ * Singles too many for a line are drawn as dots (ProgressTrend.tsx): a column then keeps
+ * its fastest and slowest and this many more solves spread evenly through it, so the
+ * dots show where the solves lie and not only their edges.
+ */
+const SPREAD = 3;
+
 function sample(
   values: Float64Array,
   dates: Float64Array,
   first: number,
   width: number,
+  spread = false,
 ) {
   const count = values.length - first;
   const columns = Math.min(width, count, MAX_COLUMNS);
@@ -137,13 +153,20 @@ function sample(
       if (low === -1 || value < (values[low] as number)) low = index;
       if (high === -1 || value > (values[high] as number)) high = index;
     }
-    if (low === -1) points.push(null);
-    else {
-      points.push(point(values, dates, Math.min(low, high)));
-      if (high !== low) points.push(point(values, dates, Math.max(low, high)));
+    if (low === -1) {
+      points.push(null);
+      continue;
     }
+    const kept = new Set([low, high]);
+    if (spread)
+      for (let step = 1; step <= SPREAD; step++) {
+        const index = from + Math.floor((step * (to - from)) / (SPREAD + 1));
+        if (Number.isFinite(values[index])) kept.add(index);
+      }
+    for (const index of [...kept].sort((a, b) => a - b))
+      points.push(point(values, dates, index));
   }
-  return { finite, points };
+  return { finite, points, dense: count > columns };
 }
 
 function closest(
@@ -275,7 +298,8 @@ export function createProgressReader(store: Store) {
       );
       const range = chosenRange(options.range, ranges, data.values.length);
       const from = ranges[range];
-      const result = sample(values, data.startedAt, from, width);
+      const single = selected?.name === "single";
+      const result = sample(values, data.startedAt, from, width, single);
       const at = (index: number | undefined) =>
         index === undefined ? null : point(values, data.startedAt, index);
       const kind = eventInfo(scope.event).kind;
@@ -311,9 +335,9 @@ export function createProgressReader(store: Store) {
           start: at(result.finite[0]),
           end: at(result.finite.at(-1)),
           comparisons: selected.comparisons,
-          dnf: values
-            .subarray(from)
-            .reduce((n, value) => n + (value === Infinity ? 1 : 0), 0),
+          median: medianFrom(values, from),
+          scatter: single && result.dense,
+          heat: heatBounds(values, selected.first),
         },
         series: result.points,
         records: details.pbs,

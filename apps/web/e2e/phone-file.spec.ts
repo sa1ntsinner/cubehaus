@@ -4,7 +4,8 @@ import { expect, test } from "./fixtures";
 // The last times over ao5 and ao12 on a phone (DESIGN.md section 4; owner, 2026-12-12:
 // "only three are visible; it is not even clear one can scroll up"). With more than three
 // solves the list shows three whole lines and the lower part of a fourth, fading into the
-// ground at its top, and a grabber over it opens the whole session: a tap, or a pull up.
+// ground at its top, and a grabber's strip right over it opens the whole session: a tap,
+// or a pull up.
 
 async function phone(
   context: BrowserContext,
@@ -87,17 +88,17 @@ for (const viewport of [
       expect(height).toBeGreaterThan(3.4 * row);
       expect(height).toBeLessThan(3.6 * row);
       expect(mask).toContain("linear-gradient");
-      // The grabber lies over the faded half line, centred on the times' column.
+      // The grabber is a finger's strip right over the times, as wide as their column.
       const [grab, column] = await Promise.all([
         grabber.boundingBox(),
         list.boundingBox(),
       ]);
       if (!grab || !column) throw new Error("no box");
-      expect(grab.y).toBeGreaterThanOrEqual(column.y - 0.5);
-      expect(grab.y + grab.height).toBeLessThanOrEqual(column.y + 0.6 * row);
-      expect(
-        Math.abs(grab.x + grab.width / 2 - (column.x + column.width / 2)),
-      ).toBeLessThan(2);
+      expect(Math.abs(grab.y + grab.height - column.y)).toBeLessThanOrEqual(2);
+      expect(grab.height).toBeGreaterThanOrEqual(44);
+      expect(grab.height).toBeLessThanOrEqual(48);
+      expect(Math.abs(grab.x - column.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(grab.width - column.width)).toBeLessThanOrEqual(1);
       // A tap on it opens the whole session; leaving goes back to the timer at rest.
       const at = await centre(grabber);
       await finger(page, at.x, at.y);

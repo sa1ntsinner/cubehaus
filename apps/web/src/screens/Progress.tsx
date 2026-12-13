@@ -52,8 +52,8 @@ import {
 import {
   type ProgressRange,
   progressRangeKey,
-  progressRanges,
   rangeOpen,
+  shownRanges,
 } from "../progress-range";
 import { type ProgressPeriod, progressPeriods } from "../progress-views";
 import { createProgressReader, type ProgressModel } from "../progress-worker";
@@ -152,8 +152,8 @@ function sampleWidth() {
   return Math.max(1, Math.round(trend) - 52);
 }
 
-const statWindows = { ao5: 5, ao12: 12, ao100: 100 } as const;
-const statNames = ["ao5", "ao12", "ao100"] as const;
+const statWindows = { single: 1, ao5: 5, ao12: 12, ao100: 100 } as const;
+const statNames = ["single", "ao5", "ao12", "ao100"] as const;
 /** The periods as the segmented choice's values, and back. */
 const periodIds = progressPeriods.map(String);
 const periodOf = (id: string) =>
@@ -1029,33 +1029,40 @@ export function Progress({
               )}
             </section>
             <div data-part="progress-main">
-              {/* How much of the history the line takes; the average stays the same. */}
-              {current?.record && details.count - current.first >= 2 && (
-                <Segmented
-                  part="progress-range"
-                  size="compact"
-                  options={progressRanges}
-                  value={current.range}
-                  label={labels.range.label}
-                  name={(each) => labels.range[each]}
-                  onChange={(each) => {
-                    if (!rangeOpen(current.ranges[each], details.count)) return;
-                    setRange(each);
-                    try {
-                      localStorage.setItem(progressRangeKey, each);
-                    } catch {}
-                  }}
-                  item={(each: ProgressRange) => ({
-                    "data-action": "progress-range",
-                    "aria-disabled": rangeOpen(
-                      current.ranges[each],
-                      details.count,
-                    )
-                      ? undefined
-                      : "true",
-                  })}
-                />
-              )}
+              {/* How much of the history the line takes; the average stays the same.
+                  One range that can draw (a short history) is no choice. */}
+              {current?.record &&
+                details.count - current.first >= 2 &&
+                shownRanges(current.ranges).filter((each) =>
+                  rangeOpen(current.ranges[each], details.count),
+                ).length > 1 && (
+                  <Segmented
+                    part="progress-range"
+                    size="compact"
+                    // A range that would draw the same solves as another is not offered.
+                    options={shownRanges(current.ranges)}
+                    value={current.range}
+                    label={labels.range.label}
+                    name={(each) => labels.range[each]}
+                    onChange={(each) => {
+                      if (!rangeOpen(current.ranges[each], details.count))
+                        return;
+                      setRange(each);
+                      try {
+                        localStorage.setItem(progressRangeKey, each);
+                      } catch {}
+                    }}
+                    item={(each: ProgressRange) => ({
+                      "data-action": "progress-range",
+                      "aria-disabled": rangeOpen(
+                        current.ranges[each],
+                        details.count,
+                      )
+                        ? undefined
+                        : "true",
+                    })}
+                  />
+                )}
               {/* One average is one dot in an empty plot: until there are two, say when
                   the line starts. */}
               {current?.record && details.count - current.first < 2 && (
@@ -1097,13 +1104,6 @@ export function Progress({
                   }
                 />
               )}
-              {current?.record &&
-                details.count - current.first >= 2 &&
-                current.dnf > 0 && (
-                  <p data-part="progress-trend-dnf">
-                    {labels.trendDnf(current.dnf)}
-                  </p>
-                )}
             </div>
             {(details.records.length > 0 || official) && (
               <section

@@ -20,6 +20,7 @@ import "../design/safe-area.css";
 import "../design/train.css";
 import "./trainers.css";
 import "./behavior.css";
+import { practisedFrom } from "../weak/practice-return";
 
 const Guide = lazy(() =>
   import("./Guide").then(({ Guide }) => ({ default: Guide })),
@@ -55,6 +56,12 @@ export function Trainers({
   const t = trainerWords[language];
   const parsed = parseTrainersRoute(route);
   const { id, mode } = parsed;
+  // Opened from a solve's window, the way back names that solve (weak/practice-return.ts).
+  const practised = practisedFrom();
+  const back =
+    practised && route.startsWith(practised.trainer)
+      ? words.mark.backTo(practised.no)
+      : words.timer;
   // PLL's and OLL's way to train, and the set More drills, each remembered.
   const [pllWay, setPllWay] = useStored<Way>(
     app,
@@ -166,7 +173,7 @@ export function Trainers({
     >
       <header data-part="trainers-head" data-no-timer={apart}>
         <a href="#/" data-action="train-close" data-back data-look="back">
-          {words.timer}
+          {back}
         </a>
         <h1>{t.title}</h1>
         <Tabs

@@ -172,8 +172,12 @@ for (const viewport of [
     await tapFor(page, place.locator('[data-action="mark-case"]'));
     const sheet = page.locator('dialog[data-part="f2l-cases"]');
     await expect(sheet).toBeVisible();
+    // Opened from the solve's window, the cases go back to it.
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
+    await expect(window).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(window).toHaveCount(0);
     await atRest();
     await expect(word).toHaveText("F2L");
     // The word lets a finger through: a tap on it is the timer's (inspection is on).

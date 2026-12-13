@@ -103,7 +103,15 @@ import {
   writeWidgetSnapshot,
 } from "./phone-app";
 import { readyLazy } from "./ready-lazy";
+import type { Practice, WindowScroll } from "./screens/SolveWindow";
 import { createSocialClient } from "./social/client";
+import {
+  notePracticeRoute,
+  notePractised,
+  takeComingBack,
+  trainerOf,
+} from "./weak/practice-return";
+import type { NamedCase } from "./weak/spots";
 import "./social/origin";
 import { competitionWords } from "./competition/words";
 import { DayAdvice, useDayAdvice } from "./goals/DayAdvice";
@@ -684,6 +692,7 @@ export function App({
       const same = screenOf(shown) === screenOf(next);
       depth = noteRoute(from, to, depth);
       noteTour(shown, next);
+      notePracticeRoute(shown, next);
       shown = next;
       if (same) {
         setRoute(next);
@@ -1698,6 +1707,16 @@ function TimerPage({
   // E opens the solve straight in its reconstruction editor.
   const solveEditing = useRef(false);
   const repeating = useRef(false);
+  // From a solve's mark to its exercise (DESIGN.md section 8, *The solve window*): the
+  // F2L cases in Mine by slot, read as the window opens; the case named for a solve with
+  // `Which case?`; where the window stood when it was left for the cases or an exercise,
+  // so it comes back as it was (the solve an exercise was opened from: weak/practice-return.ts).
+  const [practiceMine, setPracticeMine] = useState<
+    Readonly<Record<string, number>>
+  >({});
+  const [namedCase, setNamedCase] = useState<Practice["named"]>(null);
+  const solveScroll = useRef<WindowScroll | undefined>(undefined);
+  const casesFrom = useRef<WindowScroll | null>(null);
   const openDialog = (
     next:
       | "palette"
@@ -2377,7 +2396,63 @@ function TimerPage({
     ownSaved.current = null;
     openSolve(id);
   }, [modal]);
+  // The F2L cases in Mine, for the exercise of an F2L mark, read as a solve's window opens.
+  useEffect(() => {
+    if (modal !== "solve" || !view.settings.algorithms) return;
+    let stale = false;
+    void import("./weak/open")
+      .then(({ f2lMine }) => f2lMine(app))
+      .then((counts) => {
+        if (!stale) setPracticeMine(counts);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [modal, app, view.settings.algorithms]);
+  // Back from the exercise to the timer (its way back, Escape or the browser's Back, as
+  // the address change decided): the solve's window again, where it stood.
+  const openSolveNow = useRef(openSolve);
+  openSolveNow.current = openSolve;
+  useEffect(() => {
+    if (covered) return;
+    const back = takeComingBack();
+    if (!back) return;
+    solveScroll.current = back.scroll;
+    openSolveNow.current(back.id);
+  }, [covered]);
+  const practice: Practice | undefined =
+    editable && view.settings.algorithms
+      ? {
+          mine: practiceMine,
+          named: namedCase,
+          onOpen: (exercise, solve, scroll) => {
+            notePractised({
+              ...solve,
+              scroll,
+              trainer: trainerOf(exercise.route),
+            });
+            void import("./weak/open").then(({ openExercise }) =>
+              openExercise(app, exercise),
+            );
+          },
+        }
+      : undefined;
+  // The solve whose window the F2L cases were opened from.
+  const casesShown = view.shown ?? view.rows[0];
+  const casesFor = casesShown
+    ? { id: casesShown.solve.id, no: casesShown.no }
+    : null;
+  // `Which case?` from a solve's window: the cases go back to that window, where it stood.
+  const backFromCases = () => {
+    solveScroll.current = casesFrom.current ?? undefined;
+    casesFrom.current = null;
+    solveOpener.current = null;
+    solveEditing.current = false;
+    setSolveKey((key) => key + 1);
+    setModal("solve");
+  };
   const closeSolve = (id: string | undefined) => {
+    solveScroll.current = undefined;
     // It faded under the average that took its place, which is open already.
     if (solveGoing.current) {
       solveGoing.current = false;
@@ -3007,6 +3082,9 @@ function TimerPage({
             `[data-part="solves"] > li[data-solve-id="${CSS.escape(target.id)}"] [data-action="solve-show"]`,
           ),
         );
+    },
+    "session.history": () => {
+      if (editable) openDialog("history");
     },
     "recon.own": () => {
       if (editable) openDialog("own");
@@ -4014,7 +4092,16 @@ function TimerPage({
             app={app}
             view={view}
             words={words}
-            onCase={editable ? () => openDialog("f2l") : undefined}
+            onCase={
+              editable
+                ? (scroll) => {
+                    casesFrom.current = scroll;
+                    openDialog("f2l");
+                  }
+                : undefined
+            }
+            practice={practice}
+            scroll={solveScroll.current}
             opener={solveOpener.current}
             onLeave={() => {
               setSolveLeaving(true);
@@ -4063,8 +4150,15 @@ function TimerPage({
             app={app}
             view={view}
             words={words}
-            onClose={closeDialog}
+            onClose={casesFrom.current ? backFromCases : closeDialog}
             onAdded={setNotice}
+            {...(casesFrom.current && casesFor
+              ? {
+                  back: words.mark.backTo(casesFor.no),
+                  onNamed: (named: NamedCase, name: string) =>
+                    setNamedCase({ solveId: casesFor.id, case: named, name }),
+                }
+              : {})}
           />
         )}
         {modal === "own" && (
@@ -4221,7 +4315,7 @@ function TimerPage({
           onLearned={learned}
           expanded={modal === "switch"}
           menu={
-            phone && editable
+            editable
               ? {
                   history: (opener) => openDialog("history", opener),
                   own: (opener) => openDialog("own", opener),

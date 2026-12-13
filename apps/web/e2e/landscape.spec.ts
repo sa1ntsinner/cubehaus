@@ -5,8 +5,9 @@ import { sessionButton } from "./helpers";
 // The phone's arrangement, upright and on its side (owner, 2026-12-05, sketch 04): the
 // scramble across the top with its two steps beside it, the whole middle the timer's,
 // and one block at the foot: the picture at the left, the last times with ao5 and ao12
-// at the right. A finger anywhere in the middle starts an attempt; every control stands
-// at an edge and still opens its thing. On its side an SE, a 14, a 15 Pro and a Pro Max;
+// at the right. A finger anywhere in the middle starts an attempt, but for one strip: the
+// 44 px right over the times, as wide as their column, is the file's way into the whole
+// session (2026-12-13). Every control stands at an edge and still opens its thing. On its side an SE, a 14, a 15 Pro and a Pro Max;
 // upright an SE, a 15 Pro and a Pro Max. Chromium also lays the page under the notch and
 // the home indicator, as the phone does.
 type Insets = { left: number; right: number; top: number; bottom: number };
@@ -189,7 +190,7 @@ for (const { width, height, insets } of phones) {
   test.describe(`a phone ${upright ? "upright" : "on its side"}, ${width}×${height}`, () => {
     test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
 
-    test("the middle is the timer's: a finger anywhere there starts", async ({
+    test("the middle is the timer's, the strip over the times is the file's", async ({
       page,
       browserName,
     }) => {
@@ -213,6 +214,49 @@ for (const { width, height, insets } of phones) {
       }
       expect(zone.bottom - zone.top).toBeGreaterThan(zone.time.height + 80);
 
+      // The file's strip, where it stands: right over the times, no wider than their
+      // column, a finger's height and no more.
+      const strip = await page.evaluate(() => {
+        const box = (selector: string) => {
+          const rect = document
+            .querySelector(selector)
+            ?.getBoundingClientRect();
+          return rect && rect.width > 0
+            ? {
+                left: rect.left,
+                right: rect.right,
+                top: rect.top,
+                bottom: rect.bottom,
+                height: rect.height,
+              }
+            : null;
+        };
+        return {
+          strip: box(
+            'main > [data-part="file"] > [data-action="solves-history"]',
+          ),
+          file: box('main > [data-part="file"]'),
+          times: box('main > [data-part="file"] > [data-part="solves"]'),
+        };
+      });
+      const inStrip = (x: number, y: number) =>
+        strip.strip !== null &&
+        x >= strip.strip.left &&
+        x <= strip.strip.right &&
+        y >= strip.strip.top &&
+        y <= strip.strip.bottom;
+      if (strip.strip) {
+        if (!strip.file || !strip.times)
+          throw new Error("No file under the strip");
+        expect(strip.strip.left).toBeGreaterThanOrEqual(strip.file.left - 1);
+        expect(strip.strip.right).toBeLessThanOrEqual(strip.file.right + 1);
+        expect(
+          Math.abs(strip.strip.bottom - strip.times.top),
+        ).toBeLessThanOrEqual(2);
+        expect(strip.strip.height).toBeGreaterThanOrEqual(44);
+        expect(strip.strip.height).toBeLessThanOrEqual(48);
+      }
+
       // Every point of a 9 × 6 grid over the middle, and where ao5 and ao12 once stood:
       // under the figure, at its centre and its two ends.
       const points: [number, number][] = [];
@@ -225,10 +269,13 @@ for (const { width, height, insets } of phones) {
       const under = zone.time.y + zone.time.height + 22;
       for (const dx of [-0.5, 0, 0.5])
         points.push([zone.time.x + zone.time.width * (0.5 + dx), under]);
+      // Inside the strip a finger meets the strip; anywhere else, nothing.
       const blocked: string[] = [];
       for (const [x, y] of points) {
         const what = await blocker(page, x, y);
-        if (what) blocked.push(`${Math.round(x)},${Math.round(y)}: ${what}`);
+        const expected = inStrip(x, y) ? "solves-history" : null;
+        if (what !== expected)
+          blocked.push(`${Math.round(x)},${Math.round(y)}: ${what}`);
       }
       expect(blocked).toEqual([]);
 
@@ -246,7 +293,9 @@ for (const { width, height, insets } of phones) {
         [zone.time.x - 4, under],
         [zone.time.x + zone.time.width + 4, under],
       ];
-      for (const [x, y] of tries) {
+      for (const [x0, y] of tries) {
+        // A try that would land on the strip goes 16 px to the left of it.
+        const x = inStrip(x0, y) && strip.strip ? strip.strip.left - 16 : x0;
         await page.touchscreen.tap(x, y);
         await expect(main, `${x},${y}`).toHaveAttribute("data-inspecting");
         await page.keyboard.press("Escape");

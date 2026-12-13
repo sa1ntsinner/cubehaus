@@ -108,6 +108,9 @@ const en = {
     copyScramble: "Copy scramble",
     copied: "Copied",
     copyFailed: "Not copied",
+    find: "Find a solve",
+    clear: "Clear",
+    none: "No solves match",
   },
   averageDetail: {
     unavailable: "These solves are unavailable.",
@@ -172,6 +175,7 @@ const en = {
   count: "Solves",
   best: "best",
   mean: "mean",
+  single: "single",
   ao5: "ao5",
   ao12: "ao12",
   mo3: "mo3",
@@ -192,6 +196,16 @@ const en = {
       lockup: "Lockup",
     },
     which: "Which case?",
+    // The exercise of a solve's mark, beside Solve again (screens/SolveWindow.tsx).
+    practise: {
+      cross: "Practise cross",
+      f2l: "Practise F2L",
+      oll: "Practise OLL",
+      pll: "Practise PLL",
+    },
+    practiseCase: (name: string) => `Practise ${name}`,
+    // The way back to the solve's window from the F2L cases or an exercise.
+    backTo: (no: number) => `Solve ${no}`,
     caseTitle: "F2L case to Mine",
     today: "Today",
     week: "This week",
@@ -393,8 +407,6 @@ const en = {
     },
     longestRun: "longest",
     /** Under the trend: averages that are DNF and so left out of the line. */
-    trendDnf: (n: number) =>
-      `${n.toLocaleString("en-GB")} DNF ${n === 1 ? "average" : "averages"} left out`,
     needs: (n: number) => `An average needs ${n} solves.`,
     trendNeeds: (n: number) => `The trend line needs ${n} solves.`,
     colours: "By cross colour",
@@ -1432,6 +1444,9 @@ const ru: Text = {
     copyScramble: "Копировать скрамбл",
     copied: "Скопировано",
     copyFailed: "Не скопировано",
+    find: "Найти сборку",
+    clear: "Очистить",
+    none: "Ничего не найдено",
   },
   averageDetail: {
     unavailable: "Эти сборки недоступны.",
@@ -1491,6 +1506,7 @@ const ru: Text = {
   count: "Сборок",
   best: "лучшее",
   mean: "среднее",
+  single: "сингл",
   ao5: "ao5",
   ao12: "ao12",
   mo3: "mo3",
@@ -1511,6 +1527,14 @@ const ru: Text = {
       lockup: "Клин",
     },
     which: "Какой случай?",
+    practise: {
+      cross: "Отработать крест",
+      f2l: "Отработать F2L",
+      oll: "Отработать OLL",
+      pll: "Отработать PLL",
+    },
+    practiseCase: (name) => `Отработать ${name}`,
+    backTo: (no) => `Сборка ${no}`,
     caseTitle: "Случай F2L в мои",
     today: "Сегодня",
     week: "Эта неделя",
@@ -1688,8 +1712,6 @@ const ru: Text = {
         plural(n, "сборка сегодня", "сборки сегодня", "сборок сегодня"),
     },
     longestRun: "лучшая серия",
-    trendDnf: (n: number) =>
-      `${n.toLocaleString("ru-RU")} ${plural(n, "среднее", "средних", "средних")} с DNF не ${plural(n, "показано", "показаны", "показаны")}`,
     colours: "По цвету креста",
     colourNeeds: (n: number) =>
       `Для среднего нужно ${n} ${plural(n, "сборка", "сборки", "сборок")} этого цвета`,

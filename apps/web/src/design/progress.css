@@ -344,12 +344,6 @@ main[data-part="progress"] > [role="alert"] {
   border-radius: 8px;
   outline: none;
 }
-/* Averages that are DNF leave a gap in the line; one quiet line under it says how many. */
-[data-part="progress-trend-dnf"] {
-  margin: var(--s2) 0 0;
-  font-size: 13px;
-  color: var(--gutter);
-}
 [data-part="progress-trend"]:focus-visible,
 [data-part="progress-chart"] figure:focus-visible {
   outline: 2px solid var(--ring);
@@ -372,10 +366,28 @@ main[data-part="progress"] > [role="alert"] {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+/* The trend's line (2026-12-13): 2 px, no blurred copy under it; the fill under it at
+   14 % at most, so the line is what is read. */
 [data-part="progress-line"] {
-  stroke-width: 2.25;
+  stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+[data-part="progress-trend"] [data-stop="area-top"] {
+  stop-opacity: 0.14;
+}
+/* Each single: a thin line and no fill (a DNF is a gap); too many for a line, dots. */
+[data-part="progress-trend"][data-stat="single"] [data-part="progress-line"] {
+  stroke-width: 1;
+}
+[data-part="progress-trend"][data-stat="single"] [data-part="progress-area"] {
+  display: none;
+}
+/* Too many singles for a line: each a 2.5 px dot. */
+[data-part="progress-dots"] {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0.7;
 }
 /* A line and the fill under it draw themselves in once, left to right, as the solves
    went; the bars rise once from the floor. Never again on new data: the group stays. */

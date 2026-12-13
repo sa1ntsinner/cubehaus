@@ -25,13 +25,95 @@ function ticks(min: number, max: number, step: number) {
   return Array.from({ length: last - first + 1 }, (_, i) => (first + i) * step);
 }
 
-export function yTicks(min: number, max: number) {
+/**
+ * Round levels for the trend's axis, at most four. Every step is a whole number of
+ * `finest`, the person's precision (10 ms at two decimals), so no tick is named more
+ * finely than a time is shown (2026-12-13: a 15.525 tick under a 15.53 average).
+ */
+export function yTicks(min: number, max: number, finest = 0) {
   const step = roundStep(
     Math.floor(Math.log10((max - min) / 5)),
     [1, 2, 2.5, 5],
-    (step) => Math.floor(max / step) - Math.ceil(min / step) < 4,
+    (step) =>
+      (finest === 0 || Number.isInteger(Number((step / finest).toFixed(9)))) &&
+      Math.floor(max / step) - Math.ceil(min / step) < 4,
   );
   return ticks(min, max, step);
+}
+
+/** The finest axis step for a precision: a hundredth of a second, or a thousandth. */
+export const finestStep = (precision: 2 | 3) => (precision === 3 ? 1 : 10);
+
+/** The least share of the median the trend's height spans (DESIGN.md section 14). */
+export const LEAST_SPAN = 0.02;
+
+/**
+ * The values the trend's height runs over: the drawn line's fastest and slowest, never
+ * less apart than 2 % of the median of what is drawn (centred on the data), so a
+ * hundredth of a second is not drawn as a mountain; then 6 % of room above and below,
+ * or `flat` when nothing gives a span at all.
+ */
+export function trendDomain(
+  fastest: number,
+  slowest: number,
+  median: number,
+  flat: number,
+): readonly [number, number] {
+  let low = fastest;
+  let high = slowest;
+  const least = Number.isFinite(median) ? Math.abs(median) * LEAST_SPAN : 0;
+  if (high - low < least) {
+    const middle = (low + high) / 2;
+    low = middle - least / 2;
+    high = middle + least / 2;
+  }
+  const pad = (high - low) * 0.06 || flat;
+  return [low - pad, high + pad];
+}
+
+/** The `share` quantile of values sorted fastest first (nearest rank, linear between). */
+function quantile(sorted: ArrayLike<number>, share: number): number {
+  const at = (sorted.length - 1) * share;
+  const below = Math.floor(at);
+  const low = sorted[below] as number;
+  const high = sorted[Math.min(sorted.length - 1, below + 1)] as number;
+  return low + (high - low) * (at - below);
+}
+
+/** The finite values of `values` from `from` on, fastest first. */
+function sortedFinite(values: ArrayLike<number>, from: number): Float64Array {
+  const kept = new Float64Array(Math.max(0, values.length - from));
+  let n = 0;
+  for (let index = from; index < values.length; index++) {
+    const value = values[index] as number;
+    if (Number.isFinite(value)) kept[n++] = value;
+  }
+  return kept.subarray(0, n).sort();
+}
+
+/** The median of the finite values from `from` on; NaN for none. */
+export function medianFrom(values: ArrayLike<number>, from: number): number {
+  const sorted = sortedFinite(values, from);
+  return sorted.length ? quantile(sorted, 0.5) : Number.NaN;
+}
+
+/** The share of a scope's values each end of the colours stands at (5th, 95th). */
+export const HEAT_SHARE = 0.05;
+
+/**
+ * The times the chart's colours run between, the same for a scope and an average in
+ * every range (2026-12-13): the 5th and the 95th percentile of all its values, a DNF left
+ * out, so one slow outlier does not wash out the rest and a given time keeps its colour
+ * when the range changes. Faster than the first is the fastest colour, slower than the
+ * second the slowest. Null for no value.
+ */
+export function heatBounds(
+  values: ArrayLike<number>,
+  from: number,
+): readonly [number, number] | null {
+  const sorted = sortedFinite(values, from);
+  if (sorted.length === 0) return null;
+  return [quantile(sorted, HEAT_SHARE), quantile(sorted, 1 - HEAT_SHARE)];
 }
 
 export function xTicks(
@@ -276,6 +358,8 @@ export function sampledTrendGeometry(
   width: number,
   height: number,
   equalPadding: number,
+  /** The median of what is drawn: the height never spans less than 2 % of it. */
+  median = Number.NaN,
 ) {
   const left = PLOT_LEFT;
   const right = width - PLOT_RIGHT;
@@ -292,8 +376,7 @@ export function sampledTrendGeometry(
     }
   }
   if (!Number.isFinite(fastest)) return null;
-  const pad = (slowest - fastest) * 0.06 || equalPadding;
-  const domain = [fastest - pad, slowest + pad] as const;
+  const domain = trendDomain(fastest, slowest, median, equalPadding);
   const last = count - 1;
   const span = last - first;
   const x = (index: number) =>
@@ -322,6 +405,14 @@ export function sampledTrendGeometry(
     stepX: Math.max(1, plotWidth / Math.max(1, span)),
     path: linePath(points, y),
     fill: areaPath(points, y, bottom),
+    /** Each point alone, a dot: singles too many for a line to be read (`h0` round caps). */
+    dots: points
+      .map((point) =>
+        point
+          ? `M${Math.round(point.x * 10) / 10} ${Math.round(y(point.value) * 10) / 10}h0`
+          : "",
+      )
+      .join(""),
   };
 }
 

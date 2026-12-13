@@ -80,6 +80,8 @@ export const namedStates = [
   "one",
   "two",
   "session",
+  // The whole session with words to find: with `bulk=N`, comments and marks among them.
+  "history",
   "today",
   "holding",
   "two-hand-left",

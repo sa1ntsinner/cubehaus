@@ -15,9 +15,8 @@ import { storeOf } from "../goals/useToday";
 import { backWithin } from "../navigation";
 import { Segmented } from "../screens/Segmented";
 import { textFor } from "../text";
-import { askFirstCase } from "../train-state";
 import { LOG } from "../trainers/log";
-import { presetChoice } from "../trainers/shared";
+import { openExercise } from "./open";
 import {
   crossSpots,
   exerciseOf,
@@ -219,15 +218,7 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
     }
   };
 
-  const open = async (spot: Spot) => {
-    if (!view.settings.algorithms) await app.setSetting("algorithms", true);
-    const exercise = exerciseOf(spot, mine);
-    const stored = app.storedSettings();
-    for (const [key, value] of exercise.choices)
-      await presetChoice(stored, key, value);
-    if (exercise.first) askFirstCase(exercise.first.set, exercise.first.caseId);
-    location.hash = exercise.route;
-  };
+  const open = (spot: Spot) => openExercise(app, exerciseOf(spot, mine));
 
   // Escape leads back; ↑ ↓ walk the lines; Enter on the page opens the weakest.
   const latest = useRef({ spots: read?.spots ?? [], open });

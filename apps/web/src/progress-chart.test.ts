@@ -2,9 +2,13 @@ import { expect, test } from "vitest";
 import {
   calendarLevel,
   calendarPage,
+  finestStep,
   formatAxisTime,
+  heatBounds,
+  medianFrom,
   monthAbbreviation,
   roundTicks,
+  trendDomain,
   trendGeometry,
   xTicks,
   yearLayout,
@@ -203,4 +207,51 @@ test("month names are three letters, so June and July differ in both languages",
   ]);
   for (const locale of ["ru", "en", "en-GB"])
     expect(new Set(months(locale)).size).toBe(12);
+});
+
+test("the trend's height spans 2 % of the median at least, centred on the data", () => {
+  // A folder's line that moves a hundredth around 15.53: 0.31 s tall, not a mountain.
+  const [low, high] = trendDomain(15_525, 15_535, 15_530, 1000);
+  expect(high - low).toBeCloseTo(15_530 * 0.02 * 1.12, 6);
+  expect((low + high) / 2).toBe(15_530);
+  // Flat data, and one point: the same span around the value.
+  expect(trendDomain(12_000, 12_000, 12_000, 1000)).toEqual([
+    12_000 - 120 - 14.4,
+    12_000 + 120 + 14.4,
+  ]);
+  // A real spread is drawn as before: 6 % of room each side.
+  expect(trendDomain(10_000, 20_000, 14_000, 1000)).toEqual([9_400, 20_600]);
+  // No median (nothing finite): the flat padding alone.
+  expect(trendDomain(5, 5, Number.NaN, 1)).toEqual([4, 6]);
+});
+
+test("the median and the colour bounds leave DNFs out", () => {
+  const values = [NaN, NaN, 12_000, Infinity, 10_000, 11_000, Infinity];
+  expect(medianFrom(values, 2)).toBe(11_000);
+  expect(medianFrom([Infinity, NaN], 0)).toBeNaN();
+  expect(heatBounds([Infinity, Infinity], 0)).toBeNull();
+  // One value, or all equal: both bounds on it.
+  expect(heatBounds([13_000], 0)).toEqual([13_000, 13_000]);
+  expect(heatBounds([9_000, 9_000, 9_000], 0)).toEqual([9_000, 9_000]);
+});
+
+test("the colour bounds are the 5th and 95th percentile: one outlier does not move them far", () => {
+  // 100 averages from 10.00 to 10.99, then one of 40 seconds.
+  const values = Array.from({ length: 100 }, (_, i) => 10_000 + i * 10);
+  const [fast, slow] = heatBounds(values, 0) ?? [0, 0];
+  expect(fast).toBeCloseTo(10_049.5, 6);
+  expect(slow).toBeCloseTo(10_940.5, 6);
+  const [, withOutlier] = heatBounds([...values, 40_000], 0) ?? [0, 0];
+  expect(withOutlier).toBe(10_950);
+  // The values before `from` (no average yet) are not counted.
+  expect(heatBounds([1, 2, 3, 50_000], 3)).toEqual([50_000, 50_000]);
+});
+
+test("no axis step is finer than the precision on show", () => {
+  // 15.48 to 15.58: steps of 5 ms would name 15.525.
+  expect(yTicks(15_480, 15_580)).toContain(15_525);
+  const ticks = yTicks(15_480, 15_580, finestStep(2));
+  expect(ticks).toEqual([15_500, 15_550]);
+  expect(ticks.map(formatAxisTime)).toEqual(["15.5", "15.55"]);
+  expect(yTicks(15_480, 15_580, finestStep(3))).toContain(15_525);
 });

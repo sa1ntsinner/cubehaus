@@ -25,6 +25,7 @@ import {
   learnGroups,
   setOfSlot,
 } from "../train-state";
+import type { NamedCase } from "../weak/spots";
 import { caseByNumber, stepCase } from "./f2l-cases";
 import { Segmented } from "./Segmented";
 import "../design/sheet.css";
@@ -37,7 +38,9 @@ const SLOTS: readonly F2lSlot[] = ["fr", "fl", "br", "bl"];
  * Algorithms draws and groups them, those already in Mine marked. A press or Enter on a
  * case puts it in Mine, exactly as Algorithms does, and the sheet closes back to the timer;
  * a case already in Mine is taken out and the sheet stays. The arrows walk the cases, a
- * typed number goes to that case, Esc leaves.
+ * typed number goes to that case, Esc leaves. Opened from a solve's window it names that
+ * solve's case: a press keeps the case in Mine (adding it if it is not), says which it
+ * was, and the sheet goes back to the window.
  */
 export function F2lCases({
   app,
@@ -45,6 +48,8 @@ export function F2lCases({
   words,
   onClose,
   onAdded,
+  back = words.timer,
+  onNamed,
 }: {
   app: AppState;
   view: AppView;
@@ -52,6 +57,10 @@ export function F2lCases({
   onClose: () => void;
   /** Said on the timer once the sheet is gone. */
   onAdded: (said: string) => void;
+  /** The way back's words: the timer's, or the solve's it was opened from. */
+  back?: string;
+  /** Opened from a solve's window: the case pressed is that solve's, by its full name. */
+  onNamed?: ((named: NamedCase, name: string) => void) | undefined;
 }) {
   const titleId = useId();
   const [slot, setSlot] = useState<F2lSlot>("fr");
@@ -163,8 +172,13 @@ export function F2lCases({
 
   const toggle = (c: TrainerCaseData) => {
     if (!trainer || !mine) return;
-    const inMine = mine.has(c.id);
     const name = nameOf(c);
+    if (onNamed && mine.has(c.id)) {
+      onNamed({ set, caseId: c.id }, name);
+      onClose();
+      return;
+    }
+    const inMine = mine.has(c.id);
     const next = new Set(mine);
     if (inMine) next.delete(c.id);
     else next.add(c.id);
@@ -179,6 +193,7 @@ export function F2lCases({
     else {
       void write.catch(() => {});
       onAdded(words.mark.added(name));
+      onNamed?.({ set, caseId: c.id }, name);
       onClose();
     }
   };
@@ -206,7 +221,7 @@ export function F2lCases({
         data-look="back"
         onClick={onClose}
       >
-        {words.timer}
+        {back}
       </button>
       <h1 id={titleId}>{words.mark.caseTitle}</h1>
       <Segmented

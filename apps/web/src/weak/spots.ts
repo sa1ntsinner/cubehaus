@@ -323,7 +323,12 @@ export type Exercise = {
   first?: { set: string; caseId: string };
 };
 
-const F2L_SETS = ["f2l", "f2l-left", "f2l-back", "f2l-back-left"] as const;
+export const F2L_SETS = [
+  "f2l",
+  "f2l-left",
+  "f2l-back",
+  "f2l-back-left",
+] as const;
 
 /** `mine`: how many cases each F2L slot set has in Mine. */
 export function exerciseOf(
@@ -385,4 +390,31 @@ export function exerciseOf(
           return { route: "#/trainers/slow/practice", choices: [] };
       }
   }
+}
+
+/** An F2L case the person named for a solve: its slot's set and the case. */
+export type NamedCase = { set: string; caseId: string };
+
+/**
+ * The exercise a solve's mark leads to from its window (DESIGN.md section 8, *The solve
+ * window*): the same trainer Weak spots opens for that step, and for F2L the case the
+ * person named (`Which case?`) drawn first. A lockup has no exercise of its own; nothing
+ * is guessed from the scramble.
+ */
+export function practiceOf(
+  mark: "cross" | "f2l" | "oll" | "pll" | "lockup",
+  mine: Readonly<Record<string, number>>,
+  named: NamedCase | null = null,
+): Exercise | null {
+  if (mark === "lockup") return null;
+  if (mark === "f2l" && named)
+    return {
+      route: `#/trainers/${named.set}/practice`,
+      choices: [[`trainer.pool.${named.set}`, "mine"]],
+      first: named,
+    };
+  return exerciseOf(
+    { kind: "mark", key: "", mark, weight: 0, misses: 0, tries: 0 },
+    mine,
+  );
 }

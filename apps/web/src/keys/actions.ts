@@ -255,6 +255,12 @@ export const ACTIONS: readonly ActionSpec[] = [
   },
   ...sessionsByPosition,
   {
+    id: "session.history",
+    title: { en: "All solves of the session", ru: "Все сборки сессии" },
+    keys: [],
+    when: atRest,
+  },
+  {
     id: "session.rename",
     title: { en: "Rename session", ru: "Переименовать сессию" },
     keys: ["F2"],

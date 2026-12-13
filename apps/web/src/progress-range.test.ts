@@ -5,6 +5,8 @@ import {
   defaultRange,
   rangeOpen,
   rangeStarts,
+  sameRange,
+  shownRanges,
 } from "./progress-range";
 
 const day = 86_400_000;
@@ -49,4 +51,25 @@ test("the range on show: the one chosen while it can draw, else the default", ()
   expect(chosenRange(undefined, { last100: 4, days30: 4, all: 4 }, 60)).toBe(
     "all",
   );
+});
+
+test("a range that draws the same solves as another is not offered, and stands for it", () => {
+  // 60 solves in the last week: Last 100 and 30 days are All.
+  const short = { last100: 4, days30: 4, all: 4 };
+  expect(shownRanges(short)).toEqual(["all"]);
+  expect(sameRange("last100", short)).toBe("all");
+  expect(chosenRange("last100", short, 60)).toBe("all");
+  // 8,000 solves, 400 of them in 30 days: all three differ.
+  const long = { last100: 7900, days30: 7600, all: 99 };
+  expect(shownRanges(long)).toEqual(["last100", "days30", "all"]);
+  // The last 100 are the last 30 days: Last 100 goes, 30 days stays.
+  const month = { last100: 7900, days30: 7900, all: 99 };
+  expect(shownRanges(month)).toEqual(["days30", "all"]);
+  expect(chosenRange("last100", month, 8000)).toBe("days30");
+  // A range with too few solves to draw stays offered, unable.
+  expect(shownRanges({ last100: 7900, days30: 7999, all: 99 })).toEqual([
+    "last100",
+    "days30",
+    "all",
+  ]);
 });

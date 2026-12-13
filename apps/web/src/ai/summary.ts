@@ -46,8 +46,9 @@ export function buildSummary(model: ProgressModel): string {
     `Event: ${info.label}`,
     `Solves counted: ${model.count}`,
   );
+  // The latest single is one solve, not an average: the bests below carry the single.
   const averages = Object.entries(model.current)
-    .filter(([, value]) => Number.isFinite(value))
+    .filter(([name, value]) => name !== "single" && Number.isFinite(value))
     .map(([name, value]) => `${name} ${seconds(value as number)}`);
   if (averages.length) lines.push(`Current averages: ${averages.join(", ")}`);
   if (model.trend?.comparisons.length)

@@ -45,7 +45,7 @@ export function groupOf(id: string): KeyGroupId | null {
 
 /** Kept behind "All shortcuts" in the key list: set once, or rarely reached for. */
 const rare =
-  /^(solve\.(reconstruct|copy|select|move|split)|average\.inspect|recon\.own|view\.|settings\.open|tour$|session\.(rename|\d)|drill\.solution|cross\.lengths|size\.|theme\.|layout\.|record\.)/;
+  /^(solve\.(reconstruct|copy|select|move|split)|average\.inspect|recon\.own|view\.|settings\.open|tour$|session\.(rename|history|\d)|drill\.solution|cross\.lengths|size\.|theme\.|layout\.|record\.)/;
 export const isRare = (id: string) => rare.test(id);
 
 const short: Record<string, Words> = {
@@ -59,6 +59,7 @@ const short: Record<string, Words> = {
   "average.inspect": { en: "Solves in the average", ru: "Сборки среднего" },
   "solve.move": { en: "Move to session", ru: "Перенести в сессию" },
   "session.switch": { en: "All sessions", ru: "Все сессии" },
+  "session.history": { en: "All solves", ru: "Все сборки" },
   "picture.toggle": {
     en: "Show or hide picture",
     ru: "Показать или скрыть картинку",

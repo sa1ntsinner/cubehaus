@@ -41,9 +41,10 @@ function lastOnOrBefore(
   return low - 1;
 }
 
-export type ProgressStat = (typeof averages)[number]["name"] | "mo3";
+/** What the trend can draw: each single (2026-12-13), or an average. */
+export type ProgressStat = "single" | (typeof averages)[number]["name"] | "mo3";
 type Best = {
-  name: "single" | ProgressStat;
+  name: ProgressStat;
   value: number;
   at: number;
   index: number;
@@ -126,7 +127,20 @@ export function progressDetails(
       later: laterAtSameStart(startedAt, single.index),
     });
 
-  const windows = windowsForKind
+  // The singles as a line of their own, beside the averages: a DNF a gap, a +2 counted
+  // as shown. Their best is the single best above, not a second one.
+  const singles =
+    kind === "time" && values.length > 0
+      ? [
+          {
+            name: "single" as const,
+            first: 0,
+            series: values,
+            record: single?.index,
+          },
+        ]
+      : [];
+  const averaged = windowsForKind
     .filter(({ n }) => n <= values.length)
     .map(({ name, n }) => {
       const series = rolling(values, {
@@ -144,13 +158,14 @@ export function progressDetails(
         });
       return { name, first: n - 1, series, record };
     });
+  const windows = [...singles, ...averaged];
 
-  // Automatic: the longest average with a value to draw; one that has only ever been DNF
+  // Automatic: the longest average with a value to draw (never the singles); one that has only ever been DNF
   // would leave the chart empty.
   const main =
     windows.find(({ name }) => name === opts.stat) ??
-    windows.findLast(({ record }) => record !== undefined) ??
-    windows.at(-1);
+    averaged.findLast(({ record }) => record !== undefined) ??
+    averaged.at(-1);
   const value = main?.series.at(-1) ?? NaN;
   const comparisons: { key: 30 | 365 | "best"; delta: number }[] = [];
   if (main && Number.isFinite(value)) {

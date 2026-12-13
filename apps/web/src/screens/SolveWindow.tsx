@@ -26,6 +26,7 @@ import { reconSize } from "../recon";
 import { Drawing, useDrawing } from "../scramble/Picture.tsx";
 import { movesUpTo, pictureSupport } from "../scramble/picture";
 import type { Text } from "../text";
+import { type Exercise, type NamedCase, practiceOf } from "../weak/spots";
 import { formatFileResult, spokenResult } from "./file-result";
 import { MarkRow } from "./MarkRow";
 import { ReconEditor, ReconSummary } from "./Reconstruction";
@@ -44,6 +45,22 @@ function lineOf(id: string): HTMLElement | null {
     `main [data-part="solves"] > li[data-solve-id="${CSS.escape(id)}"]`,
   );
 }
+
+/** Where the window's scrolling parts stood: its body, and the whole box where it scrolls
+ * as one (a short screen). */
+export type WindowScroll = { body: number; box: number };
+
+/** What the window needs for a mark's exercise: the F2L cases in Mine by slot, the case
+ * the person named for a solve (`Which case?`), and what opens the exercise. */
+export type Practice = {
+  mine: Readonly<Record<string, number>>;
+  named: { solveId: string; case: NamedCase; name: string } | null;
+  onOpen(
+    exercise: Exercise,
+    solve: { id: string; no: number },
+    scroll: WindowScroll,
+  ): void;
+};
 
 /**
  * One solve, opened (DESIGN.md section 8, *The solve window*): a window over the timer,
@@ -66,6 +83,8 @@ export function SolveWindow({
   onRepeat,
   onAverage,
   onCase,
+  practice,
+  scroll,
 }: {
   app: AppState;
   view: AppView;
@@ -85,8 +104,14 @@ export function SolveWindow({
   onLeave?: (() => void) | undefined;
   /** Called once the window has left; `id` is the solve it ended on, if it is still there. */
   onClose(id: string | undefined): void;
-  /** `Which case?` beside an F2L mark: opens the F2L cases. Left out where it cannot. */
-  onCase?: (() => void) | undefined;
+  /** `Which case?` beside an F2L mark: opens the F2L cases, from where the window was
+   * scrolled. Left out where it cannot. */
+  onCase?: ((scroll: WindowScroll) => void) | undefined;
+  /** The exercise of the solve's mark, beside Solve again (weak/spots.ts, `practiceOf`):
+   * what it needs to choose one, and what opens it. Left out where none may open. */
+  practice?: Practice | undefined;
+  /** Where the window stood when it was left for the F2L cases or an exercise. */
+  scroll?: WindowScroll | undefined;
   /** Solve again: the timer takes this solve's scramble. Left out where it cannot. */
   onRepeat?: (() => void) | undefined;
   /**
@@ -138,6 +163,17 @@ export function SolveWindow({
       onClose(id && find(id) ? id : undefined);
     },
   });
+
+  // Back from the F2L cases or an exercise: where it stood, once the shell has opened it
+  // (a closed dialog has no layout to scroll).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the window opens.
+  useLayoutEffect(() => {
+    const part = body.current;
+    if (!scroll || !part) return;
+    part.scrollTop = scroll.body;
+    const whole = part.closest<HTMLElement>('[data-part="solve-window-box"]');
+    if (whole) whole.scrollTop = scroll.box;
+  }, []);
 
   // The solve went from under the window (deleted here or elsewhere, the session
   // changed): the window goes with it. A step to a neighbour is the window's own.
@@ -224,6 +260,7 @@ export function SolveWindow({
         onLeave={leave}
         onRepeat={onRepeat}
         onCase={onCase}
+        practice={practice}
         onAverage={
           onAverage &&
           ((name, from) => {
@@ -257,6 +294,7 @@ function Content({
   onRepeat,
   onAverage,
   onCase,
+  practice,
 }: {
   app: AppState;
   view: AppView;
@@ -275,7 +313,8 @@ function Content({
   onLeave(then?: () => void): void;
   onRepeat: (() => void) | undefined;
   onAverage: ((name: "ao5" | "ao12", from: HTMLElement) => void) | undefined;
-  onCase: (() => void) | undefined;
+  onCase: ((scroll: WindowScroll) => void) | undefined;
+  practice: Practice | undefined;
 }) {
   const precision = view.settings.precision;
   const keymap = view.keymap;
@@ -293,6 +332,31 @@ function Content({
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
   const [typing, setTyping] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  // The exercise of the mark: only a step that has one, and for F2L the case the person
+  // named for this solve. Nothing is guessed from the scramble.
+  const named = practice?.named?.solveId === solve.id ? practice.named : null;
+  const mark = markable ? solve.mark : null;
+  const exercise =
+    practice && mark && mark !== "lockup"
+      ? (() => {
+          const found = practiceOf(mark, practice.mine, named?.case ?? null);
+          return found
+            ? {
+                exercise: found,
+                label:
+                  mark === "f2l" && named
+                    ? words.mark.practiseCase(named.name)
+                    : words.mark.practise[mark],
+              }
+            : null;
+        })()
+      : null;
+  // Where it stands: kept when it is left for the F2L cases or an exercise, and taken
+  // again when it comes back from them.
+  const scrolled = (): WindowScroll => ({
+    body: bodyRef.current?.scrollTop ?? 0,
+    box: box.current?.scrollTop ?? 0,
+  });
   // The window as the reconstruction editor (screens/Reconstruction.tsx), for this solve.
   const cube = reconSize(solve);
   const [editing, setEditing] = useState<string | null>(
@@ -701,7 +765,7 @@ function Content({
           keymap={keymap}
           language={words.language}
           onMark={(mark) => void app.setMark(solve, mark)}
-          onCase={onCase}
+          onCase={onCase && (() => onCase(scrolled()))}
         />
       )}
       <div data-part="solve-window-actions">
@@ -713,6 +777,22 @@ function Content({
             onClick={again}
           >
             {words.repeat.action}
+          </button>
+        )}
+        {exercise && practice && (
+          <button
+            type="button"
+            data-action="solve-practise"
+            data-look="plate"
+            data-size="compact"
+            onClick={() => {
+              const at = scrolled();
+              onLeave(() =>
+                practice.onOpen(exercise.exercise, { id: solve.id, no }, at),
+              );
+            }}
+          >
+            {exercise.label}
           </button>
         )}
         {hasTimePenalty(solve.event) && (

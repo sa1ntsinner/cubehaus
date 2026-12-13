@@ -90,12 +90,13 @@ test.describe("on a phone", () => {
     });
 });
 
-test("a short history opens whole; the keys pick a point and open its solves", async ({
+test("a short history opens whole, with no range to choose; the keys pick a point and open its solves", async ({
   page,
 }) => {
   await page.goto("/?state=progress&lang=en#/progress");
-  await expect(range(page, "all")).toHaveAttribute("aria-checked", "true");
-  await expect(range(page, "last100")).toHaveText("Last 100");
+  await expect(trend(page)).toBeVisible();
+  // Last 100 and 30 days would draw the same solves as All: no choice of one.
+  await expect(page.locator('[data-part="progress-range"]')).toHaveCount(0);
   await trend(page).focus();
   await page.keyboard.press("ArrowLeft");
   const point = page.locator('[data-action="progress-point"]');

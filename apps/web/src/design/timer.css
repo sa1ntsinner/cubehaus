@@ -3119,8 +3119,10 @@ main[data-touch-phone] > [data-part="file"][data-more] > [data-part="solves"] {
   );
 }
 /* The grabber: a short rounded bar centred over the times' column, the system's sign for
-   "pull". It lies over the faded half line, so it costs no room the middle (the timer's)
-   could use, and its target is that half line, never higher. */
+   "pull", just over the faded half line. Its target is a finger's: the strip right over
+   the times, as wide as their column and 44 px high (2026-12-13, the audit: the half line
+   alone was a 72 × 14 target). The strip is the file's; the rest of the middle stays the
+   timer's (e2e/landscape.spec.ts). */
 [data-action="solves-history"] {
   display: none;
 }
@@ -3129,13 +3131,13 @@ main[data-touch-phone] > [data-part="file"][data-more] {
 }
 main[data-touch-phone] > [data-part="file"] > [data-action="solves-history"] {
   position: absolute;
-  inset: 0 0 auto;
+  inset: auto 0 100%;
   z-index: 1;
   display: grid;
-  place-items: center;
-  height: calc(0.5 * var(--row, 27px));
+  place-items: end center;
+  height: 44px;
   margin: 0;
-  padding: 0;
+  padding: 0 0 var(--s1);
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -3159,7 +3161,7 @@ main[data-touch-phone]
   width: 32px;
   height: 4px;
   border-radius: 2px;
-  background: var(--gutter);
+  background: var(--dim);
 }
 main[data-touch-phone] [data-part="solves"] > li {
   grid-template-columns: minmax(0, 1fr) auto;

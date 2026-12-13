@@ -69,15 +69,20 @@ export function usePhoneTimeLayout(
     const statsSelector = ':scope > [data-part="stats"]';
     // The last times with more above them take half a line more (DESIGN.md section 4).
     // Where that half line would take the middle under half the screen (a little less on
-    // a short one) or meet the figure, it gives way, and the grabber with it.
+    // a short one) or meet the figure, it gives way, and the grabber with it. The
+    // grabber's strip reaches above the times: the figure must clear it too.
     const crowded = (file: HTMLElement) => {
       const time = main.querySelector<HTMLElement>(selector);
       const box = file.getBoundingClientRect();
       const fileTop = box.top;
+      const strip = file
+        .querySelector('[data-action="solves-history"]')
+        ?.getBoundingClientRect();
+      const reach = strip?.height ? Math.min(fileTop, strip.top) : fileTop;
       const figure = time?.getBoundingClientRect();
       if (
         figure &&
-        figure.bottom > box.top + 0.5 &&
+        figure.bottom > reach + 0.5 &&
         figure.top < box.bottom - 0.5 &&
         figure.right > box.left + 0.5 &&
         figure.left < box.right - 0.5

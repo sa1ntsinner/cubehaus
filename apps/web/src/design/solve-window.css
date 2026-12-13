@@ -427,6 +427,15 @@ dialog[data-window]::backdrop {
   > :is([data-action="solve-repeat"], [data-action="average-copy"]) {
   margin-inline-end: auto;
 }
+/* The exercise of the solve's mark stands right after Solve again, a compact plate as
+   quiet as Copy; the room is held after the two. */
+[data-part="solve-window-actions"]
+  > [data-action="solve-repeat"]:has(+ [data-action="solve-practise"]) {
+  margin-inline-end: 0;
+}
+[data-part="solve-window-actions"] > [data-action="solve-practise"] {
+  margin-inline-end: auto;
+}
 /* With no Solve again (a puzzle that is not timed) the words still stand at the end. */
 [data-part="solve-window-actions"]
   > :first-child:not(
@@ -584,10 +593,12 @@ dialog[data-window]::backdrop {
     flex: none;
   }
 }
-/* Short as well (a small phone on its side, a laptop at 200 % zoom): the solve had only a
-   slit between the head and the comment, and the time was cut in it. The sheet scrolls
-   as one instead. */
-@media (max-width: 699px) and (max-height: 500px) {
+/* Short as well (a small phone on its side, a laptop at 200 % zoom, and since 2026-12-13
+   a small phone upright, 320 × 568 and 375 × 667): the solve had only a slit between the
+   head and the comment, and the time was cut in it. The sheet scrolls as one instead,
+   the actions with it: at rest the time stands whole at the top. A taller sheet keeps
+   its head and actions in place and the solve scrolls between them. */
+@media (max-width: 699px) and (max-height: 700px) {
   [data-part="solve-window-box"] {
     grid-template-rows: auto auto auto auto;
     overflow-y: auto;
@@ -665,6 +676,15 @@ dialog[data-window]::backdrop {
   [data-part="solve-window-actions"]
     > :is([data-action="solve-repeat"], [data-action="average-copy"]) {
     flex: 1 0 100%;
+    margin: 0;
+  }
+  /* With the exercise of its mark beside it, the two share that line in halves. */
+  [data-part="solve-window-actions"]
+    > :is(
+      [data-action="solve-repeat"]:has(+ [data-action="solve-practise"]),
+      [data-action="solve-repeat"] + [data-action="solve-practise"]
+    ) {
+    flex: 1 0 calc(50% - var(--s2) / 2);
     margin: 0;
   }
   /* Copy and Share of an average share the line. */

@@ -32,6 +32,19 @@ try {
   // No storage: the present look.
 }
 
+// Ten looks for the plates and buttons on trial (design/looks-try.css): `?looks=1` … `10`
+// for this device, `?looks=off` for the present look.
+try {
+  const asked = new URLSearchParams(location.search).get("looks");
+  if (asked === "off") localStorage.removeItem("cubehaus.looks-try");
+  else if (asked) localStorage.setItem("cubehaus.looks-try", asked);
+  const look = localStorage.getItem("cubehaus.looks-try");
+  if (look && /^(?:[1-9]|10)$/.test(look))
+    document.documentElement.dataset.looks = look;
+} catch {
+  // No storage: the present look.
+}
+
 // Test hooks: a build for the Simulator carries the address it opens with (the app's page
 // has no address bar to type a state into).
 if (

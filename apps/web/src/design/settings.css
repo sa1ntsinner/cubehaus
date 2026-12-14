@@ -199,7 +199,7 @@
 }
 [data-part="settings"] [data-part="group-head"] h2 {
   margin: 0;
-  font: 600 15px / 1.3 var(--font-ui);
+  font: 600 calc(15px * var(--ts, 1)) / 1.3 var(--font-ui);
   color: var(--dim);
 }
 /* A word at the heading's end (Sizes' Reset) is a quiet one. */
@@ -217,7 +217,7 @@
 [data-part="group-note"] {
   margin: var(--s2) 0 0;
   padding-inline: var(--s4);
-  font-size: 14px;
+  font-size: calc(14px * var(--ts, 1));
   line-height: 1.4;
   color: var(--dim);
 }
@@ -239,7 +239,7 @@
   gap: var(--s2) var(--s4);
   min-height: 52px;
   padding: 6px var(--s3) 6px var(--s4);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   line-height: 1.3;
 }
 /* A hairline between rows, from the words' edge (a rule between rows, never a line under
@@ -336,7 +336,7 @@
 
 /* A value beside a row's name (the version), quiet. */
 [data-part="version-value"] {
-  font: 500 14px var(--font-mono);
+  font: 500 calc(14px * var(--ts, 1)) var(--font-mono);
   color: var(--dim);
 }
 
@@ -397,7 +397,7 @@
   margin: 0;
   padding-block: var(--s1) var(--s1);
   color: var(--ink);
-  font-size: 14px;
+  font-size: calc(14px * var(--ts, 1));
 }
 [data-part="settings"] li > [data-part="reset-result"] {
   display: flex;
@@ -407,7 +407,7 @@
   gap: var(--s3);
   margin: 0;
   color: var(--dim);
-  font-size: 14px;
+  font-size: calc(14px * var(--ts, 1));
 }
 [data-part="settings"] li > [data-part="reset-result"]:empty {
   display: none;
@@ -428,7 +428,7 @@
 [data-part="data-result"] {
   margin: 0;
   color: var(--dim);
-  font-size: 14px;
+  font-size: calc(14px * var(--ts, 1));
 }
 [data-part="data-result"][data-kind="error"] {
   color: var(--error);
@@ -815,7 +815,7 @@
   border: 0;
   border-radius: 10px;
   background: none;
-  font: 500 14px var(--font-ui);
+  font: 500 calc(14px * var(--ts, 1)) var(--font-ui);
   color: var(--dim);
   cursor: pointer;
 }
@@ -842,7 +842,7 @@
   flex: 1 1 100%;
   margin: 0 0 var(--s2);
   color: var(--error);
-  font-size: 14px;
+  font-size: calc(14px * var(--ts, 1));
 }
 [data-part="binding-notice"][data-kind="note"] {
   color: var(--dim);
@@ -866,7 +866,7 @@
   min-width: 0;
   max-width: 34ch;
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: calc(14px * var(--ts, 1));
   color: var(--dim);
   white-space: nowrap;
   text-overflow: ellipsis;

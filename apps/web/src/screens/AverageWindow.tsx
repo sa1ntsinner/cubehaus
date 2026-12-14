@@ -143,10 +143,12 @@ export function AverageWindow({
     onClose,
   });
 
-  // The solve open in its window, over this one: its line, and what the timer showed.
+  // The solve open in its window, over this one: its line, what the timer showed, and
+  // the session it showed when the solve is another session's (visited meanwhile).
   const [open, setOpen] = useState<{
     line: HTMLElement;
     before: string | undefined;
+    session: string | undefined;
   } | null>(null);
   // Out of sight while a solve is open over it; back as that window starts to go.
   const [under, setUnder] = useState(false);
@@ -575,31 +577,38 @@ export function AverageWindow({
                           <button
                             type="button"
                             data-action="average-solve"
-                            // A solve of another session does not open from here:
-                            // its line says so and does not answer as one that does.
-                            aria-haspopup={
-                              solve.sessionId === view.current?.id
-                                ? "dialog"
-                                : undefined
-                            }
-                            aria-disabled={
-                              solve.sessionId === view.current?.id
-                                ? undefined
-                                : true
-                            }
+                            aria-haspopup="dialog"
                             tabIndex={index === tab ? 0 : -1}
                             onFocus={() => setCursor(index)}
                             onClick={(click) => {
-                              // A best of several sessions (Progress) can span
-                              // them; a solve opens only in the session open.
-                              if (solve.sessionId !== view.current?.id) return;
                               const pressed = click.currentTarget;
                               const before = view.shown?.solve.id;
+                              // A best of several sessions (Progress) can span them:
+                              // a solve of another one opens in its own session,
+                              // visited for as long as its window stands, as
+                              // Progress visits the best's own.
+                              const here = view.current?.id;
+                              const away =
+                                here && solve.sessionId !== here
+                                  ? here
+                                  : undefined;
                               setCursor(index);
-                              void app.showSolve(solve.id).then(() => {
+                              void (async () => {
+                                if (away)
+                                  await app.visitSession(solve.sessionId);
+                                await app.showSolve(solve.id);
+                                // A session gone meanwhile: nothing opens.
+                                if (app.view.current?.id !== solve.sessionId) {
+                                  if (away) await app.visitSession(away);
+                                  return;
+                                }
                                 setUnder(true);
-                                setOpen({ line: pressed, before });
-                              });
+                                setOpen({
+                                  line: pressed,
+                                  before,
+                                  session: away,
+                                });
+                              })();
                             }}
                           >
                             {/* The name is the line as it reads, with the words the
@@ -666,13 +675,16 @@ export function AverageWindow({
           find={lineOf}
           onLeave={() => setUnder(false)}
           onClose={(id) => {
-            const { line, before } = open;
+            const { line, before, session } = open;
             setOpen(null);
             setUnder(false);
             // Solve again: this window closes too, and the timer keeps that scramble.
             if (repeating.current) return;
-            // The timer is left on what it showed before.
-            void (before ? app.showSolve(before) : app.live());
+            // The timer is left on what it showed before, in the session it showed.
+            void (async () => {
+              if (session) await app.visitSession(session);
+              await (before ? app.showSolve(before) : app.live());
+            })();
             read();
             // Back on the line of the solve it ended on, where the list was left.
             const back = (id ? lineOf(id) : null) ?? line;
@@ -681,12 +693,15 @@ export function AverageWindow({
               else box.current?.focus({ preventScroll: true });
             });
           }}
+          // A visited session is not the one open: its scramble is not timed again
+          // from here.
           onRepeat={
-            onRepeat &&
-            (() => {
-              repeating.current = true;
-              onRepeat();
-            })
+            onRepeat && !open.session
+              ? () => {
+                  repeating.current = true;
+                  onRepeat();
+                }
+              : undefined
           }
         />
       )}

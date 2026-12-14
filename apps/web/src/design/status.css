@@ -112,7 +112,7 @@
 }
 p[data-part="account-row"] {
   margin: var(--s2) 0 0;
-  font-size: 17px;
+  font-size: calc(17px * var(--ts, 1));
   color: var(--dim);
 }
 p[data-part="account-row"] > a {
@@ -197,7 +197,7 @@ p[data-part="account-row"] > a {
     order: -1;
     grid-column: 1 / -1;
     padding-bottom: var(--s1);
-    font-size: 14px;
+    font-size: calc(14px * var(--ts, 1));
   }
   [data-part="sessions"] {
     flex-wrap: nowrap;
@@ -248,7 +248,7 @@ p[data-part="account-row"] > a {
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    font-size: 14px;
+    font-size: calc(14px * var(--ts, 1));
     line-height: 18px;
     align-self: center;
   }
@@ -297,7 +297,7 @@ main[data-touch-phone] > [data-part="message-place"] {
   display: grid;
   justify-items: center;
   row-gap: var(--s1);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   line-height: 20px;
   text-align: center;
   text-wrap: balance;
@@ -328,7 +328,7 @@ main[data-touch-phone][data-message-over-file]:has(
     grid-area: status;
     inset: 0 var(--phone-message-side, 180px);
     align-content: center;
-    font-size: 14px;
+    font-size: calc(14px * var(--ts, 1));
     line-height: 18px;
   }
 }
@@ -455,7 +455,7 @@ footer > nav[data-part="sessions"] > [data-part="session-menu"] > button {
   padding: 0 var(--s3);
   border-radius: 6px;
   color: var(--ink);
-  font: 400 17px var(--font-ui);
+  font: 400 calc(17px * var(--ts, 1)) var(--font-ui);
   text-align: start;
   white-space: nowrap;
   -webkit-touch-callout: none;

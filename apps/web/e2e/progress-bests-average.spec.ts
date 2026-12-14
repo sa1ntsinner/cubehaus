@@ -135,6 +135,28 @@ test("a best of several sessions opens over its own solves, and the timer stays 
     "12.00",
     "13.00",
   ]);
+  // Each line opens its solve, A's as B's: a solve of the other session opens in its own
+  // session for the while, and closing comes back to the line.
+  const solveOver = solveWindow(page);
+  for (const [index, time] of [
+    "15.30",
+    "10.00",
+    "11.00",
+    "12.00",
+    "13.00",
+  ].entries()) {
+    const line = lines(page)
+      .nth(index)
+      .locator('[data-action="average-solve"]');
+    await expect(line).not.toHaveAttribute("aria-disabled");
+    await line.click();
+    await expect(
+      solveOver.locator('[data-part="solve-window-time"]'),
+    ).toHaveText(time);
+    await page.keyboard.press("Escape");
+    await expect(solveOver).toHaveCount(0);
+    await expect(line).toBeFocused();
+  }
   await page.keyboard.press("Escape");
   await expect(win).toHaveCount(0);
 

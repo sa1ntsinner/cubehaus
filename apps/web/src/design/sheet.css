@@ -37,14 +37,14 @@ dialog:is(
   background: var(--ground);
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   /* It holds focus itself while it is open (a sheet over the screen): no ring round it. */
   outline: none;
   animation: sheet-in 110ms var(--ease);
 }
 dialog[data-part="keys-help"] kbd {
   font-family: var(--font-mono);
-  font-size: 14px;
+  font-size: calc(14px * var(--ts, 1));
   font-weight: 600;
   color: var(--dim);
   white-space: nowrap;

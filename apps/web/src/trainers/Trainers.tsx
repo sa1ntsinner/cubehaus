@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
 import type { AppView, createAppState } from "../app-state";
-import { backToTimer, replaceRoute } from "../navigation";
+import { backToTimer, depthHere, replaceRoute } from "../navigation";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
 import { Tabs } from "../screens/Tabs";
@@ -21,7 +21,10 @@ import "../design/train.css";
 import "./trainers.css";
 import "./behavior.css";
 import { GoalBack } from "../goals/GoalBack";
+import { todayWords } from "../goals/words";
 import { practisedFrom } from "../weak/practice-return";
+import { weakWords } from "../weak/words";
+import { trainersFrom, wayBack } from "./trainers-return";
 
 const Guide = lazy(() =>
   import("./Guide").then(({ Guide }) => ({ default: Guide })),
@@ -59,10 +62,31 @@ export function Trainers({
   const { id, mode } = parsed;
   // Opened from a solve's window, the way back names that solve (weak/practice-return.ts).
   const practised = practisedFrom();
-  const back =
-    practised && route.startsWith(practised.trainer)
-      ? words.mark.backTo(practised.no)
-      : words.timer;
+  const solveBack = practised && route.startsWith(practised.trainer);
+  // Opened from another screen (Today, Weak spots, Algorithms, Progress), the way back
+  // names it and leads there; from the timer, the timer (trainers-return.ts).
+  const origin = solveBack ? null : trainersFrom();
+  const back = solveBack
+    ? words.mark.backTo(practised.no)
+    : origin?.origin === "today"
+      ? todayWords[language].title
+      : origin?.origin === "weak"
+        ? weakWords[language].title
+        : origin?.origin === "algorithms"
+          ? words.train.title
+          : origin?.origin === "progress"
+            ? words.progress.title
+            : words.timer;
+  const leave = () => {
+    const from = trainersFrom();
+    if (practisedFrom() || !from) {
+      backToTimer();
+      return;
+    }
+    const way = wayBack(from, depthHere());
+    if ("steps" in way) history.go(-way.steps);
+    else replaceRoute(way.replace);
+  };
   // PLL's and OLL's way to train, and the set More drills, each remembered.
   const [pllWay, setPllWay] = useStored<Way>(
     app,
@@ -112,11 +136,13 @@ export function Trainers({
     else if (id === "oll") setOllWay(next);
     location.hash = `#/trainers/${id}/practice/${next}`;
   };
+  const latestLeave = useRef(leave);
+  latestLeave.current = leave;
   useEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== "Escape") return;
       event.preventDefault();
-      if (!event.repeat) backToTimer();
+      if (!event.repeat) latestLeave.current();
     }
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -174,7 +200,18 @@ export function Trainers({
     >
       <header data-part="trainers-head" data-no-timer={apart}>
         <div data-part="trainers-way">
-          <a href="#/" data-action="train-close" data-back data-look="back">
+          <a
+            href={origin ? origin.route : "#/"}
+            data-action="train-close"
+            data-back
+            data-look="back"
+            onClick={(click) => {
+              // Back to another screen: over the trainers' own entries, not one step.
+              if (!origin) return;
+              click.preventDefault();
+              leave();
+            }}
+          >
             {back}
           </a>
           <GoalBack app={app} view={view} route={route} />

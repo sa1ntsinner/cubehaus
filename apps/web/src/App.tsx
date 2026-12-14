@@ -106,6 +106,7 @@ import {
 import { readyLazy } from "./ready-lazy";
 import type { Practice, WindowScroll } from "./screens/SolveWindow";
 import { createSocialClient } from "./social/client";
+import { noteTrainersRoute } from "./trainers/trainers-return";
 import {
   notePracticeRoute,
   notePractised,
@@ -697,6 +698,7 @@ export function App({
       const from = layerOf(shown);
       const to = layerOf(next);
       const same = screenOf(shown) === screenOf(next);
+      noteTrainersRoute(shown, next, depth);
       depth = noteRoute(from, to, depth);
       noteTour(shown, next);
       notePracticeRoute(shown, next);

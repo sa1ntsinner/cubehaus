@@ -29,6 +29,12 @@ export const MAX_SHOWN = 3;
  * keeps off the screen; 2026-11-27).
  */
 const ONLY_WAY: readonly GestureId[] = ["drill"];
+/**
+ * Gestures with a word of their own beside them, hinted on the first visit alone: a case
+ * in Learn has its `Add` / `Remove`, so its swipe is a shortcut, said once and listed
+ * among the gestures (2026-12-14, the owner's rule: no standing grey line).
+ */
+const ONCE: readonly GestureId[] = ["learn"];
 /** Solves between two hints on the timer: the first comes after the second solve. */
 export const HINT_GAP = 2;
 
@@ -50,7 +56,9 @@ export function nextHint(
       const entry = memory[id];
       return (
         !entry ||
-        (!entry.used && (entry.shown < MAX_SHOWN || ONLY_WAY.includes(id)))
+        (!entry.used &&
+          (entry.shown < (ONCE.includes(id) ? 1 : MAX_SHOWN) ||
+            ONLY_WAY.includes(id)))
       );
     }) ?? null
   );

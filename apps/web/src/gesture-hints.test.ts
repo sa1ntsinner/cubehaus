@@ -64,6 +64,12 @@ describe("which hint, when", () => {
     );
   });
 
+  test("a case's swipe in Learn, which has its own word, is hinted on the first visit only", () => {
+    const memory = shownHint({}, "learn");
+    expect(nextHint({}, ["learn"], HINT_GAP)).toBe("learn");
+    expect(nextHint(memory, ["learn"], HINT_GAP)).toBe(null);
+  });
+
   test("using a gesture retires its hint for good", () => {
     const memory = usedGesture(shownHint({}, "row-left"), "row-left");
     expect(memory["row-left"]).toEqual({ shown: 1, used: true });

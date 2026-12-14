@@ -152,6 +152,41 @@ main[data-part="competition"] > * {
   font-size: clamp(15px, 100cqi / 52, 20px);
   max-width: min(100%, 64ch);
 }
+/* A megaminx keeps its own lines, one a row, as the timer does: the moves are sized so a
+   line of ten turns and its U fits the line's width (beside the `Aa` margins), never
+   under 11 px; where even that is too wide (320 px) only the line's last moves go on,
+   as on the timer, not a balanced half. */
+[data-event="minx"] [data-part="comp-scramble"] {
+  container-type: inline-size;
+  /* Sized by its moves' room, not by them: the full width of the screen's column. */
+  align-self: stretch;
+  width: 100%;
+  max-width: none;
+  text-wrap: wrap;
+}
+/* A megaminx's lines need the width more than the axis: the `Aa` margin at the left only. */
+[data-event="minx"]
+  [data-part="comp-scramble"]:has(> [data-action="scramble-read"]) {
+  padding-inline: 44px 0;
+}
+[data-event="minx"] [data-part="comp-scramble"] > [data-part="scramble-moves"] {
+  display: block;
+  font-size: clamp(11px, 100cqi / 23, 20px);
+  line-height: round(1.5em, 1px);
+}
+/* A small phone: a megaminx line is one row only with the full width, so `Aa` stands
+   over the block's first line at its left edge instead of in a margin beside it. */
+@media (max-width: 349px) {
+  [data-event="minx"]
+    [data-part="comp-scramble"]:has(> [data-action="scramble-read"]) {
+    padding: 44px 0 0;
+  }
+  [data-event="minx"]
+    [data-part="comp-scramble"]
+    > [data-action="scramble-read"] {
+    top: 0;
+  }
+}
 
 /* ---- the figure in the middle of what is left, its line and the penalties under it ---- */
 [data-part="comp-stage"] {

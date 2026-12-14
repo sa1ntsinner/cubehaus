@@ -4,6 +4,7 @@ import { App } from "./App";
 import { inDesktopApp } from "./db/native";
 import { installFeel } from "./feel/install";
 import { installScreens } from "./feel/screens";
+import { followTextSize, forcedType } from "./feel/type-size";
 import { closeOnBack } from "./input/back-field";
 import { installFocusIntent } from "./input/focus-intent";
 import { startHardwareKeys } from "./input/hardware-keys";
@@ -41,6 +42,15 @@ if (
   history.replaceState(null, "", import.meta.env.VITE_FIXTURE_URL);
 
 trackKeyboardInset(window);
+// The iPhone's text size, for the parts made to be read (feel/type-size.ts); a test build
+// can set it with `?type=1.35`.
+followTextSize(document, {
+  native: inPhoneApp(),
+  forced:
+    import.meta.env.VITE_TEST_HOOKS === "1"
+      ? forcedType(location.search)
+      : null,
+});
 installFeel(document);
 installFocusIntent(document);
 // The left edge takes a screen back off the timer where no browser claims it first: the

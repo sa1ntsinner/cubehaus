@@ -195,6 +195,21 @@ test("bests, barriers with the moment they fell, and the newest best", () => {
   ).toEqual(stats);
 });
 
+test("the calendar ranks a day among the person's own days: one huge day does not pale the rest", () => {
+  // Eight days of 1 to 8 solves, then a day of 400.
+  const solves: [number, number][] = [];
+  for (let back = 8; back >= 1; back--)
+    for (let n = 0; n < 9 - back; n++)
+      solves.push([noon(back) + n * 1000, 12_000]);
+  for (let n = 0; n < 400; n++) solves.push([noon(0) + n * 1000, 12_000]);
+  const stats = socialStats({
+    series: [series("333", solves)],
+    trainer: { pll: 0, oll: 0 },
+    now,
+  });
+  expect(stats.summary.cal.slice(-9)).toBe("111223344");
+});
+
 test("a DNF never sets a best; a comeback and a busy day are noticed", () => {
   const busy: [number, number][] = Array.from({ length: 100 }, (_, i) => [
     noon(0) + i * 1000,

@@ -343,9 +343,18 @@ test.describe("on a phone", () => {
     const key = (name: string) => pad.locator(`[data-key="${name}"]`);
     await key("R").tap();
     await expect(field(page)).toHaveValue("R");
-    // The same key again at once turns the move on: R2, R', and away.
+    await key("erase").tap();
+    await expect(field(page)).toHaveValue("");
+    // The same key again at once (within 450 ms) turns the move on: R2, R', and away.
+    // The presses follow one another as a finger's do, with nothing looked at between
+    // them: a look can take longer than that on a slow machine.
+    await key("R").tap();
     await key("R").tap();
     await expect(field(page)).toHaveValue("R2");
+    await key("erase").tap();
+    await expect(field(page)).toHaveValue("");
+    await key("R").tap();
+    await key("R").tap();
     await key("R").tap();
     await expect(field(page)).toHaveValue("R'");
     await key("U").tap();

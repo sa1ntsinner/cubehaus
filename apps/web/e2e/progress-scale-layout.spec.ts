@@ -33,8 +33,9 @@ test("a folder whose ao100 moves by a hundredth is not drawn as a mountain, and 
     .click();
   await expect(stat(page, "ao100")).toHaveAttribute("aria-checked", "true");
   await expect(trend(page)).toHaveAttribute("data-stat", "ao100");
+  // The plot is drawn a frame after the stat is set: wait for its ticks.
+  await expect.poll(async () => (await axis(page)).length).toBeGreaterThan(1);
   const names = await axis(page);
-  expect(names.length).toBeGreaterThan(1);
   for (const name of names)
     expect(name.split(".")[1]?.length ?? 0).toBeLessThanOrEqual(2);
   // The axis spans at least 2 % of a 15.5 s average between its outer ticks' room.

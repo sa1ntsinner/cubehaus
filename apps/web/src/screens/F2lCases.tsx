@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -120,6 +121,12 @@ export function F2lCases({
       ?.querySelector<HTMLElement>(`[data-index="${index}"]`)
       ?.focus({ preventScroll: false });
   };
+  // The sheet takes the keys as it opens, so Esc closes it even while its cases are
+  // still on their way (a slow phone, a cold start); the first case takes them after.
+  const sheet = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    sheet.current?.focus({ preventScroll: true });
+  }, []);
   // The first case takes the keys as the cases arrive (and again on another slot).
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per slot's cases.
   useEffect(() => {
@@ -201,6 +208,7 @@ export function F2lCases({
   let index = -1;
   return (
     <dialog
+      ref={sheet}
       data-part="f2l-cases"
       tabIndex={-1}
       data-no-timer

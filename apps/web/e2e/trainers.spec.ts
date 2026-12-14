@@ -2075,3 +2075,51 @@ test("the drill's results show a PLL case by angle", async ({ page }) => {
     4,
   );
 });
+
+test("opened from another screen, the way back names it and leads there over the trainers' own steps", async ({
+  page,
+}) => {
+  await expect(sessionButton(page)).toBeEnabled();
+  const close = page.locator('main[data-trainers] [data-action="train-close"]');
+  for (const [from, word, back] of [
+    ["#/today", "Today", 'main[data-part="today"]'],
+    ["#/train", "Algorithms", 'main[data-part="train"]:not([data-trainers])'],
+  ] as const) {
+    await page.evaluate((hash) => {
+      location.hash = hash;
+    }, from);
+    await expect(page.locator(back)).toBeVisible();
+    await page.evaluate(() => {
+      location.hash = "#/trainers/cross/practice";
+    });
+    await expect(close).toHaveText(word);
+    // Another trainer and its guide: still the same way back.
+    await page.locator('[data-action="trainer"][data-trainer="pll"]').click();
+    await expect(page.locator('main[data-trainers="pll"]')).toBeVisible();
+    await page
+      .locator('[data-action="trainer-mode"][data-mode="guide"]')
+      .click();
+    // The screen shows the guide once the address change is heard.
+    await expect(
+      page.locator('main[data-trainers="pll"][data-mode="guide"]'),
+    ).toBeVisible();
+    await expect(close).toHaveText(word);
+    if (from === "#/today") await close.click();
+    else await page.keyboard.press("Escape");
+    await expect(page.locator("main[data-trainers]")).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => location.hash))
+      .toMatch(new RegExp(`^${from}(/|$)`));
+    await expect(page.locator(back)).toBeVisible();
+    // One step back from there is the timer, not a trainer.
+    await page.goBack();
+    await expect(page.locator('main[data-part="train"]')).toHaveCount(0);
+    await expect(page.locator('main[data-part="today"]')).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/$|\/$/);
+  }
+  // From the timer, the timer.
+  await page.evaluate(() => {
+    location.hash = "#/trainers/cross/practice";
+  });
+  await expect(close).toHaveText("Timer");
+});

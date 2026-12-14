@@ -96,8 +96,16 @@ export const test = base.extend<{ welcome: boolean }>({
     if (browserName === "webkit")
       await rm(profile, { recursive: true, force: true });
   },
-  page: async ({ context }, use) => {
-    await use(context.pages()[0] ?? (await context.newPage()));
+  page: async ({ context, browserName }, use) => {
+    const page = context.pages()[0] ?? (await context.newPage());
+    // `PW_THROTTLE=4`: Chromium's CPU slowed that many times, to see here what a hosted
+    // runner's two slow cores do to a test.
+    const rate = Number(process.env.PW_THROTTLE ?? 1);
+    if (browserName === "chromium" && rate > 1) {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+    }
+    await use(page);
   },
 });
 

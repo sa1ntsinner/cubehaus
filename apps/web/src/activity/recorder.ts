@@ -32,6 +32,8 @@ const CHECKPOINT_MS = 10_000;
 const INPUT_SAMPLE_MS = 1_000;
 /** The wall clock this far ahead of the recorder's: the device slept (below, `epoch`). */
 const SLEPT_MS = 5_000;
+/** Solves kept while the database opens; more is not a cold start. */
+const EARLY_MAX = 50;
 
 /** The section a route belongs to (App.tsx routes). */
 export function activityScreen(hash: string, event: string | null): Context {
@@ -111,6 +113,9 @@ export function createActivityRecorder() {
   /** Ids of rows this recorder wrote: one gone since was deleted, not to be rewritten. */
   let seen = new Set<string>();
   let queue = Promise.resolve();
+  // Solves timed before the database has said whether recording is on (a cold start: the
+  // timer works at once); counted when the answer is yes, dropped when it is no.
+  let early: (() => void)[] = [];
   const modes: { timer: TimingMode; slow: TimingMode } = {
     timer: null,
     slow: null,
@@ -223,6 +228,9 @@ export function createActivityRecorder() {
     generation = next.generation;
     publish(next.enabled);
     reset();
+    const waiting = early;
+    early = [];
+    if (next.enabled) for (const count of waiting) count();
   }
 
   return {
@@ -366,20 +374,25 @@ export function createActivityRecorder() {
     },
     /** A solve saved from the timer (app-state add). Imports are not activity. */
     solve(solve: Pick<Solve, "input" | "timeMs">) {
-      if (!timeline || solve.input === "imported") return;
+      if (solve.input === "imported") return;
       const { section } = context();
       if (section !== "timer" && section !== "drill") return;
       const counts =
         section === "drill" ? { solves: 1, drillAttempts: 1 } : { solves: 1 };
-      const at = epoch();
-      // A typed time was solved away from the app: it earns its time and preparing it.
-      if (solve.input === "manual")
-        timeline.attempt(
-          at,
-          Math.min(Math.max(0, solve.timeMs ?? 0), RUN_CAP_MS) + PREP_CAP_MS,
-          counts,
-        );
-      else timeline.note(at, counts);
+      const count = () => {
+        if (!timeline) return;
+        const at = epoch();
+        // A typed time was solved away from the app: it earns its time and preparing it.
+        if (solve.input === "manual")
+          timeline.attempt(
+            at,
+            Math.min(Math.max(0, solve.timeMs ?? 0), RUN_CAP_MS) + PREP_CAP_MS,
+            counts,
+          );
+        else timeline.note(at, counts);
+      };
+      if (timeline) count();
+      else if (status === null && early.length < EARLY_MAX) early.push(count);
     },
     /** A trainer attempt saved (app-state's trainer store). */
     attempt(attempt: TrainerAttempt) {

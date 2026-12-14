@@ -172,6 +172,12 @@ for (const viewport of [
     await tapFor(page, place.locator('[data-action="mark-case"]'));
     const sheet = page.locator('dialog[data-part="f2l-cases"]');
     await expect(sheet).toBeVisible();
+    // The sheet has the keys from its first frame, before its cases arrive: Esc is its.
+    expect(
+      await sheet.evaluate((element) =>
+        element.contains(document.activeElement),
+      ),
+    ).toBe(true);
     // Opened from the solve's window, the cases go back to it.
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);

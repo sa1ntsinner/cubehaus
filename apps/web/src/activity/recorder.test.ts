@@ -179,3 +179,42 @@ test("a PLL time attack earns its run and getting ready for it, as one drill att
     vi.unstubAllGlobals();
   }
 });
+
+test("a solve timed while the database opens counts once recording is known to be on", async () => {
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));
+  vi.stubGlobal(
+    "document",
+    Object.assign(new EventTarget(), { visibilityState: "visible" }),
+  );
+  const on = createNodeDb(":memory:");
+  const off = createNodeDb(":memory:");
+  try {
+    await migrate(on);
+    await migrate(off);
+    for (const [db, enabled] of [
+      [on, true],
+      [off, false],
+    ] as const) {
+      const store = createActivityStore(db);
+      await store.enable(enabled);
+      const recorder = createActivityRecorder();
+      const stop = recorder.mount();
+      // Before any database: a cold start, the timer already works.
+      recorder.solve({ input: "keyboard", timeMs: 9_000 });
+      await recorder.connect(store);
+      recorder.solve({ input: "keyboard", timeMs: 9_000 });
+      await recorder.flush(true);
+      const rows = await store.read();
+      expect(rows.map((row) => row.counts)).toEqual(
+        enabled ? [{ solves: 2 }] : [],
+      );
+      stop();
+      await recorder.connect(undefined);
+    }
+  } finally {
+    await on.close();
+    await off.close();
+    vi.unstubAllGlobals();
+  }
+});

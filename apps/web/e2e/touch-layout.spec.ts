@@ -198,3 +198,33 @@ for (const { width, height } of [
     ).toBeLessThanOrEqual(width);
   });
 }
+
+test("at 320 px in Russian, the trainer in view is whole and the trainers' row runs on under the screen's edge", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const trainer of ["cross", "pair", "pll", "slow"]) {
+    await page.goto(
+      `/?state=train-learn&lang=ru#/trainers/${trainer}/practice`,
+    );
+    const row = page.locator('[data-part="trainer-tabs"]');
+    const chosen = row.locator('[role="tab"][aria-selected="true"]');
+    await expect(chosen).toHaveAttribute("data-trainer", trainer);
+    await expect
+      .poll(
+        () =>
+          chosen.evaluate((tab) => {
+            const strip = tab.closest('[data-part="trainer-tabs"]');
+            if (!strip) throw new Error("no row");
+            const own = tab.getBoundingClientRect();
+            return (
+              own.left >= -0.5 &&
+              own.right <= innerWidth + 0.5 &&
+              strip.getBoundingClientRect().right >= innerWidth - 1
+            );
+          }),
+        { message: trainer },
+      )
+      .toBe(true);
+  }
+});

@@ -18,6 +18,22 @@
   --text-floor: 11px;
 }
 
+/* The system's text size (feel/type-size.ts, DESIGN.md section 3): `--type` is the
+   person's factor, 1 everywhere but an iPhone or iPad with another text size. Only the
+   parts made to be read take it, as `--ts`; everything else keeps `--ts` at 1: the
+   time, the scramble, the averages under the time, the timer's file, pictures, charts. */
+:is(
+  main[data-part="settings"],
+  main[data-part="today"],
+  dialog:not([data-part="scramble-reading"]),
+  [data-part="choice-layer"],
+  [role="menu"],
+  footer[data-part="status-line"],
+  [data-part="message-place"]
+) {
+  --ts: var(--type, 1);
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
   --ground: #000000;

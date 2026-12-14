@@ -399,4 +399,41 @@ test.describe("a long round scramble", () => {
     await expect(screen(page)).toHaveAttribute("data-stage", "solving");
     await expect(page).toHaveURL(/#\/competition$/);
   });
+
+  for (const width of [320, 390])
+    test(`at ${width} px in Russian a megaminx round keeps each of its seven lines on one row`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName === "firefox", "no mobile emulation");
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto("/?state=event-333&lang=ru#/");
+      await expect(sessionButton(page)).toBeEnabled();
+      await page.evaluate(() => {
+        location.hash = "#/competition";
+      });
+      await expect(screen(page)).toHaveAttribute("data-stage", "start");
+      await page.locator('[data-action="competition-event"]').click();
+      await page.getByRole("option", { name: /Megaminx|Мегаминкс/ }).click();
+      await page.locator('[data-action="competition-start"]').click();
+      const scramble = part(page, "comp-scramble");
+      await expect(
+        scramble.locator('[data-action="scramble-read"]'),
+      ).toBeVisible();
+      // Each move's row: seven lines are seven rows, none of them broken.
+      await expect
+        .poll(() =>
+          scramble.evaluate(
+            (block) =>
+              new Set(
+                [
+                  ...block.querySelectorAll(
+                    '[data-part="scramble-moves"] [data-n]',
+                  ),
+                ].map((move) => Math.round(move.getBoundingClientRect().top)),
+              ).size,
+          ),
+        )
+        .toBe(7);
+    });
 });

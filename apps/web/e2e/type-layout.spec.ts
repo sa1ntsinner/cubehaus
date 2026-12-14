@@ -1,0 +1,276 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+// The iPhone's text size (feel/type-size.ts): with the largest factor phase 1 follows,
+// 1.35, forced by a test build's `?type=`, every screen that follows it still holds on a
+// 320 px phone in Russian and at 390 in English: no word cut, no words over one
+// another, nothing past the screen's edge, and its choices still 44 px to a finger.
+// Named to end in `layout.spec.ts`, so WebKit runs it too (playwright.config.ts).
+test.use({
+  hasTouch: true,
+  isMobile: ({ browserName }, use) => use(browserName === "chromium"),
+});
+
+const TYPE = 1.35;
+
+type Screen = {
+  name: string;
+  open: (page: Page, lang: string) => Promise<void>;
+};
+
+const at = (state: string, lang: string, hash = "", extra = "") =>
+  `/?state=${state}&lang=${lang}&type=${TYPE}${extra}${hash}`;
+
+const screens: Screen[] = [
+  ...["session", "timer", "look", "keys", "data", "more"].map(
+    (section): Screen => ({
+      name: `Settings › ${section}`,
+      open: async (page, lang) => {
+        await page.goto(
+          at(
+            section === "data" ? "settings-data" : "settings",
+            lang,
+            `#/settings/${section}`,
+          ),
+        );
+        await expect(page.locator('main[data-part="settings"]')).toBeVisible();
+      },
+    }),
+  ),
+  {
+    name: "a menu of choices",
+    open: async (page, lang) => {
+      await page.goto(at("settings", lang, "#/settings/look"));
+      await page.locator("#setting-holdingTop").click();
+      await expect(page.locator('[data-part="choice-list"]')).toBeVisible();
+    },
+  },
+  {
+    name: "the gestures list",
+    open: async (page, lang) => {
+      await page.goto(at("settings", lang, "#/settings/more"));
+      await page.locator('[data-action="settings-gestures"]').click();
+      await expect(page.locator('dialog[data-part="welcome"]')).toBeVisible();
+    },
+  },
+  {
+    name: "Today",
+    open: async (page, lang) => {
+      await page.goto(
+        at("goals-mid", lang, "#/today", "&now=2026-12-08T18:00"),
+      );
+      await expect(page.locator('main[data-part="today"]')).toBeVisible();
+    },
+  },
+  {
+    name: "the session switch",
+    open: async (page, lang) => {
+      await page.goto(at("switch", lang));
+      await expect(page.locator('[data-part="switch"]')).toBeVisible();
+    },
+  },
+  {
+    name: "the solve window",
+    open: async (page, lang) => {
+      await page.goto(at("stat-picker", lang));
+      await expect(page.locator("li[data-solve-id]").first()).toBeVisible();
+      await page.locator("li[data-solve-id]").first().click();
+      await expect(
+        page.locator('dialog[data-part="solve-window"]'),
+      ).toBeVisible();
+    },
+  },
+  {
+    name: "the average window",
+    open: async (page, lang) => {
+      await page.goto(at("stat-picker", lang));
+      await expect(page.locator("li[data-solve-id]").first()).toBeVisible();
+      await page.locator("li[data-solve-id]").first().click();
+      const solve = page.locator('dialog[data-part="solve-window"]');
+      await solve.locator('[data-action="solve-average"]').first().click();
+      await expect(
+        page.locator('dialog[data-part="average-window"]'),
+      ).toBeVisible();
+    },
+  },
+];
+
+/**
+ * What does not hold, looked for in what is on top (the open window or menu, else the
+ * page): a box whose words are cut, a word past the screen's edge outside a row that
+ * scrolls, two words over one another, a choice shorter than 44 px to a finger.
+ */
+function problems(page: Page) {
+  return page.evaluate(async () => {
+    // The windows and menus come in with a short move: measured where they rest.
+    // (A demonstration that loops, the gestures list's, never ends: not waited for.)
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          (move) => move.effect?.getComputedTiming().iterations !== Infinity,
+        )
+        .map(({ finished }) => finished.catch(() => {})),
+    );
+    const found: string[] = [];
+    const top =
+      document.querySelector<HTMLElement>(
+        '[data-part="choice-layer"]:popover-open',
+      ) ??
+      [...document.querySelectorAll<HTMLElement>("dialog[open]")].at(-1) ??
+      document.querySelector<HTMLElement>('main[data-look="page"]') ??
+      document.body;
+    const name = (el: Element) =>
+      `${el.tagName.toLowerCase()}${
+        el.getAttribute("data-part") ? `[${el.getAttribute("data-part")}]` : ""
+      }${el.getAttribute("data-action") ? `[${el.getAttribute("data-action")}]` : ""} "${(el.textContent ?? "").trim().slice(0, 30)}"`;
+    const shown = (el: Element) =>
+      el.getClientRects().length > 0 &&
+      // A closed list's lines (`details`) keep their boxes but are not drawn.
+      el.checkVisibility({ contentVisibilityAuto: true }) &&
+      !el.closest("[hidden],[inert],[aria-hidden='true'],[data-heard]") &&
+      getComputedStyle(el).visibility !== "hidden";
+    /** The part of a box left in sight by the boxes round it that clip (a closed list,
+     *  a split preview); null when none is. */
+    const inSight = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      let left = r.left;
+      let right = r.right;
+      let top = r.top;
+      let bottom = r.bottom;
+      for (let at = el.parentElement; at; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (style.overflowX === "visible" && style.overflowY === "visible")
+          continue;
+        const c = at.getBoundingClientRect();
+        if (style.overflowX !== "visible") {
+          left = Math.max(left, c.left);
+          right = Math.min(right, c.right);
+        }
+        if (style.overflowY !== "visible") {
+          top = Math.max(top, c.top);
+          bottom = Math.min(bottom, c.bottom);
+        }
+      }
+      return right - left > 1 && bottom - top > 1
+        ? { left, right, top, bottom }
+        : null;
+    };
+    const scrolls = (el: Element) => {
+      for (let at = el.parentElement; at; at = at.parentElement) {
+        const x = getComputedStyle(at).overflowX;
+        if (x === "auto" || x === "scroll") return true;
+      }
+      return false;
+    };
+    // Boxes that hold words of their own.
+    const words = [...top.querySelectorAll<HTMLElement>("*")].filter(
+      (el) =>
+        shown(el) &&
+        inSight(el) !== null &&
+        [...el.childNodes].some(
+          (node) =>
+            node.nodeType === Node.TEXT_NODE &&
+            (node.textContent ?? "").trim() !== "",
+        ),
+    );
+    for (const el of words) {
+      const style = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (
+        (style.overflowX === "hidden" || style.overflowX === "clip") &&
+        el.scrollWidth > el.clientWidth + 1
+      )
+        found.push(`cut: ${name(el)}`);
+      if ((r.right > innerWidth + 1 || r.left < -1) && !scrolls(el))
+        found.push(`past the edge: ${name(el)}`);
+    }
+    const clipped = (el: Element) => {
+      for (let at: Element | null = el; at; at = at.parentElement)
+        if (getComputedStyle(at).clipPath !== "none") return true;
+      return false;
+    };
+    // A box that scrolls sideways only where it is made to (a row of tabs); a window or
+    // a page that does has been pushed wider than the screen by its words.
+    for (const el of [top, ...top.querySelectorAll<HTMLElement>("*")]) {
+      // A row of tabs and a segmented choice scroll by design, their ends faded.
+      if (!shown(el) || el.closest('[data-tabs], [data-look="segmented"]'))
+        continue;
+      const x = getComputedStyle(el).overflowX;
+      if (
+        (x === "auto" || x === "scroll") &&
+        el.scrollWidth > el.clientWidth + 1
+      )
+        found.push(`wider than its box: ${name(el)}`);
+    }
+    // Words over words: two boxes of words, neither inside the other, sharing more
+    // than a sliver of the screen.
+    const boxes = words.flatMap((el) => {
+      const r = inSight(el);
+      return r ? [{ el, r }] : [];
+    });
+    for (let i = 0; i < boxes.length; i++)
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        if (!a || !b || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        // Halves drawn into one place on purpose (a theme's preview cut in two).
+        if (clipped(a.el) || clipped(b.el)) continue;
+        const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+        const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+        if (w > 2 && h > 2) found.push(`over: ${name(a.el)} / ${name(b.el)}`);
+      }
+    // A choice is 44 px to a finger at its middle, by hit test (touch-layout.spec.ts).
+    const targets = top.querySelectorAll<HTMLElement>(
+      '[data-look="segmented"] [data-part="plate-option"], [data-look="stepper"] > [data-step], [data-look="plate"], [role="option"], [role="tab"]',
+    );
+    for (const el of targets) {
+      if (!shown(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) continue;
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !(hit === el || el.contains(hit))) continue;
+      for (const dy of [-21, 21]) {
+        const edge = document.elementFromPoint(x, y + dy);
+        if (!edge || !(edge === el || el.contains(edge))) {
+          found.push(`short: ${name(el)} ${Math.round(r.height)}px`);
+          break;
+        }
+      }
+    }
+    return found;
+  });
+}
+
+for (const [width, lang] of [
+  [320, "ru"],
+  [390, "en"],
+] as const)
+  test(`at ${width} px in ${lang}, with the largest text, the reading screens hold`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    for (const screen of screens) {
+      await screen.open(page, lang);
+      await expect(page.locator("html")).toHaveAttribute(
+        "style",
+        new RegExp(`--type: ?${TYPE}`),
+      );
+      expect.soft(await problems(page), screen.name).toEqual([]);
+    }
+  });
+
+test("at the default size nothing follows: no factor is written", async ({
+  page,
+}) => {
+  await page.goto("/?state=settings&lang=ru#/settings/look");
+  await expect(page.locator('main[data-part="settings"]')).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      document.documentElement.style.getPropertyValue("--type"),
+    ),
+  ).toBe("");
+});

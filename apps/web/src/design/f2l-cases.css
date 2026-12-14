@@ -112,3 +112,7 @@ dialog[data-part="f2l-cases"] {
     grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
   }
 }
+/* The sheet holds the keys itself until its cases arrive; it needs no ring. */
+dialog[data-part="f2l-cases"]:focus-visible {
+  outline: none;
+}

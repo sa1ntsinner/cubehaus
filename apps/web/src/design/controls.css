@@ -102,7 +102,7 @@
     calc(var(--s8) + env(safe-area-inset-bottom))
     max(var(--page-pad), env(safe-area-inset-left));
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
   color: var(--ink);
 }
 /* The status bar's strip stays the ground while the page scrolls under it (the iPhone
@@ -476,7 +476,7 @@
   border-radius: calc(var(--plate-radius) - var(--plate-inset));
   background: transparent;
   color: var(--dim);
-  font: 500 16px / 1 var(--font-ui);
+  font: 500 calc(16px * var(--ts-option, 1)) / 1 var(--font-ui);
   font-variant-numeric: tabular-nums;
   text-decoration: none;
   white-space: nowrap;
@@ -490,7 +490,7 @@
 [data-look="segmented"][data-size="compact"] [data-part="plate-option"] {
   height: calc(var(--plate-h-compact) - 2 * var(--plate-inset));
   border-radius: calc(var(--plate-radius-compact) - var(--plate-inset));
-  font-size: 15px;
+  font-size: calc(15px * var(--ts-option, 1));
 }
 /* Each value reaches the track's edge, over its 2 px of inset, so a compact row on touch
    is a 44 px target per value as the track is 44 px tall (2026-12-07). */
@@ -560,7 +560,7 @@
 [data-look="segmented"] [data-part="plate-note"] {
   flex: none;
   padding: 0 var(--s3) 0 var(--s2);
-  font: 500 14px / 1 var(--font-ui);
+  font: 500 calc(14px * var(--ts-option, 1)) / 1 var(--font-ui);
   color: var(--dim);
 }
 
@@ -587,7 +587,7 @@
   height: 44px;
   padding: 0 var(--s4);
   border-radius: 12px;
-  font-size: 16px;
+  font-size: calc(16px * var(--ts-option, 1));
 }
 [data-look="segmented"][data-orientation="vertical"]
   [data-part="plate-ground"] {

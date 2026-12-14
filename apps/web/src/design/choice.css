@@ -92,7 +92,7 @@
     0 0 0 1px var(--choice-edge),
     0 10px 30px rgb(0 0 0 / 18%);
   color: var(--dim);
-  font: 400 15px / 1.25 var(--font-ui);
+  font: 400 calc(15px * var(--ts, 1)) / 1.25 var(--font-ui);
   letter-spacing: normal;
   text-align: start;
   transform-origin: top right;
@@ -182,7 +182,7 @@
 /* A finger's lines are as tall as a finger. */
 @media (pointer: coarse) {
   [data-part="choice-list"] {
-    font-size: 17px;
+    font-size: calc(17px * var(--ts, 1));
   }
   [data-part="choice-list"] > [role="option"] {
     min-height: 44px;
@@ -229,7 +229,7 @@
   corner-shape: var(--plate-corner);
   box-shadow: var(--plate-rim);
   background: var(--plate-fill);
-  font: 500 15px / 1 var(--font-ui);
+  font: 500 calc(15px * var(--ts, 1)) / 1 var(--font-ui);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--colour-t);

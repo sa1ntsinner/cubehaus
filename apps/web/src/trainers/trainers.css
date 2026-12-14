@@ -52,6 +52,36 @@
     row-gap: var(--s3);
   }
 }
+/* On a phone the trainers run to the screen's edges, the track drawn round the words
+   rather than on the strip, as Settings' sections do (design/settings.css): a row too
+   long for the screen goes on under the edge, so its cut never reads as the row's end
+   (Russian at 320 px), and the tab in view stays whole. A row that fits looks as before. */
+@media (max-width: 699px) {
+  [data-part="trainers-head"] > [data-part="trainer-tabs"][data-tabs] {
+    max-width: calc(100% + 2 * var(--page-pad));
+    margin-inline: calc(-1 * var(--page-pad));
+    padding: var(--plate-inset) calc(var(--page-pad) + var(--plate-inset));
+    background: none;
+    box-shadow: none;
+  }
+  [data-part="trainers-head"]
+    > [data-part="trainer-tabs"]
+    > [data-part="plate-list"] {
+    isolation: isolate;
+  }
+  [data-part="trainers-head"]
+    > [data-part="trainer-tabs"]
+    > [data-part="plate-list"]::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--plate-inset));
+    z-index: -1;
+    border-radius: var(--plate-radius-compact);
+    corner-shape: var(--plate-corner);
+    background: var(--plate-fill);
+    box-shadow: inset 0 0 0 1px var(--plate-edge);
+  }
+}
 /* The smallest phone: the way back and Practice / Guide do not fit one line in every
    language, so each has its own. */
 @media (max-width: 349px) {

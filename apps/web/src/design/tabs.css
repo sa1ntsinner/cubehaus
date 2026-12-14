@@ -7,6 +7,9 @@
 [data-tabs] {
   --tab-pad-max: 16px;
   --tab-pad: var(--tab-pad-max);
+  /* A row of tabs runs on under the screen's edge, so its words may follow the system's
+     text size where the screen does (design/tokens.css); a segmented choice does not. */
+  --ts-option: var(--ts, 1);
 }
 [data-tabs] [role="tab"] {
   --opt-pad: var(--tab-pad);

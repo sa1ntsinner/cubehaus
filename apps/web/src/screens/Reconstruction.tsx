@@ -20,6 +20,7 @@ import {
   turnsPerSecond,
 } from "@cubehaus/cube";
 import {
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   useCallback,
@@ -587,11 +588,12 @@ export function ReconEditor({
 
   // ---- the move keys ----
   const lastKey = useRef({ key: "", at: 0 });
-  const press = (key: string) => {
+  // `now`: when the key went down (the event's own time), so a busy page that answers
+  // two quick presses late still reads them as quick.
+  const press = (key: string, now = performance.now()) => {
     const area = field.current;
     const from = area?.selectionStart ?? caret;
     const to = area?.selectionEnd ?? from;
-    const now = performance.now();
     haptic("step");
     setPlaying(false);
     setHover(null);
@@ -621,7 +623,7 @@ export function ReconEditor({
       // The field keeps the caret; the key answers as it goes down.
       down.preventDefault();
       pressed.current = true;
-      pressRef.current(key);
+      pressRef.current(key, down.timeStamp);
       if (key !== "erase") return;
       const repeat = () => {
         pressRef.current(key);
@@ -632,9 +634,9 @@ export function ReconEditor({
     onPointerUp: () => clearTimeout(held.current),
     onPointerLeave: () => clearTimeout(held.current),
     onPointerCancel: () => clearTimeout(held.current),
-    onClick: () => {
+    onClick: (click: ReactMouseEvent) => {
       // A press that was not a pointer's (a switch, a screen reader).
-      if (!pressed.current) pressRef.current(key);
+      if (!pressed.current) pressRef.current(key, click.timeStamp);
       pressed.current = false;
     },
   });

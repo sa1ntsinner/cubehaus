@@ -1099,3 +1099,74 @@ test("a close pressed while the solve's sheet still rises closes it", async ({
   await page.mouse.up();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
+
+test.describe("a long scramble part by part", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("the glyph under ‹ opens the parts; a tap, a swipe and the keys step them, and nothing starts", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName === "firefox",
+      "Firefox has no mobile emulation in Playwright",
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      if (navigator.maxTouchPoints === 0)
+        Object.defineProperty(Navigator.prototype, "maxTouchPoints", {
+          get: () => 5,
+        });
+    });
+    const scramble = page.locator('main > [data-part="scramble"]');
+    const read = scramble.locator('[data-action="scramble-read"]');
+    // A 3×3 stands on three lines: it is read where it is.
+    await page.goto("/?state=event-333&lang=en");
+    await expect(scramble).toHaveAttribute("data-ready", "true");
+    await expect(read).toHaveCount(0);
+
+    await page.goto("/?state=event-777&lang=en");
+    await expect(scramble).toHaveAttribute("data-ready", "true");
+    const heard = await page
+      .locator('[data-part="scramble-heard"]')
+      .textContent();
+    await read.tap();
+    const view = page.locator('dialog[data-part="scramble-reading"]');
+    const place = view.locator('[data-part="solve-window-meta"]');
+    const parts = view.locator('[data-action="reading-part"]');
+    await expect(place).toHaveText("Part 1 of 10");
+    await expect(parts).toHaveCount(10);
+    // Heard part by part, the moves of each in its name, the one being read marked.
+    await expect(parts.first()).toHaveAttribute("aria-current", "step");
+    await expect(parts.first()).toHaveAccessibleName(
+      new RegExp(
+        `^Part 1 of 10: ${heard?.split(/\s+/).slice(0, 10).join(" ")}$`,
+      ),
+    );
+
+    await parts.first().tap();
+    await expect(place).toHaveText("Part 2 of 10");
+    await swipe(page, '[data-part="reading-parts"]', { dx: -140 });
+    await expect(place).toHaveText("Part 3 of 10");
+    await swipe(page, '[data-part="reading-parts"]', { dx: 140 });
+    await expect(place).toHaveText("Part 2 of 10");
+    await page.keyboard.press("ArrowRight");
+    await expect(place).toHaveText("Part 3 of 10");
+    await expect(parts.nth(2)).toHaveAttribute("data-at", "current");
+    await expect(parts.nth(1)).toHaveAttribute("data-at", "read");
+    // Space reads on, and starts nothing behind the window.
+    await page.keyboard.press("Space");
+    await expect(place).toHaveText("Part 4 of 10");
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
+
+    await page.keyboard.press("Escape");
+    await expect(view).toHaveCount(0);
+    await expect(page.locator('[data-part="scramble-heard"]')).toHaveText(
+      heard ?? "",
+    );
+    await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
+    // The same scramble opens where it was left.
+    await read.tap();
+    await expect(place).toHaveText("Part 4 of 10");
+  });
+});

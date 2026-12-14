@@ -782,7 +782,6 @@ export function Settings({
     id === "session"
       ? !!view.current &&
         (offersApart ||
-          eventInfo(view.current.event).inspectionMs !== null ||
           allowsSplits(view.current.event, view.settings.entry) ||
           view.current.event === "333")
       : id === "keys"
@@ -1375,45 +1374,39 @@ export function Settings({
             // The settings of solving: every session's, or this one's own when it is
             // set apart (the last row; settings.ts `scopedSettings`).
             <>
-              <Group id="solving" part="settings-session-rows">
-                {/* Blindfolded and Fewest Moves have no inspection to switch. */}
-                {eventInfo(session.event).inspectionMs !== null &&
-                  switchRow(
-                    "inspection",
-                    t.inspection,
-                    values.inspection !== "off",
-                    (on) => set("inspection", on ? "official" : "off", true),
-                    ["official", "off"],
+              {(allowsSplits(session.event, values.entry) ||
+                session.event === "333") && (
+                <Group id="solving" part="settings-session-rows">
+                  {allowsSplits(session.event, values.entry) && (
+                    <SplitSettings
+                      key={session.id}
+                      value={values.splits}
+                      presets={hasSplitPresets(session.event)}
+                      enabled={enabled}
+                      words={words.splits}
+                      save={(value) => set("splits", value, true)}
+                    />
                   )}
-                {allowsSplits(session.event, values.entry) && (
-                  <SplitSettings
-                    key={session.id}
-                    value={values.splits}
-                    presets={hasSplitPresets(session.event)}
-                    enabled={enabled}
-                    words={words.splits}
-                    save={(value) => set("splits", value, true)}
-                  />
-                )}
-                {session.event === "333" && (
-                  <li data-setting="training">
-                    <span>{words.drill.setting}</span>
-                    <a
-                      href="#/drills"
-                      data-action="training-open"
-                      data-look="plate"
-                      data-size="compact"
-                      // Heard alone, the drill's name says nothing of what it changes.
-                      aria-label={`${words.drill.setting}: ${drillName(values.training, words) ?? words.drill.official}. ${words.drill.change}`}
-                    >
-                      <span data-part="training-current">
-                        {drillName(values.training, words) ??
-                          words.drill.official}
-                      </span>
-                    </a>
-                  </li>
-                )}
-              </Group>
+                  {session.event === "333" && (
+                    <li data-setting="training">
+                      <span>{words.drill.setting}</span>
+                      <a
+                        href="#/drills"
+                        data-action="training-open"
+                        data-look="plate"
+                        data-size="compact"
+                        // Heard alone, the drill's name says nothing of what it changes.
+                        aria-label={`${words.drill.setting}: ${drillName(values.training, words) ?? words.drill.official}. ${words.drill.change}`}
+                      >
+                        <span data-part="training-current">
+                          {drillName(values.training, words) ??
+                            words.drill.official}
+                        </span>
+                      </a>
+                    </li>
+                  )}
+                </Group>
+              )}
               {session.event === "333" && (
                 <Group id="cross" title={t.groups.cross}>
                   {segmentedRow(
@@ -1463,47 +1456,74 @@ export function Settings({
           )}
           {section === "timer" && (
             <>
-              <Group
-                id="start"
-                note={
-                  keys &&
-                  values.timerInput === "keys" &&
-                  values.startMode === "two-hand" &&
-                  handBindings.length > 0 && (
-                    <span data-part="hand-note">
-                      <Keycaps
-                        bindings={handBindings}
-                        language={values.language}
-                      />
-                      <span>{t.startHandsNote}</span>
-                    </span>
-                  )
-                }
-              >
-                {session &&
-                  timed &&
-                  segmentedRow(
-                    "entry",
-                    t.entry,
-                    ["timer", "typing"] as const,
-                    values.entry === "typing" ? "typing" : "timer",
-                    (id) => (id === "timer" ? words.timer : words.entry.typing),
-                    (picked) => set("entry", picked, true),
+              {(timed || (keys && values.timerInput === "keys")) && (
+                <Group
+                  id="start"
+                  note={
+                    keys &&
+                    values.timerInput === "keys" &&
+                    values.startMode === "two-hand" &&
+                    handBindings.length > 0 && (
+                      <span data-part="hand-note">
+                        <Keycaps
+                          bindings={handBindings}
+                          language={values.language}
+                        />
+                        <span>{t.startHandsNote}</span>
+                      </span>
+                    )
+                  }
+                >
+                  {session &&
+                    timed &&
+                    segmentedRow(
+                      "entry",
+                      t.entry,
+                      ["timer", "typing"] as const,
+                      values.entry === "typing" ? "typing" : "timer",
+                      (id) =>
+                        id === "timer" ? words.timer : words.entry.typing,
+                      (picked) => set("entry", picked, true),
+                    )}
+                  {timed && (
+                    <HardwareRows
+                      values={values}
+                      enabled={enabled}
+                      set={(value) => set("timerInput", value)}
+                      sheet={hardwareSheet || connectRoute}
+                      phone={phone}
+                      onSheet={(open) => {
+                        setHardwareSheet(open);
+                        if (!open && connectRoute)
+                          replaceRoute("#/settings/timer");
+                      }}
+                    />
                   )}
-                {timed && (
-                  <HardwareRows
-                    values={values}
-                    enabled={enabled}
-                    set={(value) => set("timerInput", value)}
-                    sheet={hardwareSheet || connectRoute}
-                    onSheet={(open) => {
-                      setHardwareSheet(open);
-                      if (!open && connectRoute)
-                        replaceRoute("#/settings/timer");
-                    }}
-                  />
+                  {keys && values.timerInput === "keys" && startModeRow}
+                </Group>
+              )}
+              {/* Inspection, its calls and the hold before the start: what a person sets
+                  before a competition, in one place (inspection stays a setting of solving,
+                  so a session set apart keeps its own, as time entry does). */}
+              <Group id="inspection" title={t.groups.start}>
+                {/* Blindfolded and Fewest Moves have no inspection to switch. */}
+                {session &&
+                  eventInfo(session.event).inspectionMs !== null &&
+                  switchRow(
+                    "inspection",
+                    t.inspection,
+                    values.inspection !== "off",
+                    (on) => set("inspection", on ? "official" : "off", true),
+                    ["official", "off"],
+                  )}
+                {segmentedRow(
+                  "calls",
+                  t.calls,
+                  ["off", "tick", "voice"] as const,
+                  values.calls,
+                  (id) => t.callChoices[id],
+                  (picked) => set("calls", picked),
                 )}
-                {keys && values.timerInput === "keys" && startModeRow}
                 {row("holdMs", t.holdMs, (id) => (
                   <Choice
                     id={id}
@@ -1539,14 +1559,6 @@ export function Settings({
                           : t.runningChoices.hidden,
                   (picked) => set("running", picked),
                   (id) => t.runningChoices[id],
-                )}
-                {segmentedRow(
-                  "calls",
-                  t.calls,
-                  ["off", "tick", "voice"] as const,
-                  values.calls,
-                  (id) => t.callChoices[id],
-                  (picked) => set("calls", picked),
                 )}
                 {precisionRow}
               </Group>

@@ -222,7 +222,8 @@ test.describe("on a touch screen", () => {
 test("a setting of solving holds for every session; one session can be set apart and brought back", async ({
   page,
 }) => {
-  await page.goto("/#/settings/session");
+  // Inspection stands in Timer with the start; setting a session apart is Solving's.
+  await page.goto("/#/settings/timer");
   const inspection = page.locator("#setting-inspection");
   await expect(inspection).toBeEnabled();
   // No heading names a session: the rows are every session's.
@@ -230,19 +231,20 @@ test("a setting of solving holds for every session; one session can be set apart
   await expect(
     page.locator('[data-part="settings-section"] h2', { hasText: /session/i }),
   ).toHaveCount(0);
-  // One session: nothing to set apart from.
-  await expect(page.locator("#setting-apart")).toHaveCount(0);
   await choose(inspection, "off");
+  // One session: nothing to set apart from.
+  await page.goto("/#/settings/session");
+  await expect(page.locator("#setting-apart")).toHaveCount(0);
   await action(page, "settings-close").click();
   // A second session, of another puzzle, starts with it.
   await createSession(page, "Two", "222");
   await expect(page.locator("main")).toHaveAttribute("data-inspection", "off");
   await page.goto("/#/settings/session");
-  await expect(inspection).toHaveAttribute("data-value", "off");
   const apart = page.locator("#setting-apart");
   await expect(apart).toHaveAttribute("data-value", "off");
   // Set apart, nothing changes at that moment; from then on its changes are its own.
   await choose(apart, "on");
+  await page.goto("/#/settings/timer");
   await expect(inspection).toHaveAttribute("data-value", "off");
   await choose(inspection, "official");
   await action(page, "settings-close").click();
@@ -252,8 +254,9 @@ test("a setting of solving holds for every session; one session can be set apart
   );
   await switchSession(page, "3×3");
   await expect(page.locator("main")).toHaveAttribute("data-inspection", "off");
-  await page.goto("/#/settings/session");
+  await page.goto("/#/settings/timer");
   await expect(inspection).toHaveAttribute("data-value", "off");
+  await page.goto("/#/settings/session");
   await expect(apart).toHaveAttribute("data-value", "off");
   // Brought back, the second session follows the others again.
   await action(page, "settings-close").click();
@@ -261,5 +264,6 @@ test("a setting of solving holds for every session; one session can be set apart
   await page.goto("/#/settings/session");
   await expect(apart).toHaveAttribute("data-value", "on");
   await choose(apart, "off");
+  await page.goto("/#/settings/timer");
   await expect(inspection).toHaveAttribute("data-value", "off");
 });

@@ -30,7 +30,11 @@ import { actionKey, keysFor } from "../keys/keymap";
 import { backToTimer } from "../navigation";
 import { wakeLockHost } from "../phone-app";
 import { formatRunning, inspectionDisplay } from "../running";
+import { useLongScramble } from "../scramble/use-long-scramble";
 import { Choice } from "../screens/Choice";
+import { PossibleFacts } from "../screens/PossibleFacts";
+import { useTarget } from "../screens/ProgressTarget";
+import { ScrambleReading } from "../screens/ScrambleReading";
 import { Segmented } from "../screens/Segmented";
 import { Moves } from "../screens/Timer";
 import type { Text } from "../text";
@@ -43,6 +47,7 @@ import {
   begin,
   COMPETITION_EVENTS,
   callMode,
+  countOf,
   createRun,
   declare,
   droppedOf,
@@ -178,6 +183,23 @@ export function Competition({
   const unsaved = useRef(false);
   // The run as last written: the page says when what it shows is kept (data-kept).
   const [kept, setKept] = useState<Run | null>(null);
+  // The event's target (Progress › Target): the round's line says what the last solve
+  // needs for it.
+  const [target] = useTarget(
+    run && eventInfo(run.event).kind === "time" ? run.event : undefined,
+    settings ?? undefined,
+  );
+  // A long scramble, part by part (DESIGN.md section 18a): offered as on the timer, by the
+  // lines it stands on here. While it is open the keys and touches are its own.
+  const scrambleLine = useRef<HTMLParagraphElement>(null);
+  const long = useLongScramble(
+    scrambleLine,
+    run && run.stage !== "pause" ? scrambleNow(run) : null,
+  );
+  const [reading, setReading] = useState<HTMLElement | null>(null);
+  const readingNow = useRef(false);
+  readingNow.current = reading !== null;
+  const readingPlace = useRef<{ scramble: string; at: number } | null>(null);
 
   // The runs kept: the one going on is taken up again where it stopped.
   useEffect(() => {
@@ -312,7 +334,7 @@ export function Competition({
     ) {
       if (
         input.type === "press" &&
-        (!now || scrambleNow(now) === null || asking)
+        (!now || scrambleNow(now) === null || asking || readingNow.current)
       )
         return;
     }
@@ -439,6 +461,7 @@ export function Competition({
         },
         inspecting: () => machine.current.inspectionStartedAt !== null,
         holding: () => machine.current.holdStartedAt !== null,
+        modal: () => readingNow.current,
         handle: (key, current) => latest.current.handle(key, current),
       },
     );
@@ -516,6 +539,8 @@ export function Competition({
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== "Escape" || event.repeat)
         return;
+      // The open scramble takes its own Escape (its window's cancel).
+      if (readingNow.current) return;
       event.preventDefault();
       if (asking) setAsking(false);
       else backToTimer();
@@ -770,10 +795,23 @@ export function Competition({
           );
         })}
       </ol>
+      {/* One solve to go: what it can make of the round. It keeps its room through the
+          attempt, out of sight with the times (competition.css). */}
+      {!pause && round.length === per - 1 && (
+        <PossibleFacts
+          values={round.map((solve) => countOf(solve, precision))}
+          stat={format === "mo3" ? { kind: "mo", n: 3 } : { kind: "ao", n: 5 }}
+          target={target}
+          precision={precision}
+          words={words.averageWindow.possible}
+          part="comp-possible"
+        />
+      )}
       <p data-heard data-part="scramble-heard">
         {pause ? "" : (scramble ?? "")}
       </p>
       <p
+        ref={scrambleLine}
         data-part="comp-scramble"
         data-no-timer="mouse"
         data-ready={scramble !== null || undefined}
@@ -783,7 +821,41 @@ export function Competition({
             <Moves line={scramble} event={run.event} upto={null} />
           </span>
         )}
+        {!pause && settled && long && scramble !== null && (
+          // The timer's glyph, in the left margin by the moves (design/competition.css).
+          <button
+            type="button"
+            data-no-timer
+            data-action="scramble-read"
+            aria-label={words.reading.open}
+            title={words.reading.open}
+            onClick={(press) => setReading(press.currentTarget)}
+          />
+        )}
       </p>
+      {reading && !pause && scramble !== null && (
+        <ScrambleReading
+          scramble={scramble}
+          event={run.event}
+          words={words}
+          opener={reading}
+          start={
+            readingPlace.current?.scramble === scramble
+              ? readingPlace.current.at
+              : 0
+          }
+          onPlace={(at) => {
+            readingPlace.current = { scramble, at };
+          }}
+          onClose={() => {
+            const opener = reading;
+            setReading(null);
+            requestAnimationFrame(() => {
+              if (opener.isConnected) opener.focus({ preventScroll: true });
+            });
+          }}
+        />
+      )}
       <div data-part="comp-stage">
         <output
           data-part="comp-figure"

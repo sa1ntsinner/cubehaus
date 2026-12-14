@@ -113,6 +113,33 @@
 [data-layout="tabs"] [data-part="settings-sections"][data-tabs] {
   margin-bottom: var(--s6);
 }
+/* The sections run to the screen's edges, the track drawn round the words rather than
+   on the strip: a row too long for the screen goes on under the edge, so its cut never
+   reads as the row's end (Russian at 320 px). A row that fits looks as before. */
+[data-layout="tabs"] [data-part="settings-sections"][data-tabs] {
+  max-width: calc(100% + 2 * var(--page-pad));
+  margin-inline: calc(-1 * var(--page-pad));
+  padding: var(--plate-inset) calc(var(--page-pad) + var(--plate-inset));
+  background: none;
+  box-shadow: none;
+}
+[data-layout="tabs"]
+  [data-part="settings-sections"]
+  > [data-part="plate-list"] {
+  isolation: isolate;
+}
+[data-layout="tabs"]
+  [data-part="settings-sections"]
+  > [data-part="plate-list"]::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--plate-inset));
+  z-index: -1;
+  border-radius: var(--plate-radius-compact);
+  corner-shape: var(--plate-corner);
+  background: var(--plate-fill);
+  box-shadow: inset 0 0 0 1px var(--plate-edge);
+}
 [data-layout="sidebar"] > [data-part="settings-body"] {
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr);

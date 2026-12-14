@@ -122,10 +122,23 @@ const en = {
     dropped: { best: "best, not counted", worst: "worst, not counted" },
     copied: "Average copied",
     fallback: "Copy the selected text",
+    possible: {
+      next: (stat: string) => `next ${stat}`,
+      needs: (target: string) => `sub-${target} needs`,
+      sub: (target: string) => `sub-${target}`,
+      safe: "is safe",
+      out: "out of reach",
+    },
   },
   earlierSolve: "Earlier solve",
   laterSolve: "Later solve",
   previousScramble: "Previous scramble",
+  /** A long scramble read part by part (DESIGN.md section 18a). */
+  reading: {
+    open: "Read the scramble part by part",
+    title: "Scramble",
+    part: (n: number, count: number) => `Part ${n} of ${count}`,
+  },
   nextScramble: "Next scramble",
   scrambleCopied: "Scramble copied",
   scrambleCopyFailed: "Could not copy scramble",
@@ -1211,6 +1224,7 @@ const en = {
     about: "About",
     groups: {
       cross: "Cross",
+      start: "Start and inspection",
       solving: "While solving",
       hand: "Cube in hand",
       theme: "Theme",
@@ -1435,6 +1449,11 @@ const ru: Text = {
   noEarlier: "Раньше сборок нет",
   noEarlierScramble: "Раньше скрамблов нет",
   previousScramble: "Предыдущий скрамбл",
+  reading: {
+    open: "Читать скрамбл по частям",
+    title: "Скрамбл",
+    part: (n: number, count: number) => `Часть ${n} из ${count}`,
+  },
   solveHistory: "История сборок",
   sessionMenu: {
     history: "Все сборки",
@@ -1463,6 +1482,13 @@ const ru: Text = {
     dropped: { best: "лучшая, не в счёт", worst: "худшая, не в счёт" },
     copied: "Среднее скопировано",
     fallback: "Скопируйте выделенный текст",
+    possible: {
+      next: (stat: string) => `следующее ${stat}`,
+      needs: (target: string) => `для sub-${target} нужно`,
+      sub: (target: string) => `sub-${target}`,
+      safe: "гарантировано",
+      out: "недостижимо",
+    },
   },
   earlierSolve: "Предыдущая сборка",
   laterSolve: "Следующая сборка",
@@ -2483,6 +2509,7 @@ const ru: Text = {
     about: "О приложении",
     groups: {
       cross: "Крест",
+      start: "Старт и инспекция",
       solving: "Во время сборки",
       hand: "Кубик в руках",
       theme: "Тема",

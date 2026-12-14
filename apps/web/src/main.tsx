@@ -18,6 +18,19 @@ import {
 import { type LoadedSeed, loadSeed } from "./testing/load";
 import "./design/index.css";
 
+// The main action's shape on trial (design/buttons-try.css): `?buttons=face`, `face-b` or
+// `face-c` for this device, `?buttons=off` for the present look.
+try {
+  const asked = new URLSearchParams(location.search).get("buttons");
+  if (asked === "off") localStorage.removeItem("cubehaus.buttons-try");
+  else if (asked) localStorage.setItem("cubehaus.buttons-try", asked);
+  const look = localStorage.getItem("cubehaus.buttons-try");
+  if (look === "face" || look === "face-b" || look === "face-c")
+    document.documentElement.dataset.buttons = look;
+} catch {
+  // No storage: the present look.
+}
+
 // Test hooks: a build for the Simulator carries the address it opens with (the app's page
 // has no address bar to type a state into).
 if (

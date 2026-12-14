@@ -240,6 +240,12 @@ import type { AverageRequest } from "./screens/AverageWindow";
 const [AverageWindow, warmAverage] = warm(() =>
   import("./screens/AverageWindow").then(({ AverageWindow }) => AverageWindow),
 );
+// A long scramble part by part, from the glyph under it.
+const ScrambleReading = lazy(() =>
+  import("./screens/ScrambleReading").then(({ ScrambleReading }) => ({
+    default: ScrambleReading,
+  })),
+);
 // Opened from a key, a command or the session's menu: a solve's window with no solve yet.
 const OwnRecon = lazy(() =>
   import("./screens/OwnRecon").then(({ OwnRecon }) => ({ default: OwnRecon })),
@@ -1649,6 +1655,7 @@ function TimerPage({
     | "solve"
     | "own"
     | "f2l"
+    | "reading"
     | null
   >(
     openCommands || seed?.state === "palette"
@@ -1729,7 +1736,8 @@ function TimerPage({
       | "history"
       | "solve"
       | "own"
-      | "f2l",
+      | "f2l"
+      | "reading",
     opener?: HTMLElement,
   ) => {
     const focused = document.activeElement;
@@ -2510,7 +2518,15 @@ function TimerPage({
         averageBack.current = false;
         averageOpener.current = opener;
         setAveragePeek(live);
-        setAverage({ name, best, solve, solves, endNo });
+        setAverage({
+          name,
+          best,
+          solve,
+          solves,
+          endNo,
+          // The session's average now: the next solve finishes the next one.
+          next: !best && !repeat && solve.id === newestSolve?.id,
+        });
         // A pressed row gave the keys back to the timer already; they return there.
         openDialog(
           "average",
@@ -2580,6 +2596,8 @@ function TimerPage({
     repeat?.root.scramble ?? stageSolve?.scramble ?? scramble;
   const canStepScramble =
     settledPhase && zoom === null && measuredMs === undefined;
+  // The part read last of a long scramble: back there while the same scramble stands.
+  const readingPlace = useRef<{ scramble: string; at: number } | null>(null);
   // The cross (or xcross) of a cross drill, shown on request beside the live scramble.
   const solveKind =
     drill?.kind === "easy-xcross"
@@ -3723,6 +3741,11 @@ function TimerPage({
           canStepScramble && modal === null ? navigateScramble : undefined
         }
         canStepBack={canStepBackScramble}
+        onRead={
+          canStepScramble && modal === null && !covered
+            ? (opener) => openDialog("reading", opener)
+            : undefined
+        }
         stepTips={[
           navTip(words.previousScramble, "scramble.previous"),
           navTip(words.nextScramble, "scramble.next"),
@@ -4161,6 +4184,23 @@ function TimerPage({
                     setNamedCase({ solveId: casesFor.id, case: named, name }),
                 }
               : {})}
+          />
+        )}
+        {modal === "reading" && shownScramble !== null && (
+          <ScrambleReading
+            scramble={shownScramble}
+            event={event}
+            words={words}
+            opener={dialogOpener.current}
+            start={
+              readingPlace.current?.scramble === shownScramble
+                ? readingPlace.current.at
+                : 0
+            }
+            onPlace={(at) => {
+              readingPlace.current = { scramble: shownScramble, at };
+            }}
+            onClose={closeDialog}
           />
         )}
         {modal === "own" && (

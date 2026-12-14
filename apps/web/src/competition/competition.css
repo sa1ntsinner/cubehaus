@@ -108,6 +108,45 @@ main[data-part="competition"] > * {
   display: inline-block;
   white-space: nowrap;
 }
+/* A long scramble part by part (DESIGN.md sections 14e and 18a): the timer's `Aa`, in a
+   margin the line keeps at each end while it is offered, by its first line (a 7×7 runs
+   past the foot of a phone here, so the middle can be out of sight). Its touch
+   area keeps inside the line's box, so the stage under it stays the attempt's. */
+[data-part="comp-scramble"]:has(> [data-action="scramble-read"]) {
+  position: relative;
+  padding-inline: 44px;
+}
+[data-part="comp-scramble"] > [data-action="scramble-read"] {
+  position: absolute;
+  top: calc(0.5lh - 22px);
+  left: 0;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  font: 500 15px / 1 var(--font-ui);
+  cursor: pointer;
+}
+[data-part="comp-scramble"] > [data-action="scramble-read"]::before {
+  content: "Aa";
+}
+[data-part="comp-scramble"] > [data-action="scramble-read"]:active::before {
+  display: inline-block;
+  scale: 0.9;
+}
+[data-part="comp-scramble"] > [data-action="scramble-read"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@media (hover: hover) {
+  [data-part="comp-scramble"] > [data-action="scramble-read"]:hover {
+    color: var(--ink);
+  }
+}
 [data-event="minx"] [data-part="comp-scramble"],
 [data-event="sq1"] [data-part="comp-scramble"] {
   font-size: clamp(15px, 100cqi / 52, 20px);
@@ -256,6 +295,7 @@ main[data-part="competition"]:is(
     [data-part="comp-head"],
     [data-part="comp-place"],
     [data-part="comp-times"],
+    [data-part="comp-possible"],
     [data-part="comp-foot"]
   ),
 main[data-part="competition"]:is(

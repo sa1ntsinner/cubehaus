@@ -146,6 +146,16 @@ main > [data-part="scramble"] > [data-action="scramble-next"] {
 main > [data-part="scramble"] > [data-action="scramble-next"]::before {
   content: "›";
 }
+/* The long scramble part by part (DESIGN.md section 18a): under its left end. */
+main > [data-part="scramble"] > [data-action="scramble-read"] {
+  bottom: 0;
+  left: -44px;
+}
+main > [data-part="scramble"] > [data-action="scramble-read"]::before {
+  content: "Aa";
+  font-family: var(--font-ui);
+  font-size: 0.7em;
+}
 /* The glyph gives under a press, not the box (it stands by an absolute place). */
 main > [data-part="scramble"] > [data-action^="scramble-"]:active {
   --press: 1;
@@ -184,6 +194,9 @@ main > [data-part="scramble"] > [data-action^="scramble-"]:focus-visible {
   main > [data-part="scramble"] > [data-action="scramble-next"] {
     right: 0;
   }
+  main > [data-part="scramble"] > [data-action="scramble-read"] {
+    left: 0;
+  }
   /* A drill or cross line under the scramble starts below the steps, not beneath them. */
   main:has(> [data-part="scramble"] > [data-action^="scramble-"])
     > :is([data-part="drill"], [data-part="cross"]) {
@@ -199,6 +212,9 @@ main > [data-part="scramble"] > [data-action^="scramble-"]:focus-visible {
   /* The glyphs' ink keeps to the block's right edge; the targets reach past it. */
   main > [data-part="scramble"] > [data-action="scramble-next"] {
     right: -12px;
+  }
+  main > [data-part="scramble"] > [data-action="scramble-read"] {
+    left: -12px;
   }
   main > [data-part="scramble"] > [data-action="scramble-previous"] {
     right: 32px;
@@ -2632,6 +2648,28 @@ main[data-touch-phone]
   > [data-part="scramble"]
   > [data-action="scramble-next"] {
   right: calc(-1 * var(--step-reach));
+}
+/* The long scramble part by part: in the left margin, right under ‹ (the box keeps the
+   lines a puzzle may take, so its foot can stand well below the moves). The glyph is
+   drawn there whatever the block's height; its touch area stops at the block's foot, so
+   on a short block (a 5×5 on five lines at 320) none of it reaches into the timer's
+   middle. The drawing takes no touch of its own. */
+main[data-touch-phone]
+  > [data-part="scramble"]
+  > [data-action="scramble-read"] {
+  top: calc(50% + 22px);
+  bottom: auto;
+  left: calc(-1 * var(--step-reach));
+  height: min(44px, calc(50% - 22px));
+  min-height: 0;
+}
+main[data-touch-phone]
+  > [data-part="scramble"]
+  > [data-action="scramble-read"]::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 44px;
+  pointer-events: none;
 }
 main[data-touch-phone]:has(
     > [data-part="scramble"] > [data-action^="scramble-"]

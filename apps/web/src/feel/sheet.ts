@@ -25,6 +25,7 @@ export const SHEETS = [
   "hardware-sheet",
   "source-sheet",
   "solve-window",
+  "scramble-reading",
 ]
   .map((part) => `dialog[open][data-part="${part}"]`)
   .join(", ");

@@ -1,0 +1,183 @@
+/*
+ * The main action as a row from a cube face, on trial (2026-12-13, notes on item 8 of the
+ * audit work). `?buttons=face`, `face-b` or `face-c` puts one on for this device;
+ * `?buttons=off` goes back to the present look, which stays the default. The one chosen
+ * moves into controls.css and this file goes.
+ *
+ *   face    the verb on the accent, one square at its end a step deeper, parted from it by
+ *           the puzzle's seam; the word's end of the body square, its start round
+ *   face-b  two stickers: the verb and its square each a whole sticker, the same accent,
+ *           the seam between them
+ *   face-c  the verb on the ink, the square alone in the accent: the colour marks only
+ *           what the press does
+ *
+ * The square holds what the press does: a stopwatch where it starts inspection, a tick
+ * where it finishes, an arrow where it goes on or to the next, a chevron elsewhere (a
+ * bent return arrow read as Undo, which the app draws so). On press only the symbol
+ * turns 12° and back.
+ */
+:root[data-buttons^="face"] {
+  --face-cell: var(--plate-h);
+  --face-seam: 3px;
+  --face-glyph: var(--glyph-chevron);
+  --glyph-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 5.5l6.5 6.5-6.5 6.5'/%3E%3C/svg%3E");
+  --glyph-watch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='13.5' r='7'/%3E%3Cpath d='M12 13.5V10M10 3h4M12 3v3.5M18 7l1.5-1.5'/%3E%3C/svg%3E");
+  --glyph-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --glyph-next: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h13M13 6l6 6-6 6'/%3E%3C/svg%3E");
+}
+
+/* What the press does, by the action. */
+:root[data-buttons^="face"]
+  :is(
+    [data-phase="ready"] [data-action="tr-primary"],
+    [data-action="competition-start"]
+  ) {
+  --face-glyph: var(--glyph-watch);
+}
+:root[data-buttons^="face"]
+  :is(
+    [data-phase="execute"] [data-action="tr-primary"],
+    [data-action="tr-solved"],
+    [data-action="tr-worked"],
+    [data-action="competition-done"],
+    [data-action="train-keep"]
+  ) {
+  --face-glyph: var(--glyph-tick);
+}
+:root[data-buttons^="face"]
+  :is(
+    [data-action="tr-next"],
+    [data-action="train-next"],
+    [data-action="today-start"]
+  ) {
+  --face-glyph: var(--glyph-next);
+}
+
+/* The body: flat, no light along its top, no glow under it. */
+:root[data-buttons^="face"] [data-look="plate"][data-weight="primary"] {
+  max-width: 100%;
+  padding: 0 calc(var(--face-cell) + var(--s4)) 0 var(--plate-pad);
+  border-radius: 14px 5px 5px 14px;
+  corner-shape: round;
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--ground);
+}
+:root[data-buttons^="face"] [data-look="plate"][data-weight="primary"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--face-cell);
+  box-sizing: border-box;
+  border-inline-start: var(--face-seam) solid var(--ground);
+  border-radius: 0 5px 5px 0;
+  background: color-mix(in srgb, var(--accent) 84%, var(--ink));
+}
+/* The symbol, over the square (the bold-width spacer is not needed: the main action's
+   words are bold at rest). */
+:root[data-buttons^="face"] [data-look="plate"][data-weight="primary"]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: calc(var(--face-cell) - var(--face-seam));
+  height: auto;
+  overflow: visible;
+  visibility: visible;
+  background: var(--ground);
+  -webkit-mask: var(--face-glyph) center / 22px no-repeat;
+  mask: var(--face-glyph) center / 22px no-repeat;
+  transition: rotate 70ms var(--ease);
+}
+:root[data-buttons^="face"]
+  [data-look="plate"][data-weight="primary"]:active:not(
+    :disabled,
+    [aria-disabled="true"]
+  )::after {
+  rotate: 12deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-buttons^="face"]
+    [data-look="plate"][data-weight="primary"]::after {
+    transition: none;
+  }
+}
+@media (hover: hover) {
+  :root[data-buttons^="face"]
+    [data-look="plate"][data-weight="primary"]:hover:not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    background: color-mix(in srgb, var(--accent), var(--ink) 12%);
+  }
+}
+/* Unavailable: the body and its square on the plate's fill, the words and symbol gutter. */
+:root[data-buttons^="face"]
+  [data-look="plate"][data-weight="primary"]:is(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  background: var(--plate-fill);
+  color: var(--gutter);
+}
+:root[data-buttons^="face"]
+  [data-look="plate"][data-weight="primary"]:is(
+    :disabled,
+    [aria-disabled="true"]
+  )::before {
+  background: var(--plate-fill);
+}
+:root[data-buttons^="face"]
+  [data-look="plate"][data-weight="primary"]:is(
+    :disabled,
+    [aria-disabled="true"]
+  )::after {
+  background: var(--gutter);
+}
+
+/* face-b: two whole stickers of one accent, the seam between them showing the ground:
+   the square stands past the verb's end, in the room the verb keeps for it, so the
+   press is still one target. */
+:root[data-buttons="face-b"] [data-look="plate"][data-weight="primary"] {
+  margin-inline-end: calc(var(--face-cell) + var(--face-seam));
+  max-width: calc(100% - var(--face-cell) - var(--face-seam));
+  padding: 0 var(--plate-pad);
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
+}
+:root[data-buttons="face-b"]
+  [data-look="plate"][data-weight="primary"]::before {
+  inset: 0 calc(-1 * (var(--face-cell) + var(--face-seam))) 0 auto;
+  border: 0;
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
+  background: var(--accent);
+}
+:root[data-buttons="face-b"] [data-look="plate"][data-weight="primary"]::after {
+  inset: 0 calc(-1 * (var(--face-cell) + var(--face-seam))) 0 auto;
+  width: var(--face-cell);
+}
+
+/* face-c: the verb on the ink, the square alone in the accent. */
+:root[data-buttons="face-c"]
+  [data-look="plate"][data-weight="primary"]:not(
+    :disabled,
+    [aria-disabled="true"]
+  ) {
+  background: var(--ink);
+}
+:root[data-buttons="face-c"]
+  [data-look="plate"][data-weight="primary"]:not(
+    :disabled,
+    [aria-disabled="true"]
+  )::before {
+  background: var(--accent);
+}
+@media (hover: hover) {
+  :root[data-buttons="face-c"]
+    [data-look="plate"][data-weight="primary"]:hover:not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    background: color-mix(in srgb, var(--ink), var(--ground) 14%);
+  }
+}

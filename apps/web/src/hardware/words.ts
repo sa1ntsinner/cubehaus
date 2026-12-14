@@ -7,6 +7,7 @@ export function hardwareWords(language: "en" | "ru") {
         input: "Устройство",
         inputs: {
           keys: "Клавиатура или экран",
+          screen: "Экран",
           stackmat: "Stackmat (кабель)",
           bluetooth: "Bluetooth-таймер",
         },
@@ -76,6 +77,7 @@ export function hardwareWords(language: "en" | "ru") {
         input: "Device",
         inputs: {
           keys: "Keyboard or screen",
+          screen: "Screen",
           stackmat: "Stackmat (cable)",
           bluetooth: "Bluetooth timer",
         },

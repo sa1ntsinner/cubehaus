@@ -555,3 +555,51 @@ for (const { width, height, insets } of phones) {
     });
   });
 }
+
+// The long scramble's `Aa` (DESIGN.md section 18a) is drawn under `‹` in the margin, and
+// on a short block its drawing may stand past the block's foot; its touch area may not:
+// the middle stays wholly the timer's.
+for (const { width, height } of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  test.describe(`a long scramble at ${width}×${height}`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+
+    for (const event of ["555", "777", "minx"])
+      test(`${event}: the glyph to read it part by part takes no touch in the middle`, async ({
+        page,
+        browserName,
+      }) => {
+        test.skip(browserName === "firefox", "no touch");
+        await page.goto(`/?state=event-${event}&lang=en`);
+        const scramble = page.locator('main > [data-part="scramble"]');
+        await expect(scramble).toHaveAttribute("data-ready", "true", {
+          timeout: 15_000,
+        });
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const read = scramble.locator('[data-action="scramble-read"]');
+        // Offered by the lines the scramble stands on here, not by puzzle.
+        const lines = await scramble.evaluate(
+          (element) =>
+            new Set(
+              [...element.querySelectorAll("[data-n]")].map((move) =>
+                Math.round(move.getBoundingClientRect().top),
+              ),
+            ).size,
+        );
+        await expect(read).toHaveCount(lines >= 5 ? 1 : 0);
+        if (lines < 5) return;
+        const zone = await middle(page);
+        const box = await read.boundingBox();
+        if (!box) throw new Error("no glyph");
+        expect(box.y + box.height).toBeLessThanOrEqual(zone.top + 0.5);
+        expect(box.height).toBeGreaterThanOrEqual(24);
+        // Just under the block, where the glyph's drawing may still stand: the timer's.
+        expect(
+          await blocker(page, box.x + box.width / 2, zone.top + 2),
+        ).toBeNull();
+      });
+  });
+}

@@ -1539,3 +1539,23 @@ main[data-part="train"]:has(
     grid-template-columns: 12px 64px minmax(0, 1fr) auto;
   }
 }
+/* Under 350 px a nine-move answer keeps one line: the count goes (the verdict says the
+   shortest length), the columns draw closer and the moves stand a narrow step apart. */
+@media (max-width: 349px) {
+  [data-part="tr-solutions"] button {
+    column-gap: var(--s2);
+  }
+  [data-part="tr-solutions"]:where([data-named]) button {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  [data-part="tr-solutions"]:where([data-named][data-fronts]) button {
+    grid-template-columns: 12px 64px minmax(0, 1fr);
+  }
+  [data-part="tr-solutions"] [data-part="tr-count"] {
+    display: none;
+  }
+  [data-part="tr-solutions"] [data-part="tr-moves"] {
+    font-size: 15px;
+    word-spacing: calc(var(--s1) - 1ch);
+  }
+}

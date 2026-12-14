@@ -1295,3 +1295,106 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 [data-part="progress-range"] {
   margin-block-end: var(--s3);
 }
+
+/*
+ * A phone on its side (DESIGN.md section 14, 2026-12-14): the plot is what is looked at,
+ * so it takes the right of the screen and its full height; the way back, the title and
+ * the controls (the sessions and the scope, the average and its choice, the range) stand
+ * in a column at the left. Everything after (the bests, the period, the charts, the
+ * days) runs on under both, reached by scroll. Upright and on a desktop nothing changes:
+ * the top block and the trend's box are flattened into the page's grid only here.
+ */
+@media (orientation: landscape) and (max-height: 500px) and (hover: none) and (
+    pointer: coarse
+  ) {
+  main[data-part="progress"] {
+    display: grid;
+    /* The way back and the title share the first line, so the controls fit the height.
+       The first column holds the way back alone; the two flexible ones share the rest,
+       so the controls that span the left two cannot widen the first. */
+    grid-template-columns: fit-content(160px) minmax(0, 1fr) minmax(0, 1.6fr);
+    grid-template-rows: repeat(4, auto) 1fr;
+    grid-template-areas:
+      "nav head plot"
+      "bar bar plot"
+      "now now plot"
+      "range range plot"
+      ". . plot";
+    column-gap: var(--s4);
+    align-content: start;
+  }
+  main[data-part="progress"] > *,
+  main[data-part="progress"] > [data-part="progress-top"] > * {
+    grid-column: 1 / -1;
+  }
+  main[data-part="progress"] > nav {
+    grid-area: nav;
+  }
+  main[data-part="progress"] > [data-part="progress-heading"] {
+    grid-area: head;
+    margin: 0;
+  }
+  main[data-part="progress"] > [data-part="progress-heading"] h1 {
+    font-size: 24px;
+  }
+  main[data-part="progress"] > [data-part="progress-bar"] {
+    grid-area: bar;
+    margin-top: var(--s4);
+  }
+  /* The sessions' row fades where names go on past the column, as on an upright phone. */
+  [data-part="progress-events"] {
+    mask-image: linear-gradient(
+      to right,
+      black calc(100% - var(--s6)),
+      transparent
+    );
+  }
+  main[data-part="progress"] > [data-part="progress-top"],
+  main[data-part="progress"]
+    > [data-part="progress-top"]
+    > [data-part="progress-main"] {
+    display: contents;
+  }
+  main[data-part="progress"]
+    > [data-part="progress-top"]
+    > [data-part="progress-now"] {
+    grid-area: now;
+    gap: var(--s2);
+    margin-top: var(--s3);
+  }
+  /* The plot beside it needs the column's room more than the figure needs its size. */
+  [data-part="progress-now"] > [data-part="progress-average"] {
+    font-size: 48px;
+  }
+  main[data-part="progress"]
+    > [data-part="progress-top"]
+    > [data-part="progress-main"]
+    > [data-part="progress-range"] {
+    grid-area: range;
+    margin-block: var(--s3) 0;
+    justify-self: start;
+  }
+  main[data-part="progress"]
+    > [data-part="progress-top"]
+    > [data-part="progress-main"]
+    > :is([data-part="progress-trend"], [data-part="progress-needs"]) {
+    grid-area: plot;
+    align-self: start;
+  }
+  /* The plot from the page's top to the screen's foot: the whole height there is. */
+  [data-part="progress-main"] > [data-part="progress-trend"] {
+    height: calc(
+      100dvh -
+      var(--page-top) -
+      env(safe-area-inset-top) -
+      var(--s3) -
+      env(safe-area-inset-bottom)
+    );
+  }
+  /* What follows starts under both columns. */
+  main[data-part="progress"]
+    > [data-part="progress-top"]
+    > [data-part="progress-bests"] {
+    margin-top: var(--s6);
+  }
+}

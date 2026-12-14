@@ -59,6 +59,25 @@ test("a phone: the sections are the row of tabs over the rows", async ({
   expect(tabs.y + tabs.height).toBeLessThanOrEqual(rows.y);
 });
 
+test("Timer: inspection, its calls and the hold before the start stand in one group", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/timer");
+  const group = page.getByRole("region", { name: "Start and inspection" });
+  await expect(group.locator("[data-setting]")).toHaveCount(3);
+  await expect(
+    group
+      .locator("[data-setting]")
+      .evaluateAll((rows) =>
+        rows.map((row) => (row as HTMLElement).dataset.setting),
+      ),
+  ).resolves.toEqual(["inspection", "calls", "holdMs"]);
+  // Inspection is no longer a row of Solving.
+  await page.goto("/#/settings/session");
+  await expect(panel(page)).toHaveAttribute("data-section", "session");
+  await expect(page.locator("#setting-inspection")).toHaveCount(0);
+});
+
 test("rapid size steps keep every change, including steps on another row", async ({
   page,
 }) => {

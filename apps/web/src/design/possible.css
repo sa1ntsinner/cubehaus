@@ -1,0 +1,36 @@
+/*
+ * What the last solve of an open average can still make of it (screens/PossibleFacts.tsx,
+ * DESIGN.md sections 8 and 14e): one row of facts under the average's line, the same in
+ * the average's window and in a competition round; names 13 px `dim`, figures in the
+ * line's own 15 px 600, so it stands one line at 390 and at most two at 320.
+ */
+[data-possible] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s1) var(--s3);
+  margin: var(--s2) 0 0;
+  font: 600 15px / 22px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+[data-possible] > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  white-space: nowrap;
+}
+/* The names in the UI's face, not mono: `следующее ao5 · для sub-12 нужно 13.04` must
+   keep to one line on 390. */
+[data-possible] dt {
+  font: 400 13px var(--font-ui);
+  color: var(--dim);
+}
+[data-possible] dd {
+  margin: 0;
+}
+/* In the window the row may reach half into the window's padding: `следующее ao5` and
+   `для sub-12 нужно 13.04` together are a few pixels wider than the column on 390. */
+[data-part="average-window-next"][data-possible] {
+  margin-inline: calc(-1 * var(--s2));
+}

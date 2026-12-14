@@ -1,4 +1,4 @@
-import { penaltyOf, type Solve } from "@cubehaus/core";
+import { eventInfo, penaltyOf, resultValue, type Solve } from "@cubehaus/core";
 import { parseStat, type StatId } from "@cubehaus/stats";
 import {
   type CSSProperties,
@@ -21,6 +21,8 @@ import { actionKey } from "../keys/keymap";
 import { windowOf } from "../list/window";
 import type { Text } from "../text";
 import { formatFileResult } from "./file-result";
+import { PossibleFacts } from "./PossibleFacts";
+import { useTarget } from "./ProgressTarget";
 import { SegmentedRow } from "./Segmented";
 import { ShareButton } from "./ShareButton";
 import { SolveWindow } from "./SolveWindow";
@@ -53,6 +55,11 @@ export type AverageRequest = {
    * there is no other average to switch to.
    */
   fixed?: boolean;
+  /**
+   * The session's average ending at its newest solve: the window also says what the next
+   * solve can make of the next one (PossibleFacts).
+   */
+  next?: boolean;
 };
 
 /** The days of an average that took more than one: `3–5 Jan 2025`, `28 Dec – 2 Jan`. */
@@ -114,6 +121,15 @@ export function AverageWindow({
   const detail = useMemo(
     () => (stat ? describeStatWindow(data.solves, stat, precision) : null),
     [data.solves, stat, precision],
+  );
+  // With the session's newest average: its target, kept per event (Progress › Target).
+  const event = request.solve.event;
+  const timed = eventInfo(event).kind === "time";
+  const [target] = useTarget(
+    request.next && timed ? event : undefined,
+    view.dbState?.kind === "persistent" || view.dbState?.kind === "memory"
+      ? view.dbState.store.settings
+      : undefined,
   );
   const count = data.solves.length;
   const firstNo = data.endNo - count + 1;
@@ -454,6 +470,26 @@ export function AverageWindow({
                   )}
                 </dl>
               )}
+              {request.next &&
+                !best &&
+                timed &&
+                last.id === request.solve.id &&
+                ((stat.kind === "ao" && stat.n === 5) ||
+                  (stat.kind === "mo" && stat.n === 3)) && (
+                  // What the next solve can make of the next average: the newest four
+                  // (or two) and it.
+                  <PossibleFacts
+                    values={data.solves
+                      .slice(1)
+                      .map((solve) => resultValue(solve, precision))}
+                    stat={stat}
+                    target={target}
+                    precision={precision}
+                    words={labels.possible}
+                    part="average-window-next"
+                    next
+                  />
+                )}
               {showStrip && tallest > 0 && (
                 <svg
                   data-part="average-window-strip"

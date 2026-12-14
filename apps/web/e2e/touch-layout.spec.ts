@@ -109,3 +109,92 @@ for (const size of sizes) {
     }
   });
 }
+
+test("at 320 px in Russian, each section in view is whole and the row runs on under the screen's edge", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const section of ["session", "timer", "look", "data", "more"]) {
+    await page.goto(`/?state=settings&lang=ru#/settings/${section}`);
+    const row = page.locator('[data-part="settings-sections"]');
+    const chosen = row.locator('[role="tab"][aria-selected="true"]');
+    await expect(chosen).toHaveAttribute("data-section", section);
+    // The row may still be sliding to the chosen word once the fonts are in.
+    await expect
+      .poll(
+        () =>
+          chosen.evaluate((tab) => {
+            const strip = tab.closest('[data-part="settings-sections"]');
+            if (!strip) throw new Error("no row");
+            const own = tab.getBoundingClientRect();
+            return (
+              own.left >= -0.5 &&
+              own.right <= innerWidth + 0.5 &&
+              // The row is wider than the screen: its strip reaches the edge, so the
+              // words that go on pass under it instead of ending in a closed track.
+              strip.getBoundingClientRect().right >= innerWidth - 1
+            );
+          }),
+        { message: section },
+      )
+      .toBe(true);
+  }
+});
+
+test("on a touch phone the device's own input is called Screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?state=settings&lang=ru#/settings/timer");
+  await expect(page.locator("#setting-timerInput")).toHaveText("Экран");
+});
+
+// Progress on a phone on its side (DESIGN.md section 14): the controls in a column at the
+// left, the plot at the right from the top to the screen's foot, the rest under both.
+// Upright it is one column as before.
+for (const { width, height } of [
+  { width: 844, height: 390 },
+  { width: 667, height: 375 },
+  { width: 390, height: 844 },
+]) {
+  test(`Progress at ${width}×${height}: ${width > height ? "the plot beside the controls, the whole height" : "one column, the plot under the average"}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/?state=progress-day&lang=ru#/progress");
+    const trend = page.locator('[data-part="progress-trend"]');
+    await expect(trend).toBeVisible({ timeout: 20_000 });
+    const touch = await page.evaluate(
+      () => matchMedia("(hover: none) and (pointer: coarse)").matches,
+    );
+    test.skip(!touch, "this browser does not report a touch screen");
+    const box = async (part: string) => {
+      const found = await page.locator(`[data-part="${part}"]`).boundingBox();
+      if (!found) throw new Error(`no ${part}`);
+      return found;
+    };
+    // Its size settles once the chart has measured itself.
+    await expect
+      .poll(async () => (await box("progress-trend")).height)
+      .toBeGreaterThan(200);
+    const plot = await box("progress-trend");
+    const now = await box("progress-now");
+    const range = await box("progress-range");
+    const bests = await box("progress-bests");
+    if (width > height) {
+      expect(plot.x).toBeGreaterThanOrEqual(now.x + now.width);
+      expect(plot.y).toBeLessThan(now.y);
+      expect(plot.height).toBeGreaterThan(height * 0.85);
+      expect(plot.y + plot.height).toBeLessThanOrEqual(height);
+      // Every control of the column is on the first screen.
+      expect(range.y + range.height).toBeLessThanOrEqual(height);
+      expect(bests.y).toBeGreaterThanOrEqual(plot.y + plot.height);
+    } else {
+      expect(plot.y).toBeGreaterThan(now.y + now.height);
+      expect(plot.x).toBeLessThan(now.x + now.width);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  });
+}

@@ -212,6 +212,31 @@ test("one round, chosen by default and kept: finished, it is a result; asked for
   await expect(part(page, "comp-averages")).toHaveCount(0);
 });
 
+test("with four solves of the round in, its line says the best and the worst it can still be, and steps back for the attempt", async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press("Enter");
+  for (const ms of [12_030, 10_910, 13_520]) await attempt(page, ms);
+  await expect(part(page, "comp-possible")).toHaveCount(0);
+  await attempt(page, 9_870);
+  const facts = part(page, "comp-possible");
+  // The fifth the fastest: 9.87 10.91 12.03; a DNF: 10.91 12.03 13.52.
+  // The round's own: a span, with no name.
+  await expect(facts.locator('[data-fact="range"]')).toHaveText(
+    "10.94\u2009–\u200912.15",
+  );
+  // No target set: no time asked of the fifth.
+  await expect(facts.locator('[data-fact="need"]')).toHaveCount(0);
+  // Inspection: the facts go out of sight but keep their room, so nothing moves.
+  const scramble = part(page, "comp-scramble");
+  const before = (await scramble.boundingBox())?.y;
+  await page.keyboard.press("Space");
+  await expect(screen(page)).toHaveAttribute("data-inspecting", "true");
+  await expect(facts).toBeHidden();
+  expect((await scramble.boundingBox())?.y).toBe(before);
+});
+
 test("results kept before one round was a choice still read, a round a row; a mean of three has no brackets", async ({
   page,
 }) => {
@@ -332,5 +357,46 @@ test.describe("on a phone", () => {
     await expect(
       part(page, "comp-times").locator("li[data-penalty]"),
     ).toHaveCount(1);
+  });
+});
+
+test.describe("a long round scramble", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("a 7×7 round offers its scramble part by part, and while it is open the keys are not the attempt's", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName === "firefox", "no mobile emulation");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/");
+    await expect(sessionButton(page)).toBeEnabled();
+    await page.goto("/#/competition");
+    await expect(screen(page)).toHaveAttribute("data-stage", "start");
+    await page.locator('[data-action="competition-event"]').click();
+    await page.getByRole("option", { name: "7×7" }).click();
+    await page.locator('[data-action="competition-start"]').click();
+    const scramble = part(page, "comp-scramble");
+    const read = scramble.locator('[data-action="scramble-read"]');
+    await expect(read).toBeVisible();
+    // Its touch area keeps inside the scramble's block: the stage under it is the attempt's.
+    const block = await scramble.boundingBox();
+    const glyph = await read.boundingBox();
+    if (!block || !glyph) throw new Error("no boxes");
+    expect(glyph.y + glyph.height).toBeLessThanOrEqual(block.y + block.height);
+
+    await read.tap();
+    const view = page.locator('dialog[data-part="scramble-reading"]');
+    const place = view.locator('[data-part="solve-window-meta"]');
+    await expect(place).toHaveText("Part 1 of 10");
+    await page.keyboard.press("Space");
+    await expect(place).toHaveText("Part 2 of 10");
+    await expect(screen(page)).toHaveAttribute("data-phase", "idle");
+    await expect(screen(page)).not.toHaveAttribute("data-inspecting", "true");
+    // Esc closes the parts, not the competition.
+    await page.keyboard.press("Escape");
+    await expect(view).toHaveCount(0);
+    await expect(screen(page)).toHaveAttribute("data-stage", "solving");
+    await expect(page).toHaveURL(/#\/competition$/);
   });
 });

@@ -41,6 +41,7 @@ import {
   type Turn,
   turnOf,
 } from "../scramble/picture";
+import { useLongScramble } from "../scramble/use-long-scramble";
 import type { Settings } from "../settings";
 import { type Text, text } from "../text";
 import { DEFAULT_SIZES, type ViewSizes } from "../view-size";
@@ -297,6 +298,7 @@ export function Timer({
   retry,
   blocked,
   stepScramble,
+  onRead,
   canStepBack = true,
   deletedAt,
   stepTips,
@@ -338,6 +340,8 @@ export function Timer({
   /** Said in place of the scramble when there can be none (a drill with no case). */
   blocked?: string | undefined;
   stepScramble?: ((direction: -1 | 1) => void) | undefined;
+  /** Opens the long scramble part by part (DESIGN.md section 18a); offered at rest only. */
+  onRead?: ((opener: HTMLElement) => void) | undefined;
   /** False before the first step forward: Previous has nothing to go back to. */
   canStepBack?: boolean;
   /** When the last solve was deleted (performance.now()), for the live region to say so. */
@@ -430,6 +434,8 @@ export function Timer({
       ? inspectionDisplay(inspectionMs)
       : null;
   const line = useRef<HTMLParagraphElement>(null);
+  // A scramble on five lines or more is offered part by part.
+  const long = useLongScramble(line, scramble);
   const pictureVisible =
     showPicture &&
     scramble !== null &&
@@ -657,6 +663,17 @@ export function Timer({
               {words.retry}
             </button>
           </>
+        )}
+        {onRead && long && scramble !== null && (
+          // The glyph comes from CSS, so the line's text stays the scramble alone.
+          <button
+            type="button"
+            data-no-timer
+            data-action="scramble-read"
+            aria-label={words.reading.open}
+            title={words.reading.open}
+            onClick={(press) => onRead(press.currentTarget)}
+          />
         )}
         {scrub && stepKey !== null && (
           // Under a finger: the ground behind the move it is on, and that move again

@@ -16,12 +16,15 @@ export function HardwareRows({
   set,
   sheet,
   onSheet,
+  phone,
 }: {
   values: Pick<Settings, "timerInput" | "language" | "precision">;
   enabled: boolean;
   set: (value: Settings["timerInput"]) => void;
   sheet: boolean;
   onSheet: (open: boolean) => void;
+  /** A touch phone: its own input is the screen, so the first choice says just that. */
+  phone: boolean;
 }) {
   const words = hardwareWords(values.language);
   const link = useSyncExternalStore(watchLink, linkState);
@@ -51,7 +54,9 @@ export function HardwareRows({
             set(value === "stackmat" || value === "bluetooth" ? value : "keys");
           }}
         >
-          <option value="keys">{words.inputs.keys}</option>
+          <option value="keys">
+            {phone ? words.inputs.screen : words.inputs.keys}
+          </option>
           <option value="stackmat">{words.inputs.stackmat}</option>
           <option value="bluetooth">{words.inputs.bluetooth}</option>
         </Choice>

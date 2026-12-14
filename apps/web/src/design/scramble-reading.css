@@ -1,0 +1,77 @@
+/*
+ * A long scramble part by part (DESIGN.md section 18a), in the solve window's shell
+ * (design/solve-window.css): the parts in a column, two rows of moves each, the moves in
+ * the timer's colours and as large as a row of the widest moves allows.
+ */
+dialog[data-part="scramble-reading"] [data-part="reading-parts"] {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Sideways is the window's: a run steps a part. Up and down scroll the parts. */
+  touch-action: pan-y;
+}
+dialog[data-part="scramble-reading"] [data-part="reading-parts"] > li {
+  display: flex;
+  justify-content: center;
+}
+[data-action="reading-part"] {
+  /* Five moves to a row (a megaminx: six on its second), in columns, so the eye keeps
+     its place down the part, and every part is as wide, so the columns run on from one part
+     to the next; a row of the widest moves (`3Rw'`) fills the width. */
+  --cols: 5;
+  --col: 4ch;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--col));
+  column-gap: 0.8ch;
+  row-gap: 0.15em;
+  min-height: 44px;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: min(36px, calc((100cqi - 2 * var(--s3)) / 14.5));
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    opacity 160ms ease,
+    background-color 160ms ease;
+}
+[data-part="reading-parts"][data-event="minx"] [data-action="reading-part"] {
+  --cols: 6;
+  --col: 3ch;
+}
+[data-part="reading-row"] {
+  display: contents;
+}
+/* The part being read stands on the scrub's ground; the parts read step back. */
+[data-action="reading-part"][data-at="current"] {
+  background: var(--scrub-ground);
+}
+[data-action="reading-part"][data-at="read"] {
+  opacity: 0.4;
+}
+[data-action="reading-part"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  [data-action="reading-part"]:not([data-at="current"]):hover {
+    background: color-mix(in srgb, var(--ink) 7%, var(--ground));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-action="reading-part"] {
+    transition: none;
+  }
+}

@@ -70,9 +70,11 @@
 }
 
 [data-part="choice-list"] {
-  --choice-ground: color-mix(in srgb, var(--ink) 6%, var(--ground));
-  --choice-edge: color-mix(in srgb, var(--ink) 16%, var(--ground));
-  --choice-on: color-mix(in srgb, var(--ink) 13%, var(--ground));
+  /* The ground itself in the plates' line (controls.css), so the list stands apart on
+     black, over a Settings group and in light; the shadow only lifts it in light. */
+  --choice-ground: var(--ground);
+  --choice-edge: var(--plate-line);
+  --choice-on: var(--plate-fill-hover);
   position: fixed;
   top: 0;
   left: 0;
@@ -253,7 +255,7 @@
   }
 }
 [data-part="choice"][data-look="menu"][aria-expanded="true"] {
-  background: var(--plate-on);
+  background: var(--plate-fill-hover);
 }
 [data-part="choice"][data-look="menu"]:focus-visible {
   outline: 2px solid var(--ring);

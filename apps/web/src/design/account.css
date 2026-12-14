@@ -121,7 +121,7 @@
 /* A passkey is no brand: its button is a plain plate, no edge. */
 [data-screen="account"] [data-provider="passkey"] {
   --sign-ground: var(--plate-fill);
-  --sign-edge: transparent;
+  --sign-edge: var(--plate-line);
   --sign-ink: var(--ink);
   --sign-veil: color-mix(in srgb, var(--ink) 6%, transparent);
 }
@@ -540,7 +540,8 @@ li[data-row="item"] > [data-part="account-actions"] {
   height: var(--control-h);
   padding-inline: var(--control-pad);
   border-radius: var(--control-r);
-  background: var(--line);
+  background: var(--field-fill);
+  box-shadow: inset 0 0 0 1px var(--field-line);
   font-size: 16px;
   cursor: text;
   transition: background-color 120ms ease;
@@ -566,7 +567,7 @@ li[data-row="item"] > [data-part="account-actions"] {
 /* The browser's own fill keeps the field's ground. */
 [data-part="account-field"] > input:-webkit-autofill {
   -webkit-text-fill-color: var(--ink);
-  box-shadow: 0 0 0 100px var(--line) inset;
+  box-shadow: 0 0 0 100px var(--ground) inset;
 }
 [data-part="account-field"]:focus-within {
   outline: 2px solid var(--ring);

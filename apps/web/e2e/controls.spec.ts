@@ -143,17 +143,18 @@ test("the way back is a button with a body at the top left of every screen", asy
     await expect(back, hash).toBeVisible();
     const box = await back.boundingBox();
     expect(box?.height, hash).toBeGreaterThanOrEqual(40);
-    // A body: a fill of its own, no line under it.
+    // A body: the plates' 1 px line all round (DESIGN.md section 17c, *The line*), no
+    // line under it.
     const look = await back.evaluate((element) => {
       const style = getComputedStyle(element);
       return {
-        fill: style.backgroundColor,
+        edge: style.boxShadow,
         line: style.textDecorationLine,
         left: element.getBoundingClientRect().left,
         top: element.getBoundingClientRect().top,
       };
     });
-    expect(look.fill, hash).not.toBe("rgba(0, 0, 0, 0)");
+    expect(look.edge, hash).toMatch(/inset/);
     expect(look.line, hash).toBe("none");
     // The same place on every screen: the page's margins.
     places.push(`${Math.round(look.left)},${Math.round(look.top)}`);

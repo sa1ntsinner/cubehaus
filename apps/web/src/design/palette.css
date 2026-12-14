@@ -60,10 +60,7 @@
 [data-part="palette-results"] li[data-selected] {
   background: var(--line);
 }
-/* A key's cap on a lit row takes a step more of the ink, so it keeps its body. */
-[data-part="palette-results"] li[data-selected] {
-  --plate-fill: color-mix(in srgb, var(--line), var(--ink) 12%);
-}
+
 @media (hover: hover) {
   [data-part="palette-results"] li:hover {
     --plate-fill: color-mix(in srgb, var(--line), var(--ink) 12%);

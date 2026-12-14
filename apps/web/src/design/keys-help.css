@@ -115,8 +115,8 @@ dialog[data-part="keys-help"] {
   font-size: 22px;
 }
 [data-part="keys-board"] [data-state="used"] rect {
-  fill: var(--plate-on);
-  stroke: transparent;
+  fill: transparent;
+  stroke: var(--on-line);
 }
 [data-part="keys-board"] [data-state="used"] text {
   fill: var(--ink);
@@ -181,7 +181,7 @@ dialog[data-part="keys-help"] {
   background: var(--group-rule);
 }
 [data-part="keys-group"] li[data-lit] {
-  background: var(--plate-fill);
+  background: var(--plate-step);
 }
 [data-part="keys-group"] li[data-lit] + li::before,
 [data-part="keys-group"] li[data-lit]::before {

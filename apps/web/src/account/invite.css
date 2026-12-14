@@ -18,7 +18,7 @@
   padding: 6px 6px 6px var(--s4);
   border-radius: 16px;
   corner-shape: var(--plate-corner);
-  background: color-mix(in srgb, var(--ink) 9%, var(--ground));
+  background: var(--ground);
   box-shadow:
     var(--plate-rim),
     0 12px 32px rgb(0 0 0 / 0.28);

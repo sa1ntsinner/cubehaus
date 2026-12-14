@@ -32,17 +32,11 @@ try {
   // No storage: the present look.
 }
 
-// Ten looks for the plates and buttons on trial (design/looks-try.css): `?looks=1` … `10`
-// for this device, `?looks=off` for the present look.
+// The looks trial is over (hairline chosen, 2026-12-14): a device that tried one forgets it.
 try {
-  const asked = new URLSearchParams(location.search).get("looks");
-  if (asked === "off") localStorage.removeItem("cubehaus.looks-try");
-  else if (asked) localStorage.setItem("cubehaus.looks-try", asked);
-  const look = localStorage.getItem("cubehaus.looks-try");
-  if (look && /^(?:[1-9]|10)$/.test(look))
-    document.documentElement.dataset.looks = look;
+  localStorage.removeItem("cubehaus.looks-try");
 } catch {
-  // No storage: the present look.
+  // No storage: nothing kept.
 }
 
 // Test hooks: a build for the Simulator carries the address it opens with (the app's page

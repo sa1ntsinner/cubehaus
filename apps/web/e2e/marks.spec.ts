@@ -169,7 +169,7 @@ for (const viewport of [
     await expect(menu.locator('[data-action="mark-case"]')).toHaveCount(0);
     // The same again takes it off: the plate asks.
     await tapFor(page, menu.locator('[data-action="mark-cross"]'), 700);
-    await expect(plate).toHaveText("What cost time?");
+    await expect(plate).toHaveText("Mistake");
     await tapFor(page, plate);
     await tapFor(page, menu.locator('[data-action="mark-f2l"]'));
     await expect(plate).toHaveText("F2L");
@@ -224,7 +224,7 @@ test("the mark is changed later in the solve's window, with its plate and its ke
   await page.keyboard.press("Digit6");
   await expect(plate).toHaveText("Lockup");
   await page.keyboard.press("Digit6");
-  await expect(plate).toHaveText("What cost time?");
+  await expect(plate).toHaveText("Mistake");
   await page.keyboard.press("Escape");
   await expect(window).toHaveCount(0);
   await expect(timeMark(page)).toHaveCount(0);

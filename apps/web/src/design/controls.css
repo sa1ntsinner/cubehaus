@@ -29,28 +29,26 @@
   --plate-radius: 13px;
   --plate-radius-compact: 11px;
   --plate-corner: superellipse(1.6);
-  /* The body is barely a step off the ground, drawn by its edge: a hairline all round and
-     a brighter one along the top, as light catches a sticker's rim. */
-  --plate-fill: color-mix(in srgb, var(--ink) 5%, var(--ground));
-  --plate-fill-hover: color-mix(in srgb, var(--ink) 9%, var(--ground));
-  /* The value in use is the accent laid thin over the ground, its words the accent. */
-  --plate-on: color-mix(in srgb, var(--accent) 22%, var(--ground));
-  --plate-on-hover: color-mix(in srgb, var(--accent) 28%, var(--ground));
+  /* The body is a line, not a fill (owner, 2026-12-14, chosen from ten looks): one 1 px
+     line all round on the ground itself, no rim of light, no gloss. A press or the pointer
+     lays the ink thin under it; a ground for what must stand out (a lit row, an empty
+     photo) is `--plate-step`. Fills are laid over whatever is behind, so one value reads
+     on the page, in a Settings group, a sheet and a menu. */
+  --plate-line: color-mix(in srgb, var(--ink) 22%, transparent);
+  --plate-edge: var(--plate-line);
+  --plate-rim: inset 0 0 0 1px var(--plate-line);
+  --plate-fill: transparent;
+  --plate-fill-hover: color-mix(in srgb, var(--ink) 7%, transparent);
+  --plate-step: color-mix(in srgb, var(--ink) 8%, transparent);
+  /* The value in use: drawn by a line in the accent, its words the accent. */
+  --plate-on: transparent;
+  --plate-on-hover: color-mix(in srgb, var(--accent) 8%, transparent);
   --on-ink: var(--accent);
-  --plate-edge: color-mix(in srgb, var(--ink) 11%, transparent);
-  --plate-edge-top: color-mix(in srgb, var(--ink) 20%, transparent);
-  --plate-rim:
-    inset 0 0 0 1px var(--plate-edge), inset 0 1px 0 0 var(--plate-edge-top);
-  --plate-primary: linear-gradient(135deg, var(--accent), var(--accent-2));
-  --plate-primary-hover: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--accent), var(--ink) 16%),
-    color-mix(in srgb, var(--accent-2), var(--ink) 16%)
-  );
-  /* The main action's light: a line along its top and its own colour under it. */
-  --plate-primary-rim:
-    inset 0 1px 0 0 color-mix(in srgb, #fff 34%, transparent),
-    0 8px 22px -12px color-mix(in srgb, var(--accent) 70%, transparent);
+  --on-line: var(--accent);
+  /* The main action: the accent, flat, its words the ground; no gradient, no glow. */
+  --plate-primary: var(--accent);
+  --plate-primary-hover: color-mix(in srgb, var(--accent), var(--ink) 16%);
+  --plate-primary-rim: 0 0 0 0 transparent;
   /* The colour step of every control (rest, pointer, on). */
   --colour-t: 120ms ease;
   /* A screen's column (section 4): the window's width up to a large monitor's, the
@@ -62,15 +60,18 @@
 /* On touch a plate is 48 px and a track's inset 2 px, so a value inside a track is still
    a finger's 44 px. */
 :root[data-theme="light"] {
+  /* On white the line takes a step more of the ink, so it still reads at arm's length. */
+  --plate-line: color-mix(in srgb, var(--ink) 28%, transparent);
+  --plate-fill-hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --plate-step: color-mix(in srgb, var(--ink) 6%, transparent);
   --on-ink: color-mix(in srgb, var(--accent) 78%, var(--ink));
-  --plate-on: color-mix(in srgb, var(--accent) 15%, var(--ground));
-  --plate-on-hover: color-mix(in srgb, var(--accent) 21%, var(--ground));
+  --on-line: var(--on-ink);
+  --plate-on-hover: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 :root[data-accent="ink"] {
   --on-ink: var(--ink);
-  --plate-on: color-mix(in srgb, var(--ink) 15%, var(--ground));
-  --plate-on-hover: color-mix(in srgb, var(--ink) 19%, var(--ground));
-  --plate-primary-rim: 0 0 0 0 transparent;
+  --on-line: var(--ink);
+  --plate-on-hover: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 @media (pointer: coarse) {
   :root {
@@ -192,11 +193,11 @@
 [data-look="toggle"] {
   color: var(--dim);
 }
-/* On: the accent thin over the ground, its words and edge the accent. A toggle whose
-   meaning has a colour of its own (a penalty, solve-window.css) keeps that colour. */
+/* On: its line and its words the accent. A toggle whose meaning has a colour of its own
+   (a penalty, solve-window.css) keeps that colour. */
 [data-look="toggle"][aria-pressed="true"] {
   background: var(--plate-on);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
+  box-shadow: inset 0 0 0 1px var(--on-line);
   color: var(--on-ink);
   font-weight: 600;
 }
@@ -427,7 +428,7 @@
   border-radius: var(--plate-radius);
   corner-shape: var(--plate-corner);
   background: var(--plate-fill);
-  box-shadow: inset 0 0 0 1px var(--plate-edge);
+  box-shadow: var(--plate-rim);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -515,26 +516,27 @@
    moves the cut on the snappy spring, from wherever it stands. */
 [data-look="segmented"] [data-part="plate-ground"] {
   position: absolute;
-  inset: 0;
+  top: var(--plate-t, 0px);
+  right: var(--plate-r, 100%);
+  bottom: var(--plate-b, 0px);
+  left: var(--plate-l, 0px);
+  border-radius: calc(var(--plate-radius) - var(--plate-inset));
+  corner-shape: var(--plate-corner);
   background: var(--plate-on);
-  clip-path: inset(
-    0 var(--plate-r, 100%) 0 var(--plate-l, 0) round
-      calc(var(--plate-radius) - var(--plate-inset))
-  );
+  box-shadow: inset 0 0 0 1px var(--on-line);
   pointer-events: none;
 }
 [data-look="segmented"][data-size="compact"] [data-part="plate-ground"] {
-  clip-path: inset(
-    0 var(--plate-r, 100%) 0 var(--plate-l, 0) round
-      calc(var(--plate-radius-compact) - var(--plate-inset))
-  );
+  border-radius: calc(var(--plate-radius-compact) - var(--plate-inset));
 }
 [data-part="plate-list"]:not([data-placed]) > [data-part="plate-ground"],
 [data-part="plate-list"][data-none] > [data-part="plate-ground"] {
   visibility: hidden;
 }
 [data-part="plate-list"][data-placed] > [data-part="plate-ground"] {
-  transition: clip-path var(--spring-snappy-ms) var(--spring-snappy);
+  transition-property: top, right, bottom, left;
+  transition-duration: var(--spring-snappy-ms);
+  transition-timing-function: var(--spring-snappy);
 }
 @media (hover: hover) {
   [data-look="segmented"]
@@ -591,12 +593,7 @@
 }
 [data-look="segmented"][data-orientation="vertical"]
   [data-part="plate-ground"] {
-  clip-path: inset(var(--plate-t, 0) 0 var(--plate-b, 100%) 0 round 12px);
-}
-[data-orientation="vertical"]
-  > [data-part="plate-list"][data-placed]
-  > [data-part="plate-ground"] {
-  transition: clip-path var(--spring-snappy-ms) var(--spring-snappy);
+  border-radius: 12px;
 }
 
 /*
@@ -651,7 +648,7 @@
     background-color 160ms ease;
 }
 [data-look="switch"][aria-checked="true"] {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: var(--accent);
   box-shadow: none;
 }
 [data-look="switch"][aria-checked="true"]::after {
@@ -756,18 +753,11 @@
 /*
  * ---- the group (2026-12-07): the rows of a list on one rounded ground ----
  * `[data-look="group"]` on a list (`ul`) of rows. One level only: a group never holds a
- * group, a card or a box. Its ground is the `line` fill; the plates in it take a step more
- * of the ink, so a plate on it still has a body. Rows are parted by a hairline that starts
+ * group, a card or a box. Its ground is the `line` fill; a plate on it is the same line as
+ * on the page, laid over the group, so it still stands apart. Rows are parted by a rule that starts
  * at the words' edge (a rule between rows, not a line under a control).
  */
 [data-look="group"] {
-  --plate-fill: color-mix(in srgb, var(--line), var(--ink) 9%);
-  --plate-fill-hover: color-mix(in srgb, var(--line), var(--ink) 15%);
-  --plate-on: color-mix(in srgb, var(--accent) 26%, var(--line));
-  --plate-on-hover: color-mix(in srgb, var(--accent) 32%, var(--line));
-  --field-fill: color-mix(in srgb, var(--line), var(--ink) 9%);
-  --field-fill-hover: color-mix(in srgb, var(--line), var(--ink) 13%);
-  --field-fill-focus: color-mix(in srgb, var(--line), var(--ink) 15%);
   --group-r: 16px;
   --group-pad: var(--s4);
   --group-rule: color-mix(in srgb, var(--line), var(--ink) 10%);
@@ -852,14 +842,4 @@
   [data-look="segmented"] [data-part="plate-ground"] {
     background: Highlight;
   }
-}
-
-/* The value in use inside a group: the accent over the group's own ground. */
-:root[data-theme="light"] [data-look="group"] {
-  --plate-on: color-mix(in srgb, var(--accent) 20%, var(--ground));
-  --plate-on-hover: color-mix(in srgb, var(--accent) 26%, var(--ground));
-}
-:root:root[data-accent="ink"] [data-look="group"] {
-  --plate-on: color-mix(in srgb, var(--line), var(--ink) 22%);
-  --plate-on-hover: color-mix(in srgb, var(--line), var(--ink) 26%);
 }

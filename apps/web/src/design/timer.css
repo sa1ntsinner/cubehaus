@@ -1020,6 +1020,7 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
   border: 0;
   border-radius: 14px;
   background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
   color: inherit;
   font: inherit;
   text-align: start;
@@ -1130,12 +1131,16 @@ main > [data-part="last-actions"] {
 [data-part="last-actions"] > [data-action="undo"]:disabled {
   display: none;
 }
-/* The penalty's word keeps its meaning's hue while it is set. */
-[data-part="penalty"] [data-value="plus2"][data-on] {
-  color: var(--warn);
+/* A set penalty's word and line take its meaning's hue, here and in the solve window. */
+:is([data-part="penalty"], [data-part="solve-penalty"])
+  [data-part="plate-list"][data-value="plus2"] {
+  --on-ink: var(--warn);
+  --on-line: var(--warn);
 }
-[data-part="penalty"] [data-value="dnf"][data-on] {
-  color: var(--error);
+:is([data-part="penalty"], [data-part="solve-penalty"])
+  [data-part="plate-list"][data-value="dnf"] {
+  --on-ink: var(--error);
+  --on-line: var(--error);
 }
 [data-part="penalty"] [data-part="plate-option"] {
   --opt-pad: var(--s3);
@@ -1278,7 +1283,7 @@ main > footer[data-part="status-line"] {
   transition: rotate var(--spring-snappy-ms) var(--spring-snappy);
 }
 [data-action="session-switch"][aria-expanded="true"] {
-  background: var(--plate-on);
+  background: var(--plate-fill-hover);
 }
 [data-action="session-switch"][aria-expanded="true"]
   > [data-part="session-chevron"] {
@@ -1801,8 +1806,8 @@ main > [data-part="stats"] {
    the app's own menus (design/choice.css), each line a stat's name and its value now, the
    one in the slot on a lighter ground, and a field for an average of any length. */
 [data-part="stat-picker"] {
-  --choice-ground: color-mix(in srgb, var(--ink) 6%, var(--ground));
-  --choice-edge: color-mix(in srgb, var(--ink) 16%, var(--ground));
+  --choice-ground: var(--ground);
+  --choice-edge: var(--plate-line);
   --choice-on: color-mix(in srgb, var(--ink) 13%, var(--ground));
   position: absolute;
   z-index: 5;
@@ -3482,7 +3487,7 @@ main
 }
 @media (hover: hover) {
   [data-action="tour-entry-hide"]:hover {
-    background: var(--plate-fill);
+    background: var(--plate-fill-hover);
     color: var(--ink);
   }
 }

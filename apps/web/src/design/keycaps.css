@@ -35,6 +35,7 @@
   padding: 0 calc(var(--cap) / 4);
   border-radius: var(--cap-r);
   background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
   color: var(--ink);
   font: var(--cap-font);
   font-variant-numeric: tabular-nums;

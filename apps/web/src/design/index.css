@@ -12,7 +12,6 @@
 @import "./gestures.css";
 @import "./scrub.css";
 @import "./hover.css";
-@import "./looks-try.css";
 
 /* Scroll bars are the theme's: a thin thumb in the gutter grey on no track. Windows and
    Linux otherwise draw their own wide bar with arrows, light under a dark page's edge.

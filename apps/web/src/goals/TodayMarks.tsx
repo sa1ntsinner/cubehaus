@@ -52,7 +52,7 @@ export function TodayMarks({ view }: { view: AppView }) {
     order.map(([mark, n]) => `${words.names[mark]}\u00a0${n}`).join(" ·\u00a0");
   return (
     <section data-part="today-marks" aria-labelledby="today-marks">
-      <h2 id="today-marks">{words.label}</h2>
+      <h2 id="today-marks">{words.heading}</h2>
       <ul data-look="group" data-part="today-marks-list">
         {day.length > 0 && (
           <li data-span="day">

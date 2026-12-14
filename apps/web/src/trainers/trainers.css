@@ -1369,7 +1369,7 @@ main[data-part="train"] > [data-trainer="slow"] {
   font-weight: 600;
 }
 [data-part="tr-rate"]:focus:not([data-on]) {
-  background: var(--plate-on);
+  background: var(--plate-step);
 }
 [data-part="tr-rate"]::placeholder {
   color: var(--dim);

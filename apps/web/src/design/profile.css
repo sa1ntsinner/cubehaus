@@ -713,8 +713,8 @@ dialog[data-part="photo-crop"]::backdrop {
   li[data-setting="profile"]
   [data-part="profile-photo"][data-empty] {
   font-size: 18px;
-  /* A step brighter than the group the row stands on (controls.css). */
-  background: var(--plate-fill);
+  /* A step of the ink over the group the row stands on (controls.css). */
+  background: var(--plate-step);
 }
 [data-screen="account"] li[data-setting="profile"] {
   flex-wrap: nowrap;
@@ -788,8 +788,8 @@ dialog[data-part="photo-crop"]::backdrop {
   height: 32px;
   border-radius: 50%;
   object-fit: cover;
-  /* A step brighter than the group the row stands on (controls.css). */
-  background: var(--plate-fill);
+  /* A step of the ink over the group the row stands on (controls.css). */
+  background: var(--plate-step);
   color: var(--ground);
   font-size: 14px;
   font-weight: 600;
@@ -868,7 +868,7 @@ dialog[data-part="photo-crop"]::backdrop {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--plate-fill);
+  background: var(--plate-step);
   pointer-events: none;
 }
 [data-screen="account"]

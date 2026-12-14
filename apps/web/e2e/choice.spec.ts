@@ -161,9 +161,8 @@ for (const scheme of ["dark", "light"] as const)
       };
       const out = {
         ground: getComputedStyle(element).backgroundColor,
-        expected: resolved(
-          `color-mix(in srgb, ${root.getPropertyValue("--ink")} 6%, ${root.getPropertyValue("--ground")})`,
-        ),
+        // The ground itself, inside the plates' line (DESIGN.md section 17a, *A choice*).
+        expected: resolved(root.getPropertyValue("--ground")),
         chosen: getComputedStyle(
           element.querySelector('[aria-selected="true"]') as Element,
         ).color,

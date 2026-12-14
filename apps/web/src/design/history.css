@@ -281,7 +281,7 @@ li[data-penalty="dnf"] [data-part="history-time"] {
     min-height: 480px
   ) {
   dialog[data-part="solve-history"] {
-    --window-edge: color-mix(in srgb, var(--ink) 14%, var(--ground));
+    --window-edge: var(--plate-line);
     width: min(560px, calc(100vw - 2 * var(--s4)));
     height: min(760px, calc(100dvh - 2 * var(--s6)));
     margin: auto;

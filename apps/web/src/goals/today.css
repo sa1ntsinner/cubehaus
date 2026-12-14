@@ -350,7 +350,7 @@
 }
 [data-part="goal-target-edit"] > input:focus,
 [data-part="goal-ao12-edit"] > input:focus {
-  background: var(--plate-on);
+  background: var(--plate-step);
 }
 [data-part="goal-target-edit"] > input:focus-visible,
 [data-part="goal-ao12-edit"] > input:focus-visible {
@@ -445,7 +445,7 @@
   font-weight: 600;
 }
 [data-part="goal-typed"]:focus:not([data-on]) {
-  background: var(--plate-on);
+  background: var(--plate-step);
 }
 [data-part="goal-typed"]::placeholder {
   color: var(--dim);
@@ -729,6 +729,8 @@
 }
 [data-part="today-actions"] > [data-look="icon"][aria-pressed="true"] {
   background: var(--plate-on);
+  box-shadow: inset 0 0 0 1px var(--on-line);
+  color: var(--on-ink);
 }
 
 /* ---- the days gone by, folded away on a phone ---- */

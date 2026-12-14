@@ -963,8 +963,7 @@
   visibility: visible;
   border-radius: 6px;
   corner-shape: var(--plate-corner);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  box-shadow: inset 0 1px 0 0 color-mix(in srgb, #fff 30%, transparent);
+  background: var(--accent);
   transition: scale var(--spring-snappy-ms) var(--spring-snappy);
 }
 [data-part="setting-accent-choice"] [data-part="plate-option"][data-on]::after {

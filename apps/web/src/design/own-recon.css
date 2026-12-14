@@ -85,7 +85,7 @@
 @media (hover: hover) {
   [data-part="solve-window-actions"]
     > [data-action="own-save"][data-waiting]:hover {
-    background: var(--plate-fill);
+    background: var(--plate-fill-hover);
     color: var(--gutter);
   }
 }

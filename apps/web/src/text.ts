@@ -202,9 +202,11 @@ const en = {
   undoComment: "Change comment",
   undoMark: "Change mark",
   mark: {
-    label: "What cost time",
-    // The solve window's plate before a mark is set: a short question.
-    ask: "What cost time?",
+    // The mark's one word (owner, 2026-12-14): the solve window's plate before a mark is
+    // set, and its name for a screen reader; Today counts them under the plural.
+    label: "Mistake",
+    ask: "Mistake",
+    heading: "Mistakes",
     names: {
       cross: "Cross",
       f2l: "F2L",
@@ -1554,8 +1556,9 @@ const ru: Text = {
   undoComment: "Смена комментария",
   undoMark: "Смена отметки",
   mark: {
-    label: "Что стоило времени",
-    ask: "Что подвело?",
+    label: "Ошибка",
+    ask: "Ошибка",
+    heading: "Ошибки",
     names: {
       cross: "Крест",
       f2l: "F2L",

@@ -816,6 +816,7 @@ dialog[data-cards] [data-action="switch-pick"] {
   align-items: center;
   gap: var(--s3);
   min-height: 64px;
+  box-shadow: var(--plate-rim);
   /* Room at the end for the `…` plate. */
   padding: var(--s2) calc(36px + var(--s2)) var(--s2) var(--s3);
   border-radius: 16px;
@@ -840,6 +841,7 @@ dialog[data-cards]
 /* The open session: its card a step deeper, its name `ink` 600. */
 dialog[data-cards] li[data-current] > [data-action="switch-pick"] {
   --tile-ground: var(--plate-on);
+  box-shadow: inset 0 0 0 1px var(--on-line);
 }
 dialog[data-cards] li[data-picked] > [data-action="switch-pick"] {
   --tile-ground: var(--sel);
@@ -894,7 +896,7 @@ dialog[data-cards] li[data-tile="add"] [data-part="switch-label"] {
 }
 @media (hover: hover) {
   dialog[data-cards] li[data-tile="add"] [data-action="switch-pick"]:hover {
-    --tile-ground: var(--plate-fill);
+    --tile-ground: var(--plate-fill-hover);
   }
 }
 dialog[data-cards] li[data-renaming] {
@@ -903,6 +905,7 @@ dialog[data-cards] li[data-renaming] {
   padding: var(--s2) var(--s3);
   border-radius: 16px;
   background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
   box-sizing: border-box;
 }
 dialog[data-cards] li[data-renaming] [data-part="switch-rename"] {
@@ -990,7 +993,8 @@ dialog[data-cards] > [data-part="switch-ghost"] {
   gap: var(--s3);
   padding: var(--s2) var(--s3);
   border-radius: 16px;
-  background: var(--plate-on);
+  background: var(--ground);
+  box-shadow: inset 0 0 0 1px var(--on-line);
   text-align: start;
 }
 
@@ -1114,7 +1118,7 @@ dialog[data-part="switch"][data-anchored]
   dialog[data-part="switch"][data-anchored]
     [data-part="switch-places"]
     > button:hover {
-    background: var(--plate-fill);
+    background: var(--plate-fill-hover);
   }
 }
 dialog[data-part="switch"][data-anchored] [data-part="switch-foot"] {

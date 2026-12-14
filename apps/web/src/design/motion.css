@@ -166,7 +166,7 @@
     [data-part="solve-history"],
     [data-part="hardware-sheet"],
     [data-part="source-sheet"]
-  )[open]:not([data-sheet-held]) {
+  )[open]:not([data-sheet-held], [data-detents]) {
     /* Backwards only: a translate kept after the rise, even 0, would make the sheet the
        box its fixed parts stand in (the switch's way back on a phone), and they would
        scroll away with it. */
@@ -177,7 +177,7 @@
     [data-part="solve-history"],
     [data-part="hardware-sheet"],
     [data-part="source-sheet"]
-  )[open]:not([data-sheet-held])::backdrop {
+  )[open]:not([data-sheet-held], [data-detents])::backdrop {
     background: var(--scrim);
     animation: scrim-in var(--spring-sheet-ms) var(--spring-sheet) both;
   }

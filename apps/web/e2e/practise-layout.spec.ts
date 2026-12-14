@@ -3,8 +3,8 @@ import { expect, test } from "./fixtures";
 import { sessionButton } from "./helpers";
 
 // From a mistake to practice (DESIGN.md section 8, *The solve window*): a mark with an
-// exercise puts a quiet plate beside Solve again that opens it; for F2L the case named
-// with `Which case?` comes first. The way back (the trainer's own, or the browser's Back)
+// exercise puts it in the mark's list, under the names; for F2L the case named with
+// `Which case?` comes first. The way back (the trainer's own, or the browser's Back)
 // is the same solve's window where it stood, and nothing of the exercise is in the solve.
 // The seed: the newest solve marked F2L, F2L 5 and F2L 27 in Mine (front right).
 const url = "/?state=goals-marks&now=2026-12-10T18:00&algorithms=1";
@@ -13,6 +13,15 @@ const solveWindow = (page: Page) =>
   page.locator('dialog[data-part="solve-window"]');
 const practise = (page: Page) =>
   solveWindow(page).locator('[data-action="solve-practise"]');
+const markPlate = (page: Page) =>
+  solveWindow(page).locator('[data-action="solve-mark"]');
+/** The mark's list, opened from its plate. */
+async function markMenu(page: Page) {
+  await markPlate(page).click();
+  const menu = solveWindow(page).locator('[data-part="pop-menu"]');
+  await expect(menu).toBeVisible();
+  return menu;
+}
 // On a short phone the whole sheet scrolls as one, so the box is what scrolls there.
 const body = (page: Page) =>
   solveWindow(page).locator('[data-part="solve-window-box"]');
@@ -42,27 +51,27 @@ async function openNewest(page: Page) {
 test.describe("a computer", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("a marked step opens its exercise beside Solve again; Back is the same window, the solve untouched", async ({
+  test("a marked step opens its exercise from the mark's list; Back is the same window, the solve untouched", async ({
     page,
   }) => {
     await openNewest(page);
     const window = solveWindow(page);
     const label = await window.getAttribute("aria-label");
-    const row = window.locator('[data-part="solve-marks"]');
+    let menu = await markMenu(page);
     await expect(practise(page)).toHaveText("Practise F2L");
-    // Beside Solve again, as quiet as it: no second primary in the window.
+    // Under the names, after a hairline; nothing primary in the window.
     await expect(
-      window.locator(
-        '[data-action="solve-repeat"] + [data-action="solve-practise"]',
+      menu.locator(
+        '[data-part="pop-menu-rule"] ~ [data-action="solve-practise"]',
       ),
     ).toHaveCount(1);
-    // A compact plate, as Copy: Solve again stays the one full plate.
-    await expect(practise(page)).toHaveAttribute("data-size", "compact");
     await expect(window.locator('[data-look="primary"]')).toHaveCount(0);
     // A lockup has no exercise of its own.
-    await row.locator('[data-action="mark-lockup"]').click();
+    await menu.locator('[data-action="mark-lockup"]').click();
+    menu = await markMenu(page);
     await expect(practise(page)).toHaveCount(0);
-    await row.locator('[data-action="mark-cross"]').click();
+    await menu.locator('[data-action="mark-cross"]').click();
+    menu = await markMenu(page);
     await expect(practise(page)).toHaveText("Practise cross");
     await practise(page).click();
     await expect(page).toHaveURL(/#\/trainers\/cross\/practice/);
@@ -74,10 +83,7 @@ test.describe("a computer", () => {
     await page.goBack();
     await expect(window).toBeVisible();
     await expect(window).toHaveAttribute("aria-label", label ?? "");
-    await expect(row.locator('[data-action="mark-cross"]')).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(markPlate(page)).toHaveText("Cross");
     await expect(
       window.locator('[data-part="solve-window-comment"] textarea'),
     ).toHaveValue("");
@@ -93,6 +99,7 @@ test.describe("a computer", () => {
     await openNewest(page);
     const window = solveWindow(page);
     const label = await window.getAttribute("aria-label");
+    await markMenu(page);
     await practise(page).click();
     await expect(page).toHaveURL(/#\/trainers\/f2l\/practice$/);
     await page.locator("h1").click();
@@ -100,6 +107,7 @@ test.describe("a computer", () => {
     await expect(window).toBeVisible();
     await expect(window).toHaveAttribute("aria-label", label ?? "");
     // On to another trainer: its way back is the timer's, and the timer comes back alone.
+    await markMenu(page);
     await practise(page).click();
     await expect(page).toHaveURL(/#\/trainers\/f2l\/practice$/);
     await page
@@ -119,6 +127,7 @@ test.describe("a computer", () => {
       )
       .click();
     await settled(window);
+    await markMenu(page);
     await practise(page).click();
     await expect(page).toHaveURL(/#\/trainers\/f2l\/practice$/);
     await page.evaluate(() => {
@@ -146,24 +155,12 @@ test.describe("a phone", () => {
     await openNewest(page);
     const window = solveWindow(page);
     const label = await window.getAttribute("aria-label");
-    // Solve again and the exercise share the first line of the actions in halves.
-    const again = await window
-      .locator('[data-action="solve-repeat"]')
-      .boundingBox();
-    const plate = await practise(page).boundingBox();
-    expect(
-      again &&
-        plate &&
-        Math.abs(again.y + again.height / 2 - (plate.y + plate.height / 2)),
-    ).toBeLessThan(1);
-    expect(again && plate && Math.abs(again.width - plate.width)).toBeLessThan(
-      2,
-    );
     await body(page).evaluate((element) => {
       element.scrollTop = 60;
     });
+    // Wherever it stands (the slimmer window may not scroll at all), it comes back there.
     const at = await body(page).evaluate((element) => element.scrollTop);
-    expect(at).toBeGreaterThan(0);
+    await markMenu(page);
     await window.locator('[data-action="mark-case"]').click();
     const cases = page.locator('dialog[data-part="f2l-cases"]');
     await expect(cases).toBeVisible();
@@ -183,9 +180,9 @@ test.describe("a phone", () => {
     await expect
       .poll(() => body(page).evaluate((element) => element.scrollTop))
       .toBe(at);
+    await markMenu(page);
     await expect(practise(page)).toHaveText("Practise F2L 3");
-    // A press where it stands: the driver's own click would scroll the sheet first.
-    await practise(page).evaluate((button: HTMLElement) => button.click());
+    await practise(page).click();
     await expect(page).toHaveURL(/#\/trainers\/f2l-left\/practice$/);
     await expect(page.locator('[data-part="train-drill"]')).toHaveAttribute(
       "data-case-id",

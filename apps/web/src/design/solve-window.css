@@ -80,7 +80,8 @@ dialog[data-window]::backdrop {
   }
 }
 
-/* Head, the solve, its comment, its actions: four rows, the solve taking what is left. */
+/* Head, the solve, its comment, its two choices: four rows, the solve taking what is
+   left. */
 [data-part="solve-window-box"] {
   flex: 1 1 auto;
   min-width: 0;
@@ -163,6 +164,21 @@ dialog[data-window]::backdrop {
     linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat,
     linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat;
   rotate: 45deg;
+}
+/* The plate that holds the rarer actions, at the head's start opposite the way out: three
+   dots of the ink. */
+[data-part="solve-window-head"] > [data-part="solve-more-place"] {
+  position: absolute;
+  inset-block-start: calc((44px - var(--plate-h-compact)) / 2);
+  inset-inline-start: 0;
+}
+[data-part="more-dots"] {
+  width: 16px;
+  height: 4px;
+  background:
+    radial-gradient(circle, currentColor 1.8px, transparent 2.2px) 0 0 / 6px 4px
+    repeat-x;
+  background-position: -1px 0;
 }
 /* Nothing that way: it keeps its place, its glyph in `gutter` (controls.css). */
 [data-window] button:focus-visible {
@@ -348,7 +364,7 @@ dialog[data-window]::backdrop {
   font-size: calc(14px * var(--ts, 1));
   white-space: normal;
 }
-/* When it was solved and, where one was counted, its inspection: one quiet line. */
+/* An average's dates (screens/AverageWindow.tsx): one quiet line. */
 [data-part="solve-window-facts"] {
   display: flex;
   flex-wrap: wrap;
@@ -703,4 +719,188 @@ dialog[data-window]::backdrop {
     ) {
     margin-inline-start: 0;
   }
+}
+
+/* ---- under the thumb, the solve's two choices (owner, 2026-12-14: the window was
+   "overloaded"): the penalty, OK / +2 / DNF, and what cost the time, one plate that names
+   the mark (or asks) and opens the five names ---- */
+/* The mark's plate takes the rest of the line; where its words would not fit whole (the
+   largest text on the narrowest phone) it goes under the penalty, across the line. */
+[data-part="solve-window-choices"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+}
+/* On touch each penalty is a finger's 44 px button, not a 40 px plate with a reach past it:
+   the track's 2 px inset above and below moves into the button as a clear rim, so the
+   plate, its hover and its ring are drawn the same 40 px as in any track. */
+@media (pointer: coarse) {
+  [data-look="segmented"][data-part="solve-penalty"][data-size] {
+    padding-block: 0;
+  }
+  [data-look="segmented"][data-part="solve-penalty"][data-size]
+    [data-part="plate-option"] {
+    height: var(--plate-h-compact);
+    border-block: var(--plate-inset) solid transparent;
+    background-clip: padding-box;
+  }
+  [data-look="segmented"][data-part="solve-penalty"][data-size]
+    [data-part="plate-option"]::before {
+    inset: 0;
+  }
+  [data-look="segmented"][data-part="solve-penalty"][data-size]
+    [data-part="plate-option"]:focus-visible {
+    outline-offset: calc(-2px - var(--plate-inset));
+  }
+  [data-look="segmented"][data-part="solve-penalty"][data-size]
+    [data-part="plate-ground"] {
+    inset: var(--plate-inset) 0;
+  }
+}
+[data-part="solve-window-choices"] > [data-part="solve-mark-place"] {
+  flex: 1 1 max-content;
+  max-width: 320px;
+}
+/* A wide window: the two stand together on its axis, under the time. */
+@media (min-width: 700px) {
+  [data-part="solve-window-choices"] {
+    justify-content: center;
+  }
+}
+[data-part="solve-mark-place"] > [data-action="solve-mark"] {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  width: 100%;
+  padding-inline: var(--s3);
+}
+[data-action="solve-mark"] > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* No mark yet: the plate asks in the quiet ink; set, it names the mark in the ink. */
+[data-action="solve-mark"]:not([data-set]) > span:first-child {
+  color: var(--dim);
+  font-weight: 400;
+}
+[data-part="plate-chevron"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--dim);
+}
+
+/* ---- a plate's short list (screens/PopMenu.tsx): words on the ground with a hairline,
+   growing out of their plate ---- */
+:is([data-part="solve-more-place"], [data-part="solve-mark-place"]) {
+  position: relative;
+  display: inline-flex;
+}
+[data-part="pop-menu"] {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  padding: var(--s1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--window-edge);
+  border-radius: 14px;
+  background: var(--ground);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.28);
+  animation: pop-menu-in 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+:root[data-theme="light"] [data-part="pop-menu"] {
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.12);
+}
+[data-part="pop-menu"][data-side="below-start"] {
+  top: calc(100% + var(--s1));
+  left: 0;
+  transform-origin: top left;
+}
+[data-part="pop-menu"][data-side="above-end"] {
+  bottom: calc(100% + var(--s1));
+  right: 0;
+  transform-origin: bottom right;
+}
+@keyframes pop-menu-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="pop-menu"] {
+    animation: none;
+  }
+}
+/* The solve's date and inspection: the one line that is not an action. */
+[data-part="pop-menu-heading"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5ch;
+  margin: 0;
+  padding: var(--s2) var(--s3) var(--s2);
+  color: var(--dim);
+  font: 400 calc(13px * var(--ts, 1)) / 1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+[data-part="pop-menu"] > button {
+  --press: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  min-height: 44px;
+  margin: 0;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: 400 calc(17px * var(--ts, 1)) var(--font-ui);
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-part="pop-menu"] > button:active {
+  background: var(--line);
+}
+@media (hover: hover) {
+  [data-part="pop-menu"] > button:hover {
+    background: var(--line);
+  }
+}
+[data-part="pop-menu"] > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+/* The mark in use: a tick at the line's end. */
+[data-part="pop-menu"] > button[aria-checked="true"]::after {
+  content: "";
+  width: 13px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 55%, 14% 41%, 37% 64%, 86% 0, 100% 14%, 37% 92%);
+}
+/* Delete last, set apart by a hairline, in the error's hue; the date stands over a
+   hairline of its own. */
+[data-part="pop-menu-rule"] {
+  height: 1px;
+  margin: var(--s1) var(--s3);
+  border: 0;
+  background: var(--line);
+}
+[data-part="pop-menu-heading"] {
+  margin-bottom: var(--s1);
+  border-bottom: 1px solid var(--line);
+}
+[data-part="pop-menu"] > button[data-tone="danger"] {
+  color: var(--error);
 }

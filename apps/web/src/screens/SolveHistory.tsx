@@ -1,4 +1,4 @@
-import { penaltyOf } from "@cubehaus/core";
+import { formatAverage, penaltyOf } from "@cubehaus/core";
 import {
   useCallback,
   useEffect,
@@ -9,6 +9,9 @@ import {
   useState,
 } from "react";
 import type { AppState, AppView, SolveRow } from "../app-state";
+import { type DetentSheet, detentSheet, nextStop } from "../feel/detent-sheet";
+import type { Stop } from "../feel/detents";
+import { reducedMotion } from "../feel/spring";
 import { dayInFigures, findSolves, readQuery } from "../history-search";
 import type { Text } from "../text";
 import { formatFileResult, solveTip, spokenResult } from "./file-result";
@@ -35,11 +38,18 @@ export function SolveHistory({
   words,
   onClose,
   onRepeat,
+  detents,
 }: {
   app: AppState;
   view: AppView;
   words: Text;
   onClose(): void;
+  /**
+   * A phone: the sheet stands at a stop and follows a finger between its stops
+   * (feel/detent-sheet.ts); `grab`, a finger pulled it up from the strip and holds it.
+   * Absent with a pointer, where the list is a window.
+   */
+  detents?: Stop | "grab" | undefined;
   /** Solve again: the timer takes the solve on show's scramble (App.tsx). */
   onRepeat(): void;
 }) {
@@ -100,6 +110,45 @@ export function SolveHistory({
     void app.live();
     onClose();
   }, [app, onClose]);
+  // On a phone the sheet goes down its own path first; keys close it at once.
+  const sheet = useRef<DetentSheet | null>(null);
+  const closeLatest = useRef(close);
+  closeLatest.current = close;
+  const startStop = useRef(detents);
+  useLayoutEffect(() => {
+    const dialog = modal.current;
+    const start = startStop.current;
+    if (!dialog || !start) return;
+    const controller = detentSheet(dialog, {
+      start,
+      onAway: () => closeLatest.current(),
+    });
+    sheet.current = controller;
+    return () => {
+      controller.destroy();
+      sheet.current = null;
+    };
+  }, []);
+  const leave = useCallback(
+    (byPointer: boolean) => {
+      if (sheet.current && byPointer && !reducedMotion())
+        sheet.current.to("away");
+      else close();
+    },
+    [close],
+  );
+  // The head's height, for the lines to start under it at the top stop.
+  const head = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = head.current;
+    const dialog = modal.current;
+    if (!element || !dialog || !detents) return;
+    const observer = new ResizeObserver(() =>
+      dialog.style.setProperty("--head-h", `${element.offsetHeight}px`),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [detents]);
   const openSolve = useCallback(
     (id: string, line: HTMLElement) => {
       setMarked(id);
@@ -127,6 +176,7 @@ export function SolveHistory({
     <dialog
       ref={modal}
       data-part="solve-history"
+      data-detents={detents ? "" : undefined}
       data-no-timer
       aria-labelledby={heading}
       tabIndex={-1}
@@ -137,95 +187,128 @@ export function SolveHistory({
         close();
       }}
     >
-      <header data-part="history-head">
-        <button
-          type="button"
-          data-action="dialog-close"
-          data-look="back"
-          onClick={close}
-        >
-          {words.backToTimer}
-        </button>
-        <h1 id={heading}>{view.current?.name ?? words.solveHistory}</h1>
-        <label data-look="field" data-part="history-find">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="10.5" cy="10.5" r="6" />
-            <path d="M15 15l5 5" />
-          </svg>
-          <input
-            ref={field}
-            type="search"
-            value={query}
-            placeholder={words.history.find}
-            aria-label={words.history.find}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            enterKeyHint="search"
-            onChange={(change) => {
-              const value = change.currentTarget.value;
-              setQuery(value);
-              foundScroll.current = null;
-              if (readQuery(value) === null) setAll(null);
-            }}
-            onKeyDown={(down) => {
-              // Escape empties the field first; on an empty one it closes the sheet.
-              if (down.key === "Escape" && query) {
-                down.preventDefault();
-                down.stopPropagation();
-                clear();
-              }
-              // Enter goes to the newest match, and on a phone puts the keys away.
-              if (down.key === "Enter" && found?.length) {
-                down.preventDefault();
-                modal.current
-                  ?.querySelector<HTMLElement>(
-                    `li[data-solve-id="${CSS.escape(found[0]?.solve.id ?? "")}"] > button`,
-                  )
-                  ?.focus();
-              }
-            }}
-          />
-          {query && (
-            <button
-              type="button"
-              data-action="history-find-clear"
-              aria-label={words.history.clear}
-              title={words.history.clear}
-              onClick={clear}
-            />
-          )}
-        </label>
-      </header>
-      {found?.length === 0 ? (
-        <p data-part="history-none" role="status">
-          {words.history.none}
-        </p>
-      ) : (
-        <Lines
-          key={found ? `found:${query}` : "all"}
-          app={app}
-          view={view}
-          words={words}
-          count={found ? found.length : count}
-          found={found}
-          markId={marked}
-          memory={found ? foundScroll : scrolled}
-          onOpen={openSolve}
+      {detents && (
+        // The timer behind, dimmed as the sheet rises; a tap on it puts the sheet away.
+        <div
+          data-part="history-veil"
+          aria-hidden="true"
+          onClick={() => leave(true)}
         />
       )}
-      {undoing && !open && (
-        <p data-part="history-undo" role="status">
-          {words.gestures.offer.deleted}
+      <div data-part="history-panel">
+        <header ref={head} data-part="history-head">
+          {detents && (
+            // The handle on the sheet's edge, on its axis: it pulls, and a tap goes a stop
+            // up (from the top, back to half).
+            <div
+              data-part="history-handle"
+              aria-hidden="true"
+              onClick={() => {
+                const controller = sheet.current;
+                if (controller) controller.to(nextStop(controller.stop()));
+              }}
+            >
+              <span />
+            </div>
+          )}
           <button
             type="button"
-            data-action="history-undo"
-            onClick={() => void app.undo(undoing.at)}
+            data-action="dialog-close"
+            data-look="back"
+            onClick={(click) => leave(click.detail > 0)}
           >
-            {words.gestures.undo}
+            {words.backToTimer}
           </button>
-        </p>
-      )}
+          <h1 id={heading}>{view.current?.name ?? words.solveHistory}</h1>
+          <label data-look="field" data-part="history-find">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="6" />
+              <path d="M15 15l5 5" />
+            </svg>
+            <input
+              ref={field}
+              type="search"
+              value={query}
+              placeholder={words.history.find}
+              aria-label={words.history.find}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              // The keys come up: the sheet stands at the top, so the matches have room.
+              onFocus={() => sheet.current?.to("full")}
+              onChange={(change) => {
+                const value = change.currentTarget.value;
+                setQuery(value);
+                foundScroll.current = null;
+                if (readQuery(value) === null) setAll(null);
+              }}
+              onKeyDown={(down) => {
+                // Escape empties the field first; on an empty one it closes the sheet.
+                if (down.key === "Escape" && query) {
+                  down.preventDefault();
+                  down.stopPropagation();
+                  clear();
+                }
+                // Enter goes to the newest match, and on a phone puts the keys away.
+                if (down.key === "Enter" && found?.length) {
+                  down.preventDefault();
+                  modal.current
+                    ?.querySelector<HTMLElement>(
+                      `li[data-solve-id="${CSS.escape(found[0]?.solve.id ?? "")}"] > button`,
+                    )
+                    ?.focus();
+                }
+              }}
+            />
+            {query && (
+              <button
+                type="button"
+                data-action="history-find-clear"
+                aria-label={words.history.clear}
+                title={words.history.clear}
+                onClick={clear}
+              />
+            )}
+          </label>
+          {detents && (
+            // The right column named once, over its figures, on the list's faded top edge.
+            <span data-part="history-ao5-name" aria-hidden="true">
+              {words.ao5}
+            </span>
+          )}
+        </header>
+        {found?.length === 0 ? (
+          <p data-part="history-none" role="status">
+            {words.history.none}
+          </p>
+        ) : (
+          <Lines
+            key={found ? `found:${query}` : "all"}
+            app={app}
+            view={view}
+            words={words}
+            count={found ? found.length : count}
+            found={found}
+            markId={marked}
+            memory={found ? foundScroll : scrolled}
+            onOpen={openSolve}
+            foot={detents !== undefined}
+          />
+        )}
+        {undoing && !open && (
+          <p data-part="history-undo" role="status">
+            {words.gestures.offer.deleted}
+            <button
+              type="button"
+              data-action="history-undo"
+              onClick={() => void app.undo(undoing.at)}
+            >
+              {words.gestures.undo}
+            </button>
+          </p>
+        )}
+      </div>
       {open && (
         <SolveWindow
           app={app}
@@ -282,6 +365,7 @@ function Lines({
   markId,
   memory,
   onOpen,
+  foot = false,
 }: {
   app: AppState;
   view: AppView;
@@ -293,6 +377,8 @@ function Lines({
   /** Where the list was scrolled, kept while a solve is open. */
   memory: { current: number | null };
   onOpen(id: string, line: HTMLElement): void;
+  /** A phone's sheet: it opens on the newest line, at the foot by the thumb. */
+  foot?: boolean;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   // Index 0 is the newest solve; the list draws the oldest at the top.
@@ -348,9 +434,11 @@ function Lines({
     const position = (startNo ?? count) - 1;
     element.scrollTop =
       memory.current ??
-      Math.max(0, (position + 1) * ROW - element.clientHeight + ROW * 2);
+      (foot
+        ? element.scrollHeight
+        : Math.max(0, (position + 1) * ROW - element.clientHeight + ROW * 2));
     memory.current = element.scrollTop;
-  }, [count, memory, startNo]);
+  }, [count, memory, startNo, foot]);
   useLayoutEffect(() => {
     place();
     measure();
@@ -386,7 +474,7 @@ function Lines({
         aria-label={words.solveHistory}
         style={{ height: count * ROW }}
       >
-        {lines.map(({ row: { solve, no }, index }) => {
+        {lines.map(({ row: { solve, no, ao5 }, index }) => {
           const older = rows[index - loaded.first + 1];
           const startsDay =
             !older || dayKey(older.solve.startedAt) !== dayKey(solve.startedAt);
@@ -413,9 +501,20 @@ function Lines({
                 <span data-part="history-time">
                   {formatFileResult(solve, precision)}
                 </span>
+                {/* On a phone the line also carries the average of five at that solve,
+                    what cost it time, and a sign for a comment (design/history.css). */}
+                <span data-part="history-ao5">
+                  {formatAverage(ao5, { precision })}
+                </span>
+                <span data-part="history-mark">
+                  {solve.mark ? words.mark.names[solve.mark] : null}
+                </span>
                 <span data-part="history-comment">
                   {solve.comment !== null &&
-                    `${words.commentPrefix}${solve.comment}`}
+                    // A phone's line keeps the sign; the words are in the solve's window.
+                    (foot
+                      ? words.commentPrefix.trim()
+                      : `${words.commentPrefix}${solve.comment}`)}
                 </span>
                 {/* Two forms of the day, one shown by the line's width; the other is
                     display: none, so neither a screen reader nor a copy meets it. */}

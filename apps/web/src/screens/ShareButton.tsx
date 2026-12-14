@@ -9,12 +9,15 @@ export function ShareButton({
   text,
   label,
   look,
+  onPress,
 }: {
   /** Read on the press, so it is the text as it stands then. */
   text: () => string;
   label: string;
   /** Its shared look beside its Copy (`data-look`, `data-size`), where it has one. */
   look?: Record<string, string>;
+  /** Also run on the press (a menu that closes). */
+  onPress?: () => void;
 }) {
   const [can] = useState(canShareText);
   const [open, setOpen] = useState(false);
@@ -28,6 +31,7 @@ export function ShareButton({
       aria-disabled={open || undefined}
       onClick={() => {
         if (open) return;
+        onPress?.();
         setOpen(true);
         void shareText(text()).finally(() => setOpen(false));
       }}

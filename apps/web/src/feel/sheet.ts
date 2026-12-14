@@ -27,7 +27,8 @@ export const SHEETS = [
   "solve-window",
   "scramble-reading",
 ]
-  .map((part) => `dialog[open][data-part="${part}"]`)
+  // A sheet with stops of its own (feel/detent-sheet.ts) follows the finger itself.
+  .map((part) => `dialog[open][data-part="${part}"]:not([data-detents])`)
   .join(", ");
 
 /** The words that close a sheet: they send it down before they act. */

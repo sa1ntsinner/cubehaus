@@ -3156,11 +3156,11 @@ main[data-touch-phone] > [data-part="file"][data-more] > [data-part="solves"] {
     #000 calc(1 * var(--row, 27px))
   );
 }
-/* The grabber: a short rounded bar centred over the times' column, the system's sign for
-   "pull", just over the faded half line. Its target is a finger's: the strip right over
-   the times, as wide as their column and 44 px high (2026-12-13, the audit: the half line
-   alone was a 72 × 14 target). The strip is the file's; the rest of the middle stays the
-   timer's (e2e/landscape.spec.ts). */
+/* Over the faded half line: no mark (owner, 2026-12-14: the dash "says nothing"), a
+   finger's target as wide as the times' column and 44 px high, that raises the whole
+   session to half the screen. The strip is the file's; the rest of the middle stays the
+   timer's (e2e/landscape.spec.ts). A pull up on the times takes the sheet with the finger
+   (feel/history-grab.ts), so the times no longer scroll under a finger here. */
 [data-action="solves-history"] {
   display: none;
 }
@@ -3195,11 +3195,9 @@ main[data-touch-phone]
   max-height: calc(3 * var(--row, 27px));
   mask-image: none;
 }
-[data-action="solves-history"] > [data-part="grabber"] {
-  width: 32px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--dim);
+/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
+main[data-touch-phone] > [data-part="file"][data-grab] > [data-part="solves"] {
+  touch-action: none;
 }
 main[data-touch-phone] [data-part="solves"] > li {
   grid-template-columns: minmax(0, 1fr) auto;

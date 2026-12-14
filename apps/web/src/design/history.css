@@ -31,9 +31,19 @@ dialog[data-part="solve-history"][open] {
   flex-direction: column;
 }
 @media (prefers-reduced-motion: no-preference) {
-  dialog[data-part="solve-history"][open] {
+  dialog[data-part="solve-history"][open]:not([data-detents]) {
     animation: sheet-in 110ms var(--ease);
   }
+}
+/* The panel is the sheet's body; only a phone's sheet gives it a shape of its own. */
+[data-part="history-panel"] {
+  display: contents;
+}
+[data-part="history-veil"],
+[data-part="history-handle"],
+[data-part="history-ao5"],
+[data-part="history-mark"] {
+  display: none;
 }
 
 /* The way back and the name: one row, the name centred on the screen as a title is. */
@@ -301,4 +311,163 @@ li[data-penalty="dnf"] [data-part="history-time"] {
   [data-action="history-show"]:hover {
     background: var(--line);
   }
+}
+
+/*
+ * A phone (owner on the iPhone, 2026-12-14: "I expected to drag it and so grow the number
+ * of previous solves shown"): the sheet follows the finger from the strip of last times
+ * and stops at half the screen and at the whole of it (feel/detent-sheet.ts). Its place is
+ * its top edge, `--top`: the solves stand still at the foot, newest nearest the thumb,
+ * and the edge rising over them shows more of them; the head rides on the edge. The timer
+ * behind dims with it (`--shown`), and a tap on it puts the sheet away.
+ */
+dialog[data-part="solve-history"][data-detents] {
+  --safe-top: env(safe-area-inset-top);
+  --sheet-r: 16px;
+  padding: 0;
+  background: transparent;
+  /* Clip, not hidden: a hidden box still scrolls from code, and a browser taking the field's
+   * focus while the head still rides low scrolls the whole sheet up to show it (WebKit held
+   * it there for half a second, the newest line above the screen). A clipped box has no
+   * scroll to give; the edge brings the field up itself. */
+  overflow: clip;
+}
+dialog[data-part="solve-history"][data-detents]::backdrop {
+  background: transparent;
+}
+[data-detents] > [data-part="history-veil"] {
+  display: block;
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  opacity: var(--shown, 0);
+}
+[data-detents] > [data-part="history-panel"] {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  overflow: clip;
+  clip-path: inset(
+    var(--top, 100%) 0 0 0 round var(--sheet-r) var(--sheet-r) 0 0
+  );
+}
+[data-detents] [data-part="history-head"] {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  padding-top: 0;
+  border-radius: var(--sheet-r) var(--sheet-r) 0 0;
+  /* The sheet's edge on a dark ground, where the panel meets the dimmed timer. */
+  box-shadow: inset 0 1px 0 var(--line);
+  background: var(--ground);
+  translate: 0 var(--top, 100%);
+}
+/* One row under the handle: the way back and the search beside it. The session's name is
+   for a screen reader only: the sheet rose from that session's own times. */
+dialog[data-detents] [data-part="history-head"] {
+  grid-template-columns: max-content minmax(0, 1fr);
+  padding-bottom: var(--s2);
+}
+[data-detents] [data-part="history-head"] > h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+dialog[data-detents] [data-part="history-find"] {
+  grid-column: 2;
+  margin-top: 0;
+}
+/* Under the head the lines fade in, so a line cut at the sheet's edge reads as the list
+   going on; on that faded edge, right over its figures, the right column's name. */
+[data-detents] [data-part="history-head"]::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 34px;
+  background: linear-gradient(var(--ground) 18px, transparent);
+  pointer-events: none;
+}
+[data-detents] [data-part="history-ao5-name"] {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: max(var(--s4), env(safe-area-inset-right));
+  z-index: 1;
+  color: var(--gutter);
+  font: 500 13px / 1 var(--font-mono);
+  pointer-events: none;
+}
+/* The handle: a short bar on the sheet's axis, a finger's height of target. */
+[data-detents] [data-part="history-handle"] {
+  display: grid;
+  grid-column: 1 / -1;
+  place-items: center;
+  height: 20px;
+  margin: 0 calc(-1 * var(--s4));
+  touch-action: none;
+}
+[data-detents] [data-part="history-handle"] > span {
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--gutter);
+}
+/* The lines fill the panel from the foot; at the top stop they start under the head and
+   its named edge. */
+[data-detents] [data-part="history-scroll"] {
+  padding-top: calc(var(--safe-top) + var(--head-h, 132px) + 18px);
+  touch-action: none;
+}
+dialog[data-detents][data-stop="full"] [data-part="history-scroll"] {
+  touch-action: pan-y;
+}
+/* A phone's line, across the width in balance: number and time on the left, then a
+   comment's sign and what cost the solve time; the day where a day starts, and the average
+   of five at that solve on the right edge, where it stands under the time. */
+dialog[data-detents]
+  [data-part="history-lines"]
+  > li
+  > [data-action="history-show"] {
+  grid-template-columns: 3ch 7ch 20px minmax(0, 7ch) minmax(0, 1fr) max-content 7ch;
+  column-gap: var(--s2);
+}
+dialog[data-detents] [data-action="history-show"] > * {
+  grid-row: 1;
+}
+dialog[data-detents] [data-part="history-no"] {
+  grid-column: 1;
+}
+dialog[data-detents] [data-part="history-time"] {
+  grid-column: 2;
+  text-align: end;
+}
+dialog[data-detents] [data-part="history-mark"] {
+  display: block;
+  grid-column: 4;
+  overflow: hidden;
+  color: var(--dim);
+  font: 500 14px var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The comment as its sign alone; its words are in the solve's window and in the search. */
+dialog[data-detents] [data-part="history-comment"] {
+  grid-column: 3;
+  color: var(--gutter);
+  text-overflow: clip;
+}
+dialog[data-detents] [data-part="history-day"] {
+  grid-column: 6;
+}
+dialog[data-detents] [data-part="history-ao5"] {
+  display: block;
+  grid-column: 7;
+  grid-row: 1;
+  color: var(--dim);
+  font: 400 15px var(--font-solid);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }

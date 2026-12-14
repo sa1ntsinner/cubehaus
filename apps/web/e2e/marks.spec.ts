@@ -8,7 +8,7 @@ import {
 } from "./helpers";
 
 // The mark "what cost time" on a solve (DESIGN.md section 7, *The mark*): one key right
-// after a solve, the same key again takes it off; one labelled row in the solve's window,
+// after a solve, the same key again takes it off; one plate in the solve's window,
 // its only place on every platform; a quiet word under the time; the day's and the week's
 // marks in Today; and a bad F2L case put in Mine from the timer, as Algorithms puts it.
 
@@ -78,6 +78,7 @@ async function phone(context: BrowserContext) {
 
 /** A finger on the middle of `target` for as long as a person's tap. */
 async function tapFor(page: Page, target: Locator, ms = 120) {
+  await target.scrollIntoViewIfNeeded();
   const box = await target.boundingBox();
   if (!box) throw new Error("no box to tap");
   const cdp = await page.context().newCDPSession(page);
@@ -132,7 +133,7 @@ for (const viewport of [
     expect(
       await word.evaluate((element) => getComputedStyle(element).pointerEvents),
     ).toBe("none");
-    // One tap on the newest line opens its window, with the labelled row.
+    // One tap on the newest line opens its window, with the mark's plate.
     await tapFor(
       page,
       page.locator(
@@ -149,27 +150,31 @@ for (const viewport of [
           .map((animation) => animation.finished.catch(() => undefined)),
       ),
     );
-    const place = window.locator('[data-part="solve-marks-place"]');
-    await expect(place).toContainText("What cost time");
-    const row = place.locator('[data-part="solve-marks"]');
-    await expect(row.locator('[data-action="mark-f2l"]')).toHaveAttribute(
-      "aria-pressed",
+    // One plate names the mark and opens the five names; F2L is ticked.
+    const plate = window.locator('[data-action="solve-mark"]');
+    await expect(plate).toHaveText("F2L");
+    const menu = window.locator('[data-part="pop-menu"]');
+    await tapFor(page, plate);
+    await expect(menu.locator('[data-action="mark-f2l"]')).toHaveAttribute(
+      "aria-checked",
       "true",
     );
-    // `Which case?` beside an F2L mark.
-    await expect(place.locator('[data-action="mark-case"]')).toBeVisible();
+    // `Which case?` under an F2L mark.
+    await expect(menu.locator('[data-action="mark-case"]')).toBeVisible();
     // A press as long as a hold to start sets the mark, and starts nothing.
-    await tapFor(page, row.locator('[data-action="mark-cross"]'), 700);
-    await expect(row.locator('[data-action="mark-cross"]')).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(place.locator('[data-action="mark-case"]')).toHaveCount(0);
-    // The same again takes it off.
-    await tapFor(page, row.locator('[data-action="mark-cross"]'), 700);
-    await expect(row.locator("[aria-pressed=true]")).toHaveCount(0);
-    await tapFor(page, row.locator('[data-action="mark-f2l"]'));
-    await tapFor(page, place.locator('[data-action="mark-case"]'));
+    await tapFor(page, menu.locator('[data-action="mark-cross"]'), 700);
+    await expect(menu).toHaveCount(0);
+    await expect(plate).toHaveText("Cross");
+    await tapFor(page, plate);
+    await expect(menu.locator('[data-action="mark-case"]')).toHaveCount(0);
+    // The same again takes it off: the plate asks.
+    await tapFor(page, menu.locator('[data-action="mark-cross"]'), 700);
+    await expect(plate).toHaveText("What cost time?");
+    await tapFor(page, plate);
+    await tapFor(page, menu.locator('[data-action="mark-f2l"]'));
+    await expect(plate).toHaveText("F2L");
+    await tapFor(page, plate);
+    await tapFor(page, menu.locator('[data-action="mark-case"]'));
     const sheet = page.locator('dialog[data-part="f2l-cases"]');
     await expect(sheet).toBeVisible();
     // The sheet has the keys from its first frame, before its cases arrive: Esc is its.
@@ -192,7 +197,7 @@ for (const viewport of [
     await context.close();
   });
 
-test("the mark is changed later in the solve's window, with its row and its keys", async ({
+test("the mark is changed later in the solve's window, with its plate and its keys", async ({
   page,
 }) => {
   await page.goto("/?state=goals-marks&now=2026-12-10T18:00");
@@ -201,23 +206,25 @@ test("the mark is changed later in the solve's window, with its row and its keys
   await page.keyboard.press("Enter");
   const window = page.locator('dialog[data-part="solve-window"]');
   await expect(window).toBeVisible();
-  const row = window.locator('[data-part="solve-marks"]');
-  await expect(row.locator('[data-action="mark-f2l"]')).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await row.locator('[data-action="mark-oll"]').click();
-  await expect(row.locator('[data-action="mark-oll"]')).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  const plate = window.locator('[data-action="solve-mark"]');
+  await expect(plate).toHaveText("F2L");
+  // The plate opens the names; the keys walk them and Enter sets one.
+  await plate.focus();
+  await page.keyboard.press("Enter");
+  const menu = window.locator('[data-part="pop-menu"]');
+  await expect(menu.locator('[data-action="mark-cross"]')).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.locator('[data-action="mark-oll"]')).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await expect(plate).toHaveText("OLL");
+  await expect(plate).toBeFocused();
+  // The window's own keys set it too.
   await page.keyboard.press("Digit6");
-  await expect(row.locator('[data-action="mark-lockup"]')).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(plate).toHaveText("Lockup");
   await page.keyboard.press("Digit6");
-  await expect(row.locator("[aria-pressed=true]")).toHaveCount(0);
+  await expect(plate).toHaveText("What cost time?");
   await page.keyboard.press("Escape");
   await expect(window).toHaveCount(0);
   await expect(timeMark(page)).toHaveCount(0);

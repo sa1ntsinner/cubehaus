@@ -1,27 +1,11 @@
 /*
  * The mark "what cost time" (DESIGN.md section 7, *The mark*). It is set in one place on
- * every platform, the solve's window: one labelled row, the label, the five plates and,
- * for F2L, `Which case?`. The keys set it on the timer too. Under the time it stands as one
- * quiet word; on a touch phone that word is no control and lets a finger through to the
- * timer, whose middle it is.
+ * every platform, the solve's window: one plate that names it and opens the five names
+ * and, for F2L, `Which case?` (design/solve-window.css). The keys set it on the timer
+ * too. Under the time it stands as one quiet word; on a touch phone that word is no
+ * control and lets a finger through to the timer, whose middle it is.
  */
 
-[data-part="solve-marks-place"] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  column-gap: var(--s3);
-  row-gap: var(--s2);
-  max-width: 100%;
-  /* The plates' row scrolls when it cannot fit: it must not hold the window wider. */
-  min-width: 0;
-}
-[data-part="solve-marks-label"] {
-  font-size: 15px;
-  color: var(--dim);
-  white-space: nowrap;
-}
 [data-part="time-mark"] {
   display: flex;
   align-items: baseline;

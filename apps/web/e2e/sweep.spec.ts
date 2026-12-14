@@ -29,6 +29,7 @@ test("the sweep copies a solve into its test clipboard", async ({ page }) => {
     true,
   );
   await page.locator('[data-action="solve-show"]').first().click();
+  await page.locator('[data-action="solve-more"]').click();
   await page.locator('[data-action="solve-copy"]').click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))

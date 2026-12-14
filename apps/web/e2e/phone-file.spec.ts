@@ -4,8 +4,9 @@ import { expect, test } from "./fixtures";
 // The last times over ao5 and ao12 on a phone (DESIGN.md section 4; owner, 2026-12-12:
 // "only three are visible; it is not even clear one can scroll up"). With more than three
 // solves the list shows three whole lines and the lower part of a fourth, fading into the
-// ground at its top, and a grabber's strip right over it opens the whole session: a tap,
-// or a pull up.
+// ground at its top. The whole session rises from them as a sheet (owner, 2026-12-14: "I
+// expected to drag it"): a pull up on the times takes it with the finger to half the
+// screen or the whole of it, a tap over them raises it to half.
 
 async function phone(
   context: BrowserContext,
@@ -64,7 +65,7 @@ for (const viewport of [
     );
     test.use({ viewport, hasTouch: true, isMobile: true });
 
-    test("more than three solves: a fourth line fades out over three, and the grabber opens the whole session", async ({
+    test("more than three solves: a fourth line fades out over three, and the whole session rises from the times", async ({
       context,
     }) => {
       const { page, main } = await phone(
@@ -73,8 +74,8 @@ for (const viewport of [
       );
       const file = page.locator('main > [data-part="file"]');
       const list = file.locator('[data-part="solves"]');
-      const grabber = file.locator('[data-action="solves-history"]');
-      await expect(grabber).toBeVisible();
+      const opener = file.locator('[data-action="solves-history"]');
+      await expect(opener).toBeVisible();
       // Three whole lines and more than a half: the list is taller than three rows and
       // shorter than four, and its top is masked.
       const { height, row, mask } = await list.evaluate((element) => {
@@ -88,9 +89,10 @@ for (const viewport of [
       expect(height).toBeGreaterThan(3.4 * row);
       expect(height).toBeLessThan(3.6 * row);
       expect(mask).toContain("linear-gradient");
-      // The grabber is a finger's strip right over the times, as wide as their column.
+      // The tap's target is a finger's strip right over the times, as wide as their column,
+      // with no mark of its own.
       const [grab, column] = await Promise.all([
-        grabber.boundingBox(),
+        opener.boundingBox(),
         list.boundingBox(),
       ]);
       if (!grab || !column) throw new Error("no box");
@@ -99,18 +101,24 @@ for (const viewport of [
       expect(grab.height).toBeLessThanOrEqual(48);
       expect(Math.abs(grab.x - column.x)).toBeLessThanOrEqual(1);
       expect(Math.abs(grab.width - column.width)).toBeLessThanOrEqual(1);
-      // A tap on it opens the whole session; leaving goes back to the timer at rest.
-      const at = await centre(grabber);
+      expect(
+        await opener.evaluate((element) => element.childElementCount),
+      ).toBe(0);
+      // A tap on it raises the whole session to half; leaving goes back to the timer.
+      const at = await centre(opener);
       await finger(page, at.x, at.y);
       const history = page.locator('dialog[data-part="solve-history"]');
       await expect(history).toBeVisible();
+      await expect(history).toHaveAttribute("data-stop", "half");
       await expect(main).not.toHaveAttribute("data-inspecting", /.*/);
       await page.keyboard.press("Escape");
       await expect(history).toHaveCount(0);
       await page.waitForTimeout(400);
-      // A pull up from it, held as long as a hold to start, opens it too and starts nothing.
-      await finger(page, at.x, at.y, -60, 700);
-      await expect(history).toBeVisible();
+      // A short slow pull up on the times, held as long as a hold to start, opens it at
+      // half too and starts nothing.
+      const times = await centre(list);
+      await finger(page, times.x, times.y, -60, 700);
+      await expect(history).toHaveAttribute("data-stop", "half");
       await expect(main).toHaveAttribute("data-phase", /idle|stopped/);
       await expect(main).not.toHaveAttribute("data-inspecting", /.*/);
       await page.keyboard.press("Escape");
@@ -125,9 +133,88 @@ for (const viewport of [
       ).toBeVisible();
     });
 
-    test("three solves or fewer: no fade and no grabber", async ({
+    test("the sheet follows the finger: up to the top, a tap on its handle, down and away", async ({
       context,
     }) => {
+      test.skip(viewport.width > viewport.height, "a portrait sheet");
+      const { page, main } = await phone(
+        context,
+        "/?state=event-333&rows=40&lang=en",
+      );
+      const list = page.locator(
+        'main > [data-part="file"] > [data-part="solves"]',
+      );
+      const history = page.locator('dialog[data-part="solve-history"]');
+      const top = () =>
+        history.evaluate((element) =>
+          Number.parseFloat(
+            getComputedStyle(element).getPropertyValue("--top"),
+          ),
+        );
+      // Under the finger the sheet's edge follows it.
+      const cdp = await page.context().newCDPSession(page);
+      const from = await centre(list);
+      const touch = (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        y: number,
+      ) =>
+        cdp.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: type === "touchEnd" ? [] : [{ x: from.x, y, id: 1 }],
+        });
+      await touch("touchStart", from.y);
+      for (let y = from.y - 12; y >= from.y - 240; y -= 12) {
+        await touch("touchMove", y);
+        await page.waitForTimeout(16);
+      }
+      await expect(history).toBeVisible();
+      await page.waitForTimeout(100);
+      expect(Math.abs((await top()) - (from.y - 240 - 20))).toBeLessThan(4);
+      // Held still and let go: it settles at the nearest stop, half the screen.
+      await page.waitForTimeout(120);
+      await touch("touchEnd", 0);
+      await expect(history).toHaveAttribute("data-stop", "half");
+      await expect.poll(top).toBeCloseTo(viewport.height / 2, 0);
+      // A tap on the handle takes it to the top, and the lines scroll there.
+      const handle = history.locator('[data-part="history-handle"]');
+      const grip = await centre(handle);
+      await finger(page, grip.x, grip.y);
+      await expect(history).toHaveAttribute("data-stop", "full");
+      await expect.poll(top).toBeLessThan(4);
+      // A flick down on the handle puts it away, back to the timer at rest.
+      const down = await centre(handle);
+      await finger(page, down.x, down.y, 500, 90);
+      await expect(history).toHaveCount(0);
+      await expect(main).toHaveAttribute("data-phase", /idle|stopped/);
+    });
+
+    test("with less motion asked for, it stands at its stops at once", async ({
+      context,
+    }) => {
+      test.skip(viewport.width > viewport.height, "a portrait sheet");
+      const { page } = await phone(
+        context,
+        "/?state=event-333&rows=40&lang=en",
+      );
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const opener = page.locator(
+        'main > [data-part="file"] > [data-action="solves-history"]',
+      );
+      const at = await centre(opener);
+      await finger(page, at.x, at.y);
+      const history = page.locator('dialog[data-part="solve-history"]');
+      await expect(history).toHaveAttribute("data-stop", "half");
+      expect(
+        await history.evaluate((element) =>
+          getComputedStyle(element).getPropertyValue("--top"),
+        ),
+      ).toBe(`${viewport.height / 2}px`);
+      // A tap on the dimmed timer puts it away.
+      await finger(page, viewport.width / 2, 40);
+      await expect(history).toHaveCount(0);
+    });
+
+    test("three solves or fewer: no fade and no sheet", async ({ context }) => {
       const { page } = await phone(context, "/?state=event-333&rows=3&lang=en");
       const file = page.locator('main > [data-part="file"]');
       await expect(file.locator("li[data-solve-id]")).toHaveCount(3);
@@ -143,10 +230,10 @@ for (const viewport of [
   });
 
 // A small phone has no room to spare: the half line would take the middle (the timer's)
-// under half the screen, so the list keeps its three lines and no grabber. The whole
-// session stays in the session's menu.
+// under half the screen, so the list keeps its three lines and no tap strip over them. A
+// pull up on the times still raises the whole session.
 for (const viewport of [{ width: 320, height: 568 }])
-  test(`a phone at ${viewport.width}×${viewport.height}: three lines, no fade, no grabber, the middle kept`, async ({
+  test(`a phone at ${viewport.width}×${viewport.height}: three lines, no fade, no tap strip, the middle kept`, async ({
     browser,
   }) => {
     const context = await browser.newContext({

@@ -541,14 +541,9 @@
       var(--s4)
     );
   }
-  /* The comment keeps the sheet's width; the word for the editor stands under it. */
   [data-part="solve-window-notes"] {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 0;
-  }
-  [data-part="solve-window-notes"]
-    > [data-action="recon-open"]:not([data-part]) {
-    justify-self: start;
   }
   [data-part="recon"] {
     grid-template-columns: minmax(0, 1fr);
@@ -657,14 +652,6 @@
 }
 @media (max-width: 699px) and (max-height: 700px) {
   [data-part="recon-summary"] > [data-part="recon-lines"] {
-    display: none;
-  }
-}
-/* The shortest phones have no room for the flat picture beside the way to the editor,
-   where the cube stands in three dimensions. */
-@media (max-width: 699px) and (max-height: 620px) {
-  [data-part="solve-window-box"]:has([data-action="recon-open"])
-    [data-part="solve-window-picture"] {
     display: none;
   }
 }

@@ -80,6 +80,8 @@ test("steps typed a line each take their names from the cube, and are kept", asy
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(part(page, "recon-summary")).toHaveCount(0);
+  // With none written, the way into the editor is in the window's More.
+  await action(page, "solve-more").click();
   await expect(action(page, "recon-open")).toBeVisible();
 });
 
@@ -256,6 +258,7 @@ test("a comment keeps its lines, and one that is the moves becomes the reconstru
   await comment.fill(moves);
   await comment.press("Enter");
   await expect(comment).toHaveValue(moves);
+  await action(page, "solve-more").click();
   await action(page, "recon-open").click();
   await expect(field(page)).toHaveValue(moves);
   await page.keyboard.press("Escape");
@@ -290,6 +293,7 @@ for (const way of [
     await action(page, "solve-show").first().click();
     const win = page.locator('dialog[data-part="solve-window"]');
     await expect(win).toBeVisible();
+    await win.locator('[data-action="solve-more"]').click();
     await win.locator('[data-action="recon-open"]').click();
     await expect(field(page)).toBeFocused();
     await page.keyboard.type("R U R' U'");

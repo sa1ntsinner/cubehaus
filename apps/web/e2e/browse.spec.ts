@@ -169,10 +169,14 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
   await expect(time).toHaveText("11.50");
   await expect(time).not.toHaveAttribute("data-browsing");
   await expect(stage(page)).not.toHaveAttribute("data-shown-no");
-  // This year's solve has no year in its date.
+  // This year's solve has no year in its date (on the top line of More).
+  await win.locator('[data-action="solve-more"]').click();
   await expect(win.locator("time")).not.toHaveText(
     new RegExp(`\\b${new Date().getFullYear()}\\b`),
   );
+  await page.keyboard.press("Escape");
+  await expect(win.locator('[data-part="pop-menu"]')).toHaveCount(0);
+  await expect(win).toBeVisible();
   await expect(
     win.locator('[data-part="solve-window-scramble"]'),
   ).toBeVisible();
@@ -406,8 +410,9 @@ test("R times a past scramble again; its attempts stay with it and out of the av
   await expect(ao5).toHaveText(sessionAo5 ?? "");
   await press(page, "ArrowUp", 3);
   await expect(stage(page)).toHaveAttribute("data-shown-no", "9");
-  // The pointer's way in: Solve again in the solve's window.
+  // The pointer's way in: Solve again in the solve window's More.
   await page.keyboard.press("Enter");
+  await solveWindow(page).locator('[data-action="solve-more"]').click();
   await solveWindow(page).locator('[data-action="solve-repeat"]').click();
   await expect(solveWindow(page)).toHaveCount(0);
   await expect(attempts).toHaveCount(3);
@@ -513,6 +518,11 @@ test("an older solve opened by a click takes the comment, +2, DNF and delete; th
   await page.keyboard.press("KeyD");
   await expect(row("1")).toHaveAttribute("data-penalty", "dnf");
   await expect(row("2")).toHaveAttribute("data-penalty", "ok");
+  // Delete last in More, set apart.
+  await win.locator('[data-action="solve-more"]').click();
+  await expect(
+    win.locator('[data-part="pop-menu"] > :last-child'),
+  ).toHaveAttribute("data-action", "solve-delete");
   await win.locator('[data-action="solve-delete"]').click();
   await expect(win).toHaveCount(0);
   await expect(solves(page)).toHaveCount(1);
@@ -666,5 +676,61 @@ test.describe("a finger on a solve's line", () => {
       await page.keyboard.press("Escape");
       await expect(solveWindow(page)).toHaveCount(0);
     }
+  });
+});
+
+// The solve window leads with the time and its scramble (owner, 2026-12-14: "too
+// overloaded"): no date on its face, the penalty one small choice, the rest behind More.
+test.describe("the solve window on a phone", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("the date and the rarer actions are behind More; the penalty is one choice", async ({
+    page,
+  }) => {
+    await page.goto("/?state=stat-picker&lang=en");
+    await page
+      .locator(
+        'main > [data-part="file"] li[data-newest] [data-action="solve-show"]',
+      )
+      .tap();
+    const win = solveWindow(page);
+    await expect(win).toBeVisible();
+    await expect(win.locator("time")).toHaveCount(0);
+    // The penalty: OK in use, +2 a tap away, shown on the time at once.
+    await expect(win.locator('[data-action="penalty-ok"]')).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await win.locator('[data-action="penalty-plus2"]').tap();
+    await expect(
+      win.locator('[data-part="solve-window-time"]'),
+    ).toHaveAttribute("data-penalty", "plus2");
+    // More: the date on top, then the actions, Delete last after a hairline.
+    await win.locator('[data-action="solve-more"]').tap();
+    const menu = win.locator('[data-part="pop-menu"]');
+    await expect(
+      menu.locator('[data-part="pop-menu-heading"] time'),
+    ).toBeVisible();
+    await expect(menu.locator('[role="menuitem"]').first()).toHaveAttribute(
+      "data-action",
+      "solve-repeat",
+    );
+    await expect(menu.locator(":scope > :last-child")).toHaveAttribute(
+      "data-action",
+      "solve-delete",
+    );
+    await expect(
+      menu.locator(
+        '[data-part="pop-menu-rule"] + [data-action="solve-delete"]',
+      ),
+    ).toHaveCount(1);
+    // A tap beside it closes it and does nothing else: the window stays.
+    await page.touchscreen.tap(340, 300);
+    await expect(menu).toHaveCount(0);
+    await expect(win).toBeVisible();
   });
 });

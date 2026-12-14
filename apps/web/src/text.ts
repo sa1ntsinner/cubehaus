@@ -39,6 +39,8 @@ const en = {
     copy: "Copy",
     share: "Share",
     inspection: "inspection",
+    // The one plate that holds the solve's rarer actions and its date.
+    more: "More",
   },
   // How a solve was solved, move by move (screens/Reconstruction.tsx).
   recon: {
@@ -201,6 +203,8 @@ const en = {
   undoMark: "Change mark",
   mark: {
     label: "What cost time",
+    // The solve window's plate before a mark is set: a short question.
+    ask: "What cost time?",
     names: {
       cross: "Cross",
       f2l: "F2L",
@@ -1398,6 +1402,7 @@ const ru: Text = {
     copy: "Копировать",
     share: "Поделиться",
     inspection: "инспекция",
+    more: "Ещё",
   },
   recon: {
     title: "Реконструкция",
@@ -1550,6 +1555,7 @@ const ru: Text = {
   undoMark: "Смена отметки",
   mark: {
     label: "Что стоило времени",
+    ask: "Что подвело?",
     names: {
       cross: "Крест",
       f2l: "F2L",

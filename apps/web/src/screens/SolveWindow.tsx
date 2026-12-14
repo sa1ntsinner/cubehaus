@@ -4,6 +4,7 @@ import {
   formatTime,
   hasTimePenalty,
   marksFor,
+  type Penalty,
   penaltyOf,
   SOLVE_MARKS,
   type Solve,
@@ -28,8 +29,10 @@ import { movesUpTo, pictureSupport } from "../scramble/picture";
 import type { Text } from "../text";
 import { type Exercise, type NamedCase, practiceOf } from "../weak/spots";
 import { formatFileResult, spokenResult } from "./file-result";
-import { MarkRow } from "./MarkRow";
+import { markTip } from "./MarkRow";
+import { PopMenu } from "./PopMenu";
 import { ReconEditor, ReconSummary } from "./Reconstruction";
+import { Segmented } from "./Segmented";
 import { ShareButton } from "./ShareButton";
 import { Moves, noteOf, SplitLine, solveDate } from "./Timer";
 import { isSheet, useWindowShell } from "./window-shell";
@@ -318,6 +321,9 @@ function Content({
 }) {
   const precision = view.settings.precision;
   const keymap = view.keymap;
+  const penaltyChoices: readonly Penalty[] = hasTimePenalty(solve.event)
+    ? ["ok", "plus2", "dnf"]
+    : ["ok", "dnf"];
   // What cost the solve its time: the 3×3's, never a repeat's (MarkRow.tsx).
   const markable = marksFor(solve.event) && solve.repeatOf === undefined;
   const count = Math.max(view.stats.count, no);
@@ -605,6 +611,96 @@ function Content({
           aria-disabled={last || undefined}
           onClick={() => onStep(1)}
         />
+        {/* The rarer actions and the solve's date, behind one plate at the start of the
+            head, opposite the way out. */}
+        <PopMenu
+          part="solve-more"
+          label={words.solveWindow.more}
+          look={{ "data-look": "icon" }}
+          trigger={<span data-part="more-dots" aria-hidden="true" />}
+          side="below-start"
+          heading={
+            <>
+              <time dateTime={new Date(solve.startedAt).toISOString()}>
+                {solveDate(solve.startedAt, words.language)}
+              </time>
+              {solve.inspectionMs !== null && kind === "time" && (
+                <span data-fact="inspection">
+                  {words.solveWindow.inspection}{" "}
+                  {formatTime(solve.inspectionMs, { precision })}
+                </span>
+              )}
+            </>
+          }
+        >
+          {(close) => (
+            <>
+              {again && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-action="solve-repeat"
+                  onClick={() => {
+                    close();
+                    again();
+                  }}
+                >
+                  {words.repeat.action}
+                </button>
+              )}
+              {cube !== undefined && !hasRecon && (
+                // The editor of a solve not yet reconstructed: a quiet way in, here; a
+                // reconstruction once written stands on the solve's face.
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-action="recon-open"
+                  onClick={() => {
+                    close();
+                    turn(true);
+                  }}
+                >
+                  {words.recon.title}
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                data-action="solve-copy"
+                onClick={() => {
+                  copy();
+                  // The word turns to Copied for a moment, then the list goes.
+                  setTimeout(close, 700);
+                }}
+              >
+                {copied === "done"
+                  ? words.history.copied
+                  : copied === "failed"
+                    ? words.history.copyFailed
+                    : words.solveWindow.copy}
+              </button>
+              <ShareButton
+                label={words.solveWindow.share}
+                look={{ role: "menuitem" }}
+                text={() => formatSolveLine(solve, precision)}
+                onPress={close}
+              />
+              <hr data-part="pop-menu-rule" />
+              <button
+                type="button"
+                role="menuitem"
+                data-action="solve-delete"
+                data-tone="danger"
+                onClick={() => {
+                  close();
+                  remove();
+                }}
+              >
+                {words.deleteSolve}
+              </button>
+            </>
+          )}
+        </PopMenu>
         <button
           type="button"
           data-action="dialog-close"
@@ -704,17 +800,6 @@ function Content({
               precision={precision}
             />
           )}
-          <p data-part="solve-window-facts">
-            <time dateTime={new Date(solve.startedAt).toISOString()}>
-              {solveDate(solve.startedAt, words.language)}
-            </time>
-            {solve.inspectionMs !== null && kind === "time" && (
-              <span data-fact="inspection">
-                {words.solveWindow.inspection}{" "}
-                {formatTime(solve.inspectionMs, { precision })}
-              </span>
-            )}
-          </p>
         </div>
         {hasPicture && (
           <SolvePicture
@@ -735,18 +820,6 @@ function Content({
           onKeep={(next) => void app.setComment(solve, next)}
           onDone={() => box.current?.focus({ preventScroll: true })}
         />
-        {cube !== undefined && !hasRecon && (
-          // One quiet word: the editor is behind it, not on the solve's face.
-          <button
-            type="button"
-            data-action="recon-open"
-            data-look="plate"
-            data-size="compact"
-            onClick={() => turn(true)}
-          >
-            {words.recon.title}
-          </button>
-        )}
         {cube !== undefined && hasRecon && (
           <ReconSummary
             solve={solve}
@@ -757,100 +830,121 @@ function Content({
           />
         )}
       </div>
-      {markable && (
-        <MarkRow
-          part="solve-marks"
-          mark={solve.mark}
-          words={words}
-          keymap={keymap}
-          language={words.language}
-          onMark={(mark) => void app.setMark(solve, mark)}
-          onCase={onCase && (() => onCase(scrolled()))}
+      {/* Under the thumb, two small choices: the penalty, and what cost the time. */}
+      <div data-part="solve-window-choices">
+        <Segmented
+          part="solve-penalty"
+          size="compact"
+          options={penaltyChoices}
+          value={penaltyOf(solve)}
+          label={words.penaltyChoice}
+          name={(id) =>
+            id === "ok"
+              ? words.penaltyOkShort
+              : id === "plus2"
+                ? words.penaltyPlus2
+                : words.penaltyDnf
+          }
+          item={(id) => ({
+            "data-action": `penalty-${id}`,
+            "aria-label": id === "ok" ? words.penaltyOk : undefined,
+          })}
+          onChange={(id) => void app.penalty(solve, id, true)}
         />
-      )}
-      <div data-part="solve-window-actions">
-        {again && (
-          <button
-            type="button"
-            data-action="solve-repeat"
-            data-look="plate"
-            onClick={again}
-          >
-            {words.repeat.action}
-          </button>
-        )}
-        {exercise && practice && (
-          <button
-            type="button"
-            data-action="solve-practise"
-            data-look="plate"
-            data-size="compact"
-            onClick={() => {
-              const at = scrolled();
-              onLeave(() =>
-                practice.onOpen(exercise.exercise, { id: solve.id, no }, at),
-              );
+        {markable && (
+          <PopMenu
+            part="solve-mark"
+            label={
+              solve.mark
+                ? `${words.mark.label}: ${words.mark.names[solve.mark]}`
+                : words.mark.label
+            }
+            look={{
+              "data-look": "plate",
+              "data-size": "compact",
+              "data-set": solve.mark ? "" : undefined,
             }}
+            trigger={
+              <>
+                <span>
+                  {solve.mark ? words.mark.names[solve.mark] : words.mark.ask}
+                </span>
+                <svg
+                  data-part="plate-chevron"
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M6 15l6-6 6 6" />
+                </svg>
+              </>
+            }
+            side="above-end"
           >
-            {exercise.label}
-          </button>
+            {(close) => (
+              <>
+                {SOLVE_MARKS.map((each) => (
+                  <button
+                    key={each}
+                    type="button"
+                    role="menuitemradio"
+                    data-action={`mark-${each}`}
+                    aria-checked={solve.mark === each}
+                    title={markTip(words, keymap, words.language, each)}
+                    onClick={() => {
+                      close();
+                      void app.setMark(solve, toggleMark(solve.mark, each));
+                    }}
+                  >
+                    {words.mark.names[each]}
+                  </button>
+                ))}
+                {((solve.mark === "f2l" && onCase) ||
+                  (exercise && practice)) && <hr data-part="pop-menu-rule" />}
+                {solve.mark === "f2l" && onCase && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-action="mark-case"
+                    aria-haspopup="dialog"
+                    title={markTip(words, keymap, words.language, "case")}
+                    onClick={() => {
+                      close();
+                      onCase(scrolled());
+                    }}
+                  >
+                    {words.mark.which}
+                  </button>
+                )}
+                {/* From the mistake to its exercise, where the mark is. */}
+                {exercise && practice && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-action="solve-practise"
+                    onClick={() => {
+                      close();
+                      const at = scrolled();
+                      onLeave(() =>
+                        practice.onOpen(
+                          exercise.exercise,
+                          { id: solve.id, no },
+                          at,
+                        ),
+                      );
+                    }}
+                  >
+                    {exercise.label}
+                  </button>
+                )}
+              </>
+            )}
+          </PopMenu>
         )}
-        {hasTimePenalty(solve.event) && (
-          <button
-            type="button"
-            data-action="penalty-plus2"
-            data-look="toggle"
-            data-size="compact"
-            data-label={words.penaltyPlus2}
-            aria-pressed={solve.plus2 > 0}
-            onClick={() => void app.penalty(solve, "plus2")}
-          >
-            {words.penaltyPlus2}
-          </button>
-        )}
-        <button
-          type="button"
-          data-action="penalty-dnf"
-          data-look="toggle"
-          data-size="compact"
-          data-label={words.penaltyDnf}
-          aria-pressed={solve.dnf}
-          onClick={() => void app.penalty(solve, "dnf")}
-        >
-          {words.penaltyDnf}
-        </button>
-        <button
-          type="button"
-          data-action="solve-copy"
-          data-look="plate"
-          data-size="compact"
-          onClick={copy}
-        >
-          {/* Both words keep their room, so the row does not move when one gives way. */}
-          <span data-shown={copied === null || undefined}>
-            {words.solveWindow.copy}
-          </span>
-          <span data-shown={copied !== null || undefined} aria-hidden="true">
-            {copied === "failed"
-              ? words.history.copyFailed
-              : words.history.copied}
-          </span>
-        </button>
-        <ShareButton
-          label={words.solveWindow.share}
-          look={{ "data-look": "plate", "data-size": "compact" }}
-          text={() => formatSolveLine(solve, precision)}
-        />
-        <button
-          type="button"
-          data-action="solve-delete"
-          data-look="plate"
-          data-size="compact"
-          data-tone="quiet"
-          onClick={remove}
-        >
-          {words.deleteSolve}
-        </button>
       </div>
       <p data-heard role="status">
         {copied === "done"

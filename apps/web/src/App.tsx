@@ -225,8 +225,11 @@ const [Help, warmHelp] = warm(() =>
 const [Palette, warmPalette] = warm(() =>
   import("./keys/Palette").then(({ Palette }) => Palette),
 );
+// Fetched as a finger comes down on a phone's last times, so the sheet a pull raises is
+// there by the time the pull is one (screens/SolveList.tsx).
+const loadSolveHistory = () => import("./screens/SolveHistory");
 const SolveHistory = lazy(() =>
-  import("./screens/SolveHistory").then(({ SolveHistory }) => ({
+  loadSolveHistory().then(({ SolveHistory }) => ({
     default: SolveHistory,
   })),
 );
@@ -1647,6 +1650,11 @@ function TimerPage({
   const timerEnabled =
     !drillBlocked &&
     (!entry || (isMulti && scramble !== null && measuredMs === undefined));
+  // Where a phone's whole session opens: to the top from the session's menu, to half from
+  // a tap over the last times, with the finger from a pull on them (feel/detent-sheet.ts).
+  const [historyStop, setHistoryStop] = useState<"half" | "full" | "grab">(
+    "full",
+  );
   const [modal, setModal] = useState<
     | "palette"
     | "help"
@@ -3106,7 +3114,9 @@ function TimerPage({
         );
     },
     "session.history": () => {
-      if (editable) openDialog("history");
+      if (!editable) return;
+      setHistoryStop("full");
+      openDialog("history");
     },
     "recon.own": () => {
       if (editable) openDialog("own");
@@ -4227,6 +4237,7 @@ function TimerPage({
             app={app}
             view={view}
             words={words}
+            detents={phone ? historyStop : undefined}
             onClose={closeDialog}
             onRepeat={() => {
               dialogOpener.current = null;
@@ -4300,9 +4311,13 @@ function TimerPage({
         onOpen={openSolve}
         onHistory={
           phone && editable
-            ? (opener) => openDialog("history", opener)
+            ? (opener, stop) => {
+                setHistoryStop(stop);
+                openDialog("history", opener);
+              }
             : undefined
         }
+        onHistoryNear={loadSolveHistory}
         peek={peeking}
       />
       {view.settings.layout === "focus" &&
@@ -4361,7 +4376,10 @@ function TimerPage({
           menu={
             editable
               ? {
-                  history: (opener) => openDialog("history", opener),
+                  history: (opener) => {
+                    setHistoryStop("full");
+                    openDialog("history", opener);
+                  },
                   own: (opener) => openDialog("own", opener),
                   rename: (opener) => {
                     setRenameOnOpen(true);

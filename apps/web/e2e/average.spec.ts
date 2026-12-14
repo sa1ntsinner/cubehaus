@@ -824,6 +824,7 @@ test.describe("on a phone with a share sheet", () => {
         { text: expect.stringMatching(/^ao5: 12\.73\n\n1\. \(19\.06\)/) },
       ]);
     await win.locator('[data-action="average-solve"]').first().tap();
+    await solveWindow(page).locator('[data-action="solve-more"]').tap();
     await expect(
       solveWindow(page).locator('[data-action="share"]'),
     ).toBeVisible();

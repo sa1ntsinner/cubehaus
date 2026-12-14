@@ -298,7 +298,9 @@ test.describe("on a phone", () => {
       .toBeLessThanOrEqual(screen.height);
     expect((await sheet.boundingBox())?.y ?? -1).toBeGreaterThanOrEqual(0);
     for (const button of await sheet
-      .locator('[data-part="solve-window-actions"] button')
+      .locator(
+        ':is([data-part="solve-window-choices"], [data-part="solve-window-head"]) button',
+      )
       .all()) {
       const size = await button.boundingBox();
       expect(size?.height ?? 0).toBeGreaterThanOrEqual(44);

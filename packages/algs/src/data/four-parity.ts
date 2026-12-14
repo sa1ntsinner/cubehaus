@@ -825,19 +825,6 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
     "state": "UUUUUUUUUUUUUUUUBLLLFFFBLBBFRRRR",
     "algs": [
       {
-        "moves": "R U' L U2 R' U 3Rw' Rw2 U2 Rw2 Uw2 2R2 Uw2 x",
-        "auf": 1,
-        "metrics": {
-          "moves": 13,
-          "rotations": 1,
-          "wide": 6,
-          "fbd": 0,
-          "left": 1,
-          "regrips": 2,
-          "score": 20.5
-        }
-      },
-      {
         "moves": "R U R' F' R U R' U' R' F R2 U' R' U' 2R2 U2 2R2 Uw2 2R2 Uw2",
         "auf": 0,
         "metrics": {
@@ -848,6 +835,19 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 27.5
+        }
+      },
+      {
+        "moves": "R U' L U2 R' U 3Rw' Rw2 U2 Rw2 Uw2 2R2 Uw2 x",
+        "auf": 1,
+        "metrics": {
+          "moves": 13,
+          "rotations": 1,
+          "wide": 6,
+          "fbd": 0,
+          "left": 1,
+          "regrips": 2,
+          "score": 20.5
         }
       }
     ],
@@ -964,19 +964,6 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
     "state": "UUUUUUUUUUUUUUUURBBLFRRBLFFRBLLF",
     "algs": [
       {
-        "moves": "x' R U' R' D R U R' D' R U R' D R U' R' D' x U' 2R2 U2 2R2 Uw2 2R2 Uw2",
-        "auf": 0,
-        "metrics": {
-          "moves": 23,
-          "rotations": 2,
-          "wide": 5,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 8,
-          "score": 39.5
-        }
-      },
-      {
         "moves": "z Rw2 Uw2 R2 Uw2 F R U R' U' R U R' U' R U R' U' F' U2 R2 Uw2 Rw2 z'",
         "auf": 0,
         "metrics": {
@@ -987,6 +974,19 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 33.5
+        }
+      },
+      {
+        "moves": "x' R U' R' D R U R' D' R U R' D R U' R' D' x U' 2R2 U2 2R2 Uw2 2R2 Uw2",
+        "auf": 0,
+        "metrics": {
+          "moves": 23,
+          "rotations": 2,
+          "wide": 5,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 8,
+          "score": 39.5
         }
       }
     ],

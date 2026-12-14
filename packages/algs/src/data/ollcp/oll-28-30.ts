@@ -186,16 +186,16 @@ export const OLLCP_28_30: readonly OllcpCaseData[] = [
     "state": "2310110013020000",
     "algs": [
       {
-        "moves": "r U' L U2 R' U R U2 L2 x'",
-        "auf": 0,
+        "moves": "x' R2 U R' F' R U R' U' R' F R2 U' R' U' R' x",
+        "auf": 3,
         "metrics": {
-          "moves": 9,
-          "rotations": 1,
-          "wide": 1,
-          "fbd": 0,
-          "left": 2,
-          "regrips": 3,
-          "score": 15.5
+          "moves": 15,
+          "rotations": 2,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 24
         }
       },
       {
@@ -212,16 +212,16 @@ export const OLLCP_28_30: readonly OllcpCaseData[] = [
         }
       },
       {
-        "moves": "R U R2 U' R F R' F' U R U2 R U R'",
+        "moves": "r U' L U2 R' U R U2 L2 x'",
         "auf": 0,
         "metrics": {
-          "moves": 14,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 19
+          "moves": 9,
+          "rotations": 1,
+          "wide": 1,
+          "fbd": 0,
+          "left": 2,
+          "regrips": 3,
+          "score": 15.5
         }
       }
     ],
@@ -525,6 +525,19 @@ export const OLLCP_28_30: readonly OllcpCaseData[] = [
     "state": "1230011012301002",
     "algs": [
       {
+        "moves": "F' r U' r2 F r U r' F' r F2",
+        "auf": 2,
+        "metrics": {
+          "moves": 11,
+          "rotations": 0,
+          "wide": 5,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 6,
+          "score": 21.5
+        }
+      },
+      {
         "moves": "R' F R' F r U' R U' R U' r' F",
         "auf": 1,
         "metrics": {
@@ -549,19 +562,6 @@ export const OLLCP_28_30: readonly OllcpCaseData[] = [
           "regrips": 4,
           "score": 17.5
         }
-      },
-      {
-        "moves": "F U2 F' U' F U' R U R' U' R U R' U' F'",
-        "auf": 0,
-        "metrics": {
-          "moves": 15,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 2,
-          "score": 19
-        }
       }
     ],
     "retiredAlgs": [
@@ -576,6 +576,19 @@ export const OLLCP_28_30: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18.5
+        }
+      },
+      {
+        "moves": "F U2 F' U' F U' R U R' U' R U R' U' F'",
+        "auf": 0,
+        "metrics": {
+          "moves": 15,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 2,
+          "score": 19
         }
       }
     ],

@@ -372,6 +372,7 @@ export function buildOllcp(
         {
           established: publicMoves(`ollcp-${entry.key}`)[0],
           isPublic: isListed,
+          listLeads: true,
         },
       ),
       recognise: null,

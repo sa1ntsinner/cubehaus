@@ -577,10 +577,13 @@ describe("trainer sets", () => {
     expect(new Set(views.flatMap((v) => [...v])).size).toBe(
       views.reduce((n, v) => n + v.size, 0),
     );
-    // Sune's own case: the corners in place, solved by Sune.
-    expect(cases.find((c) => c.label === "OLL 27-1")?.algs[0]?.moves).toBe(
-      "R U R' U R U2 R'",
-    );
+    // Sune's own case: the corners in place, solved by a Sune. The public list's first
+    // for it is the left-hand Sune, from the opposite side (U2); the right one follows.
+    const sune = cases.find((c) => c.label === "OLL 27-1");
+    expect(sune?.algs.slice(0, 2).map((a) => [a.moves, a.auf])).toEqual([
+      ["L U L' U L U2 L'", 2],
+      ["R U R' U R U2 R'", 0],
+    ]);
     // Our search finds the same candidates again for a sample of cases (the whole search
     // is ollcp-search.test.ts, behind ALGS_SEARCH=1).
     const t = tables(puzzle, "solved");

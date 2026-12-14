@@ -233,19 +233,6 @@ export const OLLCP_04_06: readonly OllcpCaseData[] = [
     "state": "0231111113201011",
     "algs": [
       {
-        "moves": "R' F R F' U' R' D' r U r' D R",
-        "auf": 3,
-        "metrics": {
-          "moves": 12,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 8,
-          "score": 23
-        }
-      },
-      {
         "moves": "R' F R F' U' S R' U' R U R S'",
         "auf": 1,
         "metrics": {
@@ -256,6 +243,19 @@ export const OLLCP_04_06: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 5,
           "score": 20
+        }
+      },
+      {
+        "moves": "R' F R F' U' R' D' r U r' D R",
+        "auf": 3,
+        "metrics": {
+          "moves": 12,
+          "rotations": 0,
+          "wide": 2,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 8,
+          "score": 23
         }
       },
       {
@@ -647,16 +647,16 @@ export const OLLCP_04_06: readonly OllcpCaseData[] = [
     "state": "1023001102130222",
     "algs": [
       {
-        "moves": "r' D R2 U R' U R U' R2 D' r",
-        "auf": 1,
+        "moves": "R U R' U' R' F R F' U' F R U R' U' F'",
+        "auf": 0,
         "metrics": {
-          "moves": 11,
+          "moves": 15,
           "rotations": 0,
-          "wide": 2,
-          "fbd": 2,
+          "wide": 0,
+          "fbd": 4,
           "left": 0,
-          "regrips": 4,
-          "score": 17
+          "regrips": 5,
+          "score": 22
         }
       },
       {
@@ -673,6 +673,21 @@ export const OLLCP_04_06: readonly OllcpCaseData[] = [
         }
       },
       {
+        "moves": "r' D R2 U R' U R U' R2 D' r",
+        "auf": 1,
+        "metrics": {
+          "moves": 11,
+          "rotations": 0,
+          "wide": 2,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 17
+        }
+      }
+    ],
+    "retiredAlgs": [
+      {
         "moves": "F U F' R' F U' F2 U F R",
         "auf": 1,
         "metrics": {
@@ -684,9 +699,7 @@ export const OLLCP_04_06: readonly OllcpCaseData[] = [
           "regrips": 3,
           "score": 15.5
         }
-      }
-    ],
-    "retiredAlgs": [
+      },
       {
         "moves": "R2 U R' F' U F R U' R2 F' U2 F",
         "auf": 0,

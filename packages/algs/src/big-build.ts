@@ -244,6 +244,7 @@ export function buildBig(set: BigSetId): BuiltBig {
             !set.endsWith("l2c") ||
             m === algs[0]?.moves ||
             m.split(" ").some((t) => !/^(Rw|U)[2']?$/.test(t)),
+          listLeads: true,
         },
       ),
       recognise: null,

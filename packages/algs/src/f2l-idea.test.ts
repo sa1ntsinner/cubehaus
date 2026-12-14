@@ -4,6 +4,7 @@ import {
   ideaFacts,
   ideaWords,
   isInsert,
+  MAX_CLOSE,
   type PairAt,
   traceF2l,
 } from "./f2l-idea";
@@ -56,8 +57,19 @@ describe("F2L notes read from the algorithm on the model", () => {
         }
         noted++;
         expect(c.idea, c.label).toEqual(ideaWords(facts));
-        // The insert is the last trigger: X U X' with X a quarter turn of R or F.
-        expect(isInsert(turns.slice(n - 3)), c.label).toBe(true);
+        // The insert is the last trigger, X U X' with X a quarter turn of R or F; or,
+        // where the end is not that trigger, a closing run of at most MAX_CLOSE turns
+        // from the pair's last stand joined on top (F R' F' R, or a last U R').
+        const k = facts.insertTurns;
+        if (isInsert(turns.slice(n - 3))) expect(k, c.label).toBe(3);
+        else {
+          expect(k, c.label).toBeLessThanOrEqual(MAX_CLOSE);
+          expect(facts.insert, c.label).toBe("joined");
+          for (let i = n - k; i <= n; i++)
+            expect((trace[i] as PairAt).joined, `${c.label} at ${i}`).toBe(
+              true,
+            );
+        }
         // The pair is joined at the stated point and stays joined; not just before it.
         for (let i = facts.formed; i <= n; i++)
           expect((trace[i] as PairAt).joined, `${c.label} at ${i}`).toBe(true);
@@ -65,17 +77,17 @@ describe("F2L notes read from the algorithm on the model", () => {
           expect((trace[facts.formed - 1] as PairAt).joined, c.label).toBe(
             false,
           );
-        const before = trace[n - 3] as PairAt;
+        const before = trace[n - k] as PairAt;
         expect(top(before.corner) && top(before.edge), c.label).toBe(true);
         if (facts.insert === "joined") {
           // Joined before the insert begins, as "join them" says.
-          expect(facts.formed, c.label).toBeLessThanOrEqual(n - 3);
+          expect(facts.formed, c.label).toBeLessThanOrEqual(n - k);
         } else {
           // Apart when the insert begins; the insert's own turns join them.
           expect(before.joined, c.label).toBe(false);
           expect(facts.formed, c.label).toBeGreaterThan(n - 3);
         }
-        const setupEnd = facts.insert === "joined" ? facts.formed : n - 3;
+        const setupEnd = facts.insert === "joined" ? facts.formed : n - k;
         if (facts.lift) {
           const at = trace[facts.formed] as PairAt;
           expect(top(at.corner) && top(at.edge), c.label).toBe(false);

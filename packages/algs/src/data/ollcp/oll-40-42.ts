@@ -336,6 +336,19 @@ export const OLLCP_40_42: readonly OllcpCaseData[] = [
     "state": "0231101021300102",
     "algs": [
       {
+        "moves": "F R U R' U' F' R U' L' U R' U' L",
+        "auf": 2,
+        "metrics": {
+          "moves": 13,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 2,
+          "regrips": 6,
+          "score": 21
+        }
+      },
+      {
         "moves": "f U R U' R2 D' R U R' D R U' f'",
         "auf": 2,
         "metrics": {
@@ -346,19 +359,6 @@ export const OLLCP_40_42: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 6,
           "score": 22
-        }
-      },
-      {
-        "moves": "R U' R' U R U R' U' F' U F U' R U R'",
-        "auf": 2,
-        "metrics": {
-          "moves": 15,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 18
         }
       },
       {
@@ -386,6 +386,19 @@ export const OLLCP_40_42: readonly OllcpCaseData[] = [
           "fbd": 2,
           "left": 0,
           "regrips": 3,
+          "score": 18
+        }
+      },
+      {
+        "moves": "R U' R' U R U R' U' F' U F U' R U R'",
+        "auf": 2,
+        "metrics": {
+          "moves": 15,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 2,
           "score": 18
         }
       }
@@ -1076,19 +1089,6 @@ export const OLLCP_40_42: readonly OllcpCaseData[] = [
     "state": "0231011013202001",
     "algs": [
       {
-        "moves": "R' U R U2 R' U' F' U F U R",
-        "auf": 2,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 14
-        }
-      },
-      {
         "moves": "F R' F' R U2 R' U' R2 U' R2 U2 R",
         "auf": 1,
         "metrics": {
@@ -1099,6 +1099,19 @@ export const OLLCP_40_42: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 16
+        }
+      },
+      {
+        "moves": "R' U R U2 R' U' F' U F U R",
+        "auf": 2,
+        "metrics": {
+          "moves": 11,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 2,
+          "score": 14
         }
       },
       {

@@ -248,6 +248,19 @@ export const OLLCP_25_27: readonly OllcpCaseData[] = [
     "state": "0231000013200201",
     "algs": [
       {
+        "moves": "R' F' R U R' U' R' F R2 U' R' U2 R",
+        "auf": 3,
+        "metrics": {
+          "moves": 13,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 18
+        }
+      },
+      {
         "moves": "R U2 R D R' U2 R D' R2",
         "auf": 0,
         "metrics": {
@@ -272,19 +285,6 @@ export const OLLCP_25_27: readonly OllcpCaseData[] = [
           "regrips": 3,
           "score": 15
         }
-      },
-      {
-        "moves": "F' R' F U' F' R F U' R' U2 R",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 5,
-          "score": 18
-        }
       }
     ],
     "retiredAlgs": [
@@ -299,6 +299,19 @@ export const OLLCP_25_27: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 17
+        }
+      },
+      {
+        "moves": "F' R' F U' F' R F U' R' U2 R",
+        "auf": 0,
+        "metrics": {
+          "moves": 11,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 5,
+          "score": 18
         }
       }
     ],
@@ -486,6 +499,19 @@ export const OLLCP_25_27: readonly OllcpCaseData[] = [
     "state": "3012000030121011",
     "algs": [
       {
+        "moves": "L' U' L U' L' U2 L",
+        "auf": 1,
+        "metrics": {
+          "moves": 7,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 0,
+          "left": 4,
+          "regrips": 0,
+          "score": 9
+        }
+      },
+      {
         "moves": "R U2 R' U' R U' R'",
         "auf": 0,
         "metrics": {
@@ -509,19 +535,6 @@ export const OLLCP_25_27: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 7
-        }
-      },
-      {
-        "moves": "L' U' L U' L' U2 L",
-        "auf": 1,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 9
         }
       }
     ],
@@ -988,6 +1001,19 @@ export const OLLCP_25_27: readonly OllcpCaseData[] = [
     "state": "1230000012302220",
     "algs": [
       {
+        "moves": "L U L' U L U2 L'",
+        "auf": 2,
+        "metrics": {
+          "moves": 7,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 0,
+          "left": 4,
+          "regrips": 0,
+          "score": 9
+        }
+      },
+      {
         "moves": "R U R' U R U2 R'",
         "auf": 0,
         "metrics": {
@@ -1011,19 +1037,6 @@ export const OLLCP_25_27: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 7
-        }
-      },
-      {
-        "moves": "L' U2 L U L' U L",
-        "auf": 1,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 9
         }
       }
     ],
@@ -1239,16 +1252,16 @@ export const OLLCP_25_27: readonly OllcpCaseData[] = [
     "state": "3102000020132220",
     "algs": [
       {
-        "moves": "R U R' U R U' R D R' U' R D' R2",
-        "auf": 3,
+        "moves": "R U2 R' U L' U2 R U R' U2 L U R U' R'",
+        "auf": 2,
         "metrics": {
-          "moves": 13,
+          "moves": 15,
           "rotations": 0,
           "wide": 0,
-          "fbd": 2,
-          "left": 0,
+          "fbd": 0,
+          "left": 2,
           "regrips": 4,
-          "score": 18
+          "score": 20
         }
       },
       {
@@ -1265,16 +1278,16 @@ export const OLLCP_25_27: readonly OllcpCaseData[] = [
         }
       },
       {
-        "moves": "F R' U R U F' R' U F U F' R",
+        "moves": "R U R' U R U' R D R' U' R D' R2",
         "auf": 3,
         "metrics": {
-          "moves": 12,
+          "moves": 13,
           "rotations": 0,
           "wide": 0,
-          "fbd": 4,
+          "fbd": 2,
           "left": 0,
-          "regrips": 5,
-          "score": 19
+          "regrips": 4,
+          "score": 18
         }
       }
     ],

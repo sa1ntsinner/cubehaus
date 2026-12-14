@@ -1,3 +1,4 @@
+import LEAD_HISTORY from "./data/lead-history.json";
 import SCORE_HISTORY from "./data/score-history.json";
 /**
  * Main algorithms that were replaced, oldest change first. Someone who drilled a case
@@ -13,8 +14,11 @@ import SCORE_HISTORY from "./data/score-history.json";
  * - 1.0.1, the execution scorer (docs/algorithm-scoring.md): every set's default is the
  *   best execution among the public-list algorithms, or the established one where the
  *   two are within the model's resolution. MAIN_BEFORE_SCORE names what led before.
+ * - 2026-12-14, the list leads (docs/algorithm-scoring.md): wherever a case has a public
+ *   list, its most-used algorithm is the default and the model orders the rest.
+ *   MAIN_BEFORE_LEAD names what led before.
  *
- * replaced.test.ts checks the three tables against the shipped data.
+ * replaced.test.ts checks the four tables against the shipped data.
  */
 export const MAIN_BEFORE_REVIEW: Readonly<Record<string, string>> = {
   "pll-01231032": "R2 U R' U' y R U R' U' R U R' U' R U R' y' R U' R2",
@@ -123,6 +127,14 @@ export const SCORE_LIVE_AT = Date.parse("2026-11-30T23:30:00Z");
 export const MAIN_BEFORE_SCORE: Readonly<Record<string, string>> =
   SCORE_HISTORY;
 
+/**
+ * PLACEHOLDER: when the list-led defaults went live. Set it to the moment of the first
+ * deploy that carries them; until then it is the day they were committed.
+ */
+export const LEAD_LIVE_AT = Date.parse("2026-12-14T19:30:00Z");
+/** The defaults the list's first place replaced (data/lead-history.json, written by `pnpm score`). */
+export const MAIN_BEFORE_LEAD: Readonly<Record<string, string>> = LEAD_HISTORY;
+
 /** Every change of main algorithms, oldest first. */
 export const MAIN_CHANGES: readonly {
   liveAt: number;
@@ -131,6 +143,7 @@ export const MAIN_CHANGES: readonly {
   { liveAt: REVIEW_LIVE_AT, before: MAIN_BEFORE_REVIEW },
   { liveAt: LISTS_LIVE_AT, before: MAIN_BEFORE_LISTS },
   { liveAt: SCORE_LIVE_AT, before: MAIN_BEFORE_SCORE },
+  { liveAt: LEAD_LIVE_AT, before: MAIN_BEFORE_LEAD },
 ];
 
 /**

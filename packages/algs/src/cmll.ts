@@ -406,6 +406,7 @@ export function buildCmll(
         {
           established: publicMoves(`cmll-${entry.key}`)[0],
           isPublic: isListed,
+          listLeads: true,
         },
       ),
       recognise: collWords(entry.group as "O", stickersOf(shown)),

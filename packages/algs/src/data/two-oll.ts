@@ -406,6 +406,19 @@ export const TWO_OLL: readonly (TrainerCaseData & { scrambles: readonly string[]
     "state": "0123456700120000",
     "algs": [
       {
+        "moves": "R U R' U' R' F R F'",
+        "auf": 3,
+        "metrics": {
+          "moves": 8,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 3,
+          "score": 12
+        }
+      },
+      {
         "moves": "R U R' U' F' U' F",
         "auf": 0,
         "metrics": {
@@ -416,19 +429,6 @@ export const TWO_OLL: readonly (TrainerCaseData & { scrambles: readonly string[]
           "left": 0,
           "regrips": 1,
           "score": 9
-        }
-      },
-      {
-        "moves": "F R F' U' R' U' R",
-        "auf": 3,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 11
         }
       },
       {

@@ -194,6 +194,7 @@ export async function buildLastSlot(
       ...rankedList(set, `${set}-${key}`, kept, legacy, 3, {
         established: publicMoves(`${set}-${key}`)[0],
         isPublic: isListed,
+        listLeads: true,
       }),
       recognise: null,
       subsets: [],

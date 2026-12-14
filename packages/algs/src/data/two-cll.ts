@@ -378,6 +378,19 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
     "state": "0231456700120000",
     "algs": [
       {
+        "moves": "L' U' L U L F' L' F",
+        "auf": 1,
+        "metrics": {
+          "moves": 8,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 4,
+          "regrips": 3,
+          "score": 14
+        }
+      },
+      {
         "moves": "R U R' U' F' U' F",
         "auf": 0,
         "metrics": {
@@ -388,19 +401,6 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
           "left": 0,
           "regrips": 1,
           "score": 9
-        }
-      },
-      {
-        "moves": "F R F' U' R' U' R",
-        "auf": 3,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 11
         }
       },
       {
@@ -879,6 +879,19 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
     "state": "0213456711010000",
     "algs": [
       {
+        "moves": "R' U L U' R U L'",
+        "auf": 0,
+        "metrics": {
+          "moves": 7,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 0,
+          "left": 2,
+          "regrips": 3,
+          "score": 11
+        }
+      },
+      {
         "moves": "R' F R F' R U R'",
         "auf": 2,
         "metrics": {
@@ -903,19 +916,6 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
           "regrips": 2,
           "score": 10
         }
-      },
-      {
-        "moves": "F' R U R' F U F'",
-        "auf": 3,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 2,
-          "score": 10.5
-        }
       }
     ],
     "retiredAlgs": [
@@ -930,6 +930,19 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
           "left": 0,
           "regrips": 1,
           "score": 10
+        }
+      },
+      {
+        "moves": "F' R U R' F U F'",
+        "auf": 3,
+        "metrics": {
+          "moves": 7,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 3,
+          "left": 0,
+          "regrips": 2,
+          "score": 10.5
         }
       }
     ],
@@ -1354,7 +1367,7 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
     "state": "0132456701020000",
     "algs": [
       {
-        "moves": "R' U' R U2 R' F R' F' R U' R",
+        "moves": "R U2 R' F' R U2 R' U R' F2 R",
         "auf": 0,
         "metrics": {
           "moves": 11,
@@ -1367,16 +1380,16 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
         }
       },
       {
-        "moves": "F' U' R U' R' F2 U R U R'",
-        "auf": 2,
+        "moves": "R' U' R U2 R' F R' F' R U' R",
+        "auf": 0,
         "metrics": {
-          "moves": 10,
+          "moves": 11,
           "rotations": 0,
           "wide": 0,
           "fbd": 2,
           "left": 0,
-          "regrips": 3,
-          "score": 14
+          "regrips": 4,
+          "score": 16
         }
       },
       {
@@ -1791,16 +1804,16 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
     "state": "0312456712210000",
     "algs": [
       {
-        "moves": "R U' R U' R' U R' F R2 F'",
-        "auf": 2,
+        "moves": "F R2 U' R2 U R2 U R2 F'",
+        "auf": 0,
         "metrics": {
-          "moves": 10,
+          "moves": 9,
           "rotations": 0,
           "wide": 0,
           "fbd": 2,
           "left": 0,
-          "regrips": 3,
-          "score": 14
+          "regrips": 2,
+          "score": 12
         }
       },
       {
@@ -1817,16 +1830,16 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
         }
       },
       {
-        "moves": "F R2 U' R2 U R2 U R2 F'",
-        "auf": 0,
+        "moves": "R U' R U' R' U R' F R2 F'",
+        "auf": 2,
         "metrics": {
-          "moves": 9,
+          "moves": 10,
           "rotations": 0,
           "wide": 0,
           "fbd": 2,
           "left": 0,
-          "regrips": 2,
-          "score": 12
+          "regrips": 3,
+          "score": 14
         }
       }
     ],
@@ -2048,21 +2061,21 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
     "state": "0321456711220000",
     "algs": [
       {
-        "moves": "R' F' U' F U' R U R' U R",
-        "auf": 2,
+        "moves": "R' U' R' F R F' R U' R' U2 R",
+        "auf": 1,
         "metrics": {
-          "moves": 10,
+          "moves": 11,
           "rotations": 0,
           "wide": 0,
           "fbd": 2,
           "left": 0,
-          "regrips": 2,
-          "score": 13
+          "regrips": 4,
+          "score": 16
         }
       },
       {
-        "moves": "R' U' R U' R' U F' U F R",
-        "auf": 0,
+        "moves": "R' F' U' F U' R U R' U R",
+        "auf": 2,
         "metrics": {
           "moves": 10,
           "rotations": 0,
@@ -3012,6 +3025,32 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
     "state": "0123456701200000",
     "algs": [
       {
+        "moves": "R' U R U2 R2 F' R U' R' F2 R2",
+        "auf": 1,
+        "metrics": {
+          "moves": 11,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 16
+        }
+      },
+      {
+        "moves": "R' F2 U2 R U R' U F' R",
+        "auf": 0,
+        "metrics": {
+          "moves": 9,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 14
+        }
+      },
+      {
         "moves": "R' U R' F U' R U F2 R2",
         "auf": 2,
         "metrics": {
@@ -3023,23 +3062,12 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
           "regrips": 4,
           "score": 14
         }
-      },
+      }
+    ],
+    "retiredAlgs": [
       {
         "moves": "R' U2 F2 R U R' F U' R",
         "auf": 2,
-        "metrics": {
-          "moves": 9,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 14
-        }
-      },
-      {
-        "moves": "R' F2 U2 R U R' U F' R",
-        "auf": 0,
         "metrics": {
           "moves": 9,
           "rotations": 0,
@@ -3254,6 +3282,19 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
     "state": "0231456702220000",
     "algs": [
       {
+        "moves": "R U R' U' R' F R F' R U R' U R U2 R'",
+        "auf": 1,
+        "metrics": {
+          "moves": 15,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 20
+        }
+      },
+      {
         "moves": "R U2 R' F R U2 R' U R U' R' F",
         "auf": 1,
         "metrics": {
@@ -3264,19 +3305,6 @@ export const TWO_CLL: readonly (TrainerCaseData & { scrambles: readonly string[]
           "left": 0,
           "regrips": 3,
           "score": 16
-        }
-      },
-      {
-        "moves": "F R' U2 R F' R' F U2 F' R",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 5,
-          "score": 17
         }
       },
       {

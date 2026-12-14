@@ -271,19 +271,6 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
     "state": "xxxxxxFUUxxUUUxxUFUxxxxxxxxxxxxFFUxxFFUxxFFFxxxxxx",
     "algs": [
       {
-        "moves": "3Rw U' Rw' U 3R'",
-        "auf": 3,
-        "metrics": {
-          "moves": 5,
-          "rotations": 0,
-          "wide": 3,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 6.5
-        }
-      },
-      {
         "moves": "Rw U Rw' U Rw U Rw'",
         "auf": 0,
         "metrics": {
@@ -294,6 +281,19 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
+        }
+      },
+      {
+        "moves": "3Rw U' Rw' U 3R'",
+        "auf": 3,
+        "metrics": {
+          "moves": 5,
+          "rotations": 0,
+          "wide": 3,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 6.5
         }
       }
     ],
@@ -423,19 +423,6 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
     "state": "xxxxxxUFUxxUUUxxFUUxxxxxxxxxxxxFFFxxFFUxxFFUxxxxxx",
     "algs": [
       {
-        "moves": "3Rw U Rw' U' 3R'",
-        "auf": 1,
-        "metrics": {
-          "moves": 5,
-          "rotations": 0,
-          "wide": 3,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 6.5
-        }
-      },
-      {
         "moves": "Rw U' Rw' U' Rw U' Rw'",
         "auf": 0,
         "metrics": {
@@ -446,6 +433,19 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
+        }
+      },
+      {
+        "moves": "3Rw U Rw' U' 3R'",
+        "auf": 1,
+        "metrics": {
+          "moves": 5,
+          "rotations": 0,
+          "wide": 3,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 6.5
         }
       }
     ],
@@ -536,6 +536,19 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
     "state": "xxxxxxUUFxxUUUxxUUFxxxxxxxxxxxxFFUxxFFFxxFFUxxxxxx",
     "algs": [
       {
+        "moves": "Rw U Rw' U' Rw U Rw' U' Rw U Rw'",
+        "auf": 0,
+        "metrics": {
+          "moves": 11,
+          "rotations": 0,
+          "wide": 6,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 14
+        }
+      },
+      {
         "moves": "Rw U 3R U2 3R' U' Rw'",
         "auf": 2,
         "metrics": {
@@ -550,19 +563,6 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
       },
       {
         "moves": "Rw U' Rw' U Rw U' Rw' U Rw U' Rw'",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 6,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 14
-        }
-      },
-      {
-        "moves": "Rw U Rw' U' Rw U Rw' U' Rw U Rw'",
         "auf": 0,
         "metrics": {
           "moves": 11,
@@ -743,8 +743,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
     "state": "xxxxxxFUFxxUUUxxUFUxxxxxxxxxxxxFFUxxFFUxxFFUxxxxxx",
     "algs": [
       {
-        "moves": "Rw U' 3R U' Rw' U 3R'",
-        "auf": 3,
+        "moves": "3R U2 3R' U Rw U2 Rw'",
+        "auf": 0,
         "metrics": {
           "moves": 7,
           "rotations": 0,
@@ -782,8 +782,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
         }
       },
       {
-        "moves": "3R U2 3R' U Rw U2 Rw'",
-        "auf": 0,
+        "moves": "Rw U' 3R U' Rw' U 3R'",
+        "auf": 3,
         "metrics": {
           "moves": 7,
           "rotations": 0,

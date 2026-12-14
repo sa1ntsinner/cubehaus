@@ -1,4 +1,5 @@
 import {
+  LEAD_LIVE_AT,
   LISTS_LIVE_AT,
   MAIN_BEFORE_LISTS,
   MAIN_BEFORE_REVIEW,
@@ -183,6 +184,25 @@ test("a case drilled before the review changed its main algorithm keeps the one 
   const back = chooseAlg(chose, "pll", e, old ?? "", implicit);
   expect(back).toEqual({});
   expect(myAlg(e, learntChoices(back, "pll", before), "pll").moves).toBe(old);
+});
+
+test("a case drilled before the list's first place led keeps the default it learnt", () => {
+  // PLL Ja: the scorer's default stood until the most-used algorithm of the list led.
+  const ja = trainerSet("pll").find((c) => c.label === "Ja");
+  if (!ja) throw new Error("no PLL Ja");
+  const learnt = "R' U L' U2 R U' R' U2 R L";
+  const fresh = ja.algs[0]?.moves;
+  expect(fresh).toBe("x R2 F R F' R U2 r' U r U2 x'");
+  const attempt = (at: number) => ({ caseId: ja.id, at });
+  const kept = learntChoices({}, "pll", [attempt(LEAD_LIVE_AT - 60_000)]);
+  expect(kept).toEqual({ [`pll/${ja.id}`]: learnt });
+  expect(myAlg(ja, kept, "pll").moves).toBe(learnt);
+  expect(otherAlgs(ja, kept, "pll")[0]?.moves).toBe(fresh);
+  // First drilled after the change: the list's first.
+  expect(learntChoices({}, "pll", [attempt(LEAD_LIVE_AT + 60_000)])).toEqual(
+    {},
+  );
+  expect(myAlg(ja, {}, "pll").moves).toBe(fresh);
 });
 
 test("the clock on screen runs from the start, and from the recognising press in a split", () => {

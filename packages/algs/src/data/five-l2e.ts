@@ -379,19 +379,6 @@ export const FIVE_L2E: readonly TrainerCaseData[] = [
     "state": "xUUUxxxxxxxxxxxxxxxxxUUUxxBFFxxxxxxxFBBxxxxxx",
     "algs": [
       {
-        "moves": "F2 Rw U2 Rw U2 Rw' F2 Rw' U2 Rw' U2 Rw U2 Rw' U2 Rw2",
-        "auf": 0,
-        "metrics": {
-          "moves": 16,
-          "rotations": 0,
-          "wide": 8,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 24
-        }
-      },
-      {
         "moves": "Lw2 F2 U2 Lw' U2 Lw2 F2 Lw' U2 Lw2 U2 F2 Lw' F2",
         "auf": 0,
         "metrics": {
@@ -402,6 +389,19 @@ export const FIVE_L2E: readonly TrainerCaseData[] = [
           "left": 6,
           "regrips": 7,
           "score": 29
+        }
+      },
+      {
+        "moves": "F2 Rw U2 Rw U2 Rw' F2 Rw' U2 Rw' U2 Rw U2 Rw' U2 Rw2",
+        "auf": 0,
+        "metrics": {
+          "moves": 16,
+          "rotations": 0,
+          "wide": 8,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 3,
+          "score": 24
         }
       },
       {
@@ -556,6 +556,19 @@ export const FIVE_L2E: readonly TrainerCaseData[] = [
     "state": "xBUUxxxxxxxxxxxxxxxxxFUUxxUFBxxxxxxxFBUxxxxxx",
     "algs": [
       {
+        "moves": "Rw' U2 Rw U2 3Lw' U2 Rw U2 Rw U2 Rw' U2 Rw U2 Rw2 D2 F2 U2 D2",
+        "auf": 0,
+        "metrics": {
+          "moves": 19,
+          "rotations": 0,
+          "wide": 8,
+          "fbd": 3,
+          "left": 1,
+          "regrips": 5,
+          "score": 30
+        }
+      },
+      {
         "moves": "Rw' U2 Rw U2 3Lw' U2 Rw U2 Rw U2 Rw' U2 Rw U2 Rw2",
         "auf": 0,
         "metrics": {
@@ -579,19 +592,6 @@ export const FIVE_L2E: readonly TrainerCaseData[] = [
           "left": 1,
           "regrips": 8,
           "score": 28
-        }
-      },
-      {
-        "moves": "Rw' U2 Rw U2 3Lw' U2 Rw U2 Rw U2 Rw' U2 Rw U2 Rw2 D2 F2 U2 D2",
-        "auf": 0,
-        "metrics": {
-          "moves": 19,
-          "rotations": 0,
-          "wide": 8,
-          "fbd": 3,
-          "left": 1,
-          "regrips": 5,
-          "score": 30
         }
       }
     ],

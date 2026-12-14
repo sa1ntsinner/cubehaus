@@ -25,9 +25,11 @@ export interface Grab {
   ended: boolean;
   /** The last moves, for the speed at release. */
   history: GrabSample[];
+  /** When the finger lifted (`stampOf`), once it has. */
+  endedAt?: number | undefined;
   /** Set by the sheet that takes the pull over. */
   onMove?: ((y: number) => void) | undefined;
-  onEnd?: ((cancelled: boolean) => void) | undefined;
+  onEnd?: ((cancelled: boolean, at: number) => void) | undefined;
 }
 
 let current: Grab | null = null;
@@ -68,18 +70,18 @@ function onMove(event: TouchEvent) {
   }
   event.preventDefault();
   grab.y = touch.clientY;
-  grab.history.push({ y: touch.clientY, t: performance.now() });
-  if (grab.history.length > 6) grab.history.shift();
+  grab.history.push({ y: touch.clientY, t: stampOf(event) });
+  if (grab.history.length > 8) grab.history.shift();
   grab.onMove?.(touch.clientY);
 }
 
 function onEnd(event: TouchEvent) {
   const grab = current;
   if (!grab || !finger(event, grab.id)) return;
-  finish(event.type === "touchcancel");
+  finish(event.type === "touchcancel", stampOf(event));
 }
 
-function finish(cancelled: boolean) {
+function finish(cancelled: boolean, at = performance.now()) {
   const grab = current;
   current = null;
   claim = null;
@@ -88,7 +90,8 @@ function finish(cancelled: boolean) {
   document.removeEventListener("touchcancel", onEnd);
   if (!grab) return;
   grab.ended = true;
-  if (grab.claimed) grab.onEnd?.(cancelled);
+  grab.endedAt = at;
+  if (grab.claimed) grab.onEnd?.(cancelled, at);
 }
 
 /**
@@ -106,7 +109,7 @@ export function startGrab(event: TouchEvent, onClaim: () => void): void {
     y: touch.clientY,
     claimed: false,
     ended: false,
-    history: [{ y: touch.clientY, t: performance.now() }],
+    history: [{ y: touch.clientY, t: stampOf(event) }],
   };
   startX = touch.clientX;
   claim = onClaim;
@@ -126,12 +129,45 @@ export function takeGrab(): Grab | null {
   return grab;
 }
 
-/** The finger's speed over its last moves, in px per ms (down positive). */
+/** The span of moves the speed at release is read over, in ms. */
+export const SPEED_SPAN_MS = 80;
+/** No farther back than this, in ms: older moves say nothing about the flick. */
+const SPEED_REACH_MS = 160;
+/** A finger that lifts this long after its last move had stopped, in ms. */
+const STILL_MS = 80;
+
+/**
+ * When an event happened, in the clock of `performance.now()`: the event's own stamp, so a
+ * busy page that handles a move late does not make the finger look slower than it was.
+ */
+export function stampOf(event: Event): number {
+  return event.timeStamp > 0 ? event.timeStamp : performance.now();
+}
+
+/**
+ * The finger's speed over its last moves, in px per ms (down positive), at `now`, when it
+ * lifted. Moves reach the page a frame at a time (every 16 to 50 ms), so the speed is read
+ * from the last move back to the newest move at least `SPEED_SPAN_MS` older (no more than
+ * `SPEED_REACH_MS`): over one short gap a single step of a coarse screen reads far too slow
+ * or too fast. A last move that went nowhere, close behind the one before it, is the lift's
+ * echo and is left out.
+ */
 export function speedOf(history: readonly GrabSample[], now: number): number {
-  const last = history[history.length - 1];
+  let samples = history;
+  const n = samples.length;
+  const [before, end] = [samples[n - 2], samples[n - 1]];
+  if (before && end && end.y === before.y && end.t - before.t < 16)
+    samples = samples.slice(0, -1);
+  const last = samples[samples.length - 1];
   // A finger that stopped before it lifted throws nothing.
-  if (!last || now - last.t > 80) return 0;
-  const first = history.find(({ t }) => last.t - t <= 80) ?? last;
+  if (!last || now - last.t > STILL_MS) return 0;
+  let first = last;
+  for (let i = samples.length - 2; i >= 0; i--) {
+    const sample = samples[i] as GrabSample;
+    if (last.t - sample.t > SPEED_REACH_MS) break;
+    first = sample;
+    if (last.t - sample.t >= SPEED_SPAN_MS) break;
+  }
   const span = last.t - first.t;
   return span > 0 ? (last.y - first.y) / span : 0;
 }

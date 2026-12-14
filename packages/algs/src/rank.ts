@@ -2,7 +2,11 @@ import CURATED from "./candidates/curated.json";
 import PUBLIC from "./candidates/public-alternatives.json";
 import SHIPPED_BEFORE from "./candidates/shipped-before.json";
 import { type ScoreSet, scoreExecution } from "./execution";
-import { MAIN_BEFORE_LISTS, MAIN_BEFORE_REVIEW } from "./replaced";
+import {
+  MAIN_BEFORE_LEAD,
+  MAIN_BEFORE_LISTS,
+  MAIN_BEFORE_REVIEW,
+} from "./replaced";
 
 /** The well-known algorithms of a case from the public lists, the most used first. */
 export const publicMoves = (id: string): readonly string[] =>
@@ -53,12 +57,18 @@ export type RankOptions = {
   readable?: ((alg: Candidate) => boolean) | undefined;
   /** Whether the default before had an idea: then the new one must. */
   hadIdea?: boolean | undefined;
+  /**
+   * The public list's first place leads whenever the case has it, however the model
+   * scores it: the most-used algorithm is the default, and the model orders the rest.
+   */
+  listLeads?: boolean | undefined;
 };
 
 /**
- * A case's algorithms, the default first. The default is taken from the public-list
- * algorithms where the case has any: the best execution among them, or the established
- * one where the best is within the resolution of it. The rest follow by score, our own
+ * A case's algorithms, the default first. With `listLeads` the established algorithm (the
+ * public list's most used) is the default wherever the case has one. Otherwise the default
+ * is taken from the public-list algorithms where the case has any: the best execution
+ * among them, or the established one where the best is within the resolution of it. The rest follow by score, our own
  * finds among them. The algorithms that were ever the default keep a place, so no drilled
  * case loses its own.
  */
@@ -67,7 +77,7 @@ export function rank<T extends Candidate>(
   id: string,
   options: readonly T[],
   limit: number,
-  { old, established, isPublic, readable, hadIdea }: RankOptions,
+  { old, established, isPublic, readable, hadIdea, listLeads }: RankOptions,
 ): T[] {
   const unique = new Map<string, { alg: T; cost: number }>();
   for (const alg of options)
@@ -88,8 +98,8 @@ export function rank<T extends Candidate>(
   const known = established
     ? pool.find(({ alg }) => alg.moves === established)
     : undefined;
-  let lead = known && within(known) ? known : best;
-  if (lead && readable && !readable(lead.alg)) {
+  let lead = known && (listLeads || within(known)) ? known : best;
+  if (lead && readable && !readable(lead.alg) && !(listLeads && known)) {
     const can = pool.filter(({ alg }) => readable(alg));
     lead =
       can.find(within) ??
@@ -107,6 +117,7 @@ export function rank<T extends Candidate>(
       old,
       MAIN_BEFORE_REVIEW[id],
       MAIN_BEFORE_LISTS[id],
+      MAIN_BEFORE_LEAD[id],
     ].filter((s): s is string => !!s && unique.has(s)),
   );
   for (const { alg } of sorted) if (keep.size < limit) keep.add(alg.moves);

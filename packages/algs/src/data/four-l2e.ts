@@ -133,19 +133,6 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
     "state": "xBFxxxxxxxxxxUUxxFBxxxxxxUUxxxxx",
     "algs": [
       {
-        "moves": "x' Rw2 D2 Rw' U2 Rw D2 Rw' U2 Lw'",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 1,
-          "wide": 5,
-          "fbd": 2,
-          "left": 1,
-          "regrips": 5,
-          "score": 20
-        }
-      },
-      {
         "moves": "Lw' U2 Lw' U2 F2 Lw' F2 Rw U2 Rw' U2 Lw2",
         "auf": 0,
         "metrics": {
@@ -156,6 +143,19 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 5,
           "score": 23
+        }
+      },
+      {
+        "moves": "x' Rw2 D2 Rw' U2 Rw D2 Rw' U2 Lw'",
+        "auf": 0,
+        "metrics": {
+          "moves": 9,
+          "rotations": 1,
+          "wide": 5,
+          "fbd": 2,
+          "left": 1,
+          "regrips": 5,
+          "score": 20
         }
       },
       {

@@ -797,6 +797,19 @@ export const OLLCP_52_54: readonly OllcpCaseData[] = [
     "state": "0123001103121212",
     "algs": [
       {
+        "moves": "R U' R2 U' R' F R U R2 U' R2 F' R2 U2 R'",
+        "auf": 1,
+        "metrics": {
+          "moves": 15,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 20
+        }
+      },
+      {
         "moves": "F' U L' U2 L2 F' L' F L' U L U2 F",
         "auf": 3,
         "metrics": {
@@ -807,19 +820,6 @@ export const OLLCP_52_54: readonly OllcpCaseData[] = [
           "left": 5,
           "regrips": 6,
           "score": 23.5
-        }
-      },
-      {
-        "moves": "F' U' F U2 R U R' U R U' R' U' F' U2 F",
-        "auf": 0,
-        "metrics": {
-          "moves": 15,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 2,
-          "score": 19
         }
       },
       {

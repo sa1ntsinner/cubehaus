@@ -378,19 +378,6 @@ export const LS_RIGHT: readonly (TrainerCaseData & { scrambles: readonly string[
     "state": "2112",
     "algs": [
       {
-        "moves": "U' R' U2 R U R' U R2 U2 R'",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 10
-        }
-      },
-      {
         "moves": "R U R2 U' R2 U' R2 U2 R",
         "auf": 0,
         "metrics": {
@@ -401,6 +388,19 @@ export const LS_RIGHT: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 0,
           "score": 9
+        }
+      },
+      {
+        "moves": "U' R' U2 R U R' U R2 U2 R'",
+        "auf": 0,
+        "metrics": {
+          "moves": 10,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 10
         }
       },
       {
@@ -1343,6 +1343,19 @@ export const LS_RIGHT: readonly (TrainerCaseData & { scrambles: readonly string[
     "state": "0120",
     "algs": [
       {
+        "moves": "U' R' F2 R2 U' R' U' R U R' F2",
+        "auf": 0,
+        "metrics": {
+          "moves": 11,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 3,
+          "score": 15
+        }
+      },
+      {
         "moves": "L' U2 R U' R' U' R U' R' L",
         "auf": 0,
         "metrics": {
@@ -1365,19 +1378,6 @@ export const LS_RIGHT: readonly (TrainerCaseData & { scrambles: readonly string[
           "fbd": 4,
           "left": 0,
           "regrips": 2,
-          "score": 15
-        }
-      },
-      {
-        "moves": "U' R' F2 R2 U' R' U' R U R' F2",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
           "score": 15
         }
       }

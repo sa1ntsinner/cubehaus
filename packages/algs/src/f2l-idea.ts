@@ -9,7 +9,8 @@ import { parseAlg } from "./metrics";
  * played: where the corner and the edge are after each turn, and from which turn on they
  * stay joined (facelets.ts). A note is made only where the algorithm has a clear shape: the
  * pair is joined on top and the last three turns insert it (`X U X'`, X a quarter turn of R
- * or F), before that at most one U turn; what comes first is said only by facts the trace
+ * or F), or it is joined on top and stays joined through a closing run of at most four
+ * turns that seats it (`F R' F' R`, or a last `U R'`), before that at most one U turn; what comes first is said only by facts the trace
  * shows (a piece taken out of the slot, a piece hidden below the top while a U turn brings
  * the other over). Otherwise there is no note. Build and test time only (it needs cubing).
  */
@@ -64,6 +65,11 @@ export type IdeaFacts = {
    * the two apart before them and joined by the insert's U turn.
    */
   insert: "joined" | "split";
+  /**
+   * How many turns the insert takes at the end: 3 for `X U X'`; otherwise the closing run
+   * after the last moment the pair stands joined on top (at most `MAX_CLOSE`).
+   */
+  insertTurns: number;
   /** Joined below the top, then brought up as one before the insert. */
   lift: boolean;
   /** Pieces in the slot at the start that the algorithm takes out. */
@@ -94,30 +100,71 @@ export function isInsert(turns: readonly string[]): boolean {
   );
 }
 
+/** The longest closing run read as an insert when it is not `X U X'`. */
+export const MAX_CLOSE = 4;
+
+/**
+ * Where a joined pair stands on top for the last time before the end, when it stays
+ * joined from there on: the start of a closing run that seats it. -1 where there is none.
+ */
+export function lastReady(trace: readonly PairAt[]): number {
+  const n = trace.length - 1;
+  for (let i = n - 1; i >= 0; i--) {
+    const s = trace[i] as PairAt;
+    if (!s.joined) return -1;
+    if (top(s.corner) && top(s.edge)) return i;
+  }
+  return -1;
+}
+
 /** The facts of the algorithm's shape, or null where it has no clear one. */
 export function ideaFacts(
   trace: readonly PairAt[],
   alg: string,
+  /** Read a closing run other than `X U X'` as an insert too. */
+  { close = true }: { close?: boolean } = {},
 ): IdeaFacts | null {
   const turns = alg.trim().split(/\s+/);
   const n = turns.length;
-  if (n < 3 || !isInsert(turns.slice(n - 3))) return null;
+  if (n < 3) return null;
   let formed = n;
   while (formed > 0 && (trace[formed - 1] as PairAt).joined) formed--;
+  // Not `X U X'`: a pair joined on top that stays joined while a short run seats it
+  // (the sledgehammer's `F R' F' R`, or the `U R'` that closes an opened slot).
+  if (!isInsert(turns.slice(n - 3))) {
+    if (!close) return null;
+    const ready = lastReady(trace);
+    if (ready < 0 || n - ready > MAX_CLOSE) return null;
+    return setupFacts(trace, turns, formed, "joined", n - ready);
+  }
   const before = trace[n - 3] as PairAt;
   if (!top(before.corner) || !top(before.edge)) return null;
-  let insert: IdeaFacts["insert"];
+  return setupFacts(
+    trace,
+    turns,
+    formed,
+    formed <= n - 3 ? "joined" : "split",
+    3,
+  );
+}
+
+/** What comes before the insert, said only by facts the trace shows. */
+function setupFacts(
+  trace: readonly PairAt[],
+  turns: readonly string[],
+  formed: number,
+  insert: IdeaFacts["insert"],
+  insertTurns: number,
+): IdeaFacts | null {
+  const n = turns.length;
   let lift = false;
-  if (formed <= n - 3) {
+  if (insert === "joined") {
     // Joined before the insert and kept joined; lifted to the top if it formed lower.
     const at = trace[formed] as PairAt;
     lift = !top(at.corner) || !top(at.edge);
-    insert = "joined";
-  } else {
-    // Apart before the insert; its first two turns join them.
-    insert = "split";
   }
-  const setupEnd = insert === "joined" ? formed : n - 3;
+  // Split: apart before the insert; its first two turns join them.
+  const setupEnd = insert === "joined" ? formed : n - insertTurns;
   // A piece in the slot at the start counts as taken out when it leaves the slot before
   // the insert begins.
   const start = trace[0] as PairAt;
@@ -152,7 +199,7 @@ export function ideaFacts(
   }
   // Something done before the insert must be said by a fact, or there is no note.
   if (setupEnd > 0 && !takeOut && !hide && insert === "split") return null;
-  return { formed, insert, lift, takeOut, hide };
+  return { formed, insert, insertTurns, lift, takeOut, hide };
 }
 
 const OUT: Record<"corner" | "edge" | "both", { en: string; ru: string }> = {
@@ -233,7 +280,8 @@ export function f2lIdea(
   puzzle: KPuzzle,
   key: string,
   alg: string,
+  options: { close?: boolean } = {},
 ): Idea | null {
-  const facts = ideaFacts(traceF2l(puzzle, key, alg), alg);
+  const facts = ideaFacts(traceF2l(puzzle, key, alg), alg, options);
   return facts ? { ...ideaWords(facts), facts } : null;
 }

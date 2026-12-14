@@ -234,6 +234,8 @@ export async function buildSet(
   let candidates = 0;
   const entries = entriesOf(set);
   const cases: BuiltCase[] = [];
+  /** Each case's first listed algorithm that solves it: the list's most used. */
+  const firstListed = new Map<string, string>();
   // What cubehaus shipped before the public lists, kept at the end of them, is not a
   // public-list algorithm (candidates/shipped-before.json). The one-handed lists are
   // the sheets' and the listed R, U algorithms: all public.
@@ -256,6 +258,11 @@ export async function buildSet(
       else rejected.push({ label: entry.label, alg, reason: verdict.reason });
     }
     const listed = kept;
+    if (listed[0])
+      firstListed.set(
+        as.name === set ? entry.id : `${as.name}-${entry.key}`,
+        listed[0].moves,
+      );
     const from = later[entry.label] ?? 0;
     const best = from
       ? [
@@ -341,8 +348,10 @@ export async function buildSet(
   for (const c of cases)
     c.algs = rank(as.name, c.id, c.algs, ALGS_A_CASE, {
       old: c.algs[0]?.moves,
-      established: c.algs[0]?.moves,
+      established: firstListed.get(c.id) ?? c.algs[0]?.moves,
       isPublic: (m) => !own.has(m),
+      // The one-handed lists are sheets, not a count of users: the model leads there.
+      listLeads: as.name === set,
     });
   return { set: as.name, candidates, rejected, cases };
 }
@@ -421,8 +430,12 @@ export async function buildF2l(
     const relative = (a: BuiltAlg) => ({ ...a, auf: (a.auf - base + 4) % 4 });
     const shown = f2lTurned(f2lState(c.key), base);
     const state = `${shown.corner}${shown.twist}${shown.edge}${shown.flip}`;
-    /** The plain-words idea of an algorithm from the picture, or null. */
-    const ideaOf = (a: { moves: string; auf: number }) =>
+    /**
+     * The plain-words idea of an algorithm from the picture, or null. `close: false` reads
+     * only the `X U X'` insert: the shape the ranking of a case with no public list has
+     * always weighed, so the wider reading names a default without choosing one.
+     */
+    const ideaOf = (a: { moves: string; auf: number }, close = true) =>
       f2lIdea(
         puzzle,
         state,
@@ -430,6 +443,7 @@ export async function buildF2l(
           [["", "U", "U2", "U'"][a.auf], a.moves].filter(Boolean).join(" "),
           slot,
         ),
+        { close },
       );
     const selected = rankedList(
       set,
@@ -440,8 +454,11 @@ export async function buildF2l(
       {
         established: sourced[0],
         isPublic: (m) => sourced.includes(m) || isListed(m),
-        readable: (a) => ideaOf(a) !== null,
-        hadIdea: legacy[0] ? ideaOf(relative(legacy[0])) !== null : false,
+        readable: (a) => ideaOf(a, false) !== null,
+        hadIdea: legacy[0]
+          ? ideaOf(relative(legacy[0]), false) !== null
+          : false,
+        listLeads: true,
       },
     );
     const best = selected.algs;

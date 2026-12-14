@@ -24,8 +24,8 @@ import { buildLastSlot, renderLastSlot } from "../src/last-slot";
 import { loadTrainerSet, trainerSetIds } from "../src/load-set";
 import { buildOllcp, renderOllcp } from "../src/ollcp";
 import { loadOllcp } from "../src/ollcp-set";
-import { publicMoves, RESOLUTION } from "../src/rank";
-import { MAIN_BEFORE_SCORE } from "../src/replaced";
+import { RESOLUTION } from "../src/rank";
+import { MAIN_BEFORE_LEAD } from "../src/replaced";
 import { SOLVED } from "../src/two";
 import { buildTwo, goalOf, renderTwo } from "../src/two-build";
 import { distances } from "../src/two-search";
@@ -47,13 +47,14 @@ if (process.argv[2] === "--explain") {
 }
 const puzzle = await kpuzzle();
 
-// The defaults before this change: what the history file says, or what is shipped.
+// The defaults before the list's first place led: what the history file says, or what is
+// shipped. The scorer's own table (score-history.json) is history now and is not rewritten.
 const before = new Map<string, string>();
 for (const set of trainerSetIds)
   for (const c of await loadTrainerSet(set))
-    before.set(c.id, MAIN_BEFORE_SCORE[c.id] ?? (c.algs[0]?.moves as string));
+    before.set(c.id, MAIN_BEFORE_LEAD[c.id] ?? (c.algs[0]?.moves as string));
 for (const c of await loadOllcp())
-  before.set(c.id, MAIN_BEFORE_SCORE[c.id] ?? (c.algs[0]?.moves as string));
+  before.set(c.id, MAIN_BEFORE_LEAD[c.id] ?? (c.algs[0]?.moves as string));
 const history: Record<string, string> = {};
 
 const report = [
@@ -74,7 +75,7 @@ const report = [
   "",
   "## Defaults",
   "",
-  "| Set | Cases | Default changed | Default is not the established algorithm |",
+  "| Set | Cases | Default changed | The model would lead with another |",
   "| --- | ---: | ---: | ---: |",
 ];
 const changes = [
@@ -86,21 +87,14 @@ const changes = [
 ];
 const disagreements = [
   "",
-  "## Where the model leaves the established algorithm",
+  "## Where the model would lead with another",
   "",
-  `The established algorithm is the first of the public lists (docs/algorithm-sources.md). It stays the default when the best execution is less than ${RESOLUTION * 100}% faster. These are the cases where it is not.`,
+  `The default is the most-used algorithm of the case's public list (docs/algorithm-sources.md); the model orders the rest. These are the cases where another of the case's algorithms executes more than ${RESOLUTION * 100}% faster than the default in the model.`,
   "",
-  "| Set and case | Established | total | Default | total | Fingering of the default |",
+  "| Set and case | Default | total | Quickest in the model | total | Fingering of the quickest |",
   "| --- | --- | ---: | --- | ---: | --- |",
 ];
 const builtSets = new Map<SetId, readonly TrainerCaseData[]>();
-/** The public lists' first algorithm for a case, as that set writes it. */
-function established(set: ScoreSet, c: TrainerCaseData): string | undefined {
-  if (/^(pll$|oll$|coll$|oh-|four-|five-)/.test(set)) return before.get(c.id);
-  if (set === "f2l") return publicMoves(c.id)[0];
-  if (set.startsWith("f2l")) return undefined;
-  return publicMoves(c.id)[0];
-}
 function record(set: ScoreSet, cases: readonly TrainerCaseData[]) {
   if (set !== "ollcp") builtSets.set(set, cases);
   let changed = 0;
@@ -117,11 +111,13 @@ function record(set: ScoreSet, cases: readonly TrainerCaseData[]) {
         `| ${set} ${c.label} | ${old} | ${ms(scoreExecution(old, { set }).seconds)} | ${now.moves} | ${ms(score.seconds)} | ${ms(score.raw)} | ${ms(score.risk)} | ${ms(score.strain)} | ${ms(score.flow)} |`,
       );
     }
-    const known = established(set, c);
-    if (known && known !== now.moves) {
+    const quickest = c.algs
+      .map((a) => ({ moves: a.moves, score: scoreExecution(a.moves, { set }) }))
+      .reduce((a, b) => (b.score.seconds < a.score.seconds ? b : a));
+    if (score.seconds > quickest.score.seconds * (1 + RESOLUTION)) {
       apart++;
       disagreements.push(
-        `| ${set} ${c.label} | ${known} | ${ms(scoreExecution(known, { set }).seconds)} | ${now.moves} | ${ms(score.seconds)} | ${score.fingering} |`,
+        `| ${set} ${c.label} | ${now.moves} | ${ms(score.seconds)} | ${quickest.moves} | ${ms(quickest.score.seconds)} | ${quickest.score.fingering} |`,
       );
     }
   }
@@ -205,7 +201,7 @@ writeFileSync(
   [...report, ...changes, ...disagreements, ""].join("\n"),
 );
 writeFileSync(
-  new URL("../src/data/score-history.json", import.meta.url),
+  new URL("../src/data/lead-history.json", import.meta.url),
   `${JSON.stringify(
     Object.fromEntries(
       Object.entries(history).sort(([a], [b]) => (a < b ? -1 : 1)),

@@ -261,6 +261,19 @@ export const OLLCP_16_18: readonly OllcpCaseData[] = [
     "state": "3102101030211011",
     "algs": [
       {
+        "moves": "l' U' l U R' U' l' U2 l F' U R",
+        "auf": 2,
+        "metrics": {
+          "moves": 12,
+          "rotations": 0,
+          "wide": 4,
+          "fbd": 1,
+          "left": 4,
+          "regrips": 4,
+          "score": 20.5
+        }
+      },
+      {
         "moves": "S R' U' R U F R2 U R' U' f'",
         "auf": 0,
         "metrics": {
@@ -271,19 +284,6 @@ export const OLLCP_16_18: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 17.5
-        }
-      },
-      {
-        "moves": "F U R' U' F' U F R U R U' R' F'",
-        "auf": 2,
-        "metrics": {
-          "moves": 13,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 4,
-          "score": 19
         }
       },
       {
@@ -675,6 +675,19 @@ export const OLLCP_16_18: readonly OllcpCaseData[] = [
     "state": "2310111132010102",
     "algs": [
       {
+        "moves": "R' F R F' U2 F R' F' R' f' U' f R'",
+        "auf": 3,
+        "metrics": {
+          "moves": 13,
+          "rotations": 0,
+          "wide": 2,
+          "fbd": 6,
+          "left": 0,
+          "regrips": 8,
+          "score": 25
+        }
+      },
+      {
         "moves": "l' U l F' U2 F' U L' U L F",
         "auf": 3,
         "metrics": {
@@ -685,19 +698,6 @@ export const OLLCP_16_18: readonly OllcpCaseData[] = [
           "left": 4,
           "regrips": 3,
           "score": 18.5
-        }
-      },
-      {
-        "moves": "R' U F' U' F R U R' U F' U F R",
-        "auf": 3,
-        "metrics": {
-          "moves": 13,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 4,
-          "score": 19
         }
       },
       {
@@ -715,6 +715,19 @@ export const OLLCP_16_18: readonly OllcpCaseData[] = [
       }
     ],
     "retiredAlgs": [
+      {
+        "moves": "R' U F' U' F R U R' U F' U F R",
+        "auf": 3,
+        "metrics": {
+          "moves": 13,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 4,
+          "score": 19
+        }
+      },
       {
         "moves": "R' U' F' U F2 R2 U R' U' F' U' R U R'",
         "auf": 3,

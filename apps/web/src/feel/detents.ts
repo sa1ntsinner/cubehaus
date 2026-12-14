@@ -40,18 +40,37 @@ export function rubberTop(top: number, stops: Stops, size: number): number {
   return stops.full - (over * size * c) / (size + c * over);
 }
 
+/** Stops from the top down. */
+const DEPTH: Record<Stop, number> = { full: 0, half: 1, away: 2 };
+
 /**
  * Where a sheet let go at `top`, moving at `velocity` px per ms (down positive), comes to
  * rest: the stop nearest to where the flick is heading. Putting it away takes a clear
  * intent, a hard flick down or a drop into the last quarter above the foot, so a short slow
  * pull up from the strip opens it rather than falling back.
+ *
+ * `from`, the stop the finger took it from: a pull that went down never settles above that
+ * stop, nor above a lower stop it went past, and one let go in the last quarter puts it
+ * away, however slow the finger read at the end.
  */
-export function stopAfter(top: number, velocity: number, stops: Stops): Stop {
+export function stopAfter(
+  top: number,
+  velocity: number,
+  stops: Stops,
+  from?: Stop,
+): Stop {
   const heading = top + projection(velocity, 0.99);
-  if (heading > stops.half + (stops.away - stops.half) * 0.75) return "away";
+  const lastQuarter = stops.half + (stops.away - stops.half) * 0.75;
+  let stop: Stop;
+  if (heading > lastQuarter) stop = "away";
   // A hard flick down that would carry it past half puts it away from the top too.
-  if (velocity >= FLICK && heading > stops.half) return "away";
-  return heading < (stops.full + stops.half) / 2 ? "full" : "half";
+  else if (velocity >= FLICK && heading > stops.half) stop = "away";
+  else stop = heading < (stops.full + stops.half) / 2 ? "full" : "half";
+  if (from === undefined || top <= stops[from]) return stop;
+  let floor: Stop = from;
+  if (top >= stops.half && DEPTH[floor] < DEPTH.half) floor = "half";
+  if (top > lastQuarter) floor = "away";
+  return DEPTH[stop] < DEPTH[floor] ? floor : stop;
 }
 
 /** A flick down this fast, in px per ms, means away. */

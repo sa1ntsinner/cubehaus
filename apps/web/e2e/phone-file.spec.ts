@@ -16,6 +16,13 @@ async function phone(
     localStorage.setItem("cubehaus.welcome", "seen");
   });
   const page = await context.newPage();
+  // A page of its own: `PW_THROTTLE` slows it as the fixture slows its page (fixtures.ts).
+  const rate = Number(process.env.PW_THROTTLE ?? 1);
+  if (rate > 1 && context.browser()?.browserType().name() === "chromium")
+    await (await context.newCDPSession(page)).send(
+      "Emulation.setCPUThrottlingRate",
+      { rate },
+    );
   await page.goto(url);
   const main = page.locator("main[data-touch-phone]");
   await expect(main).toHaveAttribute("data-phase", /idle|stopped/);

@@ -470,7 +470,10 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
       }
     ],
     "recognise": null,
-    "idea": null,
+    "idea": {
+      "en": "Join them, then insert.",
+      "ru": "Соберите пару, затем вставьте."
+    },
     "subsets": []
   },
   {
@@ -616,16 +619,16 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
     "state": "0100",
     "algs": [
       {
-        "moves": "B' U2 B2 U B2 U B",
+        "moves": "B U' B' U B U' B' U2 B U' B'",
         "auf": 0,
         "metrics": {
-          "moves": 7,
+          "moves": 11,
           "rotations": 0,
           "wide": 0,
-          "fbd": 4,
+          "fbd": 6,
           "left": 0,
           "regrips": 0,
-          "score": 9
+          "score": 14
         }
       },
       {
@@ -642,16 +645,16 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
         }
       },
       {
-        "moves": "R U R' B U R U2 R' B'",
+        "moves": "B' U2 B2 U B2 U B",
         "auf": 0,
         "metrics": {
-          "moves": 9,
+          "moves": 7,
           "rotations": 0,
           "wide": 0,
-          "fbd": 2,
+          "fbd": 4,
           "left": 0,
-          "regrips": 3,
-          "score": 13
+          "regrips": 0,
+          "score": 9
         }
       }
     ],
@@ -671,7 +674,10 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
       }
     ],
     "recognise": null,
-    "idea": null,
+    "idea": {
+      "en": "Hide the edge, bring the corner over, join them, then insert.",
+      "ru": "Спрячьте ребро, подведите угол, соберите пару, затем вставьте."
+    },
     "subsets": []
   },
   {
@@ -680,6 +686,19 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
     "group": "top",
     "state": "1111",
     "algs": [
+      {
+        "moves": "R B' R' B",
+        "auf": 1,
+        "metrics": {
+          "moves": 4,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 3,
+          "score": 8
+        }
+      },
       {
         "moves": "R' U R",
         "auf": 0,
@@ -704,19 +723,6 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 3
-        }
-      },
-      {
-        "moves": "R B' R' B",
-        "auf": 1,
-        "metrics": {
-          "moves": 4,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 8
         }
       }
     ],
@@ -2180,6 +2186,19 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
     "state": "4031",
     "algs": [
       {
+        "moves": "B U' B' R B' R' B",
+        "auf": 0,
+        "metrics": {
+          "moves": 7,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 4,
+          "score": 13
+        }
+      },
+      {
         "moves": "B U' B' U' R' U R",
         "auf": 0,
         "metrics": {
@@ -2189,19 +2208,6 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
           "fbd": 2,
           "left": 0,
           "regrips": 1,
-          "score": 9
-        }
-      },
-      {
-        "moves": "R U R U R' U' R' U' R'",
-        "auf": 1,
-        "metrics": {
-          "moves": 9,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
           "score": 9
         }
       },
@@ -2248,15 +2254,15 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
     "state": "4110",
     "algs": [
       {
-        "moves": "R' U' R U2 B U' B'",
+        "moves": "B U' B' U B U' B'",
         "auf": 0,
         "metrics": {
           "moves": 7,
           "rotations": 0,
           "wide": 0,
-          "fbd": 2,
+          "fbd": 4,
           "left": 0,
-          "regrips": 1,
+          "regrips": 0,
           "score": 9
         }
       },
@@ -2274,7 +2280,7 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
         }
       },
       {
-        "moves": "R' U' R U' B U2 B'",
+        "moves": "R' U' R U2 B U' B'",
         "auf": 0,
         "metrics": {
           "moves": 7,
@@ -2288,19 +2294,6 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
       }
     ],
     "retiredAlgs": [
-      {
-        "moves": "B U' B' U B U' B'",
-        "auf": 0,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 0,
-          "score": 9
-        }
-      },
       {
         "moves": "B U' B' U2 B U2 B'",
         "auf": 0,
@@ -2317,8 +2310,8 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take the corner out, join them, then insert.",
-      "ru": "Достаньте угол, соберите пару, затем вставьте."
+      "en": "Take the corner out, hide the edge, bring the corner over, join them, bring the pair up, then insert.",
+      "ru": "Достаньте угол, спрячьте ребро, подведите угол, соберите пару, поднимите её, затем вставьте."
     },
     "subsets": []
   },
@@ -2465,6 +2458,19 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
     "state": "4201",
     "algs": [
       {
+        "moves": "B U B' U' R B' R' B",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 4,
+          "score": 14
+        }
+      },
+      {
         "moves": "R' U R U' R' U R",
         "auf": 0,
         "metrics": {
@@ -2489,19 +2495,6 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 7
         }
-      },
-      {
-        "moves": "R' U' R U' R' U' R U' R' U R",
-        "auf": 2,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 11
-        }
       }
     ],
     "retiredAlgs": [
@@ -2521,8 +2514,8 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take the corner out, hide the edge, bring the corner over, join them, bring the pair up, then insert.",
-      "ru": "Достаньте угол, спрячьте ребро, подведите угол, соберите пару, поднимите её, затем вставьте."
+      "en": "Take the corner out, join them, then insert.",
+      "ru": "Достаньте угол, соберите пару, затем вставьте."
     },
     "subsets": []
   },
@@ -2601,7 +2594,10 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
       }
     ],
     "recognise": null,
-    "idea": null,
+    "idea": {
+      "en": "Take both out, hide the corner, bring the edge over, join them, then insert.",
+      "ru": "Достаньте угол и ребро, спрячьте угол, подведите ребро, соберите пару, затем вставьте."
+    },
     "subsets": []
   },
   {
@@ -2854,6 +2850,19 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
     "state": "4281",
     "algs": [
       {
+        "moves": "B U' B' R' F' U2 F R",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 3,
+          "score": 13
+        }
+      },
+      {
         "moves": "B U' B' R' U R U2 R' U' R",
         "auf": 0,
         "metrics": {
@@ -2877,19 +2886,6 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 14
-        }
-      },
-      {
-        "moves": "B U' B' R' F' U2 F R",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 3,
-          "score": 13
         }
       }
     ],
@@ -2923,8 +2919,8 @@ export const F2L_BACK: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take both out, then insert; the insert joins them.",
-      "ru": "Достаньте угол и ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Take both out, join them, then insert.",
+      "ru": "Достаньте угол и ребро, соберите пару, затем вставьте."
     },
     "subsets": []
   }

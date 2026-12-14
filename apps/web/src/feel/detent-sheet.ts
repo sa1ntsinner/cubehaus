@@ -17,7 +17,13 @@ import {
   stopsFor,
 } from "./detents";
 import { haptic } from "./haptics";
-import { CLAIM_PX, type GrabSample, speedOf, takeGrab } from "./history-grab";
+import {
+  CLAIM_PX,
+  type GrabSample,
+  speedOf,
+  stampOf,
+  takeGrab,
+} from "./history-grab";
 import { reducedMotion, SPRINGS, springAt, springCurve } from "./spring";
 
 /** Where the sheet's edge stands over a finger that pulls it: the handle under the finger. */
@@ -109,9 +115,14 @@ export function detentSheet(
     place(rubberTop(y, stops, stops.away));
   }
 
-  function release(history: readonly GrabSample[], cancelled: boolean) {
-    const speed = cancelled ? 0 : speedOf(history, performance.now());
-    const stop = cancelled ? target : stopAfter(top, speed, stops);
+  function release(
+    history: readonly GrabSample[],
+    cancelled: boolean,
+    at: number,
+    from: Stop,
+  ) {
+    const speed = cancelled ? 0 : speedOf(history, at);
+    const stop = cancelled ? target : stopAfter(top, speed, stops, from);
     if (stop !== target && stop !== "away") haptic("detent");
     settle(stop, speed);
   }
@@ -121,13 +132,15 @@ export function detentSheet(
   if (grab) {
     mark("half");
     follow(grab.y - HANDLE_PX);
-    if (grab.ended) release(grab.history, false);
+    if (grab.ended)
+      release(grab.history, false, grab.endedAt ?? performance.now(), "away");
     else {
       grab.onMove = (y) => {
         cancelAnimationFrame(frame);
         follow(y - HANDLE_PX);
       };
-      grab.onEnd = (cancelled) => release(grab.history, cancelled);
+      grab.onEnd = (cancelled, at) =>
+        release(grab.history, cancelled, at, "away");
     }
   } else {
     place(stops.away);
@@ -142,6 +155,8 @@ export function detentSheet(
     from: number;
     claimed: boolean;
     handle: boolean;
+    /** The stop the sheet stood at, or was going to, when the finger came down. */
+    stop: Stop;
     history: GrabSample[];
   }
   let pull: Pull | null = null;
@@ -149,7 +164,11 @@ export function detentSheet(
   const scroller = () =>
     dialog.querySelector<HTMLElement>('[data-part="history-scroll"]');
 
+  /** The stop the sheet stands at or is going to (`target` outside a touch handler). */
+  const stopNow = (): Stop => target;
+
   function onTouchStart(event: TouchEvent) {
+    const sheetStop = stopNow();
     const touch = event.touches[0];
     if (event.touches.length !== 1 || !touch || gone) {
       pull = null;
@@ -169,7 +188,8 @@ export function detentSheet(
       from: top,
       claimed: false,
       handle: !target.closest('[data-part="history-scroll"]'),
-      history: [{ y: touch.clientY, t: performance.now() }],
+      stop: sheetStop,
+      history: [{ y: touch.clientY, t: stampOf(event) }],
     };
   }
 
@@ -200,8 +220,8 @@ export function detentSheet(
       current.from = top - dy;
     }
     event.preventDefault();
-    current.history.push({ y: touch.clientY, t: performance.now() });
-    if (current.history.length > 6) current.history.shift();
+    current.history.push({ y: touch.clientY, t: stampOf(event) });
+    if (current.history.length > 8) current.history.shift();
     follow(current.from + dy);
   }
 
@@ -215,7 +235,13 @@ export function detentSheet(
     )
       return;
     pull = null;
-    if (current.claimed) release(current.history, event.type === "touchcancel");
+    if (current.claimed)
+      release(
+        current.history,
+        event.type === "touchcancel",
+        stampOf(event),
+        current.stop,
+      );
     else if (top !== stops[target]) settle(target);
   }
 

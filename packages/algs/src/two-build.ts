@@ -198,6 +198,7 @@ export function buildTwo(
       selection: rankedList(set, id, ranked, kept, 3, {
         established: publicMoves(id)[0],
         isPublic: isListed,
+        listLeads: true,
       }),
     };
   });

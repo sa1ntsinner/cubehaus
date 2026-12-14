@@ -14,6 +14,8 @@
   column-gap: var(--s3);
   row-gap: var(--s2);
   max-width: 100%;
+  /* The plates' row scrolls when it cannot fit: it must not hold the window wider. */
+  min-width: 0;
 }
 [data-part="solve-marks-label"] {
   font-size: 15px;

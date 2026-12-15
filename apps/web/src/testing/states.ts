@@ -185,6 +185,7 @@ export const namedStates = [
   "goals-adding",
   "goals-plan",
   "goals-plan-edit",
+  "goals-minutes",
   "weak-full",
   "weak-thin",
   "weak-empty",

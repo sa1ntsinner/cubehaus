@@ -627,7 +627,8 @@
 [data-part="theme-choices"] > [role="radio"]:disabled {
   cursor: default;
 }
-/* Each word keeps its bold width, so nothing beside it moves. */
+/* Each word keeps its bold width, so nothing beside it moves. A name too long for its
+   column draws smaller (Settings.tsx `ThemePicker`). */
 [data-part="theme-name"] {
   display: inline-grid;
   max-width: 100%;
@@ -980,4 +981,52 @@
 }
 [data-part="setting-accent-choice"] [data-part="plate-option"][data-on]::after {
   scale: 1.15;
+}
+
+/* A choice that passes its row even on a line of its own never scrolls (Segmented.tsx
+   `fitRow`): it takes the row's whole width in equal parts, its words drawn smaller, or,
+   when they still do not fit, its values stand one under another as a list of plates. */
+[data-part="settings"]
+  [data-look="group"]
+  > li
+  [data-look="segmented"][data-fit] {
+  flex: 1 1 100%;
+  width: 100%;
+  margin-inline-start: 0;
+  overflow: visible;
+  mask-image: none;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li
+  [data-look="segmented"][data-fit]
+  > [data-part="plate-list"] {
+  width: 100%;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li
+  [data-look="segmented"][data-fit="fill"]
+  [data-part="plate-option"] {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--s2);
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li
+  [data-look="segmented"][data-fit="stack"]
+  > [data-part="plate-list"] {
+  flex-direction: column;
+  align-items: stretch;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li
+  [data-look="segmented"][data-fit="stack"]
+  [data-part="plate-option"] {
+  width: 100%;
+  /* One under another each value is a whole finger's target. */
+  height: var(--plate-h);
+  white-space: normal;
 }

@@ -34,9 +34,15 @@ describe("the trainers' addresses", () => {
       set: null,
     });
   });
-  it("reads the group of views PLL is recognised in, and nowhere else", () => {
+  it("reads the group of views PLL is recognised in or met on the cube in, and nowhere else", () => {
     const group = (hash: string) => parseTrainersRoute(hash).group;
     expect(group("#/trainers/pll/practice/recognise/epll")).toBe("epll");
+    expect(group("#/trainers/pll/practice/cube/lights-block")).toBe(
+      "lights-block",
+    );
+    expect(
+      parseTrainersRoute("#/trainers/pll/practice/cube/epll"),
+    ).toMatchObject({ id: "pll", set: "pll", way: "cube" });
     expect(group("#/trainers/pll/practice/recognise/all")).toBe("all");
     // As written: the screen knows the groups and takes an unknown one for none.
     expect(group("#/trainers/pll/practice/recognise/nonsense")).toBe(
@@ -46,7 +52,8 @@ describe("the trainers' addresses", () => {
       "#/trainers/pll/practice",
       "#/trainers/pll/practice/recognise",
       "#/trainers/pll/practice/recognise/",
-      "#/trainers/pll/practice/cube/epll",
+      "#/trainers/pll/practice/attack/epll",
+      "#/trainers/oll/practice/cube/epll",
       "#/trainers/pll/guide/recognise/epll",
       "#/trainers/oll/practice/recognise/epll",
       "#/trainers/xcross/practice/recognise/epll",
@@ -114,7 +121,7 @@ describe("the trainers' addresses", () => {
     });
   });
 
-  it("takes PLL's time attack as a way of its own, and OLL's as none", () => {
+  it("takes the time attack as a way of its own, PLL's and OLL's", () => {
     expect(parseTrainersRoute("#/trainers/pll/practice/attack")).toEqual({
       id: "pll",
       mode: "practice",
@@ -122,7 +129,13 @@ describe("the trainers' addresses", () => {
       way: "attack",
       group: null,
     });
-    expect(parseTrainersRoute("#/trainers/oll/practice/attack").way).toBeNull();
+    expect(parseTrainersRoute("#/trainers/oll/practice/attack").way).toBe(
+      "attack",
+    );
+    expect(activityScreen("#/trainers/oll/practice/attack", null)).toEqual({
+      section: "oll",
+      event: "333",
+    });
     expect(cubeSetOf("#/trainers/pll/practice/attack")).toBeNull();
     // Its practice counts as PLL's, not as a drill.
     expect(activityScreen("#/trainers/pll/practice/attack", null)).toEqual({

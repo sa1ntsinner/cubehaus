@@ -17,7 +17,10 @@ import {
   dayRange,
   GOALS_KEY,
   type Goal,
+  inMinutes,
   parsePlan,
+  UNITS_KEY,
+  withUnits,
 } from "./model";
 
 /** Days back a missing day is still filled in from the records. */
@@ -77,8 +80,9 @@ export async function readToday(
   } = {},
 ): Promise<TodayModel> {
   const today = dayOfMs(now);
-  const [planText, storedText, control] = await Promise.all([
+  const [planText, unitText, storedText, control] = await Promise.all([
     store.settings.get(GOALS_KEY),
+    store.settings.get(UNITS_KEY),
     history
       ? store.goals.settings(DAY_PREFIX)
       : store.settings
@@ -86,7 +90,7 @@ export async function readToday(
           .then((text) => (text ? { [dayKey(today)]: text } : {})),
     store.activity.state(),
   ]);
-  const goals = parsePlan(planText);
+  const goals = withUnits(parsePlan(planText), unitText);
   const recordOn = control.enabled;
   const stored = new Map<string, DaySnapshot>();
   for (const [key, text] of Object.entries(storedText)) {
@@ -114,21 +118,28 @@ export async function readToday(
   const [, end] = dayRange(today);
   const spanDays: string[] = [];
   for (let day = from; day <= today; day = addDays(day, 1)) spanDays.push(day);
-  const [solves, attempts, cases, active, finished] = await Promise.all([
-    store.goals.solves(start, end),
-    store.goals.attempts(start, end),
-    store.goals.cases(start, end),
-    recordOn ? store.goals.active(from, today) : Promise.resolve(null),
-    // Read only for a plan that asks for runs.
-    goals.some((goal) => goal.kind === "competition")
-      ? runs(store.settings, spanDays).catch(() => new Map<string, number>())
-      : Promise.resolve(new Map<string, number>()),
-  ]);
+  const [solves, attempts, cases, active, screens, finished] =
+    await Promise.all([
+      store.goals.solves(start, end),
+      store.goals.attempts(start, end),
+      store.goals.cases(start, end),
+      recordOn ? store.goals.active(from, today) : Promise.resolve(null),
+      // Read only for a plan with a goal in its work's minutes.
+      recordOn &&
+      goals.some((goal) => goal.kind !== "minutes" && inMinutes(goal))
+        ? store.goals.screens(from, today)
+        : Promise.resolve(null),
+      // Read only for a plan that asks for runs.
+      goals.some((goal) => goal.kind === "competition")
+        ? runs(store.settings, spanDays).catch(() => new Map<string, number>())
+        : Promise.resolve(new Map<string, number>()),
+    ]);
   const counts = tallies({
     solves,
     attempts,
     cases,
     active,
+    screens,
     competition: [...finished].map(([day, count]) => ({ day, count })),
   });
 
@@ -167,7 +178,7 @@ export async function readToday(
     done: new Map(
       goals.map((goal) => [
         goal.id,
-        (goal.kind === "minutes" && !recordOn) ||
+        (inMinutes(goal) && !recordOn) ||
         (goal.kind === "inspection" && unmeasured)
           ? null
           : doneOf(goal, tally),

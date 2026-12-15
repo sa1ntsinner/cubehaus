@@ -33,9 +33,10 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  *   scramble, `recogMs` the inspection (null without one), `execMs` the run from the
  *   release to the stop; the ticks it took follow from the two (slow-coach.ts `ticksIn`).
  *   `missed` and `grade` `again` mean the run took more than 70 ticks.
- * - `tr-pll-attack`: a time attack (time-attack.ts): `caseId` the pace and the order
- *   (`all/order`, `one/shuffle`), `scramble` the cases' names in the order done and, one
- *   by one, after ` // ` each case's time in ms; `execMs` the whole run.
+ * - `tr-pll-attack`, `tr-oll-attack` (from 2026-12-15): a time attack (time-attack.ts):
+ *   `caseId` the pace and the order (`all/order`, `one/shuffle`; OLL one by one only),
+ *   `scramble` the cases' names without their spaces (`Aa`, `OLL21`) in the order done
+ *   and, one by one, after ` // ` each case's time in ms; `execMs` the whole run.
  * `execMs` is 0 everywhere else (nothing is executed) and `missed` is a wrong answer. `auf`
  * is a U turn and nothing else: the table takes 0 to 3 only.
  */
@@ -48,6 +49,8 @@ export const LOG = {
   slow: "tr-slow",
   /** A PLL time attack (time-attack.ts `attackAttempt`). */
   pllAttack: "tr-pll-attack",
+  /** An OLL time attack, kept as PLL's is. */
+  ollAttack: "tr-oll-attack",
 } as const;
 export type LogSet = (typeof LOG)[keyof typeof LOG];
 

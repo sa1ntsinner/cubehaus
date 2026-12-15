@@ -1,5 +1,5 @@
 import { crossLengths } from "../trainers/log";
-import { dayOfMs, tallyKey, type Work } from "./model";
+import { dayOfMs, inMinutes, tallyKey, type Work } from "./model";
 
 /**
  * What the goals are counted from, as `Store.goals` reads it for a span of days. Every
@@ -16,6 +16,18 @@ export type GoalSource = {
   cases: readonly { setId: string; at: number }[];
   /** Active ms by day; null while the activity record is off. */
   active: readonly { day: string; ms: number }[] | null;
+  /**
+   * Active ms by day, section and puzzle (the activity record's screens), for goals in
+   * minutes; null while the record is off, absent where not read.
+   */
+  screens?:
+    | readonly {
+        day: string;
+        section: string;
+        event: string | null;
+        ms: number;
+      }[]
+    | null;
   /** Competition runs finished, by day (competition-runs.ts); none where not read. */
   competition?: readonly { day: string; count: number }[];
 };
@@ -146,6 +158,11 @@ export function tallies(
   for (const added of source.cases) bump(dayOf(added.at), "cases");
   if (source.active)
     for (const { day, ms } of source.active) bump(day, "minutes-ms", ms);
+  // A screen's time for a goal in minutes (model.ts `tallyKey`), the timer's by puzzle too.
+  for (const { day, section, event, ms } of source.screens ?? []) {
+    bump(day, `min:${section}`, ms);
+    if (section === "timer" && event) bump(day, `min:timer:${event}`, ms);
+  }
   for (const { day, count } of source.competition ?? [])
     bump(day, "competition", count);
   return out;
@@ -161,6 +178,8 @@ export function doneOf(goal: Work, tally: Tally | undefined): number {
   if (!tally) return 0;
   if (goal.kind === "minutes")
     return Math.floor((tally.get("minutes-ms") ?? 0) / 60_000);
+  if (inMinutes(goal))
+    return Math.floor((tally.get(tallyKey(goal)) ?? 0) / 60_000);
   if (goal.kind === "cross-plan") {
     const n = tally.get("cross-plan-n") ?? 0;
     return n > 0

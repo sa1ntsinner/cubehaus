@@ -1,5 +1,12 @@
 import { doneOf, measuredOf, type Tally } from "./count";
-import { addDays, type Goal, type GoalKind, isCeiling, onDay } from "./model";
+import {
+  addDays,
+  type Goal,
+  type GoalKind,
+  inMinutes,
+  isCeiling,
+  onDay,
+} from "./model";
 
 /**
  * Each day keeps a small record of its goals: the target each had that day and what it
@@ -20,6 +27,8 @@ export type DayGoal = {
   set?: string;
   /** A ceiling (no more than the target); absent for a minimum, as every day before. */
   bound?: "max";
+  /** Counted in minutes of its screen (model.ts `UNITS_KEY`); absent for a count. */
+  unit?: "minutes";
   target: number;
   done: number;
 };
@@ -75,7 +84,7 @@ export function deriveDay(
       .filter(
         (goal) =>
           onDay(goal, day) &&
-          (recordOn || goal.kind !== "minutes") &&
+          (recordOn || !inMinutes(goal)) &&
           (inspectionOn || goal.kind !== "inspection" || measuredOf(tally) > 0),
       )
       .map((goal) => ({
@@ -84,6 +93,9 @@ export function deriveDay(
         ...(goal.event ? { event: goal.event } : {}),
         ...(goal.set ? { set: goal.set } : {}),
         ...(isCeiling(goal) ? { bound: "max" as const } : {}),
+        ...(goal.unit === "minutes" && inMinutes(goal)
+          ? { unit: "minutes" as const }
+          : {}),
         target: goal.target,
         done: doneOf(goal, tally),
       })),

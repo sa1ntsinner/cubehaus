@@ -40,16 +40,18 @@ import {
   attackAttempt,
   attackLog,
   attackRunOf,
+  bestOf,
   deckOf,
   isOrder,
   isPace,
   isRecord,
-  lastRuns,
+  keptName,
   ORDERS,
   type Order,
-  PACES,
   type Pace,
+  pacesFor,
   perCase,
+  runsOf,
   slowest,
 } from "./time-attack";
 
@@ -58,7 +60,10 @@ const FIGURE = '[data-trainer="attack"] [data-part="atk-time"]';
 
 type Result = { run: AttackRun; record: boolean };
 
-/** One case as a small card: its picture from above, with its arrows, and its name. */
+/**
+ * One case as a small card: its picture from above (PLL with its arrows, OLL its yellow
+ * alone) and its name, OLL's number alone in the small cards (`21`, `OLL 21` large).
+ */
 function Card({
   set,
   c,
@@ -76,15 +81,23 @@ function Card({
   part?: string;
 }) {
   const stickers = pictureOf(c);
+  // OLL's small cards show its number; the set's name is read out, not drawn.
+  const [prefix, number] =
+    set === "oll" && part === "atk-case" && c.label.startsWith("OLL ")
+      ? ["OLL ", c.label.slice(4)]
+      : ["", c.label];
   return (
     <li data-part={part} data-case={c.label} data-slow={slow || undefined}>
       <CaseDiagram
         stickers={stickers}
         faces={faces}
-        orientationOnly={false}
+        orientationOnly={set === "oll"}
         arrows={set === "pll" ? pllArrows(stickers) : undefined}
       />
-      <span data-part="atk-name">{c.label}</span>
+      <span data-part="atk-name">
+        {prefix && <span data-part="atk-name-set">{prefix}</span>}
+        {number}
+      </span>
       {split !== undefined && <span data-part="atk-split">{split}</span>}
     </li>
   );
@@ -97,7 +110,8 @@ function Card({
  * inspection. A hold and its release start the run. All at once, the whole set stays in
  * view and one press stops it. One by one, the case to do stands large with the next one
  * beside it, and each press is the next case (the machine's splits), the last one the
- * stop. Esc lets go of a run and keeps nothing.
+ * stop. Esc lets go of a run and keeps nothing. OLL's 57 are one by one alone, with a line
+ * of how far the run is, and wait in a place of their own that scrolls (attack.css).
  */
 export function Attack({
   app,
@@ -114,13 +128,20 @@ export function Attack({
     "order",
     isOrder,
   );
-  const [pace, storePace] = useStored<Pace>(
+  const paces = pacesFor(set);
+  const [stored, storePace] = useStored<Pace>(
     app,
     view,
     `trainers.attack.${set}.pace`,
-    "all",
+    paces[0] ?? "all",
     isPace,
   );
+  const pace =
+    stored === null
+      ? null
+      : paces.includes(stored)
+        ? stored
+        : (paces[0] ?? stored);
   const { attempts, add } = useAttempts(app, view, attackLog(set));
   const runs = useMemo(
     () =>
@@ -144,7 +165,7 @@ export function Attack({
     [view.settings.holding],
   );
   const byName = useMemo(
-    () => new Map((cases ?? []).map((c) => [c.label, c])),
+    () => new Map((cases ?? []).map((c) => [keptName(c.label), c])),
     [cases],
   );
 
@@ -191,7 +212,7 @@ export function Attack({
         pace,
         order,
         ms: effect.timeMs,
-        cases: deck.map((c) => c.label),
+        cases: deck.map((c) => keptName(c.label)),
         splits:
           pace === "one" && effect.splits
             ? effect.splits.map((part) => part.durationMs)
@@ -333,7 +354,20 @@ export function Attack({
   const done = result?.run;
   const splitGrid = shown === "result" && done?.splits ? done.splits : null;
   const slow = new Set(splitGrid ? slowest(splitGrid) : []);
-  const recent = shown === "result" ? lastRuns(runs, pace, order) : [];
+  // This run against the best of its pace and order: the best itself is drawn as a
+  // record, as the timer draws a best; another best is named under it.
+  const best =
+    shown === "result" && done
+      ? bestOf(
+          runsOf(
+            runs.some((run) => run.id === done.id) ? runs : [...runs, done],
+            pace,
+            order,
+          ),
+        )
+      : null;
+  const isBest = best !== null && best.id === done?.id;
+  const other = best && !isBest ? best : null;
   const grid =
     shown === "result" && done
       ? done.cases
@@ -363,7 +397,7 @@ export function Attack({
           aria-live="off"
           data-look={look}
           data-armed={phase === "ready" || undefined}
-          data-record={(shown === "result" && result?.record) || undefined}
+          data-record={isBest || undefined}
         >
           {figure}
         </output>
@@ -375,24 +409,37 @@ export function Attack({
             {result?.record && <span data-part="atk-record">{a.record}</span>}
           </p>
         )}
+        {splitGrid && splitGrid.length > 21 && (
+          // A set too long to see at once names its slowest cases (marked in the grid).
+          <p data-part="atk-slowest">
+            {a.slowest(
+              [...slow]
+                .map((index) => byName.get(done?.cases[index] ?? "")?.label)
+                .filter((name): name is string => Boolean(name))
+                // A name breaks only between names.
+                .map((name) => name.replaceAll(" ", "\u00a0"))
+                .join(", "),
+            )}
+          </p>
+        )}
         {shown === "run" && pace === "one" && (
           <p data-part="atk-line">
             <span data-part="atk-count">{a.count(at + 1, deck.length)}</span>
           </p>
         )}
-        {recent.length > 0 && (
-          <ol data-part="atk-runs" aria-label={a.runs}>
-            {recent.map(({ run, best }) => (
-              <li
-                key={run.id}
-                data-part="atk-run"
-                data-best={best || undefined}
-                data-now={run.id === done?.id || undefined}
-              >
-                {formatTime(run.ms, { precision })}
-              </li>
-            ))}
-          </ol>
+        {shown === "run" && pace === "one" && (
+          // How far the run is, as a line: the cases done over the set.
+          <span
+            data-part="atk-progress"
+            aria-hidden="true"
+            style={{ "--done": at / deck.length } as CSSProperties}
+          />
+        )}
+        {other && (
+          // The best of this pace and order, only when it is not this run: with its word.
+          <p data-part="atk-best">
+            {a.best(formatTime(other.ms, { precision }))}
+          </p>
         )}
         {shown === "result" && (
           <button
@@ -453,19 +500,21 @@ export function Attack({
           item={(each) => ({ "data-action": "atk-order", "data-order": each })}
           size="compact"
         />
-        <Segmented
-          part="atk-pace"
-          options={PACES}
-          value={pace}
-          label={a.pace}
-          name={(each) => (each === "all" ? a.all : a.one)}
-          onChange={(each) => {
-            storePace(each);
-            setResult(null);
-          }}
-          item={(each) => ({ "data-action": "atk-pace", "data-pace": each })}
-          size="compact"
-        />
+        {paces.length > 1 && (
+          <Segmented
+            part="atk-pace"
+            options={paces}
+            value={pace}
+            label={a.pace}
+            name={(each) => (each === "all" ? a.all : a.one)}
+            onChange={(each) => {
+              storePace(each);
+              setResult(null);
+            }}
+            item={(each) => ({ "data-action": "atk-pace", "data-pace": each })}
+            size="compact"
+          />
+        )}
         {foot}
       </div>
       <p data-part="time-said" data-heard aria-live="polite">

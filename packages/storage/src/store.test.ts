@@ -1546,6 +1546,17 @@ test("trainer attempts stay apart from solves and survive a backup", async () =>
     ["t3", 520, 1700, true, false, "good"],
   ]);
   expect(await store.trainer.attempts("oll")).toEqual([]);
+  // A kept attempt's scramble written again (a cross's own length given after Y/N):
+  // the rest of the row stays.
+  await store.trainer.rewriteAttempt("t3", { scramble: "R U R' U' // 7" });
+  const rewritten = (await store.trainer.attempts("pll")).find(
+    (a) => a.id === "t3",
+  );
+  expect(rewritten).toEqual({
+    ...attempts.find((a) => a.id === "t3"),
+    scramble: "R U R' U' // 7",
+  });
+  await store.trainer.rewriteAttempt("t3", { scramble: "R U R' U'" });
 
   // The backup carries both tables, and a restore into a fresh file gives them back.
   const { snapshot, restore } = await import("./backup");

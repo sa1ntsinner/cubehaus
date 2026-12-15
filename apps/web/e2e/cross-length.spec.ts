@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { test as base, expect } from "./fixtures";
-import { enableAlgorithms } from "./helpers";
+import { choose, enableAlgorithms } from "./helpers";
 
 // Cross (DESIGN.md section 14c): after an attempt the person may give the length of their
 // own cross, as a count (digits, or the stepper on a phone) or as the moves themselves,
@@ -142,6 +142,77 @@ test.describe("on a desktop", () => {
     await expect(progress).toContainText(
       "This sitting: 100% within +1 · +1.0 moves",
     );
+  });
+
+  test("a length given or changed after Y or N is kept with that attempt", async ({
+    page,
+  }) => {
+    await openCross(page);
+    const progress = part(page, "tr-progress");
+    await page.locator("h1").click();
+    await toAnswer(page);
+    await page.keyboard.press("y");
+    await expect(section(page)).toHaveAttribute("data-phase", "revealed");
+    await expect(part(page, "tr-verdict")).toHaveText(
+      /^Solved\. Plan .* s, cross .* s\.$/,
+    );
+    // The answer given, the length still can be: the stepper stays, and the keys too.
+    await expect(action(page, "tr-length")).toBeVisible();
+    await page.keyboard.press("8");
+    await expect(part(page, "tr-verdict")).toContainText("8 moves.");
+    await expect(progress).toContainText(
+      "This sitting: 100% within +1 · +1.0 moves",
+    );
+    // Changed: the same attempt, not a second one.
+    await page.waitForTimeout(1600);
+    await page.keyboard.press("9");
+    await expect(part(page, "tr-verdict")).toContainText("9 moves.");
+    await expect(progress).toContainText(
+      "This sitting: 0% within +1 · +2.0 moves",
+    );
+    // Kept: opened again, the week counts the one attempt with its new length.
+    await page.reload();
+    await openCross(page);
+    await expect(progress).toContainText("7 days: 0% within +1 · +2.0 moves");
+  });
+
+  test("a timer connected to the app times the cross: its release starts the cross, its stop ends it", async ({
+    page,
+  }) => {
+    await page.goto("/?hardware=sim#/settings/timer");
+    await choose(page.getByLabel("Device", { exact: true }), "stackmat");
+    await action(page, "settings-close").click();
+    await action(page, "hardware-reconnect").click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(
+      sheet.getByText("Start and stop the timer once"),
+    ).toBeVisible();
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await openCross(page);
+    await page.locator("h1").click();
+    // Inspection starts with Space; the timer does the rest.
+    await page.keyboard.press("Space");
+    await expect(section(page)).toHaveAttribute("data-phase", "inspect");
+    await page.evaluate(() => {
+      const sim = (
+        window as Window & {
+          cubehausTimerSim?: { stackmatSolve(time: number): void };
+        }
+      ).cubehausTimerSim;
+      if (!sim) throw new Error("Hardware simulator did not start");
+      sim.stackmatSolve(1730);
+    });
+    await expect(section(page)).toHaveAttribute("data-phase", "answer");
+    await page.keyboard.press("y");
+    // The cross's time is the timer's own.
+    await expect(part(page, "tr-verdict")).toContainText("cross 1.73 s");
+    // A trainer's attempt is no solve on the timer.
+    await page.evaluate(() => {
+      location.hash = "#/";
+    });
+    await expect(page.locator("main[data-phase]")).toBeVisible();
+    await expect(page.locator("li[data-solve-id]")).toHaveCount(0);
   });
 
   test("the cross typed as moves is checked on the model: a wrong one is refused", async ({

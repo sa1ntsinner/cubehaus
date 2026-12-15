@@ -458,3 +458,42 @@ test("at 320 px in Russian a goal in the plan keeps one row and whole words", as
   );
   expect(report).toEqual([]);
 });
+
+// 2026-12-15: a goal may count its screen's minutes from the activity record.
+test("a goal in minutes counts its screen's time, is named by it, and is set from its options", async ({
+  page,
+}) => {
+  await page.goto("/?state=goals-minutes&now=2026-12-15T18:00#/today");
+  const row = (id: string) =>
+    page.locator(`li[data-part="goal"][data-goal-id="${id}"]`).first();
+  // Seeded: 18 min of slow turning, 15 of PLL recognition (reached), 41 on the 3×3 timer.
+  await expect(row("min-slow").locator('[data-part="goal-name"]')).toHaveText(
+    "Slow turning",
+  );
+  await expect(row("min-slow")).toContainText("18 / 30 min");
+  await expect(page.locator('[data-part="today-left"]')).toHaveText(
+    "19 min left",
+  );
+  await page.locator('[data-action="today-edit"]').click();
+  const editing = (id: string) =>
+    page.locator(`li[data-editing][data-goal-id="${id}"]`);
+  await editing("min-slow").locator('[data-action="goal-days"]').click();
+  // The unit is in the stepper: `30 min`.
+  await expect(
+    editing("min-slow").locator('[data-part="goal-target-edit"]'),
+  ).toContainText("min");
+  const toggle = editing("min-slow").locator('[data-action="goal-minutes"]');
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  // Back to a count: the target is its runs, with no unit.
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    editing("min-slow").locator('[data-part="goal-name"]'),
+  ).toHaveText("Slow turning");
+  await expect(editing("min-slow").locator("input")).toHaveValue("20");
+  // Out of Edit, the plan as read back from the store: a count again.
+  await page.locator('[data-action="today-edit"]').click();
+  await expect(row("min-slow")).toContainText("Slow turning");
+  await expect(row("min-slow")).not.toContainText("min");
+  await expect(row("min-pll")).toContainText("PLL recognition");
+});

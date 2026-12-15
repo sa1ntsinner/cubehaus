@@ -1,9 +1,4 @@
-import {
-  isPllGroup,
-  PLL_GROUP_IDS,
-  type PllGroup,
-  pathOf,
-} from "@cubehaus/algs/pll-tree";
+import { PLL_GROUP_IDS, pathOf } from "@cubehaus/algs/pll-tree";
 import {
   identifyingFacts,
   twoSideTable,
@@ -35,14 +30,13 @@ import {
   useState,
 } from "react";
 import { strayControl } from "../input/focus-intent";
-import { replaceRoute } from "../navigation";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
-import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
 import { LookBoard } from "./LookBoard";
 import { groupFigures, LOG, lookAttempt, lookGroup, lookPick } from "./log";
 import "./look-alikes.css";
 import { caseBoard, drawView, groupViews, lookTable } from "./look-memory";
+import { PllGroupMenu, usePllGroup } from "./pll-groups";
 import { SideView } from "./SideView";
 import {
   chance,
@@ -62,10 +56,6 @@ const MODES = ["near", "all"] as const;
 type Mode = (typeof MODES)[number];
 const isMode = (value: string): value is Mode =>
   (MODES as readonly string[]).includes(value);
-/** PLL's training groups by what is seen (`@cubehaus/algs` pll-tree.ts), or All. */
-type PllChoice = "all" | PllGroup;
-const isPllChoice = (value: string): value is PllChoice =>
-  value === "all" || isPllGroup(value);
 /** A right answer stays on show this long before the next case. */
 const RIGHT_MS = 500;
 /** Keys this soon after a wrong answer are the same press, not a wish to go on. */
@@ -138,31 +128,14 @@ export function Recognise({
     "near",
     isMode,
   );
-  const [pllChoice, choosePll] = useStored(
+  // The group, shared with On the cube; the address names it (pll-groups.tsx).
+  const [pllChoice, choosePll] = usePllGroup(
     app,
     view,
-    "trainers.pll.group",
-    "all",
-    isPllChoice,
+    "recognise",
+    named,
+    set === "pll",
   );
-  // The address names the group (`#/trainers/pll/practice/recognise/<group>`), so a link
-  // in one's notes opens it: a group named there is chosen, once, and the address then
-  // follows the choice. One that names none opens the group remembered; `all` is All.
-  const taken = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (set !== "pll" || pllChoice === null) return;
-    if (named !== taken.current) {
-      taken.current = named;
-      if (named && isPllChoice(named) && named !== pllChoice) {
-        choosePll(named);
-        return;
-      }
-    }
-    const base = "#/trainers/pll/practice/recognise";
-    // Only on this screen's own address: a way out of it is not turned back.
-    if (!location.hash.startsWith(base)) return;
-    replaceRoute(pllChoice === "all" ? base : `${base}/${pllChoice}`);
-  }, [set, pllChoice, named, choosePll]);
   /** The PLL group trained, or null for All (and for OLL). */
   const grouped =
     set === "pll" && pllChoice !== null && pllChoice !== "all"
@@ -729,29 +702,12 @@ export function Recognise({
       <div data-part="tr-options">
         {foot}
         {set === "pll" && (
-          <Choice
+          <PllGroupMenu
+            t={t}
             value={pllChoice ?? "all"}
-            data-look="menu"
-            data-action="tr-pll-group"
-            aria-label={t.tree.groupsLabel}
-            title={t.tree.groupsLabel}
-            onChange={(next) => {
-              if (!isPllChoice(next)) return;
-              choosePll(next);
-              // The round's keys (digits, Space) are the answers', not the menu's.
-              (document.activeElement as HTMLElement | null)?.blur();
-            }}
-          >
-            <option value="all">{t.tree.groupAll}</option>
-            {PLL_GROUP_IDS.map((id) => (
-              <option key={id} value={id} label={t.tree.groupName[id]}>
-                {t.tree.groupLine(
-                  t.tree.groupName[id],
-                  learned.get(id) === true,
-                )}
-              </option>
-            ))}
-          </Choice>
+            learned={learned}
+            onChange={choosePll}
+          />
         )}
         {!inGroup && (
           <Segmented

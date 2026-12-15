@@ -113,7 +113,7 @@ test("cases added to learning in a span, not those taken out again", async () =>
   ]);
 });
 
-test("active time by day, a stretch in progress counted once at its newest", async () => {
+test("active time by day, and by screen, a stretch in progress counted once at its newest", async () => {
   await db.batch([
     {
       sql: `INSERT INTO activity (id, device, section, event, day, started_at, ended_at,
@@ -134,7 +134,14 @@ test("active time by day, a stretch in progress counted once at its newest", asy
       { day: "2026-12-07", ms: 60000 },
       { day: "2026-12-08", ms: 39000 },
     ],
-  );
+  ); // By screen and puzzle, for goals in their work's minutes.
+  expect(
+    await createGoalReader(db).screens("2026-12-07", "2026-12-08"),
+  ).toEqual([
+    { day: "2026-12-07", section: "timer", event: "333", ms: 60000 },
+    { day: "2026-12-08", section: "cross", event: null, ms: 30000 },
+    { day: "2026-12-08", section: "timer", event: "333", ms: 9000 },
+  ]);
 });
 
 test("settings under a prefix, and nothing that only starts like it", async () => {

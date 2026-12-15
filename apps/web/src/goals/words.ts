@@ -91,6 +91,13 @@ const en = {
       : `${n} ${n === 1 ? one : many} left`;
   },
   goOn: (what: string) => `Continue ${what}`,
+  /** A goal in its work's minutes (2026-12-15): `Slow turning time`, `3×3 solving time`. */
+  timeOf: (name: string) => `${name} time`,
+  solvingTime: (puzzle: string | null) =>
+    puzzle ? `${puzzle} solving time` : "Solving time",
+  inMinutes: "In minutes",
+  inMinutesTip:
+    "Count the minutes spent on this screen, from the activity record",
   /** What the plate names, where it is not the goal's own name. */
   goOnKinds: {} as Partial<Record<GoalKind, string>>,
   goOnDrill: (set: string) => `${set} drill`,
@@ -245,6 +252,11 @@ const ru: TodayWords = {
     return `${verb} ${n} ${form}`;
   },
   goOn: (what: string) => `Продолжить ${what}`,
+  timeOf: (name: string) => `${name}: время`,
+  solvingTime: (puzzle: string | null) =>
+    puzzle ? `Время сборок ${puzzle}` : "Время сборок",
+  inMinutes: "В минутах",
+  inMinutesTip: "Считать минуты на этом экране по записи активности",
   goOnKinds: {
     cross: "крест",
     "cross-pair": "крест + пару",

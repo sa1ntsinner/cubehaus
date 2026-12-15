@@ -31,14 +31,13 @@ export const MORE_SETS: readonly TrainSet[] = [
 export const isMoreSet = (value: string): value is TrainSet =>
   (MORE_SETS as readonly string[]).includes(value);
 
-/** How PLL and OLL are trained: named at a look, met on the cube, or (PLL) all in a row. */
+/** How PLL and OLL are trained: named at a look, met on the cube, or all in a row. */
 export type Way = "recognise" | "cube" | "attack";
 export const WAYS: readonly Way[] = ["recognise", "cube", "attack"];
 export const isWay = (value: string): value is Way =>
   value === "recognise" || value === "cube" || value === "attack";
-/** The ways a set offers: a time attack for PLL alone, for now. */
-export const waysFor = (set: "pll" | "oll"): readonly Way[] =>
-  set === "pll" ? WAYS : ["recognise", "cube"];
+/** The ways a set offers: all three, PLL and OLL alike. */
+export const waysFor = (_set: "pll" | "oll"): readonly Way[] => WAYS;
 /** A way the set offers, for its remembered choice. */
 export const wayOf =
   (set: "pll" | "oll") =>

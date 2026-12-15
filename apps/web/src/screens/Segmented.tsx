@@ -25,6 +25,70 @@ import { usePlateRow } from "./plate-row";
  */
 let held: { part: string; at: number } | null = null;
 
+/** The smallest size a value's words are drawn at in a row that has to fit (px). */
+const FLOOR_PX = 12;
+
+/**
+ * A choice in a Settings row never scrolls (2026-12-15: wider type on Linux made the
+ * look's `Подробный / Компактный / Фокус` scroll at 320 px). Where it passes its row even
+ * on a line of its own it takes the row's whole width in equal parts (`data-fit="fill"`)
+ * and its words draw smaller, down to 12 px; where that still does not fit, its values
+ * stand as a list of plates, one under another (`data-fit="stack"`). Measured afresh on
+ * every change of room, so it opens out again when the room comes back.
+ */
+function fitRow(scroller: HTMLElement) {
+  if (!scroller.closest('[data-part="settings"] [data-look="group"] > li'))
+    return;
+  const options = [
+    ...scroller.querySelectorAll<HTMLElement>('[data-part="plate-option"]'),
+  ];
+  const plain = () => {
+    scroller.removeAttribute("data-fit");
+    for (const option of options) option.style.removeProperty("font-size");
+  };
+  const over = () => scroller.scrollWidth > scroller.clientWidth + 1;
+  plain();
+  if (!over()) return;
+  scroller.setAttribute("data-fit", "fill");
+  // A button does not report words that pass it, so each value is measured at its own
+  // width (its words, its padding, its bold copy) and set against its part.
+  const own = (option: HTMLElement) => {
+    const { flex, width } = option.style;
+    option.style.flex = "none";
+    option.style.width = "max-content";
+    const need = option.offsetWidth;
+    option.style.flex = flex;
+    option.style.width = width;
+    return need;
+  };
+  const pad = (option: HTMLElement) => {
+    const style = getComputedStyle(option);
+    return (
+      Number.parseFloat(style.paddingLeft) +
+      Number.parseFloat(style.paddingRight)
+    );
+  };
+  const cut = () =>
+    options.some((option) => own(option) > option.offsetWidth + 0.5);
+  for (let round = 0; round < 4 && cut(); round++) {
+    const ratio = Math.min(
+      ...options.map(
+        (option) =>
+          (option.offsetWidth - pad(option)) / (own(option) - pad(option)),
+      ),
+    );
+    const size = Number.parseFloat(
+      getComputedStyle(options[0] as Element).fontSize,
+    );
+    const next = Math.max(FLOOR_PX, Math.floor(size * ratio * 2) / 2);
+    for (const option of options) option.style.fontSize = `${next}px`;
+    if (next === FLOOR_PX) break;
+  }
+  if (!cut() && !over()) return;
+  for (const option of options) option.style.removeProperty("font-size");
+  scroller.setAttribute("data-fit", "stack");
+}
+
 export function Segmented<Id extends string>({
   options,
   value,
@@ -62,7 +126,7 @@ export function Segmented<Id extends string>({
   const row = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const words = options.map(name).join("|");
-  usePlateRow(row, list, `${value}|${words}|${children ? 1 : 0}`);
+  usePlateRow(row, list, `${value}|${words}|${children ? 1 : 0}`, fitRow);
 
   useLayoutEffect(() => {
     const plates = list.current;

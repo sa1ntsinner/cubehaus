@@ -61,11 +61,11 @@ test("PLL offers a time attack as its third way, at its own address", async ({
     part(page, "atk-cases").locator('[data-part="case-diagram"]'),
   ).toHaveCount(21);
   await expect(part(page, "atk-time")).toHaveAttribute("data-look", "empty");
-  // OLL keeps its two ways.
+  // OLL has the same three ways.
   await page.evaluate(() => {
     location.hash = "#/trainers/oll/practice";
   });
-  await expect(page.locator('[data-action="tr-way"]')).toHaveCount(2);
+  await expect(page.locator('[data-action="tr-way"]')).toHaveCount(3);
   // The way is remembered: PLL opens on it again.
   await page.evaluate(() => {
     location.hash = "#/trainers/pll/practice";
@@ -96,15 +96,19 @@ test("all at once: the cases stay in view while the time runs, one press stops, 
   await expect(part(page, "atk-per-case")).toHaveText(
     `${(Math.round((Number(time) * 1000) / 21 / 10) / 100).toFixed(2)} a case`,
   );
-  // The discarded run left no row: the list holds this one alone.
-  await expect(part(page, "atk-run")).toHaveCount(1);
+  // The discarded run left no row: this one is the only one, so the best, drawn as a
+  // record with no second figure.
+  await expect(part(page, "atk-time")).toHaveAttribute("data-record", "true");
+  await expect(part(page, "atk-best")).toHaveCount(0);
   // Again goes back to the cases; Space starts the next run from the result too.
   await page.locator('[data-action="atk-again"]').click();
   await expect(screen(page)).toHaveAttribute("data-shown", "wait");
   await start(page);
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(900);
   await page.keyboard.press("KeyK");
-  await expect(part(page, "atk-run")).toHaveCount(2);
+  // Slower than the first: the best is named under it, with its word.
+  await expect(part(page, "atk-time")).not.toHaveAttribute("data-record");
+  await expect(part(page, "atk-best")).toHaveText(`best ${time}`);
 });
 
 test("a record is the fastest run of its pace and order, and says so", async ({
@@ -117,28 +121,25 @@ test("a record is the fastest run of its pace and order, and says so", async ({
     await page.keyboard.press("KeyK");
     await expect(screen(page)).toHaveAttribute("data-shown", "result");
   };
-  // The first run of a kind beats nothing.
+  // The first run of a kind is its best, drawn so, but beats nothing: no word.
   await run(900);
-  await expect(part(page, "atk-time")).not.toHaveAttribute("data-record");
+  await expect(part(page, "atk-time")).toHaveAttribute("data-record", "true");
   await expect(part(page, "atk-record")).toHaveCount(0);
+  await expect(part(page, "atk-best")).toHaveCount(0);
   await run(200);
   await expect(part(page, "atk-time")).toHaveAttribute("data-record", "true");
   await expect(part(page, "atk-record")).toHaveText("Record");
-  await expect(part(page, "atk-run").first()).toHaveAttribute(
-    "data-best",
-    "true",
-  );
+  await expect(part(page, "atk-best")).toHaveCount(0);
+  const best = await part(page, "atk-time").textContent();
   await run(900);
   await expect(part(page, "atk-time")).not.toHaveAttribute("data-record");
-  await expect(part(page, "atk-run").nth(1)).toHaveAttribute(
-    "data-best",
-    "true",
-  );
+  await expect(part(page, "atk-best")).toHaveText(`best ${best}`);
   // Another order is another record book.
   await page.locator('[data-action="atk-again"]').click();
   await choose(page, "atk-order", "shuffle");
   await run(900);
-  await expect(part(page, "atk-run")).toHaveCount(1);
+  await expect(part(page, "atk-time")).toHaveAttribute("data-record", "true");
+  await expect(part(page, "atk-best")).toHaveCount(0);
   await expect(part(page, "atk-record")).toHaveCount(0);
 });
 
@@ -196,4 +197,92 @@ test("both choices are remembered, and shuffled draws every case once in a new o
   expect([...drawn].sort()).toEqual([...PLL].sort());
   expect(drawn).not.toEqual(PLL);
   await page.keyboard.press("Escape");
+});
+
+test("OLL: all 57 one by one, the case to do and how far the run is always in view, the slowest named", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    location.hash = "#/trainers/oll/practice/attack";
+  });
+  await expect(screen(page)).toHaveAttribute("data-phase", "idle");
+  await expect(screen(page)).toHaveAttribute("data-pace", "one");
+  // One pace only: no choice of it.
+  await expect(page.locator('[data-action="atk-pace"]')).toHaveCount(0);
+  const cases = part(page, "atk-cases").locator('[data-part="atk-case"]');
+  await expect(cases).toHaveCount(57);
+  // The small cards draw the number; the name reads whole.
+  await expect(cases.first().locator('[data-part="atk-name"]')).toHaveText(
+    "OLL 1",
+  );
+  // The page stays one screen: the cases scroll in their own place.
+  const fits = () =>
+    page.evaluate(
+      () => document.documentElement.scrollHeight <= window.innerHeight,
+    );
+  expect(await fits()).toBe(true);
+  await start(page);
+  const inView = async (name: string) => {
+    const box = await part(page, name).boundingBox();
+    expect(box && box.y >= 0 && box.y + box.height <= 844).toBe(true);
+  };
+  const current = part(page, "atk-current").locator('[data-part="atk-name"]');
+  for (let index = 1; index < 57; index++) {
+    await page.waitForTimeout(index === 30 ? 700 : 260);
+    await page.keyboard.press("KeyJ");
+    if (index % 14 === 0 || index === 56) {
+      await expect(part(page, "atk-count")).toHaveText(`${index + 1} / 57`);
+      await expect(current).toHaveText(`OLL ${index + 1}`);
+      await inView("atk-current");
+      await inView("atk-count");
+      await inView("atk-progress");
+    }
+    if (index === 14) {
+      // The block stands in the middle of the screen; the next case's picture starts at
+      // the current one's top, and the two names share a baseline.
+      const at = await page.evaluate(() => {
+        const box = (s: string) =>
+          (document.querySelector(s) as HTMLElement).getBoundingClientRect();
+        const base = (s: string) => {
+          const name = document.querySelector(s) as HTMLElement;
+          const mark = document.createElement("span");
+          mark.style.cssText = "display:inline-block;width:0;height:0";
+          name.append(mark);
+          const y = mark.getBoundingClientRect().top;
+          mark.remove();
+          return y;
+        };
+        const top = box('[data-part="atk-time"]').top;
+        const bottom = box('[data-part="atk-now"]').bottom;
+        return {
+          middle: (top + bottom) / 2,
+          tops: [
+            box('[data-part="atk-current"] [data-part="case-diagram"]').top,
+            box('[data-part="atk-next"] [data-part="case-diagram"]').top,
+          ],
+          bases: [
+            base('[data-part="atk-current"] [data-part="atk-name"]'),
+            base('[data-part="atk-next"] [data-part="atk-name"]'),
+          ],
+        };
+      });
+      expect(Math.abs(at.middle - 422)).toBeLessThan(12);
+      expect(Math.abs((at.tops[0] ?? 0) - (at.tops[1] ?? 0))).toBeLessThan(1);
+      expect(Math.abs((at.bases[0] ?? 0) - (at.bases[1] ?? 0))).toBeLessThan(1);
+    }
+  }
+  await page.waitForTimeout(260);
+  await page.keyboard.press("KeyJ");
+  await expect(screen(page)).toHaveAttribute("data-shown", "result");
+  await expect(
+    part(page, "atk-cases").locator('[data-part="atk-split"]'),
+  ).toHaveCount(57);
+  await expect(
+    part(page, "atk-cases").locator('[data-case="OLL 30"][data-slow]'),
+  ).toHaveCount(1);
+  await expect(part(page, "atk-slowest")).toContainText("OLL 30");
+  expect(await fits()).toBe(true);
+  // Kept as OLL's own run, read back as such: its first, so its best.
+  await expect(part(page, "atk-time")).toHaveAttribute("data-record", "true");
 });

@@ -1,3 +1,4 @@
+import type { ActivitySection, ActivityStretch } from "@cubehaus/core";
 import type { Store, TrainerAttempt } from "@cubehaus/storage";
 import { type DaySnapshot, dayKey, dayText } from "../goals/days";
 import {
@@ -7,6 +8,8 @@ import {
   GOALS_KEY,
   type Goal,
   planText,
+  UNITS_KEY,
+  unitsText,
 } from "../goals/model";
 
 /**
@@ -41,6 +44,7 @@ export async function seedGoals(
 ): Promise<void> {
   if (state === "goals-empty") return;
   if (state.startsWith("goals-plan")) return seedDayPlan(store, sessionId);
+  if (state === "goals-minutes") return seedMinutes(store);
   const today = dayOfMs(Date.now());
   const [start] = dayRange(today);
   const weeks = state === "goals-history" ? 6 : 0;
@@ -139,6 +143,81 @@ export async function seedGoals(
     records[dayKey(day)] = dayText(snapshot);
   }
   if (Object.keys(records).length > 0) await store.settings.setAll(records);
+}
+
+/**
+ * Test hooks only: `goals-minutes` is a plan with goals in their work's minutes (model.ts
+ * `UNITS_KEY`): 3×3 solving time, slow turning time and PLL recognition time beside a
+ * Cross count, with today's activity on those screens: 41 min on the timer at 3×3,
+ * 9 at 2×2, 18 of slow turning, 15 of PLL recognition (the last one reached).
+ */
+async function seedMinutes(store: Store): Promise<void> {
+  const today = dayOfMs(Date.now());
+  const [start] = dayRange(today);
+  const createdAt = dayRange(addDays(today, -3))[0] + 9 * 3600_000;
+  const goals: Goal[] = [
+    {
+      id: "min-solves",
+      kind: "solves",
+      event: "333",
+      unit: "minutes",
+      target: 60,
+      days: 127,
+      createdAt,
+    },
+    { id: "min-cross", kind: "cross", target: 40, days: 127, createdAt },
+    {
+      id: "min-slow",
+      kind: "slow",
+      unit: "minutes",
+      target: 30,
+      days: 127,
+      createdAt,
+    },
+    {
+      id: "min-pll",
+      kind: "look-pll",
+      unit: "minutes",
+      target: 15,
+      days: 31,
+      createdAt,
+    },
+  ];
+  await store.settings.setAll({
+    [GOALS_KEY]: planText(goals),
+    [UNITS_KEY]: unitsText(goals),
+  });
+  const stretch = (
+    id: string,
+    section: ActivitySection,
+    event: string | null,
+    fromHour: number,
+    minutes: number,
+  ): ActivityStretch => {
+    const startedAt = start + fromHour * 3600_000;
+    return {
+      id,
+      section,
+      event,
+      day: today,
+      startedAt,
+      endedAt: startedAt + minutes * 60_000 + 120_000,
+      activeMs: minutes * 60_000,
+      counts: {},
+    };
+  };
+  await store.activity.write(
+    "seed",
+    0,
+    null,
+    [
+      stretch("min-a", "timer", "333", 8, 41),
+      stretch("min-b", "timer", "222", 9, 9),
+      stretch("min-c", "slow", "333", 10, 18),
+      stretch("min-d", "pll", "333", 11, 15.5),
+    ],
+    null,
+  );
 }
 
 /**

@@ -130,10 +130,16 @@ export function aimAngle(input: {
   attempts: readonly TrainerAttempt[];
   now: number;
   rng: () => number;
+  /** Only these angles (a PLL group's, on the real cube); all four when left out or empty. */
+  angles?: readonly number[] | undefined;
 }): number {
   const { c, kind, memory, attempts, now, rng } = input;
+  const allowed =
+    input.angles && input.angles.length > 0 ? input.angles : [0, 1, 2, 3];
   const own = [0, 1, 2, 3].map((a) => lookOf(c, a, kind));
-  const items = [...new Set(own)].map((look) => viewItem(c.id, look));
+  const items = [...new Set(allowed.map((a) => own[a] as number))].map((look) =>
+    viewItem(c.id, look),
+  );
   const picked = pickNext({
     items,
     memory: memory.looks,
@@ -143,7 +149,8 @@ export function aimAngle(input: {
     newEvery: 1,
   });
   const look = Number(picked?.slice(picked.lastIndexOf("@") + 1) ?? 0);
-  const members = [0, 1, 2, 3].filter((a) => own[a] === look);
+  const members = allowed.filter((a) => own[a] === look);
+  if (members.length === 0) return allowed[0] as number;
   if (members.length === 1) return members[0] as number;
   // Alike angles: the one an attempt stood at longest ago, as far as the rows say.
   const lastAt = new Map<number, number>();

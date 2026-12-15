@@ -515,6 +515,11 @@ main[data-part="train"]
   gap: var(--s2) var(--s3);
   margin: 0;
 }
+/* Which cases, over the case as its title (PLL's group on the cube): one menu plate. */
+[data-part="train-head"] {
+  display: flex;
+  justify-content: center;
+}
 /* Focus lands here after Next, for a screen reader to read the new case: not a control. */
 [data-part="train-stage"]:focus {
   outline: none;
@@ -586,6 +591,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
 [data-part="train-drill"]
   :is(
     [data-part="train-show"],
+    [data-part="train-head"],
     [data-part="train-picture"],
     [data-part="train-scramble"],
     [data-part="train-hint"]
@@ -595,6 +601,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
 [data-phase="running"]
   :is(
     [data-part="train-show"],
+    [data-part="train-head"],
     [data-part="train-picture"],
     [data-part="train-scramble"],
     [data-part="train-hint"]
@@ -606,6 +613,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
 [data-phase="recognising"][data-show="scramble"]
   :is(
     [data-part="train-show"],
+    [data-part="train-head"],
     [data-part="train-scramble"],
     [data-part="train-hint"]
   ) {
@@ -918,6 +926,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   [data-part="train-drill"]
     :is(
       [data-part="train-show"],
+      [data-part="train-head"],
       [data-part="train-picture"],
       [data-part="train-scramble"],
       [data-part="train-hint"]

@@ -23,7 +23,10 @@ import {
   learntChoices,
   type TrainSet,
 } from "../train-state";
+import { groupAngles } from "./look-memory";
+import { LearnedGroupMenu, usePllGroup } from "./pll-groups";
 import type { App } from "./shared";
+import type { TrainerWords } from "./words";
 
 /**
  * Trainers › On the cube (DESIGN.md section 14c): a scramble that sets up one case of
@@ -57,11 +60,17 @@ export function OnCube({
   words,
   set,
   foot,
+  t,
+  group: named = null,
 }: {
   app: App;
   view: AppView;
   words: Text;
   set: TrainSet;
+  /** The trainers' words: PLL's group menu. */
+  t: TrainerWords;
+  /** PLL: the group the address names, as written; null where it names none. */
+  group?: string | null;
   /** The way to train (Recognise / On the cube), first at the drill's foot. */
   foot?: ReactNode;
 }) {
@@ -75,6 +84,9 @@ export function OnCube({
   } | null>(null);
   const [state, setState] = useState<Loaded | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
+  // PLL: a group of views, as in Recognise and shared with it (pll-groups.tsx).
+  const pll = set === "pll";
+  const [choice, choose] = usePllGroup(app, view, "cube", named, pll);
 
   useEffect(() => {
     let stale = false;
@@ -167,7 +179,16 @@ export function OnCube({
     [state, set],
   );
 
-  if (!list || !state)
+  // The group's cases, each at the angles that show it; null for All and other sets.
+  const within = useMemo(
+    () =>
+      pll && list && choice && choice !== "all"
+        ? groupAngles(list, choice)
+        : null,
+    [pll, list, choice],
+  );
+
+  if (!list || !state || (pll && choice === null))
     return (
       <section data-part="tr-task" data-trainer="cube" data-phase="loading">
         <p data-part="tr-note" role="status">
@@ -178,7 +199,7 @@ export function OnCube({
   return (
     <Held.Provider value={faces}>
       <Practice
-        key={`${set}/${state.whole}`}
+        key={`${set}/${state.whole}/${pll ? choice : ""}`}
         app={app}
         set={set}
         review={false}
@@ -201,7 +222,19 @@ export function OnCube({
         whole={state.whole}
         split={state.split}
         paused={keysOpen}
+        within={within}
         foot={foot}
+        head={
+          pll && choice ? (
+            <LearnedGroupMenu
+              app={app}
+              view={view}
+              t={t}
+              value={choice}
+              onChange={choose}
+            />
+          ) : undefined
+        }
         onSplit={(next) => {
           setState((was) => was && { ...was, split: next });
           void stored?.set(SPLIT_KEY, next ? "on" : "off");

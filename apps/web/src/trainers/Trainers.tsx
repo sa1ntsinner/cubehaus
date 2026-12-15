@@ -152,7 +152,7 @@ export function Trainers({
   // Space reaches (Slow.tsx), and only the frame round it is kept from the timer.
   const timed =
     mode === "practice" &&
-    (id === "slow" || (id === "pll" && way === "attack"));
+    (id === "slow" || ((id === "pll" || id === "oll") && way === "attack"));
   const apart = timed ? "" : undefined;
   // PLL and OLL: the look-alike quiz, or the case met on the person's own cube.
   const wayChoice =
@@ -266,8 +266,8 @@ export function Trainers({
       ) : way === null || set === null ? (
         // The remembered way or set is still being read.
         <section data-part="tr-task" data-phase="loading" />
-      ) : way === "attack" && id === "pll" ? (
-        <Attack key={id} {...props} set="pll" foot={wayChoice} />
+      ) : way === "attack" && (id === "pll" || id === "oll") ? (
+        <Attack key={id} {...props} set={id} foot={wayChoice} />
       ) : way === "cube" ? (
         <Suspense
           fallback={<section data-part="tr-task" data-phase="loading" />}
@@ -279,6 +279,8 @@ export function Trainers({
             words={words}
             set={set}
             foot={wayChoice ?? setChoice}
+            t={t}
+            group={parsed.group}
           />
         </Suspense>
       ) : (

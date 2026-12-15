@@ -49,7 +49,7 @@ export function activityScreen(hash: string, event: string | null): Context {
     const { id } = parseTrainersRoute(hash);
     if (Object.hasOwn(LOG, id))
       return {
-        section: id as Exclude<keyof typeof LOG, "pllAttack">,
+        section: id as Exclude<keyof typeof LOG, "pllAttack" | "ollAttack">,
         event: "333",
       };
     return { section: "other", event: null };
@@ -401,7 +401,10 @@ export function createActivityRecorder() {
       const at = epoch();
       // A time attack is timed on the real cube: it earns its run and getting ready for
       // it, as a solve typed in by hand does, and counts as one drill attempt.
-      if (section === "pll" && attempt.setId === LOG.pllAttack)
+      if (
+        (section === "pll" && attempt.setId === LOG.pllAttack) ||
+        (section === "oll" && attempt.setId === LOG.ollAttack)
+      )
         timeline.attempt(
           at,
           Math.min(Math.max(0, attempt.execMs), RUN_CAP_MS) + PREP_CAP_MS,

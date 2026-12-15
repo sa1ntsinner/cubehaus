@@ -7,6 +7,14 @@
  */
 
 export const GOALS_KEY = "goals.v1";
+/**
+ * Which goals count minutes in place of their work's own count (`{ "<goal id>": "minutes" }`),
+ * a synced setting of its own (2026-12-15). Not a field of the plan: a version from before
+ * reads the plan field by field and writes back only what it knows, so a unit kept there
+ * would be lost the first time it saved the plan. It keeps the goals' ids, and never writes
+ * this key, so the unit survives it; it shows such a goal as a count meanwhile.
+ */
+export const UNITS_KEY = "goals.units.v1";
 
 /**
  * The kinds of work, each counted from a record the app already keeps (count.ts):
@@ -77,6 +85,11 @@ export type Goal = {
   days: number;
   /** Kept in the plan and not asked for until taken up again. */
   paused?: boolean;
+  /**
+   * The work's minutes on its screen, from the activity record, in place of its count
+   * (`minuteSections`). Kept apart from the plan, in `UNITS_KEY`.
+   */
+  unit?: "minutes";
   /** Epoch ms; it counts from the start of that local day. */
   createdAt: number;
 };
@@ -163,8 +176,10 @@ export function parsePlan(text: string | null | undefined): Goal[] {
 }
 type Plan = { v: 1; goals: Goal[] };
 
+/** The plan as stored; the units go to `UNITS_KEY` (`unitsText`), not here. */
 export function planText(goals: readonly Goal[]): string {
-  return JSON.stringify({ v: 1, goals: [...goals] } satisfies Plan);
+  const plain = goals.map(({ unit: _, ...goal }) => goal);
+  return JSON.stringify({ v: 1, goals: plain } satisfies Plan);
 }
 
 /** Days are local calendar days, `YYYY-MM-DD` (day.ts `localDayKey`). */
@@ -213,10 +228,74 @@ export type Work = {
   event?: string | undefined;
   set?: string | undefined;
   bound?: "max" | undefined;
+  unit?: "minutes" | undefined;
 };
+
+/**
+ * The activity record's section (packages/core activity.ts) whose active time a goal in
+ * minutes counts: only where that screen is that work alone. Solves: the timer (a
+ * competition run is timed there too); one puzzle's solves, the timer on that puzzle.
+ * Cross: the Cross trainer, the cross alone and with its first pair, so Cross + pair takes
+ * no minutes of its own. PLL recognition: Recognise and the time attack, which share the
+ * screen; PLL on the cube is the algorithm drill's. A drill of one set takes none: the
+ * record keeps the drill's puzzle, not its set. Nor do the kinds that are no count of work.
+ */
+export const minuteSections: Partial<Record<GoalKind, string>> = {
+  solves: "timer",
+  cross: "cross",
+  xcross: "xcross",
+  pair: "pair",
+  slow: "slow",
+  "look-pll": "pll",
+  "look-oll": "oll",
+};
+
+/** Whether a goal may count minutes: a minimum of a kind with a screen of its own. */
+export const takesMinutes = (work: Work) =>
+  !isCeiling(work) && minuteSections[work.kind] !== undefined;
+
+/** A goal counted in minutes: practice time, or its work's minutes. */
+export const inMinutes = (work: Work) =>
+  work.kind === "minutes" || (work.unit === "minutes" && takesMinutes(work));
+
+/** The plan with the units kept apart put back; a unit a goal cannot take is left out. */
+export function withUnits(
+  goals: readonly Goal[],
+  text: string | null | undefined,
+): Goal[] {
+  let units: Record<string, unknown> = {};
+  try {
+    const value: unknown = text ? JSON.parse(text) : null;
+    if (value && typeof value === "object" && !Array.isArray(value))
+      units = value as Record<string, unknown>;
+  } catch {}
+  return goals.map((goal) => {
+    const { unit: _, ...plain } = goal;
+    return Object.hasOwn(units, goal.id) &&
+      units[goal.id] === "minutes" &&
+      takesMinutes(goal)
+      ? { ...plain, unit: "minutes" as const }
+      : plain;
+  });
+}
+
+/** The units of a plan, as kept apart: the goals in minutes, by id. */
+export function unitsText(goals: readonly Goal[]): string {
+  const units: Record<string, "minutes"> = {};
+  for (const goal of goals)
+    if (goal.unit === "minutes" && takesMinutes(goal))
+      units[goal.id] = "minutes";
+  return JSON.stringify(units);
+}
 
 /** What a goal counts, as a key of a day's tally (count.ts). */
 export function tallyKey(goal: Work): string {
+  if (goal.unit === "minutes" && takesMinutes(goal)) {
+    const section = minuteSections[goal.kind] as string;
+    return goal.kind === "solves" && goal.event
+      ? `min:${section}:${goal.event}`
+      : `min:${section}`;
+  }
   if (goal.kind === "solves") return `solves:${goal.event ?? "*"}`;
   if (goal.kind === "drill") return `drill:${goal.set}`;
   return goal.kind;

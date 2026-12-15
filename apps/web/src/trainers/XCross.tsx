@@ -654,6 +654,9 @@ export function XCross({ app, view, t }: TrainerProps) {
             </button>
           )}
         </div>
+        {/* Worth it? from the keys: the two answers' letters, as Recognise names its keys
+            (hidden under a finger). */}
+        {asking && !loading && <p data-part="tr-keys">{t.x.worth.keys}</p>}
       </form>
       <div data-part="tr-options">
         <Segmented

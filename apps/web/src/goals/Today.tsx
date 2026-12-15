@@ -24,6 +24,7 @@ import {
   EVERY_DAY,
   GOALS_KEY,
   type Goal,
+  inMinutes,
   isCeiling,
   MAX_AO12_MS,
   MAX_GOALS,
@@ -32,6 +33,9 @@ import {
   onDay,
   planText,
   sameWork,
+  takesMinutes,
+  UNITS_KEY,
+  unitsText,
 } from "./model";
 import {
   choiceName,
@@ -59,6 +63,10 @@ import { type TodayWords, todayWords } from "./words";
 import "./today.css";
 
 type Language = "en" | "ru";
+/** The plan and its units as stored: the same plan, unit for unit. */
+const sameText = (a: readonly Goal[], b: readonly Goal[]) =>
+  planText(a) === planText(b) && unitsText(a) === unitsText(b);
+
 type GoalPatch = { [Key in keyof Goal]?: Goal[Key] | undefined };
 
 /**
@@ -87,15 +95,20 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
   const editButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (draft && model && planText(model.goals) === planText(draft))
-      setDraft(null);
+    if (draft && model && sameText(model.goals, draft)) setDraft(null);
   }, [draft, model]);
 
   const save = async (next: Goal[], said?: { text: string; undo?: Goal[] }) => {
     setDraft(next);
     if (said) setNotice(said);
     if (store)
-      await inTurn(() => store.settings.set(GOALS_KEY, planText(next)));
+      // The units are a key of their own (model.ts `UNITS_KEY`), written with the plan.
+      await inTurn(() =>
+        store.settings.setAll({
+          [GOALS_KEY]: planText(next),
+          [UNITS_KEY]: unitsText(next),
+        }),
+      );
     await reload();
   };
 
@@ -153,6 +166,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
       rest={rest}
       t={t}
       language={language}
+      siblings={goals}
       onOpen={() => void open(goal)}
     />
   );
@@ -160,7 +174,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
   const open = async (goal: Goal) => {
     if (algorithmKinds.includes(goal.kind) && !view.settings.algorithms)
       await app.setSetting("algorithms", true);
-    if (goal.kind === "minutes" && model && !model.recordOn) {
+    if (inMinutes(goal) && model && !model.recordOn) {
       location.hash = "#/settings/data";
       return;
     }
@@ -234,7 +248,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
 
   const empty = model !== null && goals.length === 0;
   const remove = (goal: Goal) => {
-    const name = goalName(goal, t, language);
+    const name = goalName(goal, t, language, goals);
     void save(
       goals.filter((each) => each.id !== goal.id),
       { text: t.removed(name), undo: goals },
@@ -437,6 +451,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
                     goal={goal}
                     t={t}
                     language={language}
+                    siblings={goals}
                     first={index === 0}
                     last={index === goals.length - 1}
                     onChange={(patch) => change(goal, patch)}
@@ -476,7 +491,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
                       data-weight="primary"
                       data-goal-id={next.id}
                       aria-keyshortcuts="Enter"
-                      title={t.startTip(goalName(next, t, language))}
+                      title={t.startTip(goalName(next, t, language, goals))}
                       onClick={() => void open(next)}
                     >
                       {t.goOn(goOnName(next, puzzle, t, language))}
@@ -519,7 +534,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
                     {notToday.map((goal) => (
                       <li key={goal.id} data-part="goal" data-goal-id={goal.id}>
                         <span data-part="goal-name">
-                          {goalName(goal, t, language)}
+                          {goalName(goal, t, language, goals)}
                         </span>
                         <span data-part="goal-days">
                           {goal.paused ? t.paused : daysName(goal.days, t)}
@@ -626,7 +641,7 @@ function leftOf(
   }
   if (goal.kind === "cross-plan")
     return `${goalName(goal, t, language)} ${done} / ${goal.target}\u00a0%`;
-  return t.left(goal.kind, goal.target - done);
+  return t.left(inMinutes(goal) ? "minutes" : goal.kind, goal.target - done);
 }
 
 /** A goal of today: the row is its bar, filled as far as it has come; a press opens its work. */
@@ -637,9 +652,12 @@ function GoalRow({
   rest,
   t,
   language,
+  siblings,
   onOpen,
 }: {
   goal: Goal;
+  /** The plan it stands in, for its name (plan.ts `goalName`). */
+  siblings: readonly Goal[];
   done: number | null;
   figures: InspectionFigures | undefined;
   rest: boolean;
@@ -647,7 +665,7 @@ function GoalRow({
   language: Language;
   onOpen: () => void;
 }) {
-  const name = goalName(goal, t, language);
+  const name = goalName(goal, t, language, siblings);
   const off = done === null;
   const value = done ?? 0;
   const ceiling = isCeiling(goal);
@@ -697,15 +715,13 @@ function GoalRow({
             <span data-part="goal-target">
               {" "}
               / {goal.target}
-              {goal.kind === "minutes"
+              {inMinutes(goal)
                 ? ` ${t.units.minutes}`
                 : goal.kind === "cross-plan"
                   ? "\u00a0%"
                   : ""}
             </span>
-            {goal.kind !== "minutes" && (
-              <span data-heard> {t.units[goal.kind]}</span>
-            )}
+            {!inMinutes(goal) && <span data-heard> {t.units[goal.kind]}</span>}
           </span>
         )}
         <span data-part="goal-go" aria-hidden="true">
@@ -856,6 +872,7 @@ function EditRow({
   goal,
   t,
   language,
+  siblings,
   first,
   last,
   onChange,
@@ -864,6 +881,8 @@ function EditRow({
   onRemove,
 }: {
   goal: Goal;
+  /** The plan it stands in, for its name (plan.ts `goalName`). */
+  siblings: readonly Goal[];
   t: TodayWords;
   language: Language;
   first: boolean;
@@ -874,7 +893,7 @@ function EditRow({
   onRemove: () => void;
 }) {
   const [days, setDays] = useState(false);
-  const name = goalName(goal, t, language);
+  const name = goalName(goal, t, language, siblings);
   const row = useRef<HTMLLIElement>(null);
   // Alt with ↑ ↓ moves the goal the keys are in.
   const keys = (event: ReactKeyboardEvent) => {
@@ -1043,6 +1062,28 @@ function EditRow({
           >
             {t.pause}
           </button>
+          {takesMinutes(goal) && (
+            // Its screen's minutes in place of its count (2026-12-15); the target starts
+            // again from the unit's own first value.
+            <button
+              type="button"
+              data-action="goal-minutes"
+              data-look="toggle"
+              data-size="compact"
+              data-label={t.inMinutes}
+              aria-pressed={goal.unit === "minutes"}
+              title={t.inMinutesTip}
+              onClick={() =>
+                onChange(
+                  goal.unit === "minutes"
+                    ? { unit: undefined, target: presetsOf(goal.kind).start }
+                    : { unit: "minutes", target: presetsOf("minutes").start },
+                )
+              }
+            >
+              {t.inMinutes}
+            </button>
+          )}
         </div>
       )}
     </li>
@@ -1062,10 +1103,13 @@ function Target({
   onChange: (target: number) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
-  const most = maxTargetOf(goal.kind);
+  // A goal in minutes steps and stops as practice time does.
+  const kind = inMinutes(goal) ? "minutes" : goal.kind;
+  const most = maxTargetOf(kind);
+  const unit = inMinutes(goal) ? t.units.minutes : null;
   const clamp = (value: number) => Math.min(Math.max(value, 1), most);
   const step = (by: -1 | 1) => {
-    const size = stepOf(goal.kind, by < 0 ? goal.target - 1 : goal.target);
+    const size = stepOf(kind, by < 0 ? goal.target - 1 : goal.target);
     const next =
       by > 0
         ? Math.floor(goal.target / size) * size + size
@@ -1085,6 +1129,7 @@ function Target({
       data-look="stepper"
       data-part="goal-target-edit"
       data-value={goal.target}
+      data-unit={unit ? "" : undefined}
       aria-label={`${t.target}: ${name}`}
     >
       <button
@@ -1106,9 +1151,18 @@ function Target({
         role="spinbutton"
         aria-label={`${t.target}: ${name}`}
         aria-valuenow={goal.target}
+        aria-valuetext={unit ? `${goal.target} ${unit}` : undefined}
         aria-valuemin={1}
         aria-valuemax={most}
         value={text ?? String(goal.target)}
+        // With its unit beside it the number is as wide as its digits.
+        style={
+          unit
+            ? ({
+                "--digits": Math.max(2, (text ?? String(goal.target)).length),
+              } as CSSProperties)
+            : undefined
+        }
         onChange={(input) => setText(input.target.value.replace(/\D/g, ""))}
         onBlur={(input) => commit(input.currentTarget.value)}
         onKeyDown={(input) => {
@@ -1128,6 +1182,12 @@ function Target({
           }
         }}
       />
+      {/* A goal in minutes carries its unit in the value: `30 min` (2026-12-15). */}
+      {unit && (
+        <span data-part="goal-target-unit" aria-hidden="true">
+          {unit}
+        </span>
+      )}
       <button
         type="button"
         data-step="up"

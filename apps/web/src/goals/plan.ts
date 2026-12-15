@@ -3,6 +3,7 @@ import {
   EVERY_DAY,
   type Goal,
   type GoalKind,
+  inMinutes,
   isCeiling,
   MAX_GOALS,
   sameWork,
@@ -130,9 +131,32 @@ export function goalName(
   goal: Work,
   t: TodayWords,
   language: "en" | "ru",
+  /** The plan it stands in: only there can a count of the same work stand beside it. */
+  plan: readonly Work[] = [],
 ): string {
   if (goal.kind === "drill" && goal.set)
     return t.drillOf(setName(goal.set, language));
+  // A goal in its work's minutes keeps its work's plain name (`Slow turning`, `3×3`); the
+  // unit is in its value (`18 / 30 min`). Only beside a count of the same work in the plan
+  // is it named by its time (`Slow turning time`), so the two are told apart.
+  if (goal.kind !== "minutes" && inMinutes(goal)) {
+    const twin = plan.some(
+      (other) =>
+        other !== goal &&
+        other.kind === goal.kind &&
+        other.event === goal.event &&
+        !inMinutes(other) &&
+        !isCeiling(other),
+    );
+    const puzzle =
+      goal.kind === "solves" && goal.event && isEventId(goal.event)
+        ? eventInfo(goal.event as EventId).label
+        : null;
+    if (goal.kind === "solves")
+      return twin ? t.solvingTime(puzzle) : (puzzle ?? t.kinds.solves);
+    const plain = goalName({ ...goal, unit: undefined }, t, language);
+    return twin ? t.timeOf(plain) : plain;
+  }
   const puzzle =
     goal.kind === "solves" && goal.event && isEventId(goal.event)
       ? eventInfo(goal.event as EventId).label

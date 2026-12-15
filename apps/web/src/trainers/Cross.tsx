@@ -9,8 +9,10 @@ import {
   type CrossPlan,
   scrambleFor,
 } from "@cubehaus/cube/plan";
+import type { TrainerAttempt } from "@cubehaus/storage";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { browserCallOutputs, createCaller } from "../calls";
+import { listenLink } from "../hardware/link";
 import { strayControl } from "../input/focus-intent";
 import { replaceRoute } from "../navigation";
 import { Segmented } from "../screens/Segmented";
@@ -142,7 +144,13 @@ export function Cross({
     view,
     "trainers.cross.inspection",
   );
-  const { attempts, add } = useAttempts(app, view, LOG.cross);
+  const { attempts, add, rewrite } = useAttempts(app, view, LOG.cross);
+  // The attempt kept by Y or N, with what it was made from: the person's own length may
+  // still be given or changed after it (2026-12-15), and the row is written again.
+  const kept = useRef<{
+    entry: Parameters<typeof crossAttempt>[0];
+    attempt: TrainerAttempt;
+  } | null>(null);
   const own = holdingFaces(view.settings.holding).D as Face;
   const holdingNow = view.settings.holding;
   const frontNow = view.settings.front;
@@ -195,6 +203,7 @@ export function Cross({
     setAnswer(null);
     setSelected(0);
     setMine(null);
+    kept.current = null;
     setTyping(false);
     setOwnText("");
     setNote(null);
@@ -324,29 +333,38 @@ export function Cross({
   const record = (said: Answer) => {
     if (!task) return;
     const { start, ready, done } = marks.current;
-    add(
-      crossAttempt(
-        {
-          caseId: task.mode === "pair" ? `pair-${task.level}` : task.level,
-          scramble: task.scramble,
-          cross: task.plan.cross.length,
-          best: bestLength(task.plan),
-          planMs: ready - start,
-          execMs: done - ready,
-          crossSolved: said.cross,
-          pairSolved: said.pair,
-          limit: limit ?? "15",
-          own: mine,
-        },
-        Date.now(),
-      ),
-    );
+    const entry = {
+      caseId: task.mode === "pair" ? `pair-${task.level}` : task.level,
+      scramble: task.scramble,
+      cross: task.plan.cross.length,
+      best: bestLength(task.plan),
+      planMs: ready - start,
+      execMs: done - ready,
+      crossSolved: said.cross,
+      pairSolved: said.pair,
+      limit: limit ?? "15",
+      own: mine,
+    };
+    const attempt = crossAttempt(entry, Date.now());
+    add(attempt);
+    kept.current = { entry, attempt };
     setAnswer(said);
     setSelected(0);
     setTyping(false);
     setNote(null);
     setPhase("revealed");
   };
+
+  // The own length given or changed once the attempt is kept: its row is written again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new length rewrites.
+  useEffect(() => {
+    const was = kept.current;
+    if (phase !== "revealed" || !was) return;
+    const { scramble } = crossAttempt({ ...was.entry, own: mine }, 0);
+    if (scramble === null || scramble === was.attempt.scramble) return;
+    rewrite(was.attempt.id, scramble);
+    kept.current = { ...was, attempt: { ...was.attempt, scramble } };
+  }, [mine]);
 
   /** A digit for the count: one, or two typed close together (`typeCount`). */
   const digit = (value: number, at: number) => {
@@ -424,6 +442,7 @@ export function Cross({
   const latest = useRef({
     press,
     record,
+    setPhase,
     phase,
     mode: task?.mode,
     stepLimit,
@@ -434,6 +453,7 @@ export function Cross({
   latest.current = {
     press,
     record,
+    setPhase,
     phase,
     mode: task?.mode,
     stepLimit,
@@ -441,6 +461,25 @@ export function Cross({
     clearOwn,
     openTyping,
   };
+
+  // A timer connected to the app (a Stackmat, a GAN or QiYi timer) times the cross as
+  // the timer screen's solves are timed: once inspection is under way, letting go of its
+  // pads ends the plan and starts the cross, and stopping it ends the cross with the
+  // device's own time. Inspection still starts with Space or a tap (2026-12-15).
+  useEffect(
+    () =>
+      listenLink((event) => {
+        const now = latest.current;
+        if (event.type === "running" && now.phase === "inspect") {
+          marks.current.ready = event.at;
+          now.setPhase("execute");
+        } else if (event.type === "stopped" && now.phase === "execute") {
+          marks.current.done = marks.current.ready + event.timeMs;
+          now.setPhase("answer");
+        }
+      }),
+    [],
+  );
 
   useEffect(() => {
     const OURS =
@@ -482,9 +521,10 @@ export function Cross({
         now.stepLimit();
         return;
       }
-      if (now.phase !== "answer" || event.repeat) return;
+      if ((now.phase !== "answer" && now.phase !== "revealed") || event.repeat)
+        return;
       // The person's own cross: digits for the count, Backspace takes it back, M to type
-      // the moves themselves.
+      // the moves themselves; after Y or N too, until the next scramble.
       const typed = /^(?:Digit|Numpad)([0-9])$/.exec(event.code);
       if (typed && !event.shiftKey) {
         event.preventDefault();
@@ -501,6 +541,7 @@ export function Cross({
         now.openTyping();
         return;
       }
+      if (now.phase !== "answer") return;
       const pair = now.mode === "pair";
       if (event.code === "KeyY" || (event.code === "Enter" && on === "page")) {
         event.preventDefault();
@@ -648,7 +689,7 @@ export function Cross({
             controls={phase === "revealed"}
           />
           <div data-part="tr-aside">
-            {phase === "answer" &&
+            {(phase === "answer" || phase === "revealed") &&
               (typing ? (
                 <div data-part="tr-own">
                   <MovesField

@@ -1989,9 +1989,17 @@ export function Practice({
   paused,
   onSaved,
   foot,
+  head,
   only = null,
   onPool,
+  within = null,
 }: {
+  /**
+   * A group of the set (PLL's groups by what is seen, trainers/pll-groups.tsx): only its
+   * cases are drawn, Mine or All aside, and each only at the angles that show the group.
+   * The day's pool does not end it: a group is drilled for as long as it is chosen.
+   */
+  within?: ReadonlyMap<string, readonly number[]> | null;
   /** One case drilled on its own (from its page): drawn every time, named at the top. */
   only?: { id: string; name: string } | null;
   /** From one case on to the pool. */
@@ -2022,6 +2030,11 @@ export function Practice({
   onSaved(rows: TrainerCase[], attempts: TrainerAttempt[]): void;
   /** Plates of the screen around the drill, first at its foot (Trainers' way to train). */
   foot?: ReactNode;
+  /**
+   * Which cases, over the case: PLL's group on the cube. It stands as the case's title, so
+   * the foot keeps two rows on a phone, the way to train and how a case is shown.
+   */
+  head?: ReactNode;
 }) {
   const t = words.train;
   const store = app.trainer();
@@ -2077,10 +2090,13 @@ export function Practice({
     () =>
       onlyId
         ? [onlyId]
-        : whole
-          ? cases.map((c) => c.id)
-          : rows.map((r) => r.caseId),
-    [onlyId, whole, cases, rows],
+        : // A group's cases: its count, results and draw are the group's own.
+          within
+          ? cases.filter((c) => within.has(c.id)).map((c) => c.id)
+          : whole
+            ? cases.map((c) => c.id)
+            : rows.map((r) => r.caseId),
+    [onlyId, within, whole, cases, rows],
   );
   // Review: what today holds (due, slow, missed, each with its look-alike), worked
   // through in order and drawn again once done; the counts are said before the first case.
@@ -2230,7 +2246,12 @@ export function Practice({
       let id: string | null;
       // What still wants drilling today, read after the last attempt is written.
       let left: Set<string> | null = null;
-      if (!onlyWeak && !over.current && repeat.current.length === 0) {
+      if (
+        !onlyWeak &&
+        !within &&
+        !over.current &&
+        repeat.current.length === 0
+      ) {
         const written = await writes.current;
         if (draw !== sequence.current) return;
         left = new Set(
@@ -2295,9 +2316,9 @@ export function Practice({
         // The memory model's choice among the cases wanted today (drill-angles.ts): a
         // missed case soon again, every case in turn, new ones steadily, the rest by need.
         // With Mine, the cases added; with All, the whole set.
-        const ids = (whole ? pool : current.map((r) => r.caseId)).filter(
-          wanted,
-        );
+        const ids = (
+          within ? pool : whole ? pool : current.map((r) => r.caseId)
+        ).filter(wanted);
         id = nextDrillCase({
           ids,
           memory: drillMemory(live.current.attempts, caseById, kind),
@@ -2345,6 +2366,7 @@ export function Practice({
               attempts: live.current.attempts,
               now,
               rng: drillChance,
+              ...(within?.has(id) ? { angles: within.get(id) } : {}),
             })
           : null;
       const auf = held && byPicture ? 0 : (aim ?? random4());
@@ -2465,6 +2487,7 @@ export function Practice({
       kind,
       caseById,
       onlyId,
+      within,
     ],
   );
 
@@ -2912,10 +2935,16 @@ export function Practice({
       {onlyWeak && (
         <div data-part="train-show">
           {foot}
+          {head}
           {poolChoice}
         </div>
       )}
-      {!onlyWeak && foot && <div data-part="train-show">{foot}</div>}
+      {!onlyWeak && (foot || head) && (
+        <div data-part="train-show">
+          {foot}
+          {head}
+        </div>
+      )}
     </div>
   );
 
@@ -3036,6 +3065,15 @@ export function Practice({
       }}
     >
       <div data-part="train-stage" tabIndex={-1}>
+        {head && drill.phase !== "stopped" && (
+          <div
+            data-part="train-head"
+            data-no-drill
+            inert={!choosable || undefined}
+          >
+            {head}
+          </div>
+        )}
         {c && shown && byPicture && (
           <div
             data-part="train-picture"
@@ -3234,6 +3272,7 @@ export function Practice({
             {foot}
             {/* Mine and All differ only while some cases, not all, are the person's. */}
             {!only &&
+              !within &&
               rows.length > 0 &&
               rows.length < cases.length &&
               poolChoice}

@@ -124,8 +124,7 @@ main[data-part="train"]:has(
 
 /* The cases: seven a row, each a small card, its picture and its name. */
 [data-part="atk-cases"],
-[data-part="atk-now"],
-[data-part="atk-runs"] {
+[data-part="atk-now"] {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -203,21 +202,12 @@ main[data-part="train"] [data-part="atk-next"] [data-part="case-diagram"] {
   opacity: 0.55;
 }
 
-/* The last runs: their times in a row, the newest first, the fastest in `pb`. */
-[data-part="atk-runs"] {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--s1) var(--s4);
+/* The best of the pace and order, when it is not this run: `best 17.90`. */
+[data-part="atk-best"] {
+  margin: 0;
   font: 400 15px / 22px var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--dim);
-}
-[data-part="atk-run"][data-now] {
-  color: var(--ink);
-}
-[data-part="atk-run"][data-best] {
-  color: var(--pb);
 }
 
 /* biome-ignore lint/style/noDescendingSpecificity: the run's clearing above overrides this on purpose */
@@ -324,6 +314,139 @@ main[data-part="train"] [data-part="atk-next"] [data-part="case-diagram"] {
   }
   /* A result takes the left half whole; the choices come back with Again. */
   [data-trainer="attack"][data-shown="result"] > [data-part="atk-controls"] {
+    display: none;
+  }
+}
+
+/* How far a run one by one is: a short line under the count, the cases done in ink. */
+[data-part="atk-progress"] {
+  display: block;
+  width: min(240px, 60%);
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    to right,
+    var(--ink) calc(var(--done, 0) * 100%),
+    var(--line) 0
+  );
+}
+
+/*
+ * OLL: 57 cases, one by one. A phone upright puts the choices under the time and the
+ * cases last. Where the screen is tall enough the page stays one screen: the time and the
+ * choices hold their places and the cases scroll in the space left, so the time never
+ * leaves the view. On a short screen (320 x 568) the page scrolls instead, the cases at its
+ * end. During a run the case to do and how far the run is fit every screen.
+ */
+[data-trainer="attack"][data-set="oll"] > [data-part="atk-cases"] {
+  position: relative;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  align-self: stretch;
+  align-content: start;
+  /* Room for the tiles' line at the edges of its place. */
+  padding: 2px;
+  box-sizing: border-box;
+}
+@media (min-height: 700px) {
+  main[data-part="train"]:has(> [data-trainer="attack"][data-set="oll"]) {
+    height: 100dvh;
+    min-height: 0;
+  }
+  main[data-part="train"]
+    > [data-trainer="attack"][data-set="oll"]:not([data-phase="loading"]) {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  [data-trainer="attack"][data-set="oll"] > [data-part="atk-cases"] {
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+@media (max-width: 699px) and (orientation: portrait) {
+  main[data-part="train"]
+    > [data-trainer="attack"][data-set="oll"]:not([data-phase="loading"]) {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "stage"
+      "controls"
+      "cases";
+  }
+  /* A run: the case to do right under the time; the cleared choices go to the foot. */
+  main[data-part="train"]
+    > [data-trainer="attack"][data-set="oll"]:is(
+      [data-phase="holding"],
+      [data-phase="ready"],
+      [data-phase="running"]
+    ) {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "stage"
+      "cases"
+      "controls";
+  }
+  [data-trainer="attack"][data-set="oll"] > [data-part="atk-cases"] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* OLL's small cards: the number drawn, the set's name read out. */
+[data-part="atk-name-set"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A long set's slowest cases, named under the time in `warn`, as they are marked. */
+[data-part="atk-slowest"] {
+  margin: 0;
+  font: 400 15px / 22px var(--font-mono);
+  color: var(--warn);
+  text-align: center;
+}
+
+/*
+ * One by one, the case to do and the next as one row on two lines: the pictures from the
+ * same top edge, the names on one baseline (`OLL 12` large, `OLL 13` small beside it).
+ */
+[data-part="atk-now"] {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto auto;
+  align-items: start;
+  row-gap: var(--s2);
+}
+[data-part="atk-now"] > :is([data-part="atk-current"], [data-part="atk-next"]) {
+  grid-row: 1 / span 2;
+  grid-template-rows: subgrid;
+  row-gap: inherit;
+}
+[data-part="atk-now"] > * > [data-part="atk-name"] {
+  align-self: last baseline;
+}
+
+/* A phone upright, while the clock runs: the time and the cases stand in the middle of
+   the screen, inside its safe areas, not in its upper half. */
+@media (max-width: 699px) and (orientation: portrait) {
+  main[data-part="train"]
+    > [data-trainer="attack"][data-phase="running"]:not(
+      [data-phase="loading"]
+    ) {
+    position: fixed;
+    inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    margin: 0;
+    padding: 0 var(--pad, var(--s4));
+    grid-template-rows: auto auto;
+    grid-template-areas:
+      "stage"
+      "cases";
+    align-content: center;
+  }
+  [data-trainer="attack"][data-phase="running"] > [data-part="atk-controls"] {
     display: none;
   }
 }

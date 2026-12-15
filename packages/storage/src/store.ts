@@ -337,6 +337,11 @@ export interface Store {
       removed: readonly string[],
     ): Promise<void>;
     addAttempt(attempt: TrainerAttempt): Promise<void>;
+    /**
+     * Writes an attempt's `scramble` again: what a trainer keeps there that the person may
+     * still change after it was kept (a cross's own length, given after Y/N).
+     */
+    rewriteAttempt(id: string, change: { scramble: string }): Promise<void>;
     /** Marks an attempt missed or not, with the grade that follows. */
     markAttempt(
       id: string,
@@ -2092,6 +2097,15 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
                 now(),
                 Number(a.split ?? false),
               ],
+            },
+          ]),
+        ),
+      rewriteAttempt: (id, change) =>
+        run(() =>
+          db.batch([
+            {
+              sql: "UPDATE trainer_attempt SET scramble = ?, updated_at = ? WHERE id = ?",
+              params: [change.scramble, now(), id],
             },
           ]),
         ),

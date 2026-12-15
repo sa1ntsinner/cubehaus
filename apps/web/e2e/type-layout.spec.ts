@@ -278,60 +278,95 @@ test("at the default size nothing follows: no factor is written", async ({
 
 // Phase 2 (2026-12-15): a segmented choice in a Settings row reads its values at the
 // person's size too, and no row's choice is wider than its row or scrolls inside it.
-for (const [width, lang] of [
-  [320, "ru"],
-  [390, "en"],
-] as const)
-  test(`at ${width} px in ${lang} a row's segmented values grow with the text and fit`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
-    const size = async (type: number) => {
-      await page.goto(
-        `/?state=settings&lang=${lang}&type=${type}#/settings/timer`,
-      );
-      const value = page
-        .locator(
-          '[data-part="settings"] [data-look="group"] > li [data-look="segmented"] [data-part="plate-option"]',
-        )
-        .first();
-      await expect(value).toBeVisible();
-      return value.evaluate((node) =>
-        Number.parseFloat(getComputedStyle(node).fontSize),
-      );
-    };
-    const plain = await size(1);
-    expect(await size(TYPE)).toBeGreaterThan(plain * 1.1);
-    for (const section of [
-      "session",
-      "timer",
-      "look",
-      "keys",
-      "data",
-      "more",
-    ]) {
-      await page.goto(
-        `/?state=settings&lang=${lang}&type=${TYPE}#/settings/${section}`,
-      );
-      await expect(page.locator('main[data-part="settings"]')).toBeVisible();
-      const wide = await page.evaluate(() =>
-        [
-          ...document.querySelectorAll(
-            '[data-part="settings"] [data-look="group"] > li [data-look="segmented"]',
+// The wide face stands for Linux's wider glyphs (CI failed there, never on a Mac): every
+// word in Verdana, put on by an adopted sheet, as the page's own policy refuses a style tag.
+for (const face of [null, "Verdana"] as const)
+  for (const [width, lang] of [
+    [320, "ru"],
+    // Where the theme's long Russian name first came out cut in a wide face.
+    [380, "ru"],
+    [390, "en"],
+  ] as const)
+    test(`at ${width} px in ${lang}${face ? ` in ${face}` : ""} a row's segmented values grow with the text and fit`, async ({
+      page,
+    }) => {
+      if (face)
+        await page.addInitScript((family) => {
+          const wide = () => {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(`* { font-family: ${family} !important; }`);
+            document.adoptedStyleSheets = [
+              ...document.adoptedStyleSheets,
+              sheet,
+            ];
+          };
+          if (document.readyState === "loading")
+            document.addEventListener("DOMContentLoaded", wide);
+          else wide();
+        }, face);
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      const size = async (type: number) => {
+        await page.goto(
+          `/?state=settings&lang=${lang}&type=${type}#/settings/timer`,
+        );
+        const value = page
+          .locator(
+            '[data-part="settings"] [data-look="group"] > li [data-look="segmented"] [data-part="plate-option"]',
+          )
+          .first();
+        await expect(value).toBeVisible();
+        return value.evaluate((node) =>
+          Number.parseFloat(getComputedStyle(node).fontSize),
+        );
+      };
+      const plain = await size(1);
+      expect(await size(TYPE)).toBeGreaterThan(plain * 1.1);
+      for (const section of [
+        "session",
+        "timer",
+        "look",
+        "keys",
+        "data",
+        "more",
+      ]) {
+        await page.goto(
+          `/?state=settings&lang=${lang}&type=${TYPE}#/settings/${section}`,
+        );
+        await expect(page.locator('main[data-part="settings"]')).toBeVisible();
+        // The faces are in, and the rows have measured themselves against them.
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          );
+        });
+        const wide = await page.evaluate(() =>
+          [
+            ...document.querySelectorAll(
+              '[data-part="settings"] [data-look="group"] > li [data-look="segmented"]',
+            ),
+          ].flatMap((choice) => {
+            const row = choice.closest("li");
+            if (!row) return [];
+            const box = choice.getBoundingClientRect();
+            const room = row.getBoundingClientRect();
+            const name = (row.textContent ?? "").slice(0, 24);
+            if (box.right > room.right + 0.5 || box.left < room.left - 0.5)
+              return [`${name}: wider than its row`];
+            if (choice.scrollWidth > choice.clientWidth + 1)
+              return [`${name}: scrolls`];
+            return [];
+          }),
+        );
+        // The theme's names under their pictures are whole too.
+        const cut = await page.evaluate(() =>
+          [...document.querySelectorAll('[data-part="theme-name"]')].flatMap(
+            (name) =>
+              name.scrollWidth > name.clientWidth + 1
+                ? [`${name.textContent}: cut`]
+                : [],
           ),
-        ].flatMap((choice) => {
-          const row = choice.closest("li");
-          if (!row) return [];
-          const box = choice.getBoundingClientRect();
-          const room = row.getBoundingClientRect();
-          const name = (row.textContent ?? "").slice(0, 24);
-          if (box.right > room.right + 0.5 || box.left < room.left - 0.5)
-            return [`${name}: wider than its row`];
-          if (choice.scrollWidth > choice.clientWidth + 1)
-            return [`${name}: scrolls`];
-          return [];
-        }),
-      );
-      expect.soft(wide, section).toEqual([]);
-    }
-  });
+        );
+        expect.soft([...wide, ...cut], section).toEqual([]);
+      }
+    });

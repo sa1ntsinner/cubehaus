@@ -1022,6 +1022,9 @@ export function createAppState(
           markAttempt(id, change) {
             return trainer.markAttempt(id, change).then(attemptsChanged);
           },
+          rewriteAttempt(id, change) {
+            return trainer.rewriteAttempt(id, change).then(attemptsChanged);
+          },
         };
       }
       return trackedTrainer ?? null;

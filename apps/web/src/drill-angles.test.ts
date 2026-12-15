@@ -1,4 +1,6 @@
 import { trainerSet } from "@cubehaus/algs";
+import { groupOf, PLL_GROUP_IDS } from "@cubehaus/algs/pll-tree";
+import { viewOf } from "@cubehaus/algs/recognition";
 import {
   angleFromScramble,
   lookOf,
@@ -14,6 +16,7 @@ import {
   drillMemory,
   nextDrillCase,
 } from "./drill-angles";
+import { groupAngles } from "./trainers/look-memory";
 import { seeded } from "./trainers/plan-work";
 
 const pll = trainerSet("pll");
@@ -114,5 +117,79 @@ describe("the drill on the real cube", () => {
     ).toBe(lookOf(t, 2, "pll"));
     // No scramble, no angle.
     expect(attemptLook(row({ caseId: t.id, at: 3 }), t, "pll")).toBeNull();
+  });
+});
+
+describe("a PLL group on the real cube", () => {
+  it("splits every case at every angle among the groups, once each", () => {
+    const seen = new Map<string, string>();
+    for (const group of PLL_GROUP_IDS)
+      for (const [id, angles] of groupAngles(pll, group))
+        for (const angle of angles) {
+          const key = `${id}@${angle}`;
+          expect(seen.get(key), key).toBeUndefined();
+          seen.set(key, group);
+        }
+    expect(seen.size).toBe(pll.length * 4);
+  });
+
+  it("meets only the group's cases, always showing the group's two sides, and each of its looks", () => {
+    for (const group of PLL_GROUP_IDS) {
+      const within = groupAngles(pll, group);
+      const wanted = new Set<string>();
+      for (const [id, angles] of within) {
+        const c = byId.get(id);
+        if (!c) throw new Error(`no case ${id}`);
+        for (const a of angles) wanted.add(`${id}@${lookOf(c, a, "pll")}`);
+      }
+      const rng = seeded(7);
+      const attempts: TrainerAttempt[] = [];
+      const met = new Set<string>();
+      let at = 1_000_000;
+      let last: string | null = null;
+      for (let n = 0; n < 12 * wanted.size; n++) {
+        const memory = drillMemory(attempts, byId, "pll");
+        const id = nextDrillCase({
+          ids: [...within.keys()],
+          memory,
+          last,
+          now: at,
+          rng,
+          newEvery: 1,
+        });
+        const c = byId.get(id ?? "");
+        if (!c) throw new Error("nothing drawn");
+        expect(within.has(c.id)).toBe(true);
+        const aim = aimAngle({
+          c,
+          kind: "pll",
+          memory,
+          attempts,
+          now: at,
+          rng,
+          angles: within.get(c.id),
+        });
+        const setups = LL_SETUPS[c.id] ?? [];
+        const setup = setups[Math.floor(rng() * setups.length)] as string;
+        const written = turnScramble(
+          [TURNS[Math.floor(rng() * 4)], setup, TURNS[Math.floor(rng() * 4)]]
+            .filter(Boolean)
+            .join(" "),
+          Math.floor(rng() * 4),
+        );
+        const from = angleFromScramble(c, written, "pll") as number;
+        const scramble = turnTop(written, aim - from);
+        const angle = angleFromScramble(c, scramble, "pll") as number;
+        // What the person sees on the cube: the front and right sides are the group's.
+        expect(groupOf(viewOf(c, angle)), `${group} ${c.label}@${angle}`).toBe(
+          group,
+        );
+        met.add(`${c.id}@${lookOf(c, angle, "pll")}`);
+        attempts.push(row({ caseId: c.id, at, scramble, auf: angle }));
+        last = c.id;
+        at += 6000;
+      }
+      expect([...met].sort(), group).toEqual([...wanted].sort());
+    }
   });
 });

@@ -7,8 +7,8 @@ import type { TrainerAttempt } from "@cubehaus/storage";
  */
 
 /** The sets a time attack is offered for. The rest of the code takes the set as given. */
-export type AttackSet = "pll";
-export const ATTACK_SETS: readonly AttackSet[] = ["pll"];
+export type AttackSet = "pll" | "oll";
+export const ATTACK_SETS: readonly AttackSet[] = ["pll", "oll"];
 export const isAttackSet = (value: string): value is AttackSet =>
   (ATTACK_SETS as readonly string[]).includes(value);
 
@@ -17,6 +17,19 @@ export type Pace = "all" | "one";
 export const PACES: readonly Pace[] = ["all", "one"];
 export const isPace = (value: string): value is Pace =>
   value === "all" || value === "one";
+/**
+ * The paces a set offers. OLL's 57 cases cannot all be read at a glance, and hands on the
+ * cube scroll nothing: its run is one by one, so the screen always knows the case to do
+ * and how far the run is.
+ */
+export const pacesFor = (set: AttackSet): readonly Pace[] =>
+  set === "oll" ? ["one"] : PACES;
+
+/**
+ * A case's name as kept in a run's row, where names stand apart by spaces: the label with
+ * its spaces taken out (`Aa`, `OLL21`).
+ */
+export const keptName = (label: string) => label.replaceAll(" ", "");
 
 /** The set's own order, or a new shuffle each run. */
 export type Order = "order" | "shuffle";

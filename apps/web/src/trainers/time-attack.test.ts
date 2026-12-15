@@ -7,7 +7,9 @@ import {
   bestOf,
   deckOf,
   isRecord,
+  keptName,
   lastRuns,
+  pacesFor,
   perCase,
   slowest,
 } from "./time-attack";
@@ -109,4 +111,22 @@ test("a record beats every earlier run of its pace and order; the first of a kin
     ["d", false],
     ["b", false],
   ]);
+});
+
+test("OLL is one by one alone, and its names are kept without their spaces and read back", () => {
+  expect(pacesFor("pll")).toEqual(["all", "one"]);
+  expect(pacesFor("oll")).toEqual(["one"]);
+  expect(keptName("Aa")).toBe("Aa");
+  expect(keptName("OLL 21")).toBe("OLL21");
+  const cases = ["OLL 1", "OLL 2", "OLL 57"].map(keptName);
+  const row = attackAttempt(
+    "oll",
+    { pace: "one", order: "order", ms: 3000, cases, splits: [900, 1000, 1100] },
+    "r",
+    1,
+  );
+  expect(row.setId).toBe("tr-oll-attack");
+  expect(row.scramble).toBe("OLL1 OLL2 OLL57 // 900 1000 1100");
+  expect(attackRunOf(row)?.cases).toEqual(["OLL1", "OLL2", "OLL57"]);
+  expect(attackRunOf(row)?.splits).toEqual([900, 1000, 1100]);
 });

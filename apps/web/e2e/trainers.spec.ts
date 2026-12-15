@@ -609,6 +609,28 @@ test.describe("on a desktop", () => {
     await expect(part(page, "tr-progress")).toContainText("50% right");
   });
 
+  test("xcross, Worth it? from the keys: X or C answers, the keys are named, Space goes on", async ({
+    page,
+  }) => {
+    await open(page, "xcross");
+    const section = task(page, "xcross");
+    await level(page, "worth");
+    await expect(part(page, "tr-keys")).toHaveText("X x-cross · C cross + 1");
+    await page.locator("h1").click();
+    const pays = (await section.getAttribute("data-test-worth")) === "true";
+    await page.keyboard.press(pays ? "x" : "c");
+    await expect(part(page, "tr-said").first()).toContainText("Right.");
+    await expect(part(page, "tr-keys")).toHaveCount(0);
+    await page.keyboard.press("Space");
+    await expect(section).toHaveAttribute("data-phase", "revealed");
+    const shown = await part(page, "tr-scramble").textContent();
+    await page.keyboard.press("Space");
+    await expect(part(page, "tr-scramble")).not.toHaveText(shown as string);
+    const next = (await section.getAttribute("data-test-worth")) === "true";
+    await page.keyboard.press(next ? "c" : "x");
+    await expect(part(page, "tr-said").first()).toContainText("Not this one.");
+  });
+
   test("xcross reports a worker load failure and works after returning from the guide", async ({
     page,
   }) => {

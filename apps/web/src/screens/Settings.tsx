@@ -668,6 +668,32 @@ function ThemePicker({
   onChange: (theme: ThemeChoice) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  // A name too long for its column (a wide face: Linux, Verdana) draws smaller, down to
+  // 11 px, so it stands whole under its picture; measured again on every change of room.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the names are what is measured.
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    const fit = () => {
+      for (const name of box.querySelectorAll<HTMLElement>(
+        '[data-part="theme-name"]',
+      )) {
+        name.style.removeProperty("font-size");
+        if (name.scrollWidth <= name.clientWidth + 1) continue;
+        const size = Number.parseFloat(getComputedStyle(name).fontSize);
+        const next = Math.max(
+          11,
+          Math.floor(((size * name.clientWidth) / name.scrollWidth) * 2) / 2,
+        );
+        name.style.fontSize = `${next}px`;
+      }
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    void document.fonts?.ready.then(fit);
+    return () => observer.disconnect();
+  }, [names]);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     const at = THEMES.indexOf(value);
     const next =

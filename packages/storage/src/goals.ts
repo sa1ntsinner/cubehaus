@@ -84,6 +84,23 @@ export function createGoalReader(db: Db) {
         [fromDay, toDay],
       );
     },
+    /**
+     * Active time of each day by screen (section) and puzzle, from one day to another
+     * (both in), the stretch in progress too: what a goal in minutes counts.
+     */
+    async screens(fromDay: string, toDay: string) {
+      return db.all<{
+        day: string;
+        section: string;
+        event: string | null;
+        ms: number;
+      }>(
+        `SELECT day, section, event, sum(active_ms) AS ms FROM (${activityRows})
+          WHERE day >= ?1 AND day <= ?2 GROUP BY day, section, event
+          ORDER BY day, section, event`,
+        [fromDay, toDay],
+      );
+    },
     /** Every setting whose key starts with `prefix`, by key. */
     async settings(prefix: string) {
       const end =

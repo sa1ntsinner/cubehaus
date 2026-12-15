@@ -334,3 +334,35 @@ test.describe("the set's list under a finger", () => {
     await expect(drill(page)).toHaveAttribute("data-phase", "shown");
   });
 });
+
+// 2026-12-15: PLL's groups by what is seen, on the cube as in Recognise.
+test("PLL groups on the cube: the same menu, only the group's cases, one choice with Recognise, named in the address", async ({
+  page,
+}) => {
+  const hash = () => page.evaluate(() => location.hash);
+  await openCube(page, "#/trainers/pll/practice/cube/diag-plain");
+  const menu = action(page, "tr-pll-group");
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText("Diagonal, no blocks");
+  expect(await hash()).toBe("#/trainers/pll/practice/cube/diag-plain");
+  // Only the group's cases: E, V and Y.
+  for (let n = 0; n < 4; n++) {
+    await attempt(page);
+    await expect(page.locator('[data-part="train-label"]')).toHaveText(
+      /^(E|V|Y)\b/,
+    );
+    await page.keyboard.press("Space");
+  }
+  // One choice for both ways: Recognise opens in the same group.
+  await page.locator('[data-action="tr-way"][data-way="recognise"]').click();
+  await expect(
+    page.locator('[data-part="tr-task"][data-trainer="pll"]'),
+  ).toHaveAttribute("data-group", "diag-plain");
+  await expect.poll(hash).toBe("#/trainers/pll/practice/recognise/diag-plain");
+  // All, chosen on the cube, is All in the address and in Recognise.
+  await page.locator('[data-action="tr-way"][data-way="cube"]').click();
+  await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
+  await action(page, "tr-pll-group").click();
+  await page.locator('[role="option"][data-value="all"]').click();
+  await expect.poll(hash).toBe("#/trainers/pll/practice/cube");
+});

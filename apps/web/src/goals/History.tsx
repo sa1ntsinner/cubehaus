@@ -204,7 +204,14 @@ export function History({
           <ul data-part="week-list">
             {weekly.map(({ goal, per, total, asked }) => (
               <li key={goal.id} data-goal-id={goal.id}>
-                <span data-part="week-name">{goalName(goal, t, language)}</span>
+                <span data-part="week-name">
+                  {goalName(
+                    goal,
+                    t,
+                    language,
+                    weekly.map((each) => each.goal),
+                  )}
+                </span>
                 <span data-part="week-bars" aria-hidden="true">
                   {per.map((each, index) => (
                     <span

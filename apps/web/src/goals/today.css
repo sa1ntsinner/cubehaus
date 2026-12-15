@@ -365,7 +365,6 @@
   font: 500 calc(16px * var(--ts, 1)) / 1.25 var(--font-ui);
   text-align: start;
   overflow-wrap: break-word;
-  hyphens: auto;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--colour-t);
@@ -996,4 +995,31 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
   border-radius: var(--group-r);
+}
+/* A goal in minutes: the number takes its digits' width and its unit follows it inside the
+   stepper, `30 min`, the pair between − and +. On a narrow phone its steps draw closer
+   (28 px that still reach 44) so the name keeps whole words at 320 px in Russian. */
+[data-part="goal-target-edit"][data-unit] > input {
+  width: calc(var(--digits, 2) * 1ch + 2px);
+  padding: 0;
+  text-align: end;
+}
+[data-part="goal-target-unit"] {
+  flex: none;
+  padding: 0 2px 0 0.2ch;
+  font: 500 calc(14px * var(--ts, 1)) / 1 var(--font-ui);
+  color: var(--dim);
+  pointer-events: none;
+}
+@media (max-width: 399px) {
+  [data-part="goal-edit"]
+    > [data-part="goal-target-edit"][data-unit]
+    > [data-step] {
+    width: 28px;
+  }
+  [data-part="goal-edit"]
+    > [data-part="goal-target-edit"][data-unit]
+    > [data-step]::before {
+    inset: calc(-1 * var(--plate-inset)) -8px;
+  }
 }

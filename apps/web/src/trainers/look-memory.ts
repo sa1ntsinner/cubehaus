@@ -123,6 +123,27 @@ export function groupViews(
   return { cases: own, items };
 }
 
+/**
+ * A PLL group on the real cube: each of its cases with the angles (U turns before the
+ * case, as `viewOf` counts them) whose front and right sides are the group's. A case
+ * whose every angle is another group's is not in it.
+ */
+export function groupAngles(
+  cases: readonly TrainerCaseData[],
+  group: PllGroup,
+): Map<string, number[]> {
+  const labels = new Set(casesOf(group));
+  const found = new Map<string, number[]>();
+  for (const c of cases) {
+    if (!labels.has(c.label)) continue;
+    const angles = [0, 1, 2, 3].filter(
+      (angle) => groupOf(viewOf(c, angle)) === group,
+    );
+    if (angles.length > 0) found.set(c.id, angles);
+  }
+  return found;
+}
+
 /** One look of a case, as the results show it. */
 export type LookFigure = {
   look: number;

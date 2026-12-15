@@ -218,7 +218,25 @@ export function useAttempts(app: App, view: AppView, set: LogSet) {
     },
     [store],
   );
-  return { attempts, add, kept: store !== null };
+  /** An attempt kept already, its `scramble` written again (Cross's own length). */
+  const rewrite = useCallback(
+    (id: string, scramble: string) => {
+      const change = (list: TrainerAttempt[]) =>
+        list.map((attempt) =>
+          attempt.id === id ? { ...attempt, scramble } : attempt,
+        );
+      // Rows kept while the history loads are the same list the load merges in.
+      const loading = duringLoad.current;
+      if (loading)
+        loading.forEach((attempt, index) => {
+          if (attempt.id === id) loading[index] = { ...attempt, scramble };
+        });
+      setAttempts((was) => (was ? change(was) : was));
+      void store?.rewriteAttempt(id, { scramble }).catch(() => {});
+    },
+    [store],
+  );
+  return { attempts, add, rewrite, kept: store !== null };
 }
 
 /** A colour as a small sticker, named for a screen reader. */

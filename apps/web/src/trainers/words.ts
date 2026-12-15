@@ -77,9 +77,11 @@ const en = {
     cases: "Cases",
     again: "Again",
     record: "Record",
-    runs: "Last runs",
+    best: (time: string) => `best ${time}`,
     /** The time a case took on average, after the run's time. */
     perCase: (time: string) => `${time} a case`,
+    /** One by one, after a run: the slowest cases by name, so they are found in a long set. */
+    slowest: (names: string) => `Slowest: ${names}`,
     /** One by one: the case being done, of how many. */
     count: (at: number, of: number) => `${at} / ${of}`,
     next: "Next",
@@ -278,6 +280,7 @@ const en = {
       ask: "X-cross, or the cross and the pair after it?",
       xcross: "X-cross",
       plus: "Cross + 1",
+      keys: "X x-cross · C cross + 1",
       right: (x: number, cross: number) =>
         `Right. The shortest x-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
       wrong: (x: number, cross: number) =>
@@ -501,8 +504,9 @@ const ru: TrainerWords = {
     cases: "Кейсы",
     again: "Ещё раз",
     record: "Рекорд",
-    runs: "Последние попытки",
+    best: (time: string) => `лучшее ${time}`,
     perCase: (time: string) => `${time} на кейс`,
+    slowest: (names: string) => `Дольше всего: ${names}`,
     count: (at: number, of: number) => `${at} / ${of}`,
     next: "Следующий",
     heard: (time: string, record: boolean) =>
@@ -690,6 +694,7 @@ const ru: TrainerWords = {
       ask: "X-кросс или крест и пара после него?",
       xcross: "X-кросс",
       plus: "Крест + 1",
+      keys: "X — x-кросс · C — крест + 1",
       right: (x: number, cross: number) =>
         `Верно. Кратчайший x-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
       wrong: (x: number, cross: number) =>

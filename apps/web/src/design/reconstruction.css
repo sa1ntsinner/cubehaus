@@ -416,7 +416,9 @@
   padding: 0;
   border: 0;
   border-radius: 12px;
-  background: var(--line);
+  corner-shape: var(--plate-corner);
+  background: transparent;
+  box-shadow: var(--plate-rim);
   color: var(--ink);
   font: 500 20px / 1 var(--font-mono);
   cursor: pointer;
@@ -428,7 +430,7 @@
 /* A key answers as the finger lands, and lets go slower than it took. */
 [data-part="recon-pad"] > button:active {
   scale: 0.94;
-  background: color-mix(in srgb, var(--line), var(--ink) 14%);
+  background: var(--plate-fill-hover);
   transition-duration: 0ms;
 }
 [data-part="recon-pad"] > [data-kind="prime"] {
@@ -468,8 +470,10 @@
   margin: 0;
   padding: 0 var(--s4);
   border: 0;
-  border-radius: 22px;
-  background: var(--line);
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
+  background: transparent;
+  box-shadow: var(--plate-rim);
   color: var(--ink);
   font: 600 15px / 1 var(--font-ui);
   cursor: pointer;

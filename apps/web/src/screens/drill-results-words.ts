@@ -1,4 +1,5 @@
 import type { Mastery, Reason, Verdict } from "@cubehaus/algs/trainer";
+import type { ReactNode } from "react";
 
 /**
  * The words of the drill's count and of its results table (DESIGN.md section 14a, *Enough
@@ -13,6 +14,9 @@ const ruForm = (n: number, one: string, few: string, many: string) => {
   return units >= 2 && units <= 4 ? few : many;
 };
 const times = (ratio: number) => `${ratio.toFixed(2)}×`;
+/** Cases named with their times, parted by commas. */
+const listed = (cases: readonly ReactNode[]): ReactNode[] =>
+  cases.flatMap((one, index) => (index === 0 ? [one] : [", ", one]));
 
 const en = {
   results: "Results",
@@ -21,6 +25,12 @@ const en = {
   close: "Drill",
   // The cases done for today out of those drilled: named, so it is not read as a goal.
   pool: (done: number, of: number) => `Cases for today: ${done} of ${of}`,
+  // The results' headline (2026-12-15): what to work on, missed first, then slowest,
+  // each with its median.
+  workOn: (cases: readonly ReactNode[]): ReactNode => [
+    "Work on ",
+    ...listed(cases),
+  ],
   allDone: "Every case is done for today.",
   keep: "Keep drilling",
   count: (m: Mastery) =>
@@ -83,6 +93,7 @@ const ru: typeof en = {
   title: "Результаты тренировки",
   close: "Тренировка",
   pool: (done, of) => `Случаи на сегодня: ${done} из ${of}`,
+  workOn: (cases) => ["Подтянуть ", ...listed(cases)],
   allDone: "На сегодня все случаи отработаны.",
   keep: "Продолжить",
   count: (m) =>

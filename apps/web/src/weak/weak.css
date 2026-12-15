@@ -37,7 +37,7 @@
   z-index: 1;
   top: 0;
   left: var(--s4);
-  right: 0;
+  right: var(--s4);
   height: 1px;
   background: var(--group-rule);
   pointer-events: none;
@@ -50,7 +50,7 @@
   width: 100%;
   min-height: 60px;
   margin: 0;
-  padding: var(--s2) var(--s3) var(--s2) var(--s4);
+  padding: var(--s2) var(--s4);
   border: 0;
   background: none;
   color: var(--ink);

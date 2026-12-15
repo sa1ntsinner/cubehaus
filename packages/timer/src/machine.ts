@@ -36,7 +36,11 @@ export type TimerInput =
   | { type: "release"; at: number }
   | { type: "tick"; at: number }
   | { type: "cancel"; at: number }
+  // The window lost the keys (another window took the focus): a hold ends, as its release
+  // will not come, but inspection and a solve go on (2026-12-15, decision D6).
   | { type: "blur"; at: number }
+  // The page was hidden (another app, a locked screen): inspection is cancelled too.
+  | { type: "hidden"; at: number }
   // A timer outside the app (external.ts): its green light, its start, and its stop
   // with the time it shows. The device's time is the result.
   | { type: "deviceReady"; at: number }
@@ -129,7 +133,18 @@ export function reduceTimer(
   const idle = { ...createTimerState(), resultMs: state.resultMs };
   const inspecting = state.inspectionStartedAt !== null;
 
-  if (input.type === "cancel" || input.type === "blur") {
+  if (input.type === "blur" && inspecting)
+    return state.phase === "holding" || state.phase === "ready"
+      ? {
+          state: { ...state, phase: "inspecting", holdStartedAt: null },
+          effects: [],
+        }
+      : unchanged;
+  if (
+    input.type === "cancel" ||
+    input.type === "blur" ||
+    input.type === "hidden"
+  ) {
     if (inspecting)
       return { state: idle, effects: [{ type: "inspectionCancelled" }] };
     if (state.phase === "idle")

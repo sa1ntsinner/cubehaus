@@ -227,9 +227,10 @@ function problems(page: Page) {
     for (const el of targets) {
       if (!shown(el)) continue;
       const r = el.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > innerHeight) continue;
-      const x = r.left + r.width / 2;
+      // Only a choice whole on the screen: one the screen's edge cuts has no 44 px to test.
       const y = r.top + r.height / 2;
+      if (y - 22 < 0 || y + 22 > innerHeight) continue;
+      const x = r.left + r.width / 2;
       const hit = document.elementFromPoint(x, y);
       if (!hit || !(hit === el || el.contains(hit))) continue;
       for (const dy of [-21, 21]) {
@@ -274,3 +275,63 @@ test("at the default size nothing follows: no factor is written", async ({
     ),
   ).toBe("");
 });
+
+// Phase 2 (2026-12-15): a segmented choice in a Settings row reads its values at the
+// person's size too, and no row's choice is wider than its row or scrolls inside it.
+for (const [width, lang] of [
+  [320, "ru"],
+  [390, "en"],
+] as const)
+  test(`at ${width} px in ${lang} a row's segmented values grow with the text and fit`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    const size = async (type: number) => {
+      await page.goto(
+        `/?state=settings&lang=${lang}&type=${type}#/settings/timer`,
+      );
+      const value = page
+        .locator(
+          '[data-part="settings"] [data-look="group"] > li [data-look="segmented"] [data-part="plate-option"]',
+        )
+        .first();
+      await expect(value).toBeVisible();
+      return value.evaluate((node) =>
+        Number.parseFloat(getComputedStyle(node).fontSize),
+      );
+    };
+    const plain = await size(1);
+    expect(await size(TYPE)).toBeGreaterThan(plain * 1.1);
+    for (const section of [
+      "session",
+      "timer",
+      "look",
+      "keys",
+      "data",
+      "more",
+    ]) {
+      await page.goto(
+        `/?state=settings&lang=${lang}&type=${TYPE}#/settings/${section}`,
+      );
+      await expect(page.locator('main[data-part="settings"]')).toBeVisible();
+      const wide = await page.evaluate(() =>
+        [
+          ...document.querySelectorAll(
+            '[data-part="settings"] [data-look="group"] > li [data-look="segmented"]',
+          ),
+        ].flatMap((choice) => {
+          const row = choice.closest("li");
+          if (!row) return [];
+          const box = choice.getBoundingClientRect();
+          const room = row.getBoundingClientRect();
+          const name = (row.textContent ?? "").slice(0, 24);
+          if (box.right > room.right + 0.5 || box.left < room.left - 0.5)
+            return [`${name}: wider than its row`];
+          if (choice.scrollWidth > choice.clientWidth + 1)
+            return [`${name}: scrolls`];
+          return [];
+        }),
+      );
+      expect.soft(wide, section).toEqual([]);
+    }
+  });

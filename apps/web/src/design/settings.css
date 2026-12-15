@@ -195,7 +195,7 @@
   gap: var(--s3);
   min-height: 28px;
   margin: 0 0 var(--s2);
-  padding-inline: var(--s4) var(--s2);
+  padding-inline: 0;
 }
 [data-part="settings"] [data-part="group-head"] h2 {
   margin: 0;
@@ -216,7 +216,7 @@
 }
 [data-part="group-note"] {
   margin: var(--s2) 0 0;
-  padding-inline: var(--s4);
+  padding-inline: 0;
   font-size: calc(14px * var(--ts, 1));
   line-height: 1.4;
   color: var(--dim);
@@ -238,7 +238,7 @@
   justify-content: space-between;
   gap: var(--s2) var(--s4);
   min-height: 52px;
-  padding: 6px var(--s3) 6px var(--s4);
+  padding: 6px var(--s4);
   font-size: calc(15px * var(--ts, 1));
   line-height: 1.3;
 }
@@ -249,10 +249,17 @@
   position: absolute;
   top: 0;
   left: var(--s4);
-  right: 0;
+  right: var(--s4);
   height: 1px;
   background: var(--group-rule);
   pointer-events: none;
+}
+/* Phase 2 of the system's text size (2026-12-15): a segmented choice in a row reads its
+   values at the person's size too (design/tokens.css), as the row's name does. Where the
+   values then pass the row's width they take a line of their own under the name; in the
+   narrowest column (below) they draw closer and grow less. */
+[data-part="settings"] [data-look="group"] > li [data-look="segmented"] {
+  --ts-option: var(--ts, 1);
 }
 /* The name takes what the control leaves; a control that cannot fit beside a name of a
    few words takes the next line, at the right. */
@@ -485,13 +492,17 @@
 @container settings-group (max-width: 300px) {
   [data-part="settings"] [data-look="group"] > li [data-look="segmented"] {
     --opt-pad: var(--s2);
+    /* Here the values follow the text size to 1.15 only: the longest row (the timer's
+       layout, three words in Russian) then still fits whole, where 1.35 would scroll. */
+    --ts-option: min(var(--ts, 1), 1.15);
   }
+  /* Not the accent's stickers: their names are for screen readers only (font-size 0). */
   [data-part="settings"]
     [data-look="group"]
     > li
-    [data-look="segmented"]
+    [data-look="segmented"]:not([data-part="setting-accent-choice"])
     [data-part="plate-option"] {
-    font-size: 14px;
+    font-size: calc(14px * var(--ts-option, 1));
   }
   [data-part="settings"]
     [data-look="group"]
@@ -641,11 +652,12 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
   transition: box-shadow var(--colour-t);
 }
-/* The one in use is ringed in the ink, a step clear of the picture. */
+/* The one in use is ringed in the accent, as every chosen value is, a step clear of the
+   picture. */
 [data-on] > [data-part="theme-frame"] {
   box-shadow:
     0 0 0 2px var(--line),
-    0 0 0 4px var(--ink);
+    0 0 0 4px var(--on-line);
 }
 @media (hover: hover) {
   [data-part="theme-choices"]
@@ -882,7 +894,7 @@
 /* Support's heading is the way to its page: the heading's own look, `ink` under the
    pointer, a 44 px target. */
 [data-part="settings-support"] {
-  margin: 0;
+  margin-block: 0;
 }
 [data-group="support"] h2 > a {
   display: inline-flex;

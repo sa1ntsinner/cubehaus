@@ -380,3 +380,81 @@ test("a day under way: one goal leads, the reached fold into one line", async ({
   await expect(page.locator('[data-part="trainers-head"]')).toBeVisible();
   await expect(page.locator('[data-action="train-goal"]')).toHaveCount(0);
 });
+
+// 2026-12-15: a goal in the plan is one row; its grip moves it, by a drag or by ↑ ↓.
+test("a goal in the plan is moved by its grip, dragged or from the keys, and removed from its row", async ({
+  page,
+}) => {
+  await page.goto("/?state=goals-history&now=2026-12-08T18:00#/today");
+  await page.locator('[data-action="today-edit"]').click();
+  const rows = page.locator('[data-part="today-plan"] > li[data-goal-id]');
+  const names = () => rows.locator('[data-part="goal-name"]').allTextContents();
+  const before = await names();
+  expect(before.length).toBeGreaterThan(3);
+  // One line a goal: grip, name, target and removal side by side.
+  const first = rows.first();
+  const [grip, target, bin] = await Promise.all([
+    first.locator('[data-action="goal-grip"]').boundingBox(),
+    first.locator('[data-part="goal-target-edit"]').boundingBox(),
+    first.locator('[data-action="goal-remove"]').boundingBox(),
+  ]);
+  if (!grip || !target || !bin) throw new Error("a part of the row is missing");
+  expect(
+    Math.abs(grip.y + grip.height / 2 - (bin.y + bin.height / 2)),
+  ).toBeLessThan(4);
+  expect(
+    Math.abs(target.y + target.height / 2 - (bin.y + bin.height / 2)),
+  ).toBeLessThan(4);
+  // Dragged from the third place to the top.
+  const third = rows.nth(2).locator('[data-action="goal-grip"]');
+  const box = await third.boundingBox();
+  if (!box) throw new Error("no grip");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let step = 1; step <= 12; step++)
+    await page.mouse.move(x, y - step * 25);
+  await page.mouse.up();
+  await expect
+    .poll(names)
+    .toEqual([before[2], before[0], before[1], ...before.slice(3)]);
+  // From the keys: ↓ on the grip moves it one place and keeps the focus on it.
+  await rows.first().locator('[data-action="goal-grip"]').focus();
+  await page.keyboard.press("ArrowDown");
+  await expect
+    .poll(names)
+    .toEqual([before[0], before[2], before[1], ...before.slice(3)]);
+  await expect(rows.nth(1).locator('[data-action="goal-grip"]')).toBeFocused();
+  // Removed from its row's end.
+  await rows.last().locator('[data-action="goal-remove"]').click();
+  await expect(rows).toHaveCount(before.length - 1);
+});
+
+test("at 320 px in Russian a goal in the plan keeps one row and whole words", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?state=goals-history&lang=ru&now=2026-12-08T18:00#/today");
+  await page.locator('[data-action="today-edit"]').click();
+  const rows = page.locator('[data-part="today-plan"] > li[data-goal-id]');
+  await expect(rows.first()).toBeVisible();
+  const report = await rows.evaluateAll((all) =>
+    all.flatMap((row) => {
+      const bin = row.querySelector('[data-action="goal-remove"]');
+      const name = row.querySelector('[data-part="goal-name"]');
+      if (!bin || !name) return ["missing"];
+      const out: string[] = [];
+      if (bin.getBoundingClientRect().right > innerWidth)
+        out.push("past the edge");
+      // A word cut at the line's end reads as two words: each line ends where a word does.
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const lines = [...range.getClientRects()].length;
+      const words = (name.textContent ?? "").split(/\s+/).length;
+      if (lines > words) out.push(`${name.textContent} cut`);
+      return out;
+    }),
+  );
+  expect(report).toEqual([]);
+});

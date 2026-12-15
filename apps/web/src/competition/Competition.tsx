@@ -491,7 +491,7 @@ export function Competition({
       if (!document.hidden) return;
       caller.quiet();
       unbindKeyboard.reset();
-      latest.current.dispatch({ type: "blur", at: event.timeStamp });
+      latest.current.dispatch({ type: "hidden", at: event.timeStamp });
     };
     document.addEventListener("visibilitychange", hidden);
     return () => {

@@ -89,7 +89,7 @@ dialog[data-part="hardware-sheet"] {
 [data-part="capture-rows"] > li + li::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto var(--group-pad);
+  inset: 0 var(--group-pad) auto;
   height: 1px;
   background: var(--group-rule);
 }

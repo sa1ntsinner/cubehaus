@@ -438,7 +438,8 @@ describe("the targeted day", () => {
       ],
     );
     const ceiling = made.find((each) => each.bound === "max");
-    expect(ceiling).toMatchObject({ night: true, ao12Ms: 12_000 });
+    expect(ceiling).toMatchObject({ night: true });
+    expect(ceiling?.ao12Ms).toBeUndefined();
     expect(new Set(made.map((each) => each.id)).size).toBe(made.length);
     // As stored and read back: ordinary goals.
     expect(parsePlan(planText(made))).toEqual(made);

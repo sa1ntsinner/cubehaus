@@ -96,15 +96,15 @@ test("A3a1, A4d1+, A4d2+: a start at 14.99 s is clean, at 15.00 s a +2, at 17.00
   }
 });
 
-test("Review Focus 2: Escape and a window blur cancel inspection without a solve", async ({
+test("Review Focus 2: Escape and a hidden page cancel inspection without a solve", async ({
   page,
 }) => {
   await openTimer(page);
   const scramble = await part(page, "scramble").textContent();
-  for (const reason of ["Escape", "window blur"] as const) {
+  for (const reason of ["Escape", "hidden page"] as const) {
     await startInspection(page);
     if (reason === "Escape") await page.keyboard.press("Escape");
-    else await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    else await hide(page, true);
     await expect(page.locator("main"), reason).toHaveAttribute(
       "data-phase",
       "idle",
@@ -112,8 +112,38 @@ test("Review Focus 2: Escape and a window blur cancel inspection without a solve
     await expect(inspection(page)).toHaveCount(0);
     await expect(part(page, "scramble")).toHaveText(scramble ?? "");
     await expect(part(page, "solve-time")).toHaveCount(0);
+    await hide(page, false);
   }
 });
+
+// Decision D6 (2026-12-15): another window taking the focus is no reason to lose the
+// inspection; only a hidden page cancels it.
+test("a window blur keeps inspection going", async ({ page }) => {
+  await openTimer(page);
+  await startInspection(page);
+  // Held when the window loses the keys: the hold ends, the count goes on.
+  await space(page, "keydown");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(inspection(page)).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(inspection(page)).toBeVisible();
+  await expect(part(page, "solve-time")).toHaveCount(0);
+});
+
+/** Says the page is hidden (or shown again) as a browser does when another app is in front. */
+async function hide(page: Page, hidden: boolean) {
+  await page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => (hidden ? "hidden" : "visible"),
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+}
 
 // Owner, 2026-12-02: the count and Cancel say it is inspection; no word says it again,
 // when it starts or when it is cancelled. A screen reader still hears the cancel.

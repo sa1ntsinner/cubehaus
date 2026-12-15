@@ -97,17 +97,18 @@ dialog[data-part="switch"][data-layout="grid"]
 }
 @media (hover: hover) {
   [data-layout="grid"] [data-action="switch-pick"]:hover {
-    --tile-ground: var(--line);
+    --tile-ground: var(--plate-fill-hover);
   }
 }
 [data-layout="grid"] [data-action="switch-pick"]:focus-visible,
 [data-layout="grid"]
   li:is([data-menu], [data-open])
   > [data-action="switch-pick"] {
-  --tile-ground: var(--line);
+  --tile-ground: var(--plate-fill-hover);
 }
 [data-layout="grid"] li[data-picked] > [data-action="switch-pick"] {
-  --tile-ground: var(--sel);
+  --tile-ground: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 0 0 0 2px var(--on-line);
 }
 
 [data-part="tile-picture"] {
@@ -362,7 +363,8 @@ path[data-glyph][data-pen="open"] {
   text-align: center;
 }
 
-/* ---- a tile's menu: a few words under it, on the ground, edged by a hairline ---- */
+/* ---- a tile's menu: a few words under it, on the ground, in the plates' line with 6 px
+   of the ground round it, so a tile under it never touches it ---- */
 :is([data-layout="grid"], [data-part="train-set-item"])
   [data-part="switch-menu"] {
   position: absolute;
@@ -373,9 +375,12 @@ path[data-glyph][data-pen="open"] {
   flex-direction: column;
   min-width: 168px;
   padding: var(--s1);
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 10px;
   background: var(--ground);
+  box-shadow:
+    0 0 0 1px var(--plate-line),
+    0 0 0 6px var(--ground);
   translate: calc(-50% + var(--shift, 0px)) var(--lift, 0px);
   animation: sheet-in 110ms var(--ease);
 }
@@ -843,8 +848,11 @@ dialog[data-cards] li[data-current] > [data-action="switch-pick"] {
   --tile-ground: var(--plate-on);
   box-shadow: inset 0 0 0 1px var(--on-line);
 }
+/* A picked card (for a move, a merge or a delete) is ringed twice as thick in the accent
+   over a thin wash of it, apart from the open one's single ring. */
 dialog[data-cards] li[data-picked] > [data-action="switch-pick"] {
-  --tile-ground: var(--sel);
+  --tile-ground: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 0 0 0 2px var(--on-line);
 }
 dialog[data-cards] [data-part="switch-text"] {
   display: flex;

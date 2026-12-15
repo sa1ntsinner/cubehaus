@@ -2,6 +2,7 @@ import { EVENTS, type EventId, eventInfo, isEventId } from "@cubehaus/core";
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   useEffect,
   useMemo,
   useRef,
@@ -20,6 +21,7 @@ import { History } from "./History";
 import {
   algorithmKinds,
   DEFAULT_AO12_MS,
+  EVERY_DAY,
   GOALS_KEY,
   type Goal,
   isCeiling,
@@ -260,6 +262,68 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
     list.splice(to, 0, goal);
     void save(list);
   };
+  const plan = useRef<HTMLUListElement>(null);
+  /**
+   * A goal dragged by its grip (2026-12-15): the row follows the finger, the others step
+   * aside to show where it lands, and the plan is saved once, on the drop.
+   */
+  const drag = (goal: Goal, start: ReactPointerEvent<HTMLElement>) => {
+    const list = plan.current;
+    if (!list || (start.pointerType === "mouse" && start.button !== 0)) return;
+    const rows = [
+      ...list.querySelectorAll<HTMLElement>(":scope > li[data-goal-id]"),
+    ];
+    const at = rows.findIndex((row) => row.dataset.goalId === goal.id);
+    const lifted = rows[at];
+    if (!lifted) return;
+    start.preventDefault();
+    const boxes = rows.map((row) => row.getBoundingClientRect());
+    const height = boxes[at]?.height ?? 0;
+    let to = at;
+    lifted.dataset.lifted = "";
+    const follow = (event: PointerEvent) => {
+      if (event.pointerId !== start.pointerId) return;
+      event.preventDefault();
+      // The row stays within the plan: from the first place to the last.
+      const top = (boxes[0]?.top ?? 0) - (boxes[at]?.top ?? 0);
+      const bottom = (boxes.at(-1)?.bottom ?? 0) - (boxes[at]?.bottom ?? 0);
+      const dy = Math.min(Math.max(event.clientY - start.clientY, top), bottom);
+      lifted.style.transform = `translateY(${dy}px)`;
+      const middle = (boxes[at]?.top ?? 0) + height / 2 + dy;
+      to = at;
+      boxes.forEach((box, index) => {
+        const centre = box.top + box.height / 2;
+        if (index < at && middle <= centre) to = Math.min(to, index);
+        if (index > at && middle >= centre) to = Math.max(to, index);
+      });
+      rows.forEach((row, index) => {
+        if (index === at) return;
+        const shift =
+          index < at && index >= to
+            ? height
+            : index > at && index <= to
+              ? -height
+              : 0;
+        row.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    const end = (event: PointerEvent) => {
+      if (event.pointerId !== start.pointerId) return;
+      window.removeEventListener("pointermove", follow);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      for (const row of rows) row.style.transform = "";
+      delete lifted.dataset.lifted;
+      if (event.type !== "pointerup" || to === at) return;
+      const order = [...goals];
+      order.splice(goals.indexOf(goal), 1);
+      order.splice(to, 0, goal);
+      void save(order);
+    };
+    window.addEventListener("pointermove", follow, { passive: false });
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
   const add = (made: Goal[]) => {
     const result = withGoals(goals, made);
     if (result.added === 0) return 0;
@@ -366,7 +430,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
             />
           ) : editing ? (
             <>
-              <ul data-look="group" data-part="today-plan">
+              <ul ref={plan} data-look="group" data-part="today-plan">
                 {goals.map((goal, index) => (
                   <EditRow
                     key={goal.id}
@@ -377,6 +441,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
                     last={index === goals.length - 1}
                     onChange={(patch) => change(goal, patch)}
                     onMove={(by) => move(goal, by)}
+                    onGrip={(event) => drag(goal, event)}
                     onRemove={() => remove(goal)}
                   />
                 ))}
@@ -782,7 +847,11 @@ function Chevron({
   );
 }
 
-/** A goal in the plan: its target in place, its days behind its name, order and removal. */
+/**
+ * A goal in the plan, one row (2026-12-15): a grip that moves it (drag it, or ↑ ↓ while it
+ * has the keys; Alt+↑ ↓ from anywhere in the row), its name with its days (which open the
+ * weekdays), its target, and removal as a quiet mark at the end.
+ */
 function EditRow({
   goal,
   t,
@@ -791,6 +860,7 @@ function EditRow({
   last,
   onChange,
   onMove,
+  onGrip,
   onRemove,
 }: {
   goal: Goal;
@@ -800,6 +870,7 @@ function EditRow({
   last: boolean;
   onChange: (patch: GoalPatch) => void;
   onMove: (by: -1 | 1) => void;
+  onGrip: (event: ReactPointerEvent<HTMLElement>) => void;
   onRemove: () => void;
 }) {
   const [days, setDays] = useState(false);
@@ -807,7 +878,11 @@ function EditRow({
   const row = useRef<HTMLLIElement>(null);
   // Alt with ↑ ↓ moves the goal the keys are in.
   const keys = (event: ReactKeyboardEvent) => {
-    if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown"))
+    const grip = (event.target as HTMLElement).dataset.action === "goal-grip";
+    if (
+      !(event.altKey || grip) ||
+      (event.key !== "ArrowUp" && event.key !== "ArrowDown")
+    )
       return;
     event.preventDefault();
     const by = event.key === "ArrowUp" ? -1 : 1;
@@ -836,13 +911,36 @@ function EditRow({
       <div data-part="goal-edit">
         <button
           type="button"
+          data-action="goal-grip"
+          aria-label={`${t.move}: ${name}`}
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          title={t.moveTip}
+          disabled={first && last}
+          onPointerDown={onGrip}
+        >
+          <svg aria-hidden="true" viewBox="0 0 10 16" fill="currentColor">
+            <circle cx="2.5" cy="3" r="1.5" />
+            <circle cx="7.5" cy="3" r="1.5" />
+            <circle cx="2.5" cy="8" r="1.5" />
+            <circle cx="7.5" cy="8" r="1.5" />
+            <circle cx="2.5" cy="13" r="1.5" />
+            <circle cx="7.5" cy="13" r="1.5" />
+          </svg>
+        </button>
+        <button
+          type="button"
           data-action="goal-days"
           data-look="word"
           aria-expanded={days}
           onClick={() => setDays((now) => !now)}
         >
           <span data-part="goal-name">{name}</span>
-          <span data-part="goal-days">
+          {/* An every-day goal shows its name alone (no grey line under every row);
+              the repeat is still read out. */}
+          <span
+            data-part="goal-days"
+            data-unseen={(!goal.paused && goal.days === EVERY_DAY) || undefined}
+          >
             {goal.paused ? t.paused : daysName(goal.days, t)}
           </span>
         </button>
@@ -852,41 +950,15 @@ function EditRow({
           name={name}
           onChange={(target) => onChange({ target })}
         />
-        <span data-part="goal-tools">
-          <button
-            type="button"
-            data-action="goal-up"
-            data-look="icon"
-            aria-label={`${t.moveUp}: ${name}`}
-            title={`${t.moveUp} · Alt+↑`}
-            disabled={first}
-            onClick={() => onMove(-1)}
-          >
-            <Chevron up />
-          </button>
-          <button
-            type="button"
-            data-action="goal-down"
-            data-look="icon"
-            aria-label={`${t.moveDown}: ${name}`}
-            title={`${t.moveDown} · Alt+↓`}
-            disabled={last}
-            onClick={() => onMove(1)}
-          >
-            <Chevron down />
-          </button>
-          <button
-            type="button"
-            data-action="goal-remove"
-            data-look="icon"
-            data-tone="quiet"
-            aria-label={`${t.remove}: ${name}`}
-            title={t.remove}
-            onClick={onRemove}
-          >
-            <NavIcon name="delete" />
-          </button>
-        </span>
+        <button
+          type="button"
+          data-action="goal-remove"
+          aria-label={`${t.remove}: ${name}`}
+          title={t.remove}
+          onClick={onRemove}
+        >
+          <NavIcon name="delete" />
+        </button>
       </div>
       {isCeiling(goal) && (
         <div data-part="goal-rules">

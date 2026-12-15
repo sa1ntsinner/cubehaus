@@ -42,7 +42,8 @@
   cursor: default;
 }
 
-/* The ground beside the list: unseen, it takes the press that closes it. */
+/* The ground beside the list: it takes the press that closes it; unseen on a wide screen,
+   a veil on a phone (below). */
 [data-part="choice-layer"] {
   position: fixed;
   inset: 0;
@@ -67,6 +68,27 @@
 }
 [data-part="choice-layer"]::backdrop {
   background: transparent;
+}
+/* On a phone the list has no room beside the figures and must lie over them (Progress's
+   puzzle over its averages, 2026-12-15): the ground beside it is veiled, so the list is a
+   menu over a page that steps back, never a box cutting into the plates under it. */
+@media (max-width: 699px) {
+  [data-part="choice-layer"] {
+    background: color-mix(in srgb, var(--ground) 62%, transparent);
+    animation: choice-veil 120ms var(--ease);
+  }
+  /* 6 px of the ground round its line: a plate under it never touches it. */
+  [data-part="choice-list"] {
+    box-shadow:
+      0 0 0 1px var(--choice-edge),
+      0 0 0 6px var(--ground),
+      0 10px 30px rgb(0 0 0 / 18%);
+  }
+}
+@keyframes choice-veil {
+  from {
+    background: transparent;
+  }
 }
 
 [data-part="choice-list"] {
@@ -192,7 +214,8 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-part="choice-list"] {
+  [data-part="choice-list"],
+  [data-part="choice-layer"] {
     animation: none;
   }
   [data-part="choice"]::after {

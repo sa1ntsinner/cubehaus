@@ -167,7 +167,7 @@ test("A3b2, A4d1+: inspection locks the shown scramble and saves the penalty", (
   expect(solves[1]?.scramble).toBe("F D");
 });
 
-test.each(["cancel", "blur"] as const)(
+test.each(["cancel", "hidden"] as const)(
   "%s during inspection emits cancellation, keeps the scramble and stores nothing",
   (end) => {
     const { send, timer, solves, effects } = officialAttempt();

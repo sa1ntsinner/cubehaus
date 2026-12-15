@@ -1,6 +1,5 @@
 import { type EventId, eventInfo, isEventId, newId } from "@cubehaus/core";
 import {
-  DEFAULT_AO12_MS,
   EVERY_DAY,
   type Goal,
   type GoalKind,
@@ -210,7 +209,8 @@ export function makeGoal(
     ...(input.kind === "solves" && input.event ? { event: input.event } : {}),
     ...(input.kind === "drill" && input.set ? { set: input.set } : {}),
     ...(max
-      ? { bound: "max" as const, night: true as const, ao12Ms: DEFAULT_AO12_MS }
+      ? // The ao12 advice starts off (2026-12-15, decision D4); its toggle offers 12.0.
+        { bound: "max" as const, night: true as const }
       : {}),
     days: EVERY_DAY,
     createdAt: now,

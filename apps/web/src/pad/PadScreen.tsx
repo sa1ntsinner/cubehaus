@@ -310,7 +310,7 @@ function ConnectedPad({
     );
     const visibility = (event: Event) => {
       if (document.hidden)
-        dispatchRef.current({ type: "blur", at: event.timeStamp });
+        dispatchRef.current({ type: "hidden", at: event.timeStamp });
     };
     document.addEventListener("visibilitychange", visibility);
     return () => {

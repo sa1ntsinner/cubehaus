@@ -38,7 +38,7 @@ dialog[data-part="training"] {
 /* ---- the drills: one group of rows ---- */
 fieldset[data-part="training-kinds"] {
   min-width: 0;
-  margin: 0;
+  margin: 0 calc(-1 * var(--group-pad));
   padding: 0;
   border: 0;
 }
@@ -56,7 +56,7 @@ fieldset[data-part="training-kinds"] {
 [data-part="training-kinds"] > div + div::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto var(--group-pad);
+  inset: 0 var(--group-pad) auto;
   border-top: 1px solid var(--group-rule);
 }
 /* The drill's name: the whole row is its radio, unseen; the chosen one is ticked. */
@@ -178,7 +178,7 @@ fieldset[data-part="training-kinds"] {
   }
 }
 [data-part="training-case-list"] button[aria-pressed="true"] {
-  background: var(--line);
+  box-shadow: inset 0 0 0 1px var(--on-line);
   color: var(--ink);
 }
 [data-part="training-case-list"] button:active {

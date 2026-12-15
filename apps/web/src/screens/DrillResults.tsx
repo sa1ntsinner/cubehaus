@@ -38,6 +38,37 @@ const DESCENDING_FIRST = new Set<Column>([
   "trend",
 ]);
 
+/** A miss set it back today, or a mastered case slipped: it leads what to work on. */
+export const missed = (m: Mastery) =>
+  m.verdict === "slipping" ||
+  m.reason.kind === "missed" ||
+  (m.reason.kind === "count" && m.reason.missed);
+
+/**
+ * What to work on, first to last: a case missed today, then the slowest by its median,
+ * then one never drilled; a case done for today or mastered goes last, the weakest of
+ * those first.
+ */
+export function workOrder(row: ResultRow): number {
+  const m = row.mastery;
+  if (m.done || m.verdict === "mastered") return 3e9 - m.rank * 1e8;
+  if (m.medianMs === null) return 2e9;
+  return (missed(m) ? 0 : 1e9) - m.medianMs;
+}
+
+/** The cases the headline names: those still asked for today and timed, at most three. */
+export function toWorkOn(rows: readonly ResultRow[]): ResultRow[] {
+  return [...rows]
+    .filter(
+      (row) =>
+        !row.mastery.done &&
+        row.mastery.verdict !== "mastered" &&
+        row.mastery.medianMs !== null,
+    )
+    .sort((a, b) => workOrder(a) - workOrder(b))
+    .slice(0, 3);
+}
+
 /** What a column sorts by, smallest first; a case without the figure goes last. */
 const KEY: Record<Column, (row: ResultRow, index: number) => number | string> =
   {
@@ -58,56 +89,60 @@ const KEY: Record<Column, (row: ResultRow, index: number) => number | string> =
   };
 
 /**
- * Where a case stands on today's count: a mark for each clean attempt asked, filled for
- * each one made. Not for a mastered case at rest, which is asked for nothing.
+ * Where a case stands on today's count, a small figure at the end of its row: clean
+ * attempts made of those asked. Not for a mastered case at rest, which is asked for
+ * nothing.
  */
 function Count({ m, said }: { m: Mastery; said: string }) {
   if (m.target <= 0 || (m.verdict === "mastered" && m.done)) return null;
   const made = Math.min(m.clean, m.target);
   return (
     <span data-part="results-count" role="img" aria-label={said}>
-      {Array.from({ length: m.target }, (_, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: marks in order, none moves.
-        <i key={index} data-made={index < made || undefined} />
-      ))}
+      {made}/{m.target}
     </span>
   );
 }
 
 /**
- * The drill's results (DESIGN.md section 14a, *Enough for today*): a line a case with
- * its picture, its figures and where it stands, weakest first. A verdict opens the
- * sentence it was read from; a case's name opens the case in Learn.
+ * The drill's results (DESIGN.md section 14a, *Enough for today*): the headline names
+ * what to work on with its time, then a line a case with its picture, its figures and
+ * where it stands, in the same order (missed, then slowest). A verdict opens the sentence
+ * it was read from; a case's name opens the case in Learn.
  */
 export function DrillResults({
   rows,
   t,
   summary,
+  tally,
   format,
   onClose,
   onOpen,
 }: {
   rows: readonly ResultRow[];
   t: ResultsWords;
-  /** The pool's count for today, beside the title. */
+  /** The pool's count for today, said; shown as a small figure after the headline. */
   summary: string;
+  /** The pool's count for today: cases done, of those drilled. */
+  tally: { done: number; of: number };
   format(ms: number): string;
   onClose(): void;
   onOpen(caseId: string): void;
 }) {
   // A finger from the left edge takes it back off, as it does a screen (feel/edge-back.ts).
   const { ref: box, back } = useEdgeBack<HTMLDialogElement>(onClose);
-  const [sort, setSort] = useState<{ by: Column; down: boolean }>({
-    by: "verdict",
-    down: false,
-  });
+  // No column at first: the order of what to work on.
+  const [sort, setSort] = useState<{ by: Column; down: boolean } | null>(null);
   const [why, setWhy] = useState<string | null>(null);
 
   const order = rows
-    .map((row, index) => ({ row, key: KEY[sort.by](row, index), index }))
+    .map((row, index) => ({
+      row,
+      key: sort ? KEY[sort.by](row, index) : workOrder(row),
+      index,
+    }))
     .sort((a, b) => {
       const way = a.key < b.key ? -1 : a.key > b.key ? 1 : a.index - b.index;
-      return sort.down ? -way : way;
+      return sort?.down ? -way : way;
     })
     .map(({ row }) => row);
   const none = (
@@ -117,6 +152,7 @@ export function DrillResults({
     </span>
   );
   const time = (ms: number | null) => (ms === null ? none : format(ms));
+  const work = toWorkOn(rows);
 
   return (
     <dialog
@@ -145,8 +181,27 @@ export function DrillResults({
       </button>
       <div data-part="results-box">
         <header data-part="results-head">
-          <h2>{t.title}</h2>
-          <p data-part="results-summary">{summary}</p>
+          <h2>
+            {work.length === 0
+              ? t.allDone
+              : t.workOn(
+                  work.map(({ label, mastery }) => (
+                    <span
+                      key={mastery.caseId}
+                      data-part="results-work"
+                      data-missed={missed(mastery) || undefined}
+                    >
+                      {label}{" "}
+                      <span data-part="results-work-time">
+                        {format(mastery.medianMs ?? 0)}
+                      </span>
+                    </span>
+                  )),
+                )}
+          </h2>
+          <span data-part="results-summary" role="img" aria-label={summary}>
+            {tally.done}/{tally.of}
+          </span>
         </header>
         <table data-part="results-table">
           <thead>
@@ -157,7 +212,7 @@ export function DrillResults({
                   scope="col"
                   data-column={column}
                   aria-sort={
-                    sort.by !== column
+                    sort?.by !== column
                       ? undefined
                       : sort.down !== DESCENDING_FIRST.has(column)
                         ? "descending"
@@ -172,7 +227,7 @@ export function DrillResults({
                     onClick={() =>
                       setSort((was) => ({
                         by: column,
-                        down: was.by === column ? !was.down : false,
+                        down: was?.by === column ? !was.down : false,
                       }))
                     }
                   >

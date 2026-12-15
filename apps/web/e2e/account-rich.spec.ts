@@ -204,7 +204,7 @@ for (const size of sizes)
       }
     });
 
-test("Apple's mark stands alone on the group's fill, as large as the others, light on dark and dark on light", async ({
+test("Apple's mark stands alone on the group's ground, as large as the others, light on dark and dark on light", async ({
   page,
 }) => {
   for (const scheme of ["dark", "light"] as const) {
@@ -222,11 +222,18 @@ test("Apple's mark stands alone on the group's fill, as large as the others, lig
     expect(a?.width).toBe(g?.width);
     expect(a?.height).toBe(g?.height);
     expect(a?.x).toBe(g?.x);
-    // The corners of the mark's square are the group's fill, its middle the logo.
+    // The corners of the mark's square are what lies under the group (its fill, or the
+    // page's ground where the group has none), its middle the logo.
     const shot = await apple.screenshot();
     const fill = await page
       .locator('[data-group="account-methods"] > ul')
-      .evaluate((el) => getComputedStyle(el).backgroundColor);
+      .evaluate((el) => {
+        for (let at: Element | null = el; at; at = at.parentElement) {
+          const colour = getComputedStyle(at).backgroundColor;
+          if (!/rgba\(.*,\s*0\)$|transparent/.test(colour)) return colour;
+        }
+        return getComputedStyle(document.body).backgroundColor;
+      });
     const [corner, middle, ground] = await page.evaluate(
       async ([data, fill]) => {
         const image = new Image();

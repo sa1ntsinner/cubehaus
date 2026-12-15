@@ -3312,6 +3312,7 @@ export function Practice({
           rows={resultRows}
           t={rt}
           summary={rt.pool(tally.done, tally.of)}
+          tally={tally}
           format={format}
           onClose={() => setResultsOpen(false)}
           onOpen={(caseId) => {

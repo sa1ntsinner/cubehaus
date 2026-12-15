@@ -195,12 +195,13 @@ main > [data-part="drill"] [data-action="cross-pick"] {
 [data-part="cross-cell"][data-shortest] {
   color: var(--pb);
 }
-/* The pick stands on a `line` plate, so it reads apart from the shortest even when it is
-   one (owner, 2026-12-06: plates, not underlines). */
+/* The pick is ringed in the accent as every chosen value is, 4 px clear of its words, so
+   it reads apart from the shortest even when it is one (owner, 2026-12-06: plates, not
+   underlines; the ring since 2026-12-15). */
 [data-part="cross-cell"][data-picked] > [data-part="cross-cell-words"] {
   border-radius: 6px;
-  background: var(--line);
-  box-shadow: 0 0 0 4px var(--line);
+  outline: 1px solid var(--on-line);
+  outline-offset: 4px;
 }
 [data-part="choice-over"] {
   color: color-mix(in srgb, var(--warn) 75%, var(--dim));

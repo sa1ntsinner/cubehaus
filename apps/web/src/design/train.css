@@ -176,8 +176,9 @@ main[data-part="train"]
     background-color 100ms ease,
     var(--press-t);
 }
+/* The open case is ringed in the accent, as every chosen value is. */
 [data-part="train-case-list"] button[aria-current="true"] {
-  background: var(--line);
+  box-shadow: inset 0 0 0 1px var(--on-line);
 }
 @media (hover: hover) {
   [data-part="train-case-list"] button:hover {
@@ -1043,7 +1044,7 @@ main[data-part="train"] [data-action="train-set-open"] {
 [data-part="train-set-list"] > li + li::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto var(--group-pad);
+  inset: 0 var(--group-pad) auto;
   border-top: 1px solid var(--group-rule);
 }
 [data-part="train-set-list"] [data-action="train-set"] {

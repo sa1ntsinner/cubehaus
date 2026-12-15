@@ -94,7 +94,7 @@ describe("a ceiling: no more than", () => {
     expect(sameWork(most, ceiling({ id: "other" }))).toBe(true);
   });
 
-  test("made from the add row: 100, not after midnight, ao12 over 12.0", () => {
+  test("made from the add row: 100, not after midnight, no ao12 rule", () => {
     const made = makeGoal(
       { kind: "solves", target: 100, bound: "max" },
       at("2026-12-10", 9),
@@ -104,8 +104,9 @@ describe("a ceiling: no more than", () => {
       bound: "max",
       target: 100,
       night: true,
-      ao12Ms: DEFAULT_AO12_MS,
     });
+    expect(made.ao12Ms).toBeUndefined();
+    // Switched on, the rule offers 12.0.
     expect(DEFAULT_AO12_MS).toBe(12_000);
     // A minimum takes none of it.
     const least = makeGoal({ kind: "solves", target: 100 });

@@ -1697,7 +1697,7 @@ const ru: Text = {
     more: (n: number) => `Ещё ${n}`,
     use: "Выбрать",
     preparing: "// готовлю скрамбл",
-    recognition: "распознавание",
+    recognition: "узнавание",
     median: "медиана",
     figures: {
       attempts: (n: number) =>

@@ -19,22 +19,11 @@ import {
 import { type LoadedSeed, loadSeed } from "./testing/load";
 import "./design/index.css";
 
-// The main action's shape on trial (design/buttons-try.css): `?buttons=face`, `face-b` or
-// `face-c` for this device, `?buttons=off` for the present look.
-try {
-  const asked = new URLSearchParams(location.search).get("buttons");
-  if (asked === "off") localStorage.removeItem("cubehaus.buttons-try");
-  else if (asked) localStorage.setItem("cubehaus.buttons-try", asked);
-  const look = localStorage.getItem("cubehaus.buttons-try");
-  if (look === "face" || look === "face-b" || look === "face-c")
-    document.documentElement.dataset.buttons = look;
-} catch {
-  // No storage: the present look.
-}
-
-// The looks trial is over (hairline chosen, 2026-12-14): a device that tried one forgets it.
+// The trials are over (hairline chosen 2026-12-14, the flat main action kept 2026-12-15):
+// a device that tried one forgets it.
 try {
   localStorage.removeItem("cubehaus.looks-try");
+  localStorage.removeItem("cubehaus.buttons-try");
 } catch {
   // No storage: nothing kept.
 }

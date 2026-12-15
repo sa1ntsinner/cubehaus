@@ -567,12 +567,16 @@
 }
 
 /* ---- the segmented look standing upright: a sidebar of views (Settings on a wide
-   window). No track: the plates stand on the page, the bright one slides between them. */
+   window). No track and no line round it (2026-12-15): a plain list whose words stand on
+   the page's edge, the one in view ringed in the accent as any chosen value, the ring
+   sliding between them. */
 [data-look="segmented"][data-orientation="vertical"] {
-  width: 100%;
+  width: calc(100% + var(--s4));
+  margin-inline-start: calc(-1 * var(--s4));
   padding: 0;
   border-radius: 0;
   background: none;
+  box-shadow: none;
   overflow: visible;
   mask-image: none;
 }
@@ -751,22 +755,24 @@
 }
 
 /*
- * ---- the group (2026-12-07): the rows of a list on one rounded ground ----
+ * ---- the group (2026-12-07; no ground since 2026-12-15) ----
  * `[data-look="group"]` on a list (`ul`) of rows. One level only: a group never holds a
- * group, a card or a box. Its ground is the `line` fill; a plate on it is the same line as
- * on the page, laid over the group, so it still stands apart. Rows are parted by a rule that starts
- * at the words' edge (a rule between rows, not a line under a control).
+ * group, a card or a box. It has no ground of its own (decisions D3 and aw-27, one look
+ * everywhere): rows are parted by a hairline that runs from the words' edge to the
+ * controls' edge, groups by space. The list reaches out by its own inset (`--group-pad`),
+ * so its words and controls stand on the edges of the column it is in, and a row's press
+ * fill runs that inset past them.
  */
 [data-look="group"] {
   --group-r: 16px;
   --group-pad: var(--s4);
-  --group-rule: color-mix(in srgb, var(--line), var(--ink) 10%);
+  --group-rule: color-mix(in srgb, var(--ink) 14%, transparent);
   box-sizing: border-box;
-  margin: 0;
+  margin: 0 calc(-1 * var(--group-pad));
   padding: 0;
   list-style: none;
   border-radius: var(--group-r);
-  background: var(--line);
+  background: none;
 }
 
 /*

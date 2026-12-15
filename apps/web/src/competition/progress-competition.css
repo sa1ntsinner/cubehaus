@@ -12,7 +12,7 @@
   position: absolute;
   top: 0;
   left: var(--s4);
-  right: 0;
+  right: var(--s4);
   height: 1px;
   background: var(--group-rule);
   pointer-events: none;

@@ -233,7 +233,7 @@ describe("inspection (A3, A4)", () => {
       ],
     ],
   ] as [string, Step[]][]) {
-    for (const input of ["cancel", "blur"] as const) {
+    for (const input of ["cancel", "hidden"] as const) {
       test(`${input} while ${name} in inspection cancels it without a solve`, () => {
         const { state, effects } = run([...steps, [input, 2_000]]);
         expect(state.phase).toBe("idle");
@@ -242,6 +242,16 @@ describe("inspection (A3, A4)", () => {
         expect(effects.some((effect) => effect.type === "solve")).toBe(false);
       });
     }
+    test(`a window blur while ${name} in inspection drops the hold and keeps inspection`, () => {
+      const before = run(steps).state;
+      const { state, effects } = run([...steps, ["blur", 2_000]]);
+      expect(state.phase).toBe("inspecting");
+      expect(state.inspectionStartedAt).toBe(before.inspectionStartedAt);
+      expect(state.holdStartedAt).toBeNull();
+      expect(
+        effects.some((effect) => effect.type === "inspectionCancelled"),
+      ).toBe(false);
+    });
   }
 
   test("A6b1: a stop at 59 ms is not a solve", () => {

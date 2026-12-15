@@ -557,8 +557,11 @@ li[data-row="item"] > [data-part="account-actions"] {
   min-height: 0;
   padding: 0;
   border: 0;
+  border-radius: 0;
   outline: none;
   background: transparent;
+  /* The row is the plate and draws the line; the field inside it is bare. */
+  box-shadow: none;
   color: var(--ink);
   /* 16 px: iOS zooms the page into a smaller field. */
   font: inherit;
@@ -572,10 +575,11 @@ li[data-row="item"] > [data-part="account-actions"] {
 [data-part="account-field"]:focus-within {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+  box-shadow: inset 0 0 0 1px var(--field-line-focus);
 }
 @media (hover: hover) {
   [data-part="account-field"]:hover:not(:focus-within) {
-    background: color-mix(in srgb, var(--line), var(--ink) 4%);
+    background: var(--field-fill-hover);
   }
 }
 

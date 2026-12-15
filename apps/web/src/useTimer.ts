@@ -449,7 +449,7 @@ export function useTimer(options: {
       if (document.hidden) {
         caller.quiet();
         unbindKeyboard.reset();
-        timer.dispatch({ type: "blur", at: event.timeStamp });
+        timer.dispatch({ type: "hidden", at: event.timeStamp });
       }
     };
     document.addEventListener("visibilitychange", visibility);

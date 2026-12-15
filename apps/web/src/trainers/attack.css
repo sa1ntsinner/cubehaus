@@ -148,7 +148,8 @@ main[data-part="train"]:has(
   padding: var(--s2) var(--s1);
   border-radius: var(--plate-radius);
   corner-shape: var(--plate-corner);
-  background: var(--line);
+  /* A tile of the set: the plates' line, no fill (DESIGN.md section 17c, *The line*). */
+  box-shadow: var(--plate-rim);
 }
 main[data-part="train"] [data-part="atk-case"] [data-part="case-diagram"] {
   width: 100%;

@@ -52,23 +52,21 @@ test("the results say of each case where it stands and why", async ({
   const table = part(page, "results-table");
   await expect(table).toBeVisible();
 
-  // Weakest first: what was never drilled, then what is being learnt, then the done.
-  const verdicts = await table
-    .locator("tbody tr[data-verdict]")
-    .evaluateAll((rows) =>
-      rows.map((each) => each.getAttribute("data-verdict")),
-    );
-  expect(verdicts).toEqual([
-    "new",
-    "learning",
-    "learning",
-    "learning",
-    "today",
-    "mastered",
-  ]);
+  // What to work on first: the slowest of those still asked for, then what was never
+  // drilled, then the done; the headline names the first three with their medians.
+  const names = await table
+    .locator('tbody tr[data-verdict] [data-part="results-name"]')
+    .allTextContents();
+  expect(names).toEqual(["Y", "Aa", "Jb", "H", "Ua", "T"]);
+  await expect(part(page, "results-head").locator("h2")).toHaveText(
+    "Work on Y 4.30, Aa 1.87, Jb 1.53",
+  );
+  await expect(part(page, "results-summary")).toHaveText("2/6");
   await expect(row(page, "T")).toContainText("Mastered");
   await expect(row(page, "Ua")).toContainText("Done today");
-  await expect(row(page, "Aa")).toContainText("2 / 6");
+  await expect(
+    row(page, "Aa").locator('[data-part="results-count"]'),
+  ).toHaveText("2/6");
 
   // The reason, on demand, in words.
   const why = row(page, "Aa").locator('[data-action="results-why"]');

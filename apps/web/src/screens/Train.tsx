@@ -10,6 +10,7 @@ import {
   type F2lSlot,
   type Grade,
   gradeOf,
+  lastSlotPictures,
   lastSlotTop,
   loadTrainerSet,
   lookalikesFor,
@@ -21,17 +22,22 @@ import {
   pllArrows,
   poolToday,
   puzzleOf,
+  recogniseAt,
   recolour,
   review,
   reviewQueue,
   type SetId,
+  type Start,
   slotAlg,
   slotMirrored,
   slotOf,
+  startOf,
   type TrainerCaseData,
   type TrainPuzzle,
   turnScramble,
   turnTop,
+  U_TURN,
+  yFoldOf,
 } from "@cubehaus/algs/trainer";
 import {
   CROSS_COLOURS,
@@ -94,7 +100,6 @@ import {
   SlotDiagram,
   TopDiagram,
   TwoDiagram,
-  TwoSides,
 } from "../scramble/TrainingDiagrams";
 import {
   createTrainingClient,
@@ -336,27 +341,52 @@ function Alg({ moves }: { moves: string }) {
   );
 }
 
-/** One algorithm in the case view: its U turn before, the moves, the move count. */
+/**
+ * Where an algorithm starts on a set's picture (start.ts): the turn of the top before it
+ * and a leading y are the picture's, not the hands'.
+ */
+const startIn = (set: string, alg: { moves: string; auf: number }) =>
+  startOf(alg, yFoldOf(set));
+
+/**
+ * One algorithm in the case view: the moves from the picture as it stands, the move
+ * count. The person's own algorithm starts where the picture stands; another one, listed
+ * under it, keeps the turn of the top it needs from there (`from`, the picture's start).
+ */
 function AlgLine({
+  set,
   alg,
   words,
+  from,
   children,
 }: {
+  set: string;
   alg: TrainerCaseData["algs"][number];
   words: Text;
+  from?: Start | undefined;
   children?: ReactNode;
 }) {
+  const own = startIn(set, alg);
+  const before = from ? (own.turns - from.turns + 4) % 4 : 0;
+  // A 2×2 algorithm held another way than the picture: the y stays written.
+  const turned = from ? (own.rotation - from.rotation + 4) % 4 : 0;
+  const lead = [
+    before ? U_TURN[before] : "",
+    turned ? ["", "y", "y2", "y'"][turned] : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <li data-part="train-alg">
-      {alg.auf > 0 && (
+      {lead && (
         <span data-move="plain" data-part="train-auf">
-          {["", "U", "U2", "U'"][alg.auf]}
+          {lead}
         </span>
       )}
-      <Alg moves={alg.moves} />
+      <Alg moves={own.moves} />
       <span data-part="train-alg-foot">
         <span data-part="train-count">
-          {words.train.moves(alg.metrics.moves)}
+          {words.train.moves(alg.metrics.moves - own.dropped)}
         </span>
         {children}
       </span>
@@ -372,32 +402,36 @@ export const Held = createContext<Record<string, string> | undefined>(
 /**
  * A case's picture: a last-slot case as its top is read (the pair in colour, the corners
  * up or not; seen from above the slot, 26 cases at 60 px looked alike), every other as
- * `pictureOf` draws it after `turns` U turns.
+ * `pictureOf` draws it after `turns` U turns (and a 2×2's `rotation` turns y).
  */
-const stickersOf = (set: TrainSet, c: TrainerCaseData, turns = 0) =>
+const stickersOf = (
+  set: TrainSet,
+  c: TrainerCaseData,
+  turns = 0,
+  rotation = 0,
+) =>
   isLastSlot(set)
-    ? lastSlotTop(c)
+    ? lastSlotTop(c, turns)
     : set === "ollcp" && ollcpModule
       ? // The corners in colour; an edge says only whether it shows the top colour.
         ollcpModule.ollcpPicture(c, turns)
-      : pictureOf(c, turns);
+      : pictureOf(c, turns, rotation);
+
+/** A case's picture as the cube stands when `alg` (the person's, as a rule) starts. */
+const stickersAt = (set: TrainSet, c: TrainerCaseData, alg?: Start) =>
+  stickersOf(set, c, alg?.turns ?? 0, alg?.rotation ?? 0);
 
 function Picture({
   set,
   stickers,
   arrows = false,
-  tile = false,
 }: {
   set: TrainSet;
   stickers: string;
   /** PLL: arrows on the top for which piece goes where. */
   arrows?: boolean;
-  /** A tile in Learn's list: a PBL case shows its sides alone, large enough to read. */
-  tile?: boolean;
 }) {
   const faces = useContext(Held);
-  if (tile && set === "two-pbl")
-    return <TwoSides stickers={stickers} faces={faces} />;
   const big = bigSize(set);
   if (big)
     // The last two centres as the cube is held for them, the top and the front in view
@@ -1341,6 +1375,9 @@ function Learn({
   const inDrills = (ids: readonly string[]) =>
     ids.length > 0 && ids.every((id) => selected.has(id));
   const current = cases.find((c) => c.id === open) ?? null;
+  // Where the person's own algorithm for a case starts: its picture stands so.
+  const mineAt = (c: TrainerCaseData): Start | undefined =>
+    c.algs[0] ? startIn(set, myAlg(c, choices, set)) : undefined;
   const twoLookOnly = inDrills(twoLook) && selected.size === twoLook.length;
 
   // A case swiped sideways goes into the drills, or out of them.
@@ -1547,8 +1584,20 @@ function Learn({
       )}
     </p>
   );
-  // One line: how to recognise it, or for F2L what the algorithm does.
-  const note = current?.recognise ?? current?.idea;
+  // One line: how to recognise it, or for F2L what the algorithm does. Words that name a
+  // side follow the picture's turn (recognise-at.ts).
+  const shownAt = current ? mineAt(current) : undefined;
+  const note = current
+    ? current.recognise
+      ? recogniseAt(
+          set,
+          current,
+          cases,
+          shownAt?.turns ?? 0,
+          shownAt?.rotation ?? 0,
+        )
+      : current.idea
+    : null;
   const recognise = note && (
     <p data-part="train-recognise">{ru ? note.ru : note.en}</p>
   );
@@ -1687,7 +1736,7 @@ function Learn({
                   aria-label={groupName(g)}
                   onClick={(click) => toGroup(g.oll, click.detail === 0)}
                 >
-                  <Picture set="oll" stickers={g.stickers} tile />
+                  <Picture set="oll" stickers={g.stickers} />
                 </button>
                 {/* The name belongs to the picture: a press on it opens the group too. */}
                 <label data-part="train-pick" htmlFor={`${groupId}-${g.oll}`}>
@@ -1720,7 +1769,10 @@ function Learn({
                     data-learning={selected.has(c.id) ? "" : undefined}
                     onClick={(click) => choose(c.id, click.detail === 0)}
                   >
-                    <Picture set={set} stickers={stickersOf(set, c)} tile />
+                    <Picture
+                      set={set}
+                      stickers={stickersAt(set, c, mineAt(c))}
+                    />
                   </button>
                   <label data-part="train-pick">
                     <input
@@ -1756,10 +1808,19 @@ function Learn({
             {t.back}
           </button>
           <div data-part="train-case-head">
-            <Picture set={set} stickers={stickersOf(set, current)} arrows />
+            <Picture
+              set={set}
+              stickers={stickersAt(set, current, mineAt(current))}
+              arrows
+            />
             {/* Last slot: beside its top, the cube from above the slot, the pair ready. */}
             {isLastSlot(set) && current.pictures && (
-              <Picture set={set} stickers={current.pictures.slot} />
+              <Picture
+                set={set}
+                stickers={
+                  lastSlotPictures(current, mineAt(current)?.turns ?? 0).slot
+                }
+              />
             )}
             <div data-part="train-case-title">
               <h2 ref={caseTitle} tabIndex={-1}>
@@ -1810,7 +1871,7 @@ function Learn({
             // under them moves when they come.
             <div data-part="train-algs-wait" aria-hidden="true">
               <ol data-part="train-algs">
-                <AlgLine alg={WAITING_ALG} words={words} />
+                <AlgLine set={set} alg={WAITING_ALG} words={words} />
               </ol>
               <button
                 type="button"
@@ -1830,7 +1891,11 @@ function Learn({
           ) : (
             <>
               <ol data-part="train-algs">
-                <AlgLine alg={myAlg(current, choices, set)} words={words} />
+                <AlgLine
+                  set={set}
+                  alg={myAlg(current, choices, set)}
+                  words={words}
+                />
               </ol>
               {actions}
               {recognise}
@@ -1848,7 +1913,13 @@ function Learn({
                   {more && (
                     <ol data-part="train-algs" data-others="">
                       {otherAlgs(current, choices, set).map((alg) => (
-                        <AlgLine key={alg.moves} alg={alg} words={words}>
+                        <AlgLine
+                          key={alg.moves}
+                          set={set}
+                          alg={alg}
+                          words={words}
+                          from={mineAt(current)}
+                        >
                           <button
                             type="button"
                             tabIndex={caseTabIndex}
@@ -2082,8 +2153,8 @@ export function Practice({
   const client = useRef<TrainingClient | null>(null);
   const sequence = useRef(0);
   const drawing = useRef(false);
-  const live = useRef({ rows, attempts });
-  live.current = { rows, attempts };
+  const live = useRef({ rows, attempts, choices });
+  live.current = { rows, attempts, choices };
 
   const onlyId = only?.id ?? null;
   const ids = useMemo(
@@ -2198,7 +2269,10 @@ export function Practice({
         return masteryOf({
           caseId: id,
           attempts: byCase.get(id) ?? [],
-          turns: c?.algs[0] ? myAlg(c, choices, set).metrics.moves : 10,
+          turns: c?.algs[0]
+            ? myAlg(c, choices, set).metrics.moves -
+              startIn(set, myAlg(c, choices, set)).dropped
+            : 10,
           setMedian,
           dueAt: cards.find((card) => card.caseId === id)?.dueAt ?? null,
           now,
@@ -2369,7 +2443,12 @@ export function Practice({
               ...(within?.has(id) ? { angles: within.get(id) } : {}),
             })
           : null;
-      const auf = held && byPicture ? 0 : (aim ?? random4());
+      // A held case stands where the person's own algorithm starts (start.ts).
+      const heldAt =
+        known?.algs[0] && held
+          ? startIn(set, myAlg(known, live.current.choices, set)).turns
+          : 0;
+      const auf = held && byPicture ? heldAt : (aim ?? random4());
       // A last-layer case comes up with any side in front; an F2L or last-slot case is
       // its slot's, so its colours stay.
       // A CMLL scramble keeps its sides too: the blocks are the left and the right.
@@ -3014,9 +3093,20 @@ export function Practice({
           return {
             mastery,
             label: labels.get(mastery.caseId) ?? data?.label ?? mastery.caseId,
-            alg: data?.algs[0] ? myAlg(data, choices, set).moves : "",
+            alg: data?.algs[0]
+              ? startIn(set, myAlg(data, choices, set)).moves
+              : "",
             picture: data ? (
-              <Picture set={set} stickers={stickersOf(set, data, 0)} />
+              <Picture
+                set={set}
+                stickers={stickersAt(
+                  set,
+                  data,
+                  data.algs[0]
+                    ? startIn(set, myAlg(data, choices, set))
+                    : undefined,
+                )}
+              />
             ) : null,
             angles:
               data && kind && angleMemory ? (
@@ -3158,11 +3248,23 @@ export function Practice({
               {/* From a scramble the case was not seen before: the answer shows it. */}
               {!byPicture && (
                 <span data-part="train-answer-picture" aria-hidden="true">
-                  <Picture set={set} stickers={stickersOf(set, c, 0)} arrows />
+                  <Picture
+                    set={set}
+                    stickers={stickersAt(
+                      set,
+                      c,
+                      c.algs[0]
+                        ? startIn(set, myAlg(c, choices, set))
+                        : undefined,
+                    )}
+                    arrows
+                  />
                 </span>
               )}
               <span data-part="train-label">{labels.get(c.id) ?? c.label}</span>
-              {c.algs[0] && <Alg moves={myAlg(c, choices, set).moves} />}
+              {c.algs[0] && (
+                <Alg moves={startIn(set, myAlg(c, choices, set)).moves} />
+              )}
             </p>
             <p data-part="train-after">
               <button

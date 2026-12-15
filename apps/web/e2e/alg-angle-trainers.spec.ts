@@ -1,0 +1,88 @@
+import type { Page } from "@playwright/test";
+import { test as base, expect } from "./fixtures";
+import { enableAlgorithms, sessionButton } from "./helpers";
+
+// A case stands where the person's algorithm starts (DESIGN.md section 14a, 2026-12-15):
+// the turn of the top before it is the picture's, not written, and not counted.
+const test = base.extend({
+  page: async ({ page }, use) => {
+    await enableAlgorithms(page);
+    await use(page);
+  },
+});
+
+const part = (page: Page, name: string) =>
+  page.locator(`[data-part="${name}"]`);
+
+async function openCase(page: Page, set: string, label: string) {
+  await page.goto("/");
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.goto(`/#/train/${set}/learn`);
+  await page
+    .locator(`[data-part="train-case-list"] li button[aria-label="${label}"]`)
+    .click();
+  await expect(part(page, "train-case")).toBeVisible();
+}
+
+const mine = (page: Page) =>
+  page.locator('[data-part="train-case"] [data-part="train-alg"]').first();
+const casePicture = (page: Page) =>
+  page.locator('[data-part="train-case-head"] svg[data-part="case-diagram"]');
+
+test("2×2 PBL 4: the J perm through R' F R F' leads, its U' drawn in the picture", async ({
+  page,
+}) => {
+  await openCase(page, "two-pbl", "PBL 4");
+  await expect(mine(page).locator('[data-part="train-moves"]')).toHaveText(
+    "R' F R F' R U2 R' U R U2 R'",
+  );
+  await expect(mine(page).locator('[data-part="train-auf"]')).toHaveCount(0);
+  await expect(mine(page).locator('[data-part="train-count"]')).toHaveText(
+    "11 moves",
+  );
+  // Each side whole, folded out from the top, in the list and in the open case alike.
+  await expect(casePicture(page)).toHaveAttribute("data-shape", "two-net");
+  await expect(
+    page.locator(
+      '[data-part="train-case-list"] li[data-case-id="two-pbl-0312456700000000"] svg',
+    ),
+  ).toHaveAttribute("data-shape", "two-net");
+});
+
+test("PLL Ja: choosing an algorithm with a turn before it turns the picture and its words", async ({
+  page,
+}) => {
+  await openCase(page, "pll", "Ja");
+  const before = await casePicture(page).innerHTML();
+  await expect(part(page, "train-recognise")).toHaveText(
+    "A bar on the left; a pair in front next to the left side.",
+  );
+  await page.locator('[data-action="train-more"]').click();
+  // The listed algorithm that wants U' from the picture as it stands.
+  const other = page
+    .locator('[data-part="train-algs"][data-others] [data-part="train-alg"]')
+    .filter({
+      has: page.locator('[data-part="train-auf"]', { hasText: /^U'$/ }),
+    })
+    .first();
+  const moves = await other.locator('[data-part="train-moves"]').textContent();
+  await other.locator('[data-action="train-use"]').click();
+  await expect(mine(page).locator('[data-part="train-moves"]')).toHaveText(
+    moves ?? "",
+  );
+  await expect(mine(page).locator('[data-part="train-auf"]')).toHaveCount(0);
+  await expect.poll(() => casePicture(page).innerHTML()).not.toBe(before);
+  // After U' the bar on the left stands in front, and the words say so.
+  await expect(part(page, "train-recognise")).toHaveText(
+    "A bar in front; a pair on the right next to the front.",
+  );
+  // The tile in the list stands as the open case does: the same stickers.
+  const fills = (svg: ReturnType<Page["locator"]>) =>
+    svg
+      .locator("rect")
+      .evaluateAll((rects) => rects.map((r) => r.getAttribute("fill")));
+  const tile = page.locator(
+    '[data-part="train-case-list"] li button[aria-label="Ja"] svg',
+  );
+  expect(await fills(tile)).toEqual(await fills(casePicture(page)));
+});

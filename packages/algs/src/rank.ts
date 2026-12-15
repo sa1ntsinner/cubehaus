@@ -5,8 +5,17 @@ import { type ScoreSet, scoreExecution } from "./execution";
 import {
   MAIN_BEFORE_LEAD,
   MAIN_BEFORE_LISTS,
+  MAIN_BEFORE_PICK,
   MAIN_BEFORE_REVIEW,
 } from "./replaced";
+
+/**
+ * Defaults picked by hand, over the list's first place: where the list's count is known to
+ * lead with an algorithm cubers do not use for the case. Each is in the case's list already.
+ */
+export const PICKED_LEADS: Readonly<Record<string, string>> = {
+  "two-pbl-0312456700000000": "R' F R F' R U2 R' U R U2 R'",
+};
 
 /** The well-known algorithms of a case from the public lists, the most used first. */
 export const publicMoves = (id: string): readonly string[] =>
@@ -98,8 +107,17 @@ export function rank<T extends Candidate>(
   const known = established
     ? pool.find(({ alg }) => alg.moves === established)
     : undefined;
-  let lead = known && (listLeads || within(known)) ? known : best;
-  if (lead && readable && !readable(lead.alg) && !(listLeads && known)) {
+  const picked = PICKED_LEADS[id]
+    ? sorted.find(({ alg }) => alg.moves === PICKED_LEADS[id])
+    : undefined;
+  let lead = picked ?? (known && (listLeads || within(known)) ? known : best);
+  if (
+    lead &&
+    !picked &&
+    readable &&
+    !readable(lead.alg) &&
+    !(listLeads && known)
+  ) {
     const can = pool.filter(({ alg }) => readable(alg));
     lead =
       can.find(within) ??
@@ -118,6 +136,7 @@ export function rank<T extends Candidate>(
       MAIN_BEFORE_REVIEW[id],
       MAIN_BEFORE_LISTS[id],
       MAIN_BEFORE_LEAD[id],
+      MAIN_BEFORE_PICK[id],
     ].filter((s): s is string => !!s && unique.has(s)),
   );
   for (const { alg } of sorted) if (keep.size < limit) keep.add(alg.moves);

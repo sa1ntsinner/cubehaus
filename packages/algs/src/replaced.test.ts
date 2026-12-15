@@ -8,6 +8,7 @@ import {
   LISTS_LIVE_AT,
   MAIN_BEFORE_LEAD,
   MAIN_BEFORE_LISTS,
+  MAIN_BEFORE_PICK,
   MAIN_BEFORE_REVIEW,
   MAIN_BEFORE_SCORE,
   MAIN_CHANGES,
@@ -46,8 +47,10 @@ test("the lists' table names the cases whose main algorithm they changed, and no
 });
 
 test("the list-lead table names the cases whose main algorithm it changed, and no other", () => {
+  // A case picked by hand since may lead again with what led before the lists.
   for (const [id, moves] of Object.entries(MAIN_BEFORE_LEAD))
-    expect(cases.get(id)?.algs[0]?.moves, id).not.toBe(moves);
+    if (!(id in MAIN_BEFORE_PICK))
+      expect(cases.get(id)?.algs[0]?.moves, id).not.toBe(moves);
   // The new default is the list's most used: for PLL, its first listed algorithm.
   const pll = CURATED.pll as Record<string, string[]>;
   for (const label of ["Ja", "Jb", "Na", "V"]) {
@@ -104,4 +107,14 @@ test("every first attempt before scoring resolves to its exact catalog default a
   expect(createHash("sha256").update(snapshot).digest("hex")).toBe(
     "7acef7740f4ef7876e93783f8cef0c4e7054969f1cbc37ad309bd1dcb564a8d3",
   );
+});
+
+test("the 2×2 J perm leads with R' F R F' again, and who drilled it before keeps theirs", () => {
+  const id = "two-pbl-0312456700000000";
+  expect(cases.get(id)?.algs[0]?.moves).toBe("R' F R F' R U2 R' U R U2 R'");
+  expect(MAIN_BEFORE_PICK[id]).toBe("R U R' F' R U R' U' R' F R2 U' R'");
+  // Drilled between the list's lead and the pick: the list's first place was learnt.
+  expect(mainAt(id, LEAD_LIVE_AT + 1)).toBe(MAIN_BEFORE_PICK[id]);
+  // Drilled before the list's lead: R' F R F' was the default then, as now.
+  expect(mainAt(id, LEAD_LIVE_AT - 1)).toBe(MAIN_BEFORE_LEAD[id]);
 });

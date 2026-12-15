@@ -18,7 +18,9 @@ import SCORE_HISTORY from "./data/score-history.json";
  *   list, its most-used algorithm is the default and the model orders the rest.
  *   MAIN_BEFORE_LEAD names what led before.
  *
- * replaced.test.ts checks the four tables against the shipped data.
+ * - 2026-12-15, picked by hand (MAIN_BEFORE_PICK): the 2×2 J perm.
+ *
+ * replaced.test.ts checks the tables against the shipped data.
  */
 export const MAIN_BEFORE_REVIEW: Readonly<Record<string, string>> = {
   "pll-01231032": "R2 U R' U' y R U R' U' R U R' U' R U R' y' R U' R2",
@@ -135,6 +137,20 @@ export const LEAD_LIVE_AT = Date.parse("2026-12-14T19:30:00Z");
 /** The defaults the list's first place replaced (data/lead-history.json, written by `pnpm score`). */
 export const MAIN_BEFORE_LEAD: Readonly<Record<string, string>> = LEAD_HISTORY;
 
+/**
+ * When the hand picks went live (2026-12-15, docs/algorithm-scoring.md): the first deploy
+ * that carried them.
+ */
+export const PICK_LIVE_AT = Date.parse("2026-12-15T17:00:00Z");
+/**
+ * Defaults changed by hand where the list's first place is not what cubers use for the
+ * case (rank.ts `PICKED_LEADS`), and what led before.
+ */
+export const MAIN_BEFORE_PICK: Readonly<Record<string, string>> = {
+  // 2×2 PBL 4, the adjacent swap: the J perm through R' F R F' is the one people turn.
+  "two-pbl-0312456700000000": "R U R' F' R U R' U' R' F R2 U' R'",
+};
+
 /** Every change of main algorithms, oldest first. */
 export const MAIN_CHANGES: readonly {
   liveAt: number;
@@ -144,6 +160,7 @@ export const MAIN_CHANGES: readonly {
   { liveAt: LISTS_LIVE_AT, before: MAIN_BEFORE_LISTS },
   { liveAt: SCORE_LIVE_AT, before: MAIN_BEFORE_SCORE },
   { liveAt: LEAD_LIVE_AT, before: MAIN_BEFORE_LEAD },
+  { liveAt: PICK_LIVE_AT, before: MAIN_BEFORE_PICK },
 ];
 
 /**

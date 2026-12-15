@@ -200,7 +200,7 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
    column, so a single wrong centre still reads. */
 main[data-part="train"]
   [data-part="train-case-list"]
-  [data-part="case-diagram"][data-size] {
+  [data-part="case-diagram"]:is([data-size], [data-shape="two-net"]) {
   width: 72px;
   height: 72px;
 }

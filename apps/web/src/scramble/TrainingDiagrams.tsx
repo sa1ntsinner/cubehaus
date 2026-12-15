@@ -115,9 +115,15 @@ export function CaseDiagram({
 /**
  * A 2×2 case as a cuber draws one: the top's four stickers with the side stickers round
  * them. `stickers` is 12 letters (two.ts): U row by row from the back left, then the top
- * row of F, R, B and L as each is seen from outside; with 20, the bottom row of each side
- * after them, drawn as a second ring (PBL: both layers' places). Seen from above, B runs
- * right to left, R and L top down. For OLL only the top's colour is drawn.
+ * row of F, R, B and L as each is seen from outside. Seen from above, B runs right to
+ * left, R and L top down. For OLL only the top's colour is drawn.
+ *
+ * With 20 letters (the bottom row of F, R, B and L after them: PBL and the bottom swaps,
+ * where both layers matter) each side is drawn whole, as a 2 × 2 face folded out from
+ * the top, its top layer's row next to the top and its bottom layer's row beyond, every
+ * sticker as large as the top's and a wider gap between faces than inside one (2026-12-15:
+ * two thin rings of strips, and in the list four loose faces, read poorly; a bar is now
+ * two like squares side by side on a face, where the eye looks for it on the cube).
  */
 export function TwoDiagram({
   stickers,
@@ -145,11 +151,14 @@ export function TwoDiagram({
       h: 1,
       c: at(i),
     });
-  const strip = 0.42;
+  const whole = stickers.length >= 20;
   const gap = 0.08;
-  const rings = stickers.length >= 20 ? 2 : 1;
+  // One ring of strips round the top, or two rows of whole stickers on each side.
+  const strip = whole ? 1 : 0.42;
+  const apart = whole ? 0.34 : 0;
+  const rings = whole ? 2 : 1;
   for (let ring = 0; ring < rings; ring++) {
-    const out = ring * (strip + gap);
+    const out = apart + ring * strip;
     const base = 4 + ring * 8;
     for (let k = 0; k < 2; k++) {
       cells.push({ x: 1 + k, y: 3 + out, w: 1, h: strip, c: at(base + k) }); // F
@@ -170,11 +179,11 @@ export function TwoDiagram({
       }); // L
     }
   }
-  const edge = rings * (strip + gap);
+  const edge = whole ? apart + 2 * strip : strip + gap;
   return (
     <svg
       data-part="case-diagram"
-      data-shape="two"
+      data-shape={whole ? "two-net" : "two"}
       viewBox={`${1 - edge} ${1 - edge} ${2 + 2 * edge} ${2 + 2 * edge}`}
       aria-hidden="true"
     >
@@ -185,66 +194,9 @@ export function TwoDiagram({
           y={cell.y + gap / 2}
           width={cell.w - gap}
           height={cell.h - gap}
-          rx={0.12}
+          rx={whole ? 0.14 : 0.12}
           data-letter={cell.c}
           fill={fill(cell.c)}
-        />
-      ))}
-    </svg>
-  );
-}
-
-/**
- * A PBL case as a small tile: the four sides, each as a 2 × 2 face of its own (the top
- * layer's row over the bottom layer's), in the order met walking round the cube, front
- * and right over back and left. PBL is told by the bars on the sides of each layer, which
- * this shows at a size the rings round the top cannot; the top, one colour in every PBL
- * case, says nothing and is left out. `stickers` is the 20 letters of TwoDiagram.
- */
-export function TwoSides({
-  stickers,
-  faces,
-}: {
-  stickers: string;
-  faces?: Record<string, string> | undefined;
-}) {
-  const paint = (face: string) => `var(--pz-${faces?.[face] ?? face})`;
-  const gap = 0.1;
-  const apart = 0.7;
-  const cells: { x: number; y: number; c: string; key: string }[] = [];
-  for (let k = 0; k < 4; k++) {
-    const ox = (k % 2) * (2 + apart);
-    const oy = Math.floor(k / 2) * (2 + apart);
-    for (let row = 0; row < 2; row++)
-      for (let col = 0; col < 2; col++)
-        cells.push({
-          x: ox + col,
-          y: oy + row,
-          c: stickers[4 + row * 8 + k * 2 + col] ?? "U",
-          key: `${k}${row}${col}`,
-        });
-  }
-  const size = 4 + apart;
-  const pad = 0.24;
-  return (
-    <svg
-      data-part="case-diagram"
-      data-shape="two-sides"
-      viewBox={`${-pad} ${-pad} ${size + 2 * pad} ${size + 2 * pad}`}
-      aria-hidden="true"
-    >
-      {cells.map((cell) => (
-        <rect
-          key={cell.key}
-          // Not data-sticker: the scramble picture paints those in the standard scheme,
-          // which would override the colours as the person holds the cube.
-          data-letter={cell.c}
-          x={cell.x + gap / 2}
-          y={cell.y + gap / 2}
-          width={1 - gap}
-          height={1 - gap}
-          rx={0.14}
-          fill={paint(cell.c)}
         />
       ))}
     </svg>

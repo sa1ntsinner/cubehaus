@@ -239,19 +239,6 @@ export const TWO_PBL: readonly (TrainerCaseData & { scrambles: readonly string[]
     "state": "0312456700000000",
     "algs": [
       {
-        "moves": "R U R' F' R U R' U' R' F R2 U' R'",
-        "auf": 3,
-        "metrics": {
-          "moves": 13,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 18
-        }
-      },
-      {
         "moves": "R' F R F' R U2 R' U R U2 R'",
         "auf": 3,
         "metrics": {
@@ -262,6 +249,19 @@ export const TWO_PBL: readonly (TrainerCaseData & { scrambles: readonly string[]
           "left": 0,
           "regrips": 4,
           "score": 16
+        }
+      },
+      {
+        "moves": "R U R' F' R U R' U' R' F R2 U' R'",
+        "auf": 3,
+        "metrics": {
+          "moves": 13,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 18
         }
       },
       {

@@ -2,6 +2,7 @@ import {
   loadTrainerSet,
   pictureOf,
   pllArrows,
+  startOf,
   type TrainerCaseData,
 } from "@cubehaus/algs/trainer";
 import { formatAverage, formatTime, newId } from "@cubehaus/core";
@@ -22,6 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { readAlgChoices } from "../db/alg-choices";
 import { haptic } from "../feel/haptics";
 import { bindKeyboard } from "../input/keyboard";
 import { bindTouch } from "../input/touch";
@@ -31,6 +33,7 @@ import { wakeLockHost } from "../phone-app";
 import { formatRunning } from "../running";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { Segmented } from "../screens/Segmented";
+import { type AlgChoices, myAlg } from "../train-state";
 import { keepAwake } from "../wake-lock";
 import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
 import "./attack.css";
@@ -71,7 +74,10 @@ function Card({
   split,
   slow,
   part = "atk-case",
+  turns = 0,
 }: {
+  /** U turns of the picture: where the person's own algorithm for the case starts. */
+  turns?: number;
   set: AttackSet;
   c: TrainerCaseData;
   faces: Record<string, string>;
@@ -80,7 +86,7 @@ function Card({
   slow?: boolean;
   part?: string;
 }) {
-  const stickers = pictureOf(c);
+  const stickers = pictureOf(c, turns);
   // OLL's small cards show its number; the set's name is read out, not drawn.
   const [prefix, number] =
     set === "oll" && part === "atk-case" && c.label.startsWith("OLL ")
@@ -151,15 +157,27 @@ export function Attack({
     [attempts],
   );
   const [cases, setCases] = useState<readonly TrainerCaseData[] | null>(null);
+  const [choices, setChoices] = useState<AlgChoices>({});
+  const storedSettings = app.storedSettings();
   useEffect(() => {
     let stale = false;
-    void loadTrainerSet(set).then((found) => {
-      if (!stale) setCases(found);
+    void Promise.all([
+      loadTrainerSet(set),
+      storedSettings
+        ? readAlgChoices(storedSettings).catch(() => ({}))
+        : ({} as AlgChoices),
+    ]).then(([found, chosen]) => {
+      if (stale) return;
+      setCases(found);
+      setChoices(chosen);
     });
     return () => {
       stale = true;
     };
-  }, [set]);
+  }, [set, storedSettings]);
+  // Each card stands where the person's own algorithm for the case starts (start.ts).
+  const turnsOf = (c: TrainerCaseData) =>
+    c.algs[0] ? startOf(myAlg(c, choices, set)).turns : 0;
   const faces = useMemo(
     () => holdingFaces(view.settings.holding) as Record<string, string>,
     [view.settings.holding],
@@ -460,12 +478,19 @@ export function Attack({
           <Card
             set={set}
             c={current}
+            turns={turnsOf(current)}
             faces={faces}
             part="atk-current"
             key={`${current.id}-${at}`}
           />
           {upcoming && (
-            <Card set={set} c={upcoming} faces={faces} part="atk-next" />
+            <Card
+              set={set}
+              c={upcoming}
+              turns={turnsOf(upcoming)}
+              faces={faces}
+              part="atk-next"
+            />
           )}
         </ol>
       ) : (
@@ -475,6 +500,7 @@ export function Attack({
               key={c.id}
               set={set}
               c={c}
+              turns={turnsOf(c)}
               faces={faces}
               split={
                 splitGrid

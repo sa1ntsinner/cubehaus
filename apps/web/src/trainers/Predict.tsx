@@ -1,4 +1,8 @@
-import { loadTrainerSet, type TrainerCaseData } from "@cubehaus/algs/trainer";
+import {
+  loadTrainerSet,
+  startOf,
+  type TrainerCaseData,
+} from "@cubehaus/algs/trainer";
 import { holdingFaces } from "@cubehaus/cube/holding";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { readAlgChoices } from "../db/alg-choices";
@@ -25,6 +29,8 @@ type Shown = PredictTask & {
   oll: TrainerCaseData;
   pll: TrainerCaseData;
   moves: string;
+  /** The moves from the picture: a turn at the algorithm's head is the picture's. */
+  shown: string;
   turns: number;
   shownAt: number;
 };
@@ -83,12 +89,15 @@ export function Predict({
     const oll = pick(sets.oll);
     const pll = pick(sets.pll);
     const moves = myAlg(oll, sets.choices, "oll").moves;
+    // The picture stands where the hands start, as in Algorithms (start.ts).
+    const shown = startOf({ moves, auf: 0 }).moves;
     const turns = Math.floor(chance() * 4);
     return {
-      ...predictTask(moves, pll.algs[0]?.moves ?? "", turns),
+      ...predictTask(shown, pll.algs[0]?.moves ?? "", turns),
       oll,
       pll,
       moves,
+      shown,
       turns,
       shownAt: performance.now(),
     };
@@ -198,7 +207,7 @@ export function Predict({
       </div>
       <p data-part="tr-predict-alg">
         <span data-part="tr-predict-case">{shown.oll.label}</span>{" "}
-        <span data-part="tr-predict-moves">{shown.moves}</span>
+        <span data-part="tr-predict-moves">{shown.shown}</span>
       </p>
       <p data-part="tr-said" role="status">
         {said === null

@@ -558,8 +558,9 @@ test("the 2×2: its sets from the puzzle word, learnt and drilled like the 3×3'
   }
   await page.locator('[data-action="train-set"][data-set="two-pbl"]').click();
   await addCase(page, "PBL 1");
+  // Both layers matter: each side drawn whole, folded out from the top.
   await expect(
-    part(page, "train-case").locator('svg[data-shape="two"]'),
+    part(page, "train-case").locator('svg[data-shape="two-net"]'),
   ).toBeVisible();
   await expect(
     part(page, "train-alg").first().locator('[data-part="train-moves"]'),
@@ -784,7 +785,7 @@ test("the 2×2's top in one go: CLL with the bottom solved, swapped side by side
   // A case shows both layers' sides and how to tell it.
   await addCase(page, "Adj 1");
   await expect(
-    part(page, "train-case").locator('svg[data-shape="two"]'),
+    part(page, "train-case").locator('svg[data-shape="two-net"]'),
   ).toBeVisible();
   await expect(part(page, "train-recognise")).not.toBeEmpty();
   // Adj 14 looks like Adj 1; Adj 2 does not come first among its look-alikes.

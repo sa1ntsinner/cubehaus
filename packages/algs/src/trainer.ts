@@ -125,7 +125,14 @@ export {
   remember,
   type Trace,
 } from "./memory";
-export { lastSlotTop, pictureOf, slotOf, turnPicture } from "./pictures";
+export {
+  lastSlotPictures,
+  lastSlotTop,
+  pictureOf,
+  slotOf,
+  turnPicture,
+} from "./pictures";
+export { recogniseAt } from "./recognise-at";
 export {
   type ReviewCounts,
   type ReviewQueue,
@@ -151,3 +158,4 @@ export {
   recolour,
   turnScramble,
 } from "./show";
+export { type Start, startOf, U_TURN, type YFold, yFoldOf } from "./start";

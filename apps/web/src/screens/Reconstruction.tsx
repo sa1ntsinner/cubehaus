@@ -252,21 +252,60 @@ export function ReconSummary({
           </span>
         ))}
       </span>
-      <span data-part="recon-totals">
-        <Verdict result={numbers.result} words={words} />
-        {numbers.moves > 0 && (
-          <span>
-            {numbers.moves} {METRIC_NAME[metric]}
-          </span>
-        )}
-        {numbers.tps && (
-          <span>
-            {numbers.tps} {words.recon.tps}
-          </span>
-        )}
-      </span>
+      <Totals numbers={numbers} metric={metric} words={words} />
     </button>
   );
+}
+
+/** Whether it solves the scramble, the count and the turns per second: one line. */
+function Totals({
+  numbers,
+  metric,
+  words,
+}: {
+  numbers: ReturnType<typeof useNumbers>;
+  metric: Metric;
+  words: Text;
+}) {
+  return (
+    <span data-part="recon-totals">
+      <Verdict result={numbers.result} words={words} />
+      {numbers.moves > 0 && (
+        <span>
+          {numbers.moves} {METRIC_NAME[metric]}
+        </span>
+      )}
+      {numbers.tps && (
+        <span>
+          {numbers.tps} {words.recon.tps}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * A reconstruction in one line, as the average window lists a solve (DESIGN.md section 8,
+ * *The average window*): the summary's own totals, nothing new said.
+ */
+export function ReconTotals({
+  solve,
+  size,
+  words,
+  precision,
+}: {
+  solve: Solve;
+  size: number;
+  words: Text;
+  precision: 2 | 3;
+}) {
+  const { metric } = useMemo(readPrefs, []);
+  const recon = useMemo(
+    () => parseReconstruction(solve.solution ?? "", size),
+    [solve.solution, size],
+  );
+  const numbers = useNumbers(recon, solve, metric, precision);
+  return <Totals numbers={numbers} metric={metric} words={words} />;
 }
 
 const FACE_KEYS = ["R", "U", "F", "L", "D", "B"] as const;

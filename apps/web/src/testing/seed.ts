@@ -30,6 +30,7 @@ import { seedCompetition } from "./competition-seed";
 import { seedAdvice, seedGoals } from "./goals-seed";
 import { seedMarks } from "./marks-seed";
 import { performanceSolve } from "./performance-data";
+import { seededRandom, seededScramble } from "./seeded-scramble";
 import { inspectionStates, namedStates, progressHistories } from "./states";
 import { seedWeak } from "./weak-seed";
 
@@ -90,6 +91,8 @@ const rowCounts: Partial<Record<string, number>> = {
   repeat: 60,
   "repeat-long": 60,
   comment: 12,
+  "average-full": 14,
+  "average-four": 14,
   selection: 60,
   move: 60,
   stopped: 12,
@@ -164,6 +167,7 @@ const fixtureEvents: Partial<Record<string, EventId>> = {
   "recon-big": "555",
   "recon-two": "222",
   "recon-seven": "777",
+  "average-four": "444",
 };
 
 function timerFor(state: string): Pick<Seed, "phase" | "timer"> {
@@ -469,6 +473,43 @@ const reconTexts: Partial<Record<string, string | null>> = {
 
 export function seededSolves(seed: Seed, sessionId: string): Solve[] {
   const { state, event } = seed;
+  if (state === "average-full" || state === "average-four") {
+    // Fourteen solves whose last twelve hold all a line can show: a comment, a +2, a
+    // DNF and a reconstructed solve, each with a scramble of its own.
+    const random = seededRandom(event === "444" ? 44 : 33);
+    const times = [
+      13_420, 12_880, 11_960, 14_210, 12_050, 10_870, 13_760, 12_340, 11_480,
+      15_930, 12_710, 11_240, 13_090, 12_560,
+    ];
+    return times.map((base, index) => {
+      const planted = index === 11;
+      const timeMs = event === "444" ? base * 4 : base;
+      return {
+        id: `average-full-${index + 1}`,
+        sessionId,
+        event,
+        timeMs: planted && event === "333" ? 12_340 : timeMs,
+        plus2: index === 10 ? 1 : 0,
+        dnf: index === 12,
+        scramble:
+          planted && event === "333"
+            ? reconScramble
+            : (seededScramble(event, random) ?? sample333),
+        ...(planted && event === "333"
+          ? { solution: reconSteps.join("\n") }
+          : {}),
+        startedAt: Date.UTC(2026, 11, 14, 18, index * 2),
+        inspectionMs: null,
+        comment:
+          index === 13
+            ? "Lost the last pair, found it again"
+            : index === 9
+              ? "pop"
+              : null,
+        input: "keyboard",
+      };
+    });
+  }
   if (state === "average-window" || state === "average-fallback") {
     const values = [
       [10000, "R"],

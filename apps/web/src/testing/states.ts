@@ -136,6 +136,9 @@ export const namedStates = [
   "stat-custom",
   "average-window",
   "average-fallback",
+  // A short average with all a line can show (comment, +2, DNF, reconstruction), on a 4×4 too.
+  "average-full",
+  "average-four",
   "switch",
   "browsing",
   "solve-window",

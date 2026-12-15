@@ -18,6 +18,13 @@ dialog[data-part="average-window"][data-under] {
     height: min(70dvh, 640px, calc(100dvh - 2 * var(--s4)));
     min-height: min(440px, calc(100dvh - 2 * var(--s4)));
   }
+  /* A short average grows to its lines, up to the screen less its margin, so an ao5
+     stands whole where there is room; past that its list scrolls inside. */
+  dialog[data-part="average-window"]:has(
+    [data-part="average-window-body"][data-full]
+  ) {
+    height: fit-content;
+  }
 }
 [data-part="solve-window-box"][data-kind="average"] {
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -178,6 +185,130 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   white-space: nowrap;
 }
 
+/* ---- a short average (up to 12, AverageLine.tsx): each line the whole solve. The list
+   takes the wider column; a line is its head, its scramble and its picture in one row,
+   tops aligned, a hairline between lines and nothing round them ---- */
+[data-part="average-window-body"][data-full] {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: stretch;
+}
+[data-part="average-window-body"][data-full]
+  > [data-part="solve-window-result"] {
+  align-self: center;
+}
+[data-part="average-window-scroll"][data-full] {
+  align-self: stretch;
+  width: 100%;
+}
+[data-part="average-window-lines"][data-full] > li {
+  position: static;
+  height: auto;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-template-areas:
+    "head scramble picture"
+    "head comment picture"
+    "head recon picture";
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  column-gap: var(--s4);
+  padding-block: var(--s3);
+  border-block-end: 1px solid var(--line);
+  cursor: pointer;
+}
+[data-part="average-window-lines"][data-full] > li:last-child {
+  border-block-end: 0;
+}
+[data-part="average-window-lines"][data-full]
+  > li
+  > [data-action="average-solve"] {
+  grid-area: head;
+  grid-template-columns: minmax(7ch, max-content);
+  grid-template-areas: "time";
+  align-content: start;
+  column-gap: var(--s2);
+  height: auto;
+  padding: 0;
+}
+/* The press shows on the line's own text, not as a fill behind it; the keyboard's ring
+   goes round the whole line. */
+[data-part="average-window-lines"][data-full]
+  [data-action="average-solve"]::before {
+  display: none;
+}
+[data-part="average-window-lines"][data-full]
+  > li:has(> [data-action="average-solve"]:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+[data-part="average-window-lines"][data-full] [data-part="average-time"] {
+  grid-area: time;
+}
+/* The comment whole, under the scramble, as a comment reads elsewhere. */
+[data-part="average-line-comment"] {
+  grid-area: comment;
+  margin: var(--s1) 0 0;
+  color: var(--dim);
+  font: 500 calc(13px * var(--ts, 1)) / 1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+[data-part="average-line-scramble"] {
+  grid-area: scramble;
+  margin: 0;
+  font: 500 calc(15px * var(--ts, 1)) / 1.5 var(--font-mono);
+  word-spacing: -0.3ch;
+  color: var(--ink);
+  /* Lines break between moves only, never inside one. */
+  overflow-wrap: normal;
+  word-break: keep-all;
+  /* No last move left alone on a line of its own. */
+  text-wrap: pretty;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+[data-part="average-line-scramble"] [data-part="balanced-scramble-break"] {
+  display: none;
+}
+[data-part="average-line-scramble"]:is(
+  [data-event="444"],
+  [data-event="555"],
+  [data-event="444bf"],
+  [data-event="555bf"],
+  [data-event="666"],
+  [data-event="777"],
+  [data-event="minx"],
+  [data-event="sq1"],
+  [data-event="clock"],
+  [data-event="fto"]
+) {
+  font-size: calc(13px * var(--ts, 1));
+}
+[data-part="average-line-recon"] {
+  grid-area: recon;
+  margin: var(--s1) 0 0;
+}
+[data-part="average-line-recon"] > [data-part="recon-totals"] {
+  font-size: 13px;
+}
+[data-part="average-line-picture"] {
+  grid-area: picture;
+  width: 78px;
+  height: 78px;
+}
+[data-part="average-line-picture"] > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* The picture stands as it is; it does not light up tile by tile in a list. */
+[data-part="average-line-picture"] [data-sticker] {
+  animation: none;
+  transition: none;
+}
+
 /* The copy the browser would not take: the text itself, selected, to copy by hand. */
 [data-part="average-window-fallback"] {
   align-self: stretch;
@@ -242,6 +373,50 @@ li[data-penalty="dnf"] [data-part="average-time"] {
     [data-part="average-window-strip"] {
       display: none;
     }
+  }
+}
+
+/* A short average on a phone: number, time and picture on the first row, the scramble
+   under them the full width; the list takes the sheet's width. */
+@media (max-width: 699px) {
+  [data-part="average-window-scroll"][data-full] {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+  /* The picture stands at the right and the scramble flows by it, then under it the
+     full width: no band of nothing beside the picture. */
+  [data-part="average-window-lines"][data-full] > li {
+    display: flow-root;
+    padding-inline: var(--s1);
+  }
+  [data-part="average-window-lines"][data-full]
+    > li
+    > [data-action="average-solve"] {
+    width: auto;
+    margin-block-end: var(--s1);
+  }
+  /* A short phone: the figure steps down in this window only, so three lines show. */
+  @media (max-height: 650px) {
+    [data-part="average-window-body"][data-full] {
+      gap: var(--s2);
+    }
+    [data-part="average-window-body"][data-full]
+      > [data-part="solve-window-result"] {
+      padding-block: 0;
+    }
+    [data-part="average-window-body"][data-full]
+      [data-part="solve-window-time"] {
+      font-size: 52px;
+    }
+    [data-part="average-window-lines"][data-full] > li {
+      padding-block: var(--s2);
+    }
+  }
+  [data-part="average-line-picture"] {
+    float: right;
+    width: 56px;
+    height: 56px;
+    margin-inline-start: var(--s3);
   }
 }
 

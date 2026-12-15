@@ -20,6 +20,7 @@ import { heatOf } from "../heat";
 import { actionKey } from "../keys/keymap";
 import { windowOf } from "../list/window";
 import type { Text } from "../text";
+import { AverageLine, isFull } from "./AverageLine";
 import { formatFileResult } from "./file-result";
 import { PossibleFacts } from "./PossibleFacts";
 import { useTarget } from "./ProgressTarget";
@@ -133,6 +134,8 @@ export function AverageWindow({
   );
   const count = data.solves.length;
   const firstNo = data.endNo - count + 1;
+  // Up to twelve solves each line is the whole solve; past that the compact list.
+  const full = isFull(count);
   const [row] = useState(() => (coarse() ? ROW.coarse : ROW.fine));
 
   const { leave, shell } = useWindowShell({
@@ -270,6 +273,28 @@ export function AverageWindow({
     );
   };
 
+  /** A line pressed: its solve opens in the solve window, over this one. */
+  const openSolve = (solve: Solve, index: number, pressed: HTMLElement) => {
+    const before = view.shown?.solve.id;
+    // A best of several sessions (Progress) can span them: a solve of another one opens
+    // in its own session, visited for as long as its window stands, as Progress visits
+    // the best's own.
+    const here = view.current?.id;
+    const away = here && solve.sessionId !== here ? here : undefined;
+    setCursor(index);
+    void (async () => {
+      if (away) await app.visitSession(solve.sessionId);
+      await app.showSolve(solve.id);
+      // A session gone meanwhile: nothing opens.
+      if (app.view.current?.id !== solve.sessionId) {
+        if (away) await app.visitSession(away);
+        return;
+      }
+      setUnder(true);
+      setOpen({ line: pressed, before, session: away });
+    })();
+  };
+
   const lineOf = (id: string) =>
     scroller.current?.querySelector<HTMLElement>(
       `li[data-solve-id="${CSS.escape(id)}"] > button`,
@@ -279,7 +304,16 @@ export function AverageWindow({
   const walk = (to: number) => {
     const index = Math.min(count - 1, Math.max(0, to));
     const element = scroller.current;
-    if (element) {
+    if (full) {
+      // Every line is built, each as tall as its scramble: the line itself comes into view.
+      const id = data.solves[index]?.id;
+      const line = id
+        ? element?.querySelector<HTMLElement>(
+            `li[data-solve-id="${CSS.escape(id)}"]`,
+          )
+        : null;
+      line?.scrollIntoView({ block: "nearest" });
+    } else if (element) {
       const top = index * row;
       if (top < element.scrollTop) element.scrollTop = top;
       else if (top + row > element.scrollTop + element.clientHeight)
@@ -417,7 +451,7 @@ export function AverageWindow({
               onClick={() => leave()}
             />
           </header>
-          <div data-part="average-window-body">
+          <div data-part="average-window-body" data-full={full || undefined}>
             <div data-part="solve-window-result">
               <output
                 data-part="solve-window-time"
@@ -549,87 +583,89 @@ export function AverageWindow({
               <div
                 ref={scroller}
                 data-part="average-window-scroll"
+                data-full={full || undefined}
                 style={{ "--row": `${row}px` } as CSSProperties}
                 onScroll={measure}
               >
                 <ol
                   data-part="average-window-lines"
                   aria-label={labels.solves}
-                  style={{ height: count * row }}
+                  data-full={full || undefined}
+                  style={full ? undefined : { height: count * row }}
                 >
-                  {data.solves
-                    .slice(range.first, range.last)
-                    .map((solve, offset) => {
-                      const index = range.first + offset;
-                      const dropped = detail.dropped[index];
-                      const result = formatFileResult(solve, precision);
-                      const no = firstNo + index;
-                      return (
-                        <li
-                          key={solve.id}
-                          data-solve-id={solve.id}
-                          data-dropped={dropped}
-                          data-penalty={penaltyOf(solve)}
-                          aria-posinset={index + 1}
-                          aria-setsize={count}
-                          style={{ top: index * row }}
-                        >
-                          <button
-                            type="button"
-                            data-action="average-solve"
-                            aria-haspopup="dialog"
-                            tabIndex={index === tab ? 0 : -1}
-                            onFocus={() => setCursor(index)}
-                            onClick={(click) => {
-                              const pressed = click.currentTarget;
-                              const before = view.shown?.solve.id;
-                              // A best of several sessions (Progress) can span them:
-                              // a solve of another one opens in its own session,
-                              // visited for as long as its window stands, as
-                              // Progress visits the best's own.
-                              const here = view.current?.id;
-                              const away =
-                                here && solve.sessionId !== here
-                                  ? here
-                                  : undefined;
-                              setCursor(index);
-                              void (async () => {
-                                if (away)
-                                  await app.visitSession(solve.sessionId);
-                                await app.showSolve(solve.id);
-                                // A session gone meanwhile: nothing opens.
-                                if (app.view.current?.id !== solve.sessionId) {
-                                  if (away) await app.visitSession(away);
-                                  return;
-                                }
-                                setUnder(true);
-                                setOpen({
-                                  line: pressed,
-                                  before,
-                                  session: away,
-                                });
-                              })();
-                            }}
-                          >
-                            {/* The name is the line as it reads, with the words the
-                                figures leave out: no label to drift from the text. */}
-                            {data.endNo > 0 && (
-                              <span data-heard>{`${words.solveNo(no)} `}</span>
-                            )}
-                            <span data-part="average-time">
-                              {dropped ? `(${result})` : result}
-                            </span>
-                            {dropped && (
-                              <span data-heard>{labels.dropped[dropped]}</span>
-                            )}
-                            <span data-part="average-comment">
-                              {solve.comment !== null &&
-                                `${words.commentPrefix}${solve.comment}`}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
+                  {(full
+                    ? data.solves
+                    : data.solves.slice(range.first, range.last)
+                  ).map((solve, offset) => {
+                    const index = full ? offset : range.first + offset;
+                    const dropped = detail.dropped[index];
+                    const result = formatFileResult(solve, precision);
+                    const no = firstNo + index;
+                    const head = (
+                      <button
+                        key={solve.id}
+                        type="button"
+                        data-action="average-solve"
+                        aria-haspopup="dialog"
+                        tabIndex={index === tab ? 0 : -1}
+                        onFocus={() => setCursor(index)}
+                        onClick={(click) =>
+                          openSolve(solve, index, click.currentTarget)
+                        }
+                      >
+                        {/* The name is the line as it reads, with the words the
+                              figures leave out: no label to drift from the text. */}
+                        {data.endNo > 0 && (
+                          <span data-heard>{`${words.solveNo(no)} `}</span>
+                        )}
+                        <span data-part="average-time">
+                          {dropped ? `(${result})` : result}
+                        </span>
+                        {dropped && (
+                          <span data-heard>{labels.dropped[dropped]}</span>
+                        )}
+                        {full ? (
+                          // The comment stands under the scramble (AverageLine); the
+                          // button keeps it for a screen reader.
+                          solve.comment !== null && (
+                            <span
+                              data-heard
+                            >{`${words.commentPrefix}${solve.comment}`}</span>
+                          )
+                        ) : (
+                          <span data-part="average-comment">
+                            {solve.comment !== null &&
+                              `${words.commentPrefix}${solve.comment}`}
+                          </span>
+                        )}
+                      </button>
+                    );
+                    const attributes = {
+                      "data-solve-id": solve.id,
+                      "data-dropped": dropped,
+                      "data-penalty": penaltyOf(solve),
+                      "aria-posinset": index + 1,
+                      "aria-setsize": count,
+                    };
+                    return full ? (
+                      <AverageLine
+                        key={solve.id}
+                        solve={solve}
+                        head={head}
+                        words={words}
+                        precision={precision}
+                        attributes={attributes}
+                      />
+                    ) : (
+                      <li
+                        key={solve.id}
+                        {...attributes}
+                        style={{ top: index * row }}
+                      >
+                        {head}
+                      </li>
+                    );
+                  })}
                 </ol>
               </div>
             )}

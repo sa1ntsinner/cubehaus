@@ -493,7 +493,8 @@ test.describe("on a phone", () => {
     expect(box.x).toBe(0);
     expect(box.width).toBe(393);
     expect(Math.round(box.y + box.height)).toBe(852);
-    for (const line of await lines(page).locator("button").all())
+    // Each line of a short average is pressed whole (AverageLine.tsx).
+    for (const line of await lines(page).all())
       expect((await boxOf(line)).height).toBeGreaterThanOrEqual(44);
     for (const name of ["dialog-close", "average-copy"]) {
       const target = await boxOf(win.locator(`[data-action="${name}"]`));

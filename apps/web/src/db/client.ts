@@ -10,6 +10,7 @@ import type {
 } from "../import";
 import type { ProgressReader } from "../progress-worker";
 import type { SocialReader } from "../social/reader";
+import type { SolveWriteFault } from "./hooks";
 
 import type { ReadableData, RecoveryResult } from "./recovery";
 
@@ -95,11 +96,14 @@ export function createDbClient(
   worker: WorkerPort,
   options: {
     dropSolveOnce?: boolean;
+    /** Test hook: the first solve insert fails, never goes, or goes unanswered. */
+    solveWriteFault?: SolveWriteFault | undefined;
     /** After an answer to a request of this client's that changed the database. */
     onWrite?: () => void;
   } = {},
 ): DbClient {
   let dropSolve = options.dropSolveOnce ?? false;
+  let fault = options.solveWriteFault;
   let nextId = 0;
   let failure: Error | undefined;
   const pending = new Map<
@@ -197,6 +201,21 @@ export function createDbClient(
         return Promise.reject(
           new DroppedWriteError("Test hook dropped solve insert"),
         );
+      }
+      if (
+        fault &&
+        statements.some(({ sql }) =>
+          /^INSERT OR IGNORE INTO solve\s*\(/i.test(sql),
+        )
+      ) {
+        const now = fault;
+        fault = undefined;
+        if (now === "fail")
+          return Promise.reject(new Error("Test hook failed solve insert"));
+        if (now === "hang") return new Promise<never>(() => {});
+        // Sent and written; its answer never comes.
+        void request("batch", [statements]);
+        return new Promise<never>(() => {});
       }
       return request("batch", [statements]);
     },

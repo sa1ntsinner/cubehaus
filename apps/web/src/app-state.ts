@@ -86,6 +86,12 @@ import {
 import { createUndoStack, type UndoEntry, type UndoOfferKind } from "./undo";
 
 const defaultPageSize = 200;
+/**
+ * How long a solve's write may go unanswered before the history counts as failed. A
+ * write lands in 4 to 40 ms; a database that has not answered in 10 s is wedged, and
+ * the person is told while the solve still waits in the journal.
+ */
+const WRITE_MS = 10_000;
 
 export interface SolveRow {
   solve: Solve;
@@ -392,6 +398,22 @@ export function createAppState(
     onChange(published);
   }
 
+  /**
+   * A solve's write, given up when the database has not answered it in time: the solve
+   * stays in the journal (written again on the next open, once), the history counts
+   * as failed and says so, and the changes queued behind it are not held for good.
+   */
+  function landed(write: Promise<void>): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error("The solve history did not answer a write.")),
+        WRITE_MS,
+      );
+    });
+    return Promise.race([write, late]).finally(() => clearTimeout(timer));
+  }
+
   function fail(error: unknown) {
     // The tab holding the history went quiet: this one shows its own solves from the
     // journal until it reaches the history again (db/tabs.ts); nothing is broken.
@@ -593,21 +615,45 @@ export function createAppState(
       async (solve) => {
         if (solve.repeatOf !== undefined) {
           try {
-            await db.solves.add(solve);
+            await landed(db.solves.add(solve));
           } catch (error) {
             if (!(error instanceof RepeatError)) throw error;
             // Its solve went for good meanwhile: the time is kept as a solve of its own.
             const { repeatOf: _, ...plain } = solve;
-            await db.solves.add(plain);
+            await landed(db.solves.add(plain));
           }
           return;
+        }
+        // A new solve of the open session stands in the list and the figures while its
+        // write is under way, not after it: the write's round trip to the database's
+        // worker took 15 to 40 ms, two frames and more on a slow phone (2026-12-15,
+        // measured on 5000 and 20000 solves). The write starts first, as early as it
+        // did before; the solve is held as staged until it lands, so a write that fails
+        // keeps it on show and in the journal, retried at the next change.
+        if (update && solve.sessionId === selected.id && !staged) {
+          const location = await position(db, solve);
+          if (!location.exists) {
+            const write = db.solves.add(solve);
+            // Its failure is met below, once the solve is on show.
+            write.catch(() => {});
+            staged = solve;
+            stagedInSeries = true;
+            await insert(solve, location.index);
+            unwrittenIndex = location.index;
+            publish();
+            await landed(write);
+            staged = null;
+            stagedInSeries = false;
+            unwrittenIndex = undefined;
+            return;
+          }
         }
         const wasStaged = staged?.id === solve.id && stagedInSeries;
         const location =
           update && solve.sessionId === selected.id && !wasStaged
             ? await position(db, solve)
             : null;
-        await db.solves.add(solve);
+        await landed(db.solves.add(solve));
         if (staged?.id === solve.id) {
           staged = null;
           stagedInSeries = false;

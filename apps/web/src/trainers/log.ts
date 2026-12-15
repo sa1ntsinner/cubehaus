@@ -37,6 +37,11 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  *   `caseId` the pace and the order (`all/order`, `one/shuffle`; OLL one by one only),
  *   `scramble` the cases' names without their spaces (`Aa`, `OLL21`) in the order done
  *   and, one by one, after ` // ` each case's time in ms; `execMs` the whole run.
+ * - `tr-pll-predict` (from 2026-12-15): PLL prediction (prediction.ts): `caseId` the OLL case
+ *   shown (its edges oriented), `auf` the U turns between its OLL and the PLL that
+ *   follows, `scramble` that PLL's id, then after ` // ` the answer given (`solved`,
+ *   `lights` or `none`: what the corners show after the OLL), then after ` // ` the OLL
+ *   moves the person was shown; `recogMs` the time to answer.
  * `execMs` is 0 everywhere else (nothing is executed) and `missed` is a wrong answer. `auf`
  * is a U turn and nothing else: the table takes 0 to 3 only.
  */
@@ -51,6 +56,8 @@ export const LOG = {
   pllAttack: "tr-pll-attack",
   /** An OLL time attack, kept as PLL's is. */
   ollAttack: "tr-oll-attack",
+  /** PLL prediction from the OLL before it (prediction.ts). */
+  pllPredict: "tr-pll-predict",
 } as const;
 export type LogSet = (typeof LOG)[keyof typeof LOG];
 
@@ -185,6 +192,36 @@ export function lookAttempt(
       mode: "picture",
       auf: entry.auf,
       scramble: entry.group ? `${chose ?? ""} // ${entry.group}` : chose,
+      recogMs: Math.round(entry.ms),
+      missed: entry.wrong,
+      grade: entry.wrong ? "again" : "good",
+    },
+    at,
+  );
+}
+
+export function predictAttempt(
+  entry: {
+    /** The OLL case shown. */
+    caseId: string;
+    /** The PLL case that follows it, and the U turns before that PLL. */
+    pll: string;
+    turns: number;
+    /** The OLL moves shown with the case: the person's own for it. */
+    moves: string;
+    said: string;
+    wrong: boolean;
+    ms: number;
+  },
+  at: number,
+): TrainerAttempt {
+  return row(
+    LOG.pllPredict,
+    {
+      caseId: entry.caseId,
+      mode: "picture",
+      auf: ((entry.turns % 4) + 4) % 4,
+      scramble: `${entry.pll} // ${entry.said} // ${entry.moves}`,
       recogMs: Math.round(entry.ms),
       missed: entry.wrong,
       grade: entry.wrong ? "again" : "good",

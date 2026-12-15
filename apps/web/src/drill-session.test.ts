@@ -2,13 +2,13 @@ import type { TrainerAttempt } from "@cubehaus/storage";
 import { describe, expect, it } from "vitest";
 import {
   type DrillWalk,
-  drillsOn,
   pickOther,
   sessionSummary,
   walkBack,
   walkForward,
   walkPush,
 } from "./drill-session";
+import { drillsOn } from "./goals/count";
 
 const attempt = (over: Partial<TrainerAttempt>): TrainerAttempt => ({
   id: Math.random().toString(36),

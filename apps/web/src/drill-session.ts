@@ -1,10 +1,9 @@
-import type { TrainerAttempt } from "@cubehaus/storage";
-
 /**
  * The parts of an algorithm drill that outlive one attempt: the scramble not shown twice
- * running, the walk back through what was shown, a sitting's summary, and the count a
- * day's goal reads. One drill serves Algorithms › Drill and Trainers › On the cube, so
- * both read and write the same attempts (DESIGN.md section 14a).
+ * running, the walk back through what was shown, and a sitting's summary. A day's count
+ * of drills is the goals' `drillsOn` (goals/count.ts). One drill serves Algorithms ›
+ * Drill and Trainers › On the cube, so both read and write the same attempts (DESIGN.md
+ * section 14a).
  */
 
 /** One of a case's scrambles, never the one shown last for it while it has another. */
@@ -19,29 +18,6 @@ export function pickOther<T>(
       : list;
   const from = others.length > 0 ? others : list;
   return from[Math.min(from.length - 1, Math.floor(random() * from.length))];
-}
-
-/**
- * A day's drills of one set on the real cube: every attempt set up from a scramble
- * (`mode` `scramble`) between `from` (inclusive) and `to` (exclusive), and those not
- * marked missed. A recognition answer is stored under its trainer's own set (`tr-pll`,
- * `tr-oll`) and a drill shown as a picture has `mode` `picture`: neither is counted.
- */
-export function drillsOn(
-  attempts: readonly TrainerAttempt[],
-  setId: string,
-  from: number,
-  to: number,
-): { attempts: number; clean: number } {
-  let count = 0;
-  let clean = 0;
-  for (const attempt of attempts) {
-    if (attempt.setId !== setId || attempt.mode !== "scramble") continue;
-    if (attempt.at < from || attempt.at >= to) continue;
-    count++;
-    if (!attempt.missed) clean++;
-  }
-  return { attempts: count, clean };
 }
 
 export type SessionEntry = { caseId: string; execMs: number; missed: boolean };

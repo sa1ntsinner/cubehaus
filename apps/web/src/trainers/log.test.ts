@@ -7,6 +7,7 @@ import {
   lookGroup,
   lookPick,
   pairAttempt,
+  predictAttempt,
   progressOf,
   shortestOf,
   typedTurns,
@@ -159,6 +160,33 @@ describe("what a trainer writes down", () => {
     );
     expect(right.scramble).toBeNull();
     expect(lookPick(right)).toEqual({ caseId: "oll-a", chose: null });
+  });
+
+  it("keeps a PLL prediction with the PLL that followed and the answer given", () => {
+    const entry = {
+      caseId: "oll-00001212",
+      pll: "pll-t",
+      turns: 5,
+      moves: "R U R' U R U2 R'",
+      said: "none",
+      wrong: true,
+      ms: 1234.6,
+    };
+    expect(predictAttempt(entry, 7)).toMatchObject({
+      setId: LOG.pllPredict,
+      caseId: "oll-00001212",
+      mode: "picture",
+      auf: 1,
+      scramble: "pll-t // none // R U R' U R U2 R'",
+      recogMs: 1235,
+      execMs: 0,
+      missed: true,
+      grade: "again",
+      at: 7,
+    });
+    expect(
+      predictAttempt({ ...entry, said: "lights", wrong: false }, 7),
+    ).toMatchObject({ missed: false, grade: "good" });
   });
 
   it("keeps the PLL group an answer was given in, beside the case picked", () => {

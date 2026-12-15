@@ -42,6 +42,21 @@
 [data-part="trainers-head"] > [data-part="train-mode-tabs"] {
   grid-area: modes;
 }
+/* Practice / Guide are two words and never scroll: each keeps its full room at the sides
+   (the tabs' own narrowing left «Тренировка» on the edge of its plate at 320 px,
+   2026-12-15). Where they share a line with the way back (350 to 399 px) the words come
+   down a little instead, never under the 12 px floor (section 17c), never wrapped; under
+   350 px they have a line of their own and their full size. */
+[data-part="trainers-head"] > [data-part="train-mode-tabs"] [role="tab"] {
+  --opt-pad: var(--tab-pad-max);
+}
+@media (min-width: 350px) and (max-width: 399px) {
+  [data-part="trainers-head"]
+    > [data-part="train-mode-tabs"][data-size="compact"]
+    [role="tab"] {
+    font-size: min(calc(15px * var(--ts-option, 1)), max(12px, 3.85vw));
+  }
+}
 /* A phone, or a screen short on height: the title is said to screen readers only
    (train.css), Practice / Guide stand at the way back's right, the trainers under them. */
 @media (max-width: 699px), (max-height: 520px) {
@@ -108,7 +123,8 @@
 :is(
   [data-trainer="cross"],
   [data-trainer="xcross"],
-  [data-trainer="pair"]
+  [data-trainer="pair"],
+  [data-trainer="predict"]
 )[data-part="tr-task"] {
   --cube: min(360px, 40vh);
   display: flex;
@@ -211,7 +227,8 @@
   :is(
     [data-trainer="cross"],
     [data-trainer="xcross"],
-    [data-trainer="pair"]
+    [data-trainer="pair"],
+    [data-trainer="predict"]
   )[data-part="tr-task"] {
     --cube: min(240px, 30dvh);
     gap: var(--s3);
@@ -242,7 +259,8 @@
   :is(
     [data-trainer="cross"],
     [data-trainer="xcross"],
-    [data-trainer="pair"]
+    [data-trainer="pair"],
+    [data-trainer="predict"]
   )[data-part="tr-task"] {
     --cube: min(200px, 46dvh);
     gap: var(--s2);
@@ -1588,4 +1606,33 @@ main[data-part="train"]:has(
     font-size: 15px;
     word-spacing: calc(var(--s1) - 1ch);
   }
+}
+
+/* ---- PLL prediction (Predict.tsx): the OLL before, and after the answer the last
+   layer it leaves beside it; the case and its moves under them ---- */
+[data-part="tr-look"][data-after] {
+  grid-template-columns: repeat(2, auto);
+  gap: var(--s4);
+}
+[data-part="tr-look"][data-after] > [data-part="side-view"] {
+  width: min(216px, calc(50vw - var(--page-pad) - var(--s2)));
+}
+[data-part="tr-predict-alg"] {
+  margin: 0;
+  text-align: center;
+  font: 400 17px / 1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+[data-part="tr-predict-case"] {
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+[data-part="tr-task"][data-trainer="predict"] > [data-part="tr-said"] {
+  margin: 0;
+  text-align: center;
+}
+
+/* The way to train is the foot's own item, row or menu plate (Trainers.tsx, WayChoice). */
+[data-part="tr-way-hold"] {
+  display: contents;
 }

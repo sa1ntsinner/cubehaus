@@ -330,6 +330,7 @@ export function Timer({
   markedSplits,
   currentPart,
   recentSplits,
+  stopped,
   cue,
   scrub,
 }: {
@@ -353,6 +354,12 @@ export function Timer({
   markedSplits?: readonly SplitPart[] | undefined;
   currentPart?: string | undefined;
   recentSplits?: readonly SplitPart[] | undefined;
+  /**
+   * The solve just stopped, before it stands in the list: its time shows with its
+   * penalty (a +2 from inspection, its colour and mark) from the stop on, not from
+   * the write.
+   */
+  stopped?: Solve | undefined;
   displayMs: number;
   newest: Solve | undefined;
   justStopped: boolean;
@@ -414,6 +421,7 @@ export function Timer({
 }) {
   const settled = phase === "idle" || phase === "stopped";
   const shown = settled && !justStopped ? newest : undefined;
+  const result = shown ?? (settled && justStopped ? stopped : undefined);
   const parts =
     phase === "running"
       ? markedSplits
@@ -508,8 +516,8 @@ export function Timer({
   const time =
     !showTime || inspection
       ? null
-      : shown
-        ? formatFileResult(shown, precision)
+      : result
+        ? formatFileResult(result, precision)
         : phase === "running"
           ? formatRunning(displayMs, running, event)
           : formatTime(displayMs, { precision });
@@ -748,10 +756,10 @@ export function Timer({
             data-part="time"
             data-size-part="time"
             data-size={sizes.time}
-            data-penalty={shown && penaltyOf(shown)}
+            data-penalty={result && penaltyOf(result)}
             // A result whose solve is still being written: a time, not the empty zero.
             data-fresh={(settled && justStopped) || undefined}
-            data-plus2={shown?.plus2}
+            data-plus2={result?.plus2}
             data-record={(shown && record) || undefined}
             data-result-kind={shown?.event === "333mbf" ? "multi" : undefined}
             data-wide-time={

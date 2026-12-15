@@ -1,4 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { AppView, createAppState } from "../app-state";
 import { backToTimer, depthHere, replaceRoute } from "../navigation";
 import { Choice } from "../screens/Choice";
@@ -10,11 +17,12 @@ import { Attack } from "./Attack";
 import { Cross } from "./Cross";
 import { isMoreSet, MORE_SETS, type Way, wayOf, waysFor } from "./cube-sets";
 import { Pair } from "./Pair";
+import { Predict } from "./Predict";
 import { Recognise } from "./Recognise";
 import { parseTrainersRoute, type TrainerMode, trainerIds } from "./route";
 import { Slow } from "./Slow";
 import { useStored } from "./shared";
-import { type TrainerId, trainerWords } from "./words";
+import { type TrainerId, type TrainerWords, trainerWords } from "./words";
 import { XCross } from "./XCross";
 import "../design/safe-area.css";
 import "../design/train.css";
@@ -157,14 +165,12 @@ export function Trainers({
   // PLL and OLL: the look-alike quiz, or the case met on the person's own cube.
   const wayChoice =
     (id === "pll" || id === "oll") && way ? (
-      <Segmented
-        part="tr-way"
-        options={waysFor(id)}
-        value={way}
-        label={t.way.label}
-        name={(each) => t.way[each]}
+      <WayChoice
+        key={`${id}/${language}`}
+        ways={waysFor(id)}
+        way={way}
+        t={t}
         onChange={chooseWay}
-        item={(each) => ({ "data-action": "tr-way", "data-way": each })}
       />
     ) : null;
   // More: the set, a menu plate (a choice of many values with long names, section 17c).
@@ -266,6 +272,8 @@ export function Trainers({
       ) : way === null || set === null ? (
         // The remembered way or set is still being read.
         <section data-part="tr-task" data-phase="loading" />
+      ) : way === "predict" && id === "pll" ? (
+        <Predict {...props} foot={wayChoice} />
       ) : way === "attack" && (id === "pll" || id === "oll") ? (
         <Attack key={id} {...props} set={id} foot={wayChoice} />
       ) : way === "cube" ? (
@@ -293,5 +301,76 @@ export function Trainers({
         />
       )}
     </main>
+  );
+}
+
+/**
+ * PLL's and OLL's way to train: a segmented row while its words fit the foot, and a menu
+ * plate where they would not (PLL's four in Russian at 320 px, 2026-12-15): a row that
+ * scrolls hid the first way under the edge. The row's own width is kept from when it was
+ * drawn, so the plate turns back into the row when the room comes back.
+ */
+function WayChoice({
+  ways,
+  way,
+  t,
+  onChange,
+}: {
+  ways: readonly Way[];
+  way: Way;
+  t: TrainerWords;
+  onChange: (next: Way) => void;
+}) {
+  const hold = useRef<HTMLDivElement>(null);
+  const need = useRef(0);
+  const [menu, setMenu] = useState(false);
+  useLayoutEffect(() => {
+    const box = hold.current?.parentElement;
+    if (!box) return;
+    const check = () => {
+      const row = hold.current?.querySelector<HTMLElement>(
+        '[data-part="tr-way"]',
+      );
+      if (row) need.current = row.scrollWidth;
+      setMenu(need.current > box.clientWidth + 1);
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(box);
+    void document.fonts?.ready.then(check);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={hold} data-part="tr-way-hold">
+      {menu ? (
+        <Choice
+          value={way}
+          data-look="menu"
+          data-action="tr-way-menu"
+          data-way={way}
+          aria-label={t.way.label}
+          onChange={(next) => {
+            if ((ways as readonly string[]).includes(next))
+              onChange(next as Way);
+          }}
+        >
+          {ways.map((each) => (
+            <option key={each} value={each}>
+              {t.way[each]}
+            </option>
+          ))}
+        </Choice>
+      ) : (
+        <Segmented
+          part="tr-way"
+          options={ways}
+          value={way}
+          label={t.way.label}
+          name={(each) => t.way[each]}
+          onChange={onChange}
+          item={(each) => ({ "data-action": "tr-way", "data-way": each })}
+        />
+      )}
+    </div>
   );
 }

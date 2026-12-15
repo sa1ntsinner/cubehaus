@@ -121,6 +121,24 @@ describe("the trainers' addresses", () => {
     });
   });
 
+  it("takes the PLL prediction as PLL's own way, never OLL's", () => {
+    expect(parseTrainersRoute("#/trainers/pll/practice/predict")).toEqual({
+      id: "pll",
+      mode: "practice",
+      set: "pll",
+      way: "predict",
+      group: null,
+    });
+    expect(
+      parseTrainersRoute("#/trainers/oll/practice/predict").way,
+    ).toBeNull();
+    expect(cubeSetOf("#/trainers/pll/practice/predict")).toBeNull();
+    expect(activityScreen("#/trainers/pll/practice/predict", null)).toEqual({
+      section: "pll",
+      event: "333",
+    });
+  });
+
   it("takes the time attack as a way of its own, PLL's and OLL's", () => {
     expect(parseTrainersRoute("#/trainers/pll/practice/attack")).toEqual({
       id: "pll",

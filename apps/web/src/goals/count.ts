@@ -63,7 +63,8 @@ export function drillSuccess(row: TrainerRow): string | null {
 /**
  * A span's drills of one set on the real cube (`from` inclusive, `to` exclusive): every
  * attempt set up from a scramble, and those of them not missed (`clean`, what a goal
- * counts). The same rule as `drillSuccess`, in the shape the drill itself reads.
+ * counts). The same rule as `drillSuccess`, in the shape the drill itself reads; the
+ * only copy (drill-session.ts once had its own).
  */
 export function drillsOn(
   attempts: readonly Pick<TrainerRow, "setId" | "mode" | "missed" | "at">[],

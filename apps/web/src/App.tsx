@@ -3772,6 +3772,7 @@ function TimerPage({
             : undefined
         }
         recentSplits={recentInSession ? recent?.splits : undefined}
+        stopped={recentInSession ? (recent ?? undefined) : undefined}
         displayMs={
           state.phase === "running" || (!entry && recentInSession)
             ? displayMs

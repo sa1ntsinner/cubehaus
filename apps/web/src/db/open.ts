@@ -215,6 +215,7 @@ export function openDatabase({
         });
         client = createDbClient(worker, {
           dropSolveOnce: readTestHooks(location.search).drop,
+          solveWriteFault: readTestHooks(location.search).write,
           // The other tabs read the history again after this one changes it.
           ...(locked && { onWrite: announceChange }),
         });

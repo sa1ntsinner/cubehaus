@@ -65,6 +65,30 @@ const en = {
     recognise: "Recognise",
     cube: "Solve",
     attack: "Time attack",
+    predict: "Predict",
+  },
+  /**
+   * PLL prediction (Predict.tsx): an OLL with its edges up, the person's moves for it, and
+   * what the corners show after them.
+   */
+  predict: {
+    ask: "After it, the corners?",
+    solved: "Solved",
+    lights: "Headlights",
+    none: "No lights",
+    keys: "1 solved · 2 headlights · 3 no lights",
+    /** The answer in the verdict, after the PLL's name. */
+    said: {
+      solved: "corners solved",
+      lights: "headlights",
+      none: "no headlights",
+    },
+    right: (pll: string, what: string) => `Right: ${pll}, ${what}.`,
+    wrong: (pll: string, what: string) => `After it: ${pll}, ${what}.`,
+    /** The picture before the OLL, then the one after it, for a screen reader. */
+    before: (oll: string) => `${oll}, before the algorithm`,
+    after: (pll: string) => `${pll}, after it`,
+    next: "Next",
   },
   /** Time attack (Attack.tsx): every case in a row against one clock. */
   attack: {
@@ -493,6 +517,20 @@ const ru: TrainerWords = {
     recognise: "Узнавание",
     cube: "Сборка",
     attack: "Тайм-атака",
+    predict: "Прогноз",
+  },
+  predict: {
+    ask: "Углы после него?",
+    solved: "Собраны",
+    lights: "Фары",
+    none: "Без фар",
+    keys: "1 — собраны · 2 — фары · 3 — без фар",
+    said: { solved: "углы собраны", lights: "фары", none: "без фар" },
+    right: (pll: string, what: string) => `Верно: ${pll}, ${what}.`,
+    wrong: (pll: string, what: string) => `После него: ${pll}, ${what}.`,
+    before: (oll: string) => `${oll} до алгоритма`,
+    after: (pll: string) => `${pll} после него`,
+    next: "Дальше",
   },
   attack: {
     order: "Порядок",

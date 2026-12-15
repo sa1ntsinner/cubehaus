@@ -32,25 +32,39 @@ async function phone(
 }
 
 /** A finger down on `x, y`, moved by `dy` in steps, held for `ms` in all, then lifted. */
+/**
+ * A finger down at (x, y), moved `dy` in six steps and lifted, over `ms`. Each touch
+ * carries its own time on that timeline (CDP's `timestamp`, which becomes the event's
+ * `timeStamp`): a round trip to the browser alone takes 50–70 ms, and a loaded machine
+ * stretched the gap before the lift past the 80 ms after which the app reads a finger
+ * that stopped (feel/history-grab.ts), so a flick down settled at half instead of
+ * putting the sheet away. The app reads speed from the events' own times, as it does
+ * from a real screen's.
+ */
 async function finger(page: Page, x: number, y: number, dy = 0, ms = 120) {
   const cdp = await page.context().newCDPSession(page);
   const at = (step: number) => [{ x, y: y + step, id: 1 }];
+  const steps = dy === 0 ? 0 : 6;
+  const began = Date.now() / 1000;
+  const when = (step: number) => began + (step * ms) / (steps + 1) / 1000;
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: at(0),
+    timestamp: when(0),
   });
-  const steps = dy === 0 ? 0 : 6;
   for (let step = 1; step <= steps; step++) {
     await page.waitForTimeout(ms / (steps + 1));
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchMove",
       touchPoints: at((dy * step) / steps),
+      timestamp: when(step),
     });
   }
   await page.waitForTimeout(steps ? ms / (steps + 1) : ms);
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchEnd",
     touchPoints: [],
+    timestamp: when(steps + 1),
   });
 }
 

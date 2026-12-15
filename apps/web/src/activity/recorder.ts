@@ -49,7 +49,10 @@ export function activityScreen(hash: string, event: string | null): Context {
     const { id } = parseTrainersRoute(hash);
     if (Object.hasOwn(LOG, id))
       return {
-        section: id as Exclude<keyof typeof LOG, "pllAttack" | "ollAttack">,
+        section: id as Exclude<
+          keyof typeof LOG,
+          "pllAttack" | "ollAttack" | "pllPredict"
+        >,
         event: "333",
       };
     return { section: "other", event: null };
@@ -416,8 +419,10 @@ export function createActivityRecorder() {
       } else if (section === "drill")
         timeline.attempt(at, ROUND_CAP_MS, { drillAttempts: 1 });
       else if (
-        Object.hasOwn(LOG, section) &&
-        LOG[section as keyof typeof LOG] === attempt.setId
+        (Object.hasOwn(LOG, section) &&
+          LOG[section as keyof typeof LOG] === attempt.setId) ||
+        // A PLL predicted is a PLL answered: right or wrong, as one named at a look.
+        (section === "pll" && attempt.setId === LOG.pllPredict)
       )
         timeline.attempt(
           at,

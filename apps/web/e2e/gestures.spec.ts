@@ -65,9 +65,19 @@ async function swipe(page: Page, selector: string, stroke: Stroke) {
         new Promise((done) => setTimeout(done, time));
       fire("pointerdown", x, y);
       if (rest) await wait(rest);
+      // The first move goes past the 12 px a swipe needs at once, in the same task: a
+      // stroke's first steps waited on the page's own timers, and on a loaded runner they
+      // came more than 250 ms after the press, which the app rightly reads as a hold
+      // (input/swipe.ts, holdMs), so the swipe never began. After a rest it is the hold
+      // the stroke means.
+      const length = Math.hypot(dx, dy);
+      if (length > 13)
+        fire("pointermove", x + (dx * 13) / length, y + (dy * 13) / length);
       const steps = 12;
       for (let step = 1; step <= steps; step++) {
         await wait(ms / steps);
+        // Never back behind that first move.
+        if (length > 13 && (length * step) / steps <= 13) continue;
         fire("pointermove", x + (dx * step) / steps, y + (dy * step) / steps);
       }
       fire("pointerup", x + dx, y + dy);

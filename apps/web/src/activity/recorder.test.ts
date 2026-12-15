@@ -180,6 +180,58 @@ test("a PLL time attack earns its run and getting ready for it, as one drill att
   }
 });
 
+test("a PLL predicted counts right or wrong, as a PLL named at a look", async () => {
+  const db = createNodeDb(":memory:");
+  let mono = 1_000;
+  const wall = new Date(2026, 11, 15, 18, 0).getTime();
+  vi.spyOn(Date, "now").mockImplementation(() => wall - 1_000 + mono);
+  vi.stubGlobal("performance", { timeOrigin: wall - 1_000, now: () => mono });
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));
+  vi.stubGlobal(
+    "document",
+    Object.assign(new EventTarget(), { visibilityState: "visible" }),
+  );
+  const recorder = createActivityRecorder();
+  const stop = recorder.mount();
+  try {
+    await migrate(db);
+    const store = createActivityStore(db);
+    await recorder.connect(store);
+    recorder.screen(activityScreen("#/trainers/pll/practice/predict", null));
+    for (const missed of [false, true, false]) {
+      mono += 10_000;
+      recorder.attempt({
+        id: `p${mono}`,
+        setId: "tr-pll-predict",
+        caseId: "oll-00001212",
+        mode: "picture",
+        auf: 0,
+        scramble: "pll-t // lights // R U R' U R U2 R'",
+        recogMs: 2_000,
+        execMs: 0,
+        missed,
+        grade: missed ? "again" : "good",
+        at: wall,
+      });
+    }
+    await recorder.flush(true);
+    const rows = (await store.read()).filter((row) => row.section === "pll");
+    const counts = rows.reduce<Record<string, number>>((all, row) => {
+      for (const [key, value] of Object.entries(row.counts ?? {}))
+        all[key] = (all[key] ?? 0) + (value as number);
+      return all;
+    }, {});
+    expect(counts).toEqual({ right: 2, wrong: 1 });
+  } finally {
+    stop();
+    await recorder.connect(undefined);
+    await db.close();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
 test("a solve timed while the database opens counts once recording is known to be on", async () => {
   vi.stubGlobal("navigator", {});
   vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));

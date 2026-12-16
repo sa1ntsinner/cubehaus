@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
-  <title>cubehaus</title>
-  <path fill-rule="evenodd" d="
-    M1.4 5.45 8.2 1.25a.7.7 0 0 1 .74 1.19l-6.8 4.2a.7.7 0 0 1-.74-1.19Z
-    M9.98 2.72 14.6 5.45a.7.7 0 0 1-.71 1.21L8.85 3.68Z
-    M3 7 6 5.1V7Z M7 7V5.15L8.2 4.4 10 5.45V7Z M11 6l2 1h-2Z
-    M3 8h3v4H3Z M7 8h7v4H7Z M10 9h2v2h-2Z
-    M3 13h3v2H3Z M7 13h3v2H9v-1H8v1H7Z M11 13h3v2h-3Z"/>
-</svg>

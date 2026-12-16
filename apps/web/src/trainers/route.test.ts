@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { activityScreen } from "../activity/recorder";
-import { MORE_SETS } from "./cube-sets";
-import { cubeSetOf, parseTrainersRoute } from "./route";
+import { F2L_SETS, MORE_SETS } from "./cube-sets";
+import {
+  cubeSetOf,
+  handOf,
+  handSet,
+  parseTrainersRoute,
+  stageOf,
+  tabOf,
+} from "./route";
 
 describe("the trainers' addresses", () => {
   it("reads the tab, the set and the way", () => {
@@ -13,10 +20,37 @@ describe("the trainers' addresses", () => {
       group: null,
     });
     expect(parseTrainersRoute("#/trainers/oll/practice/cube").way).toBe("cube");
+    // COLL is one of More's sets since 2026-12-16; its address is unchanged.
     expect(parseTrainersRoute("#/trainers/coll/guide")).toMatchObject({
-      id: "coll",
+      id: "more",
+      set: "coll",
       way: "cube",
     });
+    // F2L: its own parts, a slot's old address its Cases, and the parts that kept theirs.
+    expect(parseTrainersRoute("#/trainers/f2l/practice/first")).toMatchObject({
+      id: "f2l",
+      set: null,
+      group: "first",
+    });
+    for (const set of F2L_SETS)
+      expect(parseTrainersRoute(`#/trainers/${set}/practice`)).toMatchObject({
+        id: "f2l",
+        set,
+        way: "cube",
+        group: "cases",
+      });
+    // One-handed PLL and OLL: PLL's and OLL's drill on the cube with that hand.
+    expect(
+      parseTrainersRoute("#/trainers/oh-pll-right/practice"),
+    ).toMatchObject({ id: "pll", set: "oh-pll-right", way: "cube" });
+    expect(handSet("oll", "oh-left")).toBe("oh-oll");
+    expect(handOf("oh-pll-right")).toBe("oh-right");
+    expect(handOf("pll")).toBe("two");
+    expect(tabOf(parseTrainersRoute("#/trainers/xcross/practice").id)).toBe(
+      "cross",
+    );
+    const pair = parseTrainersRoute("#/trainers/pair/practice");
+    expect([tabOf(pair.id), stageOf(pair)]).toEqual(["f2l", "track"]);
     for (const set of MORE_SETS)
       expect(parseTrainersRoute(`#/trainers/${set}/practice`)).toMatchObject({
         id: "more",
@@ -87,6 +121,7 @@ describe("the trainers' addresses", () => {
   it("names the set drilled on the cube, and nothing for a quiz or a guide", () => {
     expect(cubeSetOf("#/trainers/pll/practice/cube")).toBe("pll");
     expect(cubeSetOf("#/trainers/pll/practice/recognise")).toBeNull();
+    expect(cubeSetOf("#/trainers/oh-oll/practice")).toBe("oh-oll");
     expect(cubeSetOf("#/trainers/f2l-left/practice")).toBe("f2l-left");
     expect(cubeSetOf("#/trainers/coll/guide")).toBeNull();
     expect(cubeSetOf("#/trainers/cross/practice")).toBeNull();

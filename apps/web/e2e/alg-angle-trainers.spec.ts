@@ -68,7 +68,8 @@ test("PLL Ja: choosing an algorithm with a turn before it turns the picture and 
     .first();
   const line =
     (await other.locator('[data-part="choice-word"]').textContent()) ?? "";
-  const moves = line.replace(/^U' /, "");
+  // The list holds each unit of moves together with no-break spaces: read as spaces.
+  const moves = line.replace(/\s+/g, " ").replace(/^U' /, "");
   await other.click();
   await expect
     .poll(async () =>

@@ -26,7 +26,7 @@ const batch = (counts: object, extra: object = {}) => ({
 describe("the closed list", () => {
   it("matches the app's own puzzles, trainers, Settings sections and setting values", () => {
     expect([...PUZZLES].sort()).toEqual(EVENTS.map((event) => event.id).sort());
-    expect([...TRAINERS]).toEqual([...trainerIds]);
+    for (const tab of trainerIds) expect(TRAINERS).toContain(tab);
     for (const section of SETTINGS_SECTIONS)
       expect(SCREENS).toContain(`settings-${section}`);
     for (const theme of COUNTED_SETTINGS.theme)
@@ -98,7 +98,8 @@ describe("an address as a screen", () => {
   it("names a trainer by its tab only", () => {
     expect(trainerOf("#/trainers")).toBe("trainer:cross");
     expect(trainerOf("#/trainers/pll/practice/attack")).toBe("trainer:pll");
-    expect(trainerOf("#/trainers/f2l-left/practice")).toBe("trainer:more");
+    expect(trainerOf("#/trainers/f2l-left/practice")).toBe("trainer:f2l");
+    expect(trainerOf("#/trainers/cmll/practice")).toBe("trainer:more");
     expect(trainerOf("#/progress")).toBeNull();
   });
 });

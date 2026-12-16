@@ -14,7 +14,8 @@
     "./angles": "./src/angles.ts",
     "./memory": "./src/memory.ts",
     "./pll-tree": "./src/pll-tree.ts",
-    "./cross": "./src/cross-answers.ts"
+    "./cross": "./src/cross-answers.ts",
+    "./steps": "./src/step-seconds.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

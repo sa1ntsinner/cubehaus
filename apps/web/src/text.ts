@@ -42,6 +42,90 @@ const en = {
     // The one plate that holds the solve's rarer actions and its date.
     more: "More",
   },
+  // What the algorithm base would have done after a 3×3 solve (advice/SolveAdvice.tsx).
+  advice: {
+    title: "Better options",
+    working: "Looking…",
+    clean: "Clean solve",
+    unread: "The reconstruction does not read as a CFOP solve.",
+    cross: "Cross",
+    xcross: "X-cross",
+    pair: (n: number) => `Pair ${n}`,
+    oll: "OLL",
+    pll: "PLL",
+    /** `White cross, green in front`. */
+    crossOn: (colour: string, front: string) =>
+      `${colour[0]?.toUpperCase()}${colour.slice(1)} cross, ${front} in front`,
+    xcrossOn: (colour: string, slot: string) =>
+      `${colour[0]?.toUpperCase()}${colour.slice(1)} X-cross with ${slot}`,
+    firstPair: (slot: string) => `First pair ${slot}`,
+    thenPair: (slot: string) => `Then ${slot}`,
+    alreadySolved: "already solved",
+    moves: (n: number) => `${n} ${n === 1 ? "move" : "moves"}`,
+    seconds: (s: string) => `${s} s`,
+    /** The person's own way beside the better one. */
+    yours: (moves: string, seconds: string) => `yours ${moves}, ${seconds}`,
+    keyhole: "keyhole",
+    through: (slots: string) => `through ${slots}`,
+    /** What the X-cross's extra moves over its own colour's cross buy: `the FL pair for 2 moves more`. */
+    xcrossThere: (more: string, slot: string) =>
+      `the ${slot} pair for ${more} more`,
+    xcrossNote: (slot: string) => `an X-cross: the ${slot} pair comes with it`,
+    inFront: (colour: string) => `${colour} in front`,
+    pseudo: (n: number) => `Pseudo pair at pair ${n}`,
+  },
+  // Many algorithms pasted at once, each sorted into its case (paste/Paste.tsx).
+  paste: {
+    title: "Paste algorithms",
+    open: "Paste algorithms",
+    field: "Algorithms, one per line",
+    placeholder:
+      "Paste algorithms here, one per line, from any list, sheet or PDF. Numbers, names, brackets and // comments are fine.",
+    read: "Read",
+    reading: (read: number, total: number) =>
+      `Reading line ${read} of ${total}`,
+    forCase: (name: string) => `For ${name}`,
+    lines: (n: number) => `${n} ${n === 1 ? "line" : "lines"}`,
+    picked: (n: number) => `${n} ticked`,
+    seconds: (s: string) => `${s} s`,
+    best: "best",
+    place: (rank: number, of: number) => {
+      const tail =
+        rank % 100 >= 11 && rank % 100 <= 13
+          ? "th"
+          : (["th", "st", "nd", "rd"][rank % 10] ?? "th");
+      return `${rank}${tail} of ${of}`;
+    },
+    slower: (s: string) => `${s} s slower than yours`,
+    faster: (s: string) => `${s} s faster than yours`,
+    same: "as quick as yours",
+    fresh: "a new way",
+    known: "already in the list",
+    mine: "already yours",
+    yourMain: "your main now",
+    repeat: (line: number) => `Same as line ${line}`,
+    unreadable: "Not moves",
+    unknown: "No known case",
+    breaksCross: "breaks the cross",
+    keepsAll: "keeps the cross and the pairs",
+    moves: (slots: string) =>
+      `moves the ${slots} ${slots.includes(",") ? "pairs" : "pair"}`,
+    other: "Other lines",
+    /** A row's quiet second choice: the same line in a set inside the shown one, or around it. */
+    also: (name: string) => `also ${name}`,
+    keep: "Keep",
+    main: "Make it my main",
+    keepPicked: "Keep selected",
+    nothing: "Nothing ticked.",
+    kept: (n: number) =>
+      n === 1
+        ? "1 algorithm kept. It is in its case's algorithm list."
+        : `${n} algorithms kept. Each is in its case's algorithm list.`,
+    mainSet: (n: number) =>
+      n === 1 ? "1 case has a new main." : `${n} cases have a new main.`,
+    failed: "Could not read the lines. Try again.",
+    back: "Algorithms",
+  },
   // How a solve was solved, move by move (screens/Reconstruction.tsx).
   recon: {
     title: "Reconstruction",
@@ -363,6 +447,12 @@ const en = {
         .filter(Boolean)
         .join(", "),
     noAlg: "No algorithm yet.",
+    // The algorithm list's last line, and the person's own algorithms in it.
+    addOwn: "Add your own…",
+    own: "yours",
+    // On each of the person's own lines in the list, and the line left after it.
+    removeOwn: "Remove",
+    ownRemoved: "Removed from your algorithms.",
     // The name of the case's algorithm choice, read before the line it shows.
     algorithm: "Algorithm",
     preparing: "// preparing a scramble",
@@ -1212,6 +1302,7 @@ const en = {
     layout: "Layout",
     layouts: { lift: "Detailed", times: "Compact", focus: "Focus" },
     recordCue: "Highlight PBs",
+    advice: "Better options after a solve",
     onOff: { on: "On", off: "Off" },
     today: "Solves today",
     awake: "Keep the screen on",
@@ -1409,6 +1500,77 @@ const ru: Text = {
     share: "Поделиться",
     inspection: "инспекция",
     more: "Ещё",
+  },
+  advice: {
+    title: "Лучше было бы",
+    working: "Считаю…",
+    clean: "Чисто",
+    unread: "Реконструкция не читается как сборка CFOP.",
+    cross: "Крест",
+    xcross: "Икс-крест",
+    pair: (n: number) => `Пара ${n}`,
+    oll: "OLL",
+    pll: "PLL",
+    crossOn: (colour: string, front: string) =>
+      `${colour[0]?.toUpperCase()}${colour.slice(1)} крест, ${front} спереди`,
+    xcrossOn: (colour: string, slot: string) =>
+      `${colour[0]?.toUpperCase()}${colour.slice(1)} икс-крест с ${slot}`,
+    firstPair: (slot: string) => `Первая пара ${slot}`,
+    thenPair: (slot: string) => `Затем ${slot}`,
+    alreadySolved: "уже собрана",
+    moves: (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`,
+    seconds: (s: string) => `${s} с`,
+    yours: (moves: string, seconds: string) => `у вас ${moves}, ${seconds}`,
+    keyhole: "кейхол",
+    through: (slots: string) => `через ${slots}`,
+    xcrossThere: (more: string, slot: string) =>
+      `пара ${slot} за ${more} сверх креста`,
+    xcrossNote: (slot: string) =>
+      `икс-крест: пара ${slot} собирается вместе с ним`,
+    inFront: (colour: string) => `${colour} спереди`,
+    pseudo: (n: number) => `Псевдопара на паре ${n}`,
+  },
+  paste: {
+    title: "Вставить алгоритмы",
+    open: "Вставить алгоритмы",
+    field: "Алгоритмы, по одному на строку",
+    placeholder:
+      "Вставьте алгоритмы, по одному на строку, из любого списка, таблицы или PDF. Номера, названия, скобки и комментарии // не мешают.",
+    read: "Разобрать",
+    reading: (read: number, total: number) =>
+      `Разбираю строку ${read} из ${total}`,
+    forCase: (name: string) => `Для ${name}`,
+    lines: (n: number) => `${n} ${plural(n, "строка", "строки", "строк")}`,
+    picked: (n: number) => `отмечено: ${n}`,
+    seconds: (s: string) => `${s} с`,
+    best: "лучший",
+    place: (rank: number, of: number) => `${rank}-й из ${of}`,
+    slower: (s: string) => `на ${s} с медленнее вашего`,
+    faster: (s: string) => `на ${s} с быстрее вашего`,
+    same: "как ваш",
+    fresh: "новый способ",
+    known: "уже в списке",
+    mine: "уже ваш",
+    yourMain: "сейчас основной",
+    repeat: (line: number) => `Как строка ${line}`,
+    unreadable: "Не ходы",
+    unknown: "Не известный случай",
+    breaksCross: "ломает крест",
+    keepsAll: "крест и пары на месте",
+    moves: (slots: string) =>
+      `${slots.includes(",") ? "двигает пары" : "двигает пару"} ${slots}`,
+    other: "Остальные строки",
+    also: (name: string) => `также ${name}`,
+    keep: "Сохранить",
+    main: "Сделать основным",
+    keepPicked: "Сохранить выбранные",
+    nothing: "Ничего не отмечено.",
+    kept: (n: number) =>
+      `Сохранено: ${n}. ${n === 1 ? "Алгоритм — в списке своего случая." : "Каждый — в списке своего случая."}`,
+    mainSet: (n: number) =>
+      `Новый основной: ${n} ${plural(n, "случай", "случая", "случаев")}.`,
+    failed: "Не удалось разобрать строки. Попробуйте ещё раз.",
+    back: "Алгоритмы",
   },
   recon: {
     title: "Реконструкция",
@@ -1699,6 +1861,10 @@ const ru: Text = {
         .filter(Boolean)
         .join(", "),
     noAlg: "Алгоритма пока нет.",
+    addOwn: "Добавить свой…",
+    own: "ваш",
+    removeOwn: "Убрать",
+    ownRemoved: "Убран из ваших алгоритмов.",
     algorithm: "Алгоритм",
     preparing: "// готовлю скрамбл",
     recognition: "узнавание",
@@ -2502,6 +2668,7 @@ const ru: Text = {
     layout: "Вид",
     layouts: { lift: "Подробный", times: "Компактный", focus: "Фокус" },
     recordCue: "Выделять рекорды",
+    advice: "Лучшие варианты после сборки",
     onOff: { on: "Вкл.", off: "Выкл." },
     today: "Сборки за сегодня",
     awake: "Не гасить экран",

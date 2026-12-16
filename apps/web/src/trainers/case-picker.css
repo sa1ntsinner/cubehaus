@@ -1,0 +1,112 @@
+/* The case picker (CasePicker.tsx): the sheet's own column on a phone (design/sheet.css);
+   on a wide screen a panel at the right, the trainer still in sight beside it. */
+@media (min-width: 900px) {
+  dialog[data-part="case-picker"] {
+    inset: 0 0 0 auto;
+    width: min(520px, 100vw);
+    padding-inline: var(--s5);
+    border-inline-start: 1px solid var(--line);
+  }
+  dialog[data-part="case-picker"] [data-action="dialog-close"] {
+    left: var(--s5);
+  }
+  dialog[data-part="case-picker"] > :not([data-action="dialog-close"]) {
+    max-width: none;
+    margin-inline: 0;
+  }
+}
+/* The set's name is the sheet's title on every screen: the trainers' own phone rule
+   (train.css) keeps a page's h1 for screen readers only, this one is seen. */
+main[data-part="train"] dialog[data-part="case-picker"] > h1,
+dialog[data-part="case-picker"] > h1 {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  white-space: normal;
+  margin: 0;
+  font-size: calc(24px * var(--ts, 1));
+}
+[data-part="case-picker-count"] {
+  margin: var(--s1) 0 var(--s3);
+  font-variant-numeric: tabular-nums;
+}
+[data-part="case-picker-quick"],
+[data-part="case-picker-head"],
+[data-part="case-picker-cases"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+[data-part="case-picker-quick"] {
+  margin-bottom: var(--s4);
+}
+[data-part="case-picker-group"] {
+  display: grid;
+  gap: var(--s2);
+  padding-block: var(--s3);
+  border-top: 1px solid var(--line);
+}
+[data-part="case-picker-head"] {
+  justify-content: space-between;
+  align-items: center;
+}
+/* The cases' plate and PLL's or OLL's hand, one row over the drill. */
+[data-part="tr-cube-head"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s2);
+}
+/* A plate and its count stay one line. */
+:is(
+  [data-action="tr-cases"],
+  [data-action="pick-group"],
+  [data-action="pick-state"]
+) {
+  white-space: nowrap;
+}
+[data-part="case-picker-cases"] > button {
+  min-width: 7ch;
+  font-variant-numeric: tabular-nums;
+}
+/* With pictures: a grid of them, the number a quiet line under each. A long group (ZBLS,
+   302) draws only what scrolls into view. */
+[data-part="case-picker-cases"]:has(> [data-picture]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--s1);
+}
+[data-part="case-picker-cases"] > button[data-picture] {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: auto;
+  padding: 6px 4px 4px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 92px;
+}
+[data-part="case-picker-picture"] {
+  display: block;
+  width: 60px;
+  height: 60px;
+}
+[data-part="case-picker-picture"] > svg {
+  width: 100%;
+  height: 100%;
+}
+[data-part="case-picker-label"] {
+  font-size: calc(12px * var(--ts, 1));
+  font-weight: 400;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+/* A miss as the last attempt: the one state with a colour, the error's. */
+[data-part="case-picker-cases"]
+  > button[data-state="weak"]:not([aria-pressed="true"]) {
+  color: var(--error);
+}

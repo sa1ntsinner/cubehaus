@@ -1,0 +1,163 @@
+import {
+  baseSets,
+  type Entry,
+  familyId,
+  type LayerSet,
+  type LibrarySet,
+  loadBase,
+  loadLayer,
+  metricsOf,
+  type PasteMatch,
+  type PasteRow,
+  type PersonalSet,
+  pasteAlgorithms,
+} from "@cubehaus/algs/base";
+
+/**
+ * The paste screen's reading, done in the paste worker: each pasted line through the
+ * algorithm base's reader (`pasteAlgorithms`), and for each case it names what the screen
+ * needs to weigh the line against the base and the person's own pick. Lines go in small
+ * runs, so the rows come back while the rest is still read.
+ */
+export type OwnRecord = { set: PersonalSet; caseId: string; moves: string };
+
+export type ReadMatch = PasteMatch & {
+  /** Moves in the slice turn metric, as the trainer counts them. */
+  moveCount: number;
+  /** How many ways (families) the base knows for the case, this one counted if new. */
+  of: number;
+  /** A way the base does not know for the case. */
+  fresh: boolean;
+  /** The very moves are already among the base's. */
+  known: boolean;
+  /** Already among the person's own for the case. */
+  mine: boolean;
+  /** The estimated time of the case's current pick: the person's choice, else the base's main. */
+  current: number | null;
+  /** These very moves are the case's current pick. */
+  main: boolean;
+};
+type Read<R> = R extends PasteRow
+  ? Omit<R, "matches"> & { text: string; matches: ReadMatch[] }
+  : never;
+export type ReadRow = Read<PasteRow>;
+
+export type ReadRequest = {
+  block: string;
+  /** The person's picks, `set/caseId` to moves (`trainer.algs`). */
+  choices: Readonly<Record<string, string>>;
+  own: readonly OwnRecord[];
+};
+
+/** A run of lines read at once: small enough that the first rows show at once. */
+export const RUN = 12;
+
+const layers = new Map<LayerSet, ReturnType<typeof loadLayer>>();
+async function entryOf(set: PersonalSet, caseId: string) {
+  if (baseSets.includes(set as LibrarySet))
+    return (await loadBase(set as LibrarySet)).byId(caseId);
+  let layer = layers.get(set as LayerSet);
+  if (!layer) {
+    layer = loadLayer(set as LayerSet);
+    layers.set(set as LayerSet, layer);
+  }
+  return (await layer).byId(caseId);
+}
+
+const live = (c: Entry) =>
+  c.families.filter((f) => f.variants.some((v) => !v.retired));
+
+/** A pasted line's own time, for a pick that is the person's own and not the base's. */
+const timed = new Map<string, Promise<number | null>>();
+function timeOf(set: PersonalSet, caseId: string, moves: string) {
+  const key = `${set}/${caseId}/${moves}`;
+  let found = timed.get(key);
+  if (!found) {
+    found = pasteAlgorithms(moves).then(
+      ([row]) =>
+        row?.matches.find((m) => m.set === set && m.caseId === caseId)
+          ?.seconds ?? null,
+    );
+    timed.set(key, found);
+  }
+  return found;
+}
+
+async function weigh(
+  m: PasteMatch,
+  choices: ReadRequest["choices"],
+  own: readonly OwnRecord[],
+): Promise<ReadMatch> {
+  const c = await entryOf(m.set, m.caseId);
+  const families = c ? live(c) : [];
+  const variants = families.flatMap((f) => f.variants);
+  const fresh = !families.some((f) => f.id === familyId(m.moves));
+  const chosen = choices[`${m.set}/${m.caseId}`] ?? c?.preferred;
+  const current =
+    chosen === undefined
+      ? m.bestSeconds
+      : (variants.find((v) => v.moves === chosen)?.seconds ??
+        (await timeOf(m.set, m.caseId, chosen)) ??
+        m.bestSeconds);
+  return {
+    ...m,
+    moveCount: metricsOf(m.moves).moves,
+    of: families.length + (fresh ? 1 : 0),
+    fresh,
+    known: variants.some((v) => v.moves === m.moves && !v.retired),
+    mine: own.some(
+      (o) => o.set === m.set && o.caseId === m.caseId && o.moves === m.moves,
+    ),
+    current,
+    main: chosen !== undefined && chosen === m.moves,
+  };
+}
+
+/** A line with nothing on it but a comment or spaces: not a row at all. */
+export const blank = (text: string) =>
+  (text.split("//", 1)[0] ?? "").trim() === "";
+
+export async function readBlock(
+  request: ReadRequest,
+  send: (rows: ReadRow[], read: number, total: number) => void,
+  stale: () => boolean,
+) {
+  const lines = request.block.split(/\r\n?|\n/);
+  for (let from = 0; from < lines.length; from += RUN) {
+    if (stale()) return;
+    const run = lines.slice(from, from + RUN);
+    const read = await pasteAlgorithms(run.join("\n"));
+    const rows: ReadRow[] = [];
+    for (const row of read) {
+      const text = run[row.line - 1] ?? "";
+      if (blank(text)) continue;
+      const matches = await Promise.all(
+        row.matches.map((m) => weigh(m, request.choices, request.own)),
+      );
+      rows.push({ ...row, line: row.line + from, text, matches } as ReadRow);
+    }
+    send(rows, Math.min(lines.length, from + RUN), lines.length);
+  }
+}
+
+export type OwnAlg = OwnRecord & {
+  auf: number;
+  metrics: ReturnType<typeof metricsOf>;
+};
+
+/**
+ * The person's own algorithms as the trainer shows them: each read again for its case,
+ * which gives the U turns before it from the case's picture. One that no longer reads
+ * as its case is left out.
+ */
+export async function ownAlgs(records: readonly OwnRecord[]) {
+  const found: OwnAlg[] = [];
+  for (const r of records) {
+    const [row] = await pasteAlgorithms(r.moves);
+    const m = row?.matches.find(
+      (x) => x.set === r.set && x.caseId === r.caseId,
+    );
+    if (m) found.push({ ...r, auf: m.auf, metrics: metricsOf(r.moves) });
+  }
+  return found;
+}

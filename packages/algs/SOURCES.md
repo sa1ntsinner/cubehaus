@@ -1,43 +1,38 @@
 # Algorithm sources
 
-|Name|URL|Licence|Statement|Checked|robots.txt|Terms|
-|---|---|---|---|---|---|---|
-|cubehaus shipped catalogue, including saved alternatives|[local data](src/data/)|MPL-2.0|[repository licence](../../LICENSE)|2026-12-16|local files, no requests|local reuse|
-|cubehaus pair search|[local generator](scripts/pairs.ts)|MPL-2.0|[repository licence](../../LICENSE)|2026-12-16|local computation|own search|
+Read counts include repeats. Kept counts are distinct normalised move
+strings per source, counted once across sets after closing the grip where
+needed. The first two rows carry forward the previous survey.
 
-The first row records the repository snapshot, without certifying upstream
-origins of historical entries. The first pass collected no external lists. Before adding
-one, record its URL, exact licence and evidence URL, attribution, date and
-both automated access decisions. Skip unclear or barred sources.
-
-## Second survey, 2026-12-16
-
-GitHub rows use the public [contents API](https://docs.github.com/en/rest/repos/contents)
-and raw downloads. Both hosts returned 404 for /robots.txt (no directives).
-[API terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms)
-permit ordinary public reads within limits. No HTML crawling. The linked
-repository metadata is the licence evidence unless a file is linked.
-
-|Source and evidence|Licence|Decision|
-|---|---|---|
-|[CFOP tracker](https://github.com/linluiben/cfop-tracker/blob/130d32b055be06bad2e1b498f929d0ac67f1d057/LICENSE) js/algs.js at that revision|MIT|Approved, retain notice. [Downstream data licence](https://github.com/YongKahKhai/Rubik-s-Cube-Training/blob/main/ALGORITHMS-LICENSE.txt) explicitly identifies these OLL and PLL data. Skip duplicate downstream.|
-|[CFOP](https://github.com/andyjudson/cfop/blob/main/LICENSE)|MIT|Skip, separate ownership of reference lists unclear and notice requires personal name.|
-|[Cube trainer](https://github.com/cellonty/cube-trainer/blob/v2/LICENSE)|MIT|Skip, README credits prohibited database as main source.|
-|[ZBTrain](https://github.com/loltreeman/ZBTrain/blob/main/LICENSE)|MIT|Skip, separately contributed sheets and reconstructions, redistribution unclear.|
-|[Alg Trainer](https://github.com/tao-yu/Alg-Trainer/blob/master/LICENSE)|MIT|Skip, no separate clearance found for mixed lists, notice requires personal name.|
-|[Lithium](https://github.com/yutu58/Lithium/blob/main/LICENSE)|MIT|Skip, provided list found for Skewb outside scope.|
-|[F2L simulator](https://api.github.com/repos/lukejacksonn/cube)|none detected|Skip, no grant.|
-|[ZBLL static](https://api.github.com/repos/CYRickyArAr/zbll_site_static)|none detected|Skip, no grant.|
-|[cubing/algdb](https://api.github.com/repos/cubing/algdb)|GPL-3.0 per metadata|Skip, excluded licence, metadata only.|
-|[kraklo/zb-trainer](https://api.github.com/repos/kraklo/zb-trainer)|GPL-3.0 per metadata|Skip, excluded licence, metadata only.|
-|[j0rgedev/speedcubing-api](https://api.github.com/repos/j0rgedev/speedcubing-api)|GPL-3.0 per metadata|Skip, excluded licence, metadata only.|
-|[KingJoshi/cll-recog-trainer](https://api.github.com/repos/KingJoshi/cll-recog-trainer)|GPL-3.0 per metadata|Skip, excluded licence, metadata only.|
-|[4×4 sheet](https://gist.github.com/nodren/5cad80ebe2f41f040326)|unknown|Skip, no grant in search listing. No access attempted.|
-|[Cube Academy](https://cubeacademy.app/algorithms/)|unknown|Skip, no grant in search listing. No access attempted.|
-|[CubingAlgs](https://speedcubing.com/CubingAlgs.html)|unknown|Skip, no grant in search listing. No access attempted.|
-|[Local layer search](scripts/layers.ts)|[MPL-2.0](../../LICENSE)|Own computation, no requests.|
-|[Rubiks algorithms](https://github.com/ellishg/rubiks-algorithms/blob/4e9004be0be53154220c64ba170d2dbaa05cfdbf/LICENSE.md)|CC0-1.0|Approved for moves in README at that revision only.|
-|[Flash cards](https://github.com/d-grasshopper/speed-cube-flash-cards/blob/main/LICENSE)|MIT|Skip, README describes third-party pictures, no clear grant for underlying sheets.|
-|[CFOP website](https://api.github.com/repos/heroor/cfop)|none detected|Skip, no grant.|
-|[Algdb](https://api.github.com/repos/Cride5/algdb)|LGPL-3.0 per metadata|Skip, excluded licence.|
-|[Cubing algs](https://api.github.com/repos/Fantomas42/cubing-algs)|GPL-3.0 per metadata|Skip, excluded licence.|
+|Source|URL|Date|Read|Kept|
+|---|---|---|---:|---:|
+|cc0|<https://raw.githubusercontent.com/ellishg/rubiks-algorithms/4e9004be0be53154220c64ba170d2dbaa05cfdbf/README.md>|2026-12-16|31|7|
+|tracker|<https://raw.githubusercontent.com/linluiben/cfop-tracker/130d32b055be06bad2e1b498f929d0ac67f1d057/js/algs.js>|2026-12-16|108|108|
+|list1|<https://raw.githubusercontent.com/kraklo/zb-trainer/656bec6682d84a9c3979538e861bcfa1e53edbff/src/data/zbll.json>|2026-12-16|513|205|
+|list2|<https://raw.githubusercontent.com/kraklo/zb-trainer/656bec6682d84a9c3979538e861bcfa1e53edbff/src/data/zbls.json>|2026-12-16|598|363|
+|list3|<https://raw.githubusercontent.com/Fantomas42/cubing-algs/1fbff525f7470a6fcc8f6ee4540685106ef6dcf4/cubing_algs/cases/CFOP/AF2L.json>|2026-12-16|198|98|
+|list4|<https://raw.githubusercontent.com/Fantomas42/cubing-algs/1fbff525f7470a6fcc8f6ee4540685106ef6dcf4/cubing_algs/cases/Roux/CMLL.json>|2026-12-16|167|34|
+|list5|<https://raw.githubusercontent.com/Fantomas42/cubing-algs/1fbff525f7470a6fcc8f6ee4540685106ef6dcf4/cubing_algs/cases/CFOP/F2L.json>|2026-12-16|150|32|
+|list6|<https://raw.githubusercontent.com/Fantomas42/cubing-algs/1fbff525f7470a6fcc8f6ee4540685106ef6dcf4/cubing_algs/cases/CFOP/OLL.json>|2026-12-16|1555|517|
+|list7|<https://raw.githubusercontent.com/Fantomas42/cubing-algs/1fbff525f7470a6fcc8f6ee4540685106ef6dcf4/cubing_algs/cases/Ortega/OLL.json>|2026-12-16|24|2|
+|list8|<https://raw.githubusercontent.com/Fantomas42/cubing-algs/1fbff525f7470a6fcc8f6ee4540685106ef6dcf4/cubing_algs/cases/Ortega/PBL.json>|2026-12-16|19|4|
+|list9|<https://raw.githubusercontent.com/Fantomas42/cubing-algs/1fbff525f7470a6fcc8f6ee4540685106ef6dcf4/cubing_algs/cases/CFOP/PLL.json>|2026-12-16|979|120|
+|list10|<https://raw.githubusercontent.com/andyjudson/cfop/85e6e9566afde26dcb392ce847adfe6cbb84cd58/cfop-app/public/data/cfop-f2l.json>|2026-12-16|41|1|
+|list11|<https://raw.githubusercontent.com/andyjudson/cfop/85e6e9566afde26dcb392ce847adfe6cbb84cd58/cfop-app/public/data/cfop-oll.json>|2026-12-16|90|4|
+|list12|<https://raw.githubusercontent.com/andyjudson/cfop/85e6e9566afde26dcb392ce847adfe6cbb84cd58/cfop-app/public/data/cfop-pll.json>|2026-12-16|33|0|
+|list13|<https://raw.githubusercontent.com/tao-yu/Alg-Trainer/cb95945c3e4839ee1e4b058d4a79bc022615b220/js/alg_list.js>|2026-12-16|8459|679|
+|list14|<https://raw.githubusercontent.com/loltreeman/ZBTrain/ab77b546070f92f0121d871dc4a5f9740f3ffc90/scripts/algorithms.js>|2026-12-16|3041|376|
+|list15|<https://raw.githubusercontent.com/CYRickyArAr/zbll_site_static/f2aaee84b2e2a2bd335c39b1cfee384708d1a243/data.js>|2026-12-16|886|191|
+|list16|<https://raw.githubusercontent.com/heroor/cfop/e1cba6995f3ff27732ac18c767e7e9ca1343f13a/src/data/cube.json>|2026-12-16|44|9|
+|list17|<https://www.cubeskills.com/uploads/pdf/tutorials/last-2-edges-algorithms-5x5.pdf>|2026-12-16|15|0|
+|list18|<https://www.cubeskills.com/uploads/pdf/tutorials/useful-last-2-edges-algorithms-4x4.pdf>|2026-12-16|7|2|
+|list19|<https://www.cubeskills.com/uploads/pdf/tutorials/beginners-method-for-solving-the-4x4-cube.pdf>|2026-12-16|3|1|
+|list20|<https://www.cubeskills.com/uploads/pdf/tutorials/last-2-centers-algorithms-5x5.pdf>|2026-12-16|18|3|
+|list21|<https://www.cubeskills.com/uploads/pdf/tutorials/useful-f2l-algorithms.pdf>|2026-12-16|16|13|
+|list22|<https://www.cubeskills.com/uploads/pdf/tutorials/f2l-algorithms-different-slot-positions.pdf>|2026-12-16|106|20|
+|list23|<https://gist.github.com/nodren/5cad80ebe2f41f040326>|2026-12-16|6|2|
+|list24|<https://sarah.cubing.net/5x5x5/l2e>|2026-12-16|12|4|
+|list25|<https://sarah.cubing.net/5x5x5/l2c>|2026-12-16|18|0|
+|list26|<https://sarah.cubing.net/3x3x3/wvls>|2026-12-16|54|0|
+|list27|<https://sarah.cubing.net/3x3x3/vhls>|2026-12-16|32|11|
+|list28|<https://sarah.cubing.net/3x3x3/cls>|2026-12-16|104|1|

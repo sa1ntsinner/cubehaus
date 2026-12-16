@@ -15,6 +15,7 @@ export type Variant = {
     | "catalogue"
     | "pair-paths"
     | "tracker"
+    | `list${number}`
     | "cc0"
     | "search"
     | "personal"

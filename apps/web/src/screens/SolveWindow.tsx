@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { advisable, SolveAdvice } from "../advice/SolveAdvice";
 import type { AppState, AppView } from "../app-state";
 import { formatSolveLine } from "../average-copy";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
@@ -827,6 +828,15 @@ function Content({
             words={words}
             precision={precision}
             onOpen={() => turn(true)}
+          />
+        )}
+        {advisable(solve, view.settings) && (
+          <SolveAdvice
+            app={app}
+            view={view}
+            solve={solve}
+            settings={view.settings}
+            words={words}
           />
         )}
       </div>

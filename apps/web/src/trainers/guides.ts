@@ -189,6 +189,26 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       },
     ],
   },
+  f2l: {
+    title: "F2L",
+    blocks: [
+      {
+        p: "Every answer here comes from the app's algorithm base: each pair's case, every way to insert it, and an estimate of how long each takes with two hands or one.",
+      },
+      { h: "Order" },
+      {
+        p: "A position after the cross with two to four pairs left. Pick the pair you would solve first. The app then shows every open pair in its order, with its best insertion, the time it takes and what it sets up next. Picking the fastest counts as best; within 0.3 s of it, as near. A missed position comes back later.",
+      },
+      { h: "Free slots" },
+      {
+        p: "One case with other slots still open. An open slot can be borrowed: the pair goes in through it, or a piece waits there. The answer is the base's best with those slots open, and how much it saves over the plain insertion.",
+      },
+      { h: "Keyhole" },
+      {
+        p: "Positions where a keyhole (a D turn through an open slot) or a pseudo pair (two pieces from different pairs inserted together, then the D layer turned back) beats the plain way. Solve it on your cube, then compare the two side by side.",
+      },
+    ],
+  },
   pair: {
     title: "The first pair",
     blocks: [
@@ -487,6 +507,26 @@ const ru: typeof en = {
             note: "Планирование креста, lookahead и расширенный крест (на английском).",
           },
         ],
+      },
+    ],
+  },
+  f2l: {
+    title: "F2L",
+    blocks: [
+      {
+        p: "Все ответы здесь — из базы алгоритмов приложения: случай каждой пары, все способы её вставить и оценка времени для двух рук или одной.",
+      },
+      { h: "Порядок" },
+      {
+        p: "Позиция после креста, осталось от двух до четырёх пар. Выберите пару, которую собрали бы первой. Затем приложение покажет все открытые пары по порядку: лучшую вставку каждой, её время и что она даёт дальше. Самая быстрая засчитывается как лучшая, в пределах 0,3 с от неё — как близкая. Ошибочная позиция вернётся позже.",
+      },
+      { h: "Свободные слоты" },
+      {
+        p: "Один случай, другие слоты ещё открыты. Открытый слот можно занять: пара входит через него или деталь ждёт там. Ответ — лучший вариант базы с этими слотами и сколько он экономит по сравнению с обычной вставкой.",
+      },
+      { h: "Кейхол" },
+      {
+        p: "Позиции, где кейхол (поворот D через открытый слот) или псевдопара (две детали разных пар вставляются вместе, потом слой D возвращается) быстрее обычного пути. Соберите на своём кубе, затем сравните оба варианта рядом.",
       },
     ],
   },

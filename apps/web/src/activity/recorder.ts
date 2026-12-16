@@ -46,12 +46,15 @@ export function activityScreen(hash: string, event: string | null): Context {
     if (cube) return { section: "drill", event: puzzleOf(cube as SetId) };
     // The screen's own reading of the address, so the dock's bare `#/trainers` is the
     // Cross it shows.
-    const { id } = parseTrainersRoute(hash);
+    // The F2L trainer's own parts count with the first pair's practice, the F2L
+    // section the activity record has.
+    const { id: named } = parseTrainersRoute(hash);
+    const id = named === "f2l" ? "pair" : named;
     if (Object.hasOwn(LOG, id))
       return {
         section: id as Exclude<
           keyof typeof LOG,
-          "pllAttack" | "ollAttack" | "pllPredict"
+          "pllAttack" | "ollAttack" | "pllPredict" | "f2lParts"
         >,
         event: "333",
       };

@@ -1,0 +1,66 @@
+/*
+ * Better options (advice/SolveAdvice.tsx, DESIGN.md section 8b): a calm section under
+ * the solve's notes. One line a step: its name, the better moves, what they cost beside
+ * the person's own, and what they use. Words on the ground, nothing boxed; the moves in
+ * the house's mono, as the trainers write them.
+ */
+[data-part="solve-advice"] {
+  grid-column: 1 / -1;
+  margin-top: var(--s3);
+  display: grid;
+  row-gap: var(--s2);
+  min-width: 0;
+}
+[data-part="solve-advice"] > h2 {
+  margin: 0;
+  font-size: calc(15px * var(--ts, 1));
+  font-weight: 600;
+  color: var(--dim);
+}
+[data-part="advice-quiet"],
+[data-part="advice-clean"] {
+  margin: 0;
+  color: var(--dim);
+}
+[data-part="advice-clean"] {
+  color: var(--pb);
+  font-weight: 600;
+}
+[data-part="advice-lines"] {
+  display: grid;
+  row-gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-part="advice-lines"] > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+  min-width: 0;
+}
+[data-part="advice-label"] {
+  font-weight: 600;
+}
+[data-part="advice-moves"] {
+  font-family: var(--font-mono);
+  font-feature-settings: "ss03";
+  word-spacing: -0.25ch;
+  overflow-wrap: anywhere;
+}
+[data-part="advice-cost"],
+[data-part="advice-note"] {
+  color: var(--dim);
+  font-size: calc(14px * var(--ts, 1));
+  font-variant-numeric: tabular-nums;
+}
+/* Wide: the name in its own column, the moves and their cost beside it. */
+@media (min-width: 700px) {
+  [data-part="advice-lines"] > li {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    column-gap: var(--s4);
+  }
+  [data-part="advice-lines"] > li > :not([data-part="advice-label"]) {
+    grid-column: 2;
+  }
+}

@@ -15,7 +15,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { AppView } from "../app-state";
 import { readAlgChoices } from "../db/alg-choices";
 import { replayDrillChanges } from "../db/drill-journal";
-import { Held, Practice, TrainKeys } from "../screens/Train";
+import { CaseThumb, Held, Practice, TrainKeys } from "../screens/Train";
 import type { Text } from "../text";
 import {
   type AlgChoices,
@@ -23,6 +23,13 @@ import {
   learntChoices,
   type TrainSet,
 } from "../train-state";
+import {
+  CasePicker,
+  caseStates,
+  groupsOf,
+  readPick,
+  writePick,
+} from "./CasePicker";
 import { groupAngles } from "./look-memory";
 import { LearnedGroupMenu, usePllGroup } from "./pll-groups";
 import type { App } from "./shared";
@@ -43,6 +50,8 @@ const SHOW_KEY = "trainers.cube.show";
 const poolKey = (set: TrainSet) => `trainer.pool.${set}`;
 const SPLIT_KEY = "trainer.split";
 const F2L_CROSS_KEY = "trainer.f2lCross";
+// The trainers' own choice of cases (CasePicker.tsx), a set's apart from Algorithms'.
+const pickKey = (set: TrainSet) => `trainers.pick.${set}`;
 
 type Loaded = {
   rows: TrainerCase[];
@@ -52,6 +61,7 @@ type Loaded = {
   choices: AlgChoices;
   split: boolean;
   f2lCross: CrossColour | null;
+  pick: string | null;
 };
 
 export function OnCube({
@@ -62,6 +72,7 @@ export function OnCube({
   foot,
   t,
   group: named = null,
+  aside,
 }: {
   app: App;
   view: AppView;
@@ -73,6 +84,8 @@ export function OnCube({
   group?: string | null;
   /** The way to train (Recognise / On the cube), first at the drill's foot. */
   foot?: ReactNode;
+  /** Beside the case picker at the top: PLL's and OLL's hand. */
+  aside?: ReactNode;
 }) {
   const store = app.trainer();
   const stored = app.storedSettings();
@@ -86,7 +99,10 @@ export function OnCube({
   const [keysOpen, setKeysOpen] = useState(false);
   // PLL: a group of views, as in Recognise and shared with it (pll-groups.tsx).
   const pll = set === "pll";
-  const [choice, choose] = usePllGroup(app, view, "cube", named, pll);
+  // PLL's group of views stays for an address that names one (a goal, a weak spot);
+  // otherwise the case picker chooses the cases.
+  const byView = pll && named !== null;
+  const [choice, choose] = usePllGroup(app, view, "cube", named, byView);
 
   useEffect(() => {
     let stale = false;
@@ -113,6 +129,7 @@ export function OnCube({
         choices: {},
         split: false,
         f2lCross: null,
+        pick: null,
       });
       return;
     }
@@ -124,7 +141,8 @@ export function OnCube({
       stored ? readAlgChoices(stored) : {},
       stored?.get(SPLIT_KEY) ?? null,
       stored?.get(F2L_CROSS_KEY) ?? null,
-    ]).then(([rows, attempts, show, pool, choices, split, cross]) => {
+      stored?.get(pickKey(set)) ?? null,
+    ]).then(([rows, attempts, show, pool, choices, split, cross, pick]) => {
       if (stale) return;
       setState({
         rows,
@@ -136,6 +154,7 @@ export function OnCube({
         choices,
         split: split === "on",
         f2lCross: isCrossColour(cross) ? cross : null,
+        pick,
       });
     });
     return () => {
@@ -179,16 +198,33 @@ export function OnCube({
     [state, set],
   );
 
-  // The group's cases, each at the angles that show it; null for All and other sets.
-  const within = useMemo(
+  const groups = useMemo(
     () =>
-      pll && list && choice && choice !== "all"
-        ? groupAngles(list, choice)
-        : null,
-    [pll, list, choice],
+      groupsOf(list ?? [], t.picker, labels, (c) => (
+        <CaseThumb set={set} c={c} />
+      )),
+    [list, t.picker, labels, set],
   );
+  const pickText = state?.pick ?? null;
+  const chosen = useMemo(() => readPick(pickText, groups), [pickText, groups]);
+  const states = useMemo(
+    () => caseStates(state?.attempts ?? []),
+    [state?.attempts],
+  );
+  const total = list?.length ?? 0;
+  // PLL's named group: its cases, each at the angles that show it. The picker: the
+  // cases chosen, at any angle; all of them is no choice at all.
+  const within = useMemo(() => {
+    if (byView)
+      return list && choice && choice !== "all"
+        ? groupAngles(list, choice)
+        : null;
+    return chosen.size < total
+      ? new Map([...chosen].map((id) => [id, null] as const))
+      : null;
+  }, [byView, list, choice, chosen, total]);
 
-  if (!list || !state || (pll && choice === null))
+  if (!list || !state || (byView && choice === null))
     return (
       <section data-part="tr-task" data-trainer="cube" data-phase="loading">
         <p data-part="tr-note" role="status">
@@ -199,7 +235,7 @@ export function OnCube({
   return (
     <Held.Provider value={faces}>
       <Practice
-        key={`${set}/${state.whole}/${pll ? choice : ""}`}
+        key={`${set}/${state.whole}/${byView ? choice : ""}`}
         app={app}
         set={set}
         review={false}
@@ -225,7 +261,7 @@ export function OnCube({
         within={within}
         foot={foot}
         head={
-          pll && choice ? (
+          byView && choice ? (
             <LearnedGroupMenu
               app={app}
               view={view}
@@ -233,7 +269,24 @@ export function OnCube({
               value={choice}
               onChange={choose}
             />
-          ) : undefined
+          ) : (
+            <div data-part="tr-cube-head">
+              <CasePicker
+                groups={groups}
+                chosen={chosen}
+                states={states}
+                words={t.picker}
+                back={t.title}
+                title={t.sets.short[set] ?? set.toUpperCase()}
+                onChange={(next) => {
+                  const text = writePick(next, groups);
+                  setState((was) => was && { ...was, pick: text });
+                  void stored?.set(pickKey(set), text);
+                }}
+              />
+              {aside}
+            </div>
+          )
         }
         onSplit={(next) => {
           setState((was) => was && { ...was, split: next });

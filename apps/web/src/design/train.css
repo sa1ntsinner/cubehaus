@@ -1180,3 +1180,16 @@ main[data-part="train"] [data-action="train-set-open"] {
     vertical-align: middle;
   }
 }
+
+/* The way to Paste algorithms (aw-51), under the cases; and the Undo after a case's own algorithm is removed. */
+[data-part="train-paste"] {
+  margin: var(--s3) 0 0;
+}
+[data-part="train-own-undo"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+  margin: var(--s2) 0 0;
+  color: var(--dim);
+}

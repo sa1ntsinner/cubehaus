@@ -1168,6 +1168,9 @@ export function Settings({
   const todayRow = switchRow("today", t.today, values.today, (on) =>
     set("today", on),
   );
+  const adviceRow = switchRow("advice", t.advice, values.advice, (on) =>
+    set("advice", on),
+  );
   const holdingTopRow = row("holdingTop", t.holdingTop, (id) => (
     <Choice
       id={id}
@@ -1588,6 +1591,7 @@ export function Settings({
                   (id) => t.runningChoices[id],
                 )}
                 {precisionRow}
+                {adviceRow}
               </Group>
               {(vibrationRow || awakeRow || algorithmsRow) && (
                 <Group id="device">

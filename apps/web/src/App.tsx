@@ -288,6 +288,10 @@ const Training = lazy(() =>
 );
 const loadTrain = () => import("./screens/Train");
 const Train = lazy(() => loadTrain().then(({ Train }) => ({ default: Train })));
+// Many algorithms pasted at once (`#/train/paste`, or `…/paste/<set>/<case>` from a case).
+const Paste = lazy(() =>
+  import("./paste/Paste").then(({ Paste }) => ({ default: Paste })),
+);
 // The trainers (xcross, first pair, PLL and OLL at one look) and their solver load when
 // one is opened.
 const loadTrainers = () => import("./trainers/Trainers");
@@ -1008,6 +1012,8 @@ export function App({
     if (trainRoute && trainEnabled)
       return route.startsWith("#/trainers") ? (
         <Trainers app={app} view={view} words={words} route={route} />
+      ) : route.startsWith("#/train/paste") ? (
+        <Paste app={app} view={view} words={words} route={route} />
       ) : (
         <Train app={app} view={view} words={words} route={route} />
       );
@@ -2234,6 +2240,7 @@ function TimerPage({
     } else if (
       seed.state === "solve-window" ||
       seed.state === "recon" ||
+      seed.state === "clean-solve" ||
       seed.state.startsWith("recon-")
     ) {
       // The solve four lines back (a +2 with a comment), open in its window; a `recon-`

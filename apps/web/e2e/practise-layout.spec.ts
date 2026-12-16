@@ -158,9 +158,12 @@ test.describe("a phone", () => {
     await body(page).evaluate((element) => {
       element.scrollTop = 60;
     });
-    // Wherever it stands (the slimmer window may not scroll at all), it comes back there.
-    const at = await body(page).evaluate((element) => element.scrollTop);
     await markMenu(page);
+    // Wherever it stands as it is left (the slimmer window may not scroll at all), it
+    // comes back there. Read once the menu is open: the click on the mark's plate scrolls
+    // the plate into view first, and with the solve's advice above it (aw-46) the plate
+    // stands below the fold at 60.
+    const at = await body(page).evaluate((element) => element.scrollTop);
     await window.locator('[data-action="mark-case"]').click();
     const cases = page.locator('dialog[data-part="f2l-cases"]');
     await expect(cases).toBeVisible();

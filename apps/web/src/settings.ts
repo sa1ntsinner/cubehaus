@@ -121,6 +121,8 @@ export interface Settings {
   crossColours: CrossColour[] | null;
   /** What starts and stops the timer on this device: keys and touch, or a timer outside. */
   timerInput: "keys" | "stackmat" | "bluetooth";
+  /** A 3×3 solve's window says what the algorithm base would have done (advice/). */
+  advice: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -151,6 +153,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cross: "any",
   crossColours: null,
   timerInput: "keys",
+  advice: true,
 };
 
 /**
@@ -184,6 +187,7 @@ const choices: {
   picture: (v): v is boolean => typeof v === "boolean",
   layout: isLayout,
   recordCue: (v): v is boolean => typeof v === "boolean",
+  advice: (v): v is boolean => typeof v === "boolean",
   today: (v): v is boolean => typeof v === "boolean",
   statSlots: (value): value is SlotPreferences =>
     !!value &&

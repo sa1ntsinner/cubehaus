@@ -1,13 +1,19 @@
 import { lastLayerOf } from "@cubehaus/scramble/last-layer";
-import { aufVariants, collKey } from "@cubehaus/scramble/last-layer-state";
+import {
+  aufVariants,
+  collKey,
+  llKey,
+  turnAfter,
+} from "@cubehaus/scramble/last-layer-state";
 import { lastSlotKey } from "@cubehaus/scramble/last-slot";
 import { Alg } from "cubing/alg";
+import type { KPattern } from "cubing/kpuzzle";
 import type { BigSetId } from "./big-picture";
 import type { LibrarySet } from "./execution";
 import { fixedFrame } from "./family";
 import { inverse, turns } from "./pair-state";
 import type { TwoSet } from "./two-cases";
-import { closed, keyIn, kpuzzle } from "./verify";
+import { closed, keyIn, kpuzzle, memberState } from "./verify";
 
 export const size = (set: LibrarySet) =>
   set.startsWith("two-")
@@ -69,6 +75,10 @@ export async function readKey(
   const pattern = puzzle
     .defaultPattern()
     .applyAlg(inverse(closed(puzzle, new Alg(moves)).toString()));
+  return patternKey(set, pattern);
+}
+
+export function patternKey(set: LibrarySet, pattern: KPattern) {
   if (set === "ls-right" || set === "ls-front")
     return lastSlotKey(set, pattern);
   if (set === "cmll") {
@@ -140,5 +150,21 @@ export async function pictureSetup(
             c.key,
             moves,
           );
-  return verdict.ok ? verdict.auf : -1;
+  if (!verdict.ok) return -1;
+  // Verification starts from the canonical member. Each hand can show
+  // a different U angle, even for the same key.
+  let member =
+    set === "cmll"
+      ? (await import("./cmll")).cmllState(c.key)
+      : set === "ollcp"
+        ? (await import("./ollcp")).ollcpState(c.key)
+        : memberState(
+            set.includes("pll") ? "pll" : set === "coll" ? "coll" : "oll",
+            c.key,
+          );
+  for (let angle = 0; angle < 4; angle++) {
+    if (llKey(member) === c.state) return (verdict.auf + 4 - angle) % 4;
+    member = turnAfter(member);
+  }
+  throw Error(`Unknown picture ${c.id}`);
 }

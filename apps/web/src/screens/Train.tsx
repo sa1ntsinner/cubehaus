@@ -135,7 +135,6 @@ import {
   ollcpGroupOf,
   ollcpListed,
   ollcpMember,
-  otherAlgs,
   plainCaseId,
   plainSet,
   setWord,
@@ -158,6 +157,14 @@ import "../design/safe-area.css";
 import "../design/sheet.css";
 import "../design/train.css";
 import "../input/train-behavior.css";
+import type { PersonalSet } from "@cubehaus/algs/base";
+import {
+  ownEntries,
+  removePersonal,
+  restorePersonal,
+} from "../db/personal-algs";
+import { readOwn } from "../paste/paste-client";
+import type { OwnAlg } from "../paste/paste-work";
 import { Back } from "./Back";
 
 /**
@@ -190,7 +197,7 @@ const isTwo = (set: TrainSet) => set.startsWith("two-");
 const isBig = (set: TrainSet) => bigSize(set) !== null;
 const isFamily = (tab: Tab): tab is Family => tab in FAMILIES;
 /** Every set a route can open: the rows' own and each family's members. */
-const ROUTE_SETS: readonly TrainSet[] = PUZZLES.flatMap(
+export const ROUTE_SETS: readonly TrainSet[] = PUZZLES.flatMap(
   (puzzle) => PUZZLE_SETS[puzzle],
 ).flatMap((tab) => (isFamily(tab) ? [...FAMILIES[tab].members] : [tab]));
 /** The set a puzzle opens on: its row's first word. */
@@ -409,7 +416,9 @@ function AlgLine({
  * The case's algorithm (owner, 2026-12-16: no "4 more ▸" fold): the person's line, and
  * where the case has others, the line is a choice in the puzzle's own form, its
  * up-and-down chevron at the end. It opens the app's list of every algorithm with its
- * move count, the person's marked; one picked becomes theirs, as Choose did.
+ * move count, the person's marked; one picked becomes theirs, as Choose did. Since aw-51
+ * every case's line is a choice: the list ends in "Add your own…" (the paste screen for
+ * the case), and each of the person's own lines carries Remove, with Undo after it.
  */
 function AlgChoice({
   set,
@@ -419,6 +428,9 @@ function AlgChoice({
   from,
   tabIndex,
   onChoose,
+  own,
+  onRemove,
+  undo,
 }: {
   set: TrainSet;
   c: TrainerCaseData;
@@ -427,14 +439,18 @@ function AlgChoice({
   from: Start | undefined;
   tabIndex: number | undefined;
   onChoose(moves: string): void;
+  /** The person's own algorithms among the case's (aw-51), by their moves. */
+  own: ReadonlySet<string>;
+  onRemove(moves: string): void;
+  /** An own algorithm just taken from this case: a few seconds to put it back. */
+  undo: (() => void) | null;
 }) {
   const mine = myAlg(c, choices, set);
-  const line = <AlgLine set={set} alg={mine} words={words} />;
-  if (otherAlgs(c, choices, set).length === 0)
-    return <ol data-part="train-algs">{line}</ol>;
   const every = c.algs.includes(mine) ? c.algs : [mine, ...c.algs];
   const count = (alg: TrainerCaseData["algs"][number]) =>
     words.train.moves(alg.metrics.moves - startIn(set, alg).dropped);
+  const note = (alg: TrainerCaseData["algs"][number]) =>
+    own.has(alg.moves) ? `${words.train.own} · ${count(alg)}` : count(alg);
   return (
     <div data-part="train-algs" data-choice="">
       <Choice
@@ -443,20 +459,84 @@ function AlgChoice({
         data-action="train-alg"
         list="algs"
         tabIndex={tabIndex}
-        aria-label={`${words.train.algorithm}: ${algText(set, mine)}, ${count(mine)}`}
+        aria-label={`${words.train.algorithm}: ${algText(set, mine)}, ${note(mine)}`}
         face={<AlgLine as="span" set={set} alg={mine} words={words} />}
-        notes={Object.fromEntries(every.map((alg) => [alg.moves, count(alg)]))}
-        onChange={onChoose}
+        notes={Object.fromEntries(every.map((alg) => [alg.moves, note(alg)]))}
+        // Each own line carries Remove beside it; with the keys, → reaches it.
+        variants={Object.fromEntries(
+          every
+            .filter((alg) => own.has(alg.moves))
+            .map((alg) => [
+              alg.moves,
+              [{ value: REMOVE_OWN + alg.moves, label: words.train.removeOwn }],
+            ]),
+        )}
+        onChange={(moves) => {
+          if (moves === ADD_OWN) location.hash = `#/train/paste/${set}/${c.id}`;
+          else if (moves.startsWith(REMOVE_OWN))
+            onRemove(moves.slice(REMOVE_OWN.length));
+          else onChoose(moves);
+        }}
       >
         {every.map((alg) => (
           <option key={alg.moves} value={alg.moves}>
             {algText(set, alg, from)}
           </option>
         ))}
+        {/* The list's last line, in every case: the paste screen for this case. */}
+        <option value={ADD_OWN}>{words.train.addOwn}</option>
       </Choice>
+      {undo && (
+        <p data-part="train-own-undo" role="status">
+          <span>{words.train.ownRemoved}</span>
+          <button
+            type="button"
+            data-look="plate"
+            data-size="compact"
+            data-action="train-own-undo"
+            tabIndex={tabIndex}
+            onClick={undo}
+          >
+            {words.undo}
+          </button>
+        </p>
+      )}
     </div>
   );
 }
+
+/** How long Undo stands after an own algorithm is removed. */
+const UNDO_MS = 8000;
+
+/** A Remove beside one of the person's own lines in the list: its moves after this. */
+const REMOVE_OWN = "-remove:";
+
+/** The cases with the person's own algorithms after their shipped ones. */
+function withOwn(
+  cases: readonly TrainerCaseData[],
+  own: readonly OwnAlg[],
+): readonly TrainerCaseData[] {
+  if (!own.length) return cases;
+  return cases.map((c) => {
+    // An OLLCP case listed before its group's algorithms came: nothing to add to yet.
+    if (!c.algs.length) return c;
+    const mine = own.filter(
+      (a) => a.caseId === c.id && !c.algs.some((b) => b.moves === a.moves),
+    );
+    return mine.length
+      ? {
+          ...c,
+          algs: [
+            ...c.algs,
+            ...mine.map(({ moves, auf, metrics }) => ({ moves, auf, metrics })),
+          ],
+        }
+      : c;
+  });
+}
+
+/** The algorithm list's last line: not an algorithm, the way to add one. */
+const ADD_OWN = "+add";
 
 /** Escape on an open choice (the algorithms' list) closes the list alone. */
 const listOpen = (event: KeyboardEvent) =>
@@ -472,14 +552,20 @@ function algText(
   const own = startIn(set, alg);
   const before = from ? (own.turns - from.turns + 4) % 4 : 0;
   const turned = from ? (own.rotation - from.rotation + 4) % 4 : 0;
+  // A line breaks only between units, as the case's own line does (Alg): the moves of
+  // a unit are held together by no-break spaces.
+  const held = algUnits(own.moves)
+    .map((unit) => unit.map((piece) => piece.moves.join(NBSP)).join(NBSP))
+    .join(" ");
   return [
     before ? U_TURN[before] : "",
     turned ? ["", "y", "y2", "y'"][turned] : "",
-    own.moves,
+    held,
   ]
     .filter(Boolean)
     .join(" ");
 }
+const NBSP = "\u00a0";
 
 /** The colours of the faces as the person holds the cube, for every picture here. */
 export const Held = createContext<Record<string, string> | undefined>(
@@ -557,6 +643,11 @@ function Picture({
   );
 }
 
+/** A case's small picture as Algorithms' list draws it: the trainers' case picker. */
+export function CaseThumb({ set, c }: { set: TrainSet; c: TrainerCaseData }) {
+  return <Picture set={set} stickers={stickersOf(set, c)} />;
+}
+
 export function Train({
   app,
   view,
@@ -630,6 +721,39 @@ export function Train({
   const [byPicture, setByPicture] = useState<boolean | null>(null);
   // The algorithm each case is learnt with, when not the best one (setting `trainer.algs`).
   const [choices, setChoices] = useState<AlgChoices>({});
+  // The person's own algorithms for the set (aw-51), stored apart and read for their
+  // cases in the paste worker; `ownRead` reads them again after one is taken away.
+  const [own, setOwn] = useState<{
+    set: TrainSet;
+    algs: readonly OwnAlg[];
+  } | null>(null);
+  const [ownRead, setOwnRead] = useState(0);
+  // An own algorithm just taken away: Undo stands under its case's list for a while.
+  const [removed, setRemoved] = useState<{
+    set: TrainSet;
+    caseId: string;
+    moves: string;
+    was: Record<string, string>;
+    main: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const gone = setTimeout(() => setRemoved(null), UNDO_MS);
+    return () => clearTimeout(gone);
+  }, [removed]);
+  useEffect(() => {
+    if (!stored || ownRead < 0) return;
+    let stale = false;
+    void ownEntries(stored)
+      .then((all) => readOwn(all.filter((r) => r.set === set)))
+      .then((algs) => {
+        if (!stale) setOwn({ set, algs });
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [stored, set, ownRead]);
   // Drill the person's own cases, or the whole set: remembered per set.
   const [whole, setWhole] = useState<boolean | null>(null);
   // Split: the first press marks the case recognised (off unless chosen; remembered).
@@ -862,13 +986,23 @@ export function Train({
   }, [set, group, ollcp, ollcpData]);
   const ollcpGroup = ollcp?.groups.find((g) => g.oll === group) ?? null;
   const ollcpLoaded = group === null || ollcpData.has(group);
-  const cases = useMemo(() => {
+  const shipped = useMemo(() => {
     if (set !== "ollcp") return loaded?.set === set ? loaded.cases : null;
     if (!ollcp) return null;
     return ollcpGroup
       ? (ollcpData.get(ollcpGroup.oll) ?? ollcpGroup.cases.map(ollcpListed))
       : ollcp.listed;
   }, [set, loaded, ollcp, ollcpGroup, ollcpData]);
+  // The person's own algorithms join their cases' lists after the shipped ones.
+  const ownAlgs = own?.set === set ? own.algs : null;
+  const cases = useMemo(
+    () => (shipped && ownAlgs ? withOwn(shipped, ownAlgs) : shipped),
+    [shipped, ownAlgs],
+  );
+  const ownKeys = useMemo(
+    () => new Set(ownAlgs?.map((a) => `${a.caseId}/${a.moves}`)),
+    [ownAlgs],
+  );
   const loadPracticeCase = useMemo(() => {
     if (set !== "ollcp" || group !== null || !ollcp || mode === "learn")
       return undefined;
@@ -888,9 +1022,10 @@ export function Train({
               // The case can try again when drawn.
             });
       }
-      return found.find((c) => c.id === id);
+      const c = found.find((each) => each.id === id);
+      return c && ownAlgs ? withOwn([c], ownAlgs)[0] : c;
     };
-  }, [set, group, mode, ollcp, whole, rows]);
+  }, [set, group, mode, ollcp, whole, rows, ownAlgs]);
   // A drill of one group holds that group's cards alone.
   const scoped = useMemo(() => {
     if (!ollcpGroup || rows === null) return rows;
@@ -1094,6 +1229,50 @@ export function Train({
               const mine = chooseAlg({}, set, c, moves, learnt)[key];
               writeAlgChoice(stored, key, mine ?? null);
               app.activity.note("algorithmsMarked");
+            }}
+            own={ownKeys}
+            undoOwn={
+              removed?.set === set && stored
+                ? {
+                    caseId: removed.caseId,
+                    run: () => {
+                      const { caseId, moves, was, main } = removed;
+                      setRemoved(null);
+                      void restorePersonal(stored, was)
+                        .then(() => {
+                          setOwnRead((n) => n + 1);
+                          if (!main) return;
+                          const key = `${set}/${caseId}`;
+                          setChoices((all) => ({ ...all, [key]: moves }));
+                          writeAlgChoice(stored, key, moves);
+                        })
+                        .catch(() => undefined);
+                    },
+                  }
+                : null
+            }
+            onRemoveOwn={(c, moves) => {
+              if (!stored) return;
+              const key = `${set}/${c.id}`;
+              const main = shownChoices[key] === moves;
+              if (main) {
+                setChoices((was) => {
+                  const next = { ...was };
+                  delete next[key];
+                  return next;
+                });
+                writeAlgChoice(stored, key, null);
+              }
+              void removePersonal(stored, {
+                set: set as PersonalSet,
+                caseId: c.id,
+                moves,
+              })
+                .then((was) => {
+                  setOwnRead((n) => n + 1);
+                  setRemoved({ set, caseId: c.id, moves, was, main });
+                })
+                .catch(() => undefined);
             }}
             cross={isF2l(set) ? cross : null}
             crossOrder={crossOrder(ownCross)}
@@ -1354,7 +1533,15 @@ function Learn({
   crossOrder: order,
   onCross,
   ollcp,
+  own,
+  onRemoveOwn,
+  undoOwn,
 }: {
+  /** An own algorithm just removed, and the way to put it back. */
+  undoOwn: { caseId: string; run(): void } | null;
+  /** The person's own algorithms (aw-51), `caseId/moves`. */
+  own: ReadonlySet<string>;
+  onRemoveOwn(c: TrainerCaseData, moves: string): void;
   /** F2L: the cross colour the pictures are drawn for, and the order a press steps in. */
   cross: CrossColour | null;
   crossOrder: readonly CrossColour[];
@@ -1905,6 +2092,16 @@ function Learn({
             </ul>
           </Fragment>
         ))}
+        <p data-part="train-paste">
+          <a
+            href="#/train/paste"
+            data-look="plate"
+            data-size="compact"
+            data-action="train-paste"
+          >
+            {words.paste.open}
+          </a>
+        </p>
       </section>
       {current && (
         <article
@@ -1998,6 +2195,15 @@ function Learn({
                 from={mineAt(current)}
                 tabIndex={caseTabIndex}
                 onChoose={(moves) => onChoose(current, moves)}
+                own={
+                  new Set(
+                    current.algs
+                      .filter((a) => own.has(`${current.id}/${a.moves}`))
+                      .map((a) => a.moves),
+                  )
+                }
+                onRemove={(moves) => onRemoveOwn(current, moves)}
+                undo={undoOwn?.caseId === current.id ? undoOwn.run : null}
               />
               {actions}
               {recognise}
@@ -2125,9 +2331,10 @@ export function Practice({
   /**
    * A group of the set (PLL's groups by what is seen, trainers/pll-groups.tsx): only its
    * cases are drawn, Mine or All aside, and each only at the angles that show the group.
-   * The day's pool does not end it: a group is drilled for as long as it is chosen.
+   * The day's pool does not end it: a group is drilled for as long as it is chosen. A
+   * case without angles (null: the trainers' case picker) is met at any of its angles.
    */
-  within?: ReadonlyMap<string, readonly number[]> | null;
+  within?: ReadonlyMap<string, readonly number[] | null> | null;
   /** One case drilled on its own (from its page): drawn every time, named at the top. */
   only?: { id: string; name: string } | null;
   /** From one case on to the pool. */
@@ -2497,7 +2704,7 @@ export function Practice({
               attempts: live.current.attempts,
               now,
               rng: drillChance,
-              ...(within?.has(id) ? { angles: within.get(id) } : {}),
+              ...(within?.get(id) ? { angles: within.get(id) ?? [] } : {}),
             })
           : null;
       // A held case stands where the person's own algorithm starts (start.ts).

@@ -40,3 +40,46 @@ it("round trips additions through the settings journal and ignores damaged rows"
     await b.close();
   }
 });
+
+it("validates the entire selection before one settings batch", async () => {
+  const { savePersonalBatch } = await import("./personal-algs");
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    const store = createStore(db).settings;
+    const a = { set: "f2l", caseId: "f2l-0120", moves: "R U R'" } as const;
+    await expect(
+      savePersonalBatch(store, [a, { ...a, moves: "R" }], 1),
+    ).rejects.toThrow();
+    expect(await readPersonal(store)).toEqual([]);
+    await savePersonalBatch(store, [a, { ...a, moves: "U R U R'" }], 2);
+    expect(await readPersonal(store)).toHaveLength(2);
+  } finally {
+    await db.close();
+  }
+});
+
+it("lists each addition once and takes one away for good", async () => {
+  const { ownEntries, removePersonal, savePersonalBatch } = await import(
+    "./personal-algs"
+  );
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    const store = createStore(db).settings;
+    const a = { set: "f2l", caseId: "f2l-0120", moves: "R U R'" } as const;
+    const b = { ...a, moves: "U R U R'" };
+    await savePersonalBatch(store, [a], 1);
+    await savePersonalBatch(store, [b], 2);
+    await savePersonalBatch(store, [a], 3);
+    expect(await ownEntries(store)).toEqual([a, b]);
+    const was = await removePersonal(store, a);
+    expect(await ownEntries(store)).toEqual([b]);
+    expect(await readPersonal(store)).toHaveLength(1);
+    const { restorePersonal } = await import("./personal-algs");
+    await restorePersonal(store, was);
+    expect(await ownEntries(store)).toEqual([a, b]);
+  } finally {
+    await db.close();
+  }
+});

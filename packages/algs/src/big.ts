@@ -549,17 +549,24 @@ export function goal(set: BigSetId, key: string, s: CubeState): boolean {
   return set.endsWith("l2c") || Object.values(edges(s, n)).every(joined);
 }
 
-/**
- * An algorithm with the whole-cube turn after it that leaves the cube as it was held,
- * where it was written without one: the turn that makes its inverse show a case.
- */
+// Every supported reduction picture has home L and D centres. The
+// rotation preceding the inverse only relabels colours. Two adjacent
+// centres determine the sole possible relabelling.
+const restore = new Map(
+  ROTATIONS.map((rotation) => {
+    const colours = cubeState(3, rotation);
+    return [String(colours.L[4]) + colours.D[4], rotation] as const;
+  }),
+);
 export function closed(set: BigSetId, alg: string): string | null {
   const n = sizeOf(set);
-  for (const rotation of ROTATIONS) {
-    const whole = `${alg} ${rotation}`.trim();
-    if (seen(set, cubeState(n, invert(whole)))) return whole;
-  }
-  return null;
+  const state = cubeState(n, invert(alg));
+  const rotation = restore.get(String(state.L[n + 1]) + state.D[n + 1]);
+  if (rotation === undefined) return null;
+  const whole = rotation ? `${alg} ${rotation}` : alg;
+  return seen(set, rotation ? cubeState(n, invert(whole)) : state)
+    ? whole
+    : null;
 }
 
 export type BigVerdict =

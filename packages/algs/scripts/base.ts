@@ -17,6 +17,7 @@ import type { BigSetId } from "../src/big-picture";
 import cc0 from "../src/candidates/cc0.json";
 import paths from "../src/candidates/pair-paths.json";
 import plainPaths from "../src/candidates/plain.json";
+import survey from "../src/candidates/survey.json";
 import tracker from "../src/candidates/tracker.json";
 import type { Catalogue, Entry, Variant } from "../src/catalog";
 import { pictureSetup, readKey, size, twoMatches } from "../src/classify";
@@ -109,29 +110,21 @@ for (const path of paths) {
 }
 console.log("long offsets", offsetWords.size);
 function outside(n: number) {
-  const rows = [
-    ...(n === 3 ? tracker : []).map((raw) => ({
-      raw,
+  return [
+    ...(n === 3 ? tracker : []).map((word) => ({
+      word,
       source: "tracker" as const,
     })),
-    ...(cc0[n as 2 | 3 | 4] ?? []).map((raw) => ({
-      raw,
+    ...(cc0[n as 2 | 3 | 4] ?? []).map((word) => ({
+      word,
       source: "cc0" as const,
     })),
   ];
-  return rows.map(({ raw, source }) => {
-    const flat = raw
-      .replace(/\(([^()]+)\)\*(\d)/g, (_, part, count) =>
-        `${part} `.repeat(Number(count)),
-      )
-      .replace(/[()]/g, "");
-    const word = normalize(
-      n === 4 ? flat.replace(/[udrlfb]/g, (f) => `${f.toUpperCase()}w`) : flat,
-      n,
-    );
-    if (!word) throw Error(raw);
-    return { word, source };
-  });
+}
+function selected(set: string) {
+  return (survey[set as keyof typeof survey] ?? []).map(
+    ({ moves, source }) => ({ word: moves, source: source as `list${number}` }),
+  );
 }
 const sets = [...trainerSetIds, "ollcp"] as const;
 for (const set of sets) {
@@ -161,10 +154,9 @@ for (const set of sets) {
       if (!p || p.key !== c.key) throw Error(`${c.id} ${moves}`);
       v.setup = (4 - p.auf) % 4;
       v.requires = p.requires;
-      // All generated words are outer turns. The first non-U turn
-      // starts from a solved cross and must return its edges later.
-      const first = moves.split(" ").find((t) => !t.startsWith("U"));
-      v.crossLeaves = !!first && !crossSolved(cubeState(3, first));
+      v.crossLeaves = moves
+        .split(" ")
+        .some((t) => !crossSolved(cubeState(3, t)));
       const pattern = start.applyAlg(inverse(moves));
       const { CORNERS, EDGES } = pattern.patternData;
       if (!CORNERS || !EDGES) throw Error(moves);
@@ -326,6 +318,22 @@ for (const set of sets) {
           )
           .sort((a, b) => a.seconds - b.seconds)[0]?.moves as string;
       }
+    }
+    for (const { word, source } of selected(set)) {
+      const p = inspectPair(slot, word);
+      const row = p && rows.get(p.key);
+      const first = row?.families[0]?.variants[0];
+      if (!p || !row || !first) throw Error(word);
+      add(
+        row,
+        word,
+        (8 - p.auf + first.auf - (first.setup ?? 0)) % 4,
+        false,
+        source,
+      );
+    }
+    for (const row of rows.values()) {
+      const variants = row.families.flatMap((f) => f.variants);
       for (const v of variants) {
         if (!v.offset && !v.moves.includes("D")) continue;
         const plain = variants
@@ -371,7 +379,7 @@ for (const set of sets) {
     }
   }
   if (!slot) {
-    for (const { word, source } of outside(size(set))) {
+    for (const { word, source } of [...outside(size(set)), ...selected(set)]) {
       const moves = set === "cmll" || set === "ollcp" ? closeFrame(word) : word;
       if (size(set) === 2) {
         const setups = new Map<string, number>();
@@ -470,7 +478,7 @@ for (const set of Object.keys(counts) as (keyof typeof counts)[]) {
       if (pll) c.related = [`pll-${pll}`];
     }
   }
-  for (const { word, source } of outside(3)) {
+  for (const { word, source } of [...outside(3), ...selected(set)]) {
     const moves = closeFrame(word);
     const key = await layerKey(set, moves);
     const c = key ? rows.get(key) : undefined;

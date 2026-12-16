@@ -92,6 +92,7 @@ describe("settings", () => {
       vibration: true,
       cross: "any",
       crossColours: null,
+      advice: true,
     });
   });
 

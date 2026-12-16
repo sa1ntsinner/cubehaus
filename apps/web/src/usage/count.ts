@@ -10,6 +10,7 @@
 import { apiFetch } from "../account/transport";
 import { inDesktopApp } from "../db/native";
 import { inPhoneApp } from "../phone-app";
+import { isF2lSet } from "../trainers/cube-sets";
 import {
   isUsageEvent,
   PUZZLES,
@@ -190,10 +191,13 @@ export function trainerOf(hash: string): UsageEvent | null {
   if (first !== "trainers") return null;
   const id = (TRAINERS as readonly string[]).includes(item)
     ? item
-    : // An algorithm set drilled on the cube (`f2l-left`) is one of More's.
-      item && item !== "practice" && item !== "guide"
-      ? "more"
-      : "cross";
+    : // A slot's set or last slot's drilled on the cube (`f2l-left`) is F2L's; any
+      // other set is one of More's.
+      isF2lSet(item)
+      ? "f2l"
+      : item && item !== "practice" && item !== "guide"
+        ? "more"
+        : "cross";
   return `trainer:${id}` as UsageEvent;
 }
 

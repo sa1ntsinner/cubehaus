@@ -83,6 +83,7 @@ const rowCounts: Partial<Record<string, number>> = {
   browsing: 60,
   "solve-window": 60,
   recon: 60,
+  "clean-solve": 60,
   "recon-edit": 60,
   "recon-partial": 60,
   "recon-empty": 60,
@@ -461,12 +462,26 @@ const reconSteps = [
   "R U' R U R U R U' R' U' R2 // PLL",
   "U2 // AUF",
 ];
+// A solve made as the algorithm base makes it (its quickest cross and best pairs, the
+// last layer by its best algorithms): Better options has nothing to say of it.
+const cleanScramble = "F' B D F' U' B' L' F2 L' D B' U R' B D R' D B2 U' B2";
+const cleanSteps = [
+  "z2 // inspection",
+  "L2 B L' R // cross",
+  "B' U B // 1st pair",
+  "R U' R' F U2 F' // 2nd pair",
+  "U2 R U' R' F' U' F // 3rd pair",
+  "B U B' U R' U' R // 4th pair",
+  "U' r' U' M' U' R U r' U r // OLL",
+  "U' r' F R F' r U2 R' U R U2 R' U2 // PLL",
+];
 const reconBigScramble =
   "U2 R2 U R U R' U' R' U' R' U R' F U R U' R' F' R U R' U' R U R' U' L' U L U2 L U' L' U R' U R U' D B L D2 F' R Uw' R U' R' Uw Rw U2 Rw' U' Rw U' Rw'";
 const reconTwoScramble = "R U2 R' U' R U' R' F2 U' R2";
 /** The reconstruction each `recon` state plants on the solve its window opens on. */
 const reconTexts: Partial<Record<string, string | null>> = {
   recon: reconSteps.join("\n"),
+  "clean-solve": cleanSteps.join("\n"),
   "recon-edit": reconSteps.join("\n"),
   "recon-partial": [...reconSteps.slice(0, 4), "U2 L' U' Lq"].join("\n"),
   "recon-empty": null,
@@ -606,7 +621,9 @@ export function seededSolves(seed: Seed, sessionId: string): Solve[] {
           ? reconBigScramble
           : state === "recon-two"
             ? reconTwoScramble
-            : reconScramble
+            : state === "clean-solve"
+              ? cleanScramble
+              : reconScramble
         : browsed
           ? sampleBrowsed
           : scramble,

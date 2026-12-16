@@ -1,0 +1,61 @@
+import { expect, it } from "vitest";
+import { ownAlgs, type ReadRow, RUN, readBlock } from "./paste-work";
+
+it("reads a messy block in runs, skips blank lines and keeps each line's number", async () => {
+  const block = [
+    "PLL",
+    "1. T-perm: (R U R' U') R' F R2 U' R' U' R U R' F' // mine",
+    "",
+    "// comment only",
+    "(R U R' U')x2",
+    ...Array.from({ length: RUN }, () => "R U R' U R U2 R'"),
+    "hello there",
+    "R U R' U' R",
+  ].join("\n");
+  const runs: ReadRow[][] = [];
+  await readBlock(
+    {
+      block,
+      choices: {},
+      own: [
+        {
+          set: "pll",
+          caseId: "pll-03210132",
+          moves: "R U R' U' R' F R2 U' R' U' R U R' F'",
+        },
+      ],
+    },
+    (rows) => runs.push(rows),
+    () => false,
+  );
+  expect(runs.length).toBeGreaterThan(1);
+  const rows = runs.flat();
+  expect(rows.map((r) => r.line)).not.toContain(3);
+  expect(rows.map((r) => r.line)).not.toContain(4);
+  const t = rows.find((r) => r.line === 2);
+  const tPll = t?.matches.find((m) => m.set === "pll");
+  expect(tPll).toMatchObject({ rank: 1, known: true, mine: true });
+  expect(tPll?.moveCount).toBe(14);
+  const sune = rows
+    .find((r) => r.line === 6)
+    ?.matches.find((m) => m.set === "oll");
+  expect(sune?.current).not.toBeNull();
+  expect(rows.find((r) => r.text === "hello there")?.status).toBe("unreadable");
+  const last = rows.at(-1);
+  expect(last?.status).toBe("unknown");
+});
+
+it("gives the person's own algorithms their U turns from the case's picture", async () => {
+  const [own] = await ownAlgs([
+    {
+      set: "pll",
+      caseId: "pll-03210132",
+      moves: "R U R' U' R' F R2 U' R' U' R U R' F'",
+    },
+  ]);
+  expect(own).toMatchObject({ auf: 0 });
+  expect(own?.metrics.moves).toBe(14);
+  expect(
+    await ownAlgs([{ set: "pll", caseId: "pll-03210132", moves: "R U R'" }]),
+  ).toEqual([]);
+});

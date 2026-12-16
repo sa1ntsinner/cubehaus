@@ -46,6 +46,9 @@ function optionsOf(children: ReactNode): ChoiceOption[] {
   return options;
 }
 
+/** Narrower than this, a list of algorithms opens as a sheet along the screen's foot. */
+const SHEET_BELOW = 560;
+
 /** A run of typed letters ends after this long without another. */
 const TYPING_MS = 700;
 
@@ -186,9 +189,16 @@ export function Choice({
         bottom: Number.parseFloat(around.paddingBottom) || 0,
       },
     );
-    lines.style.left = `${Math.round(placed.left)}px`;
-    lines.style.top = `${Math.round(placed.top)}px`;
-    lines.style.maxHeight = `${Math.floor(placed.maxHeight)}px`;
+    // Long lines of moves on a narrow phone: a sheet along the screen's foot, its full
+    // width, rather than a list squeezed beside the control (design/choice.css).
+    const sheet = kind === "algs" && view.width < SHEET_BELOW;
+    lines.dataset.sheet = String(sheet);
+    if (sheet) lines.style.minWidth = "";
+    else {
+      lines.style.left = `${Math.round(placed.left)}px`;
+      lines.style.top = `${Math.round(placed.top)}px`;
+      lines.style.maxHeight = `${Math.floor(placed.maxHeight)}px`;
+    }
     lines.dataset.above = String(placed.above);
     lines.dataset.side = placed.alignRight ? "right" : "left";
     // A long list opens with the chosen line in view, in its middle.

@@ -1,0 +1,228 @@
+/* The F2L trainer's own parts (F2l.tsx): the cube beside the question on a wide screen,
+   above it on a phone; the slots as they lie seen from above. */
+[data-part="f2l-stage"] {
+  display: grid;
+  gap: var(--s3);
+  align-items: start;
+}
+@media (min-width: 900px) {
+  [data-part="f2l-stage"] {
+    grid-template-columns: minmax(320px, 560px) minmax(0, 1fr);
+  }
+}
+[data-part="f2l-picture"] {
+  max-width: 560px;
+  width: 100%;
+  margin-inline: auto;
+}
+/* Front and back side by side: every slot in sight at once, the back one half turned. */
+[data-part="tr-views"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+  width: 100%;
+}
+[data-part="tr-views"] > figure {
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: var(--s1);
+  min-width: 0;
+}
+[data-part="tr-views"] [data-part="cube-3d"] {
+  width: 100%;
+  aspect-ratio: 1;
+  cursor: grab;
+}
+[data-part="tr-views"] [data-part="cube-3d"]:active {
+  cursor: grabbing;
+}
+[data-part="tr-views"] figcaption {
+  font-size: calc(14px * var(--ts, 1));
+  font-weight: 600;
+}
+[data-part="f2l-side"] {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+/* The run's line stands with the answer it counts, from the same edge. */
+[data-part="f2l-side"] > [data-part="tr-progress"] {
+  justify-content: start;
+  text-align: start;
+  margin-top: 0;
+}
+[data-part="f2l-ask"] {
+  margin: 0;
+  font-size: calc(20px * var(--ts, 1));
+  font-weight: 600;
+}
+
+/* Back row first, as the slots lie under the cube seen from above. */
+[data-part="f2l-slots-map"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 120px));
+  gap: var(--s2);
+}
+[data-part="f2l-slots-map"] > button {
+  position: relative;
+  height: 56px;
+  font: 600 calc(17px * var(--ts, 1)) / 1 var(--font-mono);
+}
+[data-part="f2l-slots-map"] > button:not([data-open]) {
+  color: var(--gutter);
+  border-style: dashed;
+}
+
+/* Green only for the base's best pair; the person's own pick is a plain ring. */
+[data-part="f2l-slots-map"] > button[data-picked] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+[data-part="f2l-slots-map"] > button:is([data-rank="1"], [data-target]) {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--ink);
+}
+[data-part="f2l-slots-map"] > button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+[data-part="f2l-rank"] {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: calc(13px * var(--ts, 1));
+  color: var(--dim);
+}
+
+[data-part="f2l-answer"] {
+  display: grid;
+  gap: var(--s2);
+}
+[data-part="f2l-answer"] p {
+  margin: 0;
+}
+[data-part="f2l-verdict"] {
+  font-size: calc(18px * var(--ts, 1));
+  font-weight: 600;
+}
+[data-part="f2l-verdict"][data-verdict="best"] {
+  color: var(--pb);
+}
+[data-part="f2l-verdict"][data-verdict="near"] {
+  color: var(--warn);
+}
+[data-part="f2l-verdict"][data-verdict="worse"] {
+  color: var(--error);
+}
+[data-part="f2l-order"] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--s1);
+}
+[data-part="f2l-order"] > li {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) auto;
+  column-gap: var(--s2);
+  align-items: baseline;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+}
+[data-part="f2l-order"] > li:first-child [data-part="f2l-order-slot"] {
+  color: var(--accent);
+}
+[data-part="f2l-order"] > li[data-picked] {
+  background: var(--plate-fill-hover);
+  border-radius: 6px;
+  padding-inline: 6px;
+  margin-inline: -6px;
+}
+[data-part="f2l-order-slot"] {
+  font: 600 calc(15px * var(--ts, 1)) / 1.4 var(--font-mono);
+}
+[data-part="f2l-moves"] {
+  font-family: var(--font-mono);
+  font-feature-settings: "ss03";
+  word-spacing: -0.25ch;
+  overflow-wrap: anywhere;
+}
+[data-part="f2l-cost"] {
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+[data-part="f2l-why"] {
+  grid-column: 2 / -1;
+  font-size: calc(14px * var(--ts, 1));
+  color: var(--dim);
+}
+[data-part="f2l-line"],
+[data-part="f2l-side-by-side"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: var(--s2);
+  align-items: baseline;
+}
+[data-part="f2l-line"]:not([data-plain]) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+[data-part="f2l-compare"] {
+  display: grid;
+  gap: var(--s2);
+}
+[data-part="f2l-label"] {
+  min-width: 8ch;
+}
+[data-part="f2l-scramble"] {
+  margin: 0;
+  font: 500 calc(18px * var(--ts, 1)) / 1.5 var(--font-mono);
+  word-spacing: -0.25ch;
+  overflow-wrap: anywhere;
+}
+[data-part="f2l-case"] {
+  font-weight: 600;
+}
+[data-part="f2l-grades"] {
+  display: flex;
+  gap: var(--s2);
+}
+[data-part="f2l-saves"] {
+  font-weight: 600;
+}
+
+[data-part="f2l-settings"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  align-items: center;
+  margin-top: var(--s4);
+}
+[data-part="f2l-slots"] {
+  display: flex;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-part="f2l-slots"] > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+[data-part="f2l-slots"] > button {
+  font-family: var(--font-mono);
+}
+[data-part="f2l-slots-map"] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+[data-part="f2l-slots-map"] > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

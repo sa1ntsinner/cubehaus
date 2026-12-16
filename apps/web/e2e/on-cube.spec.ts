@@ -116,10 +116,9 @@ test.describe("on the cube, from the keys", () => {
     await page.locator('[data-action="trainer"][data-trainer="pll"]').click();
     await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube$/);
     await expect(drill(page)).toBeVisible();
-    await page.locator('[data-action="trainer"][data-trainer="coll"]').click();
-    await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
+    // COLL is More's first set since the tabs became the stages (2026-12-16).
     await page.locator('[data-action="trainer"][data-trainer="more"]').click();
-    await expect(page).toHaveURL(/#\/trainers\/f2l\/practice$/);
+    await expect(page).toHaveURL(/#\/trainers\/coll\/practice$/);
     await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
   });
 });
@@ -256,7 +255,7 @@ test.describe("the set's list under a finger", () => {
     browserName,
   }) => {
     test.skip(browserName === "firefox", "no touch emulation");
-    await openCube(page, "#/trainers/f2l/practice");
+    await openCube(page, "#/trainers/coll/practice");
     const plate = page.locator('[data-action="tr-cube-set"]');
     await plate.tap();
     const line = page.locator(
@@ -282,7 +281,7 @@ test.describe("the set's list under a finger", () => {
     browserName,
   }) => {
     test.skip(browserName === "firefox", "no touch emulation");
-    await openCube(page, "#/trainers/f2l/practice");
+    await openCube(page, "#/trainers/coll/practice");
     // The device's own top and bottom, as the iPhone app has them (env() is 0 here).
     await page.evaluate(() => {
       // Through the CSSOM: the page's policy takes no inline style.
@@ -309,10 +308,10 @@ test.describe("the set's list under a finger", () => {
     browserName,
   }) => {
     test.skip(browserName !== "chromium", "raw touch points");
-    await openCube(page, "#/trainers/f2l/practice");
+    await openCube(page, "#/trainers/coll/practice");
     await page.locator('[data-action="tr-cube-set"]').tap();
     const line = page.locator(
-      '[data-part="choice-list"] [role="option"][data-value="f2l-left"]',
+      '[data-part="choice-list"] [role="option"][data-value="cmll"]',
     );
     await expect(line).toBeVisible();
     const box = await line.boundingBox();
@@ -330,13 +329,13 @@ test.describe("the set's list under a finger", () => {
       type: "touchEnd",
       touchPoints: [],
     });
-    await expect(page).toHaveURL(/#\/trainers\/f2l-left\/practice/);
+    await expect(page).toHaveURL(/#\/trainers\/cmll\/practice/);
     await expect(drill(page)).toHaveAttribute("data-phase", "shown");
   });
 });
 
 // 2026-12-15: PLL's groups by what is seen, on the cube as in Recognise.
-test("PLL groups on the cube: the same menu, only the group's cases, one choice with Recognise, named in the address", async ({
+test("PLL groups on the cube: a named group keeps its menu and only its cases, one choice with Recognise", async ({
   page,
 }) => {
   const hash = () => page.evaluate(() => location.hash);
@@ -359,10 +358,11 @@ test("PLL groups on the cube: the same menu, only the group's cases, one choice 
     page.locator('[data-part="tr-task"][data-trainer="pll"]'),
   ).toHaveAttribute("data-group", "diag-plain");
   await expect.poll(hash).toBe("#/trainers/pll/practice/recognise/diag-plain");
-  // All, chosen on the cube, is All in the address and in Recognise.
+  // On the cube without a named group the case picker chooses (2026-12-16): one way
+  // to choose cases in every case trainer.
   await page.locator('[data-action="tr-way"][data-way="cube"]').click();
   await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
-  await action(page, "tr-pll-group").click();
-  await page.locator('[role="option"][data-value="all"]').click();
   await expect.poll(hash).toBe("#/trainers/pll/practice/cube");
+  await expect(action(page, "tr-pll-group")).toHaveCount(0);
+  await expect(action(page, "tr-cases")).toBeVisible();
 });

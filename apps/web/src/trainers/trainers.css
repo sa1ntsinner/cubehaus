@@ -42,6 +42,43 @@
 [data-part="trainers-head"] > [data-part="train-mode-tabs"] {
   grid-area: modes;
 }
+/* A trainer's stages (Cross: cross, x-cross; F2L: its parts) are a row of their own
+   under the trainers, the whole width. On a phone F2L's five never scroll: they stand
+   three to a line (2026-12-16: «Порядок … Слежение» passed 320 px, "Order" 390). */
+@media (max-width: 699px) {
+  [data-part="trainers-head"] > [data-part="tr-stages"] {
+    overflow: visible;
+    mask-image: none;
+  }
+  [data-part="trainers-head"]
+    > [data-part="tr-stages"]
+    > [data-part="plate-list"]:has(
+      > :nth-child(4 of [data-part="plate-option"])
+    ) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, auto));
+  }
+}
+/* The six trainers on the smallest phones: three to a line, none under the edge
+   (2026-12-16: «Крест» was cut at 320 px even with «Медленно»). */
+@media (max-width: 399px) {
+  [data-part="trainers-head"] > [data-part="trainer-tabs"] {
+    overflow: visible;
+    mask-image: none;
+  }
+  [data-part="trainers-head"]
+    > [data-part="trainer-tabs"]
+    > [data-part="plate-list"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, auto));
+  }
+}
+[data-part="trainers-head"] > [data-part="tr-stages"] {
+  grid-column: 1 / -1;
+  justify-self: start;
+  max-width: 100%;
+  margin-top: var(--s3);
+}
 /* Practice / Guide are two words and never scroll: each keeps its full room at the sides
    (the tabs' own narrowing left «Тренировка» on the edge of its plate at 320 px,
    2026-12-15). Where they share a line with the way back (350 to 399 px) the words come
@@ -107,6 +144,10 @@
       "modes"
       "sets";
     justify-items: start;
+  }
+  [data-part="trainers-head"] > [data-part="tr-stages"] {
+    grid-column: 1;
+    justify-self: stretch;
   }
 }
 @media (max-height: 520px) and (min-width: 700px) {

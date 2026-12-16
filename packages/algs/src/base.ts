@@ -27,6 +27,7 @@ import { measure } from "./variant";
 export type { Catalogue, Entry, Family, Variant } from "./catalog";
 export type { LibrarySet } from "./execution";
 export { familyId } from "./family";
+export { metricsOf } from "./metrics";
 export { canonical, pairFaces, pairSets } from "./pair-state";
 
 const files = {
@@ -340,7 +341,7 @@ export type PersonalSet = LibrarySet | LayerSet;
 function isLayer(set: PersonalSet): set is LayerSet {
   return Object.hasOwn(layers, set);
 }
-function scoringSet(set: PersonalSet) {
+export function scoringSet(set: PersonalSet) {
   return isLayer(set) ? (set === "zbll" ? "pll" : "ls-right") : set;
 }
 export type PersonalAlgorithm = {
@@ -604,4 +605,9 @@ export function offsetOptions(pairs: Pairs, state: CubeState) {
       });
     })
     .sort((a, b) => a.seconds - b.seconds);
+}
+
+export type { PasteMatch, PasteRow } from "./paste";
+export async function pasteAlgorithms(block: string) {
+  return (await import("./paste")).pasteAlgorithms(block);
 }

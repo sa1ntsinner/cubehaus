@@ -299,18 +299,70 @@
 [data-part="choice-list"][data-list="algs"] {
   max-width: min(560px, calc(100vw - 16px));
 }
+/* Each algorithm one block (owner's review of aw-51, 2026-12-16): its moves on their own,
+   broken only between units (the labels hold a unit together), then its note and a
+   Remove for the person's own on a line of their own; a hairline between blocks. */
 [data-part="choice-list"][data-list="algs"] > [role="option"] {
-  align-items: first baseline;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "word word"
+    "note forms";
+  align-items: center;
+  row-gap: 2px;
   min-height: 0;
-  padding-block: 11px;
+  padding-block: 10px;
   white-space: normal;
 }
+[data-part="choice-list"][data-list="algs"]
+  > [role="option"]
+  + [role="option"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--s3);
+  right: var(--s3);
+  height: 1px;
+  background: var(--line);
+}
+[data-part="choice-list"][data-list="algs"] > [role="option"][data-forms] {
+  padding-inline-end: var(--s1);
+}
+[data-part="choice-list"][data-list="algs"] [data-part="choice-note"] {
+  grid-area: note;
+  justify-self: start;
+  margin: 0;
+}
+[data-part="choice-list"][data-list="algs"] [data-part="choice-forms"] {
+  grid-area: forms;
+}
+/* A narrow phone: the list is a sheet along the screen's foot (screens/Choice.tsx). */
+[data-part="choice-list"][data-list="algs"][data-sheet="true"] {
+  top: auto;
+  left: 8px;
+  right: 8px;
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  max-width: none;
+  max-height: min(72vh, calc(100dvh - 72px));
+  transform-origin: bottom center;
+}
 [data-part="choice-list"][data-list="algs"] [data-part="choice-word"] {
+  grid-area: word;
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-feature-settings: "tnum", "ss03";
   /* Moves close, as the case's own line writes them (design/train.css). */
   word-spacing: -0.25ch;
   line-height: 1.4;
+}
+/* The list's last line is words, not moves: "Add your own…" (aw-51). */
+[data-part="choice-list"][data-list="algs"]
+  > [data-value="+add"]
+  [data-part="choice-word"] {
+  font-family: var(--font-ui);
+  word-spacing: normal;
+  color: var(--dim);
 }
 
 /*

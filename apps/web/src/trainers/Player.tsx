@@ -2,6 +2,10 @@ import type { Face } from "@cubehaus/cube";
 import { useEffect, useRef, useState } from "react";
 import { reducedMotion } from "../feel/spring";
 import { Cube3D } from "../scramble/Cube3D";
+import { fromYawPitch } from "../scramble/cube-math";
+
+/** B, L and U in sight: the home view turned half round, for the slots behind. */
+const BACK_VIEW = fromYawPitch(-0.6 + Math.PI, 0.52);
 
 export type PlayerWords = {
   earlier: string;
@@ -29,6 +33,7 @@ export function Player({
   controls = true,
   startAt = 0,
   autoPlay = false,
+  back,
 }: {
   held: string;
   moves: readonly string[];
@@ -42,6 +47,11 @@ export function Player({
   startAt?: number;
   /** The moves start playing when they are first shown. */
   autoPlay?: boolean;
+  /**
+   * A second cube beside the first, seen from behind (B, L, U), in step with it: every
+   * F2L slot in sight at once. Its words name the two views and the back cube.
+   */
+  back?: { front: string; back: string; label: string } | undefined;
 }) {
   const [made, setMade] = useState(startAt);
   const [playing, setPlaying] = useState(autoPlay);
@@ -70,15 +80,45 @@ export function Player({
   const playLabel = playing ? words.pause : ended ? words.again : words.play;
   return (
     <div data-part="tr-stage">
-      <Cube3D
-        size={3}
-        scramble={held}
-        moves={moves.slice(0, at)}
-        label={label}
-        faces={faces}
-        marked={marked}
-        slot={playing ? MOVE_MS : undefined}
-      />
+      {back ? (
+        <div data-part="tr-views">
+          <figure>
+            <Cube3D
+              size={3}
+              scramble={held}
+              moves={moves.slice(0, at)}
+              label={label}
+              faces={faces}
+              marked={marked}
+              slot={playing ? MOVE_MS : undefined}
+            />
+            <figcaption aria-hidden="true">{back.front}</figcaption>
+          </figure>
+          <figure>
+            <Cube3D
+              size={3}
+              scramble={held}
+              moves={moves.slice(0, at)}
+              label={back.label}
+              faces={faces}
+              marked={marked}
+              view={BACK_VIEW}
+              slot={playing ? MOVE_MS : undefined}
+            />
+            <figcaption aria-hidden="true">{back.back}</figcaption>
+          </figure>
+        </div>
+      ) : (
+        <Cube3D
+          size={3}
+          scramble={held}
+          moves={moves.slice(0, at)}
+          label={label}
+          faces={faces}
+          marked={marked}
+          slot={playing ? MOVE_MS : undefined}
+        />
+      )}
       {controls && total > 0 && (
         <div data-part="tr-transport">
           <button

@@ -118,8 +118,17 @@ async function middle(page: Page) {
 
 /** What a finger landing here would meet: the timer, or the control in its way. */
 function blocker(page: Page, x: number, y: number) {
-  return page.evaluate(
-    ([x, y]) => {
+  return blockers(page, [[x, y]]).then((found) => found[0] ?? null);
+}
+
+/**
+ * What a finger meets at each point, read in one call to the page: a grid read a point
+ * a call ran past 30 s in WebKit under the full suite (2026-12-16, build 78), where each
+ * call to the engine took about a second while the page itself stood idle.
+ */
+function blockers(page: Page, points: readonly (readonly [number, number])[]) {
+  return page.evaluate((points) => {
+    return points.map(([x, y]) => {
       const top = document.elementFromPoint(x, y);
       if (!top?.closest("main[data-timer-surface]"))
         return top?.tagName ?? "none";
@@ -134,9 +143,8 @@ function blocker(page: Page, x: number, y: number) {
         );
       if (top.closest('[data-part="scramble-moves"]')) return "scramble";
       return null;
-    },
-    [x, y] as const,
-  );
+    });
+  }, points);
 }
 
 /** A finger held on a control for `ms`, then lifted where it landed. */
@@ -270,13 +278,14 @@ for (const { width, height, insets } of phones) {
       for (const dx of [-0.5, 0, 0.5])
         points.push([zone.time.x + zone.time.width * (0.5 + dx), under]);
       // Inside the strip a finger meets the strip; anywhere else, nothing.
-      const blocked: string[] = [];
-      for (const [x, y] of points) {
-        const what = await blocker(page, x, y);
+      const met = await blockers(page, points);
+      const blocked = points.flatMap(([x, y], index) => {
+        const what = met[index] ?? null;
         const expected = inStrip(x, y) ? "solves-history" : null;
-        if (what !== expected)
-          blocked.push(`${Math.round(x)},${Math.round(y)}: ${what}`);
-      }
+        return what === expected
+          ? []
+          : [`${Math.round(x)},${Math.round(y)}: ${what}`];
+      });
       expect(blocked).toEqual([]);
 
       // A real finger at a few of them: each starts inspection (on by default), and
@@ -492,8 +501,12 @@ for (const { width, height, insets } of phones) {
           /idle|stopped/,
         );
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        // One round trip a scramble: measured, stepped on with ›, and its layout settled
+        // as a person would see it, all in the page. Under a full run's load WebKit took
+        // about a second for every call (build 79), and four calls a scramble ran out of
+        // time; the steps are the same.
         for (let index = 0; index < count; index++) {
-          const { gap, pair, text } = await page.evaluate(() => {
+          const { gap, pair, text, missing } = await page.evaluate(async () => {
             const line = document.querySelector<HTMLElement>(
               'main > [data-part="scramble"]',
             );
@@ -506,12 +519,12 @@ for (const { width, height, insets } of phones) {
             line.append(probe);
             const usual = (probe.getBoundingClientRect().width / 10) * 0.6;
             probe.remove();
-            const boxes = [...line.querySelectorAll("[data-move]")].map(
-              (move) => ({
+            const read = () =>
+              [...line.querySelectorAll("[data-move]")].map((move) => ({
                 move: move.textContent ?? "",
                 box: move.getBoundingClientRect(),
-              }),
-            );
+              }));
+            const boxes = read();
             let gap = Number.POSITIVE_INFINITY;
             let pair = "";
             for (let at = 1; at < boxes.length; at++) {
@@ -525,31 +538,42 @@ for (const { width, height, insets } of phones) {
                 pair = `${before.move}|${after.move}`;
               }
             }
-            return { gap, pair, text: boxes.map(({ move }) => move).join(" ") };
+            const text = boxes.map(({ move }) => move).join(" ");
+            const next = line.querySelector<HTMLElement>(
+              '[data-action="scramble-next"]',
+            );
+            // Why › would be gone: a window open over the timer, or the timer not idle.
+            if (!next)
+              return {
+                gap,
+                pair,
+                text,
+                missing: `phase ${document.querySelector("main")?.getAttribute("data-phase")}, open ${[
+                  ...document.querySelectorAll("dialog[open]"),
+                ]
+                  .map((d) => d.getAttribute("data-part"))
+                  .join(",")}`,
+              };
+            next.click();
+            const frame = () =>
+              new Promise((done) => requestAnimationFrame(done));
+            const until = performance.now() + 20_000;
+            while (
+              read()
+                .map(({ move }) => move)
+                .join(" ") === text &&
+              performance.now() < until
+            )
+              await frame();
+            await frame();
+            await frame();
+            return { gap, pair, text, missing: "" };
           });
+          expect(missing, `› at ${event}, scramble ${index}`).toBe("");
           expect(
             gap,
             `${event} at ${width}×${height}: ${pair} in "${text}"`,
           ).toBeGreaterThan(0.97);
-          await page.locator('[data-action="scramble-next"]').click();
-          await page.waitForFunction(
-            (before) =>
-              [
-                ...document.querySelectorAll(
-                  'main > [data-part="scramble"] [data-move]',
-                ),
-              ]
-                .map((move) => move.textContent)
-                .join(" ") !== before,
-            text,
-          );
-          // Its layout settled, as a person would see it.
-          await page.evaluate(
-            () =>
-              new Promise((done) =>
-                requestAnimationFrame(() => requestAnimationFrame(done)),
-              ),
-          );
         }
       }
     });

@@ -44,6 +44,13 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  *   follows, `scramble` that PLL's id, then after ` // ` the answer given (`solved`,
  *   `lights` or `none`: what the corners show after the OLL), then after ` // ` the OLL
  *   moves the person was shown; `recogMs` the time to answer.
+ * - `tr-f2l` (from 2026-12-16): the F2L trainer's parts on the algorithm base (F2l.tsx):
+ *   `caseId` the part and what was asked, after a colon (`first:3` the order of three open
+ *   pairs, `free:f2l-0120`, `keyhole:f2l-0120`, `pseudo:FR`); `scramble` the position's
+ *   moves from a solved cube, then after ` // ` the slots that were open, then after
+ *   ` // ` the slot picked (the order only) and after ` // ` the estimated seconds lost
+ *   against the best; `recogMs` the time to answer; `grade` `good` for the best (and for
+ *   the parts that only show an answer), `hard` near it, `again` slower or out of time.
  * `execMs` is 0 everywhere else (nothing is executed) and `missed` is a wrong answer. `auf`
  * is a U turn and nothing else: the table takes 0 to 3 only.
  */
@@ -60,6 +67,8 @@ export const LOG = {
   ollAttack: "tr-oll-attack",
   /** PLL prediction from the OLL before it (prediction.ts). */
   pllPredict: "tr-pll-predict",
+  /** The F2L trainer's own parts (F2l.tsx `f2lAttempt`). */
+  f2lParts: "tr-f2l",
 } as const;
 export type LogSet = (typeof LOG)[keyof typeof LOG];
 
@@ -155,6 +164,55 @@ export function crossAttempt(
       at,
     ),
     execMs: Math.round(entry.execMs),
+  };
+}
+
+export function f2lAttempt(
+  entry: {
+    part: "first" | "free" | "keyhole" | "pseudo" | "cases";
+    asked: string;
+    setup: string;
+    open: readonly string[];
+    picked?: string | undefined;
+    lost?: number | undefined;
+    ms: number;
+    grade: "good" | "hard" | "again";
+  },
+  at: number,
+): TrainerAttempt {
+  const tail =
+    entry.picked === undefined
+      ? ""
+      : ` // ${entry.picked} // ${(entry.lost ?? 0).toFixed(2)}`;
+  return row(
+    LOG.f2lParts,
+    {
+      caseId: `${entry.part}:${entry.asked}`,
+      mode: "scramble",
+      auf: 0,
+      scramble: `${entry.setup} // ${entry.open.join(" ")}${tail}`,
+      recogMs: Math.round(entry.ms),
+      missed: entry.grade === "again",
+      grade: entry.grade,
+    },
+    at,
+  );
+}
+
+/** An F2L order attempt as its position and verdict; null for another row. */
+export function f2lOrderOf(attempt: TrainerAttempt) {
+  if (attempt.setId !== LOG.f2lParts || !attempt.caseId.startsWith("first:"))
+    return null;
+  const [setup = "", open = "", picked = "", lost = "0"] = (
+    attempt.scramble ?? ""
+  ).split(" // ");
+  return {
+    setup,
+    open: open.split(" ").filter(Boolean),
+    picked,
+    lost: Number(lost),
+    grade: attempt.grade,
+    at: attempt.at,
   };
 }
 

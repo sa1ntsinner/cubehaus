@@ -145,6 +145,8 @@ export const namedStates = [
   // The solve's reconstruction: its summary in the window, and the window as its editor
   // (whole, part written with a word that is no move, nothing yet, a 5×5, a 2×2, a 7×7).
   "recon",
+  // A typed solve the algorithm base would not better: its window says "Clean solve".
+  "clean-solve",
   "recon-edit",
   "recon-partial",
   "recon-empty",

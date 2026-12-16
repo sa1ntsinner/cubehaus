@@ -29,6 +29,8 @@ describe("text", () => {
     // Terms that are the same in both languages on purpose.
     expect(same.sort()).toEqual(
       [
+        "advice.oll",
+        "advice.pll",
         "ao100",
         "ao12",
         "ao5",

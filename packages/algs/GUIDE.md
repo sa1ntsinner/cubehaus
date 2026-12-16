@@ -68,9 +68,8 @@ known executions. Missing fields mean unknown or inapplicable.
 ## Second pass
 
 Choose the immutable path in index.json for an exact release. The short
-file path revalidates. Both contain identical JSON. Keep NOTICE.txt with
-redistributed copies. Source tracker is the MIT CFOP tracker compilation.
-Source cc0 is the public domain compilation listed in SOURCES.md. Search
+file path revalidates. Both contain identical JSON. Source ids
+tracker, cc0 and list numbers refer to move strings in SOURCES.md. Search
 and offset are local MPL-2.0 searches. The preferred word preserves the
 original picture. Rank eligible variants afresh, including outside variants.
 coverage.json counts new outside families per case and flags outsideFirst
@@ -96,3 +95,30 @@ For D insertions comparison gives a plain move and its picture auf with
 the same slots available. Positive savedSeconds favours the D insertion.
 The partner field describes a possible mismatched partner that can need
 pairing first. Only pseudo denotes the original joined insertion.
+
+## Bulk paste
+
+In the app use `await pasteAlgorithms(block)` from `@cubehaus/algs/base`.
+It loads the indexes on demand. Each physical line gets a one-based line
+number, status and matches. Paste one word per line. Comments start with
+`//`. Numbering, labels, tabs, rotations, slices, wide turns, parentheses
+and repeats such as `(R U R' U')2` are supported. Lowercase faces mean
+wide turns. Write `2R` for the inner slice of a big cube. Keep labels
+outside the sequence. A single move letter can be ambiguous as a label.
+
+A recognised line can have multiple matches. Each gives set, caseId,
+moves, auf, optional slot, requires, rank, seconds and bestSeconds.
+Rank is one plus the number of faster eligible families at the pictured
+angle with those slots free. Equal times tie. bestSeconds is null when
+there is no eligible comparison. Use the returned moves for saving.
+The reader applies auf separately. An unknown line gives the parsed
+word, whether the inverse preserves the cross and which slots it moves.
+A null cross result means there is no 3×3 reading. For reduction words
+check reductions for the count of mixed centres by size. Unreadable
+lines include malformed groups, blank lines, lines longer than 8,192
+characters and expansions beyond 256 turns.
+
+Pass the chosen matches to `await savePersonalBatch(settings, accepted,
+addedAt)` in apps/web/src/db/personal-algs.ts. Use Unix milliseconds.
+The store rechecks the full selection before one settings transaction.
+Each addition gets its own sync key. Existing preferences stay unchanged.

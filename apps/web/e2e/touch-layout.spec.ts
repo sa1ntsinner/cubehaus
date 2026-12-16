@@ -199,32 +199,53 @@ for (const { width, height } of [
   });
 }
 
-test("at 320 px in Russian, the trainer in view is whole and the trainers' row runs on under the screen's edge", async ({
+// Under 400 px the trainers stand three to a line (trainers.css, 2026-12-16): none runs
+// under the screen's edge, so every one is in sight and whole, the chosen one too.
+test("at 320 px in Russian, every trainer in the row is in sight and whole, the chosen one too", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  for (const trainer of ["cross", "pair", "pll", "slow"]) {
-    await page.goto(
-      `/?state=train-learn&lang=ru#/trainers/${trainer}/practice`,
-    );
+  // The first pair is a stage of F2L: its tab is F2L's.
+  for (const [route, trainer] of [
+    ["cross", "cross"],
+    ["pair", "f2l"],
+    ["pll", "pll"],
+    ["slow", "slow"],
+  ] as const) {
+    await page.goto(`/?state=train-learn&lang=ru#/trainers/${route}/practice`);
     const row = page.locator('[data-part="trainer-tabs"]');
     const chosen = row.locator('[role="tab"][aria-selected="true"]');
     await expect(chosen).toHaveAttribute("data-trainer", trainer);
     await expect
       .poll(
         () =>
-          chosen.evaluate((tab) => {
-            const strip = tab.closest('[data-part="trainer-tabs"]');
-            if (!strip) throw new Error("no row");
-            const own = tab.getBoundingClientRect();
-            return (
-              own.left >= -0.5 &&
-              own.right <= innerWidth + 0.5 &&
-              strip.getBoundingClientRect().right >= innerWidth - 1
+          row.evaluate((strip) => {
+            const tabs = [...strip.querySelectorAll('[role="tab"]')];
+            const whole = (tab: Element) => {
+              const own = tab.getBoundingClientRect();
+              return (
+                own.width > 0 &&
+                own.left >= -0.5 &&
+                own.right <= innerWidth + 0.5 &&
+                tab.scrollWidth <= tab.clientWidth + 1
+              );
+            };
+            // Nothing to scroll to: no part of the row scrolls sideways with more in it.
+            const scrolls = [strip, ...strip.querySelectorAll("*")].some(
+              (part) =>
+                ["auto", "scroll"].includes(getComputedStyle(part).overflowX) &&
+                part.scrollWidth > part.clientWidth + 1,
             );
+            return {
+              tabs: tabs.length,
+              whole: tabs.filter(whole).length,
+              scrolls,
+              page: document.documentElement.scrollWidth > innerWidth,
+            };
           }),
         { message: trainer },
       )
-      .toBe(true);
+      .toEqual({ tabs: 6, whole: 6, scrolls: false, page: false });
+    await expect(chosen).toBeInViewport({ ratio: 1 });
   }
 });

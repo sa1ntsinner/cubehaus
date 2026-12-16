@@ -12,6 +12,7 @@ export type TrainerId =
   | "cross"
   | "xcross"
   | "pair"
+  | "f2l"
   | "pll"
   | "oll"
   | "coll"
@@ -43,16 +44,20 @@ const en = {
     cross: "Cross",
     xcross: "X-cross",
     pair: "First pair",
+    f2l: "F2L",
     pll: "PLL",
     oll: "OLL",
     coll: "COLL",
     more: "More",
     slow: "Slow turning",
   },
+  /** The tab row's own word where the name would not fit 320 px (Cross went under the edge). */
+  tabShort: { slow: "Slow" } as Partial<Record<TrainerId, string>>,
   names: {
     cross: "Cross planning, solved without looking",
     xcross: "X-cross planning",
     pair: "Tracking the first pair",
+    f2l: "F2L: which pair first, free slots, keyhole and the cases",
     pll: "PLL recognition, drills on the cube and a time attack",
     oll: "OLL recognition, and drills on the cube",
     coll: "COLL drills on the cube",
@@ -163,7 +168,113 @@ const en = {
       "five-l2e": "5×5 L2E",
     } as Record<string, string>,
   },
+  /** The F2L trainer (F2l.tsx): its parts, the slots and the hand, and each part's words. */
+  f2l: {
+    stage: "Part",
+    stages: {
+      cross: "Cross",
+      xcross: "X-cross",
+      cases: "Cases",
+      free: "Free slots",
+      keyhole: "Keyhole",
+      first: "Order",
+      track: "Tracking",
+    },
+    slots: "Slots",
+    hand: "Hand",
+    hands: {
+      fast: "Two hands",
+      "oh-left": "Left hand",
+      "oh-right": "Right hand",
+    },
+    open: "Pairs left",
+    clock: "Clock",
+    clockOff: "No clock",
+    clockOn: (s: number) => `${s} s`,
+    ask: "Which pair first?",
+    askFree: "Best way in?",
+    askKey: "Solve it on your cube",
+    show: "Answer",
+    best: "Best pair",
+    near: (s: string) => `Near, +${s} s`,
+    worse: (s: string) => `Slower, +${s} s`,
+    late: "Time is up",
+    yours: "Yours",
+    /** The base's continuation: the next pair as it lies after the best one. */
+    follow: (best: string, slot: string, setup: string) =>
+      setup === "solved"
+        ? `After ${best}, ${slot} is already in`
+        : setup === "joined"
+          ? `After ${best}, ${slot} is already paired`
+          : `After ${best}, ${slot} is an easy case`,
+    front: "Front",
+    back: "Back",
+    again: "Again",
+    good: "Got it",
+    pictureBack: "The same cube from behind",
+    seconds: (s: string) => `${s} s`,
+    moves: enMoves,
+    uses: (slots: string) => `through ${slots}`,
+    pseudo: "pseudo pair",
+    saves: (moves: number, s: string) =>
+      // A time that rounds to nothing is not said: moves alone are the saving.
+      moves > 0
+        ? Number(s) > 0
+          ? `Saves ${enMoves(moves)}, ${s} s`
+          : `Saves ${enMoves(moves)}`
+        : `Saves ${s} s`,
+    same: "No faster than the plain insertion",
+    plain: "Plain",
+    keyhole: "Keyhole",
+    pseudoPair: "Pseudo",
+    onlyWins: "Only where it wins",
+    allCases: "All",
+    after: "After it",
+    none: "No position found for these slots. Choose more slots.",
+    slotName: {
+      FR: "front right",
+      FL: "front left",
+      BR: "back right",
+      BL: "back left",
+    } as Record<string, string>,
+    picture: (open: string) => `The cube after the cross, open: ${open}`,
+    keys: "1–4 pick a slot · Space next",
+    say: (f: { count: number; best: number; lost: number }) => [
+      `${Math.round((f.best / Math.max(1, f.count)) * 100)}% best`,
+      `${f.lost.toFixed(1)} s lost on average`,
+    ],
+  },
   modes: { practice: "Practice", guide: "Guide" },
+  picker: {
+    cases: "Cases",
+    count: (chosen: number, total: number) => `${chosen} of ${total}`,
+    title: "Cases",
+    all: "All",
+    none: "None",
+    states: { new: "New", learning: "Learning", weak: "Weak", known: "Known" },
+    show: (count: number) => `Show ${count}`,
+    hide: "Hide",
+    /** The sets' own groups; a group not named here is said as written (COLL's T). */
+    groups: {
+      edges: "Edges",
+      corners: "Corners",
+      adjacent: "Adjacent",
+      diagonal: "Diagonal",
+      g: "G perms",
+      cross: "Cross",
+      dot: "Dot",
+      line: "Line",
+      L: "L",
+      oll: "OLL",
+      oriented: "Oriented",
+    } as Record<string, string>,
+  },
+  hand: {
+    label: "Hand",
+    two: "Two hands",
+    "oh-left": "One hand, left",
+    "oh-right": "One hand, right",
+  },
   next: "Next",
   scramble: "Scramble",
   loading: "Preparing a scramble…",
@@ -498,16 +609,19 @@ const ru: TrainerWords = {
     cross: "Крест",
     xcross: "X-кросс",
     pair: "Первая пара",
+    f2l: "F2L",
     pll: "PLL",
     oll: "OLL",
     coll: "COLL",
     more: "Ещё",
     slow: "Слоутёрнинг",
   },
+  tabShort: { slow: "Медленно" } as Partial<Record<TrainerId, string>>,
   names: {
     cross: "Планирование креста и сборка не глядя",
     xcross: "Планирование x-кросса",
     pair: "Слежение за первой парой",
+    f2l: "F2L: порядок пар, свободные слоты, кейхол и случаи",
     pll: "Узнавание PLL, отработка на кубе и тайм-атака",
     oll: "Узнавание OLL и отработка на кубе",
     coll: "Отработка COLL на кубе",
@@ -601,7 +715,105 @@ const ru: TrainerWords = {
       "five-l2e": "5×5 L2E",
     } as Record<string, string>,
   },
+  f2l: {
+    stage: "Часть",
+    stages: {
+      cross: "Крест",
+      xcross: "X-кросс",
+      cases: "Случаи",
+      free: "Свободные",
+      keyhole: "Кейхол",
+      first: "Порядок",
+      track: "Слежение",
+    },
+    slots: "Слоты",
+    hand: "Рука",
+    hands: { fast: "Две руки", "oh-left": "Левая", "oh-right": "Правая" },
+    open: "Осталось пар",
+    clock: "Время",
+    clockOff: "Без времени",
+    clockOn: (s: number) => `${s} с`,
+    ask: "Какую пару первой?",
+    askFree: "Как лучше вставить?",
+    askKey: "Соберите на своём кубе",
+    show: "Ответ",
+    best: "Лучшая пара",
+    near: (s: string) => `Близко, +${s} с`,
+    worse: (s: string) => `Медленнее, +${s} с`,
+    late: "Время вышло",
+    yours: "Ваша",
+    follow: (best: string, slot: string, setup: string) =>
+      setup === "solved"
+        ? `После ${best} пара ${slot} уже на месте`
+        : setup === "joined"
+          ? `После ${best} пара ${slot} уже соединена`
+          : `После ${best} у пары ${slot} простой случай`,
+    front: "Спереди",
+    back: "Сзади",
+    again: "Ещё раз",
+    good: "Получилось",
+    pictureBack: "Тот же куб сзади",
+    seconds: (s: string) => `${s} с`,
+    moves: ruMoves,
+    uses: (slots: string) => `через ${slots}`,
+    pseudo: "псевдопара",
+    saves: (moves: number, s: string) =>
+      moves > 0
+        ? Number(s) > 0
+          ? `Экономит ${ruMoves(moves)}, ${s} с`
+          : `Экономит ${ruMoves(moves)}`
+        : `Экономит ${s} с`,
+    same: "Не быстрее обычной вставки",
+    plain: "Обычно",
+    keyhole: "Кейхол",
+    pseudoPair: "Псевдо",
+    onlyWins: "Только где быстрее",
+    allCases: "Все",
+    after: "После неё",
+    none: "Для этих слотов позиция не нашлась. Выберите больше слотов.",
+    slotName: {
+      FR: "передний правый",
+      FL: "передний левый",
+      BR: "задний правый",
+      BL: "задний левый",
+    } as Record<string, string>,
+    picture: (open: string) => `Куб после креста, открыты: ${open}`,
+    keys: "1–4 выбрать слот · Пробел дальше",
+    say: (f: { count: number; best: number; lost: number }) => [
+      `${Math.round((f.best / Math.max(1, f.count)) * 100)}% лучших`,
+      `в среднем потеря ${f.lost.toFixed(1)} с`,
+    ],
+  },
   modes: { practice: "Тренировка", guide: "Теория" },
+  picker: {
+    cases: "Случаи",
+    count: (chosen: number, total: number) => `${chosen} из ${total}`,
+    title: "Случаи",
+    all: "Все",
+    none: "Ни одного",
+    states: { new: "Новые", learning: "Учу", weak: "Слабые", known: "Знаю" },
+    show: (count: number) => `Показать ${count}`,
+    hide: "Скрыть",
+    groups: {
+      edges: "Рёбра",
+      corners: "Углы",
+      adjacent: "Соседние",
+      diagonal: "Диагональ",
+      g: "G",
+      cross: "Крест",
+      dot: "Точка",
+      line: "Линия",
+      L: "Уголок",
+      oll: "OLL",
+      oriented: "Ориентированы",
+    } as Record<string, string>,
+  },
+  hand: {
+    label: "Рука",
+    two: "Две руки",
+    "oh-left": "Одной, левой",
+    "oh-right": "Одной, правой",
+  },
   next: "Дальше",
   scramble: "Скрамбл",
   loading: "Готовим скрамбл…",

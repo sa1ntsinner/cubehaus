@@ -12,7 +12,7 @@ const release = new URL("../dist/algs/v1/", import.meta.url);
 rmSync(new URL("sha256/", release), { recursive: true, force: true });
 mkdirSync(release, { recursive: true });
 const external = (v: { source: string }) =>
-  v.source === "cc0" || v.source === "tracker";
+  v.source.startsWith("list") || v.source === "cc0" || v.source === "tracker";
 const manifest = [];
 const coverage = [];
 for (const set of [...baseSets, ...Object.keys(layerCounts)]) {
@@ -73,10 +73,7 @@ for (const info of manifest) {
   );
   Object.assign(info, { immutable: path });
 }
-writeFileSync(
-  new URL("NOTICE.txt", release),
-  readFileSync(new URL("../NOTICE.txt", import.meta.url)),
-);
+rmSync(new URL("NOTICE.txt", release), { force: true });
 writeFileSync(
   new URL("index.json", release),
   JSON.stringify({ version: 1, sets: manifest }, null, 2),

@@ -1481,6 +1481,8 @@ test.describe("on a phone", () => {
     await page.goto("/");
     await action(page, "trainers").tap();
     await expect(task(page, "cross")).toBeVisible();
+    // The first pair's tracking is a part of F2L since 2026-12-16.
+    await page.locator('[data-action="trainer"][data-trainer="f2l"]').tap();
     await page.locator('[data-action="trainer"][data-trainer="pair"]').tap();
     await expect(task(page, "pair")).toHaveAttribute("data-phase", "plan");
     expect(

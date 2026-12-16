@@ -63,11 +63,15 @@ export const PUZZLES = [
   "fto",
 ] as const;
 
-/** The trainers' tabs (trainers/route.ts trainerIds). */
+/**
+ * The trainers' tabs (trainers/route.ts trainerIds) and the parts that keep an address of
+ * their own (X-cross, the first pair's tracking, COLL), counted as before.
+ */
 export const TRAINERS = [
   "cross",
   "xcross",
   "pair",
+  "f2l",
   "pll",
   "oll",
   "coll",

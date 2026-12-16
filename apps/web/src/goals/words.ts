@@ -3,7 +3,6 @@ import type { GoalKind } from "./model";
 /** The words of Today (DESIGN.md section 14d), English and Russian. */
 const en = {
   title: "Today",
-  history: "History",
   back: "Timer",
   edit: "Edit",
   done: "Done",
@@ -102,7 +101,6 @@ const en = {
   goOnKinds: {} as Partial<Record<GoalKind, string>>,
   goOnDrill: (set: string) => `${set} drill`,
   /** The goals reached, folded into one line. */
-  doneFold: (n: number) => `${n} done`,
   chooseExercise: "Choose an exercise",
   /** The way back to Today from the work a goal opened, with the goal's count. */
   goalBack: (name: string, done: number, target: number) =>
@@ -168,7 +166,6 @@ export type TodayWords = typeof en;
 
 const ru: TodayWords = {
   title: "Сегодня",
-  history: "История",
   back: "Таймер",
   edit: "Изменить",
   done: "Готово",
@@ -270,8 +267,6 @@ const ru: TodayWords = {
     competition: "соревнование",
   },
   goOnDrill: (set: string) => `отработку ${set}`,
-  doneFold: (n: number) =>
-    `${n} ${n % 10 === 1 && n % 100 !== 11 ? "выполнена" : "выполнено"}`,
   chooseExercise: "Выбрать упражнение",
   goalBack: (name: string, done: number, target: number) =>
     `${name}: ${done} из ${target}. Назад к «Сегодня»`,

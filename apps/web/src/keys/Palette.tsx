@@ -5,6 +5,7 @@ import { Keycaps } from "./Keycaps";
 import { actionKey, type Keymap } from "./keymap";
 import "../design/sheet.css";
 import "../design/palette.css";
+import { Back } from "../screens/Back";
 
 // Find an action by its title in the current language and run it with Enter.
 export function matchActions(
@@ -99,14 +100,9 @@ export function Palette({
         }
       }}
     >
-      <button
-        type="button"
-        data-action="dialog-close"
-        data-look="back"
-        onClick={onClose}
-      >
+      <Back data-action="dialog-close" onClick={onClose}>
         {closeLabel}
-      </button>
+      </Back>
       <label data-part="palette-find" data-look="field">
         <span aria-hidden="true">›</span>
         <input

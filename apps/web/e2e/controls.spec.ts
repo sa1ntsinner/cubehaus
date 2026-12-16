@@ -116,7 +116,7 @@ test("the rate's plates keep their arrows: the scramble stays while they walk", 
   await expect(heard).toHaveText(scramble as string);
 });
 
-test("the way back is a button with a body at the top left of every screen", async ({
+test("the way back is one quiet control at the top left of every screen", async ({
   page,
 }) => {
   await enableAlgorithms(page);
@@ -141,23 +141,36 @@ test("the way back is a button with a body at the top left of every screen", asy
     ).toHaveCount(0);
     const back = page.locator(`${screen} [data-look="back"]`).first();
     await expect(back, hash).toBeVisible();
+    // At rest: the pointer away from it.
+    await page.mouse.move(700, 700);
+    await expect(back, hash).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     const box = await back.boundingBox();
-    expect(box?.height, hash).toBeGreaterThanOrEqual(40);
-    // A body: the plates' 1 px line all round (DESIGN.md section 17c, *The line*), no
-    // line under it.
+    expect(box?.height, hash).toBeGreaterThanOrEqual(44);
+    // Its own kind (DESIGN.md section 17c, *The way back*): no line and no fill at rest,
+    // the words in `dim` and the normal weight, never underlined.
     const look = await back.evaluate((element) => {
       const style = getComputedStyle(element);
+      const chevron = getComputedStyle(element, "::before");
       return {
         edge: style.boxShadow,
+        weight: style.fontWeight,
         line: style.textDecorationLine,
+        // The chevron's drawn edge (4.5 px into its box) on the content's line.
+        mark:
+          element.getBoundingClientRect().left +
+          Number.parseFloat(style.paddingLeft) +
+          4.5,
         left: element.getBoundingClientRect().left,
         top: element.getBoundingClientRect().top,
+        chevron: chevron.width,
       };
     });
-    expect(look.edge, hash).toMatch(/inset/);
+    expect(look.edge, hash).toBe("none");
+    expect(look.weight, hash).toBe("400");
     expect(look.line, hash).toBe("none");
-    // The same place on every screen: the page's margins.
-    places.push(`${Math.round(look.left)},${Math.round(look.top)}`);
+    expect(look.chevron, hash).toBe("16px");
+    // The same place on every screen: the chevron on the page's margin.
+    places.push(`${Math.round(look.mark)},${Math.round(look.top)}`);
   }
   expect(new Set(places).size, places.join(" ")).toBe(1);
   // Escape still goes back to the timer from a screen.

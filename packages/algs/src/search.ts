@@ -74,7 +74,7 @@ export function edgeIndex(s: Full): number {
 
 // Flips of the nine movable edges.
 const FLIP_SIZE = 512;
-function flipIndex(s: Full): number {
+export function flipIndex(s: Full): number {
   let index = 0;
   for (const place of EDGES)
     index = index * 2 + (s.edges.orientation[place] as number);
@@ -116,6 +116,7 @@ export function fill(
   starts: readonly Full[],
   index: (s: Full) => number,
   moves: readonly Full[],
+  transitions?: Int32Array,
 ): Uint8Array {
   const table = new Uint8Array(size).fill(255);
   let frontier: Full[] = [];
@@ -128,15 +129,18 @@ export function fill(
   }
   for (let depth = 1; frontier.length > 0; depth++) {
     const next: Full[] = [];
-    for (const s of frontier)
+    for (const s of frontier) {
+      let at = transitions ? index(s) * moves.length : 0;
       for (const m of moves) {
         const t = apply(s, m);
         const i = index(t);
+        if (transitions) transitions[at++] = i;
         if (table[i] === 255) {
           table[i] = depth;
           next.push(t);
         }
       }
+    }
     frontier = next;
   }
   return table;
@@ -147,9 +151,10 @@ export function fill(
  * their twists independently, so each has a small move table (5040 and 729 rows) and the
  * 3.7 million entries are filled from those.
  */
-function fillCorners(
+export function fillCorners(
   starts: readonly Full[],
   moves: readonly Full[],
+  transitions?: Int32Array,
 ): Uint8Array {
   const local = moves.map((m) =>
     CORNERS.map((place) => CORNERS.indexOf(m.corners.pieces[place] as number)),
@@ -212,6 +217,7 @@ function fillCorners(
         const n =
           (permMove[r * count + m] as number) * 729 +
           (twistMove[t * count + m] as number);
+        if (transitions) transitions[index * count + m] = n;
         if (table[n] === 255) {
           table[n] = depth;
           next.push(n);
@@ -223,7 +229,7 @@ function fillCorners(
   return table;
 }
 
-function goalCornerStates(kind: "solved" | "oriented"): Full[] {
+export function goalCornerStates(kind: "solved" | "oriented"): Full[] {
   const out: Full[] = [];
   const perms: number[][] = [];
   const build = (prefix: number[]) => {

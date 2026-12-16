@@ -23,19 +23,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The mark: a small triangle whose tip ends on the column's edge. */
+/* The mark: the menu's up-and-down chevron, small, ending on the column's edge (no
+   triangle: owner, 2026-12-16). */
 [data-part="choice"]::after {
   content: "";
   flex: none;
-  width: 0;
-  height: 0;
-  margin-top: 0.1em;
-  border-inline: 0.3em solid transparent;
-  border-top: 0.3em solid var(--gutter);
-  transition: rotate 140ms var(--ease);
-}
-[data-part="choice"][aria-expanded="true"]::after {
-  rotate: 180deg;
+  width: 8px;
+  height: 12px;
+  background: var(--gutter);
+  -webkit-mask: var(--chevron-menu) center / contain no-repeat;
+  mask: var(--chevron-menu) center / contain no-repeat;
 }
 [data-part="choice"]:disabled {
   color: var(--gutter);
@@ -218,9 +215,6 @@
   [data-part="choice-layer"] {
     animation: none;
   }
-  [data-part="choice"]::after {
-    transition: none;
-  }
 }
 @media (forced-colors: active) {
   [data-part="choice-list"] {
@@ -233,7 +227,7 @@
     forced-color-adjust: none;
   }
   [data-part="choice"]::after {
-    border-top-color: CanvasText;
+    background: CanvasText;
   }
 }
 
@@ -288,4 +282,80 @@
   [data-part="choice"][data-look="menu"] {
     transition: none;
   }
+}
+
+/* A quiet figure at a line's end (an algorithm's move count), in the UI face. */
+[data-part="choice-list"] > [role="option"]:has(> [data-part="choice-note"]) {
+  justify-content: space-between;
+  gap: var(--s4);
+}
+[data-part="choice-note"] {
+  flex: none;
+  color: var(--gutter);
+  font: 400 calc(13px * var(--ts, 1)) / 1 var(--font-ui);
+}
+/* A case's algorithms (screens/Train.tsx): moves in their own face, a long line wraps
+   between moves rather than being cut. */
+[data-part="choice-list"][data-list="algs"] {
+  max-width: min(560px, calc(100vw - 16px));
+}
+[data-part="choice-list"][data-list="algs"] > [role="option"] {
+  align-items: first baseline;
+  min-height: 0;
+  padding-block: 11px;
+  white-space: normal;
+}
+[data-part="choice-list"][data-list="algs"] [data-part="choice-word"] {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum", "ss03";
+  /* Moves close, as the case's own line writes them (design/train.css). */
+  word-spacing: -0.25ch;
+  line-height: 1.4;
+}
+
+/*
+ * A line that is the choice (a case's algorithm, screens/Train.tsx): the chosen line
+ * itself, with the menu's up-and-down chevron at its end; no plate of its own, the
+ * pointer's ground under it as a row's.
+ */
+[data-part="choice"][data-look="line"] {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  width: calc(100% + 2 * var(--s3));
+  margin-inline: calc(-1 * var(--s3));
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--plate-radius-compact);
+  corner-shape: var(--plate-corner);
+  background: none;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--colour-t);
+}
+[data-part="choice"][data-look="line"]::after {
+  width: 10px;
+  height: 14px;
+  margin: 0;
+  border: 0;
+  background: var(--gutter);
+  -webkit-mask: var(--chevron-menu) center / contain no-repeat;
+  mask: var(--chevron-menu) center / contain no-repeat;
+  rotate: none;
+}
+@media (hover: hover) {
+  [data-part="choice"][data-look="line"]:hover:enabled {
+    background: var(--plate-fill-hover);
+  }
+}
+[data-part="choice"][data-look="line"][aria-expanded="true"] {
+  background: var(--plate-fill-hover);
+}
+[data-part="choice"][data-look="line"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

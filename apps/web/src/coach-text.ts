@@ -26,7 +26,8 @@ export type CoachWords = {
     sittings: number,
   ) => string;
   nothing: string;
-  more: (n: number) => string;
+  /** The plate that shows every finding, and the one that goes back to the first. */
+  all: string;
   fewer: string;
   /** The link to the chart that shows a finding, for a screen reader. */
   chart: (name: string) => string;
@@ -95,7 +96,7 @@ const en: CoachWords = {
       ? `Patterns need ${least.solves} solves. This period has ${solves}.`
       : `Patterns need ${least.sittings} sittings of 5 solves or more. This period has ${sittings}.`,
   nothing: "No pattern stands out from the noise in these solves.",
-  more: (n) => `${n} more`,
+  all: "All",
   fewer: "Fewer",
   chart: (name) => `Show the chart: ${name}`,
   crossTrainer: "Cross trainer",
@@ -216,7 +217,7 @@ const ru: CoachWords = {
       ? `Для закономерностей нужно ${least.solves} сборок. В этом периоде ${solves}.`
       : `Для закономерностей нужно ${least.sittings} подходов от 5 сборок. В этом периоде ${sittings}.`,
   nothing: "В этих сборках ничего не выделяется на фоне шума.",
-  more: (n) => `Ещё ${n}`,
+  all: "Все",
   fewer: "Меньше",
   chart: (name) => `Показать график: ${name}`,
   crossTrainer: "Тренажёр креста",

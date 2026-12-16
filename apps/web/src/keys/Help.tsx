@@ -16,6 +16,7 @@ import { codesOf, Keycaps } from "./Keycaps";
 import { isMacPlatform, keyParts } from "./label";
 import "../design/sheet.css";
 import "../design/keys-help.css";
+import { Back } from "../screens/Back";
 
 const listWords = {
   en: {
@@ -89,14 +90,9 @@ export function Help({
       tabIndex={-1}
       onBlur={keepFocusInside}
     >
-      <button
-        type="button"
-        data-action="dialog-close"
-        data-look="back"
-        onClick={onClose}
-      >
+      <Back data-action="dialog-close" onClick={onClose}>
         {closeLabel}
-      </button>
+      </Back>
       {gestures ? (
         <>
           <h1 id={heading}>{title}</h1>

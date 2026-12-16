@@ -2,11 +2,16 @@ import { beforeAll, expect, test } from "vitest";
 import {
   backToTimer,
   backWithin,
+  closeLevel,
   depthHere,
   leaveTour,
+  levelHere,
   noteRoute,
   noteTour,
+  openLevel,
+  parentOf,
   replaceRoute,
+  standOnParent,
 } from "./navigation";
 
 beforeAll(() => {
@@ -34,6 +39,12 @@ function fakeWindow(start = "") {
       },
       replaceState(state: unknown, _: string, url?: string) {
         entries[index] = { hash: url ?? entries[index]?.hash ?? "", state };
+      },
+      pushState(state: unknown, _: string, url?: string) {
+        const hash = url ?? entries[index]?.hash ?? "";
+        entries.splice(index + 1);
+        entries.push({ hash, state });
+        index = entries.length - 1;
       },
       go(delta: number) {
         index = Math.max(0, Math.min(entries.length - 1, index + delta));
@@ -205,4 +216,51 @@ test("the tour opened by its address or from Settings is replaced by the timer",
     "#/settings/look",
     "#/",
   ]);
+});
+
+test("a level inside a screen is an entry of its own, counted to the timer", () => {
+  const f = fakeWindow("#/");
+  noteRoute(null, "timer", 0, f.win);
+  f.push("#/train/pll/learn");
+  noteRoute("timer", "over", 0, f.win);
+  openLevel("case", f.win);
+  openLevel("case", f.win);
+  expect(f.entries).toHaveLength(3);
+  expect(f.win.location.hash).toBe("#/train/pll/learn");
+  expect(levelHere(f.win)).toBe("case");
+  expect(depthHere(f.win)).toBe(2);
+  // Its way back is a step back in the history, to the list's entry.
+  expect(closeLevel("case", f.win)).toBe(true);
+  expect(f.at()).toBe(1);
+  expect(levelHere(f.win)).toBe(null);
+  expect(closeLevel("case", f.win)).toBe(false);
+  // From the level, the timer's way back steps over both entries.
+  openLevel("case", f.win);
+  backToTimer(f.win);
+  expect(f.at()).toBe(0);
+});
+
+test("a nested screen straight from the timer stands on its parent", () => {
+  expect(parentOf("#/settings/account")).toBe("#/settings");
+  expect(parentOf("#/settings/account/verify/x")).toBe("#/settings");
+  expect(parentOf("#/settings/look")).toBe(null);
+  expect(parentOf("#/u/someone")).toBe("#/people");
+  expect(parentOf("#/people")).toBe("#/profile");
+  expect(parentOf("#/weak")).toBe("#/today");
+  expect(parentOf("#/progress")).toBe(null);
+  const f = fakeWindow("#/");
+  noteRoute(null, "timer", 0, f.win);
+  f.push("#/settings/account");
+  noteRoute("timer", "over", 0, f.win);
+  expect(standOnParent("#/settings", f.win)).toBe(2);
+  expect(f.entries.map((e) => e.hash)).toEqual([
+    "#/",
+    "#/settings",
+    "#/settings/account",
+  ]);
+  // The way back and the system's Back both land on Settings, then the timer.
+  backWithin("#/settings", f.win);
+  expect(f.win.location.hash).toBe("#/settings");
+  backToTimer(f.win);
+  expect(f.at()).toBe(0);
 });

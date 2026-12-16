@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 
+import { readAlgorithm } from "./alg-cache";
+
 declare const __CUBEHAUS_BUILD__: string;
 declare const __CUBEHAUS_FILES__: Record<string, string>;
 
@@ -108,6 +110,16 @@ worker.addEventListener("fetch", (event) => {
   // hash (vite.config.ts). A page load of a file's own address is that file, an icon for
   // example, never the app.
   const bare = request.url.replace(/[?#].*$/, "");
+  if (bare.startsWith(new URL("algs/v1/", scope).href)) {
+    const name = `cubehaus-algs-v1:${scope}`;
+    event.respondWith(
+      caches.open(name).then(
+        (cache) => readAlgorithm(bare, cache, () => fetch(request)),
+        () => fetch(request),
+      ),
+    );
+    return;
+  }
   const navigate = request.mode === "navigate" && request.url.startsWith(scope);
   if (navigate && !pages.has(bare) && !files.has(bare) && !app.has(bare)) {
     event.respondWith(

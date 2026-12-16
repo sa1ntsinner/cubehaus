@@ -46,6 +46,8 @@ import { FolderGlyph, PuzzleGlyph } from "./PuzzleGlyph";
 import { officialNote } from "./SessionSwitch";
 import "../design/grid.css";
 import { numberFormat } from "../intl";
+import { Back } from "./Back";
+import { Chevron } from "./Chevron";
 
 /** What the screen shows: the sessions, the archive, the trash, the puzzle picker for a
  * new session, or the sessions picked ones can merge into. */
@@ -2278,6 +2280,10 @@ export function SessionGrid({
             {cards && tile.kind === "folder" && (
               <span data-part="switch-figures">
                 <span data-part="switch-figure">{t.sessions(tile.count)}</span>
+                {/* Opens in place: the chevron turns over while it is open. */}
+                <span data-part="switch-fold">
+                  <Chevron down />
+                </span>
               </span>
             )}
           </span>
@@ -2409,14 +2415,15 @@ export function SessionGrid({
           </svg>
         </button>
       ) : (
-        <button
-          type="button"
+        // One way back, to the level above: from the archive, the trash, a new session or
+        // a merge to the sessions; from the sessions to the timer.
+        <Back
           data-action="dialog-close"
-          data-look="back"
-          onClick={() => onClose()}
+          data-to={heading !== null ? "sessions" : undefined}
+          onClick={() => (heading !== null ? goTo("list") : onClose())}
         >
-          {words.backToTimer}
-        </button>
+          {heading !== null ? words.sessions : words.backToTimer}
+        </Back>
       )}
       {addAway && place === "list" && !showFind && (
         <button
@@ -2432,16 +2439,14 @@ export function SessionGrid({
       )}
       {heading !== null ? (
         <p data-part="switch-find">
-          <button
-            type="button"
-            data-action="switch-back"
-            // The word on show comes first in the name, so it can be asked for by voice.
-            aria-label={`${heading}, ${t.back}`}
-            onClick={() => goTo("list")}
-          >
-            <span aria-hidden="true">‹</span>
-            {heading}
-          </button>
+          {/* In the popover the corner's plate closes it: the way back to the sessions
+              stands before the view's name. */}
+          {anchored && (
+            <Back data-action="switch-back" onClick={() => goTo("list")}>
+              {words.sessions}
+            </Back>
+          )}
+          <span data-part="switch-view">{heading}</span>
         </p>
       ) : (
         showFind && (

@@ -84,7 +84,14 @@ import { actionsForEvent, bindActions } from "./keys/actions";
 import type { Action } from "./keys/engine";
 import { actionKey, keysFor, resolveBindings } from "./keys/keymap";
 import { isMacPlatform, keyLabel } from "./keys/label";
-import { leaveTour, noteRoute, noteTour, type Screen } from "./navigation";
+import {
+  leaveTour,
+  noteRoute,
+  noteTour,
+  parentOf,
+  type Screen,
+  standOnParent,
+} from "./navigation";
 import {
   CUBES,
   type OwnDraft,
@@ -706,6 +713,10 @@ export function App({
       const same = screenOf(shown) === screenOf(next);
       noteTrainersRoute(shown, next, depth);
       depth = noteRoute(from, to, depth);
+      // A nested screen straight from the timer stands on its parent's entry, so Back
+      // goes where its way back does (navigation.ts).
+      const parent = from === "timer" && to === "over" ? parentOf(next) : null;
+      if (parent) depth = standOnParent(parent);
       noteTour(shown, next);
       notePracticeRoute(shown, next);
       noteGoalRoute(next);

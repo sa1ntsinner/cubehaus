@@ -18,6 +18,7 @@ import { bindTouch } from "../input/touch";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import { inPhoneApp, wakeLockHost } from "../phone-app";
 import { inspectionDisplay } from "../running";
+import { Back } from "../screens/Back";
 import { InspectionCancel } from "../screens/InspectionCancel";
 import { textFor } from "../text";
 import { keepAwake } from "../wake-lock";
@@ -463,9 +464,9 @@ function ConnectedPad({
         {shown ? `${time} ${mark}` : ""}
       </p>
       {inPhoneApp() && state.phase === "idle" && !inspection && (
-        <a href="#/" data-no-timer data-action="pad-back">
+        <Back href="#/" data-no-timer data-action="pad-back">
           {words.back}
-        </a>
+        </Back>
       )}
       {status === "connected" && resting && (
         <button
@@ -554,8 +555,8 @@ export function PadScreen({ code }: { code: string }) {
           } else location.hash = inPhoneApp() ? `/pad/${entry}` : entry;
         }}
       >
+        {inPhoneApp() && <Back href="#/">{words.back}</Back>}
         <h1>{words.title}</h1>
-        {inPhoneApp() && <a href="#/">{words.back}</a>}
         <label htmlFor="pad-code">
           {words.code}
           <input

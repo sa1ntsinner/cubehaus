@@ -70,6 +70,8 @@ export function Choice({
   variants,
   face,
   marks,
+  notes,
+  list: kind,
   ...rest
 }: {
   value: string | number | undefined;
@@ -86,6 +88,10 @@ export function Choice({
   face?: ReactNode;
   /** A mark before a line's word, by the choice's value (a colour's square). */
   marks?: Record<string, ReactNode>;
+  /** A quiet figure at a line's end, by the choice's value (an algorithm's move count). */
+  notes?: Record<string, ReactNode>;
+  /** What the list holds, for its look (`algs`: long lines of moves that may wrap). */
+  list?: string;
 } & Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
   "value" | "onChange" | "type" | "role" | "children"
@@ -362,7 +368,13 @@ export function Choice({
             if (event.target === event.currentTarget) close();
           }}
         >
-          <div ref={list} id={listId} role="listbox" data-part="choice-list">
+          <div
+            ref={list}
+            id={listId}
+            role="listbox"
+            data-part="choice-list"
+            data-list={kind}
+          >
             {options.map((option, index) => (
               // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are the control's (aria-activedescendant).
               <div
@@ -400,6 +412,9 @@ export function Choice({
               >
                 {marks?.[option.value]}
                 <span data-part="choice-word">{option.label}</span>
+                {notes?.[option.value] !== undefined && (
+                  <span data-part="choice-note">{notes[option.value]}</span>
+                )}
                 {formsOf(index).length > 0 && (
                   <span data-part="choice-forms">
                     {formsOf(index).map((each, at) => (

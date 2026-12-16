@@ -702,8 +702,8 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     pointer: coarse
   ) {
   dialog[data-part="switch"][data-layout="grid"] {
-    padding-top: calc(var(--s4) + env(safe-area-inset-top));
-    padding-bottom: calc(var(--phone-foot) + 44px + var(--s3));
+    padding-top: calc(var(--s3) + 44px + var(--s3) + env(safe-area-inset-top));
+    padding-bottom: calc(var(--phone-foot) + var(--s3));
     /* On a phone the sheet has no ground of its own: the timer stays behind it, out of
        focus under a veil of the ground's colour, and the tiles come up from the foot over
        it (owner on the iPhone, 2026-11-26). The veil is `--veil` and `--veil-blur`
@@ -752,13 +752,14 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  /* The way back at the top, as on every screen (owner, 2026-12-16; it stood in the foot
+     band by the thumb until then): it scrolls with the tiles, as a screen's does. */
   dialog[data-part="switch"][data-layout="grid"]
     > [data-action="dialog-close"] {
-    position: fixed;
+    position: absolute;
     z-index: 1;
-    top: auto;
-    bottom: calc(var(--phone-foot) + var(--keyboard-inset, 0px));
-    left: var(--phone-inline);
+    top: calc(var(--s3) + env(safe-area-inset-top));
+    left: max(var(--phone-inline), env(safe-area-inset-left));
   }
   /* With the New session tile scrolled away, its + stands in the same band at the right,
      where the thumb is: a round icon plate, as tall as the way back's plate across the
@@ -774,9 +775,20 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
     width: var(--plate-h-compact);
     font: 300 24px / 1 var(--font-ui);
   }
-  /* The fixed way back owns the footer band, including while tiles scroll (the dialog
-     draws it, under the way back's plate). */
+  /* No band at the top: the way back scrolls with the tiles over the veil. */
   dialog[data-part="switch"][data-layout="grid"]::after {
+    content: none;
+  }
+  /* The + owns the footer band while it stands there, including while tiles scroll (the
+     dialog draws it, under the plate). */
+  dialog[data-part="switch"][data-layout="grid"]:has(
+    > [data-action="switch-new-foot"]
+  ) {
+    padding-bottom: calc(var(--phone-foot) + 44px + var(--s3));
+  }
+  dialog[data-part="switch"][data-layout="grid"]:has(
+    > [data-action="switch-new-foot"]
+  )::after {
     content: "";
     position: fixed;
     z-index: 0;
@@ -882,6 +894,24 @@ dialog[data-cards] [data-part="switch-figures"] {
 /* On a card's fill `gutter` falls under 4.5:1: the count and the notes keep `dim`. */
 dialog[data-cards] [data-part="switch-figure"] {
   font-weight: 400;
+}
+/* A folder card: the app's chevron after its count, pointing down shut, turned over open. */
+dialog[data-cards] [data-part="switch-fold"] {
+  display: inline-flex;
+  align-items: center;
+}
+dialog[data-cards] [data-part="switch-fold"] > svg {
+  width: 14px;
+  height: 14px;
+  transition: rotate 160ms var(--ease);
+}
+dialog[data-cards] li[data-open] [data-part="switch-fold"] > svg {
+  rotate: 180deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog[data-cards] [data-part="switch-fold"] > svg {
+    transition: none;
+  }
 }
 dialog[data-cards] :is([data-part="switch-note"], [data-part="switch-left"]) {
   margin-top: 0;
@@ -1113,10 +1143,7 @@ dialog[data-part="switch"][data-anchored] > label[data-part="switch-find"] {
 }
 dialog[data-part="switch"][data-anchored]
   > [data-part="switch-places"]
-  > button,
-dialog[data-part="switch"][data-anchored]
-  > [data-part="switch-find"]
-  > [data-action="switch-back"] {
+  > button {
   min-height: 36px;
   padding: 0 var(--s3);
   border-radius: 18px;

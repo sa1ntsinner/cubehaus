@@ -181,3 +181,18 @@ describe("the build's _headers and _redirects", () => {
     expect(workerPaths).toEqual(["/api/*", "/.well-known/*", "/u/*"]);
   });
 });
+
+it("shares only the versioned export and caches digest paths", () => {
+  for (const path of ["/algs/v1/index.json", "/algs/v1/sha256/abc.json"]) {
+    const h = siteHeaders(site(path), 200);
+    expect(h["Access-Control-Allow-Origin"]).toBe("*");
+    expect(h["Content-Security-Policy"]).toBe(contentSecurityPolicy);
+    expect(h).toEqual(fromHeadersFile(headersFile(), path));
+    expect(!!h["Cache-Control"]?.includes("immutable")).toBe(
+      path.includes("sha256"),
+    );
+  }
+  expect(
+    siteHeaders(site("/api/"), 200)["Access-Control-Allow-Origin"],
+  ).toBeUndefined();
+});

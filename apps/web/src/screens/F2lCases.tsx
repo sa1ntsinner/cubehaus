@@ -31,6 +31,7 @@ import { caseByNumber, stepCase } from "./f2l-cases";
 import { Segmented } from "./Segmented";
 import "../design/sheet.css";
 import "../design/f2l-cases.css";
+import { Back } from "./Back";
 
 const SLOTS: readonly F2lSlot[] = ["fr", "fl", "br", "bl"];
 
@@ -223,14 +224,9 @@ export function F2lCases({
         }
       }}
     >
-      <button
-        type="button"
-        data-action="dialog-close"
-        data-look="back"
-        onClick={onClose}
-      >
+      <Back data-action="dialog-close" onClick={onClose}>
         {back}
-      </button>
+      </Back>
       <h1 id={titleId}>{words.mark.caseTitle}</h1>
       <Segmented
         part="f2l-cases-slot"

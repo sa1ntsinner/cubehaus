@@ -82,6 +82,7 @@ import { dateFormat, numberFormat } from "../intl";
 import type { SocialClient } from "../social/client";
 import { ProfileChip } from "../social/ProfileChip";
 import type { LocalStats } from "../social/stats";
+import { Back } from "./Back";
 
 const AverageWindow = lazy(() =>
   import("./AverageWindow").then(({ AverageWindow }) => ({
@@ -744,9 +745,7 @@ export function Progress({
   return (
     <main data-no-timer data-part="progress" data-look="page">
       <nav>
-        <a href="#/" data-back data-look="back">
-          {text.backToTimer}
-        </a>
+        <Back href="#/">{text.backToTimer}</Back>
       </nav>
       <header data-part="progress-heading">
         <h1>{labels.title}</h1>

@@ -78,6 +78,7 @@ import { type CompetitionWords, competitionWords } from "./words";
 import "../design/safe-area.css";
 import "./competition.css";
 import "./behavior.css";
+import { Back } from "../screens/Back";
 
 const TEST = import.meta.env.VITE_TEST_HOOKS === "1";
 
@@ -600,9 +601,9 @@ export function Competition({
 
   const header = (
     <header data-part="comp-head" data-no-timer="">
-      <a href="#/" data-back data-look="back" data-action="competition-close">
+      <Back href="#/" data-action="competition-close">
         {words.timer}
-      </a>
+      </Back>
       <h1>{c.title}</h1>
     </header>
   );

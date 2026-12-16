@@ -30,6 +30,7 @@ import "./trainers.css";
 import "./behavior.css";
 import { GoalBack } from "../goals/GoalBack";
 import { todayWords } from "../goals/words";
+import { Back } from "../screens/Back";
 import { practisedFrom } from "../weak/practice-return";
 import { weakWords } from "../weak/words";
 import { trainersFrom, wayBack } from "./trainers-return";
@@ -136,13 +137,16 @@ export function Trainers({
     each === "more"
       ? ((id === "more" ? set : null) ?? moreSet ?? "more")
       : each;
+  // A trainer, a mode or a way is a tab of one screen: the address is replaced, so Back,
+  // the browser's swipe and the way back all leave the trainers in one step (as Settings'
+  // sections do), never walk the tabs one by one.
   const go = (next: { id?: TrainerId; mode?: TrainerMode }) => {
-    location.hash = `#/trainers/${itemOf(next.id ?? id)}/${next.mode ?? mode}`;
+    replaceRoute(`#/trainers/${itemOf(next.id ?? id)}/${next.mode ?? mode}`);
   };
   const chooseWay = (next: Way) => {
     if (id === "pll") setPllWay(next);
     else if (id === "oll") setOllWay(next);
-    location.hash = `#/trainers/${id}/practice/${next}`;
+    replaceRoute(`#/trainers/${id}/practice/${next}`);
   };
   const latestLeave = useRef(leave);
   latestLeave.current = leave;
@@ -185,7 +189,7 @@ export function Trainers({
         onChange={(next) => {
           if (!isMoreSet(next)) return;
           setMoreSet(next);
-          location.hash = `#/trainers/${next}/practice`;
+          replaceRoute(`#/trainers/${next}/practice`);
         }}
       >
         {MORE_SETS.map((each) => (
@@ -206,11 +210,9 @@ export function Trainers({
     >
       <header data-part="trainers-head" data-no-timer={apart}>
         <div data-part="trainers-way">
-          <a
+          <Back
             href={origin ? origin.route : "#/"}
             data-action="train-close"
-            data-back
-            data-look="back"
             onClick={(click) => {
               // Back to another screen: over the trainers' own entries, not one step.
               if (!origin) return;
@@ -219,7 +221,7 @@ export function Trainers({
             }}
           >
             {back}
-          </a>
+          </Back>
           <GoalBack app={app} view={view} route={route} />
         </div>
         <h1>{t.title}</h1>

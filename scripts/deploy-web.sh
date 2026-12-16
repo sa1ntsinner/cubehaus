@@ -49,6 +49,9 @@ if "$local_dev"; then
   ln -s "$root/apps/web/dist" "$assets"
 else
   (cd apps/web && pnpm exec vite build --outDir "$assets" --emptyOutDir)
+  # The algorithm export goes in after the offline manifest is sealed, as in the web build.
+  pnpm -C packages/algs release:algs
+  node apps/web/scripts/include-algs.mjs "$assets"
   entry=$(node "$helper" prepare "$assets" "$old_site")
 fi
 

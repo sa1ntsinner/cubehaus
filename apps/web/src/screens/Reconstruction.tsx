@@ -62,6 +62,7 @@ import { formatFileResult } from "./file-result";
 import { ShareButton } from "./ShareButton";
 import { Moves, moveKind } from "./Timer";
 import "../design/reconstruction.css";
+import { Back } from "./Back";
 
 const PREFS = "cubehaus.recon";
 type Prefs = { metric: Metric; method: Method; speed: Speed };
@@ -711,21 +712,18 @@ export function ReconEditor({
       }}
     >
       <header data-part="solve-window-head" data-mode="recon">
-        <button
-          type="button"
+        {/* The way back names the solve it goes back to; the head keeps its result. */}
+        <Back
           data-action="recon-back"
-          data-look="icon"
-          aria-label={words.recon.back}
+          // Its name is the words on show (the solve it goes back to); the pointer's tip
+          // says where.
           title={words.recon.back}
           onClick={onBack}
-        />
+        >
+          {meta ? words.recon.backWord : words.solveNo(no)}
+        </Back>
         <p data-part="solve-window-meta">
-          {meta ?? (
-            <>
-              <span data-part="solve-window-no">{words.solveNo(no)}</span>
-              <span data-part="recon-result">{result}</span>
-            </>
-          )}
+          {meta ?? <span data-part="recon-result">{result}</span>}
         </p>
         <span data-part="recon-head-end">
           <Choice

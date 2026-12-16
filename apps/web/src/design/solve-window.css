@@ -132,11 +132,7 @@ dialog[data-window]::backdrop {
 /* The steps are drawn, two strokes of the ink's own weight: a glyph of the text face
    sat too low and too faint to read as a control. */
 [data-part="solve-window-head"]
-  > :is(
-    [data-action="solve-earlier"],
-    [data-action="solve-later"],
-    [data-action="recon-back"]
-  )::before {
+  > :is([data-action="solve-earlier"], [data-action="solve-later"])::before {
   content: "";
   box-sizing: border-box;
   width: 9px;
@@ -156,7 +152,14 @@ dialog[data-window]::backdrop {
   inset-block-start: calc((44px - var(--plate-h-compact)) / 2);
   inset-inline-end: 0;
 }
-[data-part="solve-window-head"] > [data-action="dialog-close"]::before {
+/* The way back to the solve it came from, at the head's start (screens/Back.tsx). */
+[data-part="solve-window-head"]
+  > [data-action="dialog-close"][data-look="back"] {
+  inset-block-start: 0;
+  inset-inline: 0 auto;
+}
+[data-part="solve-window-head"]
+  > [data-action="dialog-close"][data-look="icon"]::before {
   content: "";
   width: 14px;
   height: 14px;

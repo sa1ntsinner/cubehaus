@@ -180,7 +180,11 @@ test("a ceiling and the inspection goal read the right way round", async ({
   );
   // Never the next thing to start, never counted among the goals of the day.
   await expect(most).not.toHaveAttribute("data-next", /.*/);
-  await expect(page.locator('[data-action="today-done"]')).toHaveText("1 done");
+  // The one reached stays in the list, after the rest: nothing is folded.
+  await expect(
+    page.locator('[data-part="today-list"] li[data-part="goal"][data-done]'),
+  ).toHaveCount(1);
+  await expect(page.locator("details, summary")).toHaveCount(0);
   // Inspection: the day's median over the target, then the share kept.
   await expect(count(page, "inspection")).toHaveText(
     /^\d+\.\d\s*\/\s*8 s · \d+ %/,
@@ -341,7 +345,7 @@ test("an empty plan starts with the 25 solves it holds, changed in place", async
   await expect(part(page, "today-left")).toHaveText("30 solves left");
 });
 
-test("a day under way: one goal leads, the reached fold into one line", async ({
+test("a day under way: one goal leads, the reached stay in the list after it", async ({
   page,
 }) => {
   await page.goto("/?state=goals-mid&algorithms=1&lang=ru#/today");
@@ -350,15 +354,16 @@ test("a day under way: one goal leads, the reached fold into one line", async ({
     "Продолжить 3×3",
   );
   await expect(page.locator('[data-weight="primary"]')).toHaveCount(1);
-  const reached = page.locator('[data-action="today-done"]');
-  await expect(reached).toHaveText("2 выполнено");
-  await expect(
-    page.locator('[data-part="today-done"] li[data-part="goal"]').first(),
-  ).toBeHidden();
-  await reached.click();
-  await expect(
-    page.locator('[data-part="today-done"] li[data-part="goal"]'),
-  ).toHaveCount(2);
+  const reached = page.locator(
+    '[data-part="today-list"] li[data-part="goal"][data-done]',
+  );
+  await expect(reached).toHaveCount(2);
+  await expect(reached.first()).toBeVisible();
+  // After every goal still open.
+  const order = await page
+    .locator('[data-part="today-list"] li[data-part="goal"]')
+    .evaluateAll((rows) => rows.map((row) => row.hasAttribute("data-done")));
+  expect(order.indexOf(true)).toBe(order.length - 2);
   // A drill opened from its goal holds the goal's count, a press back to Today; the
   // drill's own tally is named for what it counts.
   await goal(page, "drill")

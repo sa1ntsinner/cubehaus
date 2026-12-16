@@ -32,6 +32,7 @@ import { coarse, useWindowShell } from "./window-shell";
 import "../design/solve-window.css";
 import "../design/average-window.css";
 import { dateFormat } from "../intl";
+import { Back } from "./Back";
 
 /** One line of the list, in px: a pointer's line, and a finger's target. */
 const ROW = { fine: 36, coarse: 44 };
@@ -442,14 +443,21 @@ export function AverageWindow({
             ) : (
               <h1 data-part="solve-window-meta">{title}</h1>
             )}
-            <button
-              type="button"
-              data-action="dialog-close"
-              data-look="icon"
-              aria-label={words.close}
-              title={words.close}
-              onClick={() => leave()}
-            />
+            {onBack ? (
+              // Opened from a solve's window: going out of it is going back to that one.
+              <Back data-action="dialog-close" onClick={() => leave()}>
+                {words.recon.backWord}
+              </Back>
+            ) : (
+              <button
+                type="button"
+                data-action="dialog-close"
+                data-look="icon"
+                aria-label={words.close}
+                title={words.close}
+                onClick={() => leave()}
+              />
+            )}
           </header>
           <div data-part="average-window-body" data-full={full || undefined}>
             <div data-part="solve-window-result">

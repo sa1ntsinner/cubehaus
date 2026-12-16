@@ -61,6 +61,8 @@ import { TodayMarks } from "./TodayMarks";
 import { inTurn, storeOf, useToday } from "./useToday";
 import { type TodayWords, todayWords } from "./words";
 import "./today.css";
+import { Back } from "../screens/Back";
+import { Chevron } from "../screens/Chevron";
 
 type Language = "en" | "ru";
 /** The plan and its units as stored: the same plan, unit for unit. */
@@ -83,10 +85,6 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
   const [draft, setDraft] = useState<Goal[] | null>(null);
   const goals = draft ?? model?.goals ?? [];
   const [editing, setEditing] = useState(false);
-  // The days gone by stand open where there is a column for them, shut on a phone.
-  const [more, setMore] = useState(
-    () => window.matchMedia("(min-width: 1100px)").matches,
-  );
   const [carry, setCarry] = useState(false);
   const [notice, setNotice] = useState<{
     text: string;
@@ -379,9 +377,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
       tabIndex={-1}
     >
       <nav>
-        <a href="#/" data-back data-look="back">
-          {t.back}
-        </a>
+        <Back href="#/">{t.back}</Back>
       </nav>
       <header data-part="today-heading">
         <h1>{t.title}</h1>
@@ -509,23 +505,14 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
                   </p>
                 )}
               </div>
-              {rows.length > 0 && (
+              {/* The goals reached stay in the list after the rest, each with its own
+                  done mark: a day holds a few goals, so nothing is folded away (owner,
+                  2026-12-16). */}
+              {rows.length + finished.length > 0 && (
                 <ul data-look="group" data-part="today-list">
                   {rows.map(row)}
+                  {finished.map(row)}
                 </ul>
-              )}
-              {finished.length > 0 && (
-                <details data-part="today-done">
-                  <summary data-action="today-done">
-                    <span>{t.doneFold(finished.length)}</span>
-                    <span data-part="goal-go" aria-hidden="true">
-                      <Chevron down />
-                    </span>
-                  </summary>
-                  <ul data-look="group" data-part="today-list">
-                    {finished.map(row)}
-                  </ul>
-                </details>
               )}
               {notToday.length > 0 && (
                 <section data-part="today-later">
@@ -581,17 +568,9 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
           )}
         </section>
         {model && !empty && (
-          <details
-            data-part="today-more"
-            open={more}
-            onToggle={(event) => setMore(event.currentTarget.open)}
-          >
-            <summary data-action="today-more">
-              <span>{t.history}</span>
-              <span data-part="goal-go" aria-hidden="true">
-                <Chevron down />
-              </span>
-            </summary>
+          // The days gone by, under the day on a phone and beside it on a wide screen:
+          // never folded (owner, 2026-12-16: no fold to open).
+          <div data-part="today-more">
             <History
               model={model}
               goals={goals}
@@ -600,7 +579,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
               doneOf={doneOf}
             />
             {!editing && <TodayMarks view={view} />}
-          </details>
+          </div>
         )}
       </div>
     </main>
@@ -836,29 +815,6 @@ function Check() {
       strokeLinejoin="round"
     >
       <path d="M5.5 12.5l4.25 4.25L18.5 7.5" />
-    </svg>
-  );
-}
-
-function Chevron({
-  up = false,
-  down = false,
-}: {
-  up?: boolean;
-  down?: boolean;
-}) {
-  const d = up ? "M6 15l6-6 6 6" : down ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6";
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={d} />
     </svg>
   );
 }

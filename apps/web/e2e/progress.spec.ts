@@ -554,9 +554,10 @@ test("Patterns says what the solves show, links to its chart, and says when ther
   await expect(coach.locator("h2")).toHaveText("Patterns");
   const lines = coach.locator("li");
   await expect(lines).toHaveCount(3);
-  // The rest is one click away, and goes back.
+  // The rest is one plate away (All, no count), and goes back.
   const more = coach.locator('[data-action="coach-more"]');
   await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(more).toHaveText("All");
   await more.click();
   await expect(more).toHaveText("Fewer");
   expect(await lines.count()).toBeGreaterThan(3);

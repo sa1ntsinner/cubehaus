@@ -57,19 +57,26 @@ test("PLL Ja: choosing an algorithm with a turn before it turns the picture and 
   await expect(part(page, "train-recognise")).toHaveText(
     "A bar on the left; a pair in front next to the left side.",
   );
-  await page.locator('[data-action="train-more"]').click();
-  // The listed algorithm that wants U' from the picture as it stands.
+  // The line is the choice: the listed algorithm that wants U' from the picture as it
+  // stands names that turn first.
+  await page.locator('[data-action="train-alg"]').click();
   const other = page
-    .locator('[data-part="train-algs"][data-others] [data-part="train-alg"]')
+    .locator('[data-part="choice-list"] [role="option"]')
     .filter({
-      has: page.locator('[data-part="train-auf"]', { hasText: /^U'$/ }),
+      has: page.locator('[data-part="choice-word"]', { hasText: /^U' / }),
     })
     .first();
-  const moves = await other.locator('[data-part="train-moves"]').textContent();
-  await other.locator('[data-action="train-use"]').click();
-  await expect(mine(page).locator('[data-part="train-moves"]')).toHaveText(
-    moves ?? "",
-  );
+  const line =
+    (await other.locator('[data-part="choice-word"]').textContent()) ?? "";
+  const moves = line.replace(/^U' /, "");
+  await other.click();
+  await expect
+    .poll(async () =>
+      (await mine(page).locator('[data-part="train-moves"]').textContent())
+        ?.replace(/\s+/g, " ")
+        .trim(),
+    )
+    .toBe(moves);
   await expect(mine(page).locator('[data-part="train-auf"]')).toHaveCount(0);
   await expect.poll(() => casePicture(page).innerHTML()).not.toBe(before);
   // After U' the bar on the left stands in front, and the words say so.

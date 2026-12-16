@@ -10,7 +10,8 @@
  *   [data-look="plate"]      an action with a body; `data-weight="primary"` for the one
  *                            main action of a view (filled with the ink)
  *   [data-look="word"]       a quiet word, its plate only under the pointer (hover.css's)
- *   [data-look="back"]       the way back: a compact plate, a chevron and where it leads
+ *   [data-look="back"]       the way back (screens/Back.tsx): a chevron and where it leads,
+ *                            quiet, no line and no fill at rest
  *   [data-look="page"]       a screen's column: the window's width, read in columns
  *
  * Colours are mixed from the theme's own `line`, `ink` and `ground`, so dark, light and a
@@ -143,12 +144,7 @@
 }
 
 /* ---- the plate, in its three weights, and the toggle ---- */
-:is(
-  [data-look="plate"],
-  [data-look="toggle"],
-  [data-look="back"],
-  [data-look="capsule"]
-) {
+:is([data-look="plate"], [data-look="toggle"], [data-look="capsule"]) {
   position: relative;
   box-sizing: border-box;
   display: inline-flex;
@@ -202,7 +198,7 @@
   font-weight: 600;
 }
 @media (hover: hover) {
-  :is([data-look="plate"], [data-look="back"], [data-look="capsule"]):hover:not(
+  :is([data-look="plate"], [data-look="capsule"]):hover:not(
     [data-weight="primary"],
     :disabled,
     [aria-disabled="true"]
@@ -389,18 +385,62 @@
 }
 
 /* ---- the way back ---- */
+/* Its own kind of control (owner, 2026-12-16, on the iPhone: "‹ Timer" and "‹ Cases" read
+   as the same plates as the tabs and Add to drills): a chevron and the parent's name in
+   `dim`, the name in the normal weight, no line and no fill at rest. The target stays
+   44 px tall and at least 44 wide; the room before the chevron is pulled back out of the
+   margin, so the chevron's drawn edge stands on the content's own line. */
 [data-look="back"] {
+  --back-lead: 10px;
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
   flex-direction: row;
-  gap: var(--s1);
-  height: var(--plate-h-compact);
-  min-width: 0;
-  padding: 0 var(--s4) 0 var(--s3);
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  min-width: 44px;
+  margin: 0;
+  /* The chevron's 16 px box draws its stroke from 4.5 px in. */
+  margin-inline-start: calc(-1 * (var(--back-lead) + 4.5px));
+  padding: 0 var(--s2) 0 var(--back-lead);
+  border: 0;
   border-radius: var(--plate-radius-compact);
-  font-size: 15px;
+  corner-shape: var(--plate-corner);
+  background: none;
+  box-shadow: none;
+  color: var(--dim);
+  font: 400 calc(16px * var(--ts, 1)) / 1 var(--font-ui);
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   justify-self: start;
   align-self: flex-start;
+  transition:
+    background-color var(--colour-t),
+    color var(--colour-t);
 }
-/* A chevron drawn in the status line's family (24 grid, 1.5 stroke), in the words' ink. */
+[data-look="back"] > [data-part="back-word"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (hover: hover) {
+  [data-look="back"]:hover {
+    background: var(--plate-fill-hover);
+    color: var(--ink);
+  }
+}
+[data-look="back"]:active {
+  background: var(--plate-fill-hover);
+  color: var(--ink);
+}
+[data-look="back"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* A chevron drawn in the status line's family (24 grid), in the words' ink. */
 [data-look="back"]::before {
   content: "";
   flex: none;

@@ -18,6 +18,7 @@ import { formatFileResult, solveTip, spokenResult } from "./file-result";
 import { SolveWindow } from "./SolveWindow";
 import "../design/history.css";
 import { dateFormat } from "../intl";
+import { Back } from "./Back";
 
 /** One line of the list, in px: a finger's target (design/history.css). */
 const ROW = 44;
@@ -211,14 +212,12 @@ export function SolveHistory({
               <span />
             </div>
           )}
-          <button
-            type="button"
+          <Back
             data-action="dialog-close"
-            data-look="back"
             onClick={(click) => leave(click.detail > 0)}
           >
             {words.backToTimer}
-          </button>
+          </Back>
           <h1 id={heading}>{view.current?.name ?? words.solveHistory}</h1>
           <label data-look="field" data-part="history-find">
             <svg viewBox="0 0 24 24" aria-hidden="true">

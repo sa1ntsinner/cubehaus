@@ -276,8 +276,11 @@ main[data-part="phone-pad"] > [data-action="pad-disconnect"] {
   inset-inline-end: max(18px, env(safe-area-inset-right));
 }
 
+/* The way back (screens/Back.tsx) keeps its look; here it stands in the foot's corner,
+   opposite Disconnect, as the pad has no top: the whole face is the timer's. */
 main[data-part="phone-pad"] > [data-action="pad-back"] {
   inset-inline-start: max(18px, env(safe-area-inset-left));
+  margin-inline-start: 0;
 }
 
 [data-part="pad-raw"],

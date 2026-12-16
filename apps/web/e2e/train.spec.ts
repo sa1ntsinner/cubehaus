@@ -372,15 +372,17 @@ test("an algorithm chosen as mine is the one Learn and the drill show", async ({
     .first()
     .locator('[data-part="train-moves"]');
   const best = (await main.textContent())?.replace(/\s+/g, " ").trim();
-  await action(page, "train-more").click();
-  const other = part(page, "train-algs")
-    .nth(1)
-    .locator('[data-part="train-moves"]')
-    .first();
-  const chosen = (await other.textContent())?.replace(/\s+/g, " ").trim();
-  expect(chosen).not.toBe(best);
-  await action(page, "train-use").first().click();
-  await expect(main).toHaveText(chosen as string, { useInnerText: true });
+  // The line is the choice: its list holds every algorithm, the person's marked.
+  await action(page, "train-alg").click();
+  const options = page.locator('[data-part="choice-list"] [role="option"]');
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await expect(options.first().locator('[data-part="choice-note"]')).toHaveText(
+    /^\d+ moves$/,
+  );
+  await options.nth(1).click();
+  await expect(options).toHaveCount(0);
+  await expect(main).not.toHaveText(best as string, { useInnerText: true });
+  const chosen = (await main.textContent())?.replace(/\s+/g, " ").trim();
   // Another set and back reads both from the database, after the writes.
   await page.locator('[data-action="train-set"][data-set="oll"]').click();
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(57);
@@ -414,12 +416,11 @@ test("an algorithm choice survives an immediate reload", async ({ page }) => {
     exact: true,
   });
   await tile.click();
-  await action(page, "train-more").click();
-  const other = part(page, "train-algs")
-    .nth(1)
-    .locator('[data-part="train-moves"]')
-    .first();
-  const chosen = (await other.textContent())?.replace(/\s+/g, " ").trim() ?? "";
+  await action(page, "train-alg").click();
+  const other = page
+    .locator('[data-part="choice-list"] [role="option"]')
+    .nth(1);
+  const chosen = (await other.getAttribute("data-value")) ?? "";
   expect(chosen).not.toBe("");
   // Hold the worker write until after this document is gone.
   await page.evaluate(() => {
@@ -442,17 +443,18 @@ test("an algorithm choice survives an immediate reload", async ({ page }) => {
   });
   await Promise.all([
     page.waitForEvent("load"),
-    action(page, "train-use")
-      .first()
-      .evaluate((button: HTMLButtonElement) => {
-        button.click();
-        location.reload();
-      }),
+    other.evaluate((line: HTMLElement) => {
+      line.click();
+      location.reload();
+    }),
   ]);
   await tile.click();
+  await action(page, "train-alg").click();
   await expect(
-    part(page, "train-alg").first().locator('[data-part="train-moves"]'),
-  ).toHaveText(chosen, { useInnerText: true });
+    page.locator(
+      `[data-part="choice-list"] [role="option"][data-value="${chosen}"]`,
+    ),
+  ).toHaveAttribute("aria-selected", "true");
 });
 
 test("F2L: the 41 cases from above each slot, each slot learnt and drilled on its own", async ({
@@ -941,31 +943,36 @@ test("wide Learn tabs between the picked tile and its case controls", async ({
   });
   await tile.focus();
   await page.keyboard.press("Enter");
-  const more = action(page, "train-more");
-  await expect(more).toBeVisible();
-  // The case's drill first, adding it beside, then its other algorithms.
+  const algs = action(page, "train-alg");
+  await expect(algs).toBeVisible();
+  // The case's algorithm (its choice of the others), its drill, adding it beside.
+  await page.keyboard.press("Tab");
+  await expect(algs).toBeFocused();
+  // Escape on the open list closes the list alone, the case stays.
+  await page.keyboard.press("Enter");
+  await expect(page.locator('[data-part="choice-list"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-part="choice-list"]')).toHaveCount(0);
+  await expect(algs).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(action(page, "train-drill-case")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Shift+Tab");
   await expect(tile).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
   await expect(action(page, "train-add")).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(more).toBeFocused();
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Tab");
-  await expect(action(page, "train-use").first()).toBeFocused();
   const picks = part(page, "train-case-list").getByRole("checkbox", {
     name: "Ga",
     exact: true,
   });
   // The case's last control, then the picked tile's ring.
-  await action(page, "train-use").last().focus();
+  await action(page, "train-add").focus();
   await page.keyboard.press("Tab");
   await expect(picks).toBeFocused();
   await page.keyboard.press("Shift+Tab");
-  await expect(action(page, "train-use").last()).toBeFocused();
+  await expect(action(page, "train-add")).toBeFocused();
 });
 
 test("OLLCP: the OLL tiles open a group, its cases open and go into a drill", async ({
@@ -1152,8 +1159,7 @@ test("Drill this case runs that case alone, names it, goes on to the pool, and L
       Number.POSITIVE_INFINITY;
     return (
       at('[data-action="train-drill-case"]') <
-        at('[data-part="train-recognise"]') &&
-      at('[data-action="train-drill-case"]') < at('[data-action="train-more"]')
+      at('[data-part="train-recognise"]')
     );
   });
   expect(above).toBe(true);

@@ -78,32 +78,25 @@ dialog[data-part="switch"] > :not([data-action="dialog-close"]) {
   min-width: 0;
   height: 100%;
 }
-/* In the archive or the trash the line names it, and is the way back: ‹ where › stood. */
+/* In the archive or the trash the line names it, where the find line stood; the way back
+   to the sessions is the screen's own (screens/Back.tsx), or in the popover the one
+   before the name. */
 p[data-part="switch-find"] {
   margin-block: 0;
   cursor: auto;
 }
-[data-action="switch-back"] {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  height: 100%;
-  margin-inline-start: calc(-1 * var(--s3));
-  padding-inline: var(--s3);
+[data-part="switch-view"] {
+  min-width: 0;
+  overflow: hidden;
   font-weight: 600;
   color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-[data-action="switch-back"] > span {
-  width: var(--lead);
-  font-family: var(--font-mono);
-  font-weight: 400;
-  color: var(--gutter);
-  text-align: center;
-}
-@media (hover: hover) {
-  [data-action="switch-back"]:hover > span {
-    color: var(--ink);
-  }
+p[data-part="switch-find"] > [data-look="back"] {
+  /* The line's own inset already keeps the chevron off the edge. */
+  margin-inline-start: calc(-1 * var(--s3));
+  align-self: center;
 }
 
 /* ---- the rows ---- */
@@ -215,20 +208,6 @@ li[data-current] [data-part="switch-label"] {
   white-space: nowrap;
 }
 
-/* ---- folders: a name with ▸ closed or ▾ open in the lead column, its count at the right;
-   its sessions stand one column in ---- */
-li[data-row="folder"] > [data-action="switch-pick"]::before {
-  content: "▾" / "";
-  scale: 0.7;
-}
-li[data-row="folder"][data-collapsed="true"]
-  > [data-action="switch-pick"]::before {
-  content: "▸" / "";
-}
-/* A closed folder holding the open session shows that it does. */
-li[data-row="folder"][data-current] > [data-action="switch-pick"]::before {
-  color: var(--ink);
-}
 /* In the trash the highlighted row shows what picking it does. */
 li[data-row="trashed"][data-selected] > [data-action="switch-pick"]::before {
   content: "↩";

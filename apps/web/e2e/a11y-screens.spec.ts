@@ -145,6 +145,13 @@ const screens: Screen[] = [
     size: narrowest,
     open: async (page) => {
       await page.goto(at("train-learn", "#/train/pll/learn"));
+      // A case open on a phone is a level of its own, without the set row: back to the
+      // list first.
+      await page.locator('[data-part="train-case-list"] li').first().waitFor({
+        state: "attached",
+      });
+      if (await page.locator('[data-part="train-learn"][data-open]').count())
+        await page.locator('[data-action="train-case-close"]').click();
       await page.locator('[data-action="train-set-open"]').click();
       await expect(part(page, "train-set-sheet")).toBeVisible();
     },

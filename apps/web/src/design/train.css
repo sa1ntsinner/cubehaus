@@ -393,34 +393,20 @@ main[data-part="train"]
   font-size: 13px;
   color: var(--gutter);
 }
-[data-action="train-more"],
-[data-action="train-use"] {
-  min-height: 44px;
-  font-weight: 500;
-  color: var(--dim);
+/* A case with other algorithms: its line is the choice of them (screens/Choice.tsx, the
+   `line` look), the up-and-down chevron at the end of its first line. */
+[data-part="train-algs"][data-choice] > [data-part="choice"] {
+  align-items: flex-start;
 }
-[data-action="train-use"] {
-  font-family: var(--font-ui);
-  font-size: 15px;
+[data-part="train-algs"][data-choice] [data-part="train-alg"] {
+  display: block;
+  flex: 1;
+  min-width: 0;
 }
-@media (hover: hover) {
-  :is([data-action="train-more"], [data-action="train-use"]):hover {
-    color: var(--ink);
-  }
-}
-[data-action="train-more"]::after {
-  content: " ▸" / "";
-  font-family: var(--font-mono);
-}
-[data-action="train-more"][aria-expanded="true"]::after {
-  content: " ▾" / "";
-}
-[data-part="train-algs"][data-others] {
-  margin-top: 0;
-}
-[data-part="train-algs"][data-others] [data-part="train-alg"] {
-  font-size: 16px;
-  color: var(--dim);
+[data-part="train-algs"][data-choice] > [data-part="choice"]::after {
+  /* On the first line's middle: 19 px at 1.45, under the line's own top room. */
+  margin-top: calc(var(--s2) + 0.725em - 7px);
+  font-size: 19px;
 }
 @media (pointer: coarse) {
   /* A finger tells the way back from `All` under it: 8 px between the two. */
@@ -469,6 +455,22 @@ main[data-part="train"]
   [data-action="train-case-close"] {
     display: inline-flex;
     margin-bottom: var(--s4);
+  }
+  /* A case open on a phone is a level of its own: one way back at the top, to Cases. The
+     way to the timer, the sets and the modes are the list's and come back with it (owner,
+     2026-12-16: "‹ Timer" over "‹ Cases" was two ways back stacked). The title stays for
+     a screen reader. */
+  main[data-part="train"]:has([data-part="train-learn"][data-open])
+    > :is(nav, [data-part="train-bar"]) {
+    display: none;
+  }
+  main[data-part="train"]:has([data-part="train-learn"][data-open]) > h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

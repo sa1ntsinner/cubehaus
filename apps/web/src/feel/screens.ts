@@ -12,6 +12,11 @@
  * In a browser tab the left edge is the browser's own Back swipe, which already shows
  * the page underneath: the screen then goes without a second move. A pointer's screen,
  * keys and reduced motion change at once (a pull still follows the finger).
+ *
+ * The swipe goes where the way back in view goes (screens/Back.tsx), one level: from a
+ * case to its list, from Settings › Account to Settings. Only a way back to the timer
+ * shows the timer under the finger; any other takes the screen off over the ground, and
+ * the level above stands in its place once the way back has acted.
  */
 import { backToTimer, backWithin } from "../navigation";
 import { haptic } from "./haptics";
@@ -39,6 +44,8 @@ type TransitionDocument = Document & {
 };
 
 interface Take {
+  /** The way back in view when it does not lead to the timer: what the swipe presses. */
+  nested: HTMLElement | null;
   id: number;
   x: number;
   y: number;
@@ -294,7 +301,9 @@ function onTouchStart(event: TouchEvent) {
   )
     return;
   parts.over.addEventListener("touchmove", onTouchMove, { passive: false });
+  const control = wayBack(parts.over);
   take = {
+    nested: control && !toTimer(control) ? control : null,
     id: touch.identifier,
     x: touch.clientX,
     y: touch.clientY,
@@ -332,7 +341,9 @@ function onTouchMove(event: TouchEvent) {
     for (const element of [parts.over, parts.under, parts.dim])
       if (element)
         for (const running of element.getAnimations()) running.cancel();
-    reveal(parts);
+    // The timer is shown only when that is where the swipe goes.
+    if (current.nested) parts.over.setAttribute("data-moving", "");
+    else reveal(parts);
     document.documentElement.dataset.nav = "back";
   }
   event.preventDefault();
@@ -377,7 +388,8 @@ function end(current: Take, cancelled: boolean) {
     speed > -0.1 &&
     (heading > current.width * BACK_SHARE || speed > BACK_SPEED)
   ) {
-    leave(document, x, speed);
+    if (current.nested) leaveTo(current.nested, x, speed);
+    else leave(document, x, speed);
     return;
   }
   settle(parts, x, 0, current.width, Math.min(speed, 0)).then(
@@ -404,6 +416,57 @@ function onTouchEnd(event: TouchEvent) {
   )
     return;
   end(current, event.type === "touchcancel");
+}
+
+/** The way back the screen in view shows: the innermost one (a case's, over its list's). */
+export function wayBack(over: HTMLElement): HTMLElement | null {
+  const shown = [
+    ...over.querySelectorAll<HTMLElement>('[data-look="back"]'),
+  ].filter(
+    (element) =>
+      !element.closest("dialog") && element.getClientRects().length > 0,
+  );
+  return shown[shown.length - 1] ?? null;
+}
+
+/** A way back to the timer itself (its link to `#/`, gone back to in the history). */
+function toTimer(control: HTMLElement): boolean {
+  return control.matches('a[data-back][href="#/"]');
+}
+
+/**
+ * Takes the screen off to the right over the ground, presses the way back, and puts the
+ * screen back in its place once the level above is on it.
+ */
+function leaveTo(control: HTMLElement, from: number, speed: number) {
+  const parts = layers(document);
+  if (!parts) {
+    control.click();
+    return;
+  }
+  const width = parts.over.getBoundingClientRect().width || innerWidth;
+  const back = () => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("popstate", heard);
+      window.removeEventListener("hashchange", heard);
+      clearTimeout(late);
+      delete document.documentElement.dataset.nav;
+      rest(document);
+    };
+    // The level above is drawn the frame after its change is heard.
+    const heard = () =>
+      requestAnimationFrame(() => requestAnimationFrame(done));
+    window.addEventListener("popstate", heard);
+    window.addEventListener("hashchange", heard);
+    // A way back that changes no address or entry (a level of state alone) is drawn
+    // within a frame or two: it is not waited for as long.
+    const late = setTimeout(done, control.matches("a[href]") ? 500 : 150);
+    control.click();
+  };
+  settle(parts, from, width, width, Math.max(speed, 0)).then(back, back);
 }
 
 let lastPointer = "";

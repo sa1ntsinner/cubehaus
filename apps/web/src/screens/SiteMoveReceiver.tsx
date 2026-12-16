@@ -6,6 +6,7 @@ import "../design/settings.css";
 import { inPhoneApp } from "../phone-app";
 import { moveSites, receiveMove } from "../site-move";
 import type { Text } from "../text";
+import { Back } from "./Back";
 
 export default function SiteMoveReceiver({
   app,
@@ -53,9 +54,9 @@ export default function SiteMoveReceiver({
       data-screen="site-move"
       data-no-timer
     >
-      <a href="#/" data-action="settings-close" data-look="back">
+      <Back href="#/" data-action="settings-close">
         {words.timer}
-      </a>
+      </Back>
       <h1>{t.title}</h1>
       <p role="status" data-part="db-state">
         {typeof result === "number"

@@ -92,7 +92,14 @@ import { isTouchScreen } from "../input/touch-screen";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import type { Action } from "../keys/engine";
 import { Help } from "../keys/Help";
-import { backToTimer, replaceRoute } from "../navigation";
+import {
+  backToTimer,
+  closeLevel,
+  depthHere,
+  levelHere,
+  openLevel,
+  replaceRoute,
+} from "../navigation";
 import { inPhoneApp } from "../phone-app";
 import { formatRunning } from "../running";
 import {
@@ -151,6 +158,7 @@ import "../design/safe-area.css";
 import "../design/sheet.css";
 import "../design/train.css";
 import "../input/train-behavior.css";
+import { Back } from "./Back";
 
 /**
  * The algorithm trainer: a set (PLL,
@@ -359,12 +367,15 @@ function AlgLine({
   words,
   from,
   children,
+  as: Tag = "li",
 }: {
   set: string;
   alg: TrainerCaseData["algs"][number];
   words: Text;
   from?: Start | undefined;
   children?: ReactNode;
+  /** `span` inside a control (the algorithm's choice). */
+  as?: "li" | "span";
 }) {
   const own = startIn(set, alg);
   const before = from ? (own.turns - from.turns + 4) % 4 : 0;
@@ -377,7 +388,7 @@ function AlgLine({
     .filter(Boolean)
     .join(" ");
   return (
-    <li data-part="train-alg">
+    <Tag data-part="train-alg">
       {lead && (
         <span data-move="plain" data-part="train-auf">
           {lead}
@@ -390,8 +401,84 @@ function AlgLine({
         </span>
         {children}
       </span>
-    </li>
+    </Tag>
   );
+}
+
+/**
+ * The case's algorithm (owner, 2026-12-16: no "4 more ▸" fold): the person's line, and
+ * where the case has others, the line is a choice in the puzzle's own form, its
+ * up-and-down chevron at the end. It opens the app's list of every algorithm with its
+ * move count, the person's marked; one picked becomes theirs, as Choose did.
+ */
+function AlgChoice({
+  set,
+  c,
+  choices,
+  words,
+  from,
+  tabIndex,
+  onChoose,
+}: {
+  set: TrainSet;
+  c: TrainerCaseData;
+  choices: AlgChoices;
+  words: Text;
+  from: Start | undefined;
+  tabIndex: number | undefined;
+  onChoose(moves: string): void;
+}) {
+  const mine = myAlg(c, choices, set);
+  const line = <AlgLine set={set} alg={mine} words={words} />;
+  if (otherAlgs(c, choices, set).length === 0)
+    return <ol data-part="train-algs">{line}</ol>;
+  const every = c.algs.includes(mine) ? c.algs : [mine, ...c.algs];
+  const count = (alg: TrainerCaseData["algs"][number]) =>
+    words.train.moves(alg.metrics.moves - startIn(set, alg).dropped);
+  return (
+    <div data-part="train-algs" data-choice="">
+      <Choice
+        value={mine.moves}
+        data-look="line"
+        data-action="train-alg"
+        list="algs"
+        tabIndex={tabIndex}
+        aria-label={`${words.train.algorithm}: ${algText(set, mine)}, ${count(mine)}`}
+        face={<AlgLine as="span" set={set} alg={mine} words={words} />}
+        notes={Object.fromEntries(every.map((alg) => [alg.moves, count(alg)]))}
+        onChange={onChoose}
+      >
+        {every.map((alg) => (
+          <option key={alg.moves} value={alg.moves}>
+            {algText(set, alg, from)}
+          </option>
+        ))}
+      </Choice>
+    </div>
+  );
+}
+
+/** Escape on an open choice (the algorithms' list) closes the list alone. */
+const listOpen = (event: KeyboardEvent) =>
+  event.target instanceof Element &&
+  event.target.closest('[role="combobox"][aria-expanded="true"]') !== null;
+
+/** An algorithm as one line of text, as the line shows it: its lead turn, then its moves. */
+function algText(
+  set: string,
+  alg: TrainerCaseData["algs"][number],
+  from?: Start,
+): string {
+  const own = startIn(set, alg);
+  const before = from ? (own.turns - from.turns + 4) % 4 : 0;
+  const turned = from ? (own.rotation - from.rotation + 4) % 4 : 0;
+  return [
+    before ? U_TURN[before] : "",
+    turned ? ["", "y", "y2", "y'"][turned] : "",
+    own.moves,
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** The colours of the faces as the person holds the cube, for every picture here. */
@@ -749,9 +836,15 @@ export function Train({
     const to = next.set ?? set;
     const at =
       next.group !== undefined ? next.group : to === set ? group : null;
-    location.hash = `#/train/${to}/${next.mode ?? mode}${
+    const hash = `#/train/${to}/${next.mode ?? mode}${
       to === "ollcp" && at !== null ? `/${at}` : ""
     }`;
+    // An OLLCP group is a level over its first list: an entry of its own. A set or a mode
+    // is a tab of the one screen: the address is replaced, so Back leaves Algorithms in
+    // one step, as its way back does.
+    if (next.group !== undefined && next.group !== null && next.group !== group)
+      location.hash = hash;
+    else replaceRoute(hash);
   };
 
   // An open group loads as a unit. At the first level, the practice order needs only
@@ -905,9 +998,9 @@ export function Train({
     <Held.Provider value={faces}>
       <main data-no-timer data-look="page" data-part="train" data-mode={mode}>
         <nav>
-          <a href="#/" data-action="train-close" data-back data-look="back">
+          <Back href="#/" data-action="train-close">
             {words.timer}
-          </a>
+          </Back>
         </nav>
         <h1>{t.title}</h1>
         <div data-part="train-bar">
@@ -1139,14 +1232,9 @@ export function Train({
             if (event.target === event.currentTarget) closeSetSheet();
           }}
         >
-          <button
-            type="button"
-            data-action="dialog-close"
-            data-look="back"
-            onClick={closeSetSheet}
-          >
+          <Back data-action="dialog-close" onClick={closeSetSheet}>
             {t.title}
-          </button>
+          </Back>
           {/* Every puzzle's sets in one list, the puzzle named over its own. */}
           {PUZZLES.map((id) => (
             <section key={id} data-part="train-set-group">
@@ -1336,7 +1424,6 @@ function Learn({
     return wanted && cases.some((c) => c.id === wanted) ? wanted : null;
   });
   // The other algorithms of the open case, one tap away.
-  const [more, setMore] = useState(false);
   // Layer each pending edit over the last committed rows, including during a quick
   // second tap. Dropping a failed edit restores the affected rings.
   const [pending, setPending] = useState<
@@ -1463,13 +1550,22 @@ function Learn({
     event.preventDefault();
     next.focus();
   };
+  // On a phone an open case is a level of its own over the list: an entry in the history,
+  // so Back, the browser's swipe, the way back and Escape all come to the list
+  // (navigation.ts `openLevel`).
+  const leveled = useRef(false);
   const choose = (id: string | null, byKey = false) => {
+    if (!id && open && leveled.current && closeLevel("case")) return;
     if (id && id !== open) onView();
     const narrow = matchMedia("(max-width: 899px)").matches;
     if (id && !open) listScroll.current = window.scrollY;
+    if (id && !open && narrow) {
+      openLevel("case");
+      leveled.current = true;
+    }
+    if (!id) leveled.current = false;
     setOpen(id);
     writeSession(caseKey(set), id);
-    setMore(false);
     const was = open;
     requestAnimationFrame(() => {
       if (narrow) window.scrollTo({ top: id ? 0 : listScroll.current });
@@ -1492,8 +1588,18 @@ function Learn({
   chooseRef.current = choose;
   useEffect(() => {
     if (!open) return;
+    const popped = () => {
+      if (!leveled.current || levelHere() === "case") return;
+      leveled.current = false;
+      chooseRef.current(null);
+    };
+    window.addEventListener("popstate", popped);
+    return () => window.removeEventListener("popstate", popped);
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
     function back(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || listOpen(event)) return;
       event.preventDefault();
       chooseRef.current(null);
     }
@@ -1510,9 +1616,13 @@ function Learn({
   const groupsScroll = useRef(0);
   const groupByKey = useRef(false);
   const groupTitle = useRef<HTMLHeadingElement>(null);
+  // A group opened from the list stands on an entry over the list's: its way back goes
+  // back to that entry, so the history keeps no copy of the list over the group.
+  const groupFromList = useRef(false);
   const toGroup = (oll: number, byKey: boolean) => {
     groupsScroll.current = window.scrollY;
     groupByKey.current = byKey;
+    groupFromList.current = true;
     ollcp?.onGroup(oll);
   };
   useLayoutEffect(() => {
@@ -1520,7 +1630,6 @@ function Learn({
     groupWas.current = groupAt;
     if (was === groupAt) return;
     setOpen(null);
-    setMore(false);
     if (groupAt !== null) {
       window.scrollTo({ top: 0 });
       // The tile that had the keyboard has gone: the keyboard goes into the group.
@@ -1536,14 +1645,19 @@ function Learn({
       )
       ?.focus({ preventScroll: true });
   }, [groupAt]);
-  const leaveGroup = ollcp?.onGroup;
+  const leaveGroup = (none: null) => {
+    if (groupFromList.current && depthHere() > 1) {
+      groupFromList.current = false;
+      history.back();
+    } else ollcp?.onGroup(none);
+  };
   const leaveRef = useRef(leaveGroup);
   leaveRef.current = leaveGroup;
   useEffect(() => {
     // With a case open, Escape closes the case first (above).
     if (groupAt === null || open) return;
     function back(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || listOpen(event)) return;
       event.preventDefault();
       leaveRef.current?.(null);
     }
@@ -1622,17 +1736,16 @@ function Learn({
         )}
         {openGroup && (
           // The way back to OLLCP's first list, in the form of the screen's own.
-          <a
+          <Back
             href={`#/train/${set}/learn`}
             data-action="train-group-close"
-            data-look="back"
             onClick={(click) => {
               click.preventDefault();
-              ollcp?.onGroup(null);
+              leaveGroup(null);
             }}
           >
             {setWord(set)}
-          </a>
+          </Back>
         )}
         <div data-part="train-filter">
           {/* Presets: the one that describes the drills stands pressed, and pressed
@@ -1799,14 +1912,9 @@ function Learn({
           data-part="train-case"
           data-case-id={current.id}
         >
-          <button
-            type="button"
-            data-action="train-case-close"
-            data-look="back"
-            onClick={() => choose(null)}
-          >
+          <Back data-action="train-case-close" onClick={() => choose(null)}>
             {t.back}
-          </button>
+          </Back>
           <div data-part="train-case-head">
             <Picture
               set={set}
@@ -1873,14 +1981,6 @@ function Learn({
               <ol data-part="train-algs">
                 <AlgLine set={set} alg={WAITING_ALG} words={words} />
               </ol>
-              <button
-                type="button"
-                data-action="train-more"
-                tabIndex={-1}
-                disabled
-              >
-                {t.more(1)}
-              </button>
             </div>
           ) : current.algs.length === 0 ? (
             <>
@@ -1890,60 +1990,17 @@ function Learn({
             </>
           ) : (
             <>
-              <ol data-part="train-algs">
-                <AlgLine
-                  set={set}
-                  alg={myAlg(current, choices, set)}
-                  words={words}
-                />
-              </ol>
+              <AlgChoice
+                set={set}
+                c={current}
+                choices={choices}
+                words={words}
+                from={mineAt(current)}
+                tabIndex={caseTabIndex}
+                onChoose={(moves) => onChoose(current, moves)}
+              />
               {actions}
               {recognise}
-              {otherAlgs(current, choices, set).length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    tabIndex={caseTabIndex}
-                    data-action="train-more"
-                    aria-expanded={more}
-                    onClick={() => setMore(!more)}
-                  >
-                    {t.more(otherAlgs(current, choices, set).length)}
-                  </button>
-                  {more && (
-                    <ol data-part="train-algs" data-others="">
-                      {otherAlgs(current, choices, set).map((alg) => (
-                        <AlgLine
-                          key={alg.moves}
-                          set={set}
-                          alg={alg}
-                          words={words}
-                          from={mineAt(current)}
-                        >
-                          <button
-                            type="button"
-                            tabIndex={caseTabIndex}
-                            data-action="train-use"
-                            onClick={(event) => {
-                              // The chosen line moves up and its Use goes: the keyboard
-                              // stays on the word that lists the others.
-                              event.currentTarget
-                                .closest('[data-part="train-case"]')
-                                ?.querySelector<HTMLElement>(
-                                  '[data-action="train-more"]',
-                                )
-                                ?.focus();
-                              onChoose(current, alg.moves);
-                            }}
-                          >
-                            {t.use}
-                          </button>
-                        </AlgLine>
-                      ))}
-                    </ol>
-                  )}
-                </>
-              )}
             </>
           )}
         </article>

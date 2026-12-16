@@ -27,6 +27,7 @@ import {
 } from "./link";
 import { hardwareWords } from "./words";
 import "./hardware.css";
+import { Back } from "../screens/Back";
 
 const LIMIT = 30_000;
 
@@ -205,9 +206,7 @@ export function Capture({ language }: { language: "en" | "ru" }) {
 
   return (
     <main data-part="hardware-capture" data-look="page" data-no-timer>
-      <a href="#/" data-look="back">
-        {t.back}
-      </a>
+      <Back href="#/">{t.back}</Back>
       <h1>{t.title}</h1>
       <ul data-part="capture-rows" data-look="group">
         <li>

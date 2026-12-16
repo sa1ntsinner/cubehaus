@@ -25,6 +25,7 @@ import "../design/settings.css";
 import "../design/account.css";
 import "../design/profile.css";
 import { accountWords } from "../account/words";
+import { Back } from "../screens/Back";
 import { ShareButton } from "../screens/ShareButton";
 import type { Text } from "../text";
 import { type Seen, type SocialClient, SocialError } from "./client";
@@ -167,9 +168,9 @@ function Profile({ words, account, social, stats }: Props) {
       data-screen="profile"
       data-no-timer
     >
-      <a href={origin} data-action="settings-close" data-look="back" data-back>
+      <Back href={origin} data-action="settings-close">
         {back}
-      </a>
+      </Back>
       <ProfileView
         model={model}
         language={language}
@@ -326,14 +327,9 @@ function ProfileEdit({ words, account, social }: Props) {
         data-screen="account"
         data-no-timer
       >
-        <a
-          href="#/profile"
-          data-action="settings-close"
-          data-look="back"
-          data-back
-        >
+        <Back href="#/profile" data-action="settings-close">
           {t.title}
-        </a>
+        </Back>
         <h1>{t.title}</h1>
         <p data-part="profile-actions">
           <a href="#/settings/account" data-look="plate" data-weight="primary">
@@ -350,14 +346,9 @@ function ProfileEdit({ words, account, social }: Props) {
       data-view="profile-edit"
       data-no-timer
     >
-      <a
-        href="#/profile"
-        data-action="settings-close"
-        data-look="back"
-        data-back
-      >
+      <Back href="#/profile" data-action="settings-close">
         {t.title}
-      </a>
+      </Back>
       <h1>{t.title}</h1>
       <div data-part="profile-photo-row">
         <Photo src={photo} name={name} handle={wanted || null} />
@@ -607,14 +598,9 @@ function People({ words, account, social }: Props) {
       data-view="people"
       data-no-timer
     >
-      <a
-        href="#/profile"
-        data-action="settings-close"
-        data-look="back"
-        data-back
-      >
+      <Back href="#/profile" data-action="settings-close">
         {t.title}
-      </a>
+      </Back>
       <h1>{t.people}</h1>
       {signedIn ? (
         <>
@@ -789,14 +775,9 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
       data-screen="profile"
       data-no-timer
     >
-      <a
-        href="#/people"
-        data-action="settings-close"
-        data-look="back"
-        data-back
-      >
+      <Back href="#/people" data-action="settings-close">
         {t.people}
-      </a>
+      </Back>
       {(!handle || missing) && (
         <p data-part="profile-missing">
           {missing && missing !== "not_found" ? t.error(missing) : t.missing}

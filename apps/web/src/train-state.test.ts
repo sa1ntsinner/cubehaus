@@ -317,7 +317,7 @@ test("the 2×2's swapped bottoms are named in the interface's language, in the s
   ).toBe("Сосед 3");
 });
 
-test("a case whose main algorithm changed keeps the one chosen as mine, and says how many others there are", () => {
+test("a case whose main algorithm changed keeps the one chosen as mine, and lists the others", () => {
   // PLL E: the lists put the algorithm cubers use first and kept what shipped before.
   const e = trainerSet("pll").find((c) => c.label === "E");
   if (!e) throw new Error("no E");
@@ -328,8 +328,8 @@ test("a case whose main algorithm changed keeps the one chosen as mine, and says
   const others = otherAlgs(e, stored, "pll");
   expect(others).toHaveLength(e.algs.length - 1);
   expect(others[0]?.moves).toBe(e.algs[0]?.moves);
-  expect(texts.en.train.more(3)).toBe("3 more");
-  expect(texts.ru.train.more(3)).toBe("Ещё 3");
+  expect(texts.en.train.algorithm).toBe("Algorithm");
+  expect(texts.ru.train.algorithm).toBe("Алгоритм");
   // Nothing chosen: the new main leads, the others after it.
   expect(otherAlgs(e, {}, "pll")).toHaveLength(e.algs.length - 1);
 });

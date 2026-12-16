@@ -121,3 +121,67 @@ export function leaveTour(win: Window = window): void {
   win.addEventListener("popstate", step);
   step();
 }
+
+/** A level inside one screen that has no address of its own (an open case on a phone). */
+const LEVEL = "cubehausLevel";
+
+/** The level the entry in view stands for, if it is one. */
+export function levelHere(win: Window = window): string | null {
+  const level = state(win)?.[LEVEL];
+  return typeof level === "string" ? level : null;
+}
+
+/**
+ * Opens a level inside the screen in view as an entry of the same address, so the
+ * system's Back, the browser's swipe, the way back and a swipe from the left edge all
+ * lead to the level under it (DESIGN.md section 17c, *The way back*). The entry counts
+ * one more step to the timer, so the timer's way back still steps over all of them.
+ */
+export function openLevel(name: string, win: Window = window): void {
+  if (levelHere(win) === name) return;
+  const depth = depthHere(win);
+  win.history.pushState(
+    {
+      ...(state(win) ?? {}),
+      [DEPTH]: depth > 0 ? depth + 1 : 0,
+      [LEVEL]: name,
+    },
+    "",
+  );
+}
+
+/**
+ * Closes a level opened by `openLevel`: back in the history when its entry is in view
+ * (the owner hears `popstate` and closes it); `true` when that is on its way.
+ */
+export function closeLevel(name: string, win: Window = window): boolean {
+  if (levelHere(win) !== name) return false;
+  win.history.back();
+  return true;
+}
+
+/**
+ * The screen a nested one goes back to, where its way back names one (Settings › Account
+ * to Settings, a person to People, Weak spots to Today); null where the way back is the
+ * timer's.
+ */
+export function parentOf(route: string): string | null {
+  if (route === "#/settings/account" || route.startsWith("#/settings/account/"))
+    return "#/settings";
+  if (route === "#/profile/edit" || route === "#/people") return "#/profile";
+  if (/^#\/u\/[^/]+$/.test(route)) return "#/people";
+  if (route === "#/weak") return "#/today";
+  return null;
+}
+
+/**
+ * A nested screen opened straight from the timer (the command palette, a goal): its
+ * parent's entry is put under it, so the history reads timer, parent, screen and the
+ * system's Back goes where the way back does. Returns the screen's new depth.
+ */
+export function standOnParent(parent: string, win: Window = window): number {
+  const here = win.location.hash;
+  win.history.replaceState({ ...(state(win) ?? {}), [DEPTH]: 1 }, "", parent);
+  win.history.pushState({ ...(state(win) ?? {}), [DEPTH]: 2 }, "", here);
+  return 2;
+}

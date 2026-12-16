@@ -68,7 +68,8 @@ dialog:is(
     env(safe-area-inset-top)
   );
   left: max(var(--close-left), env(safe-area-inset-left));
-  margin: 0;
+  /* The way back's own inline margin stays: its chevron on the column's line. */
+  margin-block: 0;
 }
 /* Many sessions scroll the switch: its way back stays where it is, on the ground. */
 dialog[data-part="switch"] > [data-action="dialog-close"] {

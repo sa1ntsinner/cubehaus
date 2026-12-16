@@ -34,6 +34,8 @@ import {
 } from "./spots";
 import { type WeakWords, weakWords } from "./words";
 import "./weak.css";
+import { Back } from "../screens/Back";
+import { Chevron } from "../screens/Chevron";
 
 type Language = "en" | "ru";
 const WINDOW_IDS = WINDOWS.map(String) as readonly WindowId[];
@@ -282,9 +284,7 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
       tabIndex={-1}
     >
       <nav>
-        <a href="#/today" data-back data-look="back">
-          {t.back}
-        </a>
+        <Back href="#/today">{t.back}</Back>
       </nav>
       <header data-part="weak-heading">
         <h1>{t.title}</h1>
@@ -343,20 +343,4 @@ function noteOf(verdict: string, t: WeakWords) {
   if (verdict === "clear") return t.clear;
   if (verdict === "thin") return t.thin;
   return t.empty;
-}
-
-function Chevron() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M9 6l6 6-6 6" />
-    </svg>
-  );
 }

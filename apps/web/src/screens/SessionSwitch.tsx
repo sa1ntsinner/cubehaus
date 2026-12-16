@@ -28,6 +28,7 @@ import { formatFileResult } from "./file-result";
 import "../design/sheet.css";
 import "../design/switch.css";
 import { dateFormat } from "../intl";
+import { Back } from "./Back";
 
 type Row = Session & { last: Solve | null };
 
@@ -239,14 +240,9 @@ export function SessionSwitch({
           onClose();
       }}
     >
-      <button
-        type="button"
-        data-action="dialog-close"
-        data-look="back"
-        onClick={() => onClose()}
-      >
+      <Back data-action="dialog-close" onClick={() => onClose()}>
         {words.backToTimer}
-      </button>
+      </Back>
       <label data-part="switch-find" data-look="field">
         <span aria-hidden="true">›</span>
         <input

@@ -139,15 +139,20 @@ export function ProgressCoach({
         </ol>
       )}
       {insights.length > SHOWN && (
-        <button
-          data-look="word"
-          type="button"
-          data-action="coach-more"
-          aria-expanded={all}
-          onClick={() => setAll(!all)}
-        >
-          {all ? words.fewer : words.more(insights.length - SHOWN)}
-        </button>
+        // The rest of the findings, as the key list and the look board open theirs: one
+        // compact plate, All or Fewer, no count and no fold mark (owner, 2026-12-16).
+        <p data-part="coach-all">
+          <button
+            type="button"
+            data-action="coach-more"
+            data-look="plate"
+            data-size="compact"
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
+          >
+            {all ? words.fewer : words.all}
+          </button>
+        </p>
       )}
     </section>
   );

@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./trainer": "./src/trainer.ts",
+    "./base": "./src/base.ts",
     "./ollcp": "./src/ollcp-set.ts",
     "./recognition": "./src/recognition.ts",
     "./rivals": "./src/rivals.ts",
@@ -17,6 +18,10 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
+    "layers": "node --import ./scripts/resolve.mjs scripts/layers.ts",
+    "release:algs": "node --import ./scripts/resolve.mjs scripts/release.ts",
+    "pairs": "node --import ./scripts/resolve.mjs scripts/pairs.ts",
+    "base": "node --import ./scripts/resolve.mjs scripts/base.ts",
     "score": "node --import ./scripts/resolve.mjs scripts/score.ts"
   },
   "dependencies": {

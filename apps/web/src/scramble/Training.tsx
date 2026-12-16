@@ -13,6 +13,7 @@ import { CaseDiagram } from "./TrainingDiagrams";
 import { isChoosing, type TrainingProfile } from "./training-client";
 import "../design/sheet.css";
 import "../design/training.css";
+import { Back } from "../screens/Back";
 
 /**
  * Drill scrambles for 3×3: the sheet that picks one, and the line under the scramble
@@ -186,14 +187,9 @@ export function Training({
         }
       }}
     >
-      <button
-        type="button"
-        data-action="dialog-close"
-        data-look="back"
-        onClick={onClose}
-      >
+      <Back data-action="dialog-close" onClick={onClose}>
         {words.timer}
-      </button>
+      </Back>
       <h1 id={titleId}>{t.title}</h1>
       <div data-part="training-body">
         <fieldset

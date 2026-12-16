@@ -9,6 +9,7 @@ import { connectHardware, disconnectHardware } from "./connect";
 import { type HardwareKind, linkState, watchLink } from "./link";
 import { hardwareWords, statusWord } from "./words";
 import "./hardware.css";
+import { Back } from "../screens/Back";
 
 /** Settings › Timer: what starts the timer, and the connection when it is outside. */
 export function HardwareRows({
@@ -211,14 +212,9 @@ function ConnectSheet({
       }}
     >
       <section>
-        <button
-          type="button"
-          data-action="dialog-close"
-          data-look="back"
-          onClick={onClose}
-        >
+        <Back data-action="dialog-close" onClick={onClose}>
           {words.back}
-        </button>
+        </Back>
         <h1 id="hardware-title">{words.title[kind]}</h1>
         {!blocked && <p data-part="hardware-plug">{words.plug[kind]}</p>}
         {microphones.length > 0 && (

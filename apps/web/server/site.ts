@@ -103,12 +103,20 @@ export function siteHeaders(url: URL, status: number): Record<string, string> {
   if (url.protocol !== "https:") delete headers["Strict-Transport-Security"];
   if (url.pathname.startsWith("/assets/") && (status === 200 || status === 304))
     headers["Cache-Control"] = immutable;
+  if (
+    url.pathname.startsWith("/algs/v1/") &&
+    (status === 200 || status === 304)
+  ) {
+    headers["Access-Control-Allow-Origin"] = "*";
+    if (url.pathname.startsWith("/algs/v1/sha256/"))
+      headers["Cache-Control"] = immutable;
+  }
   return headers;
 }
 
 /**
  * The `_headers` file of the build: the same headers for the files Cloudflare serves
- * without the Worker. Two rules (the limit is 100), each line under 2,000 characters.
+ * without the Worker. Four rules (the limit is 100), each line under 2,000 characters.
  * Everything else keeps Cloudflare's `public, max-age=0, must-revalidate`.
  */
 export function headersFile(): string {
@@ -116,7 +124,7 @@ export function headersFile(): string {
     `${path}\n${Object.entries(headers)
       .map(([name, value]) => `  ${name}: ${value}\n`)
       .join("")}`;
-  return `# Made by the build from apps/web/server/site.ts.\n${block("/*", everyResponse)}${block("/assets/*", { "Cache-Control": immutable })}`;
+  return `# Made by the build from apps/web/server/site.ts.\n${block("/*", everyResponse)}${block("/assets/*", { "Cache-Control": immutable })}${block("/algs/v1/*", { "Access-Control-Allow-Origin": "*" })}${block("/algs/v1/sha256/*", { "Cache-Control": immutable })}`;
 }
 
 /** Screen names typed as a path: the app's address for each. */

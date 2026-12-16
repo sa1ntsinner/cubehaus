@@ -46,6 +46,8 @@ const en = {
   recon: {
     title: "Reconstruction",
     back: "Back to the solve",
+    // The way back's word where the head names no solve (an own scramble).
+    backWord: "Solve",
     solved: "Solved",
     notSolved: "Not solved",
     off: (n: number) => (n === 1 ? "1 piece off" : `${n} pieces off`),
@@ -361,8 +363,8 @@ const en = {
         .filter(Boolean)
         .join(", "),
     noAlg: "No algorithm yet.",
-    more: (n: number) => `${n} more`,
-    use: "Choose",
+    // The name of the case's algorithm choice, read before the line it shows.
+    algorithm: "Algorithm",
     preparing: "// preparing a scramble",
     recognition: "recognition",
     median: "median",
@@ -1411,6 +1413,7 @@ const ru: Text = {
   recon: {
     title: "Реконструкция",
     back: "Назад к сборке",
+    backWord: "Сборка",
     solved: "Собрано",
     notSolved: "Не собрано",
     off: (n) => `Не на месте: ${n}`,
@@ -1696,8 +1699,7 @@ const ru: Text = {
         .filter(Boolean)
         .join(", "),
     noAlg: "Алгоритма пока нет.",
-    more: (n: number) => `Ещё ${n}`,
-    use: "Выбрать",
+    algorithm: "Алгоритм",
     preparing: "// готовлю скрамбл",
     recognition: "узнавание",
     median: "медиана",

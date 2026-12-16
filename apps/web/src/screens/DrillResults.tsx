@@ -4,6 +4,7 @@ import { useEdgeBack } from "../feel/edge-back";
 import type { ResultsWords } from "./drill-results-words";
 import "../design/sheet.css";
 import "../design/drill-results.css";
+import { Back } from "./Back";
 
 export type ResultRow = {
   mastery: Mastery;
@@ -171,14 +172,9 @@ export function DrillResults({
         onClose();
       }}
     >
-      <button
-        type="button"
-        data-action="dialog-close"
-        data-look="back"
-        onClick={back}
-      >
+      <Back data-action="dialog-close" onClick={back}>
         {t.close}
-      </button>
+      </Back>
       <div data-part="results-box">
         <header data-part="results-head">
           <h2>

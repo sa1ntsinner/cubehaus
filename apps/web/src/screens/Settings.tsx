@@ -82,6 +82,7 @@ import {
   stepSize,
   VIEW_PARTS,
 } from "../view-size";
+import { Back } from "./Back";
 import { type DataControl, useDataFiles } from "./data-files";
 import { ImportPreviewPanel } from "./Import";
 import { Segmented } from "./Segmented";
@@ -1327,14 +1328,9 @@ export function Settings({
         data-screen="account"
         data-no-timer
       >
-        <a
-          href="#/settings"
-          data-action="settings-close"
-          data-look="back"
-          data-back
-        >
+        <Back href="#/settings" data-action="settings-close">
           {t.title}
-        </a>
+        </Back>
         <h1>{accountTitle}</h1>
         <AccountSettings
           key={route}
@@ -1357,9 +1353,9 @@ export function Settings({
       data-layout={wide ? "sidebar" : "tabs"}
       data-no-timer
     >
-      <a href="#/" data-action="settings-close" data-look="back" data-back>
+      <Back href="#/" data-action="settings-close">
         {words.backToTimer}
-      </a>
+      </Back>
       <header data-part="settings-heading">
         <h1>{t.title}</h1>
         <AccountPill

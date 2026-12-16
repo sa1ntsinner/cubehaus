@@ -32,6 +32,7 @@ import "../design/account.css";
 import { Group } from "../screens/SettingsGroup";
 import { isWide, watchWide } from "../screens/wide";
 import type { SocialClient } from "../social/client";
+import { count } from "../usage/count";
 import { AccountIdentity } from "./AccountIdentity";
 
 /** Whether the browser says it has a connection: sign-in needs one. */
@@ -307,6 +308,7 @@ export function AccountSettings({
               email,
               key: await passwordKey(password, email, "new"),
             });
+            count("account:signup");
           } catch {
             throw problem;
           }

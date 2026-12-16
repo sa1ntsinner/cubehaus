@@ -31,6 +31,8 @@ const TOKEN_PATHS: [&str; 3] = ["/api/auth/login", "/api/auth/handoff", "/api/au
 /// Answers after which the session is gone.
 const END_PATHS: [&str; 2] = ["/api/auth/logout", "/api/auth/delete"];
 /// Requests that may name a provider waiting to be linked.
+/// The anonymous usage counts (apps/web/server/usage.ts): sent without the session token.
+const USAGE_PATH: &str = "/api/usage";
 const PENDING_PATHS: [&str; 3] = ["/api/auth/login", "/api/auth/pending", "/api/auth/handoff"];
 
 struct Waiting {
@@ -68,7 +70,11 @@ fn lower_word(text: &str) -> bool {
 
 /// Only the account's own endpoints, on the site's own host.
 pub fn allowed(path: &str) -> bool {
-    if path == "/api/wca/records" || path == "/api/sync/push" || path == "/api/sync/pull" {
+    if path == "/api/wca/records"
+        || path == "/api/sync/push"
+        || path == "/api/sync/pull"
+        || path == USAGE_PATH
+    {
         return true;
     }
     if let Some(cursor) = path.strip_prefix("/api/sync/pull?cursor=") {
@@ -169,7 +175,10 @@ impl Account {
             client.get(&url)
         };
         request = request.header("Accept", "application/json");
-        if let Some(token) = read_token() {
+        // The usage counts are anonymous: they never carry the account's token.
+        if route != USAGE_PATH
+            && let Some(token) = read_token()
+        {
             request = request.header("Authorization", format!("Bearer {token}"));
         }
         if PENDING_PATHS.contains(&route.as_str())
@@ -362,6 +371,7 @@ mod tests {
             "/api/sync/push",
             "/api/sync/pull?cursor=42",
             "/api/wca/records",
+            "/api/usage",
             "/api/social/me",
             "/api/social/photo",
             "/api/social/user?h=ann_lee9",
@@ -379,6 +389,8 @@ mod tests {
             "/api/social/myphoto?id=0123456789abcdef0123456789abcdef&x=1",
             "/api/social/me/x",
             "/api/admin/profile",
+            "/api/usage?x=1",
+            "/api/usage/x",
             "/api/pad/x",
             "/api/auth/../pad",
             "/api/auth/a/b/c",

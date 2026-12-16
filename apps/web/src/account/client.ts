@@ -3,6 +3,7 @@ import type { SourceDecision, SourcePlan } from "@cubehaus/sync/choice";
 import { deriveClientKey, passwordProblem } from "@cubehaus/sync/credential";
 import { backupFileName, handOff } from "../backup-file";
 import type { SyncDb } from "../db/client";
+import { count } from "../usage/count";
 import { type DeviceKind, givenByApp, kindOf, platformOf } from "./device-name";
 import { accountBackup } from "./download";
 import {
@@ -215,6 +216,7 @@ export function createAccountClient(
     } catch {
       /* Cookies still work when localStorage is unavailable. */
     }
+    if (account && !snapshot.account) count("account:signin");
     publish({
       account,
       ...(account
@@ -358,7 +360,10 @@ export function createAccountClient(
         await pull();
       }
       signal.throwIfAborted();
-      if (!info.attached) await database.finish();
+      if (!info.attached) {
+        await database.finish();
+        count("sync:first");
+      }
       if (refresh) {
         await onRemoteChange();
         refresh = false;

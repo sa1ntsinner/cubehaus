@@ -10,7 +10,9 @@
 // `pnpm --filter @cubehaus/desktop tauri icon src-tauri/app-icon.png --ios-color '#000000'`.
 // After Tauri generates the desktop assets, use `node scripts/icons.mjs --desktop-cuts`
 // from apps/web on macOS to apply the pixel cuts at 16 and 32 px.
-// The iPhone app's icons are apps/mobile/icon*.png, written here too.
+// The iPhone app's icons are apps/mobile/icon*.png, written here too, from their own
+// tuned drawing in scripts/mark/ios/ (thicker tiles, a round-capped roof, the mark larger;
+// 2026-12-16, owner): `node scripts/icons.mjs --ios` writes only those three.
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
@@ -65,15 +67,18 @@ const icons = [
   ["icon-512.png", 512, "mark", "square"],
   // Maskable: the mark inside the safe circle (80 % of the square).
   ["icon-maskable-512.png", 512, "mark", "square", 0.8],
-  // iPhone app: the mark on a full black square, which iOS rounds itself
-  // (apps/mobile/icon.png feeds the app icon set).
-  ["../../mobile/icon.png", 1024, "mark", "square"],
-  // Its dark appearance: the mark alone on a transparent square, over the background the
-  // system draws. Its tinted appearance: a grayscale image, which the default already is.
-  ["../../mobile/icon-dark.png", 1024, "mark", "clear"],
-  ["../../mobile/icon-tinted.png", 1024, "mark", "square"],
   // Desktop source: the mark on the macOS plate.
   ["../../desktop/src-tauri/app-icon.png", 1024, "mark", "mac", 824 / 1024],
+];
+
+// The iPhone app (apps/mobile/icon*.png feed the app icon set), from
+// its own drawing, not the shared mark. Default: the mark on a full black square, which
+// iOS rounds itself, no transparency. Dark: the mark alone on a transparent square, over
+// the background the system draws. Tinted: a grayscale image, which the default already is.
+const iosIcons = [
+  ["../../mobile/icon.png", "app-icon.svg", "square"],
+  ["../../mobile/icon-dark.png", "app-icon-glyph.svg", "clear"],
+  ["../../mobile/icon-tinted.png", "app-icon.svg", "square"],
 ];
 
 // favicon.ico, which a browser asks for by convention whatever the page declares: the 16
@@ -162,6 +167,7 @@ if (process.argv.includes("--desktop-cuts")) {
   process.exit(0);
 }
 
+const only = process.argv.includes("--ios");
 const preview = process.argv.indexOf("--preview");
 const out = (name) =>
   preview === -1
@@ -169,8 +175,8 @@ const out = (name) =>
     : `${process.argv[preview + 1]}-${name.split("/").pop()}`;
 
 // The SVG favicon, for browsers that take it: the 32 px cut, since a tab shows it small.
-writeFileSync(out("favicon.svg"), svg("mark-32", "round"));
-if (preview === -1)
+if (!only) writeFileSync(out("favicon.svg"), svg("mark-32", "round"));
+if (preview === -1 && !only)
   writeFileSync(here("../../desktop/icon.svg"), svg("mark", "round"));
 
 const mac = process.platform === "darwin";
@@ -178,12 +184,12 @@ const browser = await chromium.launch({
   ...(mac ? { channel: "chromium" } : {}),
   args: ["--use-angle=metal", ...(mac ? ["--enable-gpu"] : [])],
 });
-for (const [name, size, mark, ground, scale] of icons) {
+async function render(name, size, drawing, ground) {
   const tab = await browser.newPage({
     viewport: { width: size, height: size },
   });
   await tab.setContent(
-    `<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg(mark, ground, scale)}`,
+    `<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${drawing}`,
   );
   writeFileSync(
     out(name),
@@ -191,5 +197,15 @@ for (const [name, size, mark, ground, scale] of icons) {
   );
   await tab.close();
 }
+if (!only)
+  for (const [name, size, mark, ground, scale] of icons)
+    await render(name, size, svg(mark, ground, scale), ground);
+for (const [name, file, ground] of iosIcons)
+  await render(
+    name,
+    1024,
+    readFileSync(here(`mark/ios/${file}`), "utf8"),
+    ground,
+  );
 await browser.close();
-if (preview === -1) webIco();
+if (preview === -1 && !only) webIco();

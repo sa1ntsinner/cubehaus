@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Choice } from "../screens/Choice";
 import type { Settings } from "../settings";
+import { PHONE_APP_URL } from "../support-config";
 import { bluetoothReach } from "./bluetooth";
 import { connectHardware, disconnectHardware } from "./connect";
 import { type HardwareKind, linkState, watchLink } from "./link";
@@ -90,6 +91,20 @@ export function HardwareRows({
             >
               {live ? words.disconnect : words.connect}
             </button>
+          )}
+          {/* An iPhone browser has no Bluetooth: the app that has it, one tap away. */}
+          {blocked === "needsApp" && (
+            <a
+              href={PHONE_APP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-action="phone-app"
+              data-look="plate"
+              data-size="compact"
+              aria-describedby="hardware-label"
+            >
+              {words.getApp}
+            </a>
           )}
         </li>
       )}

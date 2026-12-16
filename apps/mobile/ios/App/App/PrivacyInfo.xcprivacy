@@ -8,7 +8,12 @@
   sessions and settings (Other User Content), the profile's name and the name a sign-in
   service shares (Name), the profile photo and the copy of a sign-in service's picture
   (Photos or Videos), and the person's own activity record when it syncs (Product
-  Interaction). Nothing is used for tracking, advertising or analytics. The session token lives in the Keychain.
+  Interaction). Unless turned off in Settings › Data, the app also sends anonymous usage
+  counts (apps/web/server/usage.ts): how often each screen and feature was used, with the
+  app's version and language, never with the account's token; the server keeps only daily
+  sums. Apple's form has one answer per type, and Product Interaction is already linked
+  through the synced activity record, so the type stays linked and gains the Analytics
+  purpose. Nothing is used for tracking or advertising. The session token lives in the Keychain.
   What the app does with the hardware collects nothing: a wired timer heard through the
   microphone is decoded on the device and the sound is neither kept nor sent, and
   Bluetooth talks only to the timer. Paired as a pad, the phone's presses pass through
@@ -98,6 +103,7 @@
 			<key>NSPrivacyCollectedDataTypePurposes</key>
 			<array>
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+				<string>NSPrivacyCollectedDataTypePurposeAnalytics</string>
 			</array>
 		</dict>
 	</array>

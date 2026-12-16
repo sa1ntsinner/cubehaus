@@ -239,6 +239,7 @@ const [SolveWindow, warmSolve] = warm(() =>
 );
 
 import type { AverageRequest } from "./screens/AverageWindow";
+import { count, countRoute } from "./usage/count";
 
 // Warmed while a solve is open: its ao5 and ao12 swap to it with no frame of waiting.
 const [AverageWindow, warmAverage] = warm(() =>
@@ -696,8 +697,10 @@ export function App({
     // Each entry a screen over the timer stands on knows how far back the timer is, so
     // its way back goes back in the history instead of adding to it (navigation.ts).
     let depth = noteRoute(null, layerOf(shown), 0);
+    count("open");
     const update = () => {
       const next = location.hash;
+      countRoute(next);
       const from = layerOf(shown);
       const to = layerOf(next);
       const same = screenOf(shown) === screenOf(next);

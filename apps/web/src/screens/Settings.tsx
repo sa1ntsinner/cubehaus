@@ -32,7 +32,7 @@ import { backToTimer, replaceRoute } from "../navigation";
 import type { HostPad } from "../pad/host";
 import { PairingRows } from "../pad/PairingRows";
 import type { SocialClient } from "../social/client";
-import { supportLinks } from "../support-config";
+import { PHONE_APP_BETA, PHONE_APP_URL, supportLinks } from "../support-config";
 import { Choice } from "./Choice";
 import { Group } from "./SettingsGroup";
 import "../design/settings.css";
@@ -73,6 +73,7 @@ import type { Text } from "../text";
 import { isThemeChoice, type ThemeChoice } from "../theme";
 import { BASE_TOKENS, resolvedTokens } from "../theme-editor";
 import { tourWords } from "../tour-words";
+import { UsageRow } from "../usage/UsageRow";
 import { appVersion } from "../version";
 import {
   DEFAULT_SIZES,
@@ -110,6 +111,7 @@ const holdChoices = [0, 100, 200, 300, 400, 500, 550, 600, 700, 800, 900, 1000];
 function LinkRow({
   setting,
   label,
+  value,
   href,
   action,
   external,
@@ -118,6 +120,8 @@ function LinkRow({
 }: {
   setting?: string;
   label: string;
+  /** A word at the row's end, before its mark, quiet. */
+  value?: string;
   href?: string;
   action?: string;
   external?: boolean;
@@ -127,6 +131,7 @@ function LinkRow({
   const inner = (
     <>
       <span>{label}</span>
+      {value && <span data-part="row-value">{value}</span>}
       <span
         data-part="row-mark"
         data-kind={external ? "out" : "in"}
@@ -1751,6 +1756,7 @@ export function Settings({
                   language={words.language}
                   disabled={!dataEnabled}
                 />
+                <UsageRow language={words.language} />
               </Group>
               <Group id="files" title={t.importExport} part="data">
                 <li
@@ -1855,12 +1861,15 @@ function AccountOffer({
 }
 
 /**
- * The privacy, rules and licences pages and the version, ahead of Support.
+ * The iPhone app (website and desktop only), the privacy, rules and licences pages and
+ * the version, ahead of Support.
  */
 function AboutRows({
   words,
 }: {
   words: {
+    phoneApp: string;
+    phoneAppBeta: string;
     privacy: string;
     rules: string;
     licences: string;
@@ -1869,6 +1878,19 @@ function AboutRows({
 }) {
   return (
     <>
+      {/* Where a person on the web or a computer looks for the phone app. Inside it, the
+          row would offer the app to itself, so it is not there (nor in the store shots,
+          which are taken in it). */}
+      {!inPhoneApp() && (
+        <LinkRow
+          setting="phone-app"
+          label={words.phoneApp}
+          {...(PHONE_APP_BETA && { value: words.phoneAppBeta })}
+          href={PHONE_APP_URL}
+          action="phone-app"
+          external
+        />
+      )}
       <LinkRow
         setting="privacy"
         label={words.privacy}

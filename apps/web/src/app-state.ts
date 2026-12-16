@@ -84,6 +84,7 @@ import {
   type ThemeDocument,
 } from "./theme-document";
 import { createUndoStack, type UndoEntry, type UndoOfferKind } from "./undo";
+import { count, countSetting, countSolve, countTimer } from "./usage/count";
 
 const defaultPageSize = 200;
 /**
@@ -1120,6 +1121,8 @@ export function createAppState(
       // Journal in the same input turn, before any async database work.
       journal.add(solve);
       activity.solve(solve);
+      countSolve(current?.event);
+      if (settings.entry === "timer") countTimer(settings.timerInput);
       if (solve.repeatOf !== undefined) {
         // Another attempt on the repeated scramble: listed and on show at once.
         if (again?.root.id === solve.repeatOf) {
@@ -1169,6 +1172,7 @@ export function createAppState(
         const result = await importFile(file).catch(() => undefined);
         outcome = result;
         if (!result || "formatError" in result) return;
+        count("import");
         if ("backup" in result) {
           await rereadRestored(db);
           return;
@@ -1200,6 +1204,7 @@ export function createAppState(
         await activity.flush();
         text = await exportBackup();
       });
+      if (text !== undefined) count("export");
       if (text === undefined) throw new Error("The backup failed");
       return text;
     },
@@ -1221,6 +1226,7 @@ export function createAppState(
         if (store) await flush(store);
         result = await exportFile(format, sessionId, settings.precision);
       });
+      if (result) count("export");
       if (!result) throw new Error("The export failed");
       return result;
     },
@@ -1240,6 +1246,7 @@ export function createAppState(
         await flush(db);
         outcome = await restoreBackup(file);
         if ("problem" in outcome) return;
+        count("import");
         await rereadRestored(db);
       });
       if (!outcome) throw new Error("The restore failed");
@@ -1430,10 +1437,12 @@ export function createAppState(
         // A setting of solving changed in a session is a choice made in it: the
         // session stays after an import.
         if (sessionId) await db.sessions.adopt(sessionId);
+        const next = typeof value === "function" ? value(settings[key]) : value;
+        if (next !== settings[key]) countSetting(key, next);
         await changeSetting(
           db.settings,
           key,
-          typeof value === "function" ? value(settings[key]) : value,
+          next,
           sessionId,
           sessions.find((session) => session.id === sessionId)?.event,
         );

@@ -23,6 +23,7 @@ import { pageBatches, pageEnd } from "./page";
 import { passkeyApi } from "./passkey";
 import { ApiError, type Context, type Env, json, readBody } from "./platform";
 import { adminApi, publicPage, socialApi, socialCleanup } from "./social";
+import { dayOf, turnDay, usageApi } from "./usage";
 
 /** Only the site's own host serves accounts; workers.dev and others do not. */
 const apiHosts = ["cubehaus.app", "127.0.0.1", "localhost"];
@@ -180,6 +181,9 @@ export async function handleApi(
         (await publicPage(request, env)) ??
         new Response("Not found", { status: 404 })
       );
+    // Usage counts answer every request with an empty 204 and make their own origin
+    // check, so a refused batch says nothing (server/usage.ts).
+    if (url.pathname === "/api/usage") return await usageApi(request, env);
     // The administrator's tool is not a browser: its key is its guard.
     if (url.pathname === "/api/admin/profile")
       return await adminApi(request, env);
@@ -225,6 +229,8 @@ export async function scheduled(_event: unknown, env: Env) {
   await cleanup(env);
   await nativeCleanup(env);
   await socialCleanup(env);
+  // A day with no visitor still loses yesterday's hashes and salt within the hour.
+  await turnDay(env, dayOf(Date.now()));
 }
 
 export default { fetch: handleApi, scheduled };

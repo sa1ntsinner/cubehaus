@@ -341,6 +341,13 @@
   --row-out: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9l6-6M4 3h5v5'/%3E%3C/svg%3E");
 }
 
+/* A word at a link row's end (the iPhone app's Beta), quiet, just before its mark. */
+[data-row="link"] > :is(a, button) > [data-part="row-value"] {
+  margin-inline-start: auto;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
 /* A value beside a row's name (the version), quiet. */
 [data-part="version-value"] {
   font: 500 calc(14px * var(--ts, 1)) var(--font-mono);

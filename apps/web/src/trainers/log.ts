@@ -12,13 +12,15 @@ import { STEADY_TICKS, ticksIn } from "./slow-coach";
  *   `scramble` the scramble, then after ` // ` the shortest cross's length, then after
  *   ` // ` the shortest xcross's, then after ` // ` the inspection in seconds, and from
  *   2026-12-10, when the person gave it, after ` // ` their own cross: its moves as typed
- *   and checked, or a bare count (cross-length.ts); `recogMs` the planning time, `execMs` the time the
+ *   and checked, or a bare count (cross-length.ts), and from 2026-12-16 after typed moves,
+ *   after ` // `, the holding they were read from (`DL`: yellow on top, orange in front); `recogMs` the planning time, `execMs` the time the
  *   cross took without looking; `grade` is `good` with all asked for solved, `hard` with
  *   the cross and not the pair, `again` without the cross.
  * - `tr-xcross`: `caseId` the level; `scramble` the scramble, then after ` // ` the
  *   solution typed (empty when the person solved on a real cube and said how it went),
  *   then after ` // ` the shortest xcross's length, then after ` // ` the inspection in
- *   seconds as for `tr-cross` (`8` for Worth it?'s own clock); `recogMs` the planning time.
+ *   seconds as for `tr-cross` (`8` for Worth it?'s own clock), and from 2026-12-16 after a
+ *   typed solution, after ` // `, the holding it was read from; `recogMs` the planning time.
  * - `tr-pair`: `caseId` the level, `scramble` the scramble and, after ` // `, the cross,
  *   `recogMs` the time to answer; `grade` is `good` with place and orientation right,
  *   `hard` with the place right alone, `again` otherwise.
@@ -76,6 +78,8 @@ export function xcrossAttempt(
     scramble: string;
     /** The solution typed and checked, when there was one. */
     solution: readonly string[] | null;
+    /** The holding the typed solution was read from (2026-12-16). */
+    holding?: string | null;
     best: number;
     planMs: number;
     solved: boolean;
@@ -90,7 +94,7 @@ export function xcrossAttempt(
       caseId: entry.level,
       mode: "scramble",
       auf: 0,
-      scramble: `${entry.scramble} // ${entry.solution?.join(" ") ?? ""} // ${entry.best} // ${entry.limit}`,
+      scramble: `${entry.scramble} // ${entry.solution?.join(" ") ?? ""} // ${entry.best} // ${entry.limit}${entry.solution?.length && entry.holding ? ` // ${entry.holding}` : ""}`,
       recogMs: Math.round(entry.planMs),
       missed: !entry.solved,
       grade: entry.solved ? "good" : "again",
@@ -99,8 +103,15 @@ export function xcrossAttempt(
   );
 }
 
-/** The length of the person's own cross: a count, and the moves when they were typed. */
-export type OwnCross = { count: number; moves: readonly string[] | null };
+/**
+ * The length of the person's own cross: a count, and the moves when they were typed, with
+ * the holding they were read from (top then front, `holding.ts`) when it is known.
+ */
+export type OwnCross = {
+  count: number;
+  moves: readonly string[] | null;
+  holding?: string | null;
+};
 
 export function crossAttempt(
   entry: {
@@ -121,9 +132,13 @@ export function crossAttempt(
   },
   at: number,
 ): TrainerAttempt {
+  // Typed moves keep the holding they were read from as a sixth part (2026-12-16).
+  const typed = entry.own?.moves?.length ? entry.own.moves.join(" ") : null;
   const own = !entry.own
     ? ""
-    : ` // ${entry.own.moves?.length ? entry.own.moves.join(" ") : entry.own.count}`;
+    : typed
+      ? ` // ${typed}${entry.own.holding ? ` // ${entry.own.holding}` : ""}`
+      : ` // ${entry.own.count}`;
   const all = entry.crossSolved && entry.pairSolved !== false;
   return {
     ...row(

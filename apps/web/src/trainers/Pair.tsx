@@ -1,12 +1,8 @@
+import { turnsFor } from "@cubehaus/algs/cross";
 import type { Face } from "@cubehaus/cube";
 import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
 import { SLOTS, type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
-import {
-  checkSolution,
-  scrambleFor,
-  type Tracked,
-  trackPair,
-} from "@cubehaus/cube/plan";
+import { scrambleFor, type Tracked, trackPair } from "@cubehaus/cube/plan";
 import {
   type FormEvent,
   useEffect,
@@ -18,11 +14,13 @@ import {
 import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
+import { readTyped } from "./fronts";
 import { LOG, pairAttempt } from "./log";
 import { type Placed, PlacePicker } from "./PlacePicker";
 import { Player } from "./Player";
 import {
   chance,
+  FrontPick,
   nextSeed,
   ProgressLine,
   Swatch,
@@ -31,6 +29,7 @@ import {
   type TrainerProps,
   useAttempts,
   useFocusOn,
+  useFrontChoice,
   usePlanClient,
   useShownTask,
   useStored,
@@ -104,6 +103,7 @@ export function Pair({ app, view, t }: TrainerProps) {
   const [note, setNote] = useState<string | null>(null);
   const [owning, setOwning] = useState(false);
   const [ownText, setOwnText] = useState("");
+  const [frontChoice, setFrontChoice] = useFrontChoice(app, view);
   // The short look after the cross: not yet shown, on show, or over.
   const [seen, setSeen] = useState<"before" | "showing" | "after">("before");
   const holding = holdingWithBottom(
@@ -394,7 +394,13 @@ export function Pair({ app, view, t }: TrainerProps) {
     );
   };
   const applyOwn = () => {
-    const checked = checkSolution(onScreen.held, ownText);
+    // Read from the front the person started from (found, or the one they fixed), then
+    // written for the scramble's own front, as the rest of the task is.
+    const read = readTyped(onScreen.held, holding, ownText, {
+      choice: frontChoice ?? "any",
+      rank: (each) => (each.cross ? 5 : each.edges),
+    });
+    const { checked } = read;
     if (
       !checked.moves ||
       !checked.cross ||
@@ -403,7 +409,7 @@ export function Pair({ app, view, t }: TrainerProps) {
       setNote(t.p.ownBad);
       return;
     }
-    changeCross(checked.moves);
+    changeCross(turnsFor(checked.moves, read.holding, holding));
   };
 
   const shownSlot = choosing ? (done ? bestSlot : null) : onScreen.slot;
@@ -490,7 +496,14 @@ export function Pair({ app, view, t }: TrainerProps) {
             </p>
           )}
           {owning && !done && (
-            <p data-part="tr-own">
+            <div data-part="tr-own">
+              <FrontPick
+                holding={holding}
+                choice={frontChoice ?? "any"}
+                found={null}
+                onChange={setFrontChoice}
+                t={t}
+              />
               <input
                 data-part="tr-field"
                 type="text"
@@ -517,7 +530,7 @@ export function Pair({ app, view, t }: TrainerProps) {
               >
                 {t.p.useOwn}
               </button>
-            </p>
+            </div>
           )}
         </div>
         <div data-part="tr-main">

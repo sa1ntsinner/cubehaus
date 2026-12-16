@@ -54,6 +54,8 @@ export interface Seed {
   splits?: boolean;
   /** `bulk=N`: N more made-up solves, older than the rest, in the open session (a full one). */
   bulk?: number;
+  /** `final=MS`: the time a stopped or running state shows, for the figures' shots. */
+  final?: number;
 }
 
 const stoppedTimes: Partial<Record<string, number>> = {
@@ -170,7 +172,10 @@ const fixtureEvents: Partial<Record<string, EventId>> = {
   "average-four": "444",
 };
 
-function timerFor(state: string): Pick<Seed, "phase" | "timer"> {
+function timerFor(
+  state: string,
+  final?: number,
+): Pick<Seed, "phase" | "timer"> {
   const inspect = inspectionStates[state as keyof typeof inspectionStates];
   if (inspect !== undefined)
     return {
@@ -211,7 +216,7 @@ function timerFor(state: string): Pick<Seed, "phase" | "timer"> {
     case "record":
     case "too-short": {
       const elapsedMs =
-        stoppedTimes[state] ?? (state === "running" ? 8_437 : 42);
+        final ?? stoppedTimes[state] ?? (state === "running" ? 8_437 : 42);
       const inspection = stoppedInspection(state);
       const steps: TimerInput[] = [];
       if (inspection !== null) {
@@ -263,11 +268,13 @@ export function parseSeed(search: string): Seed | undefined {
     ? eventState
     : (fixtureEvents[state] ?? "333");
   const theme = params.get("theme");
-  const timer = timerFor(state);
+  const final = Number(params.get("final"));
+  const timer = timerFor(state, final > 0 ? final : undefined);
   const rows = Number(params.get("rows"));
   return {
     ...(eventState && rows > 0 ? { rows: Math.min(60, rows) } : {}),
     ...(params.get("splits") === "1" ? { splits: true } : {}),
+    ...(final > 0 ? { final } : {}),
     ...(Number(params.get("bulk")) > 0
       ? { bulk: Math.min(20_000, Math.floor(Number(params.get("bulk")))) }
       : {}),
@@ -308,6 +315,10 @@ export function parseSeed(search: string): Seed | undefined {
       precision: state === "wide-time" ? 3 : 2,
       // The widest running figure under ten minutes: `4:02.87`.
       ...(state === "running-minutes" && { running: "hundredths" as const }),
+      // `running=hidden` and the others: what the running time shows.
+      ...(isRunning(params.get("running")) && {
+        running: params.get("running") as Settings["running"],
+      }),
       splits: params.get("splits") === "1" ? "three" : DEFAULT_SETTINGS.splits,
       inspection:
         state.startsWith("two-hand-") ||
@@ -471,6 +482,12 @@ const reconTexts: Partial<Record<string, string | null>> = {
   ].join("\n"),
 };
 
+const isRunning = (value: string | null) =>
+  value === "hundredths" ||
+  value === "tenths" ||
+  value === "seconds" ||
+  value === "hidden";
+
 export function seededSolves(seed: Seed, sessionId: string): Solve[] {
   const { state, event } = seed;
   if (state === "average-full" || state === "average-four") {
@@ -539,11 +556,12 @@ export function seededSolves(seed: Seed, sessionId: string): Solve[] {
   const scramble =
     event === "777" ? sample777 : event === "333mbf" ? sampleMulti : sample333;
   const finalTime =
-    state === "wide-time"
+    seed.final ??
+    (state === "wide-time"
       ? 599_999
       : state === "quiet-record"
         ? stoppedTimes.record
-        : (stoppedTimes[state] ?? (history ? 8_284 : undefined));
+        : (stoppedTimes[state] ?? (history ? 8_284 : undefined)));
   return Array.from({ length: count }, (_, index) => {
     random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
     const newest = index === count - 1;

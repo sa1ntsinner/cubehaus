@@ -1074,6 +1074,25 @@ function safeStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
   }
 }
 
+/**
+ * Test builds only: what became of each step to a scramble (the page's effect, a press,
+ * the step and its end), so a spec that waits on a scramble in vain can say which part
+ * held it (e2e/layout.spec.ts).
+ */
+function traceScramble(...parts: unknown[]) {
+  if (import.meta.env.VITE_TEST_HOOKS !== "1") return;
+  const host = window as unknown as { cubehausScrambleTrace?: string[] };
+  host.cubehausScrambleTrace ??= [];
+  host.cubehausScrambleTrace.push(
+    [
+      Math.round(performance.now()),
+      ...parts.map((part) => JSON.stringify(part)),
+    ].join(" "),
+  );
+  if (host.cubehausScrambleTrace.length > 200)
+    host.cubehausScrambleTrace.shift();
+}
+
 /** Test builds only: every scramble asked of the source, by key, for the specs to count. */
 function countScramble(key: string) {
   const host = window as unknown as { cubehausScrambles?: string[] };
@@ -1431,8 +1450,18 @@ function TimerPage({
             ? shown
             : { key: historyKey, event, group, value: null, pending: true },
         );
+      traceScramble("step", id, direction);
       void history.step(direction).then(
         (value) => {
+          traceScramble(
+            "stepped",
+            id,
+            value === null
+              ? "none"
+              : id === request.current
+                ? "shown"
+                : `dropped for ${request.current}`,
+          );
           if (id === request.current && value !== null)
             setPrepared({
               key: historyKey,
@@ -1443,6 +1472,7 @@ function TimerPage({
             });
         },
         () => {
+          traceScramble("failed", id);
           if (id === request.current)
             setPrepared({
               key: historyKey,
@@ -1463,6 +1493,7 @@ function TimerPage({
 
   // A puzzle opened again shows the scramble it was waiting on; a new one makes its first.
   useEffect(() => {
+    traceScramble("context", historyKey, { awaitingSeed, drillBlocked });
     if (awaitingSeed || drillBlocked) return;
     history.reset(historyKey);
     const waiting = history.current();
@@ -2015,6 +2046,7 @@ function TimerPage({
         : null,
     onSolve: onTimedSolve,
     onPenalty: (solve, action) => void app.penalty(solve, action),
+    hidden: view.settings.running === "hidden",
   });
   const { hands, bindingsFor } = timer;
   const cancel = () => {
@@ -2730,6 +2762,7 @@ function TimerPage({
     else unavailable(by < 0 ? words.repeat.first : words.repeat.last);
   };
   const navigateScramble = (direction: -1 | 1) => {
+    traceScramble("press", direction, canStepScramble ? "taken" : "refused");
     if (!canStepScramble) return;
     // ← → leave the repeated scramble for the one that was waiting.
     if (repeat) {

@@ -68,6 +68,8 @@ export function Choice({
   disabled,
   id,
   variants,
+  face,
+  marks,
   ...rest
 }: {
   value: string | number | undefined;
@@ -80,6 +82,10 @@ export function Choice({
    * on one chooses it; with the keys, ← → walk them on the current line.
    */
   variants?: Record<string, readonly (ChoiceOption & { full?: string })[]>;
+  /** What the control shows in place of the chosen word (a colour's square); its name is the control's label. */
+  face?: ReactNode;
+  /** A mark before a line's word, by the choice's value (a colour's square). */
+  marks?: Record<string, ReactNode>;
 } & Omit<
   ButtonHTMLAttributes<HTMLButtonElement>,
   "value" | "onChange" | "type" | "role" | "children"
@@ -323,13 +329,15 @@ export function Choice({
         // The keyboard went elsewhere (Tab, a click in another window): the list goes.
         onBlur={close}
       >
-        <span data-part="choice-value">
-          {chosenForm?.full ??
-            chosenForm?.label ??
-            options[chosen]?.short ??
-            options[chosen]?.label ??
-            ""}
-        </span>
+        {face ?? (
+          <span data-part="choice-value">
+            {chosenForm?.full ??
+              chosenForm?.label ??
+              options[chosen]?.short ??
+              options[chosen]?.label ??
+              ""}
+          </span>
+        )}
       </button>
       {open && (
         // biome-ignore lint/a11y/noStaticElementInteractions: the ground beside the list; keys are the control's.
@@ -390,6 +398,7 @@ export function Choice({
                   choose(index, at ? Number(at.dataset.form) : -1);
                 }}
               >
+                {marks?.[option.value]}
                 <span data-part="choice-word">{option.label}</span>
                 {formsOf(index).length > 0 && (
                   <span data-part="choice-forms">

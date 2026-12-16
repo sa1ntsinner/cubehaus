@@ -1,5 +1,5 @@
-import { checkSolution } from "@cubehaus/cube/plan";
 import type { TrainerAttempt } from "@cubehaus/storage";
+import { type FrontChoice, readTyped } from "./fronts";
 import { crossLengths, type OwnCross } from "./log";
 
 /**
@@ -105,15 +105,32 @@ export function typeCount(
   return digit === 0 ? current : digit;
 }
 
-/** Typed moves checked on the cube model: taken only when they make the cross. */
+/**
+ * Typed moves checked on the cube model: taken only when they make the cross, read from
+ * the front the person started from (`readTyped`: found from the moves, or the one they
+ * fixed). `holding` is the front they were read from.
+ */
 export type OwnCheck =
-  | { ok: true; moves: string[]; count: number }
+  | { ok: true; moves: string[]; count: number; holding: string }
   | { ok: false; why: "empty" | "notMoves" }
   | { ok: false; why: "noCross"; edges: number; turn: number };
 
-export function checkOwnCross(held: string, text: string): OwnCheck {
+export function checkOwnCross(
+  held: string,
+  holding: string,
+  text: string,
+  options: {
+    choice?: FrontChoice;
+    listed?: readonly { holding: string; moves: readonly string[] }[];
+  } = {},
+): OwnCheck {
   if (!text.trim()) return { ok: false, why: "empty" };
-  const checked = checkSolution(held, text);
+  // Solved first; else the reading with most cross edges home, for the words.
+  const read = readTyped(held, holding, text, {
+    ...options,
+    rank: (checked) => (checked.cross ? 5 : checked.edges),
+  });
+  const checked = read.checked;
   if (!checked.moves) return { ok: false, why: "notMoves" };
   if (!checked.cross)
     return {
@@ -122,5 +139,10 @@ export function checkOwnCross(held: string, text: string): OwnCheck {
       edges: checked.edges,
       turn: checked.turn,
     };
-  return { ok: true, moves: checked.moves, count: checked.count };
+  return {
+    ok: true,
+    moves: checked.moves,
+    count: checked.count,
+    holding: read.holding,
+  };
 }

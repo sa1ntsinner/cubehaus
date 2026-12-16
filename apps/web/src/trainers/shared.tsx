@@ -1,9 +1,11 @@
+import { frontsOf } from "@cubehaus/algs/cross";
 import type { Face } from "@cubehaus/cube";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { Choice } from "../screens/Choice";
 import { Moves } from "../screens/Timer";
+import { choiceHolding, type FrontChoice, isFrontChoice } from "./fronts";
 import {
   INSPECTION_LIMITS,
   type InspectionLimit,
@@ -383,6 +385,93 @@ export function InspectionChoice({
       {INSPECTION_LIMITS.map((id) => (
         <option key={id} value={id}>
           {t.x.limitWord(id)}
+        </option>
+      ))}
+    </Choice>
+  );
+}
+
+/**
+ * The front typed moves start from (DESIGN.md section 14c, *From which front*): `any` (the
+ * moves find it) or a colour, remembered once for every trainer that takes typed moves.
+ */
+export function useFrontChoice(app: App, view: AppView) {
+  return useStored<FrontChoice>(
+    app,
+    view,
+    "trainers.typedFront",
+    "any",
+    isFrontChoice,
+  );
+}
+
+/** The four colours of a front, in their order around the cube: one square for any of them. */
+function AnyFront({ holding }: { holding: string }) {
+  return (
+    <span data-part="tr-any-front" aria-hidden="true">
+      {/* Clockwise from the top left, in their order around the cube. */}
+      {[0, 1, 3, 2].map((at) => {
+        const face = frontsOf(holding)[at]?.[1] as Face;
+        return <Swatch key={face} face={face} />;
+      })}
+    </span>
+  );
+}
+
+/**
+ * The square at the left of a moves field: the front the typed moves were read from once
+ * taken (`found`), before that the one chosen, and a press opens the choice of `Any` and
+ * the four fronts of `holding`'s bottom.
+ */
+export function FrontPick({
+  holding,
+  choice,
+  found,
+  onChange,
+  t,
+}: {
+  holding: string;
+  choice: FrontChoice;
+  found: string | null;
+  onChange(next: FrontChoice): void;
+  t: TrainerWords;
+}) {
+  const fixed = choiceHolding(holding, choice);
+  const value = fixed ? (fixed[1] as FrontChoice) : "any";
+  // A front fixed since the moves were read stands until they are read again.
+  const shown = found && (!fixed || fixed === found) ? found : fixed;
+  const fronts = frontsOf(holding).map((each) => each[1] as Face);
+  const named = shown ? t.x.inFront(t.colour[shown[1] as Face]) : t.x.anyFront;
+  return (
+    <Choice
+      value={value}
+      data-action="tr-front-pick"
+      data-look="plate"
+      data-size="compact"
+      data-front={shown ? shown[1] : "any"}
+      aria-label={`${t.x.startFront}: ${named}`}
+      title={t.x.startFront}
+      face={
+        shown ? (
+          <Swatch face={shown[1] as Face} />
+        ) : (
+          <AnyFront holding={holding} />
+        )
+      }
+      marks={{
+        any: <AnyFront holding={holding} />,
+        ...Object.fromEntries(
+          fronts.map((face) => [face, <Swatch key={face} face={face} />]),
+        ),
+      }}
+      onChange={(next) => {
+        if (isFrontChoice(next)) onChange(next);
+      }}
+    >
+      <option value="any">{t.x.anyFront}</option>
+      {fronts.map((face) => (
+        <option key={face} value={face}>
+          {t.x.inFront(t.colour[face])}
         </option>
       ))}
     </Choice>

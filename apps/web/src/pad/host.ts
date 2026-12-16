@@ -132,6 +132,8 @@ export function useHostTimer(
     destination: Destination | null;
     onSolve(solve: Solve): void;
     onPenalty(solve: Solve, action: "plus2" | "dnf"): void;
+    /** The running time is hidden (Settings): nothing follows the clock while it runs. */
+    hidden?: boolean;
   },
 ) {
   const latest = useRef(options);
@@ -253,8 +255,9 @@ export function useHostTimer(
   }, [link, receiver, received, attempt, last, code]);
 
   const start = state?.startedAt ?? state?.inspectionStartedAt ?? null;
+  const unseen = state?.phase === "running" && options.hidden === true;
   useEffect(() => {
-    if (start === null) return;
+    if (start === null || unseen) return;
     let frame = 0;
     const display = (now: number) => {
       setElapsed(Math.max(0, now - start));
@@ -262,7 +265,7 @@ export function useHostTimer(
     };
     frame = requestAnimationFrame(display);
     return () => cancelAnimationFrame(frame);
-  }, [start]);
+  }, [start, unseen]);
 
   return { state, displayMs: state?.resultMs ?? elapsed };
 }

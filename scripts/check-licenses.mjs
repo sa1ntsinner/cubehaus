@@ -7,6 +7,8 @@ const fonts = new Map([
   ["roboto.woff2", "OFL-roboto.txt"],
   ["roboto-solid.woff2", "OFL-roboto.txt"],
   ["geistmono.woff2", "OFL-geistmono.txt"],
+  ["figures.woff2", "OFL-inter.txt"],
+  ["figures-solid.woff2", "OFL-inter.txt"],
 ]);
 
 export function fontLicenseErrors(directory) {

@@ -1,3 +1,6 @@
+import { frontsOf, turnsFor } from "@cubehaus/algs/cross";
+import { solveCross } from "@cubehaus/cube/cross";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import {
   createStore,
@@ -25,7 +28,11 @@ import { crossAttempt, LOG } from "./log";
 const attempt = (
   at: number,
   shortest: number,
-  own: { count: number; moves: readonly string[] | null } | null,
+  own: {
+    count: number;
+    moves: readonly string[] | null;
+    holding?: string;
+  } | null,
   caseId = "seven",
 ): TrainerAttempt =>
   crossAttempt(
@@ -196,22 +203,123 @@ describe("entering the length", () => {
 
   it("checks typed moves on the cube model: they must make the cross", () => {
     // The held scramble R makes the D cross need one turn: R'.
-    expect(checkOwnCross("R", "R'")).toEqual({
+    expect(checkOwnCross("R", "DF", "R'")).toEqual({
       ok: true,
       moves: ["R'"],
       count: 1,
+      holding: "DF",
     });
-    expect(checkOwnCross("R", "  ")).toEqual({ ok: false, why: "empty" });
-    expect(checkOwnCross("R", "hello")).toEqual({ ok: false, why: "notMoves" });
-    expect(checkOwnCross("R", "U")).toMatchObject({
+    expect(checkOwnCross("R", "DF", "  ")).toEqual({
+      ok: false,
+      why: "empty",
+    });
+    expect(checkOwnCross("R", "DF", "hello")).toEqual({
+      ok: false,
+      why: "notMoves",
+    });
+    expect(checkOwnCross("R", "DF", "U")).toMatchObject({
       ok: false,
       why: "noCross",
       edges: 3,
     });
     // A turn of the whole cube is not a move.
-    expect(checkOwnCross("R", "x2 x2 R'")).toMatchObject({
+    expect(checkOwnCross("R", "DF", "x2 x2 R'")).toMatchObject({
       ok: true,
       count: 1,
+    });
+  });
+
+  // A scramble and its shortest white cross, read from green in front.
+  const held = "R U F' L2 D B' R2 U' F D2 L' B U2 R' D'";
+  const shortest = solveCross(held, "D").moves;
+
+  it("finds the front a typed cross was started from, any of the four", () => {
+    for (const front of frontsOf("DF")) {
+      const typed = turnsFor(shortest, "DF", front).join(" ");
+      expect(checkOwnCross(held, "DF", typed)).toMatchObject({
+        ok: true,
+        count: shortest.length,
+        holding: front,
+      });
+    }
+  });
+
+  it("reads a cross of another colour from that colour's own four fronts", () => {
+    // Yellow at the bottom: white on top, blue in front.
+    for (const front of frontsOf("UB")) {
+      const typed = turnsFor(shortest, "UB", front).join(" ");
+      expect(checkOwnCross(held, "UB", typed)).toMatchObject({
+        ok: true,
+        holding: front,
+      });
+    }
+  });
+
+  it("refuses moves that make the cross from no front", () => {
+    expect(checkOwnCross(held, "DF", "R U R' U'")).toMatchObject({
+      ok: false,
+      why: "noCross",
+    });
+  });
+
+  it("takes a leading whole-cube turn as one of the moves", () => {
+    // From green in front, y brings the right side's colour to the front.
+    const right = holdingFaces("DF").R;
+    const typed = `y ${turnsFor(shortest, "DF", `D${right}`).join(" ")}`;
+    expect(checkOwnCross(held, "DF", typed)).toMatchObject({
+      ok: true,
+      count: shortest.length,
+      holding: "DF",
+    });
+  });
+
+  it("with a front fixed, reads the moves from it alone", () => {
+    const fromRed = turnsFor(shortest, "DF", "DR").join(" ");
+    expect(checkOwnCross(held, "DF", fromRed, { choice: "R" })).toMatchObject({
+      ok: true,
+      holding: "DR",
+    });
+    expect(checkOwnCross(held, "DF", fromRed, { choice: "F" })).toMatchObject({
+      ok: false,
+      why: "noCross",
+    });
+    // A colour that cannot be in front with this bottom (white, the cross itself) is any.
+    expect(checkOwnCross(held, "DF", fromRed, { choice: "U" })).toMatchObject({
+      ok: true,
+      holding: "DR",
+    });
+  });
+
+  it("breaks a tie by the fixed front, then a listed answer, then the scramble's own", () => {
+    // A solved cube: U keeps the cross from every front.
+    expect(checkOwnCross("", "DF", "U")).toMatchObject({ holding: "DF" });
+    expect(
+      checkOwnCross("", "DF", "U", {
+        listed: [{ holding: "DL", moves: ["U"] }],
+      }),
+    ).toMatchObject({ holding: "DL" });
+    expect(
+      checkOwnCross("", "DF", "U", {
+        choice: "B",
+        listed: [{ holding: "DL", moves: ["U"] }],
+      }),
+    ).toMatchObject({ holding: "DB" });
+  });
+
+  it("keeps the front read in the attempt, after the typed moves", () => {
+    const row = attempt(0, 6, {
+      count: 6,
+      moves: shortest,
+      holding: "DR",
+    });
+    expect(row.scramble?.split(" // ").slice(4)).toEqual([
+      shortest.join(" "),
+      "DR",
+    ]);
+    // An older row's reader looks no further than the fifth part.
+    expect(crossLengths(row)).toMatchObject({
+      own: shortest.length,
+      moves: shortest,
     });
   });
 });

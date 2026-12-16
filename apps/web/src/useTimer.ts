@@ -515,7 +515,12 @@ export function useTimer(options: {
       timer.dispatch({ type: "tick", at });
       const current = timer.state;
       const start = current.startedAt ?? current.inspectionStartedAt;
-      if (start !== null) setElapsedMs(Math.max(0, at - start));
+      // With the running time hidden nothing on screen follows the clock: the timer is
+      // not drawn again until it stops (the stop shows its result, not this count).
+      const unseen =
+        current.phase === "running" &&
+        latest.current.settings.running === "hidden";
+      if (start !== null && !unseen) setElapsedMs(Math.max(0, at - start));
       frame = requestAnimationFrame(update);
     };
     frame = requestAnimationFrame(update);

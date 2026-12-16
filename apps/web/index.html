@@ -60,9 +60,10 @@
       })();
     </script>
     <link rel="preload" href="/fonts/roboto-solid.woff2" as="font" type="font/woff2" crossorigin />
-    <!-- Only the time's face is preloaded (it is drawn only once it has loaded). The words'
-         face swaps in over a fallback of the same metrics, so it does not take bandwidth
-         from the app's script on a slow connection. -->
+    <link rel="preload" href="/fonts/figures-solid.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Only the time's faces are preloaded (they are drawn only once loaded; its figures are
+         2 KB). The words' faces swap in over fallbacks of the same metrics, so they do not
+         take bandwidth from the app's script on a slow connection. -->
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />

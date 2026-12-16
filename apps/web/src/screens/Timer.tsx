@@ -770,7 +770,20 @@ export function Timer({
             data-browsing={shownNo !== undefined || undefined}
             data-feedback={feedback ? "unavailable" : undefined}
           >
-            {time}
+            {time !== null &&
+            phase === "running" &&
+            running === "hidden" &&
+            !result ? (
+              // The running time hidden (Settings): three dots breathing in turn where
+              // the time stands; a screen reader hears nothing of them.
+              <span data-part="running-dots" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </span>
+            ) : (
+              time
+            )}
           </output>
         ))}
       {showTime &&

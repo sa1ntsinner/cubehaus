@@ -1,6 +1,11 @@
 :root {
-  --font-ui: "Roboto", "Roboto Fallback", sans-serif;
-  --font-solid: "Roboto Solid", "Roboto Solid Fallback", sans-serif;
+  /* Figures first (design/index.css): unicode-range hands them only figures and marks. */
+  --font-ui:
+    "Cubehaus Figures", "Cubehaus Figures Fallback", "Roboto",
+    "Roboto Fallback", sans-serif;
+  --font-solid:
+    "Cubehaus Figures Solid", "Cubehaus Figures Solid Fallback", "Roboto Solid",
+    sans-serif;
   --font-mono: "Geist Mono", "Geist Mono Fallback", monospace;
   --font-below: 0.118em;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);

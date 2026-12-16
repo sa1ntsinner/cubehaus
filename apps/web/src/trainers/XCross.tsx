@@ -4,7 +4,8 @@ import { SLOTS, type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
 import {
   bestLength,
   type Checked,
-  checkSolution,
+  type Plan,
+  planOf,
   scrambleFor,
   worthIt,
   X_LEVELS,
@@ -21,7 +22,7 @@ import {
 import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
-import { frontsFor, heldFrom, slotIn } from "./fronts";
+import { frontsFor, heldFrom, readTyped, slotIn } from "./fronts";
 import { inspectionClock, nextLimit } from "./inspection";
 import { LOG, xcrossAttempt } from "./log";
 import { MovesField } from "./MovePad";
@@ -29,6 +30,7 @@ import { Player } from "./Player";
 import type { Drawn } from "./plan-work";
 import {
   chance,
+  FrontPick,
   InspectionChoice,
   nextSeed,
   ProgressLine,
@@ -39,6 +41,7 @@ import {
   type TrainerProps,
   useAttempts,
   useFocusOn,
+  useFrontChoice,
   useInspectionLimit,
   usePlanClient,
   useShownTask,
@@ -112,7 +115,15 @@ export function XCross({ app, view, t }: TrainerProps) {
   const [entering, setEntering] = useState(false);
   const [text, setText] = useState("");
   const [note, setNote] = useState<string | null>(null);
-  const [checked, setChecked] = useState<Checked | null>(null);
+  // The typed solution as checked: from the holding it was read from, with that
+  // holding's own shortest answers (another cross colour has its own).
+  const [read, setRead] = useState<{
+    checked: Checked;
+    holding: string;
+    plan: Plan;
+  } | null>(null);
+  const checked = read?.checked ?? null;
+  const [frontChoice, setFrontChoice] = useFrontChoice(app, view);
   const [selected, setSelected] = useState<Row["key"]>("cross");
   const [left, setLeft] = useState<{ shown: number; over: boolean } | null>(
     null,
@@ -132,7 +143,7 @@ export function XCross({ app, view, t }: TrainerProps) {
     setEntering(false);
     setText("");
     setNote(null);
-    setChecked(null);
+    setRead(null);
     setChose(null);
     const face =
       cross === "own"
@@ -269,13 +280,27 @@ export function XCross({ app, view, t }: TrainerProps) {
 
   const best = bestLength(onScreen.plan);
   const firstSlot = rows.find((row) => row.key !== "cross")?.key as Slot;
-  const reveal = (result: Checked | null) => {
-    setChecked(result);
-    setSelected(result?.slots[0] ?? firstSlot);
+  const reveal = (
+    result: { checked: Checked; holding: string; plan: Plan } | null,
+  ) => {
+    setRead(result);
+    // The pair solved, named as the answers are (from the scramble's own front); a
+    // cross of another colour has no row of its own.
+    const slot = result?.checked.slots[0];
+    const sameCross = result?.holding[0] === onScreen.holding[0];
+    setSelected(
+      slot && result && sameCross
+        ? slotIn(slot, result.holding, onScreen.holding)
+        : firstSlot,
+    );
     setPhase("revealed");
   };
   const worth = onScreen.level === "worth";
-  const record = (solved: boolean, solution: readonly string[] | null) => {
+  const record = (
+    solved: boolean,
+    solution: readonly string[] | null,
+    holding: string | null = null,
+  ) => {
     // Worth it? keeps its one answer, given before the plan.
     if (worth || recorded.current === onScreen) return;
     recorded.current = onScreen;
@@ -285,6 +310,7 @@ export function XCross({ app, view, t }: TrainerProps) {
           level: onScreen.level,
           scramble: onScreen.scramble,
           solution,
+          holding,
           best,
           planMs: performance.now() - onScreen.shownAt,
           solved,
@@ -305,25 +331,50 @@ export function XCross({ app, view, t }: TrainerProps) {
       setNote(t.x.empty);
       return;
     }
-    const result = checkSolution(onScreen.plan.held, text);
+    // Read from the front the person started from (found, or the one they fixed); with
+    // the cross colour left to chance, from every colour's.
+    const found = readTyped(onScreen.plan.held, onScreen.holding, text, {
+      choice: frontChoice ?? "any",
+      anyColour: cross === "any",
+      listed: onScreen.answers,
+      rank: (each) =>
+        each.cross ? (each.slots.length > 0 ? 6 : 5) : each.edges,
+    });
+    const result = found.checked;
     if (!result.moves) {
       setNote(t.x.notMoves);
       return;
     }
     setNote(null);
-    record(result.cross && result.slots.length > 0, result.moves);
-    reveal(result);
+    record(
+      result.cross && result.slots.length > 0,
+      result.moves,
+      found.holding,
+    );
+    reveal({
+      checked: result,
+      holding: found.holding,
+      plan:
+        found.holding[0] === onScreen.holding[0]
+          ? onScreen.plan
+          : planOf(
+              heldFrom(onScreen.plan.held, onScreen.holding, found.holding),
+            ),
+    });
   };
   const verdict = () => {
-    if (!checked) return t.x.best(best);
-    if (!checked.cross) return t.x.noCross(checked.edges, checked.turn);
-    const slot = checked.slots[0];
-    if (!slot) return t.x.crossOnly(checked.count, best);
+    if (!read) return t.x.best(best);
+    const { checked: typed, plan } = read;
+    if (!typed.cross) return t.x.noCross(typed.edges, typed.turn);
+    // Against the shortest of the cross that was made, its pair named from where it was read.
+    const most = bestLength(plan);
+    const slot = typed.slots[0];
+    if (!slot) return t.x.crossOnly(typed.count, most);
     return t.x.solved(
-      pairName(slot, onScreen.faces),
-      checked.count,
-      onScreen.plan.slots[slot].length,
-      best,
+      pairName(slot, facesOf(read.holding)),
+      typed.count,
+      plan.slots[slot].length,
+      most,
     );
   };
   const shown = rows.find((row) => row.key === selected) ?? rows[0];
@@ -456,16 +507,25 @@ export function XCross({ app, view, t }: TrainerProps) {
           />
           <div data-part="tr-aside">
             {phase === "plan" && entering && (
-              <MovesField
-                inputRef={field}
-                label={t.x.field}
-                words={t.x}
-                value={text}
-                onChange={(next) => {
-                  setText(next);
-                  setNote(null);
-                }}
-              />
+              <div data-part="tr-own">
+                <FrontPick
+                  holding={onScreen.holding}
+                  choice={frontChoice ?? "any"}
+                  found={null}
+                  onChange={setFrontChoice}
+                  t={t}
+                />
+                <MovesField
+                  inputRef={field}
+                  label={t.x.field}
+                  words={t.x}
+                  value={text}
+                  onChange={(next) => {
+                    setText(next);
+                    setNote(null);
+                  }}
+                />
+              </div>
             )}
             {phase === "revealed" && (
               <ol

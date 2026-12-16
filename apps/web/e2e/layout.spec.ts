@@ -9,6 +9,46 @@ const desktop = { width: 1440, height: 900 };
 const events = ["333", "333bf", "pyram", "fto", "sq1", "444bf", "555bf", "666"];
 const scrambleTimeout = 15_000;
 
+/**
+ * Waits for the scramble after `previous`. If none comes, the failure carries the app's
+ * own account of the steps (App.tsx, `traceScramble`): whether the press was taken, the
+ * step asked, and whether its scramble came, was dropped or failed.
+ */
+async function nextScramble(page: Page, previous: string | null) {
+  const scramble = page.locator(scrambleSelector);
+  try {
+    await expect
+      .poll(
+        () =>
+          scramble.evaluate(
+            (element, before) =>
+              element.dataset.ready === "true" &&
+              element.textContent !== before,
+            previous,
+          ),
+        { message: "Wait for a different scramble", timeout: scrambleTimeout },
+      )
+      .toBe(true);
+  } catch (error) {
+    const trace = await page
+      .evaluate(() => ({
+        steps: (window as unknown as { cubehausScrambleTrace?: string[] })
+          .cubehausScrambleTrace,
+        asked: (window as unknown as { cubehausScrambles?: string[] })
+          .cubehausScrambles,
+        phase: document.querySelector("main")?.getAttribute("data-phase"),
+        focus: document.activeElement?.tagName,
+        now: Math.round(performance.now()),
+      }))
+      .catch((failure: unknown) => String(failure));
+    await test.info().attach("scramble trace", {
+      body: JSON.stringify(trace, null, 1),
+      contentType: "application/json",
+    });
+    throw error;
+  }
+}
+
 for (const { name, viewport, touch } of [
   {
     name: "phone 390×844",
@@ -65,21 +105,7 @@ for (const { name, viewport, touch } of [
           ).toBeLessThanOrEqual(1);
 
           await page.keyboard.press("ArrowRight");
-          await expect
-            .poll(
-              () =>
-                scramble.evaluate(
-                  (element, previous) =>
-                    element.dataset.ready === "true" &&
-                    element.textContent !== previous,
-                  previousText,
-                ),
-              {
-                message: "Wait for a different scramble",
-                timeout: scrambleTimeout,
-              },
-            )
-            .toBe(true);
+          await nextScramble(page, previousText);
         }
       });
     }

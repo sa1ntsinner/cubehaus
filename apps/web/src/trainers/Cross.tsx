@@ -30,6 +30,7 @@ import { crossAttempt, LOG } from "./log";
 import { MovesField } from "./MovePad";
 import { Player } from "./Player";
 import {
+  FrontPick,
   InspectionChoice,
   nextSeed,
   ProgressLine,
@@ -40,6 +41,7 @@ import {
   type TrainerProps,
   useAttempts,
   useFocusOn,
+  useFrontChoice,
   useInspectionLimit,
   usePlanClient,
   useShownTask,
@@ -145,6 +147,8 @@ export function Cross({
     "trainers.cross.inspection",
   );
   const { attempts, add, rewrite } = useAttempts(app, view, LOG.cross);
+  // The front typed moves start from: found from the moves, or fixed by the person.
+  const [frontChoice, setFrontChoice] = useFrontChoice(app, view);
   // The attempt kept by Y or N, with what it was made from: the person's own length may
   // still be given or changed after it (2026-12-15), and the row is written again.
   const kept = useRef<{
@@ -405,7 +409,10 @@ export function Cross({
   };
   const applyOwn = () => {
     if (!task) return;
-    const checked = checkOwnCross(task.plan.held, ownText);
+    const checked = checkOwnCross(task.plan.held, task.holding, ownText, {
+      choice: frontChoice ?? "any",
+      listed: task.answers ?? [],
+    });
     if (!checked.ok) {
       setNote(
         checked.why === "noCross"
@@ -416,7 +423,11 @@ export function Cross({
       );
       return;
     }
-    setMine({ count: checked.count, moves: checked.moves });
+    setMine({
+      count: checked.count,
+      moves: checked.moves,
+      holding: checked.holding,
+    });
     backToAnswer();
   };
 
@@ -692,6 +703,18 @@ export function Cross({
             {(phase === "answer" || phase === "revealed") &&
               (typing ? (
                 <div data-part="tr-own">
+                  <FrontPick
+                    holding={onScreen.holding}
+                    choice={frontChoice ?? "any"}
+                    // The front the moves were read from, while the field holds them.
+                    found={
+                      mine?.moves && mine.moves.join(" ") === ownText.trim()
+                        ? (mine.holding ?? null)
+                        : null
+                    }
+                    onChange={setFrontChoice}
+                    t={t}
+                  />
                   <MovesField
                     inputRef={field}
                     label={t.p.ownField}

@@ -29,6 +29,109 @@
   }
 }
 
+/* The figures of every time and count, and the marks written with them, are Inter Display's
+   (OFL), built by scripts/fonts/build-figures.py: tabular, one advance for all ten, the
+   1 without its slab foot. Letters stay Roboto; each stack below names the figures first
+   and unicode-range hands them only these characters (owner, 2026-12-16: Roboto's 9 is
+   not the 6 turned over). Scaled to Roboto's figure height (1456 / 1490 units), so a
+   figure stands as tall as the capital beside it, and given Roboto's own ascent and
+   descent, so a line keeps its height. The space is not among them: the line's metrics
+   stay Roboto's. Every figure is 0.6298 em; a period or a colon 0.239 em at 700. */
+@font-face {
+  font-family: "Cubehaus Figures";
+  src: url("/fonts/figures.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+  unicode-range: U+28-29, U+2B, U+2D-2E, U+30-3A, U+2212;
+  size-adjust: 97.72%;
+  ascent-override: 94.93%;
+  descent-override: 24.98%;
+  line-gap-override: 0%;
+}
+
+/* The same figures at 700, a static instance with overlaps removed: outlines drawn with
+   -webkit-text-stroke stay clean. */
+@font-face {
+  font-family: "Cubehaus Figures Solid";
+  src: url("/fonts/figures-solid.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+  unicode-range: U+28-29, U+2B, U+2D-2E, U+30-3A, U+2212;
+  size-adjust: 97.72%;
+  ascent-override: 94.93%;
+  descent-override: 24.98%;
+  line-gap-override: 0%;
+}
+
+/* Until the figures load, Arial's take each advance a time uses (digits 0.5562 em, its
+   period 0.2778, its colon 0.2778 regular and 0.333 bold), scaled to the figures' own,
+   so the time does not move when they arrive. Vertical overrides are Roboto's hhea
+   metrics divided by size-adjust, as below. */
+@font-face {
+  font-family: "Cubehaus Figures Fallback";
+  src:
+    local("Arial"), local("ArialMT"), local("Liberation Sans"),
+    local("LiberationSans"), local("Arimo");
+  font-weight: 400 600;
+  unicode-range: U+30-39;
+  size-adjust: 113.24%;
+  ascent-override: 81.92%;
+  descent-override: 21.56%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Cubehaus Figures Fallback";
+  src:
+    local("Arial"), local("ArialMT"), local("Liberation Sans"),
+    local("LiberationSans"), local("Arimo");
+  font-weight: 400 600;
+  unicode-range: U+2E, U+3A;
+  size-adjust: 80.21%;
+  ascent-override: 115.66%;
+  descent-override: 30.43%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Cubehaus Figures Solid Fallback";
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
+    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  font-weight: 700;
+  unicode-range: U+30-39;
+  size-adjust: 113.24%;
+  ascent-override: 81.92%;
+  descent-override: 21.56%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Cubehaus Figures Solid Fallback";
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
+    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  font-weight: 700;
+  unicode-range: U+2E;
+  size-adjust: 86.05%;
+  ascent-override: 107.81%;
+  descent-override: 28.37%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Cubehaus Figures Solid Fallback";
+  src:
+    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
+    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  font-weight: 700;
+  unicode-range: U+3A;
+  size-adjust: 71.79%;
+  ascent-override: 129.22%;
+  descent-override: 34%;
+  line-gap-override: 0%;
+}
+
 @font-face {
   font-family: "Roboto";
   src: url("/fonts/roboto.woff2") format("woff2");
@@ -52,52 +155,12 @@
 }
 
 /* Roboto at 700 as a static instance with overlaps removed: outlines drawn with
-   -webkit-text-stroke stay clean. Every figure is 0.5737 em, so no patch is needed. */
+   -webkit-text-stroke stay clean. Its figures are not used (the figures' face above). */
 @font-face {
   font-family: "Roboto Solid";
   src: url("/fonts/roboto-solid.woff2") format("woff2");
   font-weight: 700;
   font-display: block;
-}
-
-/* Match each advance used in a time: tabular digits, decimal and colon. */
-@font-face {
-  font-family: "Roboto Solid Fallback";
-  src:
-    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
-    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
-  font-weight: 700;
-  unicode-range: U+30-39;
-  size-adjust: 103.16%;
-  ascent-override: 89.93%;
-  descent-override: 23.67%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "Roboto Solid Fallback";
-  src:
-    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
-    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
-  font-weight: 700;
-  unicode-range: U+2E;
-  size-adjust: 104.39%;
-  ascent-override: 88.87%;
-  descent-override: 23.39%;
-  line-gap-override: 0%;
-}
-
-@font-face {
-  font-family: "Roboto Solid Fallback";
-  src:
-    local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
-    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
-  font-weight: 700;
-  unicode-range: U+3A;
-  size-adjust: 84.6%;
-  ascent-override: 109.66%;
-  descent-override: 28.86%;
-  line-gap-override: 0%;
 }
 
 @font-face {

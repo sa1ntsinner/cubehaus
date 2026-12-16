@@ -115,10 +115,14 @@ test("the large time keeps its width when the solid face arrives", async ({
   const font = new Promise<void>((resolve) => {
     releaseFont = resolve;
   });
-  await page.route("**/fonts/roboto-solid.woff2", async (route) => {
-    await font;
-    await route.continue();
-  });
+  // The time's figures come from their own face (design/index.css); its letters, Roboto's.
+  await page.route(
+    /\/fonts\/(roboto-solid|figures-solid)\.woff2$/,
+    async (route) => {
+      await font;
+      await route.continue();
+    },
+  );
   try {
     await page.goto("/?state=long", { waitUntil: "domcontentloaded" });
     const time = page.locator('[data-part="time"]');

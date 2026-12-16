@@ -473,7 +473,8 @@ main > [data-part="entry"] {
   justify-self: center;
 }
 main > output[data-part="time"][data-wide-time] {
-  --fit: calc((100cqi - 2 * var(--side) - 2 * var(--s6)) / 3.6);
+  /* "1:00.000" and "10:00.00", about 3.82 em with the tracking (figures 0.6298 em). */
+  --fit: calc((100cqi - 2 * var(--side) - 2 * var(--s6)) / 3.82);
 }
 main > output[data-part="time"] {
   --hue: var(--ink);
@@ -482,7 +483,8 @@ main > output[data-part="time"] {
   font-weight: 700;
   /* Larger by the person's size (+ and −), but only as far as the middle column holds the
      figures (--fit: its width over the figures' width in em); never smaller than at 100 %. */
-  --fit: calc((100cqi - 2 * var(--side) - 2 * var(--s6)) / 2.45);
+  /* "00.00": four figures of 0.6298 em, a period of 0.239, the tracking and its end. */
+  --fit: calc((100cqi - 2 * var(--side) - 2 * var(--s6)) / 2.62);
   font-size: min(
     max(min(15.5cqi, 30vh), var(--fit)),
     min(15.5cqi, 30vh) *
@@ -498,6 +500,53 @@ main > output[data-part="time"] {
   /* Its own layer: on a shared one Chrome reuses a raster tile and leaves a pixel column
      of the wider "0.00" beside the narrower running "1". */
   will-change: transform;
+}
+/* The running time hidden (Settings, DESIGN.md section 7): three dots where the time
+   stands, a quarter of a figure's height, in the time's ink, breathing one after another
+   (opacity only, on the compositor). The box is a figure tall and sits on the baseline,
+   so the dots stand at the figures' middle. */
+[data-part="running-dots"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.13em;
+  height: 0.71em;
+  vertical-align: baseline;
+  /* The time's tracking does not part them, and its end padding is not theirs. */
+  letter-spacing: 0;
+  margin-inline-end: -0.035em;
+}
+[data-part="running-dots"] > span {
+  width: 0.17em;
+  height: 0.17em;
+  border-radius: 50%;
+  background: var(--hue);
+  opacity: 0.35;
+  animation: running-dot 2.7s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+[data-part="running-dots"] > span:nth-child(2) {
+  animation-delay: 0.45s;
+}
+[data-part="running-dots"] > span:nth-child(3) {
+  animation-delay: 0.9s;
+}
+@keyframes running-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  30% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="running-dots"] > span {
+    animation: none;
+    opacity: 0.8;
+  }
 }
 main > output[data-part="time"][data-penalty="plus2"] {
   --hue: var(--warn);
@@ -1406,6 +1455,10 @@ main[data-inspecting][data-phase="holding"] > [data-part="scramble"] {
    a little, as a pressed key does, and stays down until the hold lets go. */
 main[data-inspecting] > output[data-part="time"][data-phase="inspecting"] {
   transition: scale 70ms ease-out;
+  /* No layer of its own here: Chrome keeps a layer's raster at the scale it was drawn at,
+     so the sunk count would be the full-size bitmap shrunk, softer on a dense screen. The
+     running time's reason for the layer (above) does not arise in inspection. */
+  will-change: auto;
 }
 main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
   > output[data-part="time"][data-phase="inspecting"] {

@@ -37,15 +37,19 @@ export class StackmatTracker {
       this.hint(status, at, events);
       return events;
     }
-    if (previous !== null && timeMs > previous) {
+    // Only zero establishes a new run. A recalled time or a partial stream
+    // after wake cannot start one, even if its digits subsequently increase.
+    if (previous === null || this.mode === "unknown" || this.mode === "stopped")
+      return events;
+    if (timeMs > previous) {
       this.repeats = 1;
-      if (this.mode !== "running" && this.mode !== "unknown") {
+      if (this.mode === "zero") {
         this.mode = "running";
         events.push({ type: "running", at: at - timeMs });
-      } else if (this.mode === "unknown") this.mode = "running";
+      }
       return events;
     }
-    if (previous !== null && timeMs === previous) {
+    if (timeMs === previous) {
       this.repeats++;
       if (this.mode === "running" && this.repeats >= STOP_REPEATS) {
         this.mode = "stopped";
@@ -53,9 +57,11 @@ export class StackmatTracker {
       }
       return events;
     }
-    // A time that went backwards or appeared from nowhere (memory recall, a glitch).
+    // A backwards jump breaks continuity. Cancel the outstanding start both
+    // here and at the receiving timer, just as on a gap in the audio stream.
+    if (this.mode === "running") events.push({ type: "disconnected", at });
     this.mode = "unknown";
-    this.repeats = 1;
+    this.repeats = 0;
     return events;
   }
 

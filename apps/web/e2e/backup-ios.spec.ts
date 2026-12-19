@@ -132,10 +132,36 @@ test("iOS restores 100 protected solves alongside a new solve exactly once", asy
     .getByRole("button", { name: "Preview" });
   const confirm = page.locator('[data-action="import-confirm"]');
   const cancel = page.locator('[data-action="import-cancel"]');
+  await expect(open).toBeVisible();
+  expect((await open.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await open.click();
   await expect(confirm).toHaveText("Import 100 solves");
   await cancel.click();
+  // Make Documents win the race on reload. Hold only the SQLite open request,
+  // then let the real worker finish the preview and restore.
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("held-open")) return;
+    sessionStorage.setItem("held-open", "yes");
+    const resume = new Promise<void>((resolve) =>
+      window.addEventListener("resume-db-open", () => resolve(), {
+        once: true,
+      }),
+    );
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      ...args: Parameters<Worker["postMessage"]>
+    ) {
+      if (args[0]?.method !== "open") return send.apply(this, args);
+      Worker.prototype.postMessage = send;
+      void resume.then(() => send.apply(this, args));
+    } as Worker["postMessage"];
+  });
   await page.reload();
+  await expect(open).toBeVisible();
+  await expect(open).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("resume-db-open")));
+  await expect(open).toBeEnabled();
   await open.click();
   await expect(confirm).toHaveText("Import 100 solves");
   await confirm.click();

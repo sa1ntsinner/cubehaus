@@ -6,10 +6,12 @@ import type { Text } from "../text";
 
 export function BackupStamp({
   words,
+  importEnabled,
   busy,
   preview,
 }: {
   words: Text;
+  importEnabled: boolean;
   busy: boolean;
   preview: (file: File) => Promise<void>;
 }) {
@@ -80,7 +82,7 @@ export function BackupStamp({
             {ru ? "Прежняя копия" : "Earlier backup"} · {file}{" "}
             <button
               type="button"
-              disabled={busy || reading}
+              disabled={!importEnabled || busy || reading}
               onClick={() => void show(file)}
             >
               {ru ? "Посмотреть" : "Preview"}

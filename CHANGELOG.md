@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.4
+
+- In solo smart cube practice, review pauses, short runs of fast turns, reversals and recurring sequences. After ten solves, compare recent medians with the previous group. Save up to 100 timed move lists to a local practice file and open it again later.
+- Closing a pending Bluetooth connection cancels it. A wired timer that jumps backwards must return to zero before it can record another solve.
+- In button mode, Stop stays visible and responds to a tap. The iPhone backup preview has a larger touch target.
+- A delayed reply from a room can no longer erase a later round queued in another tab.
+
+## 1.0.3
+
+- Mark a missed F2L case, practise it five times and return to the original solve. Share a lesson with its slot and viewing angle by link or QR code.
+- Join a private room as a guest, or choose Timer only during setup for a simpler start.
+- Inspect times and penalties before importing sessions. An iPhone keeps its protected copy while you check a restore.
+
 ## 1.0.1
 
 ### Trainers

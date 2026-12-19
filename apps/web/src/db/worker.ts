@@ -82,23 +82,29 @@ const db: Db = {
     return connection().selectObjects(sql, [...params]) as T[];
   },
   async columns(sql, params = []) {
-    const names: string[] = [];
-    const rows: SqlValue[][] = [];
-    connection().exec({
-      sql,
-      bind: [...params],
-      rowMode: "array",
-      columnNames: names,
-      resultRows: rows,
-    });
-    return names.map((_, index) =>
-      Float64Array.from(rows, (row) => {
-        const value = row[index];
-        if (typeof value !== "number")
-          throw new TypeError("columns requires numeric SQL values");
-        return value;
-      }),
-    );
+    // Progress reads several numeric columns for every solve. Fill them in
+    // one pass instead of allocating a row object and revisiting it per column.
+    const { capi } = await initialize();
+    const statement = connection().prepare(sql);
+    try {
+      if (params.length) statement.bind([...params]);
+      const columns = Array.from(
+        { length: statement.columnCount },
+        () => [] as number[],
+      );
+      const pointer = statement.pointer ?? statement;
+      while (statement.step()) {
+        for (let index = 0; index < columns.length; index++) {
+          const type = capi.sqlite3_column_type(pointer, index);
+          if (type !== capi.SQLITE_INTEGER && type !== capi.SQLITE_FLOAT)
+            throw new TypeError("columns requires numeric SQL values");
+          columns[index]?.push(capi.sqlite3_column_double(pointer, index));
+        }
+      }
+      return columns.map((column) => new Float64Array(column));
+    } finally {
+      statement.finalize();
+    }
   },
   async batch(statements) {
     const open = connection();

@@ -34,6 +34,25 @@ case "preview":
     let data = try HistoryCopy.recovery("cubehaus-recovery-1.json", live: live)
     precondition(Data(data.utf8) == old)
     exit(0)
+case "full-disk":
+    // The test volume is 12 MiB. A valid export larger than that must fail
+    // after publishing the recovery file but before replacing the live copy.
+    try old.write(to: live)
+    let large = fresh + Data(repeating: 32, count: 13 * 1024 * 1024)
+    do {
+        try HistoryCopy.save(large, to: live, marker: marker)
+        fatalError("oversized write succeeded")
+    } catch CocoaError.fileWriteOutOfSpace {
+        print("HistoryCopy: fileWriteOutOfSpace")
+    }
+    let unchanged = try Data(contentsOf: live)
+    let recovery = try Data(contentsOf: protected)
+    precondition(unchanged == old && recovery == old)
+    try HistoryCopy.save(fresh, to: live, marker: marker)
+    let retried = try Data(contentsOf: live)
+    precondition(retried == fresh && HistoryCopy.recoveryFiles(live) == [protected.lastPathComponent])
+    print("HistoryCopy: retry preserved the original generation")
+    exit(0)
 case "continue":
     break
 default:
@@ -70,3 +89,13 @@ xcrun swiftc "$tmp/main.swift" -o "$tmp/check"
 for step in restore background preview background preview background continue; do
   "$tmp/check" "$tmp" "$step"
 done
+
+# Optional macOS integration check. Use a private, bounded volume so the host
+# never needs to run out of space. Detach it before cleaning up.
+if [ "${1:-}" = "--full-disk" ]; then
+  mkdir "$tmp/volume"
+  hdiutil create -quiet -size 12m -fs HFS+ -volname CubehausCopyTest "$tmp/test.dmg"
+  hdiutil attach -quiet -nobrowse -mountpoint "$tmp/volume" "$tmp/test.dmg"
+  trap 'diskutil eject "$tmp/volume" && rm -rf "$tmp"' EXIT
+  "$tmp/check" "$tmp/volume" full-disk
+fi

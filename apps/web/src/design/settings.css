@@ -439,6 +439,12 @@
   > li[data-part="data-under"]::before {
   display: none;
 }
+[data-part="backup-stamp"] button {
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--ink);
+  font-weight: 600;
+}
 [data-part="backup-stamp"],
 [data-part="import-undo-note"],
 [data-part="data-result"] {

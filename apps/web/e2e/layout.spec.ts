@@ -1,6 +1,20 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test, webkit } from "@playwright/test";
 import { test as stored } from "./fixtures";
 import { choose, sessionButton } from "./helpers";
+
+// Keep a single fresh WebKit process for this file. After a long run the
+// shared process can take seconds per keyboard event or layout measurement.
+test.use({
+  browser: async ({ browserName, browser }, use) => {
+    if (browserName !== "webkit") return use(browser);
+    const fresh = await webkit.launch();
+    try {
+      await use(fresh);
+    } finally {
+      await fresh.close();
+    }
+  },
+});
 
 const scrambleSelector = 'main > [data-part="scramble"]';
 const solveListSelector = '[data-part="solves"]';

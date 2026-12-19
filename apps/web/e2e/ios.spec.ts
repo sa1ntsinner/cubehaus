@@ -31,6 +31,38 @@ test.describe("on a phone", () => {
     await expect(page.locator("main")).toHaveAttribute("data-phase", "idle");
   });
 
+  test("the no-hold button stays visible and tappable until the solve stops", async ({
+    page,
+  }) => {
+    await page.evaluate(() =>
+      localStorage.setItem("cubehaus.timer-button", "1"),
+    );
+    await page.reload();
+    const button = page.locator('[data-action="timer-activate"][data-visible]');
+    const timer = page.locator("main");
+    await expect(button).toHaveAccessibleName("Start inspection");
+    await button.tap();
+    await expect(timer).toHaveAttribute("data-phase", "inspecting");
+    await expect(button).toHaveAccessibleName("Start solve");
+    await button.tap();
+    await expect(timer).toHaveAttribute("data-phase", "running");
+    await expect(button).toHaveAccessibleName("Stop");
+    // Playwright considers a fully transparent element visible.
+    await button.evaluate(async (element) => {
+      await Promise.all(
+        element.getAnimations().map((animation) => animation.finished),
+      );
+    });
+    await expect(button).toHaveCSS("opacity", "1");
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(100); // Beyond the minimum solve duration.
+    await button.tap();
+    await expect(timer).toHaveAttribute("data-phase", "stopped");
+    await expect(
+      page.locator('[data-part="solves"] [data-solve-id]'),
+    ).toHaveCount(1);
+  });
+
   test("a text field is at least 16 px, so iOS does not zoom into it", async ({
     page,
   }) => {

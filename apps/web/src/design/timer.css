@@ -1384,6 +1384,7 @@ main > [data-part="hand-keys"] {
 main[data-phase="running"]
   > :not(
     output[data-part="time"],
+    button[data-action="timer-activate"],
     [data-part="time-under"]:has(> [data-part="split-line"][data-active])
   ),
 main[data-phase="ready"]

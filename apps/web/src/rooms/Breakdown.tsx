@@ -1,16 +1,26 @@
 import { useState } from "react";
 import type { segments } from "./segments";
 
-function label(value: string, ru: boolean) {
+export function stageLabel(value: string, ru: boolean) {
   if (!value) return ru ? "Ходы" : "Moves";
-  if (!ru) return value;
   return value
     .split(" + ")
-    .map((part) =>
-      part === "cross"
-        ? "Крест"
-        : part.replace(/^(\d)(?:st|nd|rd|th) pair$/, "Пара $1"),
-    )
+    .map((part) => {
+      if (/^x{0,4}cross$/.test(part)) {
+        const n = part.length - 5;
+        const cross = ru ? "Крест" : "Cross";
+        if (!n) return cross;
+        const pairs = ru
+          ? n === 1
+            ? "пара"
+            : "пары"
+          : n === 1
+            ? "pair"
+            : "pairs";
+        return [cross, `${n} ${pairs}`].join(" + ");
+      }
+      return ru ? part.replace(/^(\d)(?:st|nd|rd|th) pair$/, "Пара $1") : part;
+    })
     .join(" + ");
 }
 export function Breakdown({
@@ -48,7 +58,7 @@ export function Breakdown({
       ) : (
         groups.map(({ label: name, ms, moves: turns }) => (
           <div key={name}>
-            <b>{label(name, ru)}</b>{" "}
+            <b>{stageLabel(name, ru)}</b>{" "}
             <small>
               {(ms / 1000).toFixed(2)} {ru ? "с" : "s"}
             </small>

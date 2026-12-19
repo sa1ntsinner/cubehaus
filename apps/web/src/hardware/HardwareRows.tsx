@@ -182,8 +182,15 @@ function ConnectSheet({
   useEffect(() => {
     const dialog = modal.current;
     dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+    return () => {
+      dialog?.close();
+      // Leaving before permission or pairing completes withdraws the request.
+      // An established link, on the other hand, belongs to the timer.
+      const current = linkState();
+      if (current.kind === kind && current.status === "asking")
+        disconnectHardware();
+    };
+  }, [kind]);
 
   const status = blocked
     ? reach === "unsupported"
@@ -291,7 +298,14 @@ function ConnectSheet({
               type="button"
               data-action="hardware-start"
               disabled={!macValid}
-              onClick={() => void connectHardware(kind, { deviceId, mac })}
+              onClick={() => {
+                // Connect disappears during pairing. Keep keyboard focus inside
+                // this dialog so Escape cannot close Settings behind it.
+                modal.current
+                  ?.querySelector<HTMLElement>("[data-back]")
+                  ?.focus();
+                void connectHardware(kind, { deviceId, mac });
+              }}
             >
               {words.connect}
             </button>

@@ -1706,6 +1706,26 @@ test("a 3×3 progress series leaves the scrambles to a read of their own, in the
   ).toEqual({ scrambles: [], crossColours: [] });
 });
 
+test("scramble reads cross empty pages and stop between sparse matches", async () => {
+  const other = await store.sessions.create({ name: "Other", event: "333" });
+  await store.solves.add(solve("1", 2, { scramble: "F" }));
+  await store.solves.add(solve("2", 3, { sessionId: other.id }));
+  await store.solves.add(solve("3", 1, { scramble: "U" }));
+  await db.batch([
+    { sql: "UPDATE solve SET rowid = 6000 WHERE id = '2'" },
+    { sql: "UPDATE solve SET rowid = 1000000 WHERE id = '3'" },
+  ]);
+  const scope = { kind: "session", id: sessionId, event: "333" } as const;
+  const stop = new AbortController();
+  const reading = store.solves.scopedScrambles(scope, stop.signal);
+  setTimeout(() => stop.abort(), 0);
+  await expect(reading).rejects.toMatchObject({ name: "AbortError" });
+  expect((await store.solves.scopedScrambles(scope)).scrambles).toEqual([
+    "U",
+    "F",
+  ]);
+});
+
 test("a solve saved while many scrambles are read is not held until the read ends", async () => {
   const count = 12_000;
   await store.solves.addImported(

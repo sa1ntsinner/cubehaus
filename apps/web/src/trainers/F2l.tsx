@@ -1,10 +1,4 @@
-import {
-  type Entry,
-  loadBase,
-  loadPairs,
-  pairSets,
-  ranked,
-} from "@cubehaus/algs/base";
+import { loadBase, loadPairs, pairSets, ranked } from "@cubehaus/algs/base";
 import type { Face } from "@cubehaus/cube";
 import { cubeState } from "@cubehaus/cube";
 import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
@@ -84,17 +78,20 @@ type Task = Position & {
 const pickOf = <T,>(list: readonly T[]) =>
   list[Math.floor(chance() * list.length) % list.length] as T;
 
-async function caseFor(slot: Slot): Promise<{
-  entry: Entry;
-  insertion: string;
-}> {
+// Open-only cases have no plain insertion to compare with. Draw from the
+// eligible cases directly, so a streak of open-only draws cannot abort a round.
+async function plainCases(slot: Slot) {
   const set = await loadBase(pairSets[slot]);
-  for (let tries = 0; tries < 20; tries++) {
-    const entry = pickOf(set.cases);
-    const insertion = ranked(pairSets[slot], entry, "fast")[0]?.moves;
-    if (insertion) return { entry, insertion };
-  }
-  throw Error(`No insertion for ${slot}`);
+  return set.cases.filter((entry) =>
+    entry.families.some((family) =>
+      family.variants.some((v) => !v.retired && v.requires.length === 0),
+    ),
+  );
+}
+// A random starting point keeps the fallback from favouring FR and case 1.
+function startingAnywhere<T>(list: readonly T[]) {
+  const start = Math.floor(chance() * list.length);
+  return [...list.slice(start), ...list.slice(0, start)];
 }
 const othersOf = (slot: Slot) => SLOTS.filter((each) => each !== slot);
 const someOf = (list: readonly Slot[]) => {
@@ -787,7 +784,7 @@ function OrderLine({
   );
 }
 
-async function makeTask(
+export async function makeTask(
   part: F2lPart,
   pairs: Pairs,
   slots: readonly Slot[],
@@ -815,7 +812,8 @@ async function makeTask(
     const position = openPosition(count, chance, slots);
     return { ...position, ask: { kind: "first", count }, shownAt };
   }
-  for (let tries = 0; tries < 40; tries++) {
+  const attempts = part === "keyhole" ? 8 : 27;
+  for (let tries = 0; tries < attempts; tries++) {
     if (part === "keyhole" && chance() < 0.3) {
       // A pseudo pair needs two open slots with the pieces where an offset joins them.
       const position = openPosition(
@@ -833,12 +831,16 @@ async function makeTask(
       continue;
     }
     const slot = pickOf(slots);
-    const { entry, insertion } = await caseFor(slot);
+    const cases = await plainCases(slot);
+    if (!cases.length) continue;
+    const entry = pickOf(cases);
+    const insertion = ranked(pairSets[slot], entry, "fast")[0]?.moves;
+    if (!insertion) continue;
     const free = someOf(othersOf(slot));
     const position = casePosition(slot, insertion, free, chance);
     if (part === "free") {
       const found = freeAnswer(pairs, position.state, slot, free, style);
-      if (found.saved > 0 || tries > 25)
+      if (found.saved > 0 || tries === attempts - 1)
         return {
           ...position,
           ask: { kind: "free", slot, free, caseId: entry.id },
@@ -846,13 +848,38 @@ async function makeTask(
         };
       continue;
     }
-    const win = keyholeWin(pairs, position.state, slot, free, style);
-    if (win && (reach === "all" || win.saved > 0))
-      return {
-        ...position,
-        ask: { kind: "keyhole", slot, free, caseId: entry.id },
-        shownAt,
-      };
+    const task = keyholeTask(slot, free, position, entry.id);
+    if (task) return task;
+  }
+  // Random positions give variety, but missing a winning example in the
+  // sample says nothing about the selected slots. Try each plain case with
+  // every other slot open before reporting that no position exists.
+  if (part === "keyhole") {
+    for (const slot of startingAnywhere(slots)) {
+      const free = othersOf(slot);
+      for (const entry of startingAnywhere(await plainCases(slot))) {
+        const insertion = ranked(pairSets[slot], entry, "fast")[0]?.moves;
+        if (!insertion) continue;
+        const position = casePosition(slot, insertion, free, chance);
+        const task = keyholeTask(slot, free, position, entry.id);
+        if (task) return task;
+      }
+    }
   }
   return null;
+
+  function keyholeTask(
+    slot: Slot,
+    free: Slot[],
+    position: Position,
+    caseId: string,
+  ): Task | null {
+    const win = keyholeWin(pairs, position.state, slot, free, style);
+    if (!win || (reach === "wins" && win.saved <= 0)) return null;
+    return {
+      ...position,
+      ask: { kind: "keyhole", slot, free, caseId },
+      shownAt,
+    };
+  }
 }

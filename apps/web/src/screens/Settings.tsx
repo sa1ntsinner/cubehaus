@@ -860,6 +860,7 @@ export function Settings({
       if (
         event.defaultPrevented ||
         event.repeat ||
+        document.querySelector("dialog[open]") ||
         !actionKey(view.keymap, "settings.close", event)
       )
         return;
@@ -873,8 +874,9 @@ export function Settings({
   const t = words.settings;
   const values = view.settings;
   const session = view.current;
+  const database = view.dbState;
   const enabled =
-    view.dbState?.kind === "persistent" || view.dbState?.kind === "memory";
+    database?.kind === "persistent" || database?.kind === "memory";
   const timed = eventInfo(session?.event ?? "333").kind === "time";
   const [query, setQuery] = useState("");
   const [jump, setJump] = useState<{
@@ -1008,12 +1010,10 @@ export function Settings({
     returnFocus.current = null;
   }, [busy, files.pending]);
 
-  const dataEnabled =
-    enabled && !!(view.dbState as { exportBackup?: unknown }).exportBackup;
+  const dataEnabled = enabled && !!database.exportBackup;
   const importEnabled =
-    enabled && !!(view.dbState as { importFile?: unknown }).importFile;
-  const exportEnabled =
-    enabled && !!(view.dbState as { exportFile?: unknown }).exportFile;
+    enabled && !!database.previewImport && !!database.importFile;
+  const exportEnabled = enabled && !!database.exportFile;
   const earlier =
     view.dbState?.kind === "persistent" && !!view.dbState.mergeEarlier;
   // Which export row was pressed: both say what happened as `export`.
@@ -1984,6 +1984,7 @@ export function Settings({
                 {!backupsHere && (
                   <BackupStamp
                     words={words}
+                    importEnabled={importEnabled}
                     busy={busy}
                     preview={(file) => files.choose(file, "restore")}
                   />
@@ -2001,7 +2002,7 @@ export function Settings({
                       accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv"
                       aria-describedby="data-restore"
                       ref={restorePicker}
-                      disabled={!dataEnabled || busy}
+                      disabled={!importEnabled || busy}
                       onChange={({ currentTarget }) => {
                         const file = currentTarget.files?.[0];
                         currentTarget.value = "";

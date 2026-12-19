@@ -1876,29 +1876,41 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
           scope.event === "333" ? await run(() => scopeSessions(scope)) : [];
         if (!sessions.length) return { scrambles: [], crossColours: [] };
         const params = sessions.map(({ id }) => id);
-        const sql = `SELECT rowid AS at, id, started_at AS startedAt, scramble,
+        const sql = `SELECT id, started_at AS startedAt, scramble,
             cross_colour AS colour FROM solve NOT INDEXED
-          WHERE rowid > ? AND deleted_at IS NULL
+          WHERE rowid BETWEEN ? AND ? AND deleted_at IS NULL
             AND session_id IN (${params.map(() => "?").join(",")})
-          ORDER BY rowid LIMIT ${SCRAMBLE_PAGE}`;
+          ORDER BY rowid`;
         const rows: {
-          at: number;
           id: string;
           startedAt: number;
           scramble: string;
           colour: CrossColour | null;
         }[] = [];
         for (let after = 0; ; ) {
-          const page = await run(() =>
-            db.all<(typeof rows)[number]>(sql, [after, ...params]),
-          );
-          for (const row of page) rows.push(row);
-          const last = page.at(-1);
-          if (!last || page.length < SCRAMBLE_PAGE) break;
-          after = last.at;
+          signal?.throwIfAborted();
+          // Bound rows scanned, not matches. A sparse session can otherwise
+          // hold the worker for the whole file even after the chart is closed.
+          // Seek the next existing row to skip gaps left by purges.
+          const end = await run(async () => {
+            const [next] = await db.all<{ first: number }>(
+              "SELECT rowid AS first FROM solve WHERE rowid > ? ORDER BY rowid LIMIT 1",
+              [after],
+            );
+            if (!next) return null;
+            const last = next.first + SCRAMBLE_PAGE - 1;
+            const page = await db.all<(typeof rows)[number]>(sql, [
+              next.first,
+              last,
+              ...params,
+            ]);
+            for (const row of page) rows.push(row);
+            return last;
+          });
+          if (end === null) break;
+          after = end;
           // A break between pages: a worker's next message is handled only then.
           await new Promise((resolve) => setTimeout(resolve, 0));
-          signal?.throwIfAborted();
         }
         rows.sort(
           (a, b) =>

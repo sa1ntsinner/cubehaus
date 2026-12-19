@@ -18,6 +18,8 @@ I wanted a timer that just gets out of the way: fast, clean, zero setup. Never f
 
 It is free and always will be. Use it if you like it. If something is missing or gets in your way, [tell me](https://github.com/sa1ntsinner/cubehaus/issues/new/choose): I read every idea and will try to build the good ones.
 
+[Training with a smart cube, timer compatibility and restoring data](PRACTICE.md)
+
 ## What is in it
 
 - Every WCA event, with official scrambles, inspection, +2 and DNF.

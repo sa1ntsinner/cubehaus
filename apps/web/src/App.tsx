@@ -2717,20 +2717,22 @@ function TimerPage({
         );
       });
   };
-  /** The solve's window an average was opened from opens again in its place. */
-  const backToSolve = () => {
-    // A new one, if that one is still fading.
-    if (solveGoing.current) {
-      solveGoing.current = false;
-      setSolveOut(false);
-      setSolveKey((key) => key + 1);
-    }
-    averageGoing.current = true;
-    setAverageOut(true);
+  // The fade can finish and clear solveGoing before React commits the removal.
+  // Always give the returning window a fresh shell: the old one ignores Escape
+  // once it has started leaving, even if it is still mounted.
+  const restoreSolveWindow = () => {
+    solveGoing.current = false;
+    setSolveOut(false);
+    setSolveKey((key) => key + 1);
     averageBack.current = false;
     solveOpener.current = null;
     solveEditing.current = false;
     setModal("solve");
+  };
+  const backToSolve = () => {
+    averageGoing.current = true;
+    setAverageOut(true);
+    restoreSolveWindow();
   };
   const closeAverage = (again = false) => {
     // It faded under the solve's window it went back to, which is open already.
@@ -2753,18 +2755,8 @@ function TimerPage({
       }
     }
     if (averageBack.current && modal === "average") {
-      // Back to the solve's window it was opened from: a new one, if that one is
-      // still fading.
-      if (solveGoing.current) {
-        solveGoing.current = false;
-        setSolveOut(false);
-        setSolveKey((key) => key + 1);
-      }
-      averageBack.current = false;
       setAverage(null);
-      solveOpener.current = null;
-      solveEditing.current = false;
-      setModal("solve");
+      restoreSolveWindow();
       return;
     }
     closeDialog();
@@ -3882,8 +3874,11 @@ function TimerPage({
         const target = input.target instanceof Element ? input.target : null;
         changePointer.current =
           target?.closest('select, input[type="file"]') ?? null;
+        // A surface tap stops on pointerdown, but the no-hold button needs
+        // its click to record the split or stop the clock.
         stoppingTouch.current =
           state.phase === "running" &&
+          !target?.closest('[data-action="timer-activate"][data-visible]') &&
           (input.pointerType === "touch" || input.pointerType === "pen");
       }}
       onKeyDown={() => {
@@ -4363,12 +4358,10 @@ function TimerPage({
               // The average's window opens now, from the figure pressed, as the solve's
               // fades under it: one move, no empty frame (DESIGN.md section 8).
               return (from) => {
-                // A new average's window, if the last one is still fading.
-                if (averageGoing.current) {
-                  averageGoing.current = false;
-                  setAverageOut(false);
-                  setAverageKey((key) => key + 1);
-                }
+                // As in restoreSolveWindow, the previous shell may still be mounted.
+                averageGoing.current = false;
+                setAverageOut(false);
+                setAverageKey((key) => key + 1);
                 solveGoing.current = true;
                 setSolveOut(true);
                 averageBack.current = true;

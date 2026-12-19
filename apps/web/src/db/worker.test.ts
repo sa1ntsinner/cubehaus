@@ -223,3 +223,22 @@ test("a stopped coach lets the requests behind it run without working it out", a
     solves: 12_000,
   });
 });
+
+test("large numeric reads preserve column order, timestamps, fractions and DNF", async () => {
+  await client.open({ opfs: false, delay: 0 });
+  const [values, dates, penalties, inspection] = await client.columns(
+    `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<?)
+    SELECT CASE WHEN i=99999 THEN 1e999 ELSE i+0.5 END, 1700000000000+i, i%2, -1 FROM n`,
+    [99999],
+  );
+  expect(values?.length).toBe(100000);
+  expect(values?.[65536]).toBe(65536.5);
+  expect(values?.at(-1)).toBe(Infinity);
+  expect(dates?.at(-1)).toBe(1700000099999);
+  expect(penalties?.at(-1)).toBe(1);
+  expect(inspection?.at(-1)).toBe(-1);
+  await expect(
+    client.columns("SELECT 1 UNION ALL SELECT X'11'"),
+  ).rejects.toThrow("numeric");
+  expect(await client.columns("SELECT 42")).toEqual([new Float64Array([42])]);
+});

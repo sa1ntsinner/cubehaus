@@ -168,3 +168,71 @@ main [data-part="room-review"] div {
   line-height: 1.55;
   font-family: var(--font-mono);
 }
+
+[data-part="turn-history"] {
+  margin-block: 24px;
+  padding-top: 16px;
+  border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+[data-part="turn-history"] :is(h2, h3) {
+  font-size: 1.1em;
+  font-weight: 600;
+}
+[data-part="turn-history"] b {
+  color: var(--ink);
+}
+[data-part="room-attempt"]:is(
+    [data-phase="running"],
+    [data-phase="ready"],
+    [data-phase="setup"]
+  )
+  ~ [data-part="turn-history"] {
+  display: none;
+}
+[data-part="room"] label[data-part="practice-open"] {
+  position: relative;
+  width: fit-content;
+  min-height: 44px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border: none;
+  border-radius: var(--plate-radius);
+  margin: 0 auto;
+}
+[data-part="practice-open"]:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+[data-part="room"] [data-part="practice-open"] input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+[data-part="turn-history"] code {
+  font-family: var(--font-mono);
+  color: var(--ink);
+}
+[data-part="turn-history"] summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: list-item;
+  line-height: 1.5;
+  padding-block: 10px;
+  box-sizing: border-box;
+}
+@media (max-height: 680px) {
+  main[data-solo] [data-part="room-attempt"] [data-clock] {
+    padding-block: 12px;
+  }
+  main[data-solo] [data-part="room-attempt"] [data-scramble] {
+    font-size: 18px;
+    margin-block: 12px;
+  }
+  main[data-solo] h1 {
+    font-size: 1.3em;
+  }
+}

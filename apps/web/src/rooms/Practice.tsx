@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { inPhoneApp } from "../phone-app";
 import { Back } from "../screens/Back";
 import { Attempt, useRoomCube } from "./Attempt";
+import type { Trace } from "./coach";
+import { limit } from "./practice-file";
 import { roomMemory } from "./recovery";
+import { TurnHistory } from "./TurnHistory";
 
 export function Practice({ ru, holdMs }: { ru: boolean; holdMs: number }) {
   const link = useRoomCube(false);
@@ -17,6 +20,15 @@ export function Practice({ ru, holdMs }: { ru: boolean; holdMs: number }) {
   );
   const [round, next] = useState(0);
   const [scramble, set] = useState("");
+  const [history, remember] = useState<Trace[]>([]);
+  const record = useCallback(
+    ({ ms, moves, offsets }: Omit<Trace, "scramble">) => {
+      remember((old) =>
+        [...old, { ms, moves, offsets, scramble }].slice(-limit),
+      );
+    },
+    [scramble],
+  );
   const [failed, fail] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: each round requests a fresh scramble
   useEffect(() => {
@@ -39,19 +51,20 @@ export function Practice({ ru, holdMs }: { ru: boolean; holdMs: number }) {
     next(round + 1);
   }
   return (
-    <main data-part="room" data-look="page" data-no-timer="">
+    <main data-part="room" data-solo="" data-look="page" data-no-timer="">
       <Back href="#/">{ru ? "Таймер" : "Timer"}</Back>
       <h1>{ru ? "Тренировка со смарт-кубом" : "Smart cube practice"} · 3×3</h1>
       <p>
         {inPhoneApp() ? "GiiKER 3×3" : "Web Bluetooth"} ·{" "}
         {ru
-          ? "Подключите собранный куб. Первый ход после скрамбла запускает таймер. Для ручной сборки отключите куб. Результат останется только на этом экране."
-          : "Connect a solved cube. The first turn after setup starts the timer. Disconnect to time by hand. Results stay on this screen only."}
+          ? "Подключите собранный куб. После скрамбла первый ход запустит таймер."
+          : "Connect a solved cube. The first turn after setup starts the timer."}
       </p>
       {scramble ? (
         <Attempt
           key={round}
           solo
+          onTrace={record}
           link={link}
           memory={memory}
           id="practice"
@@ -72,6 +85,11 @@ export function Practice({ ru, holdMs }: { ru: boolean; holdMs: number }) {
       ) : (
         <p role="status">…</p>
       )}
+      <TurnHistory
+        ru={ru}
+        history={history}
+        load={(rows) => remember((old) => (old.length ? old : rows))}
+      />
     </main>
   );
 }

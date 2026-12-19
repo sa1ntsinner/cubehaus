@@ -21,6 +21,8 @@ async function openAverage(
   await expect(page.locator('main > [data-part="scramble"]')).toHaveAttribute(
     "data-ready",
     "true",
+    // The first 4×4 scramble also initializes the puzzle's solver.
+    state === "average-four" ? { timeout: 15_000 } : {},
   );
   const slot = page.locator(`[data-part="stats-now"] [data-slot="${name}"]`);
   await expect(slot.locator("[data-stat]")).toHaveText(/\d/);

@@ -41,6 +41,7 @@ export function useRoomCube(done: boolean) {
 export function Attempt({
   link,
   solo = false,
+  onTrace,
   memory,
   expiresAt,
   id,
@@ -54,6 +55,7 @@ export function Attempt({
   holdMs,
 }: {
   solo?: boolean;
+  onTrace?: (reading: Extract<CubeReading, { phase: "done" }>) => void;
   link: ReturnType<typeof useRoomCube>;
   expiresAt: number;
   memory: ReturnType<typeof roomMemory>;
@@ -97,14 +99,16 @@ export function Attempt({
         );
       setNext(reading.phase === "setup" ? reading.next : undefined);
       change(reading.phase);
-      if (reading.phase === "done")
+      if (reading.phase === "done") {
+        onTrace?.(reading);
         stop({
           ms: reading.ms,
           moves: reading.moves,
           offsets: reading.offsets,
         });
+      }
     },
-    [stop, solo, scramble, link],
+    [stop, solo, scramble, link, onTrace],
   );
   useEffect(() => {
     const current = link.current;

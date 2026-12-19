@@ -77,3 +77,22 @@ it("never restores request credentials or actions from stored results", () => {
   }));
   expect(box.check(0, 0, [])).toEqual({ ms: 1, round: 0 });
 });
+it("a late poll or solve reply cannot erase another tab's pending round", () => {
+  const data = new Map<string, string>();
+  const open = () =>
+    outbox("abc", () => ({
+      getItem: (key) => data.get(key) ?? null,
+      setItem: (key, value) => data.set(key, value),
+      removeItem: (key) => data.delete(key),
+    }));
+  const first = { round: 0, ms: 12345, receipt: "a".repeat(32) };
+  const second = { round: 1, ms: 12345, receipt: "b".repeat(32) };
+  open().save(0, first);
+  const retry = open();
+  expect(retry.check(0, 0, [])).toEqual(first);
+  open().save(0, second);
+  retry.clear(0);
+  expect(open().check(0, 1, [12345])).toEqual(second);
+  expect(open().check(0, 0, [])).toBeUndefined();
+  expect(open().check(0, 1, [12345])).toEqual(second);
+});

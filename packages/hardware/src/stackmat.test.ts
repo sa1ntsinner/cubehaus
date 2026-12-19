@@ -250,3 +250,70 @@ describe("the Stackmat decoder on synthetic sound", () => {
     expect(decode(wav.samples, wav.sampleRate).results).toEqual([2_500]);
   });
 });
+
+describe("Stackmat continuity", () => {
+  it.each([3, 4] as const)(
+    "Gen %i discards a backwards run until a real reset",
+    (gen) => {
+      const times = [
+        0, 0, 0, 110, 220, 330, 110, 220, 330, 440, 440, 440, 0, 0, 110, 220,
+        310, 310, 310, 310,
+      ];
+      const packets = times.map((timeMs, i) => ({
+        at: 0.05 + i * 0.112,
+        status: "I" as const,
+        timeMs,
+        gen,
+      }));
+      const { results } = decode(
+        synthesize(packets, 3, { sampleRate: 48000 }),
+        48000,
+      );
+      expect(results).toEqual([310]);
+    },
+  );
+
+  it("cancels the live clock immediately if non-zero digits go backwards", () => {
+    const tracker = new StackmatTracker();
+    const guard = createExternalGuard();
+    const feed = (timeMs: number, at: number) =>
+      tracker
+        .packet({ gen: 4, status: "I", timeMs }, at)
+        .map((event) => guard.accept(event));
+    feed(0, 0);
+    feed(112, 112);
+    expect(guard.phase).toBe("running");
+    expect(feed(90, 224)).toEqual([{ type: "disconnected", at: 224 }]);
+    expect(guard.phase).toBe("unarmed");
+    expect(feed(202, 336)).toEqual([]);
+    expect(feed(0, 448)).toEqual([{ type: "reset", at: 448 }]);
+    expect(guard.phase).toBe("armed");
+  });
+
+  it("does not deliver stops from before a sleep, even without ticks in the gap", () => {
+    const tracker = new StackmatTracker();
+    const guard = createExternalGuard();
+    let at = 0;
+    const feed = (timeMs: number) => {
+      at += 112;
+      return tracker
+        .packet({ gen: 4, status: "I", timeMs }, at)
+        .map((event) => guard.accept(event))
+        .filter(Boolean);
+    };
+    for (let cycle = 0; cycle < 20; cycle++) {
+      feed(0);
+      feed(112);
+      at += 60000;
+      expect(feed(2370)).toEqual([{ type: "disconnected", at }]);
+      for (const value of [2370, 2370, 2370, 2482, 2482, 2482])
+        expect(feed(value)).toEqual([]);
+      feed(0);
+      feed(112);
+      feed(224);
+      feed(224);
+      expect(feed(224)).toEqual([{ type: "stopped", timeMs: 224, at }]);
+      expect(feed(224)).toEqual([]);
+    }
+  });
+});

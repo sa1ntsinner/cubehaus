@@ -193,7 +193,8 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "F2L",
     blocks: [
       {
-        p: "Every answer here comes from the app's algorithm base: each pair's case, every way to insert it, and an estimate of how long each takes with two hands or one.",
+        h: "Cases",
+        p: "Each case has four slots. Pick a number to practise all four, or choose individual cards. Times are estimates for the hand you use.",
       },
       { h: "Order" },
       {
@@ -357,7 +358,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     ],
   },
   slow: {
-    title: "Slow turning",
+    title: "Metronome",
     blocks: [
       {
         p: "Solve at a steady rate, one turn on each tick, with no pauses. The rate is low on purpose: while your hands make a turn, your eyes look for the next piece.",
@@ -514,7 +515,8 @@ const ru: typeof en = {
     title: "F2L",
     blocks: [
       {
-        p: "Все ответы здесь — из базы алгоритмов приложения: случай каждой пары, все способы её вставить и оценка времени для двух рук или одной.",
+        h: "Случаи",
+        p: "Нажмите на номер, чтобы выбрать все четыре слота, или отметьте отдельные карточки. Время для каждого алгоритма рассчитано с учётом выбранной руки.",
       },
       { h: "Порядок" },
       {
@@ -678,7 +680,7 @@ const ru: typeof en = {
     ],
   },
   slow: {
-    title: "Слоутёрнинг",
+    title: "Метроном",
     blocks: [
       {
         p: "Собирайте в ровном темпе, один поворот на каждый щелчок, без пауз. Темп нарочно низкий: пока руки делают поворот, глаза ищут следующую деталь.",

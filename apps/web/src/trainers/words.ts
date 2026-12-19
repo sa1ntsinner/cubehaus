@@ -49,10 +49,10 @@ const en = {
     oll: "OLL",
     coll: "COLL",
     more: "More",
-    slow: "Slow turning",
+    slow: "Metronome",
   },
   /** The tab row's own word where the name would not fit 320 px (Cross went under the edge). */
-  tabShort: { slow: "Slow" } as Partial<Record<TrainerId, string>>,
+  tabShort: { slow: "Tempo" } as Partial<Record<TrainerId, string>>,
   names: {
     cross: "Cross planning, solved without looking",
     xcross: "X-cross planning",
@@ -62,7 +62,7 @@ const en = {
     oll: "OLL recognition, and drills on the cube",
     coll: "COLL drills on the cube",
     more: "More sets to drill on the cube",
-    slow: "Slow turning to a metronome",
+    slow: "Metronome practice",
   },
   /** PLL and OLL: the look-alike quiz, or the case met on the person's own cube. */
   way: {
@@ -181,6 +181,8 @@ const en = {
       track: "Tracking",
     },
     slots: "Slots",
+    cards: "Cards",
+    openPositions: "Open slots",
     hand: "Hand",
     hands: {
       fast: "Two hands",
@@ -193,11 +195,13 @@ const en = {
     clockOn: (s: number) => `${s} s`,
     ask: "Which pair first?",
     askFree: "Best way in?",
-    askKey: "Solve it on your cube",
-    show: "Answer",
+    askKey: "Solve the pair",
+    otherWays: "Other solutions",
+    show: "Show answer",
     best: "Best pair",
-    near: (s: string) => `Near, +${s} s`,
-    worse: (s: string) => `Slower, +${s} s`,
+    near: "Good choice too",
+    close: "Similar estimated times",
+    worse: (s: string) => `About +${s} s`,
     late: "Time is up",
     yours: "Yours",
     /** The base's continuation: the next pair as it lies after the best one. */
@@ -212,7 +216,7 @@ const en = {
     again: "Again",
     good: "Got it",
     pictureBack: "The same cube from behind",
-    seconds: (s: string) => `${s} s`,
+    seconds: (s: string) => `≈${s} s`,
     moves: enMoves,
     uses: (slots: string) => `through ${slots}`,
     pseudo: "pseudo pair",
@@ -220,9 +224,9 @@ const en = {
       // A time that rounds to nothing is not said: moves alone are the saving.
       moves > 0
         ? Number(s) > 0
-          ? `Saves ${enMoves(moves)}, ${s} s`
+          ? `Saves ${enMoves(moves)}, ≈${s} s`
           : `Saves ${enMoves(moves)}`
-        : `Saves ${s} s`,
+        : `Saves about ${s} s`,
     same: "No faster than the plain insertion",
     plain: "Plain",
     keyhole: "Keyhole",
@@ -241,16 +245,21 @@ const en = {
     keys: "1–4 pick a slot · Space next",
     say: (f: { count: number; best: number; lost: number }) => [
       `${Math.round((f.best / Math.max(1, f.count)) * 100)}% best`,
-      `${f.lost.toFixed(1)} s lost on average`,
+      `${f.lost.toFixed(1)} s estimated gap`,
     ],
   },
+  modeLabel: "Mode",
   modes: { practice: "Practice", guide: "Guide" },
   picker: {
     cases: "Cases",
     count: (chosen: number, total: number) => `${chosen} of ${total}`,
     title: "Cases",
     all: "All",
-    none: "None",
+    none: "Clear",
+    search: "Find a case or group",
+    noMatches: "No matches",
+    emptyHint: "Choose a case or go back to keep your selection.",
+    only: "Only this case",
     states: { new: "New", learning: "Learning", weak: "Weak", known: "Known" },
     show: (count: number) => `Show ${count}`,
     hide: "Hide",
@@ -279,7 +288,7 @@ const en = {
   scramble: "Scramble",
   loading: "Preparing a scramble…",
   failed: "The solver did not start. Reload the page.",
-  noStore: "Results are not kept: the database is not open.",
+  noStore: "Storage unavailable. Results won’t be saved.",
   cube: (colour: string) =>
     `The cube after the scramble, the ${colour} cross side at the bottom. Drag to turn it.`,
   cubeHidden: "The cube is hidden.",
@@ -337,13 +346,12 @@ const en = {
     ready: "Plan ready",
     done: "Done",
     say: {
-      ready: "Scramble your cube, then start the inspection.",
-      inspect: "Plan the whole cross, then press.",
-      inspectPair:
-        "Plan the whole cross and where the first pair goes, then press.",
-      execute: "Look away and make the cross. Press when it is done.",
-      answer: "Look at the cube. Is the cross solved?",
-      answerPair: "Look at the cube. What is solved?",
+      ready: "Scramble your cube.",
+      inspect: "Plan the cross.",
+      inspectPair: "Plan the cross and track the first pair.",
+      execute: "Solve the cross without looking.",
+      answer: "Cross solved?",
+      answerPair: "What did you solve?",
     },
     solved: "Solved",
     notSolved: "Not solved",
@@ -412,7 +420,7 @@ const en = {
         "Worth it? Decide in 8 seconds whether an x-cross pays: it does when it is at most two moves longer than the cross",
     } as Record<XLevel, string>,
     worth: {
-      ask: "X-cross, or the cross and the pair after it?",
+      ask: "X-cross or cross first?",
       xcross: "X-cross",
       plus: "Cross + 1",
       keys: "X x-cross · C cross + 1",
@@ -507,7 +515,7 @@ const en = {
     verdict: {
       full: "Right.",
       place: "Right place.",
-      turned: "Right place, wrong orientation.",
+      turned: "Right position. Check the orientation.",
       wrong: "Wrong place.",
     },
     at: (piece: string, name: string, colour: string, facing: string) =>
@@ -614,9 +622,9 @@ const ru: TrainerWords = {
     oll: "OLL",
     coll: "COLL",
     more: "Ещё",
-    slow: "Слоутёрнинг",
+    slow: "Метроном",
   },
-  tabShort: { slow: "Медленно" } as Partial<Record<TrainerId, string>>,
+  tabShort: { slow: "Темп" } as Partial<Record<TrainerId, string>>,
   names: {
     cross: "Планирование креста и сборка не глядя",
     xcross: "Планирование x-кросса",
@@ -626,7 +634,7 @@ const ru: TrainerWords = {
     oll: "Узнавание OLL и отработка на кубе",
     coll: "Отработка COLL на кубе",
     more: "Другие наборы для отработки на кубе",
-    slow: "Слоутёрнинг под метроном",
+    slow: "Повороты под метроном",
   },
   way: {
     label: "Как тренировать",
@@ -727,19 +735,23 @@ const ru: TrainerWords = {
       track: "Слежение",
     },
     slots: "Слоты",
+    cards: "Карточки",
+    openPositions: "Свободные слоты",
     hand: "Рука",
     hands: { fast: "Две руки", "oh-left": "Левая", "oh-right": "Правая" },
     open: "Осталось пар",
     clock: "Время",
     clockOff: "Без времени",
     clockOn: (s: number) => `${s} с`,
-    ask: "Какую пару первой?",
+    ask: "С какой пары начать?",
     askFree: "Как лучше вставить?",
-    askKey: "Соберите на своём кубе",
-    show: "Ответ",
+    askKey: "Соберите пару",
+    otherWays: "Другие решения",
+    show: "Показать ответ",
     best: "Лучшая пара",
-    near: (s: string) => `Близко, +${s} с`,
-    worse: (s: string) => `Медленнее, +${s} с`,
+    near: "Тоже хороший вариант",
+    close: "По времени примерно одинаково",
+    worse: (s: string) => `Примерно +${s} с`,
     late: "Время вышло",
     yours: "Ваша",
     follow: (best: string, slot: string, setup: string) =>
@@ -753,16 +765,16 @@ const ru: TrainerWords = {
     again: "Ещё раз",
     good: "Получилось",
     pictureBack: "Тот же куб сзади",
-    seconds: (s: string) => `${s} с`,
+    seconds: (s: string) => `≈${s} с`,
     moves: ruMoves,
     uses: (slots: string) => `через ${slots}`,
     pseudo: "псевдопара",
     saves: (moves: number, s: string) =>
       moves > 0
         ? Number(s) > 0
-          ? `Экономит ${ruMoves(moves)}, ${s} с`
+          ? `Экономит ${ruMoves(moves)}, ≈${s} с`
           : `Экономит ${ruMoves(moves)}`
-        : `Экономит ${s} с`,
+        : `Экономия около ${s} с`,
     same: "Не быстрее обычной вставки",
     plain: "Обычно",
     keyhole: "Кейхол",
@@ -781,16 +793,21 @@ const ru: TrainerWords = {
     keys: "1–4 выбрать слот · Пробел дальше",
     say: (f: { count: number; best: number; lost: number }) => [
       `${Math.round((f.best / Math.max(1, f.count)) * 100)}% лучших`,
-      `в среднем потеря ${f.lost.toFixed(1)} с`,
+      `средняя разница ≈ ${f.lost.toFixed(1)} с`,
     ],
   },
+  modeLabel: "Режим",
   modes: { practice: "Тренировка", guide: "Теория" },
   picker: {
     cases: "Случаи",
     count: (chosen: number, total: number) => `${chosen} из ${total}`,
     title: "Случаи",
     all: "Все",
-    none: "Ни одного",
+    none: "Снять выбор",
+    search: "Найти случай или группу",
+    noMatches: "Ничего не найдено",
+    emptyHint: "Выберите случай или вернитесь к прежнему набору.",
+    only: "Только этот случай",
     states: { new: "Новые", learning: "Учу", weak: "Слабые", known: "Знаю" },
     show: (count: number) => `Показать ${count}`,
     hide: "Скрыть",
@@ -818,7 +835,7 @@ const ru: TrainerWords = {
   scramble: "Скрамбл",
   loading: "Готовим скрамбл…",
   failed: "Решатель не запустился. Перезагрузите страницу.",
-  noStore: "Результаты не сохраняются: база данных не открыта.",
+  noStore: "Хранилище недоступно. Результаты не сохраняются.",
   cube: (colour: string) =>
     `Куб после скрамбла, сторона креста (${colour}) внизу. Чтобы повернуть, потяните.`,
   cubeHidden: "Куб скрыт.",
@@ -873,13 +890,12 @@ const ru: TrainerWords = {
     ready: "План готов",
     done: "Готово",
     say: {
-      ready: "Запутайте куб по скрамблу и начните инспекцию.",
-      inspect: "Спланируйте крест целиком и нажмите.",
-      inspectPair:
-        "Спланируйте крест целиком и то, куда встанет первая пара, затем нажмите.",
-      execute: "Не смотрите на куб и соберите крест. Когда закончите, нажмите.",
-      answer: "Посмотрите на куб. Крест собран?",
-      answerPair: "Посмотрите на куб. Что собрано?",
+      ready: "Перемешайте куб по скрамблу.",
+      inspect: "Спланируйте крест.",
+      inspectPair: "Спланируйте крест и проследите за первой парой.",
+      execute: "Соберите крест не глядя.",
+      answer: "Крест собран?",
+      answerPair: "Что удалось собрать?",
     },
     solved: "Собран",
     notSolved: "Не собран",
@@ -943,7 +959,7 @@ const ru: TrainerWords = {
         "Стоит ли? За 8 секунд решить, окупается ли x-кросс: да, если он не больше чем на два хода длиннее креста",
     },
     worth: {
-      ask: "X-кросс или крест и пара после него?",
+      ask: "X-кросс или крест и пара отдельно?",
       xcross: "X-кросс",
       plus: "Крест + 1",
       keys: "X — x-кросс · C — крест + 1",
@@ -1042,7 +1058,7 @@ const ru: TrainerWords = {
     verdict: {
       full: "Верно.",
       place: "Место верное.",
-      turned: "Место верное, ориентация — нет.",
+      turned: "Позиция верная. Проверьте ориентацию.",
       wrong: "Место неверное.",
     },
     at: (piece: string, name: string, colour: string, facing: string) =>

@@ -1,0 +1,88 @@
+[data-pair-cards] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s1);
+  min-width: 0;
+  max-width: 440px;
+  margin: var(--s3) 0;
+  padding: 0;
+  border: 0;
+}
+:is(main, dialog) [data-pair-cards] > button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: var(--s1);
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  padding: var(--s2) var(--s1);
+  font-size: calc(14px * var(--ts, 1));
+}
+:is(main, dialog) [data-pair-cards] > button > :is(svg, span) {
+  width: min(100%, 88px);
+  height: auto;
+  aspect-ratio: 1;
+  opacity: 1;
+}
+[data-pair-cards] > button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+dialog[data-part="f2l-cases"] > [data-pair-cards] {
+  margin-inline: max(0px, calc((100% - var(--page-max)) / 2)) auto;
+  max-width: 360px;
+  min-height: 92px;
+}
+dialog[data-part="f2l-cases"] > [data-pair-cards] > button > svg {
+  max-width: 56px;
+}
+
+[data-part="pair-search"],
+[data-part="pair-lesson"] input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: var(--s3);
+  border: 1px solid var(--plate-line);
+  border-radius: var(--plate-radius-compact);
+  background: var(--plate-fill);
+  font: 400 calc(16px * var(--ts, 1)) / 1.3 var(--font-ui);
+  color: var(--ink);
+}
+[data-part="pair-search"] {
+  margin-bottom: var(--s3);
+}
+[data-part="pair-lesson"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-block: var(--s3);
+}
+[data-part="pair-lesson"] a,
+[data-part="pair-source"] {
+  color: var(--dim);
+  font: 500 calc(13px * var(--ts, 1)) / 1.25 var(--font-ui);
+}
+[data-part="pair-lesson"] a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-end: auto;
+  text-underline-offset: 3px;
+}
+[data-part="pair-source"] {
+  display: block;
+  text-align: center;
+}
+[data-part="pair-lesson"] summary {
+  cursor: pointer;
+  padding-block: var(--s3);
+  font: 500 calc(14px * var(--ts, 1)) / 1.4 var(--font-ui);
+  color: var(--ink);
+}
+[data-part="pair-lesson"] details[open] {
+  flex-basis: 100%;
+}

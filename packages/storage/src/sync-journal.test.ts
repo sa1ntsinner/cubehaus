@@ -625,7 +625,15 @@ it("starts clean for another account but keeps this device's own settings", asyn
         sql: 'INSERT INTO setting VALUES (\'settings.global\', \'{"theme":"dark","language":"ru"}\', 1)',
       },
     ]);
+    await db.batch([
+      { sql: "INSERT INTO sync_stage VALUES (1,'[]')" },
+      {
+        sql: "INSERT INTO sync_dead(table_name,row_key,payload,reason,at) VALUES ('future','[]','{}','Unknown table',1)",
+      },
+    ]);
     await startClean(db, "other-account");
+    expect(await db.all("SELECT * FROM sync_stage")).toEqual([]);
+    expect(await db.all("SELECT * FROM sync_dead")).toEqual([]);
     expect(await db.all("SELECT id FROM solve")).toEqual([]);
     expect(await db.all("SELECT id FROM session")).toEqual([]);
     expect(await db.all("SELECT key, value FROM setting ORDER BY key")).toEqual(

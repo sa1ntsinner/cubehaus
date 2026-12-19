@@ -17,8 +17,8 @@
 }
 /* The set's name is the sheet's title on every screen: the trainers' own phone rule
    (train.css) keeps a page's h1 for screen readers only, this one is seen. */
-main[data-part="train"] dialog[data-part="case-picker"] > h1,
-dialog[data-part="case-picker"] > h1 {
+dialog[data-part="case-picker"] > h1,
+main[data-part="train"] dialog[data-part="case-picker"] > h1 {
   position: static;
   width: auto;
   height: auto;
@@ -89,17 +89,16 @@ dialog[data-part="case-picker"] > h1 {
 }
 [data-part="case-picker-picture"] {
   display: block;
-  width: 60px;
-  height: 60px;
+  width: min(60px, 100%);
+  aspect-ratio: 1;
 }
-[data-part="case-picker-picture"] > svg {
+main[data-part="train"] [data-part="case-picker-picture"] > svg {
   width: 100%;
   height: 100%;
 }
 [data-part="case-picker-label"] {
-  font-size: calc(12px * var(--ts, 1));
-  font-weight: 400;
-  color: var(--dim);
+  font: 400 calc(13px * var(--ts, 1)) / 1.25 var(--font-mono);
+  color: inherit;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -109,4 +108,77 @@ dialog[data-part="case-picker"] > h1 {
 [data-part="case-picker-cases"]
   > button[data-state="weak"]:not([aria-pressed="true"]) {
   color: var(--error);
+}
+
+[data-part="pair-row"] {
+  margin: var(--s3) 0 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 136px;
+}
+[data-part="pair-row"] > [data-part="case-picker-cases"]:has(> [data-picture]) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: var(--s1);
+}
+[data-part="pair-row"] [data-part="case-picker-picture"] {
+  width: min(60px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+}
+[data-part="pair-row"] [data-action="pick-case"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-part="pair-columns"] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s1);
+}
+[data-part="pair-columns"] > button {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: var(--s1);
+}
+[data-part="case-picker-group"] [data-action="pick-group"] {
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+}
+[data-part="pair-row"] [data-action="pick-pair"] {
+  min-height: 44px;
+}
+[data-part="pair-row"] [data-action="pick-only"] {
+  min-height: 44px;
+  margin-inline-start: var(--s1);
+  white-space: normal;
+  height: auto;
+  color: var(--dim);
+}
+[data-part="pair-heading"] {
+  margin: var(--s5) 0 var(--s1);
+  color: var(--dim);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+[data-part="case-search"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: var(--s3);
+  border: 1px solid var(--plate-line);
+  border-radius: var(--plate-radius-compact);
+  background: var(--plate-fill);
+  padding-inline: var(--s3);
+  font: 400 calc(16px * var(--ts, 1)) / 1.3 var(--font-ui);
+  color: var(--ink);
+}
+[data-part="case-search"]::placeholder {
+  color: var(--dim);
+}
+[data-part="case-search"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

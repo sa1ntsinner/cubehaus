@@ -24,6 +24,7 @@ export function bindKeyboard(
     handle(key: KeyboardEvent, state: KeyState): boolean;
     modal?(): boolean;
     enabled?(): boolean;
+    buttonMode?: boolean;
     /** Another screen is over the timer: every key is that screen's. */
     asleep?(): boolean;
     inspecting?(): boolean;
@@ -57,9 +58,25 @@ export function bindKeyboard(
     const phase = getPhase();
     const running = phase === "running";
     if (key.defaultPrevented && !running) return;
+    if (
+      options?.buttonMode &&
+      !options.modal?.() &&
+      options.enabled?.() !== false &&
+      key.code ===
+        (options.startCode === undefined ? "Space" : options.startCode) &&
+      !isInteractive(key.target) &&
+      !key.metaKey &&
+      !key.altKey &&
+      !key.ctrlKey
+    ) {
+      key.preventDefault();
+      if (!key.repeat) dispatch({ type: "activate", at: key.timeStamp });
+      return;
+    }
     // A fresh key marks the timer; Escape discards the attempt. Quit and Close Window stop
     // it and go on: the desktop app waits until the solve is written (desktop-quit.ts).
     if (running) {
+      if (options?.buttonMode && key.code !== "Escape") return;
       if (!leaves(key)) key.preventDefault();
       if (!key.repeat) {
         clearHands();

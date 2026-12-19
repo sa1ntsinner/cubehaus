@@ -1,10 +1,16 @@
 import { useSyncExternalStore } from "react";
 import { Switch } from "../screens/Switch";
-import { browserSaysNo, chooseUsage, usageChosen, watchUsage } from "./count";
+import {
+  browserSaysNo,
+  chooseUsage,
+  temporaryRefusal,
+  usageChosen,
+  watchUsage,
+} from "./count";
 
 const words = {
-  en: "Usage counts",
-  ru: "Счётчики использования",
+  en: "Share usage statistics",
+  ru: "Отправлять статистику использования",
 };
 
 /**
@@ -20,10 +26,25 @@ export function UsageRow({
   disabled?: boolean;
 }) {
   const chosen = useSyncExternalStore(watchUsage, usageChosen, () => true);
+  const temporary = useSyncExternalStore(
+    watchUsage,
+    temporaryRefusal,
+    () => false,
+  );
   const refused = browserSaysNo();
   return (
     <li data-setting="usage">
-      <label htmlFor="setting-usage">{words[language]}</label>
+      <label htmlFor="setting-usage">
+        {words[language]}
+        {temporary && (
+          <small role="status">
+            <br />
+            {language === "ru"
+              ? "Выключено. Не удалось сохранить выбор на устройстве."
+              : "Off. Couldn’t save this choice on this device."}
+          </small>
+        )}
+      </label>
       <Switch
         id="setting-usage"
         checked={chosen && !refused}

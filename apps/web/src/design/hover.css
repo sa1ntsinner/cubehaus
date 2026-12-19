@@ -28,7 +28,7 @@
   [data-action="account-profile"],
   [data-part="source-actions"] button,
   [data-part="db-recovery-actions"] > button,
-  [data-part="update"] :is(a, button),
+  [data-part="update"][data-kind="site-move"] :is(a, button),
   [data-part="db-state"]:is(
       [data-kind="unsaved"],
       [data-kind="copy"],
@@ -76,7 +76,7 @@
   [data-action="account-profile"],
   [data-part="source-actions"] button,
   [data-part="db-recovery-actions"] > button,
-  [data-part="update"] :is(a, button),
+  [data-part="update"][data-kind="site-move"] :is(a, button),
   [data-part="db-state"]:is(
       [data-kind="unsaved"],
       [data-kind="copy"],
@@ -135,7 +135,7 @@
     [data-action="account-profile"],
     [data-part="source-actions"] button,
     [data-part="db-recovery-actions"] > button,
-    [data-part="update"] :is(a, button),
+    [data-part="update"][data-kind="site-move"] :is(a, button),
     [data-part="db-state"]:is(
         [data-kind="unsaved"],
         [data-kind="copy"],
@@ -185,7 +185,7 @@
     [data-action="account-profile"],
     [data-part="source-actions"] button,
     [data-part="db-recovery-actions"] > button,
-    [data-part="update"] :is(a, button),
+    [data-part="update"][data-kind="site-move"] :is(a, button),
     [data-part="db-state"]:is(
         [data-kind="unsaved"],
         [data-kind="copy"],

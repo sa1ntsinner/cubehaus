@@ -36,6 +36,9 @@ interface CubehausPlugin {
       /** `prepare`: wake the engine for this feedback and play nothing. */
       | { style: NativeHaptic; prepare?: boolean },
   ): Promise<void>;
+  feedbackPolicy(
+    options: { enabled: boolean } | { cancelPattern: true },
+  ): Promise<void>;
   keepAwake(options: { on: boolean }): Promise<void>;
   appearance(options: { ground: string }): Promise<void>;
   reducedTransparency(options: Record<string, never>): Promise<{ on: boolean }>;
@@ -47,9 +50,17 @@ interface CubehausPlugin {
   }): Promise<{ completed?: boolean }>;
   /** Text to the share sheet (Messages, WhatsApp, Mail…); absent before 1.0.2. */
   shareText(options: { text: string }): Promise<{ completed?: boolean }>;
-  keepCopy(options: { text: string }): Promise<void>;
+  keepProtectedCopy(options: { text: string }): Promise<void>;
   copySettled(options: Record<string, never>): Promise<void>;
-  copyInfo(options: Record<string, never>): Promise<{ solves: number }>;
+  copyInfo(options: {
+    metadataOnly?: boolean;
+    recoveryFile?: string;
+  }): Promise<{
+    solves: number;
+    exportedAt?: number;
+    recovery?: string[];
+    text?: string;
+  }>;
   widgetSnapshot(options: { json: string }): Promise<void>;
   openedRoute(options: Record<string, never>): Promise<{ route: string }>;
   /** Account requests to https://cubehaus.app/api with the Keychain's token (transport.ts). */
@@ -91,8 +102,26 @@ async function callNative<K extends keyof CubehausPlugin>(
 /** A call into the app's plugin, for the account's transport. */
 export const callPhone = callNative;
 
+let vibrationEnabled = true;
+export function setVibrationEnabled(enabled: boolean) {
+  vibrationEnabled = enabled;
+  if (!enabled) cancelVibration();
+  if (inPhoneApp())
+    void callNative("feedbackPolicy", { enabled }).catch(() => {});
+}
+let patternActive = false;
+export function cancelVibration() {
+  if (!patternActive) return;
+  patternActive = false;
+  if (inPhoneApp())
+    void callNative("feedbackPolicy", { cancelPattern: true }).catch(() => {});
+  else globalThis.navigator?.vibrate?.(0);
+}
+
 /** A vibration pattern (on, off, on… in ms): the phone app plays it as taps. */
 export function vibrate(pattern: number[]): void {
+  if (!vibrationEnabled) return;
+  patternActive = true;
   if (inPhoneApp()) {
     void callNative("haptic", { pattern }).catch(() => {});
     return;
@@ -218,7 +247,9 @@ export async function shareTextNative(text: string): Promise<boolean> {
 
 /** Writes the phone app's copy of the history (Documents/cubehaus-backup.json). */
 export async function writeBackupCopy(text: string): Promise<void> {
-  await callNative("keepCopy", { text });
+  await callNative("keepProtectedCopy", { text });
+  copyFailed = false;
+  globalThis.dispatchEvent?.(new Event("cubehaus-copy-written"));
 }
 
 /** Tells the app the copy is settled on leaving: iOS may suspend it now. */
@@ -237,6 +268,8 @@ export async function writeWidgetSnapshot(json: string): Promise<void> {
 }
 
 /** A route a widget may open: the trainer's drill for a set, nothing else. */
+const F2L_ROUTE =
+  /^#\/train\/f2l\/learn\/(?:v1\/f2l(?:-back)?(?:-left)?-[0-9]{4}\/[0-3]|scdb\/(?:[1-9]|[1-3][0-9]|4[01])\/(?:FR|FL|BR|BL))$/;
 const WIDGET_ROUTE = /^#\/train\/[a-z0-9-]+\/drill$/;
 
 /**
@@ -245,12 +278,66 @@ const WIDGET_ROUTE = /^#\/train\/[a-z0-9-]+\/drill$/;
  */
 export async function followAppRoute(go: (hash: string) => void) {
   const { route } = await callNative("openedRoute", {});
-  if (
+  if (validAppRoute(route)) go(route);
+}
+
+function validAppRoute(route: string) {
+  return (
     route === "#/capture" ||
+    /^#\/rooms\/[a-f0-9]{32}$/.test(route) ||
+    F2L_ROUTE.test(route) ||
     WIDGET_ROUTE.test(route) ||
     /^#\/pad\/[A-HJ-NP-Z2-9]{6}$/.test(route)
-  )
-    go(route);
+  );
+}
+
+/** New native shells offer the route to the foreground timer before navigating. */
+export function guardAppRoutes(
+  target: EventTarget,
+  active: () => boolean,
+  go: (hash: string) => void,
+) {
+  let pending: string | undefined;
+  const flush = () => {
+    if (!pending || active()) return;
+    const next = pending;
+    pending = undefined;
+    go(next);
+  };
+  const receive = (event: Event) => {
+    event.preventDefault();
+    const route = (event as CustomEvent<unknown>).detail;
+    if (typeof route !== "string" || !validAppRoute(route)) return;
+    pending = route;
+    flush();
+  };
+  target.addEventListener("cubehaus-open-route", receive);
+  return {
+    flush,
+    stop: () => target.removeEventListener("cubehaus-open-route", receive),
+  };
+}
+
+/** A slow network must not outlive the background task for the local copy. */
+export async function settlePhoneCopy(
+  flush: () => Promise<unknown>,
+  current: () => boolean,
+  done: () => Promise<void> = copySettled,
+) {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      flush(),
+      new Promise<void>((resolve) => {
+        timeout = setTimeout(resolve, 2000);
+      }),
+    ]);
+  } catch {
+    // Sync has its own durable retry queue.
+  } finally {
+    clearTimeout(timeout);
+    if (current()) await done();
+  }
 }
 
 type CopyHost = {
@@ -271,7 +358,7 @@ export function keepBackupCopy(
   write: (text: string) => Promise<void>,
   doc: CopyHost,
   delayMs = 10_000,
-  settled: () => Promise<void> = async () => {},
+  settled: (current: () => boolean) => Promise<void> = async () => {},
 ): () => void {
   let last: string | undefined;
   // Copies run one after another; one asked for while another runs waits for it, so a
@@ -287,20 +374,26 @@ export function keepBackupCopy(
       await write(text);
       last = content;
     } catch {
-      /* Tried again at the next chance. */
+      copyFailed = true;
+      globalThis.dispatchEvent?.(new Event("cubehaus-copy-written"));
     }
   };
   const copy = () => {
     queue = queue.then(copyNow);
     return queue;
   };
+  let cycle = 0;
   const onVisibility = () => {
+    const id = ++cycle;
     if (doc.visibilityState === "hidden")
-      void copy().then(() => settled().catch(() => {}));
+      void copy().then(() => settled(() => id === cycle).catch(() => {}));
   };
   doc.addEventListener("visibilitychange", onVisibility);
-  const first = setTimeout(() => void copy(), delayMs);
+  const retry = () => void copy();
+  globalThis.addEventListener?.("cubehaus-copy-retry", retry);
+  const first = setTimeout(retry, delayMs);
   return () => {
+    globalThis.removeEventListener?.("cubehaus-copy-retry", retry);
     clearTimeout(first);
     doc.removeEventListener("visibilitychange", onVisibility);
   };
@@ -323,4 +416,31 @@ export function markCopyOffered(): void {
   } catch {
     /* Said again next time: harmless. */
   }
+}
+
+export async function recoveryFile(name: string) {
+  if (!/^cubehaus-recovery-[1-3]\.json$/.test(name))
+    throw new Error("Unknown recovery file");
+  const { text } = await callNative("copyInfo", { recoveryFile: name });
+  if (!text) throw new Error("Missing recovery file");
+  return new File([text], name, { type: "application/json" });
+}
+
+let copyFailed = false;
+export async function phoneCopyStatus() {
+  try {
+    const { exportedAt, recovery = [] } = await callNative("copyInfo", {
+      metadataOnly: true,
+    });
+    const at =
+      exportedAt && Number.isFinite(exportedAt) && exportedAt > 0
+        ? exportedAt
+        : null;
+    return { at, recovery, failed: copyFailed };
+  } catch {
+    return { at: null, recovery: [], failed: copyFailed };
+  }
+}
+export async function phoneCopyDate() {
+  return (await phoneCopyStatus()).at;
 }

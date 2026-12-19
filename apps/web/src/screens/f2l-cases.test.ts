@@ -2,18 +2,12 @@ import { expect, test } from "vitest";
 import { caseByNumber, stepCase } from "./f2l-cases";
 
 test("the arrows walk the grid of cases; Home and End go to its ends", () => {
-  // 41 cases, 6 to a row.
-  expect(stepCase(0, "ArrowRight", 6, 41)).toBe(1);
-  expect(stepCase(0, "ArrowLeft", 6, 41)).toBe(0);
-  expect(stepCase(2, "ArrowDown", 6, 41)).toBe(8);
-  expect(stepCase(8, "ArrowUp", 6, 41)).toBe(2);
-  expect(stepCase(2, "ArrowUp", 6, 41)).toBe(2);
-  // Down past the last full row stops on the last case.
-  expect(stepCase(38, "ArrowDown", 6, 41)).toBe(40);
-  expect(stepCase(40, "ArrowRight", 6, 41)).toBe(40);
-  expect(stepCase(17, "Home", 6, 41)).toBe(0);
-  expect(stepCase(17, "End", 6, 41)).toBe(40);
-  expect(stepCase(17, "Enter", 6, 41)).toBeNull();
+  expect(stepCase(0, "ArrowRight", 41)).toBe(1);
+  expect(stepCase(0, "ArrowLeft", 41)).toBe(0);
+  expect(stepCase(40, "ArrowRight", 41)).toBe(40);
+  expect(stepCase(17, "Home", 41)).toBe(0);
+  expect(stepCase(17, "End", 41)).toBe(40);
+  expect(stepCase(17, "Enter", 41)).toBeNull();
 });
 
 test("typing a case's number finds it, two digits within a moment", () => {
@@ -23,4 +17,21 @@ test("typing a case's number finds it, two digits within a moment", () => {
   expect(caseByNumber("42", labels)).toBeNull();
   expect(caseByNumber("0", labels)).toBeNull();
   expect(caseByNumber("", labels)).toBeNull();
+});
+
+test("vertical arrows follow rendered rows across headings and incomplete groups", async () => {
+  const { verticalCase } = await import("./f2l-cases");
+  const cells = [
+    { left: 10, top: 0 },
+    { left: 100, top: 0 },
+    { left: 10, top: 144 },
+    { left: 100, top: 144 },
+    { left: 190, top: 144 },
+    { left: 10, top: 245 },
+  ];
+  expect(verticalCase(cells, 0, 1)).toBe(2);
+  expect(verticalCase(cells, 4, -1)).toBe(1);
+  expect(verticalCase(cells, 3, 1)).toBe(5);
+  expect(verticalCase(cells, 1, -1)).toBe(1);
+  expect(verticalCase(cells, 5, 1)).toBe(5);
 });

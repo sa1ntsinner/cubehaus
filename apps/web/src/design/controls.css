@@ -52,6 +52,12 @@
   --plate-primary-rim: 0 0 0 0 transparent;
   /* The colour step of every control (rest, pointer, on). */
   --colour-t: 120ms ease;
+  --menu-radius: var(--plate-radius);
+  --menu-item-radius: calc(var(--menu-radius) - var(--s1));
+  --menu-shadow: 0 0 0 1px var(--plate-line), 0 10px 30px rgb(0 0 0 / 18%);
+  --menu-enter: menu-in 130ms var(--ease);
+  --menu-item-h: 36px;
+
   /* A screen's column (section 4): the window's width up to a large monitor's, the
      margins growing with it. */
   --page-max: 1600px;
@@ -77,6 +83,7 @@
 @media (pointer: coarse) {
   :root {
     --plate-h: 48px;
+    --menu-item-h: 44px;
     --plate-h-compact: 44px;
     --plate-inset: 2px;
   }
@@ -143,6 +150,18 @@
   }
 }
 
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --menu-enter: none;
+  }
+}
+
 /* ---- the plate, in its three weights, and the toggle ---- */
 :is([data-look="plate"], [data-look="toggle"], [data-look="capsule"]) {
   position: relative;
@@ -189,6 +208,22 @@
 [data-look="toggle"] {
   color: var(--dim);
 }
+/* The short inset line also distinguishes a partial group without colour. */
+[data-look="toggle"][aria-pressed="mixed"] {
+  color: var(--on-ink);
+  box-shadow: inset 0 0 0 1px var(--on-line);
+}
+[data-look="toggle"][aria-pressed="mixed"]::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  bottom: 4px;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
 /* On: its line and its words the accent. A toggle whose meaning has a colour of its own
    (a penalty, solve-window.css) keeps that colour. */
 [data-look="toggle"][aria-pressed="true"] {
@@ -203,11 +238,17 @@
     :disabled,
     [aria-disabled="true"]
   ),
-  [data-look="toggle"]:not([aria-pressed="true"], :disabled):hover {
+  [data-look="toggle"][aria-pressed="false"]:not(
+    :disabled,
+    [aria-disabled="true"]
+  ):hover {
     background: var(--plate-fill-hover);
     color: var(--ink);
   }
-  [data-look="toggle"][aria-pressed="true"]:hover {
+  [data-look="toggle"]:is([aria-pressed="true"], [aria-pressed="mixed"]):not(
+    :disabled,
+    [aria-disabled="true"]
+  ):hover {
     background: var(--plate-on-hover);
   }
   [data-look="plate"][data-weight="primary"]:hover:not(

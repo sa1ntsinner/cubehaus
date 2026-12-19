@@ -64,7 +64,7 @@ test("the marks are in the key list", async ({ page }) => {
     "Mark: F2L",
     "Mark: lockup",
     "No mark",
-    "F2L case to Mine",
+    "Choose an F2L case",
   ])
     await expect(list).toContainText(name);
 });
@@ -76,11 +76,40 @@ async function phone(context: BrowserContext) {
   return context.newPage();
 }
 
-/** A finger on the middle of `target` for as long as a person's tap. */
+/**
+ * A finger on the middle of `target` for as long as a person's tap, once what is around
+ * it has settled: a solve's advice still working above the plates, and the target where
+ * it stands for two frames running. On the slow Linux runner (build 80) the advice's lines
+ * came in during the touch and moved the plate 96 px from under the finger.
+ */
 async function tapFor(page: Page, target: Locator, ms = 120) {
+  await expect(
+    page.locator(
+      'dialog[open] [data-part="solve-advice"][data-state="working"]',
+    ),
+  ).toHaveCount(0, { timeout: 15_000 });
   await target.scrollIntoViewIfNeeded();
-  const box = await target.boundingBox();
-  if (!box) throw new Error("no box to tap");
+  const box = await target.evaluate(async (element) => {
+    const frame = () =>
+      new Promise((done) => {
+        requestAnimationFrame(done);
+        setTimeout(done, 250);
+      });
+    const read = () => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    };
+    let last = read();
+    for (let i = 0; i < 60; i++) {
+      await frame();
+      await frame();
+      const now = read();
+      if (now.x === last.x && now.y === last.y) return now;
+      last = now;
+    }
+    return last;
+  });
+  if (!box.width) throw new Error("no box to tap");
   const cdp = await page.context().newCDPSession(page);
   const point = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
   await cdp.send("Input.dispatchTouchEvent", {
@@ -272,6 +301,18 @@ test("K opens the F2L cases; the keys pick one into Mine, and the timer is ready
   await expect(sheet.locator('[data-action="f2l-case"]:focus span')).toHaveText(
     "F2L 13",
   );
+  const positions = sheet.locator('[data-action="f2l-slot"]');
+  await expect(positions).toHaveText(["FL", "FR", "BL", "BR"]);
+  for (const slot of ["BL", "FR"]) {
+    await positions.filter({ hasText: slot }).click();
+    await expect(positions.filter({ hasText: slot })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(
+      sheet.locator('[data-action="f2l-case"]:focus span'),
+    ).toHaveText("F2L 13");
+  }
   await page.keyboard.press("Enter");
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('[data-part="notice"]')).toContainText(
@@ -300,7 +341,9 @@ test("a tap on a case puts it in Mine and Algorithms shows it there; a case in M
   await expect(sheet).toBeVisible();
   // The front left slot.
   await sheet.locator('[data-part="f2l-cases-slot"] [data-value="fl"]').click();
-  const third = sheet.locator('[data-action="f2l-case"][data-index="2"]');
+  const third = sheet
+    .locator('[data-action="f2l-case"]')
+    .filter({ hasText: /^F2L 3$/ });
   await expect(third).toBeVisible();
   const caseId = await third.evaluate(
     (button) => button.closest("li")?.getAttribute("data-case-id") ?? "",

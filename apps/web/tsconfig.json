@@ -12,6 +12,7 @@
     "e2e/**/*.ts",
     "server/**/*.ts",
     "vite.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "playwright.smoke.config.ts"
   ]
 }

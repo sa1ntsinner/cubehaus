@@ -2,7 +2,7 @@
  * Progress (DESIGN.md section 14): a dashboard on the window's width. At the top the
  * average on show over its trend at the left, the bests and two smaller lines at the
  * right; then where the time goes (the spread, and when: the warm-up, the hours, the
- * weekdays) over a period; then the days beside the target; Patterns and Ask AI last.
+ * weekdays) over a period; then the days beside the target; Patterns last.
  * On a phone one calm column in the same order. No boxes, no legend; space and alignment
  * group. Colour is kept for results: `pb` where it is faster or a best, `warn` softened
  * where slower; a chart's only gradient is the fill under its line.
@@ -367,15 +367,16 @@ main[data-part="progress"] > [role="alert"] {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-/* The trend's line (2026-12-13): 2 px, no blurred copy under it; the fill under it at
-   14 % at most, so the line is what is read. */
 [data-part="progress-line"] {
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
-[data-part="progress-trend"] [data-stop="area-top"] {
-  stop-opacity: 0.14;
+[data-part="progress"] [data-stop="area-top"] {
+  stop-opacity: 0.19;
+}
+:root[data-theme="light"] [data-part="progress"] [data-stop="area-top"] {
+  stop-opacity: 0.13;
 }
 /* Each single: a thin line and no fill (a DNF is a gap); too many for a line, dots. */
 [data-part="progress-trend"][data-stat="single"] [data-part="progress-line"] {
@@ -393,37 +394,31 @@ main[data-part="progress"] > [role="alert"] {
 /* A line and the fill under it draw themselves in once, left to right, as the solves
    went; the bars rise once from the floor. Never again on new data: the group stays. */
 [data-part="progress-draw"] {
-  animation: progress-draw 400ms var(--ease);
+  animation: progress-draw 460ms cubic-bezier(0.22, 0.62, 0.32, 1);
 }
 @keyframes progress-draw {
   from {
     clip-path: inset(-8px 100% -8px 0);
+    opacity: 0.35;
   }
   to {
-    clip-path: inset(-8px 0 -8px 0);
+    clip-path: inset(-8px -8px);
+    opacity: 1;
   }
 }
 [data-part="progress-rise"] {
   transform-box: fill-box;
   transform-origin: 50% 100%;
-  animation: progress-rise 360ms var(--ease);
+  animation: progress-rise 380ms cubic-bezier(0.18, 0.76, 0.26, 1);
 }
 @keyframes progress-rise {
   from {
     transform: scaleY(0);
   }
 }
-/* The line's own light under it. */
-[data-part="progress-glow"] {
-  stroke-width: 7;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  opacity: 0.5;
-  filter: blur(9px);
-  pointer-events: none;
-}
-:root[data-theme="light"] [data-part="progress-glow"] {
-  opacity: 0.22;
+[data-part="progress-halo"] {
+  fill: var(--ink);
+  opacity: 0.12;
 }
 /* The best average: a ring on the line in the colour of a record, named under it. */
 [data-part="progress-best"] {
@@ -447,8 +442,9 @@ main[data-part="progress"] > [role="alert"] {
   font-variant-numeric: tabular-nums;
 }
 [data-part="progress-crosshair"] {
-  stroke: var(--gutter);
+  stroke: color-mix(in srgb, var(--ink) 38%, transparent);
   stroke-width: 1;
+  stroke-dasharray: 3 3;
   shape-rendering: crispEdges;
 }
 [data-part="progress-cursor"] {
@@ -945,8 +941,6 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 }
 
 /* ---- Patterns: what the analyser found, a sentence each (coach.ts) ---- */
-/* Read after the rest of the page, it comes last and fades in as the page did; Ask AI
-   under it with it. */
 [data-part="progress-coach"] {
   margin-top: var(--s7);
   animation: sheet-in 160ms var(--ease);
@@ -1017,172 +1011,11 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
   color: var(--dim);
 }
 
-/* ---- Ask AI: one field under Patterns, the person's own provider (ai/provider.ts) ---- */
-[data-part="progress-ask"] {
-  animation: sheet-in 160ms var(--ease);
-  display: grid;
-  gap: var(--s3);
-  max-width: 68ch;
-  margin-top: var(--s4);
-}
 @media (prefers-reduced-motion: reduce) {
-  :is([data-part="progress-coach"], [data-part="progress-ask"]) {
+  [data-part="progress-coach"] {
     animation: none;
   }
 }
-/* biome-ignore lint/style/noDescendingSpecificity: a different button from the readout's */
-[data-part="progress-ask"] button {
-  font: inherit;
-  transition: color 120ms ease;
-}
-/* The quiet words: what opens the set-up, a suggested question, cancel, remove. */
-:is(
-  [data-action="ask-setup"],
-  [data-action="ask-question"],
-  [data-action="ask-cancel"],
-  [data-action="ask-remove"],
-  [data-action="ask-stop"]
-) {
-  justify-self: start;
-  min-height: 44px;
-  padding: 0;
-  font-size: 15px;
-  color: var(--dim);
-  text-align: start;
-}
-@media (hover: hover) {
-  :is(
-    [data-action="ask-setup"],
-    [data-action="ask-question"],
-    [data-action="ask-cancel"],
-    [data-action="ask-remove"],
-    [data-action="ask-stop"]
-  ):hover {
-    color: var(--ink);
-  }
-}
-[data-part="progress-ask"] :is(button, pre):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-  border-radius: 3px;
-}
-/* The question on a field's plate (field.css), its Send beside it. */
-[data-part="ask-form"] {
-  display: flex;
-  align-items: center;
-  gap: var(--s4);
-}
-[data-part="ask-form"] input {
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding-inline: var(--s3);
-  /* 16 px and up: iOS zooms the page into a smaller field. */
-  font: 17px var(--font-ui);
-}
-[data-action="ask-send"] {
-  min-height: 44px;
-  padding: 0;
-  font-weight: 600;
-  font-size: 15px;
-  color: var(--ink);
-}
-[data-action="ask-send"]:disabled {
-  color: var(--gutter);
-  cursor: default;
-}
-[data-part="ask-questions"] {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-[data-part="ask-answer"] {
-  display: grid;
-  gap: var(--s2);
-  font-size: 17px;
-  line-height: 1.5;
-}
-[data-part="ask-answer"] p {
-  margin: 0;
-}
-[data-part="ask-asked"] {
-  color: var(--dim);
-}
-[data-part="ask-said"] {
-  min-height: 1.5em;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  text-wrap: pretty;
-}
-[data-part="ask-failure"] {
-  margin: 0;
-  color: var(--error);
-  overflow-wrap: anywhere;
-}
-/* The set-up: which provider, its key and model, where the key is kept, what is sent. */
-[data-part="ask-fields"] {
-  display: grid;
-  gap: var(--s2);
-}
-/* Each setting: its name, then its field's plate (field.css). */
-[data-part="ask-fields"] label {
-  display: grid;
-  grid-template-columns: 9ch minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s4);
-}
-[data-part="ask-fields"] label > span {
-  color: var(--dim);
-}
-[data-part="ask-fields"] input {
-  --field-flag: var(--warn);
-  min-width: 0;
-  min-height: 44px;
-  padding-inline: var(--s3);
-  font: 16px var(--font-mono);
-}
-[data-part="ask-note"] {
-  margin: 0;
-  line-height: 1.5;
-  color: var(--dim);
-}
-[data-part="ask-summary"] {
-  max-height: 260px;
-  margin: 0;
-  padding: var(--s3) 0;
-  overflow: auto;
-  border-block: 1px solid var(--line);
-  font: 12px / 1.6 var(--font-mono);
-  color: var(--dim);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-[data-part="ask-actions"] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2) var(--s5);
-}
-/* The one main action: the page's ink as its ground. */
-[data-action="ask-save"] {
-  min-height: 44px;
-  padding-inline: var(--s5);
-  border-radius: var(--plate-radius);
-  background: var(--ink);
-  color: var(--ground);
-  font-weight: 600;
-  font-size: 15px;
-}
-[data-action="ask-save"]:disabled {
-  background: var(--line);
-  color: var(--dim);
-  cursor: default;
-}
-[data-action="ask-remove"] {
-  margin-inline-start: auto;
-}
-
 @media (prefers-reduced-motion: reduce) {
   :is(
     [data-part="progress-draw"],
@@ -1208,8 +1041,9 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 
 /* The calendar's pages: a compact plate each way, the months between them. */
 [data-part="progress-pages"] [data-look="plate"] {
-  --plate-h: 36px;
-  min-width: 36px;
+  --plate-h: var(--plate-h-compact);
+  min-width: var(--plate-h-compact);
+  border-radius: var(--plate-radius-compact);
   padding: 0;
 }
 [data-part="progress-chevron"] {
@@ -1350,6 +1184,11 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
     gap: var(--s2);
     margin-top: var(--s3);
   }
+  /* Keep the three recent figures on one line when space allows, leaving
+     the range control in view. Longer times can still wrap. */
+  [data-part="progress-now"] [data-part="progress-form"] dl {
+    column-gap: var(--s2);
+  }
   /* The plot beside it needs the column's room more than the figure needs its size. */
   [data-part="progress-now"] > [data-part="progress-average"] {
     font-size: 48px;
@@ -1385,4 +1224,64 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
     > [data-part="progress-bests"] {
     margin-top: var(--s6);
   }
+}
+
+[data-part="progress-form"] {
+  font-size: 13px;
+  color: var(--dim);
+  min-width: 0;
+}
+[data-part="progress-form"] dl {
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s5);
+}
+main[data-part="progress"] [data-part="progress-form"] dd {
+  font: 600 18px / 1.4 var(--font-solid);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+main[data-part="progress"] [data-part="progress-form"] [data-sign="faster"] dd {
+  color: var(--pb);
+}
+[data-action="progress-details"] {
+  display: block;
+  margin: var(--s6) auto;
+  min-height: 44px;
+  padding: 10px 20px;
+  font: inherit;
+  color: var(--ink);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  cursor: pointer;
+  border: none;
+  border-radius: var(--plate-radius);
+}
+[data-action="progress-review"] {
+  display: block;
+  max-width: 100%;
+  margin: 0 auto var(--s5);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-part="progress-split-practice"] {
+  margin-block-start: var(--s4);
+  max-width: 420px;
+  font: 14px / 1.5 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+[data-part="progress-split-practice"] p {
+  margin: 0 0 var(--s2);
+}
+[data-part="progress-split-practice"] details {
+  margin-top: var(--s2);
+  color: var(--dim);
+}
+[data-part="progress-split-practice"] summary {
+  cursor: pointer;
+  padding-block: var(--s1);
 }

@@ -165,6 +165,28 @@ test("a page that turns hidden to reload or close does not take the waiting upda
   }
 });
 
+test("background updates leave temporary solves alone", async () => {
+  vi.useFakeTimers();
+  try {
+    const { registration, services } = setup();
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { setInterval }));
+    vi.stubGlobal("document", page);
+    registration.active = services.controller = worker();
+    const next = worker();
+    registration.waiting = next;
+    watchOffline(vi.fn(), { protect: () => true });
+    window.dispatchEvent(new Event("keydown"));
+    await vi.advanceTimersByTimeAsync(0);
+    page.hidden = true;
+    page.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(next.postMessage).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("a failed update is said and goes once the next install succeeds", async () => {
   const { registration, services, change } = setup();
   registration.active = services.controller = worker();
@@ -288,4 +310,61 @@ test("an update the browser does not let through is fetched from the host instea
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("a volatile history prevents an update, even if it appeared during activation", async () => {
+  const { registration, services, change, reload } = setup();
+  registration.active = services.controller = worker();
+  const next = worker();
+  registration.waiting = next;
+  let protectedData = true;
+  const app = watchOffline(change, { protect: () => protectedData });
+  await Promise.resolve();
+  app.applyUpdate();
+  expect(next.postMessage).not.toHaveBeenCalled();
+  protectedData = false;
+  app.applyUpdate();
+  expect(next.postMessage).toHaveBeenCalledWith("SKIP_WAITING");
+  protectedData = true;
+  services.controller = next;
+  registration.waiting = null;
+  services.dispatchEvent(new Event("controllerchange"));
+  expect(reload).not.toHaveBeenCalled();
+  protectedData = false;
+  app.applyUpdate();
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+test("a new attempt between Update and controllerchange keeps its page", async () => {
+  const { registration, services, change, reload } = setup();
+  registration.active = services.controller = worker();
+  const next = worker();
+  registration.waiting = next;
+  let busy = false;
+  const app = watchOffline(change, { busy: () => busy });
+  await Promise.resolve();
+  app.applyUpdate();
+  expect(next.postMessage).toHaveBeenCalledOnce();
+  busy = true;
+  registration.waiting = null;
+  registration.active = services.controller = next;
+  services.dispatchEvent(new Event("controllerchange"));
+  expect(reload).not.toHaveBeenCalled();
+  expect(change).toHaveBeenLastCalledWith("update-waiting");
+  app.applyUpdate();
+  expect(reload).not.toHaveBeenCalled();
+  busy = false;
+  app.applyUpdate();
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+test("pressing Update while a timer is held never activates a worker", async () => {
+  const { registration, services, change } = setup();
+  registration.active = services.controller = worker();
+  const next = worker();
+  registration.waiting = next;
+  const app = watchOffline(change, { busy: () => true });
+  await Promise.resolve();
+  app.applyUpdate();
+  expect(next.postMessage).not.toHaveBeenCalled();
 });

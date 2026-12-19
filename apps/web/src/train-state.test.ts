@@ -414,3 +414,30 @@ describe("a case's own figures", () => {
     });
   });
 });
+
+test("the catalogue default is labelled only when another execution is in use", async () => {
+  const { catalogueAlternative } = await import("./train-state");
+  const c = { id: "example", algs: [{ moves: "R U R'" }, { moves: "F U F'" }] };
+  expect(catalogueAlternative(c, {}, "f2l")).toBeUndefined();
+  expect(catalogueAlternative(c, { "f2l/example": "F U F'" }, "f2l")).toBe(
+    c.algs[0],
+  );
+  expect(
+    catalogueAlternative(c, { "f2l/example": "missing" }, "f2l"),
+  ).toBeUndefined();
+});
+
+test("an interrupted hold cannot start a clock on a late release", () => {
+  const shown = drillStep(showCase(true), { type: "shown", at: 0 });
+  const held = drillStep(shown, { type: "down", at: 20 });
+  const reset = drillStep(held, { type: "cancel" });
+  expect(reset).toMatchObject({
+    phase: "shown",
+    measured: false,
+    firstDownAt: null,
+    downAt: null,
+  });
+  expect(drillStep(reset, { type: "up", at: 500 })).toBe(reset);
+  const running = drillStep(held, { type: "up", at: 500 });
+  expect(drillStep(running, { type: "cancel" })).toBe(running);
+});

@@ -19,7 +19,9 @@ async function reloadWithoutHooks(page: Page) {
   await expectPersistent(page);
 }
 
-test("a keyboard solve survives reload", async ({ page }) => {
+test("a keyboard solve survives reload", { tag: "@smoke" }, async ({
+  page,
+}) => {
   await page.goto("/");
   await expectPersistent(page);
   await keyboardSolve(page);
@@ -197,7 +199,9 @@ test("a keyboard hold survives the first session opening", async ({ page }) => {
   await expect(solves(page)).toHaveAttribute("data-solve-id", id ?? "");
 });
 
-test("a dropped insert is recovered exactly once", async ({ page }) => {
+test("a dropped insert is recovered exactly once", { tag: "@smoke" }, async ({
+  page,
+}) => {
   await page.goto("/?dbDrop=1");
   await expectPersistent(page);
   await keyboardSolve(page);

@@ -16,24 +16,19 @@ import {
   useState,
 } from "react";
 import type { AppState, AppView } from "../app-state";
+import { catalogueGroups } from "../catalogue";
 import { replayDrillChanges, writeDrillChange } from "../db/drill-journal";
+import { pairPreview } from "../f2l-cards";
 import { keepFocusInside } from "../input/tab-loop";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
 import type { Text } from "../text";
-import {
-  caseLabels,
-  type F2lSlot,
-  learnGroups,
-  setOfSlot,
-} from "../train-state";
+import { caseLabels, type F2lSlot, setOfSlot } from "../train-state";
 import type { NamedCase } from "../weak/spots";
-import { caseByNumber, stepCase } from "./f2l-cases";
-import { Segmented } from "./Segmented";
+import { caseByNumber, stepCase, verticalCase } from "./f2l-cases";
+import { PairCards } from "./PairCards";
 import "../design/sheet.css";
 import "../design/f2l-cases.css";
 import { Back } from "./Back";
-
-const SLOTS: readonly F2lSlot[] = ["fr", "fl", "br", "bl"];
 
 /**
  * A bad F2L case, from the timer (DESIGN.md section 7, *The mark*): the slot's 41 cases as
@@ -104,17 +99,13 @@ export function F2lCases({
   );
   const groups = useMemo(() => {
     if (!ready) return [];
-    const byId = new Map(ready.map((c) => [c.id, c]));
-    return (learnGroups(set) ?? []).map((group) => ({
-      id: group.id,
-      name: ru ? group.ru : group.en,
-      cases: group.ids.flatMap((id) => byId.get(id) ?? []),
-    }));
+    return catalogueGroups(set, ready, ru);
   }, [set, ready, ru]);
   const order = useMemo(() => groups.flatMap((g) => g.cases), [groups]);
   const nameOf = (c: TrainerCaseData) => labels.get(c.id) ?? c.label;
 
   const list = useRef<HTMLDivElement>(null);
+  const pendingCase = useRef<string | null>(null);
   const [focused, setFocused] = useState(0);
   const focusCase = (index: number) => {
     setFocused(index);
@@ -128,10 +119,13 @@ export function F2lCases({
   useLayoutEffect(() => {
     sheet.current?.focus({ preventScroll: true });
   }, []);
-  // The first case takes the keys as the cases arrive (and again on another slot).
+  // Changing the slot keeps the same number in reach of Enter.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per slot's cases.
   useEffect(() => {
-    if (ready && mine) focusCase(0);
+    if (!ready || !mine) return;
+    const target = order.findIndex((c) => c.id === pendingCase.current);
+    pendingCase.current = null;
+    focusCase(target < 0 ? focused : target);
   }, [ready, mine !== null]);
 
   const typed = useRef<{ text: string; at: number }>({ text: "", at: 0 });
@@ -157,22 +151,18 @@ export function F2lCases({
       return;
     }
     if (!button) return;
-    const first = list.current?.querySelector<HTMLElement>("[data-index]");
-    const columns = first
-      ? Math.max(
-          1,
-          Math.round(
-            (list.current?.querySelector("ul")?.clientWidth ?? 0) /
-              (first.closest("li")?.getBoundingClientRect().width || 1),
-          ),
-        )
-      : 1;
-    const next = stepCase(
-      Number(button.dataset.index),
-      event.key,
-      columns,
-      order.length,
-    );
+    const index = Number(button.dataset.index);
+    const next =
+      event.key === "ArrowUp" || event.key === "ArrowDown"
+        ? verticalCase(
+            Array.from(
+              list.current?.querySelectorAll<HTMLElement>("[data-index]") ?? [],
+              (item) => item.getBoundingClientRect(),
+            ),
+            index,
+            event.key === "ArrowUp" ? -1 : 1,
+          )
+        : stepCase(index, event.key, order.length);
     if (next === null) return;
     event.preventDefault();
     focusCase(next);
@@ -228,19 +218,20 @@ export function F2lCases({
         {back}
       </Back>
       <h1 id={titleId}>{words.mark.caseTitle}</h1>
-      <Segmented
-        part="f2l-cases-slot"
-        size="compact"
-        options={SLOTS}
-        value={slot}
-        label={words.train.slotNames[slot]}
-        name={(id) => words.train.slots[id]}
-        item={(id) => ({
-          title: words.train.slotNames[id],
-          "aria-label": words.train.slotNames[id],
-        })}
-        onChange={setSlot}
-      />
+      {order[focused] ? (
+        <PairCards
+          current={order[focused]}
+          words={words}
+          quick
+          faces={faces}
+          onSelect={(card, position) => {
+            pendingCase.current = card.id;
+            setSlot(position);
+          }}
+        />
+      ) : (
+        <div data-pair-cards="" aria-hidden="true" />
+      )}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the arrows and digits of the cases' grid, handled once for all of them. */}
       <div
         ref={list}
@@ -272,7 +263,7 @@ export function F2lCases({
                         onClick={() => toggle(c)}
                       >
                         <SlotDiagram
-                          stickers={pictureOf(c)}
+                          stickers={pairPreview(c.id) ?? pictureOf(c)}
                           faces={faces}
                           mirrored={slotMirrored(slot)}
                         />

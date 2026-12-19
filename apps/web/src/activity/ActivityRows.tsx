@@ -4,19 +4,19 @@ import type { ActivityRecorder } from "./recorder";
 
 const words = {
   en: {
-    record: "Record activity",
-    history: "Recorded activity",
+    record: "Track activity",
+    history: "Activity history",
     remove: "Delete",
-    ask: "Delete all recorded activity, on every device?",
+    ask: "Delete activity history from all devices?",
     cancel: "Cancel",
     removed: "Activity deleted.",
     failed: "Couldn’t change it. Try again.",
   },
   ru: {
-    record: "Записывать активность",
-    history: "Записанная активность",
+    record: "Учитывать активность",
+    history: "История активности",
     remove: "Удалить",
-    ask: "Удалить всю записанную активность на всех устройствах?",
+    ask: "Удалить историю активности со всех устройств?",
     cancel: "Отмена",
     removed: "Активность удалена.",
     failed: "Не получилось. Попробуйте ещё раз.",

@@ -166,7 +166,7 @@ export function verdictOf(
     return { verdict: "worse", lost: Number.POSITIVE_INFINITY };
   const lost = Math.max(0, mine.cost - best.cost);
   return {
-    verdict: lost === 0 ? "best" : lost <= NEAR_SECONDS ? "near" : "worse",
+    verdict: lost === 0 ? "best" : comparable(lost) ? "near" : "worse",
     lost,
   };
 }
@@ -219,13 +219,9 @@ export function pseudoWin(pairs: Pairs, state: CubeState) {
 /** Seconds as the trainer writes them, rounded as gapText rounds (toFixed puts 0.705 at 0.70, Math.round at 0.71). */
 export const secondsText = (value: number, digits = 1) =>
   (Math.round(value * 10 ** digits) / 10 ** digits).toFixed(digits);
-/**
- * The places the seconds on one screen are shown to: two where they lie within half a
- * second of each other, so a difference said in words is the difference of the figures
- * shown (2026-12-16: `0.5 s`, `0.4 s` and `Saves 0.2 s` disagreed).
- */
-export const digitsFor = (values: readonly number[]) =>
-  values.length > 1 && Math.max(...values) - Math.min(...values) < 0.5 ? 2 : 1;
+// These are model estimates, not measured splits.
+export const ESTIMATE_DIGITS = 1;
+export const comparable = (gap: number) => Math.abs(gap) <= NEAR_SECONDS + 1e-9;
 /** A difference as the shown figures make it: each rounded first, then subtracted. */
 export function gapText(slow: number, fast: number, digits: number) {
   const scale = 10 ** digits;

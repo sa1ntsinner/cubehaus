@@ -15,6 +15,7 @@ import {
 } from "@cubehaus/cube/holding";
 import { type AccentChoice, isAccentChoice } from "./accent";
 import { browserLanguage } from "./browser-language";
+import { type MenuId, validHiddenMenus } from "./menu-visibility";
 import type { TrainingProfile } from "./scramble/training-client";
 import { type SlotPreferences, statId } from "./session-stats";
 import { isThemeChoice, type ThemeChoice } from "./theme";
@@ -75,6 +76,8 @@ export function activeSplitNames(
 export interface Settings {
   language: "en" | "ru";
   algorithms: boolean;
+  hiddenMenus: MenuId[];
+  minimalToolbar: boolean;
   theme: ThemeChoice;
   accent: AccentChoice;
   // "official" follows the event: 15 s, none for blindfolded and Fewest Moves.
@@ -123,12 +126,16 @@ export interface Settings {
   timerInput: "keys" | "stackmat" | "bluetooth";
   /** A 3×3 solve's window says what the algorithm base would have done (advice/). */
   advice: boolean;
+  /** Its lines stand open in every solve's window once the person has opened them. */
+  adviceOpen: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   language: "en",
   // On for everyone (2026-11-26): behind a switch three groups of new users never found it.
   algorithms: true,
+  hiddenMenus: [],
+  minimalToolbar: false,
   theme: "system",
   accent: "green",
   inspection: "official",
@@ -154,6 +161,7 @@ export const DEFAULT_SETTINGS: Settings = {
   crossColours: null,
   timerInput: "keys",
   advice: true,
+  adviceOpen: false,
 };
 
 /**
@@ -170,6 +178,8 @@ const choices: {
   [K in keyof Settings]: (value: unknown) => value is Settings[K];
 } = {
   language: (v): v is Settings["language"] => v === "en" || v === "ru",
+  hiddenMenus: validHiddenMenus,
+  minimalToolbar: (v): v is boolean => typeof v === "boolean",
   algorithms: (v): v is boolean => typeof v === "boolean",
   theme: isThemeChoice,
   accent: isAccentChoice,
@@ -188,6 +198,7 @@ const choices: {
   layout: isLayout,
   recordCue: (v): v is boolean => typeof v === "boolean",
   advice: (v): v is boolean => typeof v === "boolean",
+  adviceOpen: (v): v is boolean => typeof v === "boolean",
   today: (v): v is boolean => typeof v === "boolean",
   statSlots: (value): value is SlotPreferences =>
     !!value &&

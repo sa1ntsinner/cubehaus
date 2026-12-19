@@ -28,6 +28,7 @@ import {
   slotsByLength,
   worthIt,
 } from "@cubehaus/cube/plan";
+import { crossOrder } from "./cross-order";
 
 /**
  * Advice after an ordinary 3×3 solve (DESIGN.md section 8b): what the algorithm base
@@ -66,7 +67,7 @@ export type Plan = {
   cross: CrossPlan | null;
   /** An xcross on one of the colours, where it costs at most two turns over the cross. */
   xcross: (CrossPlan & { slot: Slot; crossTurns: number }) | null;
-  first: (Way & { slot: Slot; via: Slot[] }) | null;
+  first: (Way & { slot: Slot; via: Slot[]; tie?: Tie }) | null;
   /** The pair after the first, as the base continues it. */
   next: {
     slot: Slot;
@@ -74,6 +75,22 @@ export type Plan = {
     moves: string;
   } | null;
 };
+
+/**
+ * Two first pairs within `TIE_SECONDS` of each other, where the base sees one of them
+ * leave a better pair after it (solved with it, joined, or easy). That one is the first
+ * pair suggested, so the reason and the advice never disagree; fewer moves or regrips
+ * are not said, as the numbers show them.
+ */
+export type Tie = {
+  /** The other pair, as quick. */
+  other: Slot;
+  why: "solved" | "joined" | "easy";
+  /** The pair it leaves after. */
+  next: Slot;
+};
+/** Two first pairs this close in time count as the same. */
+export const TIE_SECONDS = 0.1;
 
 export type StepKind = "cross" | "xcross" | "pair" | "oll" | "pll";
 export type StepAdvice = {
@@ -311,6 +328,7 @@ function crossFor(scramble: string, holding: string, colour: FaceLetter) {
       ? {
           colour,
           front: held[1] as FaceLetter,
+          holding: held,
           slot,
           crossTurns: plan.cross.length,
           ...way(
@@ -320,6 +338,46 @@ function crossFor(scramble: string, holding: string, colour: FaceLetter) {
           length: bestLength(plan),
         }
       : null,
+  };
+}
+
+type Pairs = Awaited<ReturnType<typeof loadPairs>>;
+type Ranked = ReturnType<Pairs["rankPairs"]>[number];
+const SETUP_ORDER = { solved: 0, joined: 1, easy: 2 } as const;
+
+/**
+ * Of the base's two quickest first pairs, the one to take and why, when they are as
+ * quick and only one leaves a better pair after it; otherwise the quickest, no reason.
+ */
+export function tieOf(
+  pairs: Pairs,
+  state: CubeState,
+  best: Ranked,
+  rival: Ranked | undefined,
+): { pick: Ranked; tie?: Tie } {
+  if (
+    !rival ||
+    rival.slot === best.slot ||
+    Math.abs(rival.reasons.seconds - best.reasons.seconds) > TIE_SECONDS + 1e-9
+  )
+    return { pick: best };
+  const leaves = (slot: Slot) => {
+    const then = continuations(pairs, state, slot)[0];
+    const setup = then?.setup as keyof typeof SETUP_ORDER | undefined;
+    return setup && setup in SETUP_ORDER && then
+      ? { setup, next: then.next as Slot, rank: SETUP_ORDER[setup] }
+      : null;
+  };
+  const a = leaves(best.slot);
+  const b = leaves(rival.slot);
+  const rank = (each: typeof a) => each?.rank ?? 3;
+  if (rank(a) === rank(b)) return { pick: best };
+  const [pick, other, won] =
+    rank(a) < rank(b) ? [best, rival, a] : [rival, best, b];
+  if (!won) return { pick: best };
+  return {
+    pick,
+    tie: { other: other.slot, why: won.setup, next: won.next },
   };
 }
 
@@ -340,12 +398,21 @@ export async function planSolve(request: AdviceRequest): Promise<Plan> {
   if (!quickest)
     return { kind: "plan", cross: null, xcross, first: null, next: null };
   const { holding, ...cross } = quickest.cross;
+  // The pairs follow what the plan leads with: an xcross that leads has its pair in already.
+  const start =
+    xcross && crossOrder({ cross, xcross }) !== "cross"
+      ? { holding: xcross.holding, moves: xcross.moves }
+      : { holding, moves: cross.moves };
   const state = cubeState(
     3,
-    `${heldFor(request.scramble, holding)} ${cross.moves}`.trim(),
+    `${heldFor(request.scramble, start.holding)} ${start.moves}`.trim(),
   );
   const pairs = await loadPairs();
-  const best = pairs.rankPairs(state, style)[0];
+  // Of two as quick, the one that leaves the better pair after it.
+  const [fastest, rival] = pairs.rankPairs(state, style);
+  const { pick: best, tie } = fastest
+    ? tieOf(pairs, state, fastest, rival)
+    : { pick: undefined, tie: undefined };
   // The pair after: as the base continues the first, else its best once the first is in.
   const then = best ? continuations(pairs, state, best.slot)[0] : undefined;
   const later =
@@ -369,6 +436,7 @@ export async function planSolve(request: AdviceRequest): Promise<Plan> {
           slot: best.slot,
           via: [...best.requires],
           ...way(best.moves, best.reasons.seconds),
+          ...(tie ? { tie } : {}),
         }
       : null,
     next: then

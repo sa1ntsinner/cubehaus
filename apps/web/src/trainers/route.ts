@@ -10,8 +10,7 @@ import type { TrainerId } from "./words";
  * (`#/trainers/pll/practice/cube`, the time attack `#/trainers/pll/practice/attack`, `#/trainers/oll/practice/attack`), and PLL recognised or met on the cube in one group of
  * views with the group after the way (`#/trainers/pll/practice/recognise/epll`,
  * `#/trainers/pll/practice/cube/epll`); Cross with what is
- * trained after the mode (`#/trainers/cross/practice/pair`). An address that names no trainer, such as the dock's
- * `#/trainers`, is the first one, Cross, as the screen shows it. No React here.
+ * trained after the mode (`#/trainers/cross/practice/pair`). The menu handles the bare address before this fallback. No React here.
  */
 export const trainerIds: readonly TrainerId[] = [
   "cross",
@@ -68,7 +67,8 @@ const OH_SETS = {
   "oh-oll-right": ["oll", "oh-right"],
 } as const;
 type OhSet = keyof typeof OH_SETS;
-const isOhSet = (value: string): value is OhSet => value in OH_SETS;
+const isOhSet = (value: string): value is OhSet =>
+  Object.hasOwn(OH_SETS, value);
 /** The set PLL or OLL is drilled with for a hand. */
 export const handSet = (id: "pll" | "oll", hand: Hand): TrainSet =>
   hand === "two"

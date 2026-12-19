@@ -160,6 +160,28 @@ export function useDataFiles(
     }
   }
 
+  async function undoImport(token: string | undefined) {
+    if (!token || app.lastImport()?.token !== token || busy || pending) return;
+    const ru = words.language === "ru";
+    setBusy(true);
+    try {
+      const done = await app.undoImport();
+      say(
+        "import",
+        done
+          ? ru
+            ? "Импорт отменён."
+            : "Import undone."
+          : ru
+            ? "Не удалось отменить импорт."
+            : "Could not undo this import.",
+      );
+    } finally {
+      setBusy(false);
+      refocus("import");
+    }
+  }
+
   function cancel() {
     if (!pending) return;
     ticket.current++;
@@ -178,6 +200,8 @@ export function useDataFiles(
     addEarlier,
     choose,
     confirm,
+    undoImport,
+    lastImport: app.lastImport(),
     cancel,
   };
 }

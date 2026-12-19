@@ -25,10 +25,13 @@ import {
 import { browserCallOutputs, createCaller } from "./calls";
 import { haptic } from "./feel/haptics";
 import { linkState, listenLink, stopLink } from "./hardware/link";
+import { useTimerButton } from "./input/activation";
 import { bindKeyboard } from "./input/keyboard";
 import { bindTouch } from "./input/touch";
 import { type Action, createKeyEngine, type KeyState } from "./keys/engine";
 import { type Keymap, keysFor } from "./keys/keymap";
+import { guardAppRoutes, inPhoneApp } from "./phone-app";
+import { nextDigit } from "./running";
 import { activeSplitNames, type Settings } from "./settings";
 import type { TimerSeed } from "./testing/seed";
 
@@ -47,7 +50,11 @@ type Attempt = {
  * resumed at the press alone stayed suspended and the 8 s tick was never heard.
  */
 function unlocks(input: TimerInput): boolean {
-  return input.type === "press" || input.type === "release";
+  return (
+    input.type === "activate" ||
+    input.type === "press" ||
+    input.type === "release"
+  );
 }
 
 export function sessionTimerConfig(
@@ -97,6 +104,7 @@ function isHeld(state: TimerState): boolean {
 
 export interface TimerController {
   readonly state: TimerState;
+  readonly runningInput: InputKind | null;
   dispatch(input: TimerInput, source?: Source): void;
 }
 
@@ -115,11 +123,30 @@ export function createTimerController(deps: {
   let owner: Source | null = null;
   let active: Attempt | null = null;
   let config: TimerConfig | undefined;
-  return {
+  const controller: TimerController = {
     get state() {
       return state;
     },
+    get runningInput() {
+      return state.phase === "running" ? (active?.input ?? null) : null;
+    },
     dispatch(input, source) {
+      const current = controller.runningInput;
+      if (
+        current &&
+        (input.type === "deviceStop" || input.type === "deviceReset") &&
+        source !== current
+      )
+        return;
+      if (
+        (current === "bluetooth" || current === "stackmat") &&
+        (input.type === "stop" ||
+          input.type === "press" ||
+          input.type === "activate")
+      )
+        return;
+      if (input.type === "activate" && state.phase === "stopped")
+        controller.dispatch({ type: "release", at: input.at }, source);
       const previous = state;
       if (
         isHeld(previous) &&
@@ -136,7 +163,7 @@ export function createTimerController(deps: {
       if (
         (previous.phase === "idle" ||
           (previous.phase === "stopped" && device)) &&
-        (input.type === "press" || device) &&
+        (input.type === "press" || input.type === "activate" || device) &&
         !active
       ) {
         const scramble = deps.scramble();
@@ -189,6 +216,7 @@ export function createTimerController(deps: {
       }
     },
   };
+  return controller;
 }
 
 export function useTimer(options: {
@@ -206,6 +234,7 @@ export function useTimer(options: {
   actions: () => readonly Action[];
   seed?: TimerSeed | undefined;
 }) {
+  const buttonMode = useTimerButton() && options.settings.timerInput === "keys";
   const hardware =
     options.settings.timerInput === "keys" ? null : options.settings.timerInput;
   const [state, setState] = useState(createTimerState);
@@ -223,8 +252,8 @@ export function useTimer(options: {
   const [outputs] = useState(browserCallOutputs);
   const [caller] = useState(() =>
     createCaller(() => {
-      const { calls, language } = latest.current.settings;
-      return { mode: calls, language };
+      const { calls, language, vibration } = latest.current.settings;
+      return { mode: calls, language, vibration };
     }, outputs),
   );
   const [engine] = useState(() =>
@@ -278,7 +307,8 @@ export function useTimer(options: {
         // Felt in the phone app, after the input has been timed (feel/haptics.ts).
         if (next.phase !== previous.phase) {
           if (next.phase === "running") haptic("start");
-          else if (previous.phase === "running") haptic("stop");
+          else if (next.phase === "stopped" && previous.phase === "running")
+            haptic("stop");
         }
       },
       onSolve: (solve) => {
@@ -297,6 +327,30 @@ export function useTimer(options: {
     }),
   );
 
+  const routes = useRef<ReturnType<typeof guardAppRoutes> | null>(null);
+  useEffect(() => {
+    if (!inPhoneApp()) return;
+    const gate = guardAppRoutes(
+      window,
+      () => {
+        const state = timer.state;
+        return (
+          isHeld(state) || (state.phase !== "idle" && state.phase !== "stopped")
+        );
+      },
+      (hash) => {
+        location.hash = hash;
+      },
+    );
+    routes.current = gate;
+    return () => {
+      gate.stop();
+      routes.current = null;
+    };
+  }, [timer]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a release or a phase change can clear a pending route.
+  useEffect(() => routes.current?.flush(), [state.phase, state.holdStartedAt]);
+
   const { enabled, modal, session } = options;
   /**
    * With a timer outside as the input, keys and touch only start inspection (one press
@@ -306,7 +360,12 @@ export function useTimer(options: {
    */
   const [fromKeys] = useState(() => (input: TimerInput): boolean => {
     const { timerInput } = latest.current.settings;
-    if (timerInput === "keys") return true;
+    if (
+      timerInput === "keys" ||
+      timer.runningInput === "keyboard" ||
+      timer.runningInput === "touch"
+    )
+      return true;
     const link = linkState();
     if (link.kind !== timerInput || link.status !== "connected") return true;
     if (input.type !== "press" && input.type !== "release") return true;
@@ -331,13 +390,20 @@ export function useTimer(options: {
       timer.dispatch({ type: "cancel", at: performance.now() });
   }, [hardware, timer]);
 
-  // Under another screen the timer hears no device either: Settings tests the device
-  // there, and its test attempt is not a solve.
-  const covered = options.asleep === true;
+  // Under another screen only the owner of an existing solve may finish it.
+  // A diagnostic start or stop in Settings must never create a new result.
   useEffect(() => {
-    if (!hardware || !enabled || covered) return;
+    if (!hardware || !enabled) return;
     return listenLink((event) => {
       if (linkState().kind !== hardware) return;
+      if (
+        latest.current.asleep &&
+        (timer.runningInput !== hardware ||
+          (event.type !== "stopped" &&
+            event.type !== "disconnected" &&
+            event.type !== "reset"))
+      )
+        return;
       // A dialog holds back what would start an attempt, as it does for keys; a stop,
       // a reset and a lost link still reach the timer, so it never misses the end of
       // a solve it is running or a reset the guard has already taken.
@@ -382,7 +448,7 @@ export function useTimer(options: {
           return;
       }
     });
-  }, [hardware, enabled, covered, timer]);
+  }, [hardware, enabled, timer]);
 
   const { startMode } = options.settings;
   const [startCode = null] = keysFor(options.keymap, "timer.start");
@@ -426,6 +492,7 @@ export function useTimer(options: {
       (input) => dispatch(input, "keyboard"),
       phase,
       {
+        buttonMode,
         startMode,
         startCode,
         handCodes: [leftCode, rightCode],
@@ -463,6 +530,7 @@ export function useTimer(options: {
     engine,
     outputs,
     timer,
+    buttonMode,
     startMode,
     startCode,
     leftCode,
@@ -480,7 +548,7 @@ export function useTimer(options: {
       timer.dispatch({ type: "cancel", at: performance.now() });
   }, [asleep, timer]);
   useEffect(() => {
-    if (!enabled || modal || asleep) return;
+    if (!enabled || modal || asleep || buttonMode) return;
     return bindTouch(
       window,
       (input) => {
@@ -497,7 +565,7 @@ export function useTimer(options: {
         holdMs: () => latest.current.settings.holdMs,
       },
     );
-  }, [enabled, modal, asleep, outputs, timer, fromKeys]);
+  }, [enabled, modal, asleep, outputs, timer, fromKeys, buttonMode]);
 
   /** The app is quitting: a running clock stops now and its solve is handed on. */
   const stopForQuit = useCallback(
@@ -510,27 +578,58 @@ export function useTimer(options: {
   useEffect(() => {
     if (frozen || (!running && !inspecting && state.phase !== "holding"))
       return;
+    if (running) {
+      // Only repaint the next visible digit. The result always comes from
+      // the stop event, even when the display has no scheduled work at all.
+      let timeout: ReturnType<typeof setTimeout>;
+      const update = () => {
+        if (timer.state.phase !== "running" || timer.state.startedAt === null)
+          return;
+        const ms = Math.max(0, performance.now() - timer.state.startedAt);
+        const delay = nextDigit(ms, options.settings.running);
+        if (delay === null) return;
+        setElapsedMs(ms);
+        if (delay < 16) frame = requestAnimationFrame(update);
+        else timeout = setTimeout(update, delay);
+      };
+      let frame = 0;
+      update();
+      return () => {
+        clearTimeout(timeout);
+        cancelAnimationFrame(frame);
+      };
+    }
     let frame = 0;
     const update = (at: number) => {
       timer.dispatch({ type: "tick", at });
-      const current = timer.state;
-      const start = current.startedAt ?? current.inspectionStartedAt;
-      // With the running time hidden nothing on screen follows the clock: the timer is
-      // not drawn again until it stops (the stop shows its result, not this count).
-      const unseen =
-        current.phase === "running" &&
-        latest.current.settings.running === "hidden";
-      if (start !== null && !unseen) setElapsedMs(Math.max(0, at - start));
+      const start = timer.state.inspectionStartedAt;
+      if (start !== null) setElapsedMs(Math.max(0, at - start));
       frame = requestAnimationFrame(update);
     };
     frame = requestAnimationFrame(update);
     return () => cancelAnimationFrame(frame);
-  }, [frozen, running, inspecting, state.phase, timer]);
+  }, [
+    frozen,
+    running,
+    inspecting,
+    state.phase,
+    timer,
+    options.settings.running,
+  ]);
 
   return {
     state,
     hands,
     keyState,
+    buttonMode,
+    activate:
+      enabled && !modal && !asleep && !hardware
+        ? (at: number) => {
+            if (replayed.current) setFrozen(false);
+            if (latest.current.settings.calls !== "off") outputs.unlock();
+            timer.dispatch({ type: "activate", at }, "touch");
+          }
+        : undefined,
     bindingsFor: engine.bindingsFor,
     cancel: () => timer.dispatch({ type: "cancel", at: performance.now() }),
     stopForQuit,

@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { attempt } from "./drill-attempt";
 import { expect, test } from "./fixtures";
 import { sessionButton } from "./helpers";
 
@@ -149,7 +150,7 @@ test.describe("a phone", () => {
     isMobile: true,
   });
 
-  test("the case named with Which case? comes first, and the way back is the window where it stood", async ({
+  test("five repeats of the marked case return to the same solve and scroll position", async ({
     page,
   }) => {
     await openNewest(page);
@@ -173,7 +174,9 @@ test.describe("a phone", () => {
     await cases
       .locator('[data-part="f2l-cases-slot"] [data-value="fl"]')
       .click();
-    const third = cases.locator('[data-action="f2l-case"][data-index="2"]');
+    const third = cases
+      .locator('[data-action="f2l-case"]')
+      .filter({ hasText: /^F2L 3$/ });
     const caseId = await third.evaluate(
       (button) => button.closest("li")?.getAttribute("data-case-id") ?? "",
     );
@@ -191,7 +194,18 @@ test.describe("a phone", () => {
       "data-case-id",
       caseId,
     );
-    await page.locator('[data-action="train-close"]').click();
+    for (let i = 1; i <= 5; i++) {
+      await expect(page.locator('[data-part="train-drill"]')).toHaveAttribute(
+        "data-case-id",
+        caseId,
+      );
+      await attempt(page);
+      await expect(page.locator('[data-part="train-only"]')).toContainText(
+        `${i} / 5`,
+      );
+      await page.locator('[data-action="train-next"]').click();
+    }
+
     await expect(window).toBeVisible();
     await expect(window).toHaveAttribute("aria-label", label ?? "");
     await expect

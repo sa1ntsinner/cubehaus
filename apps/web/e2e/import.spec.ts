@@ -46,14 +46,18 @@ test("a detected file imports once and retires the empty starter", async ({
     .setInputFiles(exportFile);
   const preview = page.locator('[data-part="import-preview"]');
   await expect(preview.locator('[data-part="import-sessions"] li')).toHaveText([
-    "Practice3×36 solves",
-    "OH practiceOH1 solve",
+    "Practice3×36 solvesCheck times+2 × 1 · DNF × 1File best · 10.51R U",
+    "OH practiceOH1 solveCheck times+2 × 1 · DNF × 0File best · 22.87R U2",
     "Two2×20 solves",
   ]);
   await expect(page.locator('[data-action="import-confirm"]')).toBeFocused();
   await expect(page.locator('[data-action="import-confirm"]')).toHaveText(
     "Import 7 solves",
   );
+  const sample = preview.locator('[data-part="import-sample"]').first();
+  await sample.locator("summary").click();
+  await expect(sample.getByText("File best · 10.51")).toBeVisible();
+  await expect(sample.getByText("R U", { exact: true })).toBeVisible();
   await page.locator('[data-action="import-confirm"]').click();
   await expect(result).toHaveText("Added 7 solves in 3 new sessions.");
   await page.goto("/#/");
@@ -78,9 +82,9 @@ test("a detected file imports once and retires the empty starter", async ({
   ).toEqual(before);
 });
 
-test("a bad file explains the failure and leaves existing solves alone", async ({
-  page,
-}) => {
+test("a bad file explains the failure and leaves existing solves alone", {
+  tag: "@smoke",
+}, async ({ page }) => {
   const input = await openImport(page);
   const result = page.locator('[data-part="data-result"]');
   await chooseDataFile(page, exportFile);
@@ -97,7 +101,7 @@ test("a bad file explains the failure and leaves existing solves alone", async (
   await expect(input).toBeFocused();
   for (const [contents, said] of [
     ["", "The file is empty."],
-    ["time,scramble\nfast,R U\n", "No times were found in the file."],
+    ["time,scramble\nfast,R U\n", "No solve times found."],
     [
       "lorem ipsum",
       "cubehaus can’t read this file. It reads its own backups and exports, files from csTimer, CubeTime, Twisty Timer and CubeDesk, and tables or lists of times.",
@@ -118,12 +122,9 @@ test("a bad file explains the failure and leaves existing solves alone", async (
   await expect(solveRows(page)).toHaveCount(6);
 });
 
-test("a native backup restores sessions, solves and order in a fresh profile", async ({
-  page,
-  browser,
-  browserName,
-  baseURL,
-}) => {
+test("a native backup restores sessions, solves and order in a fresh profile", {
+  tag: "@smoke",
+}, async ({ page, browser, browserName, baseURL }) => {
   await openImport(page);
   await chooseDataFile(page, exportFile);
   await expect(page.locator('[data-part="data-result"]')).toHaveText(
@@ -172,7 +173,7 @@ test("a native backup restores sessions, solves and order in a fresh profile", a
       .locator('[data-action="import-file"] input')
       .setInputFiles(file);
     await expect(fresh.locator('[data-part="import-kind"]')).toHaveText(
-      "This is a cubehaus backup. Restoring it also brings its settings.",
+      "This backup restores both solves and settings.",
     );
     await fresh.locator('[data-action="import-confirm"]').click();
     await expect(result).toHaveText(

@@ -29,6 +29,7 @@ export interface TimerState {
 }
 
 export type TimerInput =
+  | { type: "activate"; at: number }
   | { type: "press"; at: number }
   // The app is quitting: a running clock stops here, as a press would stop it, even with
   // parts still to time (only the parts begun are kept). Anything else is left as it is.
@@ -132,6 +133,21 @@ export function reduceTimer(
   const unchanged = { state, effects: [] };
   const idle = { ...createTimerState(), resultMs: state.resultMs };
   const inspecting = state.inspectionStartedAt !== null;
+
+  // Standard button activation has one timestamp and no hold threshold.
+  // Reuse the normal inspection, split and penalty rules.
+  if (input.type === "activate") {
+    if (state.holdStartedAt !== null || state.phase === "ready")
+      return unchanged;
+    const at = input.at;
+    const pressed = reduceTimer(state, { type: "press", at }, config);
+    if (state.phase === "running") return pressed;
+    return reduceTimer(
+      pressed.state,
+      { type: "release", at },
+      { ...config, holdMs: 0 },
+    );
+  }
 
   if (input.type === "blur" && inspecting)
     return state.phase === "holding" || state.phase === "ready"

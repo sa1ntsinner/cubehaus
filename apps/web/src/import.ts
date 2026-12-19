@@ -3,6 +3,7 @@ import {
   eventInfo,
   hasTimePenalty,
   isEventId,
+  readSplitParts,
 } from "@cubehaus/core";
 import {
   type CubeTimeOptions,
@@ -26,11 +27,12 @@ import type {
   Store,
 } from "@cubehaus/storage";
 
+import { isPendingSolve } from "./db/pending";
 import { parseTimerTable } from "./import-table";
 import { eventNamed } from "./session-switch";
 
 export type TimerImport = Omit<ImportResult, "source"> & {
-  source: ImportResult["source"] | "prisma" | "csv";
+  source: ImportResult["source"] | "prisma" | "csv" | "pending";
   /** The file has no session column: its one session is named after the file. */
   named?: "file";
   /** Solves with no date in the file, dated at the import in the file's order. */
@@ -187,6 +189,74 @@ export async function parseImport(input: ImportInput): Promise<TimerImport> {
   return result;
 }
 
+// A rescue file contains solves only. It must never replace a history or settings.
+function parsePending(data: Record<string, unknown>): TimerImport {
+  if (data.version !== 1 || !Array.isArray(data.solves) || !data.solves.length)
+    throw unsupportedFile();
+  const ids = new Set<string>();
+  const groups = new Map<string, TimerImport["sessions"][number]>();
+  for (const item of data.solves) {
+    if (
+      !isPendingSolve(item) ||
+      !item.id.trim() ||
+      ids.has(item.id) ||
+      item.startedAt < 0 ||
+      item.startedAt > 8640000000000000 ||
+      [item.moves, item.cubesSolved, item.cubesAttempted].some(
+        (v) => v != null && (!Number.isSafeInteger(v) || v < 0),
+      ) ||
+      (item.solution != null && typeof item.solution !== "string") ||
+      (item.repeatOf !== undefined && typeof item.repeatOf !== "string") ||
+      (item.splits !== undefined &&
+        !readSplitParts(JSON.stringify(item.splits), item.timeMs))
+    )
+      throw unsupportedFile();
+    ids.add(item.id);
+    // Keep retries out of the primary session when their original is unavailable.
+    const key = JSON.stringify([item.sessionId, item.event, !!item.repeatOf]);
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        name:
+          "cubehaus · " +
+          eventInfo(item.event).label +
+          (item.repeatOf ? " ↻" : ""),
+        event: item.event,
+        solves: [],
+      };
+      groups.set(key, group);
+    }
+    const {
+      id,
+      timeMs,
+      plus2,
+      dnf,
+      scramble,
+      comment,
+      startedAt,
+      inspectionMs,
+    } = item;
+    group.solves.push({
+      id,
+      timeMs,
+      plus2,
+      dnf,
+      scramble,
+      comment,
+      startedAt,
+      inspectionMs,
+      row: group.solves.length + 1,
+      moves: item.moves ?? null,
+      solution: item.solution ?? null,
+      cubesSolved: item.cubesSolved ?? null,
+      cubesAttempted: item.cubesAttempted ?? null,
+      ...(item.splits ? { splits: item.splits } : {}),
+    });
+  }
+  return { source: "pending", sessions: [...groups.values()], issues: [] };
+}
+
 function parseTimerJson(text: string): TimerImport | BackupImport | undefined {
   let data: Record<string, unknown>;
   try {
@@ -195,6 +265,7 @@ function parseTimerJson(text: string): TimerImport | BackupImport | undefined {
   } catch {
     throw new ImportFormatError("json", "This file is not valid JSON.");
   }
+  if (data.format === "cubehaus-pending") return parsePending(data);
   if (data.format === "cubehaus") return { source: "cubehaus", document: data };
   const sessionKeys = Object.keys(data).filter((key) =>
     /^session[0-9]+$/.test(key),
@@ -221,6 +292,7 @@ export interface ImportPreview {
     name: string;
     event: EventId;
     solves: number;
+    sample?: ReturnType<typeof importSample>;
     /**
      * The session here it goes into (one an earlier import of the same source session
      * went into, or the one holding its solves), and how many of its solves are new
@@ -249,6 +321,7 @@ export interface ImportPreview {
 }
 
 export interface ImportSummary {
+  undoToken?: string;
   /** Sessions in the file. */
   sessions: number;
   /** Sessions the import created. */
@@ -290,6 +363,28 @@ export type ImportFileResult =
   | { formatError: FileProblem };
 export type ImportPreviewResult = ImportPreview | { formatError: FileProblem };
 
+export function importSample(
+  rows: readonly {
+    timeMs: number;
+    plus2: number;
+    dnf: boolean;
+    scramble: string | null;
+  }[],
+) {
+  let dnf = 0,
+    penalized = 0;
+  let best: { ms: number; scramble: string | null } | null = null;
+  for (const row of rows) {
+    if (row.dnf) {
+      dnf++;
+      continue;
+    }
+    if (row.plus2 > 0) penalized++;
+    const ms = row.timeMs + 2000 * row.plus2;
+    if (!best || ms < best.ms) best = { ms, scramble: row.scramble };
+  }
+  return { best, dnf, penalized };
+}
 export function previewImport(
   result: TimerImport,
   review: ImportReview,
@@ -301,6 +396,9 @@ export function previewImport(
       name,
       event,
       solves: solves.length,
+      ...(solves.length && eventInfo(event).kind === "time"
+        ? { sample: importSample(solves) }
+        : {}),
       ...(goes?.targetName != null
         ? { into: { name: goes.targetName, added: goes.added } }
         : {}),
@@ -410,7 +508,10 @@ export async function importPlan(result: TimerImport): Promise<ImportPlan> {
         cubesSolved: solve.cubesSolved ?? null,
         cubesAttempted: solve.cubesAttempted ?? null,
         ...(solve.id ? { sourceId: solve.id } : {}),
-        importHash: await importHash(hashSource, event, solve, occurrence),
+        importHash:
+          result.source === "pending" && solve.id
+            ? solve.id
+            : await importHash(hashSource, event, solve, occurrence),
         importExtra: Object.keys(extra).length
           ? JSON.stringify({ v: 1, ...extra })
           : null,
@@ -457,6 +558,7 @@ async function writeImport(
   const counts = await store.importBatch(await importPlan(result));
   return {
     sessions: result.sessions.length,
+    ...(counts.undoToken ? { undoToken: counts.undoToken } : {}),
     created: counts.sessions,
     added: counts.added,
     skipped: counts.skipped,

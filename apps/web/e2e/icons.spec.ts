@@ -67,9 +67,11 @@ for (const { format, size } of cases) {
       },
       { href, size, points },
     );
-    // Within 16 of full ink or none: a rasterizer may soften an edge by a few levels.
+    // A gap is clear within 16 levels. Ink may stand 48 under full: Chromium's headless
+    // shell (the Linux CI's) draws every edge pixel of a sticker at about 234 whatever the
+    // drawing asks, where the full browser draws 255 (build 80); the gap it leaves clear.
     const level = (value: number) =>
-      value < 16 ? clear : value > 239 ? ink : value;
+      value < 16 ? clear : value > 207 ? ink : value;
     expect(
       Object.fromEntries(
         Object.entries(pixels).map(([part, value]) => [

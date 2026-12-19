@@ -665,3 +665,22 @@ describe("choosing which devices' solves to keep", () => {
     ]);
   });
 });
+it("asks even if every local attempt has a close match and keeps both when requested", async () => {
+  const db = await device({ solves: 1 });
+  const pages = accountPages();
+  pages[1]?.changes.push(
+    solve("near", "tablet-session", tablet, 10_000, 1_000_400),
+  );
+  await stage(db, pages);
+  expect((await ask(db))?.ask).toBe(true);
+  await commit(db, { drop: [], keepSimilar: true });
+  expect(await live(db)).toEqual([
+    "local-0",
+    "near",
+    "p1",
+    "p2",
+    "p3",
+    "t1",
+    "t2",
+  ]);
+});

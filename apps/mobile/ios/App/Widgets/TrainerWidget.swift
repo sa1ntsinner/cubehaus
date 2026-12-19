@@ -7,6 +7,7 @@ struct TrainerWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "TrainerWidget", provider: SnapshotProvider()) { entry in
             TrainerView(trainer: entry.snapshot?.trainer, language: entry.snapshot?.language)
+                .widgetURL(entry.snapshot?.trainer.flatMap { URL(string: "cubehaus://train/\($0.set)/drill") })
                 .containerBackground(for: .widget) { Palette.ground }
         }
         .configurationDisplayName(Text(Words.text("Algorithms", Words.stored)))

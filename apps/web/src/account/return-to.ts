@@ -5,12 +5,14 @@
  */
 const KEY = "cubehaus.account.return";
 const KEEP_MS = 30 * 60_000;
-const routes = /^#\/(progress|profile|settings\/data)?$/;
+const routes =
+  /^#\/(progress|profile(?:\/edit)?|people|u\/[a-zA-Z0-9_-]{1,32}|train(?:\/[a-zA-Z0-9_-]+){0,6}|rooms(?:\/(?:practice|[a-f0-9]{32}))?|settings\/data)?$/;
 
 export function signInFrom(route: string) {
   try {
     if (routes.test(route))
       sessionStorage.setItem(KEY, JSON.stringify({ route, at: Date.now() }));
+    else sessionStorage.removeItem(KEY);
   } catch {
     /* Without storage the person stays on the account's screen. */
   }
@@ -28,6 +30,7 @@ export function takeReturn(): string | null {
     return typeof route === "string" &&
       routes.test(route) &&
       typeof at === "number" &&
+      at <= Date.now() &&
       Date.now() - at < KEEP_MS
       ? route
       : null;

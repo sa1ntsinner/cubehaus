@@ -163,3 +163,34 @@ test("another tab's pending solve survives adds and confirmations", () => {
       .map((s) => s.id),
   ).toEqual(["next"]);
 });
+
+test("a successful write still reaches the history if storage stops answering reads", () => {
+  const disk = memoryStorage();
+  let blocked = false;
+  const journal = createPendingJournal({
+    ...disk,
+    get length() {
+      if (blocked) throw new Error("blocked");
+      return disk.length;
+    },
+    getItem(key) {
+      if (blocked) throw new Error("blocked");
+      return disk.getItem(key);
+    },
+  });
+  journal.add(solve("a"));
+  blocked = true;
+  expect(journal.all()).toEqual([solve("a")]);
+  journal.confirm("a");
+  expect(journal.all()).toEqual([]);
+  blocked = false;
+  expect(createPendingJournal(disk).all()).toEqual([]);
+});
+
+test("another tab can still confirm a locally written solve", () => {
+  const disk = memoryStorage();
+  const first = createPendingJournal(disk);
+  first.add(solve("a"));
+  createPendingJournal(disk).confirm("a");
+  expect(first.all()).toEqual([]);
+});

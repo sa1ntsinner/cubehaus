@@ -51,6 +51,8 @@ export type ProgressModel = {
   key: string;
   event: ProgressScope["event"];
   count: number;
+  recentStarts?: readonly number[];
+  recentTimes?: readonly number[];
   current: Partial<Record<ProgressStat, number>>;
   trend: {
     name: ProgressStat;
@@ -321,6 +323,9 @@ export function createProgressReader(store: Store) {
         key,
         event: scope.event,
         count: data.values.length,
+        recentStarts:
+          kind === "time" ? Array.from(data.startedAt.slice(-50)) : [],
+        recentTimes: kind === "time" ? Array.from(data.values.slice(-100)) : [],
         current: Object.fromEntries(
           details.windows.map(({ name, series }) => [name, series.at(-1)]),
         ),

@@ -129,6 +129,9 @@
   padding-block: 6px;
   border-top: 1px solid var(--line);
 }
+[data-part="f2l-order-slot"] {
+  font: 600 calc(15px * var(--ts, 1)) / 1.4 var(--font-mono);
+}
 [data-part="f2l-order"] > li:first-child [data-part="f2l-order-slot"] {
   color: var(--accent);
 }
@@ -137,9 +140,6 @@
   border-radius: 6px;
   padding-inline: 6px;
   margin-inline: -6px;
-}
-[data-part="f2l-order-slot"] {
-  font: 600 calc(15px * var(--ts, 1)) / 1.4 var(--font-mono);
 }
 [data-part="f2l-moves"] {
   font-family: var(--font-mono);
@@ -225,4 +225,77 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* One solution and two grades stay together. The rest opens below the grades. */
+[data-f2l="cases"] [data-part="f2l-stage"] {
+  align-items: center;
+  margin-block: var(--s4);
+}
+[data-f2l="cases"] [data-part="f2l-side"] {
+  gap: var(--s2);
+}
+[data-f2l="cases"] [data-part="f2l-side"] > p {
+  margin: 0;
+}
+[data-f2l="cases"] [data-part="f2l-order"] > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: var(--s3);
+}
+[data-f2l="cases"] [data-part="f2l-moves"] {
+  font-size: calc(18px * var(--ts, 1));
+  line-height: 1.45;
+}
+[data-f2l="cases"]
+  :is(
+    [data-part="f2l-case"],
+    [data-part="f2l-cost"],
+    [data-part="f2l-alternates"] summary
+  ) {
+  font-size: calc(14px * var(--ts, 1));
+  color: var(--dim);
+}
+[data-f2l="cases"][data-phase="shown"] [data-part="f2l-scramble"] {
+  display: none;
+}
+[data-f2l="cases"] [data-part="f2l-grades"] button {
+  flex: 1;
+  min-height: 44px;
+}
+[data-f2l="cases"] [data-action="f2l-show"] {
+  width: 100%;
+  margin-top: var(--s3);
+  min-height: 44px;
+}
+[data-part="f2l-alternates"] summary {
+  cursor: pointer;
+  min-height: 44px;
+  line-height: 44px;
+}
+[data-part="f2l-alternates"] summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-f2l="cases"] [data-part="f2l-settings"] {
+  border-top: 1px solid var(--line);
+  padding-top: var(--s3);
+  justify-content: center;
+}
+@media (max-width: 899px) {
+  [data-f2l="cases"] [data-part="f2l-stage"] {
+    margin-inline: auto;
+    max-width: 30rem;
+    text-align: center;
+  }
+  [data-f2l="cases"] [data-part="f2l-picture"] {
+    max-width: min(100%, 58dvh);
+  }
+  [data-f2l="cases"] [data-part="f2l-order"] {
+    text-align: start;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-f2l="cases"] [data-part="f2l-answer"] {
+    animation: train-land 170ms var(--ease) both;
+  }
 }

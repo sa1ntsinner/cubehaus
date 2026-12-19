@@ -55,7 +55,7 @@ test("a messy pasted block: each line in its case, two kept and in their lists",
   // Blank lines and comments are no rows; numbers, names, brackets and comments go.
   await expect(page.locator('[data-part="paste-row"]')).toHaveCount(15);
   await expect(rowOf(page, 2)).toContainText("Aa");
-  await expect(rowOf(page, 2)).toContainText("a new way");
+  await expect(rowOf(page, 2)).toContainText("new variant");
   // T as pasted is the case's main already: no plate to make it so.
   await expect(rowOf(page, 4)).toContainText("your main now");
   await expect(
@@ -64,9 +64,9 @@ test("a messy pasted block: each line in its case, two kept and in their lists",
   await expect(rowOf(page, 4)).toContainText("best");
   await expect(rowOf(page, 5)).toContainText("Same as line 4");
   await expect(rowOf(page, 10)).toContainText("Same as line 9");
-  await expect(rowOf(page, 11)).toContainText("Not moves");
-  await expect(rowOf(page, 13)).toContainText("No known case");
-  await expect(rowOf(page, 19)).toContainText("Not moves");
+  await expect(rowOf(page, 11)).toContainText("Unrecognised moves");
+  await expect(rowOf(page, 13)).toContainText("Unknown case");
+  await expect(rowOf(page, 19)).toContainText("Unrecognised moves");
   // Sune shows as OLL; its quiet second choice moves the row to COLL, and back.
   const also = rowOf(page, 9).locator(
     '[data-action="paste-also"][data-set="coll"]',

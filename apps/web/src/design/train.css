@@ -153,7 +153,7 @@ main[data-part="train"]
   flex-direction: column;
   align-items: center;
 }
-/* F2L's four groups, by where the pair is: the group's name in the list's own voice, a
+/* Case groups: the group's name in the list's own voice, a
    plain line over its cases, with room above it to tell the groups apart. */
 [data-part="train-group-name"] {
   margin: var(--s6) 0 var(--s2);
@@ -171,9 +171,9 @@ main[data-part="train"]
   width: 100%;
   /* The same room above and below, so the open case's fill sits evenly round it. */
   padding: var(--s2) var(--s1);
-  border-radius: 6px;
+  border-radius: var(--plate-radius-compact);
   transition:
-    background-color 100ms ease,
+    background-color var(--colour-t),
     var(--press-t);
 }
 /* The open case is ringed in the accent, as every chosen value is. */
@@ -182,7 +182,7 @@ main[data-part="train"]
 }
 @media (hover: hover) {
   [data-part="train-case-list"] button:hover {
-    background: var(--line);
+    background: var(--plate-fill-hover);
   }
 }
 main[data-part="train"] [data-part="case-diagram"] {
@@ -563,6 +563,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   color: var(--gutter);
 }
 [data-part="train-time"] {
+  font-variant-numeric: tabular-nums;
   font-family: var(--font-solid);
   font-size: clamp(64px, 11vw, 128px);
   line-height: 0.92;
@@ -579,7 +580,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
 }
 @keyframes train-ready {
   to {
-    color: var(--ink);
+    color: var(--pb);
   }
 }
 [data-part="train-time"][data-faster] {
@@ -876,7 +877,7 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   }
   [data-part="train-drill"]:not([data-phase="stopped"])
     [data-part="train-stage"]
-    > :first-child {
+    > :is([data-part="train-scramble"], [data-part="train-picture"]) {
     margin-top: auto;
   }
   [data-part="train-drill"]
@@ -902,17 +903,17 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
 }
 
 /* ---- Motion (C5, 2026-11-23) ----
-   The answer lands as the timer's result does (240 ms): it rises 6 px into place while it
+   The answer lands as the timer's result does: it rises 4 px into place while it
    fades in. The case itself arrives at once: its recognition is timed from its first
    frame, so it must be whole in that frame. On a desktop the stage is set from the top, so
    the case and the time stay where they stood when the answer appears below them. */
 [data-part="train-result"] {
-  animation: train-land 240ms var(--ease) both;
+  animation: train-land 170ms var(--ease) both;
 }
 @keyframes train-land {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
 }
 @media (min-width: 700px) and (min-height: 521px) {
@@ -965,37 +966,146 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   [data-input="keys"] {
   display: none;
 }
-/* After a case the swipe is the way on (← Next, → Missed): the two words leave the screen
-   but stay in the accessibility tree and the keyboard order, as the timer's solve actions
-   do; the gesture's hint says it the first few times. */
-@media (max-width: 699px) and (min-height: 431px) and (hover: none) and (
-    pointer: coarse
+/* Swiping is a shortcut. Keep both actions in reach after every stop. */
+[data-part="train-after"] > [data-input] {
+  flex-basis: 100%;
+  text-wrap: balance;
+}
+[data-part="train-after"]
+  > :is([data-action="train-next"], [data-action="train-missed"]) {
+  min-height: 44px;
+  min-width: min(128px, 42vw);
+}
+[data-part="train-after"] > [data-action="train-results"] {
+  flex-basis: 100%;
+  min-height: 44px;
+}
+[data-part="train-result"] {
+  width: min(100%, 36rem);
+  min-width: 0;
+}
+[data-part="train-result"] [data-part="train-answer"] {
+  display: grid;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  line-height: 1.45;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+[data-part="train-answer"] [data-part="train-label"] {
+  color: var(--dim);
+  font-size: calc(16px * var(--ts, 1));
+}
+[data-part="train-answer-picture"] > svg {
+  display: block;
+}
+[data-part="train-hint"] > [data-input] {
+  font: 400 calc(14px * var(--ts, 1)) / 1.4 var(--font-ui);
+  color: var(--dim);
+}
+[data-part="train-stage"] > [data-part="train-show"] {
+  width: min(100%, 38rem);
+  row-gap: var(--s2);
+  column-gap: var(--s2);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+[data-action="train-focus"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--dim);
+}
+[data-part="train-drill"][data-focus-only]
+  :is(
+    [data-part="train-head"],
+    [data-part="train-show"] > :not([data-action="train-focus"])
   ),
-  (max-height: 430px) and (orientation: landscape) and (hover: none) and (
-    pointer: coarse
+main[data-part="train"]:has([data-part="train-drill"][data-focus-only])
+  :is(
+    [data-part="train-bar"],
+    [data-part="trainer-tabs"],
+    [data-part="train-mode-tabs"],
+    [data-part="tr-stages"]
   ) {
-  [data-part="train-after"] > button {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  display: none;
+}
+[data-part="train-drill"][data-focus-only] [data-part="train-show"] {
+  border: 0;
+}
+[data-part="train-drill"][data-focus-only] [data-part="train-show"]::before {
+  display: none;
+}
+@media (min-height: 521px) {
+  [data-part="train-drill"] [data-part="train-stage"] {
+    gap: clamp(10px, 2.1dvh, 22px);
+    padding-top: clamp(12px, 4dvh, 44px);
   }
-  /* The swipe's hint under the answer, after every stop until the swipe is first used
-     (2026-11-27: with its three showings spent and the swipe never used, a stopped case
-     showed no way on). Out of the flow, so the case and its time stay where they stood. */
-  [data-part="train-after"] {
-    position: relative;
-    align-self: stretch;
+  [data-part="train-drill"]:not([data-phase="stopped"])
+    [data-part="train-stage"]
+    > [data-part="train-picture"] {
+    margin-top: auto;
   }
-  [data-part="train-after"] > [data-part="gesture-hint"] {
-    position: absolute;
-    inset: 0 0 auto;
+  [data-part="train-drill"]:not([data-phase="stopped"])
+    [data-part="train-stage"]
+    > [data-part="train-show"] {
+    margin-top: auto;
+  }
+  [data-part="train-drill"] [data-part="train-head"] {
+    margin-top: 0;
   }
 }
-
+@media (max-width: 699px) {
+  [data-part="train-drill"] [data-part="train-show"] {
+    padding-top: var(--s2);
+    column-gap: var(--s1);
+  }
+  [data-part="train-after"] {
+    width: 100%;
+    margin-top: var(--s1);
+  }
+  [data-part="train-after"]
+    > :is([data-action="train-next"], [data-action="train-missed"]) {
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+  [data-part="train-drill"][data-phase="stopped"] [data-part="train-stage"] {
+    gap: var(--s2);
+    padding-top: var(--s3);
+  }
+  [data-part="train-result"] {
+    gap: var(--s2);
+  }
+}
+@media (max-height: 620px) {
+  [data-part="train-stage"] [data-part="train-show"] {
+    padding-top: 0;
+    border: 0;
+  }
+  [data-part="train-drill"][data-phase="stopped"] [data-part="train-stage"] {
+    gap: var(--s1);
+    padding-block: var(--s2);
+  }
+  [data-part="train-result"] [data-part="train-answer"] {
+    display: flex;
+    align-items: center;
+    margin: 0;
+  }
+  [data-part="train-answer"] [data-part="train-answer-picture"] {
+    flex: 0 0 auto;
+  }
+  [data-part="train-answer-picture"] > svg {
+    width: 52px;
+    height: 52px;
+  }
+  [data-part="train-after"] > [data-action="train-results"] {
+    flex-basis: auto;
+  }
+}
 /* The open set's word, which opens the sets' sheet: only where the row's five words do
    not stand beside the way back (under 360 px; the 2×2's three do). */
 main[data-part="train"] [data-action="train-set-open"] {
@@ -1091,7 +1201,7 @@ main[data-part="train"] [data-action="train-set-open"] {
   container-type: inline-size;
 }
 [data-part="train-case-list"]:has(> li:nth-child(6):last-child) {
-  grid-template-columns: repeat(3, minmax(84px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 @container (min-width: 544px) {
   [data-part="train-case-list"]:has(> li:nth-child(6):last-child) {
@@ -1144,8 +1254,8 @@ main[data-part="train"] [data-action="train-set-open"] {
     [data-phase="stopped"]
     [data-part="train-picture"]
     [data-part="case-diagram"] {
-    width: min(132px, 26dvh);
-    height: min(132px, 26dvh);
+    width: min(132px, 20dvh);
+    height: min(132px, 20dvh);
   }
   [data-part="train-time"] {
     font-size: 48px;
@@ -1171,6 +1281,13 @@ main[data-part="train"] [data-action="train-set-open"] {
 /* A phone on its side: the sitting's line, its plate and the pool's count share one
    line, so the drill's foot stays on the screen. */
 @media (max-height: 520px) {
+  [data-part="train-hint"] > [data-action="train-results"] {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  [data-part="train-hint"] {
+    max-width: 100%;
+  }
   [data-part="train-hint"] [data-part="train-session"] {
     display: inline;
     margin: 0 var(--s3) 0 0;
@@ -1192,4 +1309,68 @@ main[data-part="train"] [data-action="train-set-open"] {
   gap: var(--s2) var(--s3);
   margin: var(--s2) 0 0;
   color: var(--dim);
+}
+
+[data-part="train-current-slot"] {
+  align-self: center;
+  color: var(--dim);
+  font-size: calc(14px * var(--ts, 1));
+}
+main[data-part="train"] [data-action="train-answer-case"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+main[data-part="train"]
+  [data-action="train-answer-case"]
+  [data-part="chevron"] {
+  width: 1em;
+  height: 1em;
+  color: var(--dim);
+}
+[data-part="train-answer"] [data-part="train-auf"] {
+  font-family: var(--font-mono);
+  margin-inline-end: 0.65ch;
+  color: var(--dim);
+}
+@media (max-width: 699px) {
+  [data-part="train-after"]:has([data-action="train-later"])
+    > [data-action="train-next"] {
+    flex-basis: 100%;
+  }
+  [data-part="train-after"] > [data-action="train-later"] {
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+}
+
+/* A narrow portrait drill has room for two rows. Keep Focus with the pool,
+   leaving a full row for the view and Split. */
+@media (max-width: 374px) and (orientation: portrait) {
+  [data-part="train-drill"]
+    [data-part="train-show"]:has(> [data-part="train-pool"])
+    > [data-action="train-focus"] {
+    order: 0;
+  }
+}
+@media (max-width: 699px) and (min-height: 521px) and (max-height: 620px) {
+  main[data-part="train"]:has([data-part="train-drill"]) {
+    padding-block: calc(8px + env(safe-area-inset-top))
+      calc(8px + env(safe-area-inset-bottom));
+  }
+  main[data-part="train"]
+    [data-part="train-drill"]
+    [data-part="train-picture"]
+    [data-part="case-diagram"] {
+    width: 112px;
+    height: 112px;
+  }
+  [data-part="train-drill"]:not([data-phase="stopped"])
+    [data-part="train-stage"] {
+    gap: 6px;
+    padding-block: 8px;
+  }
 }

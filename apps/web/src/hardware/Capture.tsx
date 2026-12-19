@@ -208,6 +208,17 @@ export function Capture({ language }: { language: "en" | "ru" }) {
     <main data-part="hardware-capture" data-look="page" data-no-timer>
       <Back href="#/">{t.back}</Back>
       <h1>{t.title}</h1>
+      <p>
+        {language === "ru"
+          ? (kind === "stackmat"
+              ? "До 30 секунд аудио с выбранного входа. Микрофон может записать речь."
+              : "До 30 секунд Bluetooth-пакетов и показаний таймера.") +
+            " Запись остаётся здесь до сохранения файла. Проверьте его перед публикацией."
+          : (kind === "stackmat"
+              ? "Up to 30 seconds of audio from the selected input. A microphone may pick up voices."
+              : "Up to 30 seconds of Bluetooth packets and timer readings.") +
+            " The recording stays here until you save the file. Check it before sharing."}
+      </p>
       <ul data-part="capture-rows" data-look="group">
         <li>
           <label htmlFor="capture-kind">{t.kind}</label>

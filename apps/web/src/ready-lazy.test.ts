@@ -32,3 +32,15 @@ test("a failed load can be tried again", async () => {
   await expect(preload()).rejects.toThrow("offline");
   await expect(preload()).resolves.toBe(Screen);
 });
+
+test("focus and pointer intent share a single load", async () => {
+  let calls = 0;
+  const { warm, preload } = readyLazy(async () => {
+    calls++;
+    return Screen;
+  });
+  warm();
+  warm();
+  await preload();
+  expect(calls).toBe(1);
+});

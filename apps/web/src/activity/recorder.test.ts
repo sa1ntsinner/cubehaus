@@ -270,3 +270,6 @@ test("a solve timed while the database opens counts once recording is known to b
     vi.unstubAllGlobals();
   }
 });
+test("choosing an exercise does not count as cross practice", () => {
+  expect(activityScreen("#/trainers", null).section).toBe("other");
+});

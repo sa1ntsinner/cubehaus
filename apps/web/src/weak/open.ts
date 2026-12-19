@@ -1,21 +1,23 @@
 import type { AppState } from "../app-state";
-import { askFirstCase } from "../train-state";
-import { presetChoice } from "../trainers/shared";
+
+import { beginExercise } from "../trainers/exercise";
 import { type Exercise, F2L_SETS } from "./spots";
 
 /**
  * Opens an exercise (weak spots, a solve's mark): the training tools on, the trainer's
- * choices set before it opens, its first case asked for, then its address.
+ * choices set before it opens, its case pinned, then its address.
  */
 export async function openExercise(
   app: AppState,
   exercise: Exercise,
 ): Promise<void> {
   if (!app.view.settings.algorithms) await app.setSetting("algorithms", true);
-  const stored = app.storedSettings();
-  for (const [key, value] of exercise.choices)
-    await presetChoice(stored, key, value);
-  if (exercise.first) askFirstCase(exercise.first.set, exercise.first.caseId);
+  beginExercise(
+    exercise.route,
+    exercise.choices,
+    exercise.pair,
+    exercise.first,
+  );
   location.hash = exercise.route;
 }
 

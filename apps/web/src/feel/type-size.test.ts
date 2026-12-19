@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { followsDynamicType, forcedType, typeFactor } from "./type-size";
+import {
+  followsDynamicType,
+  forcedType,
+  historyRowHeight,
+  typeFactor,
+} from "./type-size";
 
 test("the system's body size becomes a factor of the default 17 px, held to 0.9–1.35", () => {
   expect(typeFactor(17)).toBe(1);
@@ -43,4 +48,8 @@ test("only an iPhone or iPad follows: a Mac's keyword is its own fixed size", ()
   expect(followsDynamicType({ userAgent: mac, maxTouchPoints: 0 }, true)).toBe(
     true,
   );
+});
+
+test("history rows reserve extra space for text while preserving the thumb target", () => {
+  expect([0.9, 1, 1.12, 1.35].map(historyRowHeight)).toEqual([44, 44, 50, 60]);
 });

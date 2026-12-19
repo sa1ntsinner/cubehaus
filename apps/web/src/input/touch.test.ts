@@ -430,11 +430,16 @@ test("unbind removes the click listener", () => {
 
 // Several fingers, with the real timer behind the binding: what a phone sees when two hands
 // come down on it, a palm rests on it, or the second hand lands a moment after the first.
-function withTimer(inspectionMs: number | null = null) {
+function withTimer(inspectionMs: number | null = null, splitNames?: string[]) {
   const target = new EventTarget();
   let state = createTimerState();
   const solves: number[] = [];
-  const config = { holdMs: 300, inspectionMs, minSolveMs: 60 };
+  const config = {
+    holdMs: 300,
+    inspectionMs,
+    minSolveMs: 60,
+    ...(splitNames ? { splitNames } : {}),
+  };
   bindTouch(
     target,
     (input) => {
@@ -1112,4 +1117,70 @@ test("a look's long press opens no menu, and a lost end leaves nothing behind", 
     { type: "press", at: 2000 },
     { type: "release", at: 2400 },
   ]);
+});
+
+test.each(["pointercancel", "touchcancel", "contextmenu"])(
+  "%s after a split preserves both parts and one result",
+  (type) => {
+    const { emit, solves, state } = withTimer(null, ["A", "B"]);
+    emit("pointerdown", 1, 0);
+    emit("pointerup", 1, 400);
+    emit("pointerdown", 2, 1400);
+    emit(type, 2, 1410, { touches: [], cancelable: false });
+    emit("pointerdown", 3, 3400);
+    expect(solves).toEqual([3000]);
+    expect(state().splits).toEqual([
+      { name: "A", durationMs: 1000 },
+      { name: "B", durationMs: 2000 },
+    ]);
+  },
+);
+
+test("a confirmed control tap does not need the previous timing click to arrive", () => {
+  const { emit } = setup();
+  emit("pointerdown", 1, 100);
+  emit("pointerup", 1, 500);
+  const target = { tagName: "BUTTON" };
+  emit("pointerdown", 2, 950, { target });
+  emit("pointerup", 2, 970, { target });
+  expect(emit("click", 2, 971, { target }).defaultPrevented).toBe(false);
+});
+test("assistive clicks are never the trailing touch click", () => {
+  const { emit } = setup();
+  emit("pointerdown", 1, 100);
+  emit("pointerup", 1, 500);
+  expect(emit("click", 0, 510, { detail: 0 }).defaultPrevented).toBe(false);
+});
+
+test("an early inspection swipe releases the hold without ending inspection", () => {
+  const { emit, phase } = withTimer(15000);
+  emit("pointerdown", 1, 100);
+  emit("pointerup", 1, 200);
+  emit("pointerdown", 2, 500, { clientX: 40, clientY: 20 });
+  emit("pointermove", 2, 550, { clientX: 120, clientY: 20 });
+  emit("pointerup", 2, 900);
+  expect(phase()).toBe("inspecting");
+  emit("pointerdown", 3, 1000);
+  emit("pointerup", 3, 1400);
+  expect(phase()).toBe("running");
+});
+test("a lost capture before release cannot start a solve", () => {
+  const { emit, phase } = withTimer();
+  emit("pointerdown", 1, 100);
+  emit("lostpointercapture", 1, 120);
+  emit("pointerup", 1, 600);
+  expect(phase()).toBe("idle");
+});
+
+test("the other palm cannot hit a button 90ms after stopping", () => {
+  const { emit } = withTimer();
+  emit("pointerdown", 1, 100);
+  emit("pointerup", 1, 500);
+  emit("pointerdown", 2, 3500);
+  emit("pointerup", 2, 3510);
+  emit("click", 2, 3520);
+  const target = { tagName: "BUTTON" };
+  emit("pointerdown", 3, 3590, { target });
+  emit("pointerup", 3, 3610, { target });
+  expect(emit("click", 3, 3611, { target }).defaultPrevented).toBe(true);
 });

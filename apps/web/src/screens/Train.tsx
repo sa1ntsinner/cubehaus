@@ -7,7 +7,6 @@ import {
   bigShape,
   bigSize,
   caseMedian,
-  type F2lSlot,
   type Grade,
   gradeOf,
   lastSlotPictures,
@@ -67,6 +66,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { AppView, createAppState } from "../app-state";
+import { catalogueGroups, previewFace } from "../catalogue";
 import { readAlgChoices, writeAlgChoice } from "../db/alg-choices";
 import {
   drillChangeWritten,
@@ -84,6 +84,7 @@ import {
   walkForward,
   walkPush,
 } from "../drill-session";
+import { pairAngle } from "../f2l-cards";
 import { haptic } from "../feel/haptics";
 import { HINT_GAP } from "../gesture-hints";
 import { strayControl } from "../input/focus-intent";
@@ -92,6 +93,7 @@ import { isTouchScreen } from "../input/touch-screen";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import type { Action } from "../keys/engine";
 import { Help } from "../keys/Help";
+import { standardSets, visibleMenus } from "../menu-visibility";
 import {
   backToTimer,
   closeLevel,
@@ -100,8 +102,10 @@ import {
   openLevel,
   replaceRoute,
 } from "../navigation";
+import { lessonOf, pairInfo } from "../pair-lesson";
+import { matchPair, querySlot } from "../pair-search";
 import { inPhoneApp } from "../phone-app";
-import { formatRunning } from "../running";
+import { formatRunning, nextDigit } from "../running";
 import {
   CaseDiagram,
   SlotDiagram,
@@ -120,6 +124,7 @@ import {
   caseFigures,
   caseLabels,
   caseNickname,
+  catalogueAlternative,
   choiceOf,
   chooseAlg,
   type Drill,
@@ -128,7 +133,6 @@ import {
   FAMILIES,
   type Family,
   familyOf,
-  learnGroups,
   learntChoices,
   memberOf,
   myAlg,
@@ -144,13 +148,29 @@ import {
   takeFirstCase,
   unmeasured,
 } from "../train-state";
+import {
+  decodeDrill,
+  delayCase,
+  drawDelayed,
+  type Later,
+  leadFor,
+  type Position,
+} from "../trainers/drill-resume";
+import { isExercise } from "../trainers/exercise";
 import { LookCells } from "../trainers/LookBoard";
 import { lookFigures } from "../trainers/look-memory";
 import { lookWords } from "../trainers/look-words";
+import {
+  answerOrigin,
+  takeCubeCase,
+  visitCubeCase,
+} from "../trainers/trainers-return";
 import { WIDGET_SET_KEY, widgetsChanged } from "../widget-snapshot";
 import { Choice } from "./Choice";
 import { DrillResults } from "./DrillResults";
 import { resultsWords } from "./drill-results-words";
+import { PairCards } from "./PairCards";
+import { PairLesson } from "./PairLesson";
 import { SegmentedRow } from "./Segmented";
 import { Tabs } from "./Tabs";
 import "../design/safe-area.css";
@@ -166,6 +186,7 @@ import {
 import { readOwn } from "../paste/paste-client";
 import type { OwnAlg } from "../paste/paste-work";
 import { Back } from "./Back";
+import { Chevron } from "./Chevron";
 
 /**
  * The algorithm trainer: a set (PLL,
@@ -187,7 +208,7 @@ type Tab = TrainSet | Family;
  */
 const PUZZLES: readonly TrainPuzzle[] = ["333", "333oh", "222", "444", "555"];
 const PUZZLE_SETS: Record<TrainPuzzle, readonly Tab[]> = {
-  "333": ["pll", "oll", "coll", "f2l", "ls"],
+  "333": standardSets,
   "333oh": ["oh-pll", "oh-oll"],
   "222": ["two-oll", "two-pbl", "two-cll"],
   "444": ["four-parity", "four-l2c", "four-l2e"],
@@ -201,8 +222,11 @@ export const ROUTE_SETS: readonly TrainSet[] = PUZZLES.flatMap(
   (puzzle) => PUZZLE_SETS[puzzle],
 ).flatMap((tab) => (isFamily(tab) ? [...FAMILIES[tab].members] : [tab]));
 /** The set a puzzle opens on: its row's first word. */
-const firstSet = (puzzle: TrainPuzzle): TrainSet => {
-  const tab = PUZZLE_SETS[puzzle][0] as Tab;
+const firstSet = (
+  puzzle: TrainPuzzle,
+  hidden: AppView["settings"]["hiddenMenus"],
+): TrainSet => {
+  const tab = visibleMenus(PUZZLE_SETS[puzzle], hidden)[0] as Tab;
   return isFamily(tab) ? FAMILIES[tab].members[0] : tab;
 };
 /** The puzzle whose sets the trainer opens on for a timer session of an event. */
@@ -446,11 +470,16 @@ function AlgChoice({
   undo: (() => void) | null;
 }) {
   const mine = myAlg(c, choices, set);
+  const catalogue = catalogueAlternative(c, choices, set);
   const every = c.algs.includes(mine) ? c.algs : [mine, ...c.algs];
   const count = (alg: TrainerCaseData["algs"][number]) =>
     words.train.moves(alg.metrics.moves - startIn(set, alg).dropped);
   const note = (alg: TrainerCaseData["algs"][number]) =>
-    own.has(alg.moves) ? `${words.train.own} · ${count(alg)}` : count(alg);
+    own.has(alg.moves)
+      ? `${words.train.own} · ${count(alg)}`
+      : alg === catalogue
+        ? `${words.train.catalogue} · ${count(alg)}`
+        : count(alg);
   return (
     <div data-part="train-algs" data-choice="">
       <Choice
@@ -512,7 +541,7 @@ const UNDO_MS = 8000;
 const REMOVE_OWN = "-remove:";
 
 /** The cases with the person's own algorithms after their shipped ones. */
-function withOwn(
+export function withOwn(
   cases: readonly TrainerCaseData[],
   own: readonly OwnAlg[],
 ): readonly TrainerCaseData[] {
@@ -645,7 +674,9 @@ function Picture({
 
 /** A case's small picture as Algorithms' list draws it: the trainers' case picker. */
 export function CaseThumb({ set, c }: { set: TrainSet; c: TrainerCaseData }) {
-  return <Picture set={set} stickers={stickersOf(set, c)} />;
+  return (
+    <Picture set={set} stickers={previewFace(set, c) ?? stickersOf(set, c)} />
+  );
 }
 
 export function Train({
@@ -660,7 +691,12 @@ export function Train({
   route: string;
 }) {
   const t = words.train;
-  const { set, mode, group } = parseTrainRoute(route);
+  const lesson = lessonOf(route);
+  const parsed = parseTrainRoute(route);
+  const { mode, group } = parsed;
+  const set = lesson?.set ?? parsed.set;
+  const review = answerOrigin(route);
+  const hidden = view.settings.hiddenMenus;
   // The way in from the timer (`#/train`, no set named) opens on the timer's puzzle where
   // it has sets: a 2×2 session opens the 2×2's. A set chosen here names itself in the
   // address, so the choice holds for the rest of the visit.
@@ -674,14 +710,15 @@ export function Train({
     const kept = keptRoute();
     replaceRoute(
       kept &&
+        !hidden.some((id) => id === familyOf(parseTrainRoute(kept).set)) &&
         (timerPuzzle === "333" ||
           puzzleFor(parseTrainRoute(kept).set) === timerPuzzle)
         ? kept
-        : `#/train/${firstSet(timerPuzzle)}/learn`,
+        : `#/train/${firstSet(timerPuzzle, hidden)}/learn`,
     );
-  }, [route, timerEvent, sessionOpening]);
+  }, [route, timerEvent, sessionOpening, hidden]);
   useEffect(() => {
-    if (route.startsWith("#/train/")) keepRoute(route);
+    if (route.startsWith("#/train/") && !lessonOf(route)) keepRoute(route);
   }, [route]);
   // A case drilled on its own, from its page: the drill runs it alone until the way on.
   const [only, setOnly] = useState<{ set: TrainSet; id: string } | null>(null);
@@ -690,6 +727,13 @@ export function Train({
     set: SetId;
     cases: readonly TrainerCaseData[];
   }>();
+  // Slot ids are storage keys, not separate lists to navigate. Keep the
+  // open number, scroll position and keyboard across a change of slot.
+  const [pairSwitch, setPairSwitch] = useState<PairSwitch | null>(null);
+  const inPairs = isF2l(set) && mode === "learn";
+  useEffect(() => {
+    if (pairSwitch && !inPairs) setPairSwitch(null);
+  }, [inPairs, pairSwitch]);
   // OLLCP: its index (the first list), then each group's algorithms as it is asked for.
   const [ollcp, setOllcp] = useState<OllcpSet | null>(null);
   const [ollcpData, setOllcpData] = useState<
@@ -840,7 +884,8 @@ export function Train({
         return;
       }
       if (event.key !== "Escape") return;
-      backToTimer();
+      if (answerOrigin(location.hash)) history.back();
+      else backToTimer();
     }
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -1052,7 +1097,7 @@ export function Train({
   const family = familyOf(set);
 
   const puzzle = puzzleFor(set);
-  const rowSets = PUZZLE_SETS[puzzle];
+  const rowSets = visibleMenus(PUZZLE_SETS[puzzle], hidden, family);
   // A set's word: the interface's own where it is a word (`Parity`), else its letters.
   const setName = (id: Tab) =>
     (t.setWords as Partial<Record<string, string>>)[id] ?? setWord(id);
@@ -1061,7 +1106,13 @@ export function Train({
     if (next === puzzle) return;
     void stored?.set(puzzleKey, set);
     setPuzzleWas((was) => ({ ...was, [puzzle]: set }));
-    go({ set: puzzleWas[next] ?? setOfTab(PUZZLE_SETS[next][0] as Tab) });
+    const was = puzzleWas[next];
+    go({
+      set:
+        was && !hidden.some((id) => id === familyOf(was))
+          ? was
+          : setOfTab(visibleMenus(PUZZLE_SETS[next], hidden)[0] as Tab),
+    });
   };
   // A set's word, in the row or in the sheet; `menu` says where its long press menu goes.
   const setItem = (id: Tab, menu: boolean) => {
@@ -1133,8 +1184,19 @@ export function Train({
     <Held.Provider value={faces}>
       <main data-no-timer data-look="page" data-part="train" data-mode={mode}>
         <nav>
-          <Back href="#/" data-action="train-close">
-            {words.timer}
+          <Back
+            href={review?.route ?? "#/"}
+            data-action="train-close"
+            onClick={
+              review
+                ? (event) => {
+                    event.preventDefault();
+                    history.back();
+                  }
+                : undefined
+            }
+          >
+            {review ? review.set.toUpperCase() : words.timer}
           </Back>
         </nav>
         <h1>{t.title}</h1>
@@ -1196,7 +1258,9 @@ export function Train({
         byPicture === null ||
         whole === null ? null : mode === "learn" ? (
           <Learn
-            key={set}
+            pairSwitch={pairSwitch?.set === set ? pairSwitch : null}
+            onPairSwitch={setPairSwitch}
+            key={lesson ? route : set}
             set={set}
             cases={cases}
             ollcp={
@@ -1213,6 +1277,7 @@ export function Train({
             learning={learning}
             onView={() => app.activity.note("algorithmsViewed")}
             onDrillCase={(id) => {
+              writeSession(caseKey(set), id);
               go({ mode: "drill" });
               setOnly({ set, id });
             }}
@@ -1359,9 +1424,7 @@ export function Train({
             words={words}
             ru={ru}
             onOpenCase={(caseId) => {
-              try {
-                sessionStorage.setItem("cubehaus.train.open", caseId);
-              } catch {}
+              visitCubeCase(location.hash, set, caseId);
               location.hash = `#/train/${set}/learn`;
             }}
             precision={view.settings.precision}
@@ -1419,7 +1482,7 @@ export function Train({
             <section key={id} data-part="train-set-group">
               <h2 data-part="train-set-puzzle">{t.puzzles[id]}</h2>
               <ul data-part="train-set-list" data-look="group">
-                {PUZZLE_SETS[id].map((tab) => (
+                {visibleMenus(PUZZLE_SETS[id], hidden, family).map((tab) => (
                   <li key={tab}>{setItem(tab, true)}</li>
                 ))}
               </ul>
@@ -1514,7 +1577,16 @@ function watchWideLearn(change: () => void) {
   return () => media.removeEventListener("change", change);
 }
 
+type PairSwitch = {
+  set: TrainSet;
+  id: string;
+  listY: number;
+  panelY: number;
+  focus: boolean;
+};
 function Learn({
+  pairSwitch,
+  onPairSwitch,
   set,
   cases,
   learning,
@@ -1537,6 +1609,8 @@ function Learn({
   onRemoveOwn,
   undoOwn,
 }: {
+  pairSwitch: PairSwitch | null;
+  onPairSwitch: (value: PairSwitch | null) => void;
   /** An own algorithm just removed, and the way to put it back. */
   undoOwn: { caseId: string; run(): void } | null;
   /** The person's own algorithms (aw-51), `caseId/moves`. */
@@ -1589,25 +1663,26 @@ function Learn({
   // OLLCP's first list: its groups, no cases yet.
   const levelOne = ollcp !== null && ollcp.open === null;
   const openGroup = ollcp?.open ?? null;
-  // F2L in the learner's order and its four groups; OLLCP's open group under its OLL
-  // case's name; every other set as one list.
-  const groups = useMemo(() => {
-    const found = learnGroups(set);
-    const byId = new Map(cases.map((c) => [c.id, c]));
-    return found
-      ? found.map((g) => ({
-          id: g.id,
-          name: ru ? g.ru : g.en,
-          cases: g.ids.map((id) => byId.get(id) as TrainerCaseData),
-        }))
-      : [{ id: "all", name: null, cases }];
-  }, [set, cases, ru]);
+  const [query, setQuery] = useState("");
+  const lesson = lessonOf(location.hash);
+  const [showLesson, setShowLesson] = useState(true);
+  const slotQuery = querySlot(query);
+  const switchSlot = slotQuery && slotQuery.toLowerCase() !== slotOf(set);
+  const groups = useMemo(
+    () => catalogueGroups(set, cases, ru),
+    [set, cases, ru],
+  );
   // A trainer's link to a case (`cubehaus.train.open`) opens it here, once; otherwise
   // the case left open in this set (its drill and back, or Algorithms left and back).
   const [open, setOpen] = useState<string | null>(() => {
     const asked = readSession("cubehaus.train.open");
     if (asked) writeSession("cubehaus.train.open", null);
-    const wanted = asked ?? readSession(caseKey(set));
+    const wanted =
+      lesson?.id ??
+      answerOrigin(location.hash)?.caseId ??
+      asked ??
+      pairSwitch?.id ??
+      readSession(caseKey(set));
     return wanted && cases.some((c) => c.id === wanted) ? wanted : null;
   });
   // The other algorithms of the open case, one tap away.
@@ -1649,6 +1724,7 @@ function Learn({
   const inDrills = (ids: readonly string[]) =>
     ids.length > 0 && ids.every((id) => selected.has(id));
   const current = cases.find((c) => c.id === open) ?? null;
+  const pairFaces = useContext(Held);
   // Where the person's own algorithm for a case starts: its picture stands so.
   const mineAt = (c: TrainerCaseData): Start | undefined =>
     c.algs[0] ? startIn(set, myAlg(c, choices, set)) : undefined;
@@ -1710,7 +1786,7 @@ function Learn({
 
   // Narrow, the case takes the list's place: show it from its top, and on the way back
   // the list where it was left.
-  const listScroll = useRef(0);
+  const listScroll = useRef(pairSwitch?.listY ?? 0);
   const caseTitle = useRef<HTMLHeadingElement>(null);
   const wide = useSyncExternalStore(watchWideLearn, isWideLearn);
   const casePanel = useRef<HTMLElement>(null);
@@ -1740,8 +1816,28 @@ function Learn({
   // On a phone an open case is a level of its own over the list: an entry in the history,
   // so Back, the browser's swipe, the way back and Escape all come to the list
   // (navigation.ts `openLevel`).
-  const leveled = useRef(false);
+  const leveled = useRef(!!open && levelHere() === "case");
+  useLayoutEffect(() => {
+    if (!pairSwitch) return;
+    window.scrollTo({ top: pairSwitch.panelY });
+    if (pairSwitch.focus)
+      casePanel.current
+        ?.querySelector<HTMLButtonElement>(
+          '[data-action="train-slot"][aria-pressed="true"]',
+        )
+        ?.focus({ preventScroll: true });
+    onPairSwitch(null);
+  }, [pairSwitch, onPairSwitch]);
   const choose = (id: string | null, byKey = false) => {
+    if (
+      !id &&
+      open &&
+      answerOrigin(location.hash)?.caseId === open &&
+      !leveled.current
+    ) {
+      history.back();
+      return;
+    }
     if (!id && open && leveled.current && closeLevel("case")) return;
     if (id && id !== open) onView();
     const narrow = matchMedia("(max-width: 899px)").matches;
@@ -1751,8 +1847,10 @@ function Learn({
       leveled.current = true;
     }
     if (!id) leveled.current = false;
+    setShowLesson(false);
     setOpen(id);
     writeSession(caseKey(set), id);
+    if (lesson && id !== lesson.id) replaceRoute(`#/train/${set}/learn`);
     const was = open;
     requestAnimationFrame(() => {
       if (narrow) window.scrollTo({ top: id ? 0 : listScroll.current });
@@ -1888,6 +1986,33 @@ function Learn({
   // One line: how to recognise it, or for F2L what the algorithm does. Words that name a
   // side follow the picture's turn (recognise-at.ts).
   const shownAt = current ? mineAt(current) : undefined;
+  const angle =
+    family === "f2l" && current ? pairAngle(current, shownAt?.turns) : 0;
+  const sharedAngle = lesson && lesson.id === current?.id ? lesson.angle : null;
+  const alternate = sharedAngle !== null && sharedAngle !== angle;
+  const visibleGroups =
+    family !== "f2l" || !query.trim()
+      ? groups
+      : groups
+          .map((g) => ({
+            ...g,
+            cases: g.cases.filter(
+              (c) =>
+                matchPair(pairInfo(c.id)?.local ?? 0, query) ||
+                g.name?.toLowerCase().includes(query.trim().toLowerCase()),
+            ),
+          }))
+          .filter((g) => g.cases.length > 0);
+  const matches =
+    family === "f2l" && query.trim()
+      ? switchSlot
+        ? []
+        : visibleGroups.flatMap((g) => g.cases.map((c) => c.id))
+      : all;
+  const selectionLabel =
+    matches === all
+      ? t.all
+      : `${ru ? "Найдено" : "Matches"} · ${matches.length}`;
   const note = current
     ? current.recognise
       ? recogniseAt(
@@ -1942,13 +2067,19 @@ function Learn({
             data-action="train-all"
             data-look="toggle"
             data-size="compact"
-            data-label={t.all}
-            aria-pressed={inDrills(all)}
+            data-label={selectionLabel}
+            disabled={matches.length === 0}
+            aria-pressed={inDrills(matches)}
             onClick={() =>
-              void (inDrills(all) ? changeDrill([], all) : changeDrill(all, []))
+              void (inDrills(matches)
+                ? changeDrill([], matches)
+                : changeDrill(
+                    matches.filter((id) => !selected.has(id)),
+                    [],
+                  ))
             }
           >
-            {t.all}
+            {selectionLabel}
           </button>
           {twoLook.length > 0 && (
             <button
@@ -1970,9 +2101,7 @@ function Learn({
               {t.twoLook}
             </button>
           )}
-          {isFamily(family) && (
-            // The family's member, at the line's far end, apart from what goes in drills.
-            // F2L keeps its slot words and data hooks.
+          {isFamily(family) && family !== "f2l" && (
             <SegmentedRow
               part="train-slot"
               size="compact"
@@ -1983,43 +2112,70 @@ function Learn({
                 <button
                   key={id}
                   type="button"
-                  data-action={family === "f2l" ? "train-slot" : "train-member"}
-                  data-slot={family === "f2l" ? id : undefined}
+                  data-action="train-member"
                   data-member={id}
-                  aria-label={
-                    family === "f2l"
-                      ? named(
-                          t.slots[id as F2lSlot],
-                          t.slotNames[id as F2lSlot],
-                        )
-                      : named(
-                          t.memberWords[family][id as never],
-                          t.members[family][id as never],
-                        )
-                  }
+                  aria-label={named(
+                    t.memberWords[family][id as never],
+                    t.members[family][id as never],
+                  )}
                   aria-pressed={choiceOf(family, set) === id}
                   data-part="plate-option"
                   data-on={choiceOf(family, set) === id ? "" : undefined}
-                  data-label={
-                    family === "f2l"
-                      ? t.slots[id as F2lSlot]
-                      : t.memberWords[family][id as never]
-                  }
+                  data-label={t.memberWords[family][id as never]}
                   onClick={() => {
-                    // The member opens as a new list: the keyboard stays on its word.
                     if (choiceOf(family, set) !== id)
                       memberFocus = { set: memberOf(family, id as never), id };
                     onMember(family, id);
                   }}
                 >
-                  {family === "f2l"
-                    ? t.slots[id as F2lSlot]
-                    : t.memberWords[family][id as never]}
+                  {t.memberWords[family][id as never]}
                 </button>
               ))}
             </SegmentedRow>
           )}
+          {family === "f2l" && (
+            <span data-part="train-current-slot">
+              {slotOf(set)?.toUpperCase()}
+            </span>
+          )}
         </div>
+        {family === "f2l" && (
+          <>
+            {location.hash.startsWith("#/train/f2l/learn/") && !lesson && (
+              <p role="status">
+                {ru
+                  ? "Случай не найден. Выберите его в списке."
+                  : "Case not found. Choose one below."}
+              </p>
+            )}
+            <input
+              type="search"
+              data-part="pair-search"
+              aria-label={ru ? "Поиск F2L" : "Search F2L"}
+              placeholder={
+                ru ? "Случай, слот или SCDB №" : "Case, slot or SCDB #"
+              }
+              value={query}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+            />
+            {switchSlot && (
+              <button
+                type="button"
+                data-look="plate"
+                data-size="compact"
+                onClick={() => {
+                  setQuery("");
+                  onMember("f2l", slotQuery.toLowerCase());
+                }}
+              >
+                {ru ? "Открыть слот" : "Open slot"} {slotQuery}
+              </button>
+            )}
+            {visibleGroups.length === 0 && (
+              <p role="status">{ru ? "Нет совпадений" : "No matches"}</p>
+            )}
+          </>
+        )}
         {writeFailed && (
           <p data-part="db-state" data-kind="failed" role="alert">
             {words.dbFailed}
@@ -2051,7 +2207,7 @@ function Learn({
             {groupName(openGroup)}
           </h2>
         )}
-        {(levelOne ? [] : groups).map((group) => (
+        {(levelOne || switchSlot ? [] : visibleGroups).map((group) => (
           <Fragment key={group.id}>
             {group.name && <h2 data-part="train-group-name">{group.name}</h2>}
             <ul data-part="train-case-list">
@@ -2071,7 +2227,9 @@ function Learn({
                   >
                     <Picture
                       set={set}
-                      stickers={stickersAt(set, c, mineAt(c))}
+                      stickers={
+                        previewFace(set, c) ?? stickersAt(set, c, mineAt(c))
+                      }
                     />
                   </button>
                   <label data-part="train-pick">
@@ -2087,6 +2245,11 @@ function Learn({
                     />
                     <span>{tileLabel(c)}</span>
                   </label>
+                  {family === "f2l" && /\d/.test(query) && (
+                    <small data-part="pair-source">
+                      SCDB #{pairInfo(c.id)?.source}
+                    </small>
+                  )}
                 </li>
               ))}
             </ul>
@@ -2110,14 +2273,19 @@ function Learn({
           data-case-id={current.id}
         >
           <Back data-action="train-case-close" onClick={() => choose(null)}>
-            {t.back}
+            {answerOrigin(location.hash)?.caseId === current.id &&
+            !leveled.current
+              ? set.toUpperCase()
+              : t.back}
           </Back>
           <div data-part="train-case-head">
-            <Picture
-              set={set}
-              stickers={stickersAt(set, current, mineAt(current))}
-              arrows
-            />
+            {family !== "f2l" && (
+              <Picture
+                set={set}
+                stickers={stickersAt(set, current, mineAt(current))}
+                arrows
+              />
+            )}
             {/* Last slot: beside its top, the cube from above the slot, the pair ready. */}
             {isLastSlot(set) && current.pictures && (
               <Picture
@@ -2165,6 +2333,52 @@ function Learn({
               )}
             </div>
           </div>
+          {family === "f2l" && lesson?.legacy && (
+            <p role="status">
+              {ru
+                ? "Другая версия ссылки. Открыт ваш ракурс."
+                : "Different link version. Showing your view."}
+            </p>
+          )}
+          {family === "f2l" && alternate && (
+            <button
+              type="button"
+              data-look="plate"
+              data-size="compact"
+              aria-pressed={showLesson}
+              onClick={() => setShowLesson((v) => !v)}
+            >
+              {showLesson
+                ? ru
+                  ? "Ракурс урока · мой вариант"
+                  : "Lesson view · show mine"
+                : ru
+                  ? "Мой вариант · ракурс урока"
+                  : "My view · show lesson"}
+            </button>
+          )}
+          {family === "f2l" && (
+            <PairCards
+              previewAngle={alternate && showLesson ? sharedAngle : undefined}
+              current={current}
+              words={words}
+              faces={pairFaces}
+              tabIndex={caseTabIndex}
+              turns={mineAt(current)?.turns}
+              onSelect={(card, slot, focus) => {
+                writeSession(caseKey(set), null);
+                writeSession(caseKey(card.set), card.id);
+                onPairSwitch({
+                  set: card.set,
+                  id: card.id,
+                  listY: listScroll.current,
+                  panelY: window.scrollY,
+                  focus,
+                });
+                onMember("f2l", slot);
+              }}
+            />
+          )}
           <CaseNumbers
             attempts={attempts}
             caseId={current.id}
@@ -2183,6 +2397,14 @@ function Learn({
             <>
               <p data-part="train-recognise">{t.noAlg}</p>
               {actions}
+              {family === "f2l" && (
+                <PairLesson
+                  key={current.id}
+                  id={current.id}
+                  angle={alternate && showLesson ? sharedAngle : angle}
+                  ru={ru}
+                />
+              )}
               {recognise}
             </>
           ) : (
@@ -2206,6 +2428,14 @@ function Learn({
                 undo={undoOwn?.caseId === current.id ? undoOwn.run : null}
               />
               {actions}
+              {family === "f2l" && (
+                <PairLesson
+                  key={current.id}
+                  id={current.id}
+                  angle={alternate && showLesson ? sharedAngle : angle}
+                  ru={ru}
+                />
+              )}
               {recognise}
             </>
           )}
@@ -2299,6 +2529,36 @@ const random4 = () => {
   return (value[0] as number) % 4;
 };
 
+// Keep clock updates local: the picture, menus and statistics stay mounted and still.
+function DrillDigits({
+  drill,
+  running,
+}: {
+  drill: Drill;
+  running: Settings["running"];
+}) {
+  const [digits, setDigits] = useState(() => formatRunning(0, running));
+  useLayoutEffect(() => {
+    let frame = 0;
+    let timeout: number | undefined;
+    const tick = () => {
+      const elapsed = drillElapsed(drill, performance.now());
+      if (elapsed === null) return;
+      setDigits(formatRunning(elapsed, running));
+      const delay = nextDigit(elapsed, running);
+      if (delay === null) return;
+      if (delay <= 16) frame = requestAnimationFrame(tick);
+      else timeout = window.setTimeout(tick, delay);
+    };
+    tick();
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timeout);
+    };
+  }, [drill, running]);
+  return digits;
+}
+
 export function Practice({
   app,
   set,
@@ -2322,7 +2582,6 @@ export function Practice({
   onSplit,
   paused,
   onSaved,
-  foot,
   head,
   only = null,
   onPool,
@@ -2336,7 +2595,7 @@ export function Practice({
    */
   within?: ReadonlyMap<string, readonly number[] | null> | null;
   /** One case drilled on its own (from its page): drawn every time, named at the top. */
-  only?: { id: string; name: string } | null;
+  only?: { id: string; name: string; limit?: number; finish?: string } | null;
   /** From one case on to the pool. */
   onPool?: () => void;
   app: App;
@@ -2363,12 +2622,7 @@ export function Practice({
   /** The key list is open: the drill hears no keys. */
   paused: boolean;
   onSaved(rows: TrainerCase[], attempts: TrainerAttempt[]): void;
-  /** Plates of the screen around the drill, first at its foot (Trainers' way to train). */
-  foot?: ReactNode;
-  /**
-   * Which cases, over the case: PLL's group on the cube. It stands as the case's title, so
-   * the foot keeps two rows on a phone, the way to train and how a case is shown.
-   */
+  /** Case and hand selection above the task. */
   head?: ReactNode;
 }) {
   const t = words.train;
@@ -2381,6 +2635,7 @@ export function Practice({
     [cases],
   );
   const [shown, setShown] = useState<Shown | null>(null);
+  const [focusOnly, setFocusOnly] = useState(false);
   const [drill, setDrill] = useState<Drill>(() => showCase(true, split));
   // The attempt as the input sees it, ahead of the next render: two events can arrive
   // before React draws the first.
@@ -2391,25 +2646,7 @@ export function Practice({
   }, []);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [missed, setMissed] = useState(false);
-  // The running figures, as the timer shows them (the running display setting). Drawn
-  // from the attempt's own start; a render happens only when the figures change.
-  const [clock, setClock] = useState<string | null>(null);
   const counting = drill.phase === "running" || drill.phase === "recognising";
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a recognising press restarts the count.
-  useEffect(() => {
-    if (!counting) {
-      setClock(null);
-      return;
-    }
-    let frame = 0;
-    const tick = () => {
-      const elapsed = drillElapsed(drillNow.current, performance.now());
-      setClock(elapsed === null ? null : formatRunning(elapsed, running));
-      frame = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(frame);
-  }, [counting, drill.recognisedAt, running]);
   const [pictureScramble, setPictureScramble] = useState<{
     picture: Shown;
     text: string;
@@ -2421,6 +2658,8 @@ export function Practice({
   live.current = { rows, attempts, choices };
 
   const onlyId = only?.id ?? null;
+  const limit = only?.limit;
+  const submitted = useRef(0);
   const ids = useMemo(
     () =>
       onlyId
@@ -2479,11 +2718,48 @@ export function Practice({
   const [session, setSession] = useState<(SessionEntry & { id: string })[]>([]);
   // A case asked for from elsewhere (weak spots) is drawn first, once, then the drill goes
   // on as it would.
-  const [askedFirst] = useState(() =>
-    takeFirstCase(set, (id) => caseById.has(id)),
-  );
+  const [askedFirst] = useState(() => {
+    const retry = takeCubeCase(set);
+    return retry && caseById.has(retry)
+      ? retry
+      : takeFirstCase(set, (id) => caseById.has(id));
+  });
   const repeat = useRef<string[]>(askedFirst ? [askedFirst] : []);
   const [repeating, setRepeating] = useState(0);
+  const later = useRef<Later[]>([]);
+  const [queued, setQueued] = useState(false);
+  const recovery = useRef<Position | null>(null);
+  const [source] = useState(() =>
+    location.hash.startsWith("#/trainers/") ? "cube" : "algs",
+  );
+  const [temporary] = useState(isExercise);
+  const resumeKey = `cubehaus.practice.v1.${source}.${set}.${onlyWeak ? "review" : "drill"}`;
+  const scope = useMemo(
+    () =>
+      JSON.stringify([
+        whole,
+        byPicture,
+        split,
+        onlyId,
+        within ? [...within] : [...ids].sort(),
+        // Drilling changes which cards are due even if membership is unchanged.
+        ...(onlyWeak
+          ? [rows.map(({ caseId, dueAt }) => [caseId, dueAt]).sort()]
+          : []),
+      ]),
+    [whole, byPicture, split, onlyId, within, ids, onlyWeak, rows],
+  );
+  const [resume] = useState(() =>
+    temporary || onlyId
+      ? null
+      : decodeDrill(
+          readSession(resumeKey) ?? "",
+          scope,
+          new Date().setHours(0, 0, 0, 0),
+          new Set(ids),
+        ),
+  );
+  const loadedResume = useRef(false);
 
   const [dayStart, setDayStart] = useState(() =>
     new Date().setHours(0, 0, 0, 0),
@@ -2577,10 +2853,17 @@ export function Practice({
         (drawing.current || (!skip && drillNow.current.phase !== "stopped"))
       )
         return;
+      if (limit && submitted.current >= limit) {
+        if (!skip && last !== null && (await writes.current)) onPool?.();
+        return;
+      }
       const draw = ++sequence.current;
       drawing.current = true;
       const { rows: current } = live.current;
       const now = Date.now();
+      const restore = last === null ? recovery.current : null;
+      recovery.current = null;
+      setQueued(false);
       let id: string | null;
       // What still wants drilling today, read after the last attempt is written.
       let left: Set<string> | null = null;
@@ -2588,7 +2871,8 @@ export function Practice({
         !onlyWeak &&
         !within &&
         !over.current &&
-        repeat.current.length === 0
+        repeat.current.length === 0 &&
+        !restore
       ) {
         const written = await writes.current;
         if (draw !== sequence.current) return;
@@ -2605,7 +2889,7 @@ export function Practice({
             ),
           ).left,
         );
-        if (left.size === 0) {
+        if (left.size === 0 && !later.current.length) {
           drawing.current = false;
           setSaved(null);
           setMissed(false);
@@ -2619,7 +2903,9 @@ export function Practice({
         setPoolDone(false);
       }
       const wanted = (caseId: string) => left === null || left.has(caseId);
-      if (onlyId) {
+      if (restore) {
+        id = restore.caseId;
+      } else if (onlyId) {
         id = onlyId;
       } else if (repeat.current.length > 0) {
         // The sitting's slow ones, asked for again, each once.
@@ -2654,17 +2940,24 @@ export function Practice({
         // The memory model's choice among the cases wanted today (drill-angles.ts): a
         // missed case soon again, every case in turn, new ones steadily, the rest by need.
         // With Mine, the cases added; with All, the whole set.
-        const ids = (
-          within ? pool : whole ? pool : current.map((r) => r.caseId)
-        ).filter(wanted);
-        id = nextDrillCase({
-          ids,
-          memory: drillMemory(live.current.attempts, caseById, kind),
-          last,
-          now,
-          rng: drillChance,
-          newEvery: whole ? 1 : 3,
-        });
+        const candidates =
+          within || whole ? pool : current.map((r) => r.caseId);
+        const scheduled = new Set(later.current.map((x) => x.id));
+        const delayed = drawDelayed(
+          later.current,
+          candidates.filter((x) => wanted(x) || scheduled.has(x)),
+        );
+        later.current = delayed.pending;
+        id =
+          delayed.next ??
+          nextDrillCase({
+            ids: delayed.allowed,
+            memory: drillMemory(live.current.attempts, caseById, kind),
+            last,
+            now,
+            rng: drillChance,
+            newEvery: whole ? 1 : 3,
+          });
       }
       let data: TrainerCaseData | undefined;
       if (loadCase) {
@@ -2690,6 +2983,13 @@ export function Practice({
         return;
       }
       const caseId = id;
+      if (restore && !byPicture && restore.scramble) {
+        const resumed = { ...restore, ...(data ? { data } : {}) };
+        walk.current = walkPush(walk.current, resumed);
+        setShown(resumed);
+        moveDrill(showCase(byPicture, split, false));
+        return;
+      }
       // A last-slot case's pair stands where its insert wants it: no U turn before. The
       // last two centres and edges of a big cube are held as their algorithm starts too.
       const held = isLastSlot(set) || (isBig(set) && set !== "four-parity");
@@ -2712,18 +3012,20 @@ export function Practice({
         known?.algs[0] && held
           ? startIn(set, myAlg(known, live.current.choices, set)).turns
           : 0;
-      const auf = held && byPicture ? heldAt : (aim ?? random4());
+      const auf =
+        restore?.auf ?? (held && byPicture ? heldAt : (aim ?? random4()));
       // A last-layer case comes up with any side in front; an F2L or last-slot case is
       // its slot's, so its colours stay.
       // A CMLL scramble keeps its sides too: the blocks are the left and the right.
       // A big cube's case keeps its colours as well: its scrambles are written for them.
       const colour =
-        isF2l(set) ||
+        restore?.colour ??
+        (isF2l(set) ||
         isLastSlot(set) ||
         isBig(set) ||
         (set === "cmll" && !byPicture)
           ? 0
-          : random4();
+          : random4());
       const picture: Shown = {
         caseId: id,
         ...(data ? { data } : {}),
@@ -2830,6 +3132,8 @@ export function Practice({
       kind,
       caseById,
       onlyId,
+      limit,
+      onPool,
       within,
     ],
   );
@@ -2851,6 +3155,7 @@ export function Practice({
           void nextRef.current(shownRef.current?.caseId ?? null, true);
         return;
       }
+      setQueued(false);
       walk.current = moved;
       sequence.current++;
       setSaved(null);
@@ -2875,10 +3180,58 @@ export function Practice({
   const empty = pool.length === 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new way of showing starts over.
   useEffect(() => {
+    if (!loadedResume.current && !empty) {
+      loadedResume.current = true;
+      if (resume) {
+        queue.current = resume.queue.slice();
+        reviewed.current = new Set(resume.reviewed);
+        later.current = resume.pending.slice();
+        repeat.current = [...repeat.current, ...resume.repeat];
+        setRepeating(repeat.current.length);
+        if (!askedFirst) recovery.current = resume.current;
+      }
+    }
     if (empty) setShown(null);
     else void nextRef.current(null);
   }, [empty, byPicture, split]);
 
+  const finished = drill.phase === "stopped";
+  // Only a task and the remaining work survive. A running clock is never restored.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: queued stamps a change to the delayed queue ref.
+  useEffect(() => {
+    if (temporary || onlyId) return;
+    if (done || poolDone) {
+      writeSession(resumeKey, null);
+      return;
+    }
+    if (!shown || (!byPicture && shown.scramble === null)) return;
+    const { caseId, auf, colour, scramble } = shown;
+    const current = finished ? null : { caseId, auf, colour, scramble };
+    writeSession(
+      resumeKey,
+      JSON.stringify({
+        scope,
+        day: dayStart,
+        queue: queue.current,
+        reviewed: [...reviewed.current],
+        repeat: repeat.current,
+        pending: later.current,
+        current,
+      }),
+    );
+  }, [
+    temporary,
+    onlyId,
+    resumeKey,
+    scope,
+    dayStart,
+    done,
+    poolDone,
+    shown,
+    byPicture,
+    finished,
+    queued,
+  ]);
   const previousDay = useRef(dayStart);
   useEffect(() => {
     if (previousDay.current === dayStart) return;
@@ -2887,15 +3240,26 @@ export function Practice({
     if (poolDone && tally.done < tally.of) void nextRef.current(null);
   }, [dayStart, poolDone, tally.done, tally.of]);
 
+  const cancelHold = useCallback(() => {
+    const current = drillNow.current;
+    if (current.phase === "holding")
+      moveDrill(drillStep(current, { type: "cancel" }));
+  }, [moveDrill]);
   // A case left standing while the page is hidden: the time it stood is not recognition.
   useEffect(() => {
     const hidden = () => {
-      if (document.visibilityState === "hidden")
+      if (document.visibilityState === "hidden") {
+        cancelHold();
         moveDrill(unmeasured(drillNow.current));
+      }
     };
     document.addEventListener("visibilitychange", hidden);
-    return () => document.removeEventListener("visibilitychange", hidden);
-  }, [moveDrill]);
+    window.addEventListener("blur", cancelHold);
+    return () => {
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("blur", cancelHold);
+    };
+  }, [moveDrill, cancelHold]);
 
   // The picture's first frame starts recognition. Keyed on the case shown only: a key
   // pressed before that frame must not cancel it.
@@ -2921,6 +3285,7 @@ export function Practice({
       const row = live.current.rows.find((r) => r.caseId === shown.caseId);
       // A case not added is drilled with the whole set: its attempt is kept, no card.
       if (!row && !whole) return;
+      submitted.current++;
       const before = [...live.current.attempts];
       const grade = gradeOf(
         result.execMs,
@@ -3073,6 +3438,12 @@ export function Practice({
         if (event.key === "Enter") event.preventDefault();
         stray.blur();
       }
+      if (
+        drill.phase === "recognising" &&
+        byPicture &&
+        (event.key === "Tab" || keepsActivation(event.target))
+      )
+        return;
       // Any fresh key marks the case recognised or stops the clock, as on the timer.
       if (
         (drill.phase === "running" || drill.phase === "recognising") &&
@@ -3144,6 +3515,7 @@ export function Practice({
     };
   }, [
     drill.phase,
+    byPicture,
     step,
     next,
     toggleMissed,
@@ -3202,7 +3574,8 @@ export function Practice({
   /** The control a finger or a pointer went down on, if any. */
   const pressedOn = useRef<Element | null>(null);
   const pointer = (type: "down" | "up") => (event: ReactPointerEvent) => {
-    if (drill.phase === "stopped") return;
+    if (drill.phase === "stopped" || !event.isPrimary || event.button !== 0)
+      return;
     // The plates at the foot and an open list of choices keep their own presses. The
     // list stands in the top layer but is still inside the drill: its presses come up
     // here, and a tap on a line held and started the clock (the iPhone app, 2026-12-08).
@@ -3257,11 +3630,9 @@ export function Practice({
     </SegmentedRow>
   );
 
-  const emptyNotice =
-    pool.length === 0 ? (onlyWeak ? t.noWeak : t.nothing) : "";
   const emptyContent = (
     <div data-part="train-empty">
-      <p>{onlyWeak ? t.noWeak : t.nothing}</p>
+      <p role="status">{onlyWeak ? t.noWeak : t.nothing}</p>
       {!whole && !onlyWeak && (
         <p>
           <button
@@ -3277,24 +3648,22 @@ export function Practice({
       )}
       {onlyWeak && (
         <div data-part="train-show">
-          {foot}
           {head}
           {poolChoice}
         </div>
       )}
-      {!onlyWeak && (foot || head) && (
-        <div data-part="train-show">
-          {foot}
-          {head}
-        </div>
-      )}
+      {!onlyWeak && head && <div data-part="train-show">{head}</div>}
     </div>
   );
 
   const c = shown?.data ?? cases.find((x) => x.id === shown?.caseId);
   const result = drill.result;
+  const answerStart =
+    result && c?.algs[0] ? startIn(set, myAlg(c, choices, set)) : null;
+  const setupTurn =
+    byPicture && shown && answerStart ? leadFor(answerStart, shown.auf) : "";
   const before = saved?.before ?? attempts;
-  const typical = c ? caseMedian(before, c.id) : null;
+  const typical = result && c ? caseMedian(before, c.id) : null;
   const format = (ms: number) => formatTime(ms, { precision });
   const faster = result && typical !== null && result.execMs < typical;
 
@@ -3397,10 +3766,14 @@ export function Practice({
       ref={surface}
       data-part="train-drill"
       data-phase={drill.phase}
+      data-focus-only={focusOnly || undefined}
       data-show={byPicture ? "picture" : "scramble"}
       data-case-id={shown?.caseId}
       onPointerDown={pointer("down")}
       onPointerUp={pointer("up")}
+      onPointerCancel={(event) => {
+        if (event.isPrimary) cancelHold();
+      }}
       onPointerDownCapture={(event) => {
         pressedOn.current =
           event.target instanceof Element
@@ -3418,7 +3791,11 @@ export function Practice({
         }
       }}
     >
-      <div data-part="train-stage" tabIndex={-1}>
+      <div
+        data-part="train-stage"
+        tabIndex={-1}
+        data-split={split || undefined}
+      >
         {head && drill.phase !== "stopped" && (
           <div
             data-part="train-head"
@@ -3445,7 +3822,7 @@ export function Practice({
             />
           </div>
         )}
-        {c && shown && !byPicture && (
+        {c && shown && !byPicture && !result && (
           <p data-part="train-scramble" data-ready={shown.scramble !== null}>
             {shown.scramble === null
               ? t.preparing
@@ -3463,11 +3840,15 @@ export function Practice({
           aria-live="off"
           data-missed={missed ? "" : undefined}
           data-faster={faster && !missed ? "" : undefined}
-          data-hidden={
-            !result && clock !== null && running === "hidden" ? "" : undefined
-          }
+          data-hidden={counting && running === "hidden" ? "" : undefined}
         >
-          {result ? format(result.execMs) : (clock ?? "0.00")}
+          {result ? (
+            format(result.execMs)
+          ) : counting ? (
+            <DrillDigits drill={drill} running={running} />
+          ) : (
+            format(0)
+          )}
         </output>
         {/* Heard once the clock stops: the case and the time, not the running figures. */}
         <p data-part="train-said" aria-live="polite">
@@ -3525,15 +3906,29 @@ export function Practice({
                   />
                 </span>
               )}
-              <span data-part="train-label">{labels.get(c.id) ?? c.label}</span>
-              {c.algs[0] && (
-                <Alg moves={startIn(set, myAlg(c, choices, set)).moves} />
+              <button
+                type="button"
+                data-part="train-label"
+                data-look="word"
+                data-no-drill
+                data-action="train-answer-case"
+                onClick={() => onOpenCase(c.id)}
+              >
+                {labels.get(c.id) ?? c.label}
+                <Chevron />
+              </button>
+              {answerStart && (
+                <span>
+                  {setupTurn && <span data-part="train-auf">{setupTurn} </span>}
+                  <Alg moves={answerStart.moves} />
+                </span>
               )}
             </p>
             <p data-part="train-after">
               <button
                 type="button"
                 data-action="train-next"
+                aria-keyshortcuts="Space"
                 data-look="plate"
                 data-weight="primary"
                 onPointerDown={(e) => e.stopPropagation()}
@@ -3546,11 +3941,12 @@ export function Practice({
                   void next(c.id);
                 }}
               >
-                {t.next}
+                {limit && session.length >= limit ? only?.finish : t.next}
               </button>
               <button
                 type="button"
                 data-action="train-missed"
+                aria-keyshortcuts="M"
                 data-look="toggle"
                 data-label={t.missed}
                 aria-pressed={missed}
@@ -3559,6 +3955,28 @@ export function Practice({
               >
                 {t.missed}
               </button>
+              {!onlyWeak && !onlyId && ids.length > 1 && ids.includes(c.id) && (
+                <button
+                  type="button"
+                  data-action="train-later"
+                  title={
+                    ru
+                      ? "Вернуть случай через две попытки"
+                      : "Repeat after two more cases"
+                  }
+                  data-look="toggle"
+                  aria-pressed={queued}
+                  data-label={ru ? "Повторить" : "Repeat"}
+                  onClick={() => {
+                    later.current = queued
+                      ? later.current.filter((item) => item.id !== c.id)
+                      : delayCase(later.current, c.id);
+                    setQueued(!queued);
+                  }}
+                >
+                  {ru ? "Повторить" : "Repeat"}
+                </button>
+              )}
               {resultsButton}
               <span data-input="keys">{t.afterKeys}</span>
               {drillHint && (
@@ -3573,6 +3991,12 @@ export function Practice({
           // sight, take no finger either (2026-12-05: a tap on the unseen count opened
           // the results and left the clock running).
           <p data-part="train-hint" inert={counting || undefined}>
+            {!split && ready && summary.count === 0 && (
+              <>
+                <span data-input="keys">{t.holdKey}</span>
+                <span data-input="touch">{t.holdTouch}</span>
+              </>
+            )}
             {split && (
               <span data-input="keys">
                 {byPicture ? t.splitHint.pictureKey : t.splitHint.scrambleKey}
@@ -3635,7 +4059,6 @@ export function Practice({
             data-no-drill
             inert={!choosable || undefined}
           >
-            {foot}
             {/* Mine and All differ only while some cases, not all, are the person's. */}
             {!only &&
               !within &&
@@ -3675,6 +4098,9 @@ export function Practice({
               type="button"
               data-action="train-split"
               data-look="toggle"
+              title={
+                byPicture ? t.splitHint.pictureKey : t.splitHint.scrambleKey
+              }
               data-label={t.split}
               aria-pressed={split}
               disabled={!choosable}
@@ -3682,6 +4108,38 @@ export function Practice({
               onClick={() => onSplit(!split)}
             >
               {t.split}
+            </button>
+            <button
+              type="button"
+              data-action="train-focus"
+              data-look="word"
+              aria-label={focusOnly ? t.showControls : t.hideControls}
+              title={focusOnly ? t.showControls : t.hideControls}
+              aria-expanded={!focusOnly}
+              disabled={!choosable}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => setFocusOnly((value) => !value)}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d={
+                    focusOnly
+                      ? "M3 8h5V3m8 0v5h5m0 8h-5v5M8 21v-5H3"
+                      : "M3 8V3h5m8 0h5v5m0 8v5h-5M8 21H3v-5"
+                  }
+                />
+              </svg>
+              {focusOnly && t.showControls}
             </button>
           </div>
         )}
@@ -3693,7 +4151,15 @@ export function Practice({
       {only && (
         // The case it runs, in the list's words, and the plain way on to the pool.
         <p data-part="train-only">
-          <span>{t.drillingCase(only.name)}</span>
+          <span>
+            {t.drillingCase(only.name)}
+            {limit && (
+              <span aria-live="polite">
+                {" "}
+                · {session.length} / {limit}
+              </span>
+            )}
+          </span>
           <button
             type="button"
             data-action="train-only-pool"
@@ -3701,13 +4167,11 @@ export function Practice({
             data-size="compact"
             onClick={onPool}
           >
-            {t.drillPool}
+            {only.finish ?? t.drillPool}
           </button>
         </p>
       )}
-      <p data-heard role="status">
-        {emptyNotice}
-      </p>
+
       {empty ? emptyContent : poolDone ? doneContent : activeContent}
       <p data-heard role="status">
         {poolDone ? rt.allDone : ""}

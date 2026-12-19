@@ -269,7 +269,11 @@ export function readCookie(request: Request, name: string) {
     ?.slice(name.length + 1);
 }
 
-export async function session(request: Request, env: Env): Promise<Session> {
+export async function session(
+  request: Request,
+  env: Env,
+  expectedAccount?: unknown,
+): Promise<Session> {
   const auth = request.headers.get("authorization");
   const token = auth?.startsWith("Bearer ")
     ? auth.slice(7)
@@ -284,7 +288,11 @@ export async function session(request: Request, env: Env): Promise<Session> {
     WHERE s.token = ? AND s.expires > ? AND s.created > ?`)
       .bind(digest, now, now - lifetime)
       .first<Omit<Session, "bearer" | "token">>();
-  if (!current) throw new ApiError(401, "signed_out");
+  if (
+    !current ||
+    (expectedAccount !== undefined && expectedAccount !== current.account)
+  )
+    throw new ApiError(401, "signed_out");
   return { ...current, bearer: !!auth, token };
 }
 
@@ -510,7 +518,7 @@ export async function auth(
     if (!updated?.meta.changes) throw new ApiError(400, "link_expired");
     return json({});
   }
-  const current = await session(request, env);
+  const current = await session(request, env, input.account);
   if (endpoint === "delete") {
     const account = await env.DB.prepare("SELECT * FROM account WHERE id = ?")
       .bind(current.account)

@@ -36,3 +36,14 @@ export function inspectionDisplay(ms: number): {
   if (plus2) return { text: "+2", band, penalty: "plus2" };
   return { text: String(Math.floor(hundredths / 1000)), band, penalty: "ok" };
 }
+
+// Display cadence only. The actual result always uses the input timestamps.
+export function nextDigit(
+  ms: number,
+  mode: Settings["running"],
+): number | null {
+  if (mode === "hidden") return null;
+  const quantum =
+    ms >= 600000 || mode === "seconds" ? 1000 : mode === "tenths" ? 100 : 10;
+  return Math.ceil(quantum - (ms % quantum));
+}

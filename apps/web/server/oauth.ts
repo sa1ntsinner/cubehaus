@@ -840,7 +840,9 @@ export async function oauthApi(request: Request, env: Env, endpoint: string) {
       throw new ApiError(400, "invalid_provider");
     await rate(env, "oauth", [[`ip:${clientIp(request)}`, 30]]);
     const link = input.link === true;
-    const account = link ? (await session(request, env)).account : null;
+    const account = link
+      ? (await session(request, env, input.account)).account
+      : null;
     const device = link ? null : deviceId(input.device);
     const binder = random(32);
     const flow = { state: random(32), verifier: random(32), nonce: random(32) };
@@ -863,7 +865,7 @@ export async function oauthApi(request: Request, env: Env, endpoint: string) {
       "Set-Cookie": crossSiteCookie(flowCookie, binder, flowSeconds),
     });
   }
-  const current = await session(request, env);
+  const current = await session(request, env, input.account);
   await rate(env, endpoint, [[`account:${current.account}`, 20]]);
   if (endpoint === "unlink") {
     const method = input.provider;

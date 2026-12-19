@@ -1,6 +1,31 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
+import { expect, test, webkit } from "@playwright/test";
 import { sessionButton } from "./helpers";
+
+// A long-lived WebKit process eventually stops delivering frames on time.
+// Give each phone a fresh process, keeping the same ephemeral mobile context.
+test.use({
+  context: async (
+    { context, browserName, viewport, isMobile, hasTouch, baseURL, locale },
+    use,
+  ) => {
+    if (browserName !== "webkit") return use(context);
+    const engine = await webkit.launch();
+    try {
+      const phone = await engine.newContext({
+        viewport,
+        isMobile,
+        hasTouch,
+        ...(baseURL && { baseURL }),
+        ...(locale && { locale }),
+      });
+      await use(phone);
+      await phone.close();
+    } finally {
+      await engine.close();
+    }
+  },
+});
 
 // The phone's arrangement, upright and on its side (owner, 2026-12-05, sketch 04): the
 // scramble across the top with its two steps beside it, the whole middle the timer's,
@@ -59,17 +84,85 @@ async function open(page: Page, insets: Insets) {
     "true",
     { timeout: 15_000 },
   );
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  test.skip(
-    !(await page.evaluate(
-      () => matchMedia("(hover: none) and (pointer: coarse)").matches,
-    )),
-    "this browser does not report a touch screen",
+  // The rest in one call to the page: the fonts, the touch screen, the phone's
+  // arrangement, the first visit's quiet screen gone, and nothing moving.
+  const { touch, waiting } = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+    if (!touch) return { touch, waiting: "" };
+    const ready = () =>
+      document.querySelector("main")?.hasAttribute("data-touch-phone") &&
+      (document
+        .querySelector('[data-part="stats-now"]')
+        ?.getBoundingClientRect().width ?? 0) > 0;
+    const until = performance.now() + 15_000;
+    while (!ready() && performance.now() < until)
+      await new Promise((done) => {
+        // A frame, or 250 ms where frames stop coming: the deadline still holds.
+        requestAnimationFrame(done);
+        setTimeout(done, 250);
+      });
+    if (!ready()) return { touch, waiting: "no phone arrangement or stats" };
+    await new Promise((done) => setTimeout(done, 300));
+    return { touch, waiting: "" };
+  });
+  test.skip(!touch, "this browser does not report a touch screen");
+  expect(waiting).toBe("");
+}
+
+/**
+ * Waits in the page until the timer inspects, or (`"rest"`) stands idle or stopped and
+ * still does `settle` ms later. One call for what was three expects, each a round trip
+ * that took about a second in WebKit under a full run (build 80). "" when it came, else
+ * what the timer was doing.
+ */
+function timerReaches(page: Page, want: "inspecting" | "rest", settle = 0) {
+  return page.evaluate(
+    async ([want, settle]) => {
+      const main = document.querySelector("main[data-arrangement]");
+      const now = () =>
+        `phase ${main?.getAttribute("data-phase")}, inspecting ${main?.hasAttribute("data-inspecting")}`;
+      const reached = () => {
+        const inspecting = main?.hasAttribute("data-inspecting") ?? false;
+        return want === "inspecting"
+          ? inspecting
+          : !inspecting &&
+              /idle|stopped/.test(main?.getAttribute("data-phase") ?? "");
+      };
+      const until = performance.now() + 20_000;
+      while (!reached() && performance.now() < until)
+        await new Promise((done) => {
+          // A frame, or 250 ms where frames stop coming: the deadline still holds.
+          requestAnimationFrame(done);
+          setTimeout(done, 250);
+        });
+      if (!reached()) return now();
+      if (settle > 0) {
+        await new Promise((done) => setTimeout(done, settle));
+        if (!reached()) return `${now()} after ${settle} ms`;
+      }
+      return "";
+    },
+    [want, settle] as const,
   );
-  await expect(page.locator("main")).toHaveAttribute("data-touch-phone");
-  // The first visit's quiet screen has gone, and nothing is moving.
-  await expect(page.locator('[data-part="stats-now"]')).toBeVisible();
-  await page.waitForTimeout(300);
+}
+
+/** Where each of these stands, read in one call to the page. */
+function boxes<K extends string>(page: Page, selectors: Record<K, string>) {
+  return page.evaluate(
+    (selectors) => {
+      const found: Record<string, Box | null> = {};
+      for (const [name, selector] of Object.entries(selectors)) {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        found[name] =
+          rect && rect.width > 0
+            ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+            : null;
+      }
+      return found;
+    },
+    selectors as Record<string, string>,
+  ) as Promise<Record<K, Box | null>>;
 }
 
 /** The free middle: under the scramble and its steps, over the foot block (upright) or
@@ -193,6 +286,13 @@ async function holdFinger(page: Page, target: Locator, ms: number) {
   );
 }
 
+// WebKit under a full run answers each call to the engine in about a second while
+// Chromium's worker runs beside it (builds 78 to 80): there every test here gets three
+// times its time. The checks are the same.
+test.beforeEach(({ browserName }) => {
+  test.slow(browserName === "webkit", "WebKit beside Chromium's worker");
+});
+
 for (const { width, height, insets } of phones) {
   const upright = height > width;
   test.describe(`a phone ${upright ? "upright" : "on its side"}, ${width}×${height}`, () => {
@@ -240,6 +340,9 @@ for (const { width, height, insets } of phones) {
             : null;
         };
         return {
+          compact: !!document.querySelector(
+            'main > [data-part="file"][data-tight]',
+          ),
           strip: box(
             'main > [data-part="file"] > [data-action="solves-history"]',
           ),
@@ -256,11 +359,22 @@ for (const { width, height, insets } of phones) {
       if (strip.strip) {
         if (!strip.file || !strip.times)
           throw new Error("No file under the strip");
-        expect(strip.strip.left).toBeGreaterThanOrEqual(strip.file.left - 1);
-        expect(strip.strip.right).toBeLessThanOrEqual(strip.file.right + 1);
-        expect(
-          Math.abs(strip.strip.bottom - strip.times.top),
-        ).toBeLessThanOrEqual(2);
+        if (strip.compact) {
+          expect(
+            Math.abs(strip.strip.left - strip.times.right),
+          ).toBeLessThanOrEqual(2);
+          expect(strip.strip.right - strip.strip.left).toBeGreaterThanOrEqual(
+            44,
+          );
+          expect(strip.strip.right).toBeLessThanOrEqual(width);
+          expect(strip.strip.right).toBeLessThanOrEqual(zone.time.x);
+        } else {
+          expect(strip.strip.left).toBeGreaterThanOrEqual(strip.file.left - 1);
+          expect(strip.strip.right).toBeLessThanOrEqual(strip.file.right + 1);
+          expect(
+            Math.abs(strip.strip.bottom - strip.times.top),
+          ).toBeLessThanOrEqual(2);
+        }
         expect(strip.strip.height).toBeGreaterThanOrEqual(44);
         expect(strip.strip.height).toBeLessThanOrEqual(48);
       }
@@ -290,7 +404,6 @@ for (const { width, height, insets } of phones) {
 
       // A real finger at a few of them: each starts inspection (on by default), and
       // Escape puts the timer back at rest for the next.
-      const main = page.locator("main[data-arrangement]");
       // A tap is drawn to a control within a few pixels (both engines adjust a touch
       // to the nearest target), so the corners are taken 16 px in.
       const tries: [number, number][] = [
@@ -306,11 +419,12 @@ for (const { width, height, insets } of phones) {
         // A try that would land on the strip goes 16 px to the left of it.
         const x = inStrip(x0, y) && strip.strip ? strip.strip.left - 16 : x0;
         await page.touchscreen.tap(x, y);
-        await expect(main, `${x},${y}`).toHaveAttribute("data-inspecting");
+        expect(await timerReaches(page, "inspecting"), `${x},${y}`).toBe("");
         await page.keyboard.press("Escape");
-        await expect(main).not.toHaveAttribute("data-inspecting");
-        await expect(main).toHaveAttribute("data-phase", /idle|stopped/);
-        await page.waitForTimeout(450);
+        expect(
+          await timerReaches(page, "rest", 450),
+          `${x},${y}, after Escape`,
+        ).toBe("");
       }
     });
 
@@ -320,21 +434,31 @@ for (const { width, height, insets } of phones) {
     }) => {
       test.skip(browserName === "firefox", "no touch");
       await open(page, insets);
-      const box = async (selector: string): Promise<Box> => {
-        const found = await page.locator(selector).first().boundingBox();
-        if (!found) throw new Error(`${selector} has no box`);
+      // Every box this needs, in one call to the page.
+      const read = await boxes(page, {
+        solves: 'main > [data-part="file"] > [data-part="solves"]',
+        ao5Slot: '[data-part="stats-now"] > [data-slot="ao5"]',
+        ao12Slot: '[data-part="stats-now"] > [data-slot="ao12"]',
+        picture: 'main > [data-part="scramble-picture"]',
+        ao5: '[data-part="stats-now"] [data-slot="ao5"] [data-stat]',
+        ao12: '[data-part="stats-now"] [data-slot="ao12"] [data-stat]',
+        newest:
+          'main [data-part="solves"] > li[data-solve-id] [data-part="solve-time"]',
+        scramble: 'main > [data-part="scramble"]',
+        previous: '[data-action="scramble-previous"]',
+        next: '[data-action="scramble-next"]',
+      });
+      const box = (name: keyof typeof read): Box => {
+        const found = read[name];
+        if (!found) throw new Error(`${name} has no box`);
         return found;
       };
       // The times and the averages at the right; the picture at the left; upright both
       // in the foot block.
-      const right = [
-        'main > [data-part="file"] > [data-part="solves"]',
-        '[data-part="stats-now"] > [data-slot="ao5"]',
-        '[data-part="stats-now"] > [data-slot="ao12"]',
-      ];
-      const picture = await box('main > [data-part="scramble-picture"]');
+      const right = ["solves", "ao5Slot", "ao12Slot"] as const;
+      const picture = box("picture");
       for (const selector of right) {
-        const found = await box(selector);
+        const found = box(selector);
         expect(found.x, selector).toBeGreaterThan(
           width * (upright ? 0.5 : 0.7),
         );
@@ -351,22 +475,16 @@ for (const { width, height, insets } of phones) {
         ),
       ).toHaveCount(0);
       // ao5 and ao12 stand closer to each other than ao5 to the last time above it.
-      const ao5 = await box(
-        '[data-part="stats-now"] [data-slot="ao5"] [data-stat]',
-      );
-      const ao12 = await box(
-        '[data-part="stats-now"] [data-slot="ao12"] [data-stat]',
-      );
-      const newest = await box(
-        'main [data-part="solves"] > li[data-solve-id] [data-part="solve-time"]',
-      );
+      const ao5 = box("ao5");
+      const ao12 = box("ao12");
+      const newest = box("newest");
       expect(ao12.y - (ao5.y + ao5.height)).toBeLessThan(
         ao5.y - (newest.y + newest.height),
       );
       // The steps bracket the scramble in its band, at its two ends, not under it.
-      const scramble = await box('main > [data-part="scramble"]');
-      const previous = await box('[data-action="scramble-previous"]');
-      const next = await box('[data-action="scramble-next"]');
+      const scramble = box("scramble");
+      const previous = box("previous");
+      const next = box("next");
       expect(previous.x + previous.width).toBeLessThanOrEqual(scramble.x + 6);
       expect(next.x).toBeGreaterThanOrEqual(scramble.x + scramble.width - 6);
       for (const step of [previous, next]) {
@@ -475,7 +593,10 @@ for (const { width, height, insets } of phones) {
       browserName,
     }) => {
       test.skip(browserName === "firefox", "no touch");
-      test.setTimeout(240_000);
+      // Build 82's full run in WebKit: 335 scrambles at about 1.5 s each with the trace on
+      // (1.1 s in the page, 0.4 s between calls) is past 8 min; it ran out of time at 777,
+      // its second scramble, with every call before it answered. Not a hang: the time.
+      test.setTimeout(browserName === "webkit" ? 720_000 : 240_000);
       if (test.info().project.name === "chromium") {
         const cdp = await page.context().newCDPSession(page);
         await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets });
@@ -506,70 +627,109 @@ for (const { width, height, insets } of phones) {
         // about a second for every call (build 79), and four calls a scramble ran out of
         // time; the steps are the same.
         for (let index = 0; index < count; index++) {
-          const { gap, pair, text, missing } = await page.evaluate(async () => {
-            const line = document.querySelector<HTMLElement>(
-              'main > [data-part="scramble"]',
-            );
-            if (!line) throw new Error("no scramble");
-            // The usual gap: 0.6ch. The ch is measured, not taken as 0.6em: the mono face
-            // a Linux machine falls back to has another advance.
-            const probe = document.createElement("span");
-            probe.style.cssText =
-              "position:absolute;visibility:hidden;display:block;width:10ch";
-            line.append(probe);
-            const usual = (probe.getBoundingClientRect().width / 10) * 0.6;
-            probe.remove();
-            const read = () =>
-              [...line.querySelectorAll("[data-move]")].map((move) => ({
-                move: move.textContent ?? "",
-                box: move.getBoundingClientRect(),
-              }));
-            const boxes = read();
-            let gap = Number.POSITIVE_INFINITY;
-            let pair = "";
-            for (let at = 1; at < boxes.length; at++) {
-              const before = boxes[at - 1];
-              const after = boxes[at];
-              if (!before || !after) continue;
-              if (Math.abs(after.box.top - before.box.top) > 2) continue;
-              const apart = (after.box.left - before.box.right) / usual;
-              if (apart < gap) {
-                gap = apart;
-                pair = `${before.move}|${after.move}`;
+          const { gap, pair, text, missing, stall } = await page.evaluate(
+            async () => {
+              const line = document.querySelector<HTMLElement>(
+                'main > [data-part="scramble"]',
+              );
+              if (!line) throw new Error("no scramble");
+              // The usual gap: 0.6ch. The ch is measured, not taken as 0.6em: the mono face
+              // a Linux machine falls back to has another advance.
+              const probe = document.createElement("span");
+              probe.style.cssText =
+                "position:absolute;visibility:hidden;display:block;width:10ch";
+              line.append(probe);
+              const usual = (probe.getBoundingClientRect().width / 10) * 0.6;
+              probe.remove();
+              const read = () =>
+                [...line.querySelectorAll("[data-move]")].map((move) => ({
+                  move: move.textContent ?? "",
+                  box: move.getBoundingClientRect(),
+                }));
+              const boxes = read();
+              let gap = Number.POSITIVE_INFINITY;
+              let pair = "";
+              for (let at = 1; at < boxes.length; at++) {
+                const before = boxes[at - 1];
+                const after = boxes[at];
+                if (!before || !after) continue;
+                if (Math.abs(after.box.top - before.box.top) > 2) continue;
+                const apart = (after.box.left - before.box.right) / usual;
+                if (apart < gap) {
+                  gap = apart;
+                  pair = `${before.move}|${after.move}`;
+                }
               }
-            }
-            const text = boxes.map(({ move }) => move).join(" ");
-            const next = line.querySelector<HTMLElement>(
-              '[data-action="scramble-next"]',
-            );
-            // Why › would be gone: a window open over the timer, or the timer not idle.
-            if (!next)
-              return {
-                gap,
-                pair,
-                text,
-                missing: `phase ${document.querySelector("main")?.getAttribute("data-phase")}, open ${[
-                  ...document.querySelectorAll("dialog[open]"),
-                ]
-                  .map((d) => d.getAttribute("data-part"))
-                  .join(",")}`,
-              };
-            next.click();
-            const frame = () =>
-              new Promise((done) => requestAnimationFrame(done));
-            const until = performance.now() + 20_000;
-            while (
-              read()
-                .map(({ move }) => move)
-                .join(" ") === text &&
-              performance.now() < until
-            )
+              const text = boxes.map(({ move }) => move).join(" ");
+              const next = line.querySelector<HTMLElement>(
+                '[data-action="scramble-next"]',
+              );
+              // Why › would be gone: a window open over the timer, or the timer not idle.
+              if (!next)
+                return {
+                  gap,
+                  pair,
+                  text,
+                  missing: `phase ${document.querySelector("main")?.getAttribute("data-phase")}, open ${[
+                    ...document.querySelectorAll("dialog[open]"),
+                  ]
+                    .map((d) => d.getAttribute("data-part"))
+                    .join(",")}`,
+                  stall: "",
+                };
+              next.click();
+              // Every wait has its own deadline: a frame that does not come in 250 ms is
+              // waited out by a timer and counted (build 81: one evaluate here never
+              // returned in 8 min in WebKit, which only a frame that never came can do).
+              let frames = 0;
+              let late = 0;
+              const frame = () =>
+                new Promise<void>((done) => {
+                  const timer = setTimeout(() => {
+                    late++;
+                    done();
+                  }, 250);
+                  requestAnimationFrame(() => {
+                    clearTimeout(timer);
+                    frames++;
+                    done();
+                  });
+                });
+              const now = () =>
+                read()
+                  .map(({ move }) => move)
+                  .join(" ");
+              const until = performance.now() + 20_000;
+              while (now() === text && performance.now() < until) await frame();
+              const moved = now() !== text;
               await frame();
-            await frame();
-            await frame();
-            return { gap, pair, text, missing: "" };
-          });
+              await frame();
+              const main = document.querySelector("main");
+              const stall =
+                !moved || late > 0
+                  ? `${moved ? "moved" : "no new scramble in 20 s"}; frames ${frames}, frames that did not come ${late}; phase ${main?.getAttribute("data-phase")}, ready ${line.getAttribute("data-ready")}, visible ${document.visibilityState}, focus ${document.hasFocus()}; after "${now()}"; trace ${(
+                      (
+                        window as unknown as {
+                          cubehausScrambleTrace?: string[];
+                        }
+                      ).cubehausScrambleTrace ?? []
+                    )
+                      .slice(-4)
+                      .join(" | ")}`
+                  : "";
+              return { gap, pair, text, missing: "", stall };
+            },
+          );
           expect(missing, `› at ${event}, scramble ${index}`).toBe("");
+          if (stall) {
+            console.log(
+              `stall ${event} #${index} ${width}×${height}: ${stall}`,
+            );
+            test.info().annotations.push({ type: "stall", description: stall });
+          }
+          expect(stall, `› at ${event}, scramble ${index}`).not.toMatch(
+            /^no new scramble/,
+          );
           expect(
             gap,
             `${event} at ${width}×${height}: ${pair} in "${text}"`,

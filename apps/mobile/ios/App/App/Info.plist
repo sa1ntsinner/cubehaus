@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Connect your speedcubing timer.</string>
+	<string>Connect your timer or smart cube to record solves.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo for your profile.</string>
 	<key>NSMicrophoneUsageDescription</key>

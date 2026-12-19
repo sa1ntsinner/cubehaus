@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "./fixtures";
+import { keyboardSolve } from "./helpers";
 
 test("the failure banner restores the newest desktop backup", async ({
   page,
@@ -100,7 +101,7 @@ test("the desktop banner explains a newer backup", async ({ page }) => {
   const restore = banner.locator('[data-action="restore-latest-backup"]');
   await restore.click();
   await expect(banner.getByRole("alert")).toHaveText(
-    "This backup needs a newer version of cubehaus.",
+    "Update cubehaus to restore this backup.",
   );
   await expect(restore).toBeEnabled();
 });
@@ -121,9 +122,7 @@ test("a newer database offers an update message and no recovery actions", async 
   });
   await page.goto("/");
   const banner = page.locator('[data-part="db-state"][data-kind="failed"]');
-  await expect(banner).toHaveText(
-    "Your solve history needs a newer version of cubehaus.",
-  );
+  await expect(banner).toHaveText("Update cubehaus to open your history.");
   await expect(banner.getByRole("button")).toHaveCount(0);
 });
 
@@ -189,7 +188,7 @@ test("a damaged web database rejects a newer backup, then restores the chosen fi
   await page.goto("/");
   await expect(banner).toHaveAttribute("data-kind", "failed");
   const saved = page.waitForEvent("download");
-  await banner.getByRole("button", { name: "Save what can be read" }).click();
+  await banner.getByRole("button", { name: "Save recoverable data" }).click();
   const download = await saved;
   expect(download.suggestedFilename()).toMatch(
     /cubehaus-recovered-.*\.sqlite3$/,
@@ -227,7 +226,7 @@ test("a damaged web database rejects a newer backup, then restores the chosen fi
     });
   await choose(999);
   await expect(banner.getByRole("alert")).toHaveText(
-    "This backup needs a newer version of cubehaus.",
+    "Update cubehaus to restore this backup.",
   );
   await page.reload();
   await expect(banner).toHaveAttribute("data-kind", "failed");
@@ -319,7 +318,7 @@ test("an integrity failure can save the tables still readable on desktop", async
     banner.getByRole("button", { name: "Restore the latest backup" }),
   ).toHaveCount(0);
   const saved = page.waitForEvent("download");
-  await banner.getByRole("button", { name: "Save what can be read" }).click();
+  await banner.getByRole("button", { name: "Save recoverable data" }).click();
   const download = await saved;
   const file = JSON.parse(
     await readFile((await download.path()) as string, "utf8"),
@@ -336,4 +335,26 @@ test("an integrity failure can save the tables still readable on desktop", async
     schema: 3,
     tables: { solve: [], setting: [{ key: "theme", updated_at: 0 }] },
   });
+});
+
+test("temporary storage offers a usable copy without leaving the timer", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.storage, "getDirectory", {
+      value: undefined,
+    });
+  });
+  await page.goto("/");
+  const line = page.locator('[data-part="db-state"][data-kind="memory"]');
+  await expect(line).toContainText("Reloading or closing");
+  await keyboardSolve(page);
+  const pending = page.waitForEvent("download");
+  await line.getByRole("button", { name: "Save backup" }).click();
+  const file = await pending;
+  const backup = JSON.parse(
+    await readFile((await file.path()) as string, "utf8"),
+  );
+  expect(backup.tables.solve).toHaveLength(1);
+  await expect(line).toBeVisible();
 });

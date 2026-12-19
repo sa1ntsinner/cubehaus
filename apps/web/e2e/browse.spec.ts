@@ -38,9 +38,9 @@ async function addTypedSolve(page: Page, time: string) {
   await expect(part(page, "solve-time").first()).toHaveText(time);
 }
 
-test("↑ walks past the newest page; C, 2, D and Backspace edit the solve on show", async ({
-  page,
-}) => {
+test("↑ walks past the newest page; C, 2, D and Backspace edit the solve on show", {
+  tag: "@smoke",
+}, async ({ page }) => {
   test.setTimeout(90_000);
   // 205 solves: the newest 200 are in memory, the rest come from the database.
   await openHistory(page, 205);

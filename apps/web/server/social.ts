@@ -328,6 +328,15 @@ async function ownApi(
   context?: Context,
 ): Promise<Response> {
   const me = current.account;
+  const expected = request.headers.get("X-Cubehaus-Account");
+  if (expected !== null && expected !== me)
+    throw new ApiError(401, "signed_out");
+  async function ownedBody(bytes: number) {
+    const input = await readBody(request, bytes);
+    if (input.account !== undefined && input.account !== me)
+      throw new ApiError(401, "signed_out");
+    return input;
+  }
   const limit = (scope: string, max: number) =>
     rate(env, `social-${scope}`, [[`account:${me}`, max]]);
 
@@ -461,7 +470,7 @@ async function ownApi(
 
   if (endpoint === "photo") {
     await limit("photo", 12);
-    const input = await readBody(request, 140_000);
+    const input = await ownedBody(140_000);
     await ensureRow(env, me);
     const before = await ownRow(env, me);
     if (input.choose !== undefined) {
@@ -504,7 +513,7 @@ async function ownApi(
 
   if (endpoint === "profile") {
     await limit("write", 40);
-    const input = await readBody(request, 4096);
+    const input = await ownedBody(4096);
     await ensureRow(env, me);
     const before = (await ownRow(env, me)) as Row;
     const now = nowSeconds();
@@ -617,7 +626,8 @@ async function ownApi(
 
   if (endpoint === "summary") {
     await limit("summary", 60);
-    const input = await readBody(request, 20_000);
+    const input = await ownedBody(20_000);
+
     const summary = checkedSummary(input.summary);
     if (!summary) throw new ApiError(400, "invalid_summary");
     // Only a public profile keeps one: a private profile publishes nothing.
@@ -631,7 +641,7 @@ async function ownApi(
     return json({});
   }
 
-  const input = await readBody(request, 4096);
+  const input = await ownedBody(4096);
   if (endpoint === "follow") {
     await limit("follow", 60);
     const target = await targetOf(env, input.handle, me);

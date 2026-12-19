@@ -22,6 +22,7 @@ import {
 import { pageBatches, pageEnd } from "./page";
 import { passkeyApi } from "./passkey";
 import { ApiError, type Context, type Env, json, readBody } from "./platform";
+import { roomApi } from "./rooms";
 import { adminApi, publicPage, socialApi, socialCleanup } from "./social";
 import { dayOf, turnDay, usageApi } from "./usage";
 
@@ -30,9 +31,18 @@ const apiHosts = ["cubehaus.app", "127.0.0.1", "localhost"];
 
 async function sync(request: Request, env: Env, endpoint: string) {
   const current = await session(request, env);
+  const expected = request.headers.get("X-Cubehaus-Account");
+  if (expected !== null && expected !== current.account)
+    throw new ApiError(401, "signed_out");
   if (endpoint === "push" && request.method === "POST") {
     await rate(env, "push", [[`account:${current.account}`, 120]]);
-    const { changes: input, base } = await readBody(request, 1_600_000);
+    const {
+      changes: input,
+      base,
+      account,
+    } = await readBody(request, 1_600_000);
+    if (account !== undefined && account !== current.account)
+      throw new ApiError(401, "signed_out");
     if (
       base !== undefined &&
       (typeof base !== "number" || !Number.isSafeInteger(base) || base < 0)
@@ -137,7 +147,7 @@ async function sync(request: Request, env: Env, endpoint: string) {
           .all<{ changes: string }>()
       : { results: [] };
     // Each batch is a JSON array already: joined as text, never parsed here.
-    const body = `{"cursor":${upTo || from},"more":${
+    const body = `{"account":${JSON.stringify(current.account)},"cursor":${upTo || from},"more":${
       upTo > 0 && upTo < (sizes.at(-1)?.cursor ?? 0)
     },"changes":[${results.map((row) => row.changes.trim().slice(1, -1)).join(",")}]}`;
     const stream = new Blob([body])
@@ -193,6 +203,7 @@ export async function handleApi(
       request.headers.get("sec-fetch-site") === "cross-site"
     )
       throw new ApiError(403, "cross_origin");
+    if (url.pathname === "/api/rooms") return await roomApi(request, env);
     if (url.pathname === "/api/wca/records")
       return await wcaRecords(request, env);
     if (url.pathname === "/api/auth/apple/native")
@@ -229,6 +240,9 @@ export async function scheduled(_event: unknown, env: Env) {
   await cleanup(env);
   await nativeCleanup(env);
   await socialCleanup(env);
+  await env.DB.prepare("DELETE FROM solve_room WHERE expires<=?")
+    .bind(Date.now())
+    .run();
   // A day with no visitor still loses yesterday's hashes and salt within the hour.
   await turnDay(env, dayOf(Date.now()));
 }

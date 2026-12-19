@@ -2,7 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   The app's privacy manifest. cubehaus tracks
-  nobody. Without an account nothing leaves the phone. With the optional account
+  nobody. Rooms share a chosen display name and results with participants, including guests.
+  Multiplayer matches and scores (Gameplay Content) are linked to an account or guest key.
+  With the optional account
   (Settings › Account) the app collects, linked to that account and only to run it: the
   email address (Email Address), the account's ID (User ID), and the synced history,
   sessions and settings (Other User Content), the profile's name and the name a sign-in
@@ -16,7 +18,7 @@
   purpose. Nothing is used for tracking or advertising. The session token lives in the Keychain.
   What the app does with the hardware collects nothing: a wired timer heard through the
   microphone is decoded on the device and the sound is neither kept nor sent, and
-  Bluetooth talks only to the timer. Paired as a pad, the phone's presses pass through
+  Bluetooth connects to timers and smart cubes. Submitted smart-cube moves are checked on the server and discarded. Room access expires after 24 hours. Paired as a pad, the phone's presses pass through
   cubehaus.app in real time and are not kept, which Apple does not count as collection.
   Required-reason APIs: none in our Swift, the Bluetooth plugin (bluetooth-le 8.3.0) or
   the widgets: no UserDefaults, file timestamps, disk space, boot time or active keyboards
@@ -60,6 +62,18 @@
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeGameplayContent</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>

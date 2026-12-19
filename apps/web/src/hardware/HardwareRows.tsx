@@ -63,6 +63,15 @@ export function HardwareRows({
           <option value="bluetooth">{words.inputs.bluetooth}</option>
         </Choice>
       </li>
+      {import.meta.env.VITE_SMART_CUBE !== "0" && (
+        <li data-setting="smartCube" data-row-action>
+          <a href="#/rooms/practice">
+            {values.language === "ru"
+              ? "Смарт-куб · тренировка 3×3"
+              : "Smart cube · 3×3 practice"}
+          </a>
+        </li>
+      )}
       {kind && (
         <li data-setting="hardware" data-row-action>
           <span id="hardware-label">{words.timer}</span>

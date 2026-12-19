@@ -1,4 +1,4 @@
-import { formatAverage, penaltyOf } from "@cubehaus/core";
+import { eventInfo, penaltyOf } from "@cubehaus/core";
 import {
   useCallback,
   useEffect,
@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import type { AppState, AppView, SolveRow } from "../app-state";
 import { type DetentSheet, detentSheet, nextStop } from "../feel/detent-sheet";
@@ -17,11 +18,16 @@ import type { Text } from "../text";
 import { formatFileResult, solveTip, spokenResult } from "./file-result";
 import { SolveWindow } from "./SolveWindow";
 import "../design/history.css";
+
+import {
+  currentTextScale,
+  followScale,
+  historyRowHeight,
+} from "../feel/type-size";
 import { dateFormat } from "../intl";
 import { Back } from "./Back";
+import { historyColumns, historyValues } from "./history-columns";
 
-/** One line of the list, in px: a finger's target (design/history.css). */
-const ROW = 44;
 /** Lines built beyond the ones in view, either side. */
 const OVERSCAN = 12;
 
@@ -63,6 +69,9 @@ export function SolveHistory({
   const scrolled = useRef<number | null>(null);
   const repeating = useRef(false);
   const count = view.stats.count;
+  const event = view.current?.event ?? "333";
+  const columns = historyColumns(event, count);
+  const ru = words.language === "ru";
   const field = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const searching = readQuery(query) !== null;
@@ -116,12 +125,14 @@ export function SolveHistory({
   const closeLatest = useRef(close);
   closeLatest.current = close;
   const startStop = useRef(detents);
+  const [expanded, setExpanded] = useState(detents === "full");
   useLayoutEffect(() => {
     const dialog = modal.current;
     const start = startStop.current;
     if (!dialog || !start) return;
     const controller = detentSheet(dialog, {
       start,
+      onStop: (stop) => setExpanded(stop === "full"),
       onAway: () => closeLatest.current(),
     });
     sheet.current = controller;
@@ -177,6 +188,7 @@ export function SolveHistory({
     <dialog
       ref={modal}
       data-part="solve-history"
+      data-columns={detents ? columns : undefined}
       data-detents={detents ? "" : undefined}
       data-no-timer
       aria-labelledby={heading}
@@ -201,16 +213,26 @@ export function SolveHistory({
           {detents && (
             // The handle on the sheet's edge, on its axis: it pulls, and a tap goes a stop
             // up (from the top, back to half).
-            <div
+            <button
+              type="button"
               data-part="history-handle"
-              aria-hidden="true"
+              aria-expanded={expanded}
+              aria-label={
+                expanded
+                  ? ru
+                    ? "Свернуть историю"
+                    : "Collapse history"
+                  : ru
+                    ? "Развернуть историю"
+                    : "Expand history"
+              }
               onClick={() => {
                 const controller = sheet.current;
                 if (controller) controller.to(nextStop(controller.stop()));
               }}
             >
               <span />
-            </div>
+            </button>
           )}
           <Back
             data-action="dialog-close"
@@ -271,10 +293,20 @@ export function SolveHistory({
             )}
           </label>
           {detents && (
-            // The right column named once, over its figures, on the list's faded top edge.
-            <span data-part="history-ao5-name" aria-hidden="true">
-              {words.ao5}
-            </span>
+            <div data-part="history-labels" aria-hidden="true">
+              <span>№</span>
+              <span>
+                {eventInfo(event).kind === "time"
+                  ? words.own.time
+                  : ru
+                    ? "Результат"
+                    : "Result"}
+              </span>
+              <span>
+                {columns === "clock" ? (ru ? "Начало" : "Start") : words.ao5}
+              </span>
+              {columns === "both" && <span>{words.ao12}</span>}
+            </div>
           )}
         </header>
         {found?.length === 0 ? (
@@ -293,6 +325,7 @@ export function SolveHistory({
             memory={found ? foundScroll : scrolled}
             onOpen={openSolve}
             foot={detents !== undefined}
+            columns={columns}
           />
         )}
         {undoing && !open && (
@@ -365,6 +398,7 @@ function Lines({
   memory,
   onOpen,
   foot = false,
+  columns,
 }: {
   app: AppState;
   view: AppView;
@@ -378,8 +412,11 @@ function Lines({
   onOpen(id: string, line: HTMLElement): void;
   /** A phone's sheet: it opens on the newest line, at the foot by the thumb. */
   foot?: boolean;
+  columns: ReturnType<typeof historyColumns>;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const scale = useSyncExternalStore(followScale, currentTextScale, () => 1);
+  const rowHeight = historyRowHeight(scale);
   // Index 0 is the newest solve; the list draws the oldest at the top.
   const [range, setRange] = useState({ first: 0, last: 40 });
   const [paged, setPaged] = useState<{
@@ -395,15 +432,17 @@ function Lines({
   const measure = useCallback(() => {
     const element = scroller.current;
     if (!element) return;
-    const top = Math.floor(element.scrollTop / ROW);
-    const bottom = Math.ceil((element.scrollTop + element.clientHeight) / ROW);
+    const top = Math.floor(element.scrollTop / rowHeight);
+    const bottom = Math.ceil(
+      (element.scrollTop + element.clientHeight) / rowHeight,
+    );
     // Positions from the top are counted oldest first: index = count − 1 − position.
     const first = Math.max(0, count - bottom - OVERSCAN);
     const last = Math.min(count, count - top + OVERSCAN);
     setRange((was) =>
       was.first === first && was.last === last ? was : { first, last },
     );
-  }, [count]);
+  }, [count, rowHeight]);
 
   // One line more than shown, the older neighbour of the oldest: a day starts where it
   // differs.
@@ -422,22 +461,27 @@ function Lines({
   // Opened on the line the strip was tapped on (else the newest), a little above the foot;
   // back from a solve, where the list was left. Placed once the sheet has its height. The
   // matches of a query open on the newest, at the foot.
-  const placed = useRef(false);
+  const placed = useRef(0);
   const startNo = found
     ? undefined
     : view.rows.find(({ solve }) => solve.id === markId)?.no;
   const place = useCallback(() => {
     const element = scroller.current;
-    if (!element || placed.current || element.clientHeight === 0) return;
-    placed.current = true;
+    if (!element || placed.current === rowHeight || element.clientHeight === 0)
+      return;
+    placed.current = rowHeight;
     const position = (startNo ?? count) - 1;
     element.scrollTop =
-      memory.current ??
-      (foot
-        ? element.scrollHeight
-        : Math.max(0, (position + 1) * ROW - element.clientHeight + ROW * 2));
-    memory.current = element.scrollTop;
-  }, [count, memory, startNo, foot]);
+      memory.current !== null
+        ? memory.current * rowHeight
+        : foot
+          ? element.scrollHeight
+          : Math.max(
+              0,
+              (position + 1) * rowHeight - element.clientHeight + rowHeight * 2,
+            );
+    memory.current = element.scrollTop / rowHeight;
+  }, [count, memory, startNo, foot, rowHeight]);
   useLayoutEffect(() => {
     place();
     measure();
@@ -463,7 +507,8 @@ function Lines({
       ref={scroller}
       data-part="history-scroll"
       onScroll={(scroll) => {
-        if (placed.current) memory.current = scroll.currentTarget.scrollTop;
+        if (placed.current)
+          memory.current = scroll.currentTarget.scrollTop / rowHeight;
         measure();
       }}
       tabIndex={-1}
@@ -471,12 +516,52 @@ function Lines({
       <ol
         data-part="history-lines"
         aria-label={words.solveHistory}
-        style={{ height: count * ROW }}
+        style={{ height: count * rowHeight }}
       >
-        {lines.map(({ row: { solve, no, ao5 }, index }) => {
+        {lines.map(({ row: { solve, no, ao5, ao12 }, index }) => {
           const older = rows[index - loaded.first + 1];
           const startsDay =
             !older || dayKey(older.solve.startedAt) !== dayKey(solve.startedAt);
+          const stats = foot
+            ? historyValues(columns, ao5, ao12, precision)
+            : [];
+          const result = formatFileResult(solve, precision);
+          const mark = solve.mark ? words.mark.names[solve.mark] : null;
+          const clock =
+            foot && columns === "clock"
+              ? dateFormat(words.locale, {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hourCycle: "h23",
+                }).format(solve.startedAt)
+              : null;
+          const summary = foot
+            ? [
+                no,
+                spokenResult(solve, precision),
+                clock,
+                ...stats.map((value, i) =>
+                  value === "—"
+                    ? null
+                    : `${i ? words.ao12 : words.ao5} ${value}`,
+                ),
+                mark,
+                solve.comment,
+              ]
+                .filter(Boolean)
+                .join(", ")
+            : [
+                no,
+                spokenResult(solve, precision),
+                dayOf(solve.startedAt, words.language),
+                mark,
+                solve.comment,
+              ]
+                .filter(Boolean)
+                .join(", ");
+          const note = [mark, solve.comment?.trim()]
+            .filter(Boolean)
+            .join(" · ");
           return (
             <li
               key={solve.id}
@@ -486,35 +571,42 @@ function Lines({
               data-shown={solve.id === markId || undefined}
               aria-posinset={found ? count - index : no}
               aria-setsize={count}
-              style={{ top: (count - 1 - index) * ROW }}
+              style={{
+                height: rowHeight,
+                top: (count - 1 - index) * rowHeight,
+              }}
             >
               <button
                 type="button"
                 data-action="history-show"
-                aria-label={spokenResult(solve, precision)}
+                aria-label={summary}
+                data-detail={foot && (note || startsDay) ? true : undefined}
+                data-date={(foot && startsDay) || undefined}
+                data-long={
+                  result.length > 7 ||
+                  stats.some((v) => v.length > 7) ||
+                  undefined
+                }
                 title={solveTip(solve, words, precision)}
                 aria-haspopup="dialog"
                 onClick={(click) => onOpen(solve.id, click.currentTarget)}
               >
                 <span data-part="history-no">{no}</span>
-                <span data-part="history-time">
-                  {formatFileResult(solve, precision)}
-                </span>
-                {/* On a phone the line also carries the average of five at that solve,
-                    what cost it time, and a sign for a comment (design/history.css). */}
-                <span data-part="history-ao5">
-                  {formatAverage(ao5, { precision })}
-                </span>
-                <span data-part="history-mark">
-                  {solve.mark ? words.mark.names[solve.mark] : null}
-                </span>
-                <span data-part="history-comment">
-                  {solve.comment !== null &&
-                    // A phone's line keeps the sign; the words are in the solve's window.
-                    (foot
-                      ? words.commentPrefix.trim()
-                      : `${words.commentPrefix}${solve.comment}`)}
-                </span>
+                <span data-part="history-time">{result}</span>
+                {foot && (
+                  <span data-part="history-ao5">{clock ?? stats[0]}</span>
+                )}
+                {foot && columns === "both" && (
+                  <span data-part="history-ao12">{stats[1]}</span>
+                )}
+                {foot ? (
+                  note && <span data-part="history-comment">{note}</span>
+                ) : (
+                  <span data-part="history-comment">
+                    {solve.comment !== null &&
+                      words.commentPrefix + solve.comment}
+                  </span>
+                )}
                 {/* Two forms of the day, one shown by the line's width; the other is
                     display: none, so neither a screen reader nor a copy meets it. */}
                 {startsDay && (

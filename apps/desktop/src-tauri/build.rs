@@ -36,10 +36,6 @@ fn main() {
             "set_appearance",
             "quit_watch",
             "quit_settled",
-            "ai_status",
-            "ai_set_key",
-            "ai_ask",
-            "ai_cancel",
         ]),
     ))
     .expect("failed to run tauri-build");

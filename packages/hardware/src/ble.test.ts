@@ -217,3 +217,46 @@ describe("QiYi timer frames", () => {
     expect(events.find((e) => e.type === "running")?.at).toBe(2000 - 20);
   });
 });
+it.each(["GAN", "QiYi"])(
+  "accepts exactly 100 %s results through repeats and resets",
+  (driver) => {
+    const guard = createExternalGuard();
+    const times: number[] = [];
+    for (let i = 1; i <= 100; i++) {
+      const at = i * 20000;
+      const events =
+        driver === "GAN"
+          ? [
+              GanState.Idle,
+              GanState.Running,
+              GanState.Stopped,
+              GanState.Stopped,
+            ].flatMap((state) => {
+              const packet = parseGanPacket(
+                encodeGanPacket({
+                  state,
+                  timeMs: state === GanState.Stopped ? 10000 + i : 0,
+                }),
+              );
+              return packet ? ganEvents(packet, at) : [];
+            })
+          : parseQiyiEvent(
+              encodeQiyiEvent([
+                { kind: "state", state: "idle", timeMs: 0 },
+                { kind: "state", state: "running", timeMs: 10 },
+                ...Array(2).fill({
+                  kind: "record",
+                  counter: i,
+                  timeMs: 10000 + i,
+                  inspectionMs: 0,
+                }),
+              ]),
+            ).flatMap((item) => qiyiEvents(item, at));
+      for (const event of events) {
+        const accepted = guard.accept(event);
+        if (accepted?.type === "stopped") times.push(accepted.timeMs);
+      }
+    }
+    expect(times).toEqual(Array.from({ length: 100 }, (_, i) => 10001 + i));
+  },
+);

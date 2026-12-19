@@ -103,3 +103,19 @@
     animation: none;
   }
 }
+[data-part="import-sample"] {
+  grid-column: 1 / -1;
+  font: 400 14px / 1.5 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+  padding-bottom: var(--s2);
+}
+[data-part="import-sample"] summary {
+  cursor: pointer;
+  color: var(--ink);
+  padding-block: var(--s2);
+}
+[data-part="import-sample"] bdi {
+  font-family: var(--font-mono);
+}

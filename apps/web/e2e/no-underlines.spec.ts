@@ -146,15 +146,16 @@ const screens: Screen[] = [
     name: "progress with a target",
     open: async (page) => {
       await page.goto(at("progress-target", "#/progress"));
+      await page.locator('[data-action="progress-details"]').click();
       await expect(part(page, "progress-target")).toBeVisible();
     },
   },
   {
-    name: "progress, asking set up",
+    name: "progress, patterns",
     open: async (page) => {
       await page.goto(at("progress-coach", "#/progress"));
-      await page.locator('[data-action="ask-setup"]').click();
-      await expect(part(page, "ask-fields")).toBeVisible();
+      await page.locator('[data-action="progress-details"]').click();
+      await expect(part(page, "progress-coach")).toBeVisible();
     },
   },
   {
@@ -394,6 +395,7 @@ test("the check sees a line under a field and an underlined link", async ({
   page,
 }) => {
   await page.goto(at("progress-target", "#/progress"));
+  await page.locator('[data-action="progress-details"]').click();
   await expect(part(page, "progress-target")).toBeVisible();
   // A constructed sheet: the page's policy refuses a <style> added to it.
   await page.evaluate(() => {

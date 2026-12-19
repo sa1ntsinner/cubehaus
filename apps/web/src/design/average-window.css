@@ -185,9 +185,7 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   white-space: nowrap;
 }
 
-/* ---- a short average (up to 12, AverageLine.tsx): each line the whole solve. The list
-   takes the wider column; a line is its head, its scramble and its picture in one row,
-   tops aligned, a hairline between lines and nothing round them ---- */
+/* Short averages share the same time and picture columns across all rows. */
 [data-part="average-window-body"][data-full] {
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   align-items: stretch;
@@ -200,21 +198,35 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   align-self: stretch;
   width: 100%;
 }
+[data-part="average-window-lines"][data-full] {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: var(--s4);
+}
 [data-part="average-window-lines"][data-full] > li {
   position: static;
+  min-height: 44px;
+  box-sizing: border-box;
   height: auto;
   display: grid;
+  grid-column: 1 / -1;
   grid-template-columns: max-content minmax(0, 1fr) max-content;
   grid-template-areas:
     "head scramble picture"
     "head comment picture"
     "head recon picture";
-  grid-template-rows: auto auto 1fr;
-  align-items: start;
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  align-content: center;
   column-gap: var(--s4);
   padding-block: var(--s3);
   border-block-end: 1px solid var(--line);
   cursor: pointer;
+}
+@supports (grid-template-columns: subgrid) {
+  [data-part="average-window-lines"][data-full] > li {
+    grid-template-columns: subgrid;
+  }
 }
 [data-part="average-window-lines"][data-full] > li:last-child {
   border-block-end: 0;
@@ -223,9 +235,9 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   > li
   > [data-action="average-solve"] {
   grid-area: head;
-  grid-template-columns: minmax(7ch, max-content);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "time";
-  align-content: start;
+  align-content: center;
   column-gap: var(--s2);
   height: auto;
   padding: 0;
@@ -244,6 +256,9 @@ li[data-penalty="dnf"] [data-part="average-time"] {
 }
 [data-part="average-window-lines"][data-full] [data-part="average-time"] {
   grid-area: time;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.15;
 }
 /* The comment whole, under the scramble, as a comment reads elsewhere. */
 [data-part="average-line-comment"] {
@@ -262,8 +277,8 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   /* Lines break between moves only, never inside one. */
   overflow-wrap: normal;
   word-break: keep-all;
-  /* No last move left alone on a line of its own. */
-  text-wrap: pretty;
+  min-width: 0;
+  text-wrap: balance;
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
@@ -294,6 +309,7 @@ li[data-penalty="dnf"] [data-part="average-time"] {
 }
 [data-part="average-line-picture"] {
   grid-area: picture;
+  align-self: center;
   width: 78px;
   height: 78px;
 }
@@ -376,24 +392,38 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   }
 }
 
-/* A short average on a phone: number, time and picture on the first row, the scramble
-   under them the full width; the list takes the sheet's width. */
+/* Keep the scramble clear of the picture even on the last line. */
 @media (max-width: 699px) {
   [data-part="average-window-scroll"][data-full] {
     width: 100%;
     flex: 1 1 auto;
   }
-  /* The picture stands at the right and the scramble flows by it, then under it the
-     full width: no band of nothing beside the picture. */
-  [data-part="average-window-lines"][data-full] > li {
-    display: flow-root;
+  [data-part="average-window-lines"][data-full] {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    column-gap: var(--s3);
     padding-inline: var(--s1);
   }
-  [data-part="average-window-lines"][data-full]
-    > li
-    > [data-action="average-solve"] {
-    width: auto;
-    margin-block-end: var(--s1);
+  [data-part="average-window-lines"][data-full] > li {
+    grid-template-areas:
+      "head picture"
+      "scramble picture"
+      "comment picture"
+      "recon picture";
+    grid-template-rows: auto auto auto auto;
+    column-gap: var(--s3);
+  }
+  @supports not (grid-template-columns: subgrid) {
+    [data-part="average-window-lines"][data-full] > li {
+      grid-template-columns: minmax(0, 1fr) max-content;
+    }
+  }
+  [data-part="average-window-lines"][data-full] [data-part="average-time"] {
+    text-align: start;
+  }
+  [data-part="average-line-scramble"] {
+    margin-top: var(--s1);
+    line-height: 1.4;
+    font-size: calc(14px * var(--ts, 1));
   }
   /* A short phone: the figure steps down in this window only, so three lines show. */
   @media (max-height: 650px) {
@@ -413,10 +443,24 @@ li[data-penalty="dnf"] [data-part="average-time"] {
     }
   }
   [data-part="average-line-picture"] {
-    float: right;
-    width: 56px;
-    height: 56px;
-    margin-inline-start: var(--s3);
+    width: clamp(48px, 15vw, 64px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
+/* A manual list with no extra details has just one centred column. */
+[data-part="average-window-lines"][data-full]:not(
+  :has([data-part^="average-line-"])
+) {
+  grid-template-columns: minmax(0, 1fr);
+  & > li {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "head";
+    grid-template-rows: auto;
+  }
+  & [data-part="average-time"] {
+    text-align: center;
   }
 }
 

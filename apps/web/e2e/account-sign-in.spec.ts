@@ -49,9 +49,9 @@ async function firstSeen(page: Page, days: number) {
 async function withSolves(page: Page, count: number) {
   await page.goto("/#/settings/data");
   await chooseDataFile(page, solvesFile(count));
-  await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    new RegExp(`^Added ${count} solves`),
-  );
+  await expect(
+    page.locator('[data-part="data-result"][data-from="import"]'),
+  ).toHaveText(new RegExp(`^Added ${count} solves`));
   await page.goto("/#/");
 }
 
@@ -85,7 +85,7 @@ test("the sign-in screen offers only what the server is set up for, and one form
         0,
       );
     await expect(page.locator('[data-part="account-lead"]')).toHaveText(
-      "Keeps your solves on all your devices, and safe if one is lost. The timer works without it.",
+      "Sign in to sync solves across devices. The timer works without an account.",
     );
     // No choosing between signing in and creating an account.
     await expect(
@@ -135,6 +135,7 @@ test("a server with no provider shows the email form alone", async ({
   page,
   baseURL,
 }) => {
+  test.setTimeout(90_000);
   if (!baseURL) throw new Error("Expected a local preview");
   const worker = await localWorker(apiPort(baseURL));
   try {
@@ -242,7 +243,7 @@ test("the offer waits out the first day, and Not now is kept", async ({
     // Settings › Data still has the way in, quietly, for whoever looks for it.
     await page.goto("/#/settings/data");
     await expect(page.locator('[data-setting="account-offer"]')).toContainText(
-      "An account keeps your solves on all your devices.",
+      "Sign in to sync your solves.",
     );
   } finally {
     await worker.close();

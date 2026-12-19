@@ -9,9 +9,9 @@ const panel = (page: Page) => page.locator('[data-part="settings-section"]');
 const tab = (page: Page, section: string) =>
   page.locator(`[data-part="settings-sections"] [data-section="${section}"]`);
 
-test("a wide window: the sections stand in a sidebar, walked with the arrows", async ({
-  page,
-}) => {
+test("a wide window: the sections stand in a sidebar, walked with the arrows", {
+  tag: "@smoke",
+}, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/settings/session");
   await expect(page.locator('main[data-part="settings"]')).toHaveAttribute(
@@ -298,4 +298,124 @@ test("the key list keeps a Tab stop after hiding the row last reached by arrows"
   await help.locator('[data-action="commands-open"]').focus();
   await page.keyboard.press("Tab");
   await expect(stop).toBeFocused();
+});
+
+test("minimal toolbar keeps Sessions and Settings and can be reversed", async ({
+  page,
+}) => {
+  await page.goto("/#/settings/look");
+  const toggle = page.locator("#setting-minimalToolbar");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await action(page, "settings-close").click();
+  await expect(sessionButton(page)).toBeVisible();
+  for (const target of ["train", "trainers", "progress", "today", "keys"])
+    await expect(action(page, target)).toHaveCount(0);
+  await action(page, "settings").click();
+  await tab(page, "look").click();
+  await toggle.click();
+  await action(page, "settings-close").click();
+  for (const target of ["progress", "today", "settings"])
+    await expect(action(page, target)).toBeVisible();
+});
+test.describe("small touch toolbar", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
+  test("Today is reachable before setting a goal", async ({ page }) => {
+    await page.goto("/?algorithms=1");
+    await expect(sessionButton(page)).toBeVisible();
+    await expect(action(page, "trainers")).toBeVisible();
+    await action(page, "today").tap();
+    await expect(page).toHaveURL(/#\/today$/);
+  });
+});
+
+test("hidden shortcuts and 3×3 sets stay hidden after reload and remain available by link", async ({
+  page,
+}) => {
+  await page.goto("/#/train/pll/learn");
+  await expect(action(page, "train-close")).toBeVisible();
+  await page.goto("/#/settings/look");
+  await action(page, "customize-menus").click();
+  for (const id of ["pll", "oll", "today"]) {
+    const control = page.locator(`#setting-menu-${id}`);
+    await control.click();
+    await expect(control).toHaveAttribute("aria-checked", "false");
+  }
+  await action(page, "settings-close").click();
+  await page.reload();
+  await expect(sessionButton(page)).toBeEnabled();
+  await expect(action(page, "today")).toHaveCount(0);
+  await action(page, "train").click();
+  await expect(page).toHaveURL(/#\/train\/coll\/learn$/);
+  await expect(action(page, "train-set")).toHaveText(["COLL", "F2L", "LS"]);
+  await page.goto("/#/trainers");
+  await expect(action(page, "trainer").first()).toBeVisible();
+  await expect(
+    page.locator(
+      '[data-action="trainer"]:is([data-trainer="oll"],[data-trainer="pll"])',
+    ),
+  ).toHaveCount(0);
+  await page.goto("/#/train/oll/learn");
+  await expect(
+    page.locator('[data-action="train-set"][data-set="oll"]'),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/#/settings/look");
+  await action(page, "customize-menus").click();
+  await page.locator("#setting-menu-pll").click();
+  await expect(page.locator("#setting-menu-pll")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+});
+
+test("settings search jumps to a control without changing it and Escape clears the query", async ({
+  page,
+}) => {
+  await page.goto("/?lang=ru#/settings/timer");
+  const search = page.locator('[data-action="find-setting"]');
+  await search.fill("скрыть pll");
+  await search.press("Enter");
+  await expect(page.locator('[data-action="customize-menus"]')).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(page.locator('[data-setting="menus"]')).toBeFocused();
+  await search.fill("точность");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(panel(page)).toHaveAttribute("data-section", "look");
+  await search.fill("точность");
+  await search.press("Enter");
+  await expect(page.locator('[data-setting="precision"]')).toBeFocused();
+});
+
+test("the palette opens hidden OLL once and a separate result focuses its switch", async ({
+  page,
+}) => {
+  await page.goto("/?algorithms=1#/settings/look");
+  await action(page, "customize-menus").click();
+  const toggle = page.locator("#setting-menu-oll");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await action(page, "settings-close").click();
+  const search = async () => {
+    // The timer is already enabled while the outgoing page is still mounted.
+    await expect(page.locator("main")).toHaveCount(1);
+    await expect(sessionButton(page)).toBeEnabled();
+    await page.locator("main[data-timer-surface]").focus();
+    await page.keyboard.press("ControlOrMeta+KeyK");
+    await page.locator('[data-part="palette-query"]').fill("OLL");
+  };
+  await search();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#\/train\/oll\/learn$/);
+  await action(page, "train-close").click();
+  await search();
+  await page.locator('[data-action-id="setting.menu-oll"] button').click();
+  await expect(page).toHaveURL(/#\/settings\/look$/);
+  await expect(page.locator('[data-setting="menu-oll"]')).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await action(page, "settings-close").click();
+  await expect(sessionButton(page)).toBeEnabled();
 });

@@ -861,10 +861,11 @@ test("a pointed slot stands on the hover plate, not on an underline", async ({
   expect(await boxOf(slot)).toEqual(before);
 });
 
-test("the newest ao5's window says what the next solve can make of the next one, and what it needs for the target", async ({
+test("a target in Progress adds no forecast to the current or best ao5", async ({
   page,
 }) => {
   await page.goto("/?state=event-333&rows=50&lang=en#/progress");
+  await page.locator('[data-action="progress-details"]').click();
   const field = page.locator('[data-action="progress-target"]');
   await field.fill("12");
   await field.press("Enter");
@@ -880,17 +881,12 @@ test("the newest ao5's window says what the next solve can make of the next one,
   await page.locator('[data-part="stats-now"] [data-slot="ao5"]').click();
   const window = averageWindow(page);
   await expect(window).toBeVisible();
-  // The newest four of the window and a fifth, the fastest or a DNF: named as the next
-  // ao5's, so it is not read as this one's. Then the target.
-  const range = window.locator('[data-fact="range"]');
-  await expect(range.locator("dt")).toHaveText("next ao5");
-  await expect(range.locator("dd")).toHaveText(
-    /^\d+\.\d\d\u2009–\u2009(\d+\.\d\d|DNF)$|^DNF$/,
-  );
-  await expect(window.locator('[data-fact="need"] dt')).toHaveText(
-    /^sub-12( needs)?$/,
-  );
-  // The session's best is not the newest: its window has none of it.
+  await expect(lines(page)).toHaveCount(5);
+  await expect(window.locator("[data-possible]")).toHaveCount(0);
   await window.locator('[data-action="average-best"]').click();
-  await expect(window.locator('[data-fact="range"]')).toHaveCount(0);
+  await expect(window.locator('[data-action="average-best"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(window.locator("[data-possible]")).toHaveCount(0);
 });

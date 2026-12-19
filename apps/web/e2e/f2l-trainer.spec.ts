@@ -87,13 +87,41 @@ test("Cases: slots and last slot sets mixed by the picker, shown and graded from
   await plate.click();
   const sheet = page.locator('dialog[data-part="case-picker"]');
   await expect(sheet).toBeVisible();
+  const search = sheet.getByRole("searchbox");
+  const count = sheet.locator('[data-part="case-picker-count"]');
+  const previous = await count.textContent();
+  await search.fill("F2L 12");
+  await expect(sheet.locator('[data-part="pair-row"]')).toHaveCount(1);
+  await expect(
+    sheet.locator('[data-part="pair-row"] [data-action="pick-case"]'),
+  ).toHaveCount(4);
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await expect(count).toHaveText(previous ?? "");
   const wv = sheet.locator('[data-action="pick-group"][data-group="wv"]');
   await expect(wv).toHaveAttribute("aria-pressed", "false");
   await wv.click();
   await expect(wv).toHaveAttribute("aria-pressed", "true");
-  await expect(
-    sheet.locator('[data-action="pick-group"][data-group="BL"]'),
-  ).toHaveAttribute("aria-pressed", "true");
+  const basic = sheet.locator('[data-action="pick-group"][data-group="basic"]');
+  await expect(basic).toHaveText("F2L 41/41");
+  await sheet.locator('[data-action="pick-show"][data-group="basic"]').click();
+  const rows = sheet.locator('[data-part="pair-row"]');
+  await expect(rows).toHaveCount(41);
+  const row = rows.nth(12);
+  await expect(row.locator('[data-action="pick-case"]')).toHaveText([
+    "FL",
+    "FR",
+    "BL",
+    "BR",
+  ]);
+  await row.locator('[data-action="pick-pair"]').click();
+  await expect(basic).toHaveText("F2L 40/41");
+  await row.locator('[data-action="pick-case"]').first().click();
+  await expect(row.locator('[aria-pressed="true"]')).toHaveCount(1);
+  await expect(row.locator('[data-action="pick-pair"]')).toHaveAttribute(
+    "aria-pressed",
+    "mixed",
+  );
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(plate).toBeFocused();
@@ -139,4 +167,38 @@ test("PLL's hand: one hand is its own set, and its old address keeps the hand", 
     "data-hand",
     "oh-right",
   );
+});
+
+test("clear starts empty, and Only this case saves just its four cards", async ({
+  page,
+}) => {
+  await page.goto("/#/trainers/f2l/practice/cases");
+  const plate = page.locator('[data-action="tr-cases"]');
+  const dialog = page.locator('[data-part="case-picker"]');
+  const expand = dialog.locator(
+    '[data-action="pick-show"][data-group="basic"]',
+  );
+  await plate.click();
+  await expand.click();
+  await dialog.locator('[data-action="pick-none"]').click();
+  await expect(
+    dialog.locator('[data-action="pick-case"][aria-pressed="true"]'),
+  ).toHaveCount(0);
+  const number = dialog.locator('[data-part="pair-row"]').nth(22);
+  await number.locator('[data-action="pick-case"]').last().click();
+  await expect(
+    dialog.locator('[data-action="pick-case"][aria-pressed="true"]'),
+  ).toHaveCount(1);
+  await number.locator('[data-action="pick-only"]').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(plate).toHaveText(/^Cards 4\//);
+  await page.reload();
+  await plate.click();
+  await expand.click();
+  await expect(
+    number.locator('[data-action="pick-case"][aria-pressed="true"]'),
+  ).toHaveCount(4);
+  await dialog.locator('[data-action="pick-none"]').click();
+  await page.keyboard.press("Escape");
+  await expect(plate).toHaveText(/^Cards 4\//);
 });

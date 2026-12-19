@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { attempt } from "./drill-attempt";
 import { test as base, expect } from "./fixtures";
 import {
   choose,
@@ -33,29 +34,9 @@ async function addCase(page: Page, label: string) {
   await expect(pick).toBeChecked();
 }
 
-/** Hold Space past the hold time, let go to start, press to stop. */
-async function attempt(page: Page) {
-  const drill = part(page, "train-drill");
-  await expect(drill).toHaveAttribute("data-phase", "shown");
-  await expect(
-    part(page, "train-picture").or(
-      page.locator('[data-part="train-scramble"][data-ready="true"]'),
-    ),
-  ).toBeVisible();
-  await page.keyboard.down("Space");
-  await expect(drill).toHaveAttribute("data-phase", "holding");
-  await page.waitForTimeout(400);
-  await page.keyboard.up("Space");
-  await expect(drill).toHaveAttribute("data-phase", "running");
-  await page.waitForTimeout(250);
-  await page.keyboard.press("Space");
-  await expect(drill).toHaveAttribute("data-phase", "stopped");
-  await expect(part(page, "train-result")).toBeVisible();
-}
-
-test("a picture drill records recognition and execution apart from solves", async ({
-  page,
-}) => {
+test("a picture drill records recognition and execution apart from solves", {
+  tag: "@smoke",
+}, async ({ page }) => {
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await action(page, "train").click();
@@ -73,6 +54,17 @@ test("a picture drill records recognition and execution apart from solves", asyn
   await action(page, "train-mode").filter({ hasText: "Drill" }).click();
   await expect(page).toHaveURL(/#\/train\/pll\/drill$/);
   await expect(part(page, "train-picture").locator("svg")).toBeVisible();
+  const focus = action(page, "train-focus");
+  const before = await part(page, "train-drill").getAttribute("data-case-id");
+  await focus.click();
+  await expect(part(page, "train-view")).toBeHidden();
+  await expect(part(page, "train-picture")).toBeVisible();
+  await focus.click();
+  await expect(part(page, "train-view")).toBeVisible();
+  await expect(part(page, "train-drill")).toHaveAttribute(
+    "data-case-id",
+    before ?? "",
+  );
   for (let i = 0; i < 4; i++) {
     await attempt(page);
     const numbers = part(page, "train-numbers");
@@ -463,12 +455,18 @@ test("F2L: the 41 cases from above each slot, each slot learnt and drilled on it
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/f2l/learn");
+  await expect(action(page, "train-slot")).toHaveCount(0);
+  await part(page, "train-case-list")
+    .locator('button[aria-label="F2L 13"]')
+    .click();
+  await expect(action(page, "train-slot")).toHaveText(["FL", "FR", "BL", "BR"]);
   await expect(
     action(page, "train-slot").filter({ hasText: "FR" }),
   ).toHaveAttribute("aria-pressed", "true");
-  // In a learner's order, numbered in it, in four groups by where the pair is.
+  // In a learner's order, numbered in it, grouped by the pair’s position.
   await expect(part(page, "train-group-name")).toHaveText([
-    "Both on top",
+    "Paired",
+    "Separated",
     "Edge in the slot",
     "Corner in the slot",
     "Both in the slot",
@@ -498,8 +496,12 @@ test("F2L: the 41 cases from above each slot, each slot learnt and drilled on it
     ).not.toBeChecked();
     // A case: the slot drawn from above its corner, its algorithm in that slot's faces,
     // and one line that says what it does.
-    await addCase(page, "F2L 13");
-    const picture = part(page, "train-case").locator('svg[data-shape="slot"]');
+    await expect(part(page, "train-case").locator("h2")).toHaveText("F2L 13");
+    await action(page, "train-add").click();
+    await expect(action(page, "train-remove")).toBeVisible();
+    const picture = part(page, "pair-cards").locator(
+      'button[aria-pressed="true"] svg[data-shape="slot"]',
+    );
     await expect(picture).toBeVisible();
     if (mirrored) await expect(picture).toHaveAttribute("data-mirrored", "");
     else await expect(picture).not.toHaveAttribute("data-mirrored");
@@ -1152,7 +1154,7 @@ test("Drill this case runs that case alone, names it, goes on to the pool, and L
   await expect(
     part(page, "train-case").locator('[data-weight="primary"]'),
   ).toHaveCount(1);
-  await expect(drillCase).toHaveText("Drill this case");
+  await expect(drillCase).toHaveText("Drill case");
   const above = await page.evaluate(() => {
     const at = (selector: string) =>
       document.querySelector(selector)?.getBoundingClientRect().top ??
@@ -1205,7 +1207,9 @@ test("a wide window: the cases keep a grid's width and the open case takes the r
   for (const width of [1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/#/train/pll/learn");
-    const list = part(page, "train-case-list").first();
+    const list = part(page, "train-case-list").filter({
+      has: page.locator('button[aria-label="T"]'),
+    });
     await expect(list).toBeVisible();
     expect((await list.boundingBox())?.width ?? 0).toBeLessThanOrEqual(720);
     await list.locator('li button[aria-label="T"]').click();
@@ -1215,4 +1219,117 @@ test("a wide window: the cases keep a grid's width and the open case takes the r
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(360);
     await expect(action(page, "train-drill-case")).toBeInViewport();
   }
+});
+
+test("F2L on a small phone: changing the slot keeps the number and one Back returns to the list", {
+  tag: "@smoke",
+}, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/#/train/f2l/learn");
+  const tiles = part(page, "train-case-list").locator("li");
+  await tiles.locator('button[aria-label="F2L 38"]').click();
+  for (const name of ["BL", "FR", "FL"]) {
+    await action(page, "train-slot").filter({ hasText: name }).click();
+    await expect(
+      action(page, "train-slot").filter({ hasText: name }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(part(page, "train-case").locator("h2")).toHaveText("F2L 38");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+  }
+  await page.goBack();
+  await expect(tiles).toHaveCount(41);
+  await expect(tiles.first()).toBeVisible();
+  await expect(part(page, "train-case")).toHaveCount(0);
+});
+
+test("COLL lists six matching previews per shape and opens the actual case", {
+  tag: "@smoke",
+}, async ({ page }) => {
+  await page.goto("/#/train/coll/learn");
+  await expect(part(page, "train-group-name")).toHaveText([
+    "T",
+    "L",
+    "Sune",
+    "Anti-Sune",
+    "U",
+    "Pi",
+    "H",
+  ]);
+  const lists = part(page, "train-case-list");
+  for (const index of [2, 3]) {
+    const cards = lists.nth(index).locator("li button");
+    await expect(cards).toHaveCount(6);
+    for (const card of await cards.all()) {
+      const rects = card.locator("svg rect");
+      await expect(rects.nth(8)).toHaveAttribute("fill", "var(--pz-D)");
+    }
+  }
+  const item = lists.nth(2).locator("li").first();
+  const id = await item.getAttribute("data-case-id");
+  await item.locator("button").click();
+  await expect(part(page, "train-case")).toHaveAttribute(
+    "data-case-id",
+    id ?? "",
+  );
+  await expect(
+    part(page, "train-case-head").locator("svg").first(),
+  ).toBeVisible();
+});
+
+test("repeat survives a reload and the open case returns after two other draws", async ({
+  page,
+}) => {
+  await page.goto("/#/train/pll/learn");
+  for (const name of ["T", "Y", "Ua"]) await addCase(page, name);
+  await action(page, "train-mode").filter({ hasText: "Drill" }).click();
+  const drill = part(page, "train-drill");
+  await attempt(page);
+  const first = await drill.getAttribute("data-case-id");
+  if (!first) throw Error("missing case id");
+  await action(page, "train-later").click();
+  await expect(action(page, "train-later")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await action(page, "train-next").click();
+  await expect(drill).toHaveAttribute("data-phase", "shown");
+  await expect(drill).not.toHaveAttribute("data-case-id", first);
+  const next = await drill.getAttribute("data-case-id");
+  const picture = await part(page, "train-picture").locator("svg").innerHTML();
+  await page.reload();
+  await expect(drill).toHaveAttribute("data-case-id", next ?? "");
+  expect(await part(page, "train-picture").locator("svg").innerHTML()).toEqual(
+    picture,
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(drill).not.toHaveAttribute("data-case-id", next ?? "");
+  await expect(drill).not.toHaveAttribute("data-case-id", first);
+  await page.keyboard.press("ArrowRight");
+  await expect(drill).toHaveAttribute("data-case-id", first);
+});
+
+test("an F2L lesson keeps the slot, exposes a QR code and filters only matching cases", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/train/f2l/learn/scdb/1/BL");
+  await expect(
+    part(page, "pair-cards").locator('button[aria-pressed="true"]'),
+  ).toHaveAttribute("data-slot", "bl");
+  await expect(part(page, "pair-lesson")).toContainText("SpeedCubeDB #1");
+  await part(page, "pair-lesson").locator("summary").click();
+  await expect(part(page, "pair-lesson").locator("details svg")).toBeVisible();
+  await action(page, "train-case-close").click();
+  await part(page, "pair-search").fill("SCDB 1");
+  const tiles = part(page, "train-case-list").locator("li");
+  await expect(tiles).toHaveCount(1);
+  await expect(tiles).toHaveAttribute("data-case-id", "f2l-back-left-0101");
+  await action(page, "train-all").click();
+  await part(page, "pair-search").fill("");
+  await expect(tiles).toHaveCount(41);
+  await expect(
+    part(page, "train-case-list").locator("li[data-learning]"),
+  ).toHaveCount(1);
 });

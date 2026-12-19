@@ -117,14 +117,14 @@ describe("goals in their work's minutes", () => {
 
   test("keeps its work's plain name; only beside a count of the same work is it named by its time", () => {
     const { en, ru } = todayWords;
-    expect(goalName(slow, en, "en")).toBe("Slow turning");
-    expect(goalName(slow, ru, "ru")).toBe("Слоутёрнинг");
+    expect(goalName(slow, en, "en")).toBe("Metronome");
+    expect(goalName(slow, ru, "ru")).toBe("Метроном");
     expect(goalName(cube, en, "en")).toBe("3×3");
     expect(goalName({ ...cube, event: undefined }, en, "en")).toBe("Solves");
     // A count of slow runs in the same plan: the minutes one says so.
-    expect(goalName(slow, en, "en", [slow, count])).toBe("Slow turning time");
-    expect(goalName(slow, ru, "ru", [slow, count])).toBe("Слоутёрнинг: время");
-    expect(goalName(count, en, "en", [slow, count])).toBe("Slow turning");
+    expect(goalName(slow, en, "en", [slow, count])).toBe("Metronome time");
+    expect(goalName(slow, ru, "ru", [slow, count])).toBe("Метроном: время");
+    expect(goalName(count, en, "en", [slow, count])).toBe("Metronome");
     const solves = goal({ id: "s", kind: "solves", event: "333" });
     expect(goalName(cube, en, "en", [cube, solves])).toBe("3×3 solving time");
     // A ceiling of the same solves is no count beside it.

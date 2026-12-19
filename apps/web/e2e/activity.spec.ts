@@ -85,11 +85,13 @@ test("trainer rounds count, sitting idle does not, and the stretch outlives a re
   expect(after).toEqual([row]);
 });
 
-test("the Trainers dock link records the default Cross practice", async ({
+test("the practice menu opens Cross and resumes it after leaving", async ({
   page,
 }) => {
   await expect(sessionButton(page)).toBeEnabled();
   await page.locator('[data-action="trainers"]').click();
+  await expect(page.locator('[data-part="practice-home"]')).toBeVisible();
+  await page.locator('[data-action="trainer"][data-trainer="cross"]').click();
   const cross = page.locator('[data-part="tr-task"][data-trainer="cross"]');
   await expect(cross).toHaveAttribute("data-phase", "ready");
   for (const phase of ["inspect", "execute", "answer"]) {
@@ -100,6 +102,8 @@ test("the Trainers dock link records the default Cross practice", async ({
   await expect(cross).toHaveAttribute("data-phase", "revealed");
   const [row] = await activity(page, "cross", "#/trainers");
   expect(JSON.parse(row?.counts ?? "{}")).toEqual({ right: 1 });
+  await page.locator('[data-action="practice-resume"]').click();
+  await expect(cross).toHaveAttribute("data-phase", "ready");
 });
 
 test("the timer still records practice when reached through an unknown hash", async ({
@@ -127,7 +131,7 @@ test("timer solves count with their time; the switch stops recording and deletes
   await page.evaluate(() => {
     location.hash = "#/settings/data";
   });
-  const record = page.getByRole("switch", { name: "Record activity" });
+  const record = page.getByRole("switch", { name: "Track activity" });
   await expect(record).toHaveAttribute("aria-checked", "true");
   await record.click();
   await expect(record).toHaveAttribute("aria-checked", "false");

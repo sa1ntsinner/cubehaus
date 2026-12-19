@@ -200,8 +200,7 @@ export function AccountSettings({
   useEffect(() => {
     if (!returning) return;
     // A question about this browser's solves is asked here: the person stays for it.
-    if (state.question) setReturning(null);
-    else if (state.status === "synced") location.hash = returning;
+    if (!state.question && state.status === "synced") location.hash = returning;
   }, [returning, state.question, state.status]);
   /** What a provider's sign-in came back with, in the browser or in the app. */
   async function settled(value: string | undefined) {
@@ -219,7 +218,10 @@ export function AccountSettings({
       }>("pending");
       setQuestion(asked);
       setEmail(asked.email);
-    } else if (result !== "cancelled") {
+    } else if (result === "cancelled") {
+      const back = takeReturn();
+      if (back) location.hash = back;
+    } else {
       setError(words.errors[result]);
     }
   }
@@ -258,8 +260,11 @@ export function AccountSettings({
         (problem instanceof DOMException &&
           ["NotAllowedError", "AbortError"].includes(problem.name)) ||
         (problem instanceof AccountError && problem.code === "cancelled")
-      )
+      ) {
+        const back = signIn ? takeReturn() : null;
+        if (back) location.hash = back;
         return;
+      }
       // No connection: a request that never reached the server (fetch's TypeError).
       if (!navigator.onLine || problem instanceof TypeError) {
         setError(words.errors.offline);
@@ -424,6 +429,11 @@ export function AccountSettings({
           </button>
         </li>
       </Group>
+      <p data-part="group-note">
+        {language === "ru"
+          ? "После выхода сборки останутся на этом устройстве. Скачанный файл — отдельная копия данных аккаунта."
+          : "Your solves stay on this device after sign-out. The download is a separate copy of account data."}
+      </p>
       {remove && (
         <form
           onSubmit={(event) => {
@@ -737,10 +747,10 @@ export function AccountSettings({
                       data-action="account-passkey-add"
                       data-look="plate"
                       data-size="compact"
-                      aria-label={`${words.add} ${words.passkey}`}
+                      aria-label={`${words.addPasskey} ${words.passkey}`}
                       onClick={() => void act(() => client.addPasskey())}
                     >
-                      {words.add}
+                      {words.addPasskey}
                     </button>
                   }
                 />
@@ -816,11 +826,18 @@ export function AccountSettings({
                             data-look="plate"
                             data-size="compact"
                             data-tone="quiet"
-                            onClick={() =>
-                              void act(() =>
-                                client.devices("revoke", device.id),
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  language === "ru"
+                                    ? `Выйти на устройстве «${device.name}»? Сборки останутся на нём.`
+                                    : `Sign out on ${device.name}? Solves will stay on that device.`,
+                                )
                               )
-                            }
+                                void act(() =>
+                                  client.devices("revoke", device.id),
+                                );
+                            }}
                           >
                             {words.logout}
                           </button>

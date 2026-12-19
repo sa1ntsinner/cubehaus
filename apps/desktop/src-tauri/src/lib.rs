@@ -9,6 +9,7 @@
 // error texts (words.rs); the page's theme for the title bar (appearance.rs); a quit that
 // first lets the page stop a running solve and write it (quit.rs).
 pub mod account;
+#[cfg(test)]
 pub mod ai;
 pub mod appearance;
 pub mod backup;
@@ -575,69 +576,6 @@ async fn auth_request(
     account.request(ask).await
 }
 
-/// Ask AI: whether a `claude` command is on this machine, and which keys are kept.
-#[tauri::command]
-async fn ai_status(window: WebviewWindow) -> Result<ai::Status, Error> {
-    trusted(&window)?;
-    blocking(|| Ok(ai::status())).await
-}
-
-/// Keeps a provider's key in the OS keyring, or with none removes it.
-#[tauri::command]
-async fn ai_set_key(
-    window: WebviewWindow,
-    provider: String,
-    key: Option<String>,
-) -> Result<(), Error> {
-    trusted(&window)?;
-    blocking(move || ai::set_key(&provider, key.as_deref())).await
-}
-
-/// One question to the person's own provider or `claude` command (ai.rs); the answer
-/// comes back over the channel as it arrives, and `End` is its last event.
-#[tauri::command]
-async fn ai_ask(
-    window: WebviewWindow,
-    state: State<'_, ai::Ai>,
-    ask: ai::Ask,
-    events: tauri::ipc::Channel<ai::Event>,
-) -> Result<(), Error> {
-    trusted(&window)?;
-    let cancelled = state.start(&ask.id);
-    let id = ask.id.clone();
-    let emit = {
-        let events = events.clone();
-        move |event: ai::Event| {
-            let _ = events.send(event);
-        }
-    };
-    if ask.provider == "claude-cli" {
-        let cancelled = cancelled.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            match ai::find_cli(std::env::var_os("PATH"), ai::home()) {
-                Some(program) => ai::ask_cli(&program, &ask, ai::TIMEOUT, &cancelled, &emit),
-                None => emit(ai::Event::Error { failure: "cli", detail: None }),
-            }
-        })
-        .await;
-    } else {
-        let provider = ask.provider.clone();
-        let key = blocking(move || Ok(ai::read_key(&provider))).await?;
-        ai::ask_http(&ask, key, ai::TIMEOUT, &cancelled, &emit).await;
-    }
-    state.finish(&id);
-    let _ = events.send(ai::Event::End);
-    Ok(())
-}
-
-/// Stops a question under way.
-#[tauri::command]
-fn ai_cancel(window: WebviewWindow, state: State<'_, ai::Ai>, id: String) -> Result<(), Error> {
-    trusted(&window)?;
-    state.cancel(&id);
-    Ok(())
-}
-
 /// Signs in in the system's browser; resolves with what came back through
 /// `cubehaus://auth` (ok, linked, confirm, taken, failed, cancelled, unavailable).
 #[tauri::command]
@@ -979,7 +917,6 @@ pub fn run() {
         })
         .manage(account::Account::default())
         .manage(quit::Quit::default())
-        .manage(ai::Ai::default())
         .invoke_handler(tauri::generate_handler![
             db_open,
             db_all,
@@ -1001,11 +938,7 @@ pub fn run() {
             set_language,
             set_appearance,
             quit_watch,
-            quit_settled,
-            ai_status,
-            ai_set_key,
-            ai_ask,
-            ai_cancel
+            quit_settled
         ])
         .build(context)
         .expect("error while running cubehaus")

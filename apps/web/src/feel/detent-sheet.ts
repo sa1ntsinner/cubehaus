@@ -41,10 +41,12 @@ export function detentSheet(
   dialog: HTMLElement,
   {
     start,
+    onStop,
     onAway,
   }: {
     /** `grab`: a finger pulled it up from the strip and still holds it. */
     start: Stop | "grab";
+    onStop?(stop: Stop): void;
     /** Down and out of sight: the sheet is to close. */
     onAway(): void;
   },
@@ -72,6 +74,7 @@ export function detentSheet(
   function mark(stop: Stop) {
     target = stop;
     dialog.dataset.stop = stop;
+    onStop?.(stop);
   }
 
   function settle(stop: Stop, speed = 0) {
@@ -122,7 +125,7 @@ export function detentSheet(
     from: Stop,
   ) {
     const speed = cancelled ? 0 : speedOf(history, at);
-    const stop = cancelled ? target : stopAfter(top, speed, stops, from);
+    const stop = cancelled ? from : stopAfter(top, speed, stops, from);
     if (stop !== target && stop !== "away") haptic("detent");
     settle(stop, speed);
   }
@@ -133,7 +136,12 @@ export function detentSheet(
     mark("half");
     follow(grab.y - HANDLE_PX);
     if (grab.ended)
-      release(grab.history, false, grab.endedAt ?? performance.now(), "away");
+      release(
+        grab.history,
+        grab.cancelled,
+        grab.endedAt ?? performance.now(),
+        "away",
+      );
     else {
       grab.onMove = (y) => {
         cancelAnimationFrame(frame);
@@ -167,16 +175,22 @@ export function detentSheet(
   /** The stop the sheet stands at or is going to (`target` outside a touch handler). */
   const stopNow = (): Stop => target;
 
+  function resume() {
+    const stop = pull?.stop;
+    pull = null;
+    if (stop && top !== stops[stop]) settle(stop);
+  }
+
   function onTouchStart(event: TouchEvent) {
     const sheetStop = stopNow();
     const touch = event.touches[0];
     if (event.touches.length !== 1 || !touch || gone) {
-      pull = null;
+      resume();
       return;
     }
     const target = event.target instanceof Element ? event.target : null;
     if (!target || target.closest("input, [data-part='history-undo']")) {
-      pull = null;
+      resume();
       return;
     }
     // A finger on a moving sheet holds it where it is.
@@ -204,7 +218,7 @@ export function detentSheet(
     const dx = touch.clientX - current.x;
     if (!current.claimed) {
       if (Math.abs(dx) > CLAIM_PX && Math.abs(dx) > Math.abs(dy)) {
-        pull = null;
+        resume();
         return;
       }
       if (Math.abs(dy) < CLAIM_PX) return;
@@ -213,7 +227,7 @@ export function detentSheet(
       const list = scroller();
       const full = target === "full";
       if (full && !current.handle && !(dy > 0 && list && list.scrollTop <= 0)) {
-        pull = null;
+        resume();
         return;
       }
       current.claimed = true;

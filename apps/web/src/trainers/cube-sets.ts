@@ -1,3 +1,4 @@
+import type { MenuId } from "../menu-visibility";
 import type { TrainSet } from "../train-state";
 
 /**
@@ -20,6 +21,17 @@ export const MORE_SETS: readonly TrainSet[] = [
   "five-l2c",
   "five-l2e",
 ];
+export function moreChoices(
+  hidden: readonly MenuId[],
+  current?: TrainSet | null,
+) {
+  return MORE_SETS.filter(
+    (id) =>
+      id === current ||
+      !hidden.includes("coll") ||
+      (id !== "coll" && id !== "cmll"),
+  );
+}
 export const isMoreSet = (value: string): value is TrainSet =>
   (MORE_SETS as readonly string[]).includes(value);
 

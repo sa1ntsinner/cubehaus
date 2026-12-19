@@ -1,12 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { licenseReport } from "../../../scripts/check-licenses.mjs";
-
-/** The fonts in public/fonts and their licence files there (check-licenses.mjs checks them). */
-const fonts = [
-  ["Roboto", "OFL-roboto.txt"],
-  ["Geist Mono", "OFL-geistmono.txt"],
-];
+import {
+  fontFamilies,
+  licenseReport,
+} from "../../../scripts/check-licenses.mjs";
 
 const escapeHtml = (text) =>
   text.replace(
@@ -53,7 +50,7 @@ function entry(pkg) {
 /** /licenses: the app's licence, its code, and the notices of what it ships. */
 export function licensesPage(packages = thirdParty()) {
   const list = packages.map(entry).join("\n");
-  const fontList = fonts
+  const fontList = fontFamilies
     .map(
       ([name, file]) =>
         `        <li><b>${name}</b>: SIL Open Font License 1.1 · <a href="fonts/LICENSES/${file}">licence text</a></li>`,

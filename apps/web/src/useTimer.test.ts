@@ -246,3 +246,55 @@ test("a device timer that starts again from its stopped time still records the s
     [1999, "bluetooth"],
   ]);
 });
+
+test("standard activation runs inspection, splits and stop on the actual input clock", () => {
+  const solves: Solve[] = [];
+  const timer = createTimerController({
+    clock: () => ({ wall: 1_700_000_000_000, perf: 20000 }),
+    scramble: () => "R",
+    session: () => ({ id: "s", event: "333" }),
+    onChange: () => {},
+    config: () => ({
+      holdMs: 1000,
+      inspectionMs: 15000,
+      minSolveMs: 60,
+      splitNames: ["A", "B"],
+    }),
+    onSolve: (solve) => solves.push(solve),
+  });
+  const activate = (at: number) =>
+    timer.dispatch({ type: "activate", at }, "touch");
+  activate(100);
+  expect(timer.state.phase).toBe("inspecting");
+  activate(15200);
+  activate(16200);
+  activate(16300);
+  activate(18200);
+  expect(solves).toHaveLength(1);
+  expect(solves[0]).toMatchObject({
+    timeMs: 3000,
+    inspectionMs: 15100,
+    plus2: 1,
+    splits: [{ durationMs: 1000 }, { durationMs: 2000 }],
+  });
+  activate(19200);
+  expect(timer.state.phase).toBe("inspecting");
+});
+
+test("the owner of a running solve decides which hardware events may finish it", () => {
+  const { timer, solves } = controller();
+  timer.dispatch({ type: "deviceStart", at: 0 }, "stackmat");
+  timer.dispatch({ type: "deviceStop", at: 1000, timeMs: 900 }, "bluetooth");
+  timer.dispatch({ type: "stop", at: 1200 });
+  expect(solves).toEqual([]);
+  timer.dispatch({ type: "deviceStop", at: 1500, timeMs: 1250 }, "stackmat");
+  expect(solves[0]?.timeMs).toBe(1250);
+  timer.dispatch({ type: "release", at: 1550 }, "touch");
+  timer.dispatch({ type: "press", at: 1700 }, "touch");
+  timer.dispatch({ type: "release", at: 2100 }, "touch");
+  timer.dispatch({ type: "deviceStop", at: 3200, timeMs: 980 }, "stackmat");
+  timer.dispatch({ type: "deviceReset", at: 3210 }, "stackmat");
+  expect(timer.state.phase).toBe("running");
+  timer.dispatch({ type: "press", at: 3300 }, "touch");
+  expect(solves[1]?.timeMs).toBe(1200);
+});

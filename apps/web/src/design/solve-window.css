@@ -813,14 +813,22 @@ dialog[data-window]::backdrop {
   padding: var(--s1);
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--window-edge);
-  border-radius: 14px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--menu-radius);
   background: var(--ground);
-  box-shadow: 0 16px 40px rgb(0 0 0 / 0.28);
-  animation: pop-menu-in 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  box-shadow: var(--menu-shadow);
+  animation: var(--menu-enter);
 }
-:root[data-theme="light"] [data-part="pop-menu"] {
-  box-shadow: 0 16px 40px rgb(0 0 0 / 0.12);
+[data-part="pop-menu"][data-side="above-start"] {
+  bottom: calc(100% + var(--s1));
+  left: 0;
+  transform-origin: bottom left;
+}
+[data-part="pop-menu"][data-side="below-end"] {
+  top: calc(100% + var(--s1));
+  right: 0;
+  transform-origin: top right;
 }
 [data-part="pop-menu"][data-side="below-start"] {
   top: calc(100% + var(--s1));
@@ -831,17 +839,6 @@ dialog[data-window]::backdrop {
   bottom: calc(100% + var(--s1));
   right: 0;
   transform-origin: bottom right;
-}
-@keyframes pop-menu-in {
-  from {
-    opacity: 0;
-    scale: 0.96;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-part="pop-menu"] {
-    animation: none;
-  }
 }
 /* The solve's date and inspection: the one line that is not an action. */
 [data-part="pop-menu-heading"] {
@@ -864,10 +861,10 @@ dialog[data-window]::backdrop {
   margin: 0;
   padding: 0 var(--s3);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--menu-item-radius);
   background: none;
   color: var(--ink);
-  font: 400 calc(17px * var(--ts, 1)) var(--font-ui);
+  font: 400 calc(17px * var(--ts, 1)) / 1.25 var(--font-ui);
   text-align: start;
   white-space: nowrap;
   cursor: pointer;

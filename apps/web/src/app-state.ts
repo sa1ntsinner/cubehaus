@@ -129,6 +129,8 @@ export interface AppView {
   customTheme: ThemeDocument | null;
   /** Pending solves held only in memory: neither the database nor storage has them. */
   unsaved: number;
+  /** Includes durable entries when history cannot open. */
+  rescueCount: number;
   /** The session open before this one, for S then Enter. */
   previousId: string | null;
   /** Folders of sessions; `sessions` is in list order, folders opened. */
@@ -279,6 +281,7 @@ export function createAppState(
   let series = createSessionStats();
   let limit = pageSize;
   let store: Store | undefined;
+  let lastFile: { token: string; name: string } | null = null;
   // The past solve on show, by its row; null: the newest, live. Its index is kept with it.
   let shown: Solve | null = null;
   let shownIndex = 0;
@@ -314,12 +317,10 @@ export function createAppState(
   }
 
   function snapshot(): AppView {
-    const fallback = store
-      ? []
-      : journal
-          .all()
-          .filter((solve) => solve.repeatOf === undefined)
-          .sort(compare);
+    const waiting = store ? [] : journal.all();
+    const fallback = waiting
+      .filter((solve) => solve.repeatOf === undefined)
+      .sort(compare);
     const stats = store
       ? series
       : createSessionStats(
@@ -352,6 +353,7 @@ export function createAppState(
       apart,
       keymap,
       customTheme,
+      rescueCount: dbState?.kind === "failed" ? waiting.length : 0,
       unsaved: journal.durability() === "memory" ? journal.all().length : 0,
       previousId,
       folders,
@@ -1091,6 +1093,7 @@ export function createAppState(
         const remote = dbState?.kind === "persistent" && !!dbState.remote;
         if (next === dbState || (next.kind === "busy" && dbState && !remote))
           return;
+        lastFile = null;
         markOpenStep("db-open");
         if (next.kind === "failed" || next.kind === "busy") {
           dbState = next;
@@ -1155,6 +1158,27 @@ export function createAppState(
         throw new Error("The database is not open");
       return next.previewImport(file);
     },
+    lastImport: () => (store ? lastFile : null),
+    async undoImport() {
+      const receipt = lastFile;
+      if (!receipt) return false;
+      let done = false;
+      await run(async () => {
+        if (!store || receipt !== lastFile) return;
+        const db = store;
+        await flush(db);
+        // Another tab can replace the receipt. A refused undo leaves this history open.
+        lastFile = null;
+        try {
+          await db.undoImport(receipt.token);
+        } catch {
+          return;
+        }
+        await rereadRestored(db);
+        done = true;
+      });
+      return done;
+    },
     async importFile(file: ImportInput): Promise<ImportFileResult> {
       const next = dbState;
       if (
@@ -1174,9 +1198,18 @@ export function createAppState(
         if (!result || "formatError" in result) return;
         count("import");
         if ("backup" in result) {
+          lastFile = null;
           await rereadRestored(db);
           return;
         }
+        if (result.undoToken)
+          lastFile = {
+            token: result.undoToken,
+            name:
+              file instanceof File
+                ? file.name
+                : file.files.map((f) => f.name).join(", "),
+          };
         await readLayout(db);
         knownSessions.clear();
         for (const session of sessions) knownSessions.add(session.id);
@@ -1246,6 +1279,7 @@ export function createAppState(
         await flush(db);
         outcome = await restoreBackup(file);
         if ("problem" in outcome) return;
+        lastFile = null;
         count("import");
         await rereadRestored(db);
       });

@@ -10,6 +10,7 @@ import {
   nameProblem,
   normalizeHandle,
   profileModel,
+  withoutTimes,
 } from "@cubehaus/social";
 import {
   type FormEvent,
@@ -24,6 +25,7 @@ import type { AccountClient } from "../account/client";
 import "../design/settings.css";
 import "../design/account.css";
 import "../design/profile.css";
+import { signInFrom } from "../account/return-to";
 import { accountWords } from "../account/words";
 import { Back } from "../screens/Back";
 import { ShareButton } from "../screens/ShareButton";
@@ -73,12 +75,14 @@ function copyText(text: string) {
   );
 }
 
-type Draft = { name: string; handle: string; asking: boolean };
+type Draft = { owner: string; name: string; handle: string; asking: boolean };
 const draftKey = "cubehaus.profile.draft";
-function readDraft(): Draft | null {
+function readDraft(owner?: string): Draft | null {
   try {
     const draft = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
-    return draft &&
+    return owner &&
+      draft &&
+      draft.owner === owner &&
       typeof draft.name === "string" &&
       typeof draft.handle === "string" &&
       typeof draft.asking === "boolean"
@@ -110,7 +114,12 @@ function handleFromRoute(route: string): string {
 export function SocialScreens(props: Props) {
   useEscape();
   const { route } = props;
-  if (route === "#/profile/edit") return <ProfileEdit {...props} />;
+  const owner = useSyncExternalStore(
+    props.account.subscribe,
+    () => props.account.snapshot().account?.id,
+  );
+  if (route === "#/profile/edit")
+    return <ProfileEdit key={owner ?? "guest"} {...props} />;
   if (route === "#/people") return <People {...props} />;
   if (route.startsWith("#/u/"))
     return (
@@ -220,6 +229,7 @@ function Profile({ words, account, social, stats }: Props) {
             ) : (
               <a
                 href="#/settings/account"
+                onClickCapture={() => signInFrom(location.hash)}
                 data-action="profile-sign-in"
                 data-look="plate"
                 data-weight="primary"
@@ -247,7 +257,7 @@ function Profile({ words, account, social, stats }: Props) {
   );
 }
 
-function ProfileEdit({ words, account, social }: Props) {
+function ProfileEdit({ words, account, social, stats }: Props) {
   const language = words.language;
   const t = socialWords(language);
   const { account: signedIn } = useSyncExternalStore(
@@ -260,7 +270,8 @@ function ProfileEdit({ words, account, social }: Props) {
   }, [social]);
   // What was typed and the open question outlive a visit to the rules page, which is a
   // page of its own: coming back finds the screen as it was left.
-  const [kept] = useState(readDraft);
+  const local = useSyncExternalStore(stats.subscribe, stats.snapshot);
+  const [kept] = useState(() => readDraft(signedIn?.id));
   const [name, setName] = useState(kept?.name ?? me?.name ?? "");
   const [handle, setHandle] = useState(kept?.handle ?? me?.handle ?? "");
   // The profile arrives after the screen: the fields take it once.
@@ -276,11 +287,14 @@ function ProfileEdit({ words, account, social }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const [asking, setAsking] = useState(kept?.asking ?? false);
   useEffect(() => {
+    // The guest render precedes account restoration after a visit to the rules.
+    // Leave the draft for the editor keyed by its owner.
+    if (!signedIn) return;
     const changed =
       asking ||
       (me !== null && (name !== me.name || handle !== (me.handle ?? "")));
-    writeDraft(changed ? { name, handle, asking } : null);
-  }, [asking, name, handle, me]);
+    writeDraft(changed ? { owner: signedIn.id, name, handle, asking } : null);
+  }, [asking, name, handle, me, signedIn]);
   const [chosen, setChosen] = useState<Blob | null>(null);
   const [copied, setCopied] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -332,7 +346,12 @@ function ProfileEdit({ words, account, social }: Props) {
         </Back>
         <h1>{t.title}</h1>
         <p data-part="profile-actions">
-          <a href="#/settings/account" data-look="plate" data-weight="primary">
+          <a
+            href="#/settings/account"
+            onClickCapture={() => signInFrom(location.hash)}
+            data-look="plate"
+            data-weight="primary"
+          >
             {t.signIn}
           </a>
         </p>
@@ -449,8 +468,7 @@ function ProfileEdit({ words, account, social }: Props) {
                 setAsking(false);
                 void act("public", () => social.change({ public: false }));
               } else if (!me?.handle) setError(t.error("handle_needed"));
-              else if (!me.accepted) setAsking(true);
-              else void act("public", () => social.change({ public: true }));
+              else setAsking(true);
             }}
           />
         </li>
@@ -458,6 +476,33 @@ function ProfileEdit({ words, account, social }: Props) {
           <li data-part="profile-ask">
             <h2>{t.publicTitle}</h2>
             <p>{t.publicBody}</p>
+            {me && (
+              <details>
+                <summary>
+                  {language === "ru"
+                    ? "Что увидят другие"
+                    : "Preview as a visitor"}
+                </summary>
+                <ProfileView
+                  language={language}
+                  words={t}
+                  model={profileModel(
+                    {
+                      ...me,
+                      summary:
+                        local.summary && !me.times
+                          ? withoutTimes(local.summary)
+                          : local.summary,
+                    },
+                    language,
+                    Date.now(),
+                  )}
+                  photo={
+                    <Photo src={photo} name={me.name} handle={me.handle} />
+                  }
+                />
+              </details>
+            )}
             <p>
               {t.publicRule}{" "}
               <a
@@ -500,7 +545,7 @@ function ProfileEdit({ words, account, social }: Props) {
           <Switch
             id="profile-times"
             on={!!me?.times}
-            disabled={!me?.public || pending !== null}
+            disabled={!me || pending !== null}
             busy={pending === "times"}
             onChange={(next) =>
               void act("times", () => social.change({ times: next }))
@@ -720,7 +765,12 @@ function People({ words, account, social }: Props) {
         </>
       ) : (
         <p data-part="profile-actions">
-          <a href="#/settings/account" data-look="plate" data-weight="primary">
+          <a
+            href="#/settings/account"
+            onClickCapture={() => signInFrom(location.hash)}
+            data-look="plate"
+            data-weight="primary"
+          >
             {t.signInFollow}
           </a>
         </p>
@@ -796,6 +846,7 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
                   {!seen.signedIn ? (
                     <a
                       href="#/settings/account"
+                      onClickCapture={() => signInFrom(location.hash)}
                       data-look="plate"
                       data-weight="primary"
                     >

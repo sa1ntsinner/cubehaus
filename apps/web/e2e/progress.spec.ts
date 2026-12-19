@@ -7,9 +7,9 @@ import {
   switchSession,
 } from "./helpers";
 
-test("progress compares stored solves and shows DNF-only days", async ({
-  page,
-}) => {
+test("progress compares stored solves and shows DNF-only days", {
+  tag: "@smoke",
+}, async ({ page }) => {
   await page.goto("/");
   const dates = await page.evaluate(() => ({
     now: new Date(2026, 3, 1, 9).getTime(),
@@ -52,9 +52,9 @@ test("progress compares stored solves and shows DNF-only days", async ({
       }),
     ),
   });
-  await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    /^Added 17 solves/,
-  );
+  await expect(
+    page.locator('[data-part="data-result"][data-from="import"]'),
+  ).toHaveText(/^Added 17 solves/);
   await page.goto("/#/");
   await switchSession(page, "Practice");
   const solves = page.locator('[data-part="solves"] [data-solve-id]');
@@ -80,6 +80,7 @@ test("progress compares stored solves and shows DNF-only days", async ({
   ).toHaveText("ao12");
   await expect(part("average")).toHaveText("10.20");
   const delta = (key: string) => part("deltas").locator(`[data-key="${key}"]`);
+  await page.locator('[data-action="progress-details"]').click();
   await expect(delta("30")).toHaveAttribute("data-sign", "faster");
   await expect(delta("30").locator("dd")).toHaveText("−1.80");
   await expect(delta("365")).toHaveCount(0);
@@ -157,6 +158,7 @@ test("progress compares stored solves and shows DNF-only days", async ({
   const spread = page.locator('[data-chart="spread"]');
   const tip = spread.locator('[data-part="progress-tip"] > span');
   const facts = await spread.locator("[data-fact]").allTextContents();
+  await part("distribution").locator("svg").scrollIntoViewIfNeeded();
   const plot = await part("distribution").locator("svg").boundingBox();
   if (!plot) throw new Error("Missing spread bounds");
   await page.mouse.move(plot.x + plot.width - 20, plot.y + plot.height / 2);
@@ -190,6 +192,7 @@ test("progress compares stored solves and shows DNF-only days", async ({
   await page.locator('[data-action="progress"]').click();
 
   await events.nth(1).click();
+  await page.locator('[data-action="progress-details"]').click();
   await expect(events.nth(1)).toHaveAttribute("aria-pressed", "true");
   await expect(part("needs")).toHaveText("An average needs 5 solves.");
   await expect(part("line")).toHaveCount(0);
@@ -226,6 +229,9 @@ test("folder and selected sessions combine one puzzle in chronological order", a
   await expect(part("scope-count")).toHaveText("105 solves");
   await expect(stat("ao100")).toHaveAttribute("aria-checked", "true");
   // The folder's day holds both sessions' solves.
+  await expect(part("form")).toContainText("Last 50");
+  await expect(part("calendar")).toHaveCount(0);
+  await page.locator('[data-action="progress-details"]').click();
   await part("calendar").locator('rect[data-day="2026-11-01"]').click();
   await expect(part("day").locator('[data-key="count"]')).toHaveText(
     "105 solves",
@@ -313,9 +319,9 @@ test("on a phone the days are read by a tap, and today counts in the file", asyn
       }),
     ),
   });
-  await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    /^Added 6 solves/,
-  );
+  await expect(
+    page.locator('[data-part="data-result"][data-from="import"]'),
+  ).toHaveText(/^Added 6 solves/);
   await page
     .locator('[data-part="settings-sections"] [data-section="look"]')
     .click();
@@ -327,6 +333,7 @@ test("on a phone the days are read by a tap, and today counts in the file", asyn
 
   await page.goto("/#/progress");
   const part = (name: string) => page.locator(`[data-part="progress-${name}"]`);
+  await page.locator('[data-action="progress-details"]').click();
   await expect(part("calendar")).toHaveAttribute("data-shape", "weeks");
   await expect(
     part("practice-numbers").locator('[data-key="today"] dd'),
@@ -397,13 +404,14 @@ test("a target time gets a rough day, or says why it cannot", async ({
       }),
     ),
   });
-  await expect(page.locator('[data-part="data-result"]')).toHaveText(
-    /^Added 85 solves/,
-  );
+  await expect(
+    page.locator('[data-part="data-result"][data-from="import"]'),
+  ).toHaveText(/^Added 85 solves/);
   await page.goto("/#/");
   await switchSession(page, "Falling");
   await page.locator('[data-action="progress"]').click();
   const part = (name: string) => page.locator(`[data-part="progress-${name}"]`);
+  await page.locator('[data-action="progress-details"]').click();
   const target = part("target");
   const answer = part("target-answer").filter({ visible: true });
   // The target is on the page: a field, and no answer until a time is set.
@@ -442,6 +450,7 @@ test("a target time gets a rough day, or says why it cannot", async ({
 
   // The target is the event's: it is back after a reload.
   await page.reload();
+  await page.locator('[data-action="progress-details"]').click();
   await part("event").filter({ hasText: "Falling" }).click();
   await expect(field).toHaveValue("9.00");
   await expect(answer).toHaveText("about 9 Mar 2026");
@@ -450,6 +459,7 @@ test("a target time gets a rough day, or says why it cannot", async ({
   await page.goto("/#/settings/timer");
   await choose(page.locator("#setting-precision"), "3");
   await page.goto("/#/progress");
+  await page.locator('[data-action="progress-details"]').click();
   await part("event").filter({ hasText: "Falling" }).click();
   await expect(field).toHaveValue("9.000");
 });
@@ -477,6 +487,7 @@ test("the habits follow the period, and the page is not put back to loading for 
   page,
 }) => {
   await page.goto("/?state=progress-day&now=2026-11-22T12:00#/progress");
+  await page.locator('[data-action="progress-details"]').click();
   const part = (name: string) => page.locator(`[data-part="progress-${name}"]`);
   const period = (name: string) =>
     page.locator(`[data-action="progress-period"][data-value="${name}"]`);
@@ -508,8 +519,22 @@ test("the habits follow the period, and the page is not put back to loading for 
   await expect(
     page.locator('[data-chart="weekdays"] [data-part="progress-ring"]'),
   ).toBeAttached();
-  // No disclosure is left on Progress.
-  await expect(page.locator('[data-part="progress"] details')).toHaveCount(0);
+  // Only the explanation of recent form folds away. The charts stay on the page.
+  const explanation = part("form").locator("details");
+  await expect(page.locator('[data-part="progress"] details')).toHaveCount(1);
+  const summary = explanation.locator("summary");
+  await expect(summary).toHaveText("How it’s calculated");
+  const paragraphs = explanation.locator("p");
+  await expect(paragraphs.first()).toBeHidden();
+  await summary.click();
+  await expect(paragraphs.first()).toBeVisible();
+  await expect(paragraphs).toHaveText([
+    "The median uses up to 50 recent attempts with at least 12 finishes. DNF counts as a miss for your target.",
+    "After 100 attempts we compare consecutive groups of 50. We hide the change if DNFs increased.",
+  ]);
+  await summary.click();
+  await expect(paragraphs.first()).toBeHidden();
+  await expect(when("weekdays")).toHaveAttribute("aria-selected", "true");
 });
 
 test("Z7: with one average to draw, Progress says when the trend line starts", async ({
@@ -550,6 +575,7 @@ test("Patterns says what the solves show, links to its chart, and says when ther
 }) => {
   // Months of made-up practice with evenings faster, a warm-up and a falling level.
   await page.goto("/?state=progress-coach#/progress");
+  await page.locator('[data-action="progress-details"]').click();
   const coach = page.locator('[data-part="progress-coach"]');
   await expect(coach.locator("h2")).toHaveText("Patterns");
   const lines = coach.locator("li");
@@ -575,12 +601,14 @@ test("Patterns says what the solves show, links to its chart, and says when ther
 
   // The same amount of practice with nothing planted: no finding is made up.
   await page.goto("/?state=progress-coach-quiet#/progress");
+  await page.locator('[data-action="progress-details"]').click();
   await expect(
     page.locator('[data-part="progress-coach"] li:not([data-kind="plateau"])'),
   ).toHaveCount(0);
 
   // Sixty solves are too few, and the page says so in one line.
   await page.goto("/?state=progress&lang=ru#/progress");
+  await page.locator('[data-action="progress-details"]').click();
   await expect(
     page.locator('[data-part="progress-coach"][data-state="few"]'),
   ).toContainText("Для закономерностей нужно 100 сборок.");
@@ -591,7 +619,13 @@ test("on a phone nothing on Progress is wider than the screen", async ({
 }) => {
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
+    // Reusing the same hash URL keeps the previous screen and its open details.
+    await page.goto("about:blank");
     await page.goto("/?state=progress-coach&now=2026-11-22T12:00#/progress");
+    await page.locator('[data-action="progress-details"]').click();
+    await expect(
+      page.locator('[data-action="progress-details"]'),
+    ).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator('[data-part="progress-line"]')).toBeAttached();
     await expect(page.locator('[data-part="progress-coach"]')).toBeAttached({
       timeout: 15_000,
@@ -626,6 +660,7 @@ test("a chart's values are read from the keyboard, on a plate and aloud", async 
   page,
 }) => {
   await page.goto("/?state=progress-coach&now=2026-11-22T12:00#/progress");
+  await page.locator('[data-action="progress-details"]').click();
   const steady = page.locator('[data-chart="steady"]');
   const figure = steady.locator("figure");
   await expect(figure).toBeAttached();
@@ -646,6 +681,7 @@ test("Escape in the target field leaves the kept target as it was", async ({
   page,
 }) => {
   await page.goto("/?state=progress&lang=en#/progress");
+  await page.locator('[data-action="progress-details"]').click();
   const field = page.locator('[data-action="progress-target"]');
   await expect(field).toBeVisible();
   await field.fill("9");

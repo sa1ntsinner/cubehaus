@@ -93,12 +93,16 @@ struct TimesView: View {
                         .foregroundStyle(palette.gutter)
                         .lineLimit(1)
                         .truncationMode(.head)
+                        .privacySensitive()
                 }
             }
             value(palette, size: family == .systemLarge ? 48 : 34, record: record)
                 .padding(.top, family == .systemLarge ? 6 : 2)
             Chart(values: line?.values ?? [], palette: palette, record: record)
                 .padding(.top, family == .systemLarge ? 16 : 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(language == "ru" ? "Последние результаты" : "Recent results"))
+                .accessibilityValue(Text(solvesText(line?.values.count ?? 0, language)))
         }
     }
 
@@ -108,7 +112,7 @@ struct TimesView: View {
             .font(.widgetFigure(size))
             .fontWeight(line?.current == nil ? .regular : .bold)
             .foregroundStyle(line?.current == nil ? palette.gutter : record ? palette.pb : palette.ink)
-            .minimumScaleFactor(0.5)
+            .minimumScaleFactor(0.65)
             .lineLimit(1)
     }
 }

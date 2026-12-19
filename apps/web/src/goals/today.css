@@ -947,3 +947,26 @@
     inset: calc(-1 * var(--plate-inset)) -8px;
   }
 }
+[data-part="goal-awards"] {
+  margin-block: var(--s4);
+  font: 400 14px / 1.5 var(--font-ui);
+  color: var(--dim);
+}
+[data-part="goal-awards"] summary {
+  cursor: pointer;
+  padding-block: var(--s3);
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+[data-part="goal-awards"] div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  max-width: 22rem;
+  padding-block: var(--s1);
+}
+[data-part="goal-awards"] strong {
+  color: var(--accent);
+}

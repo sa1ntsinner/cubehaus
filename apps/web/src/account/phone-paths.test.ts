@@ -26,6 +26,7 @@ it("lets through every path the page asks the app for", () => {
     "/api/sync/pull?cursor=42",
     "/api/sync/push",
     "/api/wca/records",
+    "/api/rooms",
     "/api/social/me",
     "/api/social/myphoto",
     `/api/social/myphoto?id=${id}`,
@@ -39,6 +40,8 @@ it("refuses anything else", () => {
   for (const path of [
     "/api/social/myphoto?id=../me",
     `/api/social/myphoto?id=${id}&x=1`,
+    "/api/rooms/other",
+    "/api/rooms?key=x",
     "/api/social/me/x",
     "/api/admin/profile",
     "/api/auth/a/b/c",

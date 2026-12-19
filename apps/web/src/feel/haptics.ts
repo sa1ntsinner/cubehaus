@@ -6,7 +6,12 @@
  * the inspection calls alone (calls.ts). Every call returns at once: the bridge message
  * goes out after the caller's work, never in its way.
  */
-import { callPhone, inPhoneApp, type NativeHaptic } from "../phone-app";
+import {
+  callPhone,
+  inPhoneApp,
+  type NativeHaptic,
+  setVibrationEnabled,
+} from "../phone-app";
 
 export type Haptic =
   | "start"
@@ -39,9 +44,13 @@ type Native = (style: NativeHaptic) => void;
 let native: Native | null | undefined;
 /** Settings › Timer › Vibration: off, nothing plays. */
 let allowed = true;
+let generation = 0;
 
 export function allowHaptics(on: boolean): void {
+  if (allowed === on) return;
   allowed = on;
+  generation++;
+  setVibrationEnabled(on);
 }
 
 /** Plays a moment's feedback in the phone app; nothing anywhere else. */
@@ -50,7 +59,10 @@ export function haptic(moment: Haptic): void {
   if (native === undefined) native = inPhoneApp() ? send : null;
   if (!native) return;
   const play = native;
-  queueMicrotask(() => play(HAPTICS[moment]));
+  const id = generation;
+  queueMicrotask(() => {
+    if (allowed && generation === id) play(HAPTICS[moment]);
+  });
 }
 
 function send(style: NativeHaptic) {
@@ -64,8 +76,12 @@ function send(style: NativeHaptic) {
 export function readyHaptic(moment: Haptic): void {
   if (!allowed || !inPhoneApp()) return;
   const style = HAPTICS[moment];
+  const id = generation;
   queueMicrotask(
-    () => void callPhone("haptic", { style, prepare: true }).catch(() => {}),
+    () =>
+      allowed &&
+      generation === id &&
+      void callPhone("haptic", { style, prepare: true }).catch(() => {}),
   );
 }
 

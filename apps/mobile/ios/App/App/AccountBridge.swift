@@ -20,7 +20,7 @@ final class AccountBridge: NSObject {
 
     private static let site = URL(string: "https://cubehaus.app")!
     private static let pathPattern =
-        "^/api/(auth/[a-z]+(/[a-z]+)?|sync/(push|pull(\\?cursor=[0-9]+)?)|wca/records|usage"
+        "^/api/(auth/[a-z]+(/[a-z]+)?|sync/(push|pull(\\?cursor=[0-9]+)?)|wca/records|usage|rooms"
         + "|social/([a-z]+|user\\?h=[a-z0-9_]{3,20}|photo/[0-9a-f]{32}|myphoto\\?id=[0-9a-f]{32}))$"
     /// The anonymous usage counts (apps/web/server/usage.ts): sent without the token.
     private static let usagePath = "/api/usage"
@@ -67,6 +67,7 @@ final class AccountBridge: NSObject {
         completion: @escaping (Result<Answer, Failure>) -> Void
     ) {
         guard ["GET", "POST"].contains(method),
+              path != "/api/rooms" || method == "POST",
               path.range(of: Self.pathPattern, options: .regularExpression) != nil,
               let url = URL(string: path, relativeTo: Self.site)?.absoluteURL
         else {
@@ -230,7 +231,7 @@ final class AccountBridge: NSObject {
         link: Bool, device: String?, name: String, anchor: UIWindow?,
         completion: @escaping (String) -> Void
     ) {
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [self] in
             let nonce = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
                 .base64EncodedString()
                 .replacingOccurrences(of: "+", with: "-")

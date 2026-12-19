@@ -42,8 +42,20 @@ test("worker imports a file into the open store and reports format errors", asyn
   expect(await client.previewImport(file)).toEqual({
     source: "cstimer",
     sessions: [
-      { key: "session1", name: "Practice", event: "333", solves: 6 },
-      { key: "session2", name: "OH practice", event: "333oh", solves: 1 },
+      {
+        key: "session1",
+        name: "Practice",
+        event: "333",
+        solves: 6,
+        sample: { best: { ms: 10510, scramble: "R U" }, dnf: 1, penalized: 1 },
+      },
+      {
+        key: "session2",
+        name: "OH practice",
+        event: "333oh",
+        solves: 1,
+        sample: { best: { ms: 22870, scramble: "R U2" }, dnf: 0, penalized: 1 },
+      },
       { key: "session10", name: "Two", event: "222", solves: 0 },
     ],
     solves: 7,

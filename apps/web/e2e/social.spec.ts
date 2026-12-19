@@ -162,6 +162,12 @@ test("a profile goes public, is followed, reported and blocked, and goes private
       );
     }
     await page.locator('input[name="name"]').fill("Ann Lee");
+    const preview = page.locator('[data-part="profile-ask"] details');
+    await preview.getByText("Preview as a visitor").click();
+    await expect(preview.locator('[data-part="profile-view"] h1')).toHaveText(
+      "Ann Lee",
+    );
+    expect((await page.request.get("/u/ann_lee")).status()).toBe(404);
     await page.locator('[data-action="profile-make-public"]').click();
     await expect(page.locator("#profile-public")).toHaveAttribute(
       "aria-checked",

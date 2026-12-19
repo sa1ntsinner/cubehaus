@@ -332,7 +332,7 @@ test("activity reaches the other device, and deleting it on every device holds a
     await page.evaluate(() => {
       location.hash = "#/settings/data";
     });
-    const record = page.getByRole("switch", { name: "Record activity" });
+    const record = page.getByRole("switch", { name: "Track activity" });
     await record.click();
     await expect(record).toHaveAttribute("aria-checked", "false");
     const deletion = page.waitForResponse(
@@ -434,10 +434,12 @@ test("signing in to another account asks once, and starting clean leaves the oth
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(
       page.getByText(
-        "This browser has solves from another account. Add them to this account, or remove them from this browser?",
+        "This browser has solves from another account. What would you like to do with them?",
       ),
     ).toBeVisible({ timeout: 15000 });
-    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Remove from browser", exact: true })
+      .click();
     await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
       timeout: 15000,
     });
@@ -906,9 +908,9 @@ test("a Mac and a PC signed in with one Google account share one 3×3, every ses
       mimeType: "text/plain",
       buffer: Buffer.from(JSON.stringify(cstimer)),
     });
-    await expect(page.locator('[data-part="data-result"]')).toHaveText(
-      /^Added 7 solves/,
-    );
+    await expect(
+      page.locator('[data-part="data-result"][data-from="import"]'),
+    ).toHaveText(/^Added 7 solves/);
     await google(page);
     await synced(page);
     // A name an older client gave corrects itself on the next request.

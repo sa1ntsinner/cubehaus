@@ -4,7 +4,8 @@ import { crossSolved, slotsSolved } from "@cubehaus/cube/pieces";
 import { describe, expect, it } from "vitest";
 import {
   casePosition,
-  digitsFor,
+  comparable,
+  ESTIMATE_DIGITS,
   freeAnswer,
   gapText,
   inverse,
@@ -95,10 +96,12 @@ describe("the base's answers for the trainer", () => {
 describe("the seconds on one screen", () => {
   it("say a difference as the figures shown make it", () => {
     // 0.46 and 0.36 read 0.5 and 0.4 to one place, a saving of 0.1, not 0.2 or 0.10.
-    const digits = digitsFor([0.46, 0.36]);
-    expect(digits).toBe(2);
-    expect(gapText(0.46, 0.36, digits)).toBe("0.10");
-    expect(digitsFor([1.4, 0.6])).toBe(1);
+    const digits = ESTIMATE_DIGITS;
+    expect(digits).toBe(1);
+    expect(gapText(0.46, 0.36, digits)).toBe("0.1");
+    expect(comparable(0.12)).toBe(true);
+    expect(comparable(0.3)).toBe(true);
+    expect(comparable(0.31)).toBe(false);
     expect(gapText(1.44, 0.56, 1)).toBe("0.8");
     // A figure on the edge reads as its difference is counted: 0.705 - 0.34 = 0.37.
     expect(secondsText(0.705, 2)).toBe("0.71");

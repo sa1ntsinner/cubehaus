@@ -73,6 +73,7 @@ pub fn allowed(path: &str) -> bool {
     if path == "/api/wca/records"
         || path == "/api/sync/push"
         || path == "/api/sync/pull"
+        || path == "/api/rooms"
         || path == USAGE_PATH
     {
         return true;
@@ -163,7 +164,10 @@ impl Account {
     }
 
     pub async fn request(&self, ask: Ask) -> Result<Answer, Error> {
-        if !matches!(ask.method.as_str(), "GET" | "POST") || !allowed(&ask.path) {
+        if !matches!(ask.method.as_str(), "GET" | "POST")
+            || (ask.path == "/api/rooms" && ask.method != "POST")
+            || !allowed(&ask.path)
+        {
             return Err(Error("Not an account request".into()));
         }
         let url = format!("{SITE}{}", ask.path);
@@ -372,6 +376,7 @@ mod tests {
             "/api/sync/pull?cursor=42",
             "/api/wca/records",
             "/api/usage",
+            "/api/rooms",
             "/api/social/me",
             "/api/social/photo",
             "/api/social/user?h=ann_lee9",
@@ -387,6 +392,8 @@ mod tests {
             "/api/social/photo/../me",
             "/api/social/myphoto?id=../me",
             "/api/social/myphoto?id=0123456789abcdef0123456789abcdef&x=1",
+            "/api/rooms/other",
+            "/api/rooms?key=x",
             "/api/social/me/x",
             "/api/admin/profile",
             "/api/usage?x=1",

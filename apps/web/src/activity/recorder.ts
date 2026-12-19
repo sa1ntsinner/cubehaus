@@ -40,12 +40,11 @@ export function activityScreen(hash: string, event: string | null): Context {
   const [, page, item, mode] = hash.split("/");
   if (!page) return { section: "timer", event };
   if (page === "trainers") {
+    if (!item) return { section: "other", event: null };
     // An algorithm set drilled on the real cube is the algorithm drill's, wherever it
     // is opened: the same attempts, counted the same way.
     const cube = cubeSetOf(hash);
     if (cube) return { section: "drill", event: puzzleOf(cube as SetId) };
-    // The screen's own reading of the address, so the dock's bare `#/trainers` is the
-    // Cross it shows.
     // The F2L trainer's own parts count with the first pair's practice, the F2L
     // section the activity record has.
     const { id: named } = parseTrainersRoute(hash);

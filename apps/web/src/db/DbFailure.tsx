@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { backupFileName, download } from "../backup-file";
 import type { Text } from "../text";
 import type { DbState } from "./open";
@@ -20,7 +20,9 @@ type Feedback =
 export function DbFailure({
   state,
   words,
+  rescue,
 }: {
+  rescue?: ReactNode;
   state: Extract<DbState, { kind: "failed" }>;
   words: Text;
 }) {
@@ -32,7 +34,9 @@ export function DbFailure({
   const restoreFile = recovery?.restoreFile;
   const restoreLatest = recovery?.restoreLatest;
   const saveReadable = recovery?.saveReadable;
-  const actions = Boolean(restoreLatest || restoreFile || saveReadable);
+  const actions = Boolean(
+    restoreLatest || restoreFile || saveReadable || rescue,
+  );
 
   async function act(
     kind: "restore" | "save",
@@ -93,6 +97,7 @@ export function DbFailure({
       </span>
       {actions && (
         <span data-part="db-recovery-actions">
+          {rescue}
           {restoreLatest && (
             <button
               type="button"

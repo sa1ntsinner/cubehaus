@@ -17,7 +17,6 @@ import {
 } from "@cubehaus/timer";
 import {
   type CSSProperties,
-  type ReactNode,
   useEffect,
   useMemo,
   useRef,
@@ -124,8 +123,7 @@ export function Attack({
   view,
   t,
   set,
-  foot,
-}: TrainerProps & { set: AttackSet; foot: ReactNode }) {
+}: TrainerProps & { set: AttackSet }) {
   const a = t.attack;
   const [order, storeOrder] = useStored<Order>(
     app,
@@ -541,7 +539,6 @@ export function Attack({
             size="compact"
           />
         )}
-        {foot}
       </div>
       <p data-part="time-said" data-heard aria-live="polite">
         {said}

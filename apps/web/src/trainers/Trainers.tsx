@@ -7,18 +7,23 @@ import {
   useState,
 } from "react";
 import type { AppView, createAppState } from "../app-state";
+import { visibleMenus } from "../menu-visibility";
 import { backToTimer, depthHere, replaceRoute } from "../navigation";
 import { Choice } from "../screens/Choice";
+import { naturalWidths } from "../screens/plate-row";
 import { Segmented } from "../screens/Segmented";
 import { Tabs } from "../screens/Tabs";
 import type { Text } from "../text";
 import type { TrainSet } from "../train-state";
 import { Attack } from "./Attack";
 import { Cross } from "./Cross";
-import { isMoreSet, MORE_SETS, type Way, wayOf, waysFor } from "./cube-sets";
+import { isMoreSet, moreChoices, type Way, wayOf, waysFor } from "./cube-sets";
+import { isExercise } from "./exercise";
 import { F2l } from "./F2l";
 import { Pair } from "./Pair";
+import { PracticeHome } from "./PracticeHome";
 import { Predict } from "./Predict";
+import { rememberPractice } from "./practice-start";
 import { Recognise } from "./Recognise";
 import {
   CROSS_STAGES,
@@ -83,7 +88,12 @@ export function Trainers({
 }) {
   const language = view.settings.language === "ru" ? "ru" : "en";
   const t = trainerWords[language];
+  const home = route === "#/trainers" || route === "#/trainers/";
   const parsed = parseTrainersRoute(route);
+  useEffect(() => {
+    if (!isExercise() && !practisedFrom() && location.hash === route)
+      rememberPractice(route, view.settings.hiddenMenus);
+  }, [route, view.settings.hiddenMenus]);
   const { id, mode } = parsed;
   // Opened from a solve's window, the way back names that solve (weak/practice-return.ts).
   const practised = practisedFrom();
@@ -93,15 +103,19 @@ export function Trainers({
   const origin = solveBack ? null : trainersFrom();
   const back = solveBack
     ? words.mark.backTo(practised.no)
-    : origin?.origin === "today"
-      ? todayWords[language].title
-      : origin?.origin === "weak"
-        ? weakWords[language].title
-        : origin?.origin === "algorithms"
-          ? words.train.title
-          : origin?.origin === "progress"
-            ? words.progress.title
-            : words.timer;
+    : origin?.origin === "menu"
+      ? language === "ru"
+        ? "Практика"
+        : "Practice"
+      : origin?.origin === "today"
+        ? todayWords[language].title
+        : origin?.origin === "weak"
+          ? weakWords[language].title
+          : origin?.origin === "algorithms"
+            ? words.train.title
+            : origin?.origin === "progress"
+              ? words.progress.title
+              : words.timer;
   const leave = () => {
     const from = trainersFrom();
     if (practisedFrom() || !from) {
@@ -127,7 +141,7 @@ export function Trainers({
     "recognise",
     wayOf("oll"),
   );
-  const [moreSet, setMoreSet] = useStored<TrainSet>(
+  const [storedMore, setMoreSet] = useStored<TrainSet>(
     app,
     view,
     "trainers.cube.more",
@@ -166,6 +180,11 @@ export function Trainers({
     "two",
     isHand,
   );
+  const available = moreChoices(view.settings.hiddenMenus);
+  const moreSet =
+    storedMore && !available.includes(storedMore)
+      ? (available[0] ?? null)
+      : storedMore;
   const tab = tabOf(id);
   const stage = stageOf(parsed);
   const storedWay = id === "pll" ? pllWay : id === "oll" ? ollWay : null;
@@ -277,7 +296,7 @@ export function Trainers({
         onChange={chooseWay}
       />
     ) : null;
-  // PLL and OLL on the cube: the hand, a menu plate beside the way to train.
+  // PLL and OLL on the cube: the hand, a menu plate beside the cases.
   const handChoice =
     lastLayer && way === "cube" && hand ? (
       <Choice
@@ -318,13 +337,41 @@ export function Trainers({
           replaceRoute(`#/trainers/${next}/practice`);
         }}
       >
-        {MORE_SETS.map((each) => (
+        {moreChoices(view.settings.hiddenMenus, set).map((each) => (
           <option key={each} value={each} label={t.sets.short[each]}>
             {t.sets.name[each]}
           </option>
         ))}
       </Choice>
     ) : null;
+  if (home)
+    return (
+      <main data-part="practice-home" data-look="page" data-no-timer="">
+        <Back
+          href={origin?.route ?? "#/"}
+          data-action="train-close"
+          onClick={
+            origin
+              ? (e) => {
+                  e.preventDefault();
+                  leave();
+                }
+              : undefined
+          }
+        >
+          {back}
+        </Back>
+        <PracticeHome
+          ru={language === "ru"}
+          hidden={view.settings.hiddenMenus}
+          t={t}
+          routeOf={(each) => routeOf(each, "practice")}
+          weak={weakWords[language].title}
+          plan={todayWords[language].title}
+          library={words.train.title}
+        />
+      </main>
+    );
   return (
     <main
       data-no-timer={timed ? undefined : ""}
@@ -353,7 +400,7 @@ export function Trainers({
         <h1>{t.title}</h1>
         <Tabs
           part="trainer-tabs"
-          ids={trainerIds}
+          ids={visibleMenus(trainerIds, view.settings.hiddenMenus, tab)}
           selected={tab}
           label={t.title}
           name={(each) => t.tabShort[each] ?? t.tabs[each]}
@@ -374,7 +421,7 @@ export function Trainers({
           part="train-mode-tabs"
           ids={MODES}
           selected={mode}
-          label={t.title}
+          label={t.modeLabel}
           name={(each) => t.modes[each]}
           choose={(each) => go({ mode: each })}
           item={(each) => ({
@@ -382,11 +429,31 @@ export function Trainers({
             "data-mode": each,
           })}
         />
-        {stage && (
+        {stage && tab === "f2l" && (
+          <div data-part="tr-stages">
+            <Choice
+              data-look="menu"
+              data-action="f2l-stage"
+              value={stage}
+              aria-label={t.f2l.stage}
+              onChange={(value) => {
+                const next = F2L_STAGES.find((each) => each === value);
+                if (next) chooseStage(next);
+              }}
+            >
+              {F2L_STAGES.map((each) => (
+                <option key={each} value={each}>
+                  {t.f2l.stages[each]}
+                </option>
+              ))}
+            </Choice>
+          </div>
+        )}
+        {stage && tab === "cross" && (
           <Segmented
             part="tr-stages"
             size="compact"
-            options={tab === "cross" ? CROSS_STAGES : F2L_STAGES}
+            options={CROSS_STAGES}
             value={stage}
             label={t.f2l.stage}
             name={(each) => t.f2l.stages[each]}
@@ -394,14 +461,14 @@ export function Trainers({
             item={(each) => ({
               "data-action": "trainer",
               "data-stage": each,
-              "data-trainer":
-                each === "track"
-                  ? "pair"
-                  : each === "xcross"
-                    ? "xcross"
-                    : undefined,
+              "data-trainer": each === "xcross" ? "xcross" : undefined,
             })}
           />
+        )}
+        {mode === "practice" && (wayChoice || setChoice) && (
+          <div data-part="tr-stages" data-method>
+            {wayChoice ?? setChoice}
+          </div>
         )}
       </header>
       {mode === "guide" ? (
@@ -431,9 +498,9 @@ export function Trainers({
         // The remembered way or set is still being read.
         <section data-part="tr-task" data-phase="loading" />
       ) : way === "predict" && id === "pll" ? (
-        <Predict {...props} foot={wayChoice} />
+        <Predict {...props} />
       ) : way === "attack" && (id === "pll" || id === "oll") ? (
-        <Attack key={id} {...props} set={id} foot={wayChoice} />
+        <Attack key={id} {...props} set={id} />
       ) : way === "cube" ? (
         <Suspense
           fallback={<section data-part="tr-task" data-phase="loading" />}
@@ -444,7 +511,6 @@ export function Trainers({
             view={view}
             words={words}
             set={set}
-            foot={wayChoice ?? setChoice}
             aside={handChoice}
             t={t}
             group={parsed.group}
@@ -455,7 +521,6 @@ export function Trainers({
           key={id}
           {...props}
           set={id as "pll" | "oll"}
-          foot={wayChoice}
           group={parsed.group}
         />
       )}
@@ -464,10 +529,11 @@ export function Trainers({
 }
 
 /**
- * PLL's and OLL's way to train: a segmented row while its words fit the foot, and a menu
- * plate where they would not (PLL's four in Russian at 320 px, 2026-12-15): a row that
- * scrolls hid the first way under the edge. The row's own width is kept from when it was
- * drawn, so the plate turns back into the row when the room comes back.
+ * PLL's and OLL's way to train: a segmented row while its words fit the header, two to a
+ * line where they would not (PLL's four in Russian at 320 px, 2026-12-15 and aw-52: a row
+ * that scrolls hid the first way under the edge), and a menu plate only where even two
+ * would not fit (a large text size). Each way's own width is measured whichever way the
+ * row stands, so it opens out again when the room comes back.
  */
 function WayChoice({
   ways,
@@ -481,26 +547,55 @@ function WayChoice({
   onChange: (next: Way) => void;
 }) {
   const hold = useRef<HTMLDivElement>(null);
-  const need = useRef(0);
-  const [menu, setMenu] = useState(false);
+  // One line's width and two to a line's, kept from when the row last stood.
+  const need = useRef({ one: 0, two: 0 });
+  const [fit, setFit] = useState<"row" | "wrap" | "menu">("row");
+  const menu = fit === "menu";
   useLayoutEffect(() => {
     const box = hold.current?.parentElement;
     if (!box) return;
     const check = () => {
+      if (!box.isConnected || !box.clientWidth) return;
       const row = hold.current?.querySelector<HTMLElement>(
         '[data-part="tr-way"]',
       );
-      if (row) need.current = row.scrollWidth;
-      setMenu(need.current > box.clientWidth + 1);
+      if (row) {
+        // Each way at its own width (its words, its padding, its bold copy), as it
+        // would stand in one line, whichever way it stands now.
+        const own = naturalWidths([
+          ...row.querySelectorAll<HTMLElement>('[data-part="plate-option"]'),
+        ]);
+        const style = getComputedStyle(row);
+        const frame =
+          Number.parseFloat(style.paddingLeft) +
+          Number.parseFloat(style.paddingRight);
+        need.current = {
+          one: own.reduce((sum, each) => sum + each, 0) + frame,
+          two: 2 * Math.max(0, ...own) + frame,
+        };
+      }
+      const room = box.clientWidth + 1;
+      setFit(
+        need.current.one <= room
+          ? "row"
+          : need.current.two <= room
+            ? "wrap"
+            : "menu",
+      );
     };
     check();
     const observer = new ResizeObserver(check);
     observer.observe(box);
-    void document.fonts?.ready.then(check);
+    if (document.fonts?.status === "loading")
+      void document.fonts.ready.then(check);
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={hold} data-part="tr-way-hold">
+    <div
+      ref={hold}
+      data-part="tr-way-hold"
+      data-wrap={fit === "wrap" ? "" : undefined}
+    >
       {menu ? (
         <Choice
           value={way}

@@ -229,6 +229,7 @@ it("verifies email, exchanges ordered batches, resets credentials, revokes devic
     more: false,
   });
   expect(await read(page.cursor)).toEqual({
+    account: loggedIn.id,
     cursor: page.cursor,
     more: false,
     changes: [],
@@ -383,3 +384,16 @@ it("reports unavailable email when the Worker has no sender", async () => {
     await production.close();
   }
 });
+
+it("the hourly Worker deletes expired rooms and keeps active ones", async () => {
+  worker.query(`INSERT INTO solve_room(id, expires, state) VALUES
+    ('expired', ${Date.now() - 1}, '{}'),
+    ('active', ${Date.now() + 86400000}, '{}')`);
+  const result = await fetch(
+    `${worker.origin}/cdn-cgi/local/scheduled?cron=17+*+*+*+*`,
+  );
+  expect(result.status).toBe(200);
+  expect(worker.query("SELECT id FROM solve_room ORDER BY id")).toEqual([
+    { id: "active" },
+  ]);
+}, 60000);

@@ -13,9 +13,7 @@ function barrier(ms: number): string {
  * What the last solve of an open average can still make of it, on one row (DESIGN.md
  * sections 8 and 14e): with four solves of an ao5 in, the span it can still come to,
  * `15.43 – 16.82` (thin spaces round the dash); with a target, what the last solve needs for it, `sub-12 needs 13.04`.
- * `next` names the average the span is of where another stands beside it (the window
- * of a finished one); in a round it is plainly the round's. A mean of three says only what
- * it needs: its best and worst are no news. Nothing when there is nothing to say.
+ * A mean of three shows only the time needed to meet the target.
  */
 export function PossibleFacts({
   values,
@@ -24,7 +22,6 @@ export function PossibleFacts({
   precision,
   words,
   part,
-  next = false,
 }: {
   /** The solves in, as they count, one short of the window. */
   values: readonly number[];
@@ -33,8 +30,6 @@ export function PossibleFacts({
   precision: 2 | 3;
   words: Text["averageWindow"]["possible"];
   part: string;
-  /** Names the span as the next average's: `next ao5`. */
-  next?: boolean;
 }) {
   if (values.length !== stat.n - 1) return null;
   const range =
@@ -48,7 +43,6 @@ export function PossibleFacts({
     <dl data-part={part} data-possible>
       {range && (
         <div data-fact="range">
-          {next && <dt>{words.next(`${stat.kind}${stat.n}`)}</dt>}
           <dd>
             {range.best === range.worst
               ? average(range.best)

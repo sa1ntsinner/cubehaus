@@ -23,6 +23,7 @@ export interface Grab {
   y: number;
   claimed: boolean;
   ended: boolean;
+  cancelled: boolean;
   /** The last moves, for the speed at release. */
   history: GrabSample[];
   /** When the finger lifted (`stampOf`), once it has. */
@@ -89,6 +90,7 @@ function finish(cancelled: boolean, at = performance.now()) {
   document.removeEventListener("touchend", onEnd);
   document.removeEventListener("touchcancel", onEnd);
   if (!grab) return;
+  grab.cancelled = cancelled;
   grab.ended = true;
   grab.endedAt = at;
   if (grab.claimed) grab.onEnd?.(cancelled, at);
@@ -109,6 +111,7 @@ export function startGrab(event: TouchEvent, onClaim: () => void): void {
     y: touch.clientY,
     claimed: false,
     ended: false,
+    cancelled: false,
     history: [{ y: touch.clientY, t: stampOf(event) }],
   };
   startX = touch.clientX;

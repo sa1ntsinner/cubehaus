@@ -96,7 +96,7 @@ describe("an address as a screen", () => {
   });
 
   it("names a trainer by its tab only", () => {
-    expect(trainerOf("#/trainers")).toBe("trainer:cross");
+    expect(trainerOf("#/trainers")).toBeNull();
     expect(trainerOf("#/trainers/pll/practice/attack")).toBe("trainer:pll");
     expect(trainerOf("#/trainers/f2l-left/practice")).toBe("trainer:f2l");
     expect(trainerOf("#/trainers/cmll/practice")).toBe("trainer:more");

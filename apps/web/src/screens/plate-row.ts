@@ -26,7 +26,10 @@ export function usePlateRow(
       row.toggleAttribute("data-more-start", more > 1 && view > 1);
       row.toggleAttribute("data-more-end", more > 1 && view < more - 1);
     };
+    let disposed = false;
+    let frame: number | undefined;
     const place = () => {
+      if (disposed) return;
       fit?.(row);
       edges();
       const on = plates.querySelector<HTMLElement>(":scope > [data-on]");
@@ -43,6 +46,11 @@ export function usePlateRow(
         "--plate-b",
         `${plates.offsetHeight - top - on.offsetHeight}px`,
       );
+      if (frame === undefined && !plates.hasAttribute("data-placed"))
+        frame = requestAnimationFrame(() =>
+          plates.setAttribute("data-placed", ""),
+        );
+      if (row.scrollWidth <= row.clientWidth + 1) return;
       // Keep the plate in use whole in view, with its neighbour's edge showing when there
       // is one, so the row says it goes on.
       // In the scroller's own measure (its inset round the list counts): the first plate
@@ -72,19 +80,38 @@ export function usePlateRow(
           behavior: still || first ? "instant" : "smooth",
         });
       }
-      if (!plates.hasAttribute("data-placed"))
-        // The first place is taken without a move; from the next frame on, it slides.
-        requestAnimationFrame(() => plates.setAttribute("data-placed", ""));
     };
     place();
     const observer = new ResizeObserver(place);
     observer.observe(plates);
     observer.observe(row);
     row.addEventListener("scroll", edges, { passive: true });
-    void document.fonts?.ready.then(place);
+    if (document.fonts?.status === "loading")
+      void document.fonts.ready.then(place);
     return () => {
+      disposed = true;
+      if (frame !== undefined) cancelAnimationFrame(frame);
       observer.disconnect();
       row.removeEventListener("scroll", edges);
     };
   }, [key]);
+}
+
+// Batch style changes so all natural widths come from one layout pass.
+export function naturalWidths(options: readonly HTMLElement[]) {
+  const original = options.map(({ style }) => ({
+    flex: style.flex,
+    width: style.width,
+  }));
+  for (const { style } of options) {
+    style.flex = "none";
+    style.width = "max-content";
+  }
+  try {
+    return options.map((option) => option.offsetWidth);
+  } finally {
+    options.forEach(({ style }, i) => {
+      Object.assign(style, original[i]);
+    });
+  }
 }

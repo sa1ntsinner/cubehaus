@@ -2,8 +2,8 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 // The drill's count and its results (DESIGN.md section 14a, *Enough for today*).
-const at = (state: string, more = "") =>
-  `/?state=${state}&lang=en&theme=dark&now=2026-11-22T12:00${more}#/train/pll/drill`;
+const at = (state: string, language = "en") =>
+  `/?state=${state}&lang=${language}&theme=dark&now=2026-11-22T12:00#/train/pll/drill`;
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`).first();
 const action = (page: Page, name: string) =>
@@ -147,7 +147,7 @@ test("the drill asks only for what is not done, and says when the pool is", asyn
 async function openDatedDrill(page: Page, state: string) {
   // Open the seeded database before replacing the page's clock.
   await page.goto(at(state).replace("/drill", "/learn"));
-  await expect(part(page, "train-case-list")).toBeVisible();
+  await expect(part(page, "train-case-list").first()).toBeVisible();
   await page.clock.install({ time: new Date(2026, 10, 22, 12) });
   await page.getByRole("tab", { name: "Drill", exact: true }).click();
 }
@@ -327,7 +327,7 @@ test.describe("on a phone", () => {
       page,
     }) => {
       await page.setViewportSize(size);
-      await page.goto(at("train-mastery", "&lang=ru"));
+      await page.goto(at("train-mastery", "ru"));
       await expect(part(page, "train-picture").locator("svg")).toBeVisible();
       await action(page, "train-results").tap();
       const results = page.locator('dialog[data-part="train-results"]');
@@ -374,12 +374,13 @@ test.describe("on a phone", () => {
   for (const size of [
     { width: 852, height: 393 },
     { width: 667, height: 375 },
+    { width: 320, height: 568 },
   ])
-    test(`on its side the whole drill and its choices are on the screen (${size.width}×${size.height})`, async ({
+    test(`the whole drill and its choices are on the screen (${size.width}×${size.height})`, async ({
       page,
     }) => {
       await page.setViewportSize(size);
-      await page.goto(at("train-mastery", "&lang=ru"));
+      await page.goto(at("train-mastery", "ru"));
       await expect(part(page, "train-picture").locator("svg")).toBeVisible();
       await expect(part(page, "train-drill")).toHaveAttribute(
         "data-phase",

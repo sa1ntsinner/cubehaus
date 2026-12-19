@@ -1,5 +1,19 @@
 import "../design/heat.css";
 
+// Let the first interaction finish entry without restarting it on pointer leave.
+export function finishPlot({ currentTarget }: { currentTarget: Element }) {
+  for (const animation of currentTarget.getAnimations?.({ subtree: true }) ??
+    []) {
+    if (
+      "animationName" in animation &&
+      ["progress-draw", "progress-rise", "progress-fade"].includes(
+        String(animation.animationName),
+      )
+    )
+      animation.finish();
+  }
+}
+
 /*
  * The colours of a chart of times (DESIGN.md section 14g): the five `--heat` tokens, from
  * the fastest value to the slowest. Progress, its competition line, the average window's
@@ -79,5 +93,15 @@ export function Fade({
         />
       </mask>
     </>
+  );
+}
+
+/** Move both marks together without interpolating between solves. */
+export function PlotCursor({ x, y }: { x: number; y: number }) {
+  return (
+    <g transform={`translate(${x} ${y})`} pointerEvents="none">
+      <circle r="10" data-part="progress-halo" />
+      <circle r="4.5" data-part="progress-cursor" />
+    </g>
   );
 }

@@ -64,16 +64,13 @@ type InspectAverage = (
 ) => void;
 type OpenBest = (opener: HTMLElement, byPointer: boolean) => void;
 
-/**
- * Over a phone's last times, where the faded half line stands (owner on the iPhone,
- * 2026-12-14: the dash over them "says nothing" and only opened a bare list): no mark of
- * its own, a finger's target as wide as the times' column. A tap raises the whole session
- * to its half stop; a pull up on the times takes the sheet with the finger (feel/history-grab.ts).
- */
+/** The visible shortcut shares its hit area with the upward pull. */
 function HistoryOpener({
+  short,
   label,
   onOpen,
 }: {
+  short: string;
   label: string;
   onOpen(opener: HTMLElement): void;
 }) {
@@ -86,7 +83,26 @@ function HistoryOpener({
       aria-label={label}
       title={label}
       onClick={(click) => onOpen(click.currentTarget)}
-    />
+    >
+      <span aria-hidden="true">
+        {short}
+        <svg
+          aria-hidden="true"
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="none"
+        >
+          <path
+            d="M2 8 6 4 10 8"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+    </button>
   );
 }
 
@@ -290,7 +306,7 @@ export const SolveList = memo(function SolveList({
         total.removeAttribute("data-fit-hidden");
       const shown = (part: Element) => part.getClientRects().length > 0;
       const gap = Number.parseFloat(getComputedStyle(aside).rowGap) || 0;
-      // The grabber lies over the list's faded half line and takes no room of its own.
+      // The shortcut floats over the list and takes no room of its own.
       const fixed = parts
         .filter(
           (part) =>
@@ -534,7 +550,7 @@ export const SolveList = memo(function SolveList({
           data-part="file"
           data-size-part="times"
           data-size={view.settings.sizes.times}
-          // More lines than a phone shows: its list fades out at the top (design/timer.css).
+          // The phone has more than three entries to show.
           data-more={count > 3 ? "" : undefined}
           // A pull up on the last times raises the whole session with the finger.
           data-grab={onHistory && count > 3 ? "" : undefined}
@@ -552,6 +568,7 @@ export const SolveList = memo(function SolveList({
           {onHistory && count > 3 && (
             <HistoryOpener
               label={text.sessionMenu.history}
+              short={text.language === "ru" ? "Все" : "All"}
               onOpen={(opener) => onHistory(opener, "half")}
             />
           )}

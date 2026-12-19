@@ -1026,3 +1026,25 @@ for (const { viewport, touch } of [
     expect(overlaps).toEqual([]);
     await page.close();
   });
+
+stored(
+  "a compact desktop keeps navigation clear of the penalty controls",
+  async ({ page }) => {
+    for (const width of [700, 760, 900, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 560 });
+      await page.goto("/?state=session&lang=ru&algorithms=1");
+      const nav = page.locator('[data-part="status-line"] > nav:last-child');
+      const actions = page.locator('[data-part="last-actions"]');
+      await expect(nav).toBeVisible();
+      await expect(actions).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const dock = await nav.boundingBox();
+      const penalty = await actions.boundingBox();
+      if (!dock || !penalty) throw new Error("Missing timer controls");
+      expect(dock.x + dock.width, String(width)).toBeLessThanOrEqual(penalty.x);
+      await expect(
+        page.locator('[data-action="session-switch"]'),
+      ).toBeVisible();
+    }
+  },
+);

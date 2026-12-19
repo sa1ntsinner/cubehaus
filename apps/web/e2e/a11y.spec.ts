@@ -180,6 +180,8 @@ for (const lang of ["en", "ru"] as const)
     test(`every screen passes axe in the ${theme} theme, ${lang}`, async ({
       page,
     }) => {
+      // Each screen loads and runs a full axe scan in the same test.
+      test.setTimeout(90_000);
       const goto = page.goto.bind(page);
       page.goto = (url, options) =>
         goto(

@@ -473,7 +473,7 @@ test("a goal in minutes counts its screen's time, is named by it, and is set fro
     page.locator(`li[data-part="goal"][data-goal-id="${id}"]`).first();
   // Seeded: 18 min of slow turning, 15 of PLL recognition (reached), 41 on the 3×3 timer.
   await expect(row("min-slow").locator('[data-part="goal-name"]')).toHaveText(
-    "Slow turning",
+    "Metronome",
   );
   await expect(row("min-slow")).toContainText("18 / 30 min");
   await expect(page.locator('[data-part="today-left"]')).toHaveText(
@@ -494,11 +494,11 @@ test("a goal in minutes counts its screen's time, is named by it, and is set fro
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(
     editing("min-slow").locator('[data-part="goal-name"]'),
-  ).toHaveText("Slow turning");
+  ).toHaveText("Metronome");
   await expect(editing("min-slow").locator("input")).toHaveValue("20");
   // Out of Edit, the plan as read back from the store: a count again.
   await page.locator('[data-action="today-edit"]').click();
-  await expect(row("min-slow")).toContainText("Slow turning");
+  await expect(row("min-slow")).toContainText("Metronome");
   await expect(row("min-slow")).not.toContainText("min");
   await expect(row("min-pll")).toContainText("PLL recognition");
 });

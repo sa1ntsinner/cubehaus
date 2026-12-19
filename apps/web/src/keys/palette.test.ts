@@ -47,3 +47,56 @@ test("the palette finds a command under another ending or a slip at the end", ()
   );
   expect(matchActions(actions, "xyzw", "en")).toEqual([]);
 });
+
+test("palette translates penalty aliases only when the solve can take a penalty", () => {
+  for (const word of ["плюс два", "штраф", "plus two", "penalty", "+ 2"]) {
+    expect(matchActions(actions, word, "en").map((a) => a.id)).toEqual([
+      "solve.plus2",
+    ]);
+    expect(matchActions(timerActions("333fm"), word, "ru")).toEqual([]);
+  }
+});
+test("an algorithm opens once or goes to its switch without changing saved preferences", async () => {
+  const { paletteMatches } = await import("./Palette");
+  const routes: string[] = [];
+  const open = (query: string, enabled = true) =>
+    paletteMatches(actions, query, "ru", enabled, (h) => {
+      routes.push(h);
+    });
+  const matches = open("OLL");
+  expect(matches[0]?.id).toBe("library.oll");
+  matches[0]?.run();
+  matches.find((a) => a.id === "setting.menu-oll")?.run();
+  open("точность")[0]?.run();
+  expect(routes).toEqual([
+    "#/train/oll/learn",
+    "#/settings/find/menu-oll",
+    "#/settings/find/precision",
+  ]);
+  expect(open("OLL", false).some((a) => a.id === "library.oll")).toBe(false);
+  expect(open("скрыть OLL").some((a) => a.id === "library.oll")).toBe(false);
+  expect(open("штраф").map((a) => a.id)).toEqual(["solve.plus2"]);
+});
+test("the palette keeps controls device-aware and resolves family shortcuts to real routes", async () => {
+  const { paletteMatches } = await import("./Palette");
+  const paths: string[] = [];
+  const search = (q: string, timed = true) =>
+    paletteMatches(
+      actions,
+      q,
+      "en",
+      true,
+      (h) => {
+        paths.push(h);
+      },
+      timed,
+    );
+  for (const q of ["LS", "OLLCP", "CMLL", "Bluetooth"]) search(q)[0]?.run();
+  expect(paths).toEqual([
+    "#/train/ls-right/learn",
+    "#/train/ollcp/learn",
+    "#/train/cmll/learn",
+    "#/settings/find/timerInput",
+  ]);
+  expect(search("Bluetooth", false)).toEqual([]);
+});

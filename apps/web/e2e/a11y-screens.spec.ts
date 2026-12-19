@@ -254,6 +254,7 @@ const screens: Screen[] = [
     size: phone,
     open: async (page) => {
       await page.goto(at("progress", "#/progress"));
+      await page.locator('[data-action="progress-details"]').click();
       await page
         .locator('[data-part="progress-calendar"]')
         .scrollIntoViewIfNeeded();
@@ -264,6 +265,7 @@ const screens: Screen[] = [
     name: "progress, a target",
     open: async (page) => {
       await page.goto(at("progress-target", "#/progress"));
+      await page.locator('[data-action="progress-details"]').click();
       await expect(part(page, "progress-target")).toBeVisible();
     },
   },

@@ -3,7 +3,9 @@ import { crossAnswers } from "@cubehaus/algs/cross";
 import { type CubeState, cubeState, type Face } from "@cubehaus/cube";
 import { renameTurns } from "@cubehaus/cube/holding";
 import { describe, expect, it } from "vitest";
-import { adviseSolve, heldFor, splitSolve } from "./solve-advice";
+import { texts } from "../text";
+import { crossOrder } from "./cross-order";
+import { adviseSolve, heldFor, planSolve, splitSolve } from "./solve-advice";
 
 const SCRAMBLE = "R2 D' B2 U F2 L2 D' R2 U' B2 U2 F' D' L' B R' U L2 F2 R' U'";
 const FACES: readonly Face[] = ["U", "L", "F", "R", "B", "D"];
@@ -134,6 +136,59 @@ describe("advice after a solve", () => {
     expect(advice.next?.slot).not.toBe(advice.first?.slot);
   });
 
+  it("of two first pairs as quick, takes the one that leaves the better pair, and says why", async () => {
+    const plan = (scramble: string) =>
+      planSolve({ scramble, solution: null, holding: "DF", colours: ["U"] });
+    for (const [scramble, slot, tie] of [
+      // The base's quickest leaves the better pair: it stays first.
+      [
+        "R' U F U' R' U F' R2 U' F U' F' R U' R2 U' R2 U F2 U'",
+        "BR",
+        { other: "FR", why: "joined", next: "FR" },
+      ],
+      [
+        "U B U' D2 B' U2 R2 B' L2 B2 U' F2 L2 R' B' U' R2 F2 D' L2",
+        "FR",
+        { other: "FL", why: "easy", next: "FL" },
+      ],
+      // The base ranked FR a hair quicker, but BR leaves FL joined: BR goes first, and
+      // "then" follows from BR.
+      [
+        "F2 R2 B' D' R2 F' R' D B R' F2 B' D' B2 D2 F' D' R' D2 L",
+        "BR",
+        { other: "FR", why: "joined", next: "FL" },
+      ],
+    ] as const) {
+      const advice = await plan(scramble);
+      expect(advice.first?.slot, scramble).toBe(slot);
+      expect(advice.first?.tie, scramble).toEqual(tie);
+      expect(advice.next?.slot, scramble).toBe(tie.next);
+    }
+    // Two as quick that differ only in moves: no word, the numbers show it.
+    const moves = await plan(
+      "R F R' U R U' D' B U2 L2 D2 F B2 R D2 F' U L2 R' U",
+    );
+    expect(moves.first?.slot).toBe("BL");
+    expect(moves.first?.tie).toBeUndefined();
+  });
+
+  it("puts the reason in one short line in both languages", () => {
+    expect(
+      texts.en.advice.sameTime(
+        "FR",
+        "BR",
+        texts.en.advice.tieWhy.joined("FR", "BL"),
+      ),
+    ).toBe("FR or BR: same time; FR leaves BL's pair joined");
+    expect(
+      texts.ru.advice.sameTime(
+        "BL",
+        "FR",
+        texts.ru.advice.tieWhy.easy("BL", "FR"),
+      ),
+    ).toBe("BL или FR: время то же; BL оставляет лёгкую пару FR");
+  });
+
   it("names an X-cross missed only when it was at most a turn over the cross made", async () => {
     const lines = await baseSolve();
     for (const padded of [false, true]) {
@@ -173,5 +228,61 @@ describe("advice after a solve", () => {
       colours: ["U"],
     });
     expect(advice.kind).toBe("none");
+  });
+});
+
+describe("which of the cross and the X-cross leads", () => {
+  const cross = {
+    colour: "D",
+    front: "F",
+    moves: "U R2 F",
+    seconds: 0.3,
+    turns: 3,
+  } as const;
+  const xcross = (turns: number) => ({
+    ...cross,
+    slot: "BL" as const,
+    crossTurns: 3,
+    turns,
+    moves: "x ".repeat(turns).trim(),
+  });
+
+  it("keeps the cross first where the X-cross costs two moves more", () => {
+    expect(crossOrder({ cross, xcross: null })).toBe("cross");
+    expect(crossOrder({ cross, xcross: xcross(5) })).toBe("cross");
+  });
+
+  it("leads with an X-cross one move over, and shows it alone where it costs none", () => {
+    expect(crossOrder({ cross, xcross: xcross(4) })).toBe("xcross-first");
+    expect(crossOrder({ cross, xcross: xcross(3) })).toBe("xcross-only");
+    expect(crossOrder({ cross: null, xcross: xcross(4) })).toBe("xcross-only");
+  });
+
+  it("plans the first pair after an X-cross that leads, never its own pair", async () => {
+    const scramble = "R2 F' U' R U2 F2 R' F2 R2 U2 R2 U2 R' F2 U2 F2 R U2 F R'";
+    // Yellow: the X-cross with BL is the cross's own moves.
+    const free = await planSolve({
+      scramble,
+      solution: null,
+      holding: "DF",
+      colours: ["D"],
+    });
+    if (free.kind !== "plan" || !free.xcross) throw new Error("no xcross");
+    expect(free.xcross.moves).toBe(free.cross?.moves);
+    expect(crossOrder(free)).toBe("xcross-only");
+    expect(free.first?.slot).not.toBe(free.xcross.slot);
+    // White: the X-cross with FR is one move over the cross.
+    const near = await planSolve({
+      scramble,
+      solution: null,
+      holding: "DF",
+      colours: ["U"],
+    });
+    if (near.kind !== "plan" || !near.xcross || !near.cross)
+      throw new Error("no xcross");
+    expect(near.xcross.turns - near.cross.turns).toBe(1);
+    expect(crossOrder(near)).toBe("xcross-first");
+    expect(near.first?.slot).not.toBe(near.xcross.slot);
+    expect(near.next?.slot).not.toBe(near.xcross.slot);
   });
 });

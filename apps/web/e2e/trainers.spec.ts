@@ -145,14 +145,16 @@ async function xcrossByEntry(
 }
 
 test.describe("on a desktop", () => {
-  test("the trainers are their own place: reached from the timer, nothing leads to Algorithms, and Space starts no attempt there", async ({
+  test("the trainers are their own place: reached from the timer, exercises and the library have separate links, and Space starts no attempt there", async ({
     page,
   }) => {
     await page.goto("/");
     await expect(sessionButton(page)).toBeEnabled();
     await action(page, "trainers").click();
     await expect(page).toHaveURL(/#\/trainers/);
-    await expect(page.locator("h1")).toHaveText("Trainers");
+    await expect(page.locator("h1")).toHaveText("Practice");
+    await expect(part(page, "practice-home")).toBeVisible();
+    await page.locator('[data-action="trainer"][data-trainer="cross"]').click();
     // No choice of puzzle or of Algorithms' sets here (2026-12-05, the owner: picking a
     // puzzle in Trainers moved him into Algorithms).
     await expect(action(page, "train-puzzle")).toHaveCount(0);
@@ -173,6 +175,8 @@ test.describe("on a desktop", () => {
     // After going from trainer to trainer, Escape is still the way to the timer.
     await open(page, "pll");
     await open(page, "oll", "guide");
+    await page.keyboard.press("Escape");
+    await expect(part(page, "practice-home")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("main[data-part='train']")).toHaveCount(0);
     await expect(page.locator("main[data-phase]")).toBeVisible();
@@ -199,7 +203,11 @@ test.describe("on a desktop", () => {
     await link.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#\/trainers/);
+    await expect(part(page, "practice-home")).toBeVisible();
+    await page.locator('[data-action="trainer"][data-trainer="cross"]').click();
     await expect(task(page, "cross")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(part(page, "practice-home")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator("main[data-part='train']")).toHaveCount(0);
   });
@@ -992,6 +1000,16 @@ test.describe("on a desktop", () => {
     await action(page, "tr-open-case").click();
     await expect(page).toHaveURL(/#\/train\/pll\/learn/);
     await expect(part(page, "train-case").locator("h2")).toHaveText(now);
+    await action(page, "train-close").click();
+    await expect(section).toHaveAttribute("data-phase", "wrong");
+    await expect(part(page, "tr-verdict")).toContainText(now);
+    await expect(part(page, "tr-verdict")).toContainText(wrong);
+    await action(page, "tr-open-case").click();
+    await expect(part(page, "train-case").locator("h2")).toHaveText(now);
+    await page.goBack();
+    await expect(section).toHaveAttribute("data-phase", "wrong");
+    await action(page, "tr-next").click();
+    await expect(section).toHaveAttribute("data-phase", "ask");
   });
 
   test("OLL at one look: by number, within a group", async ({ page }) => {
@@ -1480,10 +1498,13 @@ test.describe("on a phone", () => {
     await expect(page.locator("[data-trainer]")).toHaveCount(0);
     await page.goto("/");
     await action(page, "trainers").tap();
+    await expect(part(page, "practice-home")).toBeVisible();
+    await page.locator('[data-action="trainer"][data-trainer="cross"]').click();
     await expect(task(page, "cross")).toBeVisible();
     // The first pair's tracking is a part of F2L since 2026-12-16.
     await page.locator('[data-action="trainer"][data-trainer="f2l"]').tap();
-    await page.locator('[data-action="trainer"][data-trainer="pair"]').tap();
+    await page.locator('[data-action="f2l-stage"]').tap();
+    await page.locator('[role="option"][data-value="track"]').tap();
     await expect(task(page, "pair")).toHaveAttribute("data-phase", "plan");
     expect(
       await page.evaluate(
@@ -1491,6 +1512,8 @@ test.describe("on a phone", () => {
       ),
     ).toBeLessThanOrEqual(0);
     await action(page, "train-close").tap();
+    await expect(part(page, "practice-home")).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(page.locator("main[data-part='train']")).toHaveCount(0);
     await expect(page).not.toHaveURL(/#\/train/);
   });
@@ -1511,6 +1534,10 @@ test.describe("on a phone", () => {
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size.width);
       await link.tap();
+      await expect(part(page, "practice-home")).toBeVisible();
+      await page
+        .locator('[data-action="trainer"][data-trainer="cross"]')
+        .click();
       await expect(task(page, "cross")).toBeVisible();
     }
   });

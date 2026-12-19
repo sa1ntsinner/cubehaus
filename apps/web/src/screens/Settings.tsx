@@ -7,6 +7,7 @@ import {
 import { type FaceLetter, frontsFor } from "@cubehaus/cube/holding";
 import {
   type CSSProperties,
+  Fragment,
   type KeyboardEvent,
   lazy,
   type ReactNode,
@@ -28,13 +29,23 @@ import { ActivityRows } from "../activity/ActivityRows";
 import type { AppState, AppView } from "../app-state";
 import type { BackupMeta, NativeBackups } from "../db/native";
 import { HardwareRows } from "../hardware/HardwareRows";
+import { setTimerButton, useTimerButton } from "../input/activation";
+import {
+  type MenuId,
+  optionalTrainers,
+  shortcuts,
+  standardSets,
+  validHiddenMenus,
+} from "../menu-visibility";
 import { backToTimer, replaceRoute } from "../navigation";
 import type { HostPad } from "../pad/host";
 import { PairingRows } from "../pad/PairingRows";
 import type { SocialClient } from "../social/client";
 import { PHONE_APP_BETA, PHONE_APP_URL, supportLinks } from "../support-config";
+import { BackupStamp } from "./BackupStamp";
 import { Choice } from "./Choice";
 import { Group } from "./SettingsGroup";
+import { findSettings } from "./settings-find";
 import "../design/settings.css";
 
 import { ACCENTS } from "../accent";
@@ -84,7 +95,7 @@ import {
 } from "../view-size";
 import { Back } from "./Back";
 import { type DataControl, useDataFiles } from "./data-files";
-import { ImportPreviewPanel } from "./Import";
+import { ImportPreviewPanel, UndoImport } from "./Import";
 import { Segmented } from "./Segmented";
 import { Stepper, Switch } from "./Switch";
 import { Tabs } from "./Tabs";
@@ -797,6 +808,7 @@ export function Settings({
   const phone = useSyncExternalStore(watchTouchPhone, isTouchPhone);
   const keys = useSyncExternalStore(watchKeys, keysShown);
   const wide = useSyncExternalStore(watchWide, isWide);
+  const [menusOpen, setMenusOpen] = useState(false);
   const [hardwareSheet, setHardwareSheet] = useState(false);
   const [resetAsking, setResetAsking] = useState(false);
   const [resetDone, setResetDone] = useState(false);
@@ -864,6 +876,120 @@ export function Settings({
   const enabled =
     view.dbState?.kind === "persistent" || view.dbState?.kind === "memory";
   const timed = eventInfo(session?.event ?? "333").kind === "time";
+  const [query, setQuery] = useState("");
+  const [jump, setJump] = useState<{
+    key: string;
+    section: SettingsSection;
+  } | null>(null);
+  const searchLabel =
+    words.language === "ru" ? "Поиск по настройкам" : "Search settings";
+  const requested = /^#\/settings\/find\/([a-zA-Z0-9.-]+)$/.exec(route)?.[1];
+  const results = findSettings(words, requested ?? query, {
+    phone,
+    bindings: keys,
+  }).filter(({ key, section }) => {
+    if (requested && key !== requested) return false;
+    if (
+      key.startsWith("theme-") &&
+      (values.theme !== "custom" || !view.customTheme)
+    )
+      return false;
+    if (
+      key.startsWith("menu-") &&
+      values.minimalToolbar &&
+      shortcuts.some((id) => key === `menu-${id}`)
+    )
+      return false;
+    if (!sections.includes(section)) return false;
+    switch (key) {
+      case "gestures":
+        return isTouchScreen();
+      case "commands":
+      case "keyboard-reset":
+        return keys && !phone;
+      case "phone-app":
+        return !inPhoneApp();
+      case "theme-strength":
+        return !!view.customTheme?.image;
+      case "reset-averages":
+        return Object.hasOwn(
+          values.statSlots,
+          slotKey(session?.event ?? "333", values.layout),
+        );
+      case "backup-folder":
+      case "backup-last":
+        return view.dbState?.kind === "persistent" && !!view.dbState.backups;
+      case "earlier":
+        return (
+          view.dbState?.kind === "persistent" && !!view.dbState.mergeEarlier
+        );
+      case "apart":
+        return offersApart;
+      case "crossColours":
+        return session?.event === "333" && values.cross === "assigned";
+      case "startMode":
+        return keys && values.timerInput === "keys";
+      case "awake":
+        return canKeepAwake();
+      case "vibration":
+        return inPhoneApp();
+      case "hardware":
+        return timed && values.timerInput !== "keys";
+      case "phone-pad":
+        return !phone;
+      case "training":
+      case "cross":
+        return session?.event === "333";
+      case "splits":
+        return session && allowsSplits(session.event, values.entry);
+      case "entry":
+        return session && timed;
+      case "smartCube":
+      case "timerInput":
+        return timed;
+      case "inspection":
+        return session && eventInfo(session.event).inspectionMs !== null;
+      default:
+        return true;
+    }
+  });
+  const openSetting = (item: (typeof results)[number]) => {
+    setQuery("");
+    if (item.key === "account") {
+      location.hash = "#/settings/account";
+      return;
+    }
+    setJump(item);
+    if (item.key === "menus" || item.key.startsWith("menu-"))
+      setMenusOpen(true);
+    if (section !== item.section) replaceRoute(`#/settings/${item.section}`);
+  };
+  const targetSection = requested ? results[0]?.section : undefined;
+  useLayoutEffect(() => {
+    if (!requested) return;
+    if (targetSection) {
+      setJump({ key: requested, section: targetSection });
+      if (requested === "menus" || requested.startsWith("menu-"))
+        setMenusOpen(true);
+    }
+    replaceRoute(`#/settings/${targetSection ?? section}`);
+  }, [requested, targetSection, section]);
+  useLayoutEffect(() => {
+    if (!jump || jump.section !== section || requested) return;
+    const row = document.querySelector<HTMLElement>(
+      jump.key.startsWith("binding-")
+        ? `#settings-panel [data-binding="${jump.key.slice(8)}"]`
+        : jump.key === "support"
+          ? "#settings-support"
+          : `#settings-panel [data-setting="${jump.key}"]`,
+    );
+    if (row) {
+      row.tabIndex = -1;
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+    setJump(null);
+  }, [jump, section, requested]);
   const picker = useRef<HTMLInputElement>(null);
   const restorePicker = useRef<HTMLInputElement>(null);
   // The control a preview or a refused file came from takes the keyboard back once the
@@ -903,6 +1029,17 @@ export function Settings({
           <p data-part="data-result" data-from={control} role="status">
             {files.message.text}
           </p>
+        </li>
+      )}
+      {control === "import" && !files.pending && files.lastImport && (
+        <li data-part="data-under">
+          <UndoImport
+            key={files.lastImport.token}
+            name={files.lastImport.name}
+            words={words}
+            disabled={busy || !importEnabled}
+            onUndo={() => void files.undoImport(files.lastImport?.token)}
+          />
         </li>
       )}
       {files.pending?.via === control && (
@@ -996,6 +1133,32 @@ export function Settings({
         onChange={onChange}
       />
     ));
+  const menuSwitch = (id: MenuId, label: string) => {
+    const hidden = values.hiddenMenus;
+    const visible = !hidden.includes(id);
+    const last =
+      visible &&
+      standardSets.every((each) => each === id || hidden.includes(each));
+    return (
+      <Fragment key={id}>
+        {row(`menu-${id}`, label, (control) => (
+          <Switch
+            id={control}
+            disabled={!enabled || last}
+            checked={visible}
+            onChange={(on) =>
+              void app.setSetting("hiddenMenus", (current) => {
+                const next = on
+                  ? current.filter((each) => each !== id)
+                  : [...current, id];
+                return validHiddenMenus(next) ? next : current;
+              })
+            }
+          />
+        ))}
+      </Fragment>
+    );
+  };
   const segmentedRow = <Id extends string>(
     key: string,
     label: string,
@@ -1060,6 +1223,7 @@ export function Settings({
     canKeepAwake() &&
     switchRow("awake", t.awake, values.awake, (on) => set("awake", on));
   // The phone app's haptics: a row only where there are any (section 15a).
+  const timerButton = useTimerButton();
   const vibrationRow =
     inPhoneApp() &&
     switchRow("vibration", t.vibration, values.vibration, (on) =>
@@ -1374,8 +1538,47 @@ export function Settings({
           {t.busy}
         </p>
       )}
-      <div data-part="settings-body">
+      <div
+        data-part="settings-body"
+        data-searching={query.trim() ? true : undefined}
+      >
         <nav data-part="settings-nav" aria-label={t.title}>
+          <input
+            type="search"
+            data-action="find-setting"
+            placeholder={searchLabel}
+            aria-label={searchLabel}
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                setQuery("");
+              }
+              if (event.key === "Enter" && results[0]) {
+                event.preventDefault();
+                openSetting(results[0]);
+              }
+            }}
+          />
+          {query.trim() &&
+            (results.length ? (
+              <ul data-part="settings-results">
+                {results.map((item) => (
+                  <li key={item.key}>
+                    <button type="button" onClick={() => openSetting(item)}>
+                      <span>{item.label}</span>
+                      <small>{t.sections[item.section]}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p role="status">
+                {words.language === "ru" ? "Ничего не найдено" : "No results"}
+              </p>
+            ))}
           <Tabs
             part="settings-sections"
             ids={sections}
@@ -1595,6 +1798,14 @@ export function Settings({
               </Group>
               {(vibrationRow || awakeRow || algorithmsRow) && (
                 <Group id="device">
+                  {switchRow(
+                    "timer-button",
+                    words.language === "ru"
+                      ? "Кнопка таймера без удержания"
+                      : "Timer button without holding",
+                    timerButton,
+                    setTimerButton,
+                  )}
                   {vibrationRow}
                   {awakeRow}
                   {algorithmsRow}
@@ -1649,6 +1860,12 @@ export function Settings({
                   (id) => t.layouts[id],
                   (picked) => set("layout", picked),
                 )}
+                {switchRow(
+                  "minimalToolbar",
+                  t.minimalToolbar,
+                  values.minimalToolbar,
+                  (on) => set("minimalToolbar", on),
+                )}
                 {recordCueRow}
                 {todayRow}
                 {resetAveragesRow}
@@ -1660,7 +1877,60 @@ export function Settings({
                   (id) => t.languages[id],
                   (picked) => set("language", picked),
                 )}
+                <li data-setting="menus" data-row="link">
+                  <button
+                    type="button"
+                    data-action="customize-menus"
+                    aria-expanded={menusOpen}
+                    onClick={() => setMenusOpen(!menusOpen)}
+                  >
+                    <span>{t.menus}</span>
+                    <span
+                      data-part="row-mark"
+                      data-kind="in"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </li>
               </Group>
+              {menusOpen && (
+                <>
+                  {!values.minimalToolbar && (
+                    <Group id="timer-menus" title={t.timerMenus}>
+                      {shortcuts.map((id) =>
+                        menuSwitch(
+                          id,
+                          {
+                            train: words.train.title,
+                            trainers: words.train.trainers,
+                            today: words.mark.today,
+                            progress: words.progress.title,
+                          }[id],
+                        ),
+                      )}
+                    </Group>
+                  )}
+                  <Group id="set-menus" title={t.setMenus}>
+                    {standardSets.map((id) =>
+                      menuSwitch(
+                        id,
+                        {
+                          pll: "PLL",
+                          oll: "OLL / OLLCP",
+                          coll: "COLL / CMLL",
+                          f2l: "F2L",
+                          ls: "LS",
+                        }[id],
+                      ),
+                    )}
+                  </Group>
+                  <Group id="trainer-menus" title={words.train.trainers}>
+                    {optionalTrainers.map((id) =>
+                      menuSwitch(id, t.trainerMenus[id]),
+                    )}
+                  </Group>
+                </>
+              )}
               <Group id="hand" title={t.groups.hand}>
                 {holdingTopRow}
                 {holdingFrontRow}
@@ -1711,6 +1981,13 @@ export function Settings({
                   </button>
                 </li>
                 {under("backup")}
+                {!backupsHere && (
+                  <BackupStamp
+                    words={words}
+                    busy={busy}
+                    preview={(file) => files.choose(file, "restore")}
+                  />
+                )}
                 <li data-setting="restore">
                   <span id="data-restore">{t.restore}</span>
                   <label

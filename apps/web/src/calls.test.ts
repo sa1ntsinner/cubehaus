@@ -120,3 +120,17 @@ describe("inspection calls", () => {
     expect(wordOffset(atOnce, rate)).toBe(0);
   });
 });
+
+test("the vibration switch mutes both inspection signals independently of audio", () => {
+  const log: string[] = [];
+  const caller = createCaller(
+    () => ({ mode: "tick", language: "en", vibration: false }),
+    {
+      noise: () => log.push("tick"),
+      vibrate: () => log.push("buzz"),
+    },
+  );
+  caller.call(8);
+  caller.call(12);
+  expect(log).toEqual(["tick", "tick"]);
+});

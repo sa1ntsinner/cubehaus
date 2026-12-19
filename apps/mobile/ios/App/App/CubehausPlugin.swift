@@ -1,3 +1,4 @@
+import CryptoKit
 import Capacitor
 import UIKit
 import WidgetKit
@@ -12,12 +13,14 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "CubehausPlugin"
     public let jsName = "Cubehaus"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "feedbackPolicy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "appearance", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "reducedTransparency", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "shareText", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "keepProtectedCopy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepCopy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copySettled", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "copyInfo", returnType: CAPPluginReturnPromise),
@@ -77,10 +80,23 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    private var feedbackEnabled = true
+    private var patternID = UUID()
+
+    @objc func feedbackPolicy(_ call: CAPPluginCall) {
+        let enabled = call.getBool("enabled")
+        DispatchQueue.main.async {
+            if let enabled { self.feedbackEnabled = enabled }
+            self.patternID = UUID()
+            call.resolve()
+        }
+    }
+
     @objc func haptic(_ call: CAPPluginCall) {
         if let style = call.getString("style") {
             let prepareOnly = call.getBool("prepare") ?? false
             DispatchQueue.main.async {
+                guard self.feedbackEnabled else { call.resolve(); return }
                 if prepareOnly {
                     self.prepare(style)
                 } else {
@@ -92,11 +108,16 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let pattern = (call.getArray("pattern") as? [NSNumber] ?? []).map(\.doubleValue)
         DispatchQueue.main.async {
+            guard self.feedbackEnabled else { call.resolve(); return }
+            let id = UUID()
+            self.patternID = id
             var at = 0.0
             for (index, ms) in pattern.enumerated() {
                 if index % 2 == 0 {
                     let style: UIImpactFeedbackGenerator.FeedbackStyle = ms <= 15 ? .light : .medium
                     DispatchQueue.main.asyncAfter(deadline: .now() + at / 1000) {
+                        guard self.feedbackEnabled, self.patternID == id,
+                              UIApplication.shared.applicationState == .active else { return }
                         self.impact(style)
                     }
                 }
@@ -239,6 +260,9 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
     override public func load() {
         Self.live = self
         NotificationCenter.default.addObserver(
+            self, selector: #selector(interruptFeedback),
+            name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(
             self, selector: #selector(didEnterBackground),
             name: UIApplication.didEnterBackgroundNotification, object: nil)
         NotificationCenter.default.addObserver(
@@ -249,11 +273,16 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
             name: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil)
     }
 
+    @objc private func interruptFeedback() {
+        patternID = UUID()
+    }
+
     @objc private func willEnterForeground() {
         endLeaving()
     }
 
     @objc private func didEnterBackground() {
+        patternID = UUID()
         guard leaving == .invalid else { return }
         leaving = UIApplication.shared.beginBackgroundTask(withName: "cubehaus leaving") { [weak self] in
             self?.endLeaving()
@@ -266,6 +295,12 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
         leaving = .invalid
     }
 
+    /// A distinct entry point prevents updated pages from calling an older
+    /// shell's unprotected writer. Old pages still reach the protected path.
+    @objc func keepProtectedCopy(_ call: CAPPluginCall) {
+        keepCopy(call)
+    }
+
     /// Writes the copy whole and then moves it into place.
     @objc func keepCopy(_ call: CAPPluginCall) {
         guard let text = call.getString("text"), let url = copyURL else {
@@ -273,7 +308,10 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         do {
-            try Data(text.utf8).write(to: url, options: .atomic)
+            let marker = try FileManager.default.url(
+                for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+            ).appendingPathComponent("cubehaus-copy-marker")
+            try HistoryCopy.save(Data(text.utf8), to: url, marker: marker)
             call.resolve()
         } catch {
             call.reject("could not write the copy")
@@ -290,6 +328,37 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// How many solves the copy holds (0 when there is no copy or it cannot be read).
     @objc func copyInfo(_ call: CAPPluginCall) {
+        if let name = call.getString("recoveryFile") {
+            guard let url = copyURL,
+                  let text = try? HistoryCopy.recovery(name, live: url) else {
+                call.reject("could not read the recovery file")
+                return
+            }
+            call.resolve(["text": text])
+            return
+        }
+        if call.getBool("metadataOnly") == true {
+            // The writer puts exportedAt before tables. Read only the JSON envelope.
+            guard let url = copyURL else { call.resolve(); return }
+            let recovery = HistoryCopy.recoveryFiles(url)
+            guard let file = try? FileHandle(forReadingFrom: url) else {
+                call.resolve(["recovery": recovery])
+                return
+            }
+            defer { try? file.close() }
+            guard let prefix = try? file.read(upToCount: 512),
+                  let end = prefix.range(of: Data(",\"tables\":".utf8)),
+                  let envelope = try? JSONSerialization.jsonObject(
+                      with: Data(prefix[..<end.lowerBound]) + Data("}".utf8)
+                  ) as? [String: Any],
+                  envelope["format"] as? String == "cubehaus",
+                  let date = envelope["exportedAt"] as? NSNumber else {
+                call.resolve(["recovery": recovery])
+                return
+            }
+            call.resolve(["exportedAt": date.doubleValue, "recovery": recovery])
+            return
+        }
         guard let url = copyURL, let data = try? Data(contentsOf: url),
             let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let tables = doc["tables"] as? [String: Any]
@@ -309,8 +378,12 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         do {
-            try Data(json.utf8).write(to: url, options: .atomic)
-            WidgetCenter.shared.reloadAllTimelines()
+            let data = Data(json.utf8)
+            let changes = WidgetChanges.kinds(try? Data(contentsOf: url), data)
+            if !changes.isEmpty {
+                try data.write(to: url, options: .atomic)
+                for kind in changes { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+            }
             call.resolve()
         } catch {
             call.reject("could not write the snapshot")
@@ -388,8 +461,16 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
             return "#/pad/" + code
         }
         guard url.scheme == "cubehaus" else { return nil }
+        if url.host == "rooms", url.absoluteString == "cubehaus://rooms" + url.path,
+           url.path.range(of: "^/[a-f0-9]{32}$", options: .regularExpression) != nil {
+            return "#/rooms" + url.path
+        }
         if url.host == "capture", url.path.isEmpty { return "#/capture" }
-        guard url.host == "train" else { return nil }
+        guard url.host == "train", url.absoluteString == "cubehaus://train" + url.path else { return nil }
+        let lesson = "^/f2l/learn/(?:v1/f2l(?:-back)?(?:-left)?-[0-9]{4}/[0-3]|scdb/(?:[1-9]|[1-3][0-9]|4[01])/(?:FR|FL|BR|BL))$"
+        if url.path.range(of: lesson, options: .regularExpression) != nil {
+            return "#/train" + url.path
+        }
         let route = "#/train" + url.path
         return route.range(of: "^#/train/[a-z0-9-]+/drill$", options: .regularExpression) == nil
             ? nil : route
@@ -408,7 +489,10 @@ public class CubehausPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         // The route matched the pattern in `route(of:)`: no quote or backslash in it.
-        plugin.bridge?.webView?.evaluateJavaScript("location.hash = '\(route)'")
+        plugin.bridge?.webView?.evaluateJavaScript("""
+            if (window.dispatchEvent(new CustomEvent('cubehaus-open-route',
+                { detail: '\(route)', cancelable: true }))) location.hash = '\(route)';
+            """)
     }
 
     /// The route the app was opened with ("" when none); later ones set the hash.
@@ -442,5 +526,90 @@ extension UIColor {
             c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
         }
         return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+}
+
+/// Only this installation's last verified file can be replaced in place. The
+/// marker lives outside Documents and does not migrate with a device backup.
+enum HistoryCopy {
+    private static let lock = NSLock()
+    private enum Failure: Error { case invalid, full, verification }
+    private static func slots(_ live: URL) -> [URL] {
+        (1...3).map {
+            live.deletingLastPathComponent().appendingPathComponent("cubehaus-recovery-\($0).json")
+        }
+    }
+
+    static func recoveryFiles(_ live: URL) -> [String] {
+        slots(live).filter { FileManager.default.fileExists(atPath: $0.path) }.map(\.lastPathComponent)
+    }
+
+    static func recovery(_ name: String, live: URL) throws -> String {
+        guard let file = slots(live).first(where: { $0.lastPathComponent == name }),
+              try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        else { throw Failure.invalid }
+        return try String(contentsOf: file, encoding: .utf8)
+    }
+
+    private static func read(_ url: URL) throws -> Data? {
+        do { return try Data(contentsOf: url) }
+        catch CocoaError.fileReadNoSuchFile { return nil }
+    }
+
+    // Never evict an unresolved recovery file. A retry after interruption
+    // reuses the same bytes. New files are published only after verification.
+    private static func protect(_ old: Data, live: URL) throws {
+        var free: URL?
+        for slot in slots(live) {
+            if let data = try read(slot) {
+                if data == old { return }
+            } else if free == nil { free = slot }
+        }
+        guard let free else { throw Failure.full }
+        let temp = free.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        try old.write(to: temp, options: .withoutOverwriting)
+        guard try read(temp) == old else { throw Failure.verification }
+        try FileManager.default.moveItem(at: temp, to: free)
+        guard try read(free) == old else { throw Failure.verification }
+    }
+
+    static func save(_ data: Data, to live: URL, marker: URL) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let document = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              document["format"] as? String == "cubehaus",
+              let tables = document["tables"] as? [String: Any],
+              let rows = tables["solve"] as? [[String: Any]],
+              let anchor = rows.first?["id"] as? String, !anchor.isEmpty
+        else { throw Failure.invalid }
+        if let old = try read(live), old != data {
+            let previous = try read(marker)
+            let digest = Data(SHA256.hash(data: old))
+            let id = previous.flatMap { String(data: $0.dropFirst(digest.count), encoding: .utf8) }
+            if previous?.prefix(digest.count) != digest || id == nil ||
+                !rows.contains(where: { $0["id"] as? String == id }) {
+                try protect(old, live: live)
+            }
+        }
+        try data.write(to: live, options: .atomic)
+        guard try read(live) == data else { throw Failure.verification }
+        try (Data(SHA256.hash(data: data)) + Data(anchor.utf8)).write(to: marker, options: .atomic)
+    }
+}
+
+enum WidgetChanges {
+    static func kinds(_ previous: Data?, _ current: Data) -> [String] {
+        let all = ["TimesWidget", "TrainerWidget"]
+        guard let previous else { return all }
+        if previous == current { return [] }
+        guard let old = try? JSONSerialization.jsonObject(with: previous) as? [String: NSObject],
+              let new = try? JSONSerialization.jsonObject(with: current) as? [String: NSObject],
+              old["language"] == new["language"], old["version"] == new["version"]
+        else { return all }
+        var changes: [String] = []
+        if old["times"] != new["times"] { changes.append("TimesWidget") }
+        if old["trainer"] != new["trainer"] { changes.append("TrainerWidget") }
+        return changes
     }
 }

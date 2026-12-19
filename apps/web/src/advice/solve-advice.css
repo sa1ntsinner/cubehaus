@@ -8,23 +8,142 @@
   grid-column: 1 / -1;
   margin-top: var(--s3);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   row-gap: var(--s2);
   min-width: 0;
 }
 [data-part="solve-advice"] > h2 {
+  position: relative;
+  min-width: 0;
   margin: 0;
   font-size: calc(15px * var(--ts, 1));
   font-weight: 600;
   color: var(--dim);
 }
-[data-part="advice-quiet"],
-[data-part="advice-clean"] {
+/* Closed, one line of one height whatever it says (working, done, clean): nothing under
+   it moves when the advice comes in. Its title, then the steps that have a line. */
+:is([data-action="advice-open"], [data-part="advice-head"]) {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  height: 44px;
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  white-space: nowrap;
+}
+[data-action="advice-open"] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-action="advice-open"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+[data-part="advice-title"] {
+  flex: none;
+}
+[data-part="advice-summary"] {
+  min-width: 0;
+  font-weight: 500;
+  color: var(--ink);
+}
+[data-part="advice-summary"]::before {
+  content: "· " / "";
   color: var(--dim);
 }
-[data-part="advice-clean"] {
+[data-part="advice-summary"][data-clean] {
   color: var(--pb);
   font-weight: 600;
+}
+[data-part="advice-fold"] {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--dim);
+}
+[data-part="advice-fold"] > svg {
+  width: 16px;
+  height: 16px;
+  transition: rotate 160ms var(--ease);
+}
+[data-action="advice-open"][aria-expanded="true"]
+  [data-part="advice-fold"]
+  > svg {
+  rotate: 180deg;
+}
+@media (hover: hover) {
+  [data-action="advice-open"]:hover [data-part="advice-summary"],
+  [data-action="advice-open"]:hover [data-part="advice-fold"] {
+    color: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="advice-fold"] > svg {
+    transition: none;
+  }
+}
+/* Where the longest summary does not fit beside the title (large text, a narrow
+   phone; SolveAdvice.tsx counts it before any advice comes): the title on its line,
+   the summary under it, the chevron beside both. The height is the count's, whatever
+   comes in, and the words are never cut. */
+[data-part="solve-advice"][data-lines]
+  :is([data-action="advice-open"], [data-part="advice-head"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: var(--s2);
+  height: auto;
+  min-height: calc(var(--advice-lines) * 1lh + 12px);
+  white-space: normal;
+}
+[data-part="solve-advice"][data-lines="2"] {
+  --advice-lines: 2;
+}
+[data-part="solve-advice"][data-lines="3"] {
+  --advice-lines: 3;
+}
+[data-part="solve-advice"][data-lines="4"] {
+  --advice-lines: 4;
+}
+/* At its own width, as in one line: it is measured for the count. */
+[data-part="solve-advice"][data-lines] [data-part="advice-title"] {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+[data-part="solve-advice"][data-lines] [data-part="advice-summary"] {
+  grid-area: 2 / 1;
+}
+[data-part="solve-advice"][data-lines] [data-part="advice-summary"]::before {
+  content: none;
+}
+[data-part="solve-advice"][data-lines] [data-part="advice-fold"] {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  margin-inline-start: 0;
+}
+/* Every summary at its longest, unseen, measured for the count above. */
+[data-part="advice-probe"] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  font-weight: 500;
 }
 [data-part="advice-lines"] {
   display: grid;
@@ -41,6 +160,13 @@
 }
 [data-part="advice-label"] {
   font-weight: 600;
+}
+/* The cross under an xcross that leads: there if wanted, not read first. */
+[data-step="cross-alone"] {
+  color: var(--dim);
+}
+[data-step="cross-alone"] > [data-part="advice-label"] {
+  font-weight: 400;
 }
 [data-part="advice-moves"] {
   font-family: var(--font-mono);

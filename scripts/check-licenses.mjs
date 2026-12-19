@@ -3,13 +3,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const fonts = new Map([
-  ["roboto.woff2", "OFL-roboto.txt"],
-  ["roboto-solid.woff2", "OFL-roboto.txt"],
-  ["geistmono.woff2", "OFL-geistmono.txt"],
-  ["figures.woff2", "OFL-inter.txt"],
-  ["figures-solid.woff2", "OFL-inter.txt"],
-]);
+export const fontFamilies = [
+  ["Roboto", "OFL-roboto.txt", ["roboto.woff2", "roboto-solid.woff2"]],
+  ["Geist Mono", "OFL-geistmono.txt", ["geistmono.woff2"]],
+  ["Inter", "OFL-inter.txt", ["figures.woff2", "figures-solid.woff2"]],
+];
+const fonts = new Map(
+  fontFamilies.flatMap(([, licence, files]) =>
+    files.map((file) => [file, licence]),
+  ),
+);
 
 export function fontLicenseErrors(directory) {
   const root = resolve(directory);

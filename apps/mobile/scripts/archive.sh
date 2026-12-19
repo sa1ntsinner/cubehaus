@@ -29,7 +29,7 @@ for arg in "$@"; do
   esac
 done
 
-if [ -z "${APPLE_TEAM_ID:-}" ]; then
+if [ "$unsigned" = 0 ] && [ -z "${APPLE_TEAM_ID:-}" ]; then
   echo "archive.sh: APPLE_TEAM_ID is not set (see the top of this script)" >&2
   exit 2
 fi
@@ -56,11 +56,12 @@ archive="$out/cubehaus.xcarchive"
 cd "$here"
 pnpm run sync
 
-signing=(DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates)
 if [ "$unsigned" = 1 ]; then
   signing=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+else
+  signing=(DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates)
 fi
-xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+xcodebuild -jobs 8 -project ios/App/App.xcodeproj -scheme App -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath ios/build \
   -archivePath "$archive" "${signing[@]}" archive
 
@@ -81,4 +82,4 @@ if [ "$upload" = 1 ]; then
   API_PRIVATE_KEYS_DIR=$(dirname "$APPLE_API_KEY_PATH") xcrun altool --upload-app -f "$ipa" \
     -t ios --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
 fi
-echo "archive.sh: $([ "$upload" = 1 ] && echo uploaded || echo exported to $out/export)"
+echo "archive.sh: $([ "$upload" = 1 ] && echo uploaded || echo exported to "$out/export")"

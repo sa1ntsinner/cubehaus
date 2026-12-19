@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { usePlateRow } from "./plate-row";
+import { naturalWidths, usePlateRow } from "./plate-row";
 
 /**
  * The segmented choice (DESIGN.md section 17c): one of a few values, as Slow turning's
@@ -52,15 +52,6 @@ function fitRow(scroller: HTMLElement) {
   scroller.setAttribute("data-fit", "fill");
   // A button does not report words that pass it, so each value is measured at its own
   // width (its words, its padding, its bold copy) and set against its part.
-  const own = (option: HTMLElement) => {
-    const { flex, width } = option.style;
-    option.style.flex = "none";
-    option.style.width = "max-content";
-    const need = option.offsetWidth;
-    option.style.flex = flex;
-    option.style.width = width;
-    return need;
-  };
   const pad = (option: HTMLElement) => {
     const style = getComputedStyle(option);
     return (
@@ -68,20 +59,25 @@ function fitRow(scroller: HTMLElement) {
       Number.parseFloat(style.paddingRight)
     );
   };
+  let needs = naturalWidths(options);
   const cut = () =>
-    options.some((option) => own(option) > option.offsetWidth + 0.5);
+    options.some((option, i) => (needs[i] ?? 0) > option.offsetWidth + 0.5);
   for (let round = 0; round < 4 && cut(); round++) {
     const ratio = Math.min(
-      ...options.map(
-        (option) =>
-          (option.offsetWidth - pad(option)) / (own(option) - pad(option)),
-      ),
+      ...options.map((option, i) => {
+        const padding = pad(option);
+        return (
+          (option.offsetWidth - padding) /
+          Math.max(1, (needs[i] ?? 0) - padding)
+        );
+      }),
     );
     const size = Number.parseFloat(
       getComputedStyle(options[0] as Element).fontSize,
     );
     const next = Math.max(FLOOR_PX, Math.floor(size * ratio * 2) / 2);
     for (const option of options) option.style.fontSize = `${next}px`;
+    needs = naturalWidths(options);
     if (next === FLOOR_PX) break;
   }
   if (!cut() && !over()) return;

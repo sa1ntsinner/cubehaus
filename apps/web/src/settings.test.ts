@@ -61,6 +61,8 @@ describe("settings", () => {
     expect(DEFAULT_SETTINGS).toEqual({
       language: "en",
       algorithms: true,
+      hiddenMenus: [],
+      minimalToolbar: false,
       theme: "system",
       accent: "green",
       inspection: "official",
@@ -93,6 +95,7 @@ describe("settings", () => {
       cross: "any",
       crossColours: null,
       advice: true,
+      adviceOpen: false,
     });
   });
 
@@ -542,4 +545,69 @@ test("G9: Time entry is changed in a session and holds for every session", async
   await changeSetting(store, "entry", "timer", "a", "333");
   expect((await loadSettings(store, "b", "333")).entry).toBe("typing");
   expect((await loadSettings(store, "d", "333")).entry).toBe("timer");
+});
+
+test("minimal toolbar is opt-in, follows the user between sessions and preserves the trainer setting", async () => {
+  const store = memoryStore();
+  expect((await loadSettings(store, "s1", "333")).minimalToolbar).toBe(false);
+  await changeSetting(store, "minimalToolbar", true);
+  expect(await loadSettings(store, "s2", "222")).toMatchObject({
+    minimalToolbar: true,
+    algorithms: true,
+  });
+  await resetAllSettings(store, ["s1", "s2"]);
+  expect((await loadSettings(store, "s1", "333")).minimalToolbar).toBe(false);
+});
+
+test("hidden menus follow the user, reject an empty 3×3 row and reset", async () => {
+  const store = memoryStore();
+  await changeSetting(store, "hiddenMenus", ["oll", "pll", "today"]);
+  expect((await loadSettings(store, "a", "333")).hiddenMenus).toEqual([
+    "oll",
+    "pll",
+    "today",
+  ]);
+  for (const hiddenMenus of [
+    ["unknown"],
+    ["pll", "oll", "f2l", "ls", "coll"],
+    "pll",
+  ])
+    expect(
+      parseStoredSettings(JSON.stringify({ hiddenMenus })),
+    ).not.toHaveProperty("hiddenMenus");
+  await resetAllSettings(store, ["a"]);
+  expect((await loadSettings(store, "a", "333")).hiddenMenus).toEqual([]);
+});
+
+test("an explicit link reveals a hidden set for that visit only", async () => {
+  const { visibleMenus, standardSets } = await import("./menu-visibility");
+  const hidden = ["pll", "oll"] as const;
+  expect(visibleMenus(standardSets, hidden)).toEqual(["coll", "f2l", "ls"]);
+  expect(visibleMenus(standardSets, hidden, "oll")).toEqual([
+    "oll",
+    "coll",
+    "f2l",
+    "ls",
+  ]);
+  expect(visibleMenus(["oh-pll", "oh-oll"], hidden)).toEqual([
+    "oh-pll",
+    "oh-oll",
+  ]);
+});
+test("More respects hidden COLL and CMLL while a direct link can still open a set", async () => {
+  const { moreChoices } = await import("./trainers/cube-sets");
+  expect(moreChoices(["coll"])).not.toContain("cmll");
+  expect(moreChoices(["coll"])).not.toContain("coll");
+  expect(moreChoices(["coll"], "cmll")).toContain("cmll");
+  expect(moreChoices(["oll", "pll"])).toContain("two-oll");
+});
+test("the metronome and More are optional trainer tabs", async () => {
+  const { validHiddenMenus, visibleMenus } = await import("./menu-visibility");
+  expect(validHiddenMenus(["slow", "more"])).toBe(true);
+  expect(
+    visibleMenus(
+      ["cross", "f2l", "pll", "oll", "more", "slow"],
+      ["oll", "pll", "more", "slow"],
+    ),
+  ).toEqual(["cross", "f2l"]);
 });

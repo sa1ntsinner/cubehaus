@@ -557,6 +557,11 @@ export function PadScreen({ code }: { code: string }) {
       >
         {inPhoneApp() && <Back href="#/">{words.back}</Back>}
         <h1>{words.title}</h1>
+        <p>
+          {language === "ru"
+            ? "Телефон управляет таймером компьютера. Сборки сохраняются на компьютере."
+            : "Use your phone to control the computer timer. Solves are saved on the computer."}
+        </p>
         <label htmlFor="pad-code">
           {words.code}
           <input

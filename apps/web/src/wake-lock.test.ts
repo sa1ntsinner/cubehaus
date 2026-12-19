@@ -150,3 +150,13 @@ describe("keep the screen awake", () => {
     expect(f.listeners.size).toBe(0);
   });
 });
+
+it("repeated visible notifications cannot leak a wake lock", async () => {
+  const f = fakes();
+  const stop = keepAwake({ wakeLock: f.wakeLock }, f.doc);
+  await f.tick();
+  f.show("visible");
+  await f.tick();
+  stop();
+  expect(f.held.every((s) => s.released)).toBe(true);
+});

@@ -1,7 +1,7 @@
 /*
  * The timer's F2L case sheet (K, or `Which case?` after the F2L mark; DESIGN.md section 7,
  * *The mark*). The sheet covers the screen in the page's column (sheet.css): the way back,
- * the title, the slot as a compact segmented row, then the cases in Algorithms' four groups,
+ * the title, the four slots of the focused number, then the cases in the catalogue groups,
  * each a picture over its name. A case in Mine: its name in `ink` after a filled ring, as
  * Algorithms marks a drilled case; the others a hollow ring in `dim`.
  */
@@ -19,13 +19,6 @@ dialog[data-part="f2l-cases"] {
   margin: 0 auto var(--s5);
   font: 600 32px / 1.1 var(--font-ui);
   letter-spacing: -0.02em;
-}
-[data-part="f2l-cases"] > [data-part="f2l-cases-slot"] {
-  display: flex;
-  justify-content: flex-start;
-  /* At the column's left edge, as the heading over it, not in the middle. */
-  margin-left: max(0px, calc((100% - var(--page-max)) / 2));
-  margin-right: auto;
 }
 [data-part="f2l-cases-list"] {
   min-height: 60vh;
@@ -55,14 +48,14 @@ dialog[data-part="f2l-cases"] {
   gap: var(--s1);
   width: 100%;
   padding: var(--s2) var(--s1);
-  border-radius: 8px;
+  border-radius: var(--plate-radius-compact);
   transition:
-    background-color 100ms ease,
+    background-color var(--colour-t),
     var(--press-t);
 }
 @media (hover: hover) {
   [data-action="f2l-case"]:hover {
-    background: var(--line);
+    background: var(--plate-fill-hover);
   }
 }
 [data-action="f2l-case"]:focus-visible {

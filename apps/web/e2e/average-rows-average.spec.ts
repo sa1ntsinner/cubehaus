@@ -92,7 +92,7 @@ test.describe("full lines", () => {
         .locator('[data-part="average-window-scroll"]')
         .evaluate((list) => list.scrollHeight <= list.clientHeight + 1),
     ).toBe(true);
-    // Wide: time, scramble and picture on one row, tops aligned.
+    // The picture and time share an axis, even with multi-line notes.
     const first = lines(page).first();
     const head = await first
       .locator('[data-part="average-time"]')
@@ -106,7 +106,13 @@ test.describe("full lines", () => {
     if (!head || !scramble || !picture) throw new Error("no box");
     expect(scramble.x).toBeGreaterThan(head.x + head.width);
     expect(picture.x).toBeGreaterThanOrEqual(scramble.x + scramble.width);
-    expect(Math.abs(picture.y - scramble.y)).toBeLessThan(12);
+    expect(
+      Math.abs(picture.y + picture.height / 2 - head.y - head.height / 2),
+    ).toBeLessThan(2);
+    const starts = await lines(page)
+      .locator('[data-part="average-line-scramble"]')
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+    expect(Math.max(...starts) - Math.min(...starts)).toBeLessThan(1);
   });
 
   test("a drag over a scramble selects it; a press opens the solve; the keys walk", async ({
@@ -173,7 +179,23 @@ test.describe("full lines", () => {
         // Under the time (the time's box runs past its line in WebKit: its middle).
         expect(scramble.y).toBeGreaterThan(time.y + time.height / 2);
         expect(picture.x).toBeGreaterThan(time.x + time.width);
-        expect(scramble.x + scramble.width).toBeLessThanOrEqual(size.width);
+        expect(scramble.x + scramble.width).toBeLessThan(picture.x);
+        expect(Math.abs(time.x - scramble.x)).toBeLessThan(1);
+        const aligned = await lines(page).evaluateAll((rows) =>
+          rows.every((row) => {
+            const box = row.getBoundingClientRect();
+            const cube = row
+              .querySelector('[data-part="average-line-picture"]')
+              ?.getBoundingClientRect();
+            return (
+              cube &&
+              Math.abs(box.top + box.height / 2 - cube.top - cube.height / 2) <
+                2 &&
+              row.scrollWidth <= row.clientWidth + 1
+            );
+          }),
+        );
+        expect(aligned).toBe(true);
         // A short phone still shows three whole lines' heads.
         if (name === "ao5")
           for (const index of [0, 1, 2])

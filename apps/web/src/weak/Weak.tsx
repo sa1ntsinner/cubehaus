@@ -16,6 +16,11 @@ import { backWithin } from "../navigation";
 import { Segmented } from "../screens/Segmented";
 import { textFor } from "../text";
 import { LOG } from "../trainers/log";
+import {
+  rememberWeak,
+  takeWeak,
+  weakFromPractice,
+} from "../trainers/trainers-return";
 import { openExercise } from "./open";
 import {
   crossSpots,
@@ -75,7 +80,8 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
   const slots = textFor(language).train.slots;
   const store = storeOf(view);
   const opening = view.dbState === null;
-  const [days, setDays] = useState<WindowDays>(7);
+  const [restored] = useState(takeWeak);
+  const [days, setDays] = useState<WindowDays>(restored?.days ?? 7);
   const [data, setData] = useState<Data | null>(null);
   const list = useRef<HTMLUListElement>(null);
 
@@ -220,7 +226,25 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
     }
   };
 
-  const open = (spot: Spot) => openExercise(app, exerciseOf(spot, mine));
+  const restoredOnce = useRef(false);
+  useEffect(() => {
+    if (!read || !restored || restoredOnce.current) return;
+    const frame = requestAnimationFrame(() => {
+      restoredOnce.current = true;
+      const line = Array.from(list.current?.children ?? []).find(
+        (el) => el.getAttribute("data-key") === restored.key,
+      );
+      const button = line?.querySelector("button");
+      window.scrollTo({ top: restored.scroll, behavior: "instant" });
+      button?.focus({ preventScroll: true });
+      button?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [restored, read]);
+  const open = (spot: Spot) => {
+    rememberWeak({ days, key: spot.key, scroll: window.scrollY });
+    return openExercise(app, exerciseOf(spot, mine));
+  };
 
   // Escape leads back; ↑ ↓ walk the lines; Enter on the page opens the weakest.
   const latest = useRef({ spots: read?.spots ?? [], open });
@@ -232,7 +256,7 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
       if (target?.closest("input, textarea, [contenteditable]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        backWithin("#/today");
+        backWithin(weakFromPractice() ? "#/trainers" : "#/today");
         return;
       }
       const lines = [
@@ -284,7 +308,13 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
       tabIndex={-1}
     >
       <nav>
-        <Back href="#/today">{t.back}</Back>
+        <Back href={weakFromPractice() ? "#/trainers" : "#/today"}>
+          {weakFromPractice()
+            ? language === "ru"
+              ? "Практика"
+              : "Practice"
+            : t.back}
+        </Back>
       </nav>
       <header data-part="weak-heading">
         <h1>{t.title}</h1>

@@ -41,8 +41,7 @@ dialog[data-part="solve-history"][open] {
 }
 [data-part="history-veil"],
 [data-part="history-handle"],
-[data-part="history-ao5"],
-[data-part="history-mark"] {
+[data-part="history-ao5"] {
   display: none;
 }
 
@@ -381,32 +380,52 @@ dialog[data-detents] [data-part="history-find"] {
   grid-column: 2;
   margin-top: 0;
 }
-/* Under the head the lines fade in, so a line cut at the sheet's edge reads as the list
-   going on; on that faded edge, right over its figures, the right column's name. */
-[data-detents] [data-part="history-head"]::after {
-  content: "";
-  position: absolute;
-  inset: 100% 0 auto;
-  height: 34px;
-  background: linear-gradient(var(--ground) 18px, transparent);
-  pointer-events: none;
+/* Keep headings on the same tracks as the numbers, including at the half stop. */
+dialog[data-detents] {
+  --history-tracks: clamp(43px, 12vw, 54px) minmax(0, 1.15fr) minmax(0, 1fr);
+  --history-edge: max(
+    var(--s4),
+    env(safe-area-inset-left),
+    env(safe-area-inset-right),
+    calc((100vw - 460px) / 2)
+  );
 }
-[data-detents] [data-part="history-ao5-name"] {
-  position: absolute;
-  top: calc(100% + 2px);
-  right: max(var(--s4), env(safe-area-inset-right));
-  z-index: 1;
-  color: var(--gutter);
-  font: 500 13px / 1 var(--font-mono);
-  pointer-events: none;
+dialog[data-detents][data-columns="both"] {
+  --history-tracks: clamp(43px, 12vw, 54px) minmax(0, 1.15fr)
+    repeat(2, minmax(0, 1fr));
+}
+dialog[data-detents][data-columns="clock"] {
+  --history-tracks: clamp(43px, 12vw, 54px) minmax(0, 1.8fr) minmax(0, 1fr);
+}
+dialog[data-detents] [data-part="history-head"] {
+  padding-inline: var(--history-edge);
+  padding-bottom: 0;
+}
+[data-part="history-labels"] {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: var(--history-tracks);
+  column-gap: 6px;
+  padding-block: 4px 8px;
+  color: var(--dim);
+  text-align: end;
+  font: 500 13px / 1.2 var(--font-ui);
+  border-bottom: 1px solid var(--line);
+}
+[data-part="history-labels"] > :first-child {
+  text-align: start;
 }
 /* The handle: a short bar on the sheet's axis, a finger's height of target. */
 [data-detents] [data-part="history-handle"] {
   display: grid;
   grid-column: 1 / -1;
   place-items: center;
-  height: 20px;
-  margin: 0 calc(-1 * var(--s4));
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  margin: 0 calc(-1 * var(--s4)) -8px;
   touch-action: none;
 }
 [data-detents] [data-part="history-handle"] > span {
@@ -418,56 +437,78 @@ dialog[data-detents] [data-part="history-find"] {
 /* The lines fill the panel from the foot; at the top stop they start under the head and
    its named edge. */
 [data-detents] [data-part="history-scroll"] {
-  padding-top: calc(var(--safe-top) + var(--head-h, 132px) + 18px);
+  padding-top: calc(var(--safe-top) + var(--head-h, 132px));
   touch-action: none;
 }
 dialog[data-detents][data-stop="full"] [data-part="history-scroll"] {
   touch-action: pan-y;
 }
-/* A phone's line, across the width in balance: number and time on the left, then a
-   comment's sign and what cost the solve time; the day where a day starts, and the average
-   of five at that solve on the right edge, where it stands under the time. */
+/* A second baseline is reserved only on rows carrying a date or annotation. */
 dialog[data-detents]
   [data-part="history-lines"]
   > li
   > [data-action="history-show"] {
-  grid-template-columns: 3ch 7ch 20px minmax(0, 7ch) minmax(0, 1fr) max-content 7ch;
-  column-gap: var(--s2);
-}
-dialog[data-detents] [data-action="history-show"] > * {
-  grid-row: 1;
+  grid-template-columns: var(--history-tracks);
+  column-gap: 6px;
+  row-gap: 1px;
+  padding-inline: var(--history-edge);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 dialog[data-detents] [data-part="history-no"] {
   grid-column: 1;
+  grid-row: 1;
+  text-align: start;
+  font: 500 clamp(11px, 3.2vw, 13px) / 1.2 var(--font-ui);
 }
 dialog[data-detents] [data-part="history-time"] {
   grid-column: 2;
-  text-align: end;
-}
-dialog[data-detents] [data-part="history-mark"] {
-  display: block;
-  grid-column: 4;
-  overflow: hidden;
-  color: var(--dim);
-  font: 500 14px var(--font-ui);
-  text-overflow: ellipsis;
+  grid-row: 1;
+  font-size: clamp(16px, 4.7vw, 19px);
   white-space: nowrap;
 }
-/* The comment as its sign alone; its words are in the solve's window and in the search. */
-dialog[data-detents] [data-part="history-comment"] {
-  grid-column: 3;
-  color: var(--gutter);
-  text-overflow: clip;
-}
-dialog[data-detents] [data-part="history-day"] {
-  grid-column: 6;
-}
-dialog[data-detents] [data-part="history-ao5"] {
+dialog[data-detents]
+  :is([data-part="history-ao5"], [data-part="history-ao12"]) {
   display: block;
-  grid-column: 7;
   grid-row: 1;
   color: var(--dim);
-  font: 400 15px var(--font-solid);
+  font: 500 clamp(14px, 4.1vw, 17px) / 1.2 var(--font-solid);
   font-variant-numeric: tabular-nums;
   text-align: end;
+}
+dialog[data-detents] [data-part="history-ao5"] {
+  grid-column: 3;
+}
+dialog[data-detents] [data-part="history-ao12"] {
+  grid-column: 4;
+}
+dialog[data-detents]
+  [data-long]
+  :is(
+    [data-part="history-time"],
+    [data-part="history-ao5"],
+    [data-part="history-ao12"]
+  ) {
+  font-size: clamp(13px, 3.9vw, 16px);
+}
+dialog[data-detents] [data-part="history-comment"] {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  text-align: start;
+  font: 400 12px / 1.2 var(--font-ui);
+}
+dialog[data-detents] [data-date] [data-part="history-comment"] {
+  grid-column: 1 / -2;
+}
+dialog[data-detents] [data-part="history-day"] {
+  grid-column: -2 / -1;
+  grid-row: 2;
+  color: var(--dim);
+  font-size: 12px;
+}
+dialog[data-detents] [data-part="history-day"] > [data-form="long"] {
+  display: none;
+}
+dialog[data-detents] [data-part="history-day"] > [data-form="short"] {
+  display: inline;
 }

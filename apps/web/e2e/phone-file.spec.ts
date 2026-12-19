@@ -86,7 +86,7 @@ for (const viewport of [
     );
     test.use({ viewport, hasTouch: true, isMobile: true });
 
-    test("more than three solves: a fourth line fades out over three, and the whole session rises from the times", async ({
+    test("three complete solves and a visible shortcut to the session", async ({
       context,
     }) => {
       const { page, main } = await phone(
@@ -97,8 +97,7 @@ for (const viewport of [
       const list = file.locator('[data-part="solves"]');
       const opener = file.locator('[data-action="solves-history"]');
       await expect(opener).toBeVisible();
-      // Three whole lines and more than a half: the list is taller than three rows and
-      // shorter than four, and its top is masked.
+      // All three results are readable, with the shortcut in reach.
       const { height, row, mask } = await list.evaluate((element) => {
         const line = element.querySelector("li[data-solve-id]");
         return {
@@ -107,24 +106,37 @@ for (const viewport of [
           mask: getComputedStyle(element).maskImage,
         };
       });
-      expect(height).toBeGreaterThan(3.4 * row);
-      expect(height).toBeLessThan(3.6 * row);
-      expect(mask).toContain("linear-gradient");
-      // The tap's target is a finger's strip right over the times, as wide as their column,
-      // with no mark of its own.
+      expect(Math.abs(height - 3 * row)).toBeLessThan(1);
+      expect(mask).toBe("none");
+      // The shortcut sits above the times or beside them in a tight layout.
       const [grab, column] = await Promise.all([
         opener.boundingBox(),
         list.boundingBox(),
       ]);
       if (!grab || !column) throw new Error("no box");
-      expect(Math.abs(grab.y + grab.height - column.y)).toBeLessThanOrEqual(2);
       expect(grab.height).toBeGreaterThanOrEqual(44);
-      expect(grab.height).toBeLessThanOrEqual(48);
-      expect(Math.abs(grab.x - column.x)).toBeLessThanOrEqual(1);
-      expect(Math.abs(grab.width - column.width)).toBeLessThanOrEqual(1);
-      expect(
-        await opener.evaluate((element) => element.childElementCount),
-      ).toBe(0);
+      expect(grab.width).toBeGreaterThanOrEqual(44);
+      expect(grab.x).toBeGreaterThanOrEqual(0);
+      expect(grab.x + grab.width).toBeLessThanOrEqual(viewport.width);
+      if (await file.evaluate((el) => el.hasAttribute("data-tight"))) {
+        const gap =
+          viewport.width > viewport.height
+            ? grab.x - column.x - column.width
+            : column.x - grab.x - grab.width;
+        expect(gap).toBeGreaterThanOrEqual(-1);
+        expect(Math.abs(grab.y - column.y)).toBeLessThanOrEqual(2);
+      } else {
+        expect(Math.abs(grab.y + grab.height - column.y)).toBeLessThanOrEqual(
+          2,
+        );
+        expect(grab.x).toBeLessThanOrEqual(column.x + 1);
+        expect(grab.x + grab.width).toBeGreaterThanOrEqual(
+          column.x + column.width - 1,
+        );
+      }
+      await expect(opener).toHaveAccessibleName("All solves");
+      await expect(opener).toHaveText("All");
+      await expect(opener.locator("svg")).toBeVisible();
       // A tap on it raises the whole session to half; leaving goes back to the timer.
       const at = await centre(opener);
       await finger(page, at.x, at.y);
@@ -250,11 +262,9 @@ for (const viewport of [
     });
   });
 
-// A small phone has no room to spare: the half line would take the middle (the timer's)
-// under half the screen, so the list keeps its three lines and no tap strip over them. A
-// pull up on the times still raises the whole session.
+// The compact shortcut beside the results remains tappable at 320px.
 for (const viewport of [{ width: 320, height: 568 }])
-  test(`a phone at ${viewport.width}×${viewport.height}: three lines, no fade, no tap strip, the middle kept`, async ({
+  test(`a phone at ${viewport.width}×${viewport.height}: three lines and a shortcut clear of the timer`, async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -265,8 +275,11 @@ for (const viewport of [{ width: 320, height: 568 }])
     const { page } = await phone(context, "/?state=event-333&rows=40&lang=en");
     const file = page.locator('main > [data-part="file"]');
     await expect(file).toHaveAttribute("data-more", "");
-    await expect(file).toHaveAttribute("data-tight", "");
-    await expect(file.locator('[data-action="solves-history"]')).toBeHidden();
+    const button = file.locator('[data-action="solves-history"]');
+    await expect(button).toBeVisible();
+    const rect = await button.boundingBox();
+    expect(rect?.width).toBeGreaterThanOrEqual(44);
+    expect(rect?.height).toBeGreaterThanOrEqual(44);
     const { height, row, mask } = await file
       .locator('[data-part="solves"]')
       .evaluate((element) => ({
@@ -278,5 +291,9 @@ for (const viewport of [{ width: 320, height: 568 }])
       }));
     expect(Math.abs(height - 3 * row)).toBeLessThan(1);
     expect(mask).toBe("none");
+    await button.tap();
+    await expect(
+      page.locator('dialog[data-part="solve-history"]'),
+    ).toBeVisible();
     await context.close();
   });

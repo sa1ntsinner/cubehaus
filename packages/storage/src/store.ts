@@ -28,6 +28,7 @@ import {
   timedSource,
   valueKey,
 } from "./import-batch";
+import { undoImport } from "./import-undo";
 import { liveSplits } from "./migrations";
 
 /** How long the trash keeps what was deleted. */
@@ -359,6 +360,7 @@ export interface Store {
     entries(prefix: string): Promise<{ key: string; value: string }[]>;
   };
   /** One import, in one transaction. */
+  undoImport(token: string): Promise<void>;
   importBatch(plan: ImportPlan): Promise<ImportCounts>;
   /** What `importBatch` would do now; writes nothing. */
   reviewImport(plan: ImportPlan): Promise<ImportReview>;
@@ -2184,6 +2186,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
           );
         }),
     },
+    undoImport: (token) => run(() => undoImport(db, token, now())),
     importBatch: (plan) => run(() => importBatch(db, plan, now())),
     reviewImport: (plan) => run(() => reviewImport(db, plan)),
   };

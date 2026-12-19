@@ -126,10 +126,11 @@ describe("the trainers' addresses", () => {
     expect(cubeSetOf("#/trainers/coll/guide")).toBeNull();
     expect(cubeSetOf("#/trainers/cross/practice")).toBeNull();
   });
-  it("records the dock's bare address as the Cross it shows", () => {
+  it("records a trainer only once opened", () => {
+    for (const menu of ["#/trainers", "#/trainers/"])
+      expect(activityScreen(menu, null).section).toBe("other");
     for (const bare of [
-      "#/trainers",
-      "#/trainers/",
+      "#/trainers/cross/practice",
       "#/trainers/nonsense/practice",
     ])
       expect(activityScreen(bare, null)).toEqual({

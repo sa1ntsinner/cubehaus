@@ -409,6 +409,9 @@ export function Entry({
     <form
       ref={form}
       data-part="entry"
+      data-entry-dirty={
+        !!(input || solved || countChanged || checking) || undefined
+      }
       data-no-timer
       noValidate
       onKeyDown={(event) => {

@@ -21,17 +21,10 @@
   gap: 0.4em;
   white-space: nowrap;
 }
-/* The names in the UI's face, not mono: `следующее ao5 · для sub-12 нужно 13.04` must
-   keep to one line on 390. */
 [data-possible] dt {
   font: 400 calc(13px * var(--ts, 1)) var(--font-ui);
   color: var(--dim);
 }
 [data-possible] dd {
   margin: 0;
-}
-/* In the window the row may reach half into the window's padding: `следующее ao5` and
-   `для sub-12 нужно 13.04` together are a few pixels wider than the column on 390. */
-[data-part="average-window-next"][data-possible] {
-  margin-inline: calc(-1 * var(--s2));
 }

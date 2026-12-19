@@ -69,3 +69,41 @@ test("50,000 solves preview and import within a minute, once only", async () => 
   );
   // Its own budget is the minute it names; the default five seconds fail on a busy machine.
 }, 60_000);
+
+test.each([1, 1000, 100000])(
+  "undo and reimport %i csTimer solves without changing penalties, dates or notes",
+  async (n) => {
+    const db = await empty();
+    const service = createDbServices(db);
+    const rows = Array.from({ length: n }, (_, i) => [
+      [i % 5 === 0 ? 2000 : i % 7 === 0 ? -1 : 0, 10000 + i],
+      "R U",
+      `note ${i}`,
+      1700000000 + i,
+    ]);
+    const file = new File([JSON.stringify({ session1: rows })], "history.json");
+    const first = await service.importFile(file);
+    if (!("undoToken" in first) || !first.undoToken)
+      throw Error("Missing import receipt");
+    expect(first.added).toBe(n);
+    expect(await service.importFile(file)).toMatchObject({
+      skipped: n,
+      added: 0,
+    });
+    await service.store.undoImport(first.undoToken);
+    expect(await service.store.sessions.list()).toEqual([]);
+    expect(await db.all("SELECT count(*) AS n FROM solve")).toEqual([{ n: 0 }]);
+    expect(await service.importFile(file)).toMatchObject({ added: n });
+    const exported = JSON.parse(
+      (await service.exportFile("cstimer")).text,
+    ).session1;
+    expect(exported.length).toBe(n);
+    for (const field of [0, 2, 3])
+      expect(
+        exported.findIndex(
+          (row: unknown[], i: number) =>
+            JSON.stringify(row[field]) !== JSON.stringify(rows[i]?.[field]),
+        ),
+      ).toBe(-1);
+  },
+);

@@ -49,14 +49,14 @@ import {
 import { flushSync } from "react-dom";
 import { type AppState, type AppView, createAppState } from "./app-state";
 import { formatSolveLine } from "./average-copy";
-import { backupFileName, download } from "./backup-file";
+import { backupFileName, handOff } from "./backup-file";
 import { colourNews, createCrossAssigner, crossHistory } from "./cross-assign";
 import { DbFailure } from "./db/DbFailure";
 import { replayDrillChanges } from "./db/drill-journal";
 import { backupDue } from "./db/native";
 import { openDatabase } from "./db/open";
 import { createPendingJournal, memoryStorage } from "./db/pending";
-import { SafetyLine } from "./db/SafetyLine";
+import { SafetyLine, SaveCopy } from "./db/SafetyLine";
 import { watchChanges } from "./db/tabs";
 import { tellDesktopAppearance } from "./desktop-appearance";
 import { tellDesktopLanguage } from "./desktop-language";
@@ -101,11 +101,11 @@ import {
 } from "./own-recon";
 import {
   copyOffered,
-  copySettled,
   copySolves,
   inPhoneApp,
   keepBackupCopy,
   markCopyOffered,
+  settlePhoneCopy,
   wakeLockHost,
   writeBackupCopy,
   writeWidgetSnapshot,
@@ -162,6 +162,7 @@ import {
   usePhoneTimeLayout,
 } from "./screens/Timer";
 import { TourEntry } from "./screens/TourEntry";
+import { UpdatePrompt } from "./screens/UpdatePrompt";
 import { listed } from "./session-order";
 import { selectedSlots } from "./session-stats";
 import { activeSplitNames, coloursInPlay } from "./settings";
@@ -286,29 +287,38 @@ const F2lCases = lazy(() =>
 const Training = lazy(() =>
   import("./scramble/Training").then(({ Training }) => ({ default: Training })),
 );
-const loadTrain = () => import("./screens/Train");
-const Train = lazy(() => loadTrain().then(({ Train }) => ({ default: Train })));
+const trainScreen = readyLazy(() =>
+  import("./screens/Train").then((m) => m.Train),
+);
+const Train = trainScreen.Component;
+const loadTrain = trainScreen.warm;
 // Many algorithms pasted at once (`#/train/paste`, or `…/paste/<set>/<case>` from a case).
 const Paste = lazy(() =>
   import("./paste/Paste").then(({ Paste }) => ({ default: Paste })),
 );
 // The trainers (xcross, first pair, PLL and OLL at one look) and their solver load when
 // one is opened.
-const loadTrainers = () => import("./trainers/Trainers");
-const Trainers = lazy(() =>
-  loadTrainers().then(({ Trainers }) => ({ default: Trainers })),
+const trainersScreen = readyLazy(() =>
+  import("./trainers/Trainers").then((m) => m.Trainers),
 );
+const Trainers = trainersScreen.Component;
+const loadTrainers = trainersScreen.warm;
 // Settings loads on its own like Progress: the timer's first load does not carry it, and
 // its code starts loading when the page is idle, or sooner when the pointer or focus
 // reaches the link.
 const settingsScreen = readyLazy(() =>
   import("./screens/Settings").then(({ Settings }) => Settings),
 );
-const loadSettings = settingsScreen.preload;
+const loadSettings = settingsScreen.warm;
 const Tour = lazy(() =>
   import("./screens/Tour").then(({ Tour }) => ({ default: Tour })),
 );
+
 // The competition run (#/competition): loaded when it is opened.
+import { clearExpired as clearExpiredRooms } from "./rooms/recovery";
+
+const RoomScreen = lazy(() => import("./rooms/RoomScreen"));
+const roomRoute = /^#\/rooms(?:\/(?:practice|[a-f0-9]{32}))?$/;
 const Competition = lazy(() =>
   import("./competition/Competition").then(({ Competition }) => ({
     default: Competition,
@@ -327,13 +337,13 @@ const Settings = settingsScreen.Component;
 const progressScreen = readyLazy(() =>
   import("./screens/Progress").then(({ Progress }) => Progress),
 );
-const loadProgress = progressScreen.preload;
+const loadProgress = progressScreen.warm;
 const Progress = progressScreen.Component;
 // Today, the day's goals: loaded like Progress, sooner when the dock's ring is reached.
 const todayScreen = readyLazy(() =>
   import("./goals/Today").then(({ Today }) => Today),
 );
-const loadToday = todayScreen.preload;
+const loadToday = todayScreen.warm;
 const Today = todayScreen.Component;
 // Weak spots: loaded when opened (from Today, or its address).
 const Weak = lazy(() =>
@@ -358,24 +368,19 @@ export function App({
   const seed = import.meta.env.VITE_TEST_HOOKS === "1" ? fixture : undefined;
   const [initialTheme] = useState(readThemeMirror);
   const hostPad = useHostPad();
+  useEffect(() => {
+    const sweep = () => clearExpiredRooms();
+    sweep();
+    window.addEventListener("pageshow", sweep);
+    document.addEventListener("visibilitychange", sweep);
+    return () => {
+      window.removeEventListener("pageshow", sweep);
+      document.removeEventListener("visibilitychange", sweep);
+    };
+  }, []);
   // Back to the timer, it wakes as the screen starts to leave, not when it has gone: a
   // Space pressed while Settings slides off times the solve instead of being lost.
   const [waking, setWaking] = useState(false);
-  // Settings' and Progress' code comes once the page is idle, so a first open is as quick
-  // as the next.
-  useEffect(() => {
-    const load = () => {
-      void loadSettings().catch(() => {});
-      void loadProgress().catch(() => {});
-      void loadToday().catch(() => {});
-    };
-    if (typeof requestIdleCallback !== "function") {
-      const later = setTimeout(load, 3000);
-      return () => clearTimeout(later);
-    }
-    const idle = requestIdleCallback(load, { timeout: 10_000 });
-    return () => cancelIdleCallback(idle);
-  }, []);
   const [route, setRoute] = useState(() => {
     const purpose = new URLSearchParams(location.search).get("account");
     if (
@@ -422,6 +427,25 @@ export function App({
     seed && !baseView.current
       ? { ...baseView, settings: seed.settings }
       : baseView;
+  const warmProgress =
+    !view.settings.minimalToolbar &&
+    !view.settings.hiddenMenus.includes("progress");
+  const warmToday =
+    !view.settings.minimalToolbar &&
+    !view.settings.hiddenMenus.includes("today");
+  useEffect(() => {
+    const load = () => {
+      loadSettings();
+      if (warmProgress) loadProgress();
+      if (warmToday) loadToday();
+    };
+    if (typeof requestIdleCallback !== "function") {
+      const later = setTimeout(load, 3000);
+      return () => clearTimeout(later);
+    }
+    const idle = requestIdleCallback(load, { timeout: 10_000 });
+    return () => cancelIdleCallback(idle);
+  }, [warmProgress, warmToday]);
   useEffect(() => {
     if (waitForRoute) return;
     let active = true;
@@ -551,10 +575,7 @@ export function App({
             document,
             10_000,
             // What waits to sync goes up too before iOS suspends the app.
-            async () => {
-              await account.flush();
-              await copySettled();
-            },
+            (current) => settlePhoneCopy(() => account.flush(), current),
           )
         : undefined,
     [app, account, phoneCopy],
@@ -807,6 +828,12 @@ export function App({
   // The streak, bests and achievements are counted again a moment after the solves
   // change (never per keystroke of a running session), signed in or not; a public
   // profile is sent what changed.
+  const summaryOwner = useSyncExternalStore(account.subscribe, () => {
+    const s = account.snapshot();
+    return s.status === "synced" && !s.question && !s.sources
+      ? s.account?.id
+      : null;
+  });
   const socialDb = view.dbState;
   const socialRows = view.rows;
   const socialSessions = view.sessions;
@@ -820,7 +847,7 @@ export function App({
         (stats) => {
           if (!live) return;
           localStats.set(stats);
-          social.offer(stats.summary);
+          if (summaryOwner) social.offer(stats.summary, summaryOwner);
         },
         () => undefined,
       );
@@ -829,15 +856,30 @@ export function App({
       live = false;
       clearTimeout(timer);
     };
-  }, [socialDb, socialRows, socialSessions, localStats, social]);
+  }, [socialDb, socialRows, socialSessions, localStats, social, summaryOwner]);
 
   const dbKind = view.dbState?.kind;
+  // Also cover full-page routes (Capture and Move) that unmount the timer.
+  const protectReload = dbKind === "memory" || view.unsaved > 0;
+  useLayoutEffect(() => {
+    if (!protectReload) return;
+    const root = document.documentElement;
+    root.setAttribute("data-protect-reload", "");
+    return () => root.removeAttribute("data-protect-reload");
+  }, [protectReload]);
   const words = textFor(language);
   const trainRoute = screenOf(route) === "train";
-  const trainEnabled = view.settings.algorithms;
+  // A shared lesson can be tried without permanently changing the toolbar.
+  const lessonEntry = /^#\/train\/f2l\/learn\/(?:v\d+|scdb)\//.test(route);
+  const [lessonVisit, setLessonVisit] = useState(false);
+  useLayoutEffect(() => {
+    if (lessonEntry) setLessonVisit(true);
+    else if (!trainRoute) setLessonVisit(false);
+  }, [lessonEntry, trainRoute]);
+  const trainEnabled = view.settings.algorithms || lessonEntry || lessonVisit;
   // Settings › Timer › Vibration (the phone app's haptics).
   const vibration = view.settings.vibration;
-  useEffect(() => allowHaptics(vibration), [vibration]);
+  useLayoutEffect(() => allowHaptics(vibration), [vibration]);
   useLayoutEffect(() => {
     if (!trainRoute || trainEnabled || (dbKind !== "failed" && !view.current))
       return;
@@ -962,6 +1004,14 @@ export function App({
               algorithms={view.settings.algorithms}
               inspection={view.settings.inspection !== "off"}
               keymap={view.keymap}
+              onTimerOnly={
+                view.settings.minimalToolbar || !stored
+                  ? undefined
+                  : () => {
+                      void app.setSetting("minimalToolbar", true);
+                      closeTour(true);
+                    }
+              }
               onClose={closeTour}
             />
           )}
@@ -984,6 +1034,16 @@ export function App({
     if (route === "#/move")
       return <SiteMoveReceiver app={app} kind={dbKind} words={words} />;
     if (route === "#/today") return <Today app={app} view={view} />;
+    if (roomRoute.test(route))
+      return (
+        <RoomScreen
+          key={route}
+          id={route.slice(8)}
+          holdMs={view.settings.holdMs}
+          social={social}
+          words={words}
+        />
+      );
     if (route === "#/competition")
       return <Competition app={app} view={view} words={words} />;
     if (route === "#/weak") return <Weak app={app} view={view} />;
@@ -1130,6 +1190,7 @@ function layerOf(route: string): Screen {
 let pushed = false;
 
 function screenOf(route: string) {
+  if (roomRoute.test(route)) return "#/competition";
   if (route === "#/train" || route.startsWith("#/train/")) return "train";
   if (route === "#/trainers" || route.startsWith("#/trainers/")) return "train";
   if (route.startsWith("#/settings/")) return "#/settings";
@@ -1160,11 +1221,56 @@ function slotName(faces: readonly string[]): string {
 }
 
 /** Saves pending solves as a JSON file the person can keep (DESIGN.md: never lose a solve). */
-function downloadSolves(solves: readonly Solve[]) {
-  void download(
-    backupFileName().replace("backup", "unsaved"),
-    JSON.stringify({ format: "cubehaus-pending", version: 1, solves }, null, 2),
-  )?.catch(() => {});
+function RescueButton({
+  app,
+  words,
+  count,
+}: {
+  app: AppState;
+  words: ReturnType<typeof textFor>;
+  count?: number;
+}) {
+  const [failed, setFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    setFailed(false);
+    setSaving(true);
+    try {
+      const solves = app.pendingSolves();
+      if (!solves.length) return;
+      await handOff(
+        backupFileName(new Date(), "unsaved"),
+        JSON.stringify(
+          { format: "cubehaus-pending", version: 1, solves },
+          null,
+          2,
+        ),
+      );
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        disabled={saving}
+        data-no-timer
+        data-action="download-unsaved"
+        onClick={() => void save()}
+      >
+        {count
+          ? (words.language === "ru" ? "Скачать сборки" : "Download solves") +
+            " (" +
+            count +
+            ")"
+          : words.unsavedDownload}
+      </button>
+      {failed && <span role="alert">{words.settings.backupFailed}</span>}
+    </>
+  );
 }
 
 function TimerPage({
@@ -1694,9 +1800,15 @@ function TimerPage({
           setTimedMulti(solve);
       } else {
         save(solve);
+        // Its advice is worked out now, so its window opens with the summary. The window's
+        // own code is loaded when it is first wanted; this is no sooner than that.
+        const settings = view.settings;
+        void import("./advice/SolveAdvice").then(({ warmAdvice }) =>
+          warmAdvice(solve, settings),
+        );
       }
     },
-    [choosing, nextScramble, save, scramble, sessionId],
+    [choosing, nextScramble, save, scramble, sessionId, view.settings],
   );
   const timerEnabled =
     !drillBlocked &&
@@ -2190,22 +2302,30 @@ function TimerPage({
   const updates =
     view.dbState?.kind === "persistent" ? view.dbState.updates : undefined;
   const safeToLeave = useRef(false);
-  safeToLeave.current =
+  const reloadSafe =
+    !covered &&
+    !asleep &&
+    !syncBusy &&
+    !view.repeat &&
     settledPhase &&
     modal === null &&
     zoom === null &&
     !statPicker &&
     commenting === null &&
     measuredMs === undefined;
+  safeToLeave.current = reloadSafe;
   const updateFailed = words.updateFailed;
   useEffect(() => {
     if (!updates) return;
     return runUpdates(
       updates,
       async () => {
-        if (!safeToLeave.current) return false;
+        const safe = () =>
+          safeToLeave.current &&
+          !document.querySelector("dialog[open], [data-entry-dirty]");
+        if (!safe()) return false;
         await app.flushPending();
-        return safeToLeave.current && app.pendingSolves().length === 0;
+        return safe() && app.pendingSolves().length === 0;
       },
       () => setNotice(updateFailed),
     );
@@ -3428,9 +3548,11 @@ function TimerPage({
     return keyLabel(binding, isMacPlatform(), view.settings.language);
   })();
   const cue = (() => {
+    if (timer.buttonMode) return undefined;
+    if (state.phase === "ready" && timerEnabled && !modal)
+      return words.cue.letGo;
     if (solvesTimed >= LEARN_SOLVES || entry || modal !== null || !timerEnabled)
       return undefined;
-    if (state.phase === "ready") return words.cue.letGo;
     if (inspecting) {
       // Past 17 s a start still times the solve, and it is saved as DNF.
       if (displayMs >= 17_000) return words.cue.overTime;
@@ -3509,97 +3631,111 @@ function TimerPage({
           <NavIcon name="undo" />
         </button>
       )}
-      {view.settings.algorithms && (
-        <a
-          href="#/train"
-          data-action="train"
-          aria-label={words.train.title}
-          title={navTip(words.train.title)}
-          // Its code starts loading at the first sign of intent.
-          onPointerEnter={() => void loadTrain()}
-          onPointerDown={() => void loadTrain()}
-          onFocus={() => void loadTrain()}
-        >
-          <NavIcon name="train" />
-        </a>
+      {!view.settings.minimalToolbar && (
+        <>
+          {view.settings.algorithms &&
+            !view.settings.hiddenMenus.includes("train") && (
+              <a
+                href="#/train"
+                data-action="train"
+                aria-label={words.train.title}
+                title={navTip(words.train.title)}
+                // Its code starts loading at the first sign of intent.
+                onPointerEnter={loadTrain}
+                onPointerDown={loadTrain}
+                onFocus={loadTrain}
+              >
+                <NavIcon name="train" />
+              </a>
+            )}
+          {view.settings.algorithms &&
+            !view.settings.hiddenMenus.includes("trainers") && (
+              // The trainers, one press away (2026-12-04: inside Algorithms' puzzle choice
+              // the owner did not find them).
+              <a
+                href="#/trainers"
+                data-action="trainers"
+                aria-label={words.train.trainers}
+                title={navTip(words.train.trainers)}
+                onPointerEnter={loadTrainers}
+                onPointerDown={loadTrainers}
+                onFocus={loadTrainers}
+              >
+                <NavIcon name="trainers" />
+              </a>
+            )}
+          {!view.settings.hiddenMenus.includes("today") && (
+            <a
+              href="#/today"
+              data-action="today"
+              data-reached={standing.reached}
+              data-all={standing.all}
+              aria-label={todayName}
+              title={navTip(todayName, "today")}
+              onPointerEnter={loadToday}
+              onPointerDown={loadToday}
+              onFocus={loadToday}
+            >
+              <TodayRing {...standing} />
+            </a>
+          )}
+          {!view.settings.hiddenMenus.includes("progress") && (
+            <a
+              href="#/progress"
+              data-action="progress"
+              aria-label={words.progress.title}
+              title={navTip(words.progress.title, "progress")}
+              onPointerEnter={loadProgress}
+              onPointerDown={loadProgress}
+              onFocus={loadProgress}
+            >
+              <NavIcon name="progress" />
+            </a>
+          )}
+          <button
+            type="button"
+            data-action="keys"
+            data-no-timer
+            aria-label={words.keysTitle}
+            title={navTip(words.keysTitle, "help")}
+            disabled={timerActive || inspecting}
+            onClick={(input) => {
+              if (modal === null) openDialog("help", input.currentTarget);
+            }}
+          >
+            <NavIcon name="keys" />
+          </button>{" "}
+        </>
       )}
-      {view.settings.algorithms && (
-        // The trainers, one press away (2026-12-04: inside Algorithms' puzzle choice
-        // the owner did not find them).
-        <a
-          href="#/trainers"
-          data-action="trainers"
-          aria-label={words.train.trainers}
-          title={navTip(words.train.trainers)}
-          onPointerEnter={() => void loadTrainers()}
-          onPointerDown={() => void loadTrainers()}
-          onFocus={() => void loadTrainers()}
-        >
-          <NavIcon name="trainers" />
-        </a>
-      )}
-      <a
-        href="#/today"
-        data-action="today"
-        data-reached={standing.reached}
-        data-all={standing.all}
-        aria-label={todayName}
-        title={navTip(todayName, "today")}
-        onPointerEnter={() => void loadToday()}
-        onPointerDown={() => void loadToday()}
-        onFocus={() => void loadToday()}
-      >
-        <TodayRing {...standing} />
-      </a>{" "}
-      <a
-        href="#/progress"
-        data-action="progress"
-        aria-label={words.progress.title}
-        title={navTip(words.progress.title, "progress")}
-        onPointerEnter={() => void loadProgress()}
-        onPointerDown={() => void loadProgress()}
-        onFocus={() => void loadProgress()}
-      >
-        <NavIcon name="progress" />
-      </a>{" "}
-      <button
-        type="button"
-        data-action="keys"
-        data-no-timer
-        aria-label={words.keysTitle}
-        title={navTip(words.keysTitle, "help")}
-        disabled={timerActive || inspecting}
-        onClick={(input) => {
-          if (modal === null) openDialog("help", input.currentTarget);
-        }}
-      >
-        <NavIcon name="keys" />
-      </button>{" "}
       <a
         href="#/settings"
         data-action="settings"
         aria-label={words.settings.title}
         title={navTip(words.settings.title, "settings.open")}
-        onPointerEnter={() => void loadSettings()}
-        onPointerDown={() => void loadSettings()}
-        onFocus={() => void loadSettings()}
+        onPointerEnter={loadSettings}
+        onPointerDown={loadSettings}
+        onFocus={loadSettings}
       >
         <NavIcon name="settings" />
       </a>{" "}
-      {/* A touch screen has no keys: its list is the gestures (shown by CSS). */}
-      <button
-        type="button"
-        data-action="gestures"
-        data-no-timer
-        aria-label={words.gestures.title}
-        title={words.gestures.title}
-        disabled={timerActive || inspecting}
-        onClick={(input) => {
-          if (modal === null) openDialog("help", input.currentTarget);
-        }}
-      >
-        <NavIcon name="help" />
-      </button>
+      {!view.settings.minimalToolbar && (
+        <>
+          {/* A touch screen has no keys: its list is the gestures (shown by CSS). */}
+          <button
+            type="button"
+            data-action="gestures"
+            data-no-timer
+            aria-label={words.gestures.title}
+            title={words.gestures.title}
+            disabled={timerActive || inspecting}
+            onClick={(input) => {
+              if (modal === null) openDialog("help", input.currentTarget);
+            }}
+          >
+            <NavIcon name="help" />
+          </button>
+        </>
+      )}
     </nav>
   );
 
@@ -3628,6 +3764,7 @@ function TimerPage({
   // The day's advice (goals/DayAdvice.tsx) is a message too, after what just happened;
   // it stands before the line about keeping the history, which waits.
   const adviceShown =
+    !view.settings.minimalToolbar &&
     !!dayAdvice.advice &&
     !statusBusy &&
     !discardShown &&
@@ -3700,6 +3837,11 @@ function TimerPage({
     <main
       ref={timerPage}
       data-timer-surface={timerEnabled ? "" : undefined}
+      data-reload-safe={
+        reloadSafe && view.unsaved === 0 && dbKind === "persistent"
+          ? ""
+          : undefined
+      }
       data-no-timer={zoom === "open" ? "" : undefined}
       data-phase={state.phase}
       data-inspecting={inspecting || undefined}
@@ -3798,6 +3940,15 @@ function TimerPage({
         />
       )}
       <Timer
+        activation={timer.activate}
+        buttonMode={timer.buttonMode}
+        nextInspection={
+          sessionTimerConfig(event, timerSettings).inspectionMs !== null
+        }
+        lastPart={
+          !state.splitNames ||
+          (state.splits?.length ?? 0) + 1 >= state.splitNames.length
+        }
         scramble={shownScramble}
         event={event}
         pending={pending}
@@ -4080,6 +4231,8 @@ function TimerPage({
       <Suspense fallback={null}>
         {modal === "palette" && (
           <Palette
+            timed={kind === "time"}
+            algorithms={view.settings.algorithms}
             actions={actions.filter(
               (action) =>
                 action.id !== "palette" &&
@@ -4459,29 +4612,35 @@ function TimerPage({
               : undefined
           }
         />
-        {tourEntry && !timerActive && !inspecting && (
-          <TourEntry
-            label={words.tourEntry}
-            hide={words.tourEntryHide}
-            onOpen={tourEntry.open}
-            onHide={tourEntry.hide}
-          />
-        )}
+        {tourEntry &&
+          !view.settings.minimalToolbar &&
+          !timerActive &&
+          !inspecting && (
+            <TourEntry
+              label={words.tourEntry}
+              hide={words.tourEntryHide}
+              onOpen={tourEntry.open}
+              onHide={tourEntry.hide}
+            />
+          )}
         {moveLine &&
           !timerActive &&
           view.unsaved === 0 &&
           (dbKind === "persistent" || dbKind === "memory") &&
           moveLine}
-        {!moveLine &&
-          applyUpdate &&
+        {applyUpdate &&
+          !moveLine &&
+          reloadSafe &&
+          !undoDelete &&
+          !discardShown &&
+          !noticeShown &&
+          !dbMessage &&
+          !safetySaid &&
+          dbKind === "persistent" &&
+          view.unsaved === 0 &&
           state.phase === "idle" &&
           state.holdStartedAt === null && (
-            <p data-part="update">
-              {words.updateReady}{" "}
-              <button type="button" data-no-timer onClick={applyUpdate}>
-                {words.updateAction}
-              </button>
-            </p>
+            <UpdatePrompt label={words.updateAction} apply={applyUpdate} />
           )}
         {!moveLine && installFailed && state.phase === "idle" && (
           <p data-part="update" data-kind="failed">
@@ -4489,7 +4648,19 @@ function TimerPage({
           </p>
         )}
         {view.dbState?.kind === "failed" && (
-          <DbFailure state={view.dbState} words={words} />
+          <DbFailure
+            state={view.dbState}
+            words={words}
+            rescue={
+              view.rescueCount > 0 && view.unsaved === 0 ? (
+                <RescueButton
+                  app={app}
+                  words={words}
+                  count={view.rescueCount}
+                />
+              ) : null
+            }
+          />
         )}
         {dbKind !== "failed" &&
           (!moveLine || dbKind !== "memory" || timerActive) &&
@@ -4502,6 +4673,16 @@ function TimerPage({
               }
             >
               {dbMessage}
+              {view.dbState?.kind === "memory" &&
+                view.dbState.exportBackup &&
+                (hasRows || view.sessions.length > 1) &&
+                !timerActive &&
+                !inspecting && (
+                  <>
+                    {" "}
+                    <SaveCopy app={app} words={words} />
+                  </>
+                )}
             </p>
           )}
         <SafetyLine
@@ -4529,14 +4710,7 @@ function TimerPage({
         {view.unsaved > 0 && (
           <p data-part="db-state" data-kind="unsaved" role="alert">
             {words.unsaved(view.unsaved)}{" "}
-            <button
-              type="button"
-              data-no-timer
-              data-action="download-unsaved"
-              onClick={() => downloadSolves(app.pendingSolves())}
-            >
-              {words.unsavedDownload}
-            </button>
+            <RescueButton app={app} words={words} />
           </p>
         )}
         {timerEnabled &&

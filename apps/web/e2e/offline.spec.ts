@@ -105,10 +105,9 @@ test.skip(
   "Playwright documents service worker support for Chromium only.",
 );
 
-test("the built app generates a 3×3 scramble and stores a solve offline", async ({
-  page,
-  context,
-}) => {
+test("the built app generates a 3×3 scramble and stores a solve offline", {
+  tag: "@smoke",
+}, async ({ page, context }) => {
   await page.goto("/?test-offline=1");
   await expect(page.locator("html")).toHaveAttribute("data-offline", "ready");
   await inspectionOff(page);
@@ -306,10 +305,9 @@ test("a custom theme and its picture come back after an offline reload", async (
   await expect(page.locator("html")).not.toHaveAttribute("data-image", "");
 });
 
-test("a drill works offline before any drill was ever asked for", async ({
-  page,
-  context,
-}) => {
+test("a drill works offline before any drill was ever asked for", {
+  tag: "@smoke",
+}, async ({ page, context }) => {
   await page.goto("/?test-offline=1");
   await expect(page.locator("html")).toHaveAttribute("data-offline", "ready");
   await inspectionOff(page);
@@ -377,12 +375,72 @@ test("a new build waits through a running solve and reloads when accepted", asyn
   await expect(timer).toHaveAttribute("data-phase", "stopped");
   await expect(update).toHaveCount(0);
   await page.keyboard.up("Space");
-  await expect(update).toContainText("A new version is ready.");
+  const action = update.getByRole("button", {
+    name: "Update cubehaus",
+    exact: true,
+  });
+  await expect(action).toBeVisible();
+  await expect(action).toHaveAttribute("data-weight", "primary");
+  await expect(action.locator("svg")).toBeVisible();
   await expect(marker).toHaveCount(0);
 
-  await update.getByRole("button", { name: "Update" }).click();
+  await action.click();
   await expect(marker).toHaveAttribute("content", "2");
   await expect(html).toHaveAttribute("data-offline", "ready");
   await expect(page.locator('[data-part="solve-time"]')).toHaveCount(1);
   expect(navigations).toEqual([releases.url]);
+});
+
+test("accepting an update cannot reload a solve started before activation", async ({
+  releases,
+  page,
+}) => {
+  await page.goto(releases.url);
+  const html = page.locator("html");
+  const timer = page.locator("main");
+  await expect(html).toHaveAttribute("data-offline", "ready");
+  await inspectionOff(page);
+  await page.keyboard.press("Shift");
+  releases.publish();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const action = page.locator('[data-action="apply-update"]');
+  await expect(action).toBeVisible({ timeout: 15000 });
+  // Hold just the request to activate, then deliver it to the real waiting worker.
+  await page.evaluate(() => {
+    const post = ServiceWorker.prototype.postMessage;
+    ServiceWorker.prototype.postMessage = function (
+      message,
+      options?: StructuredSerializeOptions | Transferable[],
+    ) {
+      if (message !== "SKIP_WAITING")
+        return Reflect.apply(post, this, [message, options]);
+      ServiceWorker.prototype.postMessage = post;
+      window.addEventListener(
+        "release-update",
+        () => this.postMessage(message),
+        { once: true },
+      );
+    };
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      document.documentElement.dataset.swChanged = "yes";
+    });
+  });
+  await action.click();
+  await page.keyboard.down("Space");
+  await expect(timer).toHaveAttribute("data-phase", "ready");
+  await page.keyboard.up("Space");
+  await expect(timer).toHaveAttribute("data-phase", "running");
+  await page.evaluate(() => window.dispatchEvent(new Event("release-update")));
+  await expect(html).toHaveAttribute("data-sw-changed", "yes");
+  await page.waitForTimeout(300);
+  await expect(timer).toHaveAttribute("data-phase", "running");
+  await page.keyboard.down("Space");
+  await expect(timer).toHaveAttribute("data-phase", "stopped");
+  await page.keyboard.up("Space");
+  await expect(page.locator('[data-part="solve-time"]')).toHaveCount(1);
+  await action.click();
+  await expect(
+    page.locator('meta[name="offline-test-release"]'),
+  ).toHaveAttribute("content", "2");
+  await expect(page.locator('[data-part="solve-time"]')).toHaveCount(1);
 });

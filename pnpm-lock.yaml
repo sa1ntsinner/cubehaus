@@ -172,6 +172,9 @@ importers:
       '@types/node':
         specifier: 26.6.6
         version: 26.6.6
+      pngjs:
+        specifier: 7.0.0
+        version: 7.0.0
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -215,7 +218,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/hardware
       '@cubehaus/importers':
-        specifier: workspace:1.0.2
+        specifier: workspace:1.0.3
         version: link:../../packages/importers
       '@cubehaus/scramble':
         specifier: workspace:*
@@ -224,7 +227,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/social
       '@cubehaus/stats':
-        specifier: workspace:1.0.2
+        specifier: workspace:1.0.3
         version: link:../../packages/stats
       '@cubehaus/storage':
         specifier: workspace:*
@@ -305,11 +308,11 @@ importers:
   packages/importers:
     dependencies:
       '@cubehaus/core':
-        specifier: workspace:1.0.2
+        specifier: workspace:1.0.3
         version: link:../core
     devDependencies:
       '@cubehaus/storage':
-        specifier: workspace:1.0.2
+        specifier: workspace:1.0.3
         version: link:../storage
 
   packages/scramble:
@@ -327,7 +330,7 @@ importers:
   packages/social:
     dependencies:
       '@cubehaus/stats':
-        specifier: workspace:1.0.2
+        specifier: workspace:1.0.3
         version: link:../stats
 
   packages/stats: {}

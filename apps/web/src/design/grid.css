@@ -376,13 +376,13 @@ path[data-glyph][data-pen="open"] {
   min-width: 168px;
   padding: var(--s1);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--menu-radius);
   background: var(--ground);
   box-shadow:
-    0 0 0 1px var(--plate-line),
+    var(--menu-shadow),
     0 0 0 6px var(--ground);
   translate: calc(-50% + var(--shift, 0px)) var(--lift, 0px);
-  animation: sheet-in 110ms var(--ease);
+  animation: var(--menu-enter);
 }
 :is([data-layout="grid"], [data-part="train-set-item"])
   [data-part="switch-menu"][data-above] {
@@ -392,9 +392,9 @@ path[data-glyph][data-pen="open"] {
 :is([data-layout="grid"], [data-part="train-set-item"])
   [data-part="switch-menu"]
   > button {
-  min-height: 36px;
+  min-height: var(--menu-item-h);
   padding: 0 var(--s3);
-  border-radius: 6px;
+  border-radius: var(--menu-item-radius);
   font-size: 15px;
   color: var(--dim);
   justify-content: flex-start;
@@ -1245,5 +1245,5 @@ dialog[data-part="switch"][data-anchored] [data-part="switch-menu"] {
   bottom: auto;
   z-index: 4;
   translate: none;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  box-shadow: var(--menu-shadow);
 }

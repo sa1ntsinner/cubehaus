@@ -30,6 +30,49 @@ test.describe("a phone", () => {
     isMobile: true,
   });
 
+  for (const [width, lang] of [
+    [320, "ru"],
+    [390, "en"],
+  ] as const) {
+    test(`history aligns with its labels at ${width}px in ${lang}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+      await ready(page, lang);
+      await page.locator('[data-action="solves-history"]').click();
+      const labels = sheet(page).locator('[data-part="history-labels"] > span');
+      await expect(labels).toHaveCount(4);
+      const edges = await labels.evaluateAll((items) =>
+        items.map((item, i) =>
+          i === 0
+            ? item.getBoundingClientRect().left
+            : item.getBoundingClientRect().right,
+        ),
+      );
+      const rows = sheet(page).locator('[data-action="history-show"]');
+      await expect(rows.first()).toBeVisible();
+      const aligned = await rows.evaluateAll(
+        (items, cols) =>
+          items.every((item) => {
+            const cells = Array.from(item.children).slice(0, 4);
+            return (
+              cells.length === 4 &&
+              cells.every((cell, i) => {
+                const box = cell.getBoundingClientRect();
+                return (
+                  Math.abs(
+                    (i === 0 ? box.left : box.right) - (cols[i] ?? Number.NaN),
+                  ) < 1.5 && cell.scrollWidth <= cell.clientWidth + 1
+                );
+              })
+            );
+          }),
+        edges,
+      );
+      expect(aligned).toBe(true);
+    });
+  }
+
   test("a query finds a solve, which opens and comes back to its line; emptied, the list is back where it was", async ({
     page,
   }) => {
@@ -193,6 +236,13 @@ test.describe("a desktop", () => {
     await expect(name).toBeFocused();
     // The menu key's other chord, from the keyboard alone.
     await name.press("Shift+F10");
+    const items = page.getByRole("menuitem");
+    await expect(items.first()).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(items.last()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     await expect(page.locator('[data-action="session-history"]')).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(name).toBeFocused();
   });
 });

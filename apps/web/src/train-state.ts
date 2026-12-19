@@ -60,6 +60,7 @@ export type Drill = {
 };
 
 export type DrillEvent =
+  | { type: "cancel" }
   | { type: "shown"; at: number }
   | { type: "down"; at: number }
   | { type: "up"; at: number };
@@ -85,6 +86,16 @@ const ms = (from: number, to: number) => Math.max(0, Math.round(to - from));
 
 export function drillStep(state: Drill, event: DrillEvent): Drill {
   switch (event.type) {
+    case "cancel":
+      return state.phase === "holding"
+        ? {
+            ...state,
+            phase: "shown",
+            downAt: null,
+            firstDownAt: null,
+            measured: false,
+          }
+        : state;
     // The frame may come after a quick first press; it still marks when the case showed.
     case "shown":
       if (state.shownAt !== null || state.phase === "stopped") return state;
@@ -192,6 +203,16 @@ export function myAlg<A extends { moves: string }>(
   return (c.algs.find((a) => a.moves === chosen) ??
     c.retiredAlgs?.find((a) => a.moves === chosen) ??
     c.algs[0]) as A;
+}
+
+/** Show a way back to the catalogue without overriding a learnt or personal choice. */
+export function catalogueAlternative<A extends { moves: string }>(
+  c: WithAlgs<A>,
+  choices: AlgChoices,
+  set: string,
+) {
+  const first = c.algs[0];
+  return first && first !== myAlg(c, choices, set) ? first : undefined;
 }
 
 /** The case's other algorithms, best first. */

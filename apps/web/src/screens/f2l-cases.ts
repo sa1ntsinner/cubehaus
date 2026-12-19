@@ -1,25 +1,19 @@
 /**
  * The keys of the timer's F2L case sheet (F2lCases.tsx), apart from the page: where an
- * arrow, Home or End goes in a grid of `count` cases `columns` wide (null for any other
+ * arrow, Home or End goes in a grid of `count` cases  (null for any other
  * key), and which case a typed number names.
  */
 export function stepCase(
   index: number,
   key: string,
-  columns: number,
   count: number,
 ): number | null {
   const last = count - 1;
-  const across = Math.max(1, columns);
   switch (key) {
     case "ArrowRight":
       return Math.min(index + 1, last);
     case "ArrowLeft":
       return Math.max(index - 1, 0);
-    case "ArrowDown":
-      return Math.min(index + across, last);
-    case "ArrowUp":
-      return index - across >= 0 ? index - across : index;
     case "Home":
       return 0;
     case "End":
@@ -39,4 +33,28 @@ export function caseByNumber(
     (label) => /(\d+)$/.exec(label)?.[1] === String(Number(typed)),
   );
   return found < 0 ? null : found;
+}
+
+// Rows restart at each heading. Pick the closest column in the next row.
+export function verticalCase(
+  cells: readonly { left: number; top: number }[],
+  index: number,
+  direction: 1 | -1,
+) {
+  const from = cells[index];
+  if (!from) return index;
+  let nearest = index,
+    dy = Infinity,
+    dx = Infinity;
+  for (const [i, cell] of cells.entries()) {
+    const y = (cell.top - from.top) * direction;
+    if (y <= 1) continue;
+    const x = Math.abs(cell.left - from.left);
+    if (y < dy || (y === dy && x < dx)) {
+      nearest = i;
+      dy = y;
+      dx = x;
+    }
+  }
+  return nearest;
 }

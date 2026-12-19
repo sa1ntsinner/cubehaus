@@ -23,10 +23,13 @@ export function watchOffline(
     ready,
     entry,
     busy = () => false,
+    protect = () => false,
   }: {
     ready?: Promise<void>;
     entry?: string;
     busy?: () => boolean;
+    /** A reload would discard temporary history or pending writes. */
+    protect?: () => boolean;
   } = {},
 ): {
   applyUpdate(): void;
@@ -49,7 +52,7 @@ export function watchOffline(
   let touched = false;
   // The page has finished loading and a moment has passed.
   let settled = typeof window === "undefined";
-  // The person pressed Update, so a reload is expected whatever has been pressed since.
+  // A manual update may bypass the quiet period, never an attempt or a write.
   let asked = false;
   let stalled: ReturnType<typeof setTimeout> | undefined;
   const tracked = new WeakSet<ServiceWorker>();
@@ -102,7 +105,7 @@ export function watchOffline(
   }
 
   function apply() {
-    if (applying || reloading) return;
+    if (applying || reloading || busy() || protect()) return;
     const next = waiting();
     if (next) {
       applying = next;
@@ -138,7 +141,7 @@ export function watchOffline(
         // Offline: the update waits.
       }
     if (applying !== next || reloading) return;
-    if (!reachable || busy()) {
+    if (!reachable || busy() || protect()) {
       // Offered again (`Update`), and tried again at the next quiet moment.
       applying = null;
       asked = false;
@@ -146,7 +149,7 @@ export function watchOffline(
     }
     reloading = true;
     await registration.unregister().catch(() => {});
-    location.reload();
+    reloadWhenSafe();
   }
 
   // A new version is taken without a word when nobody can be mid-solve: the page has only
@@ -201,12 +204,23 @@ export function watchOffline(
     controller.postMessage({ type: "HAS_FILE", url: entry }, [channel.port2]);
   }
 
+  function reloadWhenSafe() {
+    if (busy() || protect()) {
+      // A solve or write may have begun after activation was requested.
+      reloading = false;
+      applying = null;
+      stale = true;
+      refreshState();
+      return;
+    }
+    reloading = true;
+    location.reload();
+  }
   // A controller change alone can also come from an update in another tab.
   services.addEventListener("controllerchange", () => {
     if (applying && services.controller === applying) {
       applying = null;
-      reloading = true;
-      location.reload();
+      reloadWhenSafe();
       return;
     }
     checkBuild();
@@ -265,6 +279,7 @@ export function watchOffline(
 
   return {
     applyUpdate() {
+      if (busy() || protect()) return;
       asked = true;
       apply();
     },

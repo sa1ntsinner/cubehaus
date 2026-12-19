@@ -181,6 +181,8 @@ for (const [locale, cancelled] of [
           const parent = walk.currentNode.parentElement;
           if (!parent || parent.closest("[data-heard]")) continue;
           if (!parent.checkVisibility()) continue;
+          // checkVisibility includes the clipped screen-reader action.
+          if (getComputedStyle(parent).clipPath === "inset(50%)") continue;
           out.push(walk.currentNode.textContent ?? "");
         }
         return out.join(" ");

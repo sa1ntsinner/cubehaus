@@ -1875,22 +1875,14 @@ main > [data-part="stats"] {
   scrollbar-width: thin;
   scrollbar-color: var(--gutter) transparent;
   padding: var(--s1);
-  border-radius: 16px;
+  border-radius: var(--menu-radius);
   background: var(--choice-ground);
-  box-shadow:
-    0 0 0 1px var(--choice-edge),
-    0 16px 44px rgb(0 0 0 / 22%);
+  box-shadow: var(--menu-shadow);
   font: 500 15px var(--font-ui);
   color: var(--ink);
   text-align: start;
   transform-origin: top center;
-  animation: stat-picker-in 160ms var(--ease);
-}
-@keyframes stat-picker-in {
-  from {
-    opacity: 0;
-    scale: 0.96;
-  }
+  animation: var(--menu-enter);
 }
 [data-part="stat-picker"][data-side="above"] {
   inset-block-start: auto;
@@ -1908,7 +1900,7 @@ main [data-part="stat-picker"] button[data-stat-choice] {
   justify-content: space-between;
   gap: var(--s3);
   padding: 8px var(--s3) 0;
-  border-radius: 11px;
+  border-radius: var(--menu-item-radius);
   color: var(--dim);
   transition: background-color 100ms var(--ease);
 }
@@ -3200,29 +3192,12 @@ main[data-touch-phone] > [data-part="file"] > [data-part="solves"] {
   max-height: calc(3 * var(--row, 27px));
   mask-image: none;
 }
-/* More than three solves (owner, 2026-12-12: "only three are visible; it is not even clear
-   one can scroll"): the list shows three whole lines and the lower half of a fourth,
-   which fades into the ground, so it reads as a list going on; the grabber's strip at
-   its top is clear of figures. The mask is alpha only,
-   the same in every theme. */
-/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
-main[data-touch-phone] > [data-part="file"][data-more] > [data-part="solves"] {
-  max-height: calc(3.5 * var(--row, 27px));
-  mask-image: linear-gradient(
-    to bottom,
-    transparent calc(0.3 * var(--row, 27px)),
-    #000 calc(1 * var(--row, 27px))
-  );
-}
-/* Over the faded half line: no mark (owner, 2026-12-14: the dash "says nothing"), a
-   finger's target as wide as the times' column and 44 px high, that raises the whole
-   session to half the screen. The strip is the file's; the rest of the middle stays the
-   timer's (e2e/landscape.spec.ts). A pull up on the times takes the sheet with the finger
-   (feel/history-grab.ts), so the times no longer scroll under a finger here. */
+/* A visible tap target above three whole results also accepts an upward pull. */
 [data-action="solves-history"] {
   display: none;
 }
 main[data-touch-phone] > [data-part="file"][data-more] {
+  min-width: 58px;
   position: relative;
 }
 main[data-touch-phone] > [data-part="file"] > [data-action="solves-history"] {
@@ -3230,28 +3205,53 @@ main[data-touch-phone] > [data-part="file"] > [data-action="solves-history"] {
   inset: auto 0 100%;
   z-index: 1;
   display: grid;
-  place-items: end center;
+  place-items: end end;
   height: 44px;
   margin: 0;
-  padding: 0 0 var(--s1);
+  padding: 0 var(--s1) 6px 0;
   border: 0;
   background: transparent;
   cursor: pointer;
+  color: var(--dim);
+  border-radius: var(--plate-radius);
 }
-/* No room for them (a small phone, or large sizes): where the half line would take the
-   middle under half the screen or meet the figure, the list keeps its three lines and
-   the grabber steps out (usePhoneTimeLayout sets data-tight). The whole session stays
-   in the session's menu. */
+[data-action="solves-history"] > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font: 600 13px / 1.25 var(--font-ui);
+  border-radius: 100px;
+  background: var(--line);
+  pointer-events: none;
+}
+[data-action="solves-history"]:active > span {
+  color: var(--ink);
+  background: var(--plate-fill);
+}
+[data-action="solves-history"]:focus-visible {
+  outline: 2px solid var(--ring);
+}
+/* When there is no vertical clearance, keep the target next to the figures. */
 main[data-touch-phone]
   > [data-part="file"][data-tight]
   > [data-action="solves-history"] {
-  display: none;
+  inset: 0 100% auto auto;
+  width: 44px;
+  padding: 0;
+  place-items: center;
 }
-main[data-touch-phone]
-  > [data-part="file"][data-more][data-tight]
-  > [data-part="solves"] {
-  max-height: calc(3 * var(--row, 27px));
-  mask-image: none;
+[data-tight] > [data-action="solves-history"] > span {
+  font-size: 0;
+  gap: 0;
+  padding: 8px;
+}
+@media (orientation: landscape) {
+  main[data-touch-phone]
+    > [data-part="file"][data-tight]
+    > [data-action="solves-history"] {
+    inset: 0 auto auto 100%;
+  }
 }
 /* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
 main[data-touch-phone] > [data-part="file"][data-grab] > [data-part="solves"] {
@@ -3562,4 +3562,23 @@ main
   [data-part="tour-entry-path"] {
     animation: none;
   }
+}
+
+/* Reserve the space under the file for penalties, even with every shortcut
+   enabled and a long session name. */
+@media (hover: hover) and (min-width: 700px) and (max-width: 1199px) {
+  main > footer[data-part="status-line"] {
+    grid-template-columns: auto minmax(0, 1fr) max-content 0;
+  }
+  main > footer[data-part="status-line"] > [data-part="sessions"] {
+    min-width: 0;
+  }
+  main
+    > footer[data-part="status-line"]
+    > :is([data-part="notice"], [data-part="db-state"], [data-part="update"]) {
+    left: 0;
+  }
+}
+:lang(ru) [data-part="stats-totals"] > li > * {
+  padding-inline: var(--s2);
 }

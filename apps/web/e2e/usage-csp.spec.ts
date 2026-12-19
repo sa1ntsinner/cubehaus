@@ -154,6 +154,32 @@ test("with the Settings row off, nothing is sent", async ({ page }) => {
   expect(sent).toHaveLength(0);
 });
 
+test("refusing counts survives a failed local write and a reload in this tab", async ({
+  page,
+}) => {
+  const sent = await watch(page, true);
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && key === "cubehaus.usage")
+        throw new DOMException("Full", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+  });
+  await page.goto("/#/settings/data");
+  const row = page.locator("#setting-usage");
+  await expect(row).toHaveAttribute("aria-checked", "true");
+  await row.click();
+  await expect(row).toHaveAttribute("aria-checked", "false");
+  await leave(page);
+  await page.reload();
+  await expect(row).toHaveAttribute("aria-checked", "false");
+  await walk(page);
+  await leave(page);
+  await page.waitForTimeout(500);
+  expect(sent).toHaveLength(0);
+});
+
 test("a browser sending Global Privacy Control sends nothing, and the row says off", async ({
   page,
 }) => {

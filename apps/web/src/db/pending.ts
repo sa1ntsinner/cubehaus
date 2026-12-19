@@ -35,7 +35,7 @@ export function memoryStorage(entries?: Iterable<[string, string]>) {
   } satisfies JournalStorage & { map: Map<string, string> };
 }
 
-function isSolve(value: unknown): value is Solve {
+export function isPendingSolve(value: unknown): value is Solve {
   if (!value || typeof value !== "object") return false;
   const s = value as Record<string, unknown>;
   return (
@@ -72,7 +72,7 @@ function parse(raw: string | null): Solve | null {
   if (raw === null) return null;
   try {
     const value: unknown = JSON.parse(raw);
-    return isSolve(value) ? value : null;
+    return isPendingSolve(value) ? value : null;
   } catch {
     return null;
   }
@@ -95,9 +95,13 @@ export function createPendingJournal(
   // Writes storage refused: a solve to keep (or null: a confirmation to apply).
   const unsaved = new Map<string, Solve | null>();
 
+  // Keep the tab's own writes available during transient enumeration/read errors.
+  const local = new Map<string, Solve>();
+
   function tryStore(solve: Solve): boolean {
     try {
       storage.setItem(prefix + solve.id, JSON.stringify(solve));
+      local.set(solve.id, solve);
       return true;
     } catch {
       return false;
@@ -121,7 +125,7 @@ export function createPendingJournal(
     if (!Array.isArray(parsed)) return;
     let complete = true;
     for (const item of parsed) {
-      if (!isSolve(item)) continue;
+      if (!isPendingSolve(item)) continue;
       let present: string | null = null;
       try {
         present = storage.getItem(prefix + item.id);
@@ -159,18 +163,18 @@ export function createPendingJournal(
   }
 
   function stored(): Map<string, Solve> {
-    const found = new Map<string, Solve>();
+    const found = new Map(local);
     let length = 0;
     try {
       length = storage.length;
     } catch {
       return found;
     }
-    const keys: string[] = [];
+    const keys = new Set([...local.keys()].map((id) => prefix + id));
     for (let i = 0; i < length; i++) {
       try {
         const key = storage.key(i);
-        if (key?.startsWith(prefix)) keys.push(key);
+        if (key?.startsWith(prefix)) keys.add(key);
       } catch {
         /* Skip an unreadable slot. */
       }
@@ -180,6 +184,13 @@ export function createPendingJournal(
       try {
         raw = storage.getItem(key);
       } catch {
+        continue;
+      }
+      if (raw === null) {
+        // A different tab has confirmed the write.
+        const id = key.slice(prefix.length);
+        local.delete(id);
+        found.delete(id);
         continue;
       }
       const solve = parse(raw);
@@ -197,6 +208,7 @@ export function createPendingJournal(
       if (!tryStore(copy)) unsaved.set(copy.id, copy);
     },
     confirm(id) {
+      local.delete(id);
       unsaved.delete(id);
       try {
         storage.removeItem(prefix + id);

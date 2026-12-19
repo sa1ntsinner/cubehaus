@@ -118,6 +118,7 @@ export function Tour({
   algorithms,
   inspection,
   keymap,
+  onTimerOnly,
   onClose,
 }: {
   words: TourWords;
@@ -129,6 +130,7 @@ export function Tour({
   inspection: boolean;
   keymap: Keymap;
   /** `finished`: Done on the last step, not Skip or Escape. */
+  onTimerOnly?: (() => void) | undefined;
   onClose(finished?: boolean): void;
 }) {
   const steps = tourSteps(input);
@@ -396,6 +398,11 @@ export function Tour({
             <span data-heard>{words.of(index + 1, steps.length)}. </span>
             {withKeys(text, keyName)}
           </p>
+          {step === "start" && onTimerOnly && (
+            <button type="button" data-look="plate" onClick={onTimerOnly}>
+              {language === "ru" ? "Только таймер" : "Timer only"}
+            </button>
+          )}
           {(step === "swipe" || step === "penalty") && (
             <DemoTime
               words={words}

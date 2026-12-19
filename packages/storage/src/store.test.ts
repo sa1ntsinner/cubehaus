@@ -9,6 +9,7 @@ import {
   type ImportedSolve,
   type ImportPlan,
   type ImportPlanSolve,
+  installSyncJournal,
   MergeError,
   MoveError,
   migrate,
@@ -1853,4 +1854,106 @@ test("an old solve's comment reads as before, a hand-written last line `#oll` as
     comment: "bad last layer",
     mark: "oll",
   });
+});
+
+test("undo import keeps edits, repeat parents and later manual solves, even after reimport", async () => {
+  const file = cubeTimePlan("cstimer", [
+    {},
+    { startedAt: 20000 },
+    { startedAt: 30000 },
+  ]);
+  const first = await store.importBatch(file);
+  expect(first.undoToken).toBeTruthy();
+  const target = first.sessionIds[0] as string;
+  expect((await store.importBatch(file)).added).toBe(0);
+  await store.solves.add(solve("later", 40000, { sessionId: target }));
+  await db.batch([
+    { sql: "UPDATE solve SET comment='edited' WHERE started_at=20000" },
+    {
+      sql: "INSERT INTO solve_repeat(id,solve_id,time_ms,started_at,input,updated_at) SELECT 'repeat',id,1000,31000,'keyboard',1 FROM solve WHERE started_at=30000",
+    },
+  ]);
+  await store.undoImport(first.undoToken as string);
+  expect(
+    await db.all("SELECT started_at,comment FROM solve ORDER BY started_at"),
+  ).toEqual([
+    { started_at: 20000, comment: "edited" },
+    { started_at: 30000, comment: null },
+    { started_at: 40000, comment: null },
+  ]);
+  expect((await store.importBatch(file)).added).toBe(1);
+  await expect(store.undoImport(first.undoToken as string)).rejects.toThrow();
+  expect(await store.solves.count(target)).toBe(4);
+});
+
+test("undo import reverses clean penalty patches only", async () => {
+  await store.importBatch(cubeTimePlan("cubetime", [{}, { startedAt: 20000 }]));
+  const patch = await store.importBatch(
+    cubeTimePlan("cstimer", [{ plus2: 1 }, { startedAt: 20000, dnf: true }]),
+  );
+  expect(patch.penalized).toBe(2);
+  await db.batch([
+    { sql: "UPDATE solve SET comment='new note' WHERE started_at=20000" },
+  ]);
+  await store.undoImport(patch.undoToken as string);
+  expect(
+    await db.all("SELECT plus2,dnf,comment FROM solve ORDER BY started_at"),
+  ).toEqual([
+    { plus2: 0, dnf: 0, comment: null },
+    { plus2: 0, dnf: 1, comment: "new note" },
+  ]);
+});
+
+test("the receipt follows committed files; a refused undo rolls back all rows", async () => {
+  const original = cubeTimePlan("cstimer", [{}]);
+  const initial = await store.importBatch(original);
+  const extra = cubeTimePlan("cstimer", [{}, { startedAt: 30000 }]);
+  const next = await store.importBatch({
+    ...extra,
+    sessions: extra.sessions.map((session) => ({
+      ...session,
+      meta: '{"new":true}',
+    })),
+  });
+  await expect(store.undoImport(initial.undoToken as string)).rejects.toThrow();
+  await db.batch([
+    {
+      sql: "CREATE TRIGGER refuse BEFORE DELETE ON import_session BEGIN SELECT RAISE(ABORT,'no'); END",
+    },
+  ]);
+  await expect(store.undoImport(next.undoToken as string)).rejects.toThrow();
+  expect(await db.all("SELECT count(*) AS n FROM solve")).toEqual([{ n: 2 }]);
+  await db.batch([{ sql: "DROP TRIGGER refuse" }]);
+  await store.undoImport(next.undoToken as string);
+  expect(await db.all("SELECT count(*) AS n FROM solve")).toEqual([{ n: 1 }]);
+  expect(
+    await db.all("SELECT session_id,source_meta FROM import_session"),
+  ).toEqual([{ session_id: initial.sessionIds[0], source_meta: "{}" }]);
+});
+
+test("the sync journal sees the undo but never the local receipt", async () => {
+  await installSyncJournal(db);
+  await db.batch([{ sql: "UPDATE sync_meta SET account='active'" }]);
+  const file = await store.importBatch(
+    cubeTimePlan("cstimer", [{}, { startedAt: 20000 }]),
+  );
+  await db.batch([
+    {
+      sql: "UPDATE solve SET comment='from another device' WHERE started_at=20000",
+    },
+  ]);
+  await store.undoImport(file.undoToken as string);
+  expect(await db.all("SELECT comment FROM solve")).toEqual([
+    { comment: "from another device" },
+  ]);
+  expect(
+    await db.all(
+      "SELECT count(*) AS n FROM sync_outbox WHERE table_name='solve' AND json_extract(payload,'$.purge')=1",
+    ),
+  ).toEqual([{ n: 1 }]);
+  expect(
+    await db.all("SELECT count(*) AS n FROM sync_outbox WHERE payload LIKE ?", [
+      `%${file.undoToken}%`,
+    ]),
+  ).toEqual([{ n: 0 }]);
 });

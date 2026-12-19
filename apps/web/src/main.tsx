@@ -129,13 +129,14 @@ const offline = offlineEnabled
       },
       {
         ready: firstScramble,
+        protect: () =>
+          document.documentElement.hasAttribute("data-protect-reload"),
         entry: import.meta.url,
+        // The timer remains mounted behind other screens. Only the foreground
+        // timer knows whether leaving is safe, including after worker activation.
         busy: () =>
-          /^(holding|ready|inspecting|running)$/.test(
-            document
-              .querySelector("main[data-phase]")
-              ?.getAttribute("data-phase") ?? "",
-          ),
+          !document.querySelector("main[data-reload-safe]") ||
+          !!document.querySelector("dialog[open], [data-entry-dirty]"),
       },
     )
   : undefined;

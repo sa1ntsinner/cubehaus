@@ -12,7 +12,10 @@ import { cubeState } from "@cubehaus/cube";
 import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
 import { type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readAlgChoices } from "../db/alg-choices";
+import { pairPreview, pairRow, pairRows } from "../f2l-cards";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
+import { Chevron } from "../screens/Chevron";
 import { Choice } from "../screens/Choice";
 import {
   CasePicker,
@@ -21,6 +24,15 @@ import {
   readPick,
   writePick,
 } from "./CasePicker";
+import {
+  alignSetup,
+  decodeDrill,
+  delayCase,
+  drawDelayed,
+  type Later,
+  preferVariant,
+} from "./drill-resume";
+import { isExercise } from "./exercise";
 import {
   casePosition,
   HANDS,
@@ -34,8 +46,10 @@ import {
 } from "./f2l-base";
 import { f2lAttempt, LOG } from "./log";
 import { Player } from "./Player";
+import { pairGroups } from "./pair-picker";
 import { pairPicture } from "./pair-picture";
 import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
+import { visitCubeCase } from "./trainers-return";
 import "./f2l.css";
 
 /**
@@ -45,10 +59,12 @@ import "./f2l.css";
  * edges (VHLS, ZBLS). The case stands on the cube, seen from the front and the back, with
  * its scramble to set it up on the person's own cube; Space shows the base's best ways
  * for the hand chosen, then 1 (again) or 2 (got it) grades it and brings the next. A case
- * graded again comes back one time in three until it is got right.
+ * graded again returns after two other questions where possible.
  */
 const PICK_KEY = "trainers.pick.f2l-cases";
-const SLOT_GROUPS = "g:FR g:FL g:BR g:BL";
+// New drills start with the 41 basic cases. Existing g:FR etc. still mean
+// every saved position of that slot, including open positions.
+const SLOT_GROUPS = pairRows.flatMap((row) => row.map((c) => c.id)).join(" ");
 const LAYERS: readonly LayerSet[] = ["wv", "vhls", "vls", "zbls"];
 const GROUP_NAMES: Record<string, string> = {
   ls: "LS",
@@ -72,10 +88,10 @@ type Item = {
   ways: (style: Style) => {
     moves: string;
     cost: number;
-    variant: { requires: readonly Slot[] };
+    variant: { moves: string; requires: readonly Slot[] };
   }[];
 };
-type Task = Position & { item: Item; shownAt: number };
+type Task = Position & { item: Item; shownAt: number; turn: string };
 
 let itemsLoad: Promise<{
   groups: PickGroup[];
@@ -103,7 +119,7 @@ function loadItems() {
         base.cases.map((entry: Entry) => ({
           id: entry.id,
           group: slot,
-          label: entry.label,
+          label: pairRow(entry.id)?.[0]?.label ?? entry.label,
           slot,
           ways: (style) => {
             const closed = ranked(set, entry, style);
@@ -159,11 +175,11 @@ const pickOf = <T,>(list: readonly T[]) =>
   list[Math.floor(chance() * list.length) % list.length] as T;
 
 /** The case set up from solved: a slot's case as the pair trainer builds it, a last slot one as its best way undone, turned on U. */
-function setUp(item: Item, style: Style): Position | null {
+function setUp(item: Item, style: Style, turn: string): Position | null {
   const best = item.ways(style)[0] ?? item.ways("fast")[0];
   if (!best) return null;
   // Turned on U after it, so a case met again is met from another side.
-  const turn = pickOf(U_AFTER);
+
   if (SLOT_ORDER.includes(item.group as Slot)) {
     // The slots the way goes through stand open, as the case has them.
     const at = casePosition(item.slot, best.moves, [], chance);
@@ -202,12 +218,36 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   const [task, setTask] = useState<Task | null>(null);
   const [shown, setShown] = useState(false);
   const [round, setRound] = useState(0);
+  const [temporary] = useState(isExercise);
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const stored = app.storedSettings();
+  useEffect(() => {
+    let stale = false;
+    if (stored)
+      void readAlgChoices(stored).then(
+        (found) => {
+          if (!stale) setChoices(found);
+        },
+        () => {},
+      );
+    return () => {
+      stale = true;
+    };
+  }, [stored]);
+  const pending = useRef<Later[]>([]);
+  const scope = JSON.stringify([hand, pickText]);
+  const checkpoint = "cubehaus.practice.f2l.v1";
+  const loadedScope = useRef("");
+
   const style = styleOf(hand ?? "fast");
   const holding = holdingWithBottom(
     view.settings.holding,
     holdingFaces(view.settings.holding).D as Face,
   );
-  const faces = holdingFaces(holding) as Record<Face, Face>;
+  const faces = useMemo(
+    () => holdingFaces(holding) as Record<Face, Face>,
+    [holding],
+  );
 
   useEffect(() => {
     let stale = false;
@@ -221,32 +261,38 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
 
   // Each case's picture as Algorithms draws a pair: the slot's own, a last slot set's
   // with its top's colour; made when its group is opened.
-  const groups = useMemo(
-    () =>
-      (loaded?.groups ?? []).map((group) => ({
-        ...group,
-        cases: group.cases.map((c) => ({
-          ...c,
-          picture: () => {
-            const item = loaded?.items.get(c.id);
-            const way = item?.ways("fast")[0];
-            if (!item || !way) return null;
-            const slotGroup = SLOT_ORDER.includes(item.group as Slot);
-            return (
-              <SlotDiagram
-                stickers={pairPicture(
-                  inverse(way.moves),
-                  item.slot,
-                  !slotGroup,
-                )}
-                faces={faces}
-                mirrored={item.slot === "FL" || item.slot === "BL"}
-              />
-            );
-          },
-        })),
+  const groups = useMemo(() => {
+    const pictures = new Map<string, React.ReactNode>();
+    return (loaded?.groups ?? []).map((group) => ({
+      ...group,
+      cases: group.cases.map((c) => ({
+        ...c,
+        picture: () => {
+          if (pictures.has(c.id)) return pictures.get(c.id);
+          const item = loaded?.items.get(c.id);
+          const way = item?.ways("fast")[0];
+          if (!item || !way) return null;
+          const slotGroup = SLOT_ORDER.includes(item.group as Slot);
+          const diagram = (
+            <SlotDiagram
+              stickers={
+                pairPreview(c.id) ??
+                pairPicture(inverse(way.moves), item.slot, !slotGroup)
+              }
+              faces={faces}
+              mirrored={item.slot === "FL" || item.slot === "BL"}
+            />
+          );
+          pictures.set(c.id, diagram);
+          return diagram;
+        },
       })),
-    [loaded, faces],
+    }));
+  }, [loaded, faces]);
+  // Keep the original groups for saved choices. Only the picker groups cards by case.
+  const displayGroups = useMemo(
+    () => pairGroups(groups, w.openPositions, view.settings.language === "ru"),
+    [groups, w.openPositions, view.settings.language],
   );
   const chosen = useMemo(
     () => readPick(pickText ?? SLOT_GROUPS, groups),
@@ -269,36 +315,95 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next case; a new choice of cases does too.
   useEffect(() => {
-    if (!loaded || !hand) return;
+    if (!loaded || !hand || !pickText) return;
     const ids = [...chosenRef.current].filter((id) => loaded.items.has(id));
     if (ids.length === 0) return;
-    // Never the case just met, while there is another.
+    const day = new Date().setHours(0, 0, 0, 0);
+    let restored = null;
+    if (loadedScope.current !== scope) {
+      loadedScope.current = scope;
+      pending.current = [];
+      if (!temporary)
+        try {
+          const data = decodeDrill(
+            sessionStorage.getItem(checkpoint) ?? "",
+            scope,
+            day,
+            new Set(ids),
+          );
+          restored = data?.current;
+          pending.current = data?.pending ?? [];
+        } catch {}
+    }
+    const delayed = restored
+      ? { next: restored.caseId, allowed: ids, pending: pending.current }
+      : drawDelayed(pending.current, ids);
+    pending.current = delayed.pending;
+    const available = delayed.allowed;
     const last = lastId.current;
-    const fresh = ids.length > 1 ? ids.filter((id) => id !== last) : ids;
+    const fresh =
+      available.length > 1 ? available.filter((id) => id !== last) : available;
     const weak = fresh.filter((id) => statesRef.current.get(id) === "weak");
     for (let tries = 0; tries < 10; tries++) {
       const id =
-        weak.length > 0 && chance() < 0.33 ? pickOf(weak) : pickOf(fresh);
+        delayed.next ??
+        (weak.length > 0 && chance() < 0.33 ? pickOf(weak) : pickOf(fresh));
       const item = loaded.items.get(id) as Item;
-      const position = setUp(item, style);
+      const turn = restored ? (U_AFTER[restored.auf] ?? "") : pickOf(U_AFTER);
+      const position = setUp(item, style, turn);
       if (!position) continue;
       lastId.current = id;
-      setTask({ ...position, item, shownAt: performance.now() });
+      if (!temporary)
+        try {
+          sessionStorage.setItem(
+            checkpoint,
+            JSON.stringify({
+              scope,
+              day,
+              queue: [],
+              reviewed: [],
+              repeat: [],
+              pending: pending.current,
+              current: {
+                caseId: id,
+                auf: (U_AFTER as readonly string[]).indexOf(turn),
+                colour: 0,
+                scramble: null,
+              },
+            }),
+          );
+        } catch {}
+      setTask({ ...position, item, turn, shownAt: performance.now() });
       setShown(false);
       return;
     }
-  }, [loaded, hand, style, round, pickText]);
+  }, [loaded, hand, style, round, pickText, scope, temporary]);
 
-  const ways = useMemo(
-    () => (task ? task.item.ways(style).slice(0, 3) : []),
-    [task, style],
-  );
+  const ways = useMemo(() => {
+    if (!task) return [];
+    const item = task.item;
+    const card = pairRow(item.id)?.find((c) => c.id === item.id);
+    const preferred = card ? choices[`${card.set}/${card.id}`] : undefined;
+    const ranked = item.ways(style);
+    const available = ranked.length ? ranked : item.ways("fast");
+    return preferVariant(available, preferred)
+      .slice(0, 3)
+      .map((way) => ({ ...way, moves: alignSetup(way.moves, task.turn) }));
+  }, [task, style, choices]);
+  const revealedAt = useRef<number | null>(null);
+  const graded = useRef<Task | null>(null);
   const reveal = useCallback(() => {
-    if (task && !shown) setShown(true);
+    if (task && !shown) {
+      revealedAt.current = performance.now();
+      setShown(true);
+    }
   }, [task, shown]);
   const grade = useCallback(
     (result: "again" | "good") => {
-      if (!task || !shown) return;
+      if (!task || !shown || graded.current === task) return;
+      graded.current = task;
+      if (result === "again")
+        pending.current = delayCase(pending.current, task.item.id);
       add(
         f2lAttempt(
           {
@@ -306,7 +411,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
             asked: task.item.id,
             setup: task.setup,
             open: task.open,
-            ms: performance.now() - task.shownAt,
+            ms: (revealedAt.current ?? performance.now()) - task.shownAt,
             grade: result,
           },
           Date.now(),
@@ -320,7 +425,14 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   // Keys: Space or Enter shows the ways; then 1 is again and 2 got it (Space too).
   useEffect(() => {
     function key(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.repeat
+      )
+        return;
       const target = event.target as Element | null;
       if (
         target?.closest("input, textarea, dialog, [data-part='choice-layer']")
@@ -332,7 +444,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
         return;
       }
       if (event.key === " " || event.key === "Enter") {
-        if (target?.closest("button, a, select")) return;
+        if (target?.closest("button, a, select, summary")) return;
         event.preventDefault();
         if (shown) grade("good");
         else reveal();
@@ -346,10 +458,10 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     <div data-part="f2l-settings">
       {loaded && (
         <CasePicker
-          groups={groups}
+          groups={displayGroups}
           chosen={chosen}
           states={states}
-          words={t.picker}
+          words={{ ...t.picker, cases: w.cards }}
           back={t.tabs.f2l}
           title={t.tabs.f2l}
           onChange={(next) => setPickText(writePick(next, groups))}
@@ -382,6 +494,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
       </section>
     );
   const slot = task.item.slot;
+  const card = pairRow(task.item.id)?.find((c) => c.id === task.item.id);
   const group = GROUP_NAMES[task.item.group] ?? task.item.group;
   return (
     <section
@@ -404,19 +517,33 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
           />
         </div>
         <div data-part="f2l-side">
-          <h2 data-part="f2l-ask">{w.askKey}</h2>
+          <h2 data-part="f2l-ask">
+            {shown && card ? (
+              <a
+                href={`#/train/${card.set}/learn`}
+                data-action="train-answer-case"
+                data-look="word"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
+                    visitCubeCase(location.hash, card.set, card.id);
+                }}
+              >
+                {task.item.label}
+                <Chevron />
+              </a>
+            ) : shown ? (
+              task.item.label
+            ) : (
+              w.askKey
+            )}
+          </h2>
           <p data-part="f2l-scramble">{task.setup}</p>
           {shown ? (
             <div data-part="f2l-answer">
-              <p data-part="f2l-case">
-                {group === task.item.label
-                  ? group
-                  : `${group} · ${task.item.label}`}
-              </p>
+              {group !== task.item.label && <p data-part="f2l-case">{group}</p>}
               <ol data-part="f2l-order">
-                {ways.map((way, index) => (
+                {ways.slice(0, 1).map((way) => (
                   <li key={way.moves}>
-                    <span data-part="f2l-order-slot">{index + 1}</span>
                     <span data-part="f2l-moves">{way.moves}</span>
                     <span data-part="f2l-cost">
                       {w.seconds(secondsText(way.cost))}
@@ -445,6 +572,23 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
                   {w.good}
                 </button>
               </p>
+              {ways.length > 1 && (
+                <details data-part="f2l-alternates">
+                  <summary>
+                    {w.otherWays} · {ways.length - 1}
+                  </summary>
+                  <ol data-part="f2l-order" start={2}>
+                    {ways.slice(1).map((way) => (
+                      <li key={way.moves}>
+                        <span data-part="f2l-moves">{way.moves}</span>
+                        <span data-part="f2l-cost">
+                          {w.seconds(secondsText(way.cost))}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
             </div>
           ) : (
             <p>
@@ -453,6 +597,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
                 data-look="plate"
                 data-weight="primary"
                 data-action="f2l-show"
+                aria-keyshortcuts="Space Enter"
                 onClick={reveal}
               >
                 {w.show}

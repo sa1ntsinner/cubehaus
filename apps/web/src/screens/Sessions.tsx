@@ -2,6 +2,7 @@ import { eventInfo } from "@cubehaus/core";
 import { memo, useEffect, useRef, useState } from "react";
 import type { AppState, AppView } from "../app-state";
 import type { GestureId } from "../gesture-hints";
+import { moveInMenu } from "../input/menu";
 import { DEFAULT_SWIPE, useSwipe } from "../input/use-swipe";
 import { listed } from "../session-order";
 import type { Text } from "../text";
@@ -108,6 +109,12 @@ export const Sessions = memo(function Sessions({
       setOpen(false);
     };
     const key = (down: KeyboardEvent) => {
+      if (moveInMenu(box.current, down)) return;
+      if (down.key === "Tab") {
+        setOpen(false);
+        name.current?.focus({ preventScroll: true });
+        return;
+      }
       if (down.key !== "Escape") return;
       down.preventDefault();
       down.stopPropagation();
@@ -137,7 +144,7 @@ export const Sessions = memo(function Sessions({
         data-id={current?.id}
         data-event={current?.event}
         data-long={(current && [...current.name].length > 8) || undefined}
-        aria-expanded={expanded}
+        aria-expanded={open || expanded}
         aria-haspopup="dialog"
         aria-label={
           current ? `${text.sessions}: ${current.name}` : text.sessions
@@ -274,6 +281,7 @@ export const Sessions = memo(function Sessions({
               data-action="session-picture"
               onClick={() => {
                 setOpen(false);
+                name.current?.focus({ preventScroll: true });
                 menu.picture?.toggle();
               }}
             >

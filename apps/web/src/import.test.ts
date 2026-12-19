@@ -443,3 +443,65 @@ test("files for csTimer and the table leave repeats out; the backup keeps them",
     await db.close();
   }
 });
+
+test("the emergency download previews, recovers original IDs and cannot duplicate a solve", async () => {
+  const row: Solve = {
+    id: "019393b1-35a1-7862-959f-599fa48ab504",
+    sessionId: "old",
+    event: "333",
+    timeMs: 12300,
+    startedAt: 1700000000000,
+    comment: "Test",
+    scramble: "R U",
+    inspectionMs: 12345,
+    plus2: 1,
+    dnf: false,
+    input: "touch",
+    splits: [
+      { name: "A", durationMs: 4300 },
+      { name: "B", durationMs: 8000 },
+    ],
+  };
+  const file = (solves: unknown[], version = 1) =>
+    new File(
+      [JSON.stringify({ format: "cubehaus-pending", version, solves })],
+      "unsaved.json",
+    );
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    const store = createStore(db);
+    const result = await parseImport(file([row]));
+    expect(await store.reviewImport(await importPlan(result))).toMatchObject({
+      added: 1,
+    });
+    expect(await store.sessions.list()).toHaveLength(0);
+    const first = await runImport(store, result);
+    expect(first.added).toBe(1);
+    expect(
+      await store.solves.page(first.firstSession ?? "", { limit: 10 }),
+    ).toMatchObject([
+      {
+        id: row.id,
+        timeMs: 12300,
+        plus2: 1,
+        splits: row.splits,
+        comment: "Test",
+      },
+    ]);
+    expect(await runImport(store, result)).toMatchObject({
+      added: 0,
+      skipped: 1,
+    });
+    for (const bad of [
+      file([row], 2),
+      file([row, {}]),
+      file([row, row]),
+      file([{ ...row, splits: [1] }]),
+      file([]),
+    ])
+      await expect(parseImport(bad)).rejects.toThrow();
+  } finally {
+    await db.close();
+  }
+});

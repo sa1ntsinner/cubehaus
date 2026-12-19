@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { formatRunning, inspectionDisplay } from "./running";
+import { formatRunning, inspectionDisplay, nextDigit } from "./running";
 
 describe("the running display", () => {
   test("tenths are truncated", () => {
@@ -67,4 +67,12 @@ describe("C1: the inspection count", () => {
       penalty: "dnf",
     });
   });
+});
+
+test("the drill wakes only for a new digit, including after a delayed frame", () => {
+  expect(nextDigit(2217.4, "seconds")).toBe(783);
+  expect(nextDigit(2217.4, "tenths")).toBe(83);
+  expect(nextDigit(2217.4, "hundredths")).toBe(3);
+  expect(nextDigit(600000, "hundredths")).toBe(1000);
+  expect(nextDigit(200, "hidden")).toBeNull();
 });

@@ -9,6 +9,9 @@ const CLICK_AFTER_TOUCH_MS = 600;
  * attempt this soon; the result has not been read yet.
  */
 const SECOND_HAND_MS = 400;
+// The immediate second palm can land on a control as the results fade in.
+// Deliberate taps get their own click before the longer surface guard expires.
+const CONTROL_GUARD_MS = 150;
 /**
  * A touch from rest that moves this far this early is a swipe's shape (input/use-swipe.ts
  * claims the same on the time): it never starts an attempt, even where no swipe takes it
@@ -41,7 +44,7 @@ export function bindTouch(
   // Remember where each contact began, even when it does not time.
   const touching = new Map<
     number,
-    { type: string; preventMenu: boolean; onCancel: boolean }
+    { type: string; preventMenu: boolean; onCancel: boolean; control: boolean }
   >();
   // A tap is followed by a click on whatever lies under the finger, the faded controls
   // included: the release that starts a solve could open a stat slot, the touch that stops
@@ -53,7 +56,12 @@ export function bindTouch(
   // Contacts a swipe took (input/swipe.ts): the hold they began has ended.
   const claimed = new Set<number>();
   // Where and when the timing contact came down, when it came down at rest.
-  let fromRest: { x: number; y: number; at: number } | null = null;
+  let fromRest: {
+    x: number;
+    y: number;
+    at: number;
+    inspection: boolean;
+  } | null = null;
   // What came down last. A click is the mouse's own only after the mouse's press: iOS
   // calls the click a finger leaves behind a mouse's (`pointerType: "mouse"`, seen in the
   // iPhone app on iOS 27.2), so the click's own word for it says nothing.
@@ -97,6 +105,7 @@ export function bindTouch(
     const looks = !running && isScrubTouch(pointer);
     touching.set(pointer.pointerId, {
       type: pointer.pointerType,
+      control: !running && !onCancel && isInteractive(pointer.target, true),
       preventMenu: onCancel || !isNoTimer(pointer.target, true),
       onCancel,
     });
@@ -106,7 +115,9 @@ export function bindTouch(
     if (
       !running &&
       (claimed.size > 0 || pointer.timeStamp < quietUntil) &&
-      (onCancel || !isInteractive(pointer.target, true))
+      (onCancel ||
+        pointer.timeStamp < quietUntil - SECOND_HAND_MS + CONTROL_GUARD_MS ||
+        !isInteractive(pointer.target, true))
     ) {
       quiet.add(pointer.pointerId);
       pointer.preventDefault();
@@ -132,8 +143,15 @@ export function bindTouch(
     const phase = getPhase();
     if (running) quietUntil = pointer.timeStamp + SECOND_HAND_MS;
     fromRest =
-      phase === "idle" || phase === "stopped"
-        ? { x: pointer.clientX, y: pointer.clientY, at: pointer.timeStamp }
+      phase === "idle" ||
+      phase === "stopped" ||
+      (phase === "inspecting" && !onCancel && cancelHolds)
+        ? {
+            x: pointer.clientX,
+            y: pointer.clientY,
+            at: pointer.timeStamp,
+            inspection: phase === "inspecting",
+          }
         : null;
     dispatch({ type: "press", at: pointer.timeStamp });
   };
@@ -141,22 +159,37 @@ export function bindTouch(
     const pointer = event as PointerEvent;
     if (!fromRest || pointerId === null || pointer.pointerId !== pointerId)
       return;
-    if (pointer.timeStamp - fromRest.at > SWIPE_WITHIN_MS) {
+    const elapsed = pointer.timeStamp - fromRest.at;
+    if (
+      elapsed > SWIPE_WITHIN_MS ||
+      (fromRest.inspection && elapsed >= (options.holdMs?.() ?? 300))
+    ) {
       fromRest = null;
       return;
     }
     const dx = pointer.clientX - fromRest.x;
     const dy = pointer.clientY - fromRest.y;
     if (Math.hypot(dx, dy) < SWIPE_PX) return;
+    const inspection = fromRest.inspection;
     fromRest = null;
     pointerId = null;
     claimed.add(pointer.pointerId);
-    dispatch({ type: "cancel", at: pointer.timeStamp });
+    dispatch({ type: inspection ? "blur" : "cancel", at: pointer.timeStamp });
   };
+  // System interruptions let go of a hold. Only an explicit cancel may
+  // discard a running attempt, including the contact that just marked a split.
+  const interrupted = () =>
+    getPhase() === "idle" ? ("cancel" as const) : ("blur" as const);
   const finish = (event: Event) => {
     const pointer = event as PointerEvent;
     const contact = touching.get(pointer.pointerId);
     touching.delete(pointer.pointerId);
+    if (
+      contact?.control &&
+      pointer.type === "pointerup" &&
+      !quiet.has(pointer.pointerId)
+    )
+      swallowUntil = Number.NEGATIVE_INFINITY;
     // Cancel disappears on pointerup. Swallow the click that could land on Settings.
     if (contact?.onCancel)
       swallowUntil = pointer.timeStamp + CLICK_AFTER_TOUCH_MS;
@@ -175,7 +208,7 @@ export function bindTouch(
     pointer.preventDefault();
     swallowUntil = pointer.timeStamp + CLICK_AFTER_TOUCH_MS;
     dispatch({
-      type: pointer.type === "pointerup" ? "release" : "cancel",
+      type: pointer.type === "pointerup" ? "release" : interrupted(),
       at: pointer.timeStamp,
     });
   };
@@ -195,12 +228,13 @@ export function bindTouch(
     pointerId = null;
     swallowUntil = event.timeStamp + CLICK_AFTER_TOUCH_MS;
     dispatch({
-      type: event.type === "touchend" ? "release" : "cancel",
+      type: event.type === "touchend" ? "release" : interrupted(),
       at: event.timeStamp,
     });
   };
   const click = (event: Event) => {
-    if (event.timeStamp > swallowUntil) return;
+    if ((event as MouseEvent).detail === 0 || event.timeStamp > swallowUntil)
+      return;
     // A mouse's own click is never the one a finger left behind.
     if (lastDown === "mouse") return;
     swallowUntil = Number.NEGATIVE_INFINITY;
@@ -224,7 +258,7 @@ export function bindTouch(
     if (event.cancelable) return;
     if (pointerId === null || (contact && contact.type !== pointerType)) return;
     pointerId = null;
-    dispatch({ type: "cancel", at: event.timeStamp });
+    dispatch({ type: interrupted(), at: event.timeStamp });
   };
   // A swipe on an element (the time) moved far enough, early in a hold, to be a swipe: the
   // hold ends there, and the release and click of that touch go nowhere.
@@ -247,6 +281,7 @@ export function bindTouch(
   target.addEventListener("pointermove", move);
   target.addEventListener("pointerup", finish);
   target.addEventListener("pointercancel", finish);
+  target.addEventListener("lostpointercapture", finish);
   target.addEventListener("touchend", lifted);
   target.addEventListener("touchcancel", lifted);
   target.addEventListener("contextmenu", menu);
@@ -259,6 +294,7 @@ export function bindTouch(
     target.removeEventListener("pointermove", move);
     target.removeEventListener("pointerup", finish);
     target.removeEventListener("pointercancel", finish);
+    target.removeEventListener("lostpointercapture", finish);
     target.removeEventListener("touchend", lifted);
     target.removeEventListener("touchcancel", lifted);
     target.removeEventListener("contextmenu", menu);

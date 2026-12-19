@@ -3,7 +3,7 @@
  * on the account's server (server/social.ts). Signed out there is none of it: the streak
  * and the achievements are counted on the device all the same (social/stats.ts).
  */
-import type { Summary } from "@cubehaus/social";
+import { type Summary, withoutTimes } from "@cubehaus/social";
 import type { AccountClient } from "../account/client";
 import { apiFetch, nativeAccount } from "../account/transport";
 
@@ -55,7 +55,11 @@ export class SocialError extends Error {
   }
 }
 
-async function request<T>(path: string, body?: object): Promise<T> {
+async function send<T>(
+  path: string,
+  owner: string | null,
+  body?: object,
+): Promise<T> {
   let response: Response;
   try {
     response = await apiFetch(
@@ -64,9 +68,11 @@ async function request<T>(path: string, body?: object): Promise<T> {
         ? {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
+            body: JSON.stringify({ ...body, account: owner }),
           }
-        : {},
+        : owner
+          ? { headers: { "X-Cubehaus-Account": owner } }
+          : {},
     );
   } catch {
     throw new SocialError("offline");
@@ -164,6 +170,12 @@ export function createSocialClient(account: AccountClient) {
     for (const listener of listeners) listener();
   }
 
+  async function request<T>(path: string, body?: object): Promise<T> {
+    const owner = snapshot.account;
+    const value = await send<T>(path, owner, body);
+    if (snapshot.account !== owner) throw new SocialError("signed_out");
+    return value;
+  }
   async function ownPhoto(me: OwnProfile) {
     if (!me.photo) return null;
     const held = read<{ id: string; photo: string }>(`${kept}.photo`);
@@ -178,12 +190,20 @@ export function createSocialClient(account: AccountClient) {
 
   async function sendSummary() {
     const { me, account: id } = snapshot;
-    if (!summary || !me?.public || !id) return;
-    const text = JSON.stringify(summary);
+    if (
+      !summary ||
+      !me?.public ||
+      me.hidden ||
+      !id ||
+      account.snapshot().status !== "synced"
+    )
+      return;
+    const visible = me.times ? summary : withoutTimes(summary);
+    const text = JSON.stringify(visible);
     const mark = `${id}:${me.handle}:${me.times}:${text}`;
     if (read<string>(publishedKey) === mark) return;
     try {
-      await request("summary", { summary });
+      await request("summary", { summary: visible });
       write(publishedKey, mark);
     } catch {
       /* The next change, or the next start, sends it. */
@@ -206,7 +226,7 @@ export function createSocialClient(account: AccountClient) {
         // An older server has no profiles: the account works without one.
         if (!(error instanceof SocialError)) throw error;
       } finally {
-        loading = null;
+        if (snapshot.account === id) loading = null;
       }
     })();
     return loading;
@@ -223,6 +243,8 @@ export function createSocialClient(account: AccountClient) {
       return;
     }
     methods = linked;
+    summary = null;
+    loading = null;
     choices.clear();
     if (!id) {
       write(kept, null);
@@ -269,7 +291,9 @@ export function createSocialClient(account: AccountClient) {
     change,
     /** A square WebP or JPEG, already cut and made small on the device. */
     async setPhoto(file: Blob) {
+      const owner = snapshot.account;
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (snapshot.account !== owner) throw new SocialError("signed_out");
       let binary = "";
       for (let i = 0; i < bytes.length; i += 0x8000)
         binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -340,7 +364,9 @@ export function createSocialClient(account: AccountClient) {
       return found;
     },
     /** What this device counted, for the public profile; sent only when it changed. */
-    offer(next: Summary) {
+    offer(next: Summary, owner: string) {
+      if (owner !== snapshot.account || account.snapshot().status !== "synced")
+        return;
       summary = next;
       void sendSummary();
     },

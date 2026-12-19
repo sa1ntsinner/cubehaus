@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { menuRoom, moveInMenu } from "../input/menu";
 
 /**
  * A plate that opens a short list of words over it (DESIGN.md section 8, *The solve
@@ -47,20 +48,31 @@ export function PopMenu({
     const menu = list.current;
     const from = plate.current;
     if (!open || !menu || !from) return;
-    const frame = from.closest("dialog")?.getBoundingClientRect() ?? {
-      top: 0,
-      bottom: window.innerHeight,
+    const place = () => {
+      const frame = from.closest("dialog")?.getBoundingClientRect();
+      const box = from.getBoundingClientRect();
+      const top = Math.max(0, frame?.top ?? 0);
+      const bottom = Math.min(
+        window.innerHeight,
+        frame?.bottom ?? window.innerHeight,
+      );
+      const { above, height } = menuRoom(
+        side.startsWith("above") ? "above" : "below",
+        box.top - top,
+        bottom - box.bottom,
+        menu.scrollHeight + 2,
+      );
+      menu.dataset.side = `${above ? "above" : "below"}-${side.endsWith("end") ? "end" : "start"}`;
+      menu.style.maxHeight = `${height}px`;
     };
-    const box = from.getBoundingClientRect();
-    const room = side.startsWith("above")
-      ? box.top - frame.top
-      : frame.bottom - box.bottom;
-    menu.style.maxHeight = `${Math.max(132, room - 12)}px`;
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open, side]);
   useEffect(() => {
     if (!open) return;
     list.current
-      ?.querySelector<HTMLElement>('[role^="menuitem"]')
+      ?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')
       ?.focus({ preventScroll: true });
     const away = (down: PointerEvent) => {
       const target = down.target instanceof Node ? down.target : null;
@@ -78,21 +90,8 @@ export function PopMenu({
     plate.current?.focus({ preventScroll: true });
   };
   const keys = (key: ReactKeyboardEvent<HTMLDivElement>) => {
-    const items = [
-      ...(list.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ??
-        []),
-    ];
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const go = (index: number) => {
-      key.preventDefault();
-      key.stopPropagation();
-      items[(index + items.length) % items.length]?.focus();
-    };
-    if (key.key === "ArrowDown") go(at + 1);
-    else if (key.key === "ArrowUp") go(at - 1);
-    else if (key.key === "Home") go(0);
-    else if (key.key === "End") go(items.length - 1);
-    else if (key.key === "Escape" || key.key === "Tab") {
+    if (moveInMenu(list.current, key)) return;
+    if (key.key === "Escape" || key.key === "Tab") {
       if (key.key === "Escape") {
         key.preventDefault();
         key.stopPropagation();

@@ -1062,3 +1062,50 @@ test("a session's card reads only how many live solves it holds, in one query, n
     await db.close();
   }
 });
+
+test("failed history offers pending solves until replay, even when the journal is durable", async () => {
+  const { db, app, store, open } = await setup();
+  try {
+    const session = await store.sessions.create({
+      name: "Three",
+      event: "333",
+    });
+    const row = solve(session, 1, 1000);
+    await app.open({ kind: "failed", reason: "offline" });
+    await app.add(row);
+    expect(app.view.unsaved).toBe(0);
+    expect(app.view.rescueCount).toBe(1);
+    expect(app.pendingSolves()).toEqual([row]);
+    await open();
+    expect(app.view.rescueCount).toBe(0);
+    expect(await store.solves.count(session.id)).toBe(1);
+  } finally {
+    await db.close();
+  }
+});
+
+test("undo the last file after a timer visit, preserving a later manual solve", async () => {
+  const { db, app } = await setup();
+  try {
+    const { createDbServices } = await import("./db/services");
+    await app.open({ kind: "persistent", ...createDbServices(db) });
+    const file = new File(
+      [
+        "session,date,time,scramble,comment\nPractice,2024-01-01T00:00:00Z,10.12,R U,hello",
+      ],
+      "earlier.csv",
+    );
+    expect(await app.importFile(file)).toMatchObject({ added: 1 });
+    expect(await app.importFile(file)).toMatchObject({ skipped: 1 });
+    const current = app.view.current;
+    ok(current);
+    await app.add(solve(current, 2, 2000));
+    expect(app.lastImport()?.name).toBe("earlier.csv");
+    expect(await app.undoImport()).toBe(true);
+    expect(app.view.rows.map((row) => row.solve.timeMs)).toEqual([2000]);
+    expect(await app.undoImport()).toBe(false);
+    expect(app.view.dbState?.kind).toBe("persistent");
+  } finally {
+    await db.close();
+  }
+});

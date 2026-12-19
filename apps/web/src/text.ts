@@ -44,10 +44,21 @@ const en = {
   },
   // What the algorithm base would have done after a 3×3 solve (advice/SolveAdvice.tsx).
   advice: {
-    title: "Better options",
+    title: "Analysis",
     working: "Looking…",
     clean: "Clean solve",
-    unread: "The reconstruction does not read as a CFOP solve.",
+    unread: "Couldn’t identify the CFOP steps.",
+    /** The closed line's word for a solve the cube does not read as CFOP. */
+    unreadShort: "not read as CFOP",
+    /** The closed line's names of the steps that have a line: `cross, PLL`. */
+    /** The closed line's steps, each in its shortest form: `cross, pairs, PLL`. */
+    names: {
+      cross: "cross",
+      xcross: "X-cross",
+      pairs: "pairs",
+      oll: "OLL",
+      pll: "PLL",
+    },
     cross: "Cross",
     xcross: "X-cross",
     pair: (n: number) => `Pair ${n}`,
@@ -67,10 +78,25 @@ const en = {
     yours: (moves: string, seconds: string) => `yours ${moves}, ${seconds}`,
     keyhole: "keyhole",
     through: (slots: string) => `through ${slots}`,
+    /** Two first pairs as quick: `FR or BR: same time; FR leaves BL's pair joined`. */
+    sameTime: (a: string, b: string, reason: string) =>
+      `${a} or ${b}: same time; ${reason}`,
+    tieWhy: {
+      solved: (first: string, next: string) => `${first} also solves ${next}`,
+      joined: (first: string, next: string) =>
+        `${first} leaves ${next}'s pair joined`,
+      easy: (first: string, next: string) =>
+        `${first} leaves ${next} an easy pair`,
+    },
     /** What the X-cross's extra moves over its own colour's cross buy: `the FL pair for 2 moves more`. */
     xcrossThere: (more: string, slot: string) =>
       `the ${slot} pair for ${more} more`,
     xcrossNote: (slot: string) => `an X-cross: the ${slot} pair comes with it`,
+    /** An X-cross as short as the cross: `the BL pair for free`. */
+    xcrossFree: (slot: string) => `the ${slot} pair for free`,
+    /** The cross alone, quiet under an X-cross that leads. */
+    crossAlone: (colour: string) =>
+      `${colour[0]?.toUpperCase()}${colour.slice(1)} cross alone`,
     inFront: (colour: string) => `${colour} in front`,
     pseudo: (n: number) => `Pseudo pair at pair ${n}`,
   },
@@ -79,9 +105,8 @@ const en = {
     title: "Paste algorithms",
     open: "Paste algorithms",
     field: "Algorithms, one per line",
-    placeholder:
-      "Paste algorithms here, one per line, from any list, sheet or PDF. Numbers, names, brackets and // comments are fine.",
-    read: "Read",
+    placeholder: "One algorithm per line",
+    read: "Preview",
     reading: (read: number, total: number) =>
       `Reading line ${read} of ${total}`,
     forCase: (name: string) => `For ${name}`,
@@ -99,13 +124,13 @@ const en = {
     slower: (s: string) => `${s} s slower than yours`,
     faster: (s: string) => `${s} s faster than yours`,
     same: "as quick as yours",
-    fresh: "a new way",
+    fresh: "new variant",
     known: "already in the list",
     mine: "already yours",
     yourMain: "your main now",
     repeat: (line: number) => `Same as line ${line}`,
-    unreadable: "Not moves",
-    unknown: "No known case",
+    unreadable: "Unrecognised moves",
+    unknown: "Unknown case",
     breaksCross: "breaks the cross",
     keepsAll: "keeps the cross and the pairs",
     moves: (slots: string) =>
@@ -211,7 +236,6 @@ const en = {
     copied: "Average copied",
     fallback: "Copy the selected text",
     possible: {
-      next: (stat: string) => `next ${stat}`,
       needs: (target: string) => `sub-${target} needs`,
       sub: (target: string) => `sub-${target}`,
       safe: "is safe",
@@ -311,7 +335,7 @@ const en = {
     practiseCase: (name: string) => `Practise ${name}`,
     // The way back to the solve's window from the F2L cases or an exercise.
     backTo: (no: number) => `Solve ${no}`,
-    caseTitle: "F2L case to Mine",
+    caseTitle: "Choose an F2L case",
     today: "Today",
     week: "This week",
     added: (name: string) => `${name} is in Mine`,
@@ -415,20 +439,19 @@ const en = {
     add: "Add to drills",
     remove: "Remove from drills",
     // The case page's primary, and the drill it opens: its case named, the way on.
-    drillCase: "Drill this case",
+    drillCase: "Drill case",
     drillingCase: (name: string) => `Drilling ${name}`,
     drillPool: "All cases",
     // Learn with nothing drilled, on a screen with a pointer: the first step.
-    firstPick: "Click a case's name to add it to drills",
+    firstPick: "Select a case name to add it to drills.",
     moves: (n: number) => `${n} ${n === 1 ? "move" : "moves"}`,
     picture: "Picture",
     scramble: "Scramble",
-    nothing: "Nothing to drill yet. Add cases in Learn.",
-    drillAll: "Drill every case",
+    nothing: "Choose cases in Learn.",
+    drillAll: "Drill all",
     mine: "Mine",
     everyCase: "All",
-    noWeak:
-      "Nothing to review now. A case comes here when it is due, slow against your others, or missed twice in five.",
+    noWeak: "Nothing to review yet.",
     // What Review holds today, said once before its first case.
     today: ({
       due,
@@ -449,6 +472,7 @@ const en = {
     noAlg: "No algorithm yet.",
     // The algorithm list's last line, and the person's own algorithms in it.
     addOwn: "Add your own…",
+    catalogue: "Default",
     own: "yours",
     // On each of the person's own lines in the list, and the line left after it.
     removeOwn: "Remove",
@@ -476,6 +500,10 @@ const en = {
     repeating: (n: number) => `${n} slow ${n === 1 ? "one" : "ones"} to go`,
     back: "Cases",
     // A quiet choice at the drill's foot: the first press marks the case recognised.
+    showControls: "Controls",
+    hideControls: "Hide controls",
+    holdKey: "Hold Space, release to start",
+    holdTouch: "Hold, then lift to start",
     split: "Split",
     execution: "execution",
     splitHint: {
@@ -642,11 +670,9 @@ const en = {
         `${n.toLocaleString("en-GB")} ${n === 1 ? "solve" : "solves"}`,
     },
   },
-  updateReady: "A new version is ready.",
-  updateAction: "Update",
-  updateFailed:
-    "The update could not be installed. This version keeps working.",
-  dbMemory: "Solves are kept only until this tab closes.",
+  updateAction: "Update cubehaus",
+  updateFailed: "Update failed. You can keep using this version.",
+  dbMemory: "Reloading or closing this tab will erase your solves.",
   dbEarlier:
     "Solves from the earlier version are kept apart. Settings › Data can add them.",
   dbCopy:
@@ -680,13 +706,13 @@ const en = {
   dbBusy:
     "Open in another tab that is not answering. Solves made here are saved as soon as it answers or closes.",
   dbOpenFailed: "Your solve history would not open. New solves wait here.",
-  dbNewer: "Your solve history needs a newer version of cubehaus.",
+  dbNewer: "Update cubehaus to open your history.",
   dbRestoreLatest: "Restore the latest backup",
   dbRestoreFile: "Restore from backup",
-  dbSaveReadable: "Save what can be read",
+  dbSaveReadable: "Save recoverable data",
   dbRestoring: "Restoring…",
   dbRecoveryFeedback: {
-    newer: "This backup needs a newer version of cubehaus.",
+    newer: "Update cubehaus to restore this backup.",
     format: "This file is not a cubehaus backup.",
     reference: "This backup is incomplete.",
     restore: "The backup could not be restored.",
@@ -866,7 +892,7 @@ const en = {
   inspectionOff: "Inspection off",
   inspectionCancelled: "Inspection cancelled",
   solveDiscarded: "Solve discarded",
-  tooShort: "Under 0.06 s: not a solve. Try again",
+  tooShort: "Under 0.06 s. Attempt not saved.",
   plus2Sum: (raw: string, added: number, result: string) =>
     `+2: ${raw} + ${added} = ${result}`,
   inspectionPenalty: (penalty: "+2" | "DNF", seconds: string) =>
@@ -901,7 +927,7 @@ const en = {
   notYet: (title: string) => `${title} is not available yet`,
   paletteTitle: "Commands",
   palettePlaceholder: "Type a command",
-  paletteEmpty: "No such command",
+  paletteEmpty: "No commands found",
   keysTitle: "Keyboard shortcuts",
   /** Touch gestures: the hint said where each works, and the list in place of the keys. */
   gestures: {
@@ -1077,13 +1103,13 @@ const en = {
     phoneApp: "iPhone app",
     phoneAppBeta: "Beta",
     support: "Support",
-    supportProblem: "Report a problem or idea",
+    supportProblem: "Report a problem or suggest a feature",
     supportStar: "Star on GitHub",
     supportCoffee: "Buy me a coffee",
     version: "Version",
     backup: "Backup",
     backupSave: "Save",
-    backupFailed: "The file could not be saved.",
+    backupFailed: "Couldn’t save backup.",
     restore: "Restore from backup",
     restoreChoose: "Choose file",
     restoring: "Restoring…",
@@ -1095,13 +1121,11 @@ const en = {
     }) =>
       `Restored. ${importedEn(r)}${r.updated > 0 ? ` Updated: ${countEn(r.updated)}.` : ""}`,
     restoreProblem: {
-      format: "This file is not a cubehaus backup. Nothing was changed.",
-      newer:
-        "This backup comes from a newer cubehaus. Update the app, then restore it.",
-      reference:
-        "The backup is damaged: some solves have no session in it. Nothing was changed.",
+      format: "Choose a cubehaus backup. Nothing changed.",
+      newer: "Update cubehaus, then open the backup again.",
+      reference: "Some sessions are missing from the backup. Nothing changed.",
     } as Record<"format" | "newer" | "reference", string>,
-    restoreFailed: "Restoring failed. Nothing was changed.",
+    restoreFailed: "Couldn’t restore backup. Nothing changed.",
     earlier: "Solves from the earlier version",
     earlierAdd: "Add",
     earlierAdded: "Added. Where both had the same solve, the newer edit stays.",
@@ -1109,7 +1133,7 @@ const en = {
     backups: "Backups",
     backupFolder: "Folder",
     backupFolderChange: "Change",
-    backupFolderFailed: "That folder could not be used.",
+    backupFolderFailed: "Folder unavailable. Choose another.",
     backupLast: "Latest backup",
     backupNone: "None yet",
     backupNow: "Back up now",
@@ -1126,8 +1150,8 @@ const en = {
     importFailed: "The import could not finish. Nothing was changed.",
     importProblem: {
       empty: "The file is empty.",
-      "no-times": "No times were found in the file.",
-      "too-large": "The file is too large: cubehaus reads up to 256 MB.",
+      "no-times": "No solve times found.",
+      "too-large": "Choose a file up to 256 MB.",
       "unsupported-shape":
         "cubehaus can’t read this file. It reads its own backups and exports, files from csTimer, CubeTime, Twisty Timer and CubeDesk, and tables or lists of times.",
       json: "The file looks like JSON but can’t be read.",
@@ -1138,10 +1162,9 @@ const en = {
       "cubetime-selection": "Choose CSV files with distinct names.",
       "twisty-backup": "This Twisty Timer backup can’t be read.",
       cubedesk: "This CubeDesk export can’t be read.",
-      newer:
-        "This backup comes from a newer cubehaus. Update the app, then restore it.",
+      newer: "Update cubehaus, then open the backup again.",
       reference: "The backup is damaged: some solves have no session in it.",
-      damaged: "This backup is damaged and can’t be read.",
+      damaged: "Backup damaged. Choose another.",
     } as Record<FileProblem, string>,
     importSessions: "Sessions in the file",
     importConfirm: (n: number, penalized = 0) =>
@@ -1164,8 +1187,7 @@ const en = {
       `${already ? "already in" : "into"} “${session}”`,
     importPenalized: (n: number) =>
       `${n} of them ${n === 1 ? "gets" : "get"} the +2 or DNF the CSV left out.`,
-    importIsBackup:
-      "This is a cubehaus backup. Restoring it also brings its settings.",
+    importIsBackup: "This backup restores both solves and settings.",
     importIsSolves: (from: string | undefined) =>
       `This is ${from ? `a ${from} file` : "a table of times"}, not a backup. Its solves can be imported.`,
     importNamed: (name: string) =>
@@ -1173,7 +1195,7 @@ const en = {
     importUndated: (n: number) =>
       `The file has no dates: ${n === 1 ? "the solve gets" : `${countEn(n)} solves get`} today’s, in the file’s order.`,
     importCsvPenalties:
-      "CubeTime’s CSV keeps no +2 or DNF. Its export for csTimer keeps them.",
+      "CubeTime CSV omits +2 and DNF. Export as csTimer to keep penalties.",
     importCsvZone: (zone: string) =>
       `Times without a zone are read as ${zone}.`,
     importCsvRows: (
@@ -1252,28 +1274,28 @@ const en = {
       official: "15 seconds",
       off: "Off",
     },
-    calls: "Inspection calls",
+    calls: "Inspection alerts",
     callChoices: { tick: "Click", voice: "Voice", off: "Off" },
     keysChange: "Change",
     keysRemove: "Remove",
     keysReset: "Reset",
-    keysResetDone: "Shortcuts are back to their defaults.",
+    keysResetDone: "Shortcuts reset",
     keysAll: "All shortcuts",
     keysOpen: "Open",
     keysDone: "Done",
     keysPress: "Press a key",
-    keysCancel: "Not changed",
+    keysCancel: "No changes",
     keysUnbound: "None",
     keysReserved: "Reserved by the system or browser",
     keysInvalid: "Choose a different key",
-    keysFailed: "Could not save shortcuts",
+    keysFailed: "Couldn’t save shortcut",
     keysConflict: (binding: string, names: string) =>
       `${binding} is used by ${names}`,
     startMode: "Start key",
     startSpace: "Space",
     startTwoHandKeys: (left: string, right: string) =>
       `Two hands: ${left} and ${right}`,
-    holdMs: "Hold to start",
+    holdMs: "Hold duration",
     holdValue: (ms: number) => `${(ms / 1000).toFixed(2)} s`,
     running: "Time while solving",
     runningChoices: {
@@ -1282,7 +1304,7 @@ const en = {
       seconds: "Seconds",
       hidden: "Hidden",
     },
-    precision: "Decimals",
+    precision: "Final time",
     holdingTop: "Top",
     holdingFront: "Front",
     holdingAny: "Any side",
@@ -1297,12 +1319,12 @@ const en = {
       data: "Data",
       more: "More",
     },
-    crossChoices: { any: "Any", assigned: "Set by the app" },
+    crossChoices: { any: "Any", assigned: "Auto" },
     crossColours: "Colours to practise",
-    layout: "Layout",
+    layout: "Timer layout",
     layouts: { lift: "Detailed", times: "Compact", focus: "Focus" },
     recordCue: "Highlight PBs",
-    advice: "Better options after a solve",
+    advice: "Solve analysis",
     onOff: { on: "On", off: "Off" },
     today: "Solves today",
     awake: "Keep the screen on",
@@ -1310,13 +1332,18 @@ const en = {
     /** The last settings row: every setting back to its default, after a question. */
     resetAll: "All settings",
     resetAllAction: "Reset",
-    resetAllAsk: "Every setting goes back to its default. Solves stay.",
+    resetAllAsk: "Reset all settings? Your solves will stay.",
     resetAllCancel: "Cancel",
     resetAllDone: "Settings are back to their defaults.",
-    algorithmsRow: "Algorithms",
+    menus: "Visible menus",
+    timerMenus: "Timer shortcuts",
+    setMenus: "3×3 sets",
+    trainerMenus: { more: "More sets", slow: "Metronome" },
+    minimalToolbar: "Timer only",
+    algorithmsRow: "Algorithms and trainers",
     entry: "Time entry",
-    startTwoHand: "Two hands",
-    startHandsNote: "Hold both, let go to start.",
+    startTwoHand: "Two keys",
+    startHandsNote: "Hold both keys, then release.",
     statsLabel: "Statistics",
     statsReset: "Show defaults",
     sizeLess: "Smaller",
@@ -1326,8 +1353,8 @@ const en = {
     groups: {
       cross: "Cross",
       start: "Start and inspection",
-      solving: "While solving",
-      hand: "Cube in hand",
+      solving: "Time display",
+      hand: "Cube orientation",
       theme: "Theme",
     },
   },
@@ -1502,10 +1529,18 @@ const ru: Text = {
     more: "Ещё",
   },
   advice: {
-    title: "Лучше было бы",
+    title: "Разбор",
     working: "Считаю…",
     clean: "Чисто",
-    unread: "Реконструкция не читается как сборка CFOP.",
+    unread: "Не удалось определить этапы CFOP.",
+    unreadShort: "не читается как CFOP",
+    names: {
+      cross: "крест",
+      xcross: "икс-крест",
+      pairs: "пары",
+      oll: "OLL",
+      pll: "PLL",
+    },
     cross: "Крест",
     xcross: "Икс-крест",
     pair: (n: number) => `Пара ${n}`,
@@ -1523,10 +1558,23 @@ const ru: Text = {
     yours: (moves: string, seconds: string) => `у вас ${moves}, ${seconds}`,
     keyhole: "кейхол",
     through: (slots: string) => `через ${slots}`,
+    sameTime: (a: string, b: string, reason: string) =>
+      `${a} или ${b}: время то же; ${reason}`,
+    tieWhy: {
+      solved: (first: string, next: string) =>
+        `${first} заодно собирает ${next}`,
+      joined: (first: string, next: string) =>
+        `${first} оставляет пару ${next} соединённой`,
+      easy: (first: string, next: string) =>
+        `${first} оставляет лёгкую пару ${next}`,
+    },
     xcrossThere: (more: string, slot: string) =>
       `пара ${slot} за ${more} сверх креста`,
     xcrossNote: (slot: string) =>
       `икс-крест: пара ${slot} собирается вместе с ним`,
+    xcrossFree: (slot: string) => `пара ${slot} без лишних ходов`,
+    crossAlone: (colour: string) =>
+      `${colour[0]?.toUpperCase()}${colour.slice(1)} крест отдельно`,
     inFront: (colour: string) => `${colour} спереди`,
     pseudo: (n: number) => `Псевдопара на паре ${n}`,
   },
@@ -1534,9 +1582,8 @@ const ru: Text = {
     title: "Вставить алгоритмы",
     open: "Вставить алгоритмы",
     field: "Алгоритмы, по одному на строку",
-    placeholder:
-      "Вставьте алгоритмы, по одному на строку, из любого списка, таблицы или PDF. Номера, названия, скобки и комментарии // не мешают.",
-    read: "Разобрать",
+    placeholder: "По одному алгоритму на строку",
+    read: "Проверить",
     reading: (read: number, total: number) =>
       `Разбираю строку ${read} из ${total}`,
     forCase: (name: string) => `Для ${name}`,
@@ -1548,13 +1595,13 @@ const ru: Text = {
     slower: (s: string) => `на ${s} с медленнее вашего`,
     faster: (s: string) => `на ${s} с быстрее вашего`,
     same: "как ваш",
-    fresh: "новый способ",
+    fresh: "новый вариант",
     known: "уже в списке",
     mine: "уже ваш",
     yourMain: "сейчас основной",
     repeat: (line: number) => `Как строка ${line}`,
-    unreadable: "Не ходы",
-    unknown: "Не известный случай",
+    unreadable: "Ходы не распознаны",
+    unknown: "Случай не найден",
     breaksCross: "ломает крест",
     keepsAll: "крест и пары на месте",
     moves: (slots: string) =>
@@ -1657,7 +1704,6 @@ const ru: Text = {
     copied: "Среднее скопировано",
     fallback: "Скопируйте выделенный текст",
     possible: {
-      next: (stat: string) => `следующее ${stat}`,
       needs: (target: string) => `для sub-${target} нужно`,
       sub: (target: string) => `sub-${target}`,
       safe: "гарантировано",
@@ -1742,7 +1788,7 @@ const ru: Text = {
     },
     practiseCase: (name) => `Отработать ${name}`,
     backTo: (no) => `Сборка ${no}`,
-    caseTitle: "Случай F2L в мои",
+    caseTitle: "Выбрать случай F2L",
     today: "Сегодня",
     week: "Эта неделя",
     added: (name: string) => `${name} в моих`,
@@ -1830,19 +1876,18 @@ const ru: Text = {
     skip: "Пропуск",
     add: "В отработку",
     remove: "Убрать из отработки",
-    drillCase: "Отработать этот случай",
+    drillCase: "Отработать",
     drillingCase: (name: string) => `Отработка: ${name}`,
     drillPool: "Все случаи",
-    firstPick: "Нажмите на название случая, чтобы добавить его в отработку",
+    firstPick: "Нажмите на название, чтобы добавить случай в отработку.",
     moves: (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`,
     picture: "Картинка",
     scramble: "Скрамбл",
-    nothing: "Пока нечего отрабатывать. Добавьте случаи в режиме «Изучение».",
-    drillAll: "Отрабатывать все случаи",
+    nothing: "Выберите случаи в разделе «Изучение».",
+    drillAll: "Отработать все",
     mine: "Мои",
     everyCase: "Все",
-    noWeak:
-      "Пока нечего повторять. Сюда попадают случаи, у которых пришёл срок, которые медленнее остальных или где в пяти последних попытках две ошибки.",
+    noWeak: "Пока нечего повторять.",
     today: ({
       due,
       slow,
@@ -1862,6 +1907,7 @@ const ru: Text = {
         .join(", "),
     noAlg: "Алгоритма пока нет.",
     addOwn: "Добавить свой…",
+    catalogue: "По умолчанию",
     own: "ваш",
     removeOwn: "Убрать",
     ownRemoved: "Убран из ваших алгоритмов.",
@@ -1886,13 +1932,17 @@ const ru: Text = {
     repeating: (n: number) =>
       `ещё ${n} ${plural(n, "медленный", "медленных", "медленных")}`,
     back: "Случаи",
+    showControls: "Настройки",
+    hideControls: "Скрыть настройки",
+    holdKey: "Зажмите пробел и отпустите для старта",
+    holdTouch: "Удерживайте экран и отпустите для старта",
     split: "Сплит",
     execution: "исполнение",
     splitHint: {
       pictureKey: "Пробел, когда узнали случай, ещё раз — стоп",
       pictureTouch: "Коснитесь, когда узнали случай, ещё раз — стоп",
-      scrambleKey: "Зажмите пробел, отпустите; пробел, когда узнали случай",
-      scrambleTouch: "Зажмите, отпустите; коснитесь, когда узнали случай",
+      scrambleKey: "Отпустите пробел для старта. Узнали случай — нажмите снова",
+      scrambleTouch: "Отпустите для старта. Узнали случай — коснитесь экрана",
     },
     keys: [
       ["Space", "Зажать и отпустить: старт"],
@@ -2044,10 +2094,9 @@ const ru: Text = {
         `${n.toLocaleString("ru-RU")} ${plural(n, "сборка", "сборки", "сборок")}`,
     },
   },
-  updateReady: "Готова новая версия.",
-  updateAction: "Обновить",
-  updateFailed: "Обновление не установилось. Эта версия работает дальше.",
-  dbMemory: "Сборки хранятся, только пока открыта эта вкладка.",
+  updateAction: "Обновить cubehaus",
+  updateFailed: "Не удалось обновить cubehaus. Текущая версия доступна.",
+  dbMemory: "При обновлении или закрытии вкладки сборки исчезнут.",
   dbEarlier:
     "Сборки из прежней версии хранятся отдельно. Добавить их можно в Настройках › Данные.",
   dbCopy:
@@ -2080,13 +2129,13 @@ const ru: Text = {
   dbBusy:
     "Открыто в другой вкладке, которая не отвечает. Сборки отсюда сохранятся, как только она ответит или закроется.",
   dbOpenFailed: "История сборок не открылась. Новые сборки ждут здесь.",
-  dbNewer: "Для этой истории сборок нужна новая версия cubehaus.",
+  dbNewer: "Обновите cubehaus, чтобы открыть историю.",
   dbRestoreLatest: "Восстановить последнюю копию",
   dbRestoreFile: "Восстановить из копии",
-  dbSaveReadable: "Сохранить то, что читается",
+  dbSaveReadable: "Сохранить доступные данные",
   dbRestoring: "Восстановление…",
   dbRecoveryFeedback: {
-    newer: "Для этой копии нужна новая версия cubehaus.",
+    newer: "Обновите cubehaus, чтобы восстановить копию.",
     format: "Это не копия cubehaus.",
     reference: "Копия неполная.",
     restore: "Копию не удалось восстановить.",
@@ -2259,7 +2308,7 @@ const ru: Text = {
   inspectionOff: "Инспекция выключена",
   inspectionCancelled: "Инспекция отменена",
   solveDiscarded: "Сборка отменена",
-  tooShort: "Меньше 0.06 с: не сборка. Ещё раз",
+  tooShort: "Меньше 0.06 с. Попытка не записана.",
   plus2Sum: (raw: string, added: number, result: string) =>
     `+2: ${raw} + ${added} = ${result}`,
   inspectionPenalty: (penalty: "+2" | "DNF", seconds: string) =>
@@ -2294,7 +2343,7 @@ const ru: Text = {
   notYet: (title: string) => `${title}: пока недоступно`,
   paletteTitle: "Команды",
   palettePlaceholder: "Введите команду",
-  paletteEmpty: "Такой команды нет",
+  paletteEmpty: "Команд не найдено",
   keysTitle: "Клавиши",
   gestures: {
     title: "Жесты",
@@ -2457,26 +2506,24 @@ const ru: Text = {
     phoneApp: "Приложение для iPhone",
     phoneAppBeta: "Бета",
     support: "Поддержка",
-    supportProblem: "Сообщить о проблеме или предложить идею",
+    supportProblem: "Проблемы и идеи",
     supportStar: "Поставить звезду на GitHub",
     supportCoffee: "Угостить кофе",
     version: "Версия",
     backup: "Резервная копия",
     backupSave: "Сохранить",
-    backupFailed: "Не удалось сохранить файл.",
+    backupFailed: "Не удалось сохранить копию.",
     restore: "Восстановить из копии",
     restoreChoose: "Выбрать файл",
     restoring: "Восстановление…",
     restored: (r) =>
       `Восстановлено. ${importedRu(r)}${r.updated > 0 ? ` Обновлено: ${groupedCount(r.updated)}.` : ""}`,
     restoreProblem: {
-      format: "Это не файл копии cubehaus. Ничего не изменено.",
-      newer:
-        "Копия сделана в более новой версии cubehaus. Обновите приложение и восстановите её.",
-      reference:
-        "Файл копии повреждён: у части сборок в нём нет сессий. Ничего не изменено.",
+      format: "Выберите копию cubehaus. Данные не изменились.",
+      newer: "Обновите cubehaus и снова откройте копию.",
+      reference: "В копии не хватает сессий. Данные не изменились.",
     },
-    restoreFailed: "Восстановить не удалось. Ничего не изменено.",
+    restoreFailed: "Не удалось восстановить копию. Данные не изменились.",
     earlier: "Сборки из прежней версии",
     earlierAdd: "Добавить",
     earlierAdded:
@@ -2485,7 +2532,7 @@ const ru: Text = {
     backups: "Копии",
     backupFolder: "Папка",
     backupFolderChange: "Изменить",
-    backupFolderFailed: "Эту папку не удалось использовать.",
+    backupFolderFailed: "Папка недоступна. Выберите другую.",
     backupLast: "Последняя копия",
     backupNone: "Пока нет",
     backupNow: "Создать копию",
@@ -2502,8 +2549,8 @@ const ru: Text = {
     importFailed: "Не удалось завершить импорт. Ничего не изменено.",
     importProblem: {
       empty: "Файл пуст.",
-      "no-times": "В файле не нашлось ни одного времени.",
-      "too-large": "Файл слишком большой: cubehaus читает до 256 МБ.",
+      "no-times": "В файле нет результатов.",
+      "too-large": "Выберите файл до 256 МБ.",
       "unsupported-shape":
         "Файл не читается. cubehaus понимает свои копии, файлы csTimer, CubeTime, Twisty Timer, CubeDesk, таблицы и списки времён.",
       json: "Файл похож на JSON, но не читается.",
@@ -2514,10 +2561,9 @@ const ru: Text = {
       "cubetime-selection": "Выберите CSV-файлы с разными именами.",
       "twisty-backup": "Резервная копия Twisty Timer не читается.",
       cubedesk: "Экспорт CubeDesk не читается.",
-      newer:
-        "Копия сделана в более новой версии cubehaus. Обновите приложение и восстановите её.",
+      newer: "Обновите cubehaus и снова откройте копию.",
       reference: "Файл копии повреждён: у части сборок в нём нет сессий.",
-      damaged: "Файл копии повреждён и не читается.",
+      damaged: "Копия повреждена. Выберите другую.",
     },
     importSessions: "Сессии в файле",
     importConfirm: (n, penalized = 0) =>
@@ -2536,8 +2582,7 @@ const ru: Text = {
     importInto: (session, already) => `${already ? "уже в" : "в"} «${session}»`,
     importPenalized: (n) =>
       `${n} из них ${plural(n, "получит", "получат", "получат")} +2 или DNF, которых не было в CSV.`,
-    importIsBackup:
-      "Это резервная копия cubehaus. Вместе со сборками восстановятся её настройки.",
+    importIsBackup: "Копия cubehaus восстановит и сборки, и настройки.",
     importIsSolves: (from) =>
       from
         ? `Это файл ${from}, а не резервная копия. Его сборки можно импортировать.`
@@ -2549,7 +2594,7 @@ const ru: Text = {
         ? "Дат в файле нет: сборка получит сегодняшнюю дату."
         : `Дат в файле нет: ${groupedCount(n)} ${plural(n, "сборка получит", "сборки получат", "сборок получат")} сегодняшнюю дату по порядку.`,
     importCsvPenalties:
-      "В CSV из CubeTime нет +2 и DNF. Экспорт CubeTime для csTimer их сохраняет.",
+      "CSV из CubeTime не содержит +2 и DNF. Чтобы их сохранить, экспортируйте в формате csTimer.",
     importCsvZone: (zone) => `Время без пояса читается как ${zone}.`,
     importCsvRows: (name, rows, code, puzzle) =>
       `«${name}»${aside(puzzle)}: ${rowList(rows, "строка", "строки", "и", (n) => `ещё ${n}`)} не ${rows.length === 1 ? "войдёт" : "войдут"}. ${
@@ -2618,28 +2663,28 @@ const ru: Text = {
       official: "15 секунд",
       off: "Выкл.",
     },
-    calls: "Сигналы инспекции",
+    calls: "Сигналы на инспекции",
     callChoices: { tick: "Щелчок", voice: "Голос", off: "Выкл." },
     keysChange: "Изменить",
     keysRemove: "Убрать",
     keysReset: "Сбросить",
-    keysResetDone: "Клавиши сброшены.",
+    keysResetDone: "Назначения сброшены",
     keysAll: "Все клавиши",
     keysOpen: "Открыть",
     keysDone: "Готово",
     keysPress: "Нажмите клавишу",
-    keysCancel: "Не изменено",
+    keysCancel: "Без изменений",
     keysUnbound: "Не назначено",
     keysReserved: "Занято системой или браузером",
     keysInvalid: "Выберите другую клавишу",
-    keysFailed: "Не удалось сохранить клавиши",
+    keysFailed: "Не удалось сохранить назначение",
     keysConflict: (binding: string, names: string) =>
       `${binding} уже используется: ${names}`,
     startMode: "Клавиша старта",
     startSpace: "Пробел",
     startTwoHandKeys: (left: string, right: string) =>
       `Две руки: ${midSentence(left)} и ${midSentence(right)}`,
-    holdMs: "Удержание до старта",
+    holdMs: "Удержание",
     holdValue: (ms: number) => `${(ms / 1000).toFixed(2)} с`,
     running: "Время при сборке",
     runningChoices: {
@@ -2648,7 +2693,7 @@ const ru: Text = {
       seconds: "Секунды",
       hidden: "Скрыто",
     },
-    precision: "Точность",
+    precision: "Результат",
     holdingTop: "Сверху",
     holdingFront: "Спереди",
     holdingAny: "Любая",
@@ -2663,26 +2708,30 @@ const ru: Text = {
       data: "Данные",
       more: "Ещё",
     },
-    crossChoices: { any: "Любой", assigned: "Задаёт приложение" },
+    crossChoices: { any: "Любой", assigned: "Авто" },
     crossColours: "Цвета для тренировки",
-    layout: "Вид",
+    layout: "Вид таймера",
     layouts: { lift: "Подробный", times: "Компактный", focus: "Фокус" },
     recordCue: "Выделять рекорды",
-    advice: "Лучшие варианты после сборки",
+    advice: "Разбор после сборки",
     onOff: { on: "Вкл.", off: "Выкл." },
     today: "Сборки за сегодня",
     awake: "Не гасить экран",
     vibration: "Вибрация",
     resetAll: "Все настройки",
     resetAllAction: "Сбросить",
-    resetAllAsk:
-      "Все настройки вернутся к значениям по умолчанию. Сборки останутся.",
+    resetAllAsk: "Сбросить настройки? Сборки останутся.",
     resetAllCancel: "Отмена",
     resetAllDone: "Настройки сброшены.",
-    algorithmsRow: "Алгоритмы",
+    menus: "Настроить меню",
+    timerMenus: "Кнопки таймера",
+    setMenus: "Наборы 3×3",
+    trainerMenus: { more: "Другие наборы", slow: "Метроном" },
+    minimalToolbar: "Только таймер",
+    algorithmsRow: "Алгоритмы и тренажёры",
     entry: "Ввод времени",
-    startTwoHand: "Две руки",
-    startHandsNote: "Зажмите обе и отпустите.",
+    startTwoHand: "Две клавиши",
+    startHandsNote: "Зажмите обе клавиши и отпустите.",
     statsLabel: "Показатели",
     statsReset: "Стандартные",
     sizeLess: "Мельче",
@@ -2692,8 +2741,8 @@ const ru: Text = {
     groups: {
       cross: "Крест",
       start: "Старт и инспекция",
-      solving: "Во время сборки",
-      hand: "Кубик в руках",
+      solving: "Отображение времени",
+      hand: "Ориентация куба",
       theme: "Тема",
     },
   },

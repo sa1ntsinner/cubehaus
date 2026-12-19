@@ -68,10 +68,7 @@ export function usePhoneTimeLayout(
     const scrambleSelector = ':scope > [data-part="scramble"]';
     const fileSelector = ':scope > [data-part="file"]';
     const statsSelector = ':scope > [data-part="stats"]';
-    // The last times with more above them take half a line more (DESIGN.md section 4).
-    // Where that half line would take the middle under half the screen (a little less on
-    // a short one) or meet the figure, it gives way, and the grabber with it. The
-    // grabber's strip reaches above the times: the figure must clear it too.
+    // A compact shortcut beside the list keeps a large timer clear of the hit area.
     const crowded = (file: HTMLElement) => {
       const time = main.querySelector<HTMLElement>(selector);
       const box = file.getBoundingClientRect();
@@ -292,6 +289,10 @@ export type CrossLine = {
 };
 
 export function Timer({
+  activation,
+  buttonMode,
+  nextInspection,
+  lastPart,
   scramble,
   event,
   pending,
@@ -349,6 +350,10 @@ export function Timer({
   deletedAt?: number | undefined;
   /** Previous's and Next's tips: the name and the key. */
   stepTips?: readonly [string, string] | undefined;
+  activation?: ((at: number) => void) | undefined;
+  buttonMode?: boolean;
+  nextInspection?: boolean;
+  lastPart?: boolean;
   phase: TimerPhase;
   reserveSplits?: boolean;
   markedSplits?: readonly SplitPart[] | undefined;
@@ -419,6 +424,23 @@ export function Timer({
       }
     | undefined;
 }) {
+  const ru = words.language === "ru";
+  const action =
+    phase === "running"
+      ? lastPart
+        ? ru
+          ? "Стоп"
+          : "Stop"
+        : ru
+          ? "Отметить этап"
+          : "Mark split"
+      : nextInspection && !inspectionMs && phase !== "inspecting"
+        ? ru
+          ? "Начать инспекцию"
+          : "Start inspection"
+        : ru
+          ? "Начать сборку"
+          : "Start solve";
   const settled = phase === "idle" || phase === "stopped";
   const shown = settled && !justStopped ? newest : undefined;
   const result = shown ?? (settled && justStopped ? stopped : undefined);
@@ -786,6 +808,25 @@ export function Timer({
             )}
           </output>
         ))}
+      {showTime && activation && (
+        <button
+          type="button"
+          data-action="timer-activate"
+          data-visible={buttonMode || undefined}
+          aria-disabled={settled && scramble === null}
+          onClick={(event) => {
+            if (!settled || scramble !== null) activation(event.timeStamp);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === " " || event.key === "Enter") {
+              event.stopPropagation();
+              if (event.repeat) event.preventDefault();
+            }
+          }}
+        >
+          {action}
+        </button>
+      )}
       {showTime &&
         (shown && !inspection ? (
           <TimeUnder

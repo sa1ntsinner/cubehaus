@@ -268,7 +268,12 @@ const purgeCleared: Statement[] = [
 ];
 
 /** Called inside the database worker's serial queue and one SQLite transaction. */
-export async function applyPage(db: Database, account: string, page: Page) {
+export async function applyPage(
+  db: Database,
+  account: string,
+  page: Page,
+  keepSimilar = false,
+) {
   const meta = await localInfo(db);
   if (meta.account !== account || page.cursor <= meta.cursor) return false;
   await db.batch([{ sql: "UPDATE sync_meta SET applying = 1 WHERE id = 1" }]);
@@ -283,7 +288,7 @@ export async function applyPage(db: Database, account: string, page: Page) {
     // One change that cannot be stored goes to sync_dead; the rest of the page still applies.
     await db.batch([{ sql: "SAVEPOINT sync_change" }]);
     try {
-      const comment = await applyChange(db, meta, change);
+      const comment = await applyChange(db, meta, change, keepSimilar);
       if (comment.written) visible = true;
       if (comment.carry) comments.push(comment.carry);
       await db.batch([{ sql: "RELEASE sync_change" }]);
@@ -360,6 +365,7 @@ async function applyChange(
   db: Database,
   meta: Awaited<ReturnType<typeof localInfo>>,
   change: Change,
+  keepSimilar = false,
 ): Promise<{ written: boolean; carry?: { id: string; value: string } }> {
   if (!Object.hasOwn(tables, change.table)) throw new Error("Unknown table");
   const key = JSON.stringify(change.key);
@@ -421,6 +427,7 @@ async function applyChange(
     after,
   );
   const duplicate =
+    !keepSimilar &&
     !meta.attached &&
     change.table === "solve" &&
     change.create &&
@@ -564,6 +571,10 @@ export async function startClean(db: Database, account: string) {
           },
         ]
       : []),
+    { sql: "DELETE FROM sync_stage" },
+    { sql: "DELETE FROM sync_stage_meta" },
+    { sql: "DELETE FROM sync_merge_dupe" },
+    { sql: "DELETE FROM sync_dead" },
     { sql: "DELETE FROM sync_outbox" },
     { sql: "DELETE FROM sync_shadow" },
     { sql: "DELETE FROM sync_origin" },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AppState, AppView } from "../app-state";
-import { backupFileName, download } from "../backup-file";
+import { backupFileName, handOff } from "../backup-file";
 import { inPhoneApp } from "../phone-app";
 import type { Text } from "../text";
 import { inDesktopApp } from "./native";
@@ -110,20 +110,6 @@ export function SafetyLine({
   const said = open && line !== null;
   useEffect(() => onLine?.(said), [onLine, said]);
 
-  const [busy, setBusy] = useState(false);
-  async function save() {
-    setBusy(true);
-    try {
-      // backup-file.ts notes the saved copy.
-      await download(backupFileName(), await app.exportBackup());
-      setLine(null);
-    } catch {
-      /* The line stays: the next press tries again. */
-    } finally {
-      setBusy(false);
-    }
-  }
-
   if (!open || !idle || line === null) return null;
   const t = words.safety;
   return (
@@ -132,19 +118,51 @@ export function SafetyLine({
       {line !== "wiped" && (
         <>
           {" "}
-          <button
-            type="button"
-            data-no-timer
-            data-action="save-copy"
-            aria-disabled={busy || undefined}
-            onClick={() => {
-              if (!busy) void save();
-            }}
-          >
-            {t.save}
-          </button>
+          <SaveCopy app={app} words={words} onSaved={() => setLine(null)} />
         </>
       )}
     </p>
+  );
+}
+
+/** A temporary database still needs its warning after a successful download. */
+export function SaveCopy({
+  app,
+  words,
+  onSaved,
+}: {
+  app: AppState;
+  words: Text;
+  onSaved?: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function save() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const result = await handOff(backupFileName(), await app.exportBackup());
+      if (result !== "left") onSaved?.();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        data-no-timer
+        data-action="save-copy"
+        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (!busy) void save();
+        }}
+      >
+        {words.safety.save}
+      </button>
+      {failed && <span role="alert"> {words.siteMove.saveFailed}</span>}
+    </>
   );
 }

@@ -439,6 +439,8 @@
   > li[data-part="data-under"]::before {
   display: none;
 }
+[data-part="backup-stamp"],
+[data-part="import-undo-note"],
 [data-part="data-result"] {
   margin: 0;
   color: var(--dim);
@@ -1036,4 +1038,71 @@
   /* One under another each value is a whole finger's target. */
   height: var(--plate-h);
   white-space: normal;
+}
+
+[data-action="customize-menus"][aria-expanded="true"] > [data-part="row-mark"] {
+  rotate: 90deg;
+}
+
+[data-action="find-setting"] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  margin-bottom: var(--s3);
+  border: none;
+  border-radius: var(--plate-radius);
+  background: var(--line);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+[data-action="find-setting"]::placeholder {
+  color: var(--dim);
+}
+[data-part="settings-body"][data-searching] [data-part="settings-sections"],
+[data-part="settings-body"][data-searching] [data-part="settings-section"] {
+  display: none;
+}
+[data-layout="sidebar"] [data-part="settings-body"][data-searching] {
+  grid-template-columns: minmax(0, 560px);
+}
+[data-part="settings-results"] {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+[data-part="settings-results"] button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  gap: 12px;
+  border: none;
+  background: none;
+  border-radius: var(--plate-radius);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+[data-part="settings-results"] small {
+  color: var(--dim);
+}
+@media (hover: hover) {
+  [data-part="settings-results"] button:hover {
+    background: var(--line);
+  }
+}
+[data-part="settings-results"] button:focus-visible {
+  background: var(--line);
+}
+#settings-panel [data-setting]:focus,
+[data-action="find-setting"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: var(--plate-radius);
 }

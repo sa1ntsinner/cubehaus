@@ -8,7 +8,7 @@ describe("Support's links", () => {
   it("leave the star and the coffee out of the iPhone and iPad app", () => {
     expect(supportLinks(words, true)).toEqual([
       [
-        "Report a problem or idea",
+        "Report a problem or suggest a feature",
         "https://github.com/sa1ntsinner/cubehaus/issues/new",
       ],
     ]);

@@ -1,6 +1,7 @@
 import { type EventId, newId, type Solve } from "@cubehaus/core";
 import { generateKeyBetween } from "fractional-indexing";
 import type { Db, Statement } from "./db";
+import { recordImport } from "./import-undo";
 
 /** The setting naming the session the app made on its own; it goes once an import fills the list. */
 export const starterKey = "session.generatedStarter";
@@ -38,6 +39,7 @@ export interface ImportPlan {
 }
 
 export interface ImportCounts {
+  undoToken?: string;
   added: number;
   skipped: number;
   penalized: number;
@@ -491,7 +493,14 @@ export async function importBatch(
           moves, solution, cubes_solved, cubes_attempted, splits
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'imported', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
-          newId(solve.startedAt),
+          // A journal replay after emergency recovery must encounter the same ID.
+          plan.source === "pending" &&
+          solve.sourceId &&
+          /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(
+            solve.sourceId,
+          )
+            ? solve.sourceId
+            : newId(solve.startedAt),
           target,
           draft.event,
           solve.timeMs,
@@ -542,7 +551,13 @@ export async function importBatch(
       );
   }
 
-  if (statements.length) await db.batch(statements);
+  if (
+    plan.source !== "pending" &&
+    (counts.added || counts.penalized || counts.sessions)
+  ) {
+    counts.undoToken = newId(now);
+    await db.batch(recordImport(statements, counts.undoToken));
+  } else if (statements.length) await db.batch(statements);
   if (starter) {
     const [left] = await db.all<{ n: number }>(
       "SELECT count(*) AS n FROM session WHERE id = ?",

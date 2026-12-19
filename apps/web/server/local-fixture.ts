@@ -10,6 +10,27 @@ const config = fileURLToPath(new URL("./wrangler.json", import.meta.url));
 const ansi = /\x1b\[[0-9;]*m/g;
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * A request to the local Worker on a connection of its own, the way a slow machine needs:
+ * a kept-alive socket left idle while a test reads the database (a `wrangler d1` run takes
+ * seconds there) can be closed by the Worker just as the next request goes out on it
+ * ("other side closed", the public runner, build 81). A connect the Worker refused never
+ * reached it, so it is tried again, for up to 30 s.
+ */
+export async function fetchLocal(url: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("Connection", "close");
+  for (let i = 0; ; i++) {
+    try {
+      return await fetch(url, { ...init, headers });
+    } catch (error) {
+      const code = (error as { cause?: { code?: string } }).cause?.code;
+      if (code !== "ECONNREFUSED" || i >= 300) throw error;
+      await delay(100);
+    }
+  }
+}
+
 const keys = new Map<string, Promise<string>>();
 /** The client key a client sends for this password and email (kept: each costs 600 000 rounds). */
 export function clientKeyOf(password: string, email: string) {
@@ -57,6 +78,15 @@ export async function localWorker(
   const release = port ? await takePort(port) : async () => {};
   const dir = await mkdtemp(join(tmpdir(), "cubehaus-d1-"));
   let child: ChildProcess | undefined;
+  const stopOnExit = () => {
+    if (!child?.pid || child.exitCode !== null || child.signalCode !== null)
+      return;
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // The worker has already stopped.
+    }
+  };
   let log = "";
   const taken = new Set<string>();
   const cli = ["dlx", "wrangler@4.167.0"];
@@ -80,6 +110,7 @@ export async function localWorker(
       clearTimeout(timer);
       signal("SIGKILL");
     }
+    process.off("exit", stopOnExit);
     await rm(dir, { recursive: true, force: true });
     await release();
   }
@@ -109,8 +140,9 @@ export async function localWorker(
         "--persist-to",
         dir,
       ],
-      { encoding: "utf8", timeout: 20000 },
+      { encoding: "utf8", timeout: 60_000 },
     );
+    if (migration.error) throw migration.error;
     if (migration.status !== 0)
       throw new Error(migration.stderr || "Local D1 migration failed");
     child = spawn(
@@ -146,17 +178,14 @@ export async function localWorker(
       log += String(data).replace(ansi, "");
     };
     // A runner that stops on a timeout skips close(); never leave workerd on the port.
-    const pid = child.pid;
-    process.once("exit", () => {
-      try {
-        if (pid) process.kill(-pid, "SIGKILL");
-      } catch {
-        /* Already shut down. */
-      }
-    });
+    process.once("exit", stopOnExit);
     child.stdout?.on("data", append);
     child.stderr?.on("data", append);
     const origin = await until(/Ready on (http:\/\/127\.0\.0\.1:\d+)/, 1200);
+    // "Ready" is said before the port answers on a slow machine: wait for an answer.
+    await (
+      await fetchLocal(`${origin}/api/health-check-of-the-fixture`)
+    ).text();
     return {
       origin,
       close,
@@ -164,7 +193,7 @@ export async function localWorker(
         const headers = new Headers();
         if (cookie) headers.set("Cookie", cookie);
         if (payload) headers.set("Content-Type", "application/json");
-        return fetch(
+        return fetchLocal(
           `${origin}/api/${path}`,
           payload
             ? { method: "POST", headers, body: JSON.stringify(payload) }

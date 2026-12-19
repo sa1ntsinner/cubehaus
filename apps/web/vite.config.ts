@@ -260,6 +260,27 @@ function offlinePrecache(): Plugin {
   };
 }
 
+// Give both builds the same default-only JSON module. Otherwise the page and
+// worker wrappers differ and every set gets two content hashes in the precache.
+function catalogueModules(): Plugin {
+  return {
+    name: "cubehaus-catalogue",
+    apply: "build",
+    enforce: "post",
+    transform(_code, id) {
+      if (
+        !id.replaceAll("\\", "/").includes("/packages/algs/src/data/base/") ||
+        !id.endsWith(".json")
+      )
+        return;
+      const data = JSON.parse(readFileSync(id, "utf8"));
+      return {
+        code: `export default JSON.parse(${JSON.stringify(JSON.stringify(data))});`,
+        map: null,
+      };
+    },
+  };
+}
 export default defineConfig({
   base: "./",
   define: {
@@ -269,6 +290,7 @@ export default defineConfig({
     ),
   },
   plugins: [
+    catalogueModules(),
     iconVersions(),
     inlineScriptPolicy(),
     licenses(),
@@ -279,7 +301,7 @@ export default defineConfig({
     preloadErrorAnywhere(),
   ],
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
-  worker: { format: "es" },
+  worker: { format: "es", plugins: () => [catalogueModules()] },
   ...(testApi && {
     preview: {
       proxy: {

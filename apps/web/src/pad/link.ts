@@ -77,14 +77,22 @@ export class PadLink<R extends Role> {
     );
     this.socket = socket;
     socket.onmessage = ({ data }: MessageEvent<string>) => {
-      if (this.closed) return;
+      if (this.closed || this.socket !== socket || typeof data !== "string")
+        return;
       this.heard = performance.now();
       if (data === "pong") return;
-      const presence = JSON.parse(data) as Presence;
+      let presence: Presence;
+      try {
+        presence = JSON.parse(data);
+      } catch {
+        return;
+      }
+      if (!presence || typeof presence.type !== "string") return;
       if (presence.type !== "peer") {
         this.onMessage(data);
         return;
       }
+      if (typeof presence.connected !== "boolean") return;
       this.accepted = true;
       this.delay = 400;
       if (presence.connected) this.seenPeer = true;
@@ -93,6 +101,8 @@ export class PadLink<R extends Role> {
       );
     };
     socket.onclose = ({ code, reason }) => {
+      if (this.socket !== socket) return;
+      this.socket = undefined;
       clearInterval(this.heartbeat);
       if (this.closed) return;
       if (

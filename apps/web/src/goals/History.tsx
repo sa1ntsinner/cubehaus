@@ -1,5 +1,6 @@
 import { type CSSProperties, useMemo, useState } from "react";
 import { type DaySnapshot, shareOf, stateOf } from "./days";
+import { milestones } from "./milestones";
 import { addDays, type Goal, isCeiling, weekStart } from "./model";
 import { goalName } from "./plan";
 import type { TodayModel } from "./read";
@@ -28,6 +29,8 @@ export function History({
   doneOf: (goal: Goal) => number;
 }) {
   const { today, days, streak } = model;
+  const progress = useMemo(() => milestones(days, today), [days, today]);
+  const ru = language === "ru";
   const known = [...days.keys()].sort()[0] ?? today;
   const weeks = Math.min(
     MOST_WEEKS,
@@ -143,7 +146,9 @@ export function History({
               setPicked(null);
             }
           }}
-          onPointerLeave={() => setPicked(null)}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") setPicked(null);
+          }}
           onBlur={() => setPicked(null)}
         >
           {columns.map((weekDays) => (
@@ -198,6 +203,32 @@ export function History({
       <p data-part="today-day-said" aria-live="polite">
         {picked ? readout(picked) : " "}
       </p>
+      {progress.count > 0 && (
+        <details data-part="goal-awards">
+          <summary>
+            {ru ? "Достижения" : "Milestones"} · {progress.count}
+            {progress.next ? " / " + progress.next : ""}
+          </summary>
+          <p>
+            {ru
+              ? "Дни, когда выполнены все цели. Можно с перерывами."
+              : "Days you met every goal. Breaks are fine."}
+          </p>
+          {progress.reached.map(({ target, day }) => (
+            <div key={day}>
+              <strong>
+                {ru ? "День" : "Day"} {target}
+              </strong>{" "}
+              <time dateTime={day}>
+                {new Date(day + "T12:00:00").toLocaleDateString(
+                  ru ? "ru-RU" : "en-GB",
+                  { dateStyle: "medium" },
+                )}
+              </time>
+            </div>
+          ))}
+        </details>
+      )}
       {weekly.length > 0 && (
         <section data-part="today-week-goals" aria-labelledby="today-week">
           <h2 id="today-week">{t.week}</h2>

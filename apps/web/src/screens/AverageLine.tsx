@@ -76,7 +76,6 @@ export function AverageLine({
         button.click();
       }}
     >
-      {/* The picture first: on a phone it stands at the right and the lines flow by it. */}
       {picture && <LinePicture solve={solve} />}
       {head}
       {solve.scramble.trim() !== "" && (

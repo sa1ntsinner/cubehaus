@@ -357,3 +357,29 @@ test("a shortcut clears a partial hand pair", () => {
   expect(timer.phase()).toBe("idle");
   expect(timer.effects).toEqual([]);
 });
+
+test("keyboard navigation of the activation button cannot finish a solve", () => {
+  const { inputs, emit } = setup("running", {
+    buttonMode: true,
+    handle: () => false,
+  });
+  for (const code of ["Tab", "ShiftLeft", "ArrowLeft", "MetaLeft", "KeyA"]) {
+    expect(emit("keydown", { code }).defaultPrevented).toBe(false);
+  }
+  expect(inputs).toEqual([]);
+  emit("keydown", { code: "Escape", timeStamp: 123 });
+  expect(inputs).toEqual([{ type: "cancel", at: 123 }]);
+});
+
+test("the button mode start key activates on the event timestamp in all phases", () => {
+  const { inputs, emit, setPhase } = setup("idle", {
+    buttonMode: true,
+    handle: () => false,
+  });
+  for (const phase of ["idle", "inspecting", "running"] as const) {
+    setPhase(phase);
+    emit("keydown", { code: "Space", timeStamp: 123 });
+    emit("keyup", { code: "Space", timeStamp: 212 });
+  }
+  expect(inputs).toEqual(Array(3).fill({ type: "activate", at: 123 }));
+});

@@ -91,7 +91,7 @@ export const ACTIONS: readonly ActionSpec[] = [
   ),
   {
     id: "solve.f2lCase",
-    title: { en: "F2L case to Mine", ru: "Случай F2L в мои" },
+    title: { en: "Choose an F2L case", ru: "Выбрать случай F2L" },
     keys: ["KeyK"],
     when: atRest,
     forEvent: marksFor,

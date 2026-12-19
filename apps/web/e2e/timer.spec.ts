@@ -123,7 +123,9 @@ test("Previous is unavailable before a step; Next keeps the scramble until the n
   ).toBe(false);
 });
 
-test("holds, readies, runs and stops using Space", async ({ page }) => {
+test("holds, readies, runs and stops using Space", { tag: "@smoke" }, async ({
+  page,
+}) => {
   const timer = page.locator("main");
   await page.keyboard.down("Space");
   await expect(timer).toHaveAttribute("data-phase", "holding");
@@ -199,7 +201,7 @@ async function recordPhases(page: Page) {
 test.describe("touch", () => {
   test.use({ hasTouch: true });
 
-  test("holds, runs and stops using a finger", async ({
+  test("holds, runs and stops using a finger", { tag: "@smoke" }, async ({
     page,
     browserName,
   }) => {
@@ -591,7 +593,7 @@ test("a stop too short to count is said once to a screen reader", async ({
   await page.goto("/?state=too-short&lang=en");
   const said = page
     .getByRole("status")
-    .filter({ hasText: /^Under 0\.06 s: not a solve/ });
+    .filter({ hasText: /^Under 0\.06 s\. Attempt not saved\.$/ });
   await expect(said.first()).toBeVisible();
   await expect(said).toHaveCount(1);
 });

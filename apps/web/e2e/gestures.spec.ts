@@ -302,6 +302,26 @@ test.describe("touch gestures", () => {
     await expect(lines(page).first()).toHaveAttribute("data-penalty", "ok");
   });
 
+  test("Undo and the session never share a touch target at 320px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await solve(page);
+    await swipe(page, TIME, { dx: -120 });
+    const undo = action(page, "undo-delete");
+    await expect(undo).toBeVisible();
+    const session = sessionButton(page);
+    if (await session.isVisible()) {
+      const box = await session.boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+        (await undo.boundingBox())?.x ?? -1,
+      );
+    }
+    await undo.tap();
+    await expect(session).toBeVisible();
+    await expect(lines(page)).toHaveCount(1);
+  });
+
   // Undo is a picture beside the screens' own: it takes no room, so nothing moves when it
   // comes or goes, and it is named for a screen reader.
   test("after a delete Undo is a picture in the status row that moves nothing", async ({
@@ -1044,7 +1064,8 @@ test.describe("touch gestures in Algorithms", () => {
     const tile = page.locator('[data-part="train-case-list"] > li').nth(2);
     const pick = tile.locator('[data-action="train-pick"]');
     await expect(pick).not.toBeChecked();
-    const selector = '[data-part="train-case-list"] > li:nth-child(3)';
+    const selector =
+      '[data-part="train-case-list"]:first-of-type > li:nth-child(3)';
     await swipe(page, selector, { dx: 90, at: { x: 0.3, y: 0.3 } });
     await expect(pick).toBeChecked();
     // Let it settle back into its place first.
@@ -1067,6 +1088,11 @@ test.describe("touch gestures in Algorithms", () => {
     await page.waitForTimeout(250);
     await page.keyboard.press("Space");
     await expect(drill).toHaveAttribute("data-phase", "stopped");
+    for (const name of ["train-next", "train-missed"]) {
+      const button = action(page, name);
+      await expect(button).toBeInViewport();
+      expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
     await page.waitForTimeout(800);
     await swipe(page, '[data-part="train-stage"]', { dx: 120 });
     await expect(action(page, "train-missed")).toHaveAttribute(

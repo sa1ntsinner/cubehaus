@@ -36,7 +36,7 @@ export function keepAwake(nav: WakeLockHost, doc: VisibilityHost): () => void {
     take();
   };
   const take = () => {
-    if (stopped || doc.visibilityState !== "visible") return;
+    if (stopped || held || doc.visibilityState !== "visible") return;
     unwait();
     const id = ++requestId;
     wakeLock.request("screen").then(

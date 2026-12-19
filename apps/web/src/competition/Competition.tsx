@@ -605,6 +605,11 @@ export function Competition({
         {words.timer}
       </Back>
       <h1>{c.title}</h1>
+      {choosing && import.meta.env.VITE_ROOMS !== "0" && (
+        <a data-look="plate" href="#/rooms">
+          {words.language === "ru" ? "Собирать вместе" : "Solve together"}
+        </a>
+      )}
     </header>
   );
 

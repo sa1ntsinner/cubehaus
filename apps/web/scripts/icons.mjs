@@ -78,10 +78,12 @@ function drawing(scale = 1, pixels = 0) {
       return ((Math.round(at - 0.5) + 0.5 - at) * 1024) / pixels;
     });
     // Cut each sticker back so a gap is one pixel: a stroke of the outline's own shape
-    // taken out of it.
+    // taken out of it. Both without smoothing: the gap stands on a pixel column, and a
+    // rasteriser that smooths the cut's edges (Chromium's headless shell on Linux, build
+    // 80's CI) left a 1 px gap a sixth filled.
     const cut = 1 / perUnit - GAP;
-    defs = `<mask id="gaps" maskUnits="userSpaceOnUse" x="-512" y="-512" width="2048" height="2048"><rect x="-512" y="-512" width="2048" height="2048" fill="#fff"/><path d="${tiles}" fill="none" stroke="#000" stroke-width="${round(cut)}" stroke-linejoin="round"/></mask>`;
-    tileLook = `mask="url(#gaps)"`;
+    defs = `<mask id="gaps" maskUnits="userSpaceOnUse" x="-512" y="-512" width="2048" height="2048"><rect x="-512" y="-512" width="2048" height="2048" fill="#fff"/><path d="${tiles}" fill="none" stroke="#000" stroke-width="${round(cut)}" stroke-linejoin="round" shape-rendering="crispEdges"/></mask>`;
+    tileLook = `mask="url(#gaps)" shape-rendering="crispEdges"`;
   }
   const place = `translate(${round(512 + shift[0])},${round(512 + shift[1])}) scale(${round(size)}) translate(-${mark.centre[0]},-${mark.centre[1]})`;
   return `<g transform="${place}">${defs}<path d="${tiles}" fill="${colours.ink}" fill-rule="evenodd" ${tileLook}/><path d="${roofLines}" fill="none" stroke="${colours.ink}" stroke-width="${mark.roof}" stroke-linecap="round" stroke-linejoin="round"/></g>`;

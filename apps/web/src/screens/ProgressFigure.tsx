@@ -9,7 +9,7 @@ import {
 import { dateFormat } from "../intl";
 import { actionKey, type Keymap } from "../keys/keymap";
 import { roundTicks } from "../progress-chart";
-import { Fade, Spectrum } from "./Spectrum";
+import { Fade, finishPlot, PlotCursor, Spectrum } from "./Spectrum";
 import { useProgressSize } from "./useProgressSize";
 
 /*
@@ -387,6 +387,8 @@ export function Bars({
   return (
     <figure
       ref={ref}
+      onFocus={finishPlot}
+      onPointerEnter={finishPlot}
       data-part={part ?? "progress-figure"}
       data-kind="bars"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys walk the bars
@@ -661,21 +663,13 @@ export function Line({
             />
           )}
           {shape !== "points" && (
-            <>
-              <path
-                data-part="progress-glow"
-                stroke={`url(#${id})`}
-                fill="none"
-                d={plot.path}
-              />
-              <path
-                data-part="progress-path"
-                data-tone={tone}
-                stroke={`url(#${id})`}
-                fill="none"
-                d={plot.path}
-              />
-            </>
+            <path
+              data-part="progress-path"
+              data-tone={tone}
+              stroke={`url(#${id})`}
+              fill="none"
+              d={plot.path}
+            />
           )}
           {(dots || shape === "points") &&
             points.map(
@@ -757,6 +751,8 @@ export function Line({
   return (
     <figure
       ref={ref}
+      onFocus={finishPlot}
+      onPointerEnter={finishPlot}
       data-part={part ?? "progress-figure"}
       data-kind="line"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys walk the line
@@ -784,11 +780,7 @@ export function Line({
               y2={bottom}
             />
             {picked.y !== null && (
-              <circle
-                data-part="progress-cursor"
-                cx={plot.x(picked.x)}
-                cy={plot.y(picked.y)}
-              />
+              <PlotCursor x={plot.x(picked.x)} y={plot.y(picked.y)} />
             )}
           </>
         )}

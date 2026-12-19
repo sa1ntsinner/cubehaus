@@ -129,21 +129,32 @@ test("a confused pair opens Recognise on it: the group that holds both, else All
     "data-group",
     "all",
   );
-  await expect(
-    page.locator('[data-action="rec-mode"][data-mode="near"]'),
-  ).toHaveAttribute("aria-checked", "true");
+  const task = page.locator('[data-part="tr-task"]');
+  const choices = task.locator('[data-action="rec-pick"]');
+  await expect(choices).toHaveCount(2);
+  for (let turn = 1; turn <= 6; turn++) {
+    await expect(task).toHaveAttribute("data-phase", "ask");
+    await expect(task.locator('[data-part="tr-progress"]')).toHaveText(
+      `${turn} / 6`,
+    );
+    const answer = await task.getAttribute("data-test-answer");
+    expect(["Ga", "Gc"]).toContain(answer);
+    await task
+      .locator(`[data-action="rec-pick"][data-case="${answer}"]`)
+      .click();
+  }
+  await expect(task.locator('[data-part="tr-progress"]')).toHaveText(
+    "6 of 6 correct",
+  );
+  await task.locator('a[href="#/weak"]').click();
+  await expect(page).toHaveURL(/#\/weak$/);
 
-  await openWeak(page);
   await page
     .locator('li[data-kind="look"] button', { hasText: "OLL 33" })
     .click();
   await expect(page).toHaveURL(/#\/trainers\/oll\/practice\/recognise$/);
-  await expect(
-    page.locator('[data-action="tr-group"][data-group="all"]'),
-  ).toHaveAttribute("aria-checked", "true");
-  await expect(
-    page.locator('[data-action="rec-mode"][data-mode="near"]'),
-  ).toHaveAttribute("aria-checked", "true");
+  await expect(choices).toHaveCount(2);
+  await expect(task.locator('[data-part="tr-progress"]')).toHaveText("1 / 6");
 });
 
 test("a mark opens the trainer of its step", async ({ page }) => {

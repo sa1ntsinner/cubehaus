@@ -766,7 +766,18 @@ export function SessionGrid({
         // into place (a transform makes it the frame of what is fixed inside it).
         element.style.setProperty("--menu-left", "0px");
         element.style.setProperty("--menu-top", "0px");
-        const size = element.getBoundingClientRect();
+        // menu-in scales around the centre. Its painted edges move during the
+        // entrance, but its centre and full layout size already tell us where
+        // it will finish. Reserve that space even on the first frame.
+        const painted = element.getBoundingClientRect();
+        const width = element.offsetWidth;
+        const height = element.offsetHeight;
+        const size = {
+          width,
+          height,
+          left: painted.left + (painted.width - width) / 2,
+          top: painted.top + (painted.height - height) / 2,
+        };
         const room = {
           top: Math.max(margin, frame.top + margin),
           bottom: Math.min(innerHeight - margin, frame.bottom - margin),

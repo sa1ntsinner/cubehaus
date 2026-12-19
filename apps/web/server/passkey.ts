@@ -104,7 +104,7 @@ export async function passkeyApi(request: Request, env: Env, endpoint: string) {
     let account: { id: string; email: string } | null = null;
     let exclude: string[] = [];
     if (purpose === "register") {
-      const current = await session(request, env);
+      const current = await session(request, env, input.account);
       await rate(env, "passkey-add", [[`account:${current.account}`, 20]]);
       account = { id: current.account, email: current.email };
       const { results } = await env.DB.prepare(
@@ -164,7 +164,7 @@ export async function passkeyApi(request: Request, env: Env, endpoint: string) {
   }
 
   if (endpoint === "register") {
-    const current = await session(request, env);
+    const current = await session(request, env, input.account);
     await rate(env, "passkey-add", [[`account:${current.account}`, 20]]);
     const id = input.id;
     if (typeof id !== "string" || !credentialPattern.test(id))
@@ -290,7 +290,7 @@ export async function passkeyApi(request: Request, env: Env, endpoint: string) {
   }
 
   // remove
-  const current = await session(request, env);
+  const current = await session(request, env, input.account);
   await rate(env, "passkey-add", [[`account:${current.account}`, 20]]);
   if (typeof input.id !== "string" || !credentialPattern.test(input.id))
     throw new ApiError(400, "invalid_request");

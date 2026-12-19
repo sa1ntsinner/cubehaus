@@ -423,6 +423,7 @@ async function benchmark(
       await expect(
         page.locator('[data-part="progress-event-count"]'),
       ).toHaveText(new Intl.NumberFormat("en-GB").format(count));
+      await page.locator('[data-action="progress-details"]').click();
       // The spread of 100,000 results stays a handful of bars.
       const bars = page.locator(
         '[data-part="progress-distribution"] rect[data-count]',
@@ -679,6 +680,11 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
       await page.reload();
       await expect(sessions).toHaveCount(50);
       await expect(chart).toBeAttached();
+      // Reload resets the disclosure. Measure the same detailed view on every pass.
+      await page.locator('[data-action="progress-details"]').click();
+      await expect(
+        page.locator('[data-part="progress-practice"]'),
+      ).toBeAttached();
       cold = Math.min(cold, await measure());
       await scope("session").click();
       await expect(totals).toHaveCount(0);

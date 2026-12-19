@@ -4,7 +4,7 @@ import {
   type TrainerCaseData,
 } from "@cubehaus/algs/trainer";
 import { holdingFaces } from "@cubehaus/cube/holding";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { readAlgChoices } from "../db/alg-choices";
 import { strayControl } from "../input/focus-intent";
 import { type AlgChoices, myAlg } from "../train-state";
@@ -44,12 +44,7 @@ const pick = <T,>(list: readonly T[]) =>
  * the corners show once it is done: solved, headlights on one side, or none. Answered
  * with three plates or 1 2 3; the reveal shows the last layer after it and names its PLL.
  */
-export function Predict({
-  app,
-  view,
-  t,
-  foot,
-}: TrainerProps & { foot?: ReactNode }) {
+export function Predict({ app, view, t }: TrainerProps) {
   const { attempts, add } = useAttempts(app, view, LOG.pllPredict);
   const stored = app.storedSettings();
   const [sets, setSets] = useState<{
@@ -177,9 +172,11 @@ export function Predict({
 
   if (!shown)
     return (
-      <section data-part="tr-task" data-trainer="predict" data-phase="loading">
-        <div data-part="tr-options">{foot}</div>
-      </section>
+      <section
+        data-part="tr-task"
+        data-trainer="predict"
+        data-phase="loading"
+      ></section>
     );
 
   const p = t.predict;
@@ -263,7 +260,6 @@ export function Predict({
           ...(figures.ms === null ? [] : [t.median(figures.ms)]),
         ]}
       />
-      <div data-part="tr-options">{foot}</div>
     </section>
   );
 }

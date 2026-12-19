@@ -1,5 +1,5 @@
-import { eventInfo } from "@cubehaus/core";
-import { useEffect, useRef } from "react";
+import { eventInfo, formatTime } from "@cubehaus/core";
+import { useEffect, useRef, useState } from "react";
 import { csvIssueCodes, type ImportPreview } from "../import";
 import type { Text } from "../text";
 import "../design/import-preview.css";
@@ -11,6 +11,7 @@ export const sourceNames: Record<ImportPreview["source"], string | undefined> =
     cubedesk: "CubeDesk",
     cubetime: "CubeTime",
     twisty: "Twisty Timer",
+    pending: "cubehaus",
     prisma: "Prisma Puzzle Timer",
     csv: undefined,
     cubehaus: "cubehaus",
@@ -127,22 +128,51 @@ export function ImportPreviewPanel({
       >
         {kind && <p data-part="import-kind">{kind}</p>}
         <ul data-part="import-sessions">
-          {preview.sessions.map(({ key, name, event, solves, into }) => (
-            <li key={key}>
-              <span>{name}</span>
-              {/* The puzzle only where the name does not already say it. */}
-              <span>
-                {eventInfo(event).label === name ? "" : eventInfo(event).label}
-              </span>
-              <span>{words.progress.solveCount(solves)}</span>
-              {/* Where it goes when that is a session here; none: it makes its own. */}
-              {into && (
-                <span data-part="import-into">
-                  {t.importInto(into.name, solves > 0 && into.added === 0)}
+          {preview.sessions.map(
+            ({ key, name, event, solves, into, sample }) => (
+              <li key={key}>
+                <span>{name}</span>
+                {/* The puzzle only where the name does not already say it. */}
+                <span>
+                  {eventInfo(event).label === name
+                    ? ""
+                    : eventInfo(event).label}
                 </span>
-              )}
-            </li>
-          ))}
+                <span>{words.progress.solveCount(solves)}</span>
+                {/* Where it goes when that is a session here; none: it makes its own. */}
+                {into && (
+                  <span data-part="import-into">
+                    {t.importInto(into.name, solves > 0 && into.added === 0)}
+                  </span>
+                )}
+                {sample && (
+                  <details data-part="import-sample">
+                    <summary>
+                      {words.language === "ru"
+                        ? "Сверить результаты"
+                        : "Check times"}
+                    </summary>
+                    <div>
+                      +2 × {sample.penalized} · DNF × {sample.dnf}
+                    </div>
+                    {sample.best && (
+                      <>
+                        <div>
+                          {words.language === "ru"
+                            ? "Лучшее в файле"
+                            : "File best"}{" "}
+                          · {formatTime(sample.best.ms)}
+                        </div>
+                        {sample.best.scramble && (
+                          <bdi>{sample.best.scramble}</bdi>
+                        )}
+                      </>
+                    )}
+                  </details>
+                )}
+              </li>
+            ),
+          )}
         </ul>
         {preview.named !== undefined && (
           <p data-part="import-named">{t.importNamed(preview.named)}</p>
@@ -198,5 +228,65 @@ export function ImportPreviewPanel({
         </p>
       </form>
     </section>
+  );
+}
+
+export function UndoImport({
+  name,
+  words,
+  disabled,
+  onUndo,
+}: {
+  name: string;
+  words: Text;
+  disabled: boolean;
+  onUndo(): void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const ru = words.language === "ru";
+  return (
+    <>
+      <p data-part="import-undo-note" aria-live="polite">
+        <bdi>{name}</bdi> ·{" "}
+        {asking
+          ? ru
+            ? "Новые сборки и последующие правки сохранятся."
+            : "Later solves and edits will be kept."
+          : ru
+            ? "Можно отменить до закрытия приложения или следующего импорта."
+            : "Undo is available until you close the app or import another file."}
+      </p>
+      <p data-part="import-actions">
+        {asking ? (
+          <>
+            <button
+              type="button"
+              disabled={disabled}
+              data-action="import-cancel"
+              onClick={() => setAsking(false)}
+            >
+              {ru ? "Оставить" : "Keep import"}
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              data-action="undo-import-confirm"
+              onClick={onUndo}
+            >
+              {ru ? "Подтвердить отмену" : "Confirm undo"}
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            disabled={disabled}
+            data-action="undo-import"
+            onClick={() => setAsking(true)}
+          >
+            {ru ? "Отменить импорт" : "Undo import"}
+          </button>
+        )}
+      </p>
+    </>
   );
 }

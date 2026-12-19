@@ -1,4 +1,11 @@
-import { f2lKey, f2lOf } from "@cubehaus/scramble/f2l";
+import {
+  f2lKey,
+  f2lOf,
+  f2lSolved,
+  placePair,
+  slotPattern,
+  unslotPattern,
+} from "@cubehaus/scramble/f2l";
 import { f2lState, f2lStickers } from "@cubehaus/scramble/f2l-state";
 import { describe, expect, it } from "vitest";
 import { f2lFacts, f2lOrder, f2lSections } from "./f2l-order";
@@ -117,12 +124,40 @@ describe("F2L order for a learner", () => {
         );
       }
     }
-    // The same order every time, and the same case n in every slot.
     expect(f2lOrder("f2l")).toEqual(order);
-    for (const set of SLOTS.slice(1))
-      expect(f2lOrder(set).map((o) => o.id.replace(`${set}-`, "f2l-"))).toEqual(
-        order.map((o) => o.id),
-      );
+  });
+
+  it("matches all 41 rows by whole-cube rotations, never reflections, and solves from each start", async () => {
+    const puzzle = await kpuzzle();
+    const reference = f2lOrder("f2l");
+    for (const [set, slot, turns] of [
+      ["f2l", "fr", 0],
+      ["f2l-left", "fl", 3],
+      ["f2l-back", "br", 1],
+      ["f2l-back-left", "bl", 2],
+    ] as const) {
+      const cases = new Map(trainerSet(set).map((c) => [c.id, c]));
+      for (const [i, entry] of f2lOrder(set).entries()) {
+        const c = cases.get(entry.id);
+        if (!c) throw Error(entry.id);
+        const cube = slotPattern(
+          placePair(puzzle.defaultPattern(), f2lState(c.state)),
+          slot,
+        );
+        let rotated = cube;
+        for (let n = 0; n < turns; n++) rotated = unslotPattern(rotated, "br");
+        expect(f2lKey(f2lOf(rotated)), entry.id).toBe(
+          reference[i]?.id.slice(4),
+        );
+        for (const alg of c.algs) {
+          const auf = ["", "U", "U2", "U'"][alg.auf];
+          const solved = cube.applyAlg(
+            [auf, alg.moves].filter(Boolean).join(" "),
+          );
+          expect(f2lSolved(solved), `${entry.id} ${alg.moves}`).toBe(true);
+        }
+      }
+    }
   });
 
   it("reads each fact from the picture: where the cross colour faces, and a joined pair's touching stickers match", async () => {

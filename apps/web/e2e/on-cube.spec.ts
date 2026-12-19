@@ -365,4 +365,16 @@ test("PLL groups on the cube: a named group keeps its menu and only its cases, o
   await expect.poll(hash).toBe("#/trainers/pll/practice/cube");
   await expect(action(page, "tr-pll-group")).toHaveCount(0);
   await expect(action(page, "tr-cases")).toBeVisible();
+  await action(page, "tr-cases").click();
+  const search = page.getByRole("searchbox");
+  await search.pressSequentially("r s?");
+  await expect(search).toHaveValue("r s?");
+  await expect(page.locator('dialog[data-part="train-results"]')).toHaveCount(
+    0,
+  );
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
+  await search.press("Escape");
+  await expect(action(page, "tr-cases")).toBeFocused();
+  await expect(drill(page)).toHaveAttribute("data-phase", "shown");
 });

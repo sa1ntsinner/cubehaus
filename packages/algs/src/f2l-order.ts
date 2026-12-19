@@ -1,4 +1,9 @@
-import { F2L_CASES, f2lState, f2lStickers } from "@cubehaus/scramble/f2l-state";
+import {
+  F2L_CASES,
+  f2lKey,
+  f2lState,
+  f2lStickers,
+} from "@cubehaus/scramble/f2l-state";
 import { F2L_RANKS } from "./data/f2l-ranks";
 
 /**
@@ -148,13 +153,34 @@ const ORDER: readonly string[] = (() => {
   });
 })();
 
-/** The set's cases in a learner's order, each with its label and section. */
+// Left slots are stored as M reflections. To display the same physical
+// case after a y rotation, first reflect the reference across the F/R
+// diagonal. UFR stays put, UF swaps with UR, and UB with UL. The two
+// side colours swap, so only a top edge changes flip. Re-anchor on U.
+function storedKey(set: F2lSetId, key: string) {
+  if (set !== "f2l-left" && set !== "f2l-back-left") return key;
+  const s = f2lState(key);
+  const top = s.edge < 4;
+  const stored = f2lKey({
+    corner: s.corner,
+    twist: (3 - s.twist) % 3,
+    edge: top ? (5 - s.edge) % 4 : s.edge,
+    flip: top ? 1 - s.flip : s.flip,
+  });
+  if (!stored) throw new Error("Unexpected solved F2L case");
+  return stored;
+}
+
+/** Numbers follow FR under rotation. Storage ids keep their original frame. */
 export function f2lOrder(set: F2lSetId): F2lPlace[] {
-  return ORDER.map((key, i) => ({
-    id: `${PREFIX[set]}${key}`,
-    label: `F2L ${i + 1}`,
-    section: sectionId(f2lFacts(key)),
-  }));
+  return ORDER.map((reference, i) => {
+    const key = storedKey(set, reference);
+    return {
+      id: `${PREFIX[set]}${key}`,
+      label: `F2L ${i + 1}`,
+      section: sectionId(f2lFacts(key)),
+    };
+  });
 }
 
 /**

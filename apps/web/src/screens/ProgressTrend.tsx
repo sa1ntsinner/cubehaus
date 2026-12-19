@@ -21,7 +21,7 @@ import {
 } from "../progress-chart";
 import type { ProgressModel, ProgressPoint } from "../progress-worker";
 import type { Text } from "../text";
-import { Fade, Spectrum } from "./Spectrum";
+import { Fade, finishPlot, PlotCursor, Spectrum } from "./Spectrum";
 import { useProgressSize } from "./useProgressSize";
 
 export function ProgressTrend({
@@ -401,6 +401,8 @@ export function ProgressTrend({
   return (
     <figure
       ref={ref}
+      onFocus={finishPlot}
+      onPointerEnter={finishPlot}
       data-part="progress-trend"
       data-stat={trend.name}
       data-heat-fast={trend.heat?.[0]}
@@ -442,7 +444,7 @@ export function ProgressTrend({
               y1={plot.top}
               y2={plot.bottom}
             />
-            <circle data-part="progress-cursor" cx={cursor.x} cy={cursor.y} />
+            <PlotCursor x={cursor.x} y={cursor.y} />
           </>
         )}
       </svg>

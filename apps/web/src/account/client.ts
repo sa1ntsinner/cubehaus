@@ -119,7 +119,12 @@ export async function linkRequest(
   });
 }
 
-async function syncRequest(path: string, signal: AbortSignal, value?: unknown) {
+async function syncRequest(
+  path: string,
+  signal: AbortSignal,
+  account: string,
+  value?: unknown,
+) {
   const response = await apiFetch(
     `/api/sync/${path}`,
     value
@@ -136,7 +141,7 @@ async function syncRequest(path: string, signal: AbortSignal, value?: unknown) {
           ).blob(),
           signal,
         }
-      : { signal },
+      : { signal, headers: { "X-Cubehaus-Account": account } },
   );
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -147,14 +152,20 @@ async function syncRequest(path: string, signal: AbortSignal, value?: unknown) {
   return response;
 }
 
-async function pullPage(cursor: number, signal: AbortSignal): Promise<Page> {
+async function pullPage(
+  cursor: number,
+  signal: AbortSignal,
+  account: string,
+): Promise<Page> {
   signal.throwIfAborted();
-  const response = await syncRequest(`pull?cursor=${cursor}`, signal);
+  const response = await syncRequest(`pull?cursor=${cursor}`, signal, account);
   if (!response.body) throw new AccountError("server_error");
-  const page: Page = await new Response(
+  const page: Page & { account?: string } = await new Response(
     response.body.pipeThrough(new DecompressionStream("gzip")),
   ).json();
   signal.throwIfAborted();
+  if (page.account !== undefined && page.account !== account)
+    throw new AccountError("signed_out");
   return page;
 }
 
@@ -217,9 +228,11 @@ export function createAccountClient(
       /* Cookies still work when localStorage is unavailable. */
     }
     if (account && !snapshot.account) count("account:signin");
+    const switched = account && snapshot.account?.id !== account.id;
+    if (switched) choice = "ask";
     publish({
       account,
-      ...(account
+      ...(account && !switched
         ? {}
         : {
             status: "waiting",
@@ -297,7 +310,7 @@ export function createAccountClient(
         // so nothing changes until the person has chosen (or nothing needs choosing).
         cursor = attached.stage;
         while (true) {
-          const page = await pullPage(cursor, signal);
+          const page = await pullPage(cursor, signal, account.id);
           await database.stage(account.id, page);
           cursor = page.cursor;
           if (!page.more) break;
@@ -314,11 +327,12 @@ export function createAccountClient(
         info = await database.info();
         cursor = info.cursor;
       }
+      const owner = account.id;
       async function pull() {
         if (!database) return;
         while (true) {
-          const page = await pullPage(cursor, signal);
-          refresh = (await database.apply(account?.id ?? "", page)) || refresh;
+          const page = await pullPage(cursor, signal, owner);
+          refresh = (await database.apply(owner, page)) || refresh;
           cursor = page.cursor;
           if (!page.more) break;
         }
@@ -341,7 +355,8 @@ export function createAccountClient(
           break;
         }
         try {
-          const response = await syncRequest("push", signal, {
+          const response = await syncRequest("push", signal, account.id, {
+            account: account.id,
             changes,
             ...(!info.attached && { base: cursor }),
           });
@@ -457,11 +472,14 @@ export function createAccountClient(
     async sources(signal?: AbortSignal) {
       if (!db) throw new AccountError("db_unavailable");
       // Pages pulled before origins were kept are read once more for them.
+      const id = snapshot.account?.id;
+      if (!id) throw new AccountError("signed_out");
       const until = await db.originsWanted();
       for (let cursor = 0; until > 0; ) {
         const page = await pullPage(
           cursor,
           signal ?? new AbortController().signal,
+          id,
         );
         await db.origins(page);
         if (!page.more || page.cursor >= until) break;
@@ -543,7 +561,7 @@ export function createAccountClient(
       await exclusive(signal).catch(() => {});
       const changes: Change[] = [];
       for (let cursor = 0; ; ) {
-        const page = await pullPage(cursor, signal);
+        const page = await pullPage(cursor, signal, account.id);
         for (const change of page.changes) changes.push(change);
         if (!page.more || page.cursor <= cursor) break;
         cursor = page.cursor;
@@ -588,15 +606,17 @@ export function createAccountClient(
       }
       const { url } = await accountRequest<{ url: string }>("oauth", {
         provider,
-        ...(link ? { link: true } : { device }),
+        ...(link ? { link: true, account: snapshot.account?.id } : { device }),
       });
       location.assign(url);
       return undefined;
     },
     /** Adds a passkey to the signed-in account (on the web). */
     async addPasskey() {
+      const account = snapshot.account?.id;
       const options = await accountRequest<CreationJson>("passkey/options", {
         purpose: "register",
+        account,
       });
       const credential = await navigator.credentials.create({
         publicKey: creationOptions(options),
@@ -605,6 +625,7 @@ export function createAccountClient(
         throw new AccountError("cancelled");
       const response = credential.response as AuthenticatorAttestationResponse;
       await accountRequest("passkey/register", {
+        account,
         id: credential.id,
         clientDataJSON: encode(response.clientDataJSON),
         attestationObject: encode(response.attestationObject),
@@ -612,7 +633,10 @@ export function createAccountClient(
       remember(await accountRequest<Account>("account"));
     },
     async removePasskey(id: string) {
-      await accountRequest("passkey/remove", { id });
+      await accountRequest("passkey/remove", {
+        id,
+        account: snapshot.account?.id,
+      });
       remember(await accountRequest<Account>("account"));
     },
     /** In a browser the app opened: a passkey signs the app in; returns its address. */
@@ -634,13 +658,16 @@ export function createAccountClient(
       await accountRequest(
         path,
         path === "unlink"
-          ? { provider: value }
-          : { key: await passwordKey(value, ownEmail(), "new") },
+          ? { provider: value, account: snapshot.account?.id }
+          : {
+              account: snapshot.account?.id,
+              key: await passwordKey(value, ownEmail(), "new"),
+            },
       );
       remember(await accountRequest<Account>("account"));
     },
     async devices(path: "revoke" | "rename", id: string, name?: string) {
-      await accountRequest(path, { id, name });
+      await accountRequest(path, { id, name, account: snapshot.account?.id });
       try {
         remember(await accountRequest<Account>("account"));
       } catch (error) {
@@ -650,6 +677,8 @@ export function createAccountClient(
       }
     },
     async leave(path: "logout" | "delete", password?: string) {
+      const account = snapshot.account?.id;
+      if (!account) throw new AccountError("signed_out");
       const key =
         password === undefined
           ? undefined
@@ -662,7 +691,7 @@ export function createAccountClient(
       if (path === "logout" && !snapshot.question && !snapshot.sources)
         await work(AbortSignal.timeout(10_000));
       try {
-        await accountRequest(path, { key });
+        await accountRequest(path, { key, account });
         remember(null);
       } catch (error) {
         if (error instanceof AccountError && error.code === "signed_out")

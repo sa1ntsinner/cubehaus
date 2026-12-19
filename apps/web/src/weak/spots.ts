@@ -320,6 +320,7 @@ export function crossLevelOf(
 export type Exercise = {
   route: string;
   choices: [string, string][];
+  pair?: readonly [string, string];
   first?: { set: string; caseId: string };
 };
 
@@ -349,9 +350,11 @@ export function exerciseOf(
         choices: [],
         first: { set: spot.set, caseId: spot.caseId },
       };
-    case "look":
+    case "look": {
+      const pair = [spot.caseId, spot.chose] as const;
       if (spot.set === "oll")
         return {
+          pair,
           route: recognise("oll"),
           choices: [
             ["trainers.oll.group", "all"],
@@ -359,11 +362,13 @@ export function exerciseOf(
           ],
         };
       return spot.group
-        ? { route: `${recognise("pll")}/${spot.group}`, choices: [] }
+        ? { pair, route: `${recognise("pll")}/${spot.group}`, choices: [] }
         : {
+            pair,
             route: `${recognise("pll")}/all`,
             choices: [["trainers.look.answer", "near"]],
           };
+    }
     case "mark":
       switch (spot.mark) {
         case "cross":

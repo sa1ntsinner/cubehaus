@@ -387,14 +387,17 @@ describe("exerciseOf", () => {
       tries: 5,
     };
     expect(exerciseOf({ ...base, set: "pll", group: "bars" }, mine)).toEqual({
+      pair: ["a", "b"],
       route: "#/trainers/pll/practice/recognise/bars",
       choices: [],
     });
     expect(exerciseOf({ ...base, set: "pll", group: null }, mine)).toEqual({
+      pair: ["a", "b"],
       route: "#/trainers/pll/practice/recognise/all",
       choices: [["trainers.look.answer", "near"]],
     });
     expect(exerciseOf({ ...base, set: "oll", group: null }, mine)).toEqual({
+      pair: ["a", "b"],
       route: "#/trainers/oll/practice/recognise",
       choices: [
         ["trainers.oll.group", "all"],

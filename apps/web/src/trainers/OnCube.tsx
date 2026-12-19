@@ -13,9 +13,19 @@ import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
 import type { TrainerAttempt, TrainerCase } from "@cubehaus/storage";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { AppView } from "../app-state";
+import { byShape, groupName, shapeOf } from "../catalogue";
 import { readAlgChoices } from "../db/alg-choices";
 import { replayDrillChanges } from "../db/drill-journal";
-import { CaseThumb, Held, Practice, TrainKeys } from "../screens/Train";
+import { ownEntries } from "../db/personal-algs";
+import { backToTimer } from "../navigation";
+import { readOwn } from "../paste/paste-client";
+import {
+  CaseThumb,
+  Held,
+  Practice,
+  TrainKeys,
+  withOwn,
+} from "../screens/Train";
 import type { Text } from "../text";
 import {
   type AlgChoices,
@@ -23,6 +33,7 @@ import {
   learntChoices,
   type TrainSet,
 } from "../train-state";
+import { practisedFrom } from "../weak/practice-return";
 import {
   CasePicker,
   caseStates,
@@ -30,9 +41,11 @@ import {
   readPick,
   writePick,
 } from "./CasePicker";
+import { exerciseCase, exerciseChoice } from "./exercise";
 import { groupAngles } from "./look-memory";
 import { LearnedGroupMenu, usePllGroup } from "./pll-groups";
 import type { App } from "./shared";
+import { visitCubeCase } from "./trainers-return";
 import type { TrainerWords } from "./words";
 
 /**
@@ -69,7 +82,6 @@ export function OnCube({
   view,
   words,
   set,
-  foot,
   t,
   group: named = null,
   aside,
@@ -82,8 +94,6 @@ export function OnCube({
   t: TrainerWords;
   /** PLL: the group the address names, as written; null where it names none. */
   group?: string | null;
-  /** The way to train (Recognise / On the cube), first at the drill's foot. */
-  foot?: ReactNode;
   /** Beside the case picker at the top: PLL's and OLL's hand. */
   aside?: ReactNode;
 }) {
@@ -96,6 +106,7 @@ export function OnCube({
     list: readonly TrainerCaseData[];
   } | null>(null);
   const [state, setState] = useState<Loaded | null>(null);
+  const [unpin, setUnpin] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   // PLL: a group of views, as in Recognise and shared with it (pll-groups.tsx).
   const pll = set === "pll";
@@ -106,15 +117,20 @@ export function OnCube({
 
   useEffect(() => {
     let stale = false;
-    void loadTrainerSet(set as Parameters<typeof loadTrainerSet>[0]).then(
-      (list) => {
-        if (!stale) setCases({ set, list });
-      },
-    );
+    void Promise.all([
+      loadTrainerSet(set as Parameters<typeof loadTrainerSet>[0]),
+      stored
+        ? ownEntries(stored)
+            .then((all) => readOwn(all.filter((row) => row.set === set)))
+            .catch(() => [])
+        : [],
+    ]).then(([list, algs]) => {
+      if (!stale) setCases({ set, list: withOwn(list, algs) });
+    });
     return () => {
       stale = true;
     };
-  }, [set]);
+  }, [set, stored]);
 
   useEffect(() => {
     let stale = false;
@@ -137,7 +153,7 @@ export function OnCube({
       replayDrillChanges(store).then(() => store.cases(set)),
       store.attempts(set),
       stored?.get(SHOW_KEY) ?? null,
-      stored?.get(poolKey(set)) ?? null,
+      exerciseChoice(poolKey(set)) ?? stored?.get(poolKey(set)) ?? null,
       stored ? readAlgChoices(stored) : {},
       stored?.get(SPLIT_KEY) ?? null,
       stored?.get(F2L_CROSS_KEY) ?? null,
@@ -198,12 +214,25 @@ export function OnCube({
     [state, set],
   );
 
+  // Persist the original group ids so old selections still round-trip.
   const groups = useMemo(
+    () => groupsOf(list ?? [], t.picker, labels),
+    [list, t.picker, labels],
+  );
+  const displayGroups = useMemo(
     () =>
-      groupsOf(list ?? [], t.picker, labels, (c) => (
-        <CaseThumb set={set} c={c} />
-      )),
-    [list, t.picker, labels, set],
+      groupsOf(
+        (list ?? []).map((c) => ({ ...c, group: shapeOf(set, c) })),
+        t.picker,
+        labels,
+        (c) => <CaseThumb set={set} c={c} />,
+      )
+        .sort(byShape)
+        .map((g) => ({
+          ...g,
+          name: t.picker.groups[g.id] ?? groupName(g.id, ru),
+        })),
+    [list, t.picker, labels, set, ru],
   );
   const pickText = state?.pick ?? null;
   const chosen = useMemo(() => readPick(pickText, groups), [pickText, groups]);
@@ -232,10 +261,31 @@ export function OnCube({
         </p>
       </section>
     );
+  const pinned = unpin ? null : exerciseCase(set, list);
+  const from = practisedFrom();
   return (
     <Held.Provider value={faces}>
       <Practice
-        key={`${set}/${state.whole}/${byView ? choice : ""}`}
+        only={
+          pinned
+            ? {
+                id: pinned,
+                name:
+                  labels.get(pinned) ??
+                  list.find((c) => c.id === pinned)?.label ??
+                  pinned,
+                limit: 5,
+                finish: from
+                  ? words.mark.backTo(from.no)
+                  : words.train.drillPool,
+              }
+            : null
+        }
+        onPool={() => {
+          if (from) backToTimer();
+          else setUnpin(true);
+        }}
+        key={`${pinned}/${set}/${state.whole}/${byView ? choice : (pickText ?? "")}`}
         app={app}
         set={set}
         review={false}
@@ -245,9 +295,7 @@ export function OnCube({
         words={words}
         ru={ru}
         onOpenCase={(caseId) => {
-          try {
-            sessionStorage.setItem("cubehaus.train.open", caseId);
-          } catch {}
+          visitCubeCase(location.hash, set, caseId);
           location.hash = `#/train/${set}/learn`;
         }}
         precision={view.settings.precision}
@@ -255,13 +303,12 @@ export function OnCube({
         running={view.settings.running}
         byPicture={state.byPicture}
         choices={shownChoices}
-        whole={state.whole}
+        whole={!!pinned || state.whole}
         split={state.split}
         paused={keysOpen}
-        within={within}
-        foot={foot}
+        within={pinned ? null : within}
         head={
-          byView && choice ? (
+          pinned ? null : byView && choice ? (
             <LearnedGroupMenu
               app={app}
               view={view}
@@ -272,7 +319,7 @@ export function OnCube({
           ) : (
             <div data-part="tr-cube-head">
               <CasePicker
-                groups={groups}
+                groups={displayGroups}
                 chosen={chosen}
                 states={states}
                 words={t.picker}

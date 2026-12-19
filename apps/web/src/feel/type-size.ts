@@ -72,8 +72,10 @@ export function followTextSize(
 ): void {
   const root = doc.documentElement;
   const write = (factor: number) => {
+    if (factor === currentTextScale()) return;
     if (factor === 1) root.style.removeProperty("--type");
     else root.style.setProperty("--type", String(factor));
+    doc.dispatchEvent(new Event("cubehaus-text-scale"));
   };
   if (options.forced !== null) {
     write(options.forced);
@@ -86,4 +88,21 @@ export function followTextSize(
     if (doc.visibilityState === "visible") read();
   });
   read();
+}
+
+export function currentTextScale() {
+  return (
+    Number(
+      globalThis.document?.documentElement.style.getPropertyValue("--type"),
+    ) || 1
+  );
+}
+
+export function followScale(listener: () => void) {
+  document.addEventListener("cubehaus-text-scale", listener);
+  return () => document.removeEventListener("cubehaus-text-scale", listener);
+}
+
+export function historyRowHeight(scale: number) {
+  return Math.ceil(44 * Math.max(1, scale));
 }

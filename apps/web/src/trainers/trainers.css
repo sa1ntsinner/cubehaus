@@ -42,23 +42,6 @@
 [data-part="trainers-head"] > [data-part="train-mode-tabs"] {
   grid-area: modes;
 }
-/* A trainer's stages (Cross: cross, x-cross; F2L: its parts) are a row of their own
-   under the trainers, the whole width. On a phone F2L's five never scroll: they stand
-   three to a line (2026-12-16: «Порядок … Слежение» passed 320 px, "Order" 390). */
-@media (max-width: 699px) {
-  [data-part="trainers-head"] > [data-part="tr-stages"] {
-    overflow: visible;
-    mask-image: none;
-  }
-  [data-part="trainers-head"]
-    > [data-part="tr-stages"]
-    > [data-part="plate-list"]:has(
-      > :nth-child(4 of [data-part="plate-option"])
-    ) {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, auto));
-  }
-}
 /* The six trainers on the smallest phones: three to a line, none under the edge
    (2026-12-16: «Крест» was cut at 320 px even with «Медленно»). */
 @media (max-width: 399px) {
@@ -1734,7 +1717,115 @@ main[data-part="train"]:has(
   text-align: center;
 }
 
-/* The way to train is the foot's own item, row or menu plate (Trainers.tsx, WayChoice). */
+/* The way to train stays under the tabs, row or menu plate (Trainers.tsx, WayChoice). */
 [data-part="tr-way-hold"] {
   display: contents;
+}
+/* Keep the method in one place when a trainer switches tasks. */
+[data-part="trainers-head"] > [data-part="tr-stages"][data-method] {
+  justify-self: stretch;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+@media (min-width: 700px) and (min-height: 521px) {
+  [data-part="trainers-head"] {
+    grid-template-areas: "back modes" "title title" "sets sets";
+    row-gap: var(--s2);
+  }
+  [data-part="trainers-head"] > [data-part="trainer-tabs"] {
+    justify-self: start;
+    max-width: 100%;
+  }
+}
+@media (max-width: 699px) {
+  [data-part="trainers-head"] > [data-part="tr-stages"][data-method] {
+    margin-top: 0;
+    justify-content: center;
+  }
+}
+main[data-part="train"]:has([data-part="train-drill"][data-focus-only])
+  [data-part="tr-stages"][data-method] {
+  display: none;
+}
+main[data-part="train"]:has(
+    [data-part="train-drill"]:is(
+        [data-phase="holding"],
+        [data-phase="running"],
+        [data-phase="recognising"][data-show="scramble"]
+      )
+  )
+  [data-part="tr-stages"][data-method] {
+  visibility: hidden;
+}
+/* Where one line would pass the header, two ways to a line in equal parts, none under the
+   edge (aw-52: PLL's four in Russian scrolled at 320 px); an odd last one takes the line. */
+[data-part="tr-way-hold"][data-wrap] > [data-part="tr-way"] {
+  overflow: visible;
+  mask-image: none;
+}
+[data-part="tr-way-hold"][data-wrap]
+  > [data-part="tr-way"]
+  > [data-part="plate-list"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+[data-part="tr-way-hold"][data-wrap]
+  [data-part="plate-option"]:nth-child(
+    odd of [data-part="plate-option"]
+  ):last-child {
+  grid-column: 1 / -1;
+}
+
+main[data-part="practice-home"] {
+  max-width: 39rem;
+}
+[data-part="practice-home"] h1 {
+  margin-block: var(--s3) var(--s5);
+}
+[data-part="practice-home"] [data-action="practice-resume"] {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  width: 100%;
+  height: auto;
+  min-height: 56px;
+  padding: var(--s4);
+  box-sizing: border-box;
+  white-space: normal;
+  margin-bottom: var(--s3);
+}
+[data-part="practice-exercises"] {
+  display: grid;
+}
+[data-part="practice-exercises"] a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding-inline: var(--s2);
+  gap: var(--s3);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 18px;
+  font-weight: 550;
+  border-bottom: 1px solid var(--line);
+}
+main[data-part="practice-home"] [data-part="practice-exercises"] svg {
+  width: 18px;
+  height: 18px;
+  color: var(--dim);
+  flex-shrink: 0;
+}
+@media (hover: hover) {
+  [data-part="practice-exercises"] a:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+}
+[data-part="practice-links"] {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: var(--s6);
+  gap: var(--s2);
 }

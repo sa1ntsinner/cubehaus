@@ -23,9 +23,9 @@ async function seeded(page: Page, state: string) {
   );
 }
 
-test("Enter activates the close button instead of opening the highlighted session", async ({
-  page,
-}) => {
+test("Enter activates the close button instead of opening the highlighted session", {
+  tag: "@smoke",
+}, async ({ page }) => {
   await seeded(page, "switch-many");
   const sheet = part(page, "switch");
   const current = tiles(page).locator('[data-action="switch-pick"]').first();
@@ -606,6 +606,13 @@ for (const [width, height, state] of [
     await card.hover();
     await card.locator('[data-action="switch-more"]').click();
     await expect(part(page, "switch-menu")).toBeVisible();
+    // Compare settled positions. The entrance scales around the menu's centre,
+    // so measuring during it would count the growing edge as a scroll.
+    await part(page, "switch-menu").evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished),
+      ),
+    );
     const menu = await box('[data-part="switch-menu"]');
     const frame = await box('dialog[open][data-part="switch"]');
     const own = await card.evaluate((li) => {
@@ -625,11 +632,22 @@ for (const [width, height, state] of [
       menu.top < own.bottom &&
       menu.bottom > own.top;
     expect(overlaps).toBe(false);
+    // Keep the four-pixel gap after the menu grows to its full size.
+    const gap = Math.max(
+      menu.top - own.bottom,
+      own.top - menu.bottom,
+      menu.left - own.right,
+      own.left - menu.right,
+    );
+    expect(gap).toBeGreaterThanOrEqual(3.5);
     if (state !== "switch-many") return;
     // A scroll of the panel carries the menu with its card, or closes it.
-    await sheet.evaluate((dialog) => {
-      dialog.scrollTop -= 40;
+    const scrollDelta = await sheet.evaluate((dialog) => {
+      const before = dialog.scrollTop;
+      dialog.scrollTop += before >= 40 ? -40 : 40;
+      return dialog.scrollTop - before;
     });
+    expect(Math.abs(scrollDelta)).toBeGreaterThan(0);
     await expect
       .poll(async () => {
         const now = await box('[data-part="switch-menu"]');

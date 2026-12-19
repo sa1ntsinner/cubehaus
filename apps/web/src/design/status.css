@@ -35,9 +35,10 @@
 /* The main action of a message, as every action pair (DESIGN.md section 17a): 600 `ink`, the
    hover plate under a pointer (design/hover.css). */
 :is(
-    [data-part="update"],
+    [data-part="update"][data-kind="site-move"],
     [data-part="db-state"]:is(
       [data-kind="unsaved"],
+      [data-kind="memory"],
       [data-kind="copy"],
       [data-kind="home"],
       [data-kind="wiped"],
@@ -51,9 +52,10 @@
 }
 @media (hover: hover) and (pointer: fine) {
   :is(
-      [data-part="update"],
+      [data-part="update"][data-kind="site-move"],
       [data-part="db-state"]:is(
         [data-kind="unsaved"],
+        [data-kind="memory"],
         [data-kind="copy"],
         [data-kind="home"],
         [data-kind="wiped"],
@@ -76,7 +78,8 @@
   }
 }
 @media (pointer: coarse) {
-  [data-part="db-state"][data-kind="account"] > button {
+  [data-part="db-state"]:is([data-kind="account"], [data-kind="memory"])
+    > button {
     min-height: 44px;
   }
 }
@@ -349,6 +352,23 @@ main[data-touch-phone] > footer > nav[data-phone-nav] {
 main[data-touch-phone] > footer > nav[data-phone-nav] > button {
   display: none;
 }
+/* Keep long names clear of Undo without moving the other controls. When the
+   cell cannot fit two targets, Undo borrows it for the duration of the offer. */
+main[data-touch-phone]
+  > footer:has([data-action="undo-delete"])
+  > [data-part="sessions"] {
+  container: undo-space / inline-size;
+}
+@container undo-space (width < 96px) {
+  [data-action="session-switch"] {
+    visibility: hidden;
+  }
+}
+@container undo-space (width >= 96px) {
+  main[data-touch-phone] > footer [data-action="session-switch"] {
+    max-width: calc(100% - 52px);
+  }
+}
 /*
  * Undo, for six seconds after a delete or a penalty (DESIGN.md section 18b): one more
  * picture of the row's family, left of the screens' own and in no one's place, so nothing
@@ -439,13 +459,24 @@ footer > [data-part="sessions"] {
   z-index: 6;
   display: flex;
   flex-direction: column;
-  min-width: 200px;
+  box-sizing: border-box;
+  min-width: min(200px, 100vw - 2 * var(--page-pad));
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--page-pad));
+  max-height: calc(
+    100dvh -
+    100px -
+    env(safe-area-inset-bottom) -
+    env(safe-area-inset-top)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--s1);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--menu-radius);
+  box-shadow: var(--menu-shadow);
   background: var(--ground);
   transform-origin: bottom left;
-  animation: session-menu-in 120ms var(--ease);
+  animation: var(--menu-enter);
 }
 /* biome-ignore lint/style/noDescendingSpecificity: a different element; nothing to override */
 footer > nav[data-part="sessions"] > [data-part="session-menu"] > button {
@@ -453,11 +484,12 @@ footer > nav[data-part="sessions"] > [data-part="session-menu"] > button {
   align-items: center;
   min-height: 44px;
   padding: 0 var(--s3);
-  border-radius: 6px;
+  border-radius: var(--menu-item-radius);
   color: var(--ink);
-  font: 400 calc(17px * var(--ts, 1)) var(--font-ui);
+  font: 400 calc(17px * var(--ts, 1)) / 1.25 var(--font-ui);
   text-align: start;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   -webkit-touch-callout: none;
   --press: 1;
 }
@@ -482,20 +514,9 @@ footer
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-@keyframes session-menu-in {
-  from {
-    opacity: 0;
-    scale: 0.96;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-part="session-menu"] {
-    animation: none;
-  }
-}
 @media (forced-colors: active) {
   [data-part="session-menu"] {
-    border-color: CanvasText;
+    border: 1px solid CanvasText;
   }
 }
 
@@ -519,20 +540,16 @@ footer
   main[data-touch-phone] > footer [data-part="session-chevron"] {
     display: none;
   }
-  main[data-touch-phone] > footer [data-action="session-switch"] {
-    padding-inline: var(--s3);
-  }
   main[data-touch-phone] > footer > nav[data-look="track"] > :is(a, button) {
     width: 44px;
   }
-  /* Five pictures leave the name no room to hold beside: Today's ring steps out while it
-     has nothing to say (no goal for today); with goals it stays, and G and the command
-     palette reach Today either way. */
-  main[data-touch-phone]
-    > footer
-    > nav[data-look="track"]:has(> [data-action="trainers"])
-    > [data-action="today"][data-all="0"] {
-    display: none;
+  /* Keep Today in the same place before and after the first goal. Five targets
+     already fit at 44px each. Give the session the remaining width. */
+  main[data-touch-phone] > footer[data-part="status-line"] {
+    column-gap: var(--s1);
+  }
+  main[data-touch-phone] > footer [data-action="session-switch"] {
+    padding-inline: var(--s1);
   }
 }
 
@@ -615,4 +632,55 @@ main[data-touch-phone]
   flex: 1 0 100%;
   margin-inline-end: 0;
   text-align: center;
+}
+
+/* One action above the dock. Keep the primary plate's theme and press states. */
+[data-part="status-line"] > [data-part="update"][data-kind="ready"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  max-width: 100%;
+  overflow: visible;
+  padding-block: 0 var(--s1);
+}
+[data-part="update"][data-kind="ready"] > [data-action="apply-update"] {
+  flex-direction: row;
+  gap: var(--s2);
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding-block: var(--s2);
+  line-height: 1.15;
+  font-size: calc(14px * var(--ts, 1));
+  white-space: normal;
+  text-align: center;
+}
+[data-action="apply-update"] > svg {
+  flex: none;
+}
+@media (pointer: coarse) {
+  [data-part="update"][data-kind="ready"] > [data-action="apply-update"] {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-action="apply-update"] {
+    animation: notice-in 160ms ease-out;
+  }
+}
+main:has([data-entry-dirty]) [data-part="update"][data-kind="ready"] {
+  display: none;
+}
+
+@media (min-width: 361px) and (max-width: 419px) {
+  main[data-touch-phone] > footer [data-action="session-switch"] {
+    padding-inline: var(--s2);
+    gap: var(--s1);
+  }
+  main[data-touch-phone]
+    > footer:has([data-action="trainers"]):has([data-action="today"])
+    [data-part="session-name"]::before {
+    content: none;
+  }
 }

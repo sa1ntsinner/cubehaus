@@ -15,7 +15,8 @@ import { Segmented } from "../screens/Segmented";
 import { F2lDrill } from "./F2lDrill";
 import {
   casePosition,
-  digitsFor,
+  comparable,
+  ESTIMATE_DIGITS,
   freeAnswer,
   gapText,
   HANDS,
@@ -280,8 +281,7 @@ function F2lParts({
 
   // The order's clock: no pick in time is a miss, and the answer shows.
   useEffect(() => {
-    if (!task || task.ask.kind !== "first" || picked || clock === "0" || !clock)
-      return;
+    if (task?.ask.kind !== "first" || picked || clock === "0" || !clock) return;
     const timer = window.setTimeout(() => answer("late"), Number(clock) * 1000);
     return () => window.clearTimeout(timer);
   }, [task, picked, clock, answer]);
@@ -604,7 +604,7 @@ function Answer({
     const best = ranking[0];
     const judged =
       picked && picked !== "late" ? verdictOf(ranking, picked) : null;
-    const digits = digitsFor(ranking.map((o) => o.cost));
+    const digits = ESTIMATE_DIGITS;
     const mine = ranking.find((o) => o.slot === picked);
     const lost =
       mine && best
@@ -616,7 +616,7 @@ function Answer({
         : judged?.verdict === "best"
           ? w.best
           : judged?.verdict === "near"
-            ? w.near(lost)
+            ? w.near
             : w.worse(lost);
     const then = best ? nextAfter(pairs, task.state, best.slot) : null;
     return (
@@ -660,11 +660,7 @@ function Answer({
   }
   if (ask.kind === "free") {
     const found = freeAnswer(pairs, task.state, ask.slot, ask.free, style);
-    const digits = digitsFor(
-      [found.best?.cost, found.plain?.cost].filter(
-        (cost): cost is number => cost !== undefined,
-      ),
-    );
+    const digits = ESTIMATE_DIGITS;
     const saved =
       found.best && found.plain
         ? gapText(found.plain.cost, found.best.cost, digits)
@@ -680,7 +676,13 @@ function Answer({
           </p>
         )}
         <p data-part="f2l-saves">
-          {found.saved > 0 ? w.saves(found.movesSaved, saved) : w.same}
+          {found.movesSaved > 0 && comparable(found.saved)
+            ? w.saves(found.movesSaved, "0")
+            : comparable(found.saved)
+              ? w.close
+              : found.saved > 0
+                ? w.saves(found.movesSaved, saved)
+                : w.same}
         </p>
         {found.plain && found.saved > 0 && (
           <p data-part="f2l-line" data-plain="">
@@ -720,7 +722,7 @@ function Answer({
             : null;
         })();
   if (!pair) return <div data-part="f2l-answer" />;
-  const digits = digitsFor([pair.plain.seconds, pair.other.seconds]);
+  const digits = ESTIMATE_DIGITS;
   const saved = gapText(pair.plain.seconds, pair.other.seconds, digits);
   return (
     <div data-part="f2l-answer">
@@ -743,7 +745,11 @@ function Answer({
         ))}
       </div>
       <p data-part="f2l-saves">
-        {Number(saved) > 0 ? w.saves(0, saved) : w.same}
+        {comparable(pair.saved)
+          ? w.close
+          : Number(saved) > 0
+            ? w.saves(0, saved)
+            : w.same}
       </p>
     </div>
   );

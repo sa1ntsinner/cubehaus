@@ -44,7 +44,11 @@ export type SourcePlan = {
 };
 
 /** Devices whose solves go to the trash, and (later) devices whose trashed solves come back. */
-export type SourceDecision = { drop: string[]; restore?: string[] };
+export type SourceDecision = {
+  keepSimilar?: boolean;
+  drop: string[];
+  restore?: string[];
+};
 
 export class SourceQuestion extends Error {
   constructor(readonly plan: SourcePlan) {
@@ -195,11 +199,16 @@ export async function commitStage(
     "SELECT cursor, changes FROM sync_stage ORDER BY cursor",
   );
   for (const page of pages)
-    await applyPage(db, account, {
-      cursor: page.cursor,
-      more: false,
-      changes: JSON.parse(page.changes) as Change[],
-    });
+    await applyPage(
+      db,
+      account,
+      {
+        cursor: page.cursor,
+        more: false,
+        changes: JSON.parse(page.changes) as Change[],
+      },
+      decision?.keepSimilar,
+    );
   await db.batch([
     {
       sql: "UPDATE sync_meta SET cursor = max(cursor, ?) WHERE id = 1",
@@ -209,11 +218,11 @@ export async function commitStage(
   await foldStarter(db);
   const remote = await counts(db, meta.device, now, true);
   const mine = local?.solves ?? 0;
-  const shared = remote.reduce((sum, source) => sum + source.shared, 0);
+
   const plan: SourcePlan = {
     mode: "first",
     device: meta.device,
-    ask: mine - shared > 0 && remote.some((source) => source.solves > 0),
+    ask: mine > 0 && remote.some((source) => source.solves > 0),
     sources: [
       {
         device: meta.device,

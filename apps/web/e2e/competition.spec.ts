@@ -179,7 +179,7 @@ test("one round, chosen by default and kept: finished, it is a result; asked for
   await attempt(page, 9000);
   await action(page, "competition-abandon").click();
   await expect(part(page, "comp-ask")).toContainText(
-    "This round ends here and is not kept.",
+    "End this round? It won’t count towards your results.",
   );
   await action(page, "competition-abandon-yes").click();
   await expect(screen(page)).toHaveAttribute("data-stage", "start");

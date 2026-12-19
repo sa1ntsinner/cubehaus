@@ -11,6 +11,7 @@ export function readyLazy<Props extends object>(
   load: () => Promise<ComponentType<Props>>,
 ): {
   Component: LazyExoticComponent<ComponentType<Props>>;
+  warm: () => void;
   preload: () => Promise<ComponentType<Props>>;
 } {
   let loaded: ComponentType<Props> | undefined;
@@ -44,5 +45,9 @@ export function readyLazy<Props extends object>(
     };
     return module as unknown as Promise<Module>;
   });
-  return { Component, preload };
+  // Intent is speculative. A later navigation can retry a failed request.
+  const warm = () => {
+    void preload().catch(() => {});
+  };
+  return { Component, preload, warm };
 }

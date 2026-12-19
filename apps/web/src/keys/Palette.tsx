@@ -6,6 +6,13 @@ import { actionKey, type Keymap } from "./keymap";
 import "../design/sheet.css";
 import "../design/palette.css";
 import { Back } from "../screens/Back";
+import {
+  actionHints,
+  findSettings,
+  normalize,
+  settingRoute,
+} from "../screens/settings-find";
+import { textFor } from "../text";
 
 // Find an action by its title in the current language and run it with Enter.
 export function matchActions(
@@ -13,13 +20,16 @@ export function matchActions(
   query: string,
   language: "en" | "ru",
 ): Action[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = normalize(query).split(/\s+/).filter(Boolean);
   return actions.filter((action) => {
-    const title = action.title[language].toLowerCase();
+    const title = normalize(action.title[language]);
+    const hints = normalize(actionHints(action.id));
+    if (words.length > 1 && hints.includes(words.join(" "))) return true;
     const titleWords = title.split(/[^\p{L}\p{N}+]+/u).filter(Boolean);
     return words.every(
       (word) =>
         title.includes(word) ||
+        (word.length >= 3 && hints.includes(word)) ||
         titleWords.some((titleWord) => sameStem(word, titleWord)),
     );
   });
@@ -36,7 +46,103 @@ function sameStem(word: string, titleWord: string): boolean {
   return word.slice(0, need) === titleWord.slice(0, need);
 }
 
+// Offer only controls that always exist here. Settings itself filters the full
+// index using the current session, device capabilities and theme.
+const direct = new Set([
+  "account",
+  "usage",
+  "activity",
+  "menus",
+  "minimalToolbar",
+  "theme",
+  "accent",
+  "layout",
+  "language",
+  "today",
+  "recordCue",
+  "advice",
+  "running",
+  "calls",
+  "holdMs",
+  "precision",
+  "algorithms",
+  "holdingTop",
+  "holdingFront",
+  "backup",
+  "restore",
+  "import",
+  "export-cstimer",
+  "export-csv",
+  "support",
+  "reset-all",
+]);
+export function paletteMatches(
+  actions: readonly Action[],
+  query: string,
+  language: "ru" | "en",
+  algorithms: boolean,
+  navigate: (hash: string) => void,
+  timed = false,
+): Action[] {
+  const matches = matchActions(actions, query, language);
+  const needle = normalize(query);
+  const settings = actions.find((a) => a.id === "settings.open");
+  if (!settings || needle.length < 2) return matches;
+  const words = textFor(language);
+  const open = (id: string, title: string, route: string): Action => ({
+    id,
+    title: { en: title, ru: title },
+    when: settings.when,
+    keys: [],
+    run: () => navigate(route),
+  });
+  const set = /^(oll|ollcp|pll|coll|cmll|f2l|ls)$/.exec(needle)?.[1];
+  if (algorithms && set)
+    matches.unshift(
+      open(
+        `library.${set}`,
+        `${words.train.title} · ${set.toUpperCase()}`,
+        `#/train/${set === "ls" ? "ls-right" : set}/learn`,
+      ),
+    );
+  if (algorithms && ["slow", "медленно", "медленная сборка"].includes(needle))
+    matches.unshift(
+      open(
+        "practice.slow",
+        words.settings.trainerMenus.slow,
+        "#/trainers/slow/practice",
+      ),
+    );
+  if (
+    algorithms &&
+    ["practice", "практика", "тренажеры", "trainers"].includes(needle)
+  )
+    matches.unshift(open("practice", words.train.trainers, "#/trainers"));
+  for (const item of findSettings(words, needle, { bindings: false })) {
+    if (
+      !(timed && ["timerInput", "entry"].includes(item.key)) &&
+      !direct.has(item.key) &&
+      !item.key.startsWith("size-") &&
+      !/^menu-(oll|pll|coll|f2l|ls|more|slow)$/.test(item.key)
+    )
+      continue;
+    const prefix = item.key.startsWith("menu-")
+      ? words.settings.menus
+      : words.settings.title;
+    matches.push(
+      open(
+        `setting.${item.key}`,
+        `${prefix} · ${item.label}`,
+        item.key === "account" ? "#/settings/account" : settingRoute(item.key),
+      ),
+    );
+  }
+  return matches;
+}
+
 export function Palette({
+  algorithms = false,
+  timed = false,
   actions,
   language,
   keymap,
@@ -46,6 +152,8 @@ export function Palette({
   emptyLabel,
   onClose,
 }: {
+  algorithms?: boolean;
+  timed?: boolean;
   actions: readonly Action[];
   language: "en" | "ru";
   keymap: Keymap;
@@ -62,9 +170,23 @@ export function Palette({
   const queryField = useRef<HTMLInputElement>(null);
   useEffect(() => queryField.current?.focus({ preventScroll: true }), []);
   const found = useMemo(
-    () => matchActions(actions, query, language),
-    [actions, query, language],
+    () =>
+      paletteMatches(
+        actions,
+        query,
+        language,
+        algorithms,
+        (hash) => {
+          location.hash = hash;
+        },
+        timed,
+      ),
+    [actions, query, language, algorithms, timed],
   );
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    list.current?.children[selected]?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
   const run = (action: Action | undefined) => {
     if (!action) return;
     onClose();
@@ -127,7 +249,7 @@ export function Palette({
       {found.length === 0 && query.trim() && (
         <p data-part="palette-empty">{emptyLabel}</p>
       )}
-      <ul data-part="palette-results">
+      <ul ref={list} data-part="palette-results">
         {found.map((action, index) => (
           <li
             key={action.id}

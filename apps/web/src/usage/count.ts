@@ -47,20 +47,38 @@ export function browserSaysNo(): boolean {
   return nav?.globalPrivacyControl === true || nav?.doNotTrack === "1";
 }
 
-/** The Settings row: on unless turned off on this device. */
+// Do not lose a refusal if a private or full store rejects the write.
+let refusedHere = false;
+
 export function usageChosen(): boolean {
   try {
-    return globalThis.localStorage?.getItem(OFF_KEY) !== "off";
+    return (
+      !refusedHere &&
+      !!globalThis.localStorage &&
+      globalThis.sessionStorage?.getItem(OFF_KEY) !== "off" &&
+      localStorage.getItem(OFF_KEY) !== "off"
+    );
   } catch {
-    return true;
+    return false;
   }
 }
 
+export const temporaryRefusal = () => refusedHere;
 export function chooseUsage(on: boolean): void {
+  if (!on) refusedHere = true;
   try {
     if (on) localStorage.removeItem(OFF_KEY);
     else localStorage.setItem(OFF_KEY, "off");
-  } catch {}
+    refusedHere = !on && localStorage.getItem(OFF_KEY) !== "off";
+  } catch {
+    refusedHere = true;
+  }
+  try {
+    if (refusedHere) globalThis.sessionStorage?.setItem(OFF_KEY, "off");
+    else globalThis.sessionStorage?.removeItem(OFF_KEY);
+  } catch {
+    // When both stores are blocked the refusal still covers this page.
+  }
   if (!on) {
     pending.clear();
     clearTimeout(timer);
@@ -187,8 +205,8 @@ export function screenOf(hash: string): UsageEvent {
 
 /** The trainer an address opens (`#/trainers/pll/practice`), or null. */
 export function trainerOf(hash: string): UsageEvent | null {
-  const [, first, item = "cross"] = hash.split(/[/?]/);
-  if (first !== "trainers") return null;
+  const [, first, item = ""] = hash.split(/[/?]/);
+  if (first !== "trainers" || !item) return null;
   const id = (TRAINERS as readonly string[]).includes(item)
     ? item
     : // A slot's set or last slot's drilled on the cube (`f2l-left`) is F2L's; any

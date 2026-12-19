@@ -21,6 +21,9 @@ class CubehausViewController: CAPBridgeViewController {
         view.backgroundColor = ground
         webView?.backgroundColor = ground
         webView?.scrollView.backgroundColor = ground
-        setStatusBarStyle(ground.luminance < 0.5 ? .lightContent : .darkContent)
+        let luminance = ground.luminance
+        let whiteContrast = 1.05 / (luminance + 0.05)
+        let blackContrast = (luminance + 0.05) / 0.05
+        setStatusBarStyle(whiteContrast > blackContrast ? .lightContent : .darkContent)
     }
 }

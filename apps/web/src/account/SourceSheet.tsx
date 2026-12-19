@@ -81,7 +81,14 @@ export function SourceSheet({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const result = outcome(plan.mode, rows, ticked);
+  const [keepSimilar, keep] = useState(true);
+  const similar =
+    plan.mode === "first" ? rows.reduce((n, row) => n + row.shared, 0) : 0;
+  const result = outcome(
+    plan.mode,
+    similar && keepSimilar ? rows.map((row) => ({ ...row, shared: 0 })) : rows,
+    ticked,
+  );
   const kept = useRolling(result.kept);
   const trash = useRolling(result.trash);
   const back = useRolling(result.back);
@@ -103,7 +110,10 @@ export function SourceSheet({
     setBusy(true);
     setFailed(false);
     try {
-      await onConfirm(decision(plan.mode, rows, ticked));
+      await onConfirm({
+        ...decision(plan.mode, rows, ticked),
+        ...(similar ? { keepSimilar } : {}),
+      });
       leave();
     } catch {
       setFailed(true);
@@ -237,6 +247,19 @@ export function SourceSheet({
             );
           })}
         </ul>
+        {similar > 0 && (
+          <label>
+            <input
+              type="checkbox"
+              checked={keepSimilar}
+              disabled={busy}
+              onChange={(event) => keep(event.target.checked)}
+            />
+            {language === "ru"
+              ? `Сохранить обе попытки в похожих парах (${similar}). Совпали дисциплина, время и скрамбл, старт в пределах секунды.`
+              : `Keep both solves in similar pairs (${similar}). Same event, time and scramble, started within one second.`}
+          </label>
+        )}
         <p
           data-part="source-outcome"
           data-none={none || undefined}

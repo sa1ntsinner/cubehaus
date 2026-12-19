@@ -7,7 +7,7 @@
 // something (browsers require it), and a failure to play is ignored: a call is
 // never worth an error.
 
-import { vibrate } from "./phone-app";
+import { cancelVibration, vibrate } from "./phone-app";
 import {
   browserVoiceClock,
   createVoiceCalls,
@@ -30,11 +30,16 @@ export interface CallOutputs {
   voice?: VoiceSink;
   // Fetch and decode a language's clips ahead, so the first call is ready.
   load?(language: VoiceLanguage): void;
+  cancelVibration?(): void;
   vibrate?(pattern: number[]): void;
 }
 
 export function createCaller(
-  settings: () => { mode: CallMode; language: VoiceLanguage },
+  settings: () => {
+    mode: CallMode;
+    language: VoiceLanguage;
+    vibration?: boolean;
+  },
   outputs: CallOutputs,
   clock: () => VoiceClock = browserVoiceClock,
 ) {
@@ -42,11 +47,12 @@ export function createCaller(
   return {
     /** The machine's call at 8 or 12 s: the click and the vibration (the voice is already placed). */
     call(seconds: 8 | 12) {
-      const { mode } = settings();
+      const { mode, vibration } = settings();
       if (mode === "off") return;
       try {
         if (mode === "tick") outputs.noise?.(seconds === 8 ? 1 : 2, 18, 70);
-        outputs.vibrate?.(seconds === 8 ? [25] : [25, 70, 25]);
+        if (vibration !== false)
+          outputs.vibrate?.(seconds === 8 ? [25] : [25, 70, 25]);
       } catch {
         /* A call that cannot play is skipped. */
       }
@@ -59,6 +65,7 @@ export function createCaller(
     },
     /** The solve started, inspection was cancelled, the page was hidden: nothing more is said. */
     quiet() {
+      outputs.cancelVibration?.();
       voice?.stop();
     },
     /** With the voice chosen, have its clips ready before the first inspection. */
@@ -219,6 +226,7 @@ export function browserCallOutputs(): CallOutputs & { unlock(): void } {
         };
       },
     },
+    cancelVibration,
     vibrate(pattern) {
       if (unlocked) vibrate(pattern);
     },

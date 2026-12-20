@@ -197,6 +197,23 @@ test("sessions keep their event and solves across reload", async ({ page }) => {
   );
 });
 
+test("a keyboard pick releases the session grid before the next shortcut", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ready(page, "333");
+  await page.keyboard.press("KeyS");
+  await page.keyboard.type("oh");
+  await expect(part(page, "switch-query")).toHaveValue("oh");
+  await page.keyboard.press("Enter");
+  // No wait for the session name or for an exit animation before reopening.
+  await page.keyboard.press("KeyS");
+  await page.keyboard.type("py");
+  await expect(part(page, "switch-query")).toHaveValue("py");
+  await page.keyboard.press("Escape");
+  await expect(sessionButton(page)).toHaveAttribute("data-event", "333oh");
+});
+
 test("S and Enter go back and forth, typing finds, aliases open events once, Tab picks a new session's event", async ({
   page,
 }) => {

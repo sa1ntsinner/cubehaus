@@ -282,11 +282,13 @@ export function Bars({
   part,
   tip,
   spectrum,
+  volume,
   ...scrub
 }: {
   bars: readonly { count: number; tone?: "faster" }[];
   /** The bars stand along a scale of times: coloured from the fastest to the slowest. */
   spectrum?: boolean;
+  volume?: boolean;
   ticks: readonly Tick[];
   /** A hairline through the plot with its value over it (the median). */
   marker?: Tick;
@@ -327,6 +329,12 @@ export function Bars({
           <clipPath id={clip}>
             <rect x={left - 1} y={0} width={right - left + 2} height={bottom} />
           </clipPath>
+          {volume && (
+            <linearGradient id={`${clip}-volume`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="var(--heat-3)" />
+              <stop offset="1" stopColor="var(--heat-3)" stopOpacity=".5" />
+            </linearGradient>
+          )}
           {spectrum && (
             <Spectrum id={`${clip}-hue`} from={[left, 0]} to={[right, 0]} />
           )}
@@ -350,7 +358,13 @@ export function Bars({
                 data-count={bar.count}
                 data-tone={bar.tone}
                 data-spectrum={spectrum ? "" : undefined}
-                style={spectrum ? { fill: `url(#${clip}-hue)` } : undefined}
+                style={
+                  spectrum
+                    ? { fill: `url(#${clip}-hue)` }
+                    : volume && index !== count - 1
+                      ? { fill: `url(#${clip}-volume)` }
+                      : undefined
+                }
                 x={left + index * band + gap / 2}
                 width={Math.max(1, band - gap)}
                 y={bottom - tall}
@@ -382,6 +396,7 @@ export function Bars({
     radius,
     right,
     spectrum,
+    volume,
     top,
   ]);
   return (

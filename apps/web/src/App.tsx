@@ -4260,6 +4260,9 @@ function TimerPage({
             onClose={(picked) => {
               // A session picked: the keyboard is on the timer, so Space times at once.
               if (picked) dialogOpener.current = null;
+              // The popover transition defers unmounting until its snapshot.
+              // An immediate S would otherwise type into the previous grid.
+              if (picked === "keyboard") return closeDialog();
               // On a touch screen it goes down the way it came, then closes (a touch
               // beside it, a session chosen, Back); a pointer's screen closes at once.
               const sheet = document.querySelector<HTMLDialogElement>(

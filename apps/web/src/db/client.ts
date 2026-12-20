@@ -185,7 +185,7 @@ export function createDbClient(
         request("progress.read", [scope, options]),
       coach: (key) => request("progress.coach", [key]),
       stopCoach: (key) => request("progress.stopCoach", [key]),
-      point: (key, index) => request("progress.point", [key, index]),
+      point: (...args) => request("progress.point", args),
     },
     social: { read: (now) => request("social.read", [now]) },
     all: (sql, params = []) => request("all", [sql, params]),

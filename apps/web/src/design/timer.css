@@ -1900,7 +1900,7 @@ main [data-part="stat-picker"] button[data-stat-choice] {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--s3);
-  padding: 8px var(--s3) 0;
+  padding: var(--s1) var(--s3);
   border-radius: var(--menu-item-radius);
   color: var(--dim);
   transition: background-color 100ms var(--ease);
@@ -1935,12 +1935,14 @@ main [data-part="stat-picker"] button[data-stat-choice] {
   align-items: center;
   justify-content: space-between;
   gap: var(--s2);
-  margin: var(--s1) calc(-1 * var(--s1)) calc(-1 * var(--s1));
-  padding: var(--s1) var(--s1) var(--s1) var(--s3);
+  margin: var(--s1) var(--s3) 0;
+  padding: var(--s2) 0 var(--s1);
   border-top: 1px solid var(--choice-edge);
 }
 [data-part="stat-picker"] [data-part="custom-stat"] label {
   display: flex;
+  flex: 1 1 auto;
+  justify-content: space-between;
   align-items: center;
   gap: var(--s2);
   color: var(--dim);
@@ -1964,7 +1966,10 @@ main [data-part="stat-picker"] button[data-stat-choice] {
   outline-offset: 0;
 }
 main [data-part="stat-picker"] [data-part="custom-stat"] button {
-  min-height: 40px;
+  flex: 1 1 auto;
+  min-height: 44px;
+  box-shadow: var(--plate-rim);
+  text-align: center;
   padding: 0 var(--s3);
   border-radius: 11px;
   color: var(--ink);
@@ -1983,6 +1988,36 @@ main [data-part="stat-picker"] [data-part="custom-stat"] button {
 @media (pointer: coarse) {
   main [data-part="stat-picker"] button[data-stat-choice] {
     min-height: 44px;
+  }
+}
+/* Short portrait phones have room for one line below the statistics. */
+@media (max-height: 620px) and (orientation: portrait) {
+  main[data-touch-phone] [data-part="stat-picker"] {
+    width: min(288px, calc(100vw - 32px));
+  }
+  main [data-part="stat-picker"] [data-part="custom-stat"] {
+    padding-block: var(--s1) 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  [data-part="custom-stat"] [role="alert"] {
+    grid-column: 1 / -1;
+  }
+  [data-part="stat-picker"] [data-part="custom-stat"] label {
+    font-size: 14px;
+  }
+  main [data-part="stat-picker"] [data-part="custom-stat"] button {
+    padding: 0;
+    font-size: 0;
+  }
+  main [data-part="stat-picker"] [data-part="custom-stat"] button::before {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: translateY(-2px) rotate(-45deg);
   }
 }
 @media (prefers-reduced-motion: reduce) {

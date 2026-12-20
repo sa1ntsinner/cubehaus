@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { type DailyTotal, practiceVolume } from "../day";
 import { dateFormat } from "../intl";
 import type { Keymap } from "../keys/keymap";
 import { formatAxisTime, xTicks } from "../progress-chart";
@@ -598,6 +599,71 @@ export function ProgressRecords({
         active={active}
         onActive={setActive}
         keymap={keymap}
+      />
+    </Chart>
+  );
+}
+
+/** Keep the training load visible alongside the rolling average. */
+export function ProgressVolume({
+  totals,
+  locale,
+  labels,
+  keymap,
+  numbers,
+  ru,
+}: Common & { totals: readonly DailyTotal[]; locale: string; ru: boolean }) {
+  const [active, setActive] = useState<number | null>(null);
+  const bars = useMemo(() => practiceVolume(totals), [totals]);
+  const dates = useMemo(
+    () =>
+      dateFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }),
+    [locale],
+  );
+  const ticks = useMemo(
+    () =>
+      bars.flatMap(({ day }, index) =>
+        index === 0 || index === 13 || index === 27
+          ? [{ at: index + 0.5, label: dates.format(Date.parse(day)) }]
+          : [],
+      ),
+    [bars, dates],
+  );
+  const count = bars.reduce((sum, bar) => sum + bar.count, 0);
+  const picked = active === null ? null : bars[active];
+  const first = bars.at(0),
+    last = bars.at(-1);
+  if (!first || !last) return null;
+  const title = ru ? "Сборки за 28 дней" : "Solves in 28 days";
+  const tip = picked ? labels.solveCount(picked.count) : "";
+  return (
+    <Chart
+      id="volume"
+      title={title}
+      facts={<Fact value={numbers.format(count)} />}
+      said={picked ? `${picked.day}, ${tip}` : ""}
+    >
+      <Bars
+        bars={bars}
+        ticks={ticks}
+        volume
+        height={120}
+        summary={`${title}, ${first.day} – ${last.day}, ${labels.solveCount(count)}`}
+        format={numbers.format}
+        tip={
+          picked && (
+            <>
+              <TipLine value={tip} />
+              <TipLine
+                tone="quiet"
+                value={dates.format(Date.parse(picked.day))}
+              />
+            </>
+          )
+        }
+        keymap={keymap}
+        active={active}
+        onActive={setActive}
       />
     </Chart>
   );

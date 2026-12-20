@@ -696,3 +696,35 @@ test("Escape in the target field leaves the kept target as it was", async ({
   await field.blur();
   await expect(field).toHaveValue("9.00");
 });
+
+test("progress starts with interactive trend, volume, consistency and distribution", async ({
+  page,
+}) => {
+  await page.goto(
+    "/?state=progress-day&lang=en&now=2026-11-22T12:00#/progress",
+  );
+  const chart = (name: string) => page.locator(`[data-chart="${name}"]`);
+  await expect(page.locator('[data-part="progress-trend"]')).toBeVisible();
+  for (const kind of ["steady", "spread", "volume"])
+    await expect(chart(kind)).toBeVisible();
+  const volume = chart("volume");
+  const bars = volume.locator("rect[data-count]");
+  await expect(bars).toHaveCount(28);
+  const total = await bars.evaluateAll((els) =>
+    els.reduce((s, e) => s + Number(e.getAttribute("data-count")), 0),
+  );
+  await expect(volume.locator("[data-fact] b").first()).toHaveText(
+    total.toLocaleString("en-GB"),
+  );
+  await volume.locator("figure").press("End");
+  await expect(volume.locator('[data-part="progress-tip"]')).toContainText(
+    (await bars.last().getAttribute("data-count")) ?? "missing",
+  );
+  await volume.locator("figure").press("Home");
+  await expect(volume.locator('[data-part="progress-tip"]')).toContainText(
+    (await bars.first().getAttribute("data-count")) ?? "missing",
+  );
+  await page.locator('[data-action="progress-details"]').click();
+  await expect(page.locator('[data-part="progress-practice"]')).toBeVisible();
+  await expect(chart("spread")).toBeVisible();
+});

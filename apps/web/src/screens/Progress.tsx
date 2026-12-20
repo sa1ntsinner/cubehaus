@@ -36,6 +36,7 @@ import { readRuns } from "../competition/store";
 import { competitionWords } from "../competition/words";
 import { localDayKey } from "../day";
 import { DbFailure } from "../db/DbFailure";
+import { focusControl } from "../input/focus-intent";
 import { actionKey } from "../keys/keymap";
 import { backToTimer } from "../navigation";
 import {
@@ -72,6 +73,7 @@ import {
   ProgressRecords,
   ProgressSpread,
   ProgressSteady,
+  ProgressVolume,
   ProgressWarm,
   ProgressWeekdays,
 } from "./ProgressViews";
@@ -567,7 +569,7 @@ export function Progress({
     void restore(open.back);
     const { row } = open;
     requestAnimationFrame(() => {
-      if (row.isConnected) row.focus({ preventScroll: true });
+      if (row.isConnected) focusControl(row);
     });
   };
   const [colours, setColours] = useState<{
@@ -679,7 +681,7 @@ export function Progress({
     const frame = requestAnimationFrame(() => {
       if (!drillButton.current) return;
       restored.current = true;
-      drillButton.current.focus({ preventScroll: true });
+      focusControl(drillButton.current);
       drillButton.current.scrollIntoView({ block: "center" });
     });
     return () => cancelAnimationFrame(frame);
@@ -719,9 +721,9 @@ export function Progress({
     [model, coach],
   );
   const getPoint = useCallback(
-    (index: number) =>
+    (index: number, direction?: -1 | 1) =>
       reader && modelKey
-        ? reader.point(modelKey, index)
+        ? reader.point(modelKey, index, direction)
         : Promise.resolve(null),
     [reader, modelKey],
   );
@@ -823,7 +825,7 @@ export function Progress({
   );
   const sideRecords =
     details && views && views.records.length >= 3 ? views.records : null;
-  const hasSide = expanded && (!!sideRecords || !!views?.steady);
+  const hasSide = !!sideRecords || !!views?.steady;
   const ru = text.language === "ru";
   const form = useMemo(
     () => recentForm(details?.recentTimes ?? [], target),
@@ -1178,6 +1180,14 @@ export function Progress({
                 )
               )}
             </section>
+            {details.totals.length > 1 && kind === "time" && (
+              <ProgressVolume
+                {...charts}
+                totals={details.totals}
+                locale={text.locale}
+                ru={ru}
+              />
+            )}
             <div data-part="progress-main">
               {/* How much of the history the line takes; the average stays the same.
                   One range that can draw (a short history) is no choice. */}
@@ -1212,6 +1222,23 @@ export function Progress({
                         : "true",
                     })}
                   />
+                )}
+              {current?.start &&
+                current.end &&
+                current.start.index !== current.end.index && (
+                  <div data-part="progress-journey">
+                    <strong>{text[current.name]}</strong>
+                    <span data-part="progress-change">
+                      {average(current.start.value)}{" "}
+                      <span aria-hidden="true">→</span>{" "}
+                      <b>{average(current.end.value)}</b>
+                    </span>
+                    {Number.isFinite(current.median) && (
+                      <span data-part="progress-center">
+                        {labels.median} {average(current.median)}
+                      </span>
+                    )}
+                  </div>
                 )}
               {/* One average is one dot in an empty plot: until there are two, say when
                   the line starts. */}
@@ -1260,6 +1287,7 @@ export function Progress({
                 data-part="progress-bests"
                 aria-label={labels.views.bests}
               >
+                <h2>{labels.views.bests}</h2>
                 {details.records.length > 0 && (
                   <dl data-part="progress-pbs">
                     {details.records.map((best) => {
@@ -1347,7 +1375,7 @@ export function Progress({
                     format={single}
                     dates={dates}
                     locale={text.locale}
-                    height={150}
+                    height={views.steady && sideRecords ? 150 : 260}
                   />
                 )}
                 {views.steady && (
@@ -1356,12 +1384,86 @@ export function Progress({
                     steady={views.steady}
                     count={details.count}
                     format={average}
-                    height={150}
+                    height={views.steady && sideRecords ? 150 : 260}
                   />
                 )}
               </div>
             )}
           </div>
+          {/* Where the time goes, over the period chosen above the two panels. */}
+          {views && hasHabits && (
+            <>
+              {views.periods.all > views.periods[30] && (
+                <div data-part="progress-period">
+                  <Segmented
+                    part="progress-periods"
+                    size="compact"
+                    options={periodIds}
+                    value={String(views.period)}
+                    label={labels.period.name}
+                    name={(id) => labels.period[periodOf(id)]}
+                    onChange={(id) => {
+                      const each = periodOf(id);
+                      if (views.periods[each] !== 0) setPeriod(each);
+                    }}
+                    item={(id) => {
+                      const none = views.periods[periodOf(id)] === 0;
+                      return {
+                        "data-action": "progress-period",
+                        "aria-disabled": none ? "true" : undefined,
+                        title: none ? labels.noSolves : undefined,
+                      };
+                    }}
+                  />
+                </div>
+              )}
+              <div data-part="progress-row">
+                {views.spread && (
+                  <ProgressSpread
+                    {...charts}
+                    spread={views.spread}
+                    moves={kind === "moves"}
+                    format={kind === "moves" ? formatMoves : single}
+                  />
+                )}
+                {when && (
+                  // The tabs stay while their charts change under them, so the keys stay
+                  // on the tab.
+                  <div
+                    data-part="progress-panel"
+                    data-tabbed={whenTabs ? "" : undefined}
+                  >
+                    {whenTabs}
+                    {when === "warm" && views.warm && (
+                      <ProgressWarm
+                        {...charts}
+                        lead={!!whenTabs}
+                        warm={views.warm}
+                        signed={signed}
+                      />
+                    )}
+                    {when === "hours" && views.hours && (
+                      <ProgressHours
+                        {...charts}
+                        lead={!!whenTabs}
+                        slots={views.hours}
+                        format={average}
+                      />
+                    )}
+                    {when === "weekdays" && views.weekdays && (
+                      <ProgressWeekdays
+                        {...charts}
+                        lead={!!whenTabs}
+                        slots={views.weekdays}
+                        format={average}
+                        locale={text.locale}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
           <button
             type="button"
             data-action="progress-details"
@@ -1374,8 +1476,8 @@ export function Progress({
                 ? "Свернуть"
                 : "Show less"
               : ru
-                ? "Подробная статистика"
-                : "Detailed stats"}
+                ? "Календарь, цели и разбор"
+                : "Calendar, goals & analysis"}
           </button>
           {expanded && (
             <>
@@ -1402,80 +1504,6 @@ export function Progress({
                     : "DNF"}{" "}
                   · {dates.format(reviewAt)}
                 </button>
-              )}
-              {/* Where the time goes, over the period chosen above the two panels. */}
-              {views && hasHabits && (
-                <>
-                  {views.periods.all > views.periods[30] && (
-                    <div data-part="progress-period">
-                      <Segmented
-                        part="progress-periods"
-                        size="compact"
-                        options={periodIds}
-                        value={String(views.period)}
-                        label={labels.period.name}
-                        name={(id) => labels.period[periodOf(id)]}
-                        onChange={(id) => {
-                          const each = periodOf(id);
-                          if (views.periods[each] !== 0) setPeriod(each);
-                        }}
-                        item={(id) => {
-                          const none = views.periods[periodOf(id)] === 0;
-                          return {
-                            "data-action": "progress-period",
-                            "aria-disabled": none ? "true" : undefined,
-                            title: none ? labels.noSolves : undefined,
-                          };
-                        }}
-                      />
-                    </div>
-                  )}
-                  <div data-part="progress-row">
-                    {views.spread && (
-                      <ProgressSpread
-                        {...charts}
-                        spread={views.spread}
-                        moves={kind === "moves"}
-                        format={kind === "moves" ? formatMoves : single}
-                      />
-                    )}
-                    {when && (
-                      // The tabs stay while their charts change under them, so the keys stay
-                      // on the tab.
-                      <div
-                        data-part="progress-panel"
-                        data-tabbed={whenTabs ? "" : undefined}
-                      >
-                        {whenTabs}
-                        {when === "warm" && views.warm && (
-                          <ProgressWarm
-                            {...charts}
-                            lead={!!whenTabs}
-                            warm={views.warm}
-                            signed={signed}
-                          />
-                        )}
-                        {when === "hours" && views.hours && (
-                          <ProgressHours
-                            {...charts}
-                            lead={!!whenTabs}
-                            slots={views.hours}
-                            format={average}
-                          />
-                        )}
-                        {when === "weekdays" && views.weekdays && (
-                          <ProgressWeekdays
-                            {...charts}
-                            lead={!!whenTabs}
-                            slots={views.weekdays}
-                            format={average}
-                            locale={text.locale}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </>
               )}
               {/* How much, and toward what: the days practised beside the target. */}
               <div data-part="progress-row" data-shape="wide">

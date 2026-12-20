@@ -23,6 +23,7 @@ import {
 import type { AppView, createAppState } from "../app-state";
 import { browserCallOutputs, type CallOutputs, createCaller } from "../calls";
 import { haptic } from "../feel/haptics";
+import { focusControl } from "../input/focus-intent";
 import { bindKeyboard } from "../input/keyboard";
 import { bindTouch } from "../input/touch";
 import { isTouchPhone, isTouchScreen } from "../input/touch-screen";
@@ -857,7 +858,7 @@ export function Competition({
             const opener = reading;
             setReading(null);
             requestAnimationFrame(() => {
-              if (opener.isConnected) opener.focus({ preventScroll: true });
+              if (opener.isConnected) focusControl(opener);
             });
           }}
         />

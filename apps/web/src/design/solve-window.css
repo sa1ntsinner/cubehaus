@@ -442,8 +442,7 @@ dialog[data-window]::backdrop {
   gap: var(--s2);
   min-height: 48px;
 }
-[data-part="solve-window-actions"]
-  > :is([data-action="solve-repeat"], [data-action="average-copy"]) {
+[data-part="solve-window-actions"] > [data-action="solve-repeat"] {
   margin-inline-end: auto;
 }
 /* The exercise of the solve's mark stands right after Solve again, a compact plate as
@@ -490,16 +489,16 @@ dialog[data-window]::backdrop {
     color: var(--on-hue);
   }
 }
-/* An average's Share stands beside its Copy, the same pill, and the two lead the row
-   (owner, 2026-12-06): Share holds the room after them. */
-[data-part="solve-window-actions"]
-  > [data-action="average-copy"]:has(+ [data-action="share"]) {
-  margin-inline-end: 0;
+/* Keep the action group centred under the same axis as the title. */
+[data-kind="average"] > [data-part="solve-window-actions"] {
+  justify-content: center;
 }
-[data-part="solve-window-actions"]
-  > [data-action="average-copy"]
-  + [data-action="share"] {
-  margin-inline-end: auto;
+@media (min-width: 700px) {
+  [data-kind="average"]
+    > [data-part="solve-window-actions"]
+    > [data-look="plate"] {
+    min-width: 7em;
+  }
 }
 /* Copy and Copied stand in one place, the wider of the two holding its room. */
 [data-part="solve-window-actions"]
@@ -840,6 +839,11 @@ dialog[data-window]::backdrop {
   right: 0;
   transform-origin: bottom right;
 }
+/* Keep the figures behind the open menu from competing with its labels. */
+[data-part="solve-window-head"]:has([data-part="solve-more-place"][data-open])
+  ~ [data-part="solve-window-body"] {
+  opacity: 0.25;
+}
 /* The solve's date and inspection: the one line that is not an action. */
 [data-part="pop-menu-heading"] {
   display: flex;
@@ -899,7 +903,8 @@ dialog[data-window]::backdrop {
   background: var(--line);
 }
 [data-part="pop-menu-heading"] {
-  margin-bottom: var(--s1);
+  margin: 0 var(--s3) var(--s1);
+  padding-inline: 0;
   border-bottom: 1px solid var(--line);
 }
 [data-part="pop-menu"] > button[data-tone="danger"] {

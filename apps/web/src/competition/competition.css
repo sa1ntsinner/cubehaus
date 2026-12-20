@@ -479,3 +479,8 @@ main[data-part="competition"][data-touch-phone][data-inspecting]
     font-size: 14px;
   }
 }
+
+[data-part="comp-scramble"]
+  > [data-action="scramble-read"][data-pointer-return]:focus-visible {
+  outline: none;
+}

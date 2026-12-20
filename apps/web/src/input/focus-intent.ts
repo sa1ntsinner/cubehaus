@@ -23,6 +23,19 @@ const HANDBACK_MS = 700;
 /** Where a sheet or a screen of its own stands over the timer. */
 const OVER = 'dialog, [data-part="screen-layer"]';
 
+// Dialog dismissal can outlast the event that caused it. WebKit may treat a
+// delayed focus() as keyboard navigation even after a tap on the close button.
+let pointerLast = false;
+
+export function focusControl(control: HTMLElement) {
+  // A native dialog may have already restored focus. Calling focus() again
+  // cannot change :focus-visible in that case. Mark only this hand-back.
+  control.toggleAttribute("data-pointer-return", pointerLast);
+  control.focus({ preventScroll: true });
+  if (control !== control.ownerDocument.activeElement)
+    control.removeAttribute("data-pointer-return");
+}
+
 const stray = new WeakSet<Element>();
 let walkedAt = Number.NEGATIVE_INFINITY;
 let pressed: { at: number; target: Element } | null = null;
@@ -31,11 +44,20 @@ let handedAt = Number.NEGATIVE_INFINITY;
 const related = (a: Element, b: Element) => a.contains(b) || b.contains(a);
 
 export function installFocusIntent(doc: Document): () => void {
+  const clearReturn = (event: Event) => {
+    if (event.target instanceof Element)
+      event.target.removeAttribute("data-pointer-return");
+  };
   const key = (event: KeyboardEvent) => {
+    if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
+      pointerLast = false;
+      clearReturn(event);
+    }
     if (WALK.has(event.key)) walkedAt = performance.now();
     else if (event.key === "Escape") handBack();
   };
   const press = (event: PointerEvent) => {
+    pointerLast = true;
     if (event.target instanceof Element)
       pressed = { at: performance.now(), target: event.target };
     // The focus this press moves is the pointer's, whatever key came just before it.
@@ -70,11 +92,13 @@ export function installFocusIntent(doc: Document): () => void {
     // Escape, pressed twice, closes too) does not use it up.
     if (!target.closest(OVER)) handedAt = Number.NEGATIVE_INFINITY;
   };
+  doc.addEventListener("focusout", clearReturn, true);
   doc.addEventListener("keydown", key, true);
   doc.addEventListener("pointerdown", press, true);
   doc.addEventListener("close", closed, true);
   doc.addEventListener("focusin", focus, true);
   return () => {
+    doc.removeEventListener("focusout", clearReturn, true);
     doc.removeEventListener("keydown", key, true);
     doc.removeEventListener("pointerdown", press, true);
     doc.removeEventListener("close", closed, true);
@@ -111,6 +135,7 @@ export function handBack() {
 /** For tests: forget the last key, press and hand-back. */
 export function resetFocusIntent() {
   walkedAt = Number.NEGATIVE_INFINITY;
+  pointerLast = false;
   pressed = null;
   handedAt = Number.NEGATIVE_INFINITY;
 }

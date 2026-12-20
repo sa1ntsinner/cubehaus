@@ -156,7 +156,7 @@ dialog[data-part="average-window"][data-under] {
 [data-window] [data-action="average-solve"]:focus-visible {
   outline: none;
 }
-[data-action="average-solve"]:focus-visible::before {
+[data-action="average-solve"]:focus-visible:not([data-pointer-return])::before {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -211,15 +211,12 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: max-content minmax(0, 1fr) max-content;
-  grid-template-areas:
-    "head scramble picture"
-    "head comment picture"
-    "head recon picture";
-  grid-template-rows: auto auto auto;
+  grid-template-areas: "head details picture";
+  grid-template-rows: auto;
   align-items: center;
   align-content: center;
   column-gap: var(--s4);
-  padding-block: var(--s3);
+  padding: var(--s3) var(--s2);
   border-block-end: 1px solid var(--line);
   cursor: pointer;
 }
@@ -249,7 +246,9 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   display: none;
 }
 [data-part="average-window-lines"][data-full]
-  > li:has(> [data-action="average-solve"]:focus-visible) {
+  > li:has(
+    > [data-action="average-solve"]:focus-visible:not([data-pointer-return])
+  ) {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
   border-radius: 8px;
@@ -259,6 +258,22 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   min-width: 0;
   text-align: center;
   line-height: 1.15;
+}
+/* Centre the text as one block, even when the picture is taller. */
+[data-part="average-details"] {
+  grid-area: details;
+  min-width: 0;
+}
+[data-part="average-details"]:empty {
+  display: none;
+}
+@media (max-width: 699px) {
+  [data-part="average-details"] {
+    display: contents;
+  }
+  [data-part="average-window-lines"][data-full] > li {
+    padding-inline: var(--s1);
+  }
 }
 /* The comment whole, under the scramble, as a comment reads elsewhere. */
 [data-part="average-line-comment"] {
@@ -428,7 +443,7 @@ li[data-penalty="dnf"] [data-part="average-time"] {
   /* A short phone: the figure steps down in this window only, so three lines show. */
   @media (max-height: 650px) {
     [data-part="average-window-body"][data-full] {
-      gap: var(--s2);
+      gap: var(--s1);
     }
     [data-part="average-window-body"][data-full]
       > [data-part="solve-window-result"] {
@@ -439,7 +454,14 @@ li[data-penalty="dnf"] [data-part="average-time"] {
       font-size: 52px;
     }
     [data-part="average-window-lines"][data-full] > li {
-      padding-block: var(--s2);
+      padding-block: var(--s1);
+    }
+    [data-part="average-line-scramble"] {
+      margin-top: 2px;
+      line-height: 1.25;
+    }
+    [data-part="solve-window-box"][data-kind="average"] {
+      row-gap: var(--s1);
     }
   }
   [data-part="average-line-picture"] {

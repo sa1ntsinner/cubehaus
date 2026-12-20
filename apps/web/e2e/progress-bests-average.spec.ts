@@ -225,3 +225,22 @@ test.describe("on a phone", () => {
       await expect(page.locator('main[data-part="progress"]')).toBeVisible();
     });
 });
+
+test("returning from a personal best by pointer keeps the row without the keyboard outline", async ({
+  page,
+}) => {
+  await page.goto("/?state=progress&lang=en#/progress");
+  const single = best(page, "single");
+  await single.click();
+  await solveWindow(page).locator('[data-action="dialog-close"]').click();
+  await expect(solveWindow(page)).toHaveCount(0);
+  await expect(single).toBeFocused();
+  const ring = () =>
+    single.evaluate((el) => getComputedStyle(el, "::after").outlineStyle);
+  await expect.poll(ring).toBe("none");
+  await page.keyboard.press("Enter");
+  await expect(solveWindow(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(single).toBeFocused();
+  await expect.poll(ring).toBe("solid");
+});

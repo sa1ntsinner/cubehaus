@@ -512,3 +512,7 @@ dialog[data-detents] [data-part="history-day"] > [data-form="long"] {
 dialog[data-detents] [data-part="history-day"] > [data-form="short"] {
   display: inline;
 }
+
+[data-action="history-show"][data-pointer-return]:focus-visible {
+  outline: none;
+}

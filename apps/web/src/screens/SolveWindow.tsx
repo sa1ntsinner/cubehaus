@@ -818,7 +818,7 @@ function Content({
           solve={solve}
           words={words}
           onTyping={setTyping}
-          onKeep={(next) => void app.setComment(solve, next)}
+          onKeep={(next) => app.setComment(solve, next)}
           onDone={() => box.current?.focus({ preventScroll: true })}
         />
         {cube !== undefined && hasRecon && (
@@ -994,19 +994,17 @@ function Comment({
   solve: Solve;
   words: Text;
   onTyping(typing: boolean): void;
-  onKeep(comment: string): void;
+  onKeep(comment: string): Promise<void>;
   /** The field was left by a key: the keys are the window's again. */
   onDone(): void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
-  const [value, setValue] = useState(solve.comment ?? "");
-  const [typing, setTyping] = useState(false);
-  // A comment changed elsewhere (an undo) shows; one being typed is left alone.
-  const stored = useRef(solve.comment);
-  if (stored.current !== solve.comment) {
-    stored.current = solve.comment;
-    if (!typing) setValue(solve.comment ?? "");
-  }
+  // The previous save can still be in the queue when the field opens again.
+  // Show the latest submission until its own write finishes, even for an erase.
+  const [pending, setPending] = useState<{ text: string } | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const before = useRef("");
+  const value = draft ?? pending?.text ?? solve.comment ?? "";
   // The field is as tall as its text, up to a few lines (design/solve-window.css).
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the text changes.
   useLayoutEffect(() => {
@@ -1033,18 +1031,23 @@ function Comment({
         enterKeyHint="done"
         maxLength={500}
         value={value}
-        onChange={(change) => setValue(change.currentTarget.value)}
-        onFocus={() => {
-          setTyping(true);
+        onChange={(change) => setDraft(change.currentTarget.value)}
+        onFocus={(focus) => {
+          before.current = focus.currentTarget.value;
+          setDraft(before.current);
           onTyping(true);
         }}
         onBlur={(blur) => {
-          setTyping(false);
+          setDraft(null);
           onTyping(false);
           // Kept as written, its lines too; only the empty room round it goes.
+          if (blur.currentTarget.value === before.current) return;
           const next = keptComment(blur.currentTarget.value);
-          setValue(next);
-          if (next !== (solve.comment ?? "")) onKeep(next);
+          const submission = { text: next };
+          setPending(submission);
+          void onKeep(next).finally(() => {
+            setPending((last) => (last === submission ? null : last));
+          });
         }}
         onKeyDown={(key) => {
           if (key.key === "Enter" && !key.shiftKey) {
@@ -1055,8 +1058,7 @@ function Comment({
             // Esc leaves the comment as it was and stays in the window.
             key.preventDefault();
             key.stopPropagation();
-            key.currentTarget.value = solve.comment ?? "";
-            setValue(solve.comment ?? "");
+            key.currentTarget.value = before.current;
             key.currentTarget.blur();
             onDone();
           }

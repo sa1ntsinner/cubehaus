@@ -46,7 +46,7 @@ export function ProgressTrend({
   count: number;
   moves: boolean;
   precision?: 2 | 3;
-  getPoint(index: number): Promise<ProgressPoint | null>;
+  getPoint(index: number, direction?: -1 | 1): Promise<ProgressPoint | null>;
   dates: Intl.DateTimeFormat;
   numbers: Intl.NumberFormat;
   labels: Text["progress"];
@@ -57,15 +57,17 @@ export function ProgressTrend({
 }) {
   const id = useId().replace(/[^A-Za-z0-9-]/g, "");
   const { ref, width, height } = useProgressSize();
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useState<{
+    index: number;
+    direction?: -1 | 1;
+  } | null>(null);
   // A point pressed or reached with the keys stays picked when the pointer goes, so its
   // readout can be pressed; one under a passing mouse goes with it.
   const [pinned, setPinned] = useState(false);
   const [resolved, setResolved] = useState<{
-    requested: number;
+    requested: typeof picked;
     point: ProgressPoint | null;
   } | null>(null);
-  const position = useRef<{ width: number; x: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const plate = useRef<HTMLElement>(null);
   // The readout stays whole inside the plot: on a narrow screen it is wider than the room
@@ -125,9 +127,9 @@ export function ProgressTrend({
   }, [series, record, start, end]);
 
   useEffect(() => {
-    if (picked === null || visiblePoints.has(picked)) return;
+    if (picked === null || visiblePoints.has(picked.index)) return;
     let stale = false;
-    void getPoint(picked).then(
+    void getPoint(picked.index, picked.direction).then(
       (point) => {
         if (!stale) setResolved({ requested: picked, point });
       },
@@ -252,6 +254,16 @@ export function ProgressTrend({
             </text>
           </g>
         )}
+        {Number.isFinite(trend.median) &&
+          (goalY === null || Math.abs(plot.y(trend.median) - goalY) > 18) && (
+            <line
+              data-part="progress-midline"
+              x1={plot.left}
+              x2={plot.right}
+              y1={plot.y(trend.median)}
+              y2={plot.y(trend.median)}
+            />
+          )}
         <g data-part="progress-draw">
           <path
             data-part="progress-area"
@@ -275,6 +287,15 @@ export function ProgressTrend({
             />
           )}
         </g>
+        {end && end.index !== record?.index && (
+          <g
+            data-part="progress-latest"
+            transform={`translate(${plot.x(end.index)} ${plot.y(end.value)})`}
+          >
+            <circle r="8" opacity=".16" />
+            <circle r="4" stroke="var(--ground)" strokeWidth="1.5" />
+          </g>
+        )}
         {record && bestMark && (
           <g data-part="progress-best-mark">
             <circle
@@ -297,6 +318,8 @@ export function ProgressTrend({
     );
   }, [
     count,
+    end,
+    trend.median,
     first,
     height,
     id,
@@ -315,7 +338,6 @@ export function ProgressTrend({
   ]);
 
   function clear() {
-    position.current = null;
     setPicked(null);
     setPinned(false);
   }
@@ -323,8 +345,10 @@ export function ProgressTrend({
   function pick(x: number) {
     if (!plot) return;
     const clamped = Math.max(plot.left, Math.min(plot.right, x));
-    position.current = { width, x: clamped };
-    setPicked(plot.pick(clamped));
+    const index = plot.pick(clamped);
+    setPicked((old) =>
+      old?.index === index && !old.direction ? old : { index },
+    );
   }
 
   function pointerPick(event: PointerEvent<SVGSVGElement>) {
@@ -361,27 +385,36 @@ export function ProgressTrend({
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!plot) return;
+    if (!start || !end) return;
     setPinned(true);
-    if (action === "first") pick(plot.left);
-    else if (action === "last") pick(plot.right);
+    if (action === "first" || (!picked && action === "next"))
+      setPicked({ index: start.index });
+    else if (action === "last" || !picked) setPicked({ index: end.index });
     else {
+      // A pointer snaps to the nearest result. Keys cross a DNF in the requested
+      // direction, starting from the displayed result even in a sampled series.
       const direction = action === "next" ? 1 : -1;
-      if (picked === null) pick(direction === 1 ? plot.left : plot.right);
-      else {
-        const x =
-          position.current?.width === width
-            ? position.current.x
-            : plot.x(picked);
-        pick(x + direction * plot.stepX);
-      }
+      const base = selected?.index ?? picked.index;
+      const step = plot
+        ? Math.max(
+            1,
+            Math.abs(plot.pick(plot.x(base) + direction * plot.stepX) - base),
+          )
+        : 1;
+      setPicked({
+        index: Math.max(
+          start.index,
+          Math.min(end.index, base + direction * step),
+        ),
+        direction,
+      });
     }
   }
 
   const selected =
     picked === null
       ? null
-      : (visiblePoints.get(picked) ??
+      : (visiblePoints.get(picked.index) ??
         (resolved?.requested === picked ? resolved.point : null));
   const cursor =
     plot && selected

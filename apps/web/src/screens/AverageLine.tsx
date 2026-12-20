@@ -78,29 +78,31 @@ export function AverageLine({
     >
       {picture && <LinePicture solve={solve} />}
       {head}
-      {solve.scramble.trim() !== "" && (
-        <p data-part="average-line-scramble" data-event={solve.event}>
-          <span data-heard>{solve.scramble}</span>
-          <span aria-hidden="true">
-            <Moves line={solve.scramble} event={solve.event} upto={null} />
-          </span>
-        </p>
-      )}
-      {solve.comment !== null && (
-        <p data-part="average-line-comment" aria-hidden="true">
-          {`${words.commentPrefix}${solve.comment}`}
-        </p>
-      )}
-      {size !== undefined && hasLineRecon(solve) && (
-        <p data-part="average-line-recon">
-          <ReconTotals
-            solve={solve}
-            size={size}
-            words={words}
-            precision={precision}
-          />
-        </p>
-      )}
+      <div data-part="average-details">
+        {solve.scramble.trim() !== "" && (
+          <p data-part="average-line-scramble" data-event={solve.event}>
+            <span data-heard>{solve.scramble}</span>
+            <span aria-hidden="true">
+              <Moves line={solve.scramble} event={solve.event} upto={null} />
+            </span>
+          </p>
+        )}
+        {solve.comment !== null && (
+          <p data-part="average-line-comment" aria-hidden="true">
+            {`${words.commentPrefix}${solve.comment}`}
+          </p>
+        )}
+        {size !== undefined && hasLineRecon(solve) && (
+          <p data-part="average-line-recon">
+            <ReconTotals
+              solve={solve}
+              size={size}
+              words={words}
+              precision={precision}
+            />
+          </p>
+        )}
+      </div>
     </li>
   );
 }

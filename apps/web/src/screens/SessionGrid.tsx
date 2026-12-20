@@ -279,7 +279,7 @@ export function SessionGrid({
   renameCurrent?: boolean;
   startIn?: "list" | "archive" | "trash";
   /** `picked`: a session was chosen, so the keyboard goes to the timer, not the opener. */
-  onClose(picked?: boolean): void;
+  onClose(picked?: "pointer" | "keyboard" | "competition"): void;
 }) {
   const t = words.switcher;
   const language = view.settings.language;
@@ -1203,7 +1203,10 @@ export function SessionGrid({
     });
   }
 
-  function pick(tile: Tile | undefined) {
+  function pick(
+    tile: Tile | undefined,
+    source: "pointer" | "keyboard" = "pointer",
+  ) {
     if (!tile || busy.current) return;
     if (place === "merge" && merging) {
       if (tile.kind !== "session") return;
@@ -1232,24 +1235,24 @@ export function SessionGrid({
           // A puzzle picked for a new session: the session is made, last, and opened at
           // once, back on the timer; it is renamed later from its tile like any other.
           busy.current = true;
-          onClose(true);
+          onClose(source);
           void app.createSession(tile.name, tile.event).then((id) => {
             if (id) return app.selectSession(id);
           });
           return;
         }
         busy.current = true;
-        onClose(true);
+        onClose(source);
         void app.openEvent(tile.event, eventInfo(tile.event).label);
         return;
       case "create":
         busy.current = true;
-        onClose(true);
+        onClose(source);
         void app.newSession(tile.name, tile.event);
         return;
       case "session":
         busy.current = true;
-        onClose(true);
+        onClose(source);
         if (tile.id !== currentId) void app.selectSession(tile.id);
         return;
     }
@@ -1806,7 +1809,7 @@ export function SessionGrid({
       )
         return;
       handled();
-      pick(tile);
+      pick(tile, "keyboard");
     } else if (
       (key("sheet.eventNext") || key("sheet.eventPrevious")) &&
       tile?.kind === "create"
@@ -2609,7 +2612,7 @@ export function SessionGrid({
             type="button"
             data-action="switch-competition"
             onClick={() => {
-              onClose(true);
+              onClose("competition");
               location.hash = "#/competition";
             }}
           >

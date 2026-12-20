@@ -522,6 +522,8 @@ test.describe("on a phone", () => {
     await expect(solve).toHaveCount(0);
     await expect(win).toBeVisible();
     await expect(win).not.toHaveAttribute("data-under");
+    await expect(lines(page).nth(3).locator("button")).toBeFocused();
+    await expect(lines(page).nth(3)).toHaveCSS("outline-style", "none");
     await win.locator('[data-action="dialog-close"]').tap();
     await expect(win).toHaveCount(0);
   });
@@ -889,4 +891,123 @@ test("a target in Progress adds no forecast to the current or best ao5", async (
     "true",
   );
   await expect(window.locator("[data-possible]")).toHaveCount(0);
+});
+
+test("returning to best ao5 shows the focus ring only for keyboard navigation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=event-333&rows=50&lang=en");
+  await total(page, "ao5-best").locator("button").click();
+  const row = lines(page).last();
+  const button = row.locator('[data-action="average-solve"]');
+  await button.click();
+  await solveWindow(page).locator('[data-action="dialog-close"]').click();
+  await expect(solveWindow(page)).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(row).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("ArrowUp");
+  const above = lines(page).nth(3);
+  await expect(above.locator("button")).toBeFocused();
+  await expect(above).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Enter");
+  await expect(solveWindow(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(above.locator("button")).toBeFocused();
+  await expect(above).toHaveCSS("outline-style", "solid");
+});
+
+test("pointer menus keep keyboard navigation without outlining the initial item", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=event-333&rows=50&lang=en");
+  const slot = page.locator('[data-part="stats-now"] [data-slot="ao5"]');
+  await slot.click({ button: "right" });
+  const selected = page.locator("[data-stat-choice][aria-current=true]");
+  await expect(selected).toBeFocused();
+  await expect.soft(selected).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("[data-stat-choice]:focus")).toHaveCSS(
+    "outline-style",
+    "solid",
+  );
+  await page.keyboard.press("Escape");
+  await total(page, "ao5-best").locator("button").click();
+  await lines(page).last().locator("button").click();
+  await solveWindow(page).locator('[data-action="solve-more"]').click();
+  const first = part(page, "pop-menu").locator("[role=menuitem]").first();
+  await expect(first).toBeFocused();
+  await expect(first).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("ArrowDown");
+  await expect(part(page, "pop-menu").locator("button:focus")).toHaveCSS(
+    "outline-style",
+    "solid",
+  );
+});
+
+test("short averages align the scramble with its time and centre the footer", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=event-333&rows=50&lang=en");
+  await total(page, "ao5-best").locator("button").click();
+  const row = lines(page).last();
+  await expect(row).toBeVisible();
+  await averageWindow(page).evaluate((el) =>
+    Promise.all(el.getAnimations().map((anim) => anim.finished)),
+  );
+  const time = await boxOf(row.locator('[data-part="average-time"]'));
+  const scramble = await boxOf(
+    row.locator('[data-part="average-line-scramble"]'),
+  );
+  expect
+    .soft(Math.abs(time.y + time.height / 2 - scramble.y - scramble.height / 2))
+    .toBeLessThan(2);
+  const actions = part(page, "solve-window-actions");
+  const left = await boxOf(actions.locator("button").first());
+  const right = await boxOf(actions.locator("button").last());
+  const frame = await boxOf(actions);
+  expect(
+    Math.abs(
+      left.x - frame.x - (frame.x + frame.width - right.x - right.width),
+    ),
+  ).toBeLessThan(2);
+});
+
+test.describe("small phone averages", () => {
+  test.use({ hasTouch: true });
+  for (const lang of ["en", "ru"])
+    test(`compact picker and ao5 keep the last action in view in ${lang}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.goto(`/?state=event-333&rows=50&lang=${lang}`);
+      const slot = page.locator('[data-part="stats-now"] [data-slot="ao5"]');
+      await expect(slot.locator("[data-stat]")).toHaveText(/\d/);
+      await slot.focus();
+      await page.keyboard.press("Shift+Enter");
+      await expect(part(page, "stat-picker")).toBeVisible();
+      await part(page, "stat-picker").evaluate((el) =>
+        Promise.all(el.getAnimations().map((anim) => anim.finished)),
+      );
+      await page.evaluate(() => document.fonts.ready);
+      const custom = part(page, "custom-stat");
+      const field = await boxOf(custom.locator("input"));
+      const submit = await boxOf(custom.locator("button"));
+      expect(
+        Math.abs(field.y + field.height / 2 - submit.y - submit.height / 2),
+      ).toBeLessThan(2);
+      await expect(custom.locator("button")).toBeInViewport({
+        ratio: 0.99,
+        timeout: 1400,
+      });
+      await page.keyboard.press("Escape");
+      await slot.tap();
+      await expect(lines(page)).toHaveCount(5);
+      await expect(lines(page).last()).toBeInViewport({
+        ratio: 0.99,
+        timeout: 1400,
+      });
+    });
 });

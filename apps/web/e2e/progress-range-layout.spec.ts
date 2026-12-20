@@ -82,6 +82,9 @@ test.describe("on a phone", () => {
         point.locator('[data-part="progress-readout-value"]'),
       ).toHaveText(`ao100 ${value}`);
 
+      await expect(point).toBeFocused();
+      await expect(point).toHaveCSS("outline-style", "none");
+
       // All of it, kept on this device.
       await range(page, "all").tap();
       await expect(range(page, "all")).toHaveAttribute("aria-checked", "true");
@@ -113,4 +116,29 @@ test("a short history opens whole, with no range to choose; the keys pick a poin
   await page.keyboard.press("Escape");
   await expect(win).toHaveCount(0);
   await expect(point).toBeFocused();
+});
+
+test("keyboard review skips missing singles at the edge and inside the range", async ({
+  page,
+}) => {
+  await page.goto(
+    "/?state=progress-day&lang=en&now=2026-11-22T12:00#/progress",
+  );
+  await page
+    .locator('[data-action="progress-stat"][data-value="single"]')
+    .click();
+  const chart = trend(page);
+  await expect(chart).toHaveAttribute("data-stat", "single");
+  const step = async (key: string, n: number) => {
+    await chart.press(key);
+    await expect(
+      chart.locator('[data-part="progress-readout-solve"]'),
+    ).toContainText(String(n));
+  };
+  await step("End", 442);
+  await step("ArrowLeft", 441);
+  await step("Home", 344);
+  for (let i = 345; i <= 355; i++) await step("ArrowRight", i);
+  await step("ArrowRight", 357);
+  await step("ArrowLeft", 355);
 });

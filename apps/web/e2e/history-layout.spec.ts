@@ -121,6 +121,13 @@ test.describe("a phone", () => {
     await expect(line).toBeFocused();
     await expect(field(page)).toHaveValue("lucky");
 
+    await expect(line).toHaveCSS("outline-style", "solid");
+    await line.click();
+    await solve.locator('[data-action="dialog-close"]').click();
+    await expect(solve).toHaveCount(0);
+    await expect(line).toBeFocused();
+    await expect(line).toHaveCSS("outline-style", "none");
+
     // Nothing found says so; the cross empties the field.
     await field(page).fill("zzz");
     await expect(sheet(page).locator('[data-part="history-none"]')).toHaveText(

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.5
+
+- Open Progress to see your trend, training volume, personal bests, consistency and distribution as soon as there are enough solves. The volume chart covers four weeks ending on your last practice day.
+- Follow the median and the latest result on the trend. Arrow keys skip gaps caused by DNFs.
+- Open a solve from an average and return without leaving a blue outline after a tap. Keyboard navigation keeps a visible focus indicator.
+- Clear a comment immediately after saving it without the old text coming back. Switch sessions again right after pressing Enter without typing the shortcut into the previous search.
+
 ## 1.0.4
 
 - In solo smart cube practice, review pauses, short runs of fast turns, reversals and recurring sequences. After ten solves, compare recent medians with the previous group. Save up to 100 timed move lists to a local practice file and open it again later.

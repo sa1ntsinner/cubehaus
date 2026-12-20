@@ -17,6 +17,7 @@ import {
   formatStatWindow,
 } from "../average-copy";
 import { heatOf } from "../heat";
+import { focusControl } from "../input/focus-intent";
 import { actionKey } from "../keys/keymap";
 import { windowOf } from "../list/window";
 import type { Text } from "../text";
@@ -725,7 +726,7 @@ export function AverageWindow({
             // Back on the line of the solve it ended on, where the list was left.
             const back = (id ? lineOf(id) : null) ?? line;
             requestAnimationFrame(() => {
-              if (back.isConnected) back.focus({ preventScroll: true });
+              if (back.isConnected) focusControl(back);
               else box.current?.focus({ preventScroll: true });
             });
           }}

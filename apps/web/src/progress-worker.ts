@@ -174,6 +174,7 @@ function sample(
 function closest(
   indices: readonly number[],
   index: number,
+  direction?: -1 | 1,
 ): number | undefined {
   let low = 0;
   let high = indices.length;
@@ -184,6 +185,8 @@ function closest(
   }
   const before = indices[low - 1];
   const after = indices[low];
+  if (direction === 1) return after ?? before;
+  if (direction === -1 && after !== index) return before ?? after;
   return before === undefined ||
     (after !== undefined && after - index < index - before)
     ? after
@@ -431,9 +434,13 @@ export function createProgressReader(store: Store) {
     async stopCoach(key: string): Promise<void> {
       frames.get(key)?.stopCoach();
     },
-    async point(key: string, index: number): Promise<ProgressPoint | null> {
+    async point(
+      key: string,
+      index: number,
+      direction?: -1 | 1,
+    ): Promise<ProgressPoint | null> {
       const frame = frames.get(key);
-      const nearest = frame && closest(frame.finite, index);
+      const nearest = frame && closest(frame.finite, index, direction);
       return frame && nearest !== undefined
         ? point(frame.values, frame.startedAt, nearest)
         : null;

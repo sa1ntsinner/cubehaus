@@ -14,6 +14,7 @@ import { type DetentSheet, detentSheet, nextStop } from "../feel/detent-sheet";
 import type { Stop } from "../feel/detents";
 import { reducedMotion } from "../feel/spring";
 import { dayInFigures, findSolves, readQuery } from "../history-search";
+import { focusControl } from "../input/focus-intent";
 import type { Text } from "../text";
 import { formatFileResult, solveTip, spokenResult } from "./file-result";
 import { SolveWindow } from "./SolveWindow";
@@ -73,6 +74,15 @@ export function SolveHistory({
   const columns = historyColumns(event, count);
   const ru = words.language === "ru";
   const field = useRef<HTMLInputElement>(null);
+  // The solve dialog keeps the list inert until its layout cleanup runs.
+  const returning = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const line = returning.current;
+    if (open || !line) return;
+    returning.current = null;
+    if (line.isConnected) focusControl(line);
+    else field.current?.focus({ preventScroll: true });
+  }, [open]);
   const [query, setQuery] = useState("");
   const searching = readQuery(query) !== null;
   // Every solve of the session, newest first, while a query asks for some; read again
@@ -353,16 +363,12 @@ export function SolveHistory({
             ) ?? null
           }
           onClose={(id) => {
-            const line = open;
+            returning.current = repeating.current ? null : open;
             setOpen(null);
             // Solve again: the sheet closes too, and the timer keeps that scramble.
             if (repeating.current) return;
             if (id) setMarked(id);
             void app.live();
-            // A line that no longer matches the query has gone: the field takes the focus.
-            (line.isConnected ? line : field.current)?.focus({
-              preventScroll: true,
-            });
           }}
           onRepeat={() => {
             repeating.current = true;

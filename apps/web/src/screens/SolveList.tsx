@@ -1251,6 +1251,8 @@ function StatSlots({
               </label>
               <button
                 type="submit"
+                aria-label={words.customAverage}
+                title={words.customAverage}
                 onMouseDown={(event) => event.preventDefault()}
               >
                 {words.customAverage}

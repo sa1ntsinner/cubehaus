@@ -70,10 +70,11 @@ type OhSet = keyof typeof OH_SETS;
 const isOhSet = (value: string): value is OhSet =>
   Object.hasOwn(OH_SETS, value);
 /** The set PLL or OLL is drilled with for a hand. */
-export const handSet = (id: "pll" | "oll", hand: Hand): TrainSet =>
-  hand === "two"
-    ? id
-    : (`oh-${id}${hand === "oh-right" ? "-right" : ""}` as TrainSet);
+export const handSet = (
+  id: "pll" | "oll",
+  hand: Hand,
+): "pll" | "oll" | OhSet =>
+  hand === "two" ? id : `oh-${id}${hand === "oh-right" ? "-right" : ""}`;
 /** The hand a set is drilled with: two for any set that is not one-handed. */
 export const handOf = (set: string): Hand =>
   isOhSet(set) ? OH_SETS[set][1] : "two";

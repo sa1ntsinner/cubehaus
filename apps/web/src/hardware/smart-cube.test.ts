@@ -91,3 +91,20 @@ test("setup guidance follows the physical position through a wrong turn and spli
   expect(run.move("U'", 5)).toEqual({ phase: "setup", next: "F" });
   expect(run.move("F", 6)).toEqual({ phase: "ready" });
 });
+test("clock drift is fitted per solve without the setup turns", async () => {
+  const solved = (await cube3x3x3.kpuzzle()).defaultPattern();
+  const run = cubeAttempt(solved, "R U F");
+  for (const [i, move] of ["R", "U", "F", "F'", "U'", "R'"].entries()) {
+    const cubeMs = 1000 * i;
+    run.move(move, cubeMs, undefined, {
+      cubeMs,
+      hostMs: i < 3 ? 10 * i : 10000 + cubeMs * 1.01,
+    });
+  }
+  expect(run.read()).toMatchObject({
+    phase: "done",
+    timingQuality: "cube-clock",
+    ms: 2020,
+    offsets: [0, 1010, 2020],
+  });
+});

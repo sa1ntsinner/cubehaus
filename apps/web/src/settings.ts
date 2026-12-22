@@ -126,8 +126,6 @@ export interface Settings {
   timerInput: "keys" | "stackmat" | "bluetooth";
   /** A 3×3 solve's window says what the algorithm base would have done (advice/). */
   advice: boolean;
-  /** Its lines stand open in every solve's window once the person has opened them. */
-  adviceOpen: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -161,7 +159,6 @@ export const DEFAULT_SETTINGS: Settings = {
   crossColours: null,
   timerInput: "keys",
   advice: true,
-  adviceOpen: false,
 };
 
 /**
@@ -198,7 +195,6 @@ const choices: {
   layout: isLayout,
   recordCue: (v): v is boolean => typeof v === "boolean",
   advice: (v): v is boolean => typeof v === "boolean",
-  adviceOpen: (v): v is boolean => typeof v === "boolean",
   today: (v): v is boolean => typeof v === "boolean",
   statSlots: (value): value is SlotPreferences =>
     !!value &&

@@ -85,6 +85,26 @@ for (const [name, viewport, touch] of [
           .toBe(0);
         await expect(page.locator("main[data-timer-surface]")).toBeVisible();
       });
+
+    // The analysis turns the solve's plate over: a level of the window's own, and two
+    // quick steps back never take the window under it as well.
+    test("Back turns the analysis over first, then closes the solve", async ({
+      page,
+    }) => {
+      await page.goto("/?state=solve-window");
+      const analysis = page.locator('[data-part="solve-analysis"]');
+      await page.locator('[data-action="advice-open"]').click();
+      await expect(analysis).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => history.state?.cubehausWindows))
+        .toBe(2);
+      await page.evaluate(() => history.back());
+      await expect(analysis).toHaveCount(0);
+      expect(await windows(page)).toBe("solve-window");
+      await page.evaluate(() => history.back());
+      await expect.poll(() => windows(page)).toBe("");
+      await expect(page.locator("main[data-timer-surface]")).toBeVisible();
+    });
   });
 
 test.describe("a page that owns its left edge", () => {
@@ -118,5 +138,37 @@ test.describe("a page that owns its left edge", () => {
       await expect.poll(() => windows(page)).toBe(level);
       await page.waitForTimeout(250);
     }
+  });
+
+  test("a finger from the edge turns the analysis over and stays on its solve", async ({
+    context,
+    page,
+  }) => {
+    await tourSeen(context);
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "standalone", { value: true }),
+    );
+    await page.goto("/?state=solve-window");
+    test.skip(
+      !(await page.evaluate(() => {
+        try {
+          return Boolean(new Touch({ identifier: 1, target: document.body }));
+        } catch {
+          return false;
+        }
+      })),
+      "no touch events to send in this browser",
+    );
+    const analysis = page.locator('[data-part="solve-analysis"]');
+    const no = page.locator('dialog [data-part="solve-window-no"]');
+    const before = await no.textContent();
+    await page.locator('[data-action="advice-open"]').tap();
+    await expect(analysis).toBeVisible();
+    await page.waitForTimeout(300);
+    await edgeSwipe(page);
+    await expect(analysis).toHaveCount(0);
+    await page.waitForTimeout(300);
+    expect(await windows(page)).toBe("solve-window");
+    await expect(no).toHaveText(before ?? "");
   });
 });

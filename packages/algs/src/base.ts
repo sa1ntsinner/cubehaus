@@ -10,6 +10,7 @@ import { type Catalogue, type Entry, index, type Variant } from "./catalog";
 import { type LibrarySet, scoreExecution } from "./execution";
 import { closeFrame, familyId } from "./family";
 import type { LayerSet } from "./layer-key";
+import { compareSupport } from "./list-order";
 import {
   after,
   canonical,
@@ -125,40 +126,44 @@ function costOf(moves: string, style: Style, set: LibrarySet, before = 0) {
 }
 const compare = (a: { cost: number }, b: { cost: number }) => a.cost - b.cost;
 
-/** Best available execution per family. The stored preference is separate. */
+/** Keep the builder's speed-checked order for the standard F2L picker. */
 export function ranked(
   set: LibrarySet,
   c: Entry,
   style: Style = "fast",
   free: readonly Slot[] = [],
 ) {
-  return c.families
-    .flatMap((f) => {
-      const best = f.variants
-        .filter((v) => !v.retired && v.requires.every((s) => free.includes(s)))
-        .map((v) => {
-          const moves = simplify(
-            [turns[v.auf], v.moves].filter(Boolean).join(" "),
-          );
-          return {
-            family: f.id,
-            sourceCount: f.sourceCount ?? 0,
-            variant: v,
-            moves,
-            // The scorer distinguishes an adjustment from an internal U.
-            ...(f.sourceCount !== undefined || set.startsWith("f2l")
-              ? costOf(v.moves, style, set, v.auf)
-              : costOf(moves, style, set)),
-          };
-        })
-        .sort(
-          (a, b) =>
-            Number(!!b.variant.listed) - Number(!!a.variant.listed) ||
-            compare(a, b),
-        )[0];
-      return best ? [best] : [];
-    })
-    .sort((a, b) => b.sourceCount - a.sourceCount || compare(a, b));
+  const builtOrder = style === "fast" && c.id.startsWith("f2l-");
+  const picks = c.families.flatMap((f) => {
+    const choices = f.variants
+      .filter((v) => !v.retired && v.requires.every((s) => free.includes(s)))
+      .map((v) => {
+        const moves = simplify(
+          [turns[v.auf], v.moves].filter(Boolean).join(" "),
+        );
+        return {
+          family: f.id,
+          sourceCount: f.sourceCount ?? 0,
+          trusted: !!f.trusted,
+          variant: v,
+          moves,
+          // The scorer distinguishes an adjustment from an internal U.
+          ...(f.sourceCount !== undefined || set.startsWith("f2l")
+            ? costOf(v.moves, style, set, v.auf)
+            : costOf(moves, style, set)),
+        };
+      });
+    if (!builtOrder)
+      choices.sort(
+        (a, b) =>
+          Number(!!b.variant.listed) - Number(!!a.variant.listed) ||
+          compare(a, b),
+      );
+    return choices.slice(0, 1);
+  });
+  return builtOrder
+    ? picks
+    : picks.sort((a, b) => compareSupport(a, b) || compare(a, b));
 }
 
 function upright(state: CubeState) {
@@ -203,42 +208,47 @@ function pairReader(db: Map<Slot, Base>) {
     const { key, auf } = canonical(faces);
     const c = db.get(slot)?.byKey(key);
     if (!c) return [];
-    return c.families
-      .flatMap((f) => {
-        const choices = f.variants
-          .filter(
-            (v) => !v.retired && v.requires.every((s) => allowed.includes(s)),
-          )
-          .map((v) => {
-            const before = (auf + (v.setup ?? 0)) % 4;
-            const moves = simplify(
-              [turns[before], v.moves].filter(Boolean).join(" "),
-            );
-            const id = style + moves;
-            let score = costs.get(id);
-            if (!score) {
-              score = costOf(moves, style, pairSets[slot]);
-              costs.set(id, score);
-            }
-            const pseudo =
-              !!state && !!v.pseudo && matchesPartner(state, v.pseudo, before);
-            return {
-              caseId: c.id,
-              sourceCount: f.sourceCount ?? 0,
-              slot,
-              moves,
-              auf: before,
-              requires: v.requires,
-              family: f.id,
-              variant: v,
-              pseudo,
-              ...score,
-            };
-          })
-          .sort(compare);
-        return choices.slice(0, 1);
-      })
-      .sort(compare);
+    const picks = c.families.flatMap((f) => {
+      const choices = f.variants
+        .filter(
+          (v) => !v.retired && v.requires.every((s) => allowed.includes(s)),
+        )
+        .map((v) => {
+          const before = (auf + (v.setup ?? 0)) % 4;
+          const moves = simplify(
+            [turns[before], v.moves].filter(Boolean).join(" "),
+          );
+          const id = style + moves;
+          let score = costs.get(id);
+          if (!score) {
+            score = costOf(moves, style, pairSets[slot]);
+            costs.set(id, score);
+          }
+          const pseudo =
+            !!state && !!v.pseudo && matchesPartner(state, v.pseudo, before);
+          return {
+            caseId: c.id,
+            sourceCount: f.sourceCount ?? 0,
+            trusted: !!f.trusted,
+            slot,
+            moves,
+            auf: before,
+            requires: v.requires,
+            family: f.id,
+            variant: v,
+            pseudo,
+            ...score,
+          };
+        })
+        .sort(compare);
+      return choices.slice(0, 1);
+    });
+    // A real cube needs the fastest continuation. A case lookup keeps
+    // the catalogue family order and rescores grips at the given angle.
+    if (state) return picks.sort(compare);
+    return style === "fast"
+      ? picks
+      : picks.sort((a, b) => compareSupport(a, b) || compare(a, b));
   }
   function forPair(
     slot: Slot,
@@ -246,9 +256,7 @@ function pairReader(db: Map<Slot, Base>) {
     free: readonly Slot[] = [],
     style: Style = "fast",
   ) {
-    return lookup(slot, faces, free, style).sort(
-      (a, b) => b.sourceCount - a.sourceCount || compare(a, b),
-    );
+    return lookup(slot, faces, free, style);
   }
   // Solve analysis compares the fastest safe continuation from an actual
   // state. The case picker uses forPair or ranked, which put lists first.

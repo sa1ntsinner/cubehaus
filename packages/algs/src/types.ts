@@ -55,6 +55,8 @@ export type TrainerCaseData = {
   state: string;
   /** Best first; `auf` is the U turns before it, counted from the picture. */
   algs: readonly {
+    /** Other stored spellings of these turns, local to this case. */
+    aliases?: readonly string[];
     setup?: string;
     moves: string;
     auf: number;

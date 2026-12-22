@@ -1,4 +1,3 @@
-import type { OllcpCaseData, OllcpGroup } from "@cubehaus/algs/ollcp";
 import {
   type AlgPiece,
   algUnits,
@@ -66,10 +65,17 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
+import { useAlgCells } from "../alg-cells";
 import { algRows } from "../alg-list";
 import { caseSetup } from "../alg-setup";
+import { type AlgTable, algParts, algTable } from "../alg-table";
 import type { AppView, createAppState } from "../app-state";
-import { catalogueGroups, previewFace } from "../catalogue";
+import {
+  caseColour,
+  catalogueGroups,
+  groupName,
+  previewFace,
+} from "../catalogue";
 import { readAlgChoices, writeAlgChoice } from "../db/alg-choices";
 import {
   drillChangeWritten,
@@ -137,12 +143,11 @@ import {
   FAMILIES,
   type Family,
   familyOf,
+  groupIn,
+  groupMember,
   learntChoices,
   memberOf,
   myAlg,
-  ollcpGroupOf,
-  ollcpListed,
-  ollcpMember,
   plainCaseId,
   plainSet,
   setWord,
@@ -152,6 +157,7 @@ import {
   takeFirstCase,
   unmeasured,
 } from "../train-state";
+import { withOwn } from "../trainers/algorithms";
 import {
   decodeDrill,
   delayCase,
@@ -189,6 +195,14 @@ import { WIDGET_SET_KEY, widgetsChanged } from "../widget-snapshot";
 import { Choice } from "./Choice";
 import { DrillResults } from "./DrillResults";
 import { resultsWords } from "./drill-results-words";
+import {
+  type GroupedSet,
+  isGrouped,
+  loadGroupedSet,
+  loadPlainSet,
+  ollcpStickers,
+  type SetGroup,
+} from "./grouped-sets";
 import { PairCards } from "./PairCards";
 import { PairLesson } from "./PairLesson";
 import { Segmented } from "./Segmented";
@@ -229,12 +243,24 @@ type Tab = TrainSet | Family;
  */
 const PUZZLES: readonly TrainPuzzle[] = ["333", "333oh", "222", "444", "555"];
 const PUZZLE_SETS: Record<TrainPuzzle, readonly Tab[]> = {
-  "333": standardSets,
+  "333": [...standardSets, "vls", "zbll", "sb"],
   "333oh": ["oh-pll", "oh-oll"],
   "222": ["two-oll", "two-pbl", "two-cll"],
   "444": ["four-parity", "four-l2c", "four-l2e"],
   "555": ["five-l2c", "five-l2e"],
 };
+/**
+ * The 3×3's sets as their menu parts them: what most people learn stands first and short,
+ * the long and special ones after it, and Roux's own two together.
+ */
+const FURTHER: readonly TrainSet[] = [
+  "ls-right",
+  "ls-front",
+  "vls",
+  "ollcp",
+  "zbll",
+];
+const ROUX: readonly TrainSet[] = ["cmll", "sb"];
 const isTwo = (set: TrainSet) => set.startsWith("two-");
 const isBig = (set: TrainSet) => bigSize(set) !== null;
 const isFamily = (tab: Tab): tab is Family => tab in FAMILIES;
@@ -257,63 +283,13 @@ const puzzleOfEvent = (event: string | undefined): TrainPuzzle =>
     : "333";
 const FAMILY_IDS = Object.keys(FAMILIES) as Family[];
 const isF2l = (set: TrainSet) => slotOf(set) !== null;
-const isLastSlot = (set: TrainSet) => set.startsWith("ls-");
-/** Sets whose drill scrambles come with their data: the 2×2's, CMLL, OLLCP, the big cubes'. */
+const isLastSlot = (set: TrainSet) => set.startsWith("ls-") || set === "vls";
+/** Sets whose drill scrambles come with their data. */
 const shipsScrambles = (set: TrainSet) =>
-  isTwo(set) || isBig(set) || set === "cmll" || set === "ollcp";
+  isTwo(set) || isBig(set) || set === "cmll" || set === "sb" || isGrouped(set);
 /** The puzzle a set is for (OLLCP is the 3×3's). */
 const puzzleFor = (set: TrainSet) => puzzleOf(set as SetId);
 
-/**
- * OLLCP's own module (`@cubehaus/algs/ollcp`): its index, its groups and its pictures.
- * Loaded when OLLCP is first chosen, so the trainer's first screen does not carry it; the
- * algorithms of a group come in a file of their own when the group is asked for.
- */
-type OllcpModule = typeof import("@cubehaus/algs/ollcp");
-let ollcpModule: OllcpModule | null = null;
-/** What OLLCP's first list needs: the groups, each with its OLL tile's picture. */
-type OllcpSet = {
-  groups: readonly (OllcpGroup & { stickers: string })[];
-  /** Every case as listed, without its algorithms. */
-  listed: readonly TrainerCaseData[];
-  /** The group (its OLL case's number) each case belongs to. */
-  groupOf: ReadonlyMap<string, number>;
-  loadGroup(oll: number): Promise<readonly OllcpCaseData[]>;
-};
-async function loadOllcpSet(): Promise<OllcpSet> {
-  // The first list is the OLL set's own tiles, so its pictures are the OLL set's.
-  const [module, oll] = await Promise.all([
-    import("@cubehaus/algs/ollcp"),
-    loadTrainerSet("oll"),
-  ]);
-  ollcpModule = module;
-  const groups = module.ollcpGroups().map((group) => {
-    const tile = oll.find((c) => c.label === group.label);
-    return {
-      ...group,
-      // The skip has no OLL case: its own top, every sticker up.
-      stickers: tile
-        ? pictureOf(tile)
-        : module.ollcpPicture(group.cases[0] as OllcpGroup["cases"][number]),
-    };
-  });
-  const loads = new Map<number, Promise<readonly OllcpCaseData[]>>();
-  return {
-    groups,
-    listed: module.OLLCP_INDEX.map(ollcpListed),
-    groupOf: new Map(module.OLLCP_INDEX.map((c) => [c.id, c.oll])),
-    loadGroup(oll) {
-      const pending = loads.get(oll);
-      if (pending) return pending;
-      const load = module.loadOllcpGroup(oll).catch((error: unknown) => {
-        loads.delete(oll);
-        throw error;
-      });
-      loads.set(oll, load);
-      return load;
-    },
-  };
-}
 const showKey = "trainer.show";
 const poolKey = (set: TrainSet) => `trainer.pool.${set}`;
 const splitKey = "trainer.split";
@@ -330,8 +306,8 @@ type App = ReturnType<typeof createAppState>;
 export function parseTrainRoute(hash: string): {
   set: TrainSet;
   mode: Mode;
-  /** OLLCP: the group in view (its OLL case's number, 0 for the skip), or its first list. */
-  group: number | null;
+  /** A set of groups: the group in view, or null for its first list. */
+  group: string | null;
 } {
   const [, , set, mode, group] = hash.split("/");
   const known = ROUTE_SETS.includes(set as TrainSet)
@@ -340,7 +316,7 @@ export function parseTrainRoute(hash: string): {
   return {
     set: known,
     mode: mode === "drill" || mode === "review" ? mode : "learn",
-    group: known === "ollcp" ? ollcpGroupOf(group) : null,
+    group: groupIn(known, group),
   };
 }
 
@@ -402,6 +378,50 @@ function Alg({ moves }: { moves: string }) {
 }
 
 /**
+ * The setup and the algorithms of a case as one table (alg-table.ts). How many moves stand
+ * on a line follows from the width there is, so it is measured before the first paint and
+ * again as the width or the size of the text changes.
+ */
+function CaseTable({
+  table,
+  children,
+}: {
+  table: AlgTable;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const cells = useAlgCells(box, table);
+  return (
+    <div
+      ref={box}
+      data-part="train-table"
+      data-held={table.held ? "" : undefined}
+      style={cells}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The moves of a row, each in its cell (alg-table.ts). One ink: a turn of the whole cube
+    is quieter, for the hands turn no side there. */
+function AlgCells({ moves }: { moves: string[] }) {
+  return (
+    <span data-part="train-moves" data-cells aria-hidden="true">
+      {moves.map((move, m) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: moves are positional.
+        <Fragment key={m}>
+          {m > 0 && " "}
+          <span data-turn={/^[xyz]/.test(move) ? "cube" : undefined}>
+            {move}
+          </span>
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
+/**
  * Where an algorithm starts on a set's picture (start.ts): the turn of the top before it
  * and a leading y are the picture's, not the hands'.
  */
@@ -409,21 +429,24 @@ const startIn = (set: string, alg: { moves: string; auf: number }) =>
   startOf(alg, yFoldOf(set));
 
 /**
- * One algorithm in the case view: the moves from the picture as it stands, the move
- * count. The person's own algorithm starts where the picture stands; another one, listed
- * under it, keeps the turn of the top it needs from there (`from`, the picture's start).
+ * One algorithm in the case view: the moves from the picture as it stands. The person's own
+ * algorithm starts where the picture stands; another one, listed under it, keeps the turn
+ * of the top it needs from there (`from`, the picture's start), in a column of its own.
  */
 function AlgLine({
   set,
   alg,
   words,
   from,
+  held: apart = false,
   as: Tag = "li",
 }: {
   set: string;
   alg: TrainerCaseData["algs"][number];
   words: Text;
   from?: Start | undefined;
+  /** The table has a column for a turn of the whole cube before the moves. */
+  held?: boolean;
   /** `span` inside a control (the algorithm's choice). */
   as?: "li" | "span";
 }) {
@@ -431,25 +454,29 @@ function AlgLine({
   const before = from ? (own.turns - from.turns + 4) % 4 : 0;
   // A 2×2 algorithm held another way than the picture: the y stays written.
   const turned = from ? (own.rotation - from.rotation + 4) % 4 : 0;
-  const lead = [
-    before ? U_TURN[before] : "",
-    turned ? ["", "y", "y2", "y'"][turned] : "",
-  ]
+  const moves = [["", "y", "y2", "y'"][turned], own.moves]
     .filter(Boolean)
     .join(" ");
+  const { held, body } = algParts(moves);
   return (
     <Tag data-part="train-alg">
-      {lead && (
-        <span data-move="plain" data-part="train-auf">
-          {lead}
+      {/* Read as one line, not move by move. */}
+      <span data-heard>
+        {[U_TURN[before], moves].filter(Boolean).join(" ")}
+      </span>
+      {before > 0 && (
+        <span data-part="train-auf" aria-hidden="true">
+          {U_TURN[before]}
         </span>
       )}
-      <Alg moves={own.moves} />
-      <span data-part="train-count">
-        <span aria-hidden="true">{alg.metrics.moves - own.dropped}</span>
-        <span data-heard>
-          {words.train.moves(alg.metrics.moves - own.dropped)}
+      {held && apart && (
+        <span data-part="train-held" data-turn="cube" aria-hidden="true">
+          {held}
         </span>
+      )}
+      <AlgCells moves={held && !apart ? [held, ...body] : body} />
+      <span data-part="train-count" data-heard>
+        {words.train.moves(alg.metrics.moves - own.dropped)}
       </span>
     </Tag>
   );
@@ -492,23 +519,24 @@ function SetupLine({
     >
       <span data-part="train-setup-name">{words.train.setup}</span>
       <span data-part="train-alg">
-        <Alg moves={setup} />
+        <span data-heard>{setup}</span>
+        <AlgCells moves={setup.split(" ")} />
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {done ? (
+            <path d="M5.5 12.5l4.25 4.25L18.5 8" />
+          ) : (
+            <path d="M9 9h9.25v10.25H9zM6 15.25H5.25V4.75H14.5v.75" />
+          )}
+        </svg>
       </span>
-      <svg
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {done ? (
-          <path d="M5.5 12.5l4.25 4.25L18.5 8" />
-        ) : (
-          <path d="M9 9h9.25v10.25H9zM6 15.25H5.25V4.75H14.5v.75" />
-        )}
-      </svg>
       <span data-heard role="status">
         {done ? words.history.copied : ""}
       </span>
@@ -533,6 +561,7 @@ const COPIED_MS = 1600;
 function AlgChoice({
   set,
   c,
+  held,
   choices,
   words,
   from,
@@ -544,6 +573,7 @@ function AlgChoice({
 }: {
   set: TrainSet;
   c: TrainerCaseData;
+  held: boolean;
   choices: AlgChoices;
   words: Text;
   from: Start | undefined;
@@ -577,11 +607,10 @@ function AlgChoice({
         aria-label={t.algorithm}
         data-part="train-alg-list"
       >
-        {rows.map(({ alg, grip }, index) => (
+        {rows.map(({ alg }, index) => (
           <div
             key={alg.moves}
             data-part="train-alg-row"
-            data-grip={grip ? "" : undefined}
             data-on={alg === mine ? "" : undefined}
           >
             {/* biome-ignore lint/a11y/useSemanticElements: a line of moves, pressed as a whole. */}
@@ -625,6 +654,7 @@ function AlgChoice({
                 alg={alg}
                 words={words}
                 from={alg === mine ? undefined : from}
+                held={held}
               />
             </button>
             {own.has(alg.moves) && (
@@ -687,45 +717,24 @@ function AlgChoice({
           </button>
         </p>
       )}
-      <a
-        href={`#/train/paste/${set}/${c.id}`}
-        data-look="plate"
-        data-size="compact"
-        data-action="train-own-add"
-        tabIndex={tabIndex}
-      >
-        {t.addOwn}
-      </a>
+      {/* The paste screen does not read the second block's last pair. */}
+      {set !== "sb" && (
+        <a
+          href={`#/train/paste/${set}/${c.id}`}
+          data-look="plate"
+          data-size="compact"
+          data-action="train-own-add"
+          tabIndex={tabIndex}
+        >
+          {t.addOwn}
+        </a>
+      )}
     </div>
   );
 }
 
 /** How long Undo stands after an own algorithm is removed. */
 const UNDO_MS = 8000;
-
-/** The cases with the person's own algorithms after their shipped ones. */
-export function withOwn(
-  cases: readonly TrainerCaseData[],
-  own: readonly OwnAlg[],
-): readonly TrainerCaseData[] {
-  if (!own.length) return cases;
-  return cases.map((c) => {
-    // An OLLCP case listed before its group's algorithms came: nothing to add to yet.
-    if (!c.algs.length) return c;
-    const mine = own.filter(
-      (a) => a.caseId === c.id && !c.algs.some((b) => b.moves === a.moves),
-    );
-    return mine.length
-      ? {
-          ...c,
-          algs: [
-            ...c.algs,
-            ...mine.map(({ moves, auf, metrics }) => ({ moves, auf, metrics })),
-          ],
-        }
-      : c;
-  });
-}
 
 /** Escape with an open choice or sheet over the case closes that alone. */
 const listOpen = (event: KeyboardEvent) =>
@@ -751,14 +760,19 @@ const stickersOf = (
 ) =>
   isLastSlot(set)
     ? lastSlotTop(c, turns)
-    : set === "ollcp" && ollcpModule
-      ? // The corners in colour; an edge says only whether it shows the top colour.
-        ollcpModule.ollcpPicture(c, turns)
-      : pictureOf(c, turns, rotation);
+    : set === "sb"
+      ? // The two blocks and their last pair; the edge the view hides stays where it is.
+        lastSlotPictures(c, turns).slot + (c.pictures?.slot[27] ?? "")
+      : // OLLCP: the corners in colour, an edge says only whether it shows the top colour.
+        ((set === "ollcp" ? ollcpStickers(c, turns) : undefined) ??
+        pictureOf(c, turns, rotation));
 
 /** A case's picture as the cube stands when `alg` (the person's, as a rule) starts. */
 const stickersAt = (set: TrainSet, c: TrainerCaseData, alg?: Start) =>
-  stickersOf(set, c, alg?.turns ?? 0, alg?.rotation ?? 0);
+  recolour(
+    stickersOf(set, c, alg?.turns ?? 0, alg?.rotation ?? 0),
+    caseColour(set, c),
+  );
 
 function Picture({
   set,
@@ -788,7 +802,7 @@ function Picture({
         orientationOnly={set === "two-oll"}
       />
     );
-  if (isF2l(set) || (isLastSlot(set) && stickers.length === 27))
+  if (isF2l(set) || set === "sb" || (isLastSlot(set) && stickers.length === 27))
     return (
       <SlotDiagram
         stickers={stickers}
@@ -865,7 +879,7 @@ export function Train({
   // A case drilled on its own, from its page: the drill runs it alone until the way on.
   const drillOnly = mode === "drill" ? routeCase(route) : null;
   const [loaded, setLoaded] = useState<{
-    set: SetId;
+    set: TrainSet;
     cases: readonly TrainerCaseData[];
   }>();
   // Slot ids are storage keys, not separate lists to navigate. Keep the
@@ -875,19 +889,21 @@ export function Train({
   useEffect(() => {
     if (pairSwitch && !inPairs) setPairSwitch(null);
   }, [inPairs, pairSwitch]);
-  // OLLCP: its index (the first list), then each group's algorithms as it is asked for.
-  const [ollcp, setOllcp] = useState<OllcpSet | null>(null);
-  const [ollcpData, setOllcpData] = useState<
-    ReadonlyMap<number, readonly OllcpCaseData[]>
+  // A set of groups: its index (the first list), then a group's algorithms as asked for.
+  const [index, setIndex] = useState<GroupedSet | null>(null);
+  const [groupData, setGroupData] = useState<
+    ReadonlyMap<string, readonly TrainerCaseData[]>
   >(new Map());
   useEffect(() => {
     let stale = false;
-    if (set === "ollcp")
-      void loadOllcpSet().then((found) => {
-        if (!stale) setOllcp((was) => was ?? found);
+    if (isGrouped(set))
+      void loadGroupedSet(set).then((found) => {
+        if (stale) return;
+        setGroupData(new Map());
+        setIndex(found);
       });
     else
-      void loadTrainerSet(set).then((cases) => {
+      void loadPlainSet(set).then((cases) => {
         if (!stale) setLoaded({ set, cases });
       });
     return () => {
@@ -1014,9 +1030,11 @@ export function Train({
     (mode === "drill" && levelHere() === "drill"
       ? readSession(caseKey(set))
       : null);
+  // A group's cases stand on the set's first list.
+  const overGroups = mode === "learn" && group !== null && isGrouped(set);
   const leave = () => {
     if (review) history.back();
-    else if (homeless && !overCase) backToTimer();
+    else if (homeless && !overCase && !overGroups) backToTimer();
     else backInPractice();
   };
   const leaveRef = useRef(leave);
@@ -1044,6 +1062,8 @@ export function Train({
   // word gives OLL.
   const phone = inPhoneApp() || inMacDesktopApp();
   const widgetSetOf = (id: TrainSet): string => (id === "ollcp" ? "oll" : id);
+  // The widget reads the sets that load whole.
+  const hasWidget = (id: TrainSet) => !["vls", "zbll", "sb"].includes(id);
   const [widgetSet, setWidgetSet] = useState<string | null>(null);
   const [setMenu, setSetMenu] = useState<TrainSet | null>(null);
   // The sets' sheet (the narrowest phone), opened from the open set's word.
@@ -1150,15 +1170,15 @@ export function Train({
     };
   }, [setMenu]);
 
-  // A mode keeps OLLCP's group; another set, or the way back to the first list, leaves it.
-  const go = (next: { set?: TrainSet; mode?: Mode; group?: number | null }) => {
+  // A mode keeps the open group; another set, or the way back to the first list, leaves it.
+  const go = (next: { set?: TrainSet; mode?: Mode; group?: string | null }) => {
     const to = next.set ?? set;
     const at =
       next.group !== undefined ? next.group : to === set ? group : null;
     const hash = `#/train/${to}/${next.mode ?? mode}${
-      to === "ollcp" && at !== null ? `/${at}` : ""
+      isGrouped(to) && at !== null ? `/${at}` : ""
     }`;
-    // An OLLCP group is a level over its first list: an entry of its own. A set or a mode
+    // A group is a level over its first list: an entry of its own. A set or a mode
     // is a tab of the one screen: the address is replaced, so Back leaves Algorithms in
     // one step, as its way back does.
     if (next.group !== undefined && next.group !== null && next.group !== group)
@@ -1168,26 +1188,35 @@ export function Train({
 
   // An open group loads as a unit. At the first level, the practice order needs only
   // the index, and the chosen case's algorithms arrive before the other groups.
+  const grouped = index?.set === set ? index : null;
   useEffect(() => {
-    if (set !== "ollcp" || !ollcp || group === null || ollcpData.has(group))
-      return;
+    if (!grouped || group === null || groupData.has(group)) return;
     let stale = false;
-    void ollcp.loadGroup(group).then((found) => {
-      if (!stale) setOllcpData((was) => new Map(was).set(group, found));
+    void grouped.loadGroup(group).then((found) => {
+      if (!stale) setGroupData((was) => new Map(was).set(group, found));
     });
     return () => {
       stale = true;
     };
-  }, [set, group, ollcp, ollcpData]);
-  const ollcpGroup = ollcp?.groups.find((g) => g.oll === group) ?? null;
-  const ollcpLoaded = group === null || ollcpData.has(group);
+  }, [group, grouped, groupData]);
+  // A link that names a case and not its group: the case stands in its group all the same.
+  useLayoutEffect(() => {
+    const id = routeCase(route);
+    const from = id && group === null ? grouped?.groupOf.get(id) : undefined;
+    if (id && from)
+      replaceRoute(
+        caseRoute(set, from, id, mode === "learn" ? "learn" : "drill"),
+      );
+  }, [route, group, grouped, set, mode]);
+  const openGroup = grouped?.groups.find((g) => g.id === group) ?? null;
+  const groupLoaded = group === null || groupData.has(group);
   const shipped = useMemo(() => {
-    if (set !== "ollcp") return loaded?.set === set ? loaded.cases : null;
-    if (!ollcp) return null;
-    return ollcpGroup
-      ? (ollcpData.get(ollcpGroup.oll) ?? ollcpGroup.cases.map(ollcpListed))
-      : ollcp.listed;
-  }, [set, loaded, ollcp, ollcpGroup, ollcpData]);
+    if (!isGrouped(set)) return loaded?.set === set ? loaded.cases : null;
+    if (!grouped) return null;
+    return openGroup
+      ? (groupData.get(openGroup.id) ?? openGroup.cases)
+      : grouped.listed;
+  }, [set, loaded, grouped, openGroup, groupData]);
   // The person's own algorithms join their cases' lists after the shipped ones.
   const ownAlgs = own?.set === set ? own.algs : null;
   const cases = useMemo(
@@ -1199,41 +1228,40 @@ export function Train({
     [ownAlgs],
   );
   const loadPracticeCase = useMemo(() => {
-    if (set !== "ollcp" || group !== null || !ollcp || mode === "learn")
-      return undefined;
+    if (group !== null || !grouped || mode === "learn") return undefined;
     const groups = whole
-      ? ollcp.groups.map((g) => g.oll)
-      : [...new Set(rows?.map((row) => ollcp.groupOf.get(row.caseId)))];
+      ? grouped.groups.map((g) => g.id)
+      : [...new Set(rows?.map((row) => grouped.groupOf.get(row.caseId)))];
     let prefetching = false;
     return async (id: string) => {
-      const oll = ollcp.groupOf.get(id);
-      if (oll === undefined) return undefined;
-      const found = await ollcp.loadGroup(oll);
+      const from = grouped.groupOf.get(id);
+      if (from === undefined) return undefined;
+      const found = await grouped.loadGroup(from);
       if (!prefetching) {
         prefetching = true;
         for (const other of groups)
-          if (other !== undefined && other !== oll)
-            void ollcp.loadGroup(other).catch(() => {
+          if (other !== undefined && other !== from)
+            void grouped.loadGroup(other).catch(() => {
               // The case can try again when drawn.
             });
       }
       const c = found.find((each) => each.id === id);
       return c && ownAlgs ? withOwn([c], ownAlgs)[0] : c;
     };
-  }, [set, group, mode, ollcp, whole, rows, ownAlgs]);
+  }, [group, mode, grouped, whole, rows, ownAlgs]);
   // A drill of one group holds that group's cards alone.
   const scoped = useMemo(() => {
-    if (!ollcpGroup || rows === null) return rows;
-    const ids = new Set(ollcpGroup.cases.map((c) => c.id));
+    if (!openGroup || rows === null) return rows;
+    const ids = new Set(openGroup.cases.map((c) => c.id));
     return rows.filter((r) => ids.has(r.caseId));
-  }, [ollcpGroup, rows]);
+  }, [openGroup, rows]);
   const learning = useMemo(() => new Set(rows?.map((r) => r.caseId)), [rows]);
   const bottoms = words.train.memberWords["two-cll"];
   // OLLCP's group with nothing to orient, and its cases (`Skip 1`).
   const skipWord = words.train.skip;
   const labels = useMemo(
-    () => caseLabels(set, cases ?? [], bottoms, skipWord),
-    [set, cases, bottoms, skipWord],
+    () => caseLabels(set, cases ?? [], bottoms, skipWord, t.noEdges),
+    [set, cases, bottoms, skipWord, t.noEdges],
   );
   // What each case shows: the person's own choice, else the algorithm they learnt it with.
   const learnt = useMemo(
@@ -1256,7 +1284,8 @@ export function Train({
     if (!isFamily(tab) || tab === "f2l") return word;
     if (tab === "oll" || tab === "coll") return setWord(id);
     const member = choiceOf(tab, id);
-    return member === "solved"
+    // Winter Variation is the R U' R' insert's own name.
+    return member === "solved" || (tab === "ls" && member === "right")
       ? word
       : `${word} ${t.memberWords[tab][member as never]}`;
   };
@@ -1281,11 +1310,41 @@ export function Train({
     }));
     void stored?.set(FAMILIES[f].key, next);
   };
+  const groupTitle = (of: TrainSet, id: string): string =>
+    of === "ollcp"
+      ? id === "0"
+        ? skipWord
+        : `OLL ${id}`
+      : of === "vls"
+        ? id === "none"
+          ? t.noEdges
+          : id.toUpperCase().replace("-", " ")
+        : groupName({ pi: "Pi" }[id] ?? id.toUpperCase(), ru);
   const chooseSet = (id: TrainSet) => {
     const tab = familyOf(id);
     if (isFamily(tab)) keepMember(tab, choiceOf(tab, id));
     go({ set: id });
   };
+  // The sheet's parts: a puzzle each, the 3×3's in three.
+  const setSections = PUZZLES.flatMap((id) => {
+    const sets = visibleMenus(PUZZLE_SETS[id], hidden, family).flatMap(
+      membersOf,
+    );
+    if (id !== "333") return [{ id: id as string, name: t.puzzles[id], sets }];
+    return [
+      {
+        id: "333",
+        name: t.puzzles["333"],
+        sets: sets.filter((x) => !FURTHER.includes(x) && !ROUX.includes(x)),
+      },
+      {
+        id: "further",
+        name: t.further,
+        sets: FURTHER.filter((x) => sets.includes(x)),
+      },
+      { id: "roux", name: "Roux", sets: ROUX.filter((x) => sets.includes(x)) },
+    ];
+  });
   // A set in the sheet.
   const setItem = (id: TrainSet) => {
     const word = (
@@ -1300,7 +1359,9 @@ export function Train({
             ? `${t.puzzles[puzzleFor(id)]} ${setName(id)}`
             : undefined
         }
-        onPointerDown={phone ? (event) => pressSet(id, event) : undefined}
+        onPointerDown={
+          phone && hasWidget(id) ? (event) => pressSet(id, event) : undefined
+        }
         onClick={() => {
           if (swallowSetClick.current) {
             swallowSetClick.current = false;
@@ -1315,7 +1376,7 @@ export function Train({
     );
     // The phone app only: a long press on the word opens its one action, the session
     // tiles' menu.
-    if (!phone) return word;
+    if (!phone || !hasWidget(id)) return word;
     const chosen = widgetSet === widgetSetOf(id);
     return (
       <span data-part="train-set-item">
@@ -1348,13 +1409,15 @@ export function Train({
                 review?.route ??
                 (overCase
                   ? caseRoute(set, group, overCase)
-                  : homeless
-                    ? "#/"
-                    : PRACTICE)
+                  : overGroups
+                    ? listRoute(set)
+                    : homeless
+                      ? "#/"
+                      : PRACTICE)
               }
               data-action="train-close"
               onClick={
-                homeless && !review && !overCase
+                homeless && !review && !overCase && !overGroups
                   ? undefined
                   : (event) => {
                       event.preventDefault();
@@ -1366,11 +1429,13 @@ export function Train({
                 ? review.set.toUpperCase()
                 : overCase
                   ? (labels.get(overCase) ?? overCase)
-                  : homeless
-                    ? words.timer
-                    : ru
-                      ? "Практика"
-                      : "Practice"}
+                  : overGroups
+                    ? setWord(set)
+                    : homeless
+                      ? words.timer
+                      : ru
+                        ? "Практика"
+                        : "Practice"}
             </Back>
             <h1>{t.title}</h1>
             {/* The set in view names the page; its plate opens every puzzle's sets. */}
@@ -1417,16 +1482,14 @@ export function Train({
               key={lesson ? route : set}
               set={set}
               cases={cases}
-              ollcp={
-                set === "ollcp" && ollcp
-                  ? {
-                      groups: ollcp.groups,
-                      open: ollcpGroup,
-                      loading: !ollcpLoaded,
-                      skipWord,
-                      onGroup: (oll) => go({ group: oll }),
-                    }
-                  : null
+              index={
+                grouped && {
+                  groups: grouped.groups,
+                  open: openGroup,
+                  loading: !groupLoaded,
+                  nameOf: (id) => groupTitle(set, id),
+                  onGroup: (id) => go({ group: id }),
+                }
               }
               learning={learning}
               onView={() => app.activity.note("algorithmsViewed")}
@@ -1545,7 +1608,7 @@ export function Train({
                 );
               }}
             />
-          ) : pendingWrites > 0 || (set === "ollcp" && !ollcpLoaded) ? null : (
+          ) : pendingWrites > 0 || !groupLoaded ? null : (
             <Practice
               key={`${set}/${group}/${mode}/${whole}/${drillOnly}`}
               set={set}
@@ -1571,7 +1634,10 @@ export function Train({
               ru={ru}
               onOpenCase={(caseId) => {
                 visitCubeCase(location.hash, set, caseId);
-                location.hash = `#/train/${set}/learn`;
+                location.hash = listRoute(
+                  set,
+                  grouped?.groupOf.get(caseId) ?? null,
+                );
               }}
               precision={view.settings.precision}
               labels={labels}
@@ -1625,15 +1691,13 @@ export function Train({
             {t.title}
           </Back>
           {/* Every puzzle's sets in one list, the puzzle named over its own. */}
-          {PUZZLES.map((id) => (
-            <section key={id} data-part="train-set-group">
-              <h2 data-part="train-set-puzzle">{t.puzzles[id]}</h2>
+          {setSections.map(({ id, name, sets }) => (
+            <section key={id} data-part="train-set-group" data-sets={id}>
+              <h2 data-part="train-set-puzzle">{name}</h2>
               <ul data-part="train-set-list">
-                {visibleMenus(PUZZLE_SETS[id], hidden, family)
-                  .flatMap(membersOf)
-                  .map((each) => (
-                    <li key={each}>{setItem(each)}</li>
-                  ))}
+                {sets.map((each) => (
+                  <li key={each}>{setItem(each)}</li>
+                ))}
               </ul>
             </section>
           ))}
@@ -1751,7 +1815,7 @@ function Learn({
   cross,
   crossOrder: order,
   onCross,
-  ollcp,
+  index,
   own,
   onRemoveOwn,
   undoOwn,
@@ -1770,17 +1834,16 @@ function Learn({
   crossOrder: readonly CrossColour[];
   onCross(next: CrossColour): void;
   /**
-   * OLLCP's two levels: its groups as the OLL set's tiles, then the open group's cases
+   * A set of groups has two levels: its groups as tiles, then the open group's cases
    * (`cases`) in the list's place. Null for every other set.
    */
-  ollcp: {
-    groups: readonly (OllcpGroup & { stickers: string })[];
-    open: OllcpGroup | null;
+  index: {
+    groups: readonly SetGroup[];
+    open: SetGroup | null;
     /** The open group's algorithms are on their way. */
     loading: boolean;
-    /** The name of the group with nothing to orient. */
-    skipWord: string;
-    onGroup(oll: number | null): void;
+    nameOf(id: string): string;
+    onGroup(id: string | null): void;
   } | null;
   onView(): void;
   /** The case drilled on its own, in Drill. */
@@ -1803,16 +1866,14 @@ function Learn({
 }) {
   const t = words.train;
   const labelOf = (c: TrainerCaseData) => labels.get(c.id) ?? c.label;
-  // Under its group's heading an OLLCP case's tile is named by its number alone.
+  // Under its group's heading a case's tile is named by its number alone.
   const tileLabel = (c: TrainerCaseData) =>
-    ollcp ? ollcpMember(labelOf(c)) : labelOf(c);
+    index ? groupMember(labelOf(c)) : labelOf(c);
   const family = familyOf(set);
-  const groupName = (g: OllcpGroup) =>
-    g.oll === 0 ? ollcp?.skipWord : g.label;
-  // OLLCP's first list: its groups, no cases yet.
-  const levelOne = ollcp !== null && ollcp.open === null;
-  const openGroup = ollcp?.open ?? null;
-  const groupAt = openGroup?.oll ?? null;
+  // The first list of a set of groups: no cases yet.
+  const levelOne = index !== null && index.open === null;
+  const openGroup = index?.open ?? null;
+  const groupAt = openGroup?.id ?? null;
   const [query, setQuery] = useState("");
   const lesson = lessonOf(location.hash);
   const [showLesson, setShowLesson] = useState(true);
@@ -1894,7 +1955,7 @@ function Learn({
     wordAt: "above",
     subject: (element) =>
       element.closest<HTMLElement>("[data-part='train-case-list'] > li"),
-    // OLLCP's groups are not cases: nothing to put in the drills there.
+    // Groups are not cases: nothing to put in the drills there.
     enabled: () => !levelOne,
     word: (_direction, line) =>
       selected.has(line.dataset.caseId ?? "") ? t.remove : t.add,
@@ -1907,7 +1968,7 @@ function Learn({
   });
   // On a touch screen the first tile gives way to the side now and then: it can be swiped.
   const [learnHint] = useState(() =>
-    isTouchScreen() && !ollcp ? takeHint(["learn"], HINT_GAP) : null,
+    isTouchScreen() && !index ? takeHint(["learn"], HINT_GAP) : null,
   );
   useEffect(() => {
     if (!learnHint) return;
@@ -2039,8 +2100,8 @@ function Learn({
     arrived.current?.();
   }, [open]);
 
-  /** OLLCP's group in view, and a case being turned to in another of its groups. */
-  const groupNow = useRef<number | null>(null);
+  /** The group in view, and a case being turned to in another of its groups. */
+  const groupNow = useRef<string | null>(null);
   const turnedTo = useRef<string | null>(null);
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
@@ -2057,6 +2118,8 @@ function Learn({
       }
       if (!open || !leveled.current) return;
       leveled.current = false;
+      // A link to another case, opened over this one: the address opens it.
+      if (named && named !== open) return;
       // Turned past the group it was opened from: the list is the group last seen.
       const group = groupNow.current;
       chooseRef.current(null);
@@ -2078,7 +2141,7 @@ function Learn({
     return () => window.removeEventListener("keydown", back, true);
   }, [open]);
 
-  // OLLCP: a group takes the list's place, shown from its top; on the way back the first
+  // A group takes the list's place, shown from its top; on the way back the first
   // list stands where it was left and the keyboard is on the group it came from.
   const groupId = useId();
   const groupWas = useRef(groupAt);
@@ -2089,11 +2152,11 @@ function Learn({
   // A group opened from the list stands on an entry over the list's: its way back goes
   // back to that entry, so the history keeps no copy of the list over the group.
   const groupFromList = useRef(false);
-  const toGroup = (oll: number, byKey: boolean) => {
+  const toGroup = (id: string, byKey: boolean) => {
     groupsScroll.current = window.scrollY;
     groupByKey.current = byKey;
     groupFromList.current = true;
-    ollcp?.onGroup(oll);
+    index?.onGroup(id);
   };
   useLayoutEffect(() => {
     const was = groupWas.current;
@@ -2122,7 +2185,7 @@ function Learn({
     if (levelHere() === "group" || (groupFromList.current && depthHere() > 1)) {
       groupFromList.current = false;
       history.back();
-    } else ollcp?.onGroup(none);
+    } else index?.onGroup(none);
   };
   const leaveRef = useRef(leaveGroup);
   leaveRef.current = leaveGroup;
@@ -2200,11 +2263,11 @@ function Learn({
     </>
   );
   // The pages: the cases in the order of the list the person came from, group after
-  // group (OLLCP's groups are lists of their own).
+  // group (a set of groups: each group a list of its own).
   const listed = visibleGroups.flatMap((g) => g.cases);
   const neighbour = (
     step: -1 | 1,
-  ): { c: TrainerCaseData; oll: number | null } | null => {
+  ): { c: TrainerCaseData; group: string | null } | null => {
     if (!current) return null;
     // A search that leaves the open case out has no order for it: the whole list has.
     const list = listed.some((c) => c.id === current.id)
@@ -2212,12 +2275,12 @@ function Learn({
       : groups.flatMap((g) => g.cases);
     const at = list.findIndex((c) => c.id === current.id);
     const next = list[at + step];
-    if (next) return { c: next, oll: groupAt };
-    if (!ollcp || groupAt === null) return null;
-    const from = ollcp.groups.findIndex((g) => g.oll === groupAt);
-    const group = ollcp.groups[from + step];
+    if (next) return { c: next, group: groupAt };
+    if (!index || groupAt === null) return null;
+    const from = index.groups.findIndex((g) => g.id === groupAt);
+    const group = index.groups[from + step];
     const entry = group?.cases.at(step === 1 ? 0 : -1);
-    return group && entry ? { c: ollcpListed(entry), oll: group.oll } : null;
+    return group && entry ? { c: entry, group: group.id } : null;
   };
   const [beside, setBeside] = useState(false);
   const turnPage = (step: -1 | 1) => {
@@ -2228,8 +2291,8 @@ function Learn({
     setOpen(page.c.id);
     writeSession(caseKey(set), page.c.id);
     arrived.current = null;
-    if (page.oll !== groupAt) turnedTo.current = page.c.id;
-    replaceRoute(caseRoute(set, page.oll, page.c.id));
+    if (page.group !== groupAt) turnedTo.current = page.c.id;
+    replaceRoute(caseRoute(set, page.group, page.c.id));
     caseRoom.current?.scrollTo({ top: 0 });
   };
   usePageTurn(
@@ -2330,6 +2393,7 @@ function Learn({
         />
       </div>
     );
+    const table = algTable(set, c, (moves) => own.has(`${c.id}/${moves}`));
     const recognise = note && (
       <p data-part="train-recognise">{ru ? note.ru : note.en}</p>
     );
@@ -2417,7 +2481,7 @@ function Learn({
                 : "My view · show lesson"}
           </button>
         )}
-        {c.algs.length === 0 && ollcp?.loading ? (
+        {c.algs.length === 0 && index ? (
           // The group's algorithms are on their way: their room is kept, so nothing
           // under them moves when they come.
           <div data-part="train-algs-wait" aria-hidden="true">
@@ -2431,7 +2495,7 @@ function Learn({
             {pairFoot}
           </>
         ) : (
-          <>
+          <CaseTable table={table}>
             <SetupLine
               setup={caseSetup(set, c, myAlg(c, choices, set), (alg) =>
                 own.has(`${c.id}/${alg.moves}`),
@@ -2443,6 +2507,7 @@ function Learn({
               key={`${set}/${c.id}`}
               set={set}
               c={c}
+              held={table.held}
               choices={choices}
               words={words}
               from={mineAt(c)}
@@ -2459,7 +2524,7 @@ function Learn({
               undo={undoOwn?.caseId === c.id ? undoOwn.run : null}
             />
             {pairFoot}
-          </>
+          </CaseTable>
         )}
       </>
     );
@@ -2470,23 +2535,10 @@ function Learn({
     <div
       data-part="train-learn"
       data-open={current ? "" : undefined}
-      data-ollcp={ollcp ? "" : undefined}
+      data-ollcp={set === "ollcp" ? "" : undefined}
       onKeyDown={tabThroughCase}
     >
       <section data-part="train-cases" ref={caseList}>
-        {openGroup && (
-          // The way back to OLLCP's first list, in the form of the screen's own.
-          <Back
-            href={`#/train/${set}/learn`}
-            data-action="train-group-close"
-            onClick={(click) => {
-              click.preventDefault();
-              leaveGroup(null);
-            }}
-          >
-            {setWord(set)}
-          </Back>
-        )}
         {filterPlace && createPortal(filter, filterPlace)}
         {family === "f2l" && (
           <>
@@ -2531,29 +2583,39 @@ function Learn({
           </p>
         )}
         {levelOne && (
-          // OLLCP's groups, each the OLL set's own tile; a group opens in the list's place.
+          // The groups, each a tile; a group opens in the list's place.
           <ul data-part="train-case-list" data-level="groups">
-            {ollcp.groups.map((g) => (
-              <li key={g.oll} data-group={g.oll}>
+            {index.groups.map((g) => (
+              <li key={g.id} data-group={g.id}>
                 <button
                   type="button"
-                  id={`${groupId}-${g.oll}`}
-                  aria-label={groupName(g)}
-                  onClick={(click) => toGroup(g.oll, click.detail === 0)}
+                  id={`${groupId}-${g.id}`}
+                  aria-label={index.nameOf(g.id)}
+                  onClick={(click) => toGroup(g.id, click.detail === 0)}
                 >
-                  <Picture set="oll" stickers={g.stickers} />
+                  <Picture
+                    set={set === "vls" ? set : "oll"}
+                    stickers={g.stickers}
+                  />
                 </button>
                 {/* The name belongs to the picture: a press on it opens the group too. */}
-                <label data-part="train-pick" htmlFor={`${groupId}-${g.oll}`}>
-                  {groupName(g)}
+                <label data-part="train-pick" htmlFor={`${groupId}-${g.id}`}>
+                  {index.nameOf(g.id)}
                 </label>
               </li>
             ))}
           </ul>
         )}
         {openGroup && (
-          <h2 data-part="train-group-name" ref={groupTitle} tabIndex={-1}>
-            {groupName(openGroup)}
+          // Where the group's own sections carry its name (ZBLL's T 1, T 2 ...), it is said
+          // once, to those who hear the page.
+          <h2
+            data-part="train-group-name"
+            data-heard={visibleGroups.some((g) => g.name) ? "" : undefined}
+            ref={groupTitle}
+            tabIndex={-1}
+          >
+            {index?.nameOf(openGroup.id)}
           </h2>
         )}
         {(levelOne || switchSlot ? [] : visibleGroups).map((group) => (
@@ -2590,7 +2652,7 @@ function Learn({
                       type="checkbox"
                       ref={c.id === open ? openPick : undefined}
                       data-action="train-pick"
-                      aria-label={ollcp ? labelOf(c) : undefined}
+                      aria-label={index ? labelOf(c) : undefined}
                       // What a press does, for a pointer's tip and a screen reader.
                       title={selected.has(c.id) ? t.remove : t.add}
                       checked={selected.has(c.id)}
@@ -2676,7 +2738,7 @@ function Learn({
   );
 }
 
-/** Stands in an algorithm's place, unseen, while an OLLCP group loads: two lines' worth. */
+/** Stands in an algorithm's place, unseen, while a group loads: two lines' worth. */
 const WAITING_ALG = {
   moves: "R U R' U' R U R' U' R U R' U' R U",
   auf: 0,
@@ -2908,9 +2970,11 @@ export function Practice({
       cards: live.current.rows,
       attempts: live.current.attempts,
       now,
-      // OLLCP has no look-alikes of its own: its set id is none of theirs.
+      // The further sets have no look-alikes of their own.
       lookalikes:
-        set === "ollcp" ? new Map() : lookalikesFor(set as SetId, cases),
+        isGrouped(set) || set === "sb"
+          ? new Map()
+          : lookalikesFor(set as SetId, cases),
       // One order per local day.
       seed: Math.floor(
         (now - new Date(now).getTimezoneOffset() * 60_000) / 86_400_000,
@@ -3248,6 +3312,8 @@ export function Practice({
         (isF2l(set) ||
         isLastSlot(set) ||
         isBig(set) ||
+        // Between two blocks held one way: its picture says which way that is.
+        set === "sb" ||
         (set === "cmll" && !byPicture)
           ? 0
           : random4());

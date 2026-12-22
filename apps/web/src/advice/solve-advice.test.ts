@@ -137,6 +137,11 @@ describe("advice after a solve", () => {
     expect(advice.cross?.turns).toBeLessThanOrEqual(8);
     expect(advice.first?.slot).toBeDefined();
     expect(advice.next?.slot).not.toBe(advice.first?.slot);
+    // The second pair is weighed as the first is, unless the first brings it.
+    if (advice.next?.moves) {
+      expect(advice.next.seconds).toBeGreaterThan(0);
+      expect(advice.next.turns).toBeGreaterThan(0);
+    }
   });
 
   it("of two first pairs as quick, takes the one that leaves the better pair, and says why", async () => {
@@ -176,19 +181,11 @@ describe("advice after a solve", () => {
 
   it("puts the reason in one short line in both languages", () => {
     expect(
-      texts.en.advice.sameTime(
-        "FR",
-        "BR",
-        texts.en.advice.tieWhy.joined("FR", "BL"),
-      ),
-    ).toBe("FR or BR: same time; FR leaves BL's pair joined");
+      texts.en.advice.sameTime("BR", texts.en.advice.tieWhy.joined("FR", "BL")),
+    ).toBe("BR is as quick; FR leaves BL's pair joined");
     expect(
-      texts.ru.advice.sameTime(
-        "BL",
-        "FR",
-        texts.ru.advice.tieWhy.easy("BL", "FR"),
-      ),
-    ).toBe("BL или FR: время то же; BL оставляет лёгкую пару FR");
+      texts.ru.advice.sameTime("FR", texts.ru.advice.tieWhy.easy("BL", "FR")),
+    ).toBe("FR так же быстро; BL оставляет лёгкую пару FR");
   });
 
   it("names an X-cross missed only when it was at most a turn over the cross made", async () => {

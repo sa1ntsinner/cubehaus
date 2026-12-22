@@ -1,5 +1,7 @@
+import { fitGanClock, type GanTime } from "@cubehaus/hardware";
 import type { KPattern } from "cubing/kpuzzle";
 import { inPhoneApp } from "../phone-app";
+import type { GanOptions } from "./gan-cube";
 
 export type CubeReading =
   | { phase: "setup"; next?: string }
@@ -7,6 +9,7 @@ export type CubeReading =
   | {
       phase: "done";
       ms: number;
+      timingQuality?: "cube-clock";
       moves: readonly string[];
       offsets: readonly number[];
     };
@@ -68,10 +71,16 @@ export function cubeAttempt(initial: KPattern, scramble: string) {
   let previous = -Infinity;
   const moves: string[] = [];
   const offsets: number[] = [];
+  const samples: GanTime[] = [];
   return {
     read: () => current,
     position: () => trace?.join(" "),
-    move(token: string, at: number, reported?: KPattern): CubeReading {
+    move(
+      token: string,
+      at: number,
+      reported?: KPattern,
+      gan?: GanTime,
+    ): CubeReading {
       if (current.phase === "done" || current.phase === "invalid")
         return current;
       if (
@@ -93,17 +102,28 @@ export function cubeAttempt(initial: KPattern, scramble: string) {
       if (current.phase === "setup") return update(setup());
       start ??= at;
       moves.push(token);
+      if (gan) samples.push(gan);
       offsets.push(Math.round(at - start));
       if (!same(state, solved)) return update({ phase: "running" });
-      const ms = Math.round(at - start);
+      const fitted =
+        samples.length === moves.length ? fitGanClock(samples) : undefined;
+      const ms = (fitted ?? offsets).at(-1) ?? 0;
       current =
-        ms > 0 ? { phase: "done", ms, moves, offsets } : { phase: "invalid" };
+        ms > 0
+          ? {
+              phase: "done",
+              ms,
+              moves,
+              offsets: fitted ?? offsets,
+              ...(fitted ? { timingQuality: "cube-clock" as const } : {}),
+            }
+          : { phase: "invalid" };
       return current;
     },
   };
 }
 
-type Stream = EventTarget & {
+export type Stream = EventTarget & {
   name(): string | undefined;
   disconnect(): void;
   getPattern(): Promise<KPattern>;
@@ -111,6 +131,7 @@ type Stream = EventTarget & {
     listener: (event: {
       latestAlgLeaf: { toString(): string };
       timeStamp: number;
+      gan?: GanTime;
       pattern?: KPattern;
     }) => void,
   ): void;
@@ -152,7 +173,7 @@ export async function attachCube(
       if (closed) return;
       const token = event.latestAlgLeaf.toString();
       const before = run.read().phase;
-      const next = run.move(token, event.timeStamp, event.pattern);
+      const next = run.move(token, event.timeStamp, event.pattern, event.gan);
       if (next.phase === "invalid" || !faceTurn.test(token)) {
         lost();
         return;
@@ -184,7 +205,22 @@ export async function connectCube(
   scramble: string,
   onReading: (value: CubeReading) => void,
   signal: AbortSignal,
+  gan?: GanOptions,
 ) {
+  if (gan) {
+    const [{ ganStream }, { webDevice }, { nativeBluetooth }] =
+      await Promise.all([
+        import("./gan-cube"),
+        import("./bluetooth"),
+        import("./native-bluetooth"),
+      ]);
+    signal.throwIfAborted();
+    const device = await (inPhoneApp() ? nativeBluetooth : webDevice)(
+      signal,
+      "i4",
+    );
+    return attachCube(ganStream(device, gan), scramble, onReading, signal);
+  }
   if (inPhoneApp()) {
     const [{ nativeGiiKer }, { BleClient }] = await Promise.all([
       import("./native-smart-cube"),

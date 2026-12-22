@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { inPhoneApp } from "../phone-app";
+import { GanCapture } from "../hardware/gan-cube";
 import { Back } from "../screens/Back";
 import { Attempt, useRoomCube } from "./Attempt";
 import type { Trace } from "./coach";
@@ -9,6 +9,7 @@ import { TurnHistory } from "./TurnHistory";
 
 export function Practice({ ru, holdMs }: { ru: boolean; holdMs: number }) {
   const link = useRoomCube(false);
+  const [log] = useState(() => new GanCapture());
   const [memory] = useState(() =>
     roomMemory("practice", () => ({
       setItem() {},
@@ -22,9 +23,18 @@ export function Practice({ ru, holdMs }: { ru: boolean; holdMs: number }) {
   const [scramble, set] = useState("");
   const [history, remember] = useState<Trace[]>([]);
   const record = useCallback(
-    ({ ms, moves, offsets }: Omit<Trace, "scramble">) => {
+    ({ ms, moves, offsets, timingQuality }: Omit<Trace, "scramble">) => {
       remember((old) =>
-        [...old, { ms, moves, offsets, scramble }].slice(-limit),
+        [
+          ...old,
+          {
+            ms,
+            moves,
+            offsets,
+            scramble,
+            ...(timingQuality ? { timingQuality } : {}),
+          },
+        ].slice(-limit),
       );
     },
     [scramble],
@@ -53,17 +63,12 @@ export function Practice({ ru, holdMs }: { ru: boolean; holdMs: number }) {
   return (
     <main data-part="room" data-solo="" data-look="page" data-no-timer="">
       <Back href="#/">{ru ? "Таймер" : "Timer"}</Back>
-      <h1>{ru ? "Тренировка со смарт-кубом" : "Smart cube practice"} · 3×3</h1>
-      <p>
-        {inPhoneApp() ? "GiiKER 3×3" : "Web Bluetooth"} ·{" "}
-        {ru
-          ? "Подключите собранный куб. После скрамбла первый ход запустит таймер."
-          : "Connect a solved cube. The first turn after setup starts the timer."}
-      </p>
+      <h1>{ru ? "Тренировка со смарт-кубом" : "Smart cube practice"}</h1>
       {scramble ? (
         <Attempt
           key={round}
           solo
+          log={log}
           onTrace={record}
           link={link}
           memory={memory}

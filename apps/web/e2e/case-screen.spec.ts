@@ -78,6 +78,42 @@ for (const [width, height] of [
       }
     });
 
+test("a case's setup and algorithms are one table: the same columns and breaks in every row", async ({
+  browser,
+}) => {
+  const { context, page } = await phone(browser, { width: 390, height: 844 });
+  for (const at of ["coll/learn/c/coll-01230012", "f2l/learn/c/f2l-0011"]) {
+    await page.goto("about:blank");
+    await page.goto(`/?algorithms=1&lang=en#/train/${at}`);
+    await expect(algs(page).nth(5)).toBeVisible();
+    const rows = await page
+      .locator('[data-part="train-case"] [data-cells]')
+      .evaluateAll((all) =>
+        all.map((row) => {
+          const cells = [...row.children].map((c) => c.getBoundingClientRect());
+          const top = cells[0]?.top;
+          return {
+            left: Math.round(cells[0]?.left ?? 0),
+            columns: [...new Set(cells.map((c) => Math.round(c.left)))].sort(
+              (a, b) => a - b,
+            ),
+            first: cells.filter((c) => c.top === top).length,
+            moves: cells.length,
+          };
+        }),
+      );
+    const longest = rows.reduce((a, b) =>
+      b.columns.length > a.columns.length ? b : a,
+    );
+    for (const row of rows) {
+      expect(row.left).toBe(longest.left);
+      expect(row.columns).toEqual(longest.columns.slice(0, row.columns.length));
+      expect(row.first).toBe(Math.min(row.moves, longest.columns.length));
+    }
+  }
+  await context.close();
+});
+
 test("an algorithm is chosen by a tap, the setup follows it, and the starred one gives it back", async ({
   browser,
 }) => {

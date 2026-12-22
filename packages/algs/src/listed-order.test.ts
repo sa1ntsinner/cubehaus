@@ -9,9 +9,11 @@ import {
   loadSecondBlock,
   ranked,
   scoringSet,
+  type Variant,
 } from "./base";
 import reference from "./candidates/list29.json";
 import standard from "./candidates/list29-standard.json";
+import { scoreExecution } from "./execution";
 import { closeFrame } from "./family";
 import { layerGoal } from "./layer-key";
 import { trainerDefault } from "./list-order";
@@ -30,16 +32,15 @@ async function rows(set: SetName) {
 }
 
 for (const set of sets) {
-  it(`${set} keeps each reference writing at its original rank within the case`, async () => {
-    const listed = new Map<string, { id: string; rank?: number }>();
+  it(`${set} keeps each reference writing and the best rank per execution`, async () => {
+    const listed = new Map<string, { id: string; variant: Variant }>();
+    const first = new Map<Variant, number>();
     for (const c of await rows(set))
       for (const f of c.families)
         for (const v of f.variants)
           if (v.listed && !v.retired)
-            listed.set(v.moves, {
-              id: c.id,
-              ...(v.sourceRank ? { rank: v.sourceRank } : {}),
-            });
+            for (const { moves } of [v, ...(v.aliases ?? [])])
+              listed.set(moves, { id: c.id, variant: v });
     const adjustments =
       set === "cmll" || set === "sb" ? ["", "M", "M2", "M'"] : [""];
     const sources: SetName[] = [set];
@@ -50,11 +51,12 @@ for (const set of sets) {
       for (const { moves } of reference[source]) {
         const hit = adjustments
           .map((m) => listed.get(closeFrame(`${moves} ${m}`.trim())))
-          .find((v) => v?.rank);
+          .find((v) => v?.variant.sourceRank);
         expect.assert(hit, moves);
         const rank = (positions.get(hit.id) ?? 0) + 1;
         positions.set(hit.id, rank);
-        expect(hit.rank, moves).toBe(rank);
+        if (!first.has(hit.variant)) first.set(hit.variant, rank);
+        expect(hit.variant.sourceRank, moves).toBe(first.get(hit.variant));
       }
       if (source === "oll" || source === "pll")
         for (const { moves } of standard[source])
@@ -244,13 +246,27 @@ for (const set of sets) {
           const lead = family?.variants[0];
           const old = row?.families
             .flatMap((f) => f.variants)
-            .find((v) => v.moves === preferred);
+            .find(
+              (v) =>
+                v.moves === preferred ||
+                v.aliases?.some((a) => a.moves === preferred),
+            );
           expect.assert(family && lead && old, id);
+          const angle =
+            old.moves === preferred
+              ? old.auf
+              : old.aliases?.find((a) => a.moves === preferred)?.auf;
+          expect.assert(angle !== undefined, id);
+          const exact = scoreExecution(preferred, {
+            set,
+            before: angle,
+            after: 0,
+          });
           const change =
             id !== "pll-01322031" &&
             lead.moves !== preferred &&
             (family.variants.includes(old) ||
-              lead.seconds <= old.seconds * 1.03);
+              lead.seconds <= exact.seconds * 1.03);
           expect(row?.preferred, id).toBe(change ? lead.moves : preferred);
           expect(MAIN_BEFORE_LIST_ORDER[id], id).toBe(
             change ? preferred : undefined,
@@ -270,9 +286,9 @@ for (const set of sets) {
           expect(family, c.id).toBeDefined();
           for (const v of f.variants)
             expect(
-              family?.variants.some(
-                (x) => x.moves === v.moves && x.auf === v.auf,
-              ),
+              family?.variants
+                .flatMap((x) => [x, ...(x.aliases ?? [])])
+                .some((x) => x.moves === v.moves && x.auf === v.auf),
               `${c.id} ${v.moves}`,
             ).toBe(true);
         }

@@ -1,207 +1,212 @@
 /*
- * Better options (advice/SolveAdvice.tsx, DESIGN.md section 8b): a calm section under
- * the solve's notes. One line a step: its name, the better moves, what they cost beside
- * the person's own, and what they use. Words on the ground, nothing boxed; the moves in
- * the house's mono, as the trainers write them.
+ * The analysis of a solve (advice/SolveAdvice.tsx, DESIGN.md section 8b) on the solve
+ * window's plate: one table. The step's name, its moves and one figure stand on the same
+ * edges in every row, the moves in the cells of the case screen's table (alg-cells.ts), in
+ * one ink. What an open row says stands on the same columns.
  */
-[data-part="solve-advice"] {
-  grid-column: 1 / -1;
-  margin-top: var(--s3);
+[data-part="advice-lines"] {
+  /* The text size goes part of the way: the columns hold. */
+  --face: calc(15px * min(var(--ts, 1), 1.15));
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: var(--s2);
-  min-width: 0;
-}
-[data-part="solve-advice"] > h2 {
-  position: relative;
-  min-width: 0;
+  /* A name's column never narrower than the words an open row brings; the edge's padding
+     is the last column's. */
+  grid-template-columns:
+    minmax(calc(5.2em + var(--s3)), max-content) minmax(0, 1fr)
+    max-content calc(16px + var(--s3));
+  column-gap: var(--s3);
   margin: 0;
-  font-size: calc(15px * var(--ts, 1));
-  font-weight: 600;
-  color: var(--dim);
+  padding: 0;
+  font: 400 var(--face) / 1.4 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+  /* Closes the last row where the plate is taller than its steps; on the plate's own edge
+     it is out of sight. */
+  box-shadow: 0 1px var(--plate-line);
 }
-/* Closed, one line of one height whatever it says (working, done, clean): nothing under
-   it moves when the advice comes in. Its title, then the steps that have a line. */
-:is([data-action="advice-open"], [data-part="advice-head"]) {
+[data-part="advice-lines"] > li,
+[data-part="advice-row"],
+[data-part="advice-detail"] {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+[data-part="advice-lines"] > li + li {
+  border-block-start: 1px solid var(--plate-line);
+}
+[data-part="advice-row"] {
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
+  align-content: center;
+  align-items: baseline;
   width: 100%;
-  height: 44px;
+  min-height: 42px;
   margin: 0;
-  padding: 0 var(--s3);
+  padding: 10px var(--s3);
   border: 0;
-  border-radius: var(--field-r);
   background: none;
-  box-shadow: inset 0 0 0 1px var(--plate-line);
+  color: var(--ink);
   font: inherit;
-  color: inherit;
   text-align: start;
-  white-space: nowrap;
 }
-[data-action="advice-open"] {
+button[data-part="advice-row"] {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 120ms ease;
 }
-[data-action="advice-open"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-[data-part="advice-title"] {
-  flex: none;
-  color: var(--ink);
-}
-[data-part="advice-summary"] {
-  min-width: 0;
-  font-weight: 400;
-  color: var(--dim);
-}
-[data-part="advice-summary"][data-clean] {
-  color: var(--pb);
-  font-weight: 600;
-}
-[data-part="advice-fold"] {
-  display: inline-flex;
-  flex: none;
-  margin-inline-start: auto;
-  color: var(--dim);
-}
-[data-part="advice-fold"] > svg {
-  width: 16px;
-  height: 16px;
-  transition: rotate 160ms var(--ease);
-}
-[data-action="advice-open"][aria-expanded="true"]
-  [data-part="advice-fold"]
-  > svg {
-  rotate: 180deg;
+button[data-part="advice-row"]:active,
+[data-part="advice-lines"] > li[data-open] {
+  background: var(--line);
 }
 @media (hover: hover) {
-  [data-action="advice-open"]:hover [data-part="advice-summary"],
-  [data-action="advice-open"]:hover [data-part="advice-fold"] {
-    color: var(--ink);
+  button[data-part="advice-row"]:hover {
+    background: var(--line);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  [data-part="advice-fold"] > svg {
-    transition: none;
-  }
-}
-/* Where the longest summary does not fit beside the title (large text, a narrow
-   phone; SolveAdvice.tsx counts it before any advice comes): the title on its line,
-   the summary under it, the chevron beside both. The height is the count's, whatever
-   comes in, and the words are never cut. */
-[data-part="solve-advice"][data-lines]
-  :is([data-action="advice-open"], [data-part="advice-head"]) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-content: center;
-  column-gap: var(--s2);
-  height: auto;
-  line-height: 1.35;
-  min-height: calc(var(--advice-lines) * 1lh + 2 * var(--s3));
-  white-space: normal;
-}
-[data-part="solve-advice"][data-lines="2"] {
-  --advice-lines: 2;
-}
-[data-part="solve-advice"][data-lines="3"] {
-  --advice-lines: 3;
-}
-[data-part="solve-advice"][data-lines="4"] {
-  --advice-lines: 4;
-}
-/* At its own width, as in one line: it is measured for the count. */
-[data-part="solve-advice"][data-lines] [data-part="advice-title"] {
-  grid-area: 1 / 1;
-  justify-self: start;
-}
-[data-part="solve-advice"][data-lines] [data-part="advice-summary"] {
-  grid-area: 2 / 1;
-}
-[data-part="solve-advice"][data-lines] [data-part="advice-fold"] {
-  grid-area: 1 / 2 / 3 / 3;
-  align-self: center;
-  margin-inline-start: 0;
-}
-/* The shortest phone, and any on its side, has no line to spare: where the two do not fit one line, the title
-   alone, whole; the open list says the rest. */
-@media (max-width: 359px) and (max-height: 600px),
-  (orientation: landscape) and (max-height: 500px) {
-  [data-part="solve-advice"][data-lines]
-    :is([data-action="advice-open"], [data-part="advice-head"]) {
-    display: flex;
-    height: 44px;
-    min-height: 0;
-    padding-block: 0;
-  }
-  [data-part="solve-advice"][data-lines] [data-part="advice-summary"] {
-    display: none;
-  }
-  [data-part="solve-advice"][data-lines] [data-part="advice-fold"] {
-    margin-inline-start: auto;
-  }
-}
-/* Every summary at its longest, unseen, measured for the count above. */
-[data-part="advice-probe"] {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  width: max-content;
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-  pointer-events: none;
-  white-space: nowrap;
-  font-weight: 400;
-}
-[data-part="advice-lines"] {
-  padding-inline: var(--s3);
-  display: grid;
-  row-gap: var(--s3);
-  margin: 0;
-  padding-block: 0;
-  list-style: none;
-}
-[data-part="advice-lines"] > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 2px;
-  min-width: 0;
+button[data-part="advice-row"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+  border-radius: var(--r-control);
 }
 [data-part="advice-label"] {
-  font-weight: 600;
-}
-/* The cross under an xcross that leads: there if wanted, not read first. */
-[data-step="cross-alone"] {
-  color: var(--dim);
-}
-[data-step="cross-alone"] > [data-part="advice-label"] {
-  font-weight: 400;
+  font-weight: 500;
+  white-space: nowrap;
 }
 [data-part="advice-moves"] {
   font-family: var(--font-mono);
   font-feature-settings: "ss03";
-  word-spacing: -0.25ch;
-  overflow-wrap: anywhere;
+  line-height: 1.5;
 }
-[data-part="advice-cost"],
-[data-part="advice-note"] {
+[data-part="advice-moves"][data-cells] {
+  display: grid;
+  grid-template-columns: repeat(var(--cells, 8), var(--cell, 2.55ch));
+  white-space: nowrap;
+}
+[data-part="advice-cost"] {
+  min-width: 3.1em;
   color: var(--dim);
-  font-size: calc(14px * var(--ts, 1));
-  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
 }
-/* Wide: the name in its own column, the moves and their cost beside it. */
-@media (min-width: 700px) {
-  [data-part="advice-lines"] > li {
-    grid-template-columns: 11rem minmax(0, 1fr);
-    column-gap: var(--s4);
+/* What it saves over the person's own way. */
+[data-part="advice-cost"][data-saves] {
+  color: var(--pb);
+}
+[data-part="advice-row"] > [data-part="chevron"] {
+  align-self: start;
+  width: 16px;
+  height: 16px;
+  margin-block-start: calc((1.4 * var(--face) - 16px) / 2);
+  color: var(--dim);
+  transition: rotate 160ms ease;
+}
+[data-part="advice-row"][aria-expanded="true"] > [data-part="chevron"] {
+  rotate: 180deg;
+}
+
+/* ---- how the cube is held for a cross: a sticker of the colour in front, the cross's
+   own colour along its foot ---- */
+[data-part="advice-front"] {
+  --front: var(--pz-F);
+  --bottom: var(--front);
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-inline-start: 8px;
+  border-radius: 3px;
+  background: linear-gradient(var(--front) 0 9px, var(--bottom) 9px);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+  vertical-align: -2px;
+}
+[data-part="advice-front"][data-face="U"] {
+  --front: var(--pz-U);
+}
+[data-part="advice-front"][data-bottom="U"] {
+  --bottom: var(--pz-U);
+}
+[data-part="advice-front"][data-face="F"] {
+  --front: var(--pz-F);
+}
+[data-part="advice-front"][data-bottom="F"] {
+  --bottom: var(--pz-F);
+}
+[data-part="advice-front"][data-face="R"] {
+  --front: var(--pz-R);
+}
+[data-part="advice-front"][data-bottom="R"] {
+  --bottom: var(--pz-R);
+}
+[data-part="advice-front"][data-face="B"] {
+  --front: var(--pz-B);
+}
+[data-part="advice-front"][data-bottom="B"] {
+  --bottom: var(--pz-B);
+}
+[data-part="advice-front"][data-face="L"] {
+  --front: var(--pz-L);
+}
+[data-part="advice-front"][data-bottom="L"] {
+  --bottom: var(--pz-L);
+}
+[data-part="advice-front"][data-face="D"] {
+  --front: var(--pz-D);
+}
+[data-part="advice-front"][data-bottom="D"] {
+  --bottom: var(--pz-D);
+}
+
+/* ---- an open row: the same columns, the names quiet ---- */
+[data-part="advice-detail"] {
+  padding-block-end: var(--s1);
+}
+[data-part="advice-detail"] > [data-part="advice-row"] {
+  min-height: 0;
+  padding-block: 0 var(--s2);
+}
+[data-part="advice-detail"] [data-part="advice-label"] {
+  color: var(--dim);
+  font-weight: 400;
+}
+
+/* ---- a whole solve in sight at once: lower rows under a pointer, and on a phone on its
+   side; a plan's few steps are as tall as the cells they stand in for ---- */
+@media (min-width: 700px) and (pointer: fine),
+  (orientation: landscape) and (max-height: 500px) {
+  [data-part="advice-row"] {
+    min-height: 36px;
+    padding-block: 7px;
   }
-  [data-part="advice-lines"] > li > :not([data-part="advice-label"]) {
-    grid-column: 2;
+  [data-part="advice-lines"]:not(:has(> :nth-child(6)))
+    > li
+    > [data-part="advice-row"] {
+    min-height: 48px;
+  }
+}
+
+/* ---- a narrow plate: the moves under the name, on one edge, in every row alike ---- */
+@container analysis (max-width: 420px) {
+  [data-part="advice-row"] {
+    row-gap: 1px;
+    min-height: 44px;
+    padding-block: var(--s2);
+  }
+  [data-part="advice-row"] > [data-part="advice-label"] {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+  [data-part="advice-row"] > [data-part="advice-cost"] {
+    grid-area: 1 / 3;
+  }
+  [data-part="advice-row"] > [data-part="chevron"] {
+    grid-area: 1 / 4;
+  }
+  [data-part="advice-row"]
+    > :is([data-part="advice-moves"], [data-part="advice-facts"]) {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+}
+@media (max-height: 600px) {
+  @container analysis (max-width: 420px) {
+    [data-part="advice-row"] {
+      row-gap: 0;
+      padding-block: 5px 6px;
+    }
   }
 }

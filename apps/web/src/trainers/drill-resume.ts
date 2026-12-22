@@ -111,10 +111,14 @@ export function decodeDrill(
 }
 
 export function preferVariant<
-  T extends { moves: string; variant: { moves: string } },
+  T extends {
+    moves: string;
+    variant: { moves: string; aliases?: readonly { moves: string }[] };
+  },
 >(ways: T[], preferred: string | undefined) {
   const chosen =
     preferred &&
-    ways.find((x) => x.moves === preferred || x.variant.moves === preferred);
+    (ways.find((x) => x.moves === preferred || x.variant.moves === preferred) ??
+      ways.find((x) => x.variant.aliases?.some((a) => a.moves === preferred)));
   return chosen ? [chosen, ...ways.filter((x) => x !== chosen)] : ways;
 }

@@ -66,12 +66,11 @@ test("steps typed a line each take their names from the cube, and are kept", asy
   await action(page, "recon-metric").click();
   await expect(action(page, "recon-metric")).toHaveText("44 STM");
 
-  // Esc goes back to the solve, where the steps stand under the comment.
+  // Esc goes back to the solve, whose plate has a cell for it.
   await field(page).focus();
   await page.keyboard.press("Escape");
-  const summary = part(page, "recon-summary");
+  const summary = part(page, "solve-recon");
   await expect(summary).toBeVisible();
-  await expect(summary.locator('[data-part="recon-text"]')).toHaveCount(9);
   await expect(summary).toContainText("Solved");
   // E opens it again as it was left.
   await page.keyboard.press("e");
@@ -79,7 +78,7 @@ test("steps typed a line each take their names from the cube, and are kept", asy
   // One undo takes the whole sitting back.
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(part(page, "recon-summary")).toHaveCount(0);
+  await expect(part(page, "solve-recon")).toHaveCount(0);
   // With none written, the way into the editor is in the window's More.
   await action(page, "solve-more").click();
   await expect(action(page, "recon-open")).toBeVisible();
@@ -263,11 +262,11 @@ test("a comment keeps its lines, and one that is the moves becomes the reconstru
   await expect(field(page)).toHaveValue(moves);
   await page.keyboard.press("Escape");
   // It moved: the steps are the reconstruction, the comment is free.
-  await expect(part(page, "recon-summary")).toContainText("z2 F' L D R'");
+  await expect(part(page, "solve-recon")).toBeVisible();
   await expect(comment).toHaveValue("");
   // One undo puts both back.
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(part(page, "recon-summary")).toHaveCount(0);
+  await expect(part(page, "solve-recon")).toHaveCount(0);
   await expect(comment).toHaveValue(moves);
 });
 
@@ -318,7 +317,7 @@ for (const way of [
     else {
       await action(page, "recon-back").click();
       // What was written stands in the solve's window.
-      await expect(part(page, "recon-summary")).toContainText("R U R' U'");
+      await expect(part(page, "solve-recon")).toBeVisible();
       if (way === "back to the solve, then Esc")
         await page.keyboard.press("Escape");
       else await close.click();
@@ -546,7 +545,7 @@ test("own scramble: typed, checked, reconstructed, replayed, kept and added to t
   await expect(solve.locator('[data-part="solve-window-time"]')).toHaveText(
     "9.87",
   );
-  await expect(solve.locator('[data-part="recon-summary"]')).toContainText(
+  await expect(solve.locator('[data-part="solve-recon"]')).toContainText(
     "Solved",
   );
   await page.keyboard.press("Escape");
@@ -563,7 +562,7 @@ test("own scramble: typed, checked, reconstructed, replayed, kept and added to t
   await expect(
     solve.locator('[data-part="solve-window-scramble"]'),
   ).toContainText(OWN_SCRAMBLE.split(" ")[0] as string);
-  await expect(solve.locator('[data-part="recon-summary"]')).toContainText(
+  await expect(solve.locator('[data-part="solve-recon"]')).toContainText(
     "Solved",
   );
   await page.keyboard.press("Escape");

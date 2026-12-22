@@ -1,10 +1,11 @@
 import { QIYI_COMPANY_ID } from "@cubehaus/hardware";
+import { advertAddress, prefixes, type ScanKind } from "./ble-scan";
 import type { BleDevice } from "./bluetooth";
 
 /** CoreBluetooth in the Capacitor app, including QiYi manufacturer data. */
 export async function nativeBluetooth(
-  namePrefixes: string[],
   signal: AbortSignal,
+  kind: ScanKind = "timer",
 ): Promise<BleDevice> {
   const { BleClient } = await import("@capacitor-community/bluetooth-le");
   try {
@@ -27,19 +28,34 @@ export async function nativeBluetooth(
   const abort = () => reject(signal.reason);
   signal.addEventListener("abort", abort, { once: true });
   const timeout = setTimeout(
-    () => reject(new DOMException("No timer found", "NotFoundError")),
+    () => reject(new DOMException("No device found", "NotFoundError")),
     20_000,
   );
+  const cube = kind === "i4";
+  let candidate: ScanResult | undefined;
+  let ganMac: string | null = null;
+  let fallback: ReturnType<typeof setTimeout> | undefined;
   let found: Awaited<typeof promise>;
   try {
-    // Scan results carry the advertisement; picking the first timer also works on iPad.
-    void BleClient.requestLEScan({}, (result) => {
-      const name = result.localName ?? result.device.name ?? "";
-      if (namePrefixes.some((prefix) => name.startsWith(prefix)))
-        resolve(result);
+    void BleClient.requestLEScan({ allowDuplicates: cube }, (result) => {
+      if (candidate && result.device.deviceId !== candidate.device.deviceId)
+        return;
+      if (!candidate) {
+        const name = result.localName ?? result.device.name ?? "";
+        if (!prefixes[kind].some((prefix) => name.startsWith(prefix))) return;
+        if (!cube) {
+          resolve(result);
+          return;
+        }
+        candidate = result;
+        fallback = setTimeout(() => resolve(result), 3000);
+      }
+      ganMac ??= advertAddress(Object.entries(result.manufacturerData ?? {}));
+      if (ganMac) resolve(candidate);
     }).catch(reject);
     found = await promise;
   } finally {
+    clearTimeout(fallback);
     clearTimeout(timeout);
     signal.removeEventListener("abort", abort);
     await BleClient.stopLEScan().catch(() => {});
@@ -49,8 +65,15 @@ export async function nativeBluetooth(
   const { deviceId } = found.device;
   let onDisconnect: (() => void) | undefined;
   await BleClient.connect(deviceId, () => onDisconnect?.());
+  if (signal.aborted) {
+    await BleClient.disconnect(deviceId).catch(() => {});
+    signal.throwIfAborted();
+  }
   const advert = found.manufacturerData?.[QIYI_COMPANY_ID];
+  let withResponse: boolean | undefined;
   return {
+    id: deviceId,
+    ganMac,
     name: found.localName ?? found.device.name ?? "",
     advert: advert
       ? new Uint8Array(
@@ -74,7 +97,23 @@ export async function nativeBluetooth(
           ),
       );
     },
-    write(service, characteristic, value) {
+    async write(service, characteristic, value) {
+      if (cube && withResponse === undefined) {
+        const services = await BleClient.getServices(deviceId);
+        const props = services
+          .find((s) => s.uuid.toLowerCase() === service)
+          ?.characteristics.find(
+            (c) => c.uuid.toLowerCase() === characteristic,
+          )?.properties;
+        withResponse = props?.write ?? true;
+      }
+      if (withResponse)
+        return BleClient.write(
+          deviceId,
+          service,
+          characteristic,
+          new DataView(value.buffer, value.byteOffset, value.byteLength),
+        );
       return BleClient.writeWithoutResponse(
         deviceId,
         service,

@@ -76,3 +76,16 @@ describe("PLL prediction", () => {
           }
   });
 });
+
+it("sets up the same prediction when the chosen algorithms finish in another hold", async () => {
+  const oll = (await loadTrainerSet("oll")).find((c) => c.label === "OLL 27")
+    ?.algs[0];
+  // Any PLL writing that ends in another hold; which case has one depends on the lists.
+  const aa = (await loadTrainerSet("pll"))
+    .flatMap((c) => c.algs)
+    .find((a) => heldAlg(a.moves) !== a.moves);
+  if (!aa || !oll) throw Error("Missing cases");
+  const expected = predictTask(oll.moves, heldAlg(aa.moves), 1);
+  expect(predictTask(oll.moves, aa.moves, 1)).toEqual(expected);
+  expect(predictTask(`${oll.moves} x`, aa.moves, 1)).toEqual(expected);
+});

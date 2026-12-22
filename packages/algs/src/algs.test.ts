@@ -127,7 +127,10 @@ describe("trainer sets", () => {
     ).toEqual(["H", "T", "Ua", "Ub", "Y", "Z"]);
     for (const c of cases) {
       expect(c.algs.length, c.label).toBeGreaterThanOrEqual(1);
-      const kept = [...c.algs, ...(c.retiredAlgs ?? [])].map((a) => a.moves);
+      const kept = [...c.algs, ...(c.retiredAlgs ?? [])].flatMap((a) => [
+        a.moves,
+        ...(a.aliases ?? []),
+      ]);
       for (const m of curated("pll")[c.label] ?? [])
         expect(kept).toContain(m.replaceAll("2'", "2"));
       const key = c.id.slice(4);

@@ -658,7 +658,7 @@ test("last slot: two inserts, each learnt, drilled and reviewed", async ({
   await expect(page).toHaveURL(/#\/train\/ls-right\/learn$/);
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(26);
   // A case: its top as it is read, and beside it the cube from above the slot.
-  await addCase(page, "LS-R 1");
+  await addCase(page, "WV 1");
   await expect(
     part(page, "train-case").locator('svg[data-part="case-diagram"]'),
   ).toHaveCount(2);
@@ -668,15 +668,15 @@ test("last slot: two inserts, each learnt, drilled and reviewed", async ({
   await expect(
     action(page, "train-alg").first().locator('[data-part="train-moves"]'),
   ).toHaveText(/^[RUF'2\s]+$/);
-  // LS-R 14 looks like LS-R 1; LS-R 2 like neither.
-  await addCase(page, "LS-R 2");
-  await addCase(page, "LS-R 14");
-  await reviewInOrder(page, ["LS-R 1", "LS-R 14", "LS-R 2"]);
+  // WV 14 looks like WV 1; WV 2 like neither.
+  await addCase(page, "WV 2");
+  await addCase(page, "WV 14");
+  await reviewInOrder(page, ["WV 1", "WV 14", "WV 2"]);
   // Drilled by picture, then by a scramble that leads to the case.
   await drawFrom(page, "mine");
   await expect(page).toHaveURL(/#\/train\/ls-right\/drill$/);
   await attempt(page);
-  await expect(part(page, "train-label")).toHaveText(/^LS-R (1|2|14)$/);
+  await expect(part(page, "train-label")).toHaveText(/^WV (1|2|14)$/);
   await page.keyboard.press("Space");
   await drillBy(page, "scramble");
   await expect(part(page, "train-scramble")).toHaveAttribute(

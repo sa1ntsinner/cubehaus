@@ -7,11 +7,12 @@ export const limit = 100;
 export function practiceFile(traces: readonly Trace[]) {
   return JSON.stringify({
     format,
-    solves: traces.map(({ scramble, moves, offsets, ms }) => ({
+    solves: traces.map(({ scramble, moves, offsets, ms, timingQuality }) => ({
       scramble,
       moves,
       offsets,
       ms,
+      timingQuality,
     })),
   });
 }
@@ -33,32 +34,35 @@ export async function readPractice(text: string): Promise<Trace[]> {
     throw invalid;
   const { cube3x3x3 } = await import("cubing/puzzles");
   const solved = (await cube3x3x3.kpuzzle()).defaultPattern();
-  return data.solves.map(({ scramble, moves, offsets, ms }: Trace) => {
-    if (
-      typeof scramble !== "string" ||
-      scramble.length > 500 ||
-      !scramble.split(/\s+/).every(turn) ||
-      !Array.isArray(moves) ||
-      moves.length < 2 ||
-      moves.length > 1000 ||
-      !moves.every(turn) ||
-      !Array.isArray(offsets) ||
-      offsets.length !== moves.length ||
-      offsets[0] !== 0 ||
-      offsets.at(-1) !== ms ||
-      !offsets.every(Number.isSafeInteger)
-    )
-      throw invalid;
-    const run = cubeAttempt(solved.applyAlg(scramble), scramble);
-    for (const [i, move] of moves.entries()) {
-      const at = offsets[i];
+  return data.solves.map(
+    ({ scramble, moves, offsets, ms, timingQuality }: Trace) => {
       if (
-        at === undefined ||
-        run.move(move, at).phase !==
-          (i === moves.length - 1 ? "done" : "running")
+        (timingQuality !== undefined && timingQuality !== "cube-clock") ||
+        typeof scramble !== "string" ||
+        scramble.length > 500 ||
+        !scramble.split(/\s+/).every(turn) ||
+        !Array.isArray(moves) ||
+        moves.length < 2 ||
+        moves.length > 1000 ||
+        !moves.every(turn) ||
+        !Array.isArray(offsets) ||
+        offsets.length !== moves.length ||
+        offsets[0] !== 0 ||
+        offsets.at(-1) !== ms ||
+        !offsets.every(Number.isSafeInteger)
       )
         throw invalid;
-    }
-    return { scramble, moves, offsets, ms };
-  });
+      const run = cubeAttempt(solved.applyAlg(scramble), scramble);
+      for (const [i, move] of moves.entries()) {
+        const at = offsets[i];
+        if (
+          at === undefined ||
+          run.move(move, at).phase !==
+            (i === moves.length - 1 ? "done" : "running")
+        )
+          throw invalid;
+      }
+      return { scramble, moves, offsets, ms, timingQuality };
+    },
+  );
 }

@@ -95,7 +95,6 @@ describe("settings", () => {
       cross: "any",
       crossColours: null,
       advice: true,
-      adviceOpen: false,
     });
   });
 

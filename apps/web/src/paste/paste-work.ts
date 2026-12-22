@@ -28,13 +28,13 @@ export type ReadMatch = PasteMatch & {
   of: number;
   /** A way the base does not know for the case. */
   fresh: boolean;
-  /** The very moves are already among the base's. */
+  /** This spelling is a live choice or an alias of one. */
   known: boolean;
   /** Already among the person's own for the case. */
   mine: boolean;
   /** The estimated time of the case's current pick: the person's choice, else the base's main. */
   current: number | null;
-  /** These very moves are the case's current pick. */
+  /** This execution is the case's current pick. */
   main: boolean;
 };
 type Read<R> = R extends PasteRow
@@ -90,27 +90,37 @@ async function weigh(
 ): Promise<ReadMatch> {
   const c = await entryOf(m.set, m.caseId);
   const families = c ? live(c) : [];
-  const variants = families.flatMap((f) => f.variants);
+  const variants = families.flatMap((f) =>
+    f.variants.filter((v) => !v.retired),
+  );
+  const lookup = (moves: string) =>
+    variants.find((v) => v.moves === moves) ??
+    variants.find((v) => v.aliases?.some((a) => a.moves === moves));
+  const known = lookup(m.moves);
   const id = familyId(m.moves, c);
-  const fresh = !families.some((f) => f.id === id);
-  const chosen = choices[`${m.set}/${m.caseId}`] ?? c?.preferred;
+  const fresh = !known && !families.some((f) => f.id === id);
+  const saved = choices[`${m.set}/${m.caseId}`] ?? c?.preferred;
+  const personal = (moves: string) =>
+    own.some(
+      (o) => o.set === m.set && o.caseId === m.caseId && o.moves === moves,
+    );
+  const mine = personal(m.moves);
+  const chosen = saved && !personal(saved) ? lookup(saved) : undefined;
   const current =
-    chosen === undefined
+    saved === undefined
       ? m.bestSeconds
-      : (variants.find((v) => v.moves === chosen)?.seconds ??
-        (await timeOf(m.set, m.caseId, chosen)) ??
+      : (chosen?.seconds ??
+        (await timeOf(m.set, m.caseId, saved)) ??
         m.bestSeconds);
   return {
     ...m,
     moveCount: metricsOf(m.moves).moves,
     of: families.length + (fresh ? 1 : 0),
     fresh,
-    known: variants.some((v) => v.moves === m.moves && !v.retired),
-    mine: own.some(
-      (o) => o.set === m.set && o.caseId === m.caseId && o.moves === m.moves,
-    ),
+    known: !!known,
+    mine,
     current,
-    main: chosen !== undefined && chosen === m.moves,
+    main: saved === m.moves || (!mine && !!chosen && known === chosen),
   };
 }
 

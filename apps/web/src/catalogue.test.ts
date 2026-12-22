@@ -1,6 +1,19 @@
 import { trainerSet } from "@cubehaus/algs";
+import { loadZbll } from "@cubehaus/algs/more";
 import { expect, test } from "vitest";
 import { catalogueGroups, previewFace } from "./catalogue";
+
+test("ZBLL: the tiles under one corner case differ by their edges alone", async () => {
+  for (const shape of await loadZbll())
+    for (const group of catalogueGroups("zbll", shape.cases, false)) {
+      const corners = group.cases.map((c) =>
+        [0, 2, 6, 8, 9, 11, 12, 14, 15, 17, 18, 20]
+          .map((i) => (previewFace("zbll", c) ?? "")[i])
+          .join(""),
+      );
+      expect(new Set(corners).size, group.name ?? "").toBe(1);
+    }
+});
 
 for (const set of ["coll", "cmll"] as const)
   test(`${set} has a consistent recognition angle per shape`, () => {

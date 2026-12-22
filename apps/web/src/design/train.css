@@ -121,22 +121,30 @@ main[data-part="train"] [data-action="train-set-open"] {
 }
 
 /* ---- every puzzle's sets ----
-   On a phone a sheet, two sets to a line; with a pointer a table under its plate, a
-   puzzle to a column. */
-[data-part="train-set-puzzle"] {
-  margin: var(--s6) 0 var(--s1);
-  font-size: calc(17px * var(--ts, 1));
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--ink);
+   On a phone a sheet: one table, a puzzle's name at the left of its sets, two to a line.
+   With a pointer the table hangs under its plate, a puzzle to a column. */
+[data-part="train-set-group"] {
+  display: grid;
+  grid-template-columns: 5.25rem minmax(0, 1fr);
+  column-gap: var(--s3);
+  padding: var(--s1) 0;
+  border-top: 1px solid var(--line);
 }
-[data-part="train-set-group"]:first-of-type > [data-part="train-set-puzzle"] {
-  margin-top: 0;
+[data-part="train-set-group"]:first-of-type {
+  border-top: 0;
+}
+[data-part="train-set-puzzle"] {
+  margin: 0;
+  padding: 11px 0;
+  font-size: calc(15px * min(var(--ts, 1), 1.15));
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
 }
 [data-part="train-set-list"] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: var(--s4);
+  column-gap: var(--s3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -207,8 +215,14 @@ main[data-part="train"] [data-action="train-set-open"] {
   dialog[data-part="train-set-sheet"] > [data-action="dialog-close"] {
     display: none;
   }
+  [data-part="train-set-group"] {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
   [data-part="train-set-puzzle"] {
-    margin-top: 0;
+    padding: 0 0 var(--s1);
+    white-space: nowrap;
   }
   [data-part="train-set-list"] {
     grid-template-columns: auto;
@@ -378,9 +392,6 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
     grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   }
 }
-[data-action="train-group-close"] {
-  margin-bottom: var(--s3);
-}
 /* The way to paste one's own algorithms, under the cases. */
 [data-part="train-paste"] {
   margin: var(--s6) 0 0;
@@ -548,16 +559,32 @@ main[data-part="train"]
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
-/* The setup, then every algorithm of the case, on one grid: a name or the star, the moves,
-   the count. The chosen row is lit; the rest are offers, a step quieter. */
+/* The setup and every algorithm of the case are one table. Its columns never move: the star,
+   the turn of the top before the moves, the moves, a control. The moves stand in cells of
+   one width, the same number to a line, so they line up down the whole list and every row
+   breaks at the same place (owner, 2026-12-22: ragged edges, two kinds of row, gaps of
+   three widths and a colour per move read as porridge). One ink; the chosen row is lit. */
 [data-part="train-setup"],
 main[data-part="train"] [data-action="train-alg"] {
   display: grid;
   align-items: baseline;
   min-height: 44px;
-  padding: 10px var(--s3);
+  padding: var(--s2) var(--s3);
   border-radius: 8px;
   text-align: start;
+}
+[data-part="train-table"] {
+  container-type: inline-size;
+  /* The size follows the text's part of the way, and gives way on a narrow screen. */
+  --face: min(calc(15px * min(var(--ts, 1), 1.15)), 4.5cqi);
+  /* From a letter of the moves' face (0.6 em): the turn of the top, wide enough for the
+     word Setup over it, and a turn of the whole cube where some algorithm starts so. */
+  --auf: max(36px, 1.5 * var(--face));
+  --before: var(--auf);
+  &[data-held] {
+    --auf: calc(1.5 * var(--face));
+    --before: calc(3.25 * var(--face));
+  }
 }
 /* The words stand on the page's edge; only a lit row's ground reaches past it. */
 [data-part="train-setup"],
@@ -565,19 +592,29 @@ main[data-part="train"] [data-action="train-alg"] {
   width: calc(100% + 2 * var(--s3));
   margin-inline: calc(-1 * var(--s3));
 }
-main[data-part="train"] [data-part="train-setup"] {
-  grid-template-columns: auto minmax(0, 1fr) 20px;
-  column-gap: var(--s3);
-  margin-block-start: var(--s3);
+[data-part="train-setup"],
+main[data-part="train"] [data-action="train-alg"] {
+  grid-template-columns: 12px minmax(0, 1fr);
+  column-gap: var(--s1);
   color: var(--dim);
 }
-[data-part="train-setup-name"] {
-  font-size: calc(15px * min(var(--ts, 1), 1.15));
+main[data-part="train"] [data-part="train-setup"] {
+  margin-block-start: var(--s3);
 }
-[data-part="train-setup"] > svg {
-  align-self: center;
+/* Over the star's column and the turn's: the setup has neither. */
+[data-part="train-setup-name"] {
+  width: 0;
+  white-space: nowrap;
+  font-size: calc(15px * min(var(--ts, 1), 1.05));
+}
+[data-part="train-setup"] svg {
+  grid-area: 1 / -2;
+  align-self: start;
+  justify-self: end;
   width: 20px;
   height: 20px;
+  /* What is drawn, not the glyph's box, ends on the page's edge. */
+  margin: 2px -5px 0 0;
   color: var(--gutter);
 }
 [data-part="train-algs"] {
@@ -586,15 +623,10 @@ main[data-part="train"] [data-part="train-setup"] {
   list-style: none;
 }
 [data-part="train-alg-row"] {
-  display: flex;
-  align-items: center;
+  position: relative;
 }
 main[data-part="train"] [data-action="train-alg"] {
-  grid-template-columns: 12px minmax(0, 1fr);
-  column-gap: var(--s2);
-  flex: 1;
-  min-width: 0;
-  color: var(--dim);
+  width: 100%;
   transition:
     background-color var(--colour-t),
     color var(--colour-t);
@@ -602,10 +634,6 @@ main[data-part="train"] [data-action="train-alg"] {
 main[data-part="train"] [data-action="train-alg"][aria-checked="true"] {
   background: var(--line);
   color: var(--ink);
-}
-/* Another grip of the family above: in from its edge. */
-[data-part="train-alg-row"][data-grip] {
-  padding-inline-start: var(--s4);
 }
 /* What a long list keeps back: one quiet row on the moves' own edge. */
 main[data-part="train"] [data-action="train-alg-more"] {
@@ -615,7 +643,8 @@ main[data-part="train"] [data-action="train-alg-more"] {
   width: calc(100% + 2 * var(--s3));
   min-height: 44px;
   margin-inline: calc(-1 * var(--s3));
-  padding: 10px var(--s3) 10px calc(var(--s3) + 12px + var(--s2));
+  /* The moves' edge: the star's and the turn's columns, each with its gap. */
+  padding: 10px var(--s3) 10px calc(var(--s3) + 16px + var(--before));
   border: 0;
   border-radius: 8px;
   background: none;
@@ -646,20 +675,14 @@ main[data-part="train"] [data-action="train-alg-more"] {
 }
 [data-part="train-alg"] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: var(--before, 36px) minmax(0, 1fr) 20px;
   align-items: baseline;
-  column-gap: var(--s2);
   font-family: var(--font-mono);
-  /* A line of moves is long: it follows the text size part of the way. */
-  font-size: calc(16px * min(var(--ts, 1), 1.15));
+  font-size: var(--face, 15px);
   line-height: 1.5;
-  text-wrap: pretty;
 }
-[data-part="train-alg"]:has(> [data-part="train-count"]) {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-[data-part="train-alg"]:has(> [data-part="train-auf"]) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+[data-part="train-alg"] > [data-part="train-moves"] {
+  grid-area: 1 / 2;
 }
 @media (hover: hover) {
   main[data-part="train"]
@@ -674,16 +697,38 @@ main[data-part="train"] [data-action="train-alg-more"] {
 [data-part="train-auf"] {
   color: var(--gutter);
 }
+[data-part="train-alg"] > [data-part="train-auf"] {
+  grid-area: 1 / 1;
+}
+[data-part="train-held"] {
+  grid-area: 1 / 1;
+  padding-inline-start: var(--auf);
+}
+/* Over the row's last column. */
 [data-action="train-own-remove"] {
+  position: absolute;
+  inset: 0 -5px auto auto;
+  width: 44px;
+  height: 44px;
   color: var(--dim);
 }
 [data-action="train-own-remove"] > svg {
   width: 20px;
   height: 20px;
 }
-/* Moves sit close; between two groups (a trigger, or the moves between triggers) there is
-   a clear gap, about two spaces. A line breaks only between units, never leaving one move
-   alone. The text keeps one real space between moves, so a copied algorithm reads as one. */
+[data-part="train-moves"][data-cells] {
+  display: grid;
+  grid-template-columns: repeat(var(--cells, 8), var(--cell, 2.55ch));
+  white-space: nowrap;
+  word-spacing: 0;
+}
+/* A turn of the whole cube is no turn of a side. */
+[data-turn="cube"] {
+  color: var(--gutter);
+}
+/* The drill's answer is one algorithm, read as text. Moves sit close; between two groups
+   (a trigger, or the moves between triggers) there is a clear gap, about two spaces. A line
+   breaks only between units, never leaving one move alone. The text keeps one real space between moves, so a copied algorithm reads as one. */
 [data-part="train-moves"] {
   /* Geist Mono's ss03: an l without the foot bar, so a wide l' never reads as 1'. */
   font-feature-settings:
@@ -696,14 +741,6 @@ main[data-part="train"] [data-action="train-alg-more"] {
 }
 [data-part="train-unit"] {
   white-space: nowrap;
-}
-[data-part="train-count"] {
-  min-width: 2ch;
-  font: 400 calc(15px * min(var(--ts, 1), 1.15)) / 1.5 var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
-  white-space: nowrap;
-  color: var(--dim);
 }
 [data-action="train-own-add"] {
   margin-top: var(--s3);

@@ -100,6 +100,16 @@ describe("PLL from four angles", () => {
 });
 
 describe("the angle of a scramble on the real cube", () => {
+  it("does not give away a solution by undoing a merged writing", () => {
+    const setups = new Set(Object.values(LL_SETUPS).flat());
+    for (const c of [...oll, ...pll, ...coll])
+      for (const a of c.algs)
+        for (const moves of a.aliases ?? []) {
+          const core = moves.replace(/^(U2?'? )+|( U2?'?)+$/g, "");
+          expect(setups.has(inverse(core)), `${c.id} ${moves}`).toBe(false);
+        }
+  });
+
   it("is read back for every case, every angle, every top before it and every colour held", () => {
     for (const [set, cases] of [
       ["pll", pll],

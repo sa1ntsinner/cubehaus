@@ -11,7 +11,9 @@ import { DEPTH, noteWindows, WINDOWS } from "../navigation";
  * way back*).
  *
  * A window that took the place of the one it goes back to (an average, on a wide screen)
- * says so with `data-over`: it counts for both. Windows with an address of their own (the
+ * says so with `data-over`: it counts for both. A window with a page of its own turned up
+ * (a solve's analysis) says so with `data-inner`: a level more, and the way back turns the
+ * page before it closes the window. Windows with an address of their own (the
  * commands, help, the tour) are not marked: their address is their entry.
  */
 const LEVEL = "dialog[data-level]:modal:not([data-leaving])";
@@ -19,7 +21,8 @@ const LEVEL = "dialog[data-level]:modal:not([data-leaving])";
 const SETTLE_MS = 60;
 /** A window asked to close is not counted while it goes; still there after this, it stays. */
 const ASKED_MS = 900;
-const EDGE_PX = 24;
+/** A finger that comes down this near the left edge is the way back's. */
+export const EDGE_PX = 24;
 /** The finger has come this far from the edge: the window goes, with its own motion. */
 const TAKE_PX = 56;
 
@@ -46,7 +49,10 @@ export function installWindowLevels(
     );
   const levels = () =>
     open().reduce(
-      (sum, dialog) => sum + (dialog.dataset.over === undefined ? 1 : 2),
+      (sum, dialog) =>
+        sum +
+        (dialog.dataset.over === undefined ? 1 : 2) +
+        (dialog.dataset.inner === undefined ? 0 : 1),
       0,
     );
   const stepBack = (steps: number) => {
@@ -56,7 +62,8 @@ export function installWindowLevels(
   const closeTop = (): boolean => {
     const top = open().at(-1);
     if (!top) return false;
-    asked.set(top, performance.now());
+    // A page inside it goes, and the window stays: the next way back is its own.
+    if (top.dataset.inner === undefined) asked.set(top, performance.now());
     top.dispatchEvent(new Event("cancel", { cancelable: true }));
     settle(ASKED_MS + 50);
     return true;
@@ -131,7 +138,7 @@ export function installWindowLevels(
   watcher.observe(doc.body, {
     subtree: true,
     childList: true,
-    attributeFilter: ["open", "data-leaving", "data-over"],
+    attributeFilter: ["open", "data-leaving", "data-over", "data-inner"],
   });
   // A reload keeps the entry but not the window it stood for.
   if (here() > 0)

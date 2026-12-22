@@ -1,8 +1,4 @@
-import {
-  loadTrainerSet,
-  type SetId,
-  type TrainerCaseData,
-} from "@cubehaus/algs/trainer";
+import type { TrainerCaseData } from "@cubehaus/algs/trainer";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -17,9 +13,17 @@ import { readAlgChoices, writeAlgChoice } from "../db/alg-choices";
 import { ownEntries, savePersonalBatch } from "../db/personal-algs";
 import { Back } from "../screens/Back";
 import { Chevron } from "../screens/Chevron";
+import { isGrouped, loadWholeSet } from "../screens/grouped-sets";
 import { CaseThumb, Held, ROUTE_SETS } from "../screens/Train";
 import type { Text } from "../text";
-import { caseLabels, FAMILIES, setWord, type TrainSet } from "../train-state";
+import {
+  caseLabels,
+  FAMILIES,
+  groupOfCase,
+  setWord,
+  type TrainSet,
+} from "../train-state";
+import { caseRoute } from "../trainers/practice-stack";
 import { readPasted } from "./paste-client";
 import type { ReadMatch, ReadRow } from "./paste-work";
 import {
@@ -40,14 +44,13 @@ import {
 import "../design/safe-area.css";
 import "../design/train.css";
 import "./paste.css";
-import { loadOllcp, OLLCP_INDEX } from "@cubehaus/algs/ollcp";
 import { holdingFaces } from "@cubehaus/cube/holding";
 
 type App = ReturnType<typeof createAppState>;
 
-/** The sets a line is shown under first: the trainer's own (OLLCP's groups last), then the rest. */
+/** The sets a line is shown under first: the trainer's own (the long ones last), then the rest. */
 const ORDER: readonly string[] = [
-  ...ROUTE_SETS.filter((s) => s !== "ollcp"),
+  ...ROUTE_SETS.filter((s) => !isGrouped(s) && s !== "sb"),
   "ollcp",
   "zbll",
   "zbls",
@@ -55,12 +58,9 @@ const ORDER: readonly string[] = [
   "vls",
   "wv",
 ];
+/** The second block's lines are not read here: its last pair is no F2L pair to the reader. */
 const choosable = (set: string): set is TrainSet =>
-  (ROUTE_SETS as readonly string[]).includes(set);
-
-/** A set's cases as the trainer shows them; OLLCP's from all its groups' files. */
-const casesOf = (set: TrainSet): Promise<readonly TrainerCaseData[]> =>
-  set === "ollcp" ? loadOllcp() : loadTrainerSet(set as SetId);
+  set !== "sb" && (ROUTE_SETS as readonly string[]).includes(set);
 
 /** `#/train/paste/<set>/<case>`: the case the screen was opened for, from its algorithm list. */
 export function pasteTarget(route: string) {
@@ -79,7 +79,7 @@ function setTitle(set: string, words: Text) {
       t.memberWords["oh-pll"][set.endsWith("-right") ? "right" : "left"]
     }`;
   if (set.startsWith("ls-"))
-    return `LS · ${t.memberWords.ls[set === "ls-front" ? "front" : "right"]}`;
+    return set === "ls-front" ? `WV · ${t.memberWords.ls.front}` : "WV";
   if (set === "two-adj" || set === "two-diag")
     return `2×2 CLL · ${t.memberWords["two-cll"][set === "two-adj" ? "adj" : "diag"]}`;
   if (set.startsWith("two-")) return `2×2 ${setWord(set)}`;
@@ -169,18 +169,18 @@ export function Paste({
     for (const set of sets) {
       if (asked.current.has(set)) continue;
       asked.current.add(set);
-      void casesOf(set)
+      void loadWholeSet(set)
         .then((list) =>
           setCases((was) =>
             new Map(was).set(set, {
               byId: new Map(list.map((c) => [c.id, c])),
-              labels: caseLabels(set, list, bottoms, skip),
+              labels: caseLabels(set, list, bottoms, skip, words.train.noEdges),
             }),
           ),
         )
         .catch(() => asked.current.delete(set));
     }
-  }, [sets, bottoms, skip]);
+  }, [sets, bottoms, skip, words.train.noEdges]);
   const caseOf = (set: string, id: string) => cases.get(set)?.byId.get(id);
   const caseName = (set: string, id: string) => {
     const c = caseOf(set, id);
@@ -304,11 +304,15 @@ export function Paste({
     }
   };
 
-  // Back to the case's set; an OLLCP case to its group.
+  // Back to the case's set; a case of a set of groups to its group.
   const back = !target
     ? "#/train"
-    : target.set === "ollcp"
-      ? `#/train/ollcp/learn/${OLLCP_INDEX.find((c) => c.id === target.caseId)?.oll ?? ""}`
+    : isGrouped(target.set)
+      ? caseRoute(
+          target.set,
+          groupOfCase(target.set, caseOf(target.set, target.caseId)),
+          target.caseId,
+        )
       : `#/train/${target.set}/learn`;
   const targetCase = target ? caseOf(target.set, target.caseId) : undefined;
   const anyKeepable = groups.some((g) => g.shown.some(keepable));

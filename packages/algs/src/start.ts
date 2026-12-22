@@ -15,7 +15,7 @@ export type YFold =
   | "as-u"
   /** The 2×2's pictures: the whole cube turns, its bottom layer with it. */
   | "whole"
-  /** A picture tied to a slot or a face in front (F2L, the last slot, the big cubes' centres): a `y` stays written. */
+  /** A picture tied to a slot or a face in front (F2L, the last slot, Roux's second block, the big cubes' centres): a `y` stays written. */
   | "none";
 
 export type Start = {
@@ -64,7 +64,7 @@ export function startOf(
 /** How the pictures of a set take a `y` at an algorithm's head. */
 export function yFoldOf(set: string): YFold {
   if (set.startsWith("two-")) return "whole";
-  if (set.startsWith("f2l") || set.startsWith("ls-")) return "none";
+  if (/^(f2l|ls-|wv|vls|sb)/.test(set)) return "none";
   // The big cubes' centres are drawn with the front in view; their parity and edges
   // from above.
   if (/^(four|five)-l2c/.test(set)) return "none";

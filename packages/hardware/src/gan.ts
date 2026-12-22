@@ -10,7 +10,21 @@ import { crc16ccitt } from "./crc";
 export const GAN_SERVICE = "0000fff0-0000-1000-8000-00805f9b34fb";
 export const GAN_STATE = "0000fff5-0000-1000-8000-00805f9b34fb";
 export const GAN_TIMES = "0000fff2-0000-1000-8000-00805f9b34fb";
-export const GAN_NAME_PREFIXES = ["GAN", "gan", "Gan"] as const;
+// A bare GAN prefix also selects cubes. Keep timer and Halo names explicit.
+export const GAN_NAME_PREFIXES = ["GAN", "gan", "Gan"].flatMap((brand) =>
+  [
+    "-",
+    " Timer",
+    " Smart",
+    " Halo",
+    "Timer",
+    "timer",
+    "Halo",
+    "halo",
+    "_Timer",
+    "_Halo",
+  ].map((suffix) => brand + suffix),
+);
 
 export const GanState = {
   GetSet: 1,

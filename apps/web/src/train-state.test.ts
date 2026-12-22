@@ -18,13 +18,13 @@ import {
   drillStep,
   FAMILIES,
   familyOf,
+  groupMember,
   HOLD_MS,
   learnGroups,
   learntChoices,
   memberOf,
   myAlg,
   ollcpGroupOf,
-  ollcpMember,
   otherAlgs,
   parseChoices,
   setOfSlot,
@@ -198,8 +198,10 @@ test("a case drilled before the list's first place led keeps the default it lear
   const attempt = (at: number) => ({ caseId: ja.id, at });
   const kept = learntChoices({}, "pll", [attempt(LEAD_LIVE_AT - 60_000)]);
   expect(kept).toEqual({ [`pll/${ja.id}`]: learnt });
-  expect(myAlg(ja, kept, "pll").moves).toBe(learnt);
-  expect(otherAlgs(ja, kept, "pll")[0]?.moves).toBe(fresh);
+  // The earlier Ja differs only by its initial U. The same row now
+  // carries both the current default and the learnt spelling.
+  expect(myAlg(ja, kept, "pll")).toBe(ja.algs[0]);
+  expect(otherAlgs(ja, kept, "pll")).not.toContain(ja.algs[0]);
   const between = learntChoices({}, "pll", [attempt(LEAD_LIVE_AT + 60_000)]);
   expect(myAlg(ja, between, "pll").moves).toBe(previous);
   expect(learntChoices({}, "pll", [attempt(LIST_ORDER_LIVE_AT)])).toEqual({});
@@ -289,7 +291,7 @@ test("F2L reads in the learner's order, numbered 1 to 41 in it, in four groups",
   expect(learnGroups("pll")).toBeNull();
   expect(
     caseLabels("ls-right", trainerSet("ls-right")).get("ls-right-1011"),
-  ).toBe(trainerSet("ls-right").find((c) => c.id === "ls-right-1011")?.label);
+  ).toBe("WV 2");
 });
 
 test("the 2×2's swapped bottoms are named in the interface's language, in the set row's words", () => {
@@ -343,8 +345,8 @@ test("OLLCP stands under OLL, its cases named by their number in a group", () =>
   expect(familyOf("oll")).toBe("oll");
   expect(memberOf("oll", "ollcp")).toBe("ollcp");
   expect(storedMember("oll", null)).toBe("oll");
-  expect(ollcpMember("OLL 27-3")).toBe("3");
-  expect(ollcpMember("Skip 2")).toBe("2");
+  expect(groupMember("OLL 27-3")).toBe("3");
+  expect(groupMember("Skip 2")).toBe("2");
   const cases = [
     { id: "ollcp-a", label: "OLL 27-3" },
     { id: "ollcp-b", label: "OLL skip-2" },
@@ -444,4 +446,43 @@ test("an interrupted hold cannot start a clock on a late release", () => {
   expect(drillStep(reset, { type: "up", at: 500 })).toBe(reset);
   const running = drillStep(held, { type: "up", at: 500 });
   expect(drillStep(running, { type: "cancel" })).toBe(running);
+});
+
+test("a merged favourite selects the kept row, including when learnt before the change", () => {
+  const old = "U R U' R'";
+  const kept = { moves: "R U' R'", aliases: [old] };
+  const c = {
+    id: "f2l-test",
+    algs: [{ moves: "F U F'" }, kept],
+    retiredAlgs: [{ moves: old }],
+  };
+  const saved = { "f2l/f2l-test": old };
+  expect(myAlg(c, saved, "f2l")).toBe(kept);
+  expect(otherAlgs(c, saved, "f2l")).toEqual([c.algs[0]]);
+  expect(chooseAlg(saved, "f2l", c, kept.moves, saved)).toEqual({});
+  const personal = { moves: old };
+  expect(myAlg({ ...c, algs: [...c.algs, personal] }, saved, "f2l")).toBe(
+    personal,
+  );
+});
+
+test("every merged trainer spelling resolves to one live row in its own set", () => {
+  for (const set of [
+    "pll",
+    "oll",
+    "coll",
+    "cmll",
+    "f2l",
+    "f2l-left",
+    "f2l-back",
+    "f2l-back-left",
+  ] as const)
+    for (const c of trainerSet(set)) {
+      for (const a of c.algs)
+        for (const moves of a.aliases ?? []) {
+          const saved = { [`${set}/${c.id}`]: moves };
+          expect(myAlg(c, saved, set), `${c.id} ${moves}`).toBe(a);
+          expect(otherAlgs(c, saved, set)).not.toContain(a);
+        }
+    }
 });

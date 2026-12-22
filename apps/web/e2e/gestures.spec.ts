@@ -1005,7 +1005,7 @@ test.describe("the scramble under a finger", () => {
     await expect(no).toHaveText(number ?? "");
     // The same flick on the result steps to the solve before.
     const result = await sheet
-      .locator('[data-part="solve-window-result"]')
+      .locator('[data-part="solve-window-time"]')
       .boundingBox();
     if (!result) throw new Error("no result");
     const from = { x: result.x + 60, y: result.y + result.height / 2 };

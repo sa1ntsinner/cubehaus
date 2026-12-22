@@ -1,22 +1,22 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 // Better options after a 3×3 solve (advice/SolveAdvice.tsx; DESIGN.md section 8b): the
 // base's way from the solve's own positions, worked out off the page's thread.
 const at = (state: string, lang = "en") =>
   `/?state=${state}&lang=${lang}&theme=dark&now=2026-11-22T12:00`;
-const advice = (page: Page) => page.locator('[data-part="solve-advice"]');
+/** The plate's cell that names the analysis and turns the plate over to it. */
+const cell = (page: Page) => page.locator('[data-part="solve-advice"]');
+const summary = (page: Page) => cell(page).locator('[data-part="cell-value"]');
+const analysis = (page: Page) => page.locator('[data-part="solve-analysis"]');
+const lines = (page: Page) =>
+  analysis(page).locator('[data-part="advice-lines"] > li');
 const line = (page: Page, step: string) =>
-  advice(page).locator(`[data-part="advice-lines"] > li[data-step="${step}"]`);
-const fold = (page: Page) =>
-  advice(page).locator('[data-action="advice-open"]');
-const summary = (page: Page) =>
-  advice(page).locator('[data-part="advice-summary"]');
-/** Opens the lines, closed at first. */
-async function openLines(page: Page) {
-  await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
-  await fold(page).click();
-  await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+  analysis(page).locator(`li[data-step="${step}"]`);
+async function turnOver(page: Page) {
+  await expect(analysis(page)).toHaveCount(0);
+  await cell(page).click();
+  await expect(analysis(page)).toBeVisible();
 }
 
 /** The advice held back 2.5 s, so the window is seen while it works. */
@@ -61,24 +61,45 @@ test("a typed solve: only the steps the base would have made quicker", async ({
   page,
 }) => {
   await page.goto(at("recon"));
-  await expect(advice(page)).toHaveAttribute("data-state", "review");
-  // Closed: one line, its title and the steps that have a line.
-  await expect(advice(page).locator('[data-part="advice-title"]')).toHaveText(
+  await expect(cell(page)).toHaveAttribute("data-state", "review");
+  // Its cell on the plate: its name, and the steps that have a line.
+  await expect(cell(page).locator('[data-part="cell-name"]')).toHaveText(
     "Analysis",
   );
   await expect(summary(page)).toHaveText("cross, PLL");
-  await expect(advice(page).locator('[data-part="advice-lines"]')).toHaveCount(
-    0,
-  );
-  await openLines(page);
+  await turnOver(page);
+  await expect(lines(page)).toHaveCount(2);
+  // The cross: a turn shorter on the same cross, green in front, and the one figure, what
+  // it saves. The rest is behind the row.
+  await expect(line(page, "cross")).toContainText("Cross");
   await expect(
-    advice(page).locator('[data-part="advice-lines"] > li'),
-  ).toHaveCount(2);
-  // The cross: a turn shorter on the same white cross, green in front.
-  await expect(line(page, "cross")).toContainText("Cross, green in front");
+    line(page, "cross").locator('[data-part="advice-front"]'),
+  ).toHaveAttribute("data-face", "F");
   await expect(line(page, "cross")).toContainText("D2 L' D2 F' D");
-  await expect(line(page, "cross")).toContainText("5 moves");
-  await expect(line(page, "cross")).toContainText("yours 6 moves");
+  await expect(line(page, "cross").locator("[data-saves]")).toHaveText(
+    /^−\d+\.\d s$/,
+  );
+  await expect(line(page, "cross")).not.toContainText("5 moves");
+  await line(page, "cross").locator("button").click();
+  const detail = line(page, "cross").locator('[data-part="advice-detail"]');
+  await expect(detail).toContainText("5 moves");
+  await expect(detail).toContainText("Green in front");
+  // The person's own way, on the same columns as the better one.
+  const mine = detail.locator('[data-way="mine"]');
+  await expect(mine).toContainText("You");
+  const edge = (row: Locator) =>
+    row
+      .locator("[data-cells]")
+      .first()
+      .evaluate((cells) => Math.round(cells.getBoundingClientRect().left));
+  expect(await edge(mine)).toBe(await edge(line(page, "cross")));
+  expect(await edge(line(page, "pll"))).toBe(await edge(line(page, "cross")));
+  // One row open at a time.
+  await line(page, "pll").locator("button").click();
+  await expect(detail).toHaveCount(0);
+  await expect(
+    line(page, "pll").locator('[data-part="advice-detail"]'),
+  ).toBeVisible();
   // PLL: the same case by a quicker algorithm; the pairs and OLL were fine.
   await expect(line(page, "pll")).toContainText("M2 U M U2 M' U M2");
   await expect(line(page, "pair")).toHaveCount(0);
@@ -87,79 +108,165 @@ test("a typed solve: only the steps the base would have made quicker", async ({
 
 test("a solve as the base would make it is a clean solve", async ({ page }) => {
   await page.goto(at("clean-solve"));
-  await expect(advice(page)).toHaveAttribute("data-state", "review");
-  // Nothing to open: the line says so, and is no control.
+  await expect(cell(page)).toHaveAttribute("data-state", "review");
+  // Nothing to open: the cell says so, and is no control.
   await expect(summary(page)).toHaveText("Clean solve");
-  await expect(fold(page)).toHaveCount(0);
+  await expect(page.locator('[data-action="advice-open"]')).toHaveCount(0);
 });
 
 test("without a reconstruction: the cross and the first two pairs", async ({
   page,
 }) => {
   await page.goto(at("solve-window", "ru"));
-  await expect(advice(page)).toHaveAttribute("data-state", "plan");
-  await expect(advice(page).locator('[data-part="advice-title"]')).toHaveText(
+  await expect(cell(page)).toHaveAttribute("data-state", "plan");
+  await expect(cell(page).locator('[data-part="cell-name"]')).toHaveText(
     "Разбор",
   );
   await expect(summary(page)).toHaveText("крест, икс-крест, пары");
-  await openLines(page);
-  await expect(line(page, "cross")).toContainText("крест,");
-  await expect(line(page, "cross")).toContainText("спереди");
-  await expect(line(page, "pair")).toContainText("Первая пара");
-  await expect(line(page, "then")).toContainText("Затем");
+  await turnOver(page);
+  await expect(line(page, "cross")).toContainText("Крест");
+  await expect(
+    line(page, "cross").locator('[data-part="advice-front"]'),
+  ).toBeVisible();
+  await expect(line(page, "pair")).toContainText("Пара 1");
+  await expect(line(page, "then")).toContainText("Пара 2");
 });
 
-test("closed, the line keeps one height while it works and when it is done; once opened it stays open, from the keyboard too", async ({
+test("the analysis takes the plate's place: nothing beside it moves, it stays over the next solve, and Esc turns it back before it closes the window", async ({
   page,
 }) => {
   await holdAdvice(page);
   await page.goto(at("recon"));
-  const plate = page.locator('dialog[open] [data-action="solve-mark"]');
-  await expect(advice(page)).toHaveAttribute("data-state", "working");
+  const dialog = page.locator('dialog[data-part="solve-window"]');
+  const cube = dialog.locator('[data-part="solve-window-picture"]');
+  await expect(cell(page)).toHaveAttribute("data-state", "working");
   await expect(summary(page)).toHaveText("Looking…");
   await settled(page);
-  await expect(advice(page)).toHaveAttribute("data-state", "working");
-  const before = await advice(page).boundingBox();
-  const plateBefore = await plate.boundingBox();
-  await expect(advice(page)).toHaveAttribute("data-state", "review");
-  const after = await advice(page).boundingBox();
-  expect(after?.height).toBe(before?.height);
-  expect((await plate.boundingBox())?.y).toBe(plateBefore?.y);
-  // Enter on the line opens it; the next solve's window has it open as well.
-  await fold(page).focus();
+  const before = await cell(page).boundingBox();
+  const cubeBefore = await cube.boundingBox();
+  await expect(cell(page)).toHaveAttribute("data-state", "review");
+  expect(await cell(page).boundingBox()).toEqual(before);
+  // Enter on the cell; the way back has the focus, the cube stands where it stood.
+  await cell(page).focus();
   await page.keyboard.press("Enter");
-  await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
   await expect(line(page, "pll")).toBeVisible();
-  await page.locator('dialog[open] [data-action="solve-earlier"]').click();
-  await expect(advice(page)).toHaveAttribute("data-state", "plan");
-  await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('[data-action="analysis-back"]')).toBeFocused();
+  await expect(dialog.locator('[data-action="penalty-dnf"]')).toHaveCount(0);
+  await settled(page);
+  expect(await cube.boundingBox()).toEqual(cubeBefore);
+  // The next solve's analysis in the same place.
+  await dialog.locator('[data-action="solve-earlier"]').click();
+  await expect(analysis(page)).toHaveAttribute("data-state", "plan");
   await expect(line(page, "cross")).toBeVisible();
-  // Closed again, it stays closed.
-  await fold(page).click();
-  await expect(advice(page).locator('[data-part="advice-lines"]')).toHaveCount(
-    0,
-  );
+  // One level at a time: the plate, then the window.
+  await page.keyboard.press("Escape");
+  await expect(analysis(page)).toHaveCount(0);
+  await expect(cell(page)).toBeFocused();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 });
 
-test("with the largest text on a 320 px phone in Russian, the closed line is two lines from the start, and its words are never cut", async ({
+test("the largest text on a 320 px phone in Russian: the cell keeps its height and cuts no word, and every line of the analysis is reached", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await holdAdvice(page);
   await page.goto(`${at("recon", "ru")}&type=1.35`);
-  await expect(advice(page)).toHaveAttribute("data-state", "working");
+  await expect(cell(page)).toHaveAttribute("data-state", "working");
   await settled(page);
-  await expect(advice(page)).toHaveAttribute("data-state", "working");
-  await expect(advice(page)).toHaveAttribute("data-lines", /^[2-4]$/);
-  const before = await advice(page).boundingBox();
-  await expect(advice(page)).toHaveAttribute("data-state", "review");
-  await expect(advice(page)).toHaveAttribute("data-lines", /^[2-4]$/);
-  expect((await advice(page).boundingBox())?.height).toBe(before?.height);
-  const whole = await summary(page).evaluate(
-    (element) =>
-      element.scrollWidth <= element.clientWidth + 1 &&
-      element.getBoundingClientRect().right <=
-        (element.closest("h2")?.getBoundingClientRect().right ?? 0) + 1,
-  );
-  expect(whole).toBe(true);
+  const before = await cell(page).boundingBox();
+  await expect(cell(page)).toHaveAttribute("data-state", "review");
+  expect((await cell(page).boundingBox())?.height).toBe(before?.height);
+  // What does not fit beside the name is not shown at all, rather than cut.
+  expect(
+    await cell(page).evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return [
+        ...element.querySelectorAll(
+          '[data-part="cell-name"], [data-part="cell-value"]',
+        ),
+      ].every((part) => {
+        const at = part.getBoundingClientRect();
+        return (
+          at.top >= box.bottom - 1 ||
+          (at.right <= box.right && at.bottom <= box.bottom + 1)
+        );
+      });
+    }),
+  ).toBe(true);
+  await turnOver(page);
+  await settled(page);
+  const plate = page.locator('[data-part="solve-plate"]');
+  await expect(plate).toBeInViewport({ ratio: 0.99 });
+  await lines(page).last().scrollIntoViewIfNeeded();
+  await expect(lines(page).last()).toBeInViewport({ ratio: 0.9 });
+  // The way back stays at the top of the list.
+  await expect(page.locator('[data-action="analysis-back"]')).toBeInViewport({
+    ratio: 0.99,
+  });
 });
+
+test("the reconstruction already uses the saved Ua, including its final AUF", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "cubehaus.pending-alg.pll/pll-01323012",
+      JSON.stringify("R U' R U R U R U' R' U' R2"),
+    );
+  });
+  await page.goto(at("recon"));
+  await expect(cell(page)).toHaveAttribute("data-state", "review");
+  await expect(summary(page)).toHaveText("cross");
+  await turnOver(page);
+  await expect(line(page, "pll")).toHaveCount(0);
+});
+
+/** A whole solve with something to say of every step, an X-cross first. */
+const WHOLE = [
+  "z2 // inspection",
+  "D' F' D' L' D' R' // cross",
+  "R R' F F' U D R U' R' D' // pair 1",
+  "R R' F F' U2 R U' R2 U R // pair 2",
+  "R R' F F' y' R' U' R y // pair 3",
+  "R R' F F' U2 L U L' d L' U2 L y // pair 4",
+  "R R' F F' U f R U R' U' f' // OLL",
+  "R R' F F' U' x' R' D R' U2 R D' R' U2 R2 x U' // PLL",
+].join("\n");
+
+for (const [width, height] of [
+  [1440, 900],
+  [1024, 768],
+] as const)
+  test(`every step of a whole solve is in sight at ${width} × ${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(at("recon"));
+    await expect(cell(page)).toHaveAttribute("data-state", "review");
+    await page.keyboard.press("e");
+    const field = page.locator('[data-part="recon-field"]');
+    await field.fill(WHOLE);
+    await field.press("Escape");
+    await expect(summary(page)).toHaveText("cross, pairs, OLL, PLL");
+    await settled(page);
+    const time = page.locator('[data-part="solve-window-time"]');
+    const window = page.locator('dialog[data-part="solve-window"]');
+    const before = [await time.boundingBox(), await window.boundingBox()];
+    await turnOver(page);
+    await settled(page);
+    await expect(lines(page)).toHaveCount(7);
+    const plate = page.locator('[data-part="solve-plate"]');
+    expect(
+      await plate.evaluate((e) => e.scrollHeight - e.clientHeight),
+    ).toBeLessThanOrEqual(0);
+    await expect(plate).not.toHaveAttribute("data-more");
+    // The plate rises into the room under the time; the time and the window stand still.
+    expect([await time.boundingBox(), await window.boundingBox()]).toEqual(
+      before,
+    );
+    // An open row brings more than fits: the foot fades.
+    await line(page, "cross").locator("button").click();
+    await expect(plate).toHaveAttribute("data-more");
+  });

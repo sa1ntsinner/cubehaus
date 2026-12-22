@@ -7,6 +7,7 @@ import { familyId } from "./family";
 import { inspectPair, inverse, pairSets, simplify } from "./pair-state";
 
 type Source = `list${number}`;
+export const trustedSource = "list44";
 type Listing = {
   sources: Set<Source>;
   direct: Map<string, Source>;
@@ -28,7 +29,7 @@ function publisher(source: Source): Source {
 
 // A rotation moves the target as well as the algorithm. Keep the target in
 // the key: a two-pair solution need not be listed for both of its pairs.
-export function pairLists(slot: Slot) {
+export function pairLists(slot: Slot, exclude?: Source) {
   const cases = new Map<string, CaseLists>();
   function row(key: string) {
     let c = cases.get(key);
@@ -42,6 +43,7 @@ export function pairLists(slot: Slot) {
   for (const from of SLOTS) {
     const set = pairSets[from];
     for (const { moves, source } of [...lists[set], ...survey[set]]) {
+      if (source === exclude) continue;
       const tag = source as Source;
       for (const reflect of [false, true]) {
         const position = reflect ? (mirror(from) as Slot) : from;

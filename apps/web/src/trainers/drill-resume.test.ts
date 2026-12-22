@@ -75,9 +75,13 @@ test("a chosen variant leads the compatible suggestions without changing their o
   const { preferVariant } = await import("./drill-resume");
   const ways = [
     { moves: "R U R'", variant: { moves: "R U R'" } },
-    { moves: "U F' U F", variant: { moves: "F' U F" } },
+    {
+      moves: "U F' U F",
+      variant: { moves: "F' U F", aliases: [{ moves: "U2 F' U F" }] },
+    },
   ];
   expect(preferVariant(ways, "F' U F")).toEqual([ways[1], ways[0]]);
+  expect(preferVariant(ways, "U2 F' U F")).toEqual([ways[1], ways[0]]);
   expect(preferVariant(ways, "unknown")).toEqual(ways);
 });
 test("all 41 F2L cards in all four slots solve from every presented angle", async () => {

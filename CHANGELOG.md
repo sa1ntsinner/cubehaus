@@ -9,6 +9,7 @@
 - Patterns shows three findings, each a figure and what it is of. Press one to see its chart.
 - The calendar of days, the splits and the cross colours open from the last line of Progress.
 - An average and a reconstruction keep Copy beside Share.
+- With a mouse or a trackpad, press and hold anywhere on the empty part of the timer to start, not only on the time. The same in the metronome, the time attacks and a competition.
 
 ## 1.0.5
 

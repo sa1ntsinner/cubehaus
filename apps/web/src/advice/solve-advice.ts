@@ -4,11 +4,15 @@ import {
   loadBase,
   loadPairs,
   offsetOptions,
-  ranked,
   type Style,
 } from "@cubehaus/algs/base";
 import { crossAnswers, crossSeconds, frontsOf } from "@cubehaus/algs/cross";
-import { stepSeconds } from "@cubehaus/algs/steps";
+import {
+  executionId,
+  layerStep,
+  pictureAngle,
+  stepSeconds,
+} from "@cubehaus/algs/steps";
 import {
   type CubeState,
   cubeState,
@@ -28,6 +32,8 @@ import {
   slotsByLength,
   worthIt,
 } from "@cubehaus/cube/plan";
+import type { AlgChoices } from "../train-state";
+import { handSet } from "../trainers/route";
 import { crossOrder } from "./cross-order";
 
 /**
@@ -35,10 +41,9 @@ import { crossOrder } from "./cross-order";
  * would have done from the solve's own positions. Without a reconstruction it plans the
  * start: the quickest cross on the person's colours, an xcross where one pays, the best
  * first pair and the one after it. With one, the moves are replayed on the model and cut
- * where the cube says a step ended (the cross, each pair, OLL, PLL); each step is set
- * beside the base's best from the very position it started from, and kept only where the
- * base's way saves at least 0.2 s or two turns. Nothing here knows React; it runs in
- * advice-worker.ts.
+ * where the cube says a step ended. Compare the cross and pairs with the base's best
+ * and the last layer with the person's choice or the starred algorithm. Keep steps
+ * that save at least 0.2 s or two turns. This work runs in advice-worker.ts.
  */
 
 export type AdviceRequest = {
@@ -49,6 +54,8 @@ export type AdviceRequest = {
   holding: string;
   colours: readonly FaceLetter[];
   style?: Style;
+  /** Saved trainer.algs picks. A failed read must not suggest a replacement. */
+  choices?: AlgChoices | null;
 };
 
 export type Way = {
@@ -69,11 +76,7 @@ export type Plan = {
   xcross: (CrossPlan & { slot: Slot; crossTurns: number }) | null;
   first: (Way & { slot: Slot; via: Slot[]; tie?: Tie }) | null;
   /** The pair after the first, as the base continues it. */
-  next: {
-    slot: Slot;
-    setup: "solved" | "joined" | "easy";
-    moves: string;
-  } | null;
+  next: (Way & { slot: Slot; setup: "solved" | "joined" | "easy" }) | null;
 };
 
 /**
@@ -101,6 +104,8 @@ export type StepAdvice = {
   slot?: Slot;
   mine: Way;
   better: Way;
+  /** An optional last-layer alternative to the star, never a second correction. */
+  alternative?: Way;
   /** What the better way uses that the person's did not. */
   uses?: "keyhole" | "free-slot" | "xcross";
   via?: Slot[];
@@ -443,23 +448,40 @@ export async function planSolve(request: AdviceRequest): Promise<Plan> {
       ? {
           slot: then.next,
           setup: then.setup as "solved" | "joined" | "easy",
-          moves: then.follow,
+          ...way(
+            then.follow,
+            then.follow ? stepSeconds(then.follow, "f2l", style).seconds : 0,
+          ),
         }
       : later
-        ? { slot: later.slot, setup: "easy", moves: later.moves }
+        ? {
+            slot: later.slot,
+            setup: "easy",
+            ...way(later.moves, later.reasons.seconds),
+          }
         : null,
   };
 }
 
-/** A last-layer step beside the base's best for its case. */
+/** Both limits apply before the display rounds the times. */
+export const worthAlternative = (star: number, other: number) =>
+  star - other >= Math.max(WORTH_SECONDS, star * 0.1) - 1e-9;
+
+/** Compare the exact choice (even a retired or pasted writing), else the star. */
 async function lastLayer(
-  set: "oll" | "pll",
+  step: "oll" | "pll",
   mine: readonly string[],
   style: Style,
-): Promise<{ mine: Way; better: Way } | null> {
+  choices: AlgChoices | null = {},
+): Promise<StepAdvice | null> {
+  if (!choices) return null;
+  const set = handSet(
+    step,
+    style === "oh-left" || style === "oh-right" ? style : "two",
+  );
   // A turn of the top after PLL is the AUF every way has: left out of both.
   const own = [...mine];
-  if (set === "pll")
+  if (step === "pll")
     while (own.length && /^U/.test(own[own.length - 1] as string)) own.pop();
   const words = own.join(" ");
   if (!words) return null;
@@ -467,14 +489,41 @@ async function lastLayer(
   if (!id) return null;
   const entry = (await loadBase(set)).byId(id);
   if (!entry) return null;
-  // The base lists what most cubers use first; a saving is measured against the quickest.
-  const [best] = ranked(set, entry, style).sort((a, b) => a.cost - b.cost);
-  if (!best) return null;
-  const score = stepSeconds(words, set, style);
-  return {
-    mine: way(words, score.seconds),
-    better: way(best.moves, best.reasons.seconds),
+  const pick = choices[`${set}/${id}`];
+  const moves = pick ?? entry.preferred;
+  const played = executionId(words);
+  const star = executionId(entry.preferred);
+  if (played === star) return null;
+
+  // A list of ranked families can omit the exact grip the person chose.
+  const variants = entry.families.flatMap((f) => f.variants);
+  const known = variants.find((v) => v.moves === moves);
+  const angle = known?.auf ?? (await pictureAngle(set, entry, moves));
+  if (angle < 0 || (pick !== undefined && played === executionId(pick)))
+    return null;
+  const from = await pictureAngle(set, entry, words);
+  if (from < 0) return null;
+  const at = (alg: string, auf: number) => {
+    const option = layerStep(set, alg, auf, from);
+    return way(option.moves, option.seconds);
   };
+  const better = at(moves, angle);
+  const executed = way(words, stepSeconds(words, set).seconds);
+  if (!worth(executed, better)) return null;
+  const result: StepAdvice = { step, mine: executed, better };
+  if (pick !== undefined || !known) return result;
+
+  const quick = variants
+    .filter((v) => !v.retired)
+    .sort((a, b) => a.seconds - b.seconds)[0];
+  // The list's gap must still hold after the setup for this solve.
+  if (!quick || !worthAlternative(known.seconds, quick.seconds)) return result;
+  const other = executionId(quick.moves);
+  if (other === played || other === star) return result;
+  const alternative = at(quick.moves, quick.auf);
+  if (worthAlternative(better.seconds, alternative.seconds))
+    result.alternative = alternative;
+  return result;
 }
 
 /** The steps of a typed solve beside the base's, kept where the base's saves. */
@@ -558,9 +607,8 @@ export async function reviewSolve(
       }
       continue;
     }
-    const compared = await lastLayer(part.step, own, style);
-    if (compared && worth(compared.mine, compared.better))
-      steps.push({ step: part.step, ...compared });
+    const compared = await lastLayer(part.step, own, style, request.choices);
+    if (compared) steps.push(compared);
   }
   return { kind: "review", steps, pseudo };
 }

@@ -293,6 +293,10 @@ export function TopDiagram({
  * A bigger cube is drawn the same way (`size` 4 or 5, three faces of `size * size`
  * letters): the last two centres stand on the top and the front, as the cube is held for
  * them, and a face left out of the letters is grey.
+ *
+ * A 28th letter is the bottom's sticker at the back, which nothing of this view shows
+ * (the second block's last pair with its edge there): it lies beside the cube, under the
+ * corner it is behind.
  */
 export function SlotDiagram({
   stickers,
@@ -368,6 +372,13 @@ export function SlotDiagram({
   const [, top] = project(0, 3, 0);
   const [, bottom] = project(3, 0, 3);
   const pad = 0.1;
+  const behind = size === 3 ? stickers[27] : undefined;
+  const floor: Corner[] = [
+    [3.3, 0, 1.1],
+    [4.1, 0, 1.1],
+    [4.1, 0, 1.9],
+    [3.3, 0, 1.9],
+  ];
   return (
     <svg
       data-part="case-diagram"
@@ -413,6 +424,26 @@ export function SlotDiagram({
             />
           );
         })}
+        {behind && (
+          <g data-part="case-behind">
+            <polygon
+              points={floor
+                .map(([x, y, z]) => project(x, y, z).join(","))
+                .join(" ")}
+              fill="var(--pz-body)"
+              stroke="var(--pz-body)"
+              strokeWidth={0.16}
+              strokeLinejoin="round"
+            />
+            <polygon
+              points={points(floor)}
+              fill={fill(behind)}
+              stroke={fill(behind)}
+              strokeWidth={0.1}
+              strokeLinejoin="round"
+            />
+          </g>
+        )}
       </g>
     </svg>
   );

@@ -91,9 +91,23 @@ test("the palette keeps controls device-aware and resolves family shortcuts to r
       },
       timed,
     );
-  for (const q of ["LS", "OLLCP", "CMLL", "Bluetooth"]) search(q)[0]?.run();
+  for (const q of [
+    "LS",
+    "WV",
+    "VLS",
+    "ZBLL",
+    "SB",
+    "OLLCP",
+    "CMLL",
+    "Bluetooth",
+  ])
+    search(q)[0]?.run();
   expect(paths).toEqual([
     "#/train/ls-right/learn",
+    "#/train/ls-right/learn",
+    "#/train/vls/learn",
+    "#/train/zbll/learn",
+    "#/train/sb/learn",
     "#/train/ollcp/learn",
     "#/train/cmll/learn",
     "#/settings/find/timerInput",

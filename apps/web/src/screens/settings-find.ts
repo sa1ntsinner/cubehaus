@@ -231,7 +231,7 @@ export function findSettings(
       "look",
       `menu-${id}`,
       label,
-      `показать скрыть меню закрепить pin show hide menu ${id === "oll" ? "ollcp" : id === "coll" ? "cmll" : ""}`,
+      `показать скрыть меню закрепить pin show hide menu ${id === "oll" ? "ollcp" : id === "coll" ? "cmll" : id === "ls" ? "ls winter variation" : ""}`,
     );
   const theme = words.themeEditor;
   for (const [token, label] of Object.entries({

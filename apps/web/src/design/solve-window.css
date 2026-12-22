@@ -340,42 +340,6 @@ dialog[data-window]::backdrop {
     transparent 0.05em 0.13em
   );
 }
-/* The averages this solve closed, as the two under the timer's own time. */
-[data-part="solve-window-averages"] {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--s1) var(--s5);
-  margin-block-start: var(--s2);
-  font: 600 22px / 1.3 var(--font-ui);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-/* Each is the way into that average's own window: the figures themselves, no chrome. */
-[data-part="solve-window-averages"] > button {
-  margin: calc(-1 * var(--s1)) calc(-1 * var(--s2));
-  padding: var(--s1) var(--s2);
-  border: 0;
-  border-radius: 10px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    background-color 120ms ease,
-    var(--press-t);
-}
-@media (hover: hover) {
-  [data-part="solve-window-averages"] > button:hover {
-    background: var(--line);
-  }
-}
-@media (pointer: coarse) {
-  [data-part="solve-window-averages"] > button {
-    min-height: 44px;
-  }
-}
 [data-window] [data-part="slot-name"] {
   font: 400 0.68em var(--font-ui);
   color: var(--dim);
@@ -385,11 +349,6 @@ dialog[data-window]::backdrop {
 [data-part="solve-window-result"] > [data-part="time-note"] {
   font: 500 calc(17px * var(--ts, 1)) / 1.3 var(--font-ui);
   font-variant-numeric: tabular-nums;
-}
-[data-part="solve-window-result"] > [data-part="split-line"] {
-  flex-wrap: wrap;
-  font-size: calc(14px * var(--ts, 1));
-  white-space: normal;
 }
 /* An average's dates (screens/AverageWindow.tsx): one quiet line. */
 [data-part="solve-window-facts"] {
@@ -428,87 +387,12 @@ dialog[data-window]::backdrop {
   transition: none;
 }
 
-/* ---- the comment: its prefix and its words on one field's plate (field.css,
-   `data-look="field"`) ---- */
-[data-part="solve-window-comment"] {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  column-gap: 1ch;
-  padding-inline: var(--s3);
-}
-[data-part="solve-window-comment"] > span {
-  font: 400 calc(16px * var(--ts, 1)) / 1.5 var(--font-mono);
-  color: var(--gutter);
-}
-[data-part="solve-window-comment"] > textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: calc(1lh + 2 * var(--s2));
-  max-height: calc(4lh + 2 * var(--s2));
-  padding: var(--s2) 0;
-  color: var(--dim);
-  /* 16 px, so iOS does not zoom into the field. */
-  font: 400 calc(16px * var(--ts, 1)) / 1.5 var(--font-ui);
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-[data-part="solve-window-comment"]:focus-within > textarea {
-  color: var(--ink);
-}
-
-/* ---- the actions (section 17c): Solve again a plate at the start; +2 and DNF compact
-   toggles, their word in the meaning's hue when set; Copy, Share and Delete compact
-   plates, Delete quiet until pointed at ---- */
+/* ---- the actions of one's own scramble (screens/OwnRecon.tsx) ---- */
 [data-part="solve-window-actions"] {
   display: flex;
   align-items: center;
   gap: var(--s2);
   min-height: 48px;
-}
-[data-part="solve-window-actions"] > [data-action="solve-repeat"] {
-  margin-inline-end: auto;
-}
-/* The exercise of the solve's mark stands right after Solve again, a compact plate as
-   quiet as Copy; the room is held after the two. */
-[data-part="solve-window-actions"]
-  > [data-action="solve-repeat"]:has(+ [data-action="solve-practise"]) {
-  margin-inline-end: 0;
-}
-[data-part="solve-window-actions"] > [data-action="solve-practise"] {
-  margin-inline-end: auto;
-}
-/* With no Solve again (a puzzle that is not timed) the words still stand at the end. */
-[data-part="solve-window-actions"]
-  > :first-child:not([data-action="solve-repeat"]) {
-  margin-inline-start: auto;
-}
-/* A penalty that is on is its own colour, not the accent: +2 the warning's, DNF the
-   error's. */
-[data-part="solve-window-actions"] > [data-action="penalty-plus2"] {
-  --on-hue: var(--warn);
-}
-[data-part="solve-window-actions"] > [data-action="penalty-dnf"] {
-  --on-hue: var(--error);
-}
-[data-part="solve-window-actions"]
-  > :is(
-    [data-action="penalty-plus2"],
-    [data-action="penalty-dnf"]
-  )[aria-pressed="true"] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--on-hue);
-  color: var(--on-hue);
-}
-@media (hover: hover) {
-  [data-part="solve-window-actions"]
-    > :is(
-      [data-action="penalty-plus2"],
-      [data-action="penalty-dnf"]
-    )[aria-pressed="true"]:hover {
-    background: color-mix(in srgb, var(--on-hue) 8%, transparent);
-    color: var(--on-hue);
-  }
 }
 /* ---- a short window (a phone on its side, a small laptop window): tighter, the solve
    scrolling inside it if it must ---- */
@@ -549,15 +433,10 @@ dialog[data-window]::backdrop {
   [data-part="solve-window-time"] {
     font-size: 52px;
   }
-  [data-part="solve-window-averages"] {
-    margin-block-start: 0;
-    font-size: 18px;
-  }
   [data-part="solve-window-result"] {
     gap: var(--s1);
   }
-  [data-part="solve-window-facts"],
-  [data-part="solve-window-result"] > [data-part="split-line"] {
+  [data-part="solve-window-facts"] {
     display: none;
   }
   [data-part="solve-window-picture"] {
@@ -660,21 +539,6 @@ dialog[data-window]::backdrop {
   [data-part="solve-window-time"][data-long] {
     font-size: clamp(32px, 10vw, 44px);
   }
-  [data-part="solve-window-averages"] {
-    font-size: 20px;
-  }
-  /* While the comment is written the keys take half the screen: the sheet keeps the head,
-     the result and the field, and gives the rest back when the keys go. */
-  [data-part="solve-window-box"][data-typing]
-    :is(
-      [data-part="solve-window-scramble"],
-      [data-part="solve-window-picture"],
-      [data-part="split-line"],
-      [data-part="solve-window-facts"]
-    ) {
-    display: none;
-  }
-  /* Solve again across the sheet; under it the other plates sharing a line. */
   [data-part="solve-window-actions"] {
     flex-wrap: wrap;
     gap: var(--s2);
@@ -683,107 +547,6 @@ dialog[data-window]::backdrop {
     flex: 1 1 auto;
     padding-inline: var(--s2);
   }
-  [data-part="solve-window-actions"] > [data-action="solve-repeat"] {
-    flex: 1 0 100%;
-    margin: 0;
-  }
-  /* With the exercise of its mark beside it, the two share that line in halves. */
-  [data-part="solve-window-actions"]
-    > :is(
-      [data-action="solve-repeat"]:has(+ [data-action="solve-practise"]),
-      [data-action="solve-repeat"] + [data-action="solve-practise"]
-    ) {
-    flex: 1 0 calc(50% - var(--s2) / 2);
-    margin: 0;
-  }
-  [data-part="solve-window-actions"]
-    > :first-child:not([data-action="solve-repeat"]) {
-    margin-inline-start: 0;
-  }
-}
-
-/* ---- under the thumb, the solve's two choices (owner, 2026-12-14: the window was
-   "overloaded"): the penalty, OK / +2 / DNF, and what cost the time, one plate that names
-   the mark (or asks) and opens the five names ---- */
-/* The mark's plate takes the rest of the line; where its words would not fit whole (the
-   largest text on the narrowest phone) it goes under the penalty, across the line. */
-[data-part="solve-window-choices"] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2);
-  min-width: 0;
-}
-/* On touch each penalty is a finger's 44 px button, not a 40 px plate with a reach past it:
-   the track's 2 px inset above and below moves into the button as a clear rim, so the
-   plate, its hover and its ring are drawn the same 40 px as in any track. */
-@media (pointer: coarse) {
-  [data-look="segmented"][data-part="solve-penalty"][data-size] {
-    padding-block: 0;
-  }
-  [data-look="segmented"][data-part="solve-penalty"][data-size]
-    [data-part="plate-option"] {
-    height: var(--plate-h-compact);
-    border-block: var(--plate-inset) solid transparent;
-    background-clip: padding-box;
-  }
-  [data-look="segmented"][data-part="solve-penalty"][data-size]
-    [data-part="plate-option"]::before {
-    inset: 0;
-  }
-  [data-look="segmented"][data-part="solve-penalty"][data-size]
-    [data-part="plate-option"]:focus-visible {
-    outline-offset: calc(-2px - var(--plate-inset));
-  }
-  [data-look="segmented"][data-part="solve-penalty"][data-size]
-    [data-part="plate-ground"] {
-    top: calc(var(--plate-t, 0px) + var(--plate-inset));
-    bottom: calc(var(--plate-b, 0px) + var(--plate-inset));
-  }
-}
-/* No penalty is nothing to say: OK is lit only as the way back from one. */
-[data-part="solve-penalty"]:has(
-    > [data-action="penalty-ok"][aria-checked="true"]
-  )
-  > [data-part="plate-ground"] {
-  opacity: 0;
-}
-[data-part="solve-penalty"] > [data-action="penalty-ok"][aria-checked="true"] {
-  color: var(--dim);
-}
-[data-part="solve-window-choices"] > [data-part="solve-mark-place"] {
-  flex: 1 1 max-content;
-  max-width: 320px;
-}
-/* A wide window: the two stand together on its axis, under the time. */
-@media (min-width: 700px) {
-  [data-part="solve-window-choices"] {
-    justify-content: center;
-  }
-}
-[data-part="solve-mark-place"] > [data-action="solve-mark"] {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
-  width: 100%;
-  padding-inline: var(--s3);
-}
-[data-action="solve-mark"] > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* No mark yet: the plate asks in the quiet ink; set, it names the mark in the ink. */
-[data-action="solve-mark"]:not([data-set]) > span:first-child {
-  color: var(--dim);
-  font-weight: 400;
-}
-[data-part="plate-chevron"] {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--dim);
 }
 
 /* ---- a plate's short list (screens/PopMenu.tsx): words on the ground with a hairline,
@@ -898,172 +661,4 @@ dialog[data-window]::backdrop {
 }
 [data-part="pop-menu"] > button[data-tone="danger"] {
   color: var(--error);
-}
-
-/* ---- a small phone, upright or on its side: the whole solve on one screen, nothing under
-   the edge (owner, 2026-12-22). The result and its picture stand side by side, so the
-   penalty and the comment stay in reach. ---- */
-@media (max-width: 699px) and (max-height: 700px),
-  (orientation: landscape) and (max-height: 500px) {
-  [data-part="solve-window-box"]:has(> [data-part="solve-window-notes"])
-    > [data-part="solve-window-body"] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto auto;
-    align-items: center;
-    gap: var(--s3);
-    padding-block: var(--s1);
-  }
-  [data-part="solve-window-body"] > [data-part="solve-window-scramble"] {
-    font-size: 16px;
-    line-height: 1.4;
-  }
-  [data-part="solve-window-body"] > [data-part="solve-window-result"] {
-    gap: var(--s1);
-  }
-  /* No picture (Multi-Blind, a solve with no scramble): the result has the line. */
-  [data-part="solve-window-body"]
-    > [data-part="solve-window-result"]:not(
-      :has(~ [data-part="solve-window-picture"])
-    ) {
-    grid-column: 1 / -1;
-  }
-  [data-part="solve-window-body"] [data-part="solve-window-time"] {
-    font-size: 48px;
-  }
-  [data-part="solve-window-body"] [data-part="solve-window-time"][data-long] {
-    font-size: 28px;
-  }
-  [data-part="solve-window-body"] [data-part="solve-window-averages"] {
-    margin-block-start: 0;
-    font-size: 17px;
-  }
-  [data-part="solve-window-body"] > [data-part="solve-window-picture"] {
-    width: 116px;
-    height: 88px;
-    min-height: 0;
-  }
-}
-/* On its side: the solve at the left, what is written and set about it at the right. */
-@media (orientation: landscape) and (max-height: 500px) {
-  [data-part="solve-window-box"]:has(> [data-part="solve-window-notes"]) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: var(--s2) var(--s5);
-    overflow: hidden;
-  }
-  [data-part="solve-window-box"]:has(> [data-part="solve-window-notes"]) {
-    > [data-part="solve-window-head"] {
-      grid-column: 1 / -1;
-    }
-    > [data-part="solve-window-body"] {
-      grid-area: 2 / 1 / 4 / 2;
-      align-content: center;
-      min-height: 0;
-      overflow-y: auto;
-    }
-    > [data-part="solve-window-notes"] {
-      grid-area: 2 / 2;
-      min-height: 0;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-    }
-    > [data-part="solve-window-choices"] {
-      grid-area: 3 / 2;
-    }
-  }
-  /* The averages on one line under the time and the picture, not stacked beside it: a
-     scramble of three lines still leaves the solve whole (2026-12-22). */
-  [data-part="solve-window-box"]:has(> [data-part="solve-window-notes"])
-    > [data-part="solve-window-body"]:has(> [data-part="solve-window-result"]) {
-    grid-template-rows: none;
-    grid-auto-rows: auto;
-    gap: var(--s1) var(--s3);
-    > [data-part="solve-window-scramble"] {
-      margin-block-end: var(--s2);
-    }
-    > [data-part="solve-window-result"] {
-      display: contents;
-    }
-    > [data-part="solve-window-result"] > * {
-      grid-column: 1 / -1;
-      justify-self: center;
-      text-align: center;
-    }
-    &:has(> [data-part="solve-window-picture"])
-      > [data-part="solve-window-result"]
-      > :is([data-part="solve-window-time"], [data-part="time-note"]) {
-      grid-column: 1;
-    }
-    > [data-part="solve-window-picture"] {
-      grid-column: 2;
-    }
-    > [data-part="solve-window-picture"]:nth-child(2) {
-      grid-row: 1 / span 2;
-    }
-    > [data-part="solve-window-picture"]:nth-child(3) {
-      grid-row: 2 / span 2;
-    }
-  }
-  /* The comment takes the room its neighbours leave, in whole lines, and never lies over
-     them: a longer one scrolls in its own field and stands whole while it is open. */
-  [data-part="solve-window-notes"]:has(> [data-part="solve-window-comment"]) {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--s2);
-    > :is([data-part="recon-summary"], [data-part="solve-advice"]) {
-      flex: none;
-      margin-block: 0;
-    }
-    > [data-part="solve-window-comment"] {
-      flex: 0 1 auto;
-      grid-template-rows: minmax(0, 1fr);
-      min-height: 44px;
-    }
-    /* A pixel over: its height is set in whole ones, its lines are not. */
-    > [data-part="solve-window-comment"] > textarea {
-      max-height: calc(
-        round(down, 100% - 2 * var(--s2) + 1px, 1lh) +
-        2 *
-        var(--s2)
-      );
-    }
-    /* More under the last line in sight: its end fades, and nothing shows under it. */
-    > [data-part="solve-window-comment"][data-more] > textarea {
-      mask:
-        linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 1lh - var(--s2))
-        no-repeat,
-        linear-gradient(to right, #000 60%, transparent) 0
-        calc(100% - var(--s2)) / 100% 1lh no-repeat;
-    }
-  }
-  /* Open, it has the column: the penalty and the rest come back when it is left. */
-  [data-part="solve-window-box"][data-typing] {
-    > [data-part="solve-window-notes"] {
-      grid-row: 2 / 4;
-    }
-    > [data-part="solve-window-notes"]
-      > :not([data-part="solve-window-comment"]),
-    > [data-part="solve-window-choices"] {
-      display: none;
-    }
-  }
-}
-/* The narrowest of them: the penalty's plates give a little, so the mistake stands on
-   their line, and the result and its picture do, so they stand clear of each other. */
-@media (orientation: landscape) and (max-height: 500px) and (max-width: 599px) {
-  [data-part="solve-window-body"]
-    [data-part="solve-window-time"]:not([data-long]) {
-    font-size: 44px;
-  }
-  [data-part="solve-window-body"] > [data-part="solve-window-picture"] {
-    width: 101px;
-    height: 76px;
-  }
-  [data-part="solve-window-choices"]
-    > [data-look="segmented"][data-part="solve-penalty"][data-size]
-    [data-part="plate-option"] {
-    padding-inline: var(--s2);
-  }
 }

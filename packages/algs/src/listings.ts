@@ -1,5 +1,6 @@
 import { type CubeState, cubeState } from "@cubehaus/cube";
 import { crossSolved, findPiece, slotsSolved } from "@cubehaus/cube/pieces";
+import own from "../sources/own.json";
 import cc0 from "./candidates/cc0.json";
 import pairs from "./candidates/f2l-lists.json";
 import extra from "./candidates/layer-lists.json";
@@ -12,8 +13,10 @@ import type { Entry, Family, Variant } from "./catalog";
 import { pictureSetup, readKey } from "./classify";
 import { closeFrame, storedFamilyId } from "./family";
 import { layerGoal, layerKey, layerSetup } from "./layer-key";
-import { compareVariants, orderFamilies } from "./list-order";
+import { compareVariants, orderFamilies, trainerDefault } from "./list-order";
+import { mergeVariants } from "./merge-variants";
 import { canonical, inverse, pairFaces, simplify, turns } from "./pair-state";
+import { parseLine } from "./parse-line";
 import { measure } from "./variant";
 
 type SetName = keyof typeof lists;
@@ -102,12 +105,17 @@ async function adjustment(set: SetName, c: Entry, moves: string) {
 
 // The picture is frozen independently of the winner. Count evidence before
 // deduplicating moves, including matches to a searched or saved writing.
-export async function appendLists(set: SetName, rows: Map<string, Entry>) {
+export async function appendLists(
+  set: SetName,
+  rows: Map<string, Entry>,
+  ownEntries: readonly { set: string; case: string; moves: string }[] = own,
+) {
   const votes = new Map<Family, Set<string>>();
   function observe(f: Family, source: string) {
     const tags = votes.get(f) ?? new Set<string>();
     tags.add(publisher(source));
     votes.set(f, tags);
+    f.sourceCount = tags.size;
   }
   for (const c of rows.values()) {
     if (layer(set)) c.pictureMoves ??= c.preferred;
@@ -151,9 +159,12 @@ export async function appendLists(set: SetName, rows: Map<string, Entry>) {
     word: string,
     source: Variant["source"],
     kind: "reference" | "additional" | "survey" | "unclassified" = "additional",
+    expectedId?: string,
   ) {
     const found = await identify(set, word);
     const c = found && rows.get(found.key);
+    if (source === "own" && (!c || c.id !== expectedId))
+      throw Error(`own: ${word} does not solve ${expectedId}`);
     if (!found || !c) {
       if (kind === "unclassified") return;
       throw Error(`${set} ${source} ${word}`);
@@ -218,10 +229,34 @@ export async function appendLists(set: SetName, rows: Map<string, Entry>) {
       if (f) observe(f, source);
     }
   for (const c of rows.values()) {
+    for (const f of c.families) {
+      f.sourceCount ??= 0;
+      for (const v of f.variants)
+        if (!v.listed && (v.stm > 12 || v.seconds > 1.05 || v.regrips > 1))
+          v.retired = true;
+      f.variants.sort(compareVariants);
+    }
+    c.families.sort(orderFamilies);
+    const lead = c.families[0]?.variants[0];
+    if (!lead?.listed || lead.retired) throw Error(`Missing listing ${c.id}`);
+    c.preferred =
+      layer(set) || set === "sb" ? lead.moves : trainerDefault(c, c.preferred);
+  }
+
+  // Choose the star from the independent lists first. Own votes affect
+  // the order of alternatives, even when they match an existing writing.
+  for (const entry of ownEntries) {
+    if (!Object.hasOwn(lists, entry.set))
+      throw Error(`Unknown own set ${entry.set}`);
+    if (entry.set !== set) continue;
+    const word = parseLine(entry.moves);
+    if (!word) throw Error(`Invalid own moves for ${entry.case}`);
+    await add(word, "own", "additional", entry.case);
+  }
+  for (const c of rows.values()) {
     const setup = c.setups?.[0];
     if (!setup) throw Error(`Missing setup ${c.id}`);
     for (const f of c.families) {
-      f.sourceCount = votes.get(f)?.size ?? 0;
       for (const v of f.variants) {
         const held = closeFrame(v.moves);
         const u = turns.find((t) =>
@@ -229,14 +264,8 @@ export async function appendLists(set: SetName, rows: Map<string, Entry>) {
         );
         if (u === undefined) throw Error(`${c.id} ${setup} / ${held}`);
         v.setupMoves = simplify([setup, u].filter(Boolean).join(" "));
-        if (!v.listed && (v.stm > 12 || v.seconds > 1.05 || v.regrips > 1))
-          v.retired = true;
       }
-      f.variants.sort(compareVariants);
     }
-    c.families.sort(orderFamilies);
-    const lead = c.families[0]?.variants[0];
-    if (!lead?.listed || lead.retired) throw Error(`Missing listing ${c.id}`);
-    c.preferred = lead.moves;
+    mergeVariants(set, c);
   }
 }

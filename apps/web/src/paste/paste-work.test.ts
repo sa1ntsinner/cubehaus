@@ -73,3 +73,26 @@ it("knows a turned insertion even when the family originally shipped with d alon
     known: true,
   });
 });
+
+it("compares a paste with the kept execution when the saved pick was merged", async () => {
+  const rows: ReadRow[] = [];
+  const moves = "R U R' U R U2 R2 U' R U' R' U2 R";
+  await readBlock(
+    {
+      block: `y2 ${moves} y2\n${moves}`,
+      choices: { "coll/coll-01230012": moves },
+      own: [],
+    },
+    (batch) => rows.push(...batch),
+    () => false,
+  );
+  const match = rows[0]?.matches.find((m) => m.set === "coll");
+  expect(match?.main).toBe(true);
+  expect(match?.current).toBe(match?.seconds);
+  expect(rows[1]?.matches.find((m) => m.set === "coll")).toMatchObject({
+    main: true,
+    known: true,
+    fresh: false,
+    current: match?.seconds,
+  });
+});

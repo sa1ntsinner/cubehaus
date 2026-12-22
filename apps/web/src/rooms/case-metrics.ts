@@ -19,12 +19,14 @@ const f2l = (state: CubeState) =>
 
 function candidates(set: "oll" | "pll") {
   return trainerSet(set).flatMap(({ id, algs }) =>
-    algs.flatMap(({ moves }) => {
-      const tokens = moves.split(" ");
-      return tokens.every(face)
-        ? [{ caseId: id, algorithm: moves, tokens }]
-        : [];
-    }),
+    // A rotated writing can replace the fixed-frame turns in the trainer.
+    // The trace still contains the original turns and their timestamps.
+    algs.flatMap(({ moves, aliases }) =>
+      [moves, ...(aliases ?? [])].flatMap((algorithm) => {
+        const tokens = algorithm.split(" ");
+        return tokens.every(face) ? [{ caseId: id, algorithm, tokens }] : [];
+      }),
+    ),
   );
 }
 const pll = candidates("pll");

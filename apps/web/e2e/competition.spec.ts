@@ -72,6 +72,41 @@ async function goOn(page: Page) {
 const roundTimes = (round: number) =>
   [10_000, 11_000, 12_000, 13_000, 14_000].map((ms) => ms + 100 * round);
 
+test("the mouse on the stage's empty ground runs an attempt as Space does; the page's edges do nothing", async ({
+  page,
+}) => {
+  await open(page);
+  await action(page, "competition-start").click();
+  await expect(screen(page)).toHaveAttribute("data-stage", "solving");
+  await expect(part(page, "comp-scramble")).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  const figure = await part(page, "comp-figure").boundingBox();
+  if (!figure) throw new Error("the figure has no box");
+  const y = figure.y + figure.height / 2;
+  await page.mouse.click(12, y);
+  const scramble = await part(page, "comp-scramble").boundingBox();
+  if (!scramble) throw new Error("the scramble has no box");
+  await page.mouse.click(
+    scramble.x + scramble.width / 2,
+    scramble.y + scramble.height / 2,
+  );
+  await expect(screen(page)).not.toHaveAttribute("data-inspecting", "true");
+  await page.mouse.click(figure.x - 120, y);
+  await expect(screen(page)).toHaveAttribute("data-inspecting", "true");
+  await page.mouse.down();
+  await expect(screen(page)).toHaveAttribute("data-phase", "ready");
+  await page.mouse.up();
+  await expect(screen(page)).toHaveAttribute("data-phase", "running");
+  await page.waitForTimeout(400);
+  await page.mouse.click(figure.x - 120, y);
+  await expect(part(page, "comp-times").locator("li").first()).toHaveAttribute(
+    "data-penalty",
+    "ok",
+  );
+});
+
 test("a whole five-round run from the keyboard: rounds, a pause between them, a DNF declared, the results, and Progress shows each round apart", async ({
   page,
 }) => {

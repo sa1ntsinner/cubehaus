@@ -1,5 +1,4 @@
 import {
-  loadTrainerSet,
   pictureOf,
   pllArrows,
   startOf,
@@ -35,6 +34,7 @@ import { Segmented } from "../screens/Segmented";
 import { Switch } from "../screens/Switch";
 import { type AlgChoices, myAlg } from "../train-state";
 import { keepAwake } from "../wake-lock";
+import { practiceSet } from "./algorithms";
 import { Foot, StartPlate, usePhone } from "./Round";
 import { SetupRow } from "./Setup";
 import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
@@ -61,6 +61,9 @@ import {
 
 /** Where the mouse may time as Space does: the large time (DESIGN.md section 18). */
 const FIGURE = '[data-trainer="attack"] [data-part="atk-time"]';
+/** The empty ground around it, where the mouse holds as on the figures. */
+const GROUND =
+  'main[data-way="attack"], [data-part="tr-task"][data-trainer="attack"], [data-part="atk-stage"]';
 
 type Result = { run: AttackRun; record: boolean };
 
@@ -165,7 +168,7 @@ export function Attack({
   useEffect(() => {
     let stale = false;
     void Promise.all([
-      loadTrainerSet(set),
+      practiceSet(set, storedSettings),
       storedSettings
         ? readAlgChoices(storedSettings).catch(() => ({}))
         : ({} as AlgChoices),
@@ -279,7 +282,11 @@ export function Attack({
       window,
       (input) => latest.current.dispatch(input),
       () => machine.current.phase,
-      { mouseOn: FIGURE, holdMs: () => holdRef.current },
+      {
+        mouseOn: FIGURE,
+        mouseGround: GROUND,
+        holdMs: () => holdRef.current,
+      },
     );
     // Esc during a run lets go of it here and stays: heard before the screen's own Esc
     // (back to the timer), which waits for a key nobody took.

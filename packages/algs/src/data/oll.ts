@@ -21,35 +21,27 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 7,
           "score": 20
         },
+        "aliases": [
+          "R U2 R' R' F R F' U2 R' F R F'"
+        ],
         "setup": "F R' F' R U2 F R' F' R2 U2 R'"
       },
       {
-        "moves": "R U' R2 D' r U' r' D R2 U R'",
-        "auf": 1,
+        "moves": "y R U' R2 D' r U' r' D R2 U R' y'",
+        "auf": 0,
         "metrics": {
           "moves": 11,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 2,
           "left": 0,
           "regrips": 4,
-          "score": 17
-        },
-        "setup": "F R' F' R U2 F R' F' R2 U2 R' U"
-      },
-      {
-        "moves": "R U2 R' R' F R F' U2 R' F R F'",
-        "auf": 0,
-        "metrics": {
-          "moves": 12,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 7,
           "score": 21
         },
-        "setup": "F R' F' R U2 F R' F' R2 U2 R'"
+        "aliases": [
+          "R U' R2 D' r U' r' D R2 U R'"
+        ],
+        "setup": "F R' F' R U2 F R' F' R2 U2 R' U"
       },
       {
         "moves": "f R U R' U' R f' U' r' U' R U M'",
@@ -92,20 +84,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 22.5
         },
         "setup": "F R' F' R U2 F R' F' R2 U2 R'"
-      },
-      {
-        "moves": "y R U' R2 D' r U' r' D R2 U R' y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 21
-        },
-        "setup": "F R' F' R U2 F R' F' R2 U2 R' U"
       }
     ],
     "recognise": {
@@ -114,6 +92,20 @@ export const OLL: readonly TrainerCaseData[] = [
     },
     "subsets": [],
     "retiredAlgs": [
+      {
+        "moves": "R U2 R' R' F R F' U2 R' F R F'",
+        "auf": 0,
+        "metrics": {
+          "moves": 12,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 7,
+          "score": 21
+        },
+        "setup": "F R' F' R U2 F R' F' R2 U2 R'"
+      },
       {
         "moves": "R U B' R B R2 U' R' F R F'",
         "auf": 0,
@@ -148,6 +140,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 17
         },
+        "aliases": [
+          "y' R U' R2 D' r U r' D R2 U R' y"
+        ],
         "setup": "f U R U' R' f' F U R U' R' F' U'"
       },
       {
@@ -274,35 +269,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 13
         },
+        "aliases": [
+          "y r U r' U2 R U2 R' U2 r U' r' y'"
+        ],
         "setup": "f U R U' R' f' F U R U' R' F' U"
-      },
-      {
-        "moves": "y r U r' U2 R U2 R' U2 r U' r' y'",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 4,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 17
-        },
-        "setup": "f U R U' R' f' F U R U' R' F' U"
-      },
-      {
-        "moves": "y' R U' R2 D' r U r' D R2 U R' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 21
-        },
-        "setup": "f U R U' R' f' F U R U' R' F' U'"
       }
     ],
     "recognise": {
@@ -331,6 +301,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 20
         },
+        "aliases": [
+          "y' f R U R' U' f' U' F R U R' U' F' y"
+        ],
         "setup": "y' F U R U' R' F' U f U R U' R' f' y U'"
       },
       {
@@ -429,6 +402,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 6,
           "score": 18.5
         },
+        "aliases": [
+          "y R' F2 R2 U2 R' F R U2 R2 F2 R y'"
+        ],
         "setup": "y' F U R U' R' F' U f U R U' R' f' y U"
       },
       {
@@ -444,34 +420,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 24
         },
         "setup": "y' F U R U' R' F' U f U R U' R' f' y U2"
-      },
-      {
-        "moves": "y' f R U R' U' f' U' F R U R' U' F' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 4,
-          "score": 24
-        },
-        "setup": "y' F U R U' R' F' U f U R U' R' f' y U'"
-      },
-      {
-        "moves": "y R' F2 R2 U2 R' F R U2 R2 F2 R y'",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 6,
-          "score": 22.5
-        },
-        "setup": "y' F U R U' R' F' U f U R U' R' f' y U"
       }
     ],
     "recognise": {
@@ -498,6 +446,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 20
         },
+        "aliases": [
+          "y' f R U R' U' f' U F R U R' U' F' y"
+        ],
         "setup": "y' F U R U' R' F' U' f U R U' R' f' y U'"
       },
       {
@@ -596,6 +547,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 19
         },
+        "aliases": [
+          "y F U R U' R' F' U' F R U R' U' F' y'"
+        ],
         "setup": "y' F U R U' R' F' U' f U R U' R' f' y U"
       },
       {
@@ -610,48 +564,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 6,
           "score": 18.5
         },
-        "setup": "y' F U R U' R' F' U' f U R U' R' f' y U'"
-      },
-      {
-        "moves": "y' f R U R' U' f' U F R U R' U' F' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 4,
-          "score": 24
-        },
-        "setup": "y' F U R U' R' F' U' f U R U' R' f' y U'"
-      },
-      {
-        "moves": "y F U R U' R' F' U' F R U R' U' F' y'",
-        "auf": 1,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 4,
-          "score": 23
-        },
-        "setup": "y' F U R U' R' F' U' f U R U' R' f' y U"
-      },
-      {
-        "moves": "y' R' F2 R2 U2 R' F' R U2 R2 F2 R y",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 6,
-          "score": 22.5
-        },
+        "aliases": [
+          "y' R' F2 R2 U2 R' F' R U2 R2 F2 R y"
+        ],
         "setup": "y' F U R U' R' F' U' f U R U' R' f' y U'"
       }
     ],
@@ -679,20 +594,26 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 8
         },
+        "aliases": [
+          "y2 r' U2 R U R' U r y2"
+        ],
         "setup": "r' U' R U' R' U2 r"
       },
       {
-        "moves": "R' F2 r U r' F R",
-        "auf": 2,
+        "moves": "y2 R' F2 r U r' F R y2",
+        "auf": 0,
         "metrics": {
           "moves": 7,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 2,
           "left": 0,
           "regrips": 4,
-          "score": 13
+          "score": 17
         },
+        "aliases": [
+          "R' F2 r U r' F R"
+        ],
         "setup": "r' U' R U' R' U2 r U2"
       },
       {
@@ -724,17 +645,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r' U' R U' R' U2 r U'"
       },
       {
-        "moves": "R' F2 L F L' F R",
-        "auf": 2,
+        "moves": "y2 R' F2 L F L' F R y2",
+        "auf": 0,
         "metrics": {
           "moves": 7,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 3,
           "left": 2,
           "regrips": 6,
-          "score": 15.5
+          "score": 19.5
         },
+        "aliases": [
+          "R' F2 L F L' F R"
+        ],
         "setup": "r' U' R U' R' U2 r U2"
       },
       {
@@ -752,20 +676,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r' U' R U' R' U2 r U2"
       },
       {
-        "moves": "l' U2 L U L' U l",
-        "auf": 2,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 10
-        },
-        "setup": "r' U' R U' R' U2 r U2"
-      },
-      {
         "moves": "y2 l' U2 L U L' U l y2",
         "auf": 0,
         "metrics": {
@@ -777,48 +687,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 14
         },
-        "setup": "r' U' R U' R' U2 r U2"
-      },
-      {
-        "moves": "y2 r' U2 R U R' U r y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 12
-        },
-        "setup": "r' U' R U' R' U2 r"
-      },
-      {
-        "moves": "y2 R' F2 r U r' F R y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 17
-        },
-        "setup": "r' U' R U' R' U2 r U2"
-      },
-      {
-        "moves": "y2 R' F2 L F L' F R y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 3,
-          "left": 2,
-          "regrips": 6,
-          "score": 19.5
-        },
+        "aliases": [
+          "l' U2 L U L' U l"
+        ],
         "setup": "r' U' R U' R' U2 r U2"
       }
     ],
@@ -846,20 +717,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 8
         },
-        "setup": "r U R' U R U2 r'"
-      },
-      {
-        "moves": "r U' U' R' U' R U' r'",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 9
-        },
+        "aliases": [
+          "r U' U' R' U' R U' r'"
+        ],
         "setup": "r U R' U R U2 r'"
       },
       {
@@ -919,20 +779,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U R' U R U2 r' U'"
       },
       {
-        "moves": "l U2 L' U' L U' l'",
-        "auf": 2,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 10
-        },
-        "setup": "r U R' U R U2 r' U2"
-      },
-      {
         "moves": "y2 l U2 L' U' L U' l' y2",
         "auf": 0,
         "metrics": {
@@ -944,6 +790,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 14
         },
+        "aliases": [
+          "l U2 L' U' L U' l'"
+        ],
         "setup": "r U R' U R U2 r' U2"
       }
     ],
@@ -951,7 +800,23 @@ export const OLL: readonly TrainerCaseData[] = [
       "en": "An L at the back and on the right; one corner up, the back right; the back left corner faces left.",
       "ru": "Уголок сзади и справа; вверх смотрит только задний правый угол; задний левый угол смотрит влево."
     },
-    "subsets": []
+    "subsets": [],
+    "retiredAlgs": [
+      {
+        "moves": "r U' U' R' U' R U' r'",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 0,
+          "wide": 2,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 9
+        },
+        "setup": "r U R' U R U2 r'"
+      }
+    ]
   },
   {
     "id": "oll-00112022",
@@ -971,20 +836,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 8
         },
-        "setup": "r U2 R' U' R U' r'"
-      },
-      {
-        "moves": "r U R' U R U' U' r'",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 9
-        },
+        "aliases": [
+          "r U R' U R U' U' r'"
+        ],
         "setup": "r U2 R' U' R U' r'"
       },
       {
@@ -1030,17 +884,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U2 R' U' R U' r'"
       },
       {
-        "moves": "f R U R' U' f' y2 F R' F' r U R U' r'",
-        "auf": 2,
+        "moves": "y2 f R U R' U' f' y2 F R' F' r U R U' r'",
+        "auf": 0,
         "metrics": {
           "moves": 14,
-          "rotations": 1,
+          "rotations": 2,
           "wide": 4,
           "fbd": 4,
           "left": 0,
           "regrips": 5,
-          "score": 25
+          "score": 27
         },
+        "aliases": [
+          "f R U R' U' f' y2 F R' F' r U R U' r'"
+        ],
         "setup": "r U2 R' U' R U' r' U2"
       },
       {
@@ -1056,27 +913,29 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 14
         },
         "setup": "r U2 R' U' R U' r' U2"
-      },
-      {
-        "moves": "y2 f R U R' U' f' y2 F R' F' r U R U' r'",
-        "auf": 0,
-        "metrics": {
-          "moves": 14,
-          "rotations": 2,
-          "wide": 4,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 5,
-          "score": 27
-        },
-        "setup": "r U2 R' U' R U' r' U2"
       }
     ],
     "recognise": {
       "en": "An L at the back and on the left; one corner up, the front left; the back left corner faces the back.",
       "ru": "Уголок сзади и слева; вверх смотрит только передний левый угол; задний левый угол смотрит назад."
     },
-    "subsets": []
+    "subsets": [],
+    "retiredAlgs": [
+      {
+        "moves": "r U R' U R U' U' r'",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 0,
+          "wide": 2,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 9
+        },
+        "setup": "r U2 R' U' R U' r'"
+      }
+    ]
   },
   {
     "id": "oll-00111110",
@@ -1096,6 +955,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 8
         },
+        "aliases": [
+          "y2 r' U' R U' R' U2 r y2"
+        ],
         "setup": "y2 r' U2 R U R' U r y2 U2"
       },
       {
@@ -1155,34 +1017,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y2 r' U2 R U R' U r y2 U2"
       },
       {
-        "moves": "l' U' L U' L' U2 l",
-        "auf": 2,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 10
-        },
-        "setup": "y2 r' U2 R U R' U r y2"
-      },
-      {
-        "moves": "y2 r' U' R U' R' U2 r y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 12
-        },
-        "setup": "y2 r' U2 R U R' U r y2 U2"
-      },
-      {
         "moves": "y2 l' U' L U' L' U2 l y2",
         "auf": 0,
         "metrics": {
@@ -1194,6 +1028,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 14
         },
+        "aliases": [
+          "l' U' L U' L' U2 l"
+        ],
         "setup": "y2 r' U2 R U R' U r y2"
       }
     ],
@@ -1221,6 +1058,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 15
         },
+        "aliases": [
+          "y R U R' U' R' F R2 U R' U' F' y'",
+          "y R U R' U' R' F R R U R' U' F' y'"
+        ],
         "setup": "y F U R U' R2 F' R U R U' R' y' U"
       },
       {
@@ -1277,6 +1118,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 1,
           "score": 14
         },
+        "aliases": [
+          "y2 F' U' F r U' r' U r U r' y2"
+        ],
         "setup": "y F U R U' R2 F' R U R U' R' y' U2"
       },
       {
@@ -1291,6 +1135,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 19
         },
+        "aliases": [
+          "y' L' U' L U' L F' L' F L' U2 L y"
+        ],
         "setup": "y F U R U' R2 F' R U R U' R' y' U'"
       },
       {
@@ -1308,20 +1155,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y F U R U' R2 F' R U R U' R' y' U2"
       },
       {
-        "moves": "y R U R' U' R' F R R U R' U' F' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 12,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 20
-        },
-        "setup": "y F U R U' R2 F' R U R U' R' y' U"
-      },
-      {
         "moves": "R' U' R y' x' R U' R' F R U R' x y",
         "auf": 0,
         "metrics": {
@@ -1332,20 +1165,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 20.5
-        },
-        "setup": "y F U R U' R2 F' R U R U' R' y' U"
-      },
-      {
-        "moves": "y R U R' U' R' F R2 U R' U' F' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 19
         },
         "setup": "y F U R U' R2 F' R U R U' R' y' U"
       },
@@ -1362,41 +1181,29 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 14
         },
         "setup": "y F U R U' R2 F' R U R U' R' y' U"
-      },
-      {
-        "moves": "y2 F' U' F r U' r' U r U r' y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 4,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 1,
-          "score": 18
-        },
-        "setup": "y F U R U' R2 F' R U R U' R' y' U2"
-      },
-      {
-        "moves": "y' L' U' L U' L F' L' F L' U2 L y",
-        "auf": 3,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 6,
-          "regrips": 4,
-          "score": 23
-        },
-        "setup": "y F U R U' R2 F' R U R U' R' y' U'"
       }
     ],
     "recognise": {
       "en": "An L at the back and on the left; one corner up, the front right; the back left corner faces left.",
       "ru": "Уголок сзади и слева; вверх смотрит только передний правый угол; задний левый угол смотрит влево."
     },
-    "subsets": []
+    "subsets": [],
+    "retiredAlgs": [
+      {
+        "moves": "y R U R' U' R' F R R U R' U' F' y'",
+        "auf": 3,
+        "metrics": {
+          "moves": 12,
+          "rotations": 2,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 3,
+          "score": 20
+        },
+        "setup": "y F U R U' R2 F' R U R U' R' y' U"
+      }
+    ]
   },
   {
     "id": "oll-00112202",
@@ -1419,46 +1226,38 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R U2 R' F R' F' R U' R U' R'"
       },
       {
-        "moves": "F U F' R' F R U' R' F' R",
-        "auf": 1,
+        "moves": "y F U F' R' F R U' R' F' R y'",
+        "auf": 0,
         "metrics": {
           "moves": 10,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 4,
           "left": 0,
           "regrips": 5,
-          "score": 17
+          "score": 21
         },
+        "aliases": [
+          "F U F' R' F R U' R' F' R"
+        ],
         "setup": "R U2 R' F R' F' R U' R U' R' U"
       },
       {
-        "moves": "L' U' L U L F' L2 U' L U F",
-        "auf": 2,
+        "moves": "y2 L' U' L U L F' L2 U' L U F y2",
+        "auf": 0,
         "metrics": {
           "moves": 11,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 5,
           "regrips": 3,
-          "score": 17.5
+          "score": 21.5
         },
+        "aliases": [
+          "L' U' L U L F' L2 U' L U F"
+        ],
         "setup": "R U2 R' F R' F' R U' R U' R' U2"
-      },
-      {
-        "moves": "M' R' U2 R U R' U R U M",
-        "auf": 1,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 11
-        },
-        "setup": "R U2 R' F R' F' R U' R U' R' U"
       },
       {
         "moves": "R' U2 R M U R' U R U' M'",
@@ -1503,6 +1302,23 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R U2 R' F R' F' R U' R U' R' U"
       },
       {
+        "moves": "y M' R' U2 R U R' U R U M y'",
+        "auf": 0,
+        "metrics": {
+          "moves": 10,
+          "rotations": 2,
+          "wide": 2,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 15
+        },
+        "aliases": [
+          "M' R' U2 R U R' U R U M"
+        ],
+        "setup": "R U2 R' F R' F' R U' R U' R' U"
+      },
+      {
         "moves": "y R U R' U F' U F U' R U2 R' y'",
         "auf": 2,
         "metrics": {
@@ -1517,20 +1333,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R U2 R' F R' F' R U' R U' R' U'"
       },
       {
-        "moves": "y F U F' R' F R U' R' F' R y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 5,
-          "score": 21
-        },
-        "setup": "R U2 R' F R' F' R U' R U' R' U"
-      },
-      {
         "moves": "R U R' y R' F R U' R' F' R y'",
         "auf": 0,
         "metrics": {
@@ -1542,49 +1344,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 19
         },
+        "aliases": [
+          "R U R' y R' F R U' R' F' R"
+        ],
         "setup": "R U2 R' F R' F' R U' R U' R'"
-      },
-      {
-        "moves": "R U R' y R' F R U' R' F' R",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 1,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 17
-        },
-        "setup": "R U2 R' F R' F' R U' R U' R'"
-      },
-      {
-        "moves": "y2 L' U' L U L F' L2 U' L U F y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 5,
-          "regrips": 3,
-          "score": 21.5
-        },
-        "setup": "R U2 R' F R' F' R U' R U' R' U2"
-      },
-      {
-        "moves": "y M' R' U2 R U R' U R U M y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 15
-        },
-        "setup": "R U2 R' F R' F' R U' R U' R' U"
       }
     ],
     "recognise": {
@@ -1611,20 +1374,28 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 11
         },
+        "aliases": [
+          "y' r' R2 U R' U R U2 R' U M' y",
+          "y r' R2 U R' U R U2 R' U M' y'"
+        ],
         "setup": "M U' R U2 R' U' R U' R2 r"
       },
       {
-        "moves": "r U R' U R' F R F' R U2 r'",
-        "auf": 2,
+        "moves": "y2 r U R' U R' F R F' R U2 r' y2",
+        "auf": 0,
         "metrics": {
           "moves": 11,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 2,
           "left": 0,
           "regrips": 4,
-          "score": 17
+          "score": 21
         },
+        "aliases": [
+          "r U R' U R' F R F' R U2 r'",
+          "y r U R' U R' F R F' R U2 r' y'"
+        ],
         "setup": "M U' R U2 R' U' R U' R2 r U2"
       },
       {
@@ -1724,62 +1495,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 14
         },
         "setup": "M U' R U2 R' U' R U' R2 r U2"
-      },
-      {
-        "moves": "y' r' R2 U R' U R U2 R' U M' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 15
-        },
-        "setup": "M U' R U2 R' U' R U' R2 r"
-      },
-      {
-        "moves": "y r' R2 U R' U R U2 R' U M' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 15
-        },
-        "setup": "M U' R U2 R' U' R U' R2 r"
-      },
-      {
-        "moves": "y r U R' U R' F R F' R U2 r' y'",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 21
-        },
-        "setup": "M U' R U2 R' U' R U' R2 r U2"
-      },
-      {
-        "moves": "y2 r U R' U R' F R F' R U2 r' y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 21
-        },
-        "setup": "M U' R U2 R' U' R U' R2 r U2"
       }
     ],
     "recognise": {
@@ -1806,6 +1521,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 11
         },
+        "aliases": [
+          "y' M' R' U' R U' R' U2 R U' M y"
+        ],
         "setup": "F U R U' R' F' U' F U R U' R' F' U'"
       },
       {
@@ -1820,6 +1538,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 19
         },
+        "aliases": [
+          "y2 F R U R' U' F' U F R U R' U' F' y2"
+        ],
         "setup": "F U R U' R' F' U' F U R U' R' F'"
       },
       {
@@ -1890,6 +1611,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 14
         },
+        "aliases": [
+          "y' S R' U' R U' R' U2 R U2 S' y"
+        ],
         "setup": "F U R U' R' F' U' F U R U' R' F' U'"
       },
       {
@@ -1921,20 +1645,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F U R U' R' F' U' F U R U' R' F' U'"
       },
       {
-        "moves": "y2 F R U R' U' F' U F R U R' U' F' y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 4,
-          "score": 23
-        },
-        "setup": "F U R U' R' F' U' F U R U' R' F'"
-      },
-      {
         "moves": "M L' U' L U' L' U2 L U' M'",
         "auf": 2,
         "metrics": {
@@ -1946,49 +1656,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 15
         },
+        "aliases": [
+          "y M L' U' L U' L' U2 L U' M' y'"
+        ],
         "setup": "F U R U' R' F' U' F U R U' R' F' U"
-      },
-      {
-        "moves": "y' M' R' U' R U' R' U2 R U' M y",
-        "auf": 1,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 15
-        },
-        "setup": "F U R U' R' F' U' F U R U' R' F' U'"
-      },
-      {
-        "moves": "y M L' U' L U' L' U2 L U' M' y'",
-        "auf": 1,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 2,
-          "score": 19
-        },
-        "setup": "F U R U' R' F' U' F U R U' R' F' U"
-      },
-      {
-        "moves": "y' S R' U' R U' R' U2 R U2 S' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 18
-        },
-        "setup": "F U R U' R' F' U' F U R U' R' F' U'"
       }
     ],
     "recognise": {
@@ -2029,6 +1700,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 15
         },
+        "aliases": [
+          "y2 F U R U' R2 F' R U R U' R' y2"
+        ],
         "setup": "F' U' F r U' r' U r U r'"
       },
       {
@@ -2074,20 +1748,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F' U' F r U' r' U r U r' U2"
       },
       {
-        "moves": "f R U R2 U' R' U R U' f'",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 14
-        },
-        "setup": "F' U' F r U' r' U r U r' U2"
-      },
-      {
         "moves": "l U' R' F' R U R' U' F U x",
         "auf": 2,
         "metrics": {
@@ -2102,18 +1762,21 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F' U' F r U' r' U r U r' U2"
       },
       {
-        "moves": "y2 F U R U' R2 F' R U R U' R' y2",
-        "auf": 2,
+        "moves": "y2 f R U R2 U' R' U R U' f' y2",
+        "auf": 0,
         "metrics": {
-          "moves": 11,
+          "moves": 10,
           "rotations": 2,
-          "wide": 0,
+          "wide": 2,
           "fbd": 2,
           "left": 0,
-          "regrips": 3,
-          "score": 19
+          "regrips": 2,
+          "score": 18
         },
-        "setup": "F' U' F r U' r' U r U r'"
+        "aliases": [
+          "f R U R2 U' R' U R U' f'"
+        ],
+        "setup": "F' U' F r U' r' U r U r' U2"
       },
       {
         "moves": "r U' r' U' r U r' y' R' U R",
@@ -2127,35 +1790,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 14
         },
+        "aliases": [
+          "r U' r' U' r U r' y' R' U R y"
+        ],
         "setup": "F' U' F r U' r' U r U r'"
-      },
-      {
-        "moves": "r U' r' U' r U r' y' R' U R y",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 4,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 16
-        },
-        "setup": "F' U' F r U' r' U r U r'"
-      },
-      {
-        "moves": "y2 f R U R2 U' R' U R U' f' y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 18
-        },
-        "setup": "F' U' F r U' r' U r U r' U2"
       }
     ],
     "recognise": {
@@ -2182,6 +1820,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 5,
           "score": 17
         },
+        "aliases": [
+          "y2 R' F R U R' F' R F U' F' y2"
+        ],
         "setup": "F U F' R' F R U' R' F' R"
       },
       {
@@ -2267,20 +1908,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 19
         },
         "setup": "F U F' R' F R U' R' F' R"
-      },
-      {
-        "moves": "y2 R' F R U R' F' R F U' F' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 5,
-          "score": 21
-        },
-        "setup": "F U F' R' F R U' R' F' R"
       }
     ],
     "recognise": {
@@ -2352,20 +1979,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r' U' r U' R' U R r' U r U2"
       },
       {
-        "moves": "R' F' R L' U' L U R' F R",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 2,
-          "regrips": 6,
-          "score": 18
-        },
-        "setup": "r' U' r U' R' U R r' U r U2"
-      },
-      {
         "moves": "R' U2 R U R' F U R U' R' F' R",
         "auf": 3,
         "metrics": {
@@ -2380,17 +1993,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r' U' r U' R' U R r' U r U'"
       },
       {
-        "moves": "l' U' l L' U' L U l' U l",
-        "auf": 2,
+        "moves": "y2 R' F' R L' U' L U R' F R y2",
+        "auf": 0,
         "metrics": {
           "moves": 10,
-          "rotations": 0,
-          "wide": 4,
-          "fbd": 0,
-          "left": 6,
-          "regrips": 0,
-          "score": 15
+          "rotations": 2,
+          "wide": 0,
+          "fbd": 2,
+          "left": 2,
+          "regrips": 6,
+          "score": 22
         },
+        "aliases": [
+          "R' F' R L' U' L U R' F R"
+        ],
         "setup": "r' U' r U' R' U R r' U r U2"
       },
       {
@@ -2405,20 +2021,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 19
         },
-        "setup": "r' U' r U' R' U R r' U r U2"
-      },
-      {
-        "moves": "y2 R' F' R L' U' L U R' F R y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 2,
-          "regrips": 6,
-          "score": 22
-        },
+        "aliases": [
+          "l' U' l L' U' L U l' U l"
+        ],
         "setup": "r' U' r U' R' U R r' U r U2"
       }
     ],
@@ -2449,17 +2054,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U r' U R U' R' r U' r'"
       },
       {
-        "moves": "R' F R U R' U' F' R U' R' U2 R",
-        "auf": 2,
+        "moves": "y2 R' F R U R' U' F' R U' R' U2 R y2",
+        "auf": 0,
         "metrics": {
           "moves": 12,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 0,
           "regrips": 4,
-          "score": 17
+          "score": 21
         },
+        "aliases": [
+          "R' F R U R' U' F' R U' R' U2 R"
+        ],
         "setup": "r U r' U R U' R' r U' r' U2"
       },
       {
@@ -2505,20 +2113,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U r' U R U' R' r U' r'"
       },
       {
-        "moves": "l U l' L U L' U' l U' l'",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 4,
-          "fbd": 0,
-          "left": 6,
-          "regrips": 0,
-          "score": 15
-        },
-        "setup": "r U r' U R U' R' r U' r' U2"
-      },
-      {
         "moves": "y2 l U l' L U L' U' l U' l' y2",
         "auf": 0,
         "metrics": {
@@ -2530,20 +2124,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 19
         },
-        "setup": "r U r' U R U' R' r U' r' U2"
-      },
-      {
-        "moves": "y2 R' F R U R' U' F' R U' R' U2 R y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 12,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 21
-        },
+        "aliases": [
+          "l U l' L U L' U' l U' l'"
+        ],
         "setup": "r U r' U R U' R' r U' r' U2"
       }
     ],
@@ -2574,17 +2157,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R' F' R U2 F R' F' R U' R U' R'"
       },
       {
-        "moves": "F R' F' R2 r' U R U' R' U' M'",
-        "auf": 2,
+        "moves": "y2 F R' F' R2 r' U R U' R' U' M' y2",
+        "auf": 0,
         "metrics": {
           "moves": 11,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 2,
           "left": 0,
           "regrips": 3,
-          "score": 16
+          "score": 20
         },
+        "aliases": [
+          "F R' F' R2 r' U R U' R' U' M'"
+        ],
         "setup": "F R' F' R U2 F R' F' R U' R U' R' U2"
       },
       {
@@ -2616,34 +2202,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R' F' R U2 F R' F' R U' R U' R'"
       },
       {
-        "moves": "F R' F' R U S' R U' R' S",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 6,
-          "score": 19
-        },
-        "setup": "F R' F' R U2 F R' F' R U' R U' R' U2"
-      },
-      {
-        "moves": "F' r U r' U' S r' F r S'",
-        "auf": 3,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 6,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 6,
-          "score": 21
-        },
-        "setup": "F R' F' R U2 F R' F' R U' R U' R' U'"
-      },
-      {
         "moves": "y2 r U' r' F U2 F U' R U' R' F' y2",
         "auf": 0,
         "metrics": {
@@ -2654,34 +2212,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 20.5
-        },
-        "setup": "F R' F' R U2 F R' F' R U' R U' R' U2"
-      },
-      {
-        "moves": "y2 F R' F' R2 r' U R U' R' U' M' y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 20
-        },
-        "setup": "F R' F' R U2 F R' F' R U' R U' R' U2"
-      },
-      {
-        "moves": "y2 F R' F' R U S' R U' R' S y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 6,
-          "score": 23
         },
         "setup": "F R' F' R U2 F R' F' R U' R U' R' U2"
       },
@@ -2697,7 +2227,27 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 6,
           "score": 25
         },
+        "aliases": [
+          "F' r U r' U' S r' F r S'"
+        ],
         "setup": "F R' F' R U2 F R' F' R U' R U' R' U'"
+      },
+      {
+        "moves": "y2 F R' F' R U S' R U' R' S y2",
+        "auf": 0,
+        "metrics": {
+          "moves": 10,
+          "rotations": 2,
+          "wide": 2,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 6,
+          "score": 23
+        },
+        "aliases": [
+          "F R' F' R U S' R U' R' S"
+        ],
+        "setup": "F R' F' R U2 F R' F' R U' R U' R' U2"
       }
     ],
     "recognise": {
@@ -2724,6 +2274,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 14.5
         },
+        "aliases": [
+          "r U R' U R U2 r' r' U' R U' R' U2 r"
+        ],
         "setup": "r' U2 R U R' U r2 U2 R' U' R U' r'"
       },
       {
@@ -2738,6 +2291,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 18.5
         },
+        "aliases": [
+          "F R U R' U y' R' U2 R' F R F' y"
+        ],
         "setup": "r' U2 R U R' U r2 U2 R' U' R U' r' U2"
       },
       {
@@ -2780,6 +2336,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 18
         },
+        "aliases": [
+          "y F S' R U' R' S R U2 R' U' F' y'"
+        ],
         "setup": "r' U2 R U R' U r2 U2 R' U' R U' r' U"
       },
       {
@@ -2794,21 +2353,11 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 18
         },
+        "aliases": [
+          "y R U2 R2 F R F' U2 M' U R U' r' y'",
+          "y R U2 R' R' F R F' U2 M' U R U' r' y'"
+        ],
         "setup": "r' U2 R U R' U r2 U2 R' U' R U' r' U"
-      },
-      {
-        "moves": "r U R' U R U2 r' r' U' R U' R' U2 r",
-        "auf": 3,
-        "metrics": {
-          "moves": 14,
-          "rotations": 0,
-          "wide": 4,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 16
-        },
-        "setup": "r' U2 R U R' U r2 U2 R' U' R U' r'"
       },
       {
         "moves": "R D r' U' r D' R' U' R2 F R F' R",
@@ -2825,20 +2374,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r' U2 R U R' U r2 U2 R' U' R U' r'"
       },
       {
-        "moves": "y R U2 R' R' F R F' U2 M' U R U' r' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 23
-        },
-        "setup": "r' U2 R U R' U r2 U2 R' U' R U' r' U"
-      },
-      {
         "moves": "y R U2 R2 F R F' U2 r R' U R U' r' y'",
         "auf": 3,
         "metrics": {
@@ -2851,55 +2386,43 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 23
         },
         "setup": "r' U2 R U R' U r2 U2 R' U' R U' r' U"
-      },
-      {
-        "moves": "F R U R' U y' R' U2 R' F R F' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 4,
-          "score": 20.5
-        },
-        "setup": "r' U2 R U R' U r2 U2 R' U' R U' r' U2"
-      },
-      {
-        "moves": "y F S' R U' R' S R U2 R' U' F' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 4,
-          "score": 22
-        },
-        "setup": "r' U2 R U R' U r2 U2 R' U' R U' r' U"
-      },
-      {
-        "moves": "y R U2 R2 F R F' U2 M' U R U' r' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 12,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 22
-        },
-        "setup": "r' U2 R U R' U r2 U2 R' U' R U' r' U"
       }
     ],
     "recognise": {
       "en": "A dot; both right corners up; a bar of the top colour on the left.",
       "ru": "Точка; вверх смотрят оба правых угла; слева полоса цвета верха."
     },
-    "subsets": []
+    "subsets": [],
+    "retiredAlgs": [
+      {
+        "moves": "r U R' U R U2 r' r' U' R U' R' U2 r",
+        "auf": 3,
+        "metrics": {
+          "moves": 14,
+          "rotations": 0,
+          "wide": 4,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 16
+        },
+        "setup": "r' U2 R U R' U r2 U2 R' U' R U' r'"
+      },
+      {
+        "moves": "y R U2 R' R' F R F' U2 M' U R U' r' y'",
+        "auf": 3,
+        "metrics": {
+          "moves": 13,
+          "rotations": 2,
+          "wide": 2,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 23
+        },
+        "setup": "r' U2 R U R' U r2 U2 R' U' R U' r' U"
+      }
+    ]
   },
   {
     "id": "oll-11110021",
@@ -2961,6 +2484,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 6,
           "score": 19
         },
+        "aliases": [
+          "y S' R U R' S U' R' F R F' y'"
+        ],
         "setup": "F R' F' R M U R U' R' U' M' U"
       },
       {
@@ -3030,20 +2556,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 6,
           "score": 22
-        },
-        "setup": "F R' F' R M U R U' R' U' M' U"
-      },
-      {
-        "moves": "y S' R U R' S U' R' F R F' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 6,
-          "score": 23
         },
         "setup": "F R' F' R M U R U' R' U' M' U"
       }
@@ -3197,20 +2709,27 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 11
         },
+        "aliases": [
+          "y R U R' U R U' R' U R U2 R' y'"
+        ],
         "setup": "y R U R' U R U' R' U R U2 R' y'"
       },
       {
-        "moves": "U' R U2 R' U' R U R' U' R U' R'",
+        "moves": "y R U2 R' U' R U R' U' R U' R' y'",
         "auf": 0,
         "metrics": {
-          "moves": 12,
-          "rotations": 0,
+          "moves": 11,
+          "rotations": 2,
           "wide": 0,
           "fbd": 0,
           "left": 0,
           "regrips": 0,
-          "score": 12
+          "score": 15
         },
+        "aliases": [
+          "U' R U2 R' U' R U R' U' R U' R'",
+          "R U2 R' U' R U R' U' R U' R'"
+        ],
         "setup": "y R U R' U R U' R' U R U2 R' y' U"
       },
       {
@@ -3228,17 +2747,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y R U R' U R U' R' U R U2 R' y'"
       },
       {
-        "moves": "F R U R' U' R U R' U' R U R' U' F'",
-        "auf": 1,
+        "moves": "y F R U R' U' R U R' U' R U R' U' F' y'",
+        "auf": 0,
         "metrics": {
           "moves": 14,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 0,
           "regrips": 2,
-          "score": 17
+          "score": 21
         },
+        "aliases": [
+          "F R U R' U' R U R' U' R U R' U' F'"
+        ],
         "setup": "y R U R' U R U' R' U R U2 R' y' U"
       },
       {
@@ -3254,62 +2776,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 17
         },
         "setup": "y R U R' U R U' R' U R U2 R' y'"
-      },
-      {
-        "moves": "R U2 R' U' R U R' U' R U' R'",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 11
-        },
-        "setup": "y R U R' U R U' R' U R U2 R' y' U"
-      },
-      {
-        "moves": "y R U2 R' U' R U R' U' R U' R' y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 15
-        },
-        "setup": "y R U R' U R U' R' U R U2 R' y' U"
-      },
-      {
-        "moves": "y R U R' U R U' R' U R U2 R' y'",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 15
-        },
-        "setup": "y R U R' U R U' R' U R U2 R' y'"
-      },
-      {
-        "moves": "y F R U R' U' R U R' U' R U R' U' F' y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 14,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 21
-        },
-        "setup": "y R U R' U R U' R' U R U2 R' y' U"
       }
     ],
     "recognise": {
@@ -3338,20 +2804,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 9
         },
-        "setup": "R' U2 R2 U R2 U R2 U2 R'"
-      },
-      {
-        "moves": "R U2 R2 U' R2 U' R2 U' U' R",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 10
-        },
+        "aliases": [
+          "R U2 R2 U' R2 U' R2 U' U' R"
+        ],
         "setup": "R' U2 R2 U R2 U R2 U2 R'"
       },
       {
@@ -3431,6 +2886,22 @@ export const OLL: readonly TrainerCaseData[] = [
     },
     "subsets": [
       "2-look"
+    ],
+    "retiredAlgs": [
+      {
+        "moves": "R U2 R2 U' R2 U' R2 U' U' R",
+        "auf": 0,
+        "metrics": {
+          "moves": 10,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 10
+        },
+        "setup": "R' U2 R2 U R2 U R2 U2 R'"
+      }
     ]
   },
   {
@@ -3451,6 +2922,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 14
         },
+        "aliases": [
+          "y2 R2 D R' U2 R D' R' U2 R' y2"
+        ],
         "setup": "R U2 R D R' U2 R D' R2"
       },
       {
@@ -3510,32 +2984,21 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R U2 R D R' U2 R D' R2 U2"
       },
       {
-        "moves": "R U R' U' R U' R' U2 R U' R' U2 R U R'",
-        "auf": 1,
+        "moves": "y R U R' U' R U' R' U2 R U' R' U2 R U R' y'",
+        "auf": 0,
         "metrics": {
           "moves": 15,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 0,
           "left": 0,
           "regrips": 0,
-          "score": 15
+          "score": 19
         },
+        "aliases": [
+          "R U R' U' R U' R' U2 R U' R' U2 R U R'"
+        ],
         "setup": "R U2 R D R' U2 R D' R2 U"
-      },
-      {
-        "moves": "R2 D' R U2 R' D R U2 R",
-        "auf": 2,
-        "metrics": {
-          "moves": 9,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 14
-        },
-        "setup": "R U2 R D R' U2 R D' R2 U2"
       },
       {
         "moves": "y2 R2 D' R U2 R' D R U2 R y2",
@@ -3549,35 +3012,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 18
         },
+        "aliases": [
+          "R2 D' R U2 R' D R U2 R"
+        ],
         "setup": "R U2 R D R' U2 R D' R2 U2"
-      },
-      {
-        "moves": "y2 R2 D R' U2 R D' R' U2 R' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 18
-        },
-        "setup": "R U2 R D R' U2 R D' R2"
-      },
-      {
-        "moves": "y R U R' U' R U' R' U2 R U' R' U2 R U R' y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 15,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 19
-        },
-        "setup": "R U2 R D R' U2 R D' R2 U"
       }
     ],
     "recognise": {
@@ -3609,31 +3047,38 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R' F' r U R U' r'"
       },
       {
-        "moves": "x' R U R' D R U' R' D' x",
-        "auf": 3,
+        "moves": "y' x' R U R' D R U' R' D' x y",
+        "auf": 0,
         "metrics": {
           "moves": 8,
-          "rotations": 2,
+          "rotations": 4,
           "wide": 0,
           "fbd": 2,
           "left": 0,
           "regrips": 3,
-          "score": 16
+          "score": 20
         },
+        "aliases": [
+          "x' R U R' D R U' R' D' x",
+          "y2 x' R U R' D R U' R' D' x y2"
+        ],
         "setup": "F R' F' r U R U' r' U'"
       },
       {
-        "moves": "R U R D R' U' R D' R2",
-        "auf": 1,
+        "moves": "y R U R D R' U' R D' R2 y'",
+        "auf": 0,
         "metrics": {
           "moves": 9,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 0,
           "regrips": 4,
-          "score": 14
+          "score": 18
         },
+        "aliases": [
+          "R U R D R' U' R D' R2"
+        ],
         "setup": "F R' F' r U R U' r' U"
       },
       {
@@ -3663,20 +3108,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 13
         },
         "setup": "F R' F' r U R U' r'"
-      },
-      {
-        "moves": "R' F' r U R U' r' F",
-        "auf": 2,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 13
-        },
-        "setup": "F R' F' r U R U' r' U2"
       },
       {
         "moves": "l' U' L U R U' r' F",
@@ -3721,6 +3152,23 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R' F' r U R U' r' U'"
       },
       {
+        "moves": "y2 R' F' r U R U' r' F y2",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 2,
+          "wide": 2,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 3,
+          "score": 17
+        },
+        "aliases": [
+          "R' F' r U R U' r' F"
+        ],
+        "setup": "F R' F' r U R U' r' U2"
+      },
+      {
         "moves": "L F R' F' L' F R F'",
         "auf": 0,
         "metrics": {
@@ -3733,62 +3181,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 18
         },
         "setup": "F R' F' r U R U' r'"
-      },
-      {
-        "moves": "y' x' R U R' D R U' R' D' x y",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 4,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 20
-        },
-        "setup": "F R' F' r U R U' r' U'"
-      },
-      {
-        "moves": "y2 x' R U R' D R U' R' D' x y2",
-        "auf": 1,
-        "metrics": {
-          "moves": 8,
-          "rotations": 4,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 20
-        },
-        "setup": "F R' F' r U R U' r' U'"
-      },
-      {
-        "moves": "y R U R D R' U' R D' R2 y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 18
-        },
-        "setup": "F R' F' r U R U' r' U"
-      },
-      {
-        "moves": "y2 R' F' r U R U' r' F y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 17
-        },
-        "setup": "F R' F' r U R U' r' U2"
       }
     ],
     "recognise": {
@@ -3817,6 +3209,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 13
         },
+        "aliases": [
+          "y F' r U R' U' r' F R y'",
+          "y' F' r U R' U' r' F R y"
+        ],
         "setup": "y R' F' r U R U' r' F y' U"
       },
       {
@@ -3859,6 +3255,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 14
         },
+        "aliases": [
+          "y2 R U2 R D R' U2 R D' R2 y2"
+        ],
         "setup": "y R' F' r U R U' r' F y'"
       },
       {
@@ -3918,34 +3317,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y R' F' r U R U' r' F y' U2"
       },
       {
-        "moves": "y F' r U R' U' r' F R y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 17
-        },
-        "setup": "y R' F' r U R U' r' F y' U"
-      },
-      {
-        "moves": "y' F' r U R' U' r' F R y",
-        "auf": 2,
-        "metrics": {
-          "moves": 8,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 17
-        },
-        "setup": "y R' F' r U R U' r' F y' U"
-      },
-      {
         "moves": "R' F R B' R' F' R B",
         "auf": 0,
         "metrics": {
@@ -3956,20 +3327,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 7,
           "score": 17
-        },
-        "setup": "y R' F' r U R U' r' F y'"
-      },
-      {
-        "moves": "y2 R U2 R D R' U2 R D' R2 y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 18
         },
         "setup": "y R' F' r U R U' r' F y'"
       }
@@ -4000,35 +3357,28 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 7
         },
+        "aliases": [
+          "y R U2 R' U' R U' R' y'",
+          "R U' U' R' U' R U' R'"
+        ],
         "setup": "y R U R' U R U2 R' y' U"
       },
       {
-        "moves": "R' U' R U' R' U2 R",
-        "auf": 3,
+        "moves": "L' U' L U' L' U2 L",
+        "auf": 1,
         "metrics": {
           "moves": 7,
           "rotations": 0,
           "wide": 0,
           "fbd": 0,
-          "left": 0,
+          "left": 4,
           "regrips": 0,
-          "score": 7
+          "score": 9
         },
-        "setup": "y R U R' U R U2 R' y'"
-      },
-      {
-        "moves": "R U' U' R' U' R U' R'",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 8
-        },
-        "setup": "y R U R' U R U2 R' y' U"
+        "aliases": [
+          "y2 L' U' L U' L' U2 L y2"
+        ],
+        "setup": "y R U R' U R U2 R' y' U2"
       },
       {
         "moves": "R U2 R' U' R U' R' U2 R R'",
@@ -4056,20 +3406,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 11
         },
-        "setup": "y R U R' U R U2 R' y' U2"
-      },
-      {
-        "moves": "L' U' L U' L' U2 L",
-        "auf": 1,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 9
-        },
+        "aliases": [
+          "y2 L' U R U' L U R' y2"
+        ],
         "setup": "y R U R' U R U2 R' y' U2"
       },
       {
@@ -4084,63 +3423,11 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 11
         },
+        "aliases": [
+          "R' U' R U' R' U2 R",
+          "y2 R' U' R U' R' U2 R y2"
+        ],
         "setup": "y R U R' U R U2 R' y'"
-      },
-      {
-        "moves": "y2 R' U' R U' R' U2 R y2",
-        "auf": 1,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 11
-        },
-        "setup": "y R U R' U R U2 R' y'"
-      },
-      {
-        "moves": "y2 L' U' L U' L' U2 L y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 13
-        },
-        "setup": "y R U R' U R U2 R' y' U2"
-      },
-      {
-        "moves": "y R U2 R' U' R U' R' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 11
-        },
-        "setup": "y R U R' U R U2 R' y' U"
-      },
-      {
-        "moves": "y2 L' U R U' L U R' y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 2,
-          "regrips": 3,
-          "score": 15
-        },
-        "setup": "y R U R' U R U2 R' y' U2"
       }
     ],
     "recognise": {
@@ -4164,6 +3451,20 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 9
         },
         "setup": "y R U R' U R U2 R' y'"
+      },
+      {
+        "moves": "R U' U' R' U' R U' R'",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 8
+        },
+        "setup": "y R U R' U R U2 R' y' U"
       }
     ]
   },
@@ -4185,35 +3486,28 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 7
         },
+        "aliases": [
+          "y2 R U R' U R U2 R' y2",
+          "R U R' U R U' U' R'"
+        ],
         "setup": "R U2 R' U' R U' R'"
       },
       {
-        "moves": "R' U2 R U R' U R",
-        "auf": 3,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 7
-        },
-        "setup": "R U2 R' U' R U' R' U'"
-      },
-      {
-        "moves": "R U R' U R U' U' R'",
+        "moves": "y' R' U2 R U R' U R y",
         "auf": 0,
         "metrics": {
-          "moves": 8,
-          "rotations": 0,
+          "moves": 7,
+          "rotations": 2,
           "wide": 0,
           "fbd": 0,
           "left": 0,
           "regrips": 0,
-          "score": 8
+          "score": 11
         },
-        "setup": "R U2 R' U' R U' R'"
+        "aliases": [
+          "R' U2 R U R' U R"
+        ],
+        "setup": "R U2 R' U' R U' R' U'"
       },
       {
         "moves": "R U' r' F R' F' r",
@@ -4230,34 +3524,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R U2 R' U' R U' R'"
       },
       {
-        "moves": "L U L' U L U2 L'",
-        "auf": 2,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 9
-        },
-        "setup": "R U2 R' U' R U' R' U2"
-      },
-      {
-        "moves": "y L U L' U L U2 L' y'",
-        "auf": 1,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 13
-        },
-        "setup": "R U2 R' U' R U' R' U2"
-      },
-      {
         "moves": "y2 L U L' U L U2 L' y2",
         "auf": 0,
         "metrics": {
@@ -4269,49 +3535,11 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 13
         },
+        "aliases": [
+          "L U L' U L U2 L'",
+          "y L U L' U L U2 L' y'"
+        ],
         "setup": "R U2 R' U' R U' R' U2"
-      },
-      {
-        "moves": "y2 R U R' U R U2 R' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 11
-        },
-        "setup": "R U2 R' U' R U' R'"
-      },
-      {
-        "moves": "L' U2 L U L' U L",
-        "auf": 1,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 4,
-          "regrips": 0,
-          "score": 9
-        },
-        "setup": "R U2 R' U' R U' R' U"
-      },
-      {
-        "moves": "y' R' U2 R U R' U R y",
-        "auf": 0,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 11
-        },
-        "setup": "R U2 R' U' R U' R' U'"
       },
       {
         "moves": "y L' U2 L U L' U L y'",
@@ -4325,6 +3553,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 13
         },
+        "aliases": [
+          "L' U2 L U L' U L"
+        ],
         "setup": "R U2 R' U' R U' R' U"
       }
     ],
@@ -4349,6 +3580,20 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 11
         },
         "setup": "R U2 R' U' R U' R' U2"
+      },
+      {
+        "moves": "R U R' U R U' U' R'",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 0,
+          "left": 0,
+          "regrips": 0,
+          "score": 8
+        },
+        "setup": "R U2 R' U' R U' R'"
       }
     ]
   },
@@ -4370,6 +3615,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 9
         },
+        "aliases": [
+          "y' M' U' M U2 M' U' M y"
+        ],
         "setup": "R U R' U' M' U R U' r' U'"
       },
       {
@@ -4429,34 +3677,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R U R' U' M' U R U' r'"
       },
       {
-        "moves": "M' U M U2 M' U M",
-        "auf": 2,
-        "metrics": {
-          "moves": 7,
-          "rotations": 0,
-          "wide": 4,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 9
-        },
-        "setup": "R U R' U' M' U R U' r' U2"
-      },
-      {
-        "moves": "y' M' U' M U2 M' U' M y",
-        "auf": 0,
-        "metrics": {
-          "moves": 7,
-          "rotations": 2,
-          "wide": 4,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 13
-        },
-        "setup": "R U R' U' M' U R U' r' U'"
-      },
-      {
         "moves": "y2 M' U M U2 M' U M y2",
         "auf": 0,
         "metrics": {
@@ -4468,6 +3688,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 13
         },
+        "aliases": [
+          "M' U M U2 M' U M"
+        ],
         "setup": "R U R' U' M' U R U' r' U2"
       }
     ],
@@ -4495,6 +3718,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 16
         },
+        "aliases": [
+          "y R U R' U' R U' R' F' U' F R U R' y'"
+        ],
         "setup": "M F R' F' R U R U' R' U' M' U"
       },
       {
@@ -4568,20 +3794,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "M F R' F' R U R U' R' U' M' U2"
       },
       {
-        "moves": "S' R U R' U' R' F R F' U S",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 4,
-          "score": 18
-        },
-        "setup": "M F R' F' R U R U' R' U' M' U"
-      },
-      {
         "moves": "L2 U' L B L' U L2 U' r' U' r",
         "auf": 0,
         "metrics": {
@@ -4610,20 +3822,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "M F R' F' R U R U' R' U' M' U"
       },
       {
-        "moves": "y R U R' U' R U' R' F' U' F R U R' y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 20
-        },
-        "setup": "M F R' F' R U R U' R' U' M' U"
-      },
-      {
         "moves": "y S' R U R' U' R' F R F' U S y'",
         "auf": 0,
         "metrics": {
@@ -4635,6 +3833,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 22
         },
+        "aliases": [
+          "S' R U R' U' R' F R F' U S"
+        ],
         "setup": "M F R' F' R U R U' R' U' M' U"
       }
     ],
@@ -4662,6 +3863,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 14
         },
+        "aliases": [
+          "y2 F U R U2 R' U' R U2 R' U' F' y2"
+        ],
         "setup": "y2 F U R U2 R' U R U2 R' U' F' y2 U2"
       },
       {
@@ -4676,6 +3880,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 21.5
         },
+        "aliases": [
+          "y' r' D' r U' r' D r2 U' r' U r U r' y"
+        ],
         "setup": "y2 F U R U2 R' U R U2 R' U' F' y2 U'"
       },
       {
@@ -4718,6 +3925,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 16.5
         },
+        "aliases": [
+          "y S' R' U' R f R' U R U' F' y'"
+        ],
         "setup": "y2 F U R U2 R' U R U2 R' U' F' y2 U"
       },
       {
@@ -4746,6 +3956,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 16.5
         },
+        "aliases": [
+          "y2 F R' F R2 U' R' U' R U R' F2 y2"
+        ],
         "setup": "y2 F U R U2 R' U R U2 R' U' F' y2 U2"
       },
       {
@@ -4803,62 +4016,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 23
         },
         "setup": "y2 F U R U2 R' U R U2 R' U' F' y2 U'"
-      },
-      {
-        "moves": "y' r' D' r U' r' D r2 U' r' U r U r' y",
-        "auf": 2,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 7,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 25.5
-        },
-        "setup": "y2 F U R U2 R' U R U2 R' U' F' y2 U'"
-      },
-      {
-        "moves": "y2 F U R U2 R' U' R U2 R' U' F' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 18
-        },
-        "setup": "y2 F U R U2 R' U R U2 R' U' F' y2 U2"
-      },
-      {
-        "moves": "y S' R' U' R f R' U R U' F' y'",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 4,
-          "score": 20.5
-        },
-        "setup": "y2 F U R U2 R' U R U2 R' U' F' y2 U"
-      },
-      {
-        "moves": "y2 F R' F R2 U' R' U' R U R' F2 y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 4,
-          "score": 20.5
-        },
-        "setup": "y2 F U R U2 R' U R U2 R' U' F' y2 U2"
       }
     ],
     "recognise": {
@@ -4902,20 +4059,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R' F R U R' U' F' U R"
       },
       {
-        "moves": "S R U R' U' f' U' F",
-        "auf": 1,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 2,
-          "score": 12.5
-        },
-        "setup": "R' F R U R' U' F' U R U"
-      },
-      {
         "moves": "r' F' U F r U' r' U' r",
         "auf": 2,
         "metrics": {
@@ -4944,31 +4087,54 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R' F R U R' U' F' U R U2"
       },
       {
-        "moves": "F R' F' R U R U R' U' R U' R'",
-        "auf": 3,
+        "moves": "y S R U R' U' f' U' F y'",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 2,
+          "wide": 2,
+          "fbd": 3,
+          "left": 0,
+          "regrips": 2,
+          "score": 16.5
+        },
+        "aliases": [
+          "S R U R' U' f' U' F"
+        ],
+        "setup": "R' F R U R' U' F' U R U"
+      },
+      {
+        "moves": "y' F R' F' R U R U R' U' R U' R' y",
+        "auf": 0,
         "metrics": {
           "moves": 12,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 0,
           "regrips": 3,
-          "score": 16
+          "score": 20
         },
+        "aliases": [
+          "F R' F' R U R U R' U' R U' R'"
+        ],
         "setup": "R' F R U R' U' F' U R U'"
       },
       {
-        "moves": "S' L' U' L U L F' L' f",
-        "auf": 2,
+        "moves": "y2 S' L' U' L U L F' L' f y2",
+        "auf": 0,
         "metrics": {
           "moves": 9,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 3,
           "left": 4,
           "regrips": 4,
-          "score": 17.5
+          "score": 21.5
         },
+        "aliases": [
+          "S' L' U' L U L F' L' f"
+        ],
         "setup": "R' F R U R' U' F' U R U2"
       },
       {
@@ -4984,48 +4150,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 22
         },
         "setup": "R' F R U R' U' F' U R U'"
-      },
-      {
-        "moves": "y S R U R' U' f' U' F y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 2,
-          "score": 16.5
-        },
-        "setup": "R' F R U R' U' F' U R U"
-      },
-      {
-        "moves": "y' F R' F' R U R U R' U' R U' R' y",
-        "auf": 0,
-        "metrics": {
-          "moves": 12,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 20
-        },
-        "setup": "R' F R U R' U' F' U R U'"
-      },
-      {
-        "moves": "y2 S' L' U' L U L F' L' f y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 3,
-          "left": 4,
-          "regrips": 4,
-          "score": 21.5
-        },
-        "setup": "R' F R U R' U' F' U R U2"
       }
     ],
     "recognise": {
@@ -5069,17 +4193,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "f R' F' R U R U' R' S'"
       },
       {
-        "moves": "F U R U' F' r U R' U' r'",
-        "auf": 2,
+        "moves": "y2 F U R U' F' r U R' U' r' y2",
+        "auf": 0,
         "metrics": {
           "moves": 10,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 2,
           "left": 0,
           "regrips": 3,
-          "score": 15
+          "score": 19
         },
+        "aliases": [
+          "F U R U' F' r U R' U' r'"
+        ],
         "setup": "f R' F' R U R U' R' S' U2"
       },
       {
@@ -5125,20 +4252,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "f R' F' R U R U' R' S'"
       },
       {
-        "moves": "R' F R F' U' r U' r' U r U r'",
-        "auf": 3,
-        "metrics": {
-          "moves": 12,
-          "rotations": 0,
-          "wide": 4,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 19
-        },
-        "setup": "f R' F' R U R U' R' S' U'"
-      },
-      {
         "moves": "x' U' R U l' U' R' U' R U R' U R",
         "auf": 1,
         "metrics": {
@@ -5151,6 +4264,23 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 17
         },
         "setup": "f R' F' R U R U' R' S' U"
+      },
+      {
+        "moves": "y' R' F R F' U' r U' r' U r U r' y",
+        "auf": 0,
+        "metrics": {
+          "moves": 12,
+          "rotations": 2,
+          "wide": 4,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 23
+        },
+        "aliases": [
+          "R' F R F' U' r U' r' U r U r'"
+        ],
+        "setup": "f R' F' R U R U' R' S' U'"
       },
       {
         "moves": "y' F' r U r' U' L' U' L U L' U L y",
@@ -5167,20 +4297,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "f R' F' R U R U' R' S' U'"
       },
       {
-        "moves": "L U F' U' L' U L F L'",
-        "auf": 2,
-        "metrics": {
-          "moves": 9,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 4,
-          "regrips": 4,
-          "score": 16
-        },
-        "setup": "f R' F' R U R U' R' S' U2"
-      },
-      {
         "moves": "y2 L U F' U' L' U L F L' y2",
         "auf": 0,
         "metrics": {
@@ -5192,35 +4308,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 20
         },
+        "aliases": [
+          "L U F' U' L' U L F L'"
+        ],
         "setup": "f R' F' R U R U' R' S' U2"
-      },
-      {
-        "moves": "y2 F U R U' F' r U R' U' r' y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 19
-        },
-        "setup": "f R' F' R U R U' R' S' U2"
-      },
-      {
-        "moves": "y' R' F R F' U' r U' r' U r U r' y",
-        "auf": 0,
-        "metrics": {
-          "moves": 12,
-          "rotations": 2,
-          "wide": 4,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 23
-        },
-        "setup": "f R' F' R U R U' R' S' U'"
       }
     ],
     "recognise": {
@@ -5292,20 +4383,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R' F' R U R U' R'"
       },
       {
-        "moves": "r' F' r U r U' r' F",
-        "auf": 2,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 4,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 14
-        },
-        "setup": "F R' F' R U R U' R' U2"
-      },
-      {
         "moves": "R' U' R U l U' R' U x",
         "auf": 0,
         "metrics": {
@@ -5320,34 +4397,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R' F' R U R U' R'"
       },
       {
-        "moves": "L' U' L U L F' L' F",
-        "auf": 2,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 4,
-          "regrips": 3,
-          "score": 14
-        },
-        "setup": "F R' F' R U R U' R' U2"
-      },
-      {
-        "moves": "y2 L' U' L U r U' r' F y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 1,
-          "left": 2,
-          "regrips": 2,
-          "score": 16.5
-        },
-        "setup": "F R' F' R U R U' R' U2"
-      },
-      {
         "moves": "y2 r' F' r U r U' r' F y2",
         "auf": 0,
         "metrics": {
@@ -5359,6 +4408,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 18
         },
+        "aliases": [
+          "r' F' r U r U' r' F"
+        ],
         "setup": "F R' F' R U R U' R' U2"
       },
       {
@@ -5372,6 +4424,23 @@ export const OLL: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 3,
           "score": 18
+        },
+        "aliases": [
+          "L' U' L U L F' L' F"
+        ],
+        "setup": "F R' F' R U R U' R' U2"
+      },
+      {
+        "moves": "y2 L' U' L U r U' r' F y2",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 2,
+          "wide": 2,
+          "fbd": 1,
+          "left": 2,
+          "regrips": 2,
+          "score": 16.5
         },
         "setup": "F R' F' R U R U' R' U2"
       }
@@ -5400,6 +4469,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 15
         },
+        "aliases": [
+          "y f R f' U' r' U' R U M' y'"
+        ],
         "setup": "y2 F U R' U' R' F' R U R2 U' R' y2 U"
       },
       {
@@ -5428,6 +4500,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 15
         },
+        "aliases": [
+          "y2 R U R2 U' R' F R U R U' F' y2"
+        ],
         "setup": "y2 F U R' U' R' F' R U R2 U' R' y2 U2"
       },
       {
@@ -5512,49 +4587,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 6,
           "score": 18
         },
+        "aliases": [
+          "y2 R U R' U' B' R' F R F' B y2"
+        ],
         "setup": "y2 F U R' U' R' F' R U R2 U' R' y2 U2"
-      },
-      {
-        "moves": "y2 R U R' U' B' R' F R F' B y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 6,
-          "score": 22
-        },
-        "setup": "y2 F U R' U' R' F' R U R2 U' R' y2 U2"
-      },
-      {
-        "moves": "y2 R U R2 U' R' F R U R U' F' y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 19
-        },
-        "setup": "y2 F U R' U' R' F' R U R2 U' R' y2 U2"
-      },
-      {
-        "moves": "y f R f' U' r' U' R U M' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 4,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 19
-        },
-        "setup": "y2 F U R' U' R' F' R U R2 U' R' y2 U"
       }
     ],
     "recognise": {
@@ -5581,20 +4617,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 14
         },
-        "setup": "R U2 R' F R' F' R2 U2 R'"
-      },
-      {
-        "moves": "R U2 R' R' F R F' R U2 R'",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 15
-        },
+        "aliases": [
+          "R U2 R' R' F R F' R U2 R'"
+        ],
         "setup": "R U2 R' F R' F' R2 U2 R'"
       },
       {
@@ -5609,20 +4634,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 18
         },
-        "setup": "R U2 R' F R' F' R2 U2 R'"
-      },
-      {
-        "moves": "R U2 R' d' R' F R U' R' F' R",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 1,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 6,
-          "score": 19
-        },
+        "aliases": [
+          "y2 f R U R' U' f' R U R' U R U2 R' y2"
+        ],
         "setup": "R U2 R' F R' F' R2 U2 R'"
       },
       {
@@ -5640,17 +4654,37 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R U2 R' F R' F' R2 U2 R'"
       },
       {
-        "moves": "L' U2 L2 F' L' F L' U2 L",
-        "auf": 1,
+        "moves": "R U2 R' d' R' F R U' R' F' R y'",
+        "auf": 0,
+        "metrics": {
+          "moves": 11,
+          "rotations": 1,
+          "wide": 1,
+          "fbd": 3,
+          "left": 0,
+          "regrips": 6,
+          "score": 21
+        },
+        "aliases": [
+          "R U2 R' d' R' F R U' R' F' R"
+        ],
+        "setup": "R U2 R' F R' F' R2 U2 R'"
+      },
+      {
+        "moves": "y L' U2 L2 F' L' F L' U2 L y'",
+        "auf": 0,
         "metrics": {
           "moves": 9,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 5,
           "regrips": 4,
-          "score": 16.5
+          "score": 20.5
         },
+        "aliases": [
+          "L' U2 L2 F' L' F L' U2 L"
+        ],
         "setup": "R U2 R' F R' F' R2 U2 R' U"
       },
       {
@@ -5666,55 +4700,29 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 20
         },
         "setup": "R U2 R' F R' F' R2 U2 R' U'"
-      },
-      {
-        "moves": "y2 f R U R' U' f' R U R' U R U2 R' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 22
-        },
-        "setup": "R U2 R' F R' F' R2 U2 R'"
-      },
-      {
-        "moves": "R U2 R' d' R' F R U' R' F' R y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 1,
-          "wide": 1,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 6,
-          "score": 21
-        },
-        "setup": "R U2 R' F R' F' R2 U2 R'"
-      },
-      {
-        "moves": "y L' U2 L2 F' L' F L' U2 L y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 5,
-          "regrips": 4,
-          "score": 20.5
-        },
-        "setup": "R U2 R' F R' F' R2 U2 R' U"
       }
     ],
     "recognise": {
       "en": "An L in front and on the right; two corners up across, the back left and the front right; the back right corner faces right.",
       "ru": "Уголок спереди и справа; вверх смотрят задний левый и передний правый углы; задний правый угол смотрит вправо."
     },
-    "subsets": []
+    "subsets": [],
+    "retiredAlgs": [
+      {
+        "moves": "R U2 R' R' F R F' R U2 R'",
+        "auf": 0,
+        "metrics": {
+          "moves": 10,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 15
+        },
+        "setup": "R U2 R' F R' F' R2 U2 R'"
+      }
+    ]
   },
   {
     "id": "oll-00111020",
@@ -5734,6 +4742,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 13
         },
+        "aliases": [
+          "y R U R2 F' U' F U R2 U2 R' y'"
+        ],
         "setup": "y2 F' L F L' U' L' U' L U L' U L y2 U"
       },
       {
@@ -5748,6 +4759,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 19
         },
+        "aliases": [
+          "y2 L' U' L U' L' U L U L F' L' F y2"
+        ],
         "setup": "y2 F' L F L' U' L' U' L U L' U L y2 U2"
       },
       {
@@ -5804,6 +4818,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 7,
           "score": 25
         },
+        "aliases": [
+          "y2 R U R' F' R U R' U' R' F R U' R' F R F' y2"
+        ],
         "setup": "y2 F' L F L' U' L' U' L U L' U L y2 U2"
       },
       {
@@ -5849,20 +4866,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y2 F' L F L' U' L' U' L U L' U L y2"
       },
       {
-        "moves": "y2 L' U' L U' L' U L U L F' L' F y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 12,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 6,
-          "regrips": 3,
-          "score": 23
-        },
-        "setup": "y2 F' L F L' U' L' U' L U L' U L y2 U2"
-      },
-      {
         "moves": "y2 R' U' R U' R' U R U R y R' F' R y",
         "auf": 1,
         "metrics": {
@@ -5875,34 +4878,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 20.5
         },
         "setup": "y2 F' L F L' U' L' U' L U L' U L y2"
-      },
-      {
-        "moves": "y R U R2 F' U' F U R2 U2 R' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 17
-        },
-        "setup": "y2 F' L F L' U' L' U' L U L' U L y2 U"
-      },
-      {
-        "moves": "y2 R U R' F' R U R' U' R' F R U' R' F R F' y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 16,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 7,
-          "score": 29
-        },
-        "setup": "y2 F' L F L' U' L' U' L U L' U L y2 U2"
       }
     ],
     "recognise": {
@@ -5946,17 +4921,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R U' R' U R U R' F'"
       },
       {
-        "moves": "R U R' F' U F R U' R'",
-        "auf": 3,
+        "moves": "y' R U R' F' U F R U' R' y",
+        "auf": 0,
         "metrics": {
           "moves": 9,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 0,
           "regrips": 2,
-          "score": 12
+          "score": 16
         },
+        "aliases": [
+          "R U R' F' U F R U' R'"
+        ],
         "setup": "F R U' R' U R U R' F' U'"
       },
       {
@@ -5974,20 +4952,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R U' R' U R U R' F'"
       },
       {
-        "moves": "F' r U r' U' r' F r",
-        "auf": 1,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 4,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 14
-        },
-        "setup": "F R U' R' U R U R' F' U"
-      },
-      {
         "moves": "R F R2 F' R U R2 U' R2",
         "auf": 0,
         "metrics": {
@@ -6002,20 +4966,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R U' R' U R U R' F'"
       },
       {
-        "moves": "y' R U R' F' U F R U' R' y",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 16
-        },
-        "setup": "F R U' R' U R U R' F' U'"
-      },
-      {
         "moves": "y F' r U r' U' r' F r y'",
         "auf": 0,
         "metrics": {
@@ -6027,6 +4977,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 18
         },
+        "aliases": [
+          "F' r U r' U' r' F r"
+        ],
         "setup": "F R U' R' U R U R' F' U"
       }
     ],
@@ -6099,17 +5052,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R' F' R U R U R' U' R U' R'"
       },
       {
-        "moves": "F R U' R' S U' R U R' f'",
-        "auf": 1,
+        "moves": "y F R U' R' S U' R U R' f' y'",
+        "auf": 0,
         "metrics": {
           "moves": 10,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 3,
           "left": 0,
           "regrips": 4,
-          "score": 16.5
+          "score": 20.5
         },
+        "aliases": [
+          "F R U' R' S U' R U R' f'"
+        ],
         "setup": "F R' F' R U R U R' U' R U' R' U"
       },
       {
@@ -6141,20 +5097,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F R' F' R U R U R' U' R U' R'"
       },
       {
-        "moves": "L U L' U L U' L' U' L' B L B'",
-        "auf": 2,
-        "metrics": {
-          "moves": 12,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 6,
-          "regrips": 3,
-          "score": 19
-        },
-        "setup": "F R' F' R U R U R' U' R U' R' U2"
-      },
-      {
         "moves": "y2 L U L' U L U' L' U' L' B L B' y2",
         "auf": 0,
         "metrics": {
@@ -6166,21 +5108,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 23
         },
+        "aliases": [
+          "L U L' U L U' L' U' L' B L B'"
+        ],
         "setup": "F R' F' R U R U R' U' R U' R' U2"
-      },
-      {
-        "moves": "y F R U' R' S U' R U R' f' y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 4,
-          "score": 20.5
-        },
-        "setup": "F R' F' R U R U R' U' R U' R' U"
       }
     ],
     "recognise": {
@@ -6207,6 +5138,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 16
         },
+        "aliases": [
+          "y2 L F' L' U' L U F U' L' y2",
+          "y L F' L' U' L U F U' L' y'"
+        ],
         "setup": "y L U F' U' L' U L F L' y' U"
       },
       {
@@ -6221,6 +5156,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 17.5
         },
+        "aliases": [
+          "y' f' L F L' U' L' U L S y"
+        ],
         "setup": "y L U F' U' L' U L F L' y' U'"
       },
       {
@@ -6263,6 +5201,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 13
         },
+        "aliases": [
+          "y' R U R' F' U' F U R U2 R' y"
+        ],
         "setup": "y L U F' U' L' U L F L' y' U'"
       },
       {
@@ -6277,6 +5218,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 17.5
         },
+        "aliases": [
+          "y' f' r U r' U' r' F r S y"
+        ],
         "setup": "y L U F' U' L' U L F L' y' U'"
       },
       {
@@ -6294,34 +5238,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y L U F' U' L' U L F L' y' U"
       },
       {
-        "moves": "y L F' L' U' L U F U' L' y'",
-        "auf": 1,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 4,
-          "regrips": 4,
-          "score": 20
-        },
-        "setup": "y L U F' U' L' U L F L' y' U"
-      },
-      {
-        "moves": "y2 L F' L' U' L U F U' L' y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 4,
-          "regrips": 4,
-          "score": 20
-        },
-        "setup": "y L U F' U' L' U L F L' y' U"
-      },
-      {
         "moves": "y2 R B' R' U' R U B U' R' y2",
         "auf": 2,
         "metrics": {
@@ -6333,62 +5249,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 18
         },
-        "setup": "y L U F' U' L' U L F L' y' U'"
-      },
-      {
-        "moves": "R B' R' U' R U B U' R'",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 14
-        },
-        "setup": "y L U F' U' L' U L F L' y' U'"
-      },
-      {
-        "moves": "y' f' L F L' U' L' U L S y",
-        "auf": 1,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 3,
-          "left": 4,
-          "regrips": 4,
-          "score": 21.5
-        },
-        "setup": "y L U F' U' L' U L F L' y' U'"
-      },
-      {
-        "moves": "y' R U R' F' U' F U R U2 R' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 17
-        },
-        "setup": "y L U F' U' L' U L F L' y' U'"
-      },
-      {
-        "moves": "y' f' r U r' U' r' F r S y",
-        "auf": 1,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 6,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 4,
-          "score": 21.5
-        },
+        "aliases": [
+          "R B' R' U' R U B U' R'"
+        ],
         "setup": "y L U F' U' L' U L F L' y' U'"
       }
     ],
@@ -6416,6 +5279,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 14
         },
+        "aliases": [
+          "y R' F R U R' U' F' U R y'"
+        ],
         "setup": "y R' U' F U R U' R' F' R y' U"
       },
       {
@@ -6430,20 +5296,27 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 15.5
         },
+        "aliases": [
+          "y' f R' F' R U R U' R' S' y"
+        ],
         "setup": "y R' U' F U R U' R' F' R y' U'"
       },
       {
-        "moves": "L' U' L F U F' U' L' U2 L",
-        "auf": 2,
+        "moves": "y2 L' U' L F U F' U' L' U2 L y2",
+        "auf": 0,
         "metrics": {
           "moves": 10,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 4,
           "regrips": 2,
-          "score": 15
+          "score": 19
         },
+        "aliases": [
+          "L' U' L F U F' U' L' U2 L",
+          "y' L' U' L F U F' U' L' U2 L y"
+        ],
         "setup": "y R' U' F U R U' R' F' R y' U'"
       },
       {
@@ -6489,20 +5362,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y R' U' F U R U' R' F' R y' U"
       },
       {
-        "moves": "y R' F R U R' U' F' U R y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 18
-        },
-        "setup": "y R' U' F U R U' R' F' R y' U"
-      },
-      {
         "moves": "L' B L U L' U' B' U L",
         "auf": 2,
         "metrics": {
@@ -6513,48 +5372,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 4,
           "score": 16
-        },
-        "setup": "y R' U' F U R U' R' F' R y' U'"
-      },
-      {
-        "moves": "y' f R' F' R U R U' R' S' y",
-        "auf": 3,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 4,
-          "score": 19.5
-        },
-        "setup": "y R' U' F U R U' R' F' R y' U'"
-      },
-      {
-        "moves": "y' L' U' L F U F' U' L' U2 L y",
-        "auf": 3,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 4,
-          "regrips": 2,
-          "score": 19
-        },
-        "setup": "y R' U' F U R U' R' F' R y' U'"
-      },
-      {
-        "moves": "y2 L' U' L F U F' U' L' U2 L y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 4,
-          "regrips": 2,
-          "score": 19
         },
         "setup": "y R' U' F U R U' R' F' R y' U'"
       }
@@ -6583,6 +5400,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 17
         },
+        "aliases": [
+          "y2 R U R' U R U2 R' F R U R' U' F' y2"
+        ],
         "setup": "y2 F U R U' R' F' R U2 R' U' R U' R' y2 U2"
       },
       {
@@ -6639,6 +5459,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 6,
           "score": 18
         },
+        "aliases": [
+          "y2 F U R2 D R' U' R D' R2 F' y2"
+        ],
         "setup": "y2 F U R U' R' F' R U2 R' U' R U' R' y2 U2"
       },
       {
@@ -6670,20 +5493,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y2 F U R U' R' F' R U2 R' U' R U' R' y2 U"
       },
       {
-        "moves": "y2 R U R' U R U2 R' F R U R' U' F' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 21
-        },
-        "setup": "y2 F U R U' R' F' R U2 R' U' R U' R' y2 U2"
-      },
-      {
         "moves": "S U' R' F' U' F U R S'",
         "auf": 1,
         "metrics": {
@@ -6695,35 +5504,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 16
         },
+        "aliases": [
+          "y' S U' R' F' U' F U R S' y"
+        ],
         "setup": "y2 F U R U' R' F' R U2 R' U' R U' R' y2 U'"
-      },
-      {
-        "moves": "y' S U' R' F' U' F U R S' y",
-        "auf": 2,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 4,
-          "score": 20
-        },
-        "setup": "y2 F U R U' R' F' R U2 R' U' R U' R' y2 U'"
-      },
-      {
-        "moves": "y2 F U R2 D R' U' R D' R2 F' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 6,
-          "score": 22
-        },
-        "setup": "y2 F U R U' R' F' R U2 R' U' R U' R' y2 U2"
       }
     ],
     "recognise": {
@@ -6769,17 +5553,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F U R U' R' F' R' U2 R U R' U R"
       },
       {
-        "moves": "R' F R F' R' F R F' R U R' U' R U R'",
-        "auf": 1,
+        "moves": "y R' F R F' R' F R F' R U R' U' R U R' y'",
+        "auf": 0,
         "metrics": {
           "moves": 15,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 4,
           "left": 0,
           "regrips": 8,
-          "score": 25
+          "score": 29
         },
+        "aliases": [
+          "R' F R F' R' F R F' R U R' U' R U R'"
+        ],
         "setup": "F U R U' R' F' R' U2 R U R' U R U"
       },
       {
@@ -6825,20 +5612,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F U R U' R' F' R' U2 R U R' U R"
       },
       {
-        "moves": "F S' R U R' U' F' U S",
-        "auf": 1,
-        "metrics": {
-          "moves": 9,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 2,
-          "score": 14
-        },
-        "setup": "F U R U' R' F' R' U2 R U R' U R U"
-      },
-      {
         "moves": "R' U' R U F R U R' U' R' U R U' F'",
         "auf": 0,
         "metrics": {
@@ -6853,17 +5626,37 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F U R U' R' F' R' U2 R U R' U R"
       },
       {
-        "moves": "R' U' F2 u' R U R' D R2 B",
-        "auf": 1,
+        "moves": "y R' U' F2 u' R U R' D R2 B",
+        "auf": 0,
         "metrics": {
           "moves": 10,
-          "rotations": 0,
+          "rotations": 1,
           "wide": 1,
           "fbd": 3,
           "left": 0,
           "regrips": 5,
-          "score": 17
+          "score": 19
         },
+        "aliases": [
+          "R' U' F2 u' R U R' D R2 B"
+        ],
+        "setup": "F U R U' R' F' R' U2 R U R' U R U"
+      },
+      {
+        "moves": "y F S' R U R' U' F' U S y'",
+        "auf": 0,
+        "metrics": {
+          "moves": 9,
+          "rotations": 2,
+          "wide": 2,
+          "fbd": 4,
+          "left": 0,
+          "regrips": 2,
+          "score": 18
+        },
+        "aliases": [
+          "F S' R U R' U' F' U S"
+        ],
         "setup": "F U R U' R' F' R' U2 R U R' U R U"
       },
       {
@@ -6895,20 +5688,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F U R U' R' F' R' U2 R U R' U R U"
       },
       {
-        "moves": "y R' F R F' R' F R F' R U R' U' R U R' y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 15,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 8,
-          "score": 29
-        },
-        "setup": "F U R U' R' F' R' U2 R U R' U R U"
-      },
-      {
         "moves": "y' L' U L U2 L' U' y' L' U L U F y2",
         "auf": 1,
         "metrics": {
@@ -6921,34 +5700,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 21
         },
         "setup": "F U R U' R' F' R' U2 R U R' U R"
-      },
-      {
-        "moves": "y F S' R U R' U' F' U S y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 2,
-          "score": 18
-        },
-        "setup": "F U R U' R' F' R' U2 R U R' U R U"
-      },
-      {
-        "moves": "y R' U' F2 u' R U R' D R2 B",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 1,
-          "wide": 1,
-          "fbd": 3,
-          "left": 0,
-          "regrips": 5,
-          "score": 19
-        },
-        "setup": "F U R U' R' F' R' U2 R U R' U R U"
       }
     ],
     "recognise": {
@@ -6975,6 +5726,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 9
         },
+        "aliases": [
+          "y R' U' F' U F R y'"
+        ],
         "setup": "f' U' L' U L f U"
       },
       {
@@ -7045,6 +5799,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 10
         },
+        "aliases": [
+          "y2 F' U' L' U L F y2"
+        ],
         "setup": "f' U' L' U L f U2"
       },
       {
@@ -7060,34 +5817,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 9
         },
         "setup": "f' U' L' U L f"
-      },
-      {
-        "moves": "y R' U' F' U F R y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 6,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 13
-        },
-        "setup": "f' U' L' U L f U"
-      },
-      {
-        "moves": "y2 F' U' L' U L F y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 6,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 2,
-          "regrips": 2,
-          "score": 14
-        },
-        "setup": "f' U' L' U L f U2"
       }
     ],
     "recognise": {
@@ -7114,21 +5843,27 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 10
         },
+        "aliases": [
+          "y2 f R U R' U' f' y2"
+        ],
         "setup": "f U R U' R' f'"
       },
       {
-        "moves": "F U R U' R' F'",
-        "auf": 2,
+        "moves": "y' L U F U' F' L' y",
+        "auf": 0,
         "metrics": {
           "moves": 6,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
-          "left": 0,
+          "left": 2,
           "regrips": 2,
-          "score": 9
+          "score": 14
         },
-        "setup": "f U R U' R' f' U2"
+        "aliases": [
+          "L U F U' F' L'"
+        ],
+        "setup": "f U R U' R' f' U'"
       },
       {
         "moves": "F R U' R' U2 R U R' F'",
@@ -7173,62 +5908,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "f U R U' R' f' U"
       },
       {
-        "moves": "y2 f R U R' U' f' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 6,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 14
-        },
-        "setup": "f U R U' R' f'"
-      },
-      {
-        "moves": "L U F U' F' L'",
-        "auf": 3,
-        "metrics": {
-          "moves": 6,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 2,
-          "regrips": 2,
-          "score": 10
-        },
-        "setup": "f U R U' R' f' U'"
-      },
-      {
-        "moves": "R U B U' B' R'",
-        "auf": 1,
-        "metrics": {
-          "moves": 6,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 9
-        },
-        "setup": "f U R U' R' f' U"
-      },
-      {
-        "moves": "y' L U F U' F' L' y",
-        "auf": 0,
-        "metrics": {
-          "moves": 6,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 2,
-          "regrips": 2,
-          "score": 14
-        },
-        "setup": "f U R U' R' f' U'"
-      },
-      {
         "moves": "y R U B U' B' R' y'",
         "auf": 0,
         "metrics": {
@@ -7240,6 +5919,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 13
         },
+        "aliases": [
+          "R U B U' B' R'"
+        ],
         "setup": "f U R U' R' f' U"
       },
       {
@@ -7254,6 +5936,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 13
         },
+        "aliases": [
+          "F U R U' R' F'"
+        ],
         "setup": "f U R U' R' f' U2"
       }
     ],
@@ -7302,32 +5987,21 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F U R U' R' F'"
       },
       {
-        "moves": "f U R U' R' f'",
-        "auf": 2,
+        "moves": "y2 f U R U' R' f' y2",
+        "auf": 0,
         "metrics": {
           "moves": 6,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 2,
           "left": 0,
           "regrips": 2,
-          "score": 10
+          "score": 14
         },
+        "aliases": [
+          "f U R U' R' f'"
+        ],
         "setup": "F U R U' R' F' U2"
-      },
-      {
-        "moves": "R' F' U' F U R",
-        "auf": 1,
-        "metrics": {
-          "moves": 6,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 9
-        },
-        "setup": "F U R U' R' F' U"
       },
       {
         "moves": "r' U' F' U F r",
@@ -7344,6 +6018,23 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F U R U' R' F' U'"
       },
       {
+        "moves": "y R' F' U' F U R y'",
+        "auf": 0,
+        "metrics": {
+          "moves": 6,
+          "rotations": 2,
+          "wide": 0,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 2,
+          "score": 13
+        },
+        "aliases": [
+          "R' F' U' F U R"
+        ],
+        "setup": "F U R U' R' F' U"
+      },
+      {
         "moves": "F R2 D R' U R D' R2 U' F'",
         "auf": 0,
         "metrics": {
@@ -7358,48 +6049,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "F U R U' R' F'"
       },
       {
-        "moves": "y2 f U R U' R' f' y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 6,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 14
-        },
-        "setup": "F U R U' R' F' U2"
-      },
-      {
-        "moves": "F' L' U' L U F",
-        "auf": 2,
-        "metrics": {
-          "moves": 6,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 2,
-          "left": 2,
-          "regrips": 2,
-          "score": 10
-        },
-        "setup": "F U R U' R' F' U2"
-      },
-      {
-        "moves": "y R' F' U' F U R y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 6,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 13
-        },
-        "setup": "F U R U' R' F' U"
-      },
-      {
         "moves": "y2 F' L' U' L U F y2",
         "auf": 0,
         "metrics": {
@@ -7411,6 +6060,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 14
         },
+        "aliases": [
+          "F' L' U' L U F"
+        ],
         "setup": "F U R U' R' F' U2"
       }
     ],
@@ -7499,17 +6151,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "R' U' F R' F' R U R"
       },
       {
-        "moves": "F R U R' U' F' U' R U R' U R U2 R'",
-        "auf": 1,
+        "moves": "y F R U R' U' F' U' R U R' U R U2 R' y'",
+        "auf": 0,
         "metrics": {
           "moves": 14,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 0,
           "regrips": 3,
-          "score": 18
+          "score": 22
         },
+        "aliases": [
+          "F R U R' U' F' U' R U R' U R U2 R'"
+        ],
         "setup": "R' U' F R' F' R U R U"
       },
       {
@@ -7525,20 +6180,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 16
         },
         "setup": "R' U' F R' F' R U R"
-      },
-      {
-        "moves": "y F R U R' U' F' U' R U R' U R U2 R' y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 14,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 22
-        },
-        "setup": "R' U' F R' F' R U R U"
       }
     ],
     "recognise": {
@@ -7565,6 +6206,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 14
         },
+        "aliases": [
+          "y' R' F' U' F U F' U' F U R y"
+        ],
         "setup": "F' U' L' U L U' L' U L F U'"
       },
       {
@@ -7579,6 +6223,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 16
         },
+        "aliases": [
+          "y' F R' F' R U2 R U' R' U R U2 R' y"
+        ],
         "setup": "F' U' L' U L U' L' U L F U'"
       },
       {
@@ -7607,6 +6254,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 17
         },
+        "aliases": [
+          "y' F U R U' R' F' R U R' U R U2 R' y"
+        ],
         "setup": "F' U' L' U L U' L' U L F U'"
       },
       {
@@ -7635,63 +6285,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 15
         },
+        "aliases": [
+          "y2 F' L' U' L U L' U' L U F y2"
+        ],
         "setup": "F' U' L' U L U' L' U L F"
-      },
-      {
-        "moves": "y' R' F' U' F U F' U' F U R y",
-        "auf": 1,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 2,
-          "score": 18
-        },
-        "setup": "F' U' L' U L U' L' U L F U'"
-      },
-      {
-        "moves": "y2 F' L' U' L U L' U' L U F y2",
-        "auf": 3,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 4,
-          "regrips": 2,
-          "score": 19
-        },
-        "setup": "F' U' L' U L U' L' U L F"
-      },
-      {
-        "moves": "y' F R' F' R U2 R U' R' U R U2 R' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 12,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 20
-        },
-        "setup": "F' U' L' U L U' L' U L F U'"
-      },
-      {
-        "moves": "y' F U R U' R' F' R U R' U R U2 R' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 21
-        },
-        "setup": "F' U' L' U L U' L' U L F U'"
       }
     ],
     "recognise": {
@@ -7718,20 +6315,26 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 13
         },
+        "aliases": [
+          "y' F R U R' U' R U R' U' F' y"
+        ],
         "setup": "F U R U' R' U R U' R' F'"
       },
       {
-        "moves": "f U R U' R' U R U' R' f'",
-        "auf": 2,
+        "moves": "y2 f U R U' R' U R U' R' f' y2",
+        "auf": 0,
         "metrics": {
           "moves": 10,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 2,
           "left": 0,
           "regrips": 2,
-          "score": 14
+          "score": 18
         },
+        "aliases": [
+          "f U R U' R' U R U' R' f'"
+        ],
         "setup": "F U R U' R' U R U' R' F' U2"
       },
       {
@@ -7789,34 +6392,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 22
         },
         "setup": "F U R U' R' U R U' R' F'"
-      },
-      {
-        "moves": "y' F R U R' U' R U R' U' F' y",
-        "auf": 1,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 17
-        },
-        "setup": "F U R U' R' U R U' R' F'"
-      },
-      {
-        "moves": "y2 f U R U' R' U R U' R' f' y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 18
-        },
-        "setup": "F U R U' R' U R U' R' F' U2"
       }
     ],
     "recognise": {
@@ -7843,6 +6418,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 11.5
         },
+        "aliases": [
+          "y2 r U' r2 U r2 U r2 U' r y2"
+        ],
         "setup": "y2 r' U r2 U' r2 U' r2 U r' y2 U2"
       },
       {
@@ -7857,20 +6435,26 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 8,
           "score": 20
         },
+        "aliases": [
+          "y2 R' F R' F' R2 U2 B' R B R' y2"
+        ],
         "setup": "y2 r' U r2 U' r2 U' r2 U r' y2 U2"
       },
       {
-        "moves": "R B' R2 F R2 B R2 F' R",
-        "auf": 2,
+        "moves": "y2 R B' R2 F R2 B R2 F' R y2",
+        "auf": 0,
         "metrics": {
           "moves": 9,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 4,
           "left": 0,
           "regrips": 8,
-          "score": 19
+          "score": 23
         },
+        "aliases": [
+          "R B' R2 F R2 B R2 F' R"
+        ],
         "setup": "y2 r' U r2 U' r2 U' r2 U r' y2"
       },
       {
@@ -7930,20 +6514,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y2 r' U r2 U' r2 U' r2 U r' y2"
       },
       {
-        "moves": "y2 r U' r2 U r2 U r2 U' r y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 5,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 15.5
-        },
-        "setup": "y2 r' U r2 U' r2 U' r2 U r' y2 U2"
-      },
-      {
         "moves": "R' F R' F' R2 U2 y R' F R F' y'",
         "auf": 0,
         "metrics": {
@@ -7956,34 +6526,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 23
         },
         "setup": "y2 r' U r2 U' r2 U' r2 U r' y2 U2"
-      },
-      {
-        "moves": "y2 R' F R' F' R2 U2 B' R B R' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 8,
-          "score": 24
-        },
-        "setup": "y2 r' U r2 U' r2 U' r2 U r' y2 U2"
-      },
-      {
-        "moves": "y2 R B' R2 F R2 B R2 F' R y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 8,
-          "score": 23
-        },
-        "setup": "y2 r' U r2 U' r2 U' r2 U r' y2"
       }
     ],
     "recognise": {
@@ -8010,20 +6552,27 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 11.5
         },
+        "aliases": [
+          "y r' U r2 U' r2 U' r2 U r' y'",
+          "y2 r' U r2 U' r2 U' r2 U r' y2"
+        ],
         "setup": "r U' r2 U r2 U r2 U' r"
       },
       {
-        "moves": "R' F R2 B' R2 F' R2 B R'",
-        "auf": 2,
+        "moves": "y2 R' F R2 B' R2 F' R2 B R' y2",
+        "auf": 0,
         "metrics": {
           "moves": 9,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 4,
           "left": 0,
           "regrips": 8,
-          "score": 19
+          "score": 23
         },
+        "aliases": [
+          "R' F R2 B' R2 F' R2 B R'"
+        ],
         "setup": "r U' r2 U r2 U r2 U' r U2"
       },
       {
@@ -8055,17 +6604,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U' r2 U r2 U r2 U' r U'"
       },
       {
-        "moves": "R U2 R' U' R U' R' F R U R' U' F'",
-        "auf": 3,
+        "moves": "y' R U2 R' U' R U' R' F R U R' U' F' y",
+        "auf": 0,
         "metrics": {
           "moves": 13,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 0,
           "regrips": 3,
-          "score": 17
+          "score": 21
         },
+        "aliases": [
+          "R U2 R' U' R U' R' F R U R' U' F'"
+        ],
         "setup": "r U' r2 U r2 U r2 U' r U'"
       },
       {
@@ -8083,48 +6635,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U' r2 U r2 U r2 U' r"
       },
       {
-        "moves": "l' U l2 U' l2 U' l2 U l'",
-        "auf": 2,
-        "metrics": {
-          "moves": 9,
-          "rotations": 0,
-          "wide": 5,
-          "fbd": 0,
-          "left": 5,
-          "regrips": 0,
-          "score": 14
-        },
-        "setup": "r U' r2 U r2 U r2 U' r U2"
-      },
-      {
-        "moves": "y r' U r2 U' r2 U' r2 U r' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 5,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 15.5
-        },
-        "setup": "r U' r2 U r2 U r2 U' r"
-      },
-      {
-        "moves": "y2 r' U r2 U' r2 U' r2 U r' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 5,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 15.5
-        },
-        "setup": "r U' r2 U r2 U r2 U' r"
-      },
-      {
         "moves": "y2 l' U l2 U' l2 U' l2 U l' y2",
         "auf": 0,
         "metrics": {
@@ -8136,35 +6646,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 18
         },
+        "aliases": [
+          "l' U l2 U' l2 U' l2 U l'"
+        ],
         "setup": "r U' r2 U r2 U r2 U' r U2"
-      },
-      {
-        "moves": "y2 R' F R2 B' R2 F' R2 B R' y2",
-        "auf": 0,
-        "metrics": {
-          "moves": 9,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 8,
-          "score": 23
-        },
-        "setup": "r U' r2 U r2 U r2 U' r U2"
-      },
-      {
-        "moves": "y' R U2 R' U' R U' R' F R U R' U' F' y",
-        "auf": 0,
-        "metrics": {
-          "moves": 13,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 21
-        },
-        "setup": "r U' r2 U r2 U r2 U' r U'"
       }
     ],
     "recognise": {
@@ -8191,6 +6676,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 13
         },
+        "aliases": [
+          "y2 F U R U' R' U R U' R' F' y2"
+        ],
         "setup": "f U R U' R' U R U' R' f' U2"
       },
       {
@@ -8208,17 +6696,21 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "f U R U' R' U R U' R' f'"
       },
       {
-        "moves": "R' U' R' F R F' R U' R' U2 R",
-        "auf": 1,
+        "moves": "y R' U' R' F R F' R U' R' U2 R y'",
+        "auf": 0,
         "metrics": {
           "moves": 11,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 0,
           "fbd": 2,
           "left": 0,
           "regrips": 4,
-          "score": 16
+          "score": 20
         },
+        "aliases": [
+          "R' U' R' F R F' R U' R' U2 R",
+          "y' R' U' R' F R F' R U' R' U2 R y"
+        ],
         "setup": "f U R U' R' U R U' R' f' U'"
       },
       {
@@ -8247,6 +6739,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 15
         },
+        "aliases": [
+          "y r' F' U' F U F' U' F U r y'"
+        ],
         "setup": "f U R U' R' U R U' R' f' U"
       },
       {
@@ -8260,62 +6755,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 16
-        },
-        "setup": "f U R U' R' U R U' R' f' U"
-      },
-      {
-        "moves": "y2 F U R U' R' U R U' R' F' y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 17
-        },
-        "setup": "f U R U' R' U R U' R' f' U2"
-      },
-      {
-        "moves": "y R' U' R' F R F' R U' R' U2 R y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 20
-        },
-        "setup": "f U R U' R' U R U' R' f' U'"
-      },
-      {
-        "moves": "y' R' U' R' F R F' R U' R' U2 R y",
-        "auf": 2,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 20
-        },
-        "setup": "f U R U' R' U R U' R' f' U'"
-      },
-      {
-        "moves": "y r' F' U' F U F' U' F U r y'",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 4,
-          "left": 0,
-          "regrips": 2,
-          "score": 19
         },
         "setup": "f U R U' R' U R U' R' f' U"
       }
@@ -8344,20 +6783,26 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 2,
           "score": 13
         },
+        "aliases": [
+          "y2 R' F' U' F U' R U R' U R y2"
+        ],
         "setup": "y F R U R' d R' U' R U' R' U2"
       },
       {
-        "moves": "R U R' U R d' R U' R' F'",
+        "moves": "R U R' U R d' R U' R' F' y'",
         "auf": 2,
         "metrics": {
           "moves": 10,
-          "rotations": 0,
+          "rotations": 1,
           "wide": 1,
           "fbd": 2,
           "left": 0,
           "regrips": 3,
-          "score": 14.5
+          "score": 16.5
         },
+        "aliases": [
+          "R U R' U R d' R U' R' F'"
+        ],
         "setup": "y F R U R' d R' U' R U' R'"
       },
       {
@@ -8431,34 +6876,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "y F R U R' d R' U' R U' R' U'"
       },
       {
-        "moves": "R U R' U R d' R U' R' F' y'",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 1,
-          "wide": 1,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 16.5
-        },
-        "setup": "y F R U R' d R' U' R U' R'"
-      },
-      {
-        "moves": "y2 R' F' U' F U' R U R' U R y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 2,
-          "score": 17
-        },
-        "setup": "y F R U R' d R' U' R U' R' U2"
-      },
-      {
         "moves": "R U R' U R U' B U' B' R'",
         "auf": 2,
         "metrics": {
@@ -8469,20 +6886,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 13
-        },
-        "setup": "y F R U R' d R' U' R U' R'"
-      },
-      {
-        "moves": "R U R' U R U' y R U' R' F'",
-        "auf": 2,
-        "metrics": {
-          "moves": 10,
-          "rotations": 1,
-          "wide": 0,
-          "fbd": 1,
-          "left": 0,
-          "regrips": 1,
-          "score": 13.5
         },
         "setup": "y F R U R' d R' U' R U' R'"
       },
@@ -8498,6 +6901,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 1,
           "score": 15.5
         },
+        "aliases": [
+          "R U R' U R U' y R U' R' F'"
+        ],
         "setup": "y F R U R' d R' U' R U' R'"
       },
       {
@@ -8555,20 +6961,27 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 12
         },
+        "aliases": [
+          "y r' U' R U' R' U R U' R' U2 r y'",
+          "y2 r' U' R U' R' U R U' R' U2 r y2"
+        ],
         "setup": "r' U2 R U R' U' R U R' U r"
       },
       {
-        "moves": "r' U2 R U R' U' R U R' U r",
-        "auf": 1,
+        "moves": "y r' U2 R U R' U' R U R' U r y'",
+        "auf": 0,
         "metrics": {
           "moves": 11,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 0,
           "left": 0,
           "regrips": 0,
-          "score": 12
+          "score": 16
         },
+        "aliases": [
+          "r' U2 R U R' U' R U R' U r"
+        ],
         "setup": "r' U2 R U R' U' R U R' U r U"
       },
       {
@@ -8600,48 +7013,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r' U2 R U R' U' R U R' U r U"
       },
       {
-        "moves": "l' U' L U' L' U L U' L' U2 l",
-        "auf": 2,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 0,
-          "left": 6,
-          "regrips": 0,
-          "score": 15
-        },
-        "setup": "r' U2 R U R' U' R U R' U r U2"
-      },
-      {
-        "moves": "y r' U' R U' R' U R U' R' U2 r y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 16
-        },
-        "setup": "r' U2 R U R' U' R U R' U r"
-      },
-      {
-        "moves": "y2 r' U' R U' R' U R U' R' U2 r y2",
-        "auf": 2,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 16
-        },
-        "setup": "r' U2 R U R' U' R U R' U r"
-      },
-      {
         "moves": "y2 l' U' L U' L' U L U' L' U2 l y2",
         "auf": 0,
         "metrics": {
@@ -8653,35 +7024,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 19
         },
+        "aliases": [
+          "l' U' L U' L' U L U' L' U2 l"
+        ],
         "setup": "r' U2 R U R' U' R U R' U r U2"
-      },
-      {
-        "moves": "l' U2 L U L' U' L U L' U l",
-        "auf": 3,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 0,
-          "left": 6,
-          "regrips": 0,
-          "score": 15
-        },
-        "setup": "r' U2 R U R' U' R U R' U r U'"
-      },
-      {
-        "moves": "y r' U2 R U R' U' R U R' U r y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 16
-        },
-        "setup": "r' U2 R U R' U' R U R' U r U"
       },
       {
         "moves": "y' l' U2 L U L' U' L U L' U l y",
@@ -8695,6 +7041,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 19
         },
+        "aliases": [
+          "l' U2 L U L' U' L U L' U l"
+        ],
         "setup": "r' U2 R U R' U' R U R' U r U'"
       }
     ],
@@ -8725,17 +7074,20 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U2 R' U' R U R' U' R U' r'"
       },
       {
-        "moves": "r U2 R' U' R U R' U' R U' r'",
-        "auf": 3,
+        "moves": "y' r U2 R' U' R U R' U' R U' r' y",
+        "auf": 0,
         "metrics": {
           "moves": 11,
-          "rotations": 0,
+          "rotations": 2,
           "wide": 2,
           "fbd": 0,
           "left": 0,
           "regrips": 0,
-          "score": 12
+          "score": 16
         },
+        "aliases": [
+          "r U2 R' U' R U R' U' R U' r'"
+        ],
         "setup": "r U2 R' U' R U R' U' R U' r' U'"
       },
       {
@@ -8753,20 +7105,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U2 R' U' R U R' U' R U' r'"
       },
       {
-        "moves": "r U r' R U R' U' R U R' U' r U' r'",
-        "auf": 3,
-        "metrics": {
-          "moves": 14,
-          "rotations": 0,
-          "wide": 4,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 16
-        },
-        "setup": "r U2 R' U' R U R' U' R U' r' U'"
-      },
-      {
         "moves": "M R U R' U R U' R' U R U2 R' U' M'",
         "auf": 2,
         "metrics": {
@@ -8781,18 +7119,21 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U2 R' U' R U R' U' R U' r' U2"
       },
       {
-        "moves": "l U L' U L U' L' U L U2 l'",
-        "auf": 2,
+        "moves": "y' r U r' R U R' U' R U R' U' r U' r' y",
+        "auf": 0,
         "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 2,
+          "moves": 14,
+          "rotations": 2,
+          "wide": 4,
           "fbd": 0,
-          "left": 6,
+          "left": 0,
           "regrips": 0,
-          "score": 15
+          "score": 20
         },
-        "setup": "r U2 R' U' R U R' U' R U' r' U2"
+        "aliases": [
+          "r U r' R U R' U' R U R' U' r U' r'"
+        ],
+        "setup": "r U2 R' U' R U R' U' R U' r' U'"
       },
       {
         "moves": "y2 l U L' U L U' L' U L U2 l' y2",
@@ -8806,35 +7147,10 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 0,
           "score": 19
         },
+        "aliases": [
+          "l U L' U L U' L' U L U2 l'"
+        ],
         "setup": "r U2 R' U' R U R' U' R U' r' U2"
-      },
-      {
-        "moves": "y' r U2 R' U' R U R' U' R U' r' y",
-        "auf": 0,
-        "metrics": {
-          "moves": 11,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 16
-        },
-        "setup": "r U2 R' U' R U R' U' R U' r' U'"
-      },
-      {
-        "moves": "y' r U r' R U R' U' R U R' U' r U' r' y",
-        "auf": 0,
-        "metrics": {
-          "moves": 14,
-          "rotations": 2,
-          "wide": 4,
-          "fbd": 0,
-          "left": 0,
-          "regrips": 0,
-          "score": 20
-        },
-        "setup": "r U2 R' U' R U R' U' R U' r' U'"
       }
     ],
     "recognise": {
@@ -8875,6 +7191,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 20
         },
+        "aliases": [
+          "y R' F R U R U' R2 F' R2 U' R' U R U R' y'"
+        ],
         "setup": "F R' F' U2 R U R' U R2 U2 R' U"
       },
       {
@@ -8889,6 +7208,9 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 4,
           "score": 17
         },
+        "aliases": [
+          "y R' F U R U' R2 F' R2 U R' U' R y'"
+        ],
         "setup": "F R' F' U2 R U R' U R2 U2 R' U"
       },
       {
@@ -8932,34 +7254,6 @@ export const OLL: readonly TrainerCaseData[] = [
           "score": 21
         },
         "setup": "F R' F' U2 R U R' U R2 U2 R'"
-      },
-      {
-        "moves": "y R' F R U R U' R2 F' R2 U' R' U R U R' y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 15,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 24
-        },
-        "setup": "F R' F' U2 R U R' U R2 U2 R' U"
-      },
-      {
-        "moves": "y R' F U R U' R2 F' R2 U R' U' R y'",
-        "auf": 3,
-        "metrics": {
-          "moves": 12,
-          "rotations": 2,
-          "wide": 0,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 21
-        },
-        "setup": "F R' F' U2 R U R' U R2 U2 R' U"
       }
     ],
     "recognise": {
@@ -9156,34 +7450,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U R' U' M U R U' R'"
       },
       {
-        "moves": "R U R' S' R U' R' S",
-        "auf": 3,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 13
-        },
-        "setup": "r U R' U' M U R U' R' U"
-      },
-      {
-        "moves": "R U' R' S' R U R' S",
-        "auf": 3,
-        "metrics": {
-          "moves": 8,
-          "rotations": 0,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 13
-        },
-        "setup": "r U R' U' M U R U' R' U"
-      },
-      {
         "moves": "M' U M' U M' U2 M U M U M U2",
         "auf": 0,
         "metrics": {
@@ -9198,20 +7464,6 @@ export const OLL: readonly TrainerCaseData[] = [
         "setup": "r U R' U' M U R U' R'"
       },
       {
-        "moves": "y R U R' S' R U' R' S y'",
-        "auf": 0,
-        "metrics": {
-          "moves": 8,
-          "rotations": 2,
-          "wide": 2,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 3,
-          "score": 17
-        },
-        "setup": "r U R' U' M U R U' R' U"
-      },
-      {
         "moves": "y R U' R' S' R U R' S y'",
         "auf": 0,
         "metrics": {
@@ -9223,6 +7475,26 @@ export const OLL: readonly TrainerCaseData[] = [
           "regrips": 3,
           "score": 17
         },
+        "aliases": [
+          "R U' R' S' R U R' S"
+        ],
+        "setup": "r U R' U' M U R U' R' U"
+      },
+      {
+        "moves": "y R U R' S' R U' R' S y'",
+        "auf": 0,
+        "metrics": {
+          "moves": 8,
+          "rotations": 2,
+          "wide": 2,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 3,
+          "score": 17
+        },
+        "aliases": [
+          "R U R' S' R U' R' S"
+        ],
         "setup": "r U R' U' M U R U' R' U"
       }
     ],

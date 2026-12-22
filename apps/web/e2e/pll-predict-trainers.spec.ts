@@ -147,3 +147,26 @@ test.describe("on a small phone in Russian", () => {
     await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/recognise/);
   });
 });
+
+test("prediction starts with the pasted favourite after a reload", async ({
+  page,
+}) => {
+  const moves = "L L' R U R' U R U2 R'";
+  await page.goto("/#/train/oll/learn");
+  await page.locator('[data-action="train-paste"]').click();
+  const field = page.getByLabel("Algorithms, one per line");
+  await field.fill(moves);
+  await field.press("ControlOrMeta+Enter");
+  await page
+    .locator('[data-set="oll"] [data-action="paste-main"]')
+    .first()
+    .click();
+  await page.locator('[data-action="paste-keep"]').click();
+  await expect(part(page, "paste-status")).toBeVisible();
+
+  // The first seeded prediction is OLL 27. No other algorithm should
+  // flash in its place while the personal choices load.
+  await page.goto("/?test-seed=4#/trainers/pll/practice/predict");
+  await expect(part(page, "tr-predict-case")).toHaveText("OLL 27");
+  await expect(part(page, "tr-predict-moves")).toHaveText(moves);
+});

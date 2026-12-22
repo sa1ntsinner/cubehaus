@@ -1,12 +1,15 @@
 import { cubeState } from "@cubehaus/cube";
 import { crossSolved, SLOTS, slotsSolved } from "@cubehaus/cube/pieces";
 import { expect, it } from "vitest";
-import { loadBase, ranked } from "./base";
+import { loadBase, loadPairs, ranked } from "./base";
+import leads from "./candidates/f2l-leads.json";
 import lists from "./candidates/f2l-lists.json";
 import setups from "./candidates/f2l-setups.json";
 import { scoreExecution } from "./execution";
 import { pairLists } from "./f2l-lists";
 import { f2lOrder } from "./f2l-order";
+import { orderPairFamilies } from "./list-order";
+import { executionKey } from "./merge-variants";
 import {
   inspectPair,
   pairFaces,
@@ -14,7 +17,156 @@ import {
   simplify,
   turns,
 } from "./pair-state";
+import { mainAt, REFERENCE_LIVE_AT } from "./replaced";
 import * as trainer from "./trainer";
+
+it("keeps earlier transferred grips and their saved aliases after adding a direct listing", async () => {
+  for (const [set, id, moves] of [
+    ["f2l", "f2l-0031", "d R' U R U' R' U R U' R' U' R y"],
+    ["f2l-left", "f2l-left-0000", "U2 L2 U2 L U L' U L2"],
+    ["f2l-back", "f2l-back-0000", "U2 y R2 U2 R' U' R U' R2 y'"],
+    ["f2l-back-left", "f2l-back-left-0000", "d' R' U R U R' U R U' R' U R y'"],
+  ] as const) {
+    const c = (await trainer.loadTrainerSet(set)).find((c) => c.id === id);
+    expect(
+      c?.algs.filter((a) => a.moves === moves || a.aliases?.includes(moves)),
+      id,
+    ).toHaveLength(1);
+  }
+});
+
+it("preserves earlier defaults without starting a new interval for an alias", async () => {
+  for (const slot of SLOTS) {
+    const set = pairSets[slot];
+    for (const c of await trainer.loadTrainerSet(set)) {
+      const old = leads[c.id as keyof typeof leads];
+      const first = c.algs[0];
+      expect.assert(first && old, c.id);
+      const changed = executionKey(set, old) !== executionKey(set, first.moves);
+      expect(mainAt(c.id, REFERENCE_LIVE_AT - 1), c.id).toBe(
+        changed ? old : undefined,
+      );
+      expect(mainAt(c.id, REFERENCE_LIVE_AT), c.id).toBeUndefined();
+    }
+  }
+});
+
+it("keeps the reference insertions only when their helper slot is free", async () => {
+  const pairs = await loadPairs();
+  for (const [slot, key, free, moves] of [
+    ["FL", "BURUR", "FR", "R U' R' U' L' U L"],
+    ["BL", "BULFU", "BR", "y R U' R2 U' R y'"],
+  ] as const) {
+    const set = pairSets[slot];
+    const row = (await loadBase(set)).byKey(key);
+    expect.assert(row);
+    const match = (v: { moves: string }) =>
+      executionKey(set, v.moves) === executionKey(set, moves);
+    expect(lists[set]).toContainEqual({ moves, source: "list44" });
+    expect(ranked(set, row).some(match)).toBe(false);
+    expect(pairs.forPair(slot, key).some(match)).toBe(false);
+    expect(pairs.forPair(slot, key, [free]).find(match)?.requires).toEqual([
+      free,
+    ]);
+  }
+});
+
+it("keeps the faster star on a tie and caps the cost of switching families in both pickers", async () => {
+  const pairs = await loadPairs();
+  for (const [slot, id, lead, votes] of [
+    ["FR", "f2l-4000", "F' U F U R U' R'", [7, 8]],
+    ["FR", "f2l-0080", "R U R' U' R U R' U' R U R'", [8, 8]],
+    ["BR", "f2l-back-0080", "U' R' U R U' R' U R U' R' U R", [8, 8]],
+  ] as const) {
+    const set = pairSets[slot];
+    const row = (await loadBase(set)).byId(id);
+    const first = row?.families[0];
+    expect.assert(row && first);
+    expect(row.preferred, id).toBe(lead);
+    expect(row.families.slice(0, 2).map((f) => f.sourceCount)).toEqual(votes);
+    const cases = await trainer.loadTrainerSet(set);
+    expect(cases.find((c) => c.id === id)?.algs[0]?.moves).toBe(lead);
+    expect(ranked(set, row)[0]?.variant.moves).toBe(lead);
+    expect(pairs.forPair(slot, row.key)[0]?.family).toBe(first.id);
+  }
+});
+
+it("checks the exact old writing at 3% and disallows even a small slowdown on tied votes", async () => {
+  const row = (await loadBase("f2l")).byId("f2l-4000");
+  expect.assert(row);
+  function choose(seconds: number, votes: number) {
+    const c = structuredClone(row);
+    expect.assert(c);
+    const incumbent = c.families.find((f) => f.sourceCount === 7);
+    const next = c.families.find((f) => f.sourceCount === 8);
+    const old = incumbent?.variants[0];
+    const other = incumbent?.variants[1];
+    const lead = next?.variants[0];
+    expect.assert(incumbent && next && old && other && lead);
+    c.families = [incumbent, next];
+    incumbent.variants = votes === 7 ? [old] : [old, other];
+    next.variants = [lead];
+    next.sourceCount = votes;
+    old.seconds = 1.9;
+    other.seconds = 1.7;
+    lead.seconds = seconds;
+    if (votes === 7) lead.moves = "R U R'";
+    orderPairFamilies(c, old);
+    return c.families[0]?.variants[0]?.moves;
+  }
+  expect(choose(1.957, 8)).toBe("U' F' U F R' F R F'");
+  expect(choose(1.9572, 8)).toBe("F' U F U R U' R'");
+  expect(choose(1.9001, 7)).toBe("F' U F U R U' R'");
+  expect(choose(1.9, 7)).toBe("R U R'");
+});
+
+it("prefers fewer F/B turns, then rotations, only among close equally supported writings", async () => {
+  const c = structuredClone((await loadBase("f2l")).byId("f2l-4000"));
+  const sample = c?.families[0]?.variants[0];
+  expect.assert(c && sample);
+  const family = (
+    moves: string,
+    seconds: number,
+    sourceCount = 5,
+    trusted = false,
+  ) => ({
+    id: moves,
+    sourceCount,
+    trusted,
+    variants: [{ ...sample, moves, seconds }],
+  });
+  c.families = [
+    family("F", 1),
+    family("y R y'", 1.01),
+    family("R", 1.03),
+    family("L", 1.04, 5, true),
+    family("B B", 2, 6),
+    family("R2", 1.05),
+    family("L2", 1.06, 5, true),
+  ];
+  const previous = c.families[4]?.variants[0];
+  expect.assert(previous);
+  orderPairFamilies(c, previous);
+  expect(c.families.map((f) => f.id)).toEqual([
+    "B B",
+    "R",
+    "y R y'",
+    "F",
+    "L",
+    "L2",
+    "R2",
+  ]);
+});
+
+it("counts the reference once across repeated angles, slots and mirrors", async () => {
+  const row = (await loadBase("f2l")).byId("f2l-0131");
+  expect.assert(row);
+  expect(row.families[1]).toMatchObject({ sourceCount: 7, trusted: true });
+  expect(ranked("f2l", row)[1]?.moves).toBe("U2 r U' R' U R U r'");
+  const holds = lists.f2l.filter((v) => v.source === "list44");
+  for (const head of ["", "U ", "U2 "])
+    expect(holds.some((v) => v.moves === `${head}R' U2 R2 U R'`)).toBe(true);
+});
 
 it("includes the wide insertion from the Learn picture in the first three", async () => {
   const id = f2lOrder("f2l")[5]?.id;
@@ -54,9 +206,8 @@ for (const slot of SLOTS) {
       const live = c.families.filter((f) => f.variants.some((v) => !v.retired));
       const counts = live.map((f) => f.sourceCount);
       expect(counts[0], c.id).toBeTypeOf("number");
-      expect(counts, c.id).toEqual(
-        [...counts].sort((a, b) => (b ?? 0) - (a ?? 0)),
-      );
+      const rest = counts.slice(1);
+      expect(rest, c.id).toEqual([...rest].sort((a, b) => (b ?? 0) - (a ?? 0)));
       const preferred = live
         .flatMap((f) => f.variants)
         .filter((v) => !v.retired && v.moves === c.preferred);
@@ -66,7 +217,50 @@ for (const slot of SLOTS) {
         expect(counts[0], c.id).toBeGreaterThan(0);
         expect(preferred[0]?.requires).toEqual([]);
       }
+      const was = leads[c.id as keyof typeof leads];
+      const prior = live.find((f) =>
+        f.variants.some(
+          (v) =>
+            !v.retired &&
+            (v.moves === was || v.aliases?.some((a) => a.moves === was)),
+        ),
+      );
+      const old = prior?.variants
+        .flatMap((v) => [v, ...(v.aliases ?? [])])
+        .find((a) => a.moves === was);
+      const lead = preferred[0];
+      expect.assert(prior && old && lead, c.id);
+      const seconds = scoreExecution(was, {
+        set,
+        before: old.auf,
+        after: 0,
+      }).seconds;
+      if (live[0] !== prior)
+        expect(lead.seconds, c.id).toBeLessThanOrEqual(
+          seconds * 1.03 + Number.EPSILON,
+        );
+      if (counts[0] === prior.sourceCount)
+        expect(lead.seconds, c.id).toBeLessThanOrEqual(seconds);
+      if ((counts[0] ?? 0) < (counts[1] ?? 0)) {
+        expect(lead.moves, c.id).toBe(was);
+        expect(live[1]?.variants[0]?.seconds, c.id).toBeGreaterThan(
+          seconds * 1.03,
+        );
+      }
     }
+  });
+  it(`${set} has a single opening adjustment across every live writing`, async () => {
+    for (const c of (await loadBase(set)).cases)
+      for (const f of c.families)
+        for (const v of f.variants)
+          if (!v.retired) {
+            expect(v.moves, c.id).not.toMatch(
+              /^(?:[Udy][2']? [Udy]|U[2']? [xzuD])/,
+            );
+            expect(v.moves, c.id).not.toMatch(
+              /^(?:D y |D' y' |u y' |u' y |y' u |y u' )/,
+            );
+          }
   });
   it(`${set} keeps observed executions, counts each publisher once and limits extra families`, async () => {
     const db = await loadBase(set);
@@ -86,6 +280,7 @@ for (const slot of SLOTS) {
       for (const f of live) {
         const observations = row?.families.get(f.canonicalId ?? f.id);
         expect(f.sourceCount, c.id).toBe(observations?.sources.size ?? 0);
+        expect(!!f.trusted, c.id).toBe(!!observations?.sources.has("list44"));
         const first = f.variants[0];
         expect.assert(first);
         if (!f.sourceCount) {
@@ -95,9 +290,14 @@ for (const slot of SLOTS) {
         }
         for (const v of f.variants)
           if (!v.retired) {
-            seen.add(v.moves);
-            if (observations?.ranks.has(v.moves))
-              expect(v.sourceRank).toBe(observations.ranks.get(v.moves));
+            const words = [v.moves, ...(v.aliases ?? []).map((a) => a.moves)];
+            for (const word of words) seen.add(word);
+            const rank = Math.min(
+              ...words.map((m) => observations?.ranks.get(m) ?? Infinity),
+            );
+            expect(v.sourceRank, v.moves).toBe(
+              rank === Infinity ? undefined : rank,
+            );
           }
       }
     }
@@ -139,10 +339,9 @@ it("favours the more widely listed wrist flow in most matched comparisons", asyn
       const observed = c.families.flatMap((f) => {
         const family = lists.get(c.key)?.families.get(f.canonicalId ?? f.id);
         return f.variants
-          .filter(
-            (v) =>
-              !v.requires.length && !v.retired && family?.direct.has(v.moves),
-          )
+          .filter((v) => !v.requires.length && !v.retired)
+          .flatMap((v) => [v, ...(v.aliases ?? [])])
+          .filter((v) => family?.direct.has(v.moves))
           .map((v) => {
             const moves = simplify(
               [turns[v.auf], v.moves].filter(Boolean).join(" "),

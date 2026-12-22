@@ -85,6 +85,29 @@ test("PLL offers a time attack among its exercises, at its own address", async (
   await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/attack$/);
 });
 
+test("the mouse held on the empty ground under the time starts it; on the cases it does not", async ({
+  page,
+}) => {
+  await open(page);
+  const cases = await part(page, "atk-cases").boundingBox();
+  const time = await part(page, "atk-time").boundingBox();
+  if (!cases || !time) throw new Error("the stage has no box");
+  await page.mouse.move(cases.x + 60, cases.y + 40);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await expect(screen(page)).toHaveAttribute("data-phase", "idle");
+  await page.mouse.move(time.x + time.width / 2, time.y + time.height + 60);
+  await page.mouse.down();
+  await expect(screen(page)).toHaveAttribute("data-phase", "ready");
+  await page.mouse.up();
+  await expect(screen(page)).toHaveAttribute("data-phase", "running");
+  await page.waitForTimeout(500);
+  await page.mouse.down();
+  await expect(screen(page)).toHaveAttribute("data-shown", "result");
+  await page.mouse.up();
+});
+
 test("all at once: the cases stay in view while the time runs, one press stops, Esc keeps nothing", async ({
   page,
 }) => {

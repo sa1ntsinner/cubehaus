@@ -16,6 +16,7 @@ export type Variant = {
     | "pair-paths"
     | "tracker"
     | `list${number}`
+    | "own"
     | "cc0"
     | "search"
     | "regrip"
@@ -27,9 +28,11 @@ export type Variant = {
   setup?: number;
   /** A verified alternative to undoing the writing, at its own angle. */
   setupMoves?: string;
-  /** Position within the reference list for this slot and case. */
+  /** Former choices for this execution, including the original search inputs. */
+  aliases?: Pick<Variant, "moves" | "auf" | "source" | "sourceRank">[];
+  /** Best position within the reference list for this execution. */
   sourceRank?: number;
-  /** A direct observation of this writing, even if a search found it first. */
+  /** A direct observation of this execution, including an equivalent writing. */
   listed?: boolean;
   comparison?: { plain: string; auf: number; savedSeconds: number };
   keyhole?: Slot;
@@ -42,6 +45,8 @@ export type Variant = {
 };
 export type Family = {
   sourceCount?: number;
+  /** Listed in the trusted F2L reference. Breaks ties without adding a vote. */
+  trusted?: boolean;
   id: string;
   canonicalId?: string;
   variants: Variant[];

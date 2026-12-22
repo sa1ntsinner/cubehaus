@@ -3,8 +3,8 @@ import scrambles from "./candidates/cmll-scrambles.json";
 import searched from "./candidates/cmll-search.json";
 import type { Entry, Variant } from "./catalog";
 import { type BuiltCmll, buildCmll } from "./cmll";
-import { trainerDefault } from "./list-order";
 import { appendLists, familyOf } from "./listings";
+import { trainerAliases } from "./merge-variants";
 import { metricsOf } from "./metrics";
 import { isListed, publicMoves } from "./rank";
 import type { LastLayerSet } from "./types";
@@ -15,8 +15,13 @@ type ListedSet = LastLayerSet | "cmll";
 export const hasTrainerLists = (set: string): set is ListedSet =>
   ["pll", "oll", "coll", "cmll"].includes(set);
 
-function choice({ moves, auf }: Variant): BuiltAlg {
-  return { moves, auf, metrics: metricsOf(moves) };
+function choice(v: Variant): BuiltAlg {
+  return {
+    moves: v.moves,
+    auf: v.auf,
+    metrics: metricsOf(v.moves),
+    ...trainerAliases(v),
+  };
 }
 
 // Rebuild the old selection first. Its pictures, recognition notes, drills
@@ -43,7 +48,7 @@ async function rankTrainer<T extends BuiltSet | BuiltCmll>(
       state: c.state,
       tags: [...new Set([c.group, ...c.subsets])],
       recognise: c.recognise,
-      preferred: "",
+      preferred: c.algs[0]?.moves ?? "",
       families: [],
     };
     rows.set(key, row);
@@ -64,7 +69,6 @@ async function rankTrainer<T extends BuiltSet | BuiltCmll>(
     const row = rows.get(c.id.slice(set.length + 1));
     const previous = c.algs[0];
     if (!row || !previous) throw Error(c.id);
-    row.preferred = trainerDefault(row, previous.moves);
     if (previous.moves !== row.preferred) history[c.id] = previous.moves;
     const heads: BuiltAlg[] = [],
       other: BuiltAlg[] = [],

@@ -47,11 +47,9 @@ const en = {
     title: "Analysis",
     working: "Looking…",
     clean: "Clean solve",
-    unread: "Couldn’t identify the CFOP steps.",
     /** The closed line's word for a solve the cube does not read as CFOP. */
     unreadShort: "not read as CFOP",
-    /** The closed line's names of the steps that have a line: `cross, PLL`. */
-    /** The closed line's steps, each in its shortest form: `cross, pairs, PLL`. */
+    /** The cell's steps, each in its shortest form: `cross, pairs, PLL`. */
     names: {
       cross: "cross",
       xcross: "X-cross",
@@ -64,23 +62,19 @@ const en = {
     pair: (n: number) => `Pair ${n}`,
     oll: "OLL",
     pll: "PLL",
-    /** `White cross, green in front`. */
-    crossOn: (colour: string, front: string) =>
-      `${colour[0]?.toUpperCase()}${colour.slice(1)} cross, ${front} in front`,
-    xcrossOn: (colour: string, slot: string) =>
-      `${colour[0]?.toUpperCase()}${colour.slice(1)} X-cross with ${slot}`,
-    firstPair: (slot: string) => `First pair ${slot}`,
-    thenPair: (slot: string) => `Then ${slot}`,
+    /** How the cube is held for the moves: `White below, green in front`. */
+    atBottom: (colour: string) => `${colour} below`,
+    /** Under a row that is open: the person's own moves, and a quicker algorithm. */
+    you: "You",
+    option: "Option",
     alreadySolved: "already solved",
     moves: (n: number) => `${n} ${n === 1 ? "move" : "moves"}`,
     seconds: (s: string) => `${s} s`,
-    /** The person's own way beside the better one. */
-    yours: (moves: string, seconds: string) => `yours ${moves}, ${seconds}`,
     keyhole: "keyhole",
     through: (slots: string) => `through ${slots}`,
-    /** Two first pairs as quick: `FR or BR: same time; FR leaves BL's pair joined`. */
-    sameTime: (a: string, b: string, reason: string) =>
-      `${a} or ${b}: same time; ${reason}`,
+    /** Two first pairs as quick: `BR is as quick; FR leaves BL's pair joined`. */
+    sameTime: (other: string, reason: string) =>
+      `${other} is as quick; ${reason}`,
     tieWhy: {
       solved: (first: string, next: string) => `${first} also solves ${next}`,
       joined: (first: string, next: string) =>
@@ -88,17 +82,8 @@ const en = {
       easy: (first: string, next: string) =>
         `${first} leaves ${next} an easy pair`,
     },
-    /** What the X-cross's extra moves over its own colour's cross buy: `the FL pair for 2 moves more`. */
-    xcrossThere: (more: string, slot: string) =>
-      `the ${slot} pair for ${more} more`,
-    xcrossNote: (slot: string) => `an X-cross: the ${slot} pair comes with it`,
-    /** An X-cross as short as the cross: `the BL pair for free`. */
-    xcrossFree: (slot: string) => `the ${slot} pair for free`,
-    /** The cross alone, quiet under an X-cross that leads. */
-    crossAlone: (colour: string) =>
-      `${colour[0]?.toUpperCase()}${colour.slice(1)} cross alone`,
     inFront: (colour: string) => `${colour} in front`,
-    pseudo: (n: number) => `Pseudo pair at pair ${n}`,
+    pseudo: "pseudo pair",
   },
   // Many algorithms pasted at once, each sorted into its case (paste/Paste.tsx).
   paste: {
@@ -403,7 +388,7 @@ const en = {
       "555": "5×5",
     },
     // A set whose name in the row is a word, not letters.
-    setWords: { "four-parity": "Parity" },
+    setWords: { "four-parity": "Parity", sb: "Second block" },
     // F2L's slot, as cubers write it.
     slots: { fr: "FR", fl: "FL", br: "BR", bl: "BL" },
     slotNames: {
@@ -453,6 +438,10 @@ const en = {
     },
     // OLLCP's group with nothing to orient, and its cases (`Skip 1`).
     skip: "Skip",
+    // VLS's group with no top edge up yet, and its cases (`No edges 5`).
+    noEdges: "No edges",
+    // The 3×3's longer sets, after the ones most people learn.
+    further: "3×3 more",
     add: "Add to drills",
     remove: "Remove from drills",
     // The case page's primary, and the drill it opens: its case named, the way on.
@@ -1522,7 +1511,6 @@ const ru: Text = {
     title: "Разбор",
     working: "Считаю…",
     clean: "Чисто",
-    unread: "Не удалось определить этапы CFOP.",
     unreadShort: "не читается как CFOP",
     names: {
       cross: "крест",
@@ -1536,20 +1524,16 @@ const ru: Text = {
     pair: (n: number) => `Пара ${n}`,
     oll: "OLL",
     pll: "PLL",
-    crossOn: (colour: string, front: string) =>
-      `${colour[0]?.toUpperCase()}${colour.slice(1)} крест, ${front} спереди`,
-    xcrossOn: (colour: string, slot: string) =>
-      `${colour[0]?.toUpperCase()}${colour.slice(1)} икс-крест с ${slot}`,
-    firstPair: (slot: string) => `Первая пара ${slot}`,
-    thenPair: (slot: string) => `Затем ${slot}`,
+    atBottom: (colour: string) => `${colour} снизу`,
+    you: "У вас",
+    option: "Вариант",
     alreadySolved: "уже собрана",
     moves: (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`,
     seconds: (s: string) => `${s} с`,
-    yours: (moves: string, seconds: string) => `у вас ${moves}, ${seconds}`,
     keyhole: "кейхол",
     through: (slots: string) => `через ${slots}`,
-    sameTime: (a: string, b: string, reason: string) =>
-      `${a} или ${b}: время то же; ${reason}`,
+    sameTime: (other: string, reason: string) =>
+      `${other} так же быстро; ${reason}`,
     tieWhy: {
       solved: (first: string, next: string) =>
         `${first} заодно собирает ${next}`,
@@ -1558,15 +1542,8 @@ const ru: Text = {
       easy: (first: string, next: string) =>
         `${first} оставляет лёгкую пару ${next}`,
     },
-    xcrossThere: (more: string, slot: string) =>
-      `пара ${slot} за ${more} сверх креста`,
-    xcrossNote: (slot: string) =>
-      `икс-крест: пара ${slot} собирается вместе с ним`,
-    xcrossFree: (slot: string) => `пара ${slot} без лишних ходов`,
-    crossAlone: (colour: string) =>
-      `${colour[0]?.toUpperCase()}${colour.slice(1)} крест отдельно`,
     inFront: (colour: string) => `${colour} спереди`,
-    pseudo: (n: number) => `Псевдопара на паре ${n}`,
+    pseudo: "псевдопара",
   },
   paste: {
     title: "Вставить алгоритмы",
@@ -1835,7 +1812,7 @@ const ru: Text = {
       "444": "4×4",
       "555": "5×5",
     },
-    setWords: { "four-parity": "Паритет" },
+    setWords: { "four-parity": "Паритет", sb: "Второй блок" },
     slots: { fr: "FR", fl: "FL", br: "BR", bl: "BL" },
     slotNames: {
       fr: "Передний правый слот",
@@ -1879,6 +1856,8 @@ const ru: Text = {
       },
     },
     skip: "Пропуск",
+    noEdges: "Без рёбер",
+    further: "3×3 ещё",
     add: "В отработку",
     remove: "Убрать из отработки",
     drillCase: "Отработать",

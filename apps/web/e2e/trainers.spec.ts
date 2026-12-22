@@ -202,7 +202,7 @@ test.describe("on a desktop", () => {
     // Algorithms' sheet holds the puzzles' sets only.
     await action(page, "train").click();
     await action(page, "train-set-open").click();
-    await expect(part(page, "train-set-group")).toHaveCount(5);
+    await expect(part(page, "train-set-group")).toHaveCount(7);
   });
 
   test("the trainers have their own picture in the timer's row, reached by keys too", async ({
@@ -1985,6 +1985,48 @@ test.describe("slow turning", () => {
     // The tabs and the trainer's name, clicked: Space is still the run's.
     await page.locator('[data-action="trainer"][data-trainer="slow"]').click();
     await keyboardRun(page);
+  });
+
+  test("the mouse on the empty ground beside the figure runs as Space does; outside an open list or panel it only closes it", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await open(page, "slow");
+    const section = slow(page);
+    await expect(section).toHaveAttribute("data-phase", "idle");
+    const box = await figure(page).boundingBox();
+    if (!box) throw new Error("the figure has no box");
+    await page.mouse.move(box.x - 160, box.y + box.height / 2);
+
+    for (const [open, over] of [
+      ["tr-exercise", '[data-part="choice-list"]'],
+      ["tr-setup", '[data-action="slow-inspection"]'],
+    ] as const) {
+      await page.locator(`[data-action="${open}"]`).click();
+      await expect(page.locator(over)).toBeVisible();
+      await page.mouse.move(box.x - 160, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(400);
+      await page.mouse.up();
+      await expect(page.locator(over)).toBeHidden();
+      await expect(section).not.toHaveAttribute("data-inspecting", "true");
+      await expect(section).toHaveAttribute("data-phase", "idle");
+    }
+
+    // Twice: the double click that inspection and the hold make leaves no selected text
+    // for the next press to clear.
+    for (let run = 0; run < 2; run++) {
+      await page.mouse.click(box.x - 160, box.y + box.height / 2);
+      await expect(section).toHaveAttribute("data-inspecting", "true");
+      await page.mouse.down();
+      await expect(section).toHaveAttribute("data-phase", "ready");
+      await page.mouse.up();
+      await expect(section).toHaveAttribute("data-phase", "running");
+      await page.waitForTimeout(500);
+      await page.mouse.click(box.x - 160, box.y + box.height / 2);
+      await expect(figure(page)).toHaveAttribute("data-look", "result");
+      await page.waitForTimeout(500);
+    }
   });
 
   test("inspection's switch and the rate are set from the keyboard and kept after a reload", async ({

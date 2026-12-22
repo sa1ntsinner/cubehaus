@@ -19,7 +19,12 @@ adjustments. It is an index, never an instruction to turn the cube. Use
 variants[].moves, space-separated face turns with apostrophe for reverse,
 2 for half turns, lower case or w for wide, M E S for slices, x y z for
 rotations and a numeric prefix for layer depth. A variant is identified by
-case id and moves. Ignore retired variants unless restoring a saved choice.
+case id and moves. For a saved choice, look for the exact live moves first,
+then a live variant whose `aliases` include those moves, then an exact
+retired variant. Use the kept variant's moves, setup and auf together.
+Each catalogue alias records the original moves, auf and source, plus
+sourceRank where known. Trainer algorithms carry just the move strings
+in their aliases. A personal addition still matches its exact moves.
 Source catalogue means the pre-existing repository set. Source pair-paths
 means local search in U and three-turn insertions with optional D offset
 (up to 11 turns retained), plus outer turns through depth six. Both are
@@ -31,7 +36,10 @@ For F2L, source `regrip` means an alternate writing generated from the
 same sticker transformation. A front or back sequence can be turned with
 either hand after a y rotation. A neighbouring U can combine with the
 rotation (`U y'` becomes `d`, `U' y` becomes `d'`). Use the writing's own
-auf. A final rotation restores the original centres for the next pair and
+auf. The builder moves stacked opening U turns into that field, keeping
+the wide or rotated grip. It also writes a matching D offset and rotation
+as one wide turn (`D y` becomes `u`). The old spelling remains an alias.
+A final rotation restores the original centres for the next pair and
 counts towards the time estimate.
 
 When matching pasted F2L moves, use `familyId(moves, entry)`. A family
@@ -53,8 +61,8 @@ ids already existed, the old duplicate remains retired for saved choices.
    another slot just to contain a piece. Never sacrifice a completed pair.
 3. For the picture, prefix auf quarter turns of U. For a live pair instead
    add the count from step 1 to setup modulo four. Counts 0,1,2,3 mean
-   no move, U, U2, U'. Use the lowest seconds among legal variants for
-   the picture, one per family. For another grip give the corrected moves
+   no move, U, U2, U'. For the picture, take the first legal variant of
+   each family in catalogue order. For another grip give the corrected moves
    and describe time as a picture estimate. The app rescores the exact grip.
    A beginner can prefer fewer different turn types then fewer turns.
 4. Explain what the move saves and what may move. crossLeaves allows temporary
@@ -85,9 +93,26 @@ tracker, cc0 and list numbers identify the input move lists. Search and
 offset are local MPL-2.0 searches. Use preferred for the single default
 and keep the exact case id and moves of a saved choice, even if retired.
 For ranked sets, sourceCount counts independent listings of the family.
+F2L compares each proposed default with the exact Build 94 writing,
+including the picture adjustment. A different family can cost at most
+3% more. Equal publisher counts allow no slowdown. If the previous
+default stays, its family comes first. The remaining families follow
+publisher count. At a given count, group writings within 3% of the
+fastest remaining writing. Prefer fewer F and B turns, then fewer cube
+rotations, then support from list44 (`trusted: true`), then lower cost.
+The flag adds no extra vote. Filter by free slots before ranking.
 An execution can have a search origin and still be listed. The optional
-listed flag identifies a directly observed writing. The optional sourceRank
-records the position in the reference at its own angle. Show the first
+listed flag identifies a directly observed execution. The optional sourceRank
+records its best position in the reference across equivalent writings.
+Source `own` comes from `packages/algs/sources/own.json`. Each entry names
+the set, full case id and moves. The builder checks the named case on the
+cube. Use a separate entry for each set the algorithm belongs to. OLL,
+PLL, COLL, CMLL, WV, VLS, ZBLL and SB accept these entries. They count
+as one publisher per family after the default has been chosen.
+
+Alternatives with the same turns share one row across picture adjustments,
+closing rotations and final U turns. Internal grip changes, wide turns and
+mirrors keep separate rows. Show the first
 live variant of each family before offering alternate grips.
 coverage.json counts new outside families per case and flags outsideFirst
 for a winning outside execution at the stored angle.

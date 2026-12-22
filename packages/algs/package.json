@@ -9,6 +9,7 @@
     "./trainer": "./src/trainer.ts",
     "./base": "./src/base.ts",
     "./ollcp": "./src/ollcp-set.ts",
+    "./more": "./src/more-sets.ts",
     "./recognition": "./src/recognition.ts",
     "./rivals": "./src/rivals.ts",
     "./angles": "./src/angles.ts",
@@ -23,6 +24,7 @@
     "release:algs": "node --import ./scripts/resolve.mjs scripts/release.ts",
     "pairs": "node --import ./scripts/resolve.mjs scripts/pairs.ts",
     "base": "node --import ./scripts/resolve.mjs scripts/base.ts",
+    "more": "node --import ./scripts/resolve.mjs scripts/more.ts",
     "score": "node --import ./scripts/resolve.mjs scripts/score.ts"
   },
   "dependencies": {

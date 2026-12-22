@@ -1,5 +1,5 @@
 import {
-  loadTrainerSet,
+  type SetId,
   slotOf,
   type TrainerCaseData,
 } from "@cubehaus/algs/trainer";
@@ -16,16 +16,8 @@ import type { AppView } from "../app-state";
 import { byShape, groupName, shapeOf } from "../catalogue";
 import { readAlgChoices } from "../db/alg-choices";
 import { replayDrillChanges } from "../db/drill-journal";
-import { ownEntries } from "../db/personal-algs";
 import { backToTimer } from "../navigation";
-import { readOwn } from "../paste/paste-client";
-import {
-  CaseThumb,
-  Held,
-  Practice,
-  TrainKeys,
-  withOwn,
-} from "../screens/Train";
+import { CaseThumb, Held, Practice, TrainKeys } from "../screens/Train";
 import type { Text } from "../text";
 import {
   type AlgChoices,
@@ -34,6 +26,7 @@ import {
   type TrainSet,
 } from "../train-state";
 import { practisedFrom } from "../weak/practice-return";
+import { practiceSet } from "./algorithms";
 import {
   CasePicker,
   caseStates,
@@ -118,15 +111,8 @@ export function OnCube({
 
   useEffect(() => {
     let stale = false;
-    void Promise.all([
-      loadTrainerSet(set as Parameters<typeof loadTrainerSet>[0]),
-      stored
-        ? ownEntries(stored)
-            .then((all) => readOwn(all.filter((row) => row.set === set)))
-            .catch(() => [])
-        : [],
-    ]).then(([list, algs]) => {
-      if (!stale) setCases({ set, list: withOwn(list, algs) });
+    void practiceSet(set as SetId, stored).then((list) => {
+      if (!stale) setCases({ set, list });
     });
     return () => {
       stale = true;

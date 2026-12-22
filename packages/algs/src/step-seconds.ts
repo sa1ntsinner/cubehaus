@@ -1,5 +1,37 @@
-import type { Style } from "./base";
+import type { Entry, LibrarySet, Style } from "./base";
 import { type ScoreSet, scoreExecution } from "./execution";
+import { normalize } from "./pair-state";
+import { startOf, U_TURN } from "./start";
+
+export { executionId } from "./family";
+
+/** The U turn from the case picture, including for a reconstruction or pasted choice. */
+export async function pictureAngle(
+  set: LibrarySet,
+  entry: Entry,
+  moves: string,
+) {
+  const word = normalize(moves);
+  if (!word) return -1;
+  const { pictureSetup } = await import("./classify");
+  return pictureSetup(set, entry, word).catch(() => -1);
+}
+
+/** Set up just the difference between the reconstruction's angle and the algorithm's. */
+export function layerStep(
+  set: LibrarySet,
+  moves: string,
+  angle: number,
+  from: number,
+) {
+  const before = (angle + 4 - from) % 4;
+  const { seconds } = scoreExecution(moves, { set, before, after: 0 });
+  const start = startOf({ moves, auf: before }, "none");
+  return {
+    moves: [U_TURN[start.turns], start.moves].filter(Boolean).join(" "),
+    seconds,
+  };
+}
 
 /**
  * The execution model's time and turn count for any moves made as one step of a solve

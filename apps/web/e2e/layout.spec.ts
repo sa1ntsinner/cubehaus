@@ -1093,16 +1093,20 @@ test("on its side a long comment and a long scramble push nothing out of a solve
       const body = get('[data-part="solve-window-body"]');
       const comment = rect('[data-part="solve-window-comment"]');
       const advice = rect('[data-part="solve-advice"]');
-      const choices = rect('[data-part="solve-window-choices"]');
+      const plate = rect('[data-part="solve-plate"]');
+      const wrong = rect('[data-part="plate-row"][data-wrong]');
       const time = rect('[data-part="solve-window-time"]');
       const picture = rect('[data-part="solve-window-picture"] svg');
       const out: string[] = [];
       if (body.scrollHeight > body.clientHeight + 1) out.push("solve spills");
-      if (text.getBoundingClientRect().bottom > comment.bottom + 0.5)
+      // Its empty foot may lie a pixel over the hairline: the lines are whole ones.
+      if (text.getBoundingClientRect().bottom > comment.bottom + 1.01)
         out.push("comment leaves its field");
-      if (comment.bottom > advice.top) out.push("comment over Analysis");
-      if (advice.bottom > choices.top) out.push("Analysis over the penalty");
-      if (choices.bottom > innerHeight) out.push("penalty under the edge");
+      if (comment.bottom > advice.top + 0.5) out.push("comment over Analysis");
+      if (wrong.bottom > comment.top + 0.5)
+        out.push("the penalty over the comment");
+      if (advice.bottom > plate.bottom) out.push("Analysis out of its plate");
+      if (plate.bottom > innerHeight) out.push("the plate under the edge");
       if (time.left < box.getBoundingClientRect().left) out.push("time cut");
       if (time.right > picture.left) out.push("time over the picture");
       if (Math.abs(lines - Math.round(lines)) > 0.06)
@@ -1117,14 +1121,11 @@ test("on its side a long comment and a long scramble push nothing out of a solve
     ),
   ]) {
     await field.fill(comment);
-    // Open, it has the column to itself.
-    await expect(
-      page.locator('[data-part="solve-window-choices"]'),
-    ).toBeHidden();
+    // Open, it has the plate to itself.
+    const penalty = page.locator('dialog [data-action="penalty-dnf"]');
+    await expect(penalty).toBeHidden();
     await field.press("Enter");
-    await expect(
-      page.locator('[data-part="solve-window-choices"]'),
-    ).toBeVisible();
+    await expect(penalty).toBeVisible();
     await expect.poll(laid).toEqual([]);
   }
   await expect(

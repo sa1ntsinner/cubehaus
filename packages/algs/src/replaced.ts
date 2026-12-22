@@ -1,12 +1,14 @@
 import PAIR_HISTORY from "./data/f2l-history.json";
+import REFERENCE_HISTORY from "./data/f2l-reference-history.json";
 import LEAD_HISTORY from "./data/lead-history.json";
 import LIST_HISTORY from "./data/list-history.json";
 import SCORE_HISTORY from "./data/score-history.json";
 /**
  * Main algorithms that were replaced, oldest change first. Someone who drilled a case
  * before a change, and never chose an algorithm for it, learnt the main algorithm of that
- * time: the trainer keeps showing it to them (apps/web train-state.ts). Every algorithm
- * here is still among its case's algorithms, so it resolves by its moves.
+ * time. Keep the exact strings here. The trainer resolves them like explicit choices,
+ * through the live writing, its aliases or a retired algorithm. Merging a spelling
+ * alone does not change the default or start a new interval.
  *
  * - 2026-11-23, the algorithm review: where a finger-friendly find of our search scored at
  *   least 2 below the main algorithm it went first.
@@ -162,6 +164,11 @@ export const LIST_ORDER_LIVE_AT = Date.parse("2026-12-22T05:00:00Z");
 export const MAIN_BEFORE_LIST_ORDER: Readonly<Record<string, string>> =
   LIST_HISTORY;
 
+// Revision time until the first release with the additional F2L reference.
+export const REFERENCE_LIVE_AT = Date.parse("2026-12-22T12:00:00Z");
+export const MAIN_BEFORE_REFERENCE: Readonly<Record<string, string>> =
+  REFERENCE_HISTORY;
+
 /** Every change of main algorithms, oldest first. */
 export const MAIN_CHANGES: readonly {
   liveAt: number;
@@ -174,6 +181,7 @@ export const MAIN_CHANGES: readonly {
   { liveAt: PICK_LIVE_AT, before: MAIN_BEFORE_PICK },
   { liveAt: PAIRS_LIVE_AT, before: MAIN_BEFORE_PAIRS },
   { liveAt: LIST_ORDER_LIVE_AT, before: MAIN_BEFORE_LIST_ORDER },
+  { liveAt: REFERENCE_LIVE_AT, before: MAIN_BEFORE_REFERENCE },
 ];
 
 /**

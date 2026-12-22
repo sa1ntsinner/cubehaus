@@ -1,3 +1,4 @@
+import type { MoreSetId } from "@cubehaus/algs/more";
 import type { OllcpEntry } from "@cubehaus/algs/ollcp";
 import {
   type AttemptLike,
@@ -206,15 +207,29 @@ type WithAlgs<A> = {
 
 const choiceKey = (set: string, caseId: string) => `${set}/${caseId}`;
 
-export function myAlg<A extends { moves: string }>(
+type ChoiceAlg = { moves: string; aliases?: readonly string[] };
+
+function storedAlg<A extends ChoiceAlg>(
+  c: WithAlgs<A>,
+  moves: string | undefined,
+) {
+  if (!moves) return undefined;
+  // A personal addition can still use the original spelling. Otherwise
+  // follow a merged choice to the live row before trying older retirements.
+  return (
+    c.algs.find((a) => a.moves === moves) ??
+    c.algs.find((a) => a.aliases?.includes(moves)) ??
+    c.retiredAlgs?.find((a) => a.moves === moves)
+  );
+}
+
+export function myAlg<A extends ChoiceAlg>(
   c: WithAlgs<A>,
   choices: AlgChoices,
   set = "",
 ): A {
   const chosen = choices[choiceKey(set, c.id)];
-  return (c.algs.find((a) => a.moves === chosen) ??
-    c.retiredAlgs?.find((a) => a.moves === chosen) ??
-    c.algs[0]) as A;
+  return (storedAlg(c, chosen) ?? c.algs[0]) as A;
 }
 
 /** Show a way back to the catalogue without overriding a learnt or personal choice. */
@@ -250,7 +265,8 @@ export function chooseAlg<A extends { moves: string }>(
 ): Record<string, string> {
   const next: Record<string, string> = { ...choices };
   const key = choiceKey(set, c.id);
-  if (moves === (learnt[key] ?? c.algs[0]?.moves)) delete next[key];
+  if (moves === (storedAlg(c, learnt[key]) ?? c.algs[0])?.moves)
+    delete next[key];
   else next[key] = moves;
   return next;
 }
@@ -316,18 +332,19 @@ export function storedSlot(value: string | null): F2lSlot {
 }
 
 /**
- * A set the trainer shows: the sets `@cubehaus/algs/trainer` loads whole, and OLLCP, whose
- * 331 cases are listed from an index and loaded a group at a time (`@cubehaus/algs/ollcp`).
+ * A set the trainer shows: the sets `@cubehaus/algs/trainer` loads whole; OLLCP, whose
+ * 331 cases are listed from an index and loaded a group at a time (`@cubehaus/algs/ollcp`);
+ * and VLS, ZBLL and Roux's second block (`@cubehaus/algs/more`).
  */
-export type TrainSet = SetId | "ollcp";
+export type TrainSet = SetId | "ollcp" | MoreSetId;
 
 /**
  * Sets that stand as one word in the set row, with a quiet choice of member at the far
  * end of Learn's `All` line: F2L's four slots, the last layer oriented alone (OLL) or with
  * its corners placed (OLLCP), one-handed PLL and OLL for the left hand or the right, the
  * last layer's corners over whole first
- * two layers (COLL) or over two side blocks (CMLL), last slot's two inserts (the pair goes
- * in with R U' R' or with F' U F), and the 2×2's top in one go over a bottom that is
+ * two layers (COLL) or over two side blocks (CMLL), Winter Variation's two inserts (the
+ * pair goes in with R U' R' or with F' U F), and the 2×2's top in one go over a bottom that is
  * solved, swapped side by side, or swapped across. Each remembers the member last chosen.
  */
 export const FAMILIES = {
@@ -381,6 +398,8 @@ export type Choice<F extends Family> = (typeof FAMILIES)[F]["choices"][number];
  * not letters: the interface's own (text.ts, `setWords`) where there is one.
  */
 export const setWord = (tab: string): string => {
+  // The last slot's set is Winter Variation by its cubers' name.
+  if (tab === "ls" || tab === "ls-right") return "WV";
   const word = tab.replace(/^(two|oh|four|five)-/, "");
   return word === "parity" ? "Parity" : word.toUpperCase();
 };
@@ -441,7 +460,24 @@ export function caseLabels(
   cases: readonly TrainerCaseData[],
   bottoms?: { adj: string; diag: string },
   skip?: string,
+  /** VLS's group with no edge up, by the interface's word (`No edges 5`). */
+  noEdges?: string,
 ): ReadonlyMap<string, string> {
+  if (set === "vls")
+    return new Map(
+      cases.map((c) => [
+        c.id,
+        noEdges ? c.label.replace(/^none(?= )/, noEdges) : c.label,
+      ]),
+    );
+  // `LS-R 4` is Winter Variation's fourth case, `LS-F 4` its other insert's.
+  if (set === "ls-right" || set === "ls-front")
+    return new Map(
+      cases.map((c) => [
+        c.id,
+        c.label.replace("LS-R", "WV").replace("LS-F", "WV-F"),
+      ]),
+    );
   if (set === "ollcp")
     return new Map(
       cases.map((c) => [
@@ -493,10 +529,10 @@ export function learnGroups(set: TrainSet): F2lSection[] | null {
 }
 
 /**
- * An OLLCP case's number in its group, the name of its tile under the group's heading:
- * `OLL 27-3` is `3`.
+ * A case's number in its group, the name of its tile under the group's heading:
+ * `OLL 27-3` is `3`, `UB UL 12` is `12`.
  */
-export const ollcpMember = (label: string): string =>
+export const groupMember = (label: string): string =>
   /(\d+)$/.exec(label)?.[1] ?? label;
 
 /**
@@ -515,6 +551,40 @@ export function ollcpGroupOf(segment: string | undefined): number | null {
   if (segment === undefined || !/^\d{1,2}$/.test(segment)) return null;
   const oll = Number(segment);
   return oll <= 57 ? oll : null;
+}
+
+const EDGES: readonly string[] = [
+  "none",
+  "ub",
+  "ul",
+  "ur",
+  "ub-ul",
+  "ub-ur",
+  "ul-ur",
+];
+const SHAPES: readonly string[] = ["t", "u", "l", "pi", "h", "s", "as"];
+/** The group a route names in a set that lists its groups first; null for its first list. */
+export function groupIn(
+  set: TrainSet,
+  segment: string | undefined,
+): string | null {
+  if (set === "ollcp") {
+    const oll = ollcpGroupOf(segment);
+    return oll === null ? null : String(oll);
+  }
+  const known = set === "vls" ? EDGES : set === "zbll" ? SHAPES : [];
+  return segment !== undefined && known.includes(segment) ? segment : null;
+}
+
+/** The group a loaded case stands in, for a link to it; null in a set that is one list. */
+export function groupOfCase(
+  set: TrainSet,
+  c: TrainerCaseData | undefined,
+): string | null {
+  if (!c) return null;
+  if (set === "ollcp") return String((c as unknown as OllcpEntry).oll);
+  // ZBLL's cases stand under COLL's (`Pi 3`), whose shape is the group.
+  return groupIn(set, c.group.toLowerCase().split(" ")[0]);
 }
 
 /** A case's own figures in Learn: every attempt counts, the clean ones are timed. */

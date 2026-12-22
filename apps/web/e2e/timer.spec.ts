@@ -450,6 +450,171 @@ test("dragging the mouse across the scramble does not start a solve", async ({
   expect(await phases()).toEqual([]);
 });
 
+// The mouse and the trackpad on the empty ground (DESIGN.md section 18): a press held
+// there works as Space, and everything that stands on the ground keeps its own press.
+test.describe("a mouse press on the timer's empty ground", () => {
+  /** A press held at a point, as long as a start takes. */
+  async function hold(page: Page, x: number, y: number) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(450);
+    await page.mouse.up();
+  }
+  const timer = (page: Page) => page.locator("main[data-timer-surface]");
+  /** The lowest point above the figures with 40 px of nothing but ground around it. */
+  async function ground(page: Page) {
+    const point = await page.evaluate(() => {
+      const main = document.querySelector("main[data-timer-surface]");
+      const empty = (x: number, y: number) =>
+        [-40, -20, 0, 20, 40].every((dx) =>
+          [-40, -20, 0, 20, 40].every(
+            (dy) => document.elementFromPoint(x + dx, y + dy) === main,
+          ),
+        );
+      const time = document
+        .querySelector('main > output[data-part="time"]')
+        ?.getBoundingClientRect();
+      if (!time) return null;
+      for (let y = time.top; y > 40; y -= 8)
+        for (let x = 48; x < innerWidth - 48; x += 8)
+          if (empty(x, y)) return { x, y };
+      return null;
+    });
+    if (!point) throw new Error("the timer has no empty ground");
+    return point;
+  }
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 700 },
+    { width: 500, height: 800 },
+  ])
+    test(`held, it starts and a press anywhere stops at ${viewport.width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      const { x, y } = await ground(page);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await expect(timer(page)).toHaveAttribute("data-phase", "holding");
+      await expect(timer(page)).toHaveAttribute("data-phase", "ready");
+      await page.mouse.up();
+      await expect(timer(page)).toHaveAttribute("data-phase", "running");
+      await page.waitForTimeout(300);
+      await page.mouse.move(x + 40, y);
+      await page.mouse.down();
+      await expect(timer(page)).toHaveAttribute("data-phase", "stopped");
+      await page.mouse.up();
+      await expect(page.locator("li[data-solve-id]")).toHaveCount(1);
+    });
+
+  test("the scramble, a control, the ground just beside one and the last times keep their press", async ({
+    page,
+  }) => {
+    await page.goto("/?state=history");
+    await expect(page.locator('[data-part="stats-totals"]')).toBeVisible();
+    const phases = await recordPhases(page);
+    const centre = async (selector: string) => {
+      const box = await page.locator(selector).first().boundingBox();
+      if (!box) throw new Error(`${selector} has no box`);
+      return { ...box, cx: box.x + box.width / 2, cy: box.y + box.height / 2 };
+    };
+    const scramble = await centre('[data-part="scramble-moves"]');
+    await hold(page, scramble.cx, scramble.cy);
+    const stats = await centre('[data-part="stats-totals"]');
+    await hold(page, stats.cx, stats.cy);
+    const dnf = await centre('[data-action="penalty-dnf"]');
+    await hold(page, dnf.x - 4, dnf.cy);
+    await hold(page, dnf.cx, dnf.y - 10);
+    await hold(page, dnf.cx, dnf.cy);
+    expect(await phases()).toEqual([]);
+    await expect(
+      page.locator('main > output[data-part="time"]'),
+    ).toHaveAttribute("data-penalty", "dnf");
+    const solves = await centre('[data-part="solves"]');
+    await hold(page, solves.cx, solves.cy);
+    expect(await phases()).toEqual([]);
+  });
+
+  test("a right press, a drag and a press outside an open menu or sheet start nothing", async ({
+    page,
+  }) => {
+    await keyboardSolve(page);
+    const phases = await recordPhases(page);
+    await page.mouse.move(300, 250);
+    await page.mouse.down({ button: "right" });
+    await page.waitForTimeout(450);
+    await page.mouse.up({ button: "right" });
+    // A slow drag, still under way when a hold would have armed.
+    await page.mouse.move(300, 250);
+    await page.mouse.down();
+    await page.waitForTimeout(100);
+    await page.mouse.move(330, 260);
+    await page.waitForTimeout(450);
+    await page.mouse.up();
+    await expect(timer(page)).not.toHaveAttribute("data-phase", "running");
+    expect((await phases()).filter((phase) => phase !== "holding")).toEqual([
+      "idle",
+    ]);
+
+    const opened: [string, () => Promise<void>][] = [
+      [
+        '[data-part="stat-picker"]',
+        () =>
+          page
+            .locator('[data-part="stats-now"] [data-slot]')
+            .first()
+            .click({ button: "right" }),
+      ],
+      ["dialog[open]", () => sessionButton(page).click()],
+    ];
+    for (const [over, show] of opened) {
+      const after = await recordPhases(page);
+      await show();
+      await expect(page.locator(over).first()).toBeVisible();
+      await page.waitForTimeout(300);
+      await hold(page, 60, 250);
+      await expect(page.locator(over)).toHaveCount(0);
+      // The sheet has left and the page answers again.
+      await expect
+        .poll(() =>
+          page.evaluate(() => document.elementFromPoint(60, 250)?.tagName),
+        )
+        .toBe("MAIN");
+      expect(await after(), over).toEqual([]);
+    }
+    // With nothing open the same place holds.
+    await hold(page, 60, 250);
+    await expect(timer(page)).toHaveAttribute("data-phase", "running");
+  });
+
+  test("the press that leaves a comment, lets go of selected text or brings the window forward does only that", async ({
+    page,
+  }) => {
+    const phases = await recordPhases(page);
+    await page.locator('[data-part="scramble-moves"]').dblclick();
+    expect(await page.evaluate(() => document.getSelection()?.type)).toBe(
+      "Range",
+    );
+    await hold(page, 300, 250);
+    expect(await page.evaluate(() => document.getSelection()?.type)).not.toBe(
+      "Range",
+    );
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      addEventListener("pointerdown", () => dispatchEvent(new Event("focus")), {
+        capture: true,
+        once: true,
+      });
+    });
+    await hold(page, 300, 250);
+    expect(await phases()).toEqual([]);
+    await page.waitForTimeout(300);
+    await hold(page, 300, 250);
+    await expect(timer(page)).toHaveAttribute("data-phase", "running");
+  });
+});
+
 test("a short Space tap delayed by a blocked main thread does not start a solve", async ({
   page,
 }) => {

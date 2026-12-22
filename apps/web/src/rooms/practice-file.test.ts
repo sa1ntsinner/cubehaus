@@ -32,3 +32,12 @@ test("verify the whole file, including the final position and time, before repla
     readPractice(practiceFile(Array(101).fill(trace))),
   ).rejects.toThrow();
 });
+test("round-trip the optional cube clock source without metadata or old-file changes", async () => {
+  const tagged = { ...trace, timingQuality: "cube-clock" as const };
+  expect(await readPractice(practiceFile([tagged, trace]))).toEqual([
+    tagged,
+    trace,
+  ]);
+  const file = practiceFile([tagged]).replace("cube-clock", "unknown");
+  await expect(readPractice(file)).rejects.toThrow();
+});

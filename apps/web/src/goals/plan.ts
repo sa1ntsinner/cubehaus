@@ -75,9 +75,9 @@ export function setName(set: string, language: "en" | "ru"): string {
         ? "паритет"
         : "parity"
       : text === "ls-right"
-        ? "LS R U' R'"
+        ? "WV"
         : text === "ls-front"
-          ? "LS F' U F"
+          ? "WV F' U F"
           : text.toUpperCase();
   if (set.startsWith("ls-")) return word(set);
   if (head === "two") return `2×2 ${word(tail)}`;

@@ -12,12 +12,48 @@ import {
 import before from "./candidates/f2l-before.json";
 import { buildPairs } from "./f2l-build";
 import { f2lOrder } from "./f2l-order";
-import { f2lWritings } from "./f2l-writings";
+import { f2lWritings, pairOpening } from "./f2l-writings";
 import { closeFrame } from "./family";
 import { loadTrainerSet } from "./load-set";
+import { executionKey } from "./merge-variants";
 import { canonical, inverse, pairFaces, pairSets, turns } from "./pair-state";
 import { startOf } from "./start";
 import { verifyF2l } from "./verify";
+
+it("folds a stack on either side of the opening grip into the picture without changing the execution", () => {
+  for (const [head, auf, grip, before] of [
+    ["U d", 0, "d", 1],
+    ["d' U'", 0, "d'", 3],
+    ["U y", 2, "y", 3],
+    ["U' y U2", 3, "y", 0],
+    ["U2 d' U'", 1, "d'", 2],
+    ["U y d", 0, "", 2],
+    ["y' d", 3, "y2", 0],
+    ["U x'", 3, "x'", 0],
+    ["U D", 1, "D", 2],
+    ["D y", 0, "u", 0],
+    ["D' y'", 2, "u'", 2],
+    ["u y'", 0, "D", 0],
+    ["y u'", 2, "D'", 2],
+  ] as const) {
+    const body = "R U R' U y";
+    const moves = `${head} ${body}`;
+    const clean = [grip, body].filter(Boolean).join(" ");
+    expect(pairOpening(moves, auf)).toEqual({ moves: clean, auf: before });
+    expect(cubeState(3, `${turns[auf]} ${moves}`)).toEqual(
+      cubeState(3, `${turns[before]} ${clean}`),
+    );
+    expect(executionKey("f2l", moves)).toBe(executionKey("f2l", clean));
+  }
+  expect(executionKey("f2l", "y' R U R' y")).not.toBe(
+    executionKey("f2l", "d R U R' y"),
+  );
+});
+
+it("keeps a genuine offset when the adjacent rotation cannot absorb it", () => {
+  const moves = "D y' R U R' y D'";
+  expect(pairOpening(moves, 2)).toEqual({ moves, auf: 2 });
+});
 
 it("offers the turned insert beside the sledge in Learn's first case", async () => {
   const [first] = f2lOrder("f2l");
@@ -107,9 +143,20 @@ for (const slot of SLOTS) {
       const old = before[c.id as keyof typeof before];
       const choices = [...c.algs, ...(c.retiredAlgs ?? [])];
       const choice = (moves: string, retired: boolean) => {
-        const a = choices.find((a) => a.moves === moves);
-        expect(a, `${c.id} ${moves}`).toBeDefined();
-        return [moves, a?.auf, retired];
+        const a = choices.find(
+          (a) => a.moves === moves || a.aliases?.includes(moves),
+        );
+        expect.assert(a, `${c.id} ${moves}`);
+        const angle =
+          a.moves === moves
+            ? a.auf
+            : db
+                .byId(c.id)
+                ?.families.flatMap((f) => f.variants)
+                .find((v) => !v.retired && v.moves === a.moves)
+                ?.aliases?.find((x) => x.moves === moves)?.auf;
+        expect(angle).toBeDefined();
+        return [moves, angle, retired];
       };
       for (const moves of old.moves) choice(moves, false);
       return [
@@ -135,10 +182,13 @@ for (const slot of SLOTS) {
           if (!/^[URFLBD2' ]+$/.test(v.moves) || !/[FB]/.test(v.moves))
             continue;
           for (const y of ["y", "y'"]) {
-            const options = live.filter(
-              (o) =>
-                o.moves.split(" ").find((t) => t.startsWith("y")) === y &&
-                o.auf === v.auf,
+            // A D offset and its first y can share one wide turn.
+            const options = live.filter((o) =>
+              [o, ...(o.aliases ?? [])].some(
+                (a) =>
+                  a.moves.split(" ").find((t) => t.startsWith("y")) === y &&
+                  a.auf === v.auf,
+              ),
             );
             expect(options.length, `${c.id} ${v.moves} ${y}`).toBeGreaterThan(
               0,
@@ -231,7 +281,10 @@ it("keeps the borrowed slot and partner on regripped offsets", async () => {
         for (const v of f.variants) {
           if (!v.offset || v.source === "regrip") continue;
           for (const { moves } of f2lWritings(v.moves, v.auf)) {
-            const other = f.variants.find((o) => o.moves === moves);
+            const other = f.variants.find(
+              (o) =>
+                o.moves === moves || o.aliases?.some((a) => a.moves === moves),
+            );
             expect(other?.offset, moves).toBe(v.offset);
             expect(other?.restore).toBe(v.restore);
             expect(other?.keyhole).toBe(v.keyhole);
@@ -278,15 +331,24 @@ for (const set of Object.values(pairSets)) {
   });
   it(`${set} retains an unrotated writing and resolves every active variant to its own family`, async () => {
     const db = await loadBase(set);
-    for (const c of db.cases)
+    for (const c of db.cases) {
+      // A plain writing can live under the stronger family's spelling of
+      // a half turn. It still has to resolve to a live, unrotated grip.
+      const plain = new Set(
+        c.families
+          .flatMap((f) => f.variants)
+          .filter((v) => !v.retired && !/[xyzd]/.test(v.moves))
+          .flatMap((v) => [v.moves, ...(v.aliases ?? []).map((a) => a.moves)]),
+      );
       for (const f of c.families) {
         const live = f.variants.filter((v) => !v.retired);
         if (!live.length) continue;
         expect(
-          live.some((v) => !/[xyzd]/.test(v.moves)),
+          f.variants.some((v) => plain.has(v.moves)),
           `${c.id} ${live[0]?.moves}`,
         ).toBe(true);
         for (const v of live) expect(familyId(v.moves, c), v.moves).toBe(f.id);
       }
+    }
   });
 }

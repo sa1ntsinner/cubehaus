@@ -1,13 +1,10 @@
-import {
-  loadTrainerSet,
-  startOf,
-  type TrainerCaseData,
-} from "@cubehaus/algs/trainer";
+import { startOf, type TrainerCaseData } from "@cubehaus/algs/trainer";
 import { holdingFaces } from "@cubehaus/cube/holding";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readAlgChoices } from "../db/alg-choices";
 import { strayControl } from "../input/focus-intent";
 import { type AlgChoices, myAlg } from "../train-state";
+import { practiceSet } from "./algorithms";
 import { LOG, predictAttempt } from "./log";
 import {
   CORNERS_AFTER,
@@ -63,8 +60,8 @@ export function Predict({ app, view, t }: TrainerProps) {
   useEffect(() => {
     let stale = false;
     void Promise.all([
-      loadTrainerSet("oll"),
-      loadTrainerSet("pll"),
+      practiceSet("oll", stored),
+      practiceSet("pll", stored),
       stored ? readAlgChoices(stored).catch(() => ({})) : {},
     ]).then(([oll, pll, choices]) => {
       if (stale) return;
@@ -89,7 +86,7 @@ export function Predict({ app, view, t }: TrainerProps) {
     const shown = startOf({ moves, auf: 0 }).moves;
     const turns = Math.floor(chance() * 4);
     return {
-      ...predictTask(shown, pll.algs[0]?.moves ?? "", turns),
+      ...predictTask(shown, myAlg(pll, sets.choices, "pll").moves, turns),
       oll,
       pll,
       moves,

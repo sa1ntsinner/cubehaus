@@ -95,6 +95,20 @@
   justify-self: start;
 }
 
+/* The word turns to Copied in the plate's own place: the two lie in one cell. */
+[data-part="solve-window-actions"] > [data-action="solve-copy"] {
+  display: grid;
+  place-items: center;
+}
+[data-part="solve-window-actions"] > [data-action="solve-copy"] > span {
+  grid-area: 1 / 1;
+}
+[data-part="solve-window-actions"]
+  > [data-action="solve-copy"]
+  > span:not([data-shown]) {
+  visibility: hidden;
+}
+
 @media (max-width: 699px) {
   [data-part="own-scramble-field"] {
     font-size: clamp(16px, 5vw, 19px);

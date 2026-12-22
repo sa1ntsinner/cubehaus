@@ -1,6 +1,7 @@
 import {
   ackFrames,
   encodeInner,
+  GAN_CUBE_SERVICE,
   GAN_SERVICE,
   GAN_STATE,
   ganEvents,
@@ -19,6 +20,7 @@ import {
   qiyiMacFromName,
 } from "@cubehaus/hardware";
 import { inPhoneApp } from "../phone-app";
+import { advertAddress, prefixes, type ScanKind } from "./ble-scan";
 import { emit, logPacket, type Transport, update } from "./link";
 import { nativeBluetooth } from "./native-bluetooth";
 
@@ -29,6 +31,8 @@ import { nativeBluetooth } from "./native-bluetooth";
  */
 export interface BleDevice {
   name: string;
+  id?: string;
+  ganMac?: string | null;
   /** QiYi's manufacturer data (company 0x0504), when the platform shows adverts. */
   advert: Uint8Array | null;
   notify(
@@ -44,8 +48,6 @@ export interface BleDevice {
   onDisconnect(handler: () => void): void;
   disconnect(): void;
 }
-
-export const NAME_PREFIXES = ["GAN", "gan", "Gan", "QY-Timer", "QY-Adapter"];
 
 export type BluetoothReach = "web" | "app" | "needsApp" | "unsupported";
 
@@ -65,13 +67,16 @@ export function bluetoothReach(): BluetoothReach {
 
 type WebCharacteristic = EventTarget & {
   value?: DataView;
-  properties?: { writeWithoutResponse?: boolean };
+  properties?: { write?: boolean; writeWithoutResponse?: boolean };
+  writeValueWithResponse?(value: BufferSource): Promise<void>;
   startNotifications(): Promise<unknown>;
   writeValueWithoutResponse?(value: BufferSource): Promise<void>;
   writeValue(value: BufferSource): Promise<void>;
 };
 type WebDevice = EventTarget & {
   name?: string;
+  id?: string;
+  watchAdvertisements?(options: { signal: AbortSignal }): Promise<void>;
   gatt?: {
     connected: boolean;
     connect(): Promise<{
@@ -83,7 +88,42 @@ type WebDevice = EventTarget & {
   };
 };
 
-async function webDevice(signal: AbortSignal): Promise<BleDevice> {
+// Chrome may expose the chooser without the experimental advertisement API.
+// Ignore empty adverts, and stop scanning before opening GATT.
+async function watchAddress(device: WebDevice, signal: AbortSignal) {
+  if (!device.watchAdvertisements) return null;
+  const watch = new AbortController();
+  let resolve!: (mac: string | null) => void;
+  const promise = new Promise<string | null>((ok) => {
+    resolve = ok;
+  });
+  const receive = (event: Event) => {
+    const data = (event as Event & { manufacturerData?: Map<number, DataView> })
+      .manufacturerData;
+    const mac = data && advertAddress(data);
+    if (mac) resolve(mac);
+  };
+  const stop = () => resolve(null);
+  const timer = setTimeout(stop, 3000);
+  device.addEventListener("advertisementreceived", receive);
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    void device.watchAdvertisements({ signal: watch.signal }).catch(stop);
+    return await promise;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+    device.removeEventListener("advertisementreceived", receive);
+    watch.abort();
+  }
+}
+
+export async function webDevice(
+  signal: AbortSignal,
+  kind: ScanKind = "timer",
+): Promise<BleDevice> {
   const bluetooth = (
     navigator as {
       bluetooth?: {
@@ -95,48 +135,70 @@ async function webDevice(signal: AbortSignal): Promise<BleDevice> {
     throw Object.assign(new Error("No Web Bluetooth"), {
       name: "NotSupportedError",
     });
+  const cube = kind === "i4";
   const device = await bluetooth.requestDevice({
-    filters: NAME_PREFIXES.map((namePrefix) => ({ namePrefix })),
-    optionalServices: [GAN_SERVICE, QIYI_SERVICE],
-    optionalManufacturerData: [QIYI_COMPANY_ID],
+    filters: prefixes[kind].map((namePrefix) => ({ namePrefix })),
+    optionalServices: cube ? [GAN_CUBE_SERVICE] : [GAN_SERVICE, QIYI_SERVICE],
+    optionalManufacturerData: cube
+      ? Array.from({ length: 256 }, (_, i) => (i << 8) | 1)
+      : [QIYI_COMPANY_ID],
   });
+  signal.throwIfAborted();
+  if (!prefixes[kind].some((prefix) => device.name?.startsWith(prefix)))
+    throw new Error("Wrong device");
+  const ganMac = cube ? await watchAddress(device, signal) : null;
   signal.throwIfAborted();
   const gatt = device.gatt;
   if (!gatt) throw new Error("The device has no GATT server");
   const server = await gatt.connect();
+  if (signal.aborted) {
+    gatt.disconnect();
+    signal.throwIfAborted();
+  }
   const characteristic = async (service: string, uuid: string) =>
     (await server.getPrimaryService(service)).getCharacteristic(uuid);
-  let closed = false;
+  const listeners = new AbortController();
   return {
     name: device.name ?? "",
+    id: device.id ?? "",
+    ganMac,
     advert: null,
     async notify(service, uuid, on) {
       const c = await characteristic(service, uuid);
-      c.addEventListener("characteristicvaluechanged", () => {
-        const view = c.value;
-        if (view && !closed)
-          on(
-            new Uint8Array(
-              view.buffer,
-              view.byteOffset,
-              view.byteLength,
-            ).slice(),
-          );
-      });
+      c.addEventListener(
+        "characteristicvaluechanged",
+        () => {
+          const view = c.value;
+          if (view && !listeners.signal.aborted)
+            on(
+              new Uint8Array(
+                view.buffer,
+                view.byteOffset,
+                view.byteLength,
+              ).slice(),
+            );
+        },
+        { signal: listeners.signal },
+      );
       await c.startNotifications();
     },
     async write(service, uuid, value) {
       const c = await characteristic(service, uuid);
       const bytes = new Uint8Array(value);
+      if (cube && c.properties?.write && c.writeValueWithResponse)
+        return c.writeValueWithResponse(bytes);
       await (c.properties?.writeWithoutResponse && c.writeValueWithoutResponse
         ? c.writeValueWithoutResponse(bytes)
         : c.writeValue(bytes));
     },
     onDisconnect(handler) {
-      device.addEventListener("gattserverdisconnected", handler);
+      device.addEventListener("gattserverdisconnected", handler, {
+        once: true,
+        signal: listeners.signal,
+      });
     },
     disconnect() {
-      closed = true;
+      listeners.abort();
       if (gatt.connected) gatt.disconnect();
     },
   };
@@ -245,9 +307,7 @@ export async function openBluetooth(
       name: "NotSupportedError",
     });
   const device =
-    reach === "app"
-      ? await nativeBluetooth(NAME_PREFIXES, signal)
-      : await webDevice(signal);
+    reach === "app" ? await nativeBluetooth(signal) : await webDevice(signal);
   const disconnect = () => device.disconnect();
   signal.addEventListener("abort", disconnect, { once: true });
   try {

@@ -6,6 +6,7 @@ import lists from "./candidates/list29.json";
 import setups from "./candidates/list29-setups.json";
 import { closeFrame } from "./family";
 import { layerGoal } from "./layer-key";
+import { executionKey } from "./merge-variants";
 import { inverse } from "./pair-state";
 import { setupOf } from "./trainer";
 
@@ -31,8 +32,9 @@ it("publishes the observed setups and original ranks at the verified angle", asy
     const ranked = db.cases.flatMap((c) =>
       c.families.flatMap((f) => f.variants.filter((v) => v.sourceRank)),
     );
+    const reference = [...lists[set], ...(overlap ? lists[overlap] : [])];
     expect(ranked, set).toHaveLength(
-      lists[set].length + (overlap ? lists[overlap].length : 0),
+      new Set(reference.map(({ moves }) => executionKey(set, moves))).size,
     );
     for (const v of ranked) {
       expect(v.setupMoves, v.moves).toBeTruthy();

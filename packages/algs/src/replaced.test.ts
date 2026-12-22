@@ -31,7 +31,10 @@ test("every replaced main algorithm is still among its case's algorithms", () =>
       const c = cases.get(id);
       expect(c, id).toBeDefined();
       expect(
-        [...(c?.algs ?? []), ...(c?.retiredAlgs ?? [])].map((a) => a.moves),
+        [...(c?.algs ?? []), ...(c?.retiredAlgs ?? [])].flatMap((a) => [
+          a.moves,
+          ...(a.aliases ?? []),
+        ]),
         `${c?.label}: ${moves}`,
       ).toContain(moves);
     }

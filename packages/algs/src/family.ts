@@ -51,12 +51,12 @@ export function fixedFrame(moves: string) {
 
 // The first directed face fixes two axes of freedom. Only four rolls
 // around it remain. A reflection reverses the sense of each turn.
-function familyKey(tokens: string[]) {
+function familyKey(tokens: string[], mirrors = true) {
   while (tokens[0]?.startsWith("U")) tokens.shift();
   while (tokens.at(-1)?.startsWith("U")) tokens.pop();
   if (!tokens.length) return "identity";
   let best = "";
-  for (const reflect of [false, true]) {
+  for (const reflect of mirrors ? [false, true] : [false]) {
     for (const map of frames) {
       const first = rename(tokens[0] as string, map, reflect);
       if (best && first > (best.split(" ", 1)[0] as string)) continue;
@@ -65,6 +65,11 @@ function familyKey(tokens: string[]) {
     }
   }
   return best;
+}
+
+/** An execution ignores AUF and changes of frame, but a mirror is a different algorithm. */
+export function executionId(moves: string) {
+  return familyKey(fixedFrame(moves.replaceAll("2'", "2")), false);
 }
 
 export function storedFamilyId(moves: string) {
@@ -115,7 +120,23 @@ export function familyId(moves: string, entry?: Entry) {
   if (entry && !entry.id.startsWith("f2l-")) return storedFamilyId(moves);
   const id = familyKey(pairFrame(moves));
   // A few v1 families had only a wide-turn spelling. Keep their saved id.
-  return entry?.families.find((f) => f.canonicalId === id)?.id ?? id;
+  const saved = entry?.families.find((f) => f.canonicalId === id);
+  if (saved) return saved.id;
+  // Folding u y' into D can hide one of a pair of balancing wide turns.
+  // The merged writing still belongs to the published wide-turn family.
+  if (
+    entry &&
+    moves.startsWith("D") &&
+    moves.includes("u") &&
+    !entry.families.some((f) => f.id === id)
+  ) {
+    const wide = moves.replace(/^D([2']?) /, (_, power) =>
+      power === "2" ? "u2 y2 " : power ? "u' y " : "u y' ",
+    );
+    const alternate = familyKey(pairFrame(wide));
+    if (entry.families.some((f) => f.id === alternate)) return alternate;
+  }
+  return id;
 }
 
 // Include centre motion from slices and wide turns when reading backwards.

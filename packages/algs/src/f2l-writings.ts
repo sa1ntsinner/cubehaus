@@ -3,6 +3,49 @@ import { inverse, turns } from "./pair-state";
 
 type Writing = { moves: string; auf: number };
 
+// On the lower face D y = u and u y' = D, in either order.
+const joinedOffset = new Map<string, string>();
+for (const power of ["", "'", "2"]) {
+  const y = `y${power}`;
+  const D = `D${power}`;
+  const u = `u${power}`;
+  joinedOffset.set(`${D} ${y}`, u);
+  joinedOffset.set(`${y} ${D}`, u);
+  joinedOffset.set(`${u} ${inverse(y)}`, D);
+  joinedOffset.set(`${inverse(y)} ${u}`, D);
+}
+
+// U commutes with both grips. Keep d and y as distinct fingerings, even
+// when they differ only by a picture turn. For a mixed stack use d = U y'.
+export function pairOpening(moves: string, auf: number): Writing {
+  const head = moves.match(/^(?:[Udy][2']? ){2,}|^U[2']? (?=[xzuD])/)?.[0];
+  if (!head) {
+    const short = moves.replace(
+      /^[Duy][2']? [Duy][2']?(?= )/,
+      (pair) => joinedOffset.get(pair) ?? pair,
+    );
+    return { moves: short, auf };
+  }
+  let d = 0;
+  let y = 0;
+  for (const token of head.trim().split(" ")) {
+    const n = token.endsWith("'") ? 3 : token.endsWith("2") ? 2 : 1;
+    if (token[0] === "y") y += n;
+    else if (token[0] === "d") d += n;
+    else auf += n;
+  }
+  if (y && d) {
+    auf += d;
+    y = (((y - d) % 4) + 4) % 4;
+    d = 0;
+  }
+  const grip = turns[(d || y) % 4]?.replace("U", d ? "d" : "y");
+  return pairOpening(
+    [grip, moves.slice(head.length)].filter(Boolean).join(" "),
+    auf % 4,
+  );
+}
+
 /** Use a single change of grip for the front/back work. Leave the R/L
  * turns before and after it alone. Restore the centres for inverse lookups
  * and for the next pair. The scorer sees every turn, including the return. */

@@ -37,9 +37,9 @@ test("2×2 PBL 4: the J perm through R' F R F' leads, its U' drawn in the pictur
     "R' F R F' R U2 R' U R U2 R'",
   );
   await expect(mine(page).locator('[data-part="train-auf"]')).toHaveCount(0);
-  await expect(
-    mine(page).locator('[data-part="train-count"] [data-heard]'),
-  ).toHaveText("11 moves");
+  await expect(mine(page).locator('[data-part="train-count"]')).toHaveText(
+    "11 moves",
+  );
   // Each side whole, folded out from the top, in the list and in the open case alike.
   await expect(casePicture(page)).toHaveAttribute("data-shape", "two-net");
   await expect(

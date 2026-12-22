@@ -31,18 +31,21 @@ type Level =
   | "exercise";
 export type Step = { level: Level; route: string };
 
-export const listRoute = (set: string, group: number | null = null) =>
+export const listRoute = (set: string, group: string | null = null) =>
   `#/train/${set}/learn${group === null ? "" : `/${group}`}`;
 /** An open case's own address, so a reload or a copied link opens it again. */
 export const caseRoute = (
   set: string,
-  group: number | null,
+  group: string | null,
   id: string,
   mode: "learn" | "drill" = "learn",
 ) =>
   `#/train/${set}/${mode}/${group === null ? "" : `${group}/`}c/${encodeURIComponent(id)}`;
 
-const CASE = /^#\/train\/([^/]+)\/(learn|drill)\/(?:(\d+)\/)?c\/([^/]+)$/;
+/** The sets whose first list is groups (screens/grouped-sets.ts), and a group's address. */
+const GROUPED: readonly string[] = ["ollcp", "vls", "zbll"];
+const GROUP = /^#\/train\/(ollcp|vls|zbll)\/[^/]+\/[a-z\d-]+$/;
+const CASE = /^#\/train\/([^/]+)\/(learn|drill)\/(?:([a-z\d-]+)\/)?c\/([^/]+)$/;
 
 /** The case an address opens or drills on its own, if it names one. */
 export function routeCase(route: string): string | null {
@@ -72,7 +75,7 @@ export function stepsTo(route: string): Step[] | null {
     const under: Step[] =
       !set || !id
         ? [home, { level: "list", route: "#/train" }]
-        : set === "ollcp"
+        : GROUPED.includes(set)
           ? list(set)
           : [
               ...list(set),
@@ -87,10 +90,9 @@ export function stepsTo(route: string): Step[] | null {
   if (lesson) return [...list(lesson.set), { level: "case", route }];
   const found = CASE.exec(route);
   if (found) {
-    const [, set = "", mode, oll] = found;
+    const [, set = "", mode, group = null] = found;
     const id = routeCase(route);
     if (id === null) return [home, { level: "list", route }];
-    const group = oll === undefined ? null : Number(oll);
     const steps = list(set);
     if (group !== null)
       steps.push({ level: "group", route: listRoute(set, group) });
@@ -101,8 +103,8 @@ export function stepsTo(route: string): Step[] | null {
       { level: "drill", route },
     ];
   }
-  if (/^#\/train\/ollcp\/[^/]+\/\d+$/.test(route))
-    return [...list("ollcp"), { level: "group", route }];
+  const [, grouped] = GROUP.exec(route) ?? [];
+  if (grouped) return [...list(grouped), { level: "group", route }];
   return [home, { level: "list", route }];
 }
 

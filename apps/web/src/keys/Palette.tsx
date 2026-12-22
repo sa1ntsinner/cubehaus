@@ -96,13 +96,21 @@ export function paletteMatches(
     keys: [],
     run: () => navigate(route),
   });
-  const set = /^(oll|ollcp|pll|coll|cmll|f2l|ls)$/.exec(needle)?.[1];
+  const set = /^(oll|ollcp|pll|coll|cmll|f2l|ls|wv|vls|zbll|sb)$/.exec(
+    needle,
+  )?.[1];
+  const word =
+    set === "sb"
+      ? words.train.setWords.sb
+      : set === "ls"
+        ? "WV"
+        : set?.toUpperCase();
   if (algorithms && set)
     matches.unshift(
       open(
         `library.${set}`,
-        `${words.train.title} · ${set.toUpperCase()}`,
-        `#/train/${set === "ls" ? "ls-right" : set}/learn`,
+        `${words.train.title} · ${word}`,
+        `#/train/${set === "ls" || set === "wv" ? "ls-right" : set}/learn`,
       ),
     );
   if (algorithms && ["slow", "медленно", "медленная сборка"].includes(needle))

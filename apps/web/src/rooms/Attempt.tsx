@@ -6,11 +6,13 @@ import {
   type TimerInput,
 } from "@cubehaus/timer";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { GanCapture, GanOptions } from "../hardware/gan-cube";
 import { type CubeReading, connectCube } from "../hardware/smart-cube";
 import { strayControl } from "../input/focus-intent";
 import { inPhoneApp } from "../phone-app";
 import { Cube3D } from "../scramble/Cube3D";
 import { Moves } from "../screens/Timer";
+import { GanLog, GanPairing } from "./GanPairing";
 import "./behavior.css";
 import { Breakdown } from "./Breakdown";
 import type { Draft, roomMemory } from "./recovery";
@@ -41,6 +43,7 @@ export function useRoomCube(done: boolean) {
 export function Attempt({
   link,
   solo = false,
+  log,
   onTrace,
   memory,
   expiresAt,
@@ -54,7 +57,6 @@ export function Attempt({
   busy,
   holdMs,
 }: {
-  solo?: boolean;
   onTrace?: (reading: Extract<CubeReading, { phase: "done" }>) => void;
   link: ReturnType<typeof useRoomCube>;
   expiresAt: number;
@@ -68,7 +70,7 @@ export function Attempt({
   submit: (value: Result) => void;
   busy: boolean;
   holdMs: number;
-}) {
+} & ({ solo: true; log: GanCapture } | { solo?: false; log?: never })) {
   const [restored] = useState(() => memory.read(id, seat, round));
   const [result, setResult] = useState<Draft | undefined>(restored);
   const stop = useCallback(
@@ -82,6 +84,7 @@ export function Attempt({
   const [next, setNext] = useState<string>();
   const [phase, change] = useState<CubeReading["phase"] | "asking">();
 
+  const [pairing, pair] = useState(false);
   const [clock, setClock] = useState(createTimerState);
   const machine = useRef(clock);
   const running =
@@ -138,7 +141,7 @@ export function Attempt({
     const id = setInterval(() => tick(performance.now() - running), 32);
     return () => clearInterval(id);
   }, [running]);
-  const manual = !smart && !phase && !result;
+  const manual = !smart && !phase && !result && !pairing;
   const input = useCallback(
     (event: TimerInput) => {
       const { state, effects } = reduceTimer(machine.current, event, {
@@ -214,6 +217,13 @@ export function Attempt({
   };
   return (
     <section data-part="room-attempt" data-phase={phase ?? clock.phase}>
+      {solo && manual && running === undefined && (
+        <p>
+          {ru
+            ? "Подключите собранный куб. После скрамбла первый ход запустит таймер."
+            : "Connect a solved cube. The first turn after setup starts the timer."}
+        </p>
+      )}
       <p data-scramble="">
         <Moves line={scramble} event="333" upto={null} />
       </p>
@@ -319,7 +329,16 @@ export function Attempt({
                 : "Hold the timer or Space. Release to start."}
             </p>
           )}
-          {phase && (
+          {pairing && log && (!phase || phase === "asking") && (
+            <GanPairing
+              ru={ru}
+              log={log}
+              connect={(options) => {
+                void connectAttempt(link, scramble, receive, change, options);
+              }}
+            />
+          )}
+          {phase && !(pairing && phase === "asking") && (
             <p role="status">
               {labels[phase]}
               {phase === "setup" && next && (
@@ -331,16 +350,18 @@ export function Attempt({
             </p>
           )}
           {running === undefined &&
-            (phase ? (
+            (phase || pairing ? (
               <button
                 type="button"
                 onClick={() => {
                   link.current?.controller.abort();
                   link.current = null;
+                  log?.stop();
+                  pair(false);
                   change(undefined);
                 }}
               >
-                {phase === "asking"
+                {!phase || phase === "asking"
                   ? ru
                     ? "Отмена"
                     : "Cancel"
@@ -353,18 +374,33 @@ export function Attempt({
                       : "Disconnect"}
               </button>
             ) : inPhoneApp() || "bluetooth" in navigator ? (
-              <button
-                type="button"
-                onClick={() => connectAttempt(link, scramble, receive, change)}
-              >
-                {inPhoneApp()
-                  ? ru
-                    ? "Подключить GiiKER 3×3"
-                    : "Connect GiiKER 3×3"
-                  : ru
-                    ? "Подключить смарт-куб"
-                    : "Connect smart cube"}
-              </button>
+              <>
+                {solo && (
+                  <button type="button" onClick={() => pair(true)}>
+                    GAN i4
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    connectAttempt(link, scramble, receive, change)
+                  }
+                >
+                  {solo
+                    ? inPhoneApp()
+                      ? "GiiKER 3×3"
+                      : ru
+                        ? "Другие кубы"
+                        : "Other cubes"
+                    : inPhoneApp()
+                      ? ru
+                        ? "Подключить GiiKER 3×3"
+                        : "Connect GiiKER 3×3"
+                      : ru
+                        ? "Подключить смарт-куб"
+                        : "Connect smart cube"}
+                </button>
+              </>
             ) : smart || solo ? (
               <p>
                 {ru
@@ -374,6 +410,7 @@ export function Attempt({
             ) : null)}
         </>
       )}
+      {log && phase !== "asking" && <GanLog log={log} ru={ru} />}
       {!solo && running === undefined && (
         <button
           type="button"
@@ -395,6 +432,7 @@ export async function connectAttempt(
   scramble: string,
   receive: (reading: CubeReading) => void,
   change: (phase: "asking" | "invalid") => void,
+  gan?: GanOptions,
 ) {
   const controller = new AbortController();
   link.current = { controller, receive };
@@ -408,6 +446,7 @@ export async function connectAttempt(
         if (reading.phase === "invalid") link.current = null;
       },
       controller.signal,
+      gan,
     );
     if (link.current?.controller === controller) {
       link.current.device = device;
@@ -415,6 +454,7 @@ export async function connectAttempt(
     } else device.disconnect();
   } catch {
     if (link.current?.controller === controller) {
+      gan?.log?.stop();
       link.current = null;
       change("invalid");
     }

@@ -2,6 +2,7 @@ import {
   type F2lSetId,
   f2lOrder,
   pictureOf,
+  recolour,
   type TrainerCaseData,
   turnPicture,
 } from "@cubehaus/algs/trainer";
@@ -36,6 +37,13 @@ const names: Record<string, [string, string]> = {
   cross: ["Cross", "Крест"],
   oll: ["OLL", "OLL"],
   oriented: ["Oriented", "Ориентированы"],
+  // The second block's last pair, by where its two pieces are.
+  top: ["Both on top", "Оба наверху"],
+  edge: ["Edge in the slot", "Ребро в слоте"],
+  corner: ["Corner in the slot", "Угол в слоте"],
+  slot: ["Both in the slot", "Оба в слоте"],
+  front: ["Edge at the bottom front", "Ребро внизу спереди"],
+  back: ["Edge at the bottom back", "Ребро внизу сзади"],
   joined: ["Paired", "Собранная пара"],
   apart: ["Separated", "Раздельно"],
 };
@@ -120,8 +128,42 @@ export function catalogueGroups(
 // Compare only the top colour, including the side strips. A single oriented
 // corner goes at UFR. The open card always uses the actual algorithm instead.
 const cache = new WeakMap<TrainerCaseData, string>();
+const zbllCache = new WeakMap<
+  TrainerCaseData,
+  { face: string; colour: number }
+>();
+/** The corners' stickers in a 21-letter top picture. */
+const CORNERS = [0, 2, 6, 8, 9, 11, 12, 14, 15, 17, 18, 20];
+/**
+ * A ZBLL tile: every case of a corner case turned and coloured so that its corners look
+ * the same, and the tiles beside one another differ by their edges alone.
+ */
+function zbllFace(c: TrainerCaseData): { face: string; colour: number } {
+  const cached = zbllCache.get(c);
+  if (cached) return cached;
+  const read = (p: string) => CORNERS.map((i) => p[i]).join("");
+  let best = "";
+  let colour = 0;
+  for (let n = 0; n < 4; n++)
+    for (let k = 0; k < 4; k++) {
+      const face = recolour(pictureOf(c, n), k);
+      const up = (p: string) => read(p).replace(/[^U]/g, "x");
+      const [a, b] = [up(face), up(best)];
+      if (!best || a < b || (a === b && read(face) < read(best))) {
+        best = face;
+        colour = k;
+      }
+    }
+  const found = { face: best, colour };
+  zbllCache.set(c, found);
+  return found;
+}
+/** The open case is the tile's cube, turned to where its algorithm starts. */
+export const caseColour = (set: TrainSet, c: TrainerCaseData) =>
+  set === "zbll" ? zbllFace(c).colour : 0;
 export function previewFace(set: TrainSet, c: TrainerCaseData) {
   if (set.startsWith("f2l")) return pairPreview(c.id);
+  if (set === "zbll") return zbllFace(c).face;
   const two = ["two-cll", "two-adj", "two-diag", "two-oll"].includes(set);
   if (!two && !["coll", "cmll", "oll", "oh-oll", "oh-oll-right"].includes(set))
     return;

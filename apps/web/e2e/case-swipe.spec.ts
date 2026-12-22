@@ -62,11 +62,23 @@ const right = [
 const still = (page: Page) =>
   expect(page.locator('[data-part="page-beside"]')).toHaveCount(0);
 
-for (const set of ["f2l", "pll", "oll", "coll"])
+for (const set of [
+  "f2l",
+  "pll",
+  "oll",
+  "coll",
+  "ls-right",
+  "sb",
+  "vls",
+  "zbll",
+] as const)
   test(`a swipe turns to the next case and back, one step from the list: ${set}`, async ({
     browser,
   }) => {
-    const { context, page, cdp } = await phone(browser, `#/train/${set}/learn`);
+    const { context, page, cdp } = await phone(
+      browser,
+      `#/train/${set}/learn${{ vls: "/ub-ul", zbll: "/pi" }[set as string] ?? ""}`,
+    );
     const order = await ids(page);
     const at = Math.min(order.length - 3, 12);
     await list(page).nth(at).locator("button").first().tap();

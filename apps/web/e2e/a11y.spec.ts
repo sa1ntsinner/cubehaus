@@ -145,6 +145,30 @@ const screens: Screen[] = [
     },
   },
   {
+    name: "algorithms, a ZBLL shape",
+    open: async (page) => {
+      await page.goto(
+        "/?state=session&algorithms=1&lang=en&theme=THEME#/train/zbll/learn/pi",
+      );
+      await expect(
+        page.locator('[data-part="train-case-list"] li').first(),
+      ).toBeVisible();
+    },
+  },
+  {
+    name: "algorithms, a case and the sets' table",
+    open: async (page) => {
+      await page.goto(
+        "/?state=session&algorithms=1&lang=en&theme=THEME#/train/vls/learn/ub-ul/c/vls-0110-1020",
+      );
+      await expect(
+        page.locator('[data-action="train-alg"]').first(),
+      ).toBeVisible();
+      await page.locator('[data-action="train-set-open"]').click();
+      await expect(page.locator('[data-part="train-set-sheet"]')).toBeVisible();
+    },
+  },
+  {
     name: "algorithms, an OLLCP group",
     open: async (page) => {
       await page.goto(

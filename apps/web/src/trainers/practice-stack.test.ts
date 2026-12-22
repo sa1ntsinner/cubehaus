@@ -47,12 +47,20 @@ test("an address names the steps it stands on", () => {
   expect(names("#/trainers/slow/practice")).toEqual(["home", "exercise"]);
   expect(names("#/train/pll/drill")).toEqual(["home", "list"]);
   expect(names("#/train/ollcp/learn/12")).toEqual(["home", "list", "group"]);
-  expect(names(caseRoute("ollcp", 12, "a/b", "drill"))).toEqual([
+  expect(names(caseRoute("ollcp", "12", "a/b", "drill"))).toEqual([
     "home",
     "list",
     "group",
     "case",
     "drill",
+  ]);
+  expect(names("#/train/zbll/learn")).toEqual(["home", "list"]);
+  expect(names("#/train/vls/learn/ub-ul")).toEqual(["home", "list", "group"]);
+  expect(names(caseRoute("zbll", "pi", "zbll-1"))).toEqual([
+    "home",
+    "list",
+    "group",
+    "case",
   ]);
   expect(names("#/train/f2l/learn/scdb/3")).toEqual(["home", "list", "case"]);
   expect(names("#/train/paste/pll/pll-1")).toEqual([

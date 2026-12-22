@@ -103,6 +103,11 @@ function keep(key: string, value: string) {
 }
 /** Where the mouse may time as Space does: the large figure (DESIGN.md section 18). */
 const FIGURE = '[data-part="competition"] [data-part="comp-figure"]';
+/**
+ * The stage it stands on, between the scramble and the foot, where the mouse holds as on
+ * the figure. Not the page's edges: an attempt begun here by a stray click is not undone.
+ */
+const GROUND = '[data-part="comp-stage"]';
 const isCompetitionEvent = (value: string): value is EventId =>
   (COMPETITION_EVENTS as readonly string[]).includes(value);
 
@@ -473,7 +478,11 @@ export function Competition({
       window,
       (input) => latest.current.dispatch(input),
       () => machine.current.phase,
-      { mouseOn: FIGURE, holdMs: () => holdRef.current },
+      {
+        mouseOn: FIGURE,
+        mouseGround: GROUND,
+        holdMs: () => holdRef.current,
+      },
     );
     // No Escape out of an attempt: a judge does not give the scramble back. Heard before
     // the timer's binding and the screen's own Escape, and kept from both.

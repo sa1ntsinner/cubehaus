@@ -14,16 +14,22 @@ import {
 } from "@cubehaus/scramble/f2l";
 import type { BuiltAlg, BuiltSet } from "./build";
 import before from "./candidates/f2l-before.json";
+import priorLeads from "./candidates/f2l-leads.json";
 import paths from "./candidates/pair-paths.json";
 import plainPaths from "./candidates/plain.json";
 import survey from "./candidates/survey.json";
 import type { Entry, Variant } from "./catalog";
 import { scoreExecution } from "./execution";
 import { f2lIdea, frontRightAlg } from "./f2l-idea";
-import { mirror, pairLists } from "./f2l-lists";
-import { f2lWritings } from "./f2l-writings";
+import { mirror, pairLists, trustedSource } from "./f2l-lists";
+import { f2lWritings, pairOpening } from "./f2l-writings";
 import { familyId, storedFamilyId } from "./family";
-import { compareVariants, orderFamilies } from "./list-order";
+import {
+  compareVariants,
+  orderFamilies,
+  orderPairFamilies,
+} from "./list-order";
+import { mergeVariants, trainerAliases } from "./merge-variants";
 import { metricsOf } from "./metrics";
 import {
   canonical,
@@ -83,6 +89,7 @@ export async function buildPairs(slot: Slot) {
   const puzzle = await kpuzzle();
   const start = puzzle.defaultPattern();
   const lists = pairLists(slot);
+  const earlier = pairLists(slot, trustedSource);
   const pictures = new Map<string, number>();
   const rows = new Map<string, Entry>();
   function add(
@@ -138,10 +145,13 @@ export async function buildPairs(slot: Slot) {
         pattern.patternData.EDGES?.orientation.every((o) => !o) ?? false;
       // Regripping does not change the D offset or the partner it borrows.
       const path = original?.moves ?? moves;
-      const long = (original?.source ?? source) === "offset";
-      const offset = long
-        ? path.match(/^(D[2']?) .+ (D[2']?)$/)
-        : path.match(/^(D[2']?) [RFLB]'? U[2']? [RFLB]'? (D[2']?)$/);
+      const long =
+        !!original?.partner || (original?.source ?? source) === "offset";
+      const offset = original?.offset
+        ? [path, original.offset, original.restore]
+        : long
+          ? path.match(/^(D[2']?) .+ (D[2']?)$/)
+          : path.match(/^(D[2']?) [RFLB]'? U[2']? [RFLB]'? (D[2']?)$/);
       if (
         offset &&
         p.requires.length === 1 &&
@@ -150,7 +160,11 @@ export async function buildPairs(slot: Slot) {
         v.keyhole = p.requires[0] as Slot;
         v.offset = offset[1] as string;
         v.restore = offset[2] as string;
-        if (long || joined.has(path.split(" ").slice(1, -1).join(" "))) {
+        if (
+          long ||
+          original?.pseudo ||
+          joined.has(path.split(" ").slice(1, -1).join(" "))
+        ) {
           const other = pairFaces(cubeState(3, inverse(moves)), v.keyhole);
           const corner = p.faces.startsWith(`D${slot}`);
           v[long ? "partner" : "pseudo"] = corner
@@ -280,42 +294,51 @@ export async function buildPairs(slot: Slot) {
     for (const word of old?.moves ?? [])
       if (/[yd]/.test(word))
         insert(row, word, "regrip", false, familyId(word, row));
-    const hasLocal =
-      row.families.some(
-        (f) =>
-          listed?.families.has(f.canonicalId ?? f.id) &&
-          f.variants.some((v) => !v.retired),
-      ) || [...(listed?.families.values() ?? [])].some((f) => f.direct.size);
-    for (const [id, f] of listed?.families ?? []) {
-      for (const [moves, tag] of f.direct)
-        insert(row, moves, tag, false, familyId(moves, row));
-      // Keep direct observations. Transfer a missing execution from another
-      // angle for corroborated families and the complete reference sheet.
-      if (
-        f.direct.size ||
-        (hasLocal && !f.sources.has("list29") && f.sources.size < 2)
-      )
-        continue;
-      const best = [...f.equivalents]
-        .map((moves) => ({
-          moves,
-          cost: scoreExecution(moves, { set, before: 0 }).seconds,
-        }))
-        .sort((a, b) => a.cost - b.cost)[0];
-      if (!best) throw Error(id);
-      if (familyId(best.moves) !== id) throw Error(best.moves);
-      insert(row, best.moves, "regrip", false, familyId(best.moves, row));
+    // Keep transferred grips that could have been saved before the new
+    // reference supplied a local writing or a faster transfer. Only the
+    // complete evidence below contributes votes.
+    for (const observations of [earlier.get(row.key), listed]) {
+      if (!observations) continue;
+      const { families } = observations;
+      const hasLocal =
+        row.families.some(
+          (f) =>
+            families.has(f.canonicalId ?? f.id) &&
+            f.variants.some((v) => !v.retired),
+        ) || [...families.values()].some((f) => f.direct.size);
+      for (const [id, f] of families) {
+        if (observations === listed)
+          for (const [moves, tag] of f.direct)
+            insert(row, moves, tag, false, familyId(moves, row));
+        // Keep direct observations. Transfer a missing execution from another
+        // angle for corroborated families and the complete reference sheet.
+        if (
+          f.direct.size ||
+          (hasLocal && !f.sources.has("list29") && f.sources.size < 2)
+        )
+          continue;
+        const best = [...f.equivalents]
+          .map((moves) => ({
+            moves,
+            cost: scoreExecution(moves, { set, before: 0 }).seconds,
+          }))
+          .sort((a, b) => a.cost - b.cost)[0];
+        if (!best) throw Error(id);
+        if (familyId(best.moves) !== id) throw Error(best.moves);
+        insert(row, best.moves, "regrip", false, familyId(best.moves, row));
+      }
     }
     for (const f of row.families) {
       const id = f.canonicalId ?? f.id;
       const evidence = listed?.families.get(id);
       f.sourceCount = evidence?.sources.size ?? 0;
+      if (evidence?.sources.has(trustedSource)) f.trusted = true;
       for (const v of [...f.variants]) {
         const rank = evidence?.ranks.get(v.moves);
         if (rank) v.sourceRank = rank;
         const original = [turns[v.auf], v.moves].filter(Boolean).join(" ");
-        // The picture can contribute a leading U. Keep this explicit writing
-        // alongside the source's own AUF so the picker can show it in one line.
+        // Let the writing with the picture's U compete with the original
+        // before merging the two holds.
         const adjusted = simplify(original);
         if (
           !v.retired &&
@@ -373,13 +396,26 @@ export async function buildPairs(slot: Slot) {
         extra++;
       else for (const v of f.variants) v.retired = true;
     }
-    row.families.sort(orderFamilies);
-    const variants = row.families.flatMap((f) => f.variants);
+    // Keep every original angle as a saved choice. Score a single grip
+    // with its own picture turn before merging the stacked spellings.
+    const was = priorLeads[row.id as keyof typeof priorLeads];
+    let previousStar: Variant | undefined;
+    for (const f of row.families)
+      for (const v of [...f.variants]) {
+        if (v.retired) continue;
+        if (v.moves === was) previousStar = v;
+        const { moves, auf } = pairOpening(v.moves, v.auf);
+        if (moves !== v.moves) add(row, moves, auf, false, "regrip", f.id, v);
+      }
+    if (!previousStar) throw Error(`${row.id} missing star ${was}`);
+    row.preferred = previousStar.moves;
+    mergeVariants(set, row);
+    orderPairFamilies(row, previousStar);
     const first = row.families[0]?.variants[0];
     if (!first) throw Error(row.id);
     if (first.retired || (old && first.requires.length))
       throw Error(`${row.id} lead ${first.moves} needs ${first.requires}`);
-    row.preferred = first.moves;
+    const variants = row.families.flatMap((f) => f.variants);
     for (const v of variants) {
       for (const setup of row.setups ?? []) {
         const made = inspectPair(slot, inverse(setup));
@@ -395,7 +431,6 @@ export async function buildPairs(slot: Slot) {
       const protectedMoves = variants.filter(
         (v) => !v.requires.length && !v.retired,
       );
-      const displayed = new Set<string>();
       const leads = row.families.flatMap((f) =>
         f.variants.filter((v) => !v.requires.length && !v.retired).slice(0, 1),
       );
@@ -410,6 +445,7 @@ export async function buildPairs(slot: Slot) {
           moves: v.moves,
           auf: v.auf,
           metrics: metricsOf(v.moves),
+          ...trainerAliases(v),
           ...(setup ? { setup } : {}),
         };
       };
@@ -420,18 +456,14 @@ export async function buildPairs(slot: Slot) {
       );
       const algs = [...new Set([...leads, ...protectedMoves])]
         .sort((a, b) => Number(supported.has(b)) - Number(supported.has(a)))
-        .filter((v) => {
-          const text = startOf(v, "none").moves;
-          if (displayed.has(text)) return false;
-          displayed.add(text);
-          return true;
-        })
         .map(make);
       const retiredAlgs = [
         ...old.moves,
         ...("retired" in old ? old.retired : []),
       ]
-        .filter((m) => !algs.some((a) => a.moves === m))
+        .filter(
+          (m) => !algs.some((a) => a.moves === m || a.aliases?.includes(m)),
+        )
         .map((m) => {
           const v = variants.find((v) => v.moves === m);
           if (!v) throw Error(m);

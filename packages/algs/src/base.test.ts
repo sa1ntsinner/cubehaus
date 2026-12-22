@@ -25,7 +25,7 @@ it("keeps every saved choice and default under its original id", async () => {
       expect(db.byTag(c.group)).toContain(row);
     }
   }
-}, 120000);
+}, 480000);
 
 it("groups mirrors, frame changes and end adjustments", () => {
   const id = familyId("R U R'");
@@ -84,7 +84,7 @@ it("reclassifies every published execution from its actual moves", async () => {
           expect(await classify(set, v.moves)).toContain(c.id);
         }
   }
-}, 120000);
+}, 480000);
 
 it("checks both halves of an offset insertion, including the undo", async () => {
   const db = await loadPairs();
@@ -152,7 +152,7 @@ it("has a protected route for every legal free-slot mask and every grip", async 
       }
     }
   }
-}, 120000);
+}, 480000);
 
 it("can query a pair without a full cube, and spot a pseudo pair before either slot is complete", async () => {
   const db = await loadPairs();

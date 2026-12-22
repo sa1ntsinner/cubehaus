@@ -691,15 +691,18 @@ test.describe("the solve window on a phone", () => {
     const win = solveWindow(page);
     await expect(win).toBeVisible();
     await expect(win.locator("time")).toHaveCount(0);
-    // The penalty: OK in use, +2 a tap away, shown on the time at once.
-    await expect(win.locator('[data-action="penalty-ok"]')).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await win.locator('[data-action="penalty-plus2"]').tap();
-    await expect(
-      win.locator('[data-part="solve-window-time"]'),
-    ).toHaveAttribute("data-penalty", "plus2");
+    // The penalty: none lit, +2 a tap away, shown on the time at once and on its own cell
+    // as what it is made of. The same tap takes it off.
+    const plus2 = win.locator('[data-action="penalty-plus2"]');
+    const time = win.locator('[data-part="solve-window-time"]');
+    await expect(plus2).toHaveAttribute("aria-pressed", "false");
+    await plus2.tap();
+    await expect(time).toHaveAttribute("data-penalty", "plus2");
+    await expect(plus2).toHaveAttribute("aria-pressed", "true");
+    await expect(plus2).toHaveText(/^[\d.:]+ \+ 2$/);
+    await plus2.tap();
+    await expect(time).toHaveAttribute("data-penalty", "ok");
+    await expect(plus2).toHaveText("+2");
     // More: the date on top, then the actions, Delete last after a hairline.
     await win.locator('[data-action="solve-more"]').tap();
     const menu = win.locator('[data-part="pop-menu"]');

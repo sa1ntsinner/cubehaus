@@ -4,7 +4,6 @@ import {
   formatTime,
   hasTimePenalty,
   marksFor,
-  type Penalty,
   penaltyOf,
   SOLVE_MARKS,
   type Solve,
@@ -12,17 +11,19 @@ import {
 } from "@cubehaus/core";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { advisable, SolveAdvice } from "../advice/SolveAdvice";
+import { type AdviceView, useSolveAdvice } from "../advice/SolveAdvice";
 import type { AppState, AppView } from "../app-state";
 import { formatSolveLine } from "../average-copy";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
 import { useScrub } from "../input/use-scrub";
+import { EDGE_PX } from "../input/window-levels";
 import { actionKey } from "../keys/keymap";
 import { reconSize } from "../recon";
 import { Drawing, useDrawing } from "../scramble/Picture.tsx";
@@ -32,12 +33,12 @@ import { type Exercise, type NamedCase, practiceOf } from "../weak/spots";
 import { formatFileResult, spokenResult } from "./file-result";
 import { markTip } from "./MarkRow";
 import { PopMenu } from "./PopMenu";
-import { ReconEditor, ReconSummary } from "./Reconstruction";
-import { Segmented } from "./Segmented";
+import { ReconEditor, ReconTotals } from "./Reconstruction";
 import { ShareButton } from "./ShareButton";
 import { Moves, noteOf, SplitLine, solveDate } from "./Timer";
 import { isSheet, useWindowShell } from "./window-shell";
 import "../design/solve-window.css";
+import "../design/solve-plate.css";
 
 /** A sideways swipe this long, or this fast (px per ms), steps to the next solve. */
 const STEP_PX = 64;
@@ -239,6 +240,10 @@ export function SolveWindow({
     [app],
   );
 
+  // The plate turned over to the analysis: it stays so while the steps walk, and Back,
+  // an edge swipe and Escape turn it back before they close the window.
+  const [analysis, setAnalysis] = useState(false);
+
   const shown = kept.current;
   if (!shown) return null;
   const { solve, no } = shown;
@@ -246,6 +251,15 @@ export function SolveWindow({
   return (
     <dialog
       {...shell}
+      onCancel={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          event.currentTarget.dataset.inner !== undefined
+        ) {
+          event.preventDefault();
+          setAnalysis(false);
+        } else shell.onCancel(event);
+      }}
       data-part="solve-window"
       data-penalty={penaltyOf(solve)}
       aria-label={`${words.solveNo(no)}, ${spokenResult(solve, precision)}`}
@@ -263,6 +277,8 @@ export function SolveWindow({
         edge={edge}
         bodyRef={body}
         startEditing={editing}
+        analysis={analysis}
+        onAnalysis={setAnalysis}
         onStep={step}
         onLeave={leave}
         onRepeat={onRepeat}
@@ -297,6 +313,8 @@ function Content({
   edge,
   bodyRef,
   startEditing,
+  analysis,
+  onAnalysis,
   onStep,
   onLeave,
   onRepeat,
@@ -317,6 +335,9 @@ function Content({
   edge: -1 | 0 | 1;
   bodyRef: { current: HTMLDivElement | null };
   startEditing: boolean;
+  /** The plate shows the analysis. */
+  analysis: boolean;
+  onAnalysis(open: boolean): void;
   onStep(by: -1 | 1, swipe?: boolean): void;
   onLeave(then?: () => void): void;
   onRepeat: (() => void) | undefined;
@@ -326,14 +347,10 @@ function Content({
 }) {
   const precision = view.settings.precision;
   const keymap = view.keymap;
-  const penaltyChoices: readonly Penalty[] = hasTimePenalty(solve.event)
-    ? ["ok", "plus2", "dnf"]
-    : ["ok", "dnf"];
   // What cost the solve its time: the 3×3's, never a repeat's (MarkRow.tsx).
   const markable = marksFor(solve.event) && solve.repeatOf === undefined;
   const count = Math.max(view.stats.count, no);
   const kind = eventInfo(solve.event).kind;
-  const note = noteOf(solve, precision);
   const result = formatFileResult(solve, precision);
   const hasPicture =
     solve.scramble !== "" && pictureSupport(solve.event) === "flat";
@@ -342,6 +359,13 @@ function Content({
   const upto = look?.id === solve.id ? look.n : null;
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
   const [typing, setTyping] = useState(false);
+  const advice = useSolveAdvice({
+    app,
+    view,
+    solve,
+    settings: view.settings,
+    words,
+  });
   const box = useRef<HTMLDivElement>(null);
   // The exercise of the mark: only a step that has one, and for F2L the case the person
   // named for this solve. Nothing is guessed from the scramble.
@@ -471,7 +495,12 @@ function Content({
       key.stopPropagation();
       if (!key.repeat) run();
     };
-    if (plain && (key.key === "ArrowLeft" || key.key === "ArrowUp"))
+    if (
+      key.key === "Escape" &&
+      box.current?.closest("dialog")?.dataset.inner !== undefined
+    )
+      act(() => onAnalysis(false));
+    else if (plain && (key.key === "ArrowLeft" || key.key === "ArrowUp"))
       act(() => onStep(-1));
     else if (plain && (key.key === "ArrowRight" || key.key === "ArrowDown"))
       act(() => onStep(1));
@@ -546,6 +575,7 @@ function Content({
       ref={box}
       data-part="solve-window-box"
       data-window-box
+      data-mode="solve"
       data-typing={typing || undefined}
       tabIndex={-1}
       onKeyDown={keys}
@@ -554,6 +584,8 @@ function Content({
         touch.current =
           start.touches.length === 1 &&
           finger &&
+          // From the edge it is the way back, not a step to the next solve.
+          finger.clientX > EDGE_PX &&
           !(start.target instanceof HTMLTextAreaElement) &&
           // A finger on a move has the move (marked as the touch came down).
           !(
@@ -716,6 +748,24 @@ function Content({
         />
       </header>
       <div ref={bodyRef} data-part="solve-window-body">
+        <output
+          data-part="solve-window-time"
+          data-penalty={penaltyOf(solve)}
+          data-record={record || undefined}
+          data-long={result.length >= 8 || undefined}
+          aria-label={spokenResult(solve, precision)}
+        >
+          {result}
+        </output>
+        {hasPicture && (
+          <SolvePicture
+            solve={solve}
+            alg={
+              upto === null ? solve.scramble : movesUpTo(solve.scramble, upto)
+            }
+            stepping={upto !== null}
+          />
+        )}
         {solve.scramble !== "" && (
           <p
             ref={line}
@@ -747,218 +797,138 @@ function Content({
             </span>
           </p>
         )}
-        <div data-part="solve-window-result">
-          <output
-            data-part="solve-window-time"
-            data-penalty={penaltyOf(solve)}
-            data-record={record || undefined}
-            data-long={result.length >= 8 || undefined}
-            aria-label={spokenResult(solve, precision)}
-          >
-            {result}
-          </output>
-          {note && (
-            <p data-part="time-note" data-kind={note.kind}>
-              {note.text}
-            </p>
-          )}
-          {kind === "time" && !(Number.isNaN(ao5) && Number.isNaN(ao12)) && (
-            <p data-part="solve-window-averages">
-              {(
-                [
-                  ["ao5", ao5],
-                  ["ao12", ao12],
-                ] as const
-              ).map(
-                ([name, value]) =>
-                  !Number.isNaN(value) &&
-                  (onAverage ? (
-                    // The average that ended on this solve opens in its own window.
-                    <button
-                      type="button"
-                      key={name}
-                      data-slot={name}
-                      data-action="solve-average"
-                      aria-haspopup="dialog"
-                      onClick={(press) => onAverage(name, press.currentTarget)}
-                    >
-                      <span data-part="slot-name">{words[name]}</span>{" "}
-                      <span data-stat={name}>
-                        {formatAverage(value, { precision })}
-                      </span>
-                    </button>
-                  ) : (
-                    <span key={name} data-slot={name}>
-                      <span data-part="slot-name">{words[name]}</span>{" "}
-                      <span data-stat={name}>
-                        {formatAverage(value, { precision })}
-                      </span>
-                    </span>
-                  )),
-              )}
-            </p>
-          )}
-          {solve.splits && solve.splits.length > 0 && (
-            <SplitLine
-              parts={solve.splits}
-              current={undefined}
-              precision={precision}
-            />
-          )}
-        </div>
-        {hasPicture && (
-          <SolvePicture
-            solve={solve}
-            alg={
-              upto === null ? solve.scramble : movesUpTo(solve.scramble, upto)
-            }
-            stepping={upto !== null}
-          />
-        )}
-      </div>
-      <div data-part="solve-window-notes">
-        <Comment
-          key={solve.id}
+        <Plate
+          app={app}
           solve={solve}
           words={words}
-          onTyping={setTyping}
-          onKeep={(next) => app.setComment(solve, next)}
-          onDone={() => box.current?.focus({ preventScroll: true })}
-        />
-        {cube !== undefined && hasRecon && (
-          <ReconSummary
-            solve={solve}
-            size={cube}
-            words={words}
-            precision={precision}
-            onOpen={() => turn(true)}
-          />
-        )}
-        {advisable(solve, view.settings) && (
-          <SolveAdvice
-            app={app}
-            view={view}
-            solve={solve}
-            settings={view.settings}
-            words={words}
-          />
-        )}
-      </div>
-      {/* Under the thumb, two small choices: the penalty, and what cost the time. */}
-      <div data-part="solve-window-choices">
-        <Segmented
-          part="solve-penalty"
-          size="compact"
-          options={penaltyChoices}
-          value={penaltyOf(solve)}
-          label={words.penaltyChoice}
-          name={(id) =>
-            id === "ok"
-              ? words.penaltyOkShort
-              : id === "plus2"
-                ? words.penaltyPlus2
-                : words.penaltyDnf
+          precision={precision}
+          ao5={kind === "time" ? ao5 : NaN}
+          ao12={kind === "time" ? ao12 : NaN}
+          onAverage={onAverage}
+          mark={
+            markable && (
+              <PopMenu
+                part="solve-mark"
+                label={
+                  solve.mark
+                    ? `${words.mark.label}: ${words.mark.names[solve.mark]}`
+                    : words.mark.label
+                }
+                look={{
+                  "data-cell": "",
+                  "data-set": solve.mark ? "" : undefined,
+                }}
+                trigger={
+                  <>
+                    <span data-part="cell-name">
+                      {solve.mark
+                        ? words.mark.names[solve.mark]
+                        : words.mark.ask}
+                    </span>
+                    <CellChevron up />
+                  </>
+                }
+                side="above-end"
+              >
+                {(close) => (
+                  <>
+                    {SOLVE_MARKS.map((each) => (
+                      <button
+                        key={each}
+                        type="button"
+                        role="menuitemradio"
+                        data-action={`mark-${each}`}
+                        aria-checked={solve.mark === each}
+                        title={markTip(words, keymap, words.language, each)}
+                        onClick={() => {
+                          close();
+                          void app.setMark(solve, toggleMark(solve.mark, each));
+                        }}
+                      >
+                        {words.mark.names[each]}
+                      </button>
+                    ))}
+                    {((solve.mark === "f2l" && onCase) ||
+                      (exercise && practice)) && (
+                      <hr data-part="pop-menu-rule" />
+                    )}
+                    {solve.mark === "f2l" && onCase && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-action="mark-case"
+                        aria-haspopup="dialog"
+                        title={markTip(words, keymap, words.language, "case")}
+                        onClick={() => {
+                          close();
+                          onCase(scrolled());
+                        }}
+                      >
+                        {words.mark.which}
+                      </button>
+                    )}
+                    {/* From the mistake to its exercise, where the mark is. */}
+                    {exercise && practice && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-action="solve-practise"
+                        onClick={() => {
+                          close();
+                          const at = scrolled();
+                          onLeave(() =>
+                            practice.onOpen(
+                              exercise.exercise,
+                              { id: solve.id, no },
+                              at,
+                            ),
+                          );
+                        }}
+                      >
+                        {exercise.label}
+                      </button>
+                    )}
+                  </>
+                )}
+              </PopMenu>
+            )
           }
-          item={(id) => ({
-            "data-action": `penalty-${id}`,
-            "aria-label": id === "ok" ? words.penaltyOk : undefined,
-          })}
-          onChange={(id) => void app.penalty(solve, id, true)}
-        />
-        {markable && (
-          <PopMenu
-            part="solve-mark"
-            label={
-              solve.mark
-                ? `${words.mark.label}: ${words.mark.names[solve.mark]}`
-                : words.mark.label
-            }
-            look={{
-              "data-look": "plate",
-              "data-size": "compact",
-              "data-set": solve.mark ? "" : undefined,
-            }}
-            trigger={
-              <>
-                <span>
-                  {solve.mark ? words.mark.names[solve.mark] : words.mark.ask}
+          comment={
+            <Comment
+              key={solve.id}
+              solve={solve}
+              words={words}
+              onTyping={setTyping}
+              onKeep={(next) => app.setComment(solve, next)}
+              onDone={() => box.current?.focus({ preventScroll: true })}
+            />
+          }
+          recon={
+            cube !== undefined && hasRecon ? (
+              <button
+                type="button"
+                data-cell
+                data-part="solve-recon"
+                data-action="recon-open"
+                onClick={() => turn(true)}
+              >
+                <span data-part="cell-name">{words.recon.title}</span>
+                <span data-part="cell-value">
+                  <ReconTotals
+                    solve={solve}
+                    size={cube}
+                    words={words}
+                    precision={precision}
+                  />
                 </span>
-                <svg
-                  data-part="plate-chevron"
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.25"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M6 15l6-6 6 6" />
-                </svg>
-              </>
-            }
-            side="above-end"
-          >
-            {(close) => (
-              <>
-                {SOLVE_MARKS.map((each) => (
-                  <button
-                    key={each}
-                    type="button"
-                    role="menuitemradio"
-                    data-action={`mark-${each}`}
-                    aria-checked={solve.mark === each}
-                    title={markTip(words, keymap, words.language, each)}
-                    onClick={() => {
-                      close();
-                      void app.setMark(solve, toggleMark(solve.mark, each));
-                    }}
-                  >
-                    {words.mark.names[each]}
-                  </button>
-                ))}
-                {((solve.mark === "f2l" && onCase) ||
-                  (exercise && practice)) && <hr data-part="pop-menu-rule" />}
-                {solve.mark === "f2l" && onCase && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-action="mark-case"
-                    aria-haspopup="dialog"
-                    title={markTip(words, keymap, words.language, "case")}
-                    onClick={() => {
-                      close();
-                      onCase(scrolled());
-                    }}
-                  >
-                    {words.mark.which}
-                  </button>
-                )}
-                {/* From the mistake to its exercise, where the mark is. */}
-                {exercise && practice && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    data-action="solve-practise"
-                    onClick={() => {
-                      close();
-                      const at = scrolled();
-                      onLeave(() =>
-                        practice.onOpen(
-                          exercise.exercise,
-                          { id: solve.id, no },
-                          at,
-                        ),
-                      );
-                    }}
-                  >
-                    {exercise.label}
-                  </button>
-                )}
-              </>
-            )}
-          </PopMenu>
-        )}
+                <CellChevron />
+              </button>
+            ) : null
+          }
+          advice={advice}
+          analysis={analysis}
+          onAnalysis={onAnalysis}
+        />
       </div>
       <p data-heard role="status">
         {copied === "done"
@@ -971,6 +941,296 @@ function Content({
                 ? words.noLater
                 : ""}
       </p>
+    </div>
+  );
+}
+
+/** What a cell opens: a list over it, or what is behind it. */
+function CellChevron({ up = false }: { up?: boolean }) {
+  return (
+    <svg
+      data-part="cell-chevron"
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.25"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={up ? "M6 15l6-6 6 6" : "M9 6l6 6-6 6"} />
+    </svg>
+  );
+}
+
+/**
+ * Everything there is to read and to press about a solve, as the cells of one plate
+ * (DESIGN.md section 8, *The solve window*): the averages it closed, what went wrong, the
+ * comment, the way into its reconstruction and its analysis. The analysis takes the
+ * plate's own place, beside the cube and the scramble it speaks of.
+ */
+function Plate({
+  app,
+  solve,
+  words,
+  precision,
+  ao5,
+  ao12,
+  onAverage,
+  mark,
+  comment,
+  recon,
+  advice,
+  analysis,
+  onAnalysis,
+}: {
+  app: AppState;
+  solve: Solve;
+  words: Text;
+  precision: 2 | 3;
+  ao5: number;
+  ao12: number;
+  onAverage: ((name: "ao5" | "ao12", from: HTMLElement) => void) | undefined;
+  mark: ReactNode;
+  comment: ReactNode;
+  recon: ReactNode;
+  advice: AdviceView | null;
+  analysis: boolean;
+  onAnalysis(open: boolean): void;
+}) {
+  const plate = useRef<HTMLDivElement>(null);
+  const penalty = penaltyOf(solve);
+  const note = noteOf(solve, precision);
+  // Between two solves the plate stays turned while the next one is worked out.
+  const turned =
+    analysis &&
+    advice !== null &&
+    (advice.lines !== null || advice.state === "working");
+  // Turned over it is a level of its own to the ways back (input/window-levels.ts).
+  useLayoutEffect(() => {
+    const dialog = plate.current?.closest("dialog");
+    if (!turned || !dialog) return;
+    dialog.dataset.inner = "";
+    return () => {
+      delete dialog.dataset.inner;
+    };
+  }, [turned]);
+  // It grows and gives back from the height it had, and what comes in slides the way it
+  // opened; the focus goes with it.
+  const was = useRef<{ turned: boolean; height: number }>({
+    turned,
+    height: 0,
+  });
+  useLayoutEffect(() => {
+    const element = plate.current;
+    if (!element) return;
+    const from = was.current;
+    // Turned over it is never the lower of its two sides: nothing under it moves.
+    if (from.turned !== turned && turned)
+      element.style.setProperty("--was", `${from.height}px`);
+    const height = element.getBoundingClientRect().height;
+    was.current = { turned, height };
+    if (from.turned === turned) return;
+    element
+      .querySelector<HTMLElement>(
+        turned
+          ? '[data-action="analysis-back"]'
+          : '[data-action="advice-open"]',
+      )
+      ?.focus({ preventScroll: true });
+    if (reducedMotion()) return;
+    const curve = springCurve(SPRINGS.snappy);
+    element.animate(
+      [
+        { height: `${from.height}px`, overflow: "hidden" },
+        { height: `${height}px`, overflow: "hidden" },
+      ],
+      { duration: curve.duration, easing: curve.easing },
+    );
+    for (const child of element.children)
+      child.animate(
+        [
+          { opacity: 0, translate: `${turned ? 16 : -16}px 0` },
+          { opacity: 1, translate: "0 0" },
+        ],
+        { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+      );
+  });
+  // A list longer than the plate says so: its lower end fades until it is reached.
+  const more = () => {
+    const element = plate.current;
+    element?.toggleAttribute(
+      "data-more",
+      turned &&
+        element.scrollHeight - element.clientHeight - element.scrollTop > 2,
+    );
+  };
+  const told = useRef(more);
+  told.current = more;
+  useLayoutEffect(() => {
+    const element = plate.current;
+    if (!element) return;
+    const watch = new ResizeObserver(() => told.current());
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, []);
+  useLayoutEffect(() => told.current());
+  if (turned && advice)
+    return (
+      <div
+        ref={plate}
+        onScroll={more}
+        data-part="solve-plate"
+        data-turned=""
+        aria-busy={advice.state === "working" || undefined}
+      >
+        <section
+          data-part="solve-analysis"
+          aria-label={words.advice.title}
+          data-state={advice.state}
+        >
+          <button
+            type="button"
+            data-cell
+            data-action="analysis-back"
+            onClick={() => onAnalysis(false)}
+          >
+            <CellChevron />
+            <span data-part="cell-name">{words.advice.title}</span>
+            {advice.lines === null && (
+              <span data-part="cell-value">{advice.summary}</span>
+            )}
+          </button>
+          {advice.lines}
+        </section>
+      </div>
+    );
+  const averages = (
+    [
+      ["ao5", ao5],
+      ["ao12", ao12],
+    ] as const
+  ).filter(([, value]) => !Number.isNaN(value));
+  return (
+    <div ref={plate} data-part="solve-plate">
+      {averages.length > 0 && (
+        <div data-part="plate-row">
+          {averages.map(([name, value]) => {
+            const face = (
+              <>
+                <span data-part="cell-name">{words[name]}</span>
+                <span data-part="cell-value" data-stat={name}>
+                  {formatAverage(value, { precision })}
+                </span>
+              </>
+            );
+            // The average that ended on this solve opens in its own window; over that
+            // window it is a figure.
+            return onAverage ? (
+              <button
+                type="button"
+                key={name}
+                data-cell
+                data-slot={name}
+                data-action="solve-average"
+                aria-haspopup="dialog"
+                onClick={(press) => onAverage(name, press.currentTarget)}
+              >
+                {face}
+              </button>
+            ) : (
+              <p key={name} data-cell data-slot={name}>
+                {face}
+              </p>
+            );
+          })}
+        </div>
+      )}
+      {solve.splits && solve.splits.length > 0 && (
+        <div data-part="plate-row">
+          <div data-cell>
+            <SplitLine
+              parts={solve.splits}
+              current={undefined}
+              precision={precision}
+            />
+          </div>
+        </div>
+      )}
+      {/* What went wrong: the penalty, on or off, and what cost the time. A penalty that is
+          on says what it is made of. */}
+      <div data-part="plate-row" data-wrong="">
+        {hasTimePenalty(solve.event) && (
+          <button
+            type="button"
+            data-cell
+            data-action="penalty-plus2"
+            aria-pressed={penalty === "plus2"}
+            aria-label={
+              penalty === "plus2" && note
+                ? `${words.penaltyPlus2}, ${note.text}`
+                : words.penaltyPlus2
+            }
+            onClick={() =>
+              void (penalty === "plus2"
+                ? app.penalty(solve, "ok")
+                : app.penalty(solve, "plus2", true))
+            }
+          >
+            <span data-part="cell-name">
+              {penalty === "plus2" ? note?.text : words.penaltyPlus2}
+            </span>
+          </button>
+        )}
+        <button
+          type="button"
+          data-cell
+          data-action="penalty-dnf"
+          aria-pressed={penalty === "dnf"}
+          onClick={() =>
+            void (penalty === "dnf"
+              ? app.penalty(solve, "dnf")
+              : app.penalty(solve, "dnf", true))
+          }
+        >
+          <span data-part="cell-name">
+            {penalty === "dnf" && note
+              ? `${words.penaltyDnf} ${note.text}`
+              : words.penaltyDnf}
+          </span>
+        </button>
+        {mark}
+      </div>
+      <div data-part="plate-row">{comment}</div>
+      {recon && <div data-part="plate-row">{recon}</div>}
+      {advice && (
+        <div data-part="plate-row">
+          {advice.lines ? (
+            <button
+              type="button"
+              data-cell
+              data-part="solve-advice"
+              data-action="advice-open"
+              data-state={advice.state}
+              onClick={() => onAnalysis(true)}
+            >
+              <span data-part="cell-name">{words.advice.title}</span>
+              <span data-part="cell-value">{advice.summary}</span>
+              <CellChevron />
+            </button>
+          ) : (
+            <p
+              data-cell
+              data-part="solve-advice"
+              data-state={advice.state}
+              aria-busy={advice.state === "working" || undefined}
+            >
+              <span data-part="cell-name">{words.advice.title}</span>
+              <span data-part="cell-value">{advice.summary}</span>
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1042,11 +1302,7 @@ function Comment({
     };
   }, [value]);
   return (
-    <label
-      data-part="solve-window-comment"
-      data-look="field"
-      data-filled={value !== ""}
-    >
+    <label data-part="solve-window-comment" data-cell>
       <span aria-hidden="true">{words.commentPrefix.trim()}</span>
       <textarea
         ref={field}

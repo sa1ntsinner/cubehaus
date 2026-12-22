@@ -278,6 +278,7 @@ for (const set of Object.keys(counts) as (keyof typeof counts)[]) {
     delete c.setups;
     c.families = c.families.flatMap((f) => {
       const variants = f.variants
+        .flatMap((v) => [v, ...(v.aliases ?? [])])
         .filter((v) => v.source === "search")
         .map((v) =>
           measure(

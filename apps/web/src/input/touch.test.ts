@@ -170,6 +170,151 @@ test("the mouse times only from the element it is given, and stops anywhere", ()
     { type: "press", at: 70 },
   ]);
 });
+/** A stage 400 px wide with one button at x 200 to 240, and the mouse on it. */
+function onStage(holdMs = 300) {
+  const target = new EventTarget();
+  const inputs: TimerInput[] = [];
+  let state = createTimerState();
+  let active: unknown = null;
+  let selected = false;
+  const page = {
+    get activeElement() {
+      return active;
+    },
+    getSelection: () => ({
+      type: selected ? "Range" : "Caret",
+      removeAllRanges: () => {
+        selected = false;
+      },
+    }),
+    elementFromPoint: (x: number) => (x >= 200 && x <= 240 ? button : ground),
+  };
+  const piece = (tagName: string, on: string) => ({
+    tagName,
+    parentElement: null,
+    ownerDocument: page,
+    hasAttribute: () => false,
+    matches: (selector: string) => selector === on,
+    closest: (selector: string) => (selector === on ? {} : null),
+  });
+  const ground = piece("MAIN", "main");
+  const button = piece("BUTTON", "button");
+  const line = piece("P", "p");
+  const time = piece("OUTPUT", "output");
+  const config = { inspectionMs: null, holdMs, minSolveMs: 0 };
+  bindTouch(
+    target,
+    (input) => {
+      inputs.push(input);
+      state = reduceTimer(state, input, config).state;
+    },
+    () => state.phase,
+    { mouseOn: "output", mouseGround: "main", holdMs: () => holdMs },
+  );
+  const emit = (
+    type: string,
+    at: number,
+    x: number,
+    fields: Record<string, unknown> = {},
+  ) => {
+    const event = new Event(type, { cancelable: true });
+    for (const [key, value] of Object.entries({
+      pointerId: 1,
+      timeStamp: at,
+      pointerType: "mouse",
+      button: 0,
+      isPrimary: true,
+      clientX: x,
+      clientY: 50,
+      target: page.elementFromPoint(x),
+      ...fields,
+    }))
+      Object.defineProperty(event, key, { value });
+    target.dispatchEvent(event);
+    return event;
+  };
+  return {
+    inputs,
+    emit,
+    line,
+    time,
+    phase: () => state.phase,
+    tick: (at: number) => {
+      state = reduceTimer(state, { type: "tick", at }, config).state;
+    },
+    focusField: () => {
+      active = { tagName: "INPUT", type: "text" };
+    },
+    select: () => {
+      selected = true;
+    },
+    selected: () => selected,
+  };
+}
+test("the mouse holds on the empty ground as on the time", () => {
+  const { emit, tick, phase } = onStage();
+  expect(emit("pointerdown", 10, 60).defaultPrevented).toBe(true);
+  expect(phase()).toBe("holding");
+  tick(400);
+  expect(phase()).toBe("ready");
+  emit("pointerup", 410, 60);
+  expect(phase()).toBe("running");
+});
+test("a mouse press on a control, just beside one or on a line of text holds nothing", () => {
+  const { inputs, emit, line } = onStage();
+  emit("pointerdown", 10, 220);
+  emit("pointerdown", 20, 190);
+  emit("pointerdown", 30, 262);
+  emit("pointerdown", 40, 60, { target: line });
+  expect(inputs).toEqual([]);
+  emit("pointerdown", 50, 270);
+  expect(inputs).toEqual([{ type: "press", at: 50 }]);
+});
+test("a right click on the ground, with the button or with Control, holds nothing", () => {
+  const { inputs, emit } = onStage();
+  emit("pointerdown", 10, 60, { button: 2 });
+  emit("pointerdown", 20, 60, { button: 1 });
+  emit("pointerdown", 30, 60, { ctrlKey: true });
+  expect(inputs).toEqual([]);
+});
+test("a mouse press that is dragged before it arms lets go; an armed one goes on", () => {
+  const { emit, tick, phase } = onStage();
+  emit("pointerdown", 10, 60);
+  emit("pointermove", 60, 65);
+  expect(phase()).toBe("holding");
+  emit("pointermove", 280, 70);
+  expect(phase()).toBe("idle");
+  emit("pointerup", 500, 90);
+  expect(phase()).toBe("idle");
+  emit("pointerdown", 1_000, 60);
+  tick(1_400);
+  emit("pointermove", 1_500, 90);
+  emit("pointerup", 1_600, 90);
+  expect(phase()).toBe("running");
+});
+test("the press that brings the window forward holds nothing, on the time neither", () => {
+  const { inputs, emit, time } = onStage();
+  emit("focus", 1_000, 0);
+  // The press is stamped when the button went down, a moment before the focus it caused.
+  emit("pointerdown", 995, 60);
+  emit("pointerdown", 1_005, 60, { target: time });
+  expect(inputs).toEqual([]);
+  emit("pointerdown", 1_400, 60);
+  expect(inputs).toEqual([{ type: "press", at: 1_400 }]);
+});
+test("a mouse press on the ground that leaves a field or clears a selection does only that", () => {
+  const field = onStage();
+  field.focusField();
+  field.emit("pointerdown", 10, 60);
+  expect(field.inputs).toEqual([]);
+  const text = onStage();
+  text.select();
+  text.emit("pointerdown", 10, 60);
+  expect(text.inputs).toEqual([]);
+  expect(text.selected()).toBe(false);
+  text.emit("pointerdown", 600, 60);
+  expect(text.inputs).toEqual([{ type: "press", at: 600 }]);
+});
 test("a pen is a timer input", () => {
   const { inputs, emit } = setup();
   emit("pointerdown", 1, 10, { pointerType: "pen" });

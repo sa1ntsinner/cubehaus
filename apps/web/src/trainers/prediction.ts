@@ -87,9 +87,11 @@ export function predictTask(
   turns: number,
 ): PredictTask {
   const top = ["", "U", "U2", "U'"][((turns % 4) + 4) % 4] as string;
-  const afterAlg = `${heldAlg(inverse(pll))} ${top}`;
+  // A chosen writing can finish tilted. Restore its hold before reversing
+  // it so the inverse starts on the last layer, even after an x or z.
+  const afterAlg = `${inverse(heldAlg(pll))} ${top}`;
   const after = cubeState(3, afterAlg);
-  const before = cubeState(3, heldAlg(`${afterAlg} ${inverse(oll)}`));
+  const before = cubeState(3, `${afterAlg} ${inverse(heldAlg(oll))}`);
   return {
     view: viewOfState(before),
     answer: cornersOf(after),

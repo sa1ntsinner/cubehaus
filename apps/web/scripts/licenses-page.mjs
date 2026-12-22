@@ -49,7 +49,29 @@ function entry(pkg) {
 
 /** /licenses: the app's licence, its code, and the notices of what it ships. */
 export function licensesPage(packages = thirdParty()) {
-  const list = packages.map(entry).join("\n");
+  // The Gen4 driver is bundled from source, outside the dependency tree.
+  const source = readFileSync(
+    new URL("../../../packages/hardware/src/gan-cube.ts", import.meta.url),
+    "utf8",
+  );
+  const notice = source
+    .split("*/", 1)[0]
+    .split("\n")
+    .slice(1)
+    .map((line) => line.replace(/^ \* ?/, ""))
+    .join("\n")
+    .trim();
+  const list = [
+    ...packages,
+    {
+      name: "gan-web-bluetooth / smartcube-web-bluetooth",
+      versions: [],
+      license: "MIT",
+      text: notice,
+    },
+  ]
+    .map(entry)
+    .join("\n");
   const fontList = fontFamilies
     .map(
       ([name, file]) =>

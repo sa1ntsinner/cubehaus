@@ -297,10 +297,10 @@ const screens: Screen[] = [
     },
   },
   {
-    name: "a solve's reconstruction under its comment",
+    name: "a solve with its reconstruction",
     open: async (page) => {
       await page.goto(at("recon"));
-      await expect(part(page, "recon-summary")).toBeVisible();
+      await expect(part(page, "solve-recon")).toBeVisible();
     },
   },
   {

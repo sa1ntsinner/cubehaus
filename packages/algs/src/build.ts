@@ -11,10 +11,11 @@ import REVIEW from "./candidates/review-search.json";
 import SHIPPED_BEFORE from "./candidates/shipped-before.json";
 import { collCases } from "./coll";
 import { collWords } from "./collwords";
-import { type Metrics, metricsOf, tidy } from "./metrics";
+import { metricsOf, tidy } from "./metrics";
 import { noteFor } from "./notes";
 import { rank } from "./rank";
 import { layerSetups } from "./setup-build";
+import type { TrainerCaseData } from "./types";
 import {
   caseOf,
   memberState,
@@ -29,12 +30,7 @@ import {
  * picture and its recognition notes. Execution ranking happens after that, using
  * the AUF from the picture. Test and build time only.
  */
-export type BuiltAlg = {
-  setup?: string;
-  moves: string;
-  auf: number;
-  metrics: Metrics;
-};
+export type BuiltAlg = TrainerCaseData["algs"][number];
 export type BuiltCase = {
   id: string;
   label: string;

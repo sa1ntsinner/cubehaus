@@ -66,6 +66,9 @@ const isInspect = (value: string): value is Inspect =>
 
 /** Where the mouse may time as Space does: the large figure (DESIGN.md section 18). */
 const FIGURE = '[data-trainer="slow"] [data-part="slow-figure"]';
+/** The empty ground around it, where the mouse holds as on the figures. */
+const GROUND =
+  'main[data-trainers="slow"], [data-part="tr-task"][data-trainer="slow"], [data-part="slow-stage"]';
 
 /**
  * Slow turning (DESIGN.md section 14c): a scramble for the real cube and a metronome, one
@@ -333,7 +336,11 @@ export function Slow({ app, view, t }: TrainerProps) {
       window,
       (input) => latest.current.dispatch(input),
       () => machine.current.phase,
-      { mouseOn: FIGURE, holdMs: () => holdRef.current },
+      {
+        mouseOn: FIGURE,
+        mouseGround: GROUND,
+        holdMs: () => holdRef.current,
+      },
     );
     // Esc during an attempt lets go of it here and stays: heard before the screen's own
     // Esc (back to the timer), which waits for a key nobody took.

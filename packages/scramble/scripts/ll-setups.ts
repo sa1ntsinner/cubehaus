@@ -263,10 +263,13 @@ for (const [kind, cases] of sets)
   for (const c of cases) {
     const id = `${kind}-${c.id.slice(c.id.lastIndexOf("-") + 1)}`;
     wanted.set(id, c.label);
-    for (const a of c.algs) {
-      const moves = a.moves.replaceAll("2'", "2").trim();
-      if (plain.test(moves)) banned.add(trimU(invert(moves)));
-    }
+    // A rotated writing can replace a plain one in the list. Keep the
+    // inverse of the plain spelling out of the drill as well.
+    for (const a of c.algs)
+      for (const word of [a.moves, ...(a.aliases ?? [])]) {
+        const moves = word.replaceAll("2'", "2").trim();
+        if (plain.test(moves)) banned.add(trimU(invert(moves)));
+      }
   }
 
 // The shortest, the easier turns first (B and D turns are the awkward ones), spread

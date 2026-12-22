@@ -1,4 +1,5 @@
 import type { TimerInput, TimerPhase } from "@cubehaus/timer";
+import { onGround } from "./ground";
 import { isInteractive, isNoTimer, isScrubTouch } from "./target";
 
 /** How long after a timing touch ends its click may still come (iOS sends it at once). */
@@ -20,6 +21,16 @@ const CONTROL_GUARD_MS = 150;
  */
 const SWIPE_PX = 12;
 const SWIPE_WITHIN_MS = 250;
+/**
+ * The mouse's own: moved this far before the hold has armed, the press is a drag and ends
+ * there. A little more than a trackpad's pointer shifts as it is pressed down.
+ */
+const DRAG_PX = 8;
+/**
+ * The press that brings the window forward from another app arrives together with the
+ * window's focus, and only brings it forward.
+ */
+const WINDOW_PRESS_MS = 150;
 
 export function bindTouch(
   target: EventTarget,
@@ -29,9 +40,15 @@ export function bindTouch(
     /**
      * Where the mouse may time as a finger does: a press on what this selector finds
      * starts, holds and arms like Space, and while running a press anywhere that is not a
-     * control stops. Elsewhere the mouse stays a mouse (selecting text, opening menus).
+     * control stops. Elsewhere, `mouseGround` apart, the mouse stays a mouse (selecting
+     * text, opening menus).
      */
     mouseOn?: string;
+    /**
+     * The empty ground around it, by the stage's own elements: a press on one of them
+     * itself, clear of every control, holds as one on the figures (input/ground.ts).
+     */
+    mouseGround?: string;
     /**
      * The hold time of this attempt. At 0 every touch arms as it lands, so a finger on
      * inspection's Cancel is the button's alone (a tap cancels) and never the timer's.
@@ -62,6 +79,8 @@ export function bindTouch(
     at: number;
     inspection: boolean;
   } | null = null;
+  // When the window was last brought forward.
+  let focusedAt = Number.NEGATIVE_INFINITY;
   // What came down last. A click is the mouse's own only after the mouse's press: iOS
   // calls the click a finger leaves behind a mouse's (`pointerType: "mouse"`, seen in the
   // iPhone app on iOS 27.2), so the click's own word for it says nothing.
@@ -71,10 +90,21 @@ export function bindTouch(
     lastDown = pointer.pointerType;
     if (pointer.pointerType === "mouse") {
       if (options.mouseOn === undefined || pointer.button !== 0) return;
-      const onTime =
-        (pointer.target as Element | null)?.closest?.(options.mouseOn) != null;
-      if (getPhase() === "running" ? isInteractive(pointer.target) : !onTime)
-        return;
+      if (getPhase() === "running") {
+        if (isInteractive(pointer.target)) return;
+      } else {
+        // Control and a click is the Mac's right click.
+        if (pointer.ctrlKey || pointer.timeStamp - focusedAt < WINDOW_PRESS_MS)
+          return;
+        const onTime =
+          (pointer.target as Element | null)?.closest?.(options.mouseOn) !=
+          null;
+        if (
+          !onTime &&
+          !(options.mouseGround && onGround(pointer, options.mouseGround))
+        )
+          return;
+      }
     } else if (pointer.pointerType !== "touch" && pointer.pointerType !== "pen")
       return;
     // isPrimary is per pointer type; only that type can have stale contacts. A contact
@@ -159,17 +189,20 @@ export function bindTouch(
     const pointer = event as PointerEvent;
     if (!fromRest || pointerId === null || pointer.pointerId !== pointerId)
       return;
+    const mouse = pointerType === "mouse";
     const elapsed = pointer.timeStamp - fromRest.at;
     if (
-      elapsed > SWIPE_WITHIN_MS ||
-      (fromRest.inspection && elapsed >= (options.holdMs?.() ?? 300))
+      mouse
+        ? getPhase() === "ready"
+        : elapsed > SWIPE_WITHIN_MS ||
+          (fromRest.inspection && elapsed >= (options.holdMs?.() ?? 300))
     ) {
       fromRest = null;
       return;
     }
     const dx = pointer.clientX - fromRest.x;
     const dy = pointer.clientY - fromRest.y;
-    if (Math.hypot(dx, dy) < SWIPE_PX) return;
+    if (Math.hypot(dx, dy) < (mouse ? DRAG_PX : SWIPE_PX)) return;
     const inspection = fromRest.inspection;
     fromRest = null;
     pointerId = null;
@@ -277,6 +310,10 @@ export function bindTouch(
     quiet.clear();
     claimed.clear();
   };
+  const focus = (event: Event) => {
+    focusedAt = event.timeStamp;
+  };
+  target.addEventListener("focus", focus);
   target.addEventListener("pointerdown", down);
   target.addEventListener("pointermove", move);
   target.addEventListener("pointerup", finish);
@@ -290,6 +327,7 @@ export function bindTouch(
   target.addEventListener("click", click, { capture: true });
   return () => {
     target.removeEventListener("swipeclaim", claim);
+    target.removeEventListener("focus", focus);
     target.removeEventListener("pointerdown", down);
     target.removeEventListener("pointermove", move);
     target.removeEventListener("pointerup", finish);

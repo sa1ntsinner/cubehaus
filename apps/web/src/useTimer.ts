@@ -559,9 +559,11 @@ export function useTimer(options: {
         timer.dispatch(input, "touch");
       },
       () => timer.state.phase,
-      // A press on the large time with the mouse works as Space (DESIGN.md section 18).
+      // A mouse's press on the large time or the empty ground around it works as Space
+      // (DESIGN.md section 18).
       {
         mouseOn: 'main[data-timer-surface] > output[data-part="time"]',
+        mouseGround: "main[data-timer-surface]",
         holdMs: () => latest.current.settings.holdMs,
       },
     );

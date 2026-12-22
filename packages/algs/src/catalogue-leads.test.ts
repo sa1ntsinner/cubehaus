@@ -27,7 +27,10 @@ test("all indexed public alternatives still have their case and preferred execut
     const c = byId.get(id);
     if (id.startsWith("f2l-")) {
       expect(
-        [...(c?.algs ?? []), ...(c?.retiredAlgs ?? [])].map((a) => a.moves),
+        [...(c?.algs ?? []), ...(c?.retiredAlgs ?? [])].flatMap((a) => [
+          a.moves,
+          ...(a.aliases ?? []),
+        ]),
         id,
       ).toContain(moves[0]);
       continue;

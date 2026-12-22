@@ -2,6 +2,7 @@ import { cubeState } from "@cubehaus/cube";
 import { segments } from "./segments";
 
 export type Trace = {
+  timingQuality?: "cube-clock";
   moves: readonly string[];
   offsets: readonly number[];
   ms: number;

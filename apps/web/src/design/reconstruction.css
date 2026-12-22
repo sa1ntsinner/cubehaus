@@ -5,7 +5,7 @@
  * colour is the theme's own; a move has the colour it has in a scramble.
  */
 
-/* ---- in the solve window: the comment, and the reconstruction or the word that opens it ---- */
+/* ---- under one's own scramble: the reconstruction, or the word that opens it ---- */
 [data-part="solve-window-notes"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -14,14 +14,7 @@
   row-gap: var(--s2);
   min-width: 0;
 }
-/* The way into the editor: a compact plate beside the comment's field (controls.css). */
-/* Alone, the comment reaches the window's far edge, as what stands under it does. */
-[data-part="solve-window-notes"]
-  > [data-part="solve-window-comment"]:not(
-    :has(+ [data-action="recon-open"]:not([data-part]))
-  ) {
-  grid-column: 1 / -1;
-}
+/* The way into the editor: a compact plate (controls.css). */
 [data-part="solve-window-notes"] > [data-action="recon-open"]:not([data-part]) {
   align-self: center;
 }

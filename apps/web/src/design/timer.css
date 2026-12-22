@@ -1186,14 +1186,12 @@ main > [data-part="last-actions"] {
 [data-part="last-actions"] > [data-action="undo"]:disabled {
   display: none;
 }
-/* A set penalty's word and line take its meaning's hue, here and in the solve window. */
-:is([data-part="penalty"], [data-part="solve-penalty"])
-  [data-part="plate-list"][data-value="plus2"] {
+/* A set penalty's word and line take its meaning's hue. */
+[data-part="penalty"] [data-part="plate-list"][data-value="plus2"] {
   --on-ink: var(--warn);
   --on-line: var(--warn);
 }
-:is([data-part="penalty"], [data-part="solve-penalty"])
-  [data-part="plate-list"][data-value="dnf"] {
+[data-part="penalty"] [data-part="plate-list"][data-value="dnf"] {
   --on-ink: var(--error);
   --on-line: var(--error);
 }

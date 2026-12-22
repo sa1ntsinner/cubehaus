@@ -1380,7 +1380,7 @@ export function Settings({
                   oll: "OLL / OLLCP",
                   coll: "COLL / CMLL",
                   f2l: "F2L",
-                  ls: "LS",
+                  ls: "WV",
                 }[id],
               ),
             )}

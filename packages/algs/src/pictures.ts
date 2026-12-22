@@ -31,10 +31,11 @@ const ROW_PLACES = [6, 7, 8, 8, 5, 2, 2, 1, 0, 0, 3, 6];
  * The top edges are always oriented here and say nothing, so they are `x` too: with them
  * the top colour's cross filled every tile and 26 tiles looked alike at 60 px. 21 letters,
  * as the OLL pictures. The pair is where the slot picture shows a top place in a colour
- * that is not the top's.
+ * that is not the top's. VLS has edges to orient too, so there they stay as they are.
  */
 export function lastSlotTop(c: TrainerCaseData, turns = 0): string {
   const { top, slot } = lastSlotPictures(c, turns);
+  if (c.id.startsWith("vls-")) return top;
   const pair = (place: number) => !/[Ux]/.test(slot[place] ?? "U");
   return [...top]
     .map((letter, i) => {

@@ -1048,6 +1048,91 @@ for (const { viewport, touch } of [
     await page.close();
   });
 
+// A comment of more than a line ran over Analysis and under the penalty on a phone on its
+// side, and a scramble of three lines pushed the averages out (2026-12-22).
+test("on its side a long comment and a long scramble push nothing out of a solve's window", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    viewport: { width: 568, height: 320 },
+    ...mobile,
+  });
+  await page.goto("/?state=solve-window");
+  const field = page.locator('textarea[name="solve-comment"]');
+  await expect(field).toBeVisible();
+  // Another system's letters are a hair wider: the scramble takes a third line, or a fourth.
+  const scramble = page.locator('[data-part="solve-window-scramble"]');
+  await scramble.evaluate((line) => {
+    line.style.letterSpacing = "0.6px";
+  });
+  await expect
+    .poll(() =>
+      scramble.evaluate((line) =>
+        Math.round(
+          line.getBoundingClientRect().height /
+            Number.parseFloat(getComputedStyle(line).lineHeight),
+        ),
+      ),
+    )
+    .toBeGreaterThanOrEqual(3);
+  const laid = () =>
+    page.locator('[data-part="solve-window-box"]').evaluate((box) => {
+      const get = (selector: string) => {
+        const found = box.querySelector<HTMLElement>(selector);
+        if (!found) throw new Error(selector);
+        return found;
+      };
+      const rect = (selector: string) => get(selector).getBoundingClientRect();
+      const text = get('textarea[name="solve-comment"]');
+      const style = getComputedStyle(text);
+      const lines =
+        (text.clientHeight -
+          Number.parseFloat(style.paddingTop) -
+          Number.parseFloat(style.paddingBottom)) /
+        Number.parseFloat(style.lineHeight);
+      const body = get('[data-part="solve-window-body"]');
+      const comment = rect('[data-part="solve-window-comment"]');
+      const advice = rect('[data-part="solve-advice"]');
+      const choices = rect('[data-part="solve-window-choices"]');
+      const time = rect('[data-part="solve-window-time"]');
+      const picture = rect('[data-part="solve-window-picture"] svg');
+      const out: string[] = [];
+      if (body.scrollHeight > body.clientHeight + 1) out.push("solve spills");
+      if (text.getBoundingClientRect().bottom > comment.bottom + 0.5)
+        out.push("comment leaves its field");
+      if (comment.bottom > advice.top) out.push("comment over Analysis");
+      if (advice.bottom > choices.top) out.push("Analysis over the penalty");
+      if (choices.bottom > innerHeight) out.push("penalty under the edge");
+      if (time.left < box.getBoundingClientRect().left) out.push("time cut");
+      if (time.right > picture.left) out.push("time over the picture");
+      if (Math.abs(lines - Math.round(lines)) > 0.06)
+        out.push(`${lines} lines of the comment`);
+      return out;
+    });
+  for (const comment of [
+    "Lost the last pair",
+    "Lost the last pair, found it again in the back slot",
+    "Lost the last pair, found it again in the back slot, then a slow OLL. ".repeat(
+      4,
+    ),
+  ]) {
+    await field.fill(comment);
+    // Open, it has the column to itself.
+    await expect(
+      page.locator('[data-part="solve-window-choices"]'),
+    ).toBeHidden();
+    await field.press("Enter");
+    await expect(
+      page.locator('[data-part="solve-window-choices"]'),
+    ).toBeVisible();
+    await expect.poll(laid).toEqual([]);
+  }
+  await expect(
+    page.locator('[data-part="solve-window-comment"]'),
+  ).toHaveAttribute("data-more", "");
+  await page.close();
+});
+
 stored(
   "a compact desktop keeps navigation clear of the penalty controls",
   async ({ page }) => {

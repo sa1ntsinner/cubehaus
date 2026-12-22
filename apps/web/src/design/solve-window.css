@@ -949,7 +949,7 @@ dialog[data-window]::backdrop {
   [data-part="solve-window-box"]:has(> [data-part="solve-window-notes"]) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
-    column-gap: var(--s5);
+    gap: var(--s2) var(--s5);
     overflow: hidden;
   }
   [data-part="solve-window-box"]:has(> [data-part="solve-window-notes"]) {
@@ -971,5 +971,99 @@ dialog[data-window]::backdrop {
     > [data-part="solve-window-choices"] {
       grid-area: 3 / 2;
     }
+  }
+  /* The averages on one line under the time and the picture, not stacked beside it: a
+     scramble of three lines still leaves the solve whole (2026-12-22). */
+  [data-part="solve-window-box"]:has(> [data-part="solve-window-notes"])
+    > [data-part="solve-window-body"]:has(> [data-part="solve-window-result"]) {
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: var(--s1) var(--s3);
+    > [data-part="solve-window-scramble"] {
+      margin-block-end: var(--s2);
+    }
+    > [data-part="solve-window-result"] {
+      display: contents;
+    }
+    > [data-part="solve-window-result"] > * {
+      grid-column: 1 / -1;
+      justify-self: center;
+      text-align: center;
+    }
+    &:has(> [data-part="solve-window-picture"])
+      > [data-part="solve-window-result"]
+      > :is([data-part="solve-window-time"], [data-part="time-note"]) {
+      grid-column: 1;
+    }
+    > [data-part="solve-window-picture"] {
+      grid-column: 2;
+    }
+    > [data-part="solve-window-picture"]:nth-child(2) {
+      grid-row: 1 / span 2;
+    }
+    > [data-part="solve-window-picture"]:nth-child(3) {
+      grid-row: 2 / span 2;
+    }
+  }
+  /* The comment takes the room its neighbours leave, in whole lines, and never lies over
+     them: a longer one scrolls in its own field and stands whole while it is open. */
+  [data-part="solve-window-notes"]:has(> [data-part="solve-window-comment"]) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--s2);
+    > :is([data-part="recon-summary"], [data-part="solve-advice"]) {
+      flex: none;
+      margin-block: 0;
+    }
+    > [data-part="solve-window-comment"] {
+      flex: 0 1 auto;
+      grid-template-rows: minmax(0, 1fr);
+      min-height: 44px;
+    }
+    /* A pixel over: its height is set in whole ones, its lines are not. */
+    > [data-part="solve-window-comment"] > textarea {
+      max-height: calc(
+        round(down, 100% - 2 * var(--s2) + 1px, 1lh) +
+        2 *
+        var(--s2)
+      );
+    }
+    /* More under the last line in sight: its end fades, and nothing shows under it. */
+    > [data-part="solve-window-comment"][data-more] > textarea {
+      mask:
+        linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 1lh - var(--s2))
+        no-repeat,
+        linear-gradient(to right, #000 60%, transparent) 0
+        calc(100% - var(--s2)) / 100% 1lh no-repeat;
+    }
+  }
+  /* Open, it has the column: the penalty and the rest come back when it is left. */
+  [data-part="solve-window-box"][data-typing] {
+    > [data-part="solve-window-notes"] {
+      grid-row: 2 / 4;
+    }
+    > [data-part="solve-window-notes"]
+      > :not([data-part="solve-window-comment"]),
+    > [data-part="solve-window-choices"] {
+      display: none;
+    }
+  }
+}
+/* The narrowest of them: the penalty's plates give a little, so the mistake stands on
+   their line, and the result and its picture do, so they stand clear of each other. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 599px) {
+  [data-part="solve-window-body"]
+    [data-part="solve-window-time"]:not([data-long]) {
+    font-size: 44px;
+  }
+  [data-part="solve-window-body"] > [data-part="solve-window-picture"] {
+    width: 101px;
+    height: 76px;
+  }
+  [data-part="solve-window-choices"]
+    > [data-look="segmented"][data-part="solve-penalty"][data-size]
+    [data-part="plate-option"] {
+    padding-inline: var(--s2);
   }
 }

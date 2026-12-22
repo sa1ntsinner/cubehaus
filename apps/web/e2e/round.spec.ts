@@ -207,6 +207,21 @@ for (const size of [
     await context.close();
   });
 
+test("a tap right after a flick over the timer is a tap", async ({
+  browser,
+}) => {
+  // Chromium took it for the touch that stops a moving page (feel/still-ground.ts).
+  const size = { width: 390, height: 844 };
+  const { context, page } = await phone(browser, size, { state: "session" });
+  const cdp = await context.newCDPSession(page);
+  const sessions = action(page, "session-switch");
+  await expect(sessions).toBeEnabled();
+  await drag(cdp, size, -160);
+  await sessions.tap();
+  await expect(sessions).toHaveAttribute("aria-expanded", "true");
+  await context.close();
+});
+
 test("whatever is taller than its room scrolls under a finger on the surface", async ({
   browser,
 }) => {

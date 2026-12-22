@@ -1,0 +1,69 @@
+/**
+ * A tap right after a flick over ground that does not scroll.
+ *
+ * Where `touch-action: none` keeps the page still (the timer, a drill that all fits),
+ * Chromium still turns a quick drag into a fling of its own, one that moves nothing. Until
+ * that fling has died down, up to half a second, it takes the next touch for the one that
+ * stops a moving page: the control under it gets its pointer events and no click. On a
+ * phone a flick over the drill followed by a tap on Start did nothing.
+ *
+ * A move that the page takes for itself makes no fling. So a finger that comes down on
+ * such ground and sets off has its moves taken, for that one touch and only there: a
+ * listener that may hold a move back slows every scroll it lies on. Safari and the iPhone
+ * app click such a tap as they are, and keep their moves untouched.
+ */
+
+/** Shorter than this a move may still be a tap, which keeps its click. */
+const DRAG_PX = 12;
+
+/** Whether nothing pans under a finger here: `touch-action` counts up to the nearest scroller. */
+function isStill(from: Element): boolean {
+  for (let node: Element | null = from; node; node = node.parentElement) {
+    const { touchAction, overflowX, overflowY } = getComputedStyle(node);
+    if (touchAction === "none") return true;
+    if (/auto|scroll/.test(`${overflowX} ${overflowY}`)) return false;
+  }
+  return false;
+}
+
+export function installStillGround(doc: Document): void {
+  // Only WebKit has gesture events of its own.
+  if ("GestureEvent" in globalThis) return;
+  doc.addEventListener(
+    "touchstart",
+    (event) => {
+      const ground = event.target;
+      const start = event.changedTouches[0];
+      // A slider is moved by the browser itself, from these same moves.
+      if (
+        !(ground instanceof Element) ||
+        !start ||
+        event.touches.length !== 1 ||
+        ground.closest("input, textarea, select") ||
+        !isStill(ground)
+      )
+        return;
+      const move = (moved: Event) => {
+        const touch = (moved as TouchEvent).touches[0];
+        if (
+          touch &&
+          moved.cancelable &&
+          Math.hypot(
+            touch.clientX - start.clientX,
+            touch.clientY - start.clientY,
+          ) >= DRAG_PX
+        )
+          moved.preventDefault();
+      };
+      const end = () => {
+        ground.removeEventListener("touchmove", move);
+        ground.removeEventListener("touchend", end);
+        ground.removeEventListener("touchcancel", end);
+      };
+      ground.addEventListener("touchmove", move, { passive: false });
+      ground.addEventListener("touchend", end);
+      ground.addEventListener("touchcancel", end);
+    },
+    { capture: true, passive: true },
+  );
+}

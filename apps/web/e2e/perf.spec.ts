@@ -9,7 +9,7 @@ import {
   test,
 } from "@playwright/test";
 import { performanceSolve } from "../src/testing/performance-data";
-import { choose, keyboardSolve } from "./helpers";
+import { choose, chooseExercise, keyboardSolve } from "./helpers";
 
 const count = 100_000;
 const listSelector = '[data-part="solves"]';
@@ -96,7 +96,7 @@ test("the xcross worker and trainer navigation at 6x CPU throttle", async ({
         "six",
       ]);
       const started = performance.now();
-      await page.getByRole("tab", { name: "Guide", exact: true }).click();
+      await chooseExercise(page, "guide");
       await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
       passes.push({
         rate,

@@ -125,9 +125,10 @@
   align-self: center;
   margin-inline-start: 0;
 }
-/* The shortest phone has no line to spare: where the two do not fit one line, the title
+/* The shortest phone, and any on its side, has no line to spare: where the two do not fit one line, the title
    alone, whole; the open list says the rest. */
-@media (max-width: 359px) and (max-height: 600px) {
+@media (max-width: 359px) and (max-height: 600px),
+  (orientation: landscape) and (max-height: 500px) {
   [data-part="solve-advice"][data-lines]
     :is([data-action="advice-open"], [data-part="advice-head"]) {
     display: flex;

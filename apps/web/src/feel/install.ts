@@ -1,12 +1,14 @@
 /**
  * The touch feel for the whole document, started once (main.tsx): sheets that a finger
- * can pull away (sheet.ts) and the haptics that belong to plain controls, a toggle and a
- * destructive word, read from the markup so no control needs wiring of its own. The
- * timer's own moments (start, stop, a best) and the gestures' play from their code.
+ * can pull away (sheet.ts), a tap that follows a flick (still-ground.ts) and the haptics
+ * that belong to plain controls, a toggle and a destructive word, read from the markup so
+ * no control needs wiring of its own. The timer's own moments (start, stop, a best) and
+ * the gestures' play from their code.
  */
 import { isTyping } from "../input/target";
 import { haptic } from "./haptics";
 import { installSheets } from "./sheet";
+import { installStillGround } from "./still-ground";
 
 /** A control that switches something on or off, or picks one of a row. */
 const TOGGLES =
@@ -38,6 +40,7 @@ export function installFeel(doc: Document): void {
     { capture: true, passive: true },
   );
   installSheets(doc);
+  installStillGround(doc);
   doc.addEventListener(
     "click",
     (event) => {

@@ -1017,7 +1017,14 @@ function Comment({
     const fit = () => {
       area.style.height = "auto";
       area.style.height = `${area.scrollHeight}px`;
+      more();
     };
+    // On a short screen it may hold fewer lines than it has: say that there are more.
+    const more = () =>
+      area.parentElement?.toggleAttribute(
+        "data-more",
+        area.scrollHeight - area.clientHeight - area.scrollTop > 1,
+      );
     fit();
     // The prefix grows with the text size, which comes after the first frame on a phone:
     // the field is measured again then, so no line of the comment is cut.
@@ -1025,7 +1032,14 @@ function Comment({
     if (!prefix) return;
     const watch = new ResizeObserver(fit);
     watch.observe(prefix);
-    return () => watch.disconnect();
+    const room = new ResizeObserver(more);
+    room.observe(area);
+    area.addEventListener("scroll", more, { passive: true });
+    return () => {
+      watch.disconnect();
+      room.disconnect();
+      area.removeEventListener("scroll", more);
+    };
   }, [value]);
   return (
     <label
@@ -1054,6 +1068,8 @@ function Comment({
         onBlur={(blur) => {
           setDraft(null);
           onTyping(false);
+          // Read from its start again, where it is longer than its field.
+          blur.currentTarget.scrollTop = 0;
           // Kept as written, its lines too; only the empty room round it goes.
           if (blur.currentTarget.value === before.current) return;
           const next = keptComment(blur.currentTarget.value);

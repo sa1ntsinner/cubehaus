@@ -111,7 +111,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 10,
           "regrips": 0,
           "score": 27
-        }
+        },
+        "setup": "U L2 U' L y' L' U L U' L' U L U' L' U L y U' L' U L2"
       }
     ],
     "recognise": {
@@ -150,7 +151,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 9,
           "regrips": 4,
           "score": 27.5
-        }
+        },
+        "setup": "U' L U L' U L U' L' U' L2 F L' U' L' U L F' U' L'"
       }
     ],
     "recognise": {
@@ -176,7 +178,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 7,
           "regrips": 3,
           "score": 22.5
-        }
+        },
+        "setup": "U' D L' U' L U D' L2 U L' U L U' L U' L2"
       }
     ],
     "recognise": {
@@ -202,7 +205,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 7,
           "regrips": 3,
           "score": 22.5
-        }
+        },
+        "setup": "U L2 U L' U L' U' L U' L2 D U' L' U L D'"
       },
       {
         "moves": "L' U' L y L2 u L' U L U' L u' L2",
@@ -215,7 +219,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 7,
           "regrips": 0,
           "score": 18.5
-        }
+        },
+        "setup": "y L2 u L' U L' U' L u' L2 y' L' U L"
       }
     ],
     "recognise": {
@@ -267,7 +272,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 7,
           "regrips": 3,
           "score": 22.5
-        }
+        },
+        "setup": "U2 D L2 U' L U' L U L' U L2 D' U L U' L'"
       },
       {
         "moves": "L U L' y' L2 u' L U' L' U L' u L2",
@@ -280,7 +286,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 7,
           "regrips": 0,
           "score": 18.5
-        }
+        },
+        "setup": "U' y' L2 u' L U' L U L' u L2 y L U' L'"
       }
     ],
     "recognise": {
@@ -306,7 +313,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 6,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "U2 L2 U2 L U2 L2 U2 L2 U2 L U2 L2"
       }
     ],
     "recognise": {
@@ -334,7 +342,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 3,
           "score": 16
-        }
+        },
+        "setup": "U' R U' L' U R' U2 L U' L' U2 L"
       }
     ],
     "recognise": {
@@ -373,7 +382,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 5,
           "regrips": 2,
           "score": 19.5
-        }
+        },
+        "setup": "U2 L' U R U' L z' L2 U' L U L2 U' z"
       }
     ],
     "recognise": {
@@ -399,7 +409,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 7,
           "score": 23
-        }
+        },
+        "setup": "U R U' L U2 R' U L' R U' L U2 R' U L'"
       },
       {
         "moves": "R U' L U2 R' U L' R U' L U2 R' U L'",
@@ -412,7 +423,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 7,
           "score": 23
-        }
+        },
+        "setup": "U L U' R U2 L' U R' L U' R U2 L' U R'"
       }
     ],
     "recognise": {
@@ -438,7 +450,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 7,
           "score": 23
-        }
+        },
+        "setup": "U' L' U R' U2 L U' R L' U R' U2 L U' R"
       },
       {
         "moves": "L' U R' U2 L U' R L' U R' U2 L U' R",
@@ -451,7 +464,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 7,
           "score": 23
-        }
+        },
+        "setup": "U' R' U L' U2 R U' L R' U L' U2 R U' L"
       }
     ],
     "recognise": {
@@ -477,7 +491,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 8,
           "regrips": 4,
           "score": 24
-        }
+        },
+        "setup": "U2 L U' L' U' L U L D L' U' L D' L' U2 L'"
       },
       {
         "moves": "L U2 L' U2 L F' L' U' L U L F L2",
@@ -490,7 +505,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 7,
           "regrips": 4,
           "score": 21.5
-        }
+        },
+        "setup": "U2 L2 F' L' U' L' U L F L' U2 L U2 L'"
       }
     ],
     "recognise": {
@@ -583,7 +599,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 5,
           "regrips": 0,
           "score": 15.5
-        }
+        },
+        "setup": "z' U2 L U L U' L' U' L' U' L U' z"
       },
       {
         "moves": "L U' L U L U L U' L' U' L2",
@@ -596,7 +613,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 6,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "U2 L2 U L U L' U' L' U' L' U L'"
       },
       {
         "moves": "L2 U' L' U' L U L U L U' L",
@@ -622,7 +640,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 5,
           "regrips": 0,
           "score": 15.5
-        }
+        },
+        "setup": "U2 z' U' L U' L' U' L' U' L U L U2 z"
       }
     ],
     "recognise": {
@@ -650,7 +669,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 6,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "U L2 U' L' U' L U L U L U' L"
       },
       {
         "moves": "L2 U L U L' U' L' U' L' U L'",
@@ -663,7 +683,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 6,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "U' L U' L U L U L U' L' U' L2"
       },
       {
         "moves": "L' U' L U' L U L2 U L U' L U' L'",
@@ -676,7 +697,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 7,
           "regrips": 0,
           "score": 16.5
-        }
+        },
+        "setup": "U L U L' U L' U' L2 U' L' U L' U L"
       }
     ],
     "recognise": {
@@ -704,7 +726,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 8,
           "regrips": 0,
           "score": 23
-        }
+        },
+        "setup": "x' U' L' U L U2 L' U' L U' L' U2 L U x U' L U L'"
       },
       {
         "moves": "L U2 L' U2 R' U L z' L' U L' U' L D' L' U",
@@ -717,7 +740,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 7,
           "regrips": 4,
           "score": 25
-        }
+        },
+        "setup": "z' U' L D L' U L U' L z L' U' R U2 L U2 L'"
       }
     ],
     "recognise": {
@@ -743,7 +767,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 7,
           "regrips": 4,
           "score": 23.5
-        }
+        },
+        "setup": "U2 L' U' L U' L R U2 L' U' L U2 R' U L2 U L"
       },
       {
         "moves": "F' L' U L U L' U' L F L' U' L U L F' L' F",
@@ -756,7 +781,8 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "left": 8,
           "regrips": 6,
           "score": 29
-        }
+        },
+        "setup": "U F' L F L' U' L' U L F' L' U L U' L' U' L F"
       }
     ],
     "recognise": {

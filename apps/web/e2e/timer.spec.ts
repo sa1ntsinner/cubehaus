@@ -144,6 +144,31 @@ test("holds, readies, runs and stops using Space", { tag: "@smoke" }, async ({
   await page.keyboard.up("Space");
 });
 
+// The figures of a result are set apart from a running time's (each 1 in a span of its own),
+// and they leave the page as a hold begins: a touch must land on the time, which stays, or
+// the timer never hears the finger go.
+test("a press on any figure of a result lands on the time itself", async ({
+  page,
+}) => {
+  await page.goto("/?state=stopped&lang=en");
+  const time = page.locator('main > output[data-part="time"]');
+  await expect(time).toHaveText("11.28");
+  const ones = time.locator('[data-part="time-one"]');
+  await expect(ones).toHaveCount(2);
+  const hit = await ones.evaluateAll((parts) =>
+    parts.map((part) => {
+      const box = part.getBoundingClientRect();
+      return (
+        document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
+        ) === part.parentElement
+      );
+    }),
+  );
+  expect(hit).toEqual([true, true]);
+});
+
 test("a short hold, Meta+Space and Control+Space leave the timer idle", async ({
   page,
 }) => {
@@ -511,7 +536,7 @@ test.describe("split timing", () => {
   test("times three parts by keyboard and touch, then shows them in the solve", async ({
     page,
   }) => {
-    await page.goto("/#/settings/session");
+    await page.goto("/#/settings/timer");
     await choose(page.locator("#setting-splits"), "three");
     await expect(page.locator("#setting-splits")).toHaveAttribute(
       "data-value",
@@ -715,11 +740,7 @@ test("Multi-Blind's running time is whole seconds whatever the running display",
   page,
 }) => {
   await page.goto("/#/settings/timer");
-  const hundredths = page.locator(
-    '[data-part="setting-running-choice"] [role="radio"][data-value="hundredths"]',
-  );
-  await hundredths.click();
-  await expect(hundredths).toHaveAttribute("aria-checked", "true");
+  await choose(page.locator("#setting-running"), "hundredths");
   await page.evaluate(() => {
     location.hash = "#/";
   });

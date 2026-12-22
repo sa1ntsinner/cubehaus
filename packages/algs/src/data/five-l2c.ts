@@ -33,7 +33,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U' 3R U2 3R' U' Rw' U2"
       },
       {
         "moves": "Rw U Rw' U Rw U' Rw' U Rw U Rw'",
@@ -46,7 +47,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "Rw U' 3R U2 3R' U' Rw' U'"
       },
       {
         "moves": "Rw U Rw' U Rw U Rw' U Rw U Rw'",
@@ -59,7 +61,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "Rw U' 3R U2 3R' U' Rw' U2"
       },
       {
         "moves": "Rw U Rw' U Rw U2 Rw' U' Rw U' Rw'",
@@ -72,7 +75,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "Rw U' 3R U2 3R' U' Rw' U"
       },
       {
         "moves": "Rw U Rw' U' Rw U Rw' U Rw U2 Rw'",
@@ -85,7 +89,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "Rw U' 3R U2 3R' U' Rw' U"
       }
     ],
     "retiredAlgs": [
@@ -100,7 +105,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "Rw U' 3R U2 3R' U' Rw'"
       }
     ],
     "recognise": null,
@@ -142,7 +148,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U2 Rw' U' Rw U' Rw' U2"
       },
       {
         "moves": "F Rw U' Rw' U' Rw U2 Rw'",
@@ -155,7 +162,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 1,
           "score": 11.5
-        }
+        },
+        "setup": "Rw U2 Rw' U' Rw U' Rw' U'"
       },
       {
         "moves": "Rw U' Lw' U Rw' U' Lw",
@@ -168,7 +176,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 2,
           "regrips": 3,
           "score": 13
-        }
+        },
+        "setup": "Rw U2 Rw' U' Rw U' Rw' U'"
       }
     ],
     "recognise": null,
@@ -210,7 +219,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U2 Rw' U Rw U Rw' U2"
       }
     ],
     "recognise": null,
@@ -252,7 +262,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U Rw' U2 Rw U Rw' U"
       }
     ],
     "recognise": null,
@@ -294,7 +305,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 6.5
-        }
+        },
+        "setup": "Rw U' Rw' U' Rw U' Rw' U'"
       }
     ],
     "recognise": null,
@@ -336,7 +348,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U2 Rw' U' Rw U2 Rw' U'"
       },
       {
         "moves": "Rw' U2 Rw' U2 Rw' U2 Rw' U' Rw'",
@@ -349,7 +362,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 11.5
-        }
+        },
+        "setup": "Rw U2 Rw' U' Rw U2 Rw'"
       }
     ],
     "recognise": null,
@@ -391,7 +405,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U2 Rw' U Rw U2 Rw' U"
       },
       {
         "moves": "Rw' U2 Rw' U2 Rw' U2 Rw' U Rw'",
@@ -404,7 +419,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 11.5
-        }
+        },
+        "setup": "Rw U2 Rw' U Rw U2 Rw'"
       }
     ],
     "recognise": null,
@@ -446,7 +462,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 6.5
-        }
+        },
+        "setup": "Rw U Rw' U Rw U Rw' U"
       }
     ],
     "recognise": null,
@@ -517,7 +534,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U Rw' U Rw U' Rw' U'"
       }
     ],
     "recognise": null,
@@ -559,7 +577,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U' Rw' U Rw U' Rw' U Rw U' Rw' U2"
       },
       {
         "moves": "Rw U' Rw' U Rw U' Rw' U Rw U' Rw'",
@@ -572,7 +591,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "Rw U' Rw' U Rw U' Rw' U Rw U' Rw'"
       },
       {
         "moves": "Rw U' Rw' U' Rw U' Rw' U Rw U2 Rw'",
@@ -585,7 +605,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "Rw U' Rw' U Rw U' Rw' U Rw U' Rw' U'"
       },
       {
         "moves": "Rw U Rw' U Rw U Rw' U' Rw U2 Rw'",
@@ -598,7 +619,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "Rw U' Rw' U Rw U' Rw' U Rw U' Rw' U"
       },
       {
         "moves": "Rw U Rw' U Rw U Rw' U2 Rw U' Rw'",
@@ -611,7 +633,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 14
-        }
+        },
+        "setup": "Rw U' Rw' U Rw U' Rw' U Rw U' Rw' U2"
       }
     ],
     "recognise": null,
@@ -653,7 +676,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U' Rw' U' Rw U Rw' U"
       }
     ],
     "recognise": null,
@@ -724,7 +748,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U2 Rw' U' Rw U Rw' U2"
       }
     ],
     "recognise": null,
@@ -766,7 +791,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U2 Rw' U' 3R U2 3R'"
       },
       {
         "moves": "Rw U2 Rw' U2 Rw U Rw'",
@@ -779,7 +805,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U2 Rw' U' 3R U2 3R' U2"
       },
       {
         "moves": "Rw U' 3R U' Rw' U 3R'",
@@ -792,7 +819,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U2 Rw' U' 3R U2 3R' U'"
       }
     ],
     "recognise": null,
@@ -834,7 +862,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 2,
           "regrips": 3,
           "score": 13
-        }
+        },
+        "setup": "Rw U Rw' U' Rw U Rw' U2"
       }
     ],
     "recognise": null,
@@ -876,7 +905,8 @@ export const FIVE_L2C: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9
-        }
+        },
+        "setup": "Rw U2 Rw' U Rw U' Rw' U2"
       }
     ],
     "recognise": null,

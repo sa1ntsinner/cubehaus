@@ -21,23 +21,31 @@ main[data-part="competition"] > * {
   margin-bottom: 0;
 }
 
-/* ---- before a run: the puzzle and Start, side by side in the middle ---- */
+/* ---- before a run: the puzzle, the rounds and Start, one under another in the middle ---- */
 [data-part="comp-start"] {
   flex: 1 0 auto;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  align-content: center;
   gap: var(--s4);
   padding-block: var(--s6);
 }
-/* One round or five: a row of its own over the puzzle and Start. */
-[data-part="comp-length-row"] {
-  flex: 1 1 100%;
-  display: flex;
-  justify-content: center;
-  margin-bottom: var(--s3);
+[data-part="comp-start"] > [data-action="competition-event"] {
+  height: 56px;
+  padding-inline: var(--s5) var(--s4);
+  font-size: calc(22px * var(--ts, 1));
+}
+[data-part="comp-start"]
+  > :is([data-action="competition-start"], [data-action="competition-rooms"]) {
+  box-sizing: border-box;
+  width: min(100%, 17rem);
+}
+[data-part="comp-start"] > [data-action="competition-start"] {
+  margin-top: var(--s4);
+}
+[data-part="comp-start"] > [data-action="competition-rooms"] {
+  margin-top: calc(-1 * var(--s2));
 }
 
 /* ---- the round: where it stands, its five times ---- */

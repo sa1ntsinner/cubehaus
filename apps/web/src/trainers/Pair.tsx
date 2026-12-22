@@ -13,11 +13,11 @@ import {
 } from "react";
 import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
-import { Segmented } from "../screens/Segmented";
 import { readTyped } from "./fronts";
 import { LOG, pairAttempt } from "./log";
 import { type Placed, PlacePicker } from "./PlacePicker";
 import { Player } from "./Player";
+import { Foot, giveKeysBack, Room, usePhone } from "./Round";
 import {
   chance,
   FrontPick,
@@ -96,6 +96,8 @@ export function Pair({ app, view, t }: TrainerProps) {
   const crossRequest = useRef<symbol | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
+  const phone = usePhone();
+  const [piece, setPiece] = useState<"corner" | "edge">("corner");
   const [corner, setCorner] = useState<Placed>(EMPTY);
   const [edge, setEdge] = useState<Placed>(EMPTY);
   const [pick, setPick] = useState<Slot | null>(null);
@@ -172,6 +174,7 @@ export function Pair({ app, view, t }: TrainerProps) {
 
   /** The answer's state, cleared for a scramble newly on screen. */
   function reset() {
+    setPiece("corner");
     setCorner(EMPTY);
     setEdge(EMPTY);
     setPick(null);
@@ -333,6 +336,9 @@ export function Pair({ app, view, t }: TrainerProps) {
       ),
     );
   };
+  // A pair on a phone is asked in two steps, its corner and then its edge: the drawings of
+  // both do not fit one screen.
+  const stepped = phone && level === "pair" && !done;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (loading) return;
@@ -352,6 +358,11 @@ export function Pair({ app, view, t }: TrainerProps) {
       const right = onScreen.pairs[pick].length === shortest;
       record(right, right);
     } else {
+      if (stepped && piece === "corner" && corner.place !== null) {
+        setNote(null);
+        setPiece("edge");
+        return;
+      }
       if (
         (askCorner && corner.place === null) ||
         (askEdge && edge.place === null)
@@ -465,235 +476,258 @@ export function Pair({ app, view, t }: TrainerProps) {
     >
       {/* The task; while the next one loads, the last one stands busy in its place. */}
       <form data-part="tr-body" onSubmit={submit} inert={loading}>
-        <div data-part="tr-top">
-          <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
-          {level !== "after" && (
-            <p data-part="tr-cross">
-              <span data-part="tr-label">{t.p.cross}</span>
-              <span data-part="tr-moves">{onScreen.cross.join(" ")}</span>
-              {!done &&
-                (onScreen.cross !== onScreen.shortest ? (
-                  <button
-                    type="button"
-                    data-action="tr-shortest"
-                    data-look="word"
-                    onClick={() => changeCross(onScreen.shortest)}
-                  >
-                    {t.p.shortest}
-                  </button>
-                ) : (
-                  !owning && (
+        <Room>
+          <div data-part="tr-top">
+            <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
+            {level !== "after" && (
+              <p data-part="tr-cross">
+                <span data-part="tr-label">{t.p.cross}</span>
+                <span data-part="tr-moves">{onScreen.cross.join(" ")}</span>
+                {!done &&
+                  (onScreen.cross !== onScreen.shortest ? (
                     <button
                       type="button"
-                      data-action="tr-own"
+                      data-action="tr-shortest"
                       data-look="word"
-                      onClick={() => setOwning(true)}
+                      onClick={() => changeCross(onScreen.shortest)}
                     >
-                      {t.p.own}
+                      {t.p.shortest}
                     </button>
-                  )
-                ))}
-            </p>
-          )}
-          {owning && !done && (
-            <div data-part="tr-own">
-              <FrontPick
-                holding={holding}
-                choice={frontChoice ?? "any"}
-                found={null}
-                onChange={setFrontChoice}
-                t={t}
-              />
-              <input
-                data-part="tr-field"
-                type="text"
-                aria-label={t.p.ownField}
-                autoCapitalize="off"
-                autoCorrect="off"
-                autoComplete="off"
-                spellCheck={false}
-                value={ownText}
-                // biome-ignore lint/a11y/noAutofocus: opened by the person's own press.
-                autoFocus
-                onChange={(event) => setOwnText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  event.preventDefault();
-                  applyOwn();
-                }}
-              />
-              <button
-                type="button"
-                data-action="tr-own-use"
-                data-look="plate"
-                onClick={applyOwn}
-              >
-                {t.p.useOwn}
-              </button>
-            </div>
-          )}
-        </div>
-        <div data-part="tr-main">
-          <div data-part="tr-left" />
-          {hidden ? (
-            <div data-part="tr-stage">
-              <p data-part="tr-hidden">{t.cubeHidden}</p>
-            </div>
-          ) : (
-            <Player
-              key={`${round}/${visit}/${done}/${level}`}
-              held={onScreen.held}
-              moves={moves}
-              faces={onScreen.faces}
-              marked={marked}
-              label={t.cube(t.colour[onScreen.faces.D])}
-              words={t.player}
-              controls={done}
-              startAt={startAt}
-              autoPlay={done}
-            />
-          )}
-          <div data-part="tr-aside">
-            <p data-part="tr-ask">
-              {choosing
-                ? t.p.ask[level]
-                : level === "pair"
-                  ? t.p.ask.pair
-                  : t.p.ask[onScreen.piece]}
-              {!choosing && (
-                <span data-part="tr-pair-mark">
-                  {askCorner && !askEdge && <Swatch face={onScreen.faces.D} />}
-                  <Swatch
-                    face={onScreen.faces[onScreen.slot[0] as Face]}
-                    name={pairName(onScreen.slot)}
-                  />
-                  <Swatch face={onScreen.faces[onScreen.slot[1] as Face]} />
-                </span>
-              )}
-            </p>
-            {choosing ? (
-              (level !== "after" || seen === "after" || done) && (
-                <fieldset data-part="tr-pairs" aria-label={t.p.ask[level]}>
-                  {SLOTS.map((slot) => (
-                    <button
-                      key={slot}
-                      type="button"
-                      data-action="tr-pair"
-                      data-slot={slot}
-                      aria-pressed={pick === slot}
-                      aria-label={
-                        done
-                          ? `${pairName(slot)}, ${onScreen.pairs[slot].length}`
-                          : pairName(slot)
-                      }
-                      data-right={
-                        done && onScreen.pairs[slot].length === shortest
-                          ? ""
-                          : undefined
-                      }
-                      data-wrong={
-                        done &&
-                        pick === slot &&
-                        onScreen.pairs[slot].length !== shortest
-                          ? ""
-                          : undefined
-                      }
-                      disabled={done}
-                      onClick={() => {
-                        setPick(slot);
-                        setNote(null);
-                      }}
-                    >
-                      <Swatch face={onScreen.faces[slot[0] as Face]} />
-                      <Swatch face={onScreen.faces[slot[1] as Face]} />
-                      {done && (
-                        <span data-part="tr-count">
-                          {onScreen.pairs[slot].length}
-                        </span>
-                      )}
-                    </button>
+                  ) : (
+                    !owning && (
+                      <button
+                        type="button"
+                        data-action="tr-own"
+                        data-look="word"
+                        onClick={() => setOwning(true)}
+                      >
+                        {t.p.own}
+                      </button>
+                    )
                   ))}
-                </fieldset>
-              )
-            ) : (
-              <div data-part="tr-pickers">
-                {askCorner && (
-                  <PlacePicker
-                    kind="corner"
-                    value={corner}
-                    onChange={(next) => {
-                      setCorner(next);
-                      setNote(null);
-                    }}
-                    faces={onScreen.faces}
-                    colour="D"
-                    t={t}
-                    right={done ? rightCorner : undefined}
-                  />
-                )}
-                {askEdge && (
-                  <PlacePicker
-                    kind="edge"
-                    value={edge}
-                    onChange={(next) => {
-                      setEdge(next);
-                      setNote(null);
-                    }}
-                    faces={onScreen.faces}
-                    colour={edgeColour}
-                    t={t}
-                    right={done ? rightEdge : undefined}
-                  />
-                )}
+              </p>
+            )}
+            {owning && !done && (
+              <div data-part="tr-own">
+                <FrontPick
+                  holding={holding}
+                  choice={frontChoice ?? "any"}
+                  found={null}
+                  onChange={setFrontChoice}
+                  t={t}
+                />
+                <input
+                  data-part="tr-field"
+                  type="text"
+                  aria-label={t.p.ownField}
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={ownText}
+                  // biome-ignore lint/a11y/noAutofocus: opened by the person's own press.
+                  autoFocus
+                  onChange={(event) => setOwnText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    event.preventDefault();
+                    applyOwn();
+                  }}
+                />
+                <button
+                  type="button"
+                  data-action="tr-own-use"
+                  data-look="plate"
+                  onClick={applyOwn}
+                >
+                  {t.p.useOwn}
+                </button>
               </div>
             )}
           </div>
-        </div>
-        <div data-part="tr-line">
-          <div data-part="tr-verdict" role="status">
-            {done && choosing && pick && (
-              <p>
-                {onScreen.pairs[pick].length === shortest
-                  ? t.p.bestRight(pairName(pick), shortest)
-                  : t.p.bestWrong(
-                      pairName(bestSlot),
-                      shortest,
-                      onScreen.pairs[pick].length,
-                    )}
+          <div data-part="tr-main">
+            <div data-part="tr-left" />
+            {hidden ? (
+              <div data-part="tr-stage">
+                <p data-part="tr-hidden">{t.cubeHidden}</p>
+              </div>
+            ) : (
+              <Player
+                key={`${round}/${visit}/${done}/${level}`}
+                held={onScreen.held}
+                moves={moves}
+                faces={onScreen.faces}
+                marked={marked}
+                label={t.cube(t.colour[onScreen.faces.D])}
+                words={t.player}
+                controls={done}
+                startAt={startAt}
+                autoPlay={done}
+              />
+            )}
+            <div data-part="tr-aside">
+              <p data-part="tr-ask">
+                {choosing
+                  ? t.p.ask[level]
+                  : stepped
+                    ? t.p.ask[piece]
+                    : level === "pair"
+                      ? t.p.ask.pair
+                      : t.p.ask[onScreen.piece]}
+                {!choosing && (
+                  <span data-part="tr-pair-mark">
+                    {askCorner &&
+                      (!askEdge || (stepped && piece === "corner")) && (
+                        <Swatch face={onScreen.faces.D} />
+                      )}
+                    <Swatch
+                      face={onScreen.faces[onScreen.slot[0] as Face]}
+                      name={pairName(onScreen.slot)}
+                    />
+                    <Swatch face={onScreen.faces[onScreen.slot[1] as Face]} />
+                  </span>
+                )}
               </p>
-            )}
-            {done && !choosing && (
-              <>
-                {askCorner && (
-                  <p>
-                    {t.p.verdict[state(corner, rightCorner)]}{" "}
-                    {pieceLine(
-                      t.p.corner,
-                      tracked.corner.after,
-                      "D",
-                      rightCorner.facing,
-                    )}
-                  </p>
-                )}
-                {askEdge && (
-                  <p>
-                    {t.p.verdict[state(edge, rightEdge)]}{" "}
-                    {pieceLine(
-                      t.p.edge,
-                      tracked.edge.after,
-                      edgeColour,
-                      rightEdge.facing,
-                    )}
-                  </p>
-                )}
-              </>
-            )}
+              {choosing ? (
+                (level !== "after" || seen === "after" || done) && (
+                  <fieldset data-part="tr-pairs" aria-label={t.p.ask[level]}>
+                    {SLOTS.map((slot) => (
+                      <button
+                        key={slot}
+                        type="button"
+                        data-action="tr-pair"
+                        data-slot={slot}
+                        aria-pressed={pick === slot}
+                        aria-label={
+                          done
+                            ? `${pairName(slot)}, ${onScreen.pairs[slot].length}`
+                            : pairName(slot)
+                        }
+                        data-right={
+                          done && onScreen.pairs[slot].length === shortest
+                            ? ""
+                            : undefined
+                        }
+                        data-wrong={
+                          done &&
+                          pick === slot &&
+                          onScreen.pairs[slot].length !== shortest
+                            ? ""
+                            : undefined
+                        }
+                        disabled={done}
+                        onClick={() => {
+                          setPick(slot);
+                          setNote(null);
+                        }}
+                      >
+                        <Swatch face={onScreen.faces[slot[0] as Face]} />
+                        <Swatch face={onScreen.faces[slot[1] as Face]} />
+                        {done && (
+                          <span data-part="tr-count">
+                            {onScreen.pairs[slot].length}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </fieldset>
+                )
+              ) : (
+                <div data-part="tr-pickers">
+                  {askCorner && (!stepped || piece === "corner") && (
+                    <PlacePicker
+                      kind="corner"
+                      value={corner}
+                      onChange={(next) => {
+                        setCorner(next);
+                        if (
+                          stepped &&
+                          next.place !== null &&
+                          next.facing !== null
+                        )
+                          setPiece("edge");
+                        setNote(null);
+                      }}
+                      faces={onScreen.faces}
+                      colour="D"
+                      t={t}
+                      right={done ? rightCorner : undefined}
+                    />
+                  )}
+                  {askEdge && (!stepped || piece === "edge") && (
+                    <PlacePicker
+                      kind="edge"
+                      value={edge}
+                      onChange={(next) => {
+                        setEdge(next);
+                        setNote(null);
+                      }}
+                      faces={onScreen.faces}
+                      colour={edgeColour}
+                      t={t}
+                      right={done ? rightEdge : undefined}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-          <p data-part="tr-said" role="status">
-            {note}
-          </p>
-        </div>
+          <div data-part="tr-line">
+            <div data-part="tr-verdict" role="status">
+              {done && choosing && pick && (
+                <p>
+                  {onScreen.pairs[pick].length === shortest
+                    ? t.p.bestRight(pairName(pick), shortest)
+                    : t.p.bestWrong(
+                        pairName(bestSlot),
+                        shortest,
+                        onScreen.pairs[pick].length,
+                      )}
+                </p>
+              )}
+              {done && !choosing && (
+                <>
+                  {askCorner && (
+                    <p>
+                      {t.p.verdict[state(corner, rightCorner)]}{" "}
+                      {pieceLine(
+                        t.p.corner,
+                        tracked.corner.after,
+                        "D",
+                        rightCorner.facing,
+                      )}
+                    </p>
+                  )}
+                  {askEdge && (
+                    <p>
+                      {t.p.verdict[state(edge, rightEdge)]}{" "}
+                      {pieceLine(
+                        t.p.edge,
+                        tracked.edge.after,
+                        edgeColour,
+                        rightEdge.facing,
+                      )}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+            <p data-part="tr-said" role="status">
+              {note}
+            </p>
+          </div>
+        </Room>
         <div data-part="tr-actions" data-look="plates">
+          {stepped && piece === "edge" && (
+            <button
+              type="button"
+              data-action="tr-back-to-corner"
+              data-look="plate"
+              onClick={() => setPiece("corner")}
+            >
+              {t.p.corner}
+            </button>
+          )}
           <button
             ref={main}
             type="submit"
@@ -702,7 +736,7 @@ export function Pair({ app, view, t }: TrainerProps) {
             data-weight="primary"
             aria-keyshortcuts="Space"
           >
-            {done
+            {done || (stepped && piece === "corner")
               ? t.next
               : level === "after" && seen !== "after"
                 ? t.p.show(seconds)
@@ -710,43 +744,68 @@ export function Pair({ app, view, t }: TrainerProps) {
           </button>
         </div>
       </form>
-      <div data-part="tr-options">
-        <Segmented
-          part="train-show"
-          options={LEVELS}
-          value={level}
-          label={t.p.level}
-          name={(id) => t.p.levels[id]}
-          onChange={setLevel}
-          item={(id) => ({ "data-action": "tr-level", "data-level": id })}
-        />
-        {level === "after" && (
-          <div data-part="tr-choices">
-            <Choice
-              value={look}
-              data-action="tr-look"
-              aria-label={t.p.look}
-              onChange={(next) => setLook(next as Look)}
-            >
-              {LOOKS.map((id) => (
-                <option key={id} value={id}>
-                  {`${t.p.look}: ${t.p.lookTime(Number(id))}`}
-                </option>
-              ))}
-            </Choice>
-          </div>
-        )}
-      </div>
-      <ProgressLine
-        attempts={attempts}
-        caseId={level}
-        t={t}
-        say={(figures) => [
-          choosing ? t.rightRate(figures.rate) : t.p.placedRate(figures.rate),
-          ...(choosing || figures.full === null
-            ? []
-            : [t.p.fullRate(figures.full)]),
+      <Foot
+        label={t.setUp}
+        lead={[
+          {
+            label: t.p.level,
+            control: (
+              <Choice
+                value={level}
+                data-look="menu"
+                data-action="tr-level"
+                data-level={level}
+                aria-label={t.p.level}
+                onChange={(next) => {
+                  const found = LEVELS.find((each) => each === next);
+                  if (found) setLevel(found);
+                  giveKeysBack();
+                }}
+              >
+                {LEVELS.map((id) => (
+                  <option key={id} value={id}>
+                    {t.p.levels[id]}
+                  </option>
+                ))}
+              </Choice>
+            ),
+          },
+          level === "after"
+            ? {
+                label: t.p.look,
+                control: (
+                  <Choice
+                    value={look}
+                    data-look="menu"
+                    data-action="tr-look"
+                    aria-label={t.p.look}
+                    onChange={(next) => setLook(next as Look)}
+                  >
+                    {LOOKS.map((id) => (
+                      <option key={id} value={id}>
+                        {t.p.lookTime(Number(id))}
+                      </option>
+                    ))}
+                  </Choice>
+                ),
+              }
+            : null,
         ]}
+        figures={
+          <ProgressLine
+            attempts={attempts}
+            caseId={level}
+            t={t}
+            say={(figures) => [
+              choosing
+                ? t.rightRate(figures.rate)
+                : t.p.placedRate(figures.rate),
+              ...(choosing || figures.full === null
+                ? []
+                : [t.p.fullRate(figures.full)]),
+            ]}
+          />
+        }
       />
     </section>
   );

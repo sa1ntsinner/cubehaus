@@ -15,28 +15,37 @@ const external = (v: { source: string }) =>
   v.source.startsWith("list") || v.source === "cc0" || v.source === "tracker";
 const manifest = [];
 const coverage = [];
-for (const set of [...baseSets, ...Object.keys(layerCounts)]) {
+for (const set of [...baseSets, ...Object.keys(layerCounts), "sb"]) {
   const file = `${set}.json`;
   const body = readFileSync(new URL(file, out), "utf8");
   const data = JSON.parse(body) as Catalogue;
   const layer = Object.hasOwn(layerCounts, set);
-  const original = layer
-    ? []
-    : data.set === "ollcp"
-      ? await loadOllcp()
-      : await loadTrainerSet(data.set);
+  const original =
+    layer || set === "sb"
+      ? []
+      : data.set === "ollcp"
+        ? await loadOllcp()
+        : await loadTrainerSet(data.set);
   const { cases } = data;
   if (String(data.set) !== set || cases.length !== data.expected)
     throw Error(set);
   writeFileSync(new URL(file, release), body);
   const { cases: _, ...meta } = data;
   const counts = cases.map((c) => ({
-    outsideFamilies: c.families.filter((f) => f.variants.every(external))
-      .length,
-    outsideFirst: external(
-      ranked(layer ? (set === "zbll" ? "pll" : "ls-right") : data.set, c)[0]
-        ?.variant ?? { source: "" },
-    ),
+    outsideFamilies: c.families.filter((f) =>
+      f.sourceCount === undefined
+        ? f.variants.every(external)
+        : f.sourceCount > 0 && f.variants.some((v) => !v.retired),
+    ).length,
+    outsideFirst:
+      c.families[0]?.sourceCount !== undefined
+        ? c.families[0].sourceCount > 0
+        : external(
+            ranked(
+              layer ? (set === "zbll" ? "pll" : "ls-right") : data.set,
+              c,
+            )[0]?.variant ?? { source: "" },
+          ),
     id: c.id,
     options: c.families.filter((f) => f.variants.some((v) => !v.retired))
       .length,

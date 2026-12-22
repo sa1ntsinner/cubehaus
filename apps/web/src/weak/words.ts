@@ -29,8 +29,7 @@ const en = {
   mark: (step: string) => `${step} cost time`,
   markFigure: (solves: number) =>
     solves === 1 ? "in 1 solve" : `in ${solves} solves`,
-  empty:
-    "Nothing yet. Spots come from Cross with your move count, Recognise, the F2L drill and marks on solves.",
+  empty: "Weak spots show up after a few drills.",
   thin: "Too few tries to judge yet: a spot needs five of the same.",
   clear: "Nothing stands out.",
   openTip: (name: string) => `${name} · Enter`,
@@ -58,8 +57,7 @@ const ru: WeakWords = {
   mark: (step: string) => `${step} стоил времени`,
   markFigure: (solves: number) =>
     `в ${solves} ${ruForm(solves, "сборке", "сборках", "сборках")}`,
-  empty:
-    "Пока пусто. Места берутся из «Креста» с числом ходов, распознавания, отработки F2L и отметок на сборках.",
+  empty: "Слабые места появятся после нескольких тренировок.",
   thin: "Пока мало попыток: место видно после пяти одинаковых.",
   clear: "Ничего не выделяется.",
   openTip: (name: string) => `${name} · Enter`,

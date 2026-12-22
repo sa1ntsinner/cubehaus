@@ -1,7 +1,6 @@
 import { eventInfo, formatAverage } from "@cubehaus/core";
 import { useMemo, useState } from "react";
 import type { Keymap } from "../keys/keymap";
-import { formatAxisTime } from "../progress-chart";
 import {
   Chart,
   Line,
@@ -145,7 +144,6 @@ export function ProgressCompetition({
               )
             }
             summary={c.saidSeries}
-            format={formatAxisTime}
             active={active}
             onActive={setActive}
             keymap={keymap}

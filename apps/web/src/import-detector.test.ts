@@ -103,6 +103,38 @@ test.each([
   });
 });
 
+test("a CSV time column keeps integer seconds with suffixes and DNF wrappers", async () => {
+  expect(
+    await read("time,scramble\n123,R\n123+2,U\nDNF(123),F\n123 DNF,B"),
+  ).toMatchObject({
+    sessions: [
+      {
+        solves: [
+          "123000 0 0 R",
+          "123000 1 0 U",
+          "123000 0 1 F",
+          "123000 0 1 B",
+        ],
+      },
+    ],
+  });
+});
+
+test("the plus2 column distinguishes written penalties from counts", async () => {
+  expect(await read("time,plus2\n12.34,+2\n12.34,+4\n12.34,2")).toMatchObject({
+    sessions: [{ solves: ["12340 1 0 ", "12340 2 0 ", "12340 2 0 "] }],
+  });
+});
+
+test("a time and DNF header takes priority over decimal commas", async () => {
+  expect(await read("time,dnf\n12,1\n13,0")).toMatchObject({
+    sessions: [{ solves: ["12000 0 1 ", "13000 0 0 "] }],
+  });
+  expect(await read("12,1\n13,0")).toMatchObject({
+    sessions: [{ solves: ["12100 0 0 ", "13000 0 0 "] }],
+  });
+});
+
 test("a plain list of times, one a line, keeps every penalty form", async () => {
   expect(
     await read(
@@ -124,6 +156,29 @@ test("a plain list of times, one a line, keeps every penalty form", async () => 
           "11020 1 0 ",
         ],
       },
+    ],
+  });
+});
+
+test("impossible calendar dates and clock fields are reported instead of rolling over", async () => {
+  expect(
+    await read(
+      [
+        "date,time",
+        "2025-02-29,9.00",
+        "20240431,10.00",
+        "2026-02-30T00:30:00+02:00,11.00",
+        "01.03.2026 12:75,12.00",
+        "2024-02-29T00:30:00+02:00,13.00",
+      ].join("\n"),
+    ),
+  ).toMatchObject({
+    sessions: [{ solves: ["13000 0 0 "] }],
+    issues: [
+      "1 invalid-row",
+      "2 invalid-row",
+      "3 invalid-row",
+      "4 invalid-row",
     ],
   });
 });

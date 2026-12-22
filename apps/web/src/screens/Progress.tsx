@@ -20,6 +20,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { AccountRow } from "../account/AccountRow";
 import type { AccountClient } from "../account/client";
@@ -39,13 +40,12 @@ import { DbFailure } from "../db/DbFailure";
 import { focusControl } from "../input/focus-intent";
 import { actionKey } from "../keys/keymap";
 import { backToTimer } from "../navigation";
+import { PLOT_RIGHT } from "../progress-chart";
 import {
   formatProgressDifference,
-  laterAtSameStart,
   type ProgressStat,
   progressEvents,
 } from "../progress-data";
-import { recentForm } from "../progress-form";
 import {
   progressMemoryKey,
   recallProgress,
@@ -70,18 +70,15 @@ import { ProgressTarget, useTarget } from "./ProgressTarget";
 import { ProgressTrend } from "./ProgressTrend";
 import {
   ProgressHours,
-  ProgressRecords,
   ProgressSpread,
-  ProgressSteady,
-  ProgressVolume,
   ProgressWarm,
   ProgressWeekdays,
 } from "./ProgressViews";
 import { Segmented } from "./Segmented";
 import { SolveWindow } from "./SolveWindow";
-import { Tabs } from "./Tabs";
 import "../design/progress.css";
-import { dateFormat, numberFormat } from "../intl";
+import type { CoachChart } from "../coach";
+import { dateFormat, numberFormat, plainYear } from "../intl";
 import type { SocialClient } from "../social/client";
 import { ProfileChip } from "../social/ProfileChip";
 import type { LocalStats } from "../social/stats";
@@ -153,7 +150,7 @@ function sampleWidth() {
   const pad = Math.min(96, Math.max(16, viewport * 0.05));
   const column = Math.min(1600, viewport - 2 * pad);
   const trend = viewport >= 1100 ? ((column - 48) * 2) / 3 : column;
-  return Math.max(1, Math.round(trend) - 52);
+  return Math.max(1, Math.round(trend) - PLOT_RIGHT);
 }
 
 const statWindows = { single: 1, ao5: 5, ao12: 12, ao100: 100 } as const;
@@ -183,6 +180,19 @@ function openSplitDrill(route: string, from: SplitReturn) {
   }
   window.addEventListener("hashchange", follow);
   location.hash = route;
+}
+
+/** Whether the page has its second column (progress.css draws it from the same width). */
+const wideQuery = "(min-width: 1100px)";
+function useWide() {
+  return useSyncExternalStore(
+    (changed) => {
+      const query = matchMedia(wideQuery);
+      query.addEventListener("change", changed);
+      return () => query.removeEventListener("change", changed);
+    },
+    () => matchMedia(wideQuery).matches,
+  );
 }
 
 export function Progress({
@@ -635,12 +645,11 @@ export function Progress({
       (loaded.model !== null && sameSolves(loaded.request, request)))
       ? loaded
       : undefined;
-  const [expanded, setExpanded] = useState(!!back);
   // splitSeries intentionally has no penalties. Read a bounded page with those
-  // flags for the comparison, and only while its chart is requested.
+  // flags for the comparison.
   const practiceId = practiceSession(
     scope,
-    expanded && view.settings.algorithms && !!parts?.length,
+    view.settings.algorithms && !!parts?.length,
   );
   const [practiceRead, setPracticeRead] = useState<{
     request: typeof splitRequest;
@@ -696,7 +705,7 @@ export function Progress({
     coach: Coach | null;
   }>();
   useEffect(() => {
-    if (!expanded || !reader || !modelKey) return;
+    if (!reader || !modelKey) return;
     let stale = false;
     let settled = false;
     const settle = (coach: Coach | null) => {
@@ -710,7 +719,7 @@ export function Progress({
       // save does not wait behind it.
       if (!settled) void reader.stopCoach(modelKey).catch(() => {});
     };
-  }, [reader, modelKey, coachScope, expanded]);
+  }, [reader, modelKey, coachScope]);
   const coach =
     coached && (coached.key === modelKey || coached.scope === coachScope)
       ? coached.coach
@@ -739,13 +748,20 @@ export function Progress({
         selected?.id,
       )
     : null;
-  const { numbers, dates } = useMemo(
+  const { numbers, dates, days } = useMemo(
     () => ({
       numbers: numberFormat(text.locale),
-      dates: dateFormat(text.locale, {
+      dates: plainYear(
+        dateFormat(text.locale, {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone,
+        }),
+      ),
+      days: dateFormat(text.locale, {
         day: "numeric",
         month: "short",
-        year: "numeric",
         timeZone,
       }),
     }),
@@ -812,28 +828,69 @@ export function Progress({
     settingStore,
   );
 
-  const whenTabs = whens.length > 1 && when && (
-    <Tabs
-      part="progress-when"
-      ids={whens}
-      selected={when}
-      label={labels.views.when}
-      name={(each) => labels[each]}
-      choose={setWhenPick}
-      item={(each) => ({ "data-action": "progress-when", "data-value": each })}
+  const whenChoice = whens.length > 1 && when && (
+    <Choice
+      data-look="menu"
+      data-size="compact"
+      data-action="progress-when"
+      value={when}
+      aria-label={labels.views.when}
+      onChange={(each) => setWhenPick(each as When)}
+    >
+      {whens.map((each) => (
+        <option key={each} value={each}>
+          {labels[each]}
+        </option>
+      ))}
+    </Choice>
+  );
+  const ru = text.language === "ru";
+  // A best of this year says its day and month alone; an older one its year too.
+  const shortDates = (at: number) =>
+    new Date(at).getFullYear() === new Date(now).getFullYear()
+      ? days.format(at)
+      : dates.format(at);
+  const ranged =
+    !!details &&
+    !!current?.record &&
+    details.count - current.first >= 2 &&
+    shownRanges(current.ranges).filter((each) =>
+      rangeOpen(current.ranges[each], details.count),
+    ).length > 1;
+  const wide = useWide();
+  // What is asked for seldom waits behind the page's last line: the days, and the splits
+  // and the cross colours of those who have them. Back from a drill it is open again.
+  const [more, setMore] = useState(!!back);
+  const run = details?.practice.currentRun?.days ?? 0;
+  const patterns = details?.coach && views && (
+    <ProgressCoach
+      coach={details.coach}
+      language={text.language}
+      format={{
+        time: (ms) => formatAverage(ms, { precision }),
+        count: (n) => numbers.format(n),
+      }}
+      trainers={view.settings.algorithms && !practice}
+      reveal={(chart) => {
+        if (chart === "warm" || chart === "hours" || chart === "weekdays")
+          setWhenPick(chart);
+        if (chart === "splits") setMore(true);
+      }}
+      charts={
+        new Set<CoachChart>([
+          ...(current?.record ? (["trend"] as const) : []),
+          ...(views.spread ? (["spread"] as const) : []),
+          ...whens,
+          ...(parts?.length ? (["splits"] as const) : []),
+        ])
+      }
     />
   );
-  const sideRecords =
-    details && views && views.records.length >= 3 ? views.records : null;
-  const hasSide = !!sideRecords || !!views?.steady;
-  const ru = text.language === "ru";
-  const form = useMemo(
-    () => recentForm(details?.recentTimes ?? [], target),
-    [details?.recentTimes, target],
-  );
-  const starts = details?.recentStarts ?? [];
-  const reviewIndex = form?.review ? starts.length - form.review.fromEnd : -1;
-  const reviewAt = starts[reviewIndex];
+  // One session is nothing to choose from: the row comes with the second.
+  const choosing =
+    (sessions?.length ?? 0) > 1 ||
+    view.folders.length > 0 ||
+    competitionCount > 0;
 
   return (
     <main data-no-timer data-part="progress" data-look="page">
@@ -861,7 +918,7 @@ export function Progress({
         <p data-part="progress-loading">{labels.loading}</p>
       )}
       {result?.model === null && <p role="alert">{labels.failed}</p>}
-      {sessions && (
+      {sessions && choosing && (
         <div data-part="progress-bar">
           <nav data-part="progress-events" aria-label={labels.solves}>
             {sessions.map(({ session, count }) => (
@@ -914,14 +971,6 @@ export function Progress({
                   >
                     {session.name}
                   </span>
-                  {count > 0 && (
-                    <>
-                      {" "}
-                      <data data-part="progress-event-count" value={count}>
-                        {numbers.format(count)}
-                      </data>
-                    </>
-                  )}
                 </span>
               </button>
             ))}
@@ -948,13 +997,7 @@ export function Progress({
                       competitionWords[text.language === "ru" ? "ru" : "en"]
                         .series
                     }
-                  </span>{" "}
-                  <data
-                    data-part="progress-event-count"
-                    value={competitionCount}
-                  >
-                    {numbers.format(competitionCount)}
-                  </data>
+                  </span>
                 </span>
               </button>
             )}
@@ -1021,11 +1064,6 @@ export function Progress({
                     ))}
                   </Choice>
                 )}
-                {details && details.count > 0 && mode !== "session" && (
-                  <span data-part="progress-scope-count">
-                    {labels.scope.count(details.count)}
-                  </span>
-                )}
               </div>
             )}
         </div>
@@ -1061,360 +1099,286 @@ export function Progress({
         <>
           {/* Am I getting faster, and what are my bests: the average on show over its
               trend at the left, the bests and the smaller lines at the right. */}
-          <div data-part="progress-top" data-side={hasSide || undefined}>
-            <section data-part="progress-now" aria-label={labels.scope.average}>
-              {current ? (
-                <>
-                  {kind === "time" ? (
-                    <Segmented
-                      part="progress-stats"
-                      size="compact"
-                      options={statNames}
-                      value={current.name as (typeof statNames)[number]}
-                      label={labels.scope.average}
-                      name={(name) => text[name]}
-                      onChange={(name) => {
-                        if (details.current[name] !== undefined) setStat(name);
-                      }}
-                      item={(name) => {
-                        const none = details.current[name] === undefined;
-                        return {
-                          "data-action": "progress-stat",
-                          "aria-disabled": none ? "true" : undefined,
-                          title: none
-                            ? labels.scope.needs(name, statWindows[name])
-                            : undefined,
-                        };
-                      }}
-                    />
-                  ) : (
-                    <span data-part="progress-average-name">
-                      {text[current.name]}
-                    </span>
-                  )}
-                  <data data-part="progress-average" value={current.value}>
-                    {average(current.value)}
-                  </data>
-                  {form && (
-                    <div data-part="progress-form">
-                      <span>
-                        {ru ? "Последние" : "Last"} {form.count}
-                        {form.dnf > 0 && <> · DNF {form.dnf}</>}
+          <div data-part="progress-top" data-count={details.count}>
+            <div data-part="progress-lead">
+              <section
+                data-part="progress-now"
+                aria-label={labels.scope.average}
+              >
+                {current ? (
+                  <>
+                    {kind === "time" ? (
+                      <Segmented
+                        part="progress-stats"
+                        size="compact"
+                        options={statNames}
+                        value={current.name as (typeof statNames)[number]}
+                        label={labels.scope.average}
+                        name={(name) => text[name]}
+                        onChange={(name) => {
+                          if (details.current[name] !== undefined)
+                            setStat(name);
+                        }}
+                        item={(name) => {
+                          const none = details.current[name] === undefined;
+                          return {
+                            "data-action": "progress-stat",
+                            "aria-disabled": none ? "true" : undefined,
+                            title: none
+                              ? labels.scope.needs(name, statWindows[name])
+                              : undefined,
+                          };
+                        }}
+                      />
+                    ) : (
+                      <span data-part="progress-average-name">
+                        {text[current.name]}
                       </span>
-                      <dl>
-                        <div>
-                          <dt>{ru ? "Медиана" : "Median"}</dt>
-                          <dd>{average(form.median)}</dd>
-                        </div>
-                        {form.delta !== null && (
-                          <div data-sign={signed(form.delta).sign}>
-                            <dt>{ru ? "К прошлым 50" : "vs. previous 50"}</dt>
-                            <dd>{signed(form.delta).label}</dd>
-                          </div>
-                        )}
-                        {target !== null && form.hits !== null ? (
-                          <div>
-                            <dt>
-                              {ru ? "Быстрее" : "Under"} {single(target)}
+                    )}
+                    <div data-part="progress-head">
+                      <data data-part="progress-average" value={current.value}>
+                        {average(current.value)}
+                      </data>
+                      <dl data-part="progress-deltas">
+                        {current.comparisons.map(({ key, delta }) => {
+                          const { sign, label } = signed(delta);
+                          // No difference is nothing to read: the ring on the line says
+                          // that this one is the best.
+                          if (sign === "same") return null;
+                          return (
+                            <div
+                              key={key}
+                              data-key={key}
+                              data-sign={sign}
+                              title={labels.against(
+                                key,
+                                text[current.name],
+                                average(current.value - delta),
+                              )}
+                            >
+                              <dt>{labels.since[key]}</dt>
+                              <dd>{label}</dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
+                    </div>
+                  </>
+                ) : (
+                  kind !== "multi" && (
+                    <p data-part="progress-needs">
+                      {labels.needs(kind === "moves" ? 3 : 5)}
+                    </p>
+                  )
+                )}
+              </section>
+              <div data-part="progress-main">
+                {/* One average is one dot in an empty plot: until there are two, say when
+                  the line starts. */}
+                {current?.record && details.count - current.first < 2 && (
+                  <p data-part="progress-needs">
+                    {labels.trendNeeds(current.first + 2)}
+                  </p>
+                )}
+                {current?.record && details.count - current.first >= 2 && (
+                  <ProgressTrend
+                    keymap={view.keymap}
+                    // What the model on show was asked, not the model's key: that holds the
+                    // history's revision, and a second read of the same chart would draw it
+                    // anew under the pointer.
+                    key={`${JSON.stringify(result?.request.scope)}-${result?.request.width}-${current.name}-${current.range}-${details.count}`}
+                    name={text[current.name]}
+                    series={details.series}
+                    trend={current}
+                    count={details.count}
+                    moves={kind === "moves"}
+                    precision={precision}
+                    getPoint={getPoint}
+                    dates={dates}
+                    shortDate={shortDates}
+                    numbers={numbers}
+                    labels={labels}
+                    goal={kind === "time" ? target : null}
+                    onOpen={
+                      app
+                        ? (point, from) =>
+                            void openBest(
+                              {
+                                name: current.name,
+                                at: point.startedAt,
+                                later: point.later,
+                              },
+                              from,
+                              false,
+                            )
+                        : undefined
+                    }
+                  />
+                )}
+                {/* Under the line, by the thumb: how much of the history it takes, and the
+                    time to beat, which the line draws as a level. One range that can
+                    draw (a short history) is no choice. */}
+                {(ranged || (kind === "time" && settingStore)) && (
+                  <div data-part="progress-foot">
+                    {ranged && current && (
+                      <span data-part="progress-range">
+                        <Choice
+                          data-look="menu"
+                          data-size="compact"
+                          data-action="progress-range"
+                          value={current.range}
+                          aria-label={labels.range.label}
+                          onChange={(value) => {
+                            const each = value as ProgressRange;
+                            setRange(each);
+                            try {
+                              localStorage.setItem(progressRangeKey, each);
+                            } catch {}
+                          }}
+                        >
+                          {/* A range that would draw the same solves as another is not
+                              offered. */}
+                          {shownRanges(current.ranges).map((each) => (
+                            <option
+                              key={each}
+                              value={each}
+                              disabled={
+                                !rangeOpen(current.ranges[each], details.count)
+                              }
+                            >
+                              {labels.range[each]}
+                            </option>
+                          ))}
+                        </Choice>
+                      </span>
+                    )}
+                    {kind === "time" && settingStore && (
+                      <ProgressTarget
+                        target={target}
+                        onTarget={setTarget}
+                        current={current?.value ?? null}
+                        recent={details.recent}
+                        today={details.today}
+                        dates={dates}
+                        labels={labels.target}
+                        precision={precision}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div data-part="progress-aside">
+              {(details.records.length > 0 || official) && (
+                <section
+                  data-part="progress-bests"
+                  aria-label={labels.views.bests}
+                >
+                  <h2>{labels.views.bests}</h2>
+                  {details.records.length > 0 && (
+                    <dl data-part="progress-pbs">
+                      {details.records.map((best) => {
+                        const { name, value, at } = best;
+                        const figure = (
+                          <>
+                            <data value={value}>
+                              {name === "single"
+                                ? single(value)
+                                : average(value)}
+                            </data>{" "}
+                            <time dateTime={localDayKey(at, timeZone)}>
+                              {shortDates(at)}
+                            </time>
+                          </>
+                        );
+                        const word = `${bestsId}-${name}`;
+                        return (
+                          <div key={name} data-name={name}>
+                            <dt id={word}>
+                              {name === "single" ? labels.single : text[name]}
                             </dt>
                             <dd>
-                              {form.hits} {ru ? "из" : "of"} {form.count}
+                              {/* The whole row is the press (progress.css): it opens
+                                the solve, or the average over its solves. */}
+                              {app ? (
+                                <button
+                                  type="button"
+                                  id={`${word}-figure`}
+                                  data-action="progress-best"
+                                  aria-haspopup="dialog"
+                                  aria-labelledby={`${word} ${word}-figure`}
+                                  onClick={(click) =>
+                                    void openBest(best, click.currentTarget)
+                                  }
+                                >
+                                  {figure}
+                                </button>
+                              ) : (
+                                figure
+                              )}
                             </dd>
-                          </div>
-                        ) : (
-                          <div>
-                            <dt>{ru ? "Средние 50 %" : "Middle 50%"}</dt>
-                            <dd>
-                              {single(form.low)}–{single(form.high)}
-                            </dd>
-                          </div>
-                        )}
-                      </dl>
-                      {expanded && (
-                        <details>
-                          <summary>
-                            {ru ? "Как считаем" : "How it’s calculated"}
-                          </summary>
-                          <p>
-                            {ru
-                              ? "Медиана берётся по последним 50 попыткам или меньше, если сессия короче. Нужно 12 результатов без DNF. В цели DNF считается промахом."
-                              : "The median uses up to 50 recent attempts with at least 12 finishes. DNF counts as a miss for your target."}
-                          </p>
-                          <p>
-                            {ru
-                              ? "После 100 попыток сравниваем две группы по 50. Если DNF стало больше, разницу не показываем."
-                              : "After 100 attempts we compare consecutive groups of 50. We hide the change if DNFs increased."}
-                          </p>
-                        </details>
-                      )}
-                    </div>
-                  )}
-                  {expanded && (
-                    <dl data-part="progress-deltas">
-                      {current.comparisons.map(({ key, delta }) => {
-                        const { sign, label } = signed(delta);
-                        return (
-                          <div
-                            key={key}
-                            data-key={key}
-                            data-sign={sign}
-                            title={labels.against(
-                              key,
-                              text[current.name],
-                              average(current.value - delta),
-                            )}
-                          >
-                            <dt>{labels.since[key]}</dt>
-                            <dd>{label}</dd>
                           </div>
                         );
                       })}
                     </dl>
                   )}
-                </>
-              ) : (
-                kind !== "multi" && (
-                  <p data-part="progress-needs">
-                    {labels.needs(kind === "moves" ? 3 : 5)}
-                  </p>
-                )
-              )}
-            </section>
-            {details.totals.length > 1 && kind === "time" && (
-              <ProgressVolume
-                {...charts}
-                totals={details.totals}
-                locale={text.locale}
-                ru={ru}
-              />
-            )}
-            <div data-part="progress-main">
-              {/* How much of the history the line takes; the average stays the same.
-                  One range that can draw (a short history) is no choice. */}
-              {current?.record &&
-                details.count - current.first >= 2 &&
-                shownRanges(current.ranges).filter((each) =>
-                  rangeOpen(current.ranges[each], details.count),
-                ).length > 1 && (
-                  <Segmented
-                    part="progress-range"
-                    size="compact"
-                    // A range that would draw the same solves as another is not offered.
-                    options={shownRanges(current.ranges)}
-                    value={current.range}
-                    label={labels.range.label}
-                    name={(each) => labels.range[each]}
-                    onChange={(each) => {
-                      if (!rangeOpen(current.ranges[each], details.count))
-                        return;
-                      setRange(each);
-                      try {
-                        localStorage.setItem(progressRangeKey, each);
-                      } catch {}
-                    }}
-                    item={(each: ProgressRange) => ({
-                      "data-action": "progress-range",
-                      "aria-disabled": rangeOpen(
-                        current.ranges[each],
-                        details.count,
-                      )
-                        ? undefined
-                        : "true",
-                    })}
-                  />
-                )}
-              {current?.start &&
-                current.end &&
-                current.start.index !== current.end.index && (
-                  <div data-part="progress-journey">
-                    <strong>{text[current.name]}</strong>
-                    <span data-part="progress-change">
-                      {average(current.start.value)}{" "}
-                      <span aria-hidden="true">→</span>{" "}
-                      <b>{average(current.end.value)}</b>
-                    </span>
-                    {Number.isFinite(current.median) && (
-                      <span data-part="progress-center">
-                        {labels.median} {average(current.median)}
-                      </span>
-                    )}
-                  </div>
-                )}
-              {/* One average is one dot in an empty plot: until there are two, say when
-                  the line starts. */}
-              {current?.record && details.count - current.first < 2 && (
-                <p data-part="progress-needs">
-                  {labels.trendNeeds(current.first + 2)}
-                </p>
-              )}
-              {current?.record && details.count - current.first >= 2 && (
-                <ProgressTrend
-                  keymap={view.keymap}
-                  // What the model on show was asked, not the model's key: that holds the
-                  // history's revision, and a second read of the same chart would draw it
-                  // anew under the pointer.
-                  key={`${JSON.stringify(result?.request.scope)}-${result?.request.width}-${current.name}-${current.range}-${details.count}`}
-                  name={text[current.name]}
-                  series={details.series}
-                  trend={current}
-                  count={details.count}
-                  moves={kind === "moves"}
-                  precision={precision}
-                  getPoint={getPoint}
-                  dates={dates}
-                  numbers={numbers}
-                  labels={labels}
-                  goal={kind === "time" ? target : null}
-                  onOpen={
-                    app
-                      ? (point, from) =>
-                          void openBest(
-                            {
-                              name: current.name,
-                              at: point.startedAt,
-                              later: point.later,
-                            },
-                            from,
-                            false,
-                          )
-                      : undefined
-                  }
-                />
-              )}
-            </div>
-            {(details.records.length > 0 || official) && (
-              <section
-                data-part="progress-bests"
-                aria-label={labels.views.bests}
-              >
-                <h2>{labels.views.bests}</h2>
-                {details.records.length > 0 && (
-                  <dl data-part="progress-pbs">
-                    {details.records.map((best) => {
-                      const { name, value, at } = best;
-                      const figure = (
-                        <>
-                          <data value={value}>
-                            {name === "single" ? single(value) : average(value)}
-                          </data>{" "}
-                          <time dateTime={localDayKey(at, timeZone)}>
-                            {dates.format(at)}
-                          </time>
-                        </>
-                      );
-                      const word = `${bestsId}-${name}`;
-                      return (
-                        <div key={name} data-name={name}>
-                          <dt id={word}>
-                            {name === "single" ? labels.single : text[name]}
-                          </dt>
-                          <dd>
-                            {/* The whole row is the press (progress.css): it opens
-                                the solve, or the average over its solves. */}
-                            {app ? (
-                              <button
-                                type="button"
-                                id={`${word}-figure`}
-                                data-action="progress-best"
-                                aria-haspopup="dialog"
-                                aria-labelledby={`${word} ${word}-figure`}
-                                onClick={(click) =>
-                                  void openBest(best, click.currentTarget)
-                                }
-                              >
-                                {figure}
-                              </button>
-                            ) : (
-                              figure
-                            )}
-                          </dd>
-                        </div>
-                      );
-                    })}
-                  </dl>
-                )}
-                {official && (
-                  <dl data-part="progress-official">
-                    {(["single", "average"] as const).map((name) => {
-                      const value = official[name];
-                      const word = `${bestsId}-wca-${name}`;
-                      return value === undefined ? null : (
-                        <div key={name} data-name={name}>
-                          <dt id={word}>{labels.official[name]}</dt>
-                          <dd>
-                            {/* The person's results on the WCA site, opened as the
+                  {official && (
+                    <dl data-part="progress-official">
+                      {(["single", "average"] as const).map((name) => {
+                        const value = official[name];
+                        const word = `${bestsId}-wca-${name}`;
+                        return value === undefined ? null : (
+                          <div key={name} data-name={name}>
+                            <dt id={word}>{labels.official[name]}</dt>
+                            <dd>
+                              {/* The person's results on the WCA site, opened as the
                                 app's other outside links are. */}
-                            <a
-                              id={`${word}-figure`}
-                              href={wcaPersonUrl(wcaId, details.event)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              data-action="progress-wca"
-                              aria-labelledby={`${word} ${word}-figure`}
-                            >
-                              <data value={value}>
-                                {formatOfficial(details.event, name, value)}
-                              </data>
-                            </a>
-                          </dd>
-                        </div>
-                      );
-                    })}
-                  </dl>
-                )}
-              </section>
-            )}
-            {hasSide && views && (
-              <div data-part="progress-side">
-                {sideRecords && (
-                  <ProgressRecords
-                    {...charts}
-                    records={sideRecords}
-                    now={now}
-                    moves={kind === "moves"}
-                    format={single}
-                    dates={dates}
-                    locale={text.locale}
-                    height={views.steady && sideRecords ? 150 : 260}
-                  />
-                )}
-                {views.steady && (
-                  <ProgressSteady
-                    {...charts}
-                    steady={views.steady}
-                    count={details.count}
-                    format={average}
-                    height={views.steady && sideRecords ? 150 : 260}
-                  />
-                )}
-              </div>
-            )}
+                              <a
+                                id={`${word}-figure`}
+                                href={wcaPersonUrl(wcaId, details.event)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                data-action="progress-wca"
+                                aria-labelledby={`${word} ${word}-figure`}
+                              >
+                                <data value={value}>
+                                  {formatOfficial(details.event, name, value)}
+                                </data>
+                              </a>
+                            </dd>
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  )}
+                </section>
+              )}
+              {wide && patterns}
+            </div>
           </div>
           {/* Where the time goes, over the period chosen above the two panels. */}
           {views && hasHabits && (
             <>
               {views.periods.all > views.periods[30] && (
                 <div data-part="progress-period">
-                  <Segmented
-                    part="progress-periods"
-                    size="compact"
-                    options={periodIds}
+                  <Choice
+                    data-look="menu"
+                    data-size="compact"
+                    data-action="progress-period"
                     value={String(views.period)}
-                    label={labels.period.name}
-                    name={(id) => labels.period[periodOf(id)]}
-                    onChange={(id) => {
-                      const each = periodOf(id);
-                      if (views.periods[each] !== 0) setPeriod(each);
-                    }}
-                    item={(id) => {
-                      const none = views.periods[periodOf(id)] === 0;
-                      return {
-                        "data-action": "progress-period",
-                        "aria-disabled": none ? "true" : undefined,
-                        title: none ? labels.noSolves : undefined,
-                      };
-                    }}
-                  />
+                    aria-label={labels.period.name}
+                    onChange={(id) => setPeriod(periodOf(id))}
+                  >
+                    {periodIds.map((id) => (
+                      <option
+                        key={id}
+                        value={id}
+                        disabled={views.periods[periodOf(id)] === 0}
+                      >
+                        {labels.period[periodOf(id)]}
+                      </option>
+                    ))}
+                  </Choice>
                 </div>
               )}
               <div data-part="progress-row">
@@ -1427,17 +1391,17 @@ export function Progress({
                   />
                 )}
                 {when && (
-                  // The tabs stay while their charts change under them, so the keys stay
-                  // on the tab.
+                  // The choice stays while its charts change under it, so the keys stay on
+                  // it.
                   <div
                     data-part="progress-panel"
-                    data-tabbed={whenTabs ? "" : undefined}
+                    data-chosen={whenChoice ? "" : undefined}
                   >
-                    {whenTabs}
+                    {whenChoice}
                     {when === "warm" && views.warm && (
                       <ProgressWarm
                         {...charts}
-                        lead={!!whenTabs}
+                        lead={!!whenChoice}
                         warm={views.warm}
                         signed={signed}
                       />
@@ -1445,7 +1409,7 @@ export function Progress({
                     {when === "hours" && views.hours && (
                       <ProgressHours
                         {...charts}
-                        lead={!!whenTabs}
+                        lead={!!whenChoice}
                         slots={views.hours}
                         format={average}
                       />
@@ -1453,7 +1417,7 @@ export function Progress({
                     {when === "weekdays" && views.weekdays && (
                       <ProgressWeekdays
                         {...charts}
-                        lead={!!whenTabs}
+                        lead={!!whenChoice}
                         slots={views.weekdays}
                         format={average}
                         locale={text.locale}
@@ -1464,53 +1428,48 @@ export function Progress({
               </div>
             </>
           )}
-          <button
-            type="button"
-            data-action="progress-details"
-            data-look="plate"
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded
-              ? ru
-                ? "Свернуть"
-                : "Show less"
-              : ru
-                ? "Календарь, цели и разбор"
-                : "Calendar, goals & analysis"}
-          </button>
-          {expanded && (
-            <>
-              {app && form?.review && reviewAt !== undefined && (
-                <button
-                  data-look="plate"
-                  data-action="progress-review"
-                  type="button"
-                  onClick={(e) =>
-                    void openBest(
-                      {
-                        name: "single",
-                        at: reviewAt,
-                        later: laterAtSameStart(starts, reviewIndex),
-                      },
-                      e.currentTarget,
-                      false,
+          {/* Beside the bests where the page is wide. On a phone after the charts: it is read
+              after them (progress-worker.ts), so arriving it moves nothing on screen. */}
+          {!wide && patterns}
+          <section data-part="progress-more" data-open={more || undefined}>
+            <h2>
+              <button
+                type="button"
+                data-action="progress-more"
+                aria-expanded={more}
+                aria-controls={`${bestsId}-more`}
+                onClick={() => setMore(!more)}
+              >
+                <span>
+                  {[
+                    labels.views.days,
+                    ...(colourSeries ? [labels.colours] : []),
+                    ...(parts?.length ? [text.splits.title] : []),
+                  ]
+                    .map((name, index) =>
+                      index
+                        ? name.charAt(0).toLocaleLowerCase(text.locale) +
+                          name.slice(1)
+                        : name,
                     )
-                  }
-                >
-                  {ru ? "Разобрать сборку" : "Review solve"} ·{" "}
-                  {Number.isFinite(form.review.value)
-                    ? single(form.review.value)
-                    : "DNF"}{" "}
-                  · {dates.format(reviewAt)}
-                </button>
-              )}
-              {/* How much, and toward what: the days practised beside the target. */}
-              <div data-part="progress-row" data-shape="wide">
+                    .join(", ")}
+                </span>{" "}
+                {/* Open, the days say it themselves. */}
+                <span data-part="progress-more-says">
+                  {!more &&
+                    (run > 0
+                      ? `${numbers.format(run)} ${labels.practice.run(run)}`
+                      : `${numbers.format(details.days.size)} ${labels.practice.days(details.days.size)}`)}
+                </span>
+                <span data-part="progress-chevron" aria-hidden="true" />
+              </button>
+            </h2>
+            {more && (
+              <div id={`${bestsId}-more`} data-part="progress-more-body">
                 <ProgressPractice
                   days={details.days}
-                  // The run still going; the longest is in details.practice.longestRun.
-                  run={details.practice.currentRun?.days ?? 0}
+                  // The run still going; the longest is details.practice.longestRun.
+                  run={run}
                   longest={details.practice.longestRun?.days ?? 0}
                   today={details.today}
                   locale={text.locale}
@@ -1521,145 +1480,94 @@ export function Progress({
                   mean={kind === "multi" ? null : average}
                   best={single}
                 />
-                {kind === "time" && settingStore && (
-                  <ProgressTarget
-                    target={target}
-                    onTarget={setTarget}
-                    recent={details.recent}
-                    today={details.today}
-                    dates={dates}
-                    labels={labels.target}
-                    solveCount={labels.solveCount}
-                    locale={text.locale}
-                    keymap={view.keymap}
-                    precision={precision}
-                  />
+                {(colourSeries || !!parts?.length) && (
+                  <div data-part="progress-row">
+                    {colourSeries && (
+                      <section data-part="progress-chart" data-chart="colours">
+                        <header>
+                          <h2>{labels.colours}</h2>
+                        </header>
+                        <ProgressColours
+                          series={colourSeries}
+                          words={text}
+                          precision={precision}
+                        />
+                      </section>
+                    )}
+                    {!!parts?.length && (
+                      <section data-part="progress-chart" data-chart="splits">
+                        <header>
+                          <h2>{text.splits.title}</h2>
+                        </header>
+                        <table
+                          data-part="progress-splits"
+                          aria-label={text.splits.title}
+                        >
+                          <thead>
+                            <tr>
+                              <td />
+                              <th scope="col">{text.mean}</th>
+                              <th scope="col">{text.ao12}</th>
+                              <th scope="col">{text.best}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {parts.map((part) => (
+                              <tr key={part.key}>
+                                <th scope="row">{part.name}</th>
+                                <td>
+                                  {formatAverage(part.mean, { precision })}
+                                </td>
+                                <td>
+                                  {formatAverage(part.ao12, { precision }) ||
+                                    "–"}
+                                </td>
+                                <td>{formatTime(part.best, { precision })}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        {practice && practiceId && (
+                          <div data-part="progress-split-practice">
+                            <p>
+                              {practice.name === "Cross" && ru
+                                ? "Крест"
+                                : practice.name}{" "}
+                              ·{" "}
+                              {ru
+                                ? "медиана за предыдущие 12 и последние 12"
+                                : "median, previous 12 vs latest 12"}{" "}
+                              · {average(practice.previous)} →{" "}
+                              {average(practice.current)}
+                            </p>
+                            <button
+                              ref={drillButton}
+                              data-look="plate"
+                              type="button"
+                              data-action="progress-split-practice"
+                              onClick={() =>
+                                openSplitDrill(practice.route, {
+                                  id: practiceId,
+                                  stat,
+                                  period,
+                                })
+                              }
+                            >
+                              {ru
+                                ? practice.name === "Cross"
+                                  ? "Повторить крест"
+                                  : `Повторить ${practice.name}`
+                                : `Practice ${practice.name}`}
+                            </button>
+                          </div>
+                        )}
+                      </section>
+                    )}
+                  </div>
                 )}
               </div>
-              {(colourSeries || !!parts?.length) && (
-                <div data-part="progress-row">
-                  {colourSeries && (
-                    <section data-part="progress-chart" data-chart="colours">
-                      <header>
-                        <h2>{labels.colours}</h2>
-                      </header>
-                      <ProgressColours
-                        series={colourSeries}
-                        words={text}
-                        precision={precision}
-                      />
-                    </section>
-                  )}
-                  {!!parts?.length && (
-                    <section data-part="progress-chart" data-chart="splits">
-                      <header>
-                        <h2>{text.splits.title}</h2>
-                      </header>
-                      <table
-                        data-part="progress-splits"
-                        aria-label={text.splits.title}
-                      >
-                        <thead>
-                          <tr>
-                            <td />
-                            <th scope="col">{text.mean}</th>
-                            <th scope="col">{text.ao12}</th>
-                            <th scope="col">{text.best}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {parts.map((part) => (
-                            <tr key={part.key}>
-                              <th scope="row">{part.name}</th>
-                              <td>{formatAverage(part.mean, { precision })}</td>
-                              <td>
-                                {formatAverage(part.ao12, { precision }) || "–"}
-                              </td>
-                              <td>{formatTime(part.best, { precision })}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      {practice && practiceId && (
-                        <div data-part="progress-split-practice">
-                          <p>
-                            {practice.name === "Cross" && ru
-                              ? "Крест"
-                              : practice.name}{" "}
-                            ·{" "}
-                            {ru
-                              ? "медиана за предыдущие 12 и последние 12"
-                              : "median, previous 12 vs latest 12"}{" "}
-                            · {average(practice.previous)} →{" "}
-                            {average(practice.current)}
-                          </p>
-                          <button
-                            ref={drillButton}
-                            data-look="plate"
-                            type="button"
-                            data-action="progress-split-practice"
-                            onClick={() =>
-                              openSplitDrill(practice.route, {
-                                id: practiceId,
-                                stat,
-                                period,
-                              })
-                            }
-                          >
-                            {ru
-                              ? practice.name === "Cross"
-                                ? "Повторить крест"
-                                : `Повторить ${practice.name}`
-                              : `Practice ${practice.name}`}
-                          </button>
-                          <details>
-                            <summary>
-                              {ru ? "Почему этот этап?" : "Why this stage?"}
-                            </summary>
-                            {ru
-                              ? "Сравниваем две серии по 12 сборок без штрафов. Этап дольше прежней медианы хотя бы 9 раз. Выбираем наибольший рост медианы в секундах, минимум 0,30 с и 20%. Медиана времени остальных этапов вместе выросла не более чем на 5%."
-                              : "We compare two sets of 12 penalty-free solves. At least 9 recent stage times exceed the previous median. We pick the largest median increase in seconds, at least 0.30 s and 20%. The median time for the rest of the solve rose by at most 5%."}
-                          </details>
-                        </div>
-                      )}
-                    </section>
-                  )}
-                </div>
-              )}
-              {/* Patterns is read after the rest of the page (progress-worker.ts), so it comes
-              last: arriving, it moves nothing a person is already looking at. */}
-              {details.coach && views && (
-                <ProgressCoach
-                  coach={details.coach}
-                  period={views.period}
-                  language={text.language}
-                  format={{
-                    time: (ms) => formatAverage(ms, { precision }),
-                    count: (n) => numbers.format(n),
-                  }}
-                  trainers={view.settings.algorithms && !practice}
-                  reveal={(chart) => {
-                    if (
-                      chart === "warm" ||
-                      chart === "hours" ||
-                      chart === "weekdays"
-                    )
-                      setWhenPick(chart);
-                  }}
-                  charts={{
-                    ...(views.steady ? { steady: labels.steady } : {}),
-                    ...(views.spread ? { spread: labels.distribution } : {}),
-                    ...(views.warm ? { warm: labels.warm } : {}),
-                    ...(hoursShown
-                      ? { hours: labels.hours, weekdays: labels.weekdays }
-                      : {}),
-                    ...(settingStore ? { target: labels.target.title } : {}),
-                    ...(parts?.length ? { splits: text.splits.title } : {}),
-                  }}
-                />
-              )}
-            </>
-          )}
+            )}
+          </section>
         </>
       )}
       {app && open?.kind === "single" && (

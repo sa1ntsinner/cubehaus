@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { tapNewestSolve } from "./helpers";
 
 // The iPhone's text size (feel/type-size.ts): with the largest factor phase 1 follows,
 // 1.35, forced by a test build's `?type=`, every screen that follows it still holds on a
@@ -22,7 +23,15 @@ const at = (state: string, lang: string, hash = "", extra = "") =>
   `/?state=${state}&lang=${lang}&type=${TYPE}${extra}${hash}`;
 
 const screens: Screen[] = [
-  ...["session", "timer", "look", "keys", "data", "more"].map(
+  ...[
+    "timer",
+    "timer/device",
+    "look",
+    "look/shown",
+    "look/sizes",
+    "data",
+    "data/about",
+  ].map(
     (section): Screen => ({
       name: `Settings › ${section}`,
       open: async (page, lang) => {
@@ -48,7 +57,7 @@ const screens: Screen[] = [
   {
     name: "the gestures list",
     open: async (page, lang) => {
-      await page.goto(at("settings", lang, "#/settings/more"));
+      await page.goto(at("settings", lang, "#/settings/timer"));
       await page.locator('[data-action="settings-gestures"]').click();
       await expect(page.locator('dialog[data-part="welcome"]')).toBeVisible();
     },
@@ -74,7 +83,7 @@ const screens: Screen[] = [
     open: async (page, lang) => {
       await page.goto(at("stat-picker", lang));
       await expect(page.locator("li[data-solve-id]").first()).toBeVisible();
-      await page.locator("li[data-solve-id]").first().click();
+      await tapNewestSolve(page);
       await expect(
         page.locator('dialog[data-part="solve-window"]'),
       ).toBeVisible();
@@ -85,7 +94,7 @@ const screens: Screen[] = [
     open: async (page, lang) => {
       await page.goto(at("stat-picker", lang));
       await expect(page.locator("li[data-solve-id]").first()).toBeVisible();
-      await page.locator("li[data-solve-id]").first().click();
+      await tapNewestSolve(page);
       const solve = page.locator('dialog[data-part="solve-window"]');
       await solve.locator('[data-action="solve-average"]').first().click();
       await expect(
@@ -287,7 +296,7 @@ for (const face of [null, "Verdana"] as const)
     [380, "ru"],
     [390, "en"],
   ] as const)
-    test(`at ${width} px in ${lang}${face ? ` in ${face}` : ""} a row's segmented values grow with the text and fit`, async ({
+    test(`at ${width} px in ${lang}${face ? ` in ${face}` : ""} a row's values grow with the text and fit`, async ({
       page,
     }) => {
       if (face)
@@ -311,7 +320,7 @@ for (const face of [null, "Verdana"] as const)
         );
         const value = page
           .locator(
-            '[data-part="settings"] [data-look="group"] > li [data-look="segmented"] [data-part="plate-option"]',
+            '[data-part="settings"] [data-look="group"] > li :is([data-look="segmented"] [data-part="plate-option"], [data-look="menu"])',
           )
           .first();
         await expect(value).toBeVisible();
@@ -343,7 +352,7 @@ for (const face of [null, "Verdana"] as const)
         const wide = await page.evaluate(() =>
           [
             ...document.querySelectorAll(
-              '[data-part="settings"] [data-look="group"] > li [data-look="segmented"]',
+              '[data-part="settings"] [data-look="group"] > li :is([data-look="segmented"], [data-look="menu"])',
             ),
           ].flatMap((choice) => {
             const row = choice.closest("li");

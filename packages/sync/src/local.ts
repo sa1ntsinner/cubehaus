@@ -56,7 +56,10 @@ function deadLetter(change: Change, reason: string): Statement {
 }
 
 /** The next push, oldest first. A change the server would refuse goes to sync_dead instead. */
-export async function outbox(db: Database, now = Date.now()) {
+export async function outbox(
+  db: Database,
+  now = Date.now(),
+): Promise<Change[]> {
   const { device } = await localInfo(db);
   const rows = await db.all<{ seq: number; payload: string; known: number }>(
     `SELECT seq, payload, EXISTS (SELECT 1 FROM sync_shadow h
@@ -99,6 +102,8 @@ export async function outbox(db: Database, now = Date.now()) {
         params: refused,
       },
     ]);
+    // The client takes an empty array as the end of the queue.
+    if (!changes.length) return outbox(db, now);
   }
   return changes;
 }
@@ -120,38 +125,29 @@ export async function refuse(db: Database, stamps: readonly string[]) {
     ]);
 }
 
-async function forgetDuplicate(db: Database, change: Change) {
-  const { event, time_ms, scramble, started_at, plus2, dnf, splits } =
-    change.fields;
-  if (
-    typeof started_at !== "number" ||
-    typeof time_ms !== "number" ||
-    typeof event !== "string" ||
-    typeof scramble !== "string"
-  )
-    return;
-  const target = change.key[0];
-  if (!target) return;
-  // Only the very same result is one solve: a +2, DNF or splits that differ keep both.
-  const [match] = await db.all<{ id: string; comment: string | null }>(
-    `SELECT s.id, s.comment FROM solve s
-    WHERE s.event = ? AND s.time_ms = ? AND s.started_at BETWEEN ? AND ?
-      AND s.scramble = ? AND s.id <> ? AND s.deleted_at IS NULL
-      AND s.plus2 = ? AND s.dnf = ? AND s.splits IS ?
-      AND NOT EXISTS (SELECT 1 FROM sync_shadow h WHERE h.table_name = 'solve' AND h.row_key = json_array(s.id))
-    ORDER BY abs(s.started_at - ?), s.started_at, s.id LIMIT 1`,
-    [
-      event,
-      time_ms,
-      started_at - 1000,
-      started_at + 1000,
-      scramble,
-      target,
-      plus2 ?? 0,
-      dnf ?? 0,
-      splits ?? null,
-      started_at,
-    ],
+async function duplicateOf(db: Database, target: string) {
+  const [match] = await db.all<{
+    id: string;
+    comment: string | null;
+    restore_hash: string | null;
+  }>(
+    `SELECT s.id, s.comment,
+      CASE WHEN r.import_hash IS NULL AND s.import_source = r.import_source
+        AND s.import_hash = h.state->'import_hash'->>'value' THEN s.import_hash END AS restore_hash
+    FROM solve r JOIN session remote ON remote.id = r.session_id
+    JOIN sync_shadow h ON h.table_name = 'solve' AND h.row_key = json_array(r.id)
+    JOIN solve s ON s.event = r.event AND s.time_ms = r.time_ms
+      AND s.started_at BETWEEN r.started_at - 1000 AND r.started_at + 1000
+      AND s.scramble = r.scramble AND s.plus2 = r.plus2 AND s.dnf = r.dnf AND s.splits IS r.splits
+      AND s.moves IS r.moves AND s.solution IS r.solution
+      AND s.cubes_solved IS r.cubes_solved AND s.cubes_attempted IS r.cubes_attempted
+    JOIN session local ON local.id = s.session_id
+    WHERE r.id = ? AND r.deleted_at IS NULL AND remote.deleted_at IS NULL
+      AND s.deleted_at IS NULL AND local.deleted_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM sync_merge_dupe d WHERE d.account_id = r.id)
+      AND NOT EXISTS (SELECT 1 FROM sync_shadow other WHERE other.table_name = 'solve' AND other.row_key = json_array(s.id))
+    ORDER BY abs(s.started_at - r.started_at), s.started_at, s.id LIMIT 1`,
+    [target],
   );
   return match;
 }
@@ -168,12 +164,7 @@ function parseObject(value: Value | undefined): Record<string, unknown> {
   }
 }
 
-export async function writeRow(
-  db: Database,
-  change: Change,
-  state: State,
-  duplicate?: { id: string },
-) {
+export async function writeRow(db: Database, change: Change, state: State) {
   const { keys, fields, tombstone } = tables[change.table];
   const where = keys.map((key) => `${key} = ?`).join(" AND ");
   const deleted = state.deleted?.value ?? null;
@@ -205,15 +196,6 @@ export async function writeRow(
       if (Object.hasOwn(local, name)) settings[name] = local[name];
     }
     values.value = JSON.stringify(settings);
-  }
-  if (duplicate && change.table === "solve" && values.import_hash !== null) {
-    // An imported duplicate may already own the account solve's unique import identity.
-    await db.batch([
-      {
-        sql: "UPDATE solve SET import_hash = NULL WHERE id = ?",
-        params: [duplicate.id],
-      },
-    ]);
   }
   if (
     change.table === "solve" &&
@@ -273,13 +255,14 @@ export async function applyPage(
   account: string,
   page: Page,
   keepSimilar = false,
+  staged?: Set<string>,
 ) {
   const meta = await localInfo(db);
   if (meta.account !== account || page.cursor <= meta.cursor) return false;
   await db.batch([{ sql: "UPDATE sync_meta SET applying = 1 WHERE id = 1" }]);
   let visible = false;
   let newest = "0:0:";
-  const comments: { id: string; value: string }[] = [];
+  const created = staged ?? new Set<string>();
   const horizon = Date.now() + maxClockLead;
   for (const change of page.changes) {
     // A stamp from a clock far ahead is not taken into this device's clock.
@@ -288,10 +271,19 @@ export async function applyPage(
     // One change that cannot be stored goes to sync_dead; the rest of the page still applies.
     await db.batch([{ sql: "SAVEPOINT sync_change" }]);
     try {
-      const comment = await applyChange(db, meta, change, keepSimilar);
-      if (comment.written) visible = true;
-      if (comment.carry) comments.push(comment.carry);
+      const written = await applyChange(db, meta, change);
       await db.batch([{ sql: "RELEASE sync_change" }]);
+      if (written) {
+        visible = true;
+        if (
+          !keepSimilar &&
+          !meta.attached &&
+          change.table === "solve" &&
+          change.create &&
+          change.key[0]
+        )
+          created.add(change.key[0]);
+      }
     } catch (error) {
       await db.batch([
         { sql: "ROLLBACK TO sync_change" },
@@ -309,11 +301,8 @@ export async function applyPage(
       ms = max(ms, ?2) WHERE id = 1`,
       params: [page.cursor, ms, counter],
     },
-    ...comments.map(({ id, value }) => ({
-      sql: "UPDATE solve SET comment = ? WHERE id = ? AND comment IS NULL AND deleted_at IS NULL",
-      params: [value, id],
-    })),
   ]);
+  if (!staged) await mergeCreated(db, created);
   return visible;
 }
 
@@ -365,8 +354,7 @@ async function applyChange(
   db: Database,
   meta: Awaited<ReturnType<typeof localInfo>>,
   change: Change,
-  keepSimilar = false,
-): Promise<{ written: boolean; carry?: { id: string; value: string } }> {
+) {
   if (!Object.hasOwn(tables, change.table)) throw new Error("Unknown table");
   const key = JSON.stringify(change.key);
   const row = [change.table, key];
@@ -417,7 +405,7 @@ async function applyChange(
         },
       ]);
   }
-  if (acknowledged) return { written: false };
+  if (acknowledged) return false;
   const pending = await db.all<{ payload: string }>(
     "SELECT payload FROM sync_outbox WHERE table_name = ? AND row_key = ? ORDER BY seq",
     row,
@@ -426,44 +414,74 @@ async function applyChange(
     (state, { payload }) => merge(state, JSON.parse(payload)),
     after,
   );
-  const duplicate =
-    !keepSimilar &&
+  // An exact ID is shared even if similar times are being kept separately.
+  // Record it before the account row can move the solve to another session.
+  if (
     !meta.attached &&
     change.table === "solve" &&
     change.create &&
-    change.deleted == null
-      ? await forgetDuplicate(db, change)
-      : undefined;
-  await writeRow(db, change, visibleState, duplicate);
-  if (!duplicate || !change.key[0]) return { written: true };
-  const target = change.key[0];
-  await db.batch([
-    {
-      sql: "INSERT OR IGNORE INTO sync_merge_dupe (account_id, local_id) VALUES (?, ?)",
-      params: [target, duplicate.id],
-    },
-    {
-      sql: `UPDATE sync_outbox SET payload = json_set(payload, '$.fields.solve_id', ?)
+    pending.length
+  )
+    await db.batch([
+      {
+        sql: `INSERT OR IGNORE INTO sync_merge_dupe (account_id, local_id)
+        SELECT s.id, s.id FROM solve s JOIN session v ON v.id = s.session_id
+        WHERE s.id = ? AND s.deleted_at IS NULL AND v.deleted_at IS NULL`,
+        params: change.key,
+      },
+    ]);
+  await writeRow(db, change, visibleState);
+  return true;
+}
+
+/** Match once, after edits and deletions from every staged page have landed. */
+export async function mergeCreated(db: Database, created: ReadonlySet<string>) {
+  if (!created.size) return;
+  const comments: Statement[] = [];
+  await db.batch([{ sql: "UPDATE sync_meta SET applying = 1 WHERE id = 1" }]);
+  for (const target of created) {
+    const duplicate = await duplicateOf(db, target);
+    if (!duplicate) continue;
+    await db.batch([
+      {
+        sql: "INSERT OR IGNORE INTO sync_merge_dupe (account_id, local_id) VALUES (?, ?)",
+        params: [target, duplicate.id],
+      },
+      {
+        sql: `UPDATE sync_outbox SET payload = json_set(payload, '$.fields.solve_id', ?)
         WHERE table_name = 'solve_repeat' AND payload->'fields'->>'solve_id' = ?`,
-      params: [target, duplicate.id],
-    },
-    {
-      sql: "UPDATE solve_repeat SET solve_id = ? WHERE solve_id = ?",
-      params: [target, duplicate.id],
-    },
-    {
-      sql: "DELETE FROM sync_outbox WHERE table_name = 'solve' AND row_key = json_array(?)",
-      params: [duplicate.id],
-    },
-    { sql: "DELETE FROM solve WHERE id = ?", params: [duplicate.id] },
+        params: [target, duplicate.id],
+      },
+      {
+        sql: "UPDATE solve_repeat SET solve_id = ? WHERE solve_id = ?",
+        params: [target, duplicate.id],
+      },
+      {
+        sql: "DELETE FROM sync_outbox WHERE table_name = 'solve' AND row_key = json_array(?)",
+        params: [duplicate.id],
+      },
+      { sql: "DELETE FROM solve WHERE id = ?", params: [duplicate.id] },
+
+      // writeRow left the unique import hash with its local owner until now.
+      ...(duplicate.restore_hash !== null
+        ? [
+            {
+              sql: "UPDATE solve SET import_hash = ? WHERE id = ?",
+              params: [duplicate.restore_hash, target],
+            },
+          ]
+        : []),
+    ]);
+    if (duplicate.comment)
+      comments.push({
+        sql: "UPDATE solve SET comment = ? WHERE id = ? AND comment IS NULL AND deleted_at IS NULL",
+        params: [duplicate.comment, target],
+      });
+  }
+  await db.batch([
+    { sql: "UPDATE sync_meta SET applying = 0 WHERE id = 1" },
+    ...comments,
   ]);
-  return {
-    written: true,
-    ...(duplicate.comment &&
-      visibleState.comment?.value == null && {
-        carry: { id: target, value: duplicate.comment },
-      }),
-  };
 }
 
 /** The device that first sent a solve or session to the account: the stamp of its create. */
@@ -558,6 +576,9 @@ export async function startClean(db: Database, account: string) {
       sql: "UPDATE activity_control SET generation = generation + 1 WHERE id = 1",
     },
     { sql: "DELETE FROM activity_draft" },
+    { sql: "DELETE FROM import_seen" },
+    // A receipt on this connection belongs to the history being cleared.
+    { sql: "DROP TABLE IF EXISTS temp.file_ticket" },
     ...cleared.map((table) => ({ sql: `DELETE FROM ${table}` })),
     ...synced.map((key) => ({
       sql: "DELETE FROM setting WHERE key = ?",

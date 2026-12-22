@@ -54,7 +54,7 @@
   gap: var(--s4);
   min-height: var(--row);
   padding-inline: var(--s3) var(--s2);
-  border-radius: 10px;
+  border-radius: var(--r-item);
   transition: background-color 100ms ease;
 }
 [data-part="palette-results"] li[data-selected] {
@@ -71,10 +71,14 @@
   flex: 1;
   min-height: var(--row);
   text-align: left;
-  color: var(--dim);
-}
-[data-part="palette-results"] li[data-selected] button {
   color: var(--ink);
+}
+/* A command's keys are read here, not pressed: no line round them. */
+[data-part="palette-results"] [data-part="keycap"] {
+  --cap: 22px;
+  background: none;
+  box-shadow: none;
+  color: var(--dim);
 }
 [data-part="palette-results"] button:active {
   --press: 1;

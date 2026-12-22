@@ -91,7 +91,7 @@ test("the practice menu opens Cross and resumes it after leaving", async ({
   await expect(sessionButton(page)).toBeEnabled();
   await page.locator('[data-action="trainers"]').click();
   await expect(page.locator('[data-part="practice-home"]')).toBeVisible();
-  await page.locator('[data-action="trainer"][data-trainer="cross"]').click();
+  await page.locator('[data-action="trainer"][data-exercise="cross"]').click();
   const cross = page.locator('[data-part="tr-task"][data-trainer="cross"]');
   await expect(cross).toHaveAttribute("data-phase", "ready");
   for (const phase of ["inspect", "execute", "answer"]) {

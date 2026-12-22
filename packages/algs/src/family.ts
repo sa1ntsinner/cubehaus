@@ -1,4 +1,5 @@
 import { cubeState } from "@cubehaus/cube";
+import type { Entry } from "./catalog";
 
 const faces = "URFDLB";
 const frame = (rotation: string) => {
@@ -50,8 +51,7 @@ export function fixedFrame(moves: string) {
 
 // The first directed face fixes two axes of freedom. Only four rolls
 // around it remain. A reflection reverses the sense of each turn.
-export function familyId(moves: string) {
-  const tokens = fixedFrame(moves);
+function familyKey(tokens: string[]) {
   while (tokens[0]?.startsWith("U")) tokens.shift();
   while (tokens.at(-1)?.startsWith("U")) tokens.pop();
   if (!tokens.length) return "identity";
@@ -65,6 +65,57 @@ export function familyId(moves: string) {
     }
   }
   return best;
+}
+
+export function storedFamilyId(moves: string) {
+  return familyKey(fixedFrame(moves));
+}
+
+// On a 3×3 the lower two layers turn together in d = U y'.
+// Expand before tracking the frame so subsequent turns use the new grip.
+export function pairFrame(moves: string) {
+  const word = moves.replace(/\b(?:d|Dw)(2|')?/g, (_, power) =>
+    power === "2" ? "U2 y2" : power ? "U' y" : "U y'",
+  );
+  const plain = fixedFrame(word);
+  if (!/[xyz]/.test(word) || frame(plain.join(" ")) === faces) return plain;
+  // A rotation can cancel the centre motion of a wide turn or slice.
+  // Expand in the held frame, where r = L x, f = B z and S = F' B z.
+  return fixedFrame(
+    plain
+      .map((t) => {
+        const power = t.slice(1);
+        const reverse = power === "2" ? "2" : power ? "" : "'";
+        switch (t[0]) {
+          case "u":
+            return `D${power} y${power}`;
+          case "r":
+            return `L${power} x${power}`;
+          case "l":
+            return `R${power} x${reverse}`;
+          case "f":
+            return `B${power} z${power}`;
+          case "b":
+            return `F${power} z${reverse}`;
+          case "S":
+            return `F${reverse} B${power} z${power}`;
+          case "E":
+            return `U${power} D${reverse} y${reverse}`;
+          case "M":
+            return `L${reverse} R${power} x${reverse}`;
+          default:
+            return t;
+        }
+      })
+      .join(" "),
+  );
+}
+
+export function familyId(moves: string, entry?: Entry) {
+  if (entry && !entry.id.startsWith("f2l-")) return storedFamilyId(moves);
+  const id = familyKey(pairFrame(moves));
+  // A few v1 families had only a wide-turn spelling. Keep their saved id.
+  return entry?.families.find((f) => f.canonicalId === id)?.id ?? id;
 }
 
 // Include centre motion from slices and wide turns when reading backwards.

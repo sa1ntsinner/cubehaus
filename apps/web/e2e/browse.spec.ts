@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { keyboardSolve, setResultEntry } from "./helpers";
+import { keyboardSolve, setResultEntry, tapNewestSolve } from "./helpers";
 
 // ↑ ↓ show a past solve in the middle and every edit goes to it; a click on a line opens
 // that solve in its window, over the timer as it was.
@@ -161,8 +161,8 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
   const shownTime = win.locator('[data-part="solve-window-time"]');
   const number = win.locator('[data-part="solve-window-no"]');
 
-  // A click opens that solve in its window; the timer behind it stays on the newest.
-  await show("1").click();
+  // Enter on its line opens that solve in its window; the timer behind it stays on the newest.
+  await show("1").press("Enter");
   await expect(win).toBeVisible();
   await expect(shownTime).toHaveText("12.34");
   await expect(number).toHaveText("1");
@@ -198,19 +198,19 @@ test("a row in the file shows its solve; the newest row, Esc and a start go back
   await win.locator('[data-action="solve-later"]').click();
   await expect(number).toHaveText("2");
 
-  // Esc closes it: the timer is where it was, and the keys are the timer's again.
+  // Esc closes it: the timer is where it was, and the focus is on the line of the solve last read.
   await page.keyboard.press("Escape");
   await expect(win).toHaveCount(0);
   await expect(time).toHaveText("11.50");
   await expect(shownRow(page)).toHaveCount(0);
-  await expect(page.locator("main")).toBeFocused();
+  await expect(show("2")).toBeFocused();
 
   // A press on the page behind it closes it too, and so does its ×.
-  await show("2").click();
+  await show("2").press("Enter");
   await expect(win).toBeVisible();
   await page.mouse.click(8, 8);
   await expect(win).toHaveCount(0);
-  await show("2").click();
+  await show("2").press("Enter");
   await win.locator('[data-action="dialog-close"]').click();
   await expect(win).toHaveCount(0);
 
@@ -352,13 +352,11 @@ test.describe("picking lines on a touch screen", () => {
     await expect(part(page, "last-actions")).not.toHaveAttribute(
       "data-selecting",
     );
-    // With nothing picked a tap opens that line's solve (DESIGN.md section 8).
+    // With nothing picked the card is one control again: it opens every past solve.
     await time("2").tap();
-    const sheet = solveWindow(page);
-    await expect(sheet).toBeVisible();
-    await expect(sheet.locator('[data-part="solve-window-no"]')).toHaveText(
-      "2",
-    );
+    await expect(
+      page.locator('dialog[data-part="solve-history"]'),
+    ).toBeVisible();
   });
 });
 
@@ -473,7 +471,7 @@ test("scrolling the file brings older solves into view without a button", async 
   );
 });
 
-test("an older solve opened by a click takes the comment, +2, DNF and delete; the newest keeps nothing", async ({
+test("an older solve opened from its line takes the comment, +2, DNF and delete; the newest keeps nothing", async ({
   page,
 }) => {
   await page.goto("/");
@@ -484,7 +482,7 @@ test("an older solve opened by a click takes the comment, +2, DNF and delete; th
     solves(page).filter({
       has: page.locator(`[data-part="solve-no"]:text-is("${no}")`),
     });
-  await row("1").locator('[data-action="solve-show"]').click();
+  await row("1").locator('[data-action="solve-show"]').press("Enter");
   const win = solveWindow(page);
   await expect(win.locator('[data-part="solve-window-time"]')).toHaveText(
     "12.34",
@@ -529,15 +527,15 @@ test("an older solve opened by a click takes the comment, +2, DNF and delete; th
   await expect(part(page, "solve-time").first()).toHaveText("10.00");
 });
 
-test("a solve opened with the pointer and closed with Esc leaves Space to the timer", async ({
+test("the list opened with the pointer and closed with Esc leaves Space to the timer", async ({
   page,
 }) => {
   await openHistory(page, 5);
-  const win = solveWindow(page);
+  const win = page.locator('dialog[data-part="solve-history"]');
   await solves(page).nth(2).locator('[data-action="solve-show"]').click();
   await expect(win).toBeVisible();
-  // Space comes at once, while the window is still on its way out: the hold is the
-  // timer's, no line is picked and the window does not open again (owner, 2026-12-02).
+  // Space comes at once: the hold is the timer's, no line is picked and nothing opens
+  // again (owner, 2026-12-02).
   await page.keyboard.press("Escape");
   await page.keyboard.down("Space");
   await expect(stage(page)).toHaveAttribute("data-phase", "ready");
@@ -551,7 +549,7 @@ test("a solve opened with the pointer and closed with Esc leaves Space to the ti
   await expect(page.locator("main")).toBeFocused();
 });
 
-test("a press anywhere on a solve's line opens it, not only on the figures", async ({
+test("a press anywhere on the times opens the list, not only on the figures", async ({
   page,
 }) => {
   await openHistory(page, 5);
@@ -560,7 +558,7 @@ test("a press anywhere on a solve's line opens it, not only on the figures", asy
   if (!box) throw new Error("no line");
   // The line's start, far from the time: pressed, the target must not shrink to the time.
   await page.mouse.click(box.x + box.width * 0.2, box.y + box.height / 2);
-  await expect(solveWindow(page)).toBeVisible();
+  await expect(page.locator('dialog[data-part="solve-history"]')).toBeVisible();
 });
 
 /** Every point of a line the pointer may press: its edges, the number, the gap, the time. */
@@ -574,13 +572,16 @@ const linePoints = (box: {
     .flatMap((x) => [0.5, box.height / 2, box.height - 0.5].map((y) => [x, y]))
     .map(([x, y]) => ({ x: box.x + (x ?? 0), y: box.y + (y ?? 0) }));
 
-test("every point of a solve's line is its one button: edges, number, gap and time", async ({
+test("every point of the times is one target: edges, number, gap and time", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHistory(page, 6);
   // A comment gives the line its `//` mark beside the time.
-  await solves(page).nth(2).locator('[data-action="solve-show"]').click();
+  await solves(page)
+    .nth(2)
+    .locator('[data-action="solve-show"]')
+    .press("Enter");
   await expect(solveWindow(page)).toBeVisible();
   await page.keyboard.press("c");
   await page.keyboard.type("Lost the cross");
@@ -623,58 +624,52 @@ test("every point of a solve's line is its one button: edges, number, gap and ti
 
   const box = await line.boundingBox();
   if (!box) throw new Error("no line");
-  const no = await line.locator('[data-part="solve-no"]').textContent();
+  const column = page.locator('[data-action="solves-history"]');
+  const list = page.locator('dialog[data-part="solve-history"]');
   const fill = () =>
-    line.evaluate((li) => getComputedStyle(li).backgroundColor);
-  // A line at rest has no fill, as one nobody touched.
-  const ground = await solves(page)
-    .nth(4)
-    .evaluate((li) => getComputedStyle(li).backgroundColor);
-  await expect.poll(fill).toBe(ground);
+    column.evaluate((plate) => getComputedStyle(plate).backgroundColor);
+  // The column at rest has no fill.
+  const ground = await fill();
   for (const point of linePoints(box)) {
     await page.mouse.move(point.x, point.y);
-    // The highlight is the line's own box: under the pointer at each of its points.
+    // The whole column answers, as one plate, from each of the line's points.
     await expect.poll(fill).not.toBe(ground);
     await page.mouse.click(point.x, point.y);
-    await expect(
-      solveWindow(page).locator('[data-part="solve-window-no"]'),
-      `${point.x - box.x}, ${point.y - box.y}`,
-    ).toHaveText(no ?? "");
+    await expect(list, `${point.x - box.x}, ${point.y - box.y}`).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(solveWindow(page)).toHaveCount(0);
+    await expect(list).toHaveCount(0);
     await page.mouse.move(700, 300);
     await expect.poll(fill).toBe(ground);
   }
 });
 
-test.describe("a finger on a solve's line", () => {
+test.describe("a finger on the last times", () => {
   test.use({
     hasTouch: true,
     isMobile: true,
     viewport: { width: 393, height: 852 },
   });
 
-  test("a tap anywhere on the line opens that solve", async ({ page }) => {
+  test("a tap anywhere on the card opens the past solves", async ({ page }) => {
     await openHistory(page, 6);
-    const line = solves(page).first();
-    const box = await line.boundingBox();
-    if (!box) throw new Error("no line");
-    // A finger's point is a whole pixel, and a line's edge may stand between two: the
-    // points are taken from the whole pixels inside the line.
-    const top = Math.ceil(box.y);
+    const box = await page.locator('main > [data-part="file"]').boundingBox();
+    if (!box) throw new Error("no card");
+    const list = page.locator('dialog[data-part="solve-history"]');
+    // Inside its line: a touch at the very edge is rounded to a pixel outside it.
     const whole = {
-      ...box,
-      y: top,
-      height: Math.floor(box.y + box.height) - top,
+      x: box.x + 2,
+      y: box.y + 2,
+      width: box.width - 4,
+      height: box.height - 4,
     };
     for (const point of linePoints(whole)) {
       await page.touchscreen.tap(point.x, point.y);
       await expect(
-        solveWindow(page).locator('[data-part="solve-window-no"]'),
+        list,
         `${point.x - box.x}, ${point.y - box.y}`,
-      ).toHaveText("6");
+      ).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(solveWindow(page)).toHaveCount(0);
+      await expect(list).toHaveCount(0);
     }
   });
 });
@@ -692,11 +687,7 @@ test.describe("the solve window on a phone", () => {
     page,
   }) => {
     await page.goto("/?state=stat-picker&lang=en");
-    await page
-      .locator(
-        'main > [data-part="file"] li[data-newest] [data-action="solve-show"]',
-      )
-      .tap();
+    await tapNewestSolve(page);
     const win = solveWindow(page);
     await expect(win).toBeVisible();
     await expect(win.locator("time")).toHaveCount(0);

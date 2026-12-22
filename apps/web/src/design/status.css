@@ -137,17 +137,12 @@ p[data-part="account-row"] > a {
   width: 26px;
   height: 26px;
 }
-/* The pictures stand in the dock's track (controls.css `[data-look="track"]`): a finger's
-   44 px on touch, the track's own 2 px inset given up there so no target is smaller. */
+/* The pictures stand in the dock's row (controls.css `[data-look="track"]`): a finger's
+   44 px on touch. */
 @media (pointer: coarse) {
-  [data-part="status-line"] > nav[data-look="track"] {
-    padding: 0;
-    border-radius: var(--plate-radius);
-  }
   [data-part="status-line"] > nav[data-look="track"] > :is(a, button) {
     width: 48px;
     height: 44px;
-    border-radius: var(--plate-radius);
   }
 }
 @media (hover: hover) {
@@ -156,7 +151,6 @@ p[data-part="account-row"] > a {
   }
 }
 [data-action="inspection-toggle"] {
-  font-family: var(--font-mono);
   color: var(--dim);
 }
 /* They are disabled only while a solve starts; they keep their look, so nothing flickers
@@ -278,7 +272,10 @@ main[data-touch-phone]
 main[data-touch-phone] > footer > [data-part="sessions"] {
   grid-area: 2 / 1;
 }
+/* Across both columns: in the session's alone the plate was narrower than its words. */
 main[data-touch-phone] > footer > [data-part="tour-entry"] {
+  grid-column: 1 / -1;
+  justify-self: start;
   margin-block-end: var(--s2);
 }
 /*
@@ -346,8 +343,9 @@ main[data-touch-phone] > footer > nav[data-phone-nav] {
   align-self: center;
   justify-self: end;
   color: var(--ink);
-  /* The track's edge on the page margin, as the session plate's on the other side. */
-  margin-inline-end: 0;
+  /* The last picture's ink on the page margin, as the session plate's edge on the other
+     side: a 26 px picture in a 44 px target. */
+  margin-inline-end: -9px;
 }
 main[data-touch-phone] > footer > nav[data-phone-nav] > button {
   display: none;
@@ -549,7 +547,7 @@ footer
     column-gap: var(--s1);
   }
   main[data-touch-phone] > footer [data-action="session-switch"] {
-    padding-inline: var(--s1);
+    padding-inline: var(--s2);
   }
 }
 
@@ -675,7 +673,7 @@ main:has([data-entry-dirty]) [data-part="update"][data-kind="ready"] {
 
 @media (min-width: 361px) and (max-width: 419px) {
   main[data-touch-phone] > footer [data-action="session-switch"] {
-    padding-inline: var(--s2);
+    padding-inline: var(--s3);
     gap: var(--s1);
   }
   main[data-touch-phone]

@@ -34,7 +34,8 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 2,
           "regrips": 5,
           "score": 17
-        }
+        },
+        "setup": "Rw' F R' F' R U' R U Rw"
       },
       {
         "moves": "Lw U' R' U x R' U R U' Rw' R",
@@ -47,7 +48,8 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 1,
           "regrips": 1,
           "score": 14.5
-        }
+        },
+        "setup": "Rw' F R' F' R U' R U Rw"
       },
       {
         "moves": "z' y' Dw R F' U R' F Dw'",
@@ -60,7 +62,8 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 5,
           "score": 19
-        }
+        },
+        "setup": "Rw' F R' F' R U' R U Rw"
       },
       {
         "moves": "z' y' Uw' R F' U R' F Uw",
@@ -73,7 +76,8 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 16
-        }
+        },
+        "setup": "Rw' F R' F' R U' R U Rw"
       },
       {
         "moves": "Lw' U2 Rw' D2 Rw U2 Rw' D2 Rw2 x'",
@@ -86,7 +90,8 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 1,
           "regrips": 5,
           "score": 20
-        }
+        },
+        "setup": "Rw' F R' F' R U' R U Rw"
       }
     ],
     "retiredAlgs": [
@@ -101,7 +106,8 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 19
-        }
+        },
+        "setup": "Rw' F R' F' R U' R U Rw"
       },
       {
         "moves": "z' y' Dw' L' U' L F' L F L' Dw",
@@ -114,7 +120,8 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 6,
           "score": 24
-        }
+        },
+        "setup": "Rw' F R' F' R U' R U Rw"
       }
     ],
     "recognise": null,
@@ -156,7 +163,8 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 1,
           "regrips": 5,
           "score": 20
-        }
+        },
+        "setup": "Lw2 U2 Rw U2 Rw' F2 Lw F2 U2 Lw U2 Lw"
       },
       {
         "moves": "Rw' U2 Rw' U2 B2 Rw' B2 Rw' F2 Lw2 F2 Rw U2 Rw2",
@@ -169,7 +177,8 @@ export const FOUR_L2E: readonly TrainerCaseData[] = [
           "left": 1,
           "regrips": 8,
           "score": 28
-        }
+        },
+        "setup": "Lw2 U2 Rw U2 Rw' F2 Lw F2 U2 Lw U2 Lw"
       }
     ],
     "recognise": null,

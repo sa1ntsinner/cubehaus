@@ -44,6 +44,7 @@ import {
 import { exerciseCase, exerciseChoice } from "./exercise";
 import { groupAngles } from "./look-memory";
 import { LearnedGroupMenu, usePllGroup } from "./pll-groups";
+import { SetupRow } from "./Setup";
 import type { App } from "./shared";
 import { visitCubeCase } from "./trainers-return";
 import type { TrainerWords } from "./words";
@@ -94,7 +95,7 @@ export function OnCube({
   t: TrainerWords;
   /** PLL: the group the address names, as written; null where it names none. */
   group?: string | null;
-  /** Beside the case picker at the top: PLL's and OLL's hand. */
+  /** Set once, in the drill's panel: PLL's and OLL's hand. */
   aside?: ReactNode;
 }) {
   const store = app.trainer();
@@ -307,6 +308,9 @@ export function OnCube({
         split={state.split}
         paused={keysOpen}
         within={pinned ? null : within}
+        setup={
+          !pinned && aside && <SetupRow label={t.hand.label}>{aside}</SetupRow>
+        }
         head={
           pinned ? null : byView && choice ? (
             <LearnedGroupMenu
@@ -317,22 +321,19 @@ export function OnCube({
               onChange={choose}
             />
           ) : (
-            <div data-part="tr-cube-head">
-              <CasePicker
-                groups={displayGroups}
-                chosen={chosen}
-                states={states}
-                words={t.picker}
-                back={t.title}
-                title={t.sets.short[set] ?? set.toUpperCase()}
-                onChange={(next) => {
-                  const text = writePick(next, groups);
-                  setState((was) => was && { ...was, pick: text });
-                  void stored?.set(pickKey(set), text);
-                }}
-              />
-              {aside}
-            </div>
+            <CasePicker
+              groups={displayGroups}
+              chosen={chosen}
+              states={states}
+              words={t.picker}
+              back={t.title}
+              title={t.sets.short[set] ?? set.toUpperCase()}
+              onChange={(next) => {
+                const text = writePick(next, groups);
+                setState((was) => was && { ...was, pick: text });
+                void stored?.set(pickKey(set), text);
+              }}
+            />
           )
         }
         onSplit={(next) => {

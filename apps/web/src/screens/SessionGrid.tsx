@@ -2365,6 +2365,7 @@ export function SessionGrid({
       ref={dialog}
       tabIndex={-1}
       data-part="switch"
+      data-level=""
       data-layout="grid"
       data-cards={cards || undefined}
       data-no-timer

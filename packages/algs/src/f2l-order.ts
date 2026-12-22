@@ -10,8 +10,8 @@ import { F2L_RANKS } from "./data/f2l-ranks";
  * A learner's order for the 41 F2L cases, read from the model, with no published numbering
  * behind it. Cases are grouped by where the pair is (both on top, the edge in the slot, the
  * corner in the slot, both in the slot), then by where the corner's cross colour faces, then
- * by whether the two are already joined; inside a section the shortest main algorithm comes
- * first. Ids never change (they key stored progress); this only gives each case a place, a
+ * by whether the two are already joined; inside a section the shortest original main algorithm
+ * comes first. The historical lengths keep numbers stable as defaults change. Ids never change (they key stored progress); this only gives each case a place, a
  * label `F2L n` in that place and its section. Every slot uses the front right slot's
  * algorithms for the order, so case n is the same case in all four.
  */

@@ -108,7 +108,7 @@ it("ranks against complete picture executions including their adjustments", asyn
     const c = db.byId(m.caseId);
     expect.assert(c);
     const list = ranked("oll", c);
-    expect(m.bestSeconds).toBe(list[0]?.cost);
+    expect(m.bestSeconds).toBe(Math.min(...list.map((o) => o.cost)));
     expect(m.rank).toBe(1 + list.filter((o) => o.cost < m.seconds).length);
   }
 });
@@ -171,4 +171,16 @@ it("reads a count after a closing bracket as a repeat, a lone rotation as a rota
   expect(parseLine("R U R' U' x2")).toBe("R U R' U' x2");
   const [row] = await pasteAlgorithms("(R U R' U')x2");
   expect(row?.matches.find((m) => m.set === "f2l")?.moves).not.toMatch(/x/);
+});
+
+it("recognises listed last-slot writings from their own U angle", async () => {
+  for (const set of ["wv", "vls"] as const) {
+    const db = await loadLayer(set);
+    const c = db.cases.find((c) => c.families[0]?.variants[0]?.auf !== 0);
+    expect.assert(c);
+    const [row] = await pasteAlgorithms(c.preferred);
+    expect(row?.matches.find((x) => x.caseId === c.id)?.auf).toBe(
+      c.families[0]?.variants[0]?.auf,
+    );
+  }
 });

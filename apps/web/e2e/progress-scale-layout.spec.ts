@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { choose } from "./helpers";
 
 // The trend tells the truth about scale (DESIGN.md section 14): its height never spans
 // less than 2 % of the median drawn, its ticks are no finer than the precision on show,
@@ -7,15 +8,17 @@ import { expect, test } from "./fixtures";
 // Named to end in `layout.spec.ts`, so WebKit runs it too.
 
 const trend = (page: Page) => page.locator('[data-part="progress-trend"]');
-const range = (page: Page, value: string) =>
-  page.locator(`[data-action="progress-range"][data-value="${value}"]`);
+const range = (page: Page) =>
+  page.locator('button[data-action="progress-range"]');
 const stat = (page: Page, name: string) =>
   page.locator(`[data-action="progress-stat"][data-value="${name}"]`);
 
 /** The y axis's names, in seconds. */
 async function axis(page: Page): Promise<string[]> {
   return trend(page)
-    .locator('text[data-part="progress-axis"][text-anchor="end"]')
+    .locator(
+      'text[data-part="progress-axis"][text-anchor="end"]:not([data-day])',
+    )
     .allTextContents();
 }
 
@@ -48,24 +51,24 @@ test("a time keeps its colour when the range changes; Single draws each solve, t
   page,
 }) => {
   await page.goto("/?state=progress&bulk=8000&lang=en#/progress");
-  await expect(range(page, "last100")).toHaveAttribute("aria-checked", "true");
+  await expect(range(page)).toHaveAttribute("data-value", "last100");
   const bounds = async () => [
     await trend(page).getAttribute("data-heat-fast"),
     await trend(page).getAttribute("data-heat-slow"),
   ];
   const last100 = await bounds();
   expect(last100[0]).not.toBeNull();
-  await range(page, "all").click();
-  await expect(range(page, "all")).toHaveAttribute("aria-checked", "true");
+  await choose(range(page), "all");
+  await expect(range(page)).toHaveAttribute("data-value", "all");
   await expect.poll(bounds).toEqual(last100);
-  // No blurred copy of the line, a 2 px stroke.
+  // No blurred copy of the line, the one stroke every line of times has.
   await expect(trend(page).locator('[data-part="progress-glow"]')).toHaveCount(
     0,
   );
   const line = trend(page).locator('[data-part="progress-line"]');
   expect(
     await line.evaluate((element) => getComputedStyle(element).strokeWidth),
-  ).toBe("2px");
+  ).toBe("2.25px");
 
   await stat(page, "single").click();
   await expect(stat(page, "single")).toHaveAttribute("aria-checked", "true");
@@ -79,7 +82,7 @@ test("a time keeps its colour when the range changes; Single draws each solve, t
   // The singles have bounds of their own, the same again in each range.
   const singles = await bounds();
   expect(singles).not.toEqual(last100);
-  await range(page, "last100").click();
+  await choose(range(page), "last100");
   await expect.poll(bounds).toEqual(singles);
   // The last 100: a thin line, unfilled.
   await expect(line).toHaveCount(1);

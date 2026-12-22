@@ -860,7 +860,6 @@ export function AccountSettings({
         </div>
       ) : (
         <>
-          {!link && <p data-part="account-lead">{words.lead}</p>}
           {/* The ways in stay put while the form under them changes, so nothing jumps. */}
           {!link && (
             <div data-part="account-providers">

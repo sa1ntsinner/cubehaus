@@ -1,0 +1,175 @@
+import type { Browser, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { action, tourSeen } from "./helpers";
+
+// An open case (DESIGN.md section 14a): its setup, then every algorithm of the case on one
+// list with the starred default. The picture, the setup and the chosen algorithm are on
+// the first screen of any phone, and the next step stands under them.
+
+async function phone(
+  browser: Browser,
+  viewport: { width: number; height: number },
+  { lang = "en", type = "", set = "pll" } = {},
+) {
+  const context = await browser.newContext({
+    viewport,
+    hasTouch: true,
+    isMobile: true,
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  await tourSeen(context);
+  const page = await context.newPage();
+  await page.goto(
+    `/?state=session&algorithms=1&lang=${lang}${type && `&type=${type}`}#/train/${set}/learn`,
+  );
+  await page
+    .locator('[data-part="train-case-list"] > li[data-case-id]')
+    .nth(5)
+    .locator("button")
+    .first()
+    .tap();
+  await expect(setup(page)).toBeVisible();
+  return { context, page };
+}
+
+const setup = (page: Page) => action(page, "train-setup");
+const algs = (page: Page) => action(page, "train-alg");
+const chosen = (page: Page) =>
+  page.locator('[data-action="train-alg"][aria-checked="true"]');
+
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+  [390, 844],
+  [430, 932],
+] as const)
+  for (const [lang, type] of [
+    ["ru", "1.35"],
+    ["en", ""],
+  ] as const)
+    test(`the setup and the chosen algorithm are on the first screen at ${width} × ${height}, ${lang}`, async ({
+      browser,
+    }) => {
+      for (const set of ["f2l", "pll"]) {
+        const { context, page } = await phone(
+          browser,
+          { width, height },
+          { lang, type, set },
+        );
+        const foot = await action(page, "train-drill-case").boundingBox();
+        expect(foot?.height, set).toBeGreaterThanOrEqual(44);
+        expect((foot?.y ?? 0) + (foot?.height ?? 0)).toBeLessThanOrEqual(
+          height,
+        );
+        for (const part of [setup(page), chosen(page)]) {
+          const box = await part.boundingBox();
+          expect(box?.height, set).toBeGreaterThanOrEqual(44);
+          expect((box?.y ?? 0) + (box?.height ?? 0), set).toBeLessThanOrEqual(
+            foot?.y ?? 0,
+          );
+        }
+        expect(
+          await page.evaluate(
+            () => (document.scrollingElement?.scrollHeight ?? 0) - innerHeight,
+          ),
+          set,
+        ).toBeLessThanOrEqual(1);
+        await context.close();
+      }
+    });
+
+test("an algorithm is chosen by a tap, the setup follows it, and the starred one gives it back", async ({
+  browser,
+}) => {
+  const { context, page } = await phone(
+    browser,
+    { width: 390, height: 844 },
+    { set: "f2l" },
+  );
+  // The pair whose wide-turn answer starts half a turn of the top away from its first.
+  await page.goto("/?algorithms=1&lang=en#/train/f2l/learn/c/f2l-0131");
+  await expect(page.locator('[data-part="train-case-title"]')).toContainText(
+    "F2L 6",
+  );
+  const first = (await algs(page).first().getAttribute("data-value")) ?? "";
+  const starred = page.locator('[data-part="train-star"] > svg');
+  await expect(starred).toHaveCount(1);
+  await expect(chosen(page)).toHaveAttribute("data-value", first);
+  const from = (await setup(page).getAttribute("data-value")) ?? "";
+
+  const second = "U2 r U' R' U R U r'";
+  const wide = page.locator(
+    `[data-part="train-alg-row"]:nth-child(-n + 3) [data-value="${second}"]`,
+  );
+  await wide.tap();
+  await expect(chosen(page)).toHaveAttribute("data-value", second);
+  await expect(setup(page)).toHaveAttribute(
+    "data-value",
+    "F' U' F U2 F' U F U2",
+  );
+  await expect(setup(page)).not.toHaveAttribute("data-value", from);
+  // The star stays where the data puts it.
+  await expect(algs(page).first().locator("svg")).toHaveCount(1);
+  await setup(page).tap();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    await setup(page).getAttribute("data-value"),
+  );
+
+  // Drilled as chosen: the answer names it.
+  await action(page, "train-drill-case").tap();
+  await expect(page).toHaveURL(/\/drill\/c\//);
+  await page.goBack();
+  await expect(chosen(page)).toHaveAttribute("data-value", second);
+
+  await algs(page).first().tap();
+  await expect(chosen(page)).toHaveAttribute("data-value", first);
+  await expect(setup(page)).toHaveAttribute("data-value", from);
+  await context.close();
+});
+
+test("a long list is six rows and a way to the rest, and folds again on the next case", async ({
+  browser,
+}) => {
+  const { context, page } = await phone(
+    browser,
+    { width: 320, height: 568 },
+    { set: "f2l" },
+  );
+  // The pages beside the open one are not in reach.
+  const rows = page.locator('[data-action="train-alg"]:not([inert] *)');
+  const more = page.locator('[data-action="train-alg-more"]:not([inert] *)');
+  await expect(rows).toHaveCount(6);
+  const rest = Number(/\d+/.exec((await more.textContent()) ?? "")?.[0]);
+  expect(rest).toBeGreaterThan(0);
+  await expect(more).toHaveText(`${rest} more`);
+  await more.tap();
+  await expect(rows).toHaveCount(6 + rest);
+  await expect(more).toHaveCount(0);
+
+  // The last of all, chosen: the next case is folded, and so is this one again, with the
+  // choice on it.
+  const far = (await rows.last().getAttribute("data-value")) ?? "";
+  await rows.last().tap();
+  await expect(rows).toHaveCount(6 + rest);
+  await page.keyboard.press("ArrowRight");
+  await expect(rows).toHaveCount(6);
+  await expect(more).toHaveCount(1);
+  await page.keyboard.press("ArrowLeft");
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(1)).toHaveAttribute("data-value", far);
+  await expect(rows.nth(1)).toHaveAttribute("aria-checked", "true");
+  await expect(more).toHaveText(`${rest} more`);
+
+  // A row in sight, chosen, moves none of the others.
+  const before = await rows.evaluateAll((all) =>
+    all.map((row) => row.getAttribute("data-value")),
+  );
+  await rows.nth(3).tap();
+  await expect(rows.nth(3)).toHaveAttribute("aria-checked", "true");
+  expect(
+    await rows.evaluateAll((all) =>
+      all.map((row) => row.getAttribute("data-value")),
+    ),
+  ).toEqual(before);
+  await context.close();
+});

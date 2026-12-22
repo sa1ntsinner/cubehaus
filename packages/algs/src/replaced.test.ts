@@ -7,7 +7,9 @@ import {
   LEAD_LIVE_AT,
   LISTS_LIVE_AT,
   MAIN_BEFORE_LEAD,
+  MAIN_BEFORE_LIST_ORDER,
   MAIN_BEFORE_LISTS,
+  MAIN_BEFORE_PAIRS,
   MAIN_BEFORE_PICK,
   MAIN_BEFORE_REVIEW,
   MAIN_BEFORE_SCORE,
@@ -29,7 +31,7 @@ test("every replaced main algorithm is still among its case's algorithms", () =>
       const c = cases.get(id);
       expect(c, id).toBeDefined();
       expect(
-        c?.algs.map((a) => a.moves),
+        [...(c?.algs ?? []), ...(c?.retiredAlgs ?? [])].map((a) => a.moves),
         `${c?.label}: ${moves}`,
       ).toContain(moves);
     }
@@ -37,9 +39,12 @@ test("every replaced main algorithm is still among its case's algorithms", () =>
 
 test("the lists' table names the cases whose main algorithm they changed, and no other", () => {
   for (const [id, moves] of Object.entries(MAIN_BEFORE_LISTS))
-    expect(MAIN_BEFORE_SCORE[id] ?? cases.get(id)?.algs[0]?.moves, id).not.toBe(
-      moves,
-    );
+    expect(
+      MAIN_BEFORE_SCORE[id] ??
+        MAIN_BEFORE_LIST_ORDER[id] ??
+        cases.get(id)?.algs[0]?.moves,
+      id,
+    ).not.toBe(moves);
   // PLL 15, OLL 24, COLL 30.
   const count = (set: string) =>
     Object.keys(MAIN_BEFORE_LISTS).filter((id) => id.startsWith(set)).length;
@@ -50,13 +55,21 @@ test("the list-lead table names the cases whose main algorithm it changed, and n
   // A case picked by hand since may lead again with what led before the lists.
   for (const [id, moves] of Object.entries(MAIN_BEFORE_LEAD))
     if (!(id in MAIN_BEFORE_PICK))
-      expect(cases.get(id)?.algs[0]?.moves, id).not.toBe(moves);
+      expect(
+        MAIN_BEFORE_PAIRS[id] ??
+          MAIN_BEFORE_LIST_ORDER[id] ??
+          cases.get(id)?.algs[0]?.moves,
+        id,
+      ).not.toBe(moves);
   // The new default is the list's most used: for PLL, its first listed algorithm.
   const pll = CURATED.pll as Record<string, string[]>;
   for (const label of ["Ja", "Jb", "Na", "V"]) {
     const c = all.find((x) => x.id.startsWith("pll-") && x.label === label);
     expect(c && c.id in MAIN_BEFORE_LEAD, label).toBe(true);
-    expect(c?.algs[0]?.moves, label).toBe(pll[label]?.[0]);
+    expect(
+      MAIN_BEFORE_LIST_ORDER[c?.id ?? ""] ?? c?.algs[0]?.moves,
+      label,
+    ).toBe(pll[label]?.[0]);
   }
   // A set's cases are its id and a key that starts with a digit or a capital.
   const count = (set: string) =>
@@ -73,12 +86,14 @@ test("a case's main algorithm at a moment is the one before the next change that
   const e = "pll-01231032";
   expect(mainAt(e, REVIEW_LIVE_AT - 1)).toBe(MAIN_BEFORE_REVIEW[e]);
   expect(mainAt(e, REVIEW_LIVE_AT)).toBe(MAIN_BEFORE_LISTS[e]);
-  expect(mainAt(e, LISTS_LIVE_AT)).toBe(MAIN_BEFORE_SCORE[e]);
-  expect(mainAt(e, SCORE_LIVE_AT)).toBeUndefined();
+  expect(mainAt(e, LISTS_LIVE_AT)).toBe(
+    MAIN_BEFORE_SCORE[e] ?? MAIN_BEFORE_LIST_ORDER[e],
+  );
+  expect(mainAt(e, SCORE_LIVE_AT)).toBe(MAIN_BEFORE_LIST_ORDER[e]);
   // PLL Ja: what the scorer chose, until the list's first place led.
   const ja = "pll-01320213";
   expect(mainAt(ja, SCORE_LIVE_AT)).toBe(MAIN_BEFORE_LEAD[ja]);
-  expect(mainAt(ja, LEAD_LIVE_AT)).toBeUndefined();
+  expect(mainAt(ja, LEAD_LIVE_AT)).toBe(MAIN_BEFORE_LIST_ORDER[ja]);
   // A case the review left alone: its first main stood until the lists.
   const other = Object.keys(MAIN_BEFORE_LISTS).find(
     (id) => !(id in MAIN_BEFORE_REVIEW),

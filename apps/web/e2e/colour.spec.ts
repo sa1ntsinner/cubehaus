@@ -106,7 +106,7 @@ test("an assigned colour is shown, kept with the solve, and survives reload and 
     await fresh.goto("/");
     await expect(sessionButton(fresh)).toBeEnabled();
     await fresh.goto("/#/settings/data");
-    await chooseDataFile(fresh, file, "backup-restore");
+    await chooseDataFile(fresh, file);
     await expect(fresh.locator('[data-part="data-result"]')).toHaveText(
       /^Restored\. Added \d+ solve/,
     );
@@ -320,8 +320,7 @@ test("F2L pictures turn to another cross colour, remembered", async ({
       .locator("polygon")
       .evaluateAll((items) => items.map((item) => item.getAttribute("fill")));
   const white = await fills();
-  // Own colour, its opposite, then the other pairs.
-  await word.click();
+  await choose(word, "yellow");
   await expect(word).toHaveAttribute("data-colour", "yellow");
   const yellow = await fills();
   expect(yellow).not.toEqual(white);

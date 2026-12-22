@@ -54,7 +54,12 @@ export type TrainerCaseData = {
    */
   state: string;
   /** Best first; `auf` is the U turns before it, counted from the picture. */
-  algs: readonly { moves: string; auf: number; metrics: Metrics }[];
+  algs: readonly {
+    setup?: string;
+    moves: string;
+    auf: number;
+    metrics: Metrics;
+  }[];
   retiredAlgs?: TrainerCaseData["algs"];
   recognise: { en: string; ru: string } | null;
   /**

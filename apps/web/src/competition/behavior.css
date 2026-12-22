@@ -7,3 +7,10 @@ main[data-part="competition"]:not([data-stage="start"], [data-stage="done"]) {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+/* A page taller than the screen (a 7×7's scramble on a phone) scrolls under the same finger. */
+main[data-part="competition"][data-over]:not(
+  [data-stage="start"],
+  [data-stage="done"]
+) {
+  touch-action: pan-y;
+}

@@ -136,7 +136,7 @@ test("a whole five-round run from the keyboard: rounds, a pause between them, a 
   // Progress: the competitions are a plate of their own, one row a round, newest first.
   await page.goto("/#/progress");
   const plate = action(page, "progress-competition");
-  await expect(plate).toContainText("5");
+  await expect(plate).toHaveAccessibleName("Competitions, 5");
   await plate.click();
   const rows = part(page, "progress-comp-runs").locator("> li");
   await expect(rows.locator('[data-part="progress-comp-mean"]')).toHaveText([
@@ -296,7 +296,7 @@ test("a run left in the middle comes back where it stopped; an attempt left unde
   await action(page, "competition-abandon-yes").click();
   await expect(screen(page)).toHaveAttribute("data-stage", "start");
   await page.goto("/#/progress");
-  await expect(page.locator('[data-part="progress-events"]')).toBeVisible();
+  await expect(page.locator('main[data-part="progress"] h1')).toBeVisible();
   await expect(action(page, "progress-competition")).toHaveCount(0);
 });
 

@@ -127,7 +127,7 @@ export function paletteMatches(
     )
       continue;
     const prefix = item.key.startsWith("menu-")
-      ? words.settings.menus
+      ? words.settings.pages.shown
       : words.settings.title;
     matches.push(
       open(

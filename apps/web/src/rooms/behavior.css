@@ -7,3 +7,7 @@ button[data-clock] {
 [data-part="room-attempt"] [data-part="cube-3d"] {
   touch-action: none;
 }
+/* Where the room is taller than the screen a drag from the clock scrolls it. */
+main[data-over] button[data-clock] {
+  touch-action: pan-y;
+}

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-// The whole session's search (DESIGN.md section 8, *The whole session on a phone*): one
+// The whole session's search (DESIGN.md section 8, *Past solves*): one
 // field under the head finds solves by comment, number, date, penalty and mark. A solve
 // opened from the matches comes back to its line with the query kept; emptied, the field
 // gives the full list back where it was. Comments in the seed: one solve in 97 among the
@@ -20,6 +20,15 @@ async function ready(page: Page, lang?: string) {
 const sheet = (page: Page) => page.locator('dialog[data-part="solve-history"]');
 const field = (page: Page) =>
   sheet(page).locator('[data-part="history-find"] input');
+/** Open all the way: its lines have come to their own places. */
+const opened = (page: Page) =>
+  expect
+    .poll(() =>
+      sheet(page).evaluate((element) =>
+        (element as HTMLElement).style.getPropertyValue("--p"),
+      ),
+    )
+    .toBe("1");
 const scroller = (page: Page) =>
   sheet(page).locator('[data-part="history-scroll"]');
 
@@ -30,41 +39,42 @@ test.describe("a phone", () => {
     isMobile: true,
   });
 
-  for (const [width, lang] of [
-    [320, "ru"],
-    [390, "en"],
+  for (const [width, lang, averages] of [
+    [320, "ru", 1],
+    [390, "en", 2],
   ] as const) {
-    test(`history aligns with its labels at ${width}px in ${lang}`, async ({
+    test(`the figures of a line stand under their names at ${width}px in ${lang}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
       await ready(page, lang);
-      await page.locator('[data-action="solves-history"]').click();
-      const labels = sheet(page).locator('[data-part="history-labels"] > span');
-      await expect(labels).toHaveCount(4);
+      await page.locator('main > [data-part="file"]').click();
+      await opened(page);
+      const labels = sheet(page).locator(
+        '[data-part="history-labels"] > span:visible',
+      );
+      await expect(labels).toHaveCount(averages);
       const edges = await labels.evaluateAll((items) =>
-        items.map((item, i) =>
-          i === 0
-            ? item.getBoundingClientRect().left
-            : item.getBoundingClientRect().right,
-        ),
+        items.map((item) => item.getBoundingClientRect().right),
       );
       const rows = sheet(page).locator('[data-action="history-show"]');
       await expect(rows.first()).toBeVisible();
       const aligned = await rows.evaluateAll(
         (items, cols) =>
           items.every((item) => {
-            const cells = Array.from(item.children).slice(0, 4);
+            const right = (part: string) =>
+              item
+                .querySelector(`[data-part="${part}"]`)
+                ?.getBoundingClientRect().right ?? Number.NaN;
+            const time = item.querySelector('[data-part="history-time"]');
             return (
-              cells.length === 4 &&
-              cells.every((cell, i) => {
-                const box = cell.getBoundingClientRect();
-                return (
-                  Math.abs(
-                    (i === 0 ? box.left : box.right) - (cols[i] ?? Number.NaN),
-                  ) < 1.5 && cell.scrollWidth <= cell.clientWidth + 1
-                );
-              })
+              cols.every(
+                (col, i) =>
+                  Math.abs(right(i ? "history-ao12" : "history-ao5") - col) <
+                  1.5,
+              ) &&
+              right("history-time") <= innerWidth - 16 &&
+              (time?.scrollWidth ?? 0) <= (time?.clientWidth ?? 0) + 1
             );
           }),
         edges,
@@ -77,26 +87,18 @@ test.describe("a phone", () => {
     page,
   }) => {
     await ready(page);
-    await page.locator('[data-action="solves-history"]').click();
+    await page.locator('main > [data-part="file"]').click();
     await expect(sheet(page).locator("li").first()).toBeVisible();
     // On a touch screen the sheet takes the focus, not the field: no keys jump up.
     await expect(sheet(page)).toBeFocused();
-    // A narrow line's day in figures, day first in English too (the long form, hidden,
-    // says the day): only the shown form is text.
-    const days = await sheet(page)
-      .locator('[data-part="history-day"]')
-      .evaluateAll((spans) =>
-        spans.map((span) => ({
-          // biome-ignore lint/performance/useDomNodeTextContent: the rendered text is what a copy takes
-          text: (span as HTMLElement).innerText,
-          long: span.querySelector('[data-form="long"]')?.textContent ?? "",
-        })),
-      );
-    expect(days.length).toBeGreaterThan(0);
-    for (const { text, long } of days) {
-      expect(text).toMatch(/^\d{2}\.\d{2}(\.\d{2})?$/);
-      expect(Number(text.slice(0, 2))).toBe(Number.parseInt(long, 10));
-    }
+    // The newest first, and its day on its line.
+    const newest = sheet(page)
+      .locator('[data-part="history-lines"] > li')
+      .first();
+    await expect(newest.locator('[data-part="history-no"]')).toHaveText("460");
+    await expect(newest.locator('[data-part="history-day"]')).toHaveText(
+      /^\d{1,2} \w+/,
+    );
     await scroller(page).evaluate((element) => {
       element.scrollTop = 4000;
     });
@@ -218,20 +220,79 @@ for (const viewport of [
 test.describe("a desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("the session name's menu opens the same sheet as a window of a column's width", async ({
+  test("the file opens to the left where it stands, by a press on the times, H or the session's menu", async ({
     page,
   }) => {
     await ready(page);
+    const time = (from: Page | ReturnType<typeof sheet>, part: string) =>
+      from
+        .locator(`li[data-solve-id] [data-part="${part}"]`)
+        .filter({ hasText: "8.28" })
+        .first();
+    const file = page.locator('main > [data-part="file"]');
+    const before = await time(page, "solve-time").boundingBox();
+    const figure = page.locator('main > [data-part="time"]');
+    const large = await figure.boundingBox();
+    if (!before || !large) throw new Error("no box");
+    await file.locator("li[data-solve-id]").nth(4).click();
+    await opened(page);
+    // The same time on the same pixels, and the time on the timer in the clear.
+    const after = await time(sheet(page), "history-time").boundingBox();
+    if (!after) throw new Error("no box");
+    expect(
+      Math.abs(after.x + after.width - before.x - before.width),
+    ).toBeLessThan(1.5);
+    expect(
+      Math.abs(after.y + after.height / 2 - before.y - before.height / 2),
+    ).toBeLessThan(1.5);
+    const panel = await sheet(page)
+      .locator('[data-part="history-panel"]')
+      .boundingBox();
+    expect(panel?.x ?? 0).toBeGreaterThan(large.x + large.width);
+    expect(await figure.boundingBox()).toEqual(large);
+    // A press on the timer beside it folds it back.
+    await page.mouse.click(200, 300);
+    await expect(sheet(page)).toHaveCount(0);
+
+    // Scrolled back into the past, it opens on the same solves in the same place.
+    await file.locator('[data-part="solves"]').evaluate((list) => {
+      list.scrollTop = -400;
+    });
+    const seen = file.locator('li[data-solve-id]:has-text("18.19")');
+    const old = await seen.boundingBox();
+    if (!old) throw new Error("no box");
+    await seen.click();
+    await opened(page);
+    const there = await sheet(page)
+      .locator('li:has-text("18.19") [data-part="history-time"]')
+      .boundingBox();
+    expect(
+      Math.abs(
+        (there?.y ?? 0) + (there?.height ?? 0) / 2 - old.y - old.height / 2,
+      ),
+    ).toBeLessThan(2);
+    await page.mouse.click(200, 300);
+    await expect(sheet(page)).toHaveCount(0);
+
+    // H, there at once; ↑ from the newest line walks into the past.
+    await page.locator("main").focus();
+    await page.keyboard.press("KeyH");
+    await expect(field(page)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    const line = (index: number) =>
+      sheet(page).locator(`li[data-index="${index}"] > button`);
+    await expect(line(0)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(line(1)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+
     const name = page.locator('[data-action="session-switch"]');
     await name.click({ button: "right" });
     await page.locator('[data-action="session-history"]').click();
     await expect(sheet(page)).toBeVisible();
     // With a pointer and no on-screen keys the field takes the keyboard at once.
     await expect(field(page)).toBeFocused();
-    const box = await sheet(page).boundingBox();
-    if (!box) throw new Error("no box");
-    expect(box.width).toBeLessThanOrEqual(560);
-    expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThan(2);
     await page.keyboard.type("lucky");
     await expect(
       sheet(page).locator('[data-part="history-lines"] > li'),

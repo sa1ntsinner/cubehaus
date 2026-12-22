@@ -112,34 +112,24 @@ test("a messy pasted block: each line in its case, two kept and in their lists",
   await page
     .locator('[data-part="train-case-list"] li button[aria-label="Aa"]')
     .click();
-  await page.locator('[data-action="train-alg"]').click();
-  const own = page.locator(
-    `[data-part="choice-list"] [role="option"][data-value="${AA}"]`,
-  );
-  await expect(own.locator('[data-part="choice-note"]')).toContainText("yours");
-  await expect(
-    page.locator('[data-part="choice-list"] [role="option"]').last(),
-  ).toContainText("Add your own…");
-  await page.keyboard.press("Escape");
+  const algOf = (moves: string) =>
+    page.locator(`[data-action="train-alg"][data-value="${moves}"]`);
+  await expect(algOf(AA)).toBeVisible();
+  await expect(page.locator('[data-action="train-own-remove"]')).toHaveCount(1);
+  await expect(page.locator('[data-action="train-own-add"]')).toBeVisible();
   await page
     .locator('[data-part="train-case-list"] li button[aria-label="Gd"]')
     .click();
-  await page.locator('[data-action="train-alg"]').click();
-  const gd = page.locator(
-    `[data-part="choice-list"] [role="option"][data-value="${GD}"]`,
-  );
+  const gd = algOf(GD);
   await expect(gd).toBeVisible();
 
-  // Removed from the list itself, not the main, with a few seconds to put it back.
-  await gd.locator(`[data-form][data-value="-remove:${GD}"]`).click();
+  // Removed on its own line, not the main, with a few seconds to put it back.
+  await page.locator('[data-action="train-own-remove"]').click();
   await expect(page.locator('[data-part="train-own-undo"]')).toContainText(
     "Removed from your algorithms.",
   );
-  await page.locator('[data-action="train-alg"]').click();
   await expect(gd).toHaveCount(0);
-  await page.keyboard.press("Escape");
   await page.locator('[data-action="train-own-undo"]').click();
   await expect(page.locator('[data-part="train-own-undo"]')).toHaveCount(0);
-  await page.locator('[data-action="train-alg"]').click();
   await expect(gd).toBeVisible();
 });

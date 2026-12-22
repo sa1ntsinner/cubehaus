@@ -1,6 +1,8 @@
 import { cubeState } from "@cubehaus/cube";
 import { metricsOf } from "./metrics";
+import { inverse, simplify } from "./pair-state";
 import { isListed, publicMoves, rankedList } from "./rank";
+import { startOf } from "./start";
 import { applyTwo, facesOf, SOLVED, sameTwo, type Two } from "./two";
 import {
   classesOf,
@@ -240,12 +242,38 @@ export function buildTwo(
     const scrambles: string[] = [];
     for (let n = 0; n < 8; n++)
       scrambles.push(scrambleTo(exact, drawMember(set, c.shown, rng), rng()));
+    const setupFor = (a: Ranked) => {
+      const start = startOf(a, "whole");
+      const wanted = applyTwo(
+        c.shown,
+        [U_TURNS[start.turns], ...Array(start.rotation).fill("U D'")].join(" "),
+      );
+      const back = inverse(start.moves);
+      if (sameTwo(applyTwo(SOLVED, back), wanted)) return a;
+      // An OLL solution may leave both layers permuted. Build the actual
+      // picture from solved instead of assuming it only needs a final U.
+      return {
+        ...a,
+        setup: simplify(
+          [
+            scrambleTo(exact, c.shown, 0),
+            U_TURNS[start.turns],
+            ...Array(start.rotation).fill("U D'"),
+          ]
+            .filter(Boolean)
+            .join(" "),
+        ),
+      };
+    };
     return {
       id: `${set}-${stateKey(c.shown)}`,
       label,
       group: groupOf(set, c.shown),
       state: stateKey(c.shown),
-      ...c.selection,
+      algs: c.selection.algs.map(setupFor),
+      ...(c.selection.retiredAlgs
+        ? { retiredAlgs: c.selection.retiredAlgs.map(setupFor) }
+        : {}),
       recognise: noteOf(i, c.shown),
       subsets: [],
       scrambles,

@@ -1,15 +1,33 @@
+import type { ReactNode } from "react";
 import type { MenuId } from "../menu-visibility";
-import { visibleMenus } from "../menu-visibility";
-import { Chevron } from "../screens/Chevron";
+import {
+  CaseDiagram,
+  SlotDiagram,
+  TwoDiagram,
+} from "../scramble/TrainingDiagrams";
+import { exerciseName, exercisesOf, stageName, stagesOf } from "./exercises";
 import { lastPractice } from "./practice-start";
-import { parseTrainersRoute, stageOf, trainerIds } from "./route";
 import type { TrainerId, TrainerWords } from "./words";
 
+/** The last layer of a T perm, of a Sune and of a CLL, as Algorithms draws them. */
+const PLL_T = "UUUUUUUUUBBLFRBLFFRLR";
+const OLL_SUNE = "FULUUUUUBRRURBUBLULFF";
+/** The cross as it is planned: its own side up, each edge on its centre. */
+const CROSS = "xDxDDDxDxxFxxLxxBxxRx";
+/** A pair over its open slot, the rest of the first two layers solved. */
+const PAIR = "xxRxxxxFxxRxFFxFFxxxFxRRxRR";
+const CLL = "ULUBFURBFRLU";
+
+/**
+ * Practice (DESIGN.md section 14c): the contents page of the trainers. Each stage of the
+ * solve stands with its picture and its exercises under it, every one a single press
+ * away; what was practised last waits on the plate over them.
+ */
 export function PracticeHome({
   ru,
   hidden,
   t,
-  routeOf,
+  faces,
   weak,
   plan,
   library,
@@ -17,38 +35,27 @@ export function PracticeHome({
   ru: boolean;
   hidden: readonly MenuId[];
   t: TrainerWords;
-  routeOf: (id: TrainerId) => string;
+  /** The colours as the person holds the cube. */
+  faces?: Record<string, string> | undefined;
   weak: string;
   plan: string;
   library: string;
 }) {
   const last = lastPractice(hidden);
-  const parsed = last ? parseTrainersRoute(last) : null;
-  const stage = parsed ? stageOf(parsed) : null;
-  const resume =
-    parsed &&
-    ((parsed.set && t.sets.short[parsed.set]) ||
-      (parsed.id === "more" && parsed.set
-        ? parsed.set.toUpperCase()
-        : parsed.id === "f2l" && stage
-          ? `F2L · ${t.f2l.stages[stage]}`
-          : parsed.id === "cross" && parsed.group === "pair"
-            ? ru
-              ? "Крест и первая пара"
-              : "Cross and first pair"
-            : parsed.way && parsed.way !== "cube"
-              ? `${t.tabs[parsed.id]} · ${t.way[parsed.way]}`
-              : t.tabs[parsed.id]));
-  const names = {
-    ...t.tabs,
-    cross: ru ? "Планирование креста" : "Plan the cross",
-    f2l: ru ? "Пары F2L" : "F2L pairs",
-    more: ru ? "Другие наборы" : "More sets",
+  const pictures: Partial<Record<TrainerId, ReactNode>> = {
+    cross: (
+      <CaseDiagram stickers={CROSS} faces={faces} orientationOnly={false} />
+    ),
+    f2l: <SlotDiagram stickers={PAIR} faces={faces} />,
+    pll: <CaseDiagram stickers={PLL_T} faces={faces} orientationOnly={false} />,
+    oll: <CaseDiagram stickers={OLL_SUNE} faces={faces} orientationOnly />,
+    more: <TwoDiagram stickers={CLL} faces={faces} />,
+    slow: <Beat />,
   };
   return (
     <>
       <h1>{ru ? "Практика" : "Practice"}</h1>
-      {last && resume && (
+      {last && (
         <a
           href={last}
           data-action="practice-resume"
@@ -56,23 +63,34 @@ export function PracticeHome({
           data-weight="primary"
         >
           <span>{ru ? "Продолжить" : "Continue"}</span>
-          <strong>{resume}</strong>
+          <strong>{exerciseName(last, t)}</strong>
         </a>
       )}
       <nav
         aria-label={ru ? "Упражнения" : "Exercises"}
         data-part="practice-exercises"
       >
-        {visibleMenus(trainerIds, hidden).map((id) => (
-          <a
-            key={id}
-            href={routeOf(id)}
-            data-action="trainer"
-            data-trainer={id}
-          >
-            <span>{names[id]}</span>
-            <Chevron />
-          </a>
+        {stagesOf(hidden).map((id) => (
+          <section key={id} data-part="practice-stage" data-stage={id}>
+            <span data-part="practice-picture" aria-hidden="true">
+              {pictures[id]}
+            </span>
+            <h2>{stageName(id, t)}</h2>
+            <ul>
+              {exercisesOf(id, t, hidden).map((each) => (
+                <li key={each.id}>
+                  <a
+                    href={each.route}
+                    data-action="trainer"
+                    data-trainer={id}
+                    data-exercise={each.id}
+                  >
+                    {id === "slow" ? t.s.atTempo : each.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
         ))}
       </nav>
       <nav
@@ -96,3 +114,19 @@ export function PracticeHome({
     </>
   );
 }
+
+/** The metronome: even beats, the one sounding now taller than the rest. */
+const Beat = () => (
+  <svg viewBox="0 0 40 40" aria-hidden="true" data-part="practice-beat">
+    {[4, 12, 20, 28, 36].map((x, at) => (
+      <rect
+        key={x}
+        x={x - 1.5}
+        y={at === 2 ? 6 : 14}
+        width="3"
+        height={at === 2 ? 28 : 12}
+        rx="1.5"
+      />
+    ))}
+  </svg>
+);

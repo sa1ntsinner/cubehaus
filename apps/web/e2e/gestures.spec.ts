@@ -7,6 +7,7 @@ import {
   inspectionOff,
   keyboardSolve,
   sessionButton,
+  tapNewestSolve,
 } from "./helpers";
 
 // Touch gestures (DESIGN.md section 18a). The finger is a run of touch pointer events
@@ -545,8 +546,8 @@ test.describe("touch gestures", () => {
     await expect(action(page, "keys")).toBeHidden();
     await expect(action(page, "gestures")).toBeHidden();
     await action(page, "settings").click();
-    // A phone has no Keys: the gestures open from More.
-    await page.goto("/#/settings/more");
+    // A phone has no Keys: the gestures open from the Timer list.
+    await page.goto("/#/settings/timer");
     await expect(
       page.locator('[data-part="settings-sections"] [data-section="keys"]'),
     ).toHaveCount(0);
@@ -937,10 +938,7 @@ test.describe("the scramble under a finger", () => {
     test.skip(browserName !== "chromium", "real touches are sent over CDP");
     await keyboardSolve(page);
     await keyboardSolve(page);
-    await page
-      .locator('li[data-solve-id] [data-action="solve-show"]')
-      .first()
-      .tap();
+    await tapNewestSolve(page);
     const sheet = page.locator('dialog[data-part="solve-window"]');
     const scramble = sheet.locator('[data-part="solve-window-scramble"]');
     const picture = sheet.locator('[data-part="solve-window-picture"]');
@@ -1113,7 +1111,7 @@ test("a close pressed while the solve's sheet still rises closes it", async ({
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/?state=stopped");
   await expect(action(page, "solve-show").first()).toBeVisible();
-  await action(page, "solve-show").first().click();
+  await action(page, "solve-show").first().press("Enter");
   // The rise a little way in and slowed down, so the press goes down on the close where
   // it is at that moment (Chromium may not have started it yet).
   const rate = (value: number) =>

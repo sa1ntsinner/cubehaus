@@ -111,6 +111,10 @@ type Candidate = {
   dnf: number;
   scramble: string;
   started_at: number;
+  moves: number | null;
+  solution: string | null;
+  cubes_solved: number | null;
+  cubes_attempted: number | null;
   import_hash: string | null;
   import_source: string | null;
 };
@@ -170,7 +174,7 @@ async function retired(
 async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
   const scope = plan.scope ?? "";
   const rows = await db.all<{ id: string; event: string; name: string }>(
-    "SELECT id, event, name FROM session",
+    "SELECT id, event, name FROM session WHERE deleted_at IS NULL",
   );
   const events = new Map(rows.map(({ id, event }) => [id, event]));
   const names = new Map(rows.map(({ id, name }) => [id, name]));
@@ -249,9 +253,26 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
     if (list) list.push(row);
     else map.set(key, [row]);
   }
-  function take(rows: Candidate[] | undefined): Candidate | undefined {
-    let row = rows?.pop();
-    while (row && consumed.has(row.id)) row = rows?.pop();
+  // Some exports carry only elapsed time. Where both have a score, it must agree.
+  function compatible<T>(local: T | null, incoming: T | null | undefined) {
+    return local === null || incoming == null || local === incoming;
+  }
+  function take(
+    rows: Candidate[] | undefined,
+    solve: ImportPlanSolve,
+  ): Candidate | undefined {
+    if (!rows?.length) return;
+    const index = rows.findLastIndex(
+      (row) =>
+        !consumed.has(row.id) &&
+        compatible(row.moves, solve.moves) &&
+        compatible(row.solution, solve.solution) &&
+        compatible(row.cubes_solved, solve.cubesSolved) &&
+        compatible(row.cubes_attempted, solve.cubesAttempted),
+    );
+    if (index < 0) return;
+    const row =
+      index === rows.length - 1 ? rows.pop() : rows.splice(index, 1)[0];
     // A sourced row with no hash can be in both maps.
     if (row?.import_hash === null && row.import_source !== null)
       consumed.add(row.id);
@@ -266,7 +287,7 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
     }
     for (const row of await db.all<Candidate>(
       `SELECT id, session_id, event, time_ms, plus2, dnf, scramble, started_at,
-          import_hash, import_source FROM solve
+          moves, solution, cubes_solved, cubes_attempted, import_hash, import_source FROM solve
         WHERE started_at >= ? AND started_at < ?
           AND (import_hash IS NULL OR (import_source IS NOT NULL AND import_source <> ?))
         ORDER BY started_at DESC, id DESC`,
@@ -276,6 +297,8 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
         plan.source,
       ],
     )) {
+      // Reserve exact ID matches even if a value match appears earlier in the file.
+      if (byId.has(row.id)) continue;
       const second = Math.floor(row.started_at / 1000);
       if (row.import_hash === null)
         collect(
@@ -305,15 +328,11 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
       const imported = known.get(solve.importHash);
       if (imported !== undefined) return imported;
       const same = solve.sourceId ? byId.get(solve.sourceId) : undefined;
-      if (same !== undefined && solve.sourceId) {
-        // Each solve here answers for one row only.
-        consumed.add(solve.sourceId);
-        return same;
-      }
+      if (same !== undefined) return same;
       if (purged.has(solve.importHash)) return "";
       const second = Math.floor(solve.startedAt / 1000);
       const values = valueKey(draft.event, solve, second);
-      const local = take(timed.get(values));
+      const local = take(timed.get(values), solve);
       if (local) return local.session_id;
       if (purgedTimed.has(values)) return "";
       if (other.size === 0) return undefined;
@@ -321,6 +340,7 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
       for (const at of [second, second - 1, second + 1]) {
         const row = take(
           other.get(rawKey(draft.event, solve.timeMs, solve.scramble, at)),
+          solve,
         );
         if (!row) continue;
         if (
@@ -360,7 +380,9 @@ async function decide(db: Db, plan: ImportPlan): Promise<Decision> {
       skip:
         target === undefined &&
         !insert.includes(true) &&
-        (insert.length > 0 || purged.has(bindingHash(scope, draft.sourceKey))),
+        (insert.length > 0 ||
+          (mapping !== undefined && !events.has(mapping.session_id)) ||
+          purged.has(bindingHash(scope, draft.sourceKey))),
     };
   });
   return {
@@ -422,11 +444,21 @@ export async function importBatch(
     removedStarter: false,
   };
   const statements: Statement[] = [];
-  if (decision.penalties.length) {
-    // Roll back the import if a target moved or gained a penalty before the write.
+  const destinations = new Set(
+    decision.sessions.flatMap(({ target, insert }) =>
+      target !== undefined && insert.includes(true) ? [target] : [],
+    ),
+  );
+  if (decision.penalties.length || destinations.size) {
+    // A session can go to the trash or a penalty can change before the write.
     statements.push({
-      sql: "CREATE TEMP TABLE import_penalty_guard (ok INTEGER NOT NULL CHECK (ok = 1))",
+      sql: "CREATE TEMP TABLE import_guard (ok INTEGER NOT NULL CHECK (ok = 1))",
     });
+    for (const id of destinations)
+      statements.push({
+        sql: "INSERT INTO import_guard VALUES (EXISTS (SELECT 1 FROM session WHERE id = ? AND deleted_at IS NULL))",
+        params: [id],
+      });
     for (const { row, plus2, dnf } of decision.penalties)
       statements.push(
         {
@@ -441,9 +473,9 @@ export async function importBatch(
             row.import_source,
           ],
         },
-        { sql: "INSERT INTO import_penalty_guard VALUES (changes() = 1)" },
+        { sql: "INSERT INTO import_guard VALUES (changes() = 1)" },
       );
-    statements.push({ sql: "DROP TABLE import_penalty_guard" });
+    statements.push({ sql: "DROP TABLE import_guard" });
   }
   plan.sessions.forEach((draft, index) => {
     const decided = decision.sessions[index];
@@ -490,8 +522,8 @@ export async function importBatch(
         sql: `INSERT INTO solve (
           id, session_id, event, time_ms, plus2, dnf, scramble, started_at, inspection_ms,
           comment, input, import_source, import_hash, import_extra, updated_at,
-          moves, solution, cubes_solved, cubes_attempted, splits
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'imported', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          moves, solution, cubes_solved, cubes_attempted, splits, cross_colour
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'imported', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           // A journal replay after emergency recovery must encounter the same ID.
           plan.source === "pending" &&
@@ -519,6 +551,7 @@ export async function importBatch(
           solve.cubesSolved ?? null,
           solve.cubesAttempted ?? null,
           solve.splits ? JSON.stringify(solve.splits) : null,
+          solve.crossColour ?? null,
         ],
       });
       counts.added++;
@@ -539,10 +572,12 @@ export async function importBatch(
       statements.push(
         {
           sql: `DELETE FROM session WHERE id = ? AND deleted_at IS NULL AND updated_at = created_at
+            AND EXISTS (SELECT 1 FROM setting WHERE key = ? AND value = session.id)
+            AND NOT EXISTS (SELECT 1 FROM setting WHERE key = 'settings.session.' || session.id)
             AND NOT EXISTS (SELECT 1 FROM solve WHERE session_id = ?)
             AND NOT EXISTS (SELECT 1 FROM import_session WHERE session_id = ?)
             AND EXISTS (SELECT 1 FROM session WHERE id <> ? AND deleted_at IS NULL)`,
-          params: [starter, starter, starter, starter],
+          params: [starter, starterKey, starter, starter, starter],
         },
         {
           sql: "DELETE FROM setting WHERE key = ? AND value = ? AND NOT EXISTS (SELECT 1 FROM session WHERE id = ?)",

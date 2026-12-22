@@ -6,7 +6,7 @@ import "../design/welcome.css";
 
 /**
  * The controls as small moving pictures (DESIGN.md section 18d): on a touch screen's
- * first visit over the timer, and from Settings › More as `Controls`. Each picture is a
+ * first visit over the timer, and from Settings › Timer as `Controls`. Each picture is a
  * phone or the time with a finger dot that does the gesture; one or two words name what
  * it does, the gesture's full wording is read to a screen reader.
  */

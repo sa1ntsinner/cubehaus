@@ -452,6 +452,8 @@ test("the emergency download previews, recovers original IDs and cannot duplicat
     timeMs: 12300,
     startedAt: 1700000000000,
     comment: "Test",
+    crossColour: "blue",
+    mark: "f2l",
     scramble: "R U",
     inspectionMs: 12345,
     plus2: 1,
@@ -487,6 +489,8 @@ test("the emergency download previews, recovers original IDs and cannot duplicat
         plus2: 1,
         splits: row.splits,
         comment: "Test",
+        crossColour: row.crossColour,
+        mark: row.mark,
       },
     ]);
     expect(await runImport(store, result)).toMatchObject({
@@ -498,6 +502,8 @@ test("the emergency download previews, recovers original IDs and cannot duplicat
       file([row, {}]),
       file([row, row]),
       file([{ ...row, splits: [1] }]),
+      file([{ ...row, crossColour: "purple" }]),
+      file([{ ...row, mark: "unknown" }]),
       file([]),
     ])
       await expect(parseImport(bad)).rejects.toThrow();

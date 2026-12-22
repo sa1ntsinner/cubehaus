@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { attempt } from "./drill-attempt";
 import { expect, test } from "./fixtures";
-import { sessionButton } from "./helpers";
+import { letGo, sessionButton, tapNewestSolve } from "./helpers";
 
 // From a mistake to practice (DESIGN.md section 8, *The solve window*): a mark with an
 // exercise puts it in the mark's list, under the names; for F2L the case named with
@@ -40,11 +40,14 @@ async function settled(window: Locator) {
 async function openNewest(page: Page) {
   await page.goto(url);
   await expect(sessionButton(page)).toBeEnabled();
-  await page
-    .locator(
-      'main > [data-part="file"] li[data-newest] [data-action="solve-show"]',
-    )
-    .click();
+  if (await page.locator("main[data-touch-phone]").count())
+    await tapNewestSolve(page);
+  else
+    await page
+      .locator(
+        'main > [data-part="file"] li[data-newest] [data-action="solve-show"]',
+      )
+      .press("Enter");
   await expect(solveWindow(page)).toBeVisible();
   await settled(solveWindow(page));
 }
@@ -103,7 +106,8 @@ test.describe("a computer", () => {
     await markMenu(page);
     await practise(page).click();
     await expect(page).toHaveURL(/#\/trainers\/f2l\/practice$/);
-    await page.locator("h1").click();
+    await expect(page.locator('[data-action="train-close"]')).toBeVisible();
+    await letGo(page);
     await page.keyboard.press("Escape");
     await expect(window).toBeVisible();
     await expect(window).toHaveAttribute("aria-label", label ?? "");
@@ -126,7 +130,7 @@ test.describe("a computer", () => {
       .locator(
         'main > [data-part="file"] li[data-newest] [data-action="solve-show"]',
       )
-      .click();
+      .press("Enter");
     await settled(window);
     await markMenu(page);
     await practise(page).click();

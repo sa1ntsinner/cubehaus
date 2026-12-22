@@ -1,4 +1,5 @@
 import {
+  type CrossColour,
   type EventId,
   type SplitPart,
   splitsFromCsTimer,
@@ -33,6 +34,7 @@ export interface SolveDraft {
   /** The file gave no date: `startedAt` is the import's, so the identity leaves it out. */
   undated?: boolean;
   inspectionMs?: number | null;
+  crossColour?: CrossColour | null;
   moves?: number | null;
   solution?: string | null;
   cubesSolved?: number | null;

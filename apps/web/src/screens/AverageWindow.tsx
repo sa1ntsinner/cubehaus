@@ -26,7 +26,7 @@ import { formatFileResult } from "./file-result";
 import { PossibleFacts } from "./PossibleFacts";
 import { useTarget } from "./ProgressTarget";
 import { SegmentedRow } from "./Segmented";
-import { ShareButton } from "./ShareButton";
+import { HandIcon, ShareButton } from "./ShareButton";
 import { SolveWindow } from "./SolveWindow";
 import { solveDate } from "./Timer";
 import { coarse, useWindowShell } from "./window-shell";
@@ -88,6 +88,7 @@ export function AverageWindow({
   words,
   opener,
   onBack,
+  inPlace = false,
   onLeave,
   onClose,
   onRepeat,
@@ -100,6 +101,8 @@ export function AverageWindow({
   opener: HTMLElement | null;
   /** Opened from a solve's window: that window opens again in this one's place. */
   onBack?: (() => void) | undefined;
+  /** It stands in that window's place, which is not on the page meanwhile. */
+  inPlace?: boolean;
   onLeave?: (() => void) | undefined;
   /** `again`: Escape was pressed once more while the window went. */
   onClose(again: boolean): void;
@@ -395,6 +398,7 @@ export function AverageWindow({
         {...shell}
         data-part="average-window"
         data-under={under ? "" : undefined}
+        data-over={inPlace ? "" : undefined}
         aria-label={`${title}, ${detail.formatted}`}
       >
         {/* biome-ignore lint/a11y/noStaticElementInteractions: the window's own keys, over its controls. */}
@@ -444,6 +448,34 @@ export function AverageWindow({
             ) : (
               <h1 data-part="solve-window-meta">{title}</h1>
             )}
+            {/* The two ways to hand it on, opposite the way out. Copy is always one press;
+                Share stands beside it where there is a system sheet to open. */}
+            <span data-part="average-hands">
+              <button
+                type="button"
+                data-action="average-copy"
+                data-look="icon"
+                data-hand=""
+                data-done={copy.kind === "copied" || undefined}
+                aria-label={words.solveWindow.copy}
+                title={
+                  copy.kind === "copied"
+                    ? words.history.copied
+                    : words.solveWindow.copy
+                }
+                onClick={() => void write()}
+              >
+                <HandIcon kind={copy.kind === "copied" ? "done" : "copy"} />
+              </button>
+              <ShareButton
+                label={words.solveWindow.share}
+                look={{ "data-look": "icon" }}
+                icon={<HandIcon kind="share" />}
+                text={() =>
+                  formatStatWindow(data.solves, stat, language, precision)
+                }
+              />
+            </span>
             {onBack ? (
               // Opened from a solve's window: going out of it is going back to that one.
               <Back data-action="dialog-close" onClick={() => leave()}>
@@ -602,6 +634,9 @@ export function AverageWindow({
                     const dropped = detail.dropped[index];
                     const result = formatFileResult(solve, precision);
                     const no = firstNo + index;
+                    const plus = result.endsWith("+");
+                    const figure = plus ? result.slice(0, -1) : result;
+                    const after = `${plus ? "+" : ""}${dropped ? ")" : ""}`;
                     const head = (
                       <button
                         key={solve.id}
@@ -619,8 +654,22 @@ export function AverageWindow({
                         {data.endNo > 0 && (
                           <span data-heard>{`${words.solveNo(no)} `}</span>
                         )}
-                        <span data-part="average-time">
+                        {/* The bracket and the + hang outside the figure, so every
+                            decimal stands under the one above it. */}
+                        <span data-heard>
                           {dropped ? `(${result})` : result}
+                        </span>
+                        {!full && (
+                          <span data-part="average-no" aria-hidden="true">
+                            {data.endNo > 0 && no}
+                          </span>
+                        )}
+                        <span data-part="average-time" aria-hidden="true">
+                          <span data-part="average-figure">
+                            {dropped && <span data-hang="before">(</span>}
+                            {figure}
+                            {after && <span data-hang="after">{after}</span>}
+                          </span>
                         </span>
                         {dropped && (
                           <span data-heard>{labels.dropped[dropped]}</span>
@@ -654,7 +703,6 @@ export function AverageWindow({
                         solve={solve}
                         head={head}
                         words={words}
-                        precision={precision}
                         attributes={attributes}
                       />
                     ) : (
@@ -670,32 +718,6 @@ export function AverageWindow({
                 </ol>
               </div>
             )}
-          </div>
-          <div data-part="solve-window-actions">
-            <button
-              type="button"
-              data-action="average-copy"
-              data-look="plate"
-              onClick={() => void write()}
-            >
-              {/* Both words keep their room, so the row does not move when one gives way. */}
-              <span data-shown={copy.kind !== "copied" || undefined}>
-                {words.solveWindow.copy}
-              </span>
-              <span
-                data-shown={copy.kind === "copied" || undefined}
-                aria-hidden="true"
-              >
-                {words.history.copied}
-              </span>
-            </button>
-            <ShareButton
-              label={words.solveWindow.share}
-              look={{ "data-look": "plate" }}
-              text={() =>
-                formatStatWindow(data.solves, stat, language, precision)
-              }
-            />
           </div>
           <p data-heard role="status">
             {copy.kind === "copied" ? labels.copied : ""}

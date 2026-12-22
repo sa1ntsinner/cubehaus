@@ -42,7 +42,7 @@ test.describe("on a computer", () => {
   test("Settings › Data › About has the iPhone app row, first", async ({
     page,
   }) => {
-    await page.goto("/?state=settings-data&lang=en#/settings/data");
+    await page.goto("/?state=settings-data&lang=en#/settings/data/about");
     await expectRow(page, "iPhone app", "Beta");
     await expect(
       page.locator('[data-group="about"] li').first(),
@@ -50,7 +50,7 @@ test.describe("on a computer", () => {
   });
 
   test("in Russian", async ({ page }) => {
-    await page.goto("/?state=settings-data&lang=ru#/settings/data");
+    await page.goto("/?state=settings-data&lang=ru#/settings/data/about");
     await expectRow(page, "Приложение для iPhone", "Бета");
   });
 
@@ -66,14 +66,14 @@ test.describe("on a computer", () => {
     await context.route("https://testflight.apple.com/**", (route) =>
       route.fulfill({ contentType: "text/html", body: "<p>beta</p>" }),
     );
-    await page.goto("/?state=settings-data&lang=en#/settings/data");
+    await page.goto("/?state=settings-data&lang=en#/settings/data/about");
     const [tab] = await Promise.all([
       context.waitForEvent("page"),
       row(page).click(),
     ]);
     await tab.waitForLoadState();
     expect(tab.url()).toBe(PHONE_APP_URL);
-    await expect(page).toHaveURL(/#\/settings\/data$/);
+    await expect(page).toHaveURL(/#\/settings\/data\/about$/);
     await tab.close();
   });
 
@@ -94,8 +94,8 @@ test.describe("on a touch phone", () => {
     isMobile: true,
   });
 
-  test("Settings › More › About has the row", async ({ page }) => {
-    await page.goto("/?state=settings&lang=en#/settings/more");
+  test("Settings › Data › About has the row", async ({ page }) => {
+    await page.goto("/?state=settings&lang=en#/settings/data/about");
     await expectRow(page, "iPhone app", "Beta");
   });
 
@@ -130,7 +130,7 @@ test.describe("inside the iPhone app", () => {
 
   test("no row offers the app to itself", async ({ page }) => {
     await inTheApp(page);
-    await page.goto("/?state=settings&lang=en#/settings/more");
+    await page.goto("/?state=settings&lang=en#/settings/data/about");
     await expect(page.locator('[data-setting="licences"]')).toBeVisible();
     await expect(page.locator('[data-setting="phone-app"]')).toHaveCount(0);
     await expect(page.locator(`a[href="${PHONE_APP_URL}"]`)).toHaveCount(0);
@@ -184,7 +184,7 @@ test.describe("shots", () => {
         isMobile: phone,
       });
       const page = await context.newPage();
-      const hash = phone ? "#/settings/more" : "#/settings/data";
+      const hash = "#/settings/data/about";
       const state = phone ? "settings" : "settings-data";
       await page.goto(`/?state=${state}&lang=${lang}&theme=${theme}${hash}`);
       await expect(row(page)).toBeVisible();

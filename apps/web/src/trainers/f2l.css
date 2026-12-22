@@ -3,11 +3,15 @@
 [data-part="f2l-stage"] {
   display: grid;
   gap: var(--s3);
-  align-items: start;
+  align-items: center;
 }
+/* The cubes and the question beside each other, the pair in the middle of the screen. */
 @media (min-width: 900px) {
   [data-part="f2l-stage"] {
-    grid-template-columns: minmax(320px, 560px) minmax(0, 1fr);
+    grid-template-columns: minmax(320px, 560px) minmax(0, 360px);
+    justify-content: center;
+    gap: var(--s7);
+    margin-block: var(--s6);
   }
 }
 [data-part="f2l-picture"] {
@@ -38,8 +42,8 @@
   cursor: grabbing;
 }
 [data-part="tr-views"] figcaption {
-  font-size: calc(14px * var(--ts, 1));
-  font-weight: 600;
+  font-size: calc(13px * var(--ts, 1));
+  color: var(--dim);
 }
 [data-part="f2l-side"] {
   display: grid;
@@ -190,13 +194,6 @@
   font-weight: 600;
 }
 
-[data-part="f2l-settings"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  align-items: center;
-  margin-top: var(--s4);
-}
 [data-part="f2l-slots"] {
   display: flex;
   gap: var(--s1);
@@ -246,12 +243,7 @@
   font-size: calc(18px * var(--ts, 1));
   line-height: 1.45;
 }
-[data-f2l="cases"]
-  :is(
-    [data-part="f2l-case"],
-    [data-part="f2l-cost"],
-    [data-part="f2l-alternates"] summary
-  ) {
+[data-f2l="cases"] :is([data-part="f2l-case"], [data-part="f2l-cost"]) {
   font-size: calc(14px * var(--ts, 1));
   color: var(--dim);
 }
@@ -267,19 +259,33 @@
   margin-top: var(--s3);
   min-height: 44px;
 }
-[data-part="f2l-alternates"] summary {
-  cursor: pointer;
-  min-height: 44px;
-  line-height: 44px;
+[data-part="f2l-alternates"] {
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
 }
-[data-part="f2l-alternates"] summary:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+[data-part="f2l-alternates"] > ol {
+  width: 100%;
 }
-[data-f2l="cases"] [data-part="f2l-settings"] {
-  border-top: 1px solid var(--line);
-  padding-top: var(--s3);
-  justify-content: center;
+/* A phone: the question and its answers stand under the cubes, the slots and the press as
+   wide as the screen. */
+@media (max-width: 699px) {
+  [data-part="f2l-ask"] {
+    text-align: center;
+  }
+  [data-part="f2l-slots-map"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-part="f2l-side"] > p {
+    margin: 0;
+  }
+  [data-part="f2l-side"] > p > [data-weight="primary"] {
+    width: 100%;
+  }
+  [data-part="f2l-side"] > [data-part="tr-progress"] {
+    justify-content: center;
+    text-align: center;
+  }
 }
 @media (max-width: 899px) {
   [data-f2l="cases"] [data-part="f2l-stage"] {
@@ -292,6 +298,22 @@
   }
   [data-f2l="cases"] [data-part="f2l-order"] {
     text-align: start;
+  }
+}
+/* A phone on its side: the cubes at the left, the question at the right, on one screen. */
+@media (max-height: 500px) and (min-width: 600px) {
+  [data-part="f2l-stage"],
+  [data-f2l="cases"] [data-part="f2l-stage"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--s5);
+    margin-block: var(--s2) 0;
+    margin-inline: 0;
+    max-width: none;
+    text-align: start;
+  }
+  [data-part="f2l-picture"],
+  [data-f2l="cases"] [data-part="f2l-picture"] {
+    max-width: min(100%, 100dvh);
   }
 }
 @media (prefers-reduced-motion: no-preference) {

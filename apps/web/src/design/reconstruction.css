@@ -15,6 +15,13 @@
   min-width: 0;
 }
 /* The way into the editor: a compact plate beside the comment's field (controls.css). */
+/* Alone, the comment reaches the window's far edge, as what stands under it does. */
+[data-part="solve-window-notes"]
+  > [data-part="solve-window-comment"]:not(
+    :has(+ [data-action="recon-open"]:not([data-part]))
+  ) {
+  grid-column: 1 / -1;
+}
 [data-part="solve-window-notes"] > [data-action="recon-open"]:not([data-part]) {
   align-self: center;
 }
@@ -101,7 +108,7 @@
   margin: 0;
   min-width: 0;
   color: var(--dim);
-  font: 400 14px / 1.5 var(--font-mono);
+  font: 400 14px / 1.5 var(--font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -158,17 +165,8 @@
   color: var(--gutter);
   font-weight: 400;
 }
-/* Copy and Copied stand in one place on their plate, the wider holding its room. */
-[data-action="recon-copy"] {
-  display: inline-grid;
-  place-items: center;
-}
-[data-action="recon-copy"] > span {
-  grid-area: 1 / 1;
-  transition: opacity 120ms ease;
-}
-[data-action="recon-copy"] > span:not([data-shown]) {
-  opacity: 0;
+[data-action="recon-copy"][data-done] {
+  color: var(--pb);
 }
 @media (hover: hover) {
   [data-part="recon"] [data-part="choice"]:not([data-look="menu"]):hover,
@@ -558,7 +556,7 @@
     padding-inline-end: calc(var(--plate-h-compact) + var(--s1));
   }
   [data-part="recon-head-end"] {
-    gap: 0;
+    gap: var(--s1);
   }
   [data-part="recon-stage"] {
     position: relative;
@@ -628,19 +626,16 @@
     display: none;
   }
 }
-/* The narrowest phone: the head says which solve, and its plates take a line of their own
-   under it. */
 @media (max-width: 359px) {
   [data-part="recon-result"] {
     display: none;
   }
-  [data-part="recon"] > [data-part="solve-window-head"] {
-    flex-wrap: wrap;
-  }
+  /* Copy and Share both stand here: their targets touch, so the way back keeps its number. */
   [data-part="recon-head-end"] {
-    order: 3;
-    flex-basis: 100%;
-    margin-inline-start: 0;
+    gap: 0;
+  }
+  [data-part="recon-head-end"] > [data-look="menu"] {
+    padding-inline: var(--s2);
   }
 }
 /* A phone: four steps in the solve's window, so its picture keeps its size; a short one

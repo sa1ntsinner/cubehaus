@@ -67,20 +67,17 @@ function issueLines(
 
 /**
  * What the chosen file will add, before anything is written: its sessions with puzzle
- * and solve count, what kind of file it is when it came to the other control, what will
+ * and solve count, that a backup brings the settings too, what will
  * not come across, how many solves are already here, and one button to go ahead.
  */
 export function ImportPreviewPanel({
   preview,
-  via,
   words,
   busy,
   onConfirm,
   onCancel,
 }: {
   preview: ImportPreview;
-  /** The control the file came to: a file of the other kind says what it is. */
-  via: "import" | "restore";
   words: Text;
   /** Writing: nothing can change. */
   busy: boolean;
@@ -97,15 +94,9 @@ export function ImportPreviewPanel({
     !preview.updated;
   useEffect(() => {
     primary.current?.focus();
+    // On an iPhone the focus alone scrolls nothing, and the list opened under the edge.
+    primary.current?.scrollIntoView({ block: "nearest" });
   }, []);
-
-  const kind = preview.backup
-    ? via === "import"
-      ? t.importIsBackup
-      : undefined
-    : via === "restore"
-      ? t.importIsSolves(sourceNames[preview.source])
-      : undefined;
 
   return (
     <section
@@ -126,7 +117,7 @@ export function ImportPreviewPanel({
           if (!busy && !nothingNew) onConfirm();
         }}
       >
-        {kind && <p data-part="import-kind">{kind}</p>}
+        {preview.backup && <p data-part="import-kind">{t.importIsBackup}</p>}
         <ul data-part="import-sessions">
           {preview.sessions.map(
             ({ key, name, event, solves, into, sample }) => (
@@ -145,30 +136,18 @@ export function ImportPreviewPanel({
                     {t.importInto(into.name, solves > 0 && into.added === 0)}
                   </span>
                 )}
+                {/* What to check the file against: its best and its penalties. */}
                 {sample && (
-                  <details data-part="import-sample">
-                    <summary>
-                      {words.language === "ru"
-                        ? "Сверить результаты"
-                        : "Check times"}
-                    </summary>
-                    <div>
-                      +2 × {sample.penalized} · DNF × {sample.dnf}
-                    </div>
-                    {sample.best && (
-                      <>
-                        <div>
-                          {words.language === "ru"
-                            ? "Лучшее в файле"
-                            : "File best"}{" "}
-                          · {formatTime(sample.best.ms)}
-                        </div>
-                        {sample.best.scramble && (
-                          <bdi>{sample.best.scramble}</bdi>
-                        )}
-                      </>
-                    )}
-                  </details>
+                  <p data-part="import-sample">
+                    {[
+                      sample.best &&
+                        `${words.best} ${formatTime(sample.best.ms)}`,
+                      sample.penalized > 0 && `+2 × ${sample.penalized}`,
+                      sample.dnf > 0 && `DNF × ${sample.dnf}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
                 )}
               </li>
             ),
@@ -210,6 +189,8 @@ export function ImportPreviewPanel({
             <button
               type="submit"
               data-action="import-confirm"
+              data-look="plate"
+              data-weight="primary"
               ref={primary}
               disabled={busy}
             >
@@ -219,6 +200,7 @@ export function ImportPreviewPanel({
           <button
             type="button"
             data-action="import-cancel"
+            data-look="plate"
             ref={nothingNew ? primary : undefined}
             disabled={busy}
             onClick={onCancel}
@@ -263,6 +245,7 @@ export function UndoImport({
               type="button"
               disabled={disabled}
               data-action="import-cancel"
+              data-look="plate"
               onClick={() => setAsking(false)}
             >
               {ru ? "Оставить" : "Keep import"}
@@ -271,6 +254,7 @@ export function UndoImport({
               type="button"
               disabled={disabled}
               data-action="undo-import-confirm"
+              data-look="plate"
               onClick={onUndo}
             >
               {ru ? "Подтвердить отмену" : "Confirm undo"}
@@ -281,6 +265,7 @@ export function UndoImport({
             type="button"
             disabled={disabled}
             data-action="undo-import"
+            data-look="plate"
             onClick={() => setAsking(true)}
           >
             {ru ? "Отменить импорт" : "Undo import"}

@@ -32,7 +32,7 @@ body {
 /* Nor does a finger: focus a touch moved (a sheet handing it back) shows no ring until a
    key is pressed (feel/install.ts). Every ring takes its colour from `--ring`. */
 :root {
-  --ring: var(--double);
+  --ring: var(--ink);
 }
 :root[data-input="touch"] {
   --ring: transparent;

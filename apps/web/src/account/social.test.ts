@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { barriers } from "../../../../packages/social/src/achievements";
 import { socialStats } from "../../../../packages/social/src/compute";
 import { clientKeyOf, localWorker } from "../../server/local-fixture";
 
@@ -131,6 +132,20 @@ it("a profile is private until made public, and a private one is not there for a
     public: true,
     accepted: true,
   });
+  // Exercise the full set of timed barriers, including all three averages.
+  const full = socialStats({
+    series: Object.keys(barriers)
+      .filter((event) => event !== "333fm")
+      .map((event) => ({
+        event,
+        kind: "time",
+        values: new Float64Array(100).fill(990),
+        startedAt: Float64Array.from({ length: 100 }, (_, i) => noon(99 - i)),
+      })),
+    trainer: { pll: 21, oll: 57 },
+    now: Date.now(),
+  }).summary;
+  expect((await ann.post("summary", { summary: full })).status).toBe(200);
   expect((await ann.post("summary", { summary })).status).toBe(200);
   expect((await ann.post("summary", { summary: { v: 1 } })).status).toBe(400);
   const shown = await page("ann_lee");

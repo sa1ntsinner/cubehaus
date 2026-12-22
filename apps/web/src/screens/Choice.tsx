@@ -49,6 +49,15 @@ function optionsOf(children: ReactNode): ChoiceOption[] {
 /** Narrower than this, a list of algorithms opens as a sheet along the screen's foot. */
 const SHEET_BELOW = 560;
 
+/** The row the control stands in: the first box round it that is wider than it. */
+function rowOf(control: Element, anchor: DOMRect): DOMRect | undefined {
+  for (let box = control.parentElement; box; box = box.parentElement) {
+    const rect = box.getBoundingClientRect();
+    if (rect.width > anchor.width + 32) return rect;
+  }
+  return undefined;
+}
+
 /** A run of typed letters ends after this long without another. */
 const TYPING_MS = 700;
 
@@ -171,7 +180,8 @@ export function Choice({
     lines.style.minWidth = "";
     const anchor = control.getBoundingClientRect();
     lines.style.minWidth = `${Math.ceil(anchor.width)}px`;
-    const box = lines.getBoundingClientRect();
+    // Laid out size: the arrival's scale is already on what the screen shows of it.
+    const box = { width: lines.offsetWidth, height: lines.offsetHeight };
     const view = {
       width: document.documentElement.clientWidth,
       height: window.innerHeight,
@@ -180,7 +190,7 @@ export function Choice({
     const around = getComputedStyle(over);
     const placed = placeList(
       anchor,
-      { width: box.width, height: box.height },
+      box,
       view,
       8,
       4,
@@ -188,6 +198,7 @@ export function Choice({
         top: Number.parseFloat(around.paddingTop) || 0,
         bottom: Number.parseFloat(around.paddingBottom) || 0,
       },
+      rowOf(control, anchor),
     );
     // Long lines of moves on a narrow phone: a sheet along the screen's foot, its full
     // width, rather than a list squeezed beside the control (design/choice.css).

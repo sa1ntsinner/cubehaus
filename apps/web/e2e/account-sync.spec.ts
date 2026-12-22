@@ -57,7 +57,10 @@ async function timeSolve(page: Page) {
 }
 
 async function comment(page: Page, text: string) {
-  await solves(page).first().locator('[data-action="solve-show"]').click();
+  await solves(page)
+    .first()
+    .locator('[data-action="solve-show"]')
+    .press("Enter");
   const window = page.locator('dialog[data-part="solve-window"]');
   const input = window.locator("textarea");
   await input.fill(text);

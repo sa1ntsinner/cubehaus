@@ -23,15 +23,23 @@
 }
 [data-part="paste-form"] {
   display: grid;
-  row-gap: var(--s2);
+  row-gap: var(--s3);
   justify-items: start;
+}
+@media (max-width: 699px) {
+  [data-action="paste-read"] {
+    width: 100%;
+  }
 }
 [data-part="paste-field"] {
   width: 100%;
   min-height: 11rem;
   padding: var(--s2) var(--field-pad);
   font: 400 calc(15px * var(--ts, 1)) / 1.5 var(--font-mono);
-  resize: vertical;
+  border-radius: var(--plate-radius);
+  resize: none;
+  field-sizing: content;
+  max-height: 60dvh;
   white-space: pre;
   overflow-wrap: normal;
   overflow-x: auto;

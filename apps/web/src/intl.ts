@@ -21,6 +21,15 @@ export function dateFormat(
   return format;
 }
 
+/** A date without the Russian "г." after its year: "1 янв. 2024", as a table sets it. */
+export function plainYear(
+  format: Intl.DateTimeFormat,
+): Pick<Intl.DateTimeFormat, "format"> {
+  return {
+    format: (at) => format.format(at).replace(/(\d{4})\sг\.?/g, "$1"),
+  };
+}
+
 export function numberFormat(
   locale?: string,
   options?: Intl.NumberFormatOptions,

@@ -29,6 +29,15 @@ describe("the menu's place", () => {
     expect([placed.left, placed.alignRight]).toEqual([40, false]);
   });
 
+  test("on the edge the control stands on in its own row, wherever that row is", () => {
+    const plate = { left: 600, top: 100, right: 700, bottom: 144 };
+    const list = { width: 160, height: 200 };
+    const at = (row: { left: number; right: number }) =>
+      placeList(plate, list, viewport, 8, 4, { top: 0, bottom: 0 }, row).left;
+    expect(at({ left: 600, right: 960 })).toBe(600);
+    expect(at({ left: 300, right: 700 })).toBe(540);
+  });
+
   test("over the control near the foot, when there is more room there", () => {
     const placed = placeList(
       { left: 700, top: 700, right: 800, bottom: 744 },

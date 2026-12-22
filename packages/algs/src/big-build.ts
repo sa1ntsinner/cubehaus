@@ -27,7 +27,7 @@ export type BigCase = {
   group: string;
   /** The established angle of the picture (big-picture.ts). */
   state: string;
-  algs: { moves: string; auf: number; metrics: Metrics }[];
+  algs: { setup?: string; moves: string; auf: number; metrics: Metrics }[];
   recognise: null;
   subsets: string[];
   scrambles: string[];
@@ -223,7 +223,15 @@ export function buildBig(set: BigSetId): BuiltBig {
           alg: shown,
           reason: "does not reach the goal from the case as drawn",
         });
-      else algs.push({ moves: shown, auf, metrics: metricsOf(shown) });
+      else {
+        const aligned = joinEnd(setup, ["", "U", "U2", "U'"][auf] as string);
+        algs.push({
+          moves: shown,
+          auf,
+          metrics: metricsOf(shown),
+          ...(aligned === invert(shown) ? {} : { setup: aligned }),
+        });
+      }
     }
     cases.push({
       id: `${set}-${key}`,

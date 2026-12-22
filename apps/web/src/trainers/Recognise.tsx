@@ -30,6 +30,7 @@ import {
 } from "react";
 import { strayControl } from "../input/focus-intent";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
+import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
 import { exercisePair } from "./exercise";
 import { LookBoard } from "./LookBoard";
@@ -43,6 +44,7 @@ import {
 import "./look-alikes.css";
 import { caseBoard, drawView, groupViews, lookTable } from "./look-memory";
 import { PllGroupMenu, usePllGroup } from "./pll-groups";
+import { Foot, giveKeysBack, usePhone } from "./Round";
 import { SideView } from "./SideView";
 import {
   chance,
@@ -581,6 +583,7 @@ export function Recognise({
       )
     : undefined;
 
+  const phone = usePhone();
   if (!pool || !shown || !cases)
     return (
       <section data-part="tr-task" data-trainer={set} data-phase="loading" />
@@ -588,6 +591,15 @@ export function Recognise({
 
   const whole = recolour(pictureOf(shown.c, shown.auf), shown.colour);
   const near = answerMode === "near";
+  const lookBoard = board && (
+    <LookBoard
+      cases={board.cases}
+      typical={board.typical}
+      set={set}
+      faces={faces}
+      t={t}
+    />
+  );
   const path = inGroup && result && !result.right ? pathOf(shown.view) : null;
   return (
     <section
@@ -600,9 +612,15 @@ export function Recognise({
     >
       <div data-part="tr-look" data-path={path ? "" : undefined}>
         <SideView view={shown.view} faces={faces} label={t.look.view} />
-        <p data-part="tr-time" role="status">
-          {result?.right && `${shown.c.label} · ${t.look.time(result.ms)}`}
-        </p>
+        {near && result && !result.right ? (
+          <p data-part="tr-verdict" id={toldId} role="status">
+            {t.look.was(shown.c.label)} {t.look.chose(result.chosen.label)}
+          </p>
+        ) : (
+          <p data-part="tr-time" role="status">
+            {result?.right && `${shown.c.label} · ${t.look.time(result.ms)}`}
+          </p>
+        )}
         {path && (
           <ol data-part="tr-path" aria-label={t.tree.pathLabel}>
             {path.steps.map((step) => (
@@ -623,6 +641,7 @@ export function Recognise({
           faces={faces}
           t={t}
           onPick={answer}
+          toldId={toldId}
           nextLabel={complete ? backLabel : t.next}
           onNext={onward}
         />
@@ -752,84 +771,113 @@ export function Recognise({
         </div>
       ) : (
         <>
-          <div data-part="tr-options">
-            {set === "pll" && (
-              <PllGroupMenu
-                t={t}
-                value={pllChoice ?? "all"}
-                learned={learned}
-                onChange={choosePll}
-              />
-            )}
-            {!inGroup && (
-              <Segmented
-                part="rec-mode"
-                options={MODES}
-                value={mode}
-                label={t.look.answers}
-                name={(id) => t.look.mode[id] ?? id}
-                onChange={setMode}
-                item={(id) => ({ "data-action": "rec-mode", "data-mode": id })}
-              />
-            )}
-            {set === "oll" && (
-              <Segmented
-                part="train-show"
-                options={GROUPS}
-                value={group}
-                label={t.look.groups}
-                name={(id) => t.look.group[id] ?? id}
-                onChange={setGroup}
-                item={(id) => ({ "data-action": "tr-group", "data-group": id })}
-              />
-            )}
-          </div>
-          <ProgressLine
-            attempts={own}
-            t={t}
-            say={(figures) =>
+          <Foot
+            label={t.setUp}
+            lead={[
               inGroup
-                ? [
-                    t.rightRate(figures.rate),
-                    ...(figures.mean === null
-                      ? []
-                      : [t.tree.mean(figures.mean)]),
-                  ]
-                : [
-                    t.rightRate(figures.rate),
-                    ...(figures.ms === null ? [] : [t.median(figures.ms)]),
-                  ]
+                ? null
+                : {
+                    label: t.look.answers,
+                    control: (
+                      <Segmented
+                        part="rec-mode"
+                        options={MODES}
+                        value={mode}
+                        label={t.look.answers}
+                        name={(id) => t.look.mode[id] ?? id}
+                        onChange={setMode}
+                        item={(id) => ({
+                          "data-action": "rec-mode",
+                          "data-mode": id,
+                        })}
+                      />
+                    ),
+                  },
+              set === "pll"
+                ? {
+                    label: t.look.groups,
+                    control: (
+                      <PllGroupMenu
+                        t={t}
+                        value={pllChoice ?? "all"}
+                        learned={learned}
+                        onChange={choosePll}
+                      />
+                    ),
+                  }
+                : null,
+              set === "oll"
+                ? {
+                    label: t.look.groups,
+                    control: (
+                      <Choice
+                        value={group ?? "all"}
+                        data-look="menu"
+                        data-action="tr-group"
+                        data-group={group}
+                        aria-label={t.look.groups}
+                        onChange={(next) => {
+                          if (!isGroup(next)) return;
+                          setGroup(next);
+                          giveKeysBack();
+                        }}
+                      >
+                        {GROUPS.map((id) => (
+                          <option key={id} value={id}>
+                            {id === "all" ? t.look.groupAll : t.look.group[id]}
+                          </option>
+                        ))}
+                      </Choice>
+                    ),
+                  }
+                : null,
+            ]}
+            figures={
+              <>
+                <ProgressLine
+                  attempts={own}
+                  t={t}
+                  say={(figures) =>
+                    inGroup
+                      ? [
+                          t.rightRate(figures.rate),
+                          ...(figures.mean === null
+                            ? []
+                            : [t.tree.mean(figures.mean)]),
+                        ]
+                      : [
+                          t.rightRate(figures.rate),
+                          ...(figures.ms === null
+                            ? []
+                            : [t.median(figures.ms)]),
+                        ]
+                  }
+                />
+                {grouped && learned.get(grouped) && (
+                  <p data-part="tr-group-state">
+                    <span data-part="tr-group-learned">{t.tree.learned}</span>
+                    {nextUp && (
+                      <button
+                        type="button"
+                        data-look="plate"
+                        data-size="compact"
+                        data-action="tr-next-group"
+                        data-group={nextUp}
+                        onClick={(event) => {
+                          choosePll(nextUp);
+                          event.currentTarget.blur();
+                        }}
+                      >
+                        {t.tree.nextGroup(t.tree.groupName[nextUp])}
+                      </button>
+                    )}
+                  </p>
+                )}
+                {phone && lookBoard}
+              </>
             }
           />
-          {grouped && learned.get(grouped) && (
-            <p data-part="tr-group-state">
-              <span data-part="tr-group-learned">{t.tree.learned}</span>
-              {nextUp && (
-                <button
-                  type="button"
-                  data-look="plate"
-                  data-size="compact"
-                  data-action="tr-next-group"
-                  data-group={nextUp}
-                  onClick={(event) => {
-                    choosePll(nextUp);
-                    event.currentTarget.blur();
-                  }}
-                >
-                  {t.tree.nextGroup(t.tree.groupName[nextUp])}
-                </button>
-              )}
-            </p>
-          )}
-          {board && (
-            <LookBoard
-              cases={board.cases}
-              typical={board.typical}
-              set={set}
-              faces={faces}
-              t={t}
-            />
-          )}
+          {!phone && lookBoard}
         </>
       )}
     </section>
@@ -852,6 +900,7 @@ function LookAlikes({
   onPick,
   onNext,
   nextLabel,
+  toldId,
 }: {
   set: "pll" | "oll";
   shown: Shown;
@@ -861,6 +910,8 @@ function LookAlikes({
   onPick: (chosen: TrainerCaseData, at: number) => void;
   onNext: () => void;
   nextLabel: string;
+  /** The line under the picture that says what it was. */
+  toldId: string;
 }) {
   const wrong = result && !result.right ? result : null;
   const told = useMemo(
@@ -873,7 +924,6 @@ function LookAlikes({
   );
   const name = (c: TrainerCaseData) =>
     set === "oll" ? c.label.replace("OLL ", "") : c.label;
-  const toldId = useId();
   return (
     <div data-part="rec-board">
       <fieldset
@@ -919,33 +969,28 @@ function LookAlikes({
           );
         })}
       </fieldset>
-      <div data-part="rec-result" role="status">
+      <div data-part="rec-result">
         {wrong && (
-          <>
-            <p data-part="tr-verdict" id={toldId}>
-              {t.look.was(shown.c.label)} {t.look.chose(wrong.chosen.label)}
-            </p>
-            <p data-part="rec-actions" data-look="plates">
-              <button
-                type="button"
-                data-action="tr-next"
-                data-look="plate"
-                data-weight="primary"
-                aria-describedby={toldId}
-                onClick={onNext}
-              >
-                {nextLabel}
-              </button>
-              <a
-                href={`#/train/${set}/learn`}
-                data-action="tr-open-case"
-                data-look="plate"
-                onClick={(event) => rememberAnswer(event, set, shown, wrong)}
-              >
-                {t.look.open(shown.c.label)}
-              </a>
-            </p>
-          </>
+          <p data-part="rec-actions" data-look="plates">
+            <button
+              type="button"
+              data-action="tr-next"
+              data-look="plate"
+              data-weight="primary"
+              aria-describedby={toldId}
+              onClick={onNext}
+            >
+              {nextLabel}
+            </button>
+            <a
+              href={`#/train/${set}/learn`}
+              data-action="tr-open-case"
+              data-look="plate"
+              onClick={(event) => rememberAnswer(event, set, shown, wrong)}
+            >
+              {t.look.open(shown.c.label)}
+            </a>
+          </p>
         )}
       </div>
     </div>

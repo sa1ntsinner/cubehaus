@@ -257,7 +257,7 @@ export const ACTIONS: readonly ActionSpec[] = [
   {
     id: "session.history",
     title: { en: "All solves of the session", ru: "Все сборки сессии" },
-    keys: [],
+    keys: ["KeyH"],
     when: atRest,
   },
   {

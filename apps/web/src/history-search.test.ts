@@ -1,6 +1,6 @@
 import type { Solve } from "@cubehaus/core";
 import { expect, test } from "vitest";
-import { dayInFigures, findSolves, readQuery } from "./history-search";
+import { findSolves, readQuery } from "./history-search";
 
 type Found = { no: number; solve: Solve };
 const at = (year: number, month: number, day: number, hour = 12) =>
@@ -168,11 +168,4 @@ test("the terms read from a query", () => {
     { kind: "words", word: "lucky" },
     { kind: "number", no: 15, word: "15" },
   ]);
-});
-
-test("a day in figures is day first, the year in two figures when not this one", () => {
-  const today = at(2026, 12, 13);
-  expect(dayInFigures(at(2024, 1, 7), today)).toBe("07.01.24");
-  expect(dayInFigures(at(2026, 11, 3), today)).toBe("03.11");
-  expect(dayInFigures(at(2000, 12, 31), today)).toBe("31.12.00");
 });

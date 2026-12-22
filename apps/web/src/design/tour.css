@@ -1,6 +1,6 @@
 /*
  * The tour (screens/Tour.tsx): the screen dimmed to the ground, the part a step is about
- * cut out of the dim with a hairline round it, and a small card beside it on the ground
+ * cut out of the dim, and a small card beside it on the ground
  * colour. No accent, no shadow: the hairline and the dim are the only depth.
  */
 [data-part="tour"] {
@@ -23,14 +23,13 @@
   inset: 0;
   fill: color-mix(in srgb, var(--ground) 84%, transparent);
 }
-/* The hairline round each part cut out. */
+/* Each part cut out stands clear of the dim; the light on it is the mark, no line. */
 [data-part="tour-ring"] {
   position: absolute;
   top: 0;
   left: 0;
   box-sizing: border-box;
   border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--ink) 38%, transparent);
 }
 
 /* Only the card and what stands round a live part take a press; the part itself is the
@@ -148,12 +147,16 @@
   font: 700 26px / 1 var(--font-solid);
 }
 
+[data-action="tour-timer-only"] {
+  margin-top: var(--s4);
+}
 /* Skip at the start, where the step is in the middle, Back and Next at the end. */
 [data-part="tour-foot"] {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  margin: 14px -8px 8px;
+  gap: var(--s2);
+  margin: 20px 0 14px;
 }
 [data-part="tour-foot"] > span:last-child {
   display: flex;
@@ -169,9 +172,9 @@
   gap: var(--s2);
 }
 [data-part="tour-foot"] [data-action="tour-skip"] {
-  background: transparent;
+  min-height: 44px;
   color: var(--dim);
-  padding-inline: var(--s3);
+  font: 500 15px / 1.25 var(--font-ui);
 }
 [data-part="tour-foot"] [data-look="plate"] {
   font-size: 15px;
@@ -179,8 +182,7 @@
 [data-part="tour-dots"] {
   grid-column: 2;
   display: flex;
-  gap: 6px;
-  padding: 0 6px;
+  gap: 5px;
 }
 [data-part="tour-dots"] i {
   width: 5px;

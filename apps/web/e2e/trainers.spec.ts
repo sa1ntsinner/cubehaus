@@ -2,8 +2,11 @@ import type { Locator, Page } from "@playwright/test";
 import { test as base, expect } from "./fixtures";
 import {
   choose,
+  chooseExercise,
   enableAlgorithms,
+  inSetup,
   keyboardSolve,
+  letGo,
   sessionButton,
 } from "./helpers";
 
@@ -100,10 +103,25 @@ async function place(page: Page, name: string, facing: string, kind: string) {
     .click();
 }
 
+/** One line of an exercise's menu, the menu open: a press on it is the choice. */
+async function lineOf(page: Page, menu: string, value: string) {
+  await action(page, menu).click();
+  const line = page.locator(
+    `[data-part="choice-list"] [role="option"][data-value="${value}"]`,
+  );
+  await expect(line).toBeVisible();
+  return line;
+}
+
 /** Chooses a level and waits for its first scramble. */
 async function level(page: Page, id: string) {
   const was = await part(page, "tr-scramble").textContent();
-  await page.locator(`[data-action="tr-level"][data-level="${id}"]`).click();
+  // A row of plates beside the exercise in a wide window, a menu on a phone.
+  const row = page.locator(
+    `[role="radio"][data-action="tr-level"][data-level="${id}"]`,
+  );
+  if (await row.isVisible()) await row.click();
+  else await choose(action(page, "tr-level"), id);
   await expect(part(page, "tr-scramble")).not.toHaveText(was as string);
 }
 
@@ -154,17 +172,18 @@ test.describe("on a desktop", () => {
     await expect(page).toHaveURL(/#\/trainers/);
     await expect(page.locator("h1")).toHaveText("Practice");
     await expect(part(page, "practice-home")).toBeVisible();
-    await page.locator('[data-action="trainer"][data-trainer="cross"]').click();
+    await page
+      .locator('[data-action="trainer"][data-exercise="cross"]')
+      .click();
     // No choice of puzzle or of Algorithms' sets here (2026-12-05, the owner: picking a
     // puzzle in Trainers moved him into Algorithms).
-    await expect(action(page, "train-puzzle")).toHaveCount(0);
-    await expect(action(page, "train-set")).toHaveCount(0);
+    await expect(action(page, "train-set-open")).toHaveCount(0);
     // The cross trainer comes first; Space is its own, and the timer under it hears nothing.
     const section = task(page, "cross");
     await expect(section).toHaveAttribute("data-phase", "ready");
     const timer = page.locator("main[data-phase]");
     const phase = await timer.getAttribute("data-phase");
-    await page.locator("h1").click();
+    await letGo(page);
     await page.keyboard.down("Space");
     await page.waitForTimeout(500);
     await expect(timer).toHaveAttribute("data-phase", phase as string);
@@ -180,17 +199,10 @@ test.describe("on a desktop", () => {
     await page.keyboard.press("Escape");
     await expect(page.locator("main[data-part='train']")).toHaveCount(0);
     await expect(page.locator("main[data-phase]")).toBeVisible();
-    // Algorithms' puzzle choice holds puzzles only.
+    // Algorithms' sheet holds the puzzles' sets only.
     await action(page, "train").click();
-    await action(page, "train-puzzle").click();
-    await expect(
-      page.locator('[data-part="choice-list"] [role="option"]'),
-    ).toHaveCount(5);
-    await expect(
-      page.locator(
-        '[data-part="choice-list"] [role="option"][data-value="trainers"]',
-      ),
-    ).toHaveCount(0);
+    await action(page, "train-set-open").click();
+    await expect(part(page, "train-set-group")).toHaveCount(5);
   });
 
   test("the trainers have their own picture in the timer's row, reached by keys too", async ({
@@ -204,7 +216,9 @@ test.describe("on a desktop", () => {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#\/trainers/);
     await expect(part(page, "practice-home")).toBeVisible();
-    await page.locator('[data-action="trainer"][data-trainer="cross"]').click();
+    await page
+      .locator('[data-action="trainer"][data-exercise="cross"]')
+      .click();
     await expect(task(page, "cross")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(part(page, "practice-home")).toBeVisible();
@@ -218,7 +232,7 @@ test.describe("on a desktop", () => {
     const section = task(page, "cross");
     const reveal = async () => {
       await expect(section).toHaveAttribute("data-phase", "ready");
-      await page.locator("h1").click();
+      await letGo(page);
       for (const phase of ["inspect", "execute", "answer"]) {
         await page.keyboard.press("Space");
         await expect(section).toHaveAttribute("data-phase", phase);
@@ -320,7 +334,7 @@ test.describe("on a desktop", () => {
     expect(cross.split(" ")).toHaveLength(7);
     const scramble = await part(page, "tr-scramble").textContent();
 
-    await page.locator("h1").click();
+    await letGo(page);
     await page.keyboard.press("Space");
     await expect(section).toHaveAttribute("data-phase", "inspect");
     await expect(part(page, "tr-clock")).toHaveText(/^1[0-5]$/);
@@ -359,7 +373,7 @@ test.describe("on a desktop", () => {
 
     // The next scramble, and a miss said with N. A button of the player keeps its own
     // Space while it has the focus.
-    await page.locator("h1").click();
+    await letGo(page);
     await page.keyboard.press("Space");
     await expect(section).toHaveAttribute("data-phase", "ready");
     await expect(part(page, "tr-scramble")).not.toHaveText(scramble as string);
@@ -415,9 +429,7 @@ test.describe("on a desktop", () => {
     await open(page, "cross");
     const section = task(page, "cross");
     await expect(section).toHaveAttribute("data-phase", "ready");
-    await page
-      .locator('[data-action="tr-cross-mode"][data-mode="pair"]')
-      .click();
+    await chooseExercise(page, "pair");
     await expect(section).toHaveAttribute("data-mode", "pair");
     await expect(section).toHaveAttribute("data-phase", "ready");
     for (const phase of ["inspect", "execute", "answer"]) {
@@ -448,9 +460,10 @@ test.describe("on a desktop", () => {
     // The mode is its own line of figures.
     await expect(part(page, "tr-progress")).toContainText("100% solved");
     await page.reload();
-    await expect(
-      page.locator('[data-action="tr-cross-mode"][data-mode="pair"]'),
-    ).toHaveAttribute("aria-checked", "true");
+    await expect(action(page, "tr-exercise")).toHaveAttribute(
+      "data-exercise",
+      "pair",
+    );
   });
 
   test("xcross: a typed solution is checked, the answers play on the cube, and the level is kept", async ({
@@ -507,18 +520,23 @@ test.describe("on a desktop", () => {
     const free = await part(page, "tr-scramble").textContent();
     await action(page, "tr-worked").click();
     await expect(part(page, "tr-scramble")).not.toHaveText(free as string);
-    await choose(action(page, "tr-limit"), "0");
+    await inSetup(page, () => choose(action(page, "tr-limit"), "0"));
     // The choice shows at once but is written in the background: a reload at once could
     // end the write (WebKit, 1 run in 3). Opened again, the trainer reads it back from the
     // store behind the write, so the reload comes after it.
     await open(page, "cross");
     await open(page, "xcross");
-    await expect(action(page, "tr-limit")).toHaveAttribute("data-value", "0");
+    await inSetup(page, () =>
+      expect(action(page, "tr-limit")).toHaveAttribute("data-value", "0"),
+    );
     await page.reload();
-    await expect(
-      page.locator('[data-action="tr-level"][data-level="free"]'),
-    ).toHaveAttribute("aria-checked", "true");
-    await expect(action(page, "tr-limit")).toHaveAttribute("data-value", "0");
+    await expect(action(page, "tr-level")).toHaveAttribute(
+      "data-value",
+      "free",
+    );
+    await inSetup(page, () =>
+      expect(action(page, "tr-limit")).toHaveAttribute("data-value", "0"),
+    );
     // No limit: the clock counts the seconds spent up (it showed nothing before 2026-12-08).
     await expect(part(page, "tr-clock")).toHaveAttribute("data-up", "true");
     await expect(part(page, "tr-clock")).toHaveText(/^\d+$/);
@@ -549,18 +567,18 @@ test.describe("on a desktop", () => {
         );
       };
     });
+    const free = await lineOf(page, "tr-level", "free");
     await Promise.all([
       page.waitForEvent("load"),
-      page
-        .locator('[data-action="tr-level"][data-level="free"]')
-        .evaluate((button: HTMLButtonElement) => {
-          button.click();
-          location.reload();
-        }),
+      free.evaluate((line: HTMLElement) => {
+        line.click();
+        location.reload();
+      }),
     ]);
-    await expect(
-      page.locator('[data-action="tr-level"][data-level="free"]'),
-    ).toHaveAttribute("aria-checked", "true");
+    await expect(action(page, "tr-level")).toHaveAttribute(
+      "data-value",
+      "free",
+    );
   });
 
   test("xcross: a typed solution that misses the cross says how far it got", async ({
@@ -624,7 +642,7 @@ test.describe("on a desktop", () => {
     const section = task(page, "xcross");
     await level(page, "worth");
     await expect(part(page, "tr-keys")).toHaveText("X x-cross · C cross + 1");
-    await page.locator("h1").click();
+    await letGo(page);
     const pays = (await section.getAttribute("data-test-worth")) === "true";
     await page.keyboard.press(pays ? "x" : "c");
     await expect(part(page, "tr-said").first()).toContainText("Right.");
@@ -664,39 +682,38 @@ test.describe("on a desktop", () => {
     }) => {
       await open(page, trainer);
       await expect(task(page, trainer)).toHaveAttribute("data-phase", "plan");
-      const stale = await page
-        .locator(`[data-action="tr-level"][data-level="${level}"]`)
-        .evaluate(
-          (button) =>
-            new Promise<boolean>((resolve) => {
-              const screen = button.closest("main") as HTMLElement;
-              // What is seen: the old scramble keeps its place unseen while the next
-              // task loads, so the screen under it does not move.
-              const scramble = () => {
-                const line = screen.querySelector<HTMLElement>(
-                  '[data-part="tr-scramble"]',
-                );
-                // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees, the unseen old scramble left out.
-                return line?.innerText;
-              };
-              const old = scramble();
-              const observer = new MutationObserver(() => {
-                if (
-                  button.getAttribute("aria-checked") !== "true" &&
-                  scramble() === old
-                )
-                  return;
-                observer.disconnect();
-                resolve(scramble() === old);
-              });
-              observer.observe(screen, {
-                attributes: true,
-                childList: true,
-                subtree: true,
-              });
-              (button as HTMLButtonElement).click();
-            }),
-        );
+      const line = await lineOf(page, "tr-level", level);
+      const stale = await line.evaluate(
+        (choice, level) =>
+          new Promise<boolean>((resolve) => {
+            const button = document.querySelector(
+              '[data-action="tr-level"]',
+            ) as HTMLElement;
+            const screen = button.closest("main") as HTMLElement;
+            // What is seen: the old scramble keeps its place unseen while the next
+            // task loads, so the screen under it does not move.
+            const scramble = () => {
+              const line = screen.querySelector<HTMLElement>(
+                '[data-part="tr-scramble"]',
+              );
+              // biome-ignore lint/performance/useDomNodeTextContent: the words a person sees, the unseen old scramble left out.
+              return line?.innerText;
+            };
+            const old = scramble();
+            const observer = new MutationObserver(() => {
+              if (button.dataset.value !== level && scramble() === old) return;
+              observer.disconnect();
+              resolve(scramble() === old);
+            });
+            observer.observe(screen, {
+              attributes: true,
+              childList: true,
+              subtree: true,
+            });
+            (choice as HTMLElement).click();
+          }),
+        level,
+      );
       expect(stale).toBe(false);
       await expect(task(page, trainer)).toHaveAttribute("data-phase", "plan");
     });
@@ -722,12 +739,15 @@ test.describe("on a desktop", () => {
     // → comes back to the one already drawn, not a new one.
     await page.keyboard.press("ArrowRight");
     await expect(scramble).toHaveText(second);
-    // The level row keeps its own arrows.
-    await page.locator('[data-action="tr-level"][data-level="piece"]').focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(
-      page.locator('[data-action="tr-level"][data-level="pair"]'),
-    ).toHaveAttribute("aria-checked", "true");
+    // The level's menu keeps its own arrows.
+    await action(page, "tr-level").focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(action(page, "tr-level")).toHaveAttribute(
+      "data-value",
+      "pair",
+    );
   });
 
   test("first pair: a place and its orientation are checked against the cube, then the cross plays", async ({
@@ -1022,24 +1042,26 @@ test.describe("on a desktop", () => {
     await expect(section).toHaveAttribute("data-phase", "ask");
     await expect(section).toHaveAttribute("data-test-answer", "OLL 22");
     await expect(action(page, "tr-answer")).toHaveCount(57);
-    const first = await page
-      .locator('[data-action="tr-group"][data-group="cross"]')
-      .evaluate(
-        (cross) =>
-          new Promise<string | null | undefined>((resolve) => {
-            const observer = new MutationObserver(() => {
-              if (cross.getAttribute("aria-checked") !== "true") return;
-              observer.disconnect();
-              resolve(
-                document
-                  .querySelector('[data-part="tr-task"]')
-                  ?.getAttribute("data-test-answer"),
-              );
-            });
-            observer.observe(cross, { attributes: true });
-            (cross as HTMLButtonElement).click();
-          }),
-      );
+    const line = await lineOf(page, "tr-group", "cross");
+    const first = await line.evaluate(
+      (choice) =>
+        new Promise<string | null | undefined>((resolve) => {
+          const cross = document.querySelector(
+            '[data-action="tr-group"]',
+          ) as HTMLElement;
+          const observer = new MutationObserver(() => {
+            if (cross.dataset.value !== "cross") return;
+            observer.disconnect();
+            resolve(
+              document
+                .querySelector('[data-part="tr-task"]')
+                ?.getAttribute("data-test-answer"),
+            );
+          });
+          observer.observe(cross, { attributes: true });
+          (choice as HTMLElement).click();
+        }),
+    );
     expect(first).not.toBe("OLL 22");
     await expect(action(page, "tr-answer")).toHaveCount(7);
     await expect(section).toHaveAttribute("data-test-answer", "OLL 26");
@@ -1064,7 +1086,7 @@ test.describe("on a desktop", () => {
     const section = task(page, "oll");
     await expect(section).toHaveAttribute("data-phase", "ask");
     await page.keyboard.type("2");
-    await page.locator('[data-action="tr-group"][data-group="cross"]').click();
+    await choose(action(page, "tr-group"), "cross");
     await expect(action(page, "tr-answer")).toHaveCount(7);
     // OLL 21 is in this group. A stray 1 must not complete the previous answer.
     await page.keyboard.type("1");
@@ -1317,17 +1339,13 @@ test.describe("on a desktop", () => {
     expect(await hash()).toBe(`${base}/pair`);
     // The plate changes what is trained and the address with it, with no new step back.
     const steps = await page.evaluate(() => history.length);
-    await page
-      .locator('[data-action="tr-cross-mode"][data-mode="cross"]')
-      .click();
+    await chooseExercise(page, "cross");
     await expect(section).toHaveAttribute("data-mode", "cross", {
       timeout: 30_000,
     });
     await expect.poll(hash).toBe(base);
     expect(await page.evaluate(() => history.length)).toBe(steps);
-    await page
-      .locator('[data-action="tr-cross-mode"][data-mode="pair"]')
-      .click();
+    await chooseExercise(page, "pair");
     await expect.poll(hash).toBe(`${base}/pair`);
     // The address without it, as before: what was trained last, and it is named.
     await page.goto("/#/");
@@ -1400,7 +1418,7 @@ test.describe("on a desktop", () => {
     await expect.poll(hash).toBe(base);
     await expect(section).toHaveAttribute("data-group", "all");
     // The way on the cube is not held back by the group's address.
-    await action(page, "tr-way").filter({ hasText: "Solve" }).click();
+    await chooseExercise(page, "cube");
     await expect.poll(hash).toBe("#/trainers/pll/practice/cube");
   });
 
@@ -1438,11 +1456,11 @@ test.describe("on a desktop", () => {
     const link = page.locator('[data-part="tr-links"] a').first();
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("href", /^https:\/\//);
-    await action(page, "trainer-mode").first().click();
+    await chooseExercise(page, "recognise");
     await expect(task(page, "pll")).toBeVisible();
 
     await page.goto("/?state=train-learn&lang=ru#/trainers/xcross/guide");
-    await expect(page.locator("h1")).toHaveText("Тренажёры");
+    await expect(page.locator("h1")).toHaveText("X-кросс");
     await expect(page.locator('[data-part="tr-guide"] h2').first()).toHaveText(
       "X-кросс",
     );
@@ -1499,12 +1517,13 @@ test.describe("on a phone", () => {
     await page.goto("/");
     await action(page, "trainers").tap();
     await expect(part(page, "practice-home")).toBeVisible();
-    await page.locator('[data-action="trainer"][data-trainer="cross"]').click();
+    await page
+      .locator('[data-action="trainer"][data-exercise="cross"]')
+      .click();
     await expect(task(page, "cross")).toBeVisible();
-    // The first pair's tracking is a part of F2L since 2026-12-16.
-    await page.locator('[data-action="trainer"][data-trainer="f2l"]').tap();
-    await page.locator('[data-action="f2l-stage"]').tap();
-    await page.locator('[role="option"][data-value="track"]').tap();
+    // The first pair's tracking is one of F2L's exercises.
+    await action(page, "train-close").tap();
+    await page.locator('[data-action="trainer"][data-exercise="track"]').tap();
     await expect(task(page, "pair")).toHaveAttribute("data-phase", "plan");
     expect(
       await page.evaluate(
@@ -1536,7 +1555,7 @@ test.describe("on a phone", () => {
       await link.tap();
       await expect(part(page, "practice-home")).toBeVisible();
       await page
-        .locator('[data-action="trainer"][data-trainer="cross"]')
+        .locator('[data-action="trainer"][data-exercise="cross"]')
         .click();
       await expect(task(page, "cross")).toBeVisible();
     }
@@ -1562,7 +1581,12 @@ test.describe("on a phone", () => {
     await action(page, "tr-not-solved").tap();
     await expect(section).toHaveAttribute("data-phase", "revealed");
     await expect(part(page, "tr-verdict")).toContainText("Not solved.");
-    await expect(part(page, "tr-progress")).toContainText("0% solved");
+    // On a phone the figures stand behind the head's round plate.
+    await inSetup(page, (panel) =>
+      expect(panel.locator('[data-part="tr-progress"]')).toContainText(
+        "0% solved",
+      ),
+    );
     await action(page, "tr-primary").tap();
     await expect(section).toHaveAttribute("data-phase", "ready");
     expect(
@@ -1836,7 +1860,7 @@ test.describe("slow turning", () => {
     expect(consumed).toBe(true);
     await expect(page).toHaveURL(/#\/trainers\/slow\/practice$/);
     await page.keyboard.press("Escape");
-    await expect(page.locator("main[data-timer-surface]")).toBeVisible();
+    await expect(page).toHaveURL(/#\/trainers$/);
     await expect(section).toHaveCount(0);
   });
 
@@ -1942,7 +1966,9 @@ test.describe("slow turning", () => {
     expect(shown).not.toBe(await scrambleText(page).textContent());
 
     // The inspection plate, clicked off: Space then holds and starts at once.
-    await action(page, "slow-inspection").click();
+    await inSetup(page, (panel) =>
+      panel.locator('[data-action="slow-inspection"]').click(),
+    );
     await expect(section).toHaveAttribute("data-inspection", "off");
     await keyboardRun(page);
 
@@ -1972,10 +1998,6 @@ test.describe("slow turning", () => {
     await expect(section).toHaveAttribute("data-phase", "idle");
     await page.keyboard.press("KeyI");
     await expect(section).toHaveAttribute("data-inspection", "off");
-    await expect(action(page, "slow-inspection")).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
     await expect(part(page, "slow-line")).toHaveText(
       "Hold Space, let go to start",
     );
@@ -2036,9 +2058,9 @@ test.describe("slow turning", () => {
           await open(page, "slow");
           const section = slow(page);
           await expect(section).toHaveAttribute("data-phase", "idle");
-          for (const name of ["tr-rate", "slow-inspection", "scramble-next"]) {
+          for (const name of ["tr-rate", "tr-setup", "scramble-next"]) {
             const box = await page
-              .locator(`[data-trainer="slow"] [data-action="${name}"]`)
+              .locator(`main[data-trainers] [data-action="${name}"]:visible`)
               .first()
               .boundingBox();
             expect(box?.height, name).toBeGreaterThanOrEqual(44);
@@ -2147,9 +2169,7 @@ test("opened from another screen, the way back names it and leads there over the
     // Another trainer and its guide: still the same way back.
     await page.locator('[data-action="trainer"][data-trainer="pll"]').click();
     await expect(page.locator('main[data-trainers="pll"]')).toBeVisible();
-    await page
-      .locator('[data-action="trainer-mode"][data-mode="guide"]')
-      .click();
+    await chooseExercise(page, "guide");
     // The screen shows the guide once the address change is heard.
     await expect(
       page.locator('main[data-trainers="pll"][data-mode="guide"]'),
@@ -2162,15 +2182,24 @@ test("opened from another screen, the way back names it and leads there over the
       .poll(() => page.evaluate(() => location.hash))
       .toMatch(new RegExp(`^${from}(/|$)`));
     await expect(page.locator(back)).toBeVisible();
-    // One step back from there is the timer, not a trainer.
+    // One step back from there is the timer, not a trainer; the algorithms stand on
+    // Practice first.
     await page.goBack();
+    if (from === "#/train") {
+      await expect(page).toHaveURL(/#\/trainers$/);
+      await page.goBack();
+    }
     await expect(page.locator('main[data-part="train"]')).toHaveCount(0);
     await expect(page.locator('main[data-part="today"]')).toHaveCount(0);
     await expect(page).toHaveURL(/#\/$|\/$/);
   }
-  // From the timer, the timer.
+  // From the timer an exercise stands on Practice, and Practice on the timer.
   await page.evaluate(() => {
     location.hash = "#/trainers/cross/practice";
   });
-  await expect(close).toHaveText("Timer");
+  await expect(close).toHaveText("Practice");
+  await close.click();
+  await expect(page).toHaveURL(/#\/trainers$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/$|\/$/);
 });

@@ -84,9 +84,6 @@ test("the sign-in screen offers only what the server is set up for, and one form
       await expect(page.locator(`[data-provider="${provider}"]`)).toHaveCount(
         0,
       );
-    await expect(page.locator('[data-part="account-lead"]')).toHaveText(
-      "Sign in to sync solves across devices. The timer works without an account.",
-    );
     // No choosing between signing in and creating an account.
     await expect(
       page.getByRole("button", { name: "Create account" }),

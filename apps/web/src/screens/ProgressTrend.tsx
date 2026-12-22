@@ -16,7 +16,6 @@ import {
   finestStep,
   formatAxisTime,
   sampledTrendGeometry,
-  xTicks,
   yTicks,
 } from "../progress-chart";
 import type { ProgressModel, ProgressPoint } from "../progress-worker";
@@ -34,6 +33,7 @@ export function ProgressTrend({
   precision = 2,
   getPoint,
   dates,
+  shortDate,
   numbers,
   labels,
   goal = null,
@@ -47,7 +47,9 @@ export function ProgressTrend({
   moves: boolean;
   precision?: 2 | 3;
   getPoint(index: number, direction?: -1 | 1): Promise<ProgressPoint | null>;
-  dates: Intl.DateTimeFormat;
+  dates: Pick<Intl.DateTimeFormat, "format">;
+  /** A day as the axis names it: `20 Nov`, with its year when it is another one. */
+  shortDate: (at: number) => string;
   numbers: Intl.NumberFormat;
   labels: Text["progress"];
   /** The target time, drawn as a level where it falls inside the plot. */
@@ -106,8 +108,9 @@ export function ProgressTrend({
         height,
         moves ? 1 : 1000,
         trend.median,
+        goal,
       ),
-    [series, first, count, width, height, moves, trend.median],
+    [series, first, count, width, height, moves, trend.median, goal],
   );
   // Singles too many for one line to be read (a column's fastest and slowest zigzag into
   // a block): each is a dot instead, so an outlier stands alone (progress-worker.ts).
@@ -154,29 +157,45 @@ export function ProgressTrend({
 
   const drawing = useMemo(() => {
     if (!plot) return null;
-    // The target, where it falls inside the plot; outside, it would squash the line.
+    // The target, where the plot reaches it (sampledTrendGeometry): further out it would
+    // squash the line, and the words beside the field say how far it is.
     const goalY =
       plot && goal !== null && goal > plot.domain[0] && goal < plot.domain[1]
         ? Math.floor(plot.y(goal)) + 0.5
         : null;
-    // The best, ringed and named under the ring (the line comes down to it), kept inside.
-    const bestMark =
-      plot && record
-        ? (() => {
-            const x = plot.x(record.index);
-            const y = plot.y(record.value);
-            // Beside the ring on the side with room, a little under it: the line comes
-            // down to its best from both sides.
-            const end = plot.right - x < 120;
-            return {
-              x,
-              y,
-              labelX: end ? x - 10 : x + 10,
-              labelY: Math.min(plot.bottom - 2, y + 14),
-              anchor: (end ? "end" : "start") as "start" | "end",
-            };
-          })()
+    // The line's own fastest and slowest carry their values, so how much it moved is
+    // read off the line. Each stands beside its point, inside the plot.
+    const mark = (point: ProgressPoint, below: boolean) => {
+      const x = plot.x(point.index);
+      const y = plot.y(point.value);
+      return {
+        point,
+        x,
+        y,
+        labelY: below ? y + 21 : y - 12,
+        anchor: (x < plot.left + 48
+          ? "start"
+          : x > plot.right - 48
+            ? "end"
+            : "middle") as "start" | "middle" | "end",
+      };
+    };
+    let low: ProgressPoint | null = null;
+    let high: ProgressPoint | null = null;
+    for (const point of visiblePoints.values()) {
+      if (point.index < first) continue;
+      if (!low || point.value < low.value) low = point;
+      if (!high || point.value > high.value) high = point;
+    }
+    const best = record ?? low;
+    const bestMark = best && mark(best, true);
+    const slowMark =
+      high && best && format(high.value) !== format(best.value)
+        ? mark(high, false)
         : null;
+    // When the line starts and when it ends: a day says more than a solve's number.
+    const from = start && shortDate(start.startedAt);
+    const to = end && shortDate(end.startedAt);
 
     return (
       <>
@@ -198,6 +217,8 @@ export function ProgressTrend({
         {yTicks(...plot.domain, moves ? 0 : finestStep(precision)).map(
           (value) => {
             const y = Math.floor(plot.y(value)) + 0.5;
+            // The target names its own level.
+            if (goalY !== null && Math.abs(y - goalY) < 12) return null;
             return (
               <g key={value}>
                 <line
@@ -209,7 +230,7 @@ export function ProgressTrend({
                 />
                 <text
                   data-part="progress-axis"
-                  x={plot.left - 6}
+                  x={width}
                   y={y}
                   textAnchor="end"
                   dominantBaseline="middle"
@@ -222,18 +243,26 @@ export function ProgressTrend({
             );
           },
         )}
-        {xTicks(first + 1, count, plot.right - plot.left, width).map(
-          (value) => (
-            <text
-              data-part="progress-axis"
-              key={value}
-              x={plot.x(value - 1)}
-              y={height - 6}
-              textAnchor="middle"
-            >
-              {numbers.format(value)}
-            </text>
-          ),
+        {from && (
+          <text
+            data-part="progress-axis"
+            data-day=""
+            x={plot.left}
+            y={height - 6}
+          >
+            {from}
+          </text>
+        )}
+        {to && to !== from && (
+          <text
+            data-part="progress-axis"
+            data-day=""
+            x={plot.right}
+            y={height - 6}
+            textAnchor="end"
+          >
+            {to}
+          </text>
         )}
         {goalY !== null && (
           <g data-part="progress-goal">
@@ -254,16 +283,6 @@ export function ProgressTrend({
             </text>
           </g>
         )}
-        {Number.isFinite(trend.median) &&
-          (goalY === null || Math.abs(plot.y(trend.median) - goalY) > 18) && (
-            <line
-              data-part="progress-midline"
-              x1={plot.left}
-              x2={plot.right}
-              y1={plot.y(trend.median)}
-              y2={plot.y(trend.median)}
-            />
-          )}
         <g data-part="progress-draw">
           <path
             data-part="progress-area"
@@ -287,44 +306,60 @@ export function ProgressTrend({
             />
           )}
         </g>
-        {end && end.index !== record?.index && (
-          <g
-            data-part="progress-latest"
-            transform={`translate(${plot.x(end.index)} ${plot.y(end.value)})`}
+        {slowMark && (
+          <text
+            data-part="progress-peak"
+            x={slowMark.x}
+            y={slowMark.labelY}
+            textAnchor={slowMark.anchor}
           >
-            <circle r="8" opacity=".16" />
-            <circle r="4" stroke="var(--ground)" strokeWidth="1.5" />
-          </g>
+            {format(slowMark.point.value)}
+          </text>
         )}
-        {record && bestMark && (
-          <g data-part="progress-best-mark">
-            <circle
-              data-part="progress-best"
-              r="4.5"
-              cx={bestMark.x}
-              cy={bestMark.y}
-            />
+        {bestMark && (
+          <g
+            data-part="progress-best-mark"
+            data-record={record ? "" : undefined}
+          >
+            {record && (
+              <circle
+                data-part="progress-best"
+                r="4.5"
+                cx={bestMark.x}
+                cy={bestMark.y}
+              />
+            )}
             <text
-              data-part="progress-ring-label"
-              x={bestMark.labelX}
+              data-part={record ? "progress-ring-label" : "progress-peak"}
+              x={bestMark.x}
               y={bestMark.labelY}
               textAnchor={bestMark.anchor}
             >
-              {labels.bestMark(format(record.value))}
+              {record
+                ? labels.bestMark(format(record.value))
+                : format(bestMark.point.value)}
             </text>
           </g>
+        )}
+        {end && end.index !== record?.index && (
+          <circle
+            data-part="progress-latest"
+            r="4.5"
+            cx={plot.x(end.index)}
+            cy={plot.y(end.value)}
+          />
         )}
       </>
     );
   }, [
-    count,
+    start,
     end,
-    trend.median,
+    visiblePoints,
+    shortDate,
     first,
     height,
     id,
     moves,
-    numbers,
     plot,
     record,
     width,

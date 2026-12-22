@@ -249,7 +249,10 @@ test("the cross trainer's inspection says the same calls, and leaving it silence
   });
   const section = page.locator('[data-part="tr-task"][data-trainer="cross"]');
   await expect(section).toHaveAttribute("data-phase", "ready");
-  await page.locator("h1").click();
+  // The screen itself has the keys, as on the timer: nothing is pressed first.
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
   const start = await key(page, "keydown");
   await expect(section).toHaveAttribute("data-phase", "inspect");
   await page.clock.runFor(8200);

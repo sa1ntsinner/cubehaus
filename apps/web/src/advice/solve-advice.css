@@ -30,9 +30,11 @@
   width: 100%;
   height: 44px;
   margin: 0;
-  padding: 0;
+  padding: 0 var(--s3);
   border: 0;
+  border-radius: var(--field-r);
   background: none;
+  box-shadow: inset 0 0 0 1px var(--plate-line);
   font: inherit;
   color: inherit;
   text-align: start;
@@ -45,18 +47,14 @@
 [data-action="advice-open"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-  border-radius: 6px;
 }
 [data-part="advice-title"] {
   flex: none;
+  color: var(--ink);
 }
 [data-part="advice-summary"] {
   min-width: 0;
-  font-weight: 500;
-  color: var(--ink);
-}
-[data-part="advice-summary"]::before {
-  content: "· " / "";
+  font-weight: 400;
   color: var(--dim);
 }
 [data-part="advice-summary"][data-clean] {
@@ -101,7 +99,8 @@
   align-content: center;
   column-gap: var(--s2);
   height: auto;
-  min-height: calc(var(--advice-lines) * 1lh + 12px);
+  line-height: 1.35;
+  min-height: calc(var(--advice-lines) * 1lh + 2 * var(--s3));
   white-space: normal;
 }
 [data-part="solve-advice"][data-lines="2"] {
@@ -121,13 +120,27 @@
 [data-part="solve-advice"][data-lines] [data-part="advice-summary"] {
   grid-area: 2 / 1;
 }
-[data-part="solve-advice"][data-lines] [data-part="advice-summary"]::before {
-  content: none;
-}
 [data-part="solve-advice"][data-lines] [data-part="advice-fold"] {
   grid-area: 1 / 2 / 3 / 3;
   align-self: center;
   margin-inline-start: 0;
+}
+/* The shortest phone has no line to spare: where the two do not fit one line, the title
+   alone, whole; the open list says the rest. */
+@media (max-width: 359px) and (max-height: 600px) {
+  [data-part="solve-advice"][data-lines]
+    :is([data-action="advice-open"], [data-part="advice-head"]) {
+    display: flex;
+    height: 44px;
+    min-height: 0;
+    padding-block: 0;
+  }
+  [data-part="solve-advice"][data-lines] [data-part="advice-summary"] {
+    display: none;
+  }
+  [data-part="solve-advice"][data-lines] [data-part="advice-fold"] {
+    margin-inline-start: auto;
+  }
 }
 /* Every summary at its longest, unseen, measured for the count above. */
 [data-part="advice-probe"] {
@@ -143,13 +156,14 @@
   visibility: hidden;
   pointer-events: none;
   white-space: nowrap;
-  font-weight: 500;
+  font-weight: 400;
 }
 [data-part="advice-lines"] {
+  padding-inline: var(--s3);
   display: grid;
   row-gap: var(--s3);
   margin: 0;
-  padding: 0;
+  padding-block: 0;
   list-style: none;
 }
 [data-part="advice-lines"] > li {

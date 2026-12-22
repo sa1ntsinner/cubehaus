@@ -59,7 +59,7 @@ import {
 import type { Text } from "../text";
 import { Choice } from "./Choice";
 import { formatFileResult } from "./file-result";
-import { ShareButton } from "./ShareButton";
+import { HandIcon, ShareButton } from "./ShareButton";
 import { Moves, moveKind } from "./Timer";
 import "../design/reconstruction.css";
 import { Back } from "./Back";
@@ -744,25 +744,29 @@ export function ReconEditor({
               </option>
             ))}
           </Choice>
+          {/* Copy, and Share beside it where there is a system sheet, as in the average's
+              window. */}
           <button
             type="button"
             data-action="recon-copy"
-            data-look="plate"
-            data-size="compact"
+            data-look="icon"
+            data-done={copied === "done" || undefined}
+            aria-label={words.solveWindow.copy}
+            title={
+              copied === "failed"
+                ? words.history.copyFailed
+                : copied === "done"
+                  ? words.history.copied
+                  : words.solveWindow.copy
+            }
             onClick={copy}
           >
-            <span data-shown={copied === null || undefined}>
-              {words.solveWindow.copy}
-            </span>
-            <span data-shown={copied !== null || undefined} aria-hidden="true">
-              {copied === "failed"
-                ? words.history.copyFailed
-                : words.history.copied}
-            </span>
+            <HandIcon kind={copied === "done" ? "done" : "copy"} />
           </button>
           <ShareButton
             label={words.solveWindow.share}
-            look={{ "data-look": "plate", "data-size": "compact" }}
+            look={{ "data-look": "icon" }}
+            icon={<HandIcon kind="share" />}
             text={block}
           />
         </span>

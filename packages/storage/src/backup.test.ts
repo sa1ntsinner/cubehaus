@@ -241,6 +241,170 @@ test("native backup restores every persisted row", async () => {
   expect(await target.all("PRAGMA foreign_key_check")).toEqual([]);
 });
 
+test.each([
+  "INSERT INTO setting VALUES ('goals.v1', '[]', 100)",
+  "INSERT INTO import_seen VALUES ('csv', 'old')",
+  "UPDATE session SET name='Warmup', updated_at=2",
+  "UPDATE session SET event='222'",
+])(
+  "restore merges with a used database before the first solve (%s)",
+  async (sql) => {
+    const source = await fresh();
+    await seed(source);
+    const target = await fresh();
+    await target.batch([
+      {
+        sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('local', 'Practice', '333', 'a0', 1, 1)",
+      },
+      { sql },
+    ]);
+    const before = await snapshot(target);
+    await restore(target, await snapshot(source));
+    const after = await snapshot(target);
+    for (const name of ["setting", "session", "import_seen"])
+      expect(after.tables[name]).toEqual(
+        expect.arrayContaining(before.tables[name] ?? []),
+      );
+  },
+);
+
+test("a session edited in another tab during restore survives starter cleanup", async () => {
+  const source = await fresh();
+  await seed(source);
+  const target = await fresh();
+  await target.batch([
+    {
+      sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('local', 'Practice', '333', 'a0', 1, 1)",
+    },
+  ]);
+  const concurrent: Db = {
+    ...target,
+    async batch(statements) {
+      await target.batch([
+        {
+          sql: "UPDATE session SET name='Warmup', updated_at=2 WHERE id='local'",
+        },
+      ]);
+      await target.batch(statements);
+    },
+  };
+  await restore(concurrent, await snapshot(source));
+  expect(await target.all("SELECT name FROM session WHERE id='local'")).toEqual(
+    [{ name: "Warmup" }],
+  );
+});
+
+test("the restore preview and import totals exclude children of trashed sessions", async () => {
+  const source = await fresh();
+  await seed(source);
+  const backup = await snapshot(source);
+  const target = await fresh();
+  // Two live times and an archived Fewest Moves result. The Multi-Blind session is in the trash.
+  const expected = { added: 3, here: 0, updated: 0 };
+  expect((await restore(target, backup, { dryRun: true })).solves).toEqual(
+    expected,
+  );
+  expect((await restore(target, backup)).solves).toEqual(expected);
+  expect((await restore(target, backup)).solves).toEqual({
+    added: 0,
+    here: 3,
+    updated: 0,
+  });
+  expect(await dump(target)).toEqual(await dump(source));
+});
+
+test("an equal time inside a trashed session cannot stand in for a live backup solve", async () => {
+  const source = await fresh();
+  await seed(source);
+  const target = await fresh();
+  await target.batch([
+    {
+      sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at, deleted_at) VALUES ('old', 'Old', '333', 'a4', 1, 2, 2)",
+    },
+    insert("solve", solveRow("other", { session_id: "old" })),
+  ]);
+  const file = await snapshot(source);
+  const preview = await restore(target, file, { dryRun: true });
+  expect(await restore(target, file)).toEqual(preview);
+  expect(
+    await target.all(
+      "SELECT id FROM solve WHERE session_id='s1' AND deleted_at IS NULL ORDER BY id",
+    ),
+  ).toEqual([{ id: "a" }, { id: "b" }]);
+  expect(preview.solves.added).toBe(3);
+  expect((await restore(target, file)).solves.added).toBe(0);
+});
+
+test("a solve matched by import hash is unavailable to a second backup row with equal values", async () => {
+  const source = await fresh();
+  await seed(source);
+  const target = await fresh();
+  await seed(target);
+  await target.batch([{ sql: "UPDATE solve SET id='other' WHERE id='e'" }]);
+  await source.batch([
+    {
+      sql: "INSERT INTO solve (id, session_id, event, time_ms, plus2, dnf, scramble, started_at, input, updated_at, cubes_solved, cubes_attempted) SELECT 'extra', session_id, event, time_ms, plus2, dnf, scramble, started_at, input, updated_at, cubes_solved, cubes_attempted FROM solve WHERE id='e'",
+    },
+  ]);
+  await restore(target, await snapshot(source));
+  expect(
+    await target.all("SELECT id FROM solve WHERE session_id='s3' ORDER BY id"),
+  ).toEqual([{ id: "extra" }, { id: "other" }]);
+});
+
+test.each([true, false])(
+  "restores missing repeats onto the existing parent (import hash %s)",
+  async (byHash) => {
+    const source = await fresh();
+    await seed(source);
+    const target = await fresh();
+    await seed(target);
+    const id = byHash ? "e" : "a";
+    await target.batch([
+      { sql: "DELETE FROM solve_repeat" },
+      { sql: "UPDATE solve SET id='other' WHERE id=?", params: [id] },
+      insert("solve_repeat", repeatRow("local", { solve_id: "other" })),
+    ]);
+    if (byHash)
+      await source.batch([{ sql: "UPDATE solve_repeat SET solve_id='e'" }]);
+    const file = await snapshot(source);
+    const preview = await restore(target, file, { dryRun: true });
+    expect(await restore(target, file)).toEqual(preview);
+    expect(
+      await target.all("SELECT id, solve_id FROM solve_repeat ORDER BY id"),
+    ).toEqual([
+      { id: "local", solve_id: "other" },
+      { id: "r1", solve_id: "other" },
+      { id: "r2", solve_id: "other" },
+    ]);
+    expect(await restore(target, file)).toMatchObject({
+      inserted: 0,
+      updated: 0,
+    });
+  },
+);
+
+test("matching elapsed times cannot erase distinct move counts or Multi-Blind scores", async () => {
+  const source = await fresh();
+  await seed(source);
+  const target = await fresh();
+  await seed(target);
+  for (const db of [source, target])
+    await db.batch([
+      { sql: "UPDATE session SET deleted_at=NULL WHERE id='s3'" },
+      {
+        sql: "UPDATE solve SET import_hash=NULL, import_source=NULL WHERE id='e'",
+      },
+    ]);
+  await target.batch([
+    { sql: "UPDATE solve SET id='other-fm', moves=25 WHERE id='d'" },
+    { sql: "UPDATE solve SET id='other-multi', cubes_solved=3 WHERE id='e'" },
+  ]);
+  const file = await snapshot(source);
+  expect((await restore(target, file)).solves.added).toBe(2);
+  expect((await restore(target, file)).solves.added).toBe(0);
+});
+
 test("restoring into a used database keeps the newer edit of each row", async () => {
   const source = await fresh();
   await seed(source);

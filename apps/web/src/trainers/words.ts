@@ -40,6 +40,10 @@ const enMoves = (n: number) => `${n} ${n === 1 ? "move" : "moves"}`;
 
 const en = {
   title: "Trainers",
+  /** The header's one plate, the round plate at the foot, and the sets behind More. */
+  exercise: "Exercise",
+  setUp: "Set up",
+  moreSets: "More sets",
   tabs: {
     cross: "Cross",
     xcross: "X-cross",
@@ -98,7 +102,6 @@ const en = {
   /** Time attack (Attack.tsx): every case in a row against one clock. */
   attack: {
     order: "Order",
-    inOrder: "In order",
     shuffled: "Shuffled",
     pace: "Pace",
     all: "All at once",
@@ -248,10 +251,10 @@ const en = {
       `${f.lost.toFixed(1)} s estimated gap`,
     ],
   },
-  modeLabel: "Mode",
   modes: { practice: "Practice", guide: "Guide" },
   picker: {
     cases: "Cases",
+    allCases: "All cases",
     count: (chosen: number, total: number) => `${chosen} of ${total}`,
     title: "Cases",
     all: "All",
@@ -261,7 +264,7 @@ const en = {
     emptyHint: "Choose a case or go back to keep your selection.",
     only: "Only this case",
     states: { new: "New", learning: "Learning", weak: "Weak", known: "Known" },
-    show: (count: number) => `Show ${count}`,
+    show: "Show",
     hide: "Hide",
     /** The sets' own groups; a group not named here is said as written (COLL's T). */
     groups: {
@@ -285,6 +288,8 @@ const en = {
     "oh-right": "One hand, right",
   },
   next: "Next",
+  start: "Start",
+  stop: "Stop",
   scramble: "Scramble",
   loading: "Preparing a scramble…",
   failed: "The solver did not start. Reload the page.",
@@ -358,7 +363,7 @@ const en = {
     both: "Cross and pair",
     crossOnly: "Cross only",
     verdict: (answer: string, plan: number, made: number, own: number | null) =>
-      `${answer}. Plan ${seconds(plan)} s, cross ${seconds(made)} s${own === null ? "" : `, ${enMoves(own)}`}.`,
+      `${answer}. Plan\u00a0${seconds(plan)}\u00a0s, cross\u00a0${seconds(made)}\u00a0s${own === null ? "" : `, ${enMoves(own)}`}.`,
     planMedian: (ms: number) => `plan\u00a0${seconds(ms)}\u00a0s`,
     madeMedian: (ms: number) => `cross\u00a0${seconds(ms)}\u00a0s`,
     /** The person's own cross, in moves: a stepper, digits, or the moves typed. */
@@ -375,6 +380,8 @@ const en = {
       `7\u00a0days: ${percent(within)} within\u00a0+1 ·\u00a0${signed(excess)}\u00a0moves`,
   },
   s: {
+    /** On the Practice page, under the metronome's own name. */
+    atTempo: "Turn to a beat",
     rate: "Turns per second",
     other: "Other",
     otherLabel: "Another rate, turns per second",
@@ -429,13 +436,22 @@ const en = {
       wrong: (x: number, cross: number) =>
         `Not this one. The shortest x-cross takes ${enMoves(x)}, the cross ${enMoves(cross)}.`,
     },
+    /** The level on its plate: a length says what it counts. */
+    levelWord: (id: XLevel) =>
+      ({
+        free: "Free pair",
+        plus1: "Cross + 1",
+        five: "≤5 moves",
+        six: "6 moves",
+        seven: "7 moves",
+        any: "Any scramble",
+        worth: "Worth it?",
+      })[id],
     cross: "Cross",
     anyColour: "any colour",
     crossOf: (colour: string) => `${colour} cross`,
     inspection: "Inspection",
-    noLimit: "no limit",
-    limitWord: (id: string) =>
-      `Inspection ${id === "0" ? "with no limit" : `${id} s`}`,
+    limitShort: (id: string) => (id === "0" ? "No limit" : `${id} s`),
     clock: "Inspection time left, in seconds",
     clockUp: "Inspection time spent, in seconds",
     over: "Inspection time is over",
@@ -538,8 +554,9 @@ const en = {
     whole: (label: string) => `${label} from above, as it stood`,
     open: (label: string) => `${label} in Algorithms`,
     groups: "Cases",
+    groupAll: "All cases",
     answers: "Answer from",
-    mode: { near: "Look-alikes", all: "All" } as Record<string, string>,
+    mode: { near: "Look-alikes", all: "Full set" } as Record<string, string>,
     group: {
       all: "All",
       cross: "Cross",
@@ -613,6 +630,9 @@ export type TrainerWords = typeof en;
 
 const ru: TrainerWords = {
   title: "Тренажёры",
+  exercise: "Упражнение",
+  setUp: "Настроить",
+  moreSets: "Другие наборы",
   tabs: {
     cross: "Крест",
     xcross: "X-кросс",
@@ -658,7 +678,6 @@ const ru: TrainerWords = {
   },
   attack: {
     order: "Порядок",
-    inOrder: "По порядку",
     shuffled: "Вперемешку",
     pace: "Темп",
     all: "Все сразу",
@@ -796,10 +815,10 @@ const ru: TrainerWords = {
       `средняя разница ≈ ${f.lost.toFixed(1)} с`,
     ],
   },
-  modeLabel: "Режим",
   modes: { practice: "Тренировка", guide: "Теория" },
   picker: {
     cases: "Случаи",
+    allCases: "Все случаи",
     count: (chosen: number, total: number) => `${chosen} из ${total}`,
     title: "Случаи",
     all: "Все",
@@ -809,7 +828,7 @@ const ru: TrainerWords = {
     emptyHint: "Выберите случай или вернитесь к прежнему набору.",
     only: "Только этот случай",
     states: { new: "Новые", learning: "Учу", weak: "Слабые", known: "Знаю" },
-    show: (count: number) => `Показать ${count}`,
+    show: "Показать",
     hide: "Скрыть",
     groups: {
       edges: "Рёбра",
@@ -832,6 +851,8 @@ const ru: TrainerWords = {
     "oh-right": "Одной, правой",
   },
   next: "Дальше",
+  start: "Старт",
+  stop: "Стоп",
   scramble: "Скрамбл",
   loading: "Готовим скрамбл…",
   failed: "Решатель не запустился. Перезагрузите страницу.",
@@ -902,7 +923,7 @@ const ru: TrainerWords = {
     both: "Крест и пара",
     crossOnly: "Только крест",
     verdict: (answer: string, plan: number, made: number, own: number | null) =>
-      `${answer}. План ${seconds(plan)} с, крест ${seconds(made)} с${own === null ? "" : `, ${ruMoves(own)}`}.`,
+      `${answer}. План\u00a0${seconds(plan)}\u00a0с, крест\u00a0${seconds(made)}\u00a0с${own === null ? "" : `, ${ruMoves(own)}`}.`,
     planMedian: (ms: number) => `план\u00a0${seconds(ms)}\u00a0с`,
     madeMedian: (ms: number) => `крест\u00a0${seconds(ms)}\u00a0с`,
     length: "Ходы",
@@ -917,6 +938,7 @@ const ru: TrainerWords = {
       `7\u00a0дней: ${percent(within)} в\u00a0пределах\u00a0+1 ·\u00a0${signed(excess)}\u00a0хода`,
   },
   s: {
+    atTempo: "Повороты в такт",
     rate: "Поворотов в секунду",
     other: "Своя",
     otherLabel: "Своя скорость, поворотов в секунду",
@@ -968,13 +990,21 @@ const ru: TrainerWords = {
       wrong: (x: number, cross: number) =>
         `Не в этот раз. Кратчайший x-кросс — ${ruMoves(x)}, крест — ${ruMoves(cross)}.`,
     },
+    levelWord: (id: XLevel) =>
+      ({
+        free: "Пара даром",
+        plus1: "Крест + 1",
+        five: "≤5 ходов",
+        six: "6 ходов",
+        seven: "7 ходов",
+        any: "Любой",
+        worth: "Стоит ли?",
+      })[id],
     cross: "Крест",
     anyColour: "любой цвет",
     crossOf: (colour: string) => `${colour} крест`,
     inspection: "Инспекция",
-    noLimit: "без лимита",
-    limitWord: (id: string) =>
-      `Инспекция ${id === "0" ? "без лимита" : `${id} с`}`,
+    limitShort: (id: string) => (id === "0" ? "Без лимита" : `${id} с`),
     clock: "Осталось времени инспекции, в секундах",
     clockUp: "Прошло времени инспекции, в секундах",
     over: "Время инспекции вышло",
@@ -1081,8 +1111,9 @@ const ru: TrainerWords = {
     whole: (label: string) => `${label} сверху, как он стоял`,
     open: (label: string) => `${label} в Алгоритмах`,
     groups: "Случаи",
+    groupAll: "Все случаи",
     answers: "Варианты ответа",
-    mode: { near: "Похожие", all: "Все" },
+    mode: { near: "Похожие", all: "Весь набор" },
     group: {
       all: "Все",
       cross: "Крест",

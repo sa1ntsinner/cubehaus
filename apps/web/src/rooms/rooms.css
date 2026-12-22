@@ -1,25 +1,49 @@
+/*
+ * Rooms (DESIGN.md section 14f): what is set stands in the rows of Settings, every press is
+ * the house's plate, one of them the main action. The files under src/rooms write plain
+ * buttons, links and lists; this sheet gives them the plates' look in one place.
+ */
 main[data-part="room"] {
-  max-width: 42rem;
+  max-width: 34rem;
+  margin-inline: 0 auto;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-[data-part="room"] :is(button, a:not([data-back]), input, select) {
-  font: inherit;
-  color: inherit;
-  min-height: 44px;
-  max-width: 100%;
-  border-radius: var(--plate-radius);
-  background: color-mix(in srgb, currentColor 8%, transparent);
-  padding: 10px 16px;
-  border: none;
-  box-sizing: border-box;
+main[data-part="room"][data-solo] {
+  max-width: 42rem;
+  margin-inline: auto;
 }
-[data-part="room"] :is(button, select, a:not([data-back])) {
+[data-part="room"]
+  :is(button, a, select):not([data-back], [data-look], [data-clock]) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--plate-h);
+  padding: 0 var(--s4);
+  border: 0;
+  border-radius: var(--plate-radius);
+  corner-shape: var(--plate-corner);
+  background: var(--plate-fill);
+  box-shadow: var(--plate-rim);
+  color: var(--ink);
+  font: 500 calc(var(--t-body, 16px) * var(--ts, 1)) / 1.25 var(--font-ui);
   text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  [data-part="room"]
+    :is(button, a, select):not(
+      [data-back],
+      [data-look],
+      [data-clock],
+      [data-primary],
+      :disabled
+    ):hover {
+    background: var(--plate-fill-hover);
+  }
 }
 [data-part="room"] select option {
   color: CanvasText;
@@ -30,24 +54,36 @@ main[data-part="room"] {
   cursor: default;
 }
 [data-part="room"] button[data-primary] {
-  background: var(--ink);
+  background: var(--plate-primary);
+  box-shadow: var(--plate-primary-rim);
   color: var(--ground);
   font-weight: 600;
 }
 [data-part="room"] form {
   display: grid;
-  gap: 12px;
+  gap: var(--s3);
+  margin-block: var(--s5);
 }
-[data-part="room"] label,
+[data-part="room"] form > p {
+  margin: 0 0 var(--s3);
+}
 [data-part="room"] li {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding-block: 12px;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  gap: var(--s3);
+  min-height: 52px;
+  padding-block: var(--s1);
+  box-sizing: border-box;
 }
-[data-part="room"] input:not([type="checkbox"]) {
+[data-part="room"] li + li {
+  border-top: 1px solid var(--group-rule, var(--line));
+}
+[data-part="room"] [data-look="group"] {
+  margin: 0;
+  font-size: calc(var(--t-body, 16px) * var(--ts, 1));
+}
+[data-part="room"] input[type="text"] {
   width: 55%;
   min-width: 0;
 }
@@ -55,21 +91,47 @@ main[data-part="room"] {
   width: 22px;
   accent-color: var(--ink);
 }
-[data-part="room"] :is(p, small, li span) {
+[data-part="room"] :is(p, small) {
   color: var(--dim);
-  line-height: 1.55;
+  line-height: 1.45;
+}
+[data-part="room"] [data-part="room-terms"] {
+  margin-block: var(--s2) var(--s5);
+}
+[data-part="room"] [data-part="room-solo"] {
+  display: flex;
+}
+[data-part="room"] details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  list-style: none;
+}
+[data-part="room"] details > summary::-webkit-details-marker {
+  display: none;
+}
+[data-part="room"] details > summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 14px;
+  background: var(--gutter);
+  -webkit-mask: var(--chevron-menu) center / contain no-repeat;
+  mask: var(--chevron-menu) center / contain no-repeat;
 }
 [data-part="room"] ol {
   padding: 0;
-  margin-block: 24px;
+  margin-block: var(--s5);
+  list-style: none;
 }
-[data-part="room"] li span {
+[data-part="room"] li > div > span {
   display: block;
-  font: 14px / 1.6 var(--font-mono);
+  color: var(--dim);
+  font: 400 14px / 1.6 var(--font-ui);
 }
 [data-part="room"] li strong {
   flex-shrink: 0;
-  font: 600 19px var(--font-mono);
+  font: 600 19px var(--font-ui);
 }
 [data-part="room-attempt"] {
   text-align: center;
@@ -125,16 +187,10 @@ main[data-part="room"] [data-phase="holding"] [data-clock] {
   min-width: 0;
 }
 [data-part="room-transfer"] {
-  margin-block: 12px;
-}
-[data-part="room-transfer"] summary {
-  line-height: 44px;
-  color: var(--dim);
-  cursor: pointer;
-}
-[data-part="room-transfer"] button {
-  margin-block: 4px;
-  margin-inline-end: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-block: var(--s3);
 }
 [data-part="room-attempt"] [data-turn] {
   display: inline-block;
@@ -154,7 +210,7 @@ main[data-part="room"] [data-phase="holding"] [data-clock] {
 [data-part="room"] [data-winner] [data-place] {
   color: var(--pb);
 }
-[data-part="room-review"] summary {
+[data-part="room"] [data-part="room-review"] summary {
   cursor: pointer;
   line-height: 44px;
   color: var(--dim);
@@ -216,10 +272,9 @@ main [data-part="room-review"] div {
   font-family: var(--font-mono);
   color: var(--ink);
 }
-[data-part="turn-history"] summary {
+[data-part="room"] [data-part="turn-history"] summary {
   cursor: pointer;
   min-height: 44px;
-  display: list-item;
   line-height: 1.5;
   padding-block: 10px;
   box-sizing: border-box;

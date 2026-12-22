@@ -68,19 +68,21 @@ export function usePhoneTimeLayout(
     const scrambleSelector = ':scope > [data-part="scramble"]';
     const fileSelector = ':scope > [data-part="file"]';
     const statsSelector = ':scope > [data-part="stats"]';
-    // A compact shortcut beside the list keeps a large timer clear of the hit area.
-    const crowded = (file: HTMLElement) => {
+    // The card of last times gives way to a large timer line by line, whole lines only.
+    const crowded = (file: HTMLElement, lines: number) => {
       const time = main.querySelector<HTMLElement>(selector);
       const box = file.getBoundingClientRect();
-      const fileTop = box.top;
-      const strip = file
-        .querySelector('[data-action="solves-history"]')
-        ?.getBoundingClientRect();
-      const reach = strip?.height ? Math.min(fileTop, strip.top) : fileTop;
+      // Where the top of a card of so many lines would be: worked out from its foot, which stays, and
+      // never tried on the page. Trying it moved what is measured here, and the card then
+      // changed its size back and forth every frame (320 px, 2026-12-22).
+      const row = file
+        .querySelector("li[data-solve-id]")
+        ?.getBoundingClientRect().height;
+      const fileTop = row ? box.bottom - lines * row - 12 : box.top;
       const figure = time?.getBoundingClientRect();
       if (
         figure &&
-        figure.bottom > reach + 0.5 &&
+        figure.bottom > fileTop + 0.5 &&
         figure.top < box.bottom - 0.5 &&
         figure.right > box.left + 0.5 &&
         figure.left < box.right - 0.5
@@ -94,15 +96,21 @@ export function usePhoneTimeLayout(
         bottom('[data-action="scramble-previous"]'),
         bottom('[data-action="scramble-next"]'),
       );
-      const floor = innerHeight * (innerHeight < 700 ? 0.48 : 0.5);
-      return fileTop - top < floor;
+      return fileTop - top < innerHeight * 0.48;
     };
     const measure = () => {
       const file = main.querySelector<HTMLElement>(fileSelector);
-      file?.removeAttribute("data-tight");
       place();
-      if (!file?.hasAttribute("data-more") || !crowded(file)) return;
-      file.setAttribute("data-tight", "");
+      if (!file) return;
+      const lines =
+        !file.hasAttribute("data-more") || !crowded(file, 3)
+          ? ""
+          : crowded(file, 2)
+            ? "1"
+            : "2";
+      if (lines === file.style.getPropertyValue("--card-lines")) return;
+      if (lines) file.style.setProperty("--card-lines", lines);
+      else file.style.removeProperty("--card-lines");
       place();
     };
     const place = () => {
@@ -171,9 +179,8 @@ export function usePhoneTimeLayout(
     return () => {
       resize.disconnect();
       children.disconnect();
-      main
-        .querySelector<HTMLElement>(fileSelector)
-        ?.removeAttribute("data-tight");
+      const file = main.querySelector<HTMLElement>(fileSelector);
+      file?.style.removeProperty("--card-lines");
       main.style.removeProperty("--phone-time-room");
       main.style.removeProperty("--phone-scramble-room");
       main.style.removeProperty("--phone-file-width");
@@ -803,6 +810,8 @@ export function Timer({
                 <span />
                 <span />
               </span>
+            ) : result && shown?.event !== "333mbf" ? (
+              setFigures(time)
             ) : (
               time
             )}
@@ -851,6 +860,24 @@ export function Timer({
         {said}
       </p>
     </>
+  );
+}
+
+/**
+ * A result at rest is set, not counted: the figures share one width so a running time does
+ * not shiver, which leaves a 1 standing apart from its neighbour. At rest each 1 is drawn
+ * up to it (design/timer.css); the text stays the same.
+ */
+function setFigures(time: string | null) {
+  return time?.split(/(1)/).map((part, index) =>
+    part === "1" ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text
+      <span key={index} data-part="time-one">
+        1
+      </span>
+    ) : (
+      part
+    ),
   );
 }
 

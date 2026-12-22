@@ -26,6 +26,7 @@ import { wakeLockHost } from "../phone-app";
 import { inspectionDisplay } from "../running";
 import { InspectionCancel } from "../screens/InspectionCancel";
 import { Segmented } from "../screens/Segmented";
+import { Switch } from "../screens/Switch";
 import { Moves } from "../screens/Timer";
 import { keepAwake } from "../wake-lock";
 import { LOG, slowAttempt } from "./log";
@@ -39,6 +40,8 @@ import {
   QUICK_RATES,
   stepRate,
 } from "./metronome";
+import { Foot, StartPlate, usePhone } from "./Round";
+import { Setup, SetupRow } from "./Setup";
 import {
   chance,
   TEST,
@@ -429,6 +432,14 @@ export function Slow({ app, view, t }: TrainerProps) {
     return keepAwake(wakeLockHost(), document);
   }, [attempt, awake]);
 
+  const phone = usePhone();
+  // The plate that starts: let go of it and the clock runs (or inspection begins), as
+  // after a hold.
+  const start = (at: number) => {
+    dispatch({ type: "press", at: at - holdMs });
+    dispatch({ type: "tick", at });
+    dispatch({ type: "release", at });
+  };
   if (rate === null || inspect === null)
     return (
       <section data-part="tr-task" data-trainer="slow" data-phase="loading" />
@@ -497,6 +508,26 @@ export function Slow({ app, view, t }: TrainerProps) {
     else setDraft(null);
   };
 
+  const options = (
+    <SetupRow label={s.inspection}>
+      <Switch
+        data-action="slow-inspection"
+        aria-label={s.inspection}
+        aria-keyshortcuts="I"
+        checked={inspect}
+        onChange={(on) => storeInspect(on ? "on" : "off")}
+      />
+    </SetupRow>
+  );
+  const figures = (
+    <p data-part="tr-progress">
+      {progress && (
+        <span>
+          {s.atRate(formatRate(rate), progress.median, progress.best)}
+        </span>
+      )}
+    </p>
+  );
   return (
     <section
       data-part="tr-task"
@@ -596,28 +627,29 @@ export function Slow({ app, view, t }: TrainerProps) {
               }
             }}
           />
-          <span data-part="plate-note">{s.unit}</span>
         </Segmented>
-        <button
-          type="button"
-          data-action="slow-inspection"
-          data-look="toggle"
-          data-label={s.inspection}
-          aria-pressed={inspect}
-          aria-keyshortcuts="I"
-          title={`${s.inspection} · I`}
-          onClick={() => storeInspect(inspect ? "off" : "on")}
-        >
-          {s.inspection}
-        </button>
+        {!phone && <Setup label={t.setUp}>{options}</Setup>}
       </div>
-      <p data-part="tr-progress">
-        {progress && (
-          <span>
-            {s.atRate(formatRate(rate), progress.median, progress.best)}
-          </span>
-        )}
-      </p>
+      {!phone && figures}
+      {phone && (
+        <Foot label={t.setUp} figures={progress ? figures : undefined}>
+          {options}
+        </Foot>
+      )}
+      {phone && (
+        <div data-part="tr-actions" data-look="plates">
+          {phase === "running" ? (
+            <span data-part="tr-press" data-look="plate" data-weight="primary">
+              {t.stop}
+            </span>
+          ) : (
+            <StartPlate
+              label={inspect && !inspecting ? t.x.inspection : t.start}
+              onStart={start}
+            />
+          )}
+        </div>
+      )}
       <p data-part="time-said" data-heard aria-live="polite">
         {said}
       </p>

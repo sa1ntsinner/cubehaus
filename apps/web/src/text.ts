@@ -364,6 +364,30 @@ const en = {
     // The narrowest phone: the sets' list opened from the open set's word.
     sets: "Sets",
     modes: { learn: "Learn", drill: "Drill", review: "Review" },
+    // The drill's foot: which cases, and the panel of what is set once.
+    pool: "Cases",
+    drawn: "Which",
+    start: "Start",
+    stop: "Stop",
+    recognised: "Recognised",
+    setUp: "Set up",
+    shownBy: "Shown as",
+    splitLong: "Time recognition",
+    open: "Open",
+    // What the drills hold: the choice over the list, and a case's own toggle.
+    inDrills: "In drills",
+    held: {
+      all: "In drills: all",
+      two: "In drills: 2-look",
+      own: "In drills: mine",
+      none: "In drills: none",
+    },
+    heldLong: {
+      all: "All cases",
+      two: "2-look",
+      own: "The ones ticked",
+      none: "None",
+    },
     all: "All",
     twoLook: "2-look",
     // The other puzzle, one word at the bar's far end.
@@ -377,13 +401,6 @@ const en = {
       "222": "2×2",
       "444": "4×4",
       "555": "5×5",
-    },
-    puzzleNames: {
-      "333": "3×3 cube",
-      "333oh": "3×3 One-Handed",
-      "222": "2×2 cube",
-      "444": "4×4 cube",
-      "555": "5×5 cube",
     },
     // A set whose name in the row is a word, not letters.
     setWords: { "four-parity": "Parity" },
@@ -442,8 +459,6 @@ const en = {
     drillCase: "Drill case",
     drillingCase: (name: string) => `Drilling ${name}`,
     drillPool: "All cases",
-    // Learn with nothing drilled, on a screen with a pointer: the first step.
-    firstPick: "Select a case name to add it to drills.",
     moves: (n: number) => `${n} ${n === 1 ? "move" : "moves"}`,
     picture: "Picture",
     scramble: "Scramble",
@@ -476,9 +491,12 @@ const en = {
     own: "yours",
     // On each of the person's own lines in the list, and the line left after it.
     removeOwn: "Remove",
+    moreAlgs: (n: number) => `${n} more`,
     ownRemoved: "Removed from your algorithms.",
     // The name of the case's algorithm choice, read before the line it shows.
     algorithm: "Algorithm",
+    setup: "Setup",
+    defaultAlg: "Default",
     preparing: "// preparing a scramble",
     recognition: "recognition",
     median: "median",
@@ -491,7 +509,6 @@ const en = {
     },
     next: "Next",
     missed: "Missed",
-    afterKeys: "Space next · M missed",
     // The sitting so far, under the time before a hold (drill-session.ts).
     session: (n: number, mean: string | null) =>
       `${n} this sitting${mean === null ? "" : ` · mean ${mean}`}`,
@@ -500,8 +517,6 @@ const en = {
     repeating: (n: number) => `${n} slow ${n === 1 ? "one" : "ones"} to go`,
     back: "Cases",
     // A quiet choice at the drill's foot: the first press marks the case recognised.
-    showControls: "Controls",
-    hideControls: "Hide controls",
     holdKey: "Hold Space, release to start",
     holdTouch: "Hold, then lift to start",
     split: "Split",
@@ -564,18 +579,14 @@ const en = {
     views: {
       bests: "PBs",
       days: "Days",
-      records: "Single PBs",
       when: "When",
     },
-    /** How many times the single best fell, after its count. */
-    recordCount: (n: number): string => (n === 1 ? "record" : "records"),
     /** The best average and the target, named on the trend where they stand. */
     bestMark: (value: string) => `best ${value}`,
     goalMark: (value: string) => `target ${value}`,
     hours: "Time of day",
     weekdays: "Weekdays",
     warm: "Warm-up",
-    steady: "Consistency",
     dnf: "DNF",
     mean: "mean",
     median: "median",
@@ -583,14 +594,11 @@ const en = {
     /** The share of results under a round time, and the count over the last bar. */
     under: (limit: string) => `under ${limit}`,
     over: (limit: string) => `over ${limit}`,
-    /** The standard deviation of the last `n` solves. */
-    sigma: (n: number) => `σ of ${n}`,
     /** A solve by its place in a sitting, and how many sittings reached that place. */
     place: (n: number) => `Solve ${n}`,
     sittings: (n: number) => `${n} ${n === 1 ? "sitting" : "sittings"}`,
     firstSolve: "first solve",
     fastest: "fastest",
-    solveNo: (solve: string) => `solve ${solve}`,
     /** The calendar's pages. */
     earlier: "Earlier",
     later: "Later",
@@ -613,29 +621,15 @@ const en = {
         `Mean by weekday. Fastest ${name}, ${mean}.`,
       warm: (sittings: string, first: string) =>
         `Solves of a sitting against its median, by their order, over ${sittings}. First solve ${first}.`,
-      steady: (window: number, from: string, to: string) =>
-        `Standard deviation of the last ${window} solves, from ${from} to ${to}.`,
-      records: (from: string, to: string, date: string) =>
-        `Single bests over time, from ${from} to ${to} on ${date}.`,
     },
     solveCount: (n: number) =>
       `${n.toLocaleString("en-GB")} ${n === 1 ? "solve" : "solves"}`,
-    dayCount: (n: number) => `${n} ${n === 1 ? "day" : "days"}`,
     noSolves: "no solves",
     target: {
       title: "Target",
-      input: "Under",
-      median: "median",
-      said: (target: string) =>
-        `Daily medians of the last 90 days against the target ${target}.`,
-      saidMedians: "Daily medians of the last 90 days.",
-      under: (time: string) => `Under ${time}`,
+      /** How far the average on show is from the target. */
+      left: (time: string) => `${time} to go`,
       about: (date: string) => `about ${date}`,
-      perDay: (change: string) => `${change} a day`,
-      perWeek: (change: string) => `${change} a week`,
-      perMonth: (change: string) => `${change} a month`,
-      basis: (days: number, solves: number) =>
-        `estimated from ${days} ${days === 1 ? "day" : "days"}, ${solves.toLocaleString("en-GB")} ${solves === 1 ? "solve" : "solves"}`,
       reasons: {
         already: "reached",
         sparse: "needs 7 days of 5 solves in the last 90",
@@ -676,7 +670,7 @@ const en = {
   dbEarlier:
     "Solves from the earlier version are kept apart. Settings › Data can add them.",
   dbCopy:
-    "A backup of your solves is on this device: Settings › Data › Restore from backup.",
+    "A backup of your solves is on this device: Settings › Data › Import or restore.",
   siteMove: {
     moved: "cubehaus moved to cubehaus.app",
     title: "Moving solves",
@@ -696,7 +690,7 @@ const en = {
     home: "Safari may clear your solves after 7 days away. Add cubehaus to the Home Screen to keep them.",
     save: "Save backup",
     wiped:
-      "The browser cleared the solves kept here. A saved backup brings them back: Settings › Data › Restore from backup.",
+      "The browser cleared the solves kept here. A saved backup brings them back: Settings › Data › Import or restore.",
   },
   unsaved: (n: number) =>
     n === 1
@@ -932,7 +926,7 @@ const en = {
   /** Touch gestures: the hint said where each works, and the list in place of the keys. */
   gestures: {
     title: "Gestures",
-    /** Settings › More: the first-run pictures again (the key list where there are keys). */
+    /** Settings › Timer: the first-run pictures again (the key list where there are keys). */
     guide: "Controls",
     /** The first run on a touch screen: the controls as small moving pictures. */
     welcome: {
@@ -1110,7 +1104,6 @@ const en = {
     backup: "Backup",
     backupSave: "Save",
     backupFailed: "Couldn’t save backup.",
-    restore: "Restore from backup",
     restoreChoose: "Choose file",
     restoring: "Restoring…",
     restored: (r: {
@@ -1144,7 +1137,7 @@ const en = {
     backupConfirm: (when: string) =>
       `Replace the history with the backup from ${when}? The current history is backed up first.`,
     backupCancel: "Cancel",
-    importFrom: "Import",
+    importFrom: "Import or restore",
     importReading: "Reading the file…",
     importing: "Importing…",
     importFailed: "The import could not finish. Nothing was changed.",
@@ -1188,8 +1181,6 @@ const en = {
     importPenalized: (n: number) =>
       `${n} of them ${n === 1 ? "gets" : "get"} the +2 or DNF the CSV left out.`,
     importIsBackup: "This backup restores both solves and settings.",
-    importIsSolves: (from: string | undefined) =>
-      `This is ${from ? `a ${from} file` : "a table of times"}, not a backup. Its solves can be imported.`,
     importNamed: (name: string) =>
       `The file names no session: its solves go into “${name}”, named after the file.`,
     importUndated: (n: number) =>
@@ -1228,8 +1219,8 @@ const en = {
       `“${name}”${aside(puzzle)} is not among the file’s sessions: its solves come in under that name.`,
     importUnreadRows: (name: string, rows: number[], puzzle?: string) =>
       `“${name}”${aside(puzzle)}: ${rowList(rows, "row", "rows", "and", (n) => `${n} more`)} can’t be read and will stay out.`,
-    exportCsTimer: "csTimer file",
-    exportCsv: "Table (CSV)",
+    exportCsTimer: "Export for csTimer",
+    exportCsv: "Export as CSV",
     exportSession: "This session",
     exportAll: "All",
     savedToDownloads: "Saved to Downloads.",
@@ -1305,19 +1296,17 @@ const en = {
       hidden: "Hidden",
     },
     precision: "Final time",
-    holdingTop: "Top",
-    holdingFront: "Front",
+    holdingTop: "Cube top",
+    holdingFront: "Cube front",
     holdingAny: "Any side",
     cross: "Cross colour",
     thisSession: "This session",
     apart: "Separate for this session",
     sections: {
-      session: "Solving",
       timer: "Timer",
       look: "Appearance",
       keys: "Shortcuts",
       data: "Data",
-      more: "More",
     },
     crossChoices: { any: "Any", assigned: "Auto" },
     crossColours: "Colours to practise",
@@ -1335,9 +1324,15 @@ const en = {
     resetAllAsk: "Reset all settings? Your solves will stay.",
     resetAllCancel: "Cancel",
     resetAllDone: "Settings are back to their defaults.",
-    menus: "Visible menus",
-    timerMenus: "Timer shortcuts",
-    setMenus: "3×3 sets",
+    /** The pages behind a row: what is set once and left. */
+    pages: {
+      device: "This device",
+      shown: "What’s shown",
+      sizes: "Sizes",
+      about: "About",
+    },
+    timerButton: "Timer button without holding",
+    smartCube: "Smart cube",
     trainerMenus: { more: "More sets", slow: "Metronome" },
     minimalToolbar: "Timer only",
     algorithmsRow: "Algorithms and trainers",
@@ -1348,13 +1343,8 @@ const en = {
     statsReset: "Show defaults",
     sizeLess: "Smaller",
     sizeMore: "Larger",
-    importExport: "Import and export",
     about: "About",
     groups: {
-      cross: "Cross",
-      start: "Start and inspection",
-      solving: "Time display",
-      hand: "Cube orientation",
       theme: "Theme",
     },
   },
@@ -1812,6 +1802,28 @@ const ru: Text = {
     widgetRemove: "Убрать из виджета",
     sets: "Наборы",
     modes: { learn: "Изучение", drill: "Отработка", review: "Повтор" },
+    pool: "Случаи",
+    drawn: "Какие",
+    start: "Старт",
+    stop: "Стоп",
+    recognised: "Узнал случай",
+    setUp: "Настроить",
+    shownBy: "Показывать",
+    splitLong: "Время узнавания",
+    open: "Открыть",
+    inDrills: "В отработке",
+    held: {
+      all: "В отработке: все",
+      two: "В отработке: 2 этапа",
+      own: "В отработке: свои",
+      none: "В отработке: нет",
+    },
+    heldLong: {
+      all: "Все случаи",
+      two: "В два этапа",
+      own: "Отмеченные",
+      none: "Ни одного",
+    },
     all: "Все",
     twoLook: "В два этапа",
     puzzle: "Головоломка",
@@ -1822,13 +1834,6 @@ const ru: Text = {
       "222": "2×2",
       "444": "4×4",
       "555": "5×5",
-    },
-    puzzleNames: {
-      "333": "Кубик 3×3",
-      "333oh": "3×3 одной рукой",
-      "222": "Кубик 2×2",
-      "444": "Кубик 4×4",
-      "555": "Кубик 5×5",
     },
     setWords: { "four-parity": "Паритет" },
     slots: { fr: "FR", fl: "FL", br: "BR", bl: "BL" },
@@ -1879,7 +1884,6 @@ const ru: Text = {
     drillCase: "Отработать",
     drillingCase: (name: string) => `Отработка: ${name}`,
     drillPool: "Все случаи",
-    firstPick: "Нажмите на название, чтобы добавить случай в отработку.",
     moves: (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`,
     picture: "Картинка",
     scramble: "Скрамбл",
@@ -1910,8 +1914,11 @@ const ru: Text = {
     catalogue: "По умолчанию",
     own: "ваш",
     removeOwn: "Убрать",
+    moreAlgs: (n: number) => `Ещё ${n}`,
     ownRemoved: "Убран из ваших алгоритмов.",
     algorithm: "Алгоритм",
+    setup: "Сетап",
+    defaultAlg: "Основной",
     preparing: "// готовлю скрамбл",
     recognition: "узнавание",
     median: "медиана",
@@ -1924,7 +1931,6 @@ const ru: Text = {
     },
     next: "Дальше",
     missed: "Ошибка",
-    afterKeys: "Пробел — дальше · M — ошибка",
     session: (n: number, mean: string | null) =>
       `${n} за подход${mean === null ? "" : ` · среднее ${mean}`}`,
     slowest: "медленные",
@@ -1932,8 +1938,6 @@ const ru: Text = {
     repeating: (n: number) =>
       `ещё ${n} ${plural(n, "медленный", "медленных", "медленных")}`,
     back: "Случаи",
-    showControls: "Настройки",
-    hideControls: "Скрыть настройки",
     holdKey: "Зажмите пробел и отпустите для старта",
     holdTouch: "Удерживайте экран и отпустите для старта",
     split: "Сплит",
@@ -1992,34 +1996,24 @@ const ru: Text = {
     views: {
       bests: "Рекорды",
       days: "Дни",
-      records: "Рекорды в сингле",
       when: "Когда",
     },
-    recordCount: (n: number) =>
-      n % 10 === 1 && n % 100 !== 11
-        ? "рекорд"
-        : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
-          ? "рекорда"
-          : "рекордов",
     bestMark: (value: string) => `лучшее ${value}`,
     goalMark: (value: string) => `цель ${value}`,
     hours: "Время суток",
     weekdays: "Дни недели",
     warm: "Разогрев",
-    steady: "Стабильность",
     dnf: "DNF",
     mean: "среднее",
     median: "медиана",
     best: "лучшая",
     under: (limit: string) => `быстрее ${limit}`,
     over: (limit: string) => `дольше ${limit}`,
-    sigma: (n: number) => `σ за ${n}`,
     place: (n: number) => `Сборка ${n}`,
     sittings: (n: number) =>
       `${n} ${plural(n, "подход", "подхода", "подходов")}`,
     firstSolve: "первая сборка",
     fastest: "быстрее всего",
-    solveNo: (solve: string) => `сборка ${solve}`,
     earlier: "Раньше",
     later: "Позже",
     period: {
@@ -2039,29 +2033,14 @@ const ru: Text = {
         `Среднее по дням недели. Быстрее всего ${name}: ${mean}.`,
       warm: (sittings: string, first: string) =>
         `Сборки подхода относительно его медианы, по порядку, за ${sittings}. Первая сборка ${first}.`,
-      steady: (window: number, from: string, to: string) =>
-        `Стандартное отклонение последних ${window} сборок: от ${from} до ${to}.`,
-      records: (from: string, to: string, date: string) =>
-        `Рекорды сингла по времени: от ${from} до ${to}, ${date}.`,
     },
     solveCount: (n: number) =>
       `${n.toLocaleString("ru-RU")} ${plural(n, "сборка", "сборки", "сборок")}`,
-    dayCount: (n: number) => `${n} ${plural(n, "день", "дня", "дней")}`,
     noSolves: "нет сборок",
     target: {
       title: "Цель",
-      input: "Быстрее",
-      median: "медиана",
-      said: (target: string) =>
-        `Дневные медианы за последние 90 дней и цель ${target}.`,
-      saidMedians: "Дневные медианы за последние 90 дней.",
-      under: (time: string) => `Быстрее ${time}`,
+      left: (time: string) => `ещё ${time}`,
       about: (date: string) => `примерно к ${date}`,
-      perDay: (change: string) => `${change} в день`,
-      perWeek: (change: string) => `${change} в неделю`,
-      perMonth: (change: string) => `${change} в месяц`,
-      basis: (days: number, solves: number) =>
-        `оценка по ${days} ${plural(days, "дню", "дням", "дням")} и ${solves.toLocaleString("ru-RU")} ${plural(solves, "сборке", "сборкам", "сборкам")}`,
       reasons: {
         already: "уже достигнуто",
         sparse: "нужно 7 дней по 5 сборок за 90 дней",
@@ -2100,7 +2079,7 @@ const ru: Text = {
   dbEarlier:
     "Сборки из прежней версии хранятся отдельно. Добавить их можно в Настройках › Данные.",
   dbCopy:
-    "На устройстве есть копия сборок: Настройки › Данные › Восстановить из копии.",
+    "На устройстве есть копия сборок: Настройки › Данные › Импорт и восстановление.",
   siteMove: {
     moved: "cubehaus переехал на cubehaus.app",
     title: "Перенос сборок",
@@ -2121,7 +2100,7 @@ const ru: Text = {
     home: "Safari может удалить сборки, если не открывать сайт 7 дней. Добавьте cubehaus на экран «Домой», чтобы их сохранить.",
     save: "Сохранить копию",
     wiped:
-      "Браузер удалил сборки, хранившиеся здесь. Сохранённая копия вернёт их: Настройки › Данные › Восстановить из копии.",
+      "Браузер удалил сборки, хранившиеся здесь. Сохранённая копия вернёт их: Настройки › Данные › Импорт и восстановление.",
   },
   unsaved: (n: number) =>
     `${n} ${plural(n, "сборка", "сборки", "сборок")} пока нигде не ${plural(n, "сохранена", "сохранены", "сохранены")}: браузер отказался ${plural(n, "её", "их", "их")} записать.`,
@@ -2513,7 +2492,6 @@ const ru: Text = {
     backup: "Резервная копия",
     backupSave: "Сохранить",
     backupFailed: "Не удалось сохранить копию.",
-    restore: "Восстановить из копии",
     restoreChoose: "Выбрать файл",
     restoring: "Восстановление…",
     restored: (r) =>
@@ -2543,7 +2521,7 @@ const ru: Text = {
     backupConfirm: (when) =>
       `Заменить историю копией от ${when}? Сначала текущая история сохранится в копию.`,
     backupCancel: "Отмена",
-    importFrom: "Импорт",
+    importFrom: "Импорт и восстановление",
     importReading: "Чтение файла…",
     importing: "Импорт…",
     importFailed: "Не удалось завершить импорт. Ничего не изменено.",
@@ -2583,10 +2561,6 @@ const ru: Text = {
     importPenalized: (n) =>
       `${n} из них ${plural(n, "получит", "получат", "получат")} +2 или DNF, которых не было в CSV.`,
     importIsBackup: "Копия cubehaus восстановит и сборки, и настройки.",
-    importIsSolves: (from) =>
-      from
-        ? `Это файл ${from}, а не резервная копия. Его сборки можно импортировать.`
-        : "Это таблица времён, а не резервная копия. Её сборки можно импортировать.",
     importNamed: (name) =>
       `В файле не указана сессия: сборки войдут в «${name}», по имени файла.`,
     importUndated: (n) =>
@@ -2617,8 +2591,8 @@ const ru: Text = {
       `«${name}»${aside(puzzle)} нет среди сессий файла: её сборки войдут под этим названием.`,
     importUnreadRows: (name, rows, puzzle) =>
       `«${name}»${aside(puzzle)}: ${rowList(rows, "строка", "строки", "и", (n) => `ещё ${n}`)} не ${rows.length === 1 ? "читается и не войдёт" : "читаются и не войдут"}.`,
-    exportCsTimer: "Файл csTimer",
-    exportCsv: "Таблица (CSV)",
+    exportCsTimer: "Экспорт для csTimer",
+    exportCsv: "Экспорт в CSV",
     exportSession: "Эта сессия",
     exportAll: "Все",
     savedToDownloads: "Сохранено в Загрузки.",
@@ -2694,19 +2668,17 @@ const ru: Text = {
       hidden: "Скрыто",
     },
     precision: "Результат",
-    holdingTop: "Сверху",
-    holdingFront: "Спереди",
+    holdingTop: "Куб сверху",
+    holdingFront: "Куб спереди",
     holdingAny: "Любая",
     cross: "Цвет креста",
     thisSession: "Эта сессия",
     apart: "Отдельно для этой сессии",
     sections: {
-      session: "Сборка",
       timer: "Таймер",
       look: "Оформление",
       keys: "Клавиши",
       data: "Данные",
-      more: "Ещё",
     },
     crossChoices: { any: "Любой", assigned: "Авто" },
     crossColours: "Цвета для тренировки",
@@ -2723,9 +2695,14 @@ const ru: Text = {
     resetAllAsk: "Сбросить настройки? Сборки останутся.",
     resetAllCancel: "Отмена",
     resetAllDone: "Настройки сброшены.",
-    menus: "Настроить меню",
-    timerMenus: "Кнопки таймера",
-    setMenus: "Наборы 3×3",
+    pages: {
+      device: "Это устройство",
+      shown: "Что показывать",
+      sizes: "Размеры",
+      about: "О приложении",
+    },
+    timerButton: "Кнопка таймера без удержания",
+    smartCube: "Смарт-куб",
     trainerMenus: { more: "Другие наборы", slow: "Метроном" },
     minimalToolbar: "Только таймер",
     algorithmsRow: "Алгоритмы и тренажёры",
@@ -2736,13 +2713,8 @@ const ru: Text = {
     statsReset: "Стандартные",
     sizeLess: "Мельче",
     sizeMore: "Крупнее",
-    importExport: "Импорт и экспорт",
     about: "О приложении",
     groups: {
-      cross: "Крест",
-      start: "Старт и инспекция",
-      solving: "Отображение времени",
-      hand: "Ориентация куба",
       theme: "Тема",
     },
   },

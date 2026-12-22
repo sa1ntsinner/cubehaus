@@ -39,12 +39,20 @@ function dateOf(value: string): number {
       minute ?? 0,
       second ?? 0,
     );
-    return at.getDate() === day && at.getMonth() === (month ?? 0) - 1
+    return at.getDate() === day &&
+      at.getMonth() === (month ?? 0) - 1 &&
+      at.getHours() === hour &&
+      at.getMinutes() === minute &&
+      at.getSeconds() === second
       ? at.getTime()
       : Number.NaN;
   }
-  if (!/^\d{4}-?\d{2}-?\d{2}(?!\d)/.test(value)) return Number.NaN;
-  return Date.parse(value.replace(/^(\d{4})(\d{2})(\d{2})\b/, "$1-$2-$3"));
+  const iso = value.replace(/^(\d{4})(\d{2})(\d{2})\b/, "$1-$2-$3");
+  if (!/^\d{4}-\d{2}-\d{2}(?!\d)/.test(iso)) return Number.NaN;
+  // Validate the written date before applying an offset that may change the day.
+  const date = iso.slice(0, 10);
+  if (new Date(date).toJSON()?.slice(0, 10) !== date) return Number.NaN;
+  return Date.parse(iso);
 }
 
 const normalize = (label: string) =>
@@ -80,7 +88,9 @@ function timeOf(
   const value = cell.trim();
   if (!value) return;
   // Integer seconds keep their unit: the typing shorthand would read 1234 as 12.34.
-  const parsed = parseTime(/^\d+$/.test(value) ? `${value}.0` : value);
+  const parsed = parseTime(
+    value.replace(/^(?:dnf\(\s*)?\d+(?=\s*(?:$|\+|dnf|\)))/i, "$&.0"),
+  );
   return "error" in parsed ? undefined : parsed;
 }
 
@@ -100,21 +110,19 @@ function penaltyOf(
   const value = cell?.trim().toUpperCase() ?? "";
   if (column === "dnf")
     return { plus2: 0, dnf: /^(1|TRUE|YES|DNF)$/.test(value) };
+  if (value === "+2" || value === "+4")
+    return { plus2: Number(value) / 2, dnf: false };
   if (column === "plus2") {
+    if (value === "TRUE" || value === "YES") return { plus2: 1, dnf: false };
     const n = Number(value);
     return {
-      plus2:
-        Number.isSafeInteger(n) && n > 0
-          ? n
-          : /^(TRUE|YES|\+2)$/.test(value)
-            ? 1
-            : 0,
+      plus2: Number.isSafeInteger(n) && n > 0 ? n : 0,
       dnf: false,
     };
   }
   if (/^(DNF|-1)$/.test(value)) return { plus2: 0, dnf: true };
-  if (/^\+?4$/.test(value)) return { plus2: 2, dnf: false };
-  if (/^\+?2$|^2000$/.test(value)) return { plus2: 1, dnf: false };
+  if (value === "4") return { plus2: 2, dnf: false };
+  if (value === "2" || value === "2000") return { plus2: 1, dnf: false };
   return { plus2: 0, dnf: false };
 }
 
@@ -220,7 +228,18 @@ export function parseTimerTable(
   };
 
   // One time a line, with no separator or only a decimal comma.
-  if (!separator || !/[\t;]/.test(body)) {
+  const commaHeader =
+    separator === "," &&
+    records(first, ",")[0]?.some((cell) => {
+      const word = normalize(cell);
+      return (
+        columns.time.test(word) ||
+        columns.timeMs.test(word) ||
+        columns.final.test(word) ||
+        word === "solution"
+      );
+    });
+  if (!separator || (!commaHeader && !/[\t;]/.test(body))) {
     const list = readList(lines);
     if (list.rows.length > 0 && list.rows.length >= list.unread.length) {
       const [result, session] = single("csv");

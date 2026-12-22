@@ -5,6 +5,7 @@ import {
   inspectionOff,
   keyboardSolve,
   sessionButton,
+  tapNewestSolve,
 } from "./helpers";
 
 // The mark "what cost time" on a solve (DESIGN.md section 7, *The mark*): one key right
@@ -162,13 +163,8 @@ for (const viewport of [
     expect(
       await word.evaluate((element) => getComputedStyle(element).pointerEvents),
     ).toBe("none");
-    // One tap on the newest line opens its window, with the mark's plate.
-    await tapFor(
-      page,
-      page.locator(
-        'main > [data-part="file"] li[data-newest] [data-action="solve-show"]',
-      ),
-    );
+    // The newest of the past solves opens its window, with the mark's plate.
+    await tapNewestSolve(page);
     const window = page.locator('dialog[data-part="solve-window"]');
     await expect(window).toBeVisible();
     // Grown into place, so a finger lands where the plates stand.

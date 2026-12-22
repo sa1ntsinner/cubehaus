@@ -29,7 +29,7 @@ test("Review Focus 5: typing 2 in the comment field changes no penalty", async (
   page,
 }) => {
   const newest = solves(page).first();
-  await newest.locator('[data-action="solve-show"]').click();
+  await newest.locator('[data-action="solve-show"]').press("Enter");
   const comment = page.locator('dialog[data-part="solve-window"] textarea');
   await comment.press("Digit2");
   await expect(comment).toHaveValue("2");
@@ -263,7 +263,7 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await capture("timer.start", "KeyG");
   await expect(part(page, "keymap-notice")).toContainText("G is used by");
   await expect(keys("timer.start")).toHaveText("Space");
-  await capture("timer.start", "KeyH", "H");
+  await capture("timer.start", "KeyB", "B");
   await capture("timer.handLeft", "ShiftLeft", "Left Shift");
   await capture("timer.handRight", "ShiftRight", "Right Shift");
   await capture("progress.close", "KeyX", "X");
@@ -302,7 +302,7 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
     "J",
   );
   await expect(help.locator('[data-action-id="timer.start"] kbd')).toHaveText(
-    "H",
+    "B",
   );
   await help.locator('[data-action="commands-open"]').click();
   await expect(palette).toBeVisible();
@@ -332,9 +332,9 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await main.focus();
   await page.keyboard.press("Space");
   await expect(main).toHaveAttribute("data-phase", "idle");
-  await page.keyboard.down("KeyH");
+  await page.keyboard.down("KeyB");
   await expect(main).toHaveAttribute("data-phase", "ready");
-  await page.keyboard.up("KeyH");
+  await page.keyboard.up("KeyB");
   await expect(main).toHaveAttribute("data-phase", "running");
   await page.waitForTimeout(100);
   await page.keyboard.press("KeyA");
@@ -372,7 +372,7 @@ test("rebinds actions, rejects a clash, and recovers an unbound palette", async 
   await expect(undo).toBeVisible();
   await undo.click();
   await expect(keys("solve.dnf")).toHaveText("J");
-  await expect(keys("timer.start")).toHaveText("H");
+  await expect(keys("timer.start")).toHaveText("B");
 });
 
 test("copies an older average with both dropped attempts and a clipboard fallback", async ({

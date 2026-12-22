@@ -246,7 +246,8 @@ export async function verifyF2l(
   }
   if (auf < 0)
     return { ok: false, reason: "does not solve the slot from the case" };
-  const inverse = parsed.invert().toString();
+  // Solve in the new grip, but read the inverse from the original slot.
+  const inverse = closed(puzzle, parsed).invert().toString();
   const { pattern, rotation } = upright(
     puzzle.defaultPattern().applyAlg(inverse),
   );

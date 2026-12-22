@@ -31,12 +31,10 @@ import { dateFormat } from "./intl";
 
 export type CoachChart =
   | "trend"
-  | "steady"
   | "spread"
   | "warm"
   | "hours"
   | "weekdays"
-  | "target"
   | "splits";
 
 type Found<Kind extends string, Data> = {
@@ -859,7 +857,7 @@ export function coach(input: CoachInput, opts: CoachOptions): Coach {
         found.push({
           kind: "steady",
           score: (Math.abs(test.effect) / before) * 0.08,
-          chart: "steady",
+          chart: "spread",
           fromShare: before,
           toShare: before + test.effect,
           sdMs: ms(before + test.effect),
@@ -905,7 +903,7 @@ export function coach(input: CoachInput, opts: CoachOptions): Coach {
             found.push({
               kind: "pace",
               score: 0.06,
-              chart: "target",
+              chart: "trend",
               perWeekMs: perWeek,
               weeks,
               nowMs: line.last,
@@ -919,7 +917,7 @@ export function coach(input: CoachInput, opts: CoachOptions): Coach {
           found.push({
             kind: "slower",
             score: 0.06,
-            chart: "target",
+            chart: "trend",
             perWeekMs: perWeek,
             weeks,
             fromMs: line.last - line.slope * span,

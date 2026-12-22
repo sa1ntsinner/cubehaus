@@ -9,6 +9,7 @@ import { closeOnBack } from "./input/back-field";
 import { installFocusIntent } from "./input/focus-intent";
 import { startHardwareKeys } from "./input/hardware-keys";
 import { trackKeyboardInset } from "./input/keyboard-inset";
+import { installWindowLevels } from "./input/window-levels";
 import { watchOffline } from "./offline";
 import {
   followAppRoute,
@@ -51,12 +52,13 @@ installFeel(document);
 installFocusIntent(document);
 // The left edge takes a screen back off the timer where no browser claims it first: the
 // app and a Home Screen web app (feel/screens.ts).
-installScreens(document, {
-  ownsEdge:
-    inPhoneApp() ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-    window.matchMedia("(display-mode: standalone)").matches,
-});
+const ownsEdge =
+  inPhoneApp() ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+  window.matchMedia("(display-mode: standalone)").matches;
+installScreens(document, { ownsEdge });
+// Back, its swipe and that edge close the window on top before they leave the page.
+installWindowLevels(window, { ownsEdge });
 startHardwareKeys();
 // Android: Back closes the comment line or a panel instead of leaving the app.
 if (!inPhoneApp() && window.matchMedia("(pointer: coarse)").matches)

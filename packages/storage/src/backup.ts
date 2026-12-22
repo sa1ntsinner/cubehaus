@@ -353,6 +353,23 @@ const same = (
   columns: readonly string[],
 ) => columns.every((column) => a[column] === b[column]);
 
+// Older installations have no starter marker. Even without a solve, an edit,
+// personal settings or an import history makes this a merge.
+const replaceable = `NOT EXISTS (SELECT 1 FROM solve)
+  AND NOT EXISTS (SELECT 1 FROM folder)
+  AND NOT EXISTS (SELECT 1 FROM session LIMIT 1 OFFSET 1)
+  AND NOT EXISTS (SELECT 1 FROM session WHERE updated_at <> created_at
+    OR archived <> 0 OR deleted_at IS NOT NULL OR event <> '333')
+  AND NOT EXISTS (SELECT 1 FROM import_session)
+  AND NOT EXISTS (SELECT 1 FROM import_seen)
+  AND NOT EXISTS (SELECT 1 FROM setting
+    WHERE key NOT IN ('session.current', 'session.previous', 'session.generatedStarter'))`;
+
+export async function canReplaceStarter(db: Db): Promise<boolean> {
+  const [row] = await db.all<{ ok: number }>(`SELECT ${replaceable} AS ok`);
+  return row?.ok === 1;
+}
+
 /**
  * Restores a backup in one transaction. Into a database that holds nothing but the
  * session the app generates on first start, the backup replaces that state outright.
@@ -372,19 +389,13 @@ export async function restore(
   const backup = validate(doc);
   const tables = backupTables(backup.schema);
   const rowsOf = (name: string) => backup.tables[name] ?? [];
-
-  const [counts] = await db.all<{
-    solves: number;
-    folders: number;
-    sessions: number;
-  }>(
-    "SELECT (SELECT count(*) FROM solve) AS solves, (SELECT count(*) FROM folder) AS folders, (SELECT count(*) FROM session) AS sessions",
+  const trashedSessions = new Set(
+    rowsOf("session")
+      .filter((row) => row.deleted_at != null)
+      .map((row) => row.id),
   );
-  const pristine =
-    !!counts &&
-    counts.solves === 0 &&
-    counts.folders === 0 &&
-    counts.sessions <= 1;
+
+  const pristine = await canReplaceStarter(db);
 
   // References must resolve within the backup or the target before anything is written.
   const known = async (name: string, rows: Record<string, SqlValue>[]) => {
@@ -443,15 +454,18 @@ export async function restore(
     : new Set<string>();
   if (pristine)
     statements.push(
-      { sql: "DELETE FROM setting" },
-      { sql: "DELETE FROM import_session" },
-      { sql: "DELETE FROM import_seen" },
-      { sql: "DELETE FROM session" },
+      // Another tab may have started using the session since the preview.
+      { sql: `DELETE FROM session WHERE ${replaceable}` },
+      {
+        sql: `DELETE FROM setting WHERE key IN ('session.current', 'session.previous', 'session.generatedStarter')
+          AND NOT EXISTS (SELECT 1 FROM session)`,
+      },
     );
 
-  // Imported solves already here under another ID.
-  const duplicates = new Set<SqlValue>();
+  // Keep the local ID for repeats whose parent is already here under another ID.
+  const duplicates = new Map<SqlValue, string>();
   if (!pristine) {
+    const reserved = new Set(rowsOf("solve").map((row) => row.id));
     const imported = rowsOf("solve").filter((row) => row.import_hash !== null);
     for (let i = 0; i < imported.length; i += chunk) {
       const part = imported.slice(i, i + chunk);
@@ -473,7 +487,10 @@ export async function restore(
       );
       for (const row of part) {
         const id = ids.get(`${row.import_source}\u0000${row.import_hash}`);
-        if (id !== undefined && id !== row.id) duplicates.add(row.id ?? null);
+        if (id !== undefined && id !== row.id) {
+          duplicates.set(row.id ?? null, id);
+          reserved.add(id);
+        }
       }
     }
 
@@ -491,15 +508,22 @@ export async function restore(
       const missing = candidates.filter(
         (row) => !known.has(keyOf(row, solveTable.key)),
       );
-      const inBackup = new Set(rowsOf("solve").map((row) => row.id));
-      const valuesOf = (row: Record<string, SqlValue>) =>
+      const valuesOf = (
+        row: Record<string, SqlValue>,
+        inTrash: boolean,
+        timeOnly = false,
+      ) =>
         JSON.stringify([
+          inTrash,
           row.event,
           Number(row.time_ms),
           Number(row.plus2),
           Number(row.dnf),
           row.scramble,
           Math.floor(Number(row.started_at) / 1000),
+          ...(timeOnly
+            ? []
+            : [row.moves, row.solution, row.cubes_solved, row.cubes_attempted]),
         ]);
       if (missing.length) {
         let first = Number.POSITIVE_INFINITY;
@@ -508,25 +532,41 @@ export async function restore(
           first = Math.min(first, Number(row.started_at));
           last = Math.max(last, Number(row.started_at));
         }
-        const here = new Map<string, number>();
-        for (const row of await db.all<Record<string, SqlValue>>(
-          `SELECT id, event, time_ms, plus2, dnf, scramble, started_at FROM solve
-            WHERE deleted_at IS NULL AND started_at >= ? AND started_at < ?`,
+        const here = new Map<string, string[]>();
+        for (const row of await db.all<
+          Record<string, SqlValue> & { id: string }
+        >(
+          `SELECT id, event, time_ms, plus2, dnf, scramble, started_at,
+              import_source, moves, solution, cubes_solved, cubes_attempted,
+              session_id IN (SELECT id FROM session WHERE deleted_at IS NOT NULL) AS in_trash
+            FROM solve
+            WHERE deleted_at IS NULL AND started_at >= ? AND started_at < ?
+            ORDER BY started_at DESC, id DESC`,
           [
             Math.floor(first / 1000) * 1000,
             (Math.floor(last / 1000) + 1) * 1000,
           ],
         ))
-          if (!inBackup.has(row.id ?? null)) {
-            const value = valuesOf(row);
-            here.set(value, (here.get(value) ?? 0) + 1);
+          if (!reserved.has(row.id)) {
+            // The csTimer export has no score fields. Only allow the fallback
+            // for those rows, and consume each local ID from just one list.
+            const timeOnly =
+              row.import_source === "cstimer" &&
+              row.moves == null &&
+              row.solution == null &&
+              row.cubes_solved == null &&
+              row.cubes_attempted == null;
+            const value = valuesOf(row, !!row.in_trash, timeOnly);
+            const ids = here.get(value);
+            if (ids) ids.push(row.id);
+            else here.set(value, [row.id]);
           }
         for (const row of missing) {
-          const value = valuesOf(row);
-          const left = here.get(value) ?? 0;
-          if (left === 0) continue;
-          here.set(value, left - 1);
-          duplicates.add(row.id ?? null);
+          const inTrash = trashedSessions.has(row.session_id);
+          const id =
+            here.get(valuesOf(row, inTrash))?.pop() ??
+            here.get(valuesOf(row, inTrash, true))?.pop();
+          if (id !== undefined) duplicates.set(row.id ?? null, id);
         }
       }
     }
@@ -551,19 +591,23 @@ export async function restore(
       ? new Map<string, Record<string, SqlValue>>()
       : await existing(db, name, table, rows);
     const { key, columns } = table;
-    for (const row of rows) {
+    for (const source of rows) {
+      const parent =
+        name === "solve_repeat"
+          ? duplicates.get(source.solve_id ?? null)
+          : undefined;
+      const row =
+        parent === undefined ? source : { ...source, solve_id: parent };
       const current = here.get(keyOf(row, key));
-      const live = row.deleted_at === null || row.deleted_at === undefined;
+      const live =
+        row.deleted_at == null &&
+        (name !== "solve" || !trashedSessions.has(row.session_id));
       if (name === "solve" && live) {
         if (!current && !duplicates.has(row.id ?? null)) result.solves.added++;
         else result.solves.here++;
       }
       if (name === "session" && live && !current) result.sessions.added++;
-      if (
-        (name === "solve" && duplicates.has(row.id ?? null)) ||
-        // A solve here under another ID keeps its own attempts.
-        (name === "solve_repeat" && duplicates.has(row.solve_id ?? null))
-      ) {
+      if (name === "solve" && duplicates.has(row.id ?? null)) {
         result.unchanged++;
       } else if (!current) {
         statements.push({

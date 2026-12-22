@@ -1,4 +1,6 @@
+import PAIR_HISTORY from "./data/f2l-history.json";
 import LEAD_HISTORY from "./data/lead-history.json";
+import LIST_HISTORY from "./data/list-history.json";
 import SCORE_HISTORY from "./data/score-history.json";
 /**
  * Main algorithms that were replaced, oldest change first. Someone who drilled a case
@@ -134,7 +136,7 @@ export const MAIN_BEFORE_SCORE: Readonly<Record<string, string>> =
  * deploy that carries them; until then it is the day they were committed.
  */
 export const LEAD_LIVE_AT = Date.parse("2026-12-14T19:30:00Z");
-/** The defaults the list's first place replaced (data/lead-history.json, written by `pnpm score`). */
+/** The defaults the list's first place replaced (data/lead-history.json, frozen at that release). */
 export const MAIN_BEFORE_LEAD: Readonly<Record<string, string>> = LEAD_HISTORY;
 
 /**
@@ -151,6 +153,15 @@ export const MAIN_BEFORE_PICK: Readonly<Record<string, string>> = {
   "two-pbl-0312456700000000": "R U R' F' R U R' U' R' F R2 U' R'",
 };
 
+// Use the data revision date until the release time is known.
+export const PAIRS_LIVE_AT = Date.parse("2026-12-22T05:00:00Z");
+export const MAIN_BEFORE_PAIRS: Readonly<Record<string, string>> = PAIR_HISTORY;
+
+// Use the revision date until the actual release time is known.
+export const LIST_ORDER_LIVE_AT = Date.parse("2026-12-22T05:00:00Z");
+export const MAIN_BEFORE_LIST_ORDER: Readonly<Record<string, string>> =
+  LIST_HISTORY;
+
 /** Every change of main algorithms, oldest first. */
 export const MAIN_CHANGES: readonly {
   liveAt: number;
@@ -161,6 +172,8 @@ export const MAIN_CHANGES: readonly {
   { liveAt: SCORE_LIVE_AT, before: MAIN_BEFORE_SCORE },
   { liveAt: LEAD_LIVE_AT, before: MAIN_BEFORE_LEAD },
   { liveAt: PICK_LIVE_AT, before: MAIN_BEFORE_PICK },
+  { liveAt: PAIRS_LIVE_AT, before: MAIN_BEFORE_PAIRS },
+  { liveAt: LIST_ORDER_LIVE_AT, before: MAIN_BEFORE_LIST_ORDER },
 ];
 
 /**

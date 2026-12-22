@@ -32,6 +32,34 @@ export function settingRoute(key: string) {
   return `#/settings/find/${key}`;
 }
 
+/** A page behind a row of its section (Settings.tsx). */
+export type SettingsPage = "device" | "shown" | "sizes" | "about";
+function pageOf(key: string): SettingsPage | undefined {
+  if (key.startsWith("size-")) return "sizes";
+  if (key.startsWith("menu-")) return "shown";
+  switch (key) {
+    case "vibration":
+    case "awake":
+    case "timer-button":
+    case "smartCube":
+      return "device";
+    case "minimalToolbar":
+    case "recordCue":
+    case "today":
+    case "advice":
+    case "algorithms":
+    case "reset-averages":
+      return "shown";
+    case "phone-app":
+    case "privacy":
+    case "rules":
+    case "licences":
+    case "version":
+    case "support":
+      return "about";
+  }
+}
+
 export function findSettings(
   words: Text,
   query: string,
@@ -42,7 +70,8 @@ export function findSettings(
   const terms = needle.split(/\s+/);
   const t = words.settings;
   const items: {
-    section: "look" | "data" | "timer" | "session" | "keys" | "more";
+    section: "look" | "data" | "timer" | "keys";
+    page?: SettingsPage | undefined;
     key: string;
     label: string;
     rank: number;
@@ -60,6 +89,7 @@ export function findSettings(
     if (terms.every((part) => fields.includes(part)))
       items.push({
         section,
+        page: pageOf(key),
         key,
         label,
         rank:
@@ -73,13 +103,13 @@ export function findSettings(
       });
   }
   add(
-    "session",
+    "timer",
     "training",
     words.drill.setting,
     "drill scramble тренировка скрамбл",
   );
-  add("session", "splits", words.splits.title, "этапы сплиты cfop splits");
-  add("session", "cross", t.cross, "cross color цвет креста");
+  add("timer", "splits", words.splits.title, "этапы сплиты cfop splits");
+  add("timer", "cross", t.cross, "cross color цвет креста");
   add(
     "timer",
     "timerInput",
@@ -106,7 +136,8 @@ export function findSettings(
   );
   add("timer", "running", t.running, "digits time скрыть время цифры");
   add("timer", "precision", t.precision, "точность сотые тысячные decimals");
-  add("timer", "algorithms", t.algorithmsRow, "алгоритмы тренажеры");
+  add("look", "algorithms", t.algorithmsRow, "алгоритмы тренажеры");
+  add("timer", "timer-button", t.timerButton, "кнопка удержание hold button");
   add("look", "theme", t.groups.theme, "тема черный dark light black");
   add("look", "accent", t.accent, "цвет color");
   add("look", "layout", t.layout, "расположение focus фокус");
@@ -118,8 +149,8 @@ export function findSettings(
   );
   add(
     "look",
-    "menus",
-    t.menus,
+    "shown",
+    t.pages.shown,
     "скрыть показать меню разделы тренажеры алгоритмы oll pll f2l coll hide show customize",
   );
   add("look", "language", t.language, "язык русский english");
@@ -129,16 +160,15 @@ export function findSettings(
     "data",
     "import",
     t.importFrom,
-    "импорт перенос cstimer cubedesk csv json",
+    "импорт перенос восстановить копия restore backup cstimer cubedesk csv json",
   );
   add("data", "export-cstimer", t.exportCsTimer, "экспорт cstimer");
   add("data", "export-csv", t.exportCsv, "экспорт csv excel");
   add("data", "backup", t.backup, "копия бэкап backup json");
-  add("data", "restore", t.restore, "восстановить копия backup");
   add("data", "reset-all", t.resetAll, "сбросить reset");
-  add("session", "apart", t.apart, "отдельная сессия own settings session");
+  add("timer", "apart", t.apart, "отдельная сессия own settings session");
   add(
-    "session",
+    "timer",
     "crossColours",
     t.crossColours,
     "цвета креста cross colours colors",
@@ -149,7 +179,7 @@ export function findSettings(
     t.startMode,
     "two hands space две руки двумя руками пробел",
   );
-  add("timer", "advice", t.advice, "подсказки hints tips");
+  add("look", "advice", t.advice, "подсказки hints tips");
   add("timer", "awake", t.awake, "не гасить экран sleep screen lock");
   add("timer", "vibration", t.vibration, "вибрация haptics");
   add(
@@ -217,16 +247,14 @@ export function findSettings(
       label,
       `${theme.title} тема цвет theme custom`,
     );
-  const keys = phone ? "more" : "keys";
-  const about = phone ? "more" : "data";
   add(
-    keys,
+    "keys",
     "tour",
     tourWords[words.language].open,
     "обзор обучение tour guide",
   );
   add(
-    keys,
+    "keys",
     "gestures",
     words.gestures.guide,
     `жесты свайп gestures swipe ${phone || !bindings ? `${actionHints("solve.plus2")} dnf` : ""}`,
@@ -283,10 +311,10 @@ export function findSettings(
   );
   add("data", "backup-last", t.backupLast, "последняя копия latest backup");
   add("data", "support", t.support, "поддержка помощь support help");
-  add(about, "phone-app", t.phoneApp, "ios iphone app");
-  add(about, "privacy", t.privacy, "privacy конфиденциальность");
-  add(about, "rules", t.rules, "условия terms");
-  add(about, "licences", t.licences, "лицензии licenses");
-  add(about, "version", t.version, "версия version");
+  add("data", "phone-app", t.phoneApp, "ios iphone app");
+  add("data", "privacy", t.privacy, "privacy конфиденциальность");
+  add("data", "rules", t.rules, "условия terms");
+  add("data", "licences", t.licences, "лицензии licenses");
+  add("data", "version", t.version, "версия version");
   return items.sort((a, b) => a.rank - b.rank);
 }

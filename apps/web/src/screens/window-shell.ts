@@ -322,6 +322,7 @@ export function useWindowShell({
     shell: {
       ref: modal,
       "data-window": "",
+      "data-level": "",
       "data-layout": "solve",
       "data-no-timer": true,
       onCancel: (event: SyntheticEvent<HTMLDialogElement>) => {

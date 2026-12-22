@@ -1,0 +1,242 @@
+import { type CubeState, cubeState } from "@cubehaus/cube";
+import { crossSolved, findPiece, slotsSolved } from "@cubehaus/cube/pieces";
+import cc0 from "./candidates/cc0.json";
+import pairs from "./candidates/f2l-lists.json";
+import extra from "./candidates/layer-lists.json";
+import lists from "./candidates/list29.json";
+import setups from "./candidates/list29-setups.json";
+import standard from "./candidates/list29-standard.json";
+import survey from "./candidates/survey.json";
+import tracker from "./candidates/tracker.json";
+import type { Entry, Family, Variant } from "./catalog";
+import { pictureSetup, readKey } from "./classify";
+import { closeFrame, storedFamilyId } from "./family";
+import { layerGoal, layerKey, layerSetup } from "./layer-key";
+import { compareVariants, orderFamilies } from "./list-order";
+import { canonical, inverse, pairFaces, simplify, turns } from "./pair-state";
+import { measure } from "./variant";
+
+type SetName = keyof typeof lists;
+const layer = (set: SetName) => set === "wv" || set === "vls" || set === "zbll";
+const profile = (set: SetName) =>
+  set === "sb"
+    ? "f2l"
+    : set === "zbll"
+      ? "pll"
+      : set === "wv" || set === "vls"
+        ? "ls-right"
+        : set;
+
+function rails(state: CubeState) {
+  return ["DR", "DL"].every((piece) => findPiece(state, piece).home);
+}
+
+// A Roux execution can leave the middle slice turned. Align it without
+// moving either block before reading the inverse against the centres.
+async function identify(set: SetName, word: string) {
+  for (const adjustment of set === "sb" || set === "cmll"
+    ? ["", "M", "M2", "M'"]
+    : [""]) {
+    const moves = closeFrame([word, adjustment].filter(Boolean).join(" "));
+    if (set === "sb") {
+      const state = cubeState(3, inverse(moves));
+      if (rails(state) && slotsSolved(state).join(" ") === "FL BL BR")
+        return { key: canonical(pairFaces(state, "FR")).key, moves };
+    } else {
+      const key = layer(set)
+        ? await layerKey(set, moves)
+        : await readKey(set, moves);
+      if (key) return { key, moves };
+    }
+  }
+  return null;
+}
+
+function solves(set: SetName, sequence: string) {
+  if (layer(set)) return layerGoal(set, sequence);
+  const state = cubeState(3, sequence);
+  if (!rails(state) || slotsSolved(state).length !== 4) return false;
+  if (set === "sb") return true;
+  if (
+    set === "cmll"
+      ? [0, 2, 6, 8].some((i) => state.U[i] !== "U")
+      : !crossSolved(state) || !state.U.every((f) => f === "U")
+  )
+    return false;
+  if (set === "oll") return true;
+  return (["F", "R", "B", "L"] as const).every((face) => {
+    const side = state[face];
+    return side[0] === side[2] && (set !== "pll" || side[0] === side[1]);
+  });
+}
+
+// Chapters of a single publisher count once, including across sets.
+function publisher(source: string) {
+  const n = Number(source.slice(4));
+  if (n >= 1 && n <= 2) return "list1";
+  if (n >= 3 && n <= 9) return "list3";
+  if (n >= 10 && n <= 12) return "list10";
+  if (n >= 17 && n <= 22) return "list17";
+  if (n >= 24 && n <= 28) return "list24";
+  return source;
+}
+
+export function familyOf(c: Entry, moves: string) {
+  const id = storedFamilyId(moves);
+  let f = c.families.find((f) => f.id === id);
+  if (!f) {
+    f = { id, variants: [] };
+    c.families.push(f);
+  }
+  return f;
+}
+
+async function adjustment(set: SetName, c: Entry, moves: string) {
+  if (layer(set)) return layerSetup(set, c.pictureMoves ?? c.preferred, moves);
+  if (set === "sb")
+    return turns.findIndex((u) =>
+      solves(set, [c.setups?.[0], u, moves].filter(Boolean).join(" ")),
+    );
+  return pictureSetup(set, c, moves);
+}
+
+// The picture is frozen independently of the winner. Count evidence before
+// deduplicating moves, including matches to a searched or saved writing.
+export async function appendLists(set: SetName, rows: Map<string, Entry>) {
+  const votes = new Map<Family, Set<string>>();
+  function observe(f: Family, source: string) {
+    const tags = votes.get(f) ?? new Set<string>();
+    tags.add(publisher(source));
+    votes.set(f, tags);
+  }
+  for (const c of rows.values()) {
+    if (layer(set)) c.pictureMoves ??= c.preferred;
+    // VLS edge flips in insertion position, ZBLL twists modulo a top turn.
+    if (set === "vls") c.tags = [set, c.key.slice(0, 4)];
+    if (set === "zbll") {
+      const co = c.key.slice(-4);
+      const shape = turns.map((_, i) => co.slice(i) + co.slice(0, i)).sort()[0];
+      if (!shape) throw Error(c.id);
+      c.tags = [set, shape];
+    }
+    for (const f of c.families)
+      for (const v of f.variants) if (v.listed) observe(f, "list29");
+  }
+  // The oriented-edge slice of VLS is WV. ZBLL with oriented corners is PLL.
+  const subset = set === "vls" ? "wv" : set === "zbll" ? "pll" : undefined;
+  const inputs: SetName[] = subset ? [set, subset] : [set];
+  for (const from of inputs) {
+    for (const { moves: setup } of setups[from]) {
+      const found = await identify(set, inverse(setup));
+      if (!found) throw Error(`${set} setup ${setup}`);
+      const { key, moves } = found;
+      if (set === "sb" && !rows.has(key))
+        rows.set(key, {
+          id: `sb-${key}`,
+          key,
+          state: key,
+          label: key,
+          tags: ["sb"],
+          recognise: null,
+          preferred: "",
+          families: [],
+        });
+      const c = rows.get(key);
+      if (!c || c.setups) throw Error(`${set} setup ${key}`);
+      c.setups = [inverse(moves)];
+    }
+  }
+  const ranks = new Map<Entry, number>();
+  async function add(
+    word: string,
+    source: Variant["source"],
+    kind: "reference" | "additional" | "survey" | "unclassified" = "additional",
+  ) {
+    const found = await identify(set, word);
+    const c = found && rows.get(found.key);
+    if (!found || !c) {
+      if (kind === "unclassified") return;
+      throw Error(`${set} ${source} ${word}`);
+    }
+    const moves = found.moves;
+    const f = familyOf(c, moves);
+    // The prediction drill undoes the word as written. Restore the grip
+    // first. Preserve v1 open spellings with their exact id and angle.
+    if (
+      (kind === "unclassified" || kind === "survey") &&
+      (set === "oll" || set === "pll" || set === "coll") &&
+      word !== moves &&
+      !f.variants.some((v) => v.moves === word)
+    ) {
+      const auf = await adjustment(set, c, word);
+      if (auf < 0) throw Error(`${c.id} ${word}`);
+      f.variants.push({
+        ...measure(set, word, auf, source, true),
+        listed: true,
+      });
+    }
+    observe(f, source);
+    let v = f.variants.find((v) => v.moves === moves);
+    if (!v) {
+      const auf = await adjustment(set, c, moves);
+      if (auf < 0) throw Error(`${c.id} ${moves}`);
+      v = measure(profile(set), moves, auf, source);
+      f.variants.push(v);
+    }
+    v.listed = true;
+    v.retired = false;
+    if (kind === "reference") {
+      const rank = (ranks.get(c) ?? 0) + 1;
+      ranks.set(c, rank);
+      v.sourceRank ??= rank;
+    }
+  }
+  if (set !== "sb") {
+    for (const moves of tracker) await add(moves, "tracker", "unclassified");
+    for (const moves of cc0[3]) await add(moves, "cc0", "unclassified");
+  }
+  for (const from of inputs) {
+    if (from !== "sb") {
+      for (const { moves, source } of survey[from])
+        await add(moves, source as Variant["source"], "survey");
+    }
+    for (const { moves } of lists[from])
+      await add(moves, "list29", "reference");
+    for (const { moves, source } of extra[from])
+      await add(moves, source as Variant["source"]);
+    if (from === "oll" || from === "pll")
+      for (const { moves } of standard[from]) await add(moves, "list29");
+  }
+  // A protected FR insertion also works with the middle edges free. Only
+  // corroborate actual second-block families, never substitute a CFOP list.
+  if (set === "sb")
+    for (const { moves, source } of pairs.f2l) {
+      if (source === "list29") continue;
+      const found = await identify(set, moves);
+      const c = found && rows.get(found.key);
+      const f = c?.families.find((f) => f.id === storedFamilyId(moves));
+      if (f) observe(f, source);
+    }
+  for (const c of rows.values()) {
+    const setup = c.setups?.[0];
+    if (!setup) throw Error(`Missing setup ${c.id}`);
+    for (const f of c.families) {
+      f.sourceCount = votes.get(f)?.size ?? 0;
+      for (const v of f.variants) {
+        const held = closeFrame(v.moves);
+        const u = turns.find((t) =>
+          solves(set, [setup, t, held].filter(Boolean).join(" ")),
+        );
+        if (u === undefined) throw Error(`${c.id} ${setup} / ${held}`);
+        v.setupMoves = simplify([setup, u].filter(Boolean).join(" "));
+        if (!v.listed && (v.stm > 12 || v.seconds > 1.05 || v.regrips > 1))
+          v.retired = true;
+      }
+      f.variants.sort(compareVariants);
+    }
+    c.families.sort(orderFamilies);
+    const lead = c.families[0]?.variants[0];
+    if (!lead?.listed || lead.retired) throw Error(`Missing listing ${c.id}`);
+    c.preferred = lead.moves;
+  }
+}

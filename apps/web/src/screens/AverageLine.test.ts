@@ -31,7 +31,6 @@ const line = (solve: Solve, language: "en" | "ru" = "en") =>
         "9.87",
       ),
       words: texts[language],
-      precision: 2,
       attributes: { "data-solve-id": solve.id },
     }),
   );
@@ -59,26 +58,13 @@ test("a line holds the head, the whole scramble in its colours and the picture's
   expect(markup).toContain('data-move="prime"');
   // Drawn once the line is in view: the place stands from the start, empty.
   expect(markup).toContain('data-part="average-line-picture"');
-  // Without a reconstruction there is no line for one.
-  expect(markup).not.toContain("average-line-recon");
 });
 
-test("a reconstructed solve says what it comes to in the summary's own words", () => {
-  const solution = "R U R' U' F2 D L2 B' R2 U2 F' D2";
-  // The scramble undone: it solves the cube.
-  const undo = solution
-    .split(" ")
-    .reverse()
-    .map((m) =>
-      m.endsWith("'") ? m.slice(0, -1) : m.endsWith("2") ? m : `${m}'`,
-    )
-    .join(" ");
+test("a reconstruction adds nothing to its line: it is read in its own window", () => {
   for (const language of ["en", "ru"] as const) {
-    const markup = line(solveOf({ solution: undo }), language);
-    expect(markup).toContain('data-part="average-line-recon"');
-    expect(markup).toContain('data-part="recon-totals"');
-    expect(markup).toContain(texts[language].recon.solved);
-    expect(markup).toContain(texts[language].recon.tps);
+    const markup = line(solveOf({ solution: "U R" }), language);
+    expect(markup).not.toContain("recon-totals");
+    expect(markup).not.toContain(texts[language].recon.tps);
   }
 });
 

@@ -8,6 +8,7 @@ import {
 } from "@cubehaus/scramble/f2l";
 import { f2lState, f2lStickers } from "@cubehaus/scramble/f2l-state";
 import { describe, expect, it } from "vitest";
+import { F2L_RANKS } from "./data/f2l-ranks";
 import { f2lFacts, f2lOrder, f2lSections } from "./f2l-order";
 import { trainerSet } from "./index";
 import type { SetId } from "./types";
@@ -99,10 +100,10 @@ describe("F2L order for a learner", () => {
     }
   });
 
-  it("groups by where the pieces are, then the corner's twist, then joined, shortest first", () => {
+  it("groups by where the pieces are, then the corner's twist, then joined, original lengths first", () => {
     const where = ["top", "edge", "corner", "slot"];
     const order = f2lOrder("f2l");
-    const cases = new Map(trainerSet("f2l").map((c) => [c.id, c]));
+
     const rank = (id: string) => {
       const f = f2lFacts(id.slice(4));
       return [where.indexOf(f.where), f.twistRank, f.joined ? 0 : 1];
@@ -117,11 +118,9 @@ describe("F2L order for a learner", () => {
         (ra[2] as number) - (rb[2] as number);
       expect(cmp, `${a.id} before ${b.id}`).toBeLessThanOrEqual(0);
       if (cmp === 0) {
-        const ma = cases.get(a.id)?.algs[0]?.metrics;
-        const mb = cases.get(b.id)?.algs[0]?.metrics;
-        expect((ma?.moves ?? 0) <= (mb?.moves ?? 0), `${a.id} ${b.id}`).toBe(
-          true,
-        );
+        const ma = F2L_RANKS[a.id.slice(4)];
+        const mb = F2L_RANKS[b.id.slice(4)];
+        expect((ma?.[0] ?? 0) <= (mb?.[0] ?? 0), `${a.id} ${b.id}`).toBe(true);
       }
     }
     expect(f2lOrder("f2l")).toEqual(order);

@@ -63,13 +63,10 @@ test.describe("full lines", () => {
         line.locator('[data-part="average-line-picture"] svg'),
       ).toBeVisible();
     }
-    // Only the reconstructed solve has the line of its totals.
+    // A reconstruction's totals are read in its own window, not on one line of five.
     await expect(
-      averageWindow(page).locator('[data-part="average-line-recon"]'),
-    ).toHaveCount(1);
-    await expect(
-      averageWindow(page).locator('[data-part="average-line-recon"]'),
-    ).toContainText("Solved");
+      averageWindow(page).locator('[data-part="recon-totals"]'),
+    ).toHaveCount(0);
     // The marks stay: a +2, a DNF in brackets (dropped as the worst), a comment.
     await expect(
       averageWindow(page).locator('li[data-penalty="plus2"]'),

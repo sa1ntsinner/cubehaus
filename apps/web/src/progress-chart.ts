@@ -1,10 +1,13 @@
 import { dateFormat } from "./intl";
 import type { ProgressPoint } from "./progress-worker";
 
-const PLOT_LEFT = 40;
-const PLOT_RIGHT = 12;
-const PLOT_TOP = 12;
-const PLOT_BOTTOM = 24;
+// The plot starts on the page's own left edge, under the headings; the axis's figures
+// stand in the margin at its right. Over and under the line there is room for the value
+// written on its highest and its lowest point.
+const PLOT_LEFT = 0;
+export const PLOT_RIGHT = 44;
+const PLOT_TOP = 24;
+const PLOT_BOTTOM = 44;
 
 function roundStep(
   startPower: number,
@@ -360,6 +363,8 @@ export function sampledTrendGeometry(
   equalPadding: number,
   /** The median of what is drawn: the height never spans less than 2 % of it. */
   median = Number.NaN,
+  /** The target: the plot reaches out to it while it is no further than its own height. */
+  goal: number | null = null,
 ) {
   const left = PLOT_LEFT;
   const right = width - PLOT_RIGHT;
@@ -376,7 +381,14 @@ export function sampledTrendGeometry(
     }
   }
   if (!Number.isFinite(fastest)) return null;
-  const domain = trendDomain(fastest, slowest, median, equalPadding);
+  let domain = trendDomain(fastest, slowest, median, equalPadding);
+  if (goal !== null) {
+    const [low, high] = domain;
+    const pad = (high - low) * 0.1;
+    if (goal <= low && low - goal <= high - low) domain = [goal - pad, high];
+    else if (goal >= high && goal - high <= high - low)
+      domain = [low, goal + pad];
+  }
   const last = count - 1;
   const span = last - first;
   const x = (index: number) =>
@@ -436,7 +448,7 @@ export const CALENDAR_HEADER = 20;
 export const CALENDAR_GUTTER = 32;
 /** A day is never drawn smaller than this, nor larger than `CALENDAR_MOST`. */
 const CALENDAR_LEAST = 16;
-const CALENDAR_MOST = 22;
+const CALENDAR_MOST = 28;
 const CALENDAR_WEEKS = 53;
 /** The fewest weeks a short history is shown over. */
 const CALENDAR_SHORT = 17;

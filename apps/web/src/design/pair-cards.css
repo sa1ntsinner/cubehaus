@@ -29,6 +29,11 @@
 [data-pair-cards] > button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
+/* In an open case the slots are four words under its picture. */
+[data-part="pair-cards"][data-pair-cards] {
+  max-width: 320px;
+  margin: var(--s3) auto 0;
+}
 
 dialog[data-part="f2l-cases"] > [data-pair-cards] {
   margin-inline: max(0px, calc((100% - var(--page-max)) / 2)) auto;
@@ -52,37 +57,11 @@ dialog[data-part="f2l-cases"] > [data-pair-cards] > button > svg {
   color: var(--ink);
 }
 [data-part="pair-search"] {
-  margin-bottom: var(--s3);
+  margin-bottom: var(--s5);
 }
 [data-part="pair-lesson"] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
-  margin-block: var(--s3);
-}
-[data-part="pair-lesson"] a,
-[data-part="pair-source"] {
-  color: var(--dim);
-  font: 500 calc(13px * var(--ts, 1)) / 1.25 var(--font-ui);
-}
-[data-part="pair-lesson"] a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-inline-end: auto;
-  text-underline-offset: 3px;
-}
-[data-part="pair-source"] {
-  display: block;
-  text-align: center;
-}
-[data-part="pair-lesson"] summary {
-  cursor: pointer;
-  padding-block: var(--s3);
-  font: 500 calc(14px * var(--ts, 1)) / 1.4 var(--font-ui);
-  color: var(--ink);
-}
-[data-part="pair-lesson"] details[open] {
-  flex-basis: 100%;
 }

@@ -65,6 +65,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
+import { algRows } from "../alg-list";
+import { caseSetup } from "../alg-setup";
 import type { AppView, createAppState } from "../app-state";
 import { catalogueGroups, previewFace } from "../catalogue";
 import { readAlgChoices, writeAlgChoice } from "../db/alg-choices";
@@ -86,6 +89,7 @@ import {
 } from "../drill-session";
 import { pairAngle } from "../f2l-cards";
 import { haptic } from "../feel/haptics";
+import { usePageTurn } from "../feel/page-turn";
 import { HINT_GAP } from "../gesture-hints";
 import { strayControl } from "../input/focus-intent";
 import { learnGesture, nudge, takeHint } from "../input/hint-store";
@@ -124,10 +128,10 @@ import {
   caseFigures,
   caseLabels,
   caseNickname,
-  catalogueAlternative,
   choiceOf,
   chooseAlg,
   type Drill,
+  type DrillEvent,
   drillElapsed,
   drillStep,
   FAMILIES,
@@ -161,6 +165,22 @@ import { LookCells } from "../trainers/LookBoard";
 import { lookFigures } from "../trainers/look-memory";
 import { lookWords } from "../trainers/look-words";
 import {
+  backInPractice,
+  caseRoute,
+  listRoute,
+  PRACTICE,
+  routeCase,
+} from "../trainers/practice-stack";
+import {
+  Foot,
+  Room,
+  StartPlate,
+  Tools,
+  ToolsPlace,
+  usePhone,
+} from "../trainers/Round";
+import { Setup, SetupRow } from "../trainers/Setup";
+import {
   answerOrigin,
   takeCubeCase,
   visitCubeCase,
@@ -171,7 +191,8 @@ import { DrillResults } from "./DrillResults";
 import { resultsWords } from "./drill-results-words";
 import { PairCards } from "./PairCards";
 import { PairLesson } from "./PairLesson";
-import { SegmentedRow } from "./Segmented";
+import { Segmented } from "./Segmented";
+import { Switch } from "./Switch";
 import { Tabs } from "./Tabs";
 import "../design/safe-area.css";
 import "../design/sheet.css";
@@ -293,17 +314,17 @@ async function loadOllcpSet(): Promise<OllcpSet> {
     },
   };
 }
-/** A short word's full name for a screen reader, the word on show first (voice control asks for it). */
-const named = (word: string, name: string) =>
-  name.includes(word) ? name : `${word}, ${name}`;
 const showKey = "trainer.show";
-const puzzleKey = "trainer.puzzle";
 const poolKey = (set: TrainSet) => `trainer.pool.${set}`;
 const splitKey = "trainer.split";
 /** F2L's pictures and scrambles on another cross colour (`trainer.f2lCross`). */
 const f2lCrossKey = "trainer.f2lCross";
 type Mode = "learn" | "drill" | "review";
-const MODES: readonly Mode[] = ["learn", "drill", "review"];
+/**
+ * The tabs: the cases and their drill. Review is the drill on the cases that need it, one of
+ * the drill's choices of cases, with an address of its own (`#/train/<set>/review`).
+ */
+const MODES = ["learn", "drill"] as const;
 type App = ReturnType<typeof createAppState>;
 
 export function parseTrainRoute(hash: string): {
@@ -318,7 +339,7 @@ export function parseTrainRoute(hash: string): {
     : "pll";
   return {
     set: known,
-    mode: MODES.includes(mode as Mode) ? (mode as Mode) : "learn",
+    mode: mode === "drill" || mode === "review" ? mode : "learn",
     group: known === "ollcp" ? ollcpGroupOf(group) : null,
   };
 }
@@ -397,14 +418,12 @@ function AlgLine({
   alg,
   words,
   from,
-  children,
   as: Tag = "li",
 }: {
   set: string;
   alg: TrainerCaseData["algs"][number];
   words: Text;
   from?: Start | undefined;
-  children?: ReactNode;
   /** `span` inside a control (the algorithm's choice). */
   as?: "li" | "span";
 }) {
@@ -426,23 +445,90 @@ function AlgLine({
         </span>
       )}
       <Alg moves={own.moves} />
-      <span data-part="train-alg-foot">
-        <span data-part="train-count">
+      <span data-part="train-count">
+        <span aria-hidden="true">{alg.metrics.moves - own.dropped}</span>
+        <span data-heard>
           {words.train.moves(alg.metrics.moves - own.dropped)}
         </span>
-        {children}
       </span>
     </Tag>
   );
 }
 
 /**
- * The case's algorithm (owner, 2026-12-16: no "4 more ▸" fold): the person's line, and
- * where the case has others, the line is a choice in the puzzle's own form, its
- * up-and-down chevron at the end. It opens the app's list of every algorithm with its
- * move count, the person's marked; one picked becomes theirs, as Choose did. Since aw-51
- * every case's line is a choice: the list ends in "Add your own…" (the paste screen for
- * the case), and each of the person's own lines carries Remove, with Undo after it.
+ * The setup: the moves that bring a solved cube to the case at the angle the chosen
+ * algorithm starts from (alg-setup.ts). A press copies them.
+ */
+function SetupLine({
+  setup,
+  words,
+  tabIndex,
+}: {
+  setup: string;
+  words: Text;
+  tabIndex: number | undefined;
+}) {
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => {
+    if (copied === null) return;
+    const gone = setTimeout(() => setCopied(null), COPIED_MS);
+    return () => clearTimeout(gone);
+  }, [copied]);
+  if (!setup) return null;
+  const done = copied === setup;
+  return (
+    <button
+      type="button"
+      data-part="train-setup"
+      data-action="train-setup"
+      data-value={setup}
+      tabIndex={tabIndex}
+      onClick={() =>
+        void navigator.clipboard.writeText(setup).then(
+          () => setCopied(setup),
+          () => undefined,
+        )
+      }
+    >
+      <span data-part="train-setup-name">{words.train.setup}</span>
+      <span data-part="train-alg">
+        <Alg moves={setup} />
+      </span>
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {done ? (
+          <path d="M5.5 12.5l4.25 4.25L18.5 8" />
+        ) : (
+          <path d="M9 9h9.25v10.25H9zM6 15.25H5.25V4.75H14.5v.75" />
+        )}
+      </svg>
+      <span data-heard role="status">
+        {done ? words.history.copied : ""}
+      </span>
+    </button>
+  );
+}
+/** A finger that moves 12 px this early is a drag; later it may waver as far as `DRAG_PX`. */
+const DRAG_WITHIN_MS = 250;
+const DRAG_PX = 28;
+/** How long the setup's tick stands after a copy. */
+const COPIED_MS = 1600;
+
+/**
+ * The case's algorithms, all of them on the page (owner, 2026-12-16 and 2026-12-22) in the
+ * order the data gives. The one it starts with carries a star; the person's own choice is
+ * the lit row and is shown and drilled everywhere from then on. A press on the starred one
+ * gives the choice back. Each of the person's own (aw-51) carries Remove, with Undo after
+ * it; adding one's own opens the paste screen for the case. A long list shows its first
+ * rows (alg-list.ts) and opens in place; the next case, and this one opened again, stand
+ * folded.
  */
 function AlgChoice({
   set,
@@ -469,55 +555,126 @@ function AlgChoice({
   /** An own algorithm just taken from this case: a few seconds to put it back. */
   undo: (() => void) | null;
 }) {
+  const t = words.train;
   const mine = myAlg(c, choices, set);
-  const catalogue = catalogueAlternative(c, choices, set);
-  const every = c.algs.includes(mine) ? c.algs : [mine, ...c.algs];
-  const count = (alg: TrainerCaseData["algs"][number]) =>
-    words.train.moves(alg.metrics.moves - startIn(set, alg).dropped);
-  const note = (alg: TrainerCaseData["algs"][number]) =>
-    own.has(alg.moves)
-      ? `${words.train.own} · ${count(alg)}`
-      : alg === catalogue
-        ? `${words.train.catalogue} · ${count(alg)}`
-        : count(alg);
+  const list = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  // The rows stand still under the finger: what was in use as the case opened decides
+  // which are in sight, not each press.
+  const [entered, setEntered] = useState(mine);
+  const { folded, all } = useMemo(
+    () => algRows(c.id, c.algs, entered, (alg) => own.has(alg.moves)),
+    [c, entered, own],
+  );
+  const rows = open ? all : folded;
+  if (!rows.some((row) => row.alg === mine)) setEntered(mine);
+  const more = all.length - folded.length;
   return (
-    <div data-part="train-algs" data-choice="">
-      <Choice
-        value={mine.moves}
-        data-look="line"
-        data-action="train-alg"
-        list="algs"
-        tabIndex={tabIndex}
-        aria-label={`${words.train.algorithm}: ${algText(set, mine)}, ${note(mine)}`}
-        face={<AlgLine as="span" set={set} alg={mine} words={words} />}
-        notes={Object.fromEntries(every.map((alg) => [alg.moves, note(alg)]))}
-        // Each own line carries Remove beside it; with the keys, → reaches it.
-        variants={Object.fromEntries(
-          every
-            .filter((alg) => own.has(alg.moves))
-            .map((alg) => [
-              alg.moves,
-              [{ value: REMOVE_OWN + alg.moves, label: words.train.removeOwn }],
-            ]),
-        )}
-        onChange={(moves) => {
-          if (moves === ADD_OWN) location.hash = `#/train/paste/${set}/${c.id}`;
-          else if (moves.startsWith(REMOVE_OWN))
-            onRemove(moves.slice(REMOVE_OWN.length));
-          else onChoose(moves);
-        }}
+    <div data-part="train-algs">
+      <div
+        ref={list}
+        role="radiogroup"
+        aria-label={t.algorithm}
+        data-part="train-alg-list"
       >
-        {every.map((alg) => (
-          <option key={alg.moves} value={alg.moves}>
-            {algText(set, alg, from)}
-          </option>
+        {rows.map(({ alg, grip }, index) => (
+          <div
+            key={alg.moves}
+            data-part="train-alg-row"
+            data-grip={grip ? "" : undefined}
+            data-on={alg === mine ? "" : undefined}
+          >
+            {/* biome-ignore lint/a11y/useSemanticElements: a line of moves, pressed as a whole. */}
+            <button
+              type="button"
+              role="radio"
+              data-action="train-alg"
+              data-value={alg.moves}
+              aria-checked={alg === mine}
+              tabIndex={tabIndex ?? (alg === mine ? 0 : -1)}
+              onClick={() => {
+                if (alg !== mine) onChoose(alg.moves);
+              }}
+              onKeyDown={(key) => {
+                const by =
+                  key.key === "ArrowDown" ? 1 : key.key === "ArrowUp" ? -1 : 0;
+                const next = by && rows[index + by]?.alg;
+                if (!next) return;
+                key.preventDefault();
+                onChoose(next.moves);
+                requestAnimationFrame(() =>
+                  list.current
+                    ?.querySelector<HTMLElement>('[aria-checked="true"]')
+                    ?.focus(),
+                );
+              }}
+            >
+              <span data-part="train-star">
+                {alg === c.algs[0] && (
+                  <>
+                    <svg viewBox="0 0 12 12" aria-hidden="true">
+                      <path d="M6 .9l1.55 3.2 3.5.48-2.55 2.44.63 3.48L6 8.8l-3.13 1.7.63-3.48L.95 4.58l3.5-.48z" />
+                    </svg>
+                    <span data-heard>{t.defaultAlg}</span>
+                  </>
+                )}
+              </span>
+              <AlgLine
+                as="span"
+                set={set}
+                alg={alg}
+                words={words}
+                from={alg === mine ? undefined : from}
+              />
+            </button>
+            {own.has(alg.moves) && (
+              <button
+                type="button"
+                data-look="icon"
+                data-action="train-own-remove"
+                aria-label={t.removeOwn}
+                title={t.removeOwn}
+                tabIndex={tabIndex}
+                onClick={() => onRemove(alg.moves)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                >
+                  <path d="M7 7l10 10M17 7L7 17" />
+                </svg>
+              </button>
+            )}
+          </div>
         ))}
-        {/* The list's last line, in every case: the paste screen for this case. */}
-        <option value={ADD_OWN}>{words.train.addOwn}</option>
-      </Choice>
+      </div>
+      {!open && more > 0 && (
+        <button
+          type="button"
+          data-action="train-alg-more"
+          tabIndex={tabIndex}
+          onClick={(event) => {
+            setOpen(true);
+            // From the keys: on to the list the row has opened into.
+            if (event.detail === 0)
+              list.current
+                ?.querySelector<HTMLElement>('[aria-checked="true"]')
+                ?.focus({ preventScroll: true });
+          }}
+        >
+          {t.moreAlgs(more)}
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M3 4.75L6 7.75L9 4.75" />
+          </svg>
+        </button>
+      )}
       {undo && (
         <p data-part="train-own-undo" role="status">
-          <span>{words.train.ownRemoved}</span>
+          <span>{t.ownRemoved}</span>
           <button
             type="button"
             data-look="plate"
@@ -530,15 +687,21 @@ function AlgChoice({
           </button>
         </p>
       )}
+      <a
+        href={`#/train/paste/${set}/${c.id}`}
+        data-look="plate"
+        data-size="compact"
+        data-action="train-own-add"
+        tabIndex={tabIndex}
+      >
+        {t.addOwn}
+      </a>
     </div>
   );
 }
 
 /** How long Undo stands after an own algorithm is removed. */
 const UNDO_MS = 8000;
-
-/** A Remove beside one of the person's own lines in the list: its moves after this. */
-const REMOVE_OWN = "-remove:";
 
 /** The cases with the person's own algorithms after their shipped ones. */
 export function withOwn(
@@ -564,37 +727,11 @@ export function withOwn(
   });
 }
 
-/** The algorithm list's last line: not an algorithm, the way to add one. */
-const ADD_OWN = "+add";
-
-/** Escape on an open choice (the algorithms' list) closes the list alone. */
+/** Escape with an open choice or sheet over the case closes that alone. */
 const listOpen = (event: KeyboardEvent) =>
-  event.target instanceof Element &&
-  event.target.closest('[role="combobox"][aria-expanded="true"]') !== null;
-
-/** An algorithm as one line of text, as the line shows it: its lead turn, then its moves. */
-function algText(
-  set: string,
-  alg: TrainerCaseData["algs"][number],
-  from?: Start,
-): string {
-  const own = startIn(set, alg);
-  const before = from ? (own.turns - from.turns + 4) % 4 : 0;
-  const turned = from ? (own.rotation - from.rotation + 4) % 4 : 0;
-  // A line breaks only between units, as the case's own line does (Alg): the moves of
-  // a unit are held together by no-break spaces.
-  const held = algUnits(own.moves)
-    .map((unit) => unit.map((piece) => piece.moves.join(NBSP)).join(NBSP))
-    .join(" ");
-  return [
-    before ? U_TURN[before] : "",
-    turned ? ["", "y", "y2", "y'"][turned] : "",
-    held,
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
-const NBSP = "\u00a0";
+  document.querySelector("dialog[open]") !== null ||
+  (event.target instanceof Element &&
+    event.target.closest('[role="combobox"][aria-expanded="true"]') !== null);
 
 /** The colours of the faces as the person holds the cube, for every picture here. */
 export const Held = createContext<Record<string, string> | undefined>(
@@ -718,11 +855,15 @@ export function Train({
     );
   }, [route, timerEvent, sessionOpening, hidden]);
   useEffect(() => {
-    if (route.startsWith("#/train/") && !lessonOf(route)) keepRoute(route);
+    if (
+      route.startsWith("#/train/") &&
+      !lessonOf(route) &&
+      routeCase(route) === null
+    )
+      keepRoute(route);
   }, [route]);
   // A case drilled on its own, from its page: the drill runs it alone until the way on.
-  const [only, setOnly] = useState<{ set: TrainSet; id: string } | null>(null);
-  const drillOnly = mode === "drill" && only?.set === set ? only.id : null;
+  const drillOnly = mode === "drill" ? routeCase(route) : null;
   const [loaded, setLoaded] = useState<{
     set: SetId;
     cases: readonly TrainerCaseData[];
@@ -807,10 +948,6 @@ export function Train({
   // Each family's member last chosen (F2L's slot, last slot's insert, the 2×2's bottom):
   // its word in the set row opens that one.
   const [members, setMembers] = useState<Partial<Record<Family, string>>>({});
-  // The set each puzzle was left on: the puzzle switch goes back to it.
-  const [puzzleWas, setPuzzleWas] = useState<
-    Partial<Record<TrainPuzzle, TrainSet>>
-  >({});
   const ru = view.settings.language === "ru";
   // F2L on a chosen cross colour: the whole cube turned so that colour is at the bottom,
   // so every picture recolours by one rotation and each case keeps its slot. The person's
@@ -846,10 +983,9 @@ export function Train({
       stored?.get(poolKey(set)) ?? null,
       stored ? readAlgChoices(stored) : {},
       stored?.get(splitKey) ?? null,
-      stored?.get(puzzleKey) ?? null,
       Promise.all(FAMILY_IDS.map((f) => stored?.get(FAMILIES[f].key) ?? null)),
       stored?.get(f2lCrossKey) ?? null,
-    ]).then(([c, a, show, pool, algs, splitOn, left, chosen, crossWas]) => {
+    ]).then(([c, a, show, pool, algs, splitOn, chosen, crossWas]) => {
       if (stale) return;
       setRows(c);
       setAttempts(a);
@@ -863,18 +999,28 @@ export function Train({
         ),
       );
       setF2lCross(isCrossColour(crossWas) ? crossWas : null);
-      // The set last left on the other puzzle (setting `trainer.puzzle`).
-      if (left && ROUTE_SETS.includes(left as TrainSet))
-        setPuzzleWas((was) => ({
-          ...was,
-          [puzzleFor(left as TrainSet)]: left as TrainSet,
-        }));
     });
     return () => {
       stale = true;
     };
   }, [store, stored, set, opening]);
 
+  // One step back: to the drill whose answer was looked up, from a drilled case to the
+  // case, from the list to Practice, or to the timer where Practice is hidden.
+  const homeless = hidden.includes("trainers");
+  // The drill stands on a case, even once it has gone on to the other cases.
+  const overCase =
+    drillOnly ??
+    (mode === "drill" && levelHere() === "drill"
+      ? readSession(caseKey(set))
+      : null);
+  const leave = () => {
+    if (review) history.back();
+    else if (homeless && !overCase) backToTimer();
+    else backInPractice();
+  };
+  const leaveRef = useRef(leave);
+  leaveRef.current = leave;
   useEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
@@ -884,8 +1030,7 @@ export function Train({
         return;
       }
       if (event.key !== "Escape") return;
-      if (answerOrigin(location.hash)) history.back();
-      else backToTimer();
+      leaveRef.current();
     }
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -898,15 +1043,14 @@ export function Train({
   // chosen by a long press on the set's word. OLLCP is listed a group at a time, so its
   // word gives OLL.
   const phone = inPhoneApp() || inMacDesktopApp();
-  const widgetSetOf = (id: Tab): string => {
-    const member = setOfTab(id);
-    return member === "ollcp" ? "oll" : member;
-  };
+  const widgetSetOf = (id: TrainSet): string => (id === "ollcp" ? "oll" : id);
   const [widgetSet, setWidgetSet] = useState<string | null>(null);
-  const [setMenu, setSetMenu] = useState<Tab | null>(null);
+  const [setMenu, setSetMenu] = useState<TrainSet | null>(null);
   // The sets' sheet (the narrowest phone), opened from the open set's word.
   const [setSheet, setSetSheet] = useState(false);
+  const [filterPlace, setFilterPlace] = useState<HTMLElement | null>(null);
   const setOpener = useRef<HTMLButtonElement>(null);
+  const [tools, setTools] = useState<HTMLElement | null>(null);
   const setSheetBox = useRef<HTMLDialogElement>(null);
   const closeSetSheet = () => {
     setSetSheet(false);
@@ -916,8 +1060,15 @@ export function Train({
     );
   };
   useEffect(() => {
-    if (setSheet && !setSheetBox.current?.open)
-      setSheetBox.current?.showModal();
+    const sheet = setSheetBox.current;
+    if (!setSheet || !sheet || sheet.open) return;
+    // With a pointer the sets are a table under their plate (design/train.css).
+    const plate = setOpener.current?.getBoundingClientRect();
+    if (plate) {
+      sheet.style.setProperty("--at-left", `${plate.left}px`);
+      sheet.style.setProperty("--at-top", `${plate.bottom + 8}px`);
+    }
+    sheet.showModal();
   }, [setSheet]);
   const swallowSetClick = useRef(false);
   useEffect(() => {
@@ -938,7 +1089,7 @@ export function Train({
     setWidgetSet(next);
     void stored?.set(WIDGET_SET_KEY, next ?? "").then(widgetsChanged);
   };
-  function pressSet(id: Tab, down: ReactPointerEvent) {
+  function pressSet(id: TrainSet, down: ReactPointerEvent) {
     const { clientX, clientY, pointerId } = down;
     const stop = () => {
       clearTimeout(timer);
@@ -1001,7 +1152,6 @@ export function Train({
 
   // A mode keeps OLLCP's group; another set, or the way back to the first list, leaves it.
   const go = (next: { set?: TrainSet; mode?: Mode; group?: number | null }) => {
-    setOnly(null);
     const to = next.set ?? set;
     const at =
       next.group !== undefined ? next.group : to === set ? group : null;
@@ -1097,39 +1247,57 @@ export function Train({
   const family = familyOf(set);
 
   const puzzle = puzzleFor(set);
-  const rowSets = visibleMenus(PUZZLE_SETS[puzzle], hidden, family);
-  // A set's word: the interface's own where it is a word (`Parity`), else its letters.
-  const setName = (id: Tab) =>
-    (t.setWords as Partial<Record<string, string>>)[id] ?? setWord(id);
-  // Another puzzle: back to the set it was left on, else its first.
-  const choosePuzzle = (next: TrainPuzzle) => {
-    if (next === puzzle) return;
-    void stored?.set(puzzleKey, set);
-    setPuzzleWas((was) => ({ ...was, [puzzle]: set }));
-    const was = puzzleWas[next];
-    go({
-      set:
-        was && !hidden.some((id) => id === familyOf(was))
-          ? was
-          : setOfTab(visibleMenus(PUZZLE_SETS[next], hidden)[0] as Tab),
-    });
+  // A set's name: the interface's own where it is a word (`Parity`), a member of a family
+  // by its own (`OLLCP`, `LS F' U F`, `CLL Adj`), else its letters.
+  const setName = (id: TrainSet) => {
+    const tab = familyOf(id);
+    const word =
+      (t.setWords as Partial<Record<string, string>>)[tab] ?? setWord(tab);
+    if (!isFamily(tab) || tab === "f2l") return word;
+    if (tab === "oll" || tab === "coll") return setWord(id);
+    const member = choiceOf(tab, id);
+    return member === "solved"
+      ? word
+      : `${word} ${t.memberWords[tab][member as never]}`;
   };
-  // A set's word, in the row or in the sheet; `menu` says where its long press menu goes.
-  const setItem = (id: Tab, menu: boolean) => {
+  // The sets a word of the menus stands for: each member of a family by itself, but F2L's
+  // four slots, which are one list with the slot chosen on a case's page.
+  const membersOf = (tab: Tab): readonly TrainSet[] =>
+    tab === "f2l"
+      ? [setOfTab(tab)]
+      : isFamily(tab)
+        ? FAMILIES[tab].members
+        : [tab];
+  // A family's member chosen is kept under its setting, so every way into the family
+  // opens it. One setting may stand for two families (the hand, for one-handed PLL and OLL).
+  const keepMember = (f: Family, next: string) => {
+    setMembers((was) => ({
+      ...was,
+      ...Object.fromEntries(
+        FAMILY_IDS.filter(
+          (other) => FAMILIES[other].key === FAMILIES[f].key,
+        ).map((other) => [other, next]),
+      ),
+    }));
+    void stored?.set(FAMILIES[f].key, next);
+  };
+  const chooseSet = (id: TrainSet) => {
+    const tab = familyOf(id);
+    if (isFamily(tab)) keepMember(tab, choiceOf(tab, id));
+    go({ set: id });
+  };
+  // A set in the sheet.
+  const setItem = (id: TrainSet) => {
     const word = (
       <button
-        key={id}
         type="button"
         data-action="train-set"
         data-set={id}
-        aria-pressed={id === family}
-        data-part={setSheet && menu ? undefined : "plate-option"}
-        data-label={setSheet && menu ? undefined : setName(id)}
-        data-on={id === family && !(setSheet && menu) ? "" : undefined}
-        // In the sheet the same word stands under two puzzles (`OLL`): said with its own.
+        aria-pressed={familyOf(id) === "f2l" ? isF2l(set) : id === set}
+        // The same word stands under two puzzles (`OLL`): said with its own.
         aria-label={
-          setSheet && puzzleFor(setOfTab(id)) !== "333"
-            ? `${t.puzzles[puzzleFor(setOfTab(id))]} ${setName(id)}`
+          puzzleFor(id) !== "333"
+            ? `${t.puzzles[puzzleFor(id)]} ${setName(id)}`
             : undefined
         }
         onPointerDown={phone ? (event) => pressSet(id, event) : undefined}
@@ -1138,14 +1306,8 @@ export function Train({
             swallowSetClick.current = false;
             return;
           }
-          if (setSheet) closeSetSheet();
-          const to = setOfTab(id);
-          // From the sheet a set of another puzzle can be chosen: this one is left here.
-          if (puzzleFor(to) !== puzzle) {
-            void stored?.set(puzzleKey, set);
-            setPuzzleWas((was) => ({ ...was, [puzzle]: set }));
-          }
-          go({ set: to });
+          closeSetSheet();
+          if (id !== set) chooseSet(id);
         }}
       >
         {setName(id)}
@@ -1156,13 +1318,9 @@ export function Train({
     if (!phone) return word;
     const chosen = widgetSet === widgetSetOf(id);
     return (
-      <span
-        key={id}
-        data-part="train-set-item"
-        data-on={id === family && !(setSheet && menu) ? "" : undefined}
-      >
+      <span data-part="train-set-item">
         {word}
-        {menu && setMenu === id && (
+        {setMenu === id && (
           <span data-part="switch-menu" role="menu" ref={setMenuBox}>
             <button
               type="button"
@@ -1182,279 +1340,268 @@ export function Train({
   };
   return (
     <Held.Provider value={faces}>
-      <main data-no-timer data-look="page" data-part="train" data-mode={mode}>
-        <nav>
-          <Back
-            href={review?.route ?? "#/"}
-            data-action="train-close"
-            onClick={
-              review
-                ? (event) => {
-                    event.preventDefault();
-                    history.back();
-                  }
-                : undefined
-            }
-          >
-            {review ? review.set.toUpperCase() : words.timer}
-          </Back>
-        </nav>
-        <h1>{t.title}</h1>
-        <div data-part="train-bar">
-          <SegmentedRow
-            part="train-sets"
-            label={t.sets}
-            size="compact"
-            attrs={{ "data-many": rowSets.length > 3 ? "" : undefined }}
-          >
-            {rowSets.map((id) => setItem(id, !setSheet))}
-          </SegmentedRow>
-          {/* The narrowest phone: the set's own word on a plate, which opens the full
-              list. */}
-          <button
-            ref={setOpener}
-            type="button"
-            data-action="train-set-open"
-            data-look="plate"
-            data-size="compact"
-            data-many={rowSets.length > 3 ? "" : undefined}
-            aria-haspopup="dialog"
-            aria-expanded={setSheet}
-            onClick={() => setSetSheet(true)}
-          >
-            {setName(family as Tab)}
-          </button>
-          <div data-part="train-modes">
+      <ToolsPlace.Provider value={tools}>
+        <main data-no-timer data-look="page" data-part="train" data-mode={mode}>
+          <header data-part="train-top">
+            <Back
+              href={
+                review?.route ??
+                (overCase
+                  ? caseRoute(set, group, overCase)
+                  : homeless
+                    ? "#/"
+                    : PRACTICE)
+              }
+              data-action="train-close"
+              onClick={
+                homeless && !review && !overCase
+                  ? undefined
+                  : (event) => {
+                      event.preventDefault();
+                      leave();
+                    }
+              }
+            >
+              {review
+                ? review.set.toUpperCase()
+                : overCase
+                  ? (labels.get(overCase) ?? overCase)
+                  : homeless
+                    ? words.timer
+                    : ru
+                      ? "Практика"
+                      : "Practice"}
+            </Back>
+            <h1>{t.title}</h1>
+            {/* The set in view names the page; its plate opens every puzzle's sets. */}
+            <button
+              ref={setOpener}
+              type="button"
+              data-action="train-set-open"
+              data-look="plate"
+              data-size="compact"
+              data-set={set}
+              aria-haspopup="dialog"
+              aria-expanded={setSheet}
+              onClick={() => setSetSheet(true)}
+            >
+              {puzzle !== "333" && (
+                <span data-part="train-set-of">{t.puzzles[puzzle]}</span>
+              )}
+              {setName(set)}
+            </button>
+            {mode !== "learn" && <Tools at={setTools} />}
+          </header>
+          <div data-part="train-bar">
             <Tabs
               part="train-mode-tabs"
               ids={MODES}
-              selected={mode}
+              selected={mode === "learn" ? "learn" : "drill"}
               label={t.title}
               name={(id) => t.modes[id]}
               choose={(id) => go({ mode: id })}
               item={(id) => ({ "data-action": "train-mode", "data-mode": id })}
             />
-            {/* The puzzle, at the bar's far end: its own word, which opens the others. The
-                set row holds that puzzle's sets and no other's. */}
-            <Choice
-              value={puzzle}
-              data-look="menu"
-              data-action="train-puzzle"
-              data-puzzle={puzzle}
-              aria-label={named(t.puzzle, t.puzzleNames[puzzle])}
-              onChange={(next) => choosePuzzle(next as TrainPuzzle)}
-            >
-              {PUZZLES.map((id) => (
-                <option key={id} value={id}>
-                  {t.puzzles[id]}
-                </option>
-              ))}
-            </Choice>
+            {/* Learn's own choices stand on the same line (it draws them here). */}
+            <div data-part="train-filter" ref={setFilterPlace} />
           </div>
-        </div>
-        {cases === null ||
-        rows === null ||
-        scoped === null ||
-        byPicture === null ||
-        whole === null ? null : mode === "learn" ? (
-          <Learn
-            pairSwitch={pairSwitch?.set === set ? pairSwitch : null}
-            onPairSwitch={setPairSwitch}
-            key={lesson ? route : set}
-            set={set}
-            cases={cases}
-            ollcp={
-              set === "ollcp" && ollcp
-                ? {
-                    groups: ollcp.groups,
-                    open: ollcpGroup,
-                    loading: !ollcpLoaded,
-                    skipWord,
-                    onGroup: (oll) => go({ group: oll }),
-                  }
-                : null
-            }
-            learning={learning}
-            onView={() => app.activity.note("algorithmsViewed")}
-            onDrillCase={(id) => {
-              writeSession(caseKey(set), id);
-              go({ mode: "drill" });
-              setOnly({ set, id });
-            }}
-            attempts={attempts}
-            words={words}
-            ru={ru}
-            precision={view.settings.precision}
-            labels={labels}
-            choices={shownChoices}
-            onChoose={(c, moves) => {
-              setChoices((was) => chooseAlg(was, set, c, moves, learnt));
-              if (!stored) return;
-              const key = `${set}/${c.id}`;
-              const mine = chooseAlg({}, set, c, moves, learnt)[key];
-              writeAlgChoice(stored, key, mine ?? null);
-              app.activity.note("algorithmsMarked");
-            }}
-            own={ownKeys}
-            undoOwn={
-              removed?.set === set && stored
-                ? {
-                    caseId: removed.caseId,
-                    run: () => {
-                      const { caseId, moves, was, main } = removed;
-                      setRemoved(null);
-                      void restorePersonal(stored, was)
-                        .then(() => {
-                          setOwnRead((n) => n + 1);
-                          if (!main) return;
-                          const key = `${set}/${caseId}`;
-                          setChoices((all) => ({ ...all, [key]: moves }));
-                          writeAlgChoice(stored, key, moves);
-                        })
-                        .catch(() => undefined);
-                    },
-                  }
-                : null
-            }
-            onRemoveOwn={(c, moves) => {
-              if (!stored) return;
-              const key = `${set}/${c.id}`;
-              const main = shownChoices[key] === moves;
-              if (main) {
-                setChoices((was) => {
-                  const next = { ...was };
-                  delete next[key];
-                  return next;
-                });
-                writeAlgChoice(stored, key, null);
+          {cases === null ||
+          rows === null ||
+          scoped === null ||
+          byPicture === null ||
+          whole === null ? null : mode === "learn" ? (
+            <Learn
+              filterPlace={filterPlace}
+              pairSwitch={pairSwitch?.set === set ? pairSwitch : null}
+              onPairSwitch={setPairSwitch}
+              key={lesson ? route : set}
+              set={set}
+              cases={cases}
+              ollcp={
+                set === "ollcp" && ollcp
+                  ? {
+                      groups: ollcp.groups,
+                      open: ollcpGroup,
+                      loading: !ollcpLoaded,
+                      skipWord,
+                      onGroup: (oll) => go({ group: oll }),
+                    }
+                  : null
               }
-              void removePersonal(stored, {
-                set: set as PersonalSet,
-                caseId: c.id,
-                moves,
-              })
-                .then((was) => {
-                  setOwnRead((n) => n + 1);
-                  setRemoved({ set, caseId: c.id, moves, was, main });
+              learning={learning}
+              onView={() => app.activity.note("algorithmsViewed")}
+              onDrillCase={(id) => {
+                writeSession(caseKey(set), id);
+                // The drill stands on the case, and the way back leads to it.
+                openLevel("drill");
+                replaceRoute(caseRoute(set, group, id, "drill"));
+              }}
+              attempts={attempts}
+              words={words}
+              ru={ru}
+              precision={view.settings.precision}
+              labels={labels}
+              choices={shownChoices}
+              onChoose={(c, moves) => {
+                setChoices((was) => chooseAlg(was, set, c, moves, learnt));
+                if (!stored) return;
+                const key = `${set}/${c.id}`;
+                const mine = chooseAlg({}, set, c, moves, learnt)[key];
+                writeAlgChoice(stored, key, mine ?? null);
+                app.activity.note("algorithmsMarked");
+              }}
+              own={ownKeys}
+              undoOwn={
+                removed?.set === set && stored
+                  ? {
+                      caseId: removed.caseId,
+                      run: () => {
+                        const { caseId, moves, was, main } = removed;
+                        setRemoved(null);
+                        void restorePersonal(stored, was)
+                          .then(() => {
+                            setOwnRead((n) => n + 1);
+                            if (!main) return;
+                            const key = `${set}/${caseId}`;
+                            setChoices((all) => ({ ...all, [key]: moves }));
+                            writeAlgChoice(stored, key, moves);
+                          })
+                          .catch(() => undefined);
+                      },
+                    }
+                  : null
+              }
+              onRemoveOwn={(c, moves) => {
+                if (!stored) return;
+                const key = `${set}/${c.id}`;
+                const main = shownChoices[key] === moves;
+                if (main) {
+                  setChoices((was) => {
+                    const next = { ...was };
+                    delete next[key];
+                    return next;
+                  });
+                  writeAlgChoice(stored, key, null);
+                }
+                void removePersonal(stored, {
+                  set: set as PersonalSet,
+                  caseId: c.id,
+                  moves,
                 })
-                .catch(() => undefined);
-            }}
-            cross={isF2l(set) ? cross : null}
-            crossOrder={crossOrder(ownCross)}
-            onCross={(next) => {
-              setF2lCross(next);
-              void stored?.set(f2lCrossKey, next);
-            }}
-            onMember={(f, next) => {
-              // One choice may stand for two families (the hand, for one-handed PLL and
-              // OLL): each family kept under the same setting follows it.
-              setMembers((was) => ({
-                ...was,
-                ...Object.fromEntries(
-                  FAMILY_IDS.filter(
-                    (other) => FAMILIES[other].key === FAMILIES[f].key,
-                  ).map((other) => [other, next]),
-                ),
-              }));
-              void stored?.set(FAMILIES[f].key, next);
-              go({ set: memberOf(f, next as never) });
-            }}
-            onDrill={(added, removed) => {
-              if (!store)
-                return Promise.reject(new Error("Database unavailable"));
-              setPendingWrites((count) => count + 1);
-              // Kept outside the database until it is in: a page that leaves now does
-              // not take the tick with it (db/drill-journal.ts).
-              const noted = noteDrillChange({
-                set,
-                added: [...added],
-                removed: [...removed],
-              });
-              const write = membershipWrites.current.then(async () => {
-                const now = Date.now();
-                const cards = await Promise.all(
-                  added.map(async (caseId) => ({
-                    caseId,
-                    ...(await newCard(caseId, now)),
-                  })),
+                  .then((was) => {
+                    setOwnRead((n) => n + 1);
+                    setRemoved({ set, caseId: c.id, moves, was, main });
+                  })
+                  .catch(() => undefined);
+              }}
+              cross={isF2l(set) ? cross : null}
+              crossOrder={crossOrder(ownCross)}
+              onCross={(next) => {
+                setF2lCross(next);
+                void stored?.set(f2lCrossKey, next);
+              }}
+              onMember={(f, next) => {
+                keepMember(f, next);
+                go({ set: memberOf(f, next as never) });
+              }}
+              onDrill={(added, removed) => {
+                if (!store)
+                  return Promise.reject(new Error("Database unavailable"));
+                setPendingWrites((count) => count + 1);
+                // Kept outside the database until it is in: a page that leaves now does
+                // not take the tick with it (db/drill-journal.ts).
+                const noted = noteDrillChange({
+                  set,
+                  added: [...added],
+                  removed: [...removed],
+                });
+                const write = membershipWrites.current.then(async () => {
+                  const now = Date.now();
+                  const cards = await Promise.all(
+                    added.map(async (caseId) => ({
+                      caseId,
+                      ...(await newCard(caseId, now)),
+                    })),
+                  );
+                  await store.setCaseMembership(set, cards, removed);
+                  drillChangeWritten(noted);
+                  app.activity.note(
+                    "algorithmsMarked",
+                    added.length + removed.length,
+                  );
+                  const next = await store.cases(set);
+                  if (
+                    active.current.set === set &&
+                    active.current.store === store
+                  )
+                    setRows(next);
+                });
+                // A refused write is shown as failed and the tick taken back: not replayed.
+                membershipWrites.current = write.catch(() =>
+                  drillChangeWritten(noted),
                 );
-                await store.setCaseMembership(set, cards, removed);
-                drillChangeWritten(noted);
-                app.activity.note(
-                  "algorithmsMarked",
-                  added.length + removed.length,
+                return write.finally(() =>
+                  setPendingWrites((count) => count - 1),
                 );
-                const next = await store.cases(set);
-                if (
-                  active.current.set === set &&
-                  active.current.store === store
-                )
-                  setRows(next);
-              });
-              // A refused write is shown as failed and the tick taken back: not replayed.
-              membershipWrites.current = write.catch(() =>
-                drillChangeWritten(noted),
-              );
-              return write.finally(() =>
-                setPendingWrites((count) => count - 1),
-              );
-            }}
-          />
-        ) : pendingWrites > 0 || (set === "ollcp" && !ollcpLoaded) ? null : (
-          <Practice
-            key={`${set}/${group}/${mode}/${whole}/${drillOnly}`}
-            set={set}
-            review={mode === "review"}
-            only={
-              drillOnly
-                ? {
-                    id: drillOnly,
-                    name:
-                      labels.get(drillOnly) ??
-                      cases.find((c) => c.id === drillOnly)?.label ??
-                      drillOnly,
-                  }
-                : null
-            }
-            onPool={() => setOnly(null)}
-            cases={cases}
-            loadCase={loadPracticeCase}
-            rows={scoped}
-            attempts={attempts}
-            words={words}
-            ru={ru}
-            onOpenCase={(caseId) => {
-              visitCubeCase(location.hash, set, caseId);
-              location.hash = `#/train/${set}/learn`;
-            }}
-            precision={view.settings.precision}
-            labels={labels}
-            running={view.settings.running}
-            byPicture={byPicture}
-            choices={shownChoices}
-            whole={whole}
-            split={split}
-            paused={keysOpen}
-            onSplit={(next) => {
-              setSplit(next);
-              void stored?.set(splitKey, next ? "on" : "off");
-            }}
-            onWhole={(next) => {
-              setWhole(next);
-              void stored?.set(poolKey(set), next ? "all" : "mine");
-            }}
-            onShow={(picture) => {
-              setByPicture(picture);
-              void stored?.set(showKey, picture ? "picture" : "scramble");
-            }}
-            onSaved={(nextRows, nextAttempts) => {
-              setRows(nextRows);
-              setAttempts(nextAttempts);
-            }}
-            app={app}
-          />
-        )}
-      </main>
+              }}
+            />
+          ) : pendingWrites > 0 || (set === "ollcp" && !ollcpLoaded) ? null : (
+            <Practice
+              key={`${set}/${group}/${mode}/${whole}/${drillOnly}`}
+              set={set}
+              review={mode === "review"}
+              only={
+                drillOnly
+                  ? {
+                      id: drillOnly,
+                      name:
+                        labels.get(drillOnly) ??
+                        cases.find((c) => c.id === drillOnly)?.label ??
+                        drillOnly,
+                    }
+                  : null
+              }
+              onPool={() => go({ mode: "drill" })}
+              onReview={(on) => go({ mode: on ? "review" : "drill" })}
+              cases={cases}
+              loadCase={loadPracticeCase}
+              rows={scoped}
+              attempts={attempts}
+              words={words}
+              ru={ru}
+              onOpenCase={(caseId) => {
+                visitCubeCase(location.hash, set, caseId);
+                location.hash = `#/train/${set}/learn`;
+              }}
+              precision={view.settings.precision}
+              labels={labels}
+              running={view.settings.running}
+              byPicture={byPicture}
+              choices={shownChoices}
+              whole={whole}
+              split={split}
+              paused={keysOpen}
+              onSplit={(next) => {
+                setSplit(next);
+                void stored?.set(splitKey, next ? "on" : "off");
+              }}
+              onWhole={(next) => {
+                setWhole(next);
+                void stored?.set(poolKey(set), next ? "all" : "mine");
+              }}
+              onShow={(picture) => {
+                setByPicture(picture);
+                void stored?.set(showKey, picture ? "picture" : "scramble");
+              }}
+              onSaved={(nextRows, nextAttempts) => {
+                setRows(nextRows);
+                setAttempts(nextAttempts);
+              }}
+              app={app}
+            />
+          )}
+        </main>
+      </ToolsPlace.Provider>
       {setSheet && (
         <dialog
           ref={setSheetBox}
@@ -1481,10 +1628,12 @@ export function Train({
           {PUZZLES.map((id) => (
             <section key={id} data-part="train-set-group">
               <h2 data-part="train-set-puzzle">{t.puzzles[id]}</h2>
-              <ul data-part="train-set-list" data-look="group">
-                {visibleMenus(PUZZLE_SETS[id], hidden, family).map((tab) => (
-                  <li key={tab}>{setItem(tab, true)}</li>
-                ))}
+              <ul data-part="train-set-list">
+                {visibleMenus(PUZZLE_SETS[id], hidden, family)
+                  .flatMap(membersOf)
+                  .map((each) => (
+                    <li key={each}>{setItem(each)}</li>
+                  ))}
               </ul>
             </section>
           ))}
@@ -1568,9 +1717,6 @@ function writeSession(key: string, value: string | null) {
 const keptRoute = () => readSession(ROUTE_KEY);
 const keepRoute = (route: string) => writeSession(ROUTE_KEY, route);
 
-/** A family's word just pressed: the next list focuses it (the list is new, the word too). */
-let memberFocus: { set: TrainSet; id: string } | null = null;
-
 function watchWideLearn(change: () => void) {
   const media = wideLearn();
   media.addEventListener("change", change);
@@ -1585,6 +1731,7 @@ type PairSwitch = {
   focus: boolean;
 };
 function Learn({
+  filterPlace,
   pairSwitch,
   onPairSwitch,
   set,
@@ -1609,6 +1756,8 @@ function Learn({
   onRemoveOwn,
   undoOwn,
 }: {
+  /** The bar over the list, where the choices of what is drilled stand. */
+  filterPlace: HTMLElement | null;
   pairSwitch: PairSwitch | null;
   onPairSwitch: (value: PairSwitch | null) => void;
   /** An own algorithm just removed, and the way to put it back. */
@@ -1663,6 +1812,7 @@ function Learn({
   // OLLCP's first list: its groups, no cases yet.
   const levelOne = ollcp !== null && ollcp.open === null;
   const openGroup = ollcp?.open ?? null;
+  const groupAt = openGroup?.oll ?? null;
   const [query, setQuery] = useState("");
   const lesson = lessonOf(location.hash);
   const [showLesson, setShowLesson] = useState(true);
@@ -1678,11 +1828,14 @@ function Learn({
     const asked = readSession("cubehaus.train.open");
     if (asked) writeSession("cubehaus.train.open", null);
     const wanted =
+      routeCase(location.hash) ??
       lesson?.id ??
       answerOrigin(location.hash)?.caseId ??
       asked ??
       pairSwitch?.id ??
-      readSession(caseKey(set));
+      // Beside the list the case last open is open again; on a phone the list's address
+      // is the list.
+      (isWideLearn() ? readSession(caseKey(set)) : null);
     return wanted && cases.some((c) => c.id === wanted) ? wanted : null;
   });
   // The other algorithms of the open case, one tap away.
@@ -1732,25 +1885,6 @@ function Learn({
 
   // A case swiped sideways goes into the drills, or out of them.
   const caseList = useRef<HTMLElement>(null);
-  // Opened from a family's word: that word keeps the keyboard.
-  // The list can mount twice while the set loads, so the word is kept a moment (or until
-  // another set's list mounts).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the list mounts.
-  useEffect(() => {
-    if (memberFocus?.set !== set) {
-      memberFocus = null;
-      return;
-    }
-    caseList.current
-      ?.querySelector<HTMLElement>(
-        `[data-part="train-slot"] [data-member="${memberFocus.id}"]`,
-      )
-      ?.focus({ preventScroll: true });
-    const was = memberFocus;
-    setTimeout(() => {
-      if (memberFocus === was) memberFocus = null;
-    }, 1500);
-  }, []);
   const toggleDrill = (id: string) =>
     selected.has(id) ? changeDrill([], [id]) : changeDrill([id], []);
   useSwipe(caseList, {
@@ -1771,8 +1905,7 @@ function Learn({
       learnGesture("learn");
     },
   });
-  // On a touch screen, a few visits say how, once each.
-  const [touch] = useState(isTouchScreen);
+  // On a touch screen the first tile gives way to the side now and then: it can be swiped.
   const [learnHint] = useState(() =>
     isTouchScreen() && !ollcp ? takeHint(["learn"], HINT_GAP) : null,
   );
@@ -1790,6 +1923,9 @@ function Learn({
   const caseTitle = useRef<HTMLHeadingElement>(null);
   const wide = useSyncExternalStore(watchWideLearn, isWideLearn);
   const casePanel = useRef<HTMLElement>(null);
+  /** On a phone what scrolls of the case, between the way back and the next step. */
+  const caseRoom = useRef<HTMLDivElement>(null);
+  const pages = useRef<HTMLDivElement>(null);
   const openTile = useRef<HTMLButtonElement>(null);
   const openPick = useRef<HTMLInputElement>(null);
   const caseTabIndex = wide ? -1 : undefined;
@@ -1798,10 +1934,11 @@ function Learn({
   const tabThroughCase = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (!wide || event.key !== "Tab" || event.defaultPrevented) return;
     const controls = Array.from(
-      casePanel.current?.querySelectorAll<HTMLButtonElement>(
-        "button:enabled",
+      // Of the algorithms the marked one alone is a stop; the arrows go through the rest.
+      casePanel.current?.querySelectorAll<HTMLElement>(
+        "button:enabled:not([aria-checked='false']), a[href]",
       ) ?? [],
-    ).filter((button) => button.getClientRects().length > 0);
+    ).filter((stop) => stop.getClientRects().length > 0);
     const stops: (EventTarget | null)[] = [
       openTile.current,
       ...controls,
@@ -1816,10 +1953,33 @@ function Learn({
   // On a phone an open case is a level of its own over the list: an entry in the history,
   // so Back, the browser's swipe, the way back and Escape all come to the list
   // (navigation.ts `openLevel`).
+  // Opened from a drill's answer: the way back is the drill's, whatever is seen meanwhile.
+  const fromAnswer = useRef(
+    open !== null && answerOrigin(location.hash)?.caseId === open,
+  );
   const leveled = useRef(!!open && levelHere() === "case");
+  // The address names the open case. On a phone a case opened with the list (a link from
+  // another screen) stands over it as one opened by hand does.
+  const named = lesson?.id ?? routeCase(location.hash);
+  useLayoutEffect(() => {
+    // A link to another case of the list while one is open.
+    if (named && cases.some((c) => c.id === named)) setOpen(named);
+  }, [named, cases]);
+  useLayoutEffect(() => {
+    if (!open || fromAnswer.current || !cases.some((c) => c.id === open))
+      return;
+    if (!isWideLearn() && levelHere() !== "case") {
+      openLevel("case");
+      leveled.current = true;
+    }
+    if (lessonOf(location.hash)?.id !== open)
+      replaceRoute(caseRoute(set, groupAt, open));
+  }, [open, set, groupAt, cases]);
   useLayoutEffect(() => {
     if (!pairSwitch) return;
-    window.scrollTo({ top: pairSwitch.panelY });
+    (isWideLearn() ? window : caseRoom.current)?.scrollTo({
+      top: pairSwitch.panelY,
+    });
     if (pairSwitch.focus)
       casePanel.current
         ?.querySelector<HTMLButtonElement>(
@@ -1828,13 +1988,9 @@ function Learn({
         ?.focus({ preventScroll: true });
     onPairSwitch(null);
   }, [pairSwitch, onPairSwitch]);
+  const arrived = useRef<(() => void) | null>(null);
   const choose = (id: string | null, byKey = false) => {
-    if (
-      !id &&
-      open &&
-      answerOrigin(location.hash)?.caseId === open &&
-      !leveled.current
-    ) {
+    if (!id && open && fromAnswer.current && !leveled.current) {
       history.back();
       return;
     }
@@ -1846,13 +2002,16 @@ function Learn({
       openLevel("case");
       leveled.current = true;
     }
+    if (id) replaceRoute(caseRoute(set, groupAt, id));
+    else if (routeCase(location.hash)) replaceRoute(listRoute(set, groupAt));
     if (!id) leveled.current = false;
     setShowLesson(false);
     setOpen(id);
     writeSession(caseKey(set), id);
-    if (lesson && id !== lesson.id) replaceRoute(`#/train/${set}/learn`);
     const was = open;
-    requestAnimationFrame(() => {
+    // As soon as the other is on the page, and once more after the browser has put back
+    // the entry's own scroll.
+    arrived.current = () => {
       if (narrow) window.scrollTo({ top: id ? 0 : listScroll.current });
       // Narrow, the list and the tile that had the keyboard have gone: the keyboard goes
       // into the case with it. Escape comes back to the tile.
@@ -1860,27 +2019,53 @@ function Learn({
         caseTitle.current?.focus({ preventScroll: true });
       // Back on the list, the keyboard is on the case it came from (beside the list too:
       // the case's column it was in has gone).
-      if (!id && was)
-        document
-          .querySelector<HTMLElement>(
-            `[data-part="train-case-list"] [data-case-id="${was}"] button`,
-          )
-          ?.focus({ preventScroll: true });
-    });
+      if (!id && was) {
+        const tile = document.querySelector<HTMLElement>(
+          `[data-part="train-case-list"] [data-case-id="${was}"] button`,
+        );
+        tile?.focus({ preventScroll: true });
+        // Pages may have been turned since: the list shows the case last seen.
+        // (While a screen slides off to the side the window reports itself taller.)
+        const tall = Math.min(window.innerHeight, window.screen.height);
+        const box = tile?.getBoundingClientRect();
+        if (box && (box.top < 0 || box.bottom > tall))
+          window.scrollBy({ top: box.top - (tall - box.height) / 2 });
+      }
+    };
+    if (id !== open) requestAnimationFrame(() => arrived.current?.());
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page has just changed.
+  useLayoutEffect(() => {
+    arrived.current?.();
+  }, [open]);
 
+  /** OLLCP's group in view, and a case being turned to in another of its groups. */
+  const groupNow = useRef<number | null>(null);
+  const turnedTo = useRef<string | null>(null);
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
   useEffect(() => {
-    if (!open) return;
     const popped = () => {
-      if (!leveled.current || levelHere() === "case") return;
+      const named = routeCase(location.hash);
+      if (levelHere() === "case") {
+        // Forward again onto the case.
+        if (named && named !== open && cases.some((c) => c.id === named)) {
+          leveled.current = true;
+          setOpen(named);
+        }
+        return;
+      }
+      if (!open || !leveled.current) return;
       leveled.current = false;
+      // Turned past the group it was opened from: the list is the group last seen.
+      const group = groupNow.current;
       chooseRef.current(null);
+      if (group !== null && levelHere() === "group")
+        replaceRoute(listRoute(set, group));
     };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
-  }, [open]);
+  }, [open, cases, set]);
   useEffect(() => {
     if (!open) return;
     function back(event: KeyboardEvent) {
@@ -1896,8 +2081,8 @@ function Learn({
   // OLLCP: a group takes the list's place, shown from its top; on the way back the first
   // list stands where it was left and the keyboard is on the group it came from.
   const groupId = useId();
-  const groupAt = openGroup?.oll ?? null;
   const groupWas = useRef(groupAt);
+  groupNow.current = groupAt;
   const groupsScroll = useRef(0);
   const groupByKey = useRef(false);
   const groupTitle = useRef<HTMLHeadingElement>(null);
@@ -1913,7 +2098,10 @@ function Learn({
   useLayoutEffect(() => {
     const was = groupWas.current;
     groupWas.current = groupAt;
-    if (was === groupAt) return;
+    if (was === groupAt || turnedTo.current) {
+      turnedTo.current = null;
+      return;
+    }
     setOpen(null);
     if (groupAt !== null) {
       window.scrollTo({ top: 0 });
@@ -1931,7 +2119,7 @@ function Learn({
       ?.focus({ preventScroll: true });
   }, [groupAt]);
   const leaveGroup = (none: null) => {
-    if (groupFromList.current && depthHere() > 1) {
+    if (levelHere() === "group" || (groupFromList.current && depthHere() > 1)) {
       groupFromList.current = false;
       history.back();
     } else ollcp?.onGroup(none);
@@ -1950,46 +2138,6 @@ function Learn({
     return () => window.removeEventListener("keydown", back, true);
   }, [groupAt, open]);
 
-  // The open case's one primary, its drill, before its other lines and its notes.
-  const actions = current && (
-    <p data-part="train-case-actions">
-      <button
-        type="button"
-        data-action="train-drill-case"
-        data-look="plate"
-        data-weight="primary"
-        onClick={() => onDrillCase(current.id)}
-      >
-        {t.drillCase}
-      </button>
-      {selected.has(current.id) ? (
-        <button
-          type="button"
-          data-action="train-remove"
-          data-look="plate"
-          onClick={() => void changeDrill([], [current.id])}
-        >
-          {t.remove}
-        </button>
-      ) : (
-        <button
-          type="button"
-          data-action="train-add"
-          data-look="plate"
-          onClick={() => void changeDrill([current.id], [])}
-        >
-          {t.add}
-        </button>
-      )}
-    </p>
-  );
-  // One line: how to recognise it, or for F2L what the algorithm does. Words that name a
-  // side follow the picture's turn (recognise-at.ts).
-  const shownAt = current ? mineAt(current) : undefined;
-  const angle =
-    family === "f2l" && current ? pairAngle(current, shownAt?.turns) : 0;
-  const sharedAngle = lesson && lesson.id === current?.id ? lesson.angle : null;
-  const alternate = sharedAngle !== null && sharedAngle !== angle;
   const visibleGroups =
     family !== "f2l" || !query.trim()
       ? groups
@@ -2003,49 +2151,329 @@ function Learn({
             ),
           }))
           .filter((g) => g.cases.length > 0);
-  const matches =
-    family === "f2l" && query.trim()
-      ? switchSlot
-        ? []
-        : visibleGroups.flatMap((g) => g.cases.map((c) => c.id))
-      : all;
-  const selectionLabel =
-    matches === all
-      ? t.all
-      : `${ru ? "Найдено" : "Matches"} · ${matches.length}`;
-  const note = current
-    ? current.recognise
-      ? recogniseAt(
-          set,
-          current,
-          cases,
-          shownAt?.turns ?? 0,
-          shownAt?.rotation ?? 0,
-        )
-      : current.idea
-    : null;
-  const recognise = note && (
-    <p data-part="train-recognise">{ru ? note.ru : note.en}</p>
+  // What the drills hold, as one choice: a preset, or what the person ticked by hand.
+  const held =
+    selected.size === 0
+      ? "none"
+      : inDrills(all)
+        ? "all"
+        : twoLookOnly
+          ? "two"
+          : "own";
+  const holdPreset = (next: string) => {
+    const want = next === "all" ? all : next === "two" ? twoLook : [];
+    if (next === "own") return;
+    void changeDrill(
+      want.filter((id) => !selected.has(id)),
+      all.filter((id) => selected.has(id) && !want.includes(id)),
+    );
+  };
+  const filter = (
+    <>
+      {all.length > 0 && (
+        <Choice
+          value={held}
+          data-look="menu"
+          data-size="compact"
+          data-action="train-held"
+          aria-label={t.inDrills}
+          onChange={holdPreset}
+        >
+          {held === "own" && (
+            <option value="own" label={t.held.own}>
+              {t.heldLong.own}
+            </option>
+          )}
+          <option value="all" label={t.held.all}>
+            {t.heldLong.all}
+          </option>
+          {twoLook.length > 0 && (
+            <option value="two" label={t.held.two}>
+              {t.heldLong.two}
+            </option>
+          )}
+          <option value="none" label={t.held.none}>
+            {t.heldLong.none}
+          </option>
+        </Choice>
+      )}
+    </>
   );
+  // The pages: the cases in the order of the list the person came from, group after
+  // group (OLLCP's groups are lists of their own).
+  const listed = visibleGroups.flatMap((g) => g.cases);
+  const neighbour = (
+    step: -1 | 1,
+  ): { c: TrainerCaseData; oll: number | null } | null => {
+    if (!current) return null;
+    // A search that leaves the open case out has no order for it: the whole list has.
+    const list = listed.some((c) => c.id === current.id)
+      ? listed
+      : groups.flatMap((g) => g.cases);
+    const at = list.findIndex((c) => c.id === current.id);
+    const next = list[at + step];
+    if (next) return { c: next, oll: groupAt };
+    if (!ollcp || groupAt === null) return null;
+    const from = ollcp.groups.findIndex((g) => g.oll === groupAt);
+    const group = ollcp.groups[from + step];
+    const entry = group?.cases.at(step === 1 ? 0 : -1);
+    return group && entry ? { c: ollcpListed(entry), oll: group.oll } : null;
+  };
+  const [beside, setBeside] = useState(false);
+  const turnPage = (step: -1 | 1) => {
+    const page = neighbour(step);
+    if (!page) return;
+    onView();
+    setShowLesson(false);
+    setOpen(page.c.id);
+    writeSession(caseKey(set), page.c.id);
+    arrived.current = null;
+    if (page.oll !== groupAt) turnedTo.current = page.c.id;
+    replaceRoute(caseRoute(set, page.oll, page.c.id));
+    caseRoom.current?.scrollTo({ top: 0 });
+  };
+  usePageTurn(
+    pages,
+    {
+      enabled: () => !wide,
+      has: (step) => neighbour(step) !== null,
+      onLive: setBeside,
+      onTurn: turnPage,
+    },
+    current !== null,
+  );
+  const turnRef = useRef(turnPage);
+  turnRef.current = turnPage;
+  useEffect(() => {
+    if (!open) return;
+    function key(event: KeyboardEvent) {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      // The algorithms go up and down, so these two still turn the case from a row of them.
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        listOpen(event) ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            "input:not([type='checkbox']), textarea, dialog, [role='radiogroup']:not([data-part='train-alg-list']), [role='tablist'], [role='combobox']",
+          ))
+      )
+        return;
+      event.preventDefault();
+      const onTile = event.target === openTile.current;
+      turnRef.current(event.key === "ArrowLeft" ? -1 : 1);
+      requestAnimationFrame(() => {
+        // The tile keeps the keyboard, and the list keeps the open case in sight.
+        if (onTile) openTile.current?.focus({ preventScroll: true });
+        openTile.current?.scrollIntoView({ block: "nearest" });
+      });
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [open]);
+
+  /** All of one case; `live` is the one in view, the others stand beside it. */
+  const pageOf = (c: TrainerCaseData, live: boolean) => {
+    // One line: how to recognise it, or for F2L what the algorithm does. Words that name a
+    // side follow the picture's turn (recognise-at.ts).
+    const shownAt = mineAt(c);
+    const angle = family === "f2l" ? pairAngle(c, shownAt?.turns) : 0;
+    const sharedAngle = lesson && lesson.id === c.id ? lesson.angle : null;
+    const alternate = sharedAngle !== null && sharedAngle !== angle;
+    const note = c.recognise
+      ? recogniseAt(set, c, cases, shownAt?.turns ?? 0, shownAt?.rotation ?? 0)
+      : c.idea;
+    // F2L's own two: the cross colour every picture is drawn for, and the case's link.
+    const pairFoot = family === "f2l" && (
+      <div data-part="train-pair-foot">
+        {cross && (
+          <Choice
+            value={cross}
+            data-look="menu"
+            data-size="compact"
+            data-action="train-cross"
+            data-colour={cross}
+            tabIndex={caseTabIndex}
+            aria-label={t.crossOn(words.cross.name[cross])}
+            marks={Object.fromEntries(
+              order.map((colour) => [
+                colour,
+                <CrossMark key={colour} of={colour} />,
+              ]),
+            )}
+            face={
+              <span data-part="choice-value">
+                <CrossMark of={cross} />
+                {words.cross.mark(words.cross.name[cross])}
+              </span>
+            }
+            onChange={(next) => {
+              const found = order.find((colour) => colour === next);
+              if (found) onCross(found);
+            }}
+          >
+            {order.map((colour) => (
+              <option key={colour} value={colour}>
+                {words.cross.name[colour]}
+              </option>
+            ))}
+          </Choice>
+        )}
+        <PairLesson
+          key={c.id}
+          id={c.id}
+          angle={alternate && showLesson ? sharedAngle : angle}
+          ru={ru}
+        />
+      </div>
+    );
+    const recognise = note && (
+      <p data-part="train-recognise">{ru ? note.ru : note.en}</p>
+    );
+
+    return (
+      <>
+        {family === "f2l" ? (
+          <PairCards
+            previewAngle={alternate && showLesson ? sharedAngle : undefined}
+            current={c}
+            words={words}
+            faces={pairFaces}
+            tabIndex={caseTabIndex}
+            turns={mineAt(c)?.turns}
+            onSelect={(card, slot, focus) => {
+              writeSession(caseKey(set), null);
+              writeSession(caseKey(card.set), card.id);
+              onPairSwitch({
+                set: card.set,
+                id: card.id,
+                listY: listScroll.current,
+                panelY: wide
+                  ? window.scrollY
+                  : (caseRoom.current?.scrollTop ?? 0),
+                focus,
+              });
+              onMember("f2l", slot);
+            }}
+          />
+        ) : (
+          <div data-part="train-case-head">
+            <Picture
+              set={set}
+              stickers={stickersAt(set, c, mineAt(c))}
+              arrows
+            />
+            {/* Last slot: beside its top, the cube from above the slot, the pair ready. */}
+            {isLastSlot(set) && c.pictures && (
+              <Picture
+                set={set}
+                stickers={lastSlotPictures(c, mineAt(c)?.turns ?? 0).slot}
+              />
+            )}
+          </div>
+        )}
+        <div data-part="train-case-title">
+          <h2 ref={live ? caseTitle : undefined} tabIndex={-1}>
+            {labelOf(c)}
+            {caseNickname(set, c) && (
+              <span data-part="train-case-nickname">
+                {" "}
+                {caseNickname(set, c)}
+              </span>
+            )}
+          </h2>
+          <CaseTime
+            attempts={attempts}
+            caseId={c.id}
+            words={words}
+            precision={precision}
+          />
+        </div>
+        {recognise}
+        {family === "f2l" && lesson?.legacy && (
+          <p role="status">
+            {ru
+              ? "Другая версия ссылки. Открыт ваш ракурс."
+              : "Different link version. Showing your view."}
+          </p>
+        )}
+        {family === "f2l" && alternate && (
+          <button
+            type="button"
+            data-look="plate"
+            data-size="compact"
+            aria-pressed={showLesson}
+            onClick={() => setShowLesson((v) => !v)}
+          >
+            {showLesson
+              ? ru
+                ? "Ракурс урока · мой вариант"
+                : "Lesson view · show mine"
+              : ru
+                ? "Мой вариант · ракурс урока"
+                : "My view · show lesson"}
+          </button>
+        )}
+        {c.algs.length === 0 && ollcp?.loading ? (
+          // The group's algorithms are on their way: their room is kept, so nothing
+          // under them moves when they come.
+          <div data-part="train-algs-wait" aria-hidden="true">
+            <ol data-part="train-algs">
+              <AlgLine set={set} alg={WAITING_ALG} words={words} />
+            </ol>
+          </div>
+        ) : c.algs.length === 0 ? (
+          <>
+            <p data-part="train-recognise">{t.noAlg}</p>
+            {pairFoot}
+          </>
+        ) : (
+          <>
+            <SetupLine
+              setup={caseSetup(set, c, myAlg(c, choices, set), (alg) =>
+                own.has(`${c.id}/${alg.moves}`),
+              )}
+              words={words}
+              tabIndex={caseTabIndex}
+            />
+            <AlgChoice
+              key={`${set}/${c.id}`}
+              set={set}
+              c={c}
+              choices={choices}
+              words={words}
+              from={mineAt(c)}
+              tabIndex={caseTabIndex}
+              onChoose={(moves) => onChoose(c, moves)}
+              own={
+                new Set(
+                  c.algs
+                    .filter((a) => own.has(`${c.id}/${a.moves}`))
+                    .map((a) => a.moves),
+                )
+              }
+              onRemove={(moves) => onRemoveOwn(c, moves)}
+              undo={undoOwn?.caseId === c.id ? undoOwn.run : null}
+            />
+            {pairFoot}
+          </>
+        )}
+      </>
+    );
+  };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Tab is delegated from the tile and case controls.
     <div
       data-part="train-learn"
       data-open={current ? "" : undefined}
+      data-ollcp={ollcp ? "" : undefined}
       onKeyDown={tabThroughCase}
     >
       <section data-part="train-cases" ref={caseList}>
-        {learnHint && (
-          <p data-part="gesture-hint" data-input="touch">
-            {words.gestures.hint.learn}
-          </p>
-        )}
-        {/* With a pointer and nothing drilled yet, the first step in one line; a touch
-            screen has its gesture's hint instead. */}
-        {!touch && !levelOne && selected.size === 0 && (
-          <p data-part="train-first">{t.firstPick}</p>
-        )}
         {openGroup && (
           // The way back to OLLCP's first list, in the form of the screen's own.
           <Back
@@ -2059,102 +2487,23 @@ function Learn({
             {setWord(set)}
           </Back>
         )}
-        <div data-part="train-filter">
-          {/* Presets: the one that describes the drills stands pressed, and pressed
-              again it empties them, so no third word is needed for none. */}
-          <button
-            type="button"
-            data-action="train-all"
-            data-look="toggle"
-            data-size="compact"
-            data-label={selectionLabel}
-            disabled={matches.length === 0}
-            aria-pressed={inDrills(matches)}
-            onClick={() =>
-              void (inDrills(matches)
-                ? changeDrill([], matches)
-                : changeDrill(
-                    matches.filter((id) => !selected.has(id)),
-                    [],
-                  ))
-            }
-          >
-            {selectionLabel}
-          </button>
-          {twoLook.length > 0 && (
-            <button
-              type="button"
-              data-action="train-two-look"
-              data-look="toggle"
-              data-size="compact"
-              data-label={t.twoLook}
-              aria-pressed={twoLookOnly}
-              onClick={() =>
-                twoLookOnly
-                  ? void changeDrill([], all)
-                  : void changeDrill(
-                      twoLook,
-                      all.filter((id) => !twoLook.includes(id)),
-                    )
-              }
-            >
-              {t.twoLook}
-            </button>
-          )}
-          {isFamily(family) && family !== "f2l" && (
-            <SegmentedRow
-              part="train-slot"
-              size="compact"
-              label={setWord(set)}
-              attrs={{ "data-family": family }}
-            >
-              {FAMILIES[family].choices.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  data-action="train-member"
-                  data-member={id}
-                  aria-label={named(
-                    t.memberWords[family][id as never],
-                    t.members[family][id as never],
-                  )}
-                  aria-pressed={choiceOf(family, set) === id}
-                  data-part="plate-option"
-                  data-on={choiceOf(family, set) === id ? "" : undefined}
-                  data-label={t.memberWords[family][id as never]}
-                  onClick={() => {
-                    if (choiceOf(family, set) !== id)
-                      memberFocus = { set: memberOf(family, id as never), id };
-                    onMember(family, id);
-                  }}
-                >
-                  {t.memberWords[family][id as never]}
-                </button>
-              ))}
-            </SegmentedRow>
-          )}
-          {family === "f2l" && (
-            <span data-part="train-current-slot">
-              {slotOf(set)?.toUpperCase()}
-            </span>
-          )}
-        </div>
+        {filterPlace && createPortal(filter, filterPlace)}
         {family === "f2l" && (
           <>
-            {location.hash.startsWith("#/train/f2l/learn/") && !lesson && (
-              <p role="status">
-                {ru
-                  ? "Случай не найден. Выберите его в списке."
-                  : "Case not found. Choose one below."}
-              </p>
-            )}
+            {location.hash.startsWith("#/train/f2l/learn/") &&
+              !lesson &&
+              !routeCase(location.hash) && (
+                <p role="status">
+                  {ru
+                    ? "Случай не найден. Выберите его в списке."
+                    : "Case not found. Choose one below."}
+                </p>
+              )}
             <input
               type="search"
               data-part="pair-search"
               aria-label={ru ? "Поиск F2L" : "Search F2L"}
-              placeholder={
-                ru ? "Случай, слот или SCDB №" : "Case, slot or SCDB #"
-              }
+              placeholder={ru ? "Найти случай" : "Find a case"}
               value={query}
               onChange={(e) => setQuery(e.currentTarget.value)}
             />
@@ -2208,7 +2557,11 @@ function Learn({
           </h2>
         )}
         {(levelOne || switchSlot ? [] : visibleGroups).map((group) => (
-          <Fragment key={group.id}>
+          <section
+            key={group.id}
+            data-part="train-group"
+            data-named={group.name ? "" : undefined}
+          >
             {group.name && <h2 data-part="train-group-name">{group.name}</h2>}
             <ul data-part="train-case-list">
               {group.cases.map((c) => (
@@ -2245,15 +2598,10 @@ function Learn({
                     />
                     <span>{tileLabel(c)}</span>
                   </label>
-                  {family === "f2l" && /\d/.test(query) && (
-                    <small data-part="pair-source">
-                      SCDB #{pairInfo(c.id)?.source}
-                    </small>
-                  )}
                 </li>
               ))}
             </ul>
-          </Fragment>
+          </section>
         ))}
         <p data-part="train-paste">
           <a
@@ -2273,172 +2621,55 @@ function Learn({
           data-case-id={current.id}
         >
           <Back data-action="train-case-close" onClick={() => choose(null)}>
-            {answerOrigin(location.hash)?.caseId === current.id &&
-            !leveled.current
+            {fromAnswer.current && !leveled.current
               ? set.toUpperCase()
               : t.back}
           </Back>
-          <div data-part="train-case-head">
-            {family !== "f2l" && (
-              <Picture
-                set={set}
-                stickers={stickersAt(set, current, mineAt(current))}
-                arrows
-              />
-            )}
-            {/* Last slot: beside its top, the cube from above the slot, the pair ready. */}
-            {isLastSlot(set) && current.pictures && (
-              <Picture
-                set={set}
-                stickers={
-                  lastSlotPictures(current, mineAt(current)?.turns ?? 0).slot
-                }
-              />
-            )}
-            <div data-part="train-case-title">
-              <h2 ref={caseTitle} tabIndex={-1}>
-                {labelOf(current)}
-                {caseNickname(set, current) && (
-                  <span data-part="train-case-nickname">
-                    {" "}
-                    {caseNickname(set, current)}
-                  </span>
-                )}
-              </h2>
-              {family === "f2l" && cross && (
-                // The cross colour every F2L picture is drawn for, as the timer marks a
-                // cross: its sticker and its name. A press steps to the next colour (the
-                // person's own, its opposite, then the other pairs) and the list follows.
-                <button
-                  type="button"
-                  tabIndex={caseTabIndex}
-                  data-action="train-cross"
-                  data-colour={cross}
-                  aria-label={t.crossOn(words.cross.name[cross])}
-                  onClick={() =>
-                    onCross(
-                      order[(order.indexOf(cross) + 1) % order.length] ?? cross,
+          <div ref={caseRoom} data-part="train-case-room">
+            <div ref={pages} data-part="train-case-pages">
+              {beside &&
+                ([-1, 1] as const).map((step) => {
+                  const page = neighbour(step);
+                  return (
+                    page && (
+                      <div
+                        key={step}
+                        data-part="page-beside"
+                        data-step={step}
+                        style={{ top: caseRoom.current?.scrollTop }}
+                        aria-hidden="true"
+                        inert
+                      >
+                        {pageOf(page.c, false)}
+                      </div>
                     )
-                  }
-                >
-                  <span
-                    data-part="cross-swatch"
-                    data-face={faceOfCrossColour(cross)}
-                    aria-hidden="true"
-                  />
-                  <span data-part="train-cross-name">
-                    {words.cross.mark(words.cross.name[cross])}
-                  </span>
-                </button>
-              )}
+                  );
+                })}
+              {pageOf(current, true)}
             </div>
           </div>
-          {family === "f2l" && lesson?.legacy && (
-            <p role="status">
-              {ru
-                ? "Другая версия ссылки. Открыт ваш ракурс."
-                : "Different link version. Showing your view."}
-            </p>
-          )}
-          {family === "f2l" && alternate && (
+          {/* The one next step, at the foot whichever page is in view. */}
+          <p data-part="train-case-actions">
             <button
               type="button"
+              data-action="train-drill-case"
               data-look="plate"
-              data-size="compact"
-              aria-pressed={showLesson}
-              onClick={() => setShowLesson((v) => !v)}
+              data-weight="primary"
+              onClick={() => onDrillCase(current.id)}
             >
-              {showLesson
-                ? ru
-                  ? "Ракурс урока · мой вариант"
-                  : "Lesson view · show mine"
-                : ru
-                  ? "Мой вариант · ракурс урока"
-                  : "My view · show lesson"}
+              {t.drillCase}
             </button>
-          )}
-          {family === "f2l" && (
-            <PairCards
-              previewAngle={alternate && showLesson ? sharedAngle : undefined}
-              current={current}
-              words={words}
-              faces={pairFaces}
-              tabIndex={caseTabIndex}
-              turns={mineAt(current)?.turns}
-              onSelect={(card, slot, focus) => {
-                writeSession(caseKey(set), null);
-                writeSession(caseKey(card.set), card.id);
-                onPairSwitch({
-                  set: card.set,
-                  id: card.id,
-                  listY: listScroll.current,
-                  panelY: window.scrollY,
-                  focus,
-                });
-                onMember("f2l", slot);
-              }}
-            />
-          )}
-          <CaseNumbers
-            attempts={attempts}
-            caseId={current.id}
-            words={words}
-            precision={precision}
-          />
-          {current.algs.length === 0 && ollcp?.loading ? (
-            // The group's algorithms are on their way: their room is kept, so nothing
-            // under them moves when they come.
-            <div data-part="train-algs-wait" aria-hidden="true">
-              <ol data-part="train-algs">
-                <AlgLine set={set} alg={WAITING_ALG} words={words} />
-              </ol>
-            </div>
-          ) : current.algs.length === 0 ? (
-            <>
-              <p data-part="train-recognise">{t.noAlg}</p>
-              {actions}
-              {family === "f2l" && (
-                <PairLesson
-                  key={current.id}
-                  id={current.id}
-                  angle={alternate && showLesson ? sharedAngle : angle}
-                  ru={ru}
-                />
-              )}
-              {recognise}
-            </>
-          ) : (
-            <>
-              <AlgChoice
-                set={set}
-                c={current}
-                choices={choices}
-                words={words}
-                from={mineAt(current)}
-                tabIndex={caseTabIndex}
-                onChoose={(moves) => onChoose(current, moves)}
-                own={
-                  new Set(
-                    current.algs
-                      .filter((a) => own.has(`${current.id}/${a.moves}`))
-                      .map((a) => a.moves),
-                  )
-                }
-                onRemove={(moves) => onRemoveOwn(current, moves)}
-                undo={undoOwn?.caseId === current.id ? undoOwn.run : null}
-              />
-              {actions}
-              {family === "f2l" && (
-                <PairLesson
-                  key={current.id}
-                  id={current.id}
-                  angle={alternate && showLesson ? sharedAngle : angle}
-                  ru={ru}
-                />
-              )}
-              {recognise}
-            </>
-          )}
+            <button
+              type="button"
+              data-action="train-add"
+              data-look="toggle"
+              data-label={t.inDrills}
+              aria-pressed={selected.has(current.id)}
+              onClick={() => void toggleDrill(current.id)}
+            >
+              {selected.has(current.id) ? t.inDrills : t.add}
+            </button>
+          </p>
         </article>
       )}
     </div>
@@ -2452,11 +2683,8 @@ const WAITING_ALG = {
   metrics: { moves: 14 },
 } as TrainerCaseData["algs"][number];
 
-/**
- * The case's own figures, one quiet line once it has an attempt: how many, the mean and
- * best clean execution, the misses, and the mean recognition where it was timed.
- */
-function CaseNumbers({
+/** The case's usual time, beside its name once it has one: the mean of its clean attempts. */
+function CaseTime({
   attempts,
   caseId,
   words,
@@ -2467,30 +2695,22 @@ function CaseNumbers({
   words: Text;
   precision: 2 | 3;
 }) {
-  const figures = caseFigures(attempts, caseId);
-  if (!figures) return null;
-  const f = words.train.figures;
-  const format = (ms: number) => formatTime(ms, { precision });
-  const parts = [
-    f.attempts(figures.attempts),
-    figures.mean !== null && `${f.mean} ${format(figures.mean)}`,
-    figures.best !== null && `${f.best} ${format(figures.best)}`,
-    figures.missed > 0 && f.missed(figures.missed),
-    figures.recog !== null &&
-      `${words.train.recognition} ${format(figures.recog)}`,
-  ].filter(Boolean);
+  const mean = caseFigures(attempts, caseId)?.mean ?? null;
+  if (mean === null) return null;
   return (
-    <p data-part="train-numbers" data-case-numbers="">
-      {/* A figure keeps its number and its word together; the line breaks between. */}
-      {parts.map((part, i) => (
-        <Fragment key={String(part)}>
-          {i > 0 && " · "}
-          <span>{part}</span>
-        </Fragment>
-      ))}
-    </p>
+    <span data-part="train-case-time" title={words.train.figures.mean}>
+      {formatTime(mean, { precision })}
+    </span>
   );
 }
+
+const CrossMark = ({ of }: { of: CrossColour }) => (
+  <span
+    data-part="cross-swatch"
+    aria-hidden="true"
+    style={{ background: `var(--pz-${faceOfCrossColour(of)})` }}
+  />
+);
 
 type Shown = {
   caseId: string;
@@ -2583,6 +2803,8 @@ export function Practice({
   paused,
   onSaved,
   head,
+  setup,
+  onReview,
   only = null,
   onPool,
   within = null,
@@ -2622,8 +2844,12 @@ export function Practice({
   /** The key list is open: the drill hears no keys. */
   paused: boolean;
   onSaved(rows: TrainerCase[], attempts: TrainerAttempt[]): void;
-  /** Case and hand selection above the task. */
+  /** The plate that chooses the cases, at the drill's foot. */
   head?: ReactNode;
+  /** What this drill's own owner sets once, first in the panel (the hand). */
+  setup?: ReactNode;
+  /** Algorithms: the drill on the cases that need it, and back from it. */
+  onReview?: ((on: boolean) => void) | undefined;
 }) {
   const t = words.train;
   const store = app.trainer();
@@ -2635,7 +2861,6 @@ export function Practice({
     [cases],
   );
   const [shown, setShown] = useState<Shown | null>(null);
-  const [focusOnly, setFocusOnly] = useState(false);
   const [drill, setDrill] = useState<Drill>(() => showCase(true, split));
   // The attempt as the input sees it, ahead of the next render: two events can arrive
   // before React draws the first.
@@ -3391,7 +3616,7 @@ export function Practice({
 
   const ready = shown !== null && (byPicture || shown.scramble !== null);
   const step = useCallback(
-    (event: { type: "down" | "up"; at: number }) => {
+    (event: Exclude<DrillEvent, { type: "cancel" | "shown" }>) => {
       if (!ready) return;
       const d = drillNow.current;
       const after = drillStep(d, event);
@@ -3573,6 +3798,9 @@ export function Practice({
 
   /** The control a finger or a pointer went down on, if any. */
   const pressedOn = useRef<Element | null>(null);
+  // Only a finger that stays put holds: one that sets off is a drag, and starts nothing
+  // (input/touch.ts has the same rule for the timer's surfaces).
+  const heldAt = useRef<{ x: number; y: number; t: number } | null>(null);
   const pointer = (type: "down" | "up") => (event: ReactPointerEvent) => {
     if (drill.phase === "stopped" || !event.isPrimary || event.button !== 0)
       return;
@@ -3586,8 +3814,14 @@ export function Practice({
       )
     )
       return;
-    if (type === "down")
+    if (type === "down") {
       event.currentTarget.setPointerCapture?.(event.pointerId);
+      heldAt.current = {
+        x: event.clientX,
+        y: event.clientY,
+        t: event.timeStamp,
+      };
+    } else heldAt.current = null;
     step({ type, at: event.timeStamp });
   };
 
@@ -3597,62 +3831,145 @@ export function Practice({
     drill.phase === "shown" ||
     (drill.phase === "recognising" && byPicture && drill.recognisedAt === null);
 
-  const poolChoice = (
-    <SegmentedRow part="train-pool" label={t.mine}>
-      <button
-        type="button"
-        data-action="train-pool"
-        data-pool="mine"
-        data-part="plate-option"
-        data-label={t.mine}
-        data-on={!whole ? "" : undefined}
-        aria-pressed={!whole}
-        disabled={!choosable}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => onWhole(false)}
-      >
-        {t.mine}
-      </button>
-      <button
-        type="button"
-        data-action="train-pool"
-        data-pool="all"
-        data-part="plate-option"
-        data-label={t.everyCase}
-        data-on={whole ? "" : undefined}
-        aria-pressed={whole}
-        disabled={!choosable}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={() => onWhole(true)}
-      >
-        {t.everyCase}
-      </button>
-    </SegmentedRow>
+  // Which cases: those that need it, the person's own, the whole set. Mine stands only
+  // while some of the set's cases, not all of them, are the person's.
+  const drawn = onlyWeak ? "weak" : whole ? "all" : "mine";
+  const pools = (["weak", "mine", "all"] as const).filter((each) =>
+    each === "weak"
+      ? onReview !== undefined
+      : each === "all" ||
+        drawn === "mine" ||
+        (rows.length > 0 && rows.length < cases.length),
+  );
+  const poolChoice = pools.length > 1 && (
+    <Segmented
+      part="train-pool"
+      options={pools}
+      value={drawn}
+      label={t.pool}
+      name={(each) =>
+        each === "weak" ? t.modes.review : each === "all" ? t.everyCase : t.mine
+      }
+      onChange={(next) => {
+        if (next !== "weak") onWhole(next === "all");
+        if (onlyWeak || next === "weak") onReview?.(next === "weak");
+      }}
+      item={(each) => ({ "data-action": "train-pool", "data-pool": each })}
+    />
+  );
+  // The foot, the same whatever the drill shows: the cases, and what is set once.
+  const toggleLater = (id: string) => {
+    later.current = queued
+      ? later.current.filter((item) => item.id !== id)
+      : delayCase(later.current, id);
+    setQueued(!queued);
+  };
+  const phone = usePhone();
+  const later1 =
+    phone &&
+    drill.phase === "stopped" &&
+    !onlyWeak &&
+    !onlyId &&
+    ids.length > 1 &&
+    shown !== null &&
+    ids.includes(shown.caseId);
+  const rows1 = (
+    <>
+      <SetupRow label={t.shownBy}>
+        <Segmented
+          part="train-view"
+          size="compact"
+          options={["picture", "scramble"] as const}
+          value={byPicture ? "picture" : "scramble"}
+          label={t.shownBy}
+          name={(each) => t[each]}
+          onChange={(next) => onShow(next === "picture")}
+          item={(each) => ({
+            "data-action": "train-view",
+            "data-view": each,
+          })}
+        />
+      </SetupRow>
+      <SetupRow label={t.splitLong}>
+        <Switch
+          data-action="train-split"
+          aria-label={t.splitLong}
+          checked={split}
+          onChange={onSplit}
+        />
+      </SetupRow>
+      {!only && tally.of > 0 && (
+        <SetupRow label={rt.results}>
+          <button
+            type="button"
+            data-action="train-results"
+            data-look="plate"
+            data-size="compact"
+            onClick={() => setResultsOpen(true)}
+          >
+            {t.open}
+          </button>
+        </SetupRow>
+      )}
+    </>
+  );
+  const foot = phone ? (
+    <Foot
+      label={t.setUp}
+      lead={[
+        head ? { label: t.pool, control: head } : null,
+        !only && !within && poolChoice
+          ? { label: head ? t.drawn : t.pool, control: poolChoice }
+          : null,
+      ]}
+    >
+      {setup}
+      {later1 && shown && (
+        <SetupRow label={ru ? "Повторить случай" : "Repeat this case"}>
+          <Switch
+            data-action="train-later"
+            aria-label={ru ? "Повторить случай" : "Repeat this case"}
+            checked={queued}
+            onChange={() => toggleLater(shown.caseId)}
+          />
+        </SetupRow>
+      )}
+      {rows1}
+    </Foot>
+  ) : (
+    <div data-part="train-show" data-no-drill inert={!choosable || undefined}>
+      {head ?? (!only && !within && poolChoice)}
+      <Setup label={t.setUp}>
+        {setup}
+        {head && !only && !within && poolChoice && (
+          <SetupRow label={t.pool}>{poolChoice}</SetupRow>
+        )}
+        {rows1}
+      </Setup>
+    </div>
   );
 
   const emptyContent = (
     <div data-part="train-empty">
       <p role="status">{onlyWeak ? t.noWeak : t.nothing}</p>
-      {!whole && !onlyWeak && (
+      {(!whole || onlyWeak) && (
         <p>
           <button
             type="button"
             data-action="train-drill-all"
             data-look="plate"
             data-weight="primary"
-            onClick={() => onWhole(true)}
+            onClick={() => {
+              if (!whole) onWhole(true);
+              // Nothing to review is no dead end: the drill of every case is.
+              if (onlyWeak) onReview?.(false);
+            }}
           >
             {t.drillAll}
           </button>
         </p>
       )}
-      {onlyWeak && (
-        <div data-part="train-show">
-          {head}
-          {poolChoice}
-        </div>
-      )}
-      {!onlyWeak && head && <div data-part="train-show">{head}</div>}
+      {phone ? foot : <div data-part="train-show">{head ?? poolChoice}</div>}
     </div>
   );
 
@@ -3667,23 +3984,6 @@ export function Practice({
   const format = (ms: number) => formatTime(ms, { precision });
   const faster = result && typical !== null && result.execMs < typical;
 
-  // The case just drilled, counted with this attempt; the pool, and the way to the table.
-  const counted =
-    drill.phase === "stopped" && c && saved
-      ? (masteries.find((m) => m.caseId === c.id) ?? null)
-      : null;
-  // The pool's count: none while one case runs on its own (it is no pool's).
-  const resultsButton = !onlyWeak && !only && tally.of > 0 && (
-    <button
-      type="button"
-      data-action="train-results"
-      data-no-drill
-      onPointerDown={(e) => e.stopPropagation()}
-      onClick={() => setResultsOpen(true)}
-    >
-      {rt.pool(tally.done, tally.of)}
-    </button>
-  );
   const doneContent = (
     <div data-part="train-empty" data-done>
       <p>{rt.allDone}</p>
@@ -3761,15 +4061,83 @@ export function Practice({
         })
     : [];
 
+  const nextPlate = (id: string) => (
+    <button
+      type="button"
+      data-action="train-next"
+      aria-keyshortcuts="Space"
+      data-look="plate"
+      data-weight="primary"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => {
+        // The button goes with the result: the keyboard and a screen reader
+        // move on to the next case's picture, not to the top of the page.
+        surface.current
+          ?.querySelector<HTMLElement>('[data-part="train-stage"]')
+          ?.focus({ preventScroll: true });
+        void next(id);
+      }}
+    >
+      {limit && session.length >= limit ? only?.finish : t.next}
+    </button>
+  );
+  const missedPlate = (
+    <button
+      type="button"
+      data-action="train-missed"
+      aria-keyshortcuts="M"
+      data-look="toggle"
+      data-label={t.missed}
+      aria-pressed={missed}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={toggleMissed}
+    >
+      {t.missed}
+    </button>
+  );
+  // A phone: what comes next, always the same plate at the foot. While the clock runs it
+  // is a part of the surface, which stops wherever it is touched.
+  const hand = (
+    <div data-part="tr-actions" data-look="plates">
+      {drill.phase === "stopped" ? (
+        c && (
+          <>
+            {missedPlate}
+            {nextPlate(c.id)}
+          </>
+        )
+      ) : counting || (split && byPicture) ? (
+        <span data-part="tr-press" data-look="plate" data-weight="primary">
+          {drill.phase === "running" ? t.stop : t.recognised}
+        </span>
+      ) : (
+        <div data-no-drill="" data-part="tr-start-place">
+          <StartPlate
+            label={ready ? t.start : t.preparing}
+            onStart={(at, down) => step({ type: "start", down, at })}
+          />
+        </div>
+      )}
+    </div>
+  );
+
   const activeContent = (
     <section
       ref={surface}
       data-part="train-drill"
       data-phase={drill.phase}
-      data-focus-only={focusOnly || undefined}
       data-show={byPicture ? "picture" : "scramble"}
       data-case-id={shown?.caseId}
       onPointerDown={pointer("down")}
+      onPointerMove={(event) => {
+        const from = heldAt.current;
+        if (!from || !event.isPrimary) return;
+        const far = Math.hypot(event.clientX - from.x, event.clientY - from.y);
+        if (far > (event.timeStamp - from.t < DRAG_WITHIN_MS ? 12 : DRAG_PX)) {
+          heldAt.current = null;
+          cancelHold();
+        }
+      }}
       onPointerUp={pointer("up")}
       onPointerCancel={(event) => {
         if (event.isPrimary) cancelHold();
@@ -3791,238 +4159,203 @@ export function Practice({
         }
       }}
     >
-      <div
-        data-part="train-stage"
-        tabIndex={-1}
-        data-split={split || undefined}
-      >
-        {head && drill.phase !== "stopped" && (
-          <div
-            data-part="train-head"
-            data-no-drill
-            inert={!choosable || undefined}
-          >
-            {head}
-          </div>
-        )}
-        {c && shown && byPicture && (
-          <div
-            data-part="train-picture"
-            role="img"
-            aria-label={
-              pictureScramble?.picture === shown
-                ? pictureScramble.text
-                : t.preparing
-            }
-          >
-            <Picture
-              set={set}
-              stickers={recolour(stickersOf(set, c, shown.auf), shown.colour)}
-              arrows={drill.phase === "stopped"}
-            />
-          </div>
-        )}
-        {c && shown && !byPicture && !result && (
-          <p data-part="train-scramble" data-ready={shown.scramble !== null}>
-            {shown.scramble === null
-              ? t.preparing
-              : shown.scramble.split(" ").map((move, i) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: positional moves.
-                  <span key={i}>
-                    {i > 0 && " "}
-                    <span data-move={kindOf(move)}>{move}</span>
-                  </span>
-                ))}
-          </p>
-        )}
-        <output
-          data-part="train-time"
-          aria-live="off"
-          data-missed={missed ? "" : undefined}
-          data-faster={faster && !missed ? "" : undefined}
-          data-hidden={counting && running === "hidden" ? "" : undefined}
+      <Room>
+        <div
+          data-part="train-stage"
+          tabIndex={-1}
+          data-split={split || undefined}
         >
-          {result ? (
-            format(result.execMs)
-          ) : counting ? (
-            <DrillDigits drill={drill} running={running} />
-          ) : (
-            format(0)
+          {c && shown && byPicture && (
+            <div
+              data-part="train-picture"
+              role="img"
+              aria-label={
+                pictureScramble?.picture === shown
+                  ? pictureScramble.text
+                  : t.preparing
+              }
+            >
+              <Picture
+                set={set}
+                stickers={recolour(stickersOf(set, c, shown.auf), shown.colour)}
+                arrows={drill.phase === "stopped"}
+              />
+            </div>
           )}
-        </output>
-        {/* Heard once the clock stops: the case and the time, not the running figures. */}
-        <p data-part="train-said" aria-live="polite">
-          {drill.phase === "stopped" && result && c
-            ? `${labels.get(c.id) ?? c.label}, ${format(result.execMs)}`
-            : ""}
-        </p>
-        {drill.phase === "stopped" && result && c ? (
-          <div data-part="train-result" ref={resultRef}>
-            <p data-part="train-numbers">
-              {result.recogMs !== null && (
-                <span>
-                  {t.recognition} <b>{format(result.recogMs)}</b>
-                </span>
-              )}
-              {typical !== null && (
-                <span>
-                  {t.median} <b>{format(typical)}</b>
-                  {/* How far from the usual time, the sign said in words too. */}
-                  {!missed && result.execMs !== typical && (
-                    <span
-                      data-part="train-delta"
-                      data-faster={faster || undefined}
-                    >
-                      {` ${result.execMs < typical ? "−" : "+"}${format(
-                        Math.abs(result.execMs - typical),
-                      )}`}
+          {c && shown && !byPicture && !result && (
+            <p data-part="train-scramble" data-ready={shown.scramble !== null}>
+              {shown.scramble === null
+                ? t.preparing
+                : shown.scramble.split(" ").map((move, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: positional moves.
+                    <span key={i}>
+                      {i > 0 && " "}
+                      <span data-move={kindOf(move)}>{move}</span>
+                    </span>
+                  ))}
+            </p>
+          )}
+          <output
+            data-part="train-time"
+            aria-live="off"
+            data-missed={missed ? "" : undefined}
+            data-faster={faster && !missed ? "" : undefined}
+            data-hidden={counting && running === "hidden" ? "" : undefined}
+          >
+            {result ? (
+              format(result.execMs)
+            ) : counting ? (
+              <DrillDigits drill={drill} running={running} />
+            ) : (
+              format(0)
+            )}
+          </output>
+          {/* Heard once the clock stops: the case and the time, not the running figures. */}
+          <p data-part="train-said" aria-live="polite">
+            {drill.phase === "stopped" && result && c
+              ? `${labels.get(c.id) ?? c.label}, ${format(result.execMs)}`
+              : ""}
+          </p>
+          {drill.phase === "stopped" && result && c ? (
+            <div data-part="train-result" ref={resultRef}>
+              {(result.recogMs !== null || typical !== null) && (
+                <p data-part="train-numbers">
+                  {result.recogMs !== null && (
+                    <span>
+                      {t.recognition} <b>{format(result.recogMs)}</b>
                     </span>
                   )}
-                </span>
+                  {typical !== null && (
+                    <span>
+                      {t.median} <b>{format(typical)}</b>
+                      {/* How far from the usual time, the sign said in words too. */}
+                      {!missed && result.execMs !== typical && (
+                        <span
+                          data-part="train-delta"
+                          data-faster={faster || undefined}
+                        >
+                          {` ${result.execMs < typical ? "−" : "+"}${format(
+                            Math.abs(result.execMs - typical),
+                          )}`}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </p>
               )}
-              {counted && (
-                <span
-                  data-part="train-count"
-                  data-done={counted.done || undefined}
-                >
-                  {rt.count(counted)}
-                </span>
-              )}
-            </p>
-            <p data-part="train-answer">
-              {/* From a scramble the case was not seen before: the answer shows it. */}
-              {!byPicture && (
-                <span data-part="train-answer-picture" aria-hidden="true">
-                  <Picture
-                    set={set}
-                    stickers={stickersAt(
-                      set,
-                      c,
-                      c.algs[0]
-                        ? startIn(set, myAlg(c, choices, set))
-                        : undefined,
-                    )}
-                    arrows
-                  />
-                </span>
-              )}
-              <button
-                type="button"
-                data-part="train-label"
-                data-look="word"
-                data-no-drill
-                data-action="train-answer-case"
-                onClick={() => onOpenCase(c.id)}
-              >
-                {labels.get(c.id) ?? c.label}
-                <Chevron />
-              </button>
-              {answerStart && (
-                <span>
-                  {setupTurn && <span data-part="train-auf">{setupTurn} </span>}
-                  <Alg moves={answerStart.moves} />
-                </span>
-              )}
-            </p>
-            <p data-part="train-after">
-              <button
-                type="button"
-                data-action="train-next"
-                aria-keyshortcuts="Space"
-                data-look="plate"
-                data-weight="primary"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => {
-                  // The button goes with the result: the keyboard and a screen reader
-                  // move on to the next case's picture, not to the top of the page.
-                  surface.current
-                    ?.querySelector<HTMLElement>('[data-part="train-stage"]')
-                    ?.focus({ preventScroll: true });
-                  void next(c.id);
-                }}
-              >
-                {limit && session.length >= limit ? only?.finish : t.next}
-              </button>
-              <button
-                type="button"
-                data-action="train-missed"
-                aria-keyshortcuts="M"
-                data-look="toggle"
-                data-label={t.missed}
-                aria-pressed={missed}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={toggleMissed}
-              >
-                {t.missed}
-              </button>
-              {!onlyWeak && !onlyId && ids.length > 1 && ids.includes(c.id) && (
+              <p data-part="train-answer">
+                {/* From a scramble the case was not seen before: the answer shows it. */}
+                {!byPicture && (
+                  <span data-part="train-answer-picture" aria-hidden="true">
+                    <Picture
+                      set={set}
+                      stickers={stickersAt(
+                        set,
+                        c,
+                        c.algs[0]
+                          ? startIn(set, myAlg(c, choices, set))
+                          : undefined,
+                      )}
+                      arrows
+                    />
+                  </span>
+                )}
                 <button
                   type="button"
-                  data-action="train-later"
-                  title={
-                    ru
-                      ? "Вернуть случай через две попытки"
-                      : "Repeat after two more cases"
-                  }
-                  data-look="toggle"
-                  aria-pressed={queued}
-                  data-label={ru ? "Повторить" : "Repeat"}
-                  onClick={() => {
-                    later.current = queued
-                      ? later.current.filter((item) => item.id !== c.id)
-                      : delayCase(later.current, c.id);
-                    setQueued(!queued);
-                  }}
+                  data-part="train-label"
+                  data-look="word"
+                  data-no-drill
+                  data-action="train-answer-case"
+                  onClick={() => onOpenCase(c.id)}
                 >
-                  {ru ? "Повторить" : "Repeat"}
+                  {labels.get(c.id) ?? c.label}
+                  <Chevron />
                 </button>
-              )}
-              {resultsButton}
-              <span data-input="keys">{t.afterKeys}</span>
-              {drillHint && (
-                <span data-part="gesture-hint" data-input="touch">
-                  {words.gestures.hint.drill}
-                </span>
-              )}
-            </p>
-          </div>
-        ) : (
-          // While the clock runs a tap anywhere stops it: the hint's words, gone from
-          // sight, take no finger either (2026-12-05: a tap on the unseen count opened
-          // the results and left the clock running).
-          <p data-part="train-hint" inert={counting || undefined}>
-            {!split && ready && summary.count === 0 && (
-              <>
-                <span data-input="keys">{t.holdKey}</span>
-                <span data-input="touch">{t.holdTouch}</span>
-              </>
-            )}
-            {split && (
-              <span data-input="keys">
-                {byPicture ? t.splitHint.pictureKey : t.splitHint.scrambleKey}
-              </span>
-            )}
-            {split && (
-              <span data-input="touch">
-                {byPicture
-                  ? t.splitHint.pictureTouch
-                  : t.splitHint.scrambleTouch}
-              </span>
-            )}
-            {today && !started && (
-              <span data-part="train-today">{t.today(today.counts)}</span>
-            )}
-            {repeating > 0 ? (
-              <span data-part="train-session">{t.repeating(repeating)}</span>
-            ) : (
-              summary.count >= 3 && (
-                <span data-part="train-session">
-                  {t.session(
-                    summary.count,
-                    summary.mean === null ? null : format(summary.mean),
+                {answerStart && (
+                  <span>
+                    {setupTurn && (
+                      <span data-part="train-auf">{setupTurn} </span>
+                    )}
+                    <Alg moves={answerStart.moves} />
+                  </span>
+                )}
+              </p>
+              {!phone && (
+                <p data-part="train-after">
+                  {nextPlate(c.id)}
+                  {missedPlate}
+                  {!onlyWeak &&
+                    !onlyId &&
+                    ids.length > 1 &&
+                    ids.includes(c.id) && (
+                      <button
+                        type="button"
+                        data-action="train-later"
+                        title={
+                          ru
+                            ? "Вернуть случай через две попытки"
+                            : "Repeat after two more cases"
+                        }
+                        data-look="toggle"
+                        aria-pressed={queued}
+                        data-label={ru ? "Повторить" : "Repeat"}
+                        onClick={() => toggleLater(c.id)}
+                      >
+                        {ru ? "Повторить" : "Repeat"}
+                      </button>
+                    )}
+                  {drillHint && (
+                    <span data-part="gesture-hint" data-input="touch">
+                      {words.gestures.hint.drill}
+                    </span>
                   )}
-                  {summary.slowest.length > 0 &&
-                    ` · ${t.slowest} ${summary.slowest
+                </p>
+              )}
+            </div>
+          ) : (
+            // While the clock runs a tap anywhere stops it: the hint's words, gone from
+            // sight, take no finger either (2026-12-05: a tap on the unseen count opened
+            // the results and left the clock running).
+            <p data-part="train-hint" inert={counting || undefined}>
+              {!phone && !split && ready && summary.count === 0 && (
+                <>
+                  <span data-input="keys">{t.holdKey}</span>
+                  <span data-input="touch">{t.holdTouch}</span>
+                </>
+              )}
+              {!phone && split && summary.count === 0 && (
+                <>
+                  <span data-input="keys">
+                    {byPicture
+                      ? t.splitHint.pictureKey
+                      : t.splitHint.scrambleKey}
+                  </span>
+                  <span data-input="touch">
+                    {byPicture
+                      ? t.splitHint.pictureTouch
+                      : t.splitHint.scrambleTouch}
+                  </span>
+                </>
+              )}
+              {repeating > 0 ? (
+                <span data-part="train-session">{t.repeating(repeating)}</span>
+              ) : (
+                // Three cases in, the slowest of the sitting stand on a plate that brings
+                // them back.
+                summary.count >= 3 &&
+                summary.slowest.length > 0 && (
+                  <button
+                    type="button"
+                    data-action="train-repeat"
+                    data-look="plate"
+                    data-size="compact"
+                    data-no-drill
+                    aria-keyshortcuts="S"
+                    title={`${t.repeatSlow} · S`}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={repeatSlow}
+                  >
+                    {`${t.repeatSlow}: ${summary.slowest
                       .map(
                         (id) =>
                           labels.get(id) ??
@@ -4030,120 +4363,16 @@ export function Practice({
                           id,
                       )
                       .join(", ")}`}
-                </span>
-              )
-            )}
-            {repeating === 0 &&
-              summary.count >= 3 &&
-              summary.slowest.length > 0 && (
-                <button
-                  type="button"
-                  data-action="train-repeat"
-                  data-look="plate"
-                  data-size="compact"
-                  data-no-drill
-                  aria-keyshortcuts="S"
-                  title={`${t.repeatSlow} · S`}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={repeatSlow}
-                >
-                  {t.repeatSlow}
-                </button>
+                  </button>
+                )
               )}
-            {resultsButton}
-          </p>
-        )}
-        {drill.phase !== "stopped" && (
-          <div
-            data-part="train-show"
-            data-no-drill
-            inert={!choosable || undefined}
-          >
-            {/* Mine and All differ only while some cases, not all, are the person's. */}
-            {!only &&
-              !within &&
-              rows.length > 0 &&
-              rows.length < cases.length &&
-              poolChoice}
-            <SegmentedRow
-              part="train-view"
-              label={`${t.picture} / ${t.scramble}`}
-            >
-              <button
-                type="button"
-                data-part="plate-option"
-                data-label={t.picture}
-                data-on={byPicture ? "" : undefined}
-                aria-pressed={byPicture}
-                disabled={!choosable}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => onShow(true)}
-              >
-                {t.picture}
-              </button>
-              <button
-                type="button"
-                data-part="plate-option"
-                data-label={t.scramble}
-                data-on={!byPicture ? "" : undefined}
-                aria-pressed={!byPicture}
-                disabled={!choosable}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={() => onShow(false)}
-              >
-                {t.scramble}
-              </button>
-            </SegmentedRow>
-            <button
-              type="button"
-              data-action="train-split"
-              data-look="toggle"
-              title={
-                byPicture ? t.splitHint.pictureKey : t.splitHint.scrambleKey
-              }
-              data-label={t.split}
-              aria-pressed={split}
-              disabled={!choosable}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => onSplit(!split)}
-            >
-              {t.split}
-            </button>
-            <button
-              type="button"
-              data-action="train-focus"
-              data-look="word"
-              aria-label={focusOnly ? t.showControls : t.hideControls}
-              title={focusOnly ? t.showControls : t.hideControls}
-              aria-expanded={!focusOnly}
-              disabled={!choosable}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => setFocusOnly((value) => !value)}
-            >
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d={
-                    focusOnly
-                      ? "M3 8h5V3m8 0v5h5m0 8h-5v5M8 21v-5H3"
-                      : "M3 8V3h5m8 0h5v5m0 8v5h-5M8 21H3v-5"
-                  }
-                />
-              </svg>
-              {focusOnly && t.showControls}
-            </button>
-          </div>
-        )}
-      </div>
+            </p>
+          )}
+          {!phone && drill.phase !== "stopped" && foot}
+        </div>
+      </Room>
+      {phone && hand}
+      {phone && foot}
     </section>
   );
   return (

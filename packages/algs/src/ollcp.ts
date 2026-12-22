@@ -19,6 +19,7 @@ import { turned } from "./build";
 import { type Metrics, metricsOf, tidy } from "./metrics";
 import { isListed, publicMoves, rankedList } from "./rank";
 import { searchLL, type Tables } from "./search";
+import { layerSetups } from "./setup-build";
 import type { OllcpCaseData } from "./types";
 import { patternOf, type Verdict } from "./verify";
 
@@ -420,7 +421,7 @@ export function renderOllcp(built: BuiltOllcp): Map<string, string> {
         'import type { OllcpCaseData } from "../../types";',
         "",
         `export const ${name}: readonly OllcpCaseData[] = ${JSON.stringify(
-          cases,
+          layerSetups("ollcp", cases),
           null,
           2,
         )};`,

@@ -10,6 +10,7 @@ import {
   applyPage,
   type Database,
   localInfo,
+  mergeCreated,
   originOf,
   type Statement,
   writeRow,
@@ -198,6 +199,7 @@ export async function commitStage(
   const pages = await db.all<{ cursor: number; changes: string }>(
     "SELECT cursor, changes FROM sync_stage ORDER BY cursor",
   );
+  const created = new Set<string>();
   for (const page of pages)
     await applyPage(
       db,
@@ -207,8 +209,10 @@ export async function commitStage(
         more: false,
         changes: JSON.parse(page.changes) as Change[],
       },
-      decision?.keepSimilar,
+      !local?.solves || decision?.keepSimilar,
+      created,
     );
+  await mergeCreated(db, created);
   await db.batch([
     {
       sql: "UPDATE sync_meta SET cursor = max(cursor, ?) WHERE id = 1",

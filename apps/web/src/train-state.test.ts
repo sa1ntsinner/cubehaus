@@ -1,5 +1,6 @@
 import {
   LEAD_LIVE_AT,
+  LIST_ORDER_LIVE_AT,
   LISTS_LIVE_AT,
   MAIN_BEFORE_LISTS,
   MAIN_BEFORE_REVIEW,
@@ -192,15 +193,18 @@ test("a case drilled before the list's first place led keeps the default it lear
   if (!ja) throw new Error("no PLL Ja");
   const learnt = "R' U L' U2 R U' R' U2 R L";
   const fresh = ja.algs[0]?.moves;
-  expect(fresh).toBe("x R2 F R F' R U2 r' U r U2 x'");
+  const previous = "x R2 F R F' R U2 r' U r U2 x'";
+  expect(fresh).toBe(`U' ${learnt}`);
   const attempt = (at: number) => ({ caseId: ja.id, at });
   const kept = learntChoices({}, "pll", [attempt(LEAD_LIVE_AT - 60_000)]);
   expect(kept).toEqual({ [`pll/${ja.id}`]: learnt });
   expect(myAlg(ja, kept, "pll").moves).toBe(learnt);
   expect(otherAlgs(ja, kept, "pll")[0]?.moves).toBe(fresh);
-  // First drilled after the change: the list's first.
-  expect(learntChoices({}, "pll", [attempt(LEAD_LIVE_AT + 60_000)])).toEqual(
-    {},
+  const between = learntChoices({}, "pll", [attempt(LEAD_LIVE_AT + 60_000)]);
+  expect(myAlg(ja, between, "pll").moves).toBe(previous);
+  expect(learntChoices({}, "pll", [attempt(LIST_ORDER_LIVE_AT)])).toEqual({});
+  expect(learntChoices(kept, "pll", [attempt(LIST_ORDER_LIVE_AT - 1)])).toEqual(
+    kept,
   );
   expect(myAlg(ja, {}, "pll").moves).toBe(fresh);
 });

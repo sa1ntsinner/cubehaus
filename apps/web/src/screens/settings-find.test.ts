@@ -4,7 +4,7 @@ import { findSettings } from "./settings-find";
 
 test("settings search handles synonyms, case and both languages", () => {
   const find = (q: string) => findSettings(textFor("ru"), q).map((x) => x.key);
-  expect(find(" СКРЫТЬ   PLL ")[0]).toBe("menus");
+  expect(find(" СКРЫТЬ   PLL ")[0]).toBe("shown");
   expect(find("backup")).toContain("backup");
   expect(find("CS timer")).toContain("import");
   expect(find("точность")).toContain("precision");
@@ -22,7 +22,7 @@ test("binds penalties, sizes, platform-specific controls and individual menu swi
   expect(keys("скрыть PLL")).toContain("menu-pll");
   expect(
     findSettings(textFor("en"), "gestures", { phone: true })[0]?.section,
-  ).toBe("more");
+  ).toBe("keys");
   expect(keys("front")).toContain("holdingFront");
   expect(keys("папка")).toContain("backup-folder");
   expect(keys("штраф", true)).not.toContain("binding-solve.plus2");

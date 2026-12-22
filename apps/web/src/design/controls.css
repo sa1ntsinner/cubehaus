@@ -3,16 +3,22 @@
  * called "wonderful" (2026-12-07): controls have a body. One file, so every screen
  * composes the same parts and nothing is drawn twice:
  *
- *   [data-look="segmented"]  a rounded track holding plates, the one in use brighter; the
- *                            bright plate slides to the next choice (screens/Segmented.tsx
- *                            for a choice, screens/Tabs.tsx for a row of views)
+ *   [data-look="segmented"]  a row of values, the one in use ringed; the ring slides to
+ *                            the next choice (screens/Segmented.tsx for a choice,
+ *                            screens/Tabs.tsx for a row of views)
  *   [data-look="toggle"]     a plate that is on or off (`aria-pressed`)
  *   [data-look="plate"]      an action with a body; `data-weight="primary"` for the one
  *                            main action of a view (filled with the ink)
  *   [data-look="word"]       a quiet word, its plate only under the pointer (hover.css's)
  *   [data-look="back"]       the way back (screens/Back.tsx): a chevron and where it leads,
  *                            quiet, no line and no fill at rest
+ *   [data-look="icon"]       a drawn glyph, bare at rest
+ *   [data-look="track"]      a row of the screens' pictures, bare as well
+ *   [data-look="facts"]      names and their figures, the figures on one edge
  *   [data-look="page"]       a screen's column: the window's width, read in columns
+ *
+ * A line means "press me" (2026-12-21): it goes round an action, a menu and a field, never
+ * round a figure, a glyph or navigation, and never stands inside another line.
  *
  * Colours are mixed from the theme's own `line`, `ink` and `ground`, so dark, light and a
  * custom theme each colour them. Only colours change between rest, pointer, focus and
@@ -23,12 +29,12 @@
      screen's header rows) 40 px with a fine pointer and 44 px on touch. */
   --plate-h: 44px;
   --plate-h-compact: 40px;
-  --plate-inset: 3px;
+  --plate-inset: 0px;
   --plate-pad: 18px;
   /* The shape is a sticker's (2026-12-12): a rounded square with continuous corners where
      the browser draws them, never a capsule. */
-  --plate-radius: 13px;
-  --plate-radius-compact: 11px;
+  --plate-radius: var(--r-control);
+  --plate-radius-compact: var(--r-control);
   --plate-corner: superellipse(1.6);
   /* The body is a line, not a fill (owner, 2026-12-14, chosen from ten looks): one 1 px
      line all round on the ground itself, no rim of light, no gloss. A press or the pointer
@@ -52,7 +58,7 @@
   --plate-primary-rim: 0 0 0 0 transparent;
   /* The colour step of every control (rest, pointer, on). */
   --colour-t: 120ms ease;
-  --menu-radius: var(--plate-radius);
+  --menu-radius: var(--r-menu);
   --menu-item-radius: calc(var(--menu-radius) - var(--s1));
   --menu-shadow: 0 0 0 1px var(--plate-line), 0 10px 30px rgb(0 0 0 / 18%);
   --menu-enter: menu-in 130ms var(--ease);
@@ -64,8 +70,6 @@
   --page-pad: clamp(var(--s4), 5vw, 96px);
   --page-top: var(--s7);
 }
-/* On touch a plate is 48 px and a track's inset 2 px, so a value inside a track is still
-   a finger's 44 px. */
 :root[data-theme="light"] {
   /* On white the line takes a step more of the ink, so it still reads at arm's length. */
   --plate-line: color-mix(in srgb, var(--ink) 28%, transparent);
@@ -85,7 +89,6 @@
     --plate-h: 48px;
     --menu-item-h: 44px;
     --plate-h-compact: 44px;
-    --plate-inset: 2px;
   }
 }
 @media (max-width: 699px) {
@@ -111,7 +114,7 @@
     calc(var(--s8) + env(safe-area-inset-bottom))
     max(var(--page-pad), env(safe-area-inset-left));
   font-family: var(--font-ui);
-  font-size: calc(15px * var(--ts, 1));
+  font-size: calc(var(--t-body) * var(--ts, 1));
   color: var(--ink);
 }
 /* The status bar's strip stays the ground while the page scrolls under it (the iPhone
@@ -125,21 +128,15 @@
   background: var(--ground);
   pointer-events: none;
 }
-/* The title, one size on every screen: 32 px (28 on a phone). */
+/* The title, one size on every screen. */
 [data-look="page"] h1,
 [data-look="title"] {
   margin: var(--s4) 0 var(--s5);
   font-family: var(--font-ui);
   font-weight: 600;
-  font-size: 32px;
+  font-size: var(--t-title);
   line-height: 1.1;
   letter-spacing: -0.02em;
-}
-@media (max-width: 699px) {
-  [data-look="page"] h1,
-  [data-look="title"] {
-    font-size: 28px;
-  }
 }
 /* A phone on its side: the short screen keeps its height for the content. */
 @media (max-height: 500px) and (min-width: 600px) {
@@ -297,22 +294,15 @@
 }
 
 /*
- * The track (2026-12-07, the timer's dock): a row of picture buttons standing in one
- * rounded body on the `line` fill, 2 px inside it, as the segmented choice's values stand
- * in theirs. It is not a choice: no value is brighter. Each picture is a compact round
- * plate of its own, clear at rest, the pointer's step under the pointer; `dim` with a
- * pointer, `ink` under it, `ink` on touch.
+ * The track (the timer's dock): the screens' pictures in a row, evenly spaced, with no body
+ * of their own and none round them (2026-12-21): navigation is not an action. Each keeps a
+ * whole target, clear at rest, the pointer's step under the pointer; `dim` with a pointer,
+ * `ink` under it, `ink` on touch.
  */
 [data-look="track"] {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: 0;
-  padding: var(--plate-inset);
-  border-radius: var(--plate-radius-compact);
-  corner-shape: var(--plate-corner);
-  background: var(--plate-fill);
-  box-shadow: var(--plate-rim);
 }
 [data-look="track"] > :is(a, button) {
   box-sizing: border-box;
@@ -323,7 +313,8 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: calc(var(--plate-radius-compact) - var(--plate-inset));
+  border-radius: var(--r-control);
+  corner-shape: var(--plate-corner);
   background: transparent;
   color: var(--dim);
   -webkit-tap-highlight-color: transparent;
@@ -351,8 +342,8 @@
 }
 
 /*
- * The icon plate (2026-12-07, the solve window's head): a round compact plate holding a
- * drawn glyph (a chevron, a cross), for a way out or a step that has no word. The glyph is
+ * The icon (the solve window's head): a drawn glyph (a chevron, a cross) for a way out or a
+ * step that has no word, bare at rest since 2026-12-21, a fill under the pointer or a press. The glyph is
  * the screen's own `::before`, in the words' colour. 40 px with a fine pointer (its target
  * reaches 44), 44 on touch.
  */
@@ -369,8 +360,7 @@
   border: 0;
   border-radius: var(--plate-radius-compact);
   corner-shape: var(--plate-corner);
-  background: var(--plate-fill);
-  box-shadow: var(--plate-rim);
+  background: transparent;
   color: var(--ink);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -388,6 +378,9 @@
   [data-look="icon"]:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--plate-fill-hover);
   }
+}
+[data-look="icon"]:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--plate-fill-hover);
 }
 [data-look="icon"]:focus-visible {
   outline: 2px solid var(--ring);
@@ -496,6 +489,7 @@
 }
 
 /* ---- the segmented choice (and the tabs, in the same look) ---- */
+/* No line round the row (2026-12-21): the ring round the value in use is the only one. */
 [data-look="segmented"] {
   --fade: 28px;
   box-sizing: border-box;
@@ -508,8 +502,7 @@
   border: 0;
   border-radius: var(--plate-radius);
   corner-shape: var(--plate-corner);
-  background: var(--plate-fill);
-  box-shadow: var(--plate-rim);
+  background: none;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -593,8 +586,8 @@
   color: var(--on-ink);
   font-weight: 600;
 }
-/* The brighter plate is one shape behind the words, cut to the one in use; a new choice
-   moves the cut on the snappy spring, from wherever it stands. */
+/* The ring is one shape behind the words, cut to the one in use; a new choice moves the
+   cut on the snappy spring, from wherever it stands. */
 [data-look="segmented"] [data-part="plate-ground"] {
   position: absolute;
   top: var(--plate-t, 0px);
@@ -639,13 +632,6 @@
   color: var(--gutter);
   cursor: default;
 }
-/* A word inside the track that is not a choice (a unit). */
-[data-look="segmented"] [data-part="plate-note"] {
-  flex: none;
-  padding: 0 var(--s3) 0 var(--s2);
-  font: 500 calc(14px * var(--ts-option, 1)) / 1 var(--font-ui);
-  color: var(--dim);
-}
 
 /* ---- the segmented look standing upright: a sidebar of views (Settings on a wide
    window). No track and no line round it (2026-12-15): a plain list whose words stand on
@@ -673,12 +659,12 @@
   align-items: flex-start;
   height: 44px;
   padding: 0 var(--s4);
-  border-radius: 12px;
+  border-radius: var(--r-control);
   font-size: calc(16px * var(--ts-option, 1));
 }
 [data-look="segmented"][data-orientation="vertical"]
   [data-part="plate-ground"] {
-  border-radius: 12px;
+  border-radius: var(--r-control);
 }
 
 /*
@@ -854,6 +840,35 @@
   list-style: none;
   border-radius: var(--group-r);
   background: none;
+}
+
+/*
+ * ---- facts (2026-12-21): names and their figures ----
+ * `[data-look="facts"]` on a `dl` (each pair in a `div`) or a `ul` whose items hold a name
+ * and a figure. No line, no ground: the name is quiet at the left, the figure stands on the
+ * right edge, so figures over each other line up on their last digit.
+ */
+[data-look="facts"] {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-look="facts"] > :is(div, li) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s4);
+  line-height: 28px;
+}
+[data-look="facts"] :is(dt, [data-part="fact-name"]) {
+  color: var(--dim);
+  font: 400 calc(var(--t-body) * var(--ts, 1)) / inherit var(--font-ui);
+}
+[data-look="facts"] :is(dd, [data-part="fact-figure"]) {
+  margin: 0;
+  color: var(--ink);
+  font: 500 calc(var(--t-body) * var(--ts, 1)) / inherit var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
 
 /*

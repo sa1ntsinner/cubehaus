@@ -106,7 +106,7 @@ export function catalogReview(
 const NOTES: readonly string[] = [
   "The six-face search proved the shortest of every one of the 159 3×3 cases it was given (PLL 21, OLL 57, COLL 40, F2L 41); none ran out of its budget. It took 3 min 35 s on one core, the tables included.",
   "Finger-friendly finds: for each case the search also listed algorithms in U R F D L (no B) at least two turns shorter than the main one, and the shortest plus one. From 2026-11-23 the best by score went first where it scored at least 2 below the main algorithm (PLL E and Ra, OLL 29, 36, 38 and 42, COLL L 3 and S 5).",
-  "The lengths below use the execution-ranked defaults. The original search and its proofs are unchanged. See docs/algorithm-scoring.md for ranking and calibration.",
+  "The lengths below use the current trainer defaults. Families rank by independent listings, then execution cost. OLL, PLL and COLL keep the previous default if switching families would cost over 3% more at the saved angle. The original search and its proofs are unchanged.",
   "No F2L case had a find clearly better than its R, U, F algorithm; the back slots (R, U, B) and the left slots (mirrors) were not searched for finds.",
   "Wide turns (r, l, f) and the M slice were not searched. The search counts in face turns, where a wide turn is the opposite face's turn and a rotation, so every length here already covers algorithms with wide turns; an M slice counts two. Our verifier and both cube models play wide turns and slices, so a written algorithm with them can still be checked and added.",
 ];

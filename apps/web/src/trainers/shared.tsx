@@ -231,7 +231,7 @@ export function Swatch({ face, name }: { face: Face; name?: string }) {
   );
 }
 
-/** How it is going, in one line: the last twenty and the twenty before. */
+/** How it is going, in one line: the last twenty. */
 // The dot keeps to the figure after it: a line never ends in a dot.
 const DOT = " ·\u00a0";
 
@@ -250,18 +250,13 @@ export function ProgressLine({
   more?: readonly string[];
 }) {
   if (!attempts) return <p data-part="tr-progress" />;
-  const { recent, before } = progressOf(attempts, caseId);
+  const { recent } = progressOf(attempts, caseId);
   if (!recent) return <p data-part="tr-progress" />;
   return (
     <p data-part="tr-progress">
       <span>
         {t.recent(recent.count)}: {say(recent).join(DOT)}
       </span>
-      {before && before.count >= 5 && (
-        <span data-part="tr-progress-before">
-          {t.before}: {say(before).join(DOT)}
-        </span>
-      )}
       {more.length > 0 && <span data-part="tr-progress-break" />}
       {more.map((line) => (
         <span key={line} data-part="tr-progress-more">
@@ -355,6 +350,7 @@ export function InspectionChoice({
     <Choice
       value={value}
       data-look="menu"
+      data-size="compact"
       data-action="tr-limit"
       data-limit={value}
       aria-label={t.x.inspection}
@@ -364,7 +360,7 @@ export function InspectionChoice({
     >
       {INSPECTION_LIMITS.map((id) => (
         <option key={id} value={id}>
-          {t.x.limitWord(id)}
+          {t.x.limitShort(id)}
         </option>
       ))}
     </Choice>

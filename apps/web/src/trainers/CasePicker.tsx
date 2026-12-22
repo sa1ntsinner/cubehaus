@@ -57,8 +57,9 @@ export type PickerWords = {
   noMatches: string;
   emptyHint: string;
   only: string;
+  allCases: string;
   states: Record<CaseState, string>;
-  show: (count: number) => string;
+  show: string;
   hide: string;
   groups: Record<string, string>;
 };
@@ -194,13 +195,12 @@ export function CasePicker({
         ref={plate}
         type="button"
         data-look="plate"
-        data-size="compact"
         data-action="tr-cases"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        {`${words.cases} ${count === total ? words.all : `${count}/${total}`}`}
+        {count === total ? words.allCases : `${words.cases} · ${count}`}
       </button>
       {open && (
         <PickerSheet
@@ -321,11 +321,12 @@ export function PickerSheet({
     setCleared(next.size === 0);
     if (next.size) commit(next);
   };
+  // A short list shows its cases at once; a long one a group at a time.
+  const long = total > 60;
   const titleId = useId();
   const sheet = useRef<HTMLDialogElement>(null);
   const [shown, setShown] = useState<ReadonlySet<string>>(
-    // A short list shows its cases at once; a long one a group at a time.
-    () => new Set(total <= 60 ? groups.map((g) => g.id) : []),
+    () => new Set(!long ? groups.map((g) => g.id) : []),
   );
   useLayoutEffect(() => {
     sheet.current?.focus({ preventScroll: true });
@@ -344,8 +345,6 @@ export function PickerSheet({
     <button
       key={c.id}
       type="button"
-      data-look="toggle"
-      data-size="compact"
       data-action="pick-case"
       data-case={c.id}
       data-state={stateOf(c.id)}
@@ -382,7 +381,11 @@ export function PickerSheet({
         {back}
       </Back>
       <h1 id={titleId}>{title}</h1>
-      <p data-part="case-picker-count" role="status">
+      <p
+        data-part="case-picker-count"
+        data-empty={cleared ? "" : undefined}
+        role="status"
+      >
         {cleared ? words.emptyHint : words.count(count, total)}
       </p>
       {total > 20 && (
@@ -421,7 +424,7 @@ export function PickerSheet({
           </button>
           {CASE_STATES.map((state) => {
             const ids = scope.filter((id) => stateOf(id) === state);
-            return (
+            return ids.length === 0 ? null : (
               <button
                 key={state}
                 type="button"
@@ -429,10 +432,9 @@ export function PickerSheet({
                 data-size="compact"
                 data-action="pick-state"
                 data-state={state}
-                disabled={ids.length === 0}
                 onClick={() => onChange(new Set(ids))}
               >
-                {words.states[state]} {ids.length}
+                {words.states[state]}
               </button>
             );
           })}
@@ -442,16 +444,11 @@ export function PickerSheet({
         const ids = group.cases.map((c) => c.id);
         const on = ids.filter((id) => chosen.has(id)).length;
         const open = searching || shown.has(group.id);
-        const rowCount = group.rows?.filter((row) =>
-          row.cards.some((card) => chosen.has(card.id)),
-        ).length;
         return (
           <section key={group.id} data-part="case-picker-group">
             <div data-part="case-picker-head">
               <button
                 type="button"
-                data-look="toggle"
-                data-size="compact"
                 data-action="pick-group"
                 data-group={group.id}
                 aria-pressed={
@@ -459,13 +456,12 @@ export function PickerSheet({
                 }
                 onClick={() => toggleAll(ids, on < ids.length)}
               >
-                {`${group.name} ${rowCount ?? on}/${group.rows?.length ?? ids.length}`}
+                {group.name}
               </button>
-              {!searching && groups.length > 1 && (
+              {!searching && long && groups.length > 1 && (
                 <button
                   type="button"
-                  data-look="plate"
-                  data-size="compact"
+                  data-look="word"
                   data-action="pick-show"
                   data-group={group.id}
                   aria-expanded={open}
@@ -477,9 +473,7 @@ export function PickerSheet({
                     })
                   }
                 >
-                  {open
-                    ? words.hide
-                    : words.show(group.rows?.length ?? ids.length)}
+                  {open ? words.hide : words.show}
                 </button>
               )}
             </div>
@@ -497,7 +491,6 @@ export function PickerSheet({
                         <button
                           key={first.label}
                           type="button"
-                          data-look="toggle"
                           data-action="pick-slot"
                           aria-pressed={
                             n === column.length
@@ -523,8 +516,6 @@ export function PickerSheet({
                           <button
                             type="button"
                             data-action="pick-pair"
-                            data-look="toggle"
-                            data-size="compact"
                             aria-pressed={
                               picked === cards.length
                                 ? true
@@ -541,8 +532,7 @@ export function PickerSheet({
                           <button
                             type="button"
                             data-action="pick-only"
-                            data-look="plate"
-                            data-size="compact"
+                            data-look="word"
                             aria-label={`${words.only} · ${label}`}
                             onClick={() => {
                               onChange(new Set(keys));

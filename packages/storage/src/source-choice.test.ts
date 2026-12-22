@@ -327,6 +327,153 @@ describe("choosing which devices' solves to keep", () => {
     ).toEqual([{ deleted_at: now }]);
   });
 
+  it("matches the final account result across pages, never an old clean time", async () => {
+    const db = await device({ solves: 3 });
+    const pages = accountPages();
+    pages[0]?.changes.push(
+      solve("penalty", "phone-session", phone, 10_000, 1_000_000),
+      solve("deleted", "phone-session", phone, 10_001, 1_060_000),
+      solve("purged", "phone-session", phone, 10_002, 1_120_000),
+    );
+    pages[1]?.changes.push(
+      {
+        table: "solve",
+        key: ["penalty"],
+        stamp: stamp(phone),
+        fields: { plus2: 1 },
+      },
+      {
+        table: "solve",
+        key: ["deleted"],
+        stamp: stamp(phone),
+        fields: {},
+        deleted: now,
+      },
+      {
+        table: "solve",
+        key: ["purged"],
+        stamp: stamp(phone),
+        fields: {},
+        deleted: now,
+        purge: true,
+      },
+    );
+    await stage(db, pages);
+    await commit(db, { drop: [] });
+    expect(await live(db)).toEqual([
+      "local-0",
+      "local-1",
+      "local-2",
+      "p1",
+      "p2",
+      "p3",
+      "penalty",
+      "t1",
+      "t2",
+    ]);
+  });
+
+  it("a trashed account session does not absorb a live local solve", async () => {
+    const db = await device({ solves: 1 });
+    const pages = accountPages();
+    pages[0]?.changes.push(
+      session("old", phone),
+      solve("hidden", "old", phone, 10_000, 1_000_000),
+    );
+    pages[1]?.changes.push({
+      table: "session",
+      key: ["old"],
+      stamp: stamp(phone),
+      fields: {},
+      deleted: now,
+    });
+    await stage(db, pages);
+    await commit(db, { drop: [] });
+    expect(await live(db)).toContain("local-0");
+  });
+
+  it("keeps local trash when a live account solve looks the same", async () => {
+    const db = await device({ solves: 1 });
+    await db.batch([
+      {
+        sql: "UPDATE session SET deleted_at = ? WHERE id = 'mine'",
+        params: [now],
+      },
+    ]);
+    const pages = accountPages();
+    pages[0]?.changes.push(
+      solve("active", "phone-session", phone, 10_000, 1_000_000),
+    );
+    await stage(db, pages);
+    await commit(db, { drop: [] });
+    expect(
+      await db.all("SELECT id FROM solve WHERE session_id='mine'"),
+    ).toEqual([{ id: "local-0" }]);
+  });
+
+  it("merges a matching final result and retains its import identity and local note", async () => {
+    const db = await device({ solves: 1 });
+    await db.batch([
+      {
+        sql: "UPDATE solve SET import_source='csv', import_hash='same', comment='keep'",
+      },
+    ]);
+    const pages = accountPages();
+    const accountSolve = solve(
+      "shared",
+      "phone-session",
+      phone,
+      10_000,
+      1_000_000,
+    );
+    Object.assign(accountSolve.fields, {
+      plus2: 1,
+      import_source: "csv",
+      import_hash: "same",
+    });
+    pages[0]?.changes.push(accountSolve);
+    pages[1]?.changes.push({
+      table: "solve",
+      key: ["shared"],
+      stamp: stamp(phone),
+      fields: { plus2: 0 },
+    });
+    await stage(db, pages);
+    await commit(db, { drop: [] });
+    expect(
+      await db.all(
+        "SELECT id, import_hash, comment FROM solve WHERE time_ms=10000",
+      ),
+    ).toEqual([{ id: "shared", import_hash: "same", comment: "keep" }]);
+  });
+
+  it("an exact ID match stays with a kept local source and cannot absorb a second equal solve", async () => {
+    const db = await device({ solves: 2 });
+    await db.batch([
+      {
+        sql: "UPDATE solve SET time_ms=10000, started_at=1000000 WHERE id='local-1'",
+      },
+    ]);
+    const pages = accountPages();
+    pages[0]?.changes.push(
+      solve("local-0", "phone-session", phone, 10_000, 1_000_000),
+    );
+    await stage(db, pages);
+    await commit(db, { drop: [phone] });
+    expect(await live(db)).toEqual(["local-0", "local-1", "t1", "t2"]);
+  });
+
+  it("counts a shared ID even when similar solves are kept separately", async () => {
+    const db = await device({ solves: 1 });
+    const pages = accountPages();
+    pages[0]?.changes.push(
+      solve("local-0", "phone-session", phone, 10_000, 1_000_000),
+    );
+    await stage(db, pages);
+    await commit(db, { drop: [phone], keepSimilar: true });
+    expect(await live(db)).toContain("local-0");
+  });
+
   it("counts a solve both sides had once and keeps it while either side is kept", async () => {
     const twin = () => {
       const pages = accountPages();

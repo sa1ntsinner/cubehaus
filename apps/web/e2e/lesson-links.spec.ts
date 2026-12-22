@@ -27,10 +27,9 @@ test("every external F2L number opens the matching lesson in each of the four sl
       await page.goto(`/#/train/f2l/learn/scdb/${number}/${slot}`);
       await expect(article).toHaveAttribute("data-case-id", ids[index] ?? "");
       await expect(chosen).toHaveAttribute("data-slot", slot.toLowerCase());
-      await expect(chosen.locator("svg")).toBeVisible();
       await expect(
-        article.locator('[data-part="pair-lesson"] a').first(),
-      ).toHaveText(`SpeedCubeDB #${number}`);
+        article.locator('[data-part="train-case-head"] svg'),
+      ).toBeVisible();
     }
   }
 });

@@ -32,7 +32,9 @@ import {
 } from "./f2l-base";
 import { f2lAttempt, f2lOrderOf, LOG } from "./log";
 import { Player } from "./Player";
+import { Foot, Room, usePhone } from "./Round";
 import type { F2lPart } from "./route";
+import { SetupRow } from "./Setup";
 import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
 import "./f2l.css";
 
@@ -318,85 +320,110 @@ function F2lParts({
     setSlots(SLOT_ORDER.filter((s) => list.includes(s)).join(" "));
   };
 
+  const phone = usePhone();
   const settings = (
-    <div data-part="f2l-settings">
-      <fieldset data-part="f2l-slots">
-        <legend>{w.slots}</legend>
-        {SLOT_ORDER.map((slot) => (
-          <button
-            key={slot}
-            type="button"
-            data-look="toggle"
-            data-size="compact"
-            data-action="f2l-slot"
-            data-slot={slot}
-            aria-pressed={slots?.includes(slot) ?? false}
-            aria-label={`${slot}, ${w.slotName[slot]}`}
-            onClick={() => toggleSlot(slot)}
-          >
-            {slot}
-          </button>
-        ))}
-      </fieldset>
-      {hand && (
-        <Choice
-          value={hand}
-          data-look="menu"
-          data-action="f2l-hand"
-          aria-label={w.hand}
-          onChange={(value) => {
-            if (isHand(value)) setHand(value);
-          }}
-        >
-          {HANDS.map((each) => (
-            <option key={each} value={each}>
-              {w.hands[each]}
-            </option>
+    <Foot
+      label={t.setUp}
+      figures={
+        phone && part === "first" ? (
+          <OrderLine attempts={attempts} t={t} />
+        ) : undefined
+      }
+    >
+      <SetupRow label={w.slots}>
+        <fieldset data-part="f2l-slots" aria-label={w.slots}>
+          {SLOT_ORDER.map((slot) => (
+            <button
+              key={slot}
+              type="button"
+              data-look="toggle"
+              data-size="compact"
+              data-action="f2l-slot"
+              data-slot={slot}
+              aria-pressed={slots?.includes(slot) ?? false}
+              aria-label={`${slot}, ${w.slotName[slot]}`}
+              onClick={() => toggleSlot(slot)}
+            >
+              {slot}
+            </button>
           ))}
-        </Choice>
-      )}
+        </fieldset>
+      </SetupRow>
       {part === "first" && count && (
-        <Segmented
-          part="f2l-count"
-          size="compact"
-          options={COUNTS}
-          value={count}
-          label={w.open}
-          name={(each) => each}
-          onChange={setCount}
-          item={(each) => ({ "data-action": "f2l-count", "data-count": each })}
-        />
+        <SetupRow label={w.open}>
+          <Segmented
+            part="f2l-count"
+            size="compact"
+            options={COUNTS}
+            value={count}
+            label={w.open}
+            name={(each) => each}
+            onChange={setCount}
+            item={(each) => ({
+              "data-action": "f2l-count",
+              "data-count": each,
+            })}
+          />
+        </SetupRow>
       )}
       {part === "first" && clock && (
-        <Choice
-          value={clock}
-          data-look="menu"
-          data-action="f2l-clock"
-          aria-label={w.clock}
-          onChange={(value) => {
-            if (isClock(value)) setClock(value);
-          }}
-        >
-          {CLOCKS.map((each) => (
-            <option key={each} value={each}>
-              {each === "0" ? w.clockOff : w.clockOn(Number(each))}
-            </option>
-          ))}
-        </Choice>
+        <SetupRow label={w.clock}>
+          <Choice
+            value={clock}
+            data-look="menu"
+            data-size="compact"
+            data-action="f2l-clock"
+            aria-label={w.clock}
+            onChange={(value) => {
+              if (isClock(value)) setClock(value);
+            }}
+          >
+            {CLOCKS.map((each) => (
+              <option key={each} value={each}>
+                {each === "0" ? w.clockOff : w.clockOn(Number(each))}
+              </option>
+            ))}
+          </Choice>
+        </SetupRow>
       )}
       {part === "keyhole" && reach && (
-        <Segmented
-          part="f2l-reach"
-          size="compact"
-          options={["wins", "all"] as const}
-          value={reach}
-          label={w.keyhole}
-          name={(each) => (each === "wins" ? w.onlyWins : w.allCases)}
-          onChange={setReach}
-          item={(each) => ({ "data-action": "f2l-reach", "data-reach": each })}
-        />
+        <SetupRow label={w.keyhole}>
+          <Choice
+            value={reach}
+            data-look="menu"
+            data-size="compact"
+            data-action="f2l-reach"
+            aria-label={w.keyhole}
+            onChange={(value) => {
+              if (value === "wins" || value === "all") setReach(value);
+            }}
+          >
+            <option value="wins">{w.onlyWins}</option>
+            <option value="all">{w.allCases}</option>
+          </Choice>
+        </SetupRow>
       )}
-    </div>
+      {hand && (
+        <SetupRow label={w.hand}>
+          <Choice
+            value={hand}
+            data-look="menu"
+            data-size="compact"
+            data-action="f2l-hand"
+            aria-label={w.hand}
+            onChange={(value) => {
+              if (isHand(value)) setHand(value);
+            }}
+          >
+            {HANDS.map((each) => (
+              <option key={each} value={each}>
+                {w.hands[each]}
+              </option>
+            ))}
+          </Choice>
+        </SetupRow>
+      )}
+    </Foot>
   );
 
   if (missing)
@@ -423,84 +450,96 @@ function F2lParts({
         ? w.askFree
         : w.askKey;
 
+  const slotMap = (
+    <SlotMap
+      task={task}
+      ranking={shown && task.ask.kind === "first" ? ranking : []}
+      picked={picked === "late" ? null : picked}
+      names={w.slotName}
+      legend={w.slots}
+      onPick={task.ask.kind === "first" && !picked ? answer : undefined}
+    />
+  );
+  // What comes next. In the order part the slots themselves are the answers.
+  const action = shown ? (
+    <button
+      type="button"
+      data-look="plate"
+      data-weight="primary"
+      data-action="f2l-next"
+      onClick={next}
+    >
+      {t.next}
+    </button>
+  ) : task.ask.kind !== "first" ? (
+    <button
+      type="button"
+      data-look="plate"
+      data-weight="primary"
+      data-action="f2l-show"
+      onClick={reveal}
+    >
+      {w.show}
+    </button>
+  ) : null;
+
   return (
     <section
       data-part="tr-task"
       data-f2l={part}
       data-phase={shown ? "shown" : "asking"}
     >
-      <div data-part="f2l-stage">
-        <div data-part="f2l-picture">
-          <Player
-            key={`${task.setup}|${shown ? "after" : "before"}`}
-            held={task.setup}
-            moves={
-              shown && best && task.ask.kind === "first"
-                ? split(best.moves)
-                : []
-            }
-            faces={faces}
-            marked={marked}
-            label={w.picture(openNames)}
-            words={t.player}
-            back={{ front: w.front, back: w.back, label: w.pictureBack }}
-            controls={shown && task.ask.kind === "first"}
-            // After the answer the cube stands after the best pair; ← plays it back.
-            startAt={
-              shown && best && task.ask.kind === "first"
-                ? split(best.moves).length
-                : 0
-            }
-          />
-        </div>
-        <div data-part="f2l-side">
-          <h2 data-part="f2l-ask">{ask}</h2>
-          <SlotMap
-            task={task}
-            ranking={shown && task.ask.kind === "first" ? ranking : []}
-            picked={picked === "late" ? null : picked}
-            names={w.slotName}
-            legend={w.slots}
-            onPick={task.ask.kind === "first" && !picked ? answer : undefined}
-          />
-          {shown ? (
-            <Answer
-              task={task}
-              pairs={pairs}
-              ranking={ranking}
-              picked={picked}
-              t={t}
-              style={style}
+      <Room>
+        <div data-part="f2l-stage">
+          <div data-part="f2l-picture">
+            <Player
+              key={`${task.setup}|${shown ? "after" : "before"}`}
+              held={task.setup}
+              moves={
+                shown && best && task.ask.kind === "first"
+                  ? split(best.moves)
+                  : []
+              }
+              faces={faces}
+              marked={marked}
+              label={w.picture(openNames)}
+              words={t.player}
+              back={{ front: w.front, back: w.back, label: w.pictureBack }}
+              controls={shown && task.ask.kind === "first"}
+              // After the answer the cube stands after the best pair; ← plays it back.
+              startAt={
+                shown && best && task.ask.kind === "first"
+                  ? split(best.moves).length
+                  : 0
+              }
             />
-          ) : task.ask.kind !== "first" ? (
-            <p>
-              <button
-                type="button"
-                data-look="plate"
-                data-weight="primary"
-                data-action="f2l-show"
-                onClick={reveal}
-              >
-                {w.show}
-              </button>
-            </p>
-          ) : null}
-          {shown && (
-            <p>
-              <button
-                type="button"
-                data-look="plate"
-                data-weight="primary"
-                data-action="f2l-next"
-                onClick={next}
-              >
-                {t.next}
-              </button>
-            </p>
-          )}
-          {part === "first" && <OrderLine attempts={attempts} t={t} />}
+          </div>
+          <div data-part="f2l-side">
+            <h2 data-part="f2l-ask">{ask}</h2>
+            {!phone && slotMap}
+            {phone && !shown && task.ask.kind !== "first" && slotMap}
+            {shown && (
+              <Answer
+                task={task}
+                pairs={pairs}
+                ranking={ranking}
+                picked={picked}
+                t={t}
+                style={style}
+              />
+            )}
+            {!phone && action && <p>{action}</p>}
+            {!phone && part === "first" && (
+              <OrderLine attempts={attempts} t={t} />
+            )}
+          </div>
         </div>
-      </div>
+      </Room>
+      {phone && (
+        <div data-part="tr-actions" data-look="plates">
+          {action ?? slotMap}
+        </div>
+      )}
       {settings}
     </section>
   );

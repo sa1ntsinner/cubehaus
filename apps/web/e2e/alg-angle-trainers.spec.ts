@@ -25,7 +25,7 @@ async function openCase(page: Page, set: string, label: string) {
 }
 
 const mine = (page: Page) =>
-  page.locator('[data-part="train-case"] [data-part="train-alg"]').first();
+  page.locator('[data-action="train-alg"][aria-checked="true"]');
 const casePicture = (page: Page) =>
   page.locator('[data-part="train-case-head"] svg[data-part="case-diagram"]');
 
@@ -37,9 +37,9 @@ test("2×2 PBL 4: the J perm through R' F R F' leads, its U' drawn in the pictur
     "R' F R F' R U2 R' U R U2 R'",
   );
   await expect(mine(page).locator('[data-part="train-auf"]')).toHaveCount(0);
-  await expect(mine(page).locator('[data-part="train-count"]')).toHaveText(
-    "11 moves",
-  );
+  await expect(
+    mine(page).locator('[data-part="train-count"] [data-heard]'),
+  ).toHaveText("11 moves");
   // Each side whole, folded out from the top, in the list and in the open case alike.
   await expect(casePicture(page)).toHaveAttribute("data-shape", "two-net");
   await expect(
@@ -54,22 +54,26 @@ test("PLL Ja: choosing an algorithm with a turn before it turns the picture and 
 }) => {
   await openCase(page, "pll", "Ja");
   const before = await casePicture(page).innerHTML();
-  await expect(part(page, "train-recognise")).toHaveText(
-    "A bar on the left; a pair in front next to the left side.",
-  );
-  // The line is the choice: the listed algorithm that wants U' from the picture as it
-  // stands names that turn first.
-  await page.locator('[data-action="train-alg"]').click();
+  // The bar stands where the default algorithm starts from: on the left or in front, a
+  // quarter turn of the top apart. The data decides which.
+  const left = "A bar on the left; a pair in front next to the left side.";
+  const front = "A bar in front; a pair on the right next to the front.";
+  const words = await part(page, "train-recognise").textContent();
+  expect([left, front]).toContain(words);
+  // The listed algorithm that wants that turn from the picture as it stands names it
+  // first.
   const other = page
-    .locator('[data-part="choice-list"] [role="option"]')
+    .locator('[data-action="train-alg"]')
     .filter({
-      has: page.locator('[data-part="choice-word"]', { hasText: /^U' / }),
+      has: page.locator('[data-part="train-auf"]', {
+        hasText: words === left ? /^U'$/ : /^U$/,
+      }),
     })
     .first();
   const line =
-    (await other.locator('[data-part="choice-word"]').textContent()) ?? "";
+    (await other.locator('[data-part="train-moves"]').textContent()) ?? "";
   // The list holds each unit of moves together with no-break spaces: read as spaces.
-  const moves = line.replace(/\s+/g, " ").replace(/^U' /, "");
+  const moves = line.replace(/\s+/g, " ").trim();
   await other.click();
   await expect
     .poll(async () =>
@@ -80,9 +84,9 @@ test("PLL Ja: choosing an algorithm with a turn before it turns the picture and 
     .toBe(moves);
   await expect(mine(page).locator('[data-part="train-auf"]')).toHaveCount(0);
   await expect.poll(() => casePicture(page).innerHTML()).not.toBe(before);
-  // After U' the bar on the left stands in front, and the words say so.
+  // The bar goes with the turn, and the words say so.
   await expect(part(page, "train-recognise")).toHaveText(
-    "A bar in front; a pair on the right next to the front.",
+    words === left ? front : left,
   );
   // The tile in the list stands as the open case does: the same stickers.
   const fills = (svg: ReturnType<Page["locator"]>) =>

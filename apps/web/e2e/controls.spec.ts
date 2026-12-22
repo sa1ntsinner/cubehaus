@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { enableAlgorithms } from "./helpers";
+import { choose, enableAlgorithms } from "./helpers";
 
 // The shared controls (DESIGN.md section 17c): the segmented choice walked by the keys as
 // a radio group, the way back as a button with a body on every screen, and the trainers'
@@ -33,7 +33,7 @@ test("a segmented choice is one Tab stop, walked and chosen by the arrows", asyn
 }) => {
   await enableAlgorithms(page);
   await openTrainer(page, "cross");
-  const group = page.locator('[data-part="train-show"] [role="radiogroup"]');
+  const group = page.locator('[data-part="tr-options"] [role="radiogroup"]');
   await expect(group.locator('[role="radio"]')).toHaveCount(5);
   // One Tab stop: the value in use.
   await expect(group.locator('[tabindex="0"]')).toHaveCount(1);
@@ -55,7 +55,8 @@ test("a segmented choice is one Tab stop, walked and chosen by the arrows", asyn
   await expect(group).toHaveAttribute("data-placed", "");
 });
 
-for (const trainer of ["cross", "xcross", "pair"] as const)
+// X-cross and the first pair have their level in a menu; the cross keeps the row.
+for (const trainer of ["cross"] as const)
   test(`${trainer}: the level row stays while the task reloads, and keys pressed then are heard`, async ({
     page,
   }) => {
@@ -64,7 +65,7 @@ for (const trainer of ["cross", "xcross", "pair"] as const)
     const task = page.locator(
       `[data-part="tr-task"][data-trainer="${trainer}"]`,
     );
-    const group = page.locator('[data-part="train-show"] [role="radiogroup"]');
+    const group = page.locator('[data-part="tr-options"] [role="radiogroup"]');
     const ids = await group
       .locator('[role="radio"]')
       .evaluateAll((all) => all.map((each) => each.getAttribute("data-value")));
@@ -73,7 +74,7 @@ for (const trainer of ["cross", "xcross", "pair"] as const)
       const w = window as unknown as { gone: boolean };
       w.gone = false;
       new MutationObserver(() => {
-        if (!document.querySelector('[data-part="train-show"]')) w.gone = true;
+        if (!document.querySelector('[data-part="tr-options"]')) w.gone = true;
       }).observe(document.body, { subtree: true, childList: true });
     });
     await group.locator('[tabindex="0"]').focus();
@@ -209,7 +210,9 @@ test("x-cross runs from the keys alone: Space shows the answers, Y and Space go 
   const section = page.locator('[data-part="tr-task"][data-trainer="xcross"]');
   await expect(section).toHaveAttribute("data-phase", "plan");
   // A level clicked does not keep Space.
-  await level(page, "seven").click();
+  const seven = level(page, "seven");
+  if (await seven.isVisible()) await seven.click();
+  else await choose(page.locator('[data-action="tr-level"]'), "seven");
   await expect(section).toHaveAttribute("data-phase", "plan");
   const scramble = await page
     .locator('[data-part="tr-scramble"]')

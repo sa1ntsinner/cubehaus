@@ -1,6 +1,6 @@
 [package]
 name = "cubehaus"
-version = "1.0.5"
+version = "1.0.6"
 description = "cubehaus, a speedcubing timer"
 license = "MPL-2.0"
 edition = "2024"

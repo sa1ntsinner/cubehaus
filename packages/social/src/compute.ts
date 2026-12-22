@@ -12,6 +12,7 @@ import {
   type Earned,
   eventOrder,
   practiceSteps,
+  shownAchievements,
   solveSteps,
   streakSteps,
   wcaEvents,
@@ -61,8 +62,11 @@ function dayKey(date: Date) {
   return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-/** An average as it is shown: rounded half up to hundredths. */
-const shown = (value: number) => Math.round(value / 10) * 10;
+/** Averages round half up to hundredths, or whole seconds from 10:00. */
+function shown(value: number) {
+  const unit = value >= 600_000 ? 1000 : 10;
+  return Math.round(value / unit) * unit;
+}
 
 export function socialStats(input: SocialInput): SocialStats {
   const earned: Earned[] = [];
@@ -245,7 +249,12 @@ export function socialStats(input: SocialInput): SocialStats {
       solves: total,
       cal,
       end: today,
-      ach: earned.map(({ id, at }) => [id, at === null ? 0 : Math.round(at)]),
+      // The profile shows the furthest step on each ladder. Sending every
+      // earlier step too can exceed the server's achievement and size limits.
+      ach: shownAchievements(earned).map(({ id, at }) => [
+        id,
+        at === null ? 0 : Math.round(at),
+      ]),
       bests,
       pb,
     },

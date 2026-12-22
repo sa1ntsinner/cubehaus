@@ -92,10 +92,12 @@ export function practice(
   let previous = first;
   // Date-only ISO strings parse at UTC midnight. They stand for civil dates,
   // so the difference is the same across clock changes in any time zone.
-  let previousAt = Date.parse(first);
+  let previousAt = NaN;
   let runFrom = first;
-  let runDays = 1;
-  for (const day of days.slice(1)) {
+  let runDays = 0;
+  const todayAt = today === undefined ? NaN : Date.parse(today);
+  let currentRun: DaySpan | null = null;
+  for (const day of days) {
     const at = Date.parse(day);
     const gap = (at - previousAt) / dayMs - 1;
     if (gap === 0) {
@@ -108,15 +110,12 @@ export function practice(
       runFrom = day;
       runDays = 1;
     }
+    // A clock correction can leave later entries dated in the future.
+    if (at === todayAt || at === todayAt - dayMs)
+      currentRun = { days: runDays, from: runFrom, to: day };
     previous = day;
     previousAt = at;
   }
-  const behind =
-    today === undefined ? NaN : (Date.parse(today) - previousAt) / dayMs;
-  const currentRun =
-    behind === 0 || behind === 1
-      ? { days: runDays, from: runFrom, to: previous }
-      : null;
   return { activeDays: days.length, longestRun, longestBreak, currentRun };
 }
 

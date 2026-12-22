@@ -10,6 +10,7 @@ export {
   BackupReferenceError,
   type BackupV1,
   backupTables,
+  canReplaceStarter,
   NewerBackupError,
   type RestoreResult,
   restore,

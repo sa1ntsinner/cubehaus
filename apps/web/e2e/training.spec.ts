@@ -137,7 +137,7 @@ test("a late PLL scramble never replaces the OLL case picked after it", async ({
   expect(classifyLL(puzzle.defaultPattern().applyAlg(stored)).oll).toBe(oll27);
   // The setting row names the drill and leads back to the sheet.
   await page
-    .locator('[data-part="settings-sections"] [data-section="session"]')
+    .locator('[data-part="settings-sections"] [data-section="timer"]')
     .click();
   await expect(page.locator('[data-part="training-current"]')).toHaveText(
     "OLL, 1 case",

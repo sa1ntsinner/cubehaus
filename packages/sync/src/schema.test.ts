@@ -33,6 +33,47 @@ describe("what the server takes", () => {
     expect(at({ inspection_ms: null })).toBe(true);
   });
 
+  it.each(["solve", "solve_repeat"])(
+    "rejects %s edits that cannot be stored on another device",
+    (table) => {
+      const accepts = (fields: object) =>
+        validChange({ ...change, table, fields }, device, now);
+      expect(accepts({ time_ms: 0, plus2: 2, dnf: 1 })).toBe(true);
+      expect(accepts({ time_ms: -1 })).toBe(false);
+      expect(accepts({ plus2: -1 })).toBe(false);
+      expect(accepts({ dnf: 2 })).toBe(false);
+    },
+  );
+
+  it("only takes cross colours and trainer fields the database accepts", () => {
+    const accepts = (fields: object, table = "trainer_attempt") =>
+      validChange({ ...change, table, fields }, device, now);
+    expect(accepts({ cross_colour: "blue" }, "solve")).toBe(true);
+    expect(accepts({ cross_colour: null }, "solve")).toBe(true);
+    expect(accepts({ cross_colour: "purple" }, "solve")).toBe(false);
+    expect(
+      accepts({
+        mode: "picture",
+        auf: 3,
+        recog_ms: null,
+        exec_ms: 0,
+        missed: 1,
+        grade: "again",
+        split: 0,
+      }),
+    ).toBe(true);
+    for (const fields of [
+      { mode: "unknown" },
+      { auf: 4 },
+      { recog_ms: -1 },
+      { exec_ms: -1 },
+      { missed: 2 },
+      { grade: "unknown" },
+      { split: -1 },
+    ])
+      expect(accepts(fields)).toBe(false);
+  });
+
   it("refuses stamps from a clock far ahead of the server's", () => {
     const ahead = (ms: number) =>
       validChange({ ...change, stamp: `${ms}:0:${device}` }, device, now);

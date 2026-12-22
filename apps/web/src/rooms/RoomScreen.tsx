@@ -3,9 +3,12 @@ import { signInFrom } from "../account/return-to";
 import { apiFetch, nativeAccount } from "../account/transport";
 import { handOff } from "../backup-file";
 import { readPlatform } from "../db/safety";
+import { useOver } from "../input/over";
 import { inPhoneApp } from "../phone-app";
 import { Back } from "../screens/Back";
+import { Choice } from "../screens/Choice";
 import { LinkCode } from "../screens/LinkCode";
+import { Switch } from "../screens/Switch";
 import type { SocialClient } from "../social/client";
 import type { Text } from "../text";
 import { Attempt, connectAttempt, time, useRoomCube } from "./Attempt";
@@ -88,6 +91,7 @@ function Lobby({
   const [smart, setSmart] = useState(false);
   const [error, setError] = useState("");
   const [offline, setOffline] = useState(false);
+  const [handing, setHanding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [memory] = useState(() => roomMemory(owner));
   const [last, refreshLast] = useState(() => memory.last());
@@ -366,8 +370,10 @@ function Lobby({
   const ranked = room ? standings(room.players, room.format) : [];
   const missing = ranked.filter((p) => p.times.length === room?.round).length;
   const myPlace = ranked.find((p) => p.i === room?.seat)?.place;
+  const page = useRef<HTMLElement>(null);
+  useOver(page);
   return (
-    <main data-part="room" data-look="page" data-no-timer="">
+    <main ref={page} data-part="room" data-look="page" data-no-timer="">
       <Back href="#/">{words.timer}</Back>
       <h1>{done ? (ru ? "Итоги" : "Results") : title}</h1>
       {id &&
@@ -389,32 +395,16 @@ function Lobby({
           {ru ? "Продолжить на месте гостя" : "Resume as guest"}
         </button>
       )}
-      {!id && import.meta.env.VITE_SMART_CUBE !== "0" && (
-        <a href="#/rooms/practice">
-          {ru
-            ? "Одиночная тренировка со смарт-кубом"
-            : "Solo smart cube practice"}
-        </a>
-      )}
       {!id && last && (
         <a href={`#/rooms/${last}`}>
           {ru ? "Вернуться в комнату" : "Resume room"}
         </a>
       )}
-      {room && (
-        <p>
-          3×3 · {labels[room.format]} · ×{room.count} ·{" "}
-          {room.smart
-            ? smartLabel
-            : ru
-              ? "Можно вручную"
-              : "Manual timing allowed"}{" "}
-          {room.expiresAt && (
-            <>
-              · {ru ? "до" : "until"}{" "}
-              {new Date(room.expiresAt).toLocaleString(ru ? "ru" : "en")}
-            </>
-          )}
+      {room && !done && (
+        <p data-part="room-terms">
+          {labels[room.format]}
+          {room.format !== "ao5" && ` · ×${room.count}`}
+          {room.smart && ` · ${smartLabel}`}
         </p>
       )}
       {(!id || (room && !joined && !room.guestSeat && waiting)) && (
@@ -430,97 +420,105 @@ function Lobby({
             });
           }}
         >
+          <ul data-look="group">
+            <li>
+              {display ? (
+                <>
+                  <span>{ru ? "Имя" : "Name"}</span>
+                  <bdi>{display}</bdi>
+                </>
+              ) : (
+                <>
+                  <label htmlFor="room-name">
+                    {profile
+                      ? ru
+                        ? "Имя"
+                        : "Display name"
+                      : ru
+                        ? "Имя гостя"
+                        : "Guest name"}
+                  </label>
+                  <input
+                    id="room-name"
+                    type="text"
+                    required
+                    maxLength={24}
+                    autoComplete="nickname"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                </>
+              )}
+            </li>
+            {!id && (
+              <>
+                <li>
+                  <label htmlFor="room-seats">{ru ? "Места" : "Seats"}</label>
+                  <Choice
+                    id="room-seats"
+                    data-look="menu"
+                    value={limit}
+                    onChange={(picked) => setLimit(+picked)}
+                  >
+                    {Array.from({ length: 19 }, (_, i) => i + 2).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </Choice>
+                </li>
+                <li>
+                  <label htmlFor="room-scoring">
+                    {ru ? "Зачёт" : "Scoring"}
+                  </label>
+                  <Choice
+                    id="room-scoring"
+                    data-look="menu"
+                    value={format}
+                    onChange={(picked) => setFormat(picked as Format)}
+                  >
+                    {(["ao5", "best", "wins"] as const).map((f) => (
+                      <option key={f} value={f}>
+                        {labels[f]}
+                      </option>
+                    ))}
+                  </Choice>
+                </li>
+                {format !== "ao5" && (
+                  <li>
+                    <label htmlFor="room-solves">
+                      {ru ? "Сборки" : "Solves"}
+                    </label>
+                    <Choice
+                      id="room-solves"
+                      data-look="menu"
+                      value={count}
+                      onChange={(picked) => setCount(+picked)}
+                    >
+                      {[1, 3, 5, 7, 10, 12].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </Choice>
+                  </li>
+                )}
+                <li>
+                  <label htmlFor="room-smart">{smartLabel}</label>
+                  <Switch
+                    id="room-smart"
+                    checked={smart}
+                    onChange={(on) => setSmart(on)}
+                  />
+                </li>
+              </>
+            )}
+          </ul>
           <p>
             {ru
-              ? "Участники увидят имя, тип входа, время и способ замера. Профиль останется с прежними настройками видимости."
-              : "Players see your name, sign-in type, times and timing method. Profile visibility stays unchanged."}
+              ? "Участники увидят имя, время и способ замера."
+              : "Players see your name, times and timing method."}
           </p>
-          {!profile && (
-            <button
-              type="button"
-              onClick={() => {
-                signInFrom(location.hash);
-                location.hash = "#/settings/account";
-              }}
-            >
-              {ru ? "Войти или зарегистрироваться" : "Sign in or sign up"}
-            </button>
-          )}
-          {display ? (
-            <p>
-              {ru ? "Имя в комнате" : "Playing as"} · <bdi>{display}</bdi>
-            </p>
-          ) : (
-            <label>
-              {profile
-                ? ru
-                  ? "Имя"
-                  : "Display name"
-                : ru
-                  ? "Имя гостя"
-                  : "Guest name"}
-              <input
-                required
-                maxLength={24}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-          )}
-          {!id && (
-            <>
-              <label>
-                {ru ? "Места" : "Seats"}
-                <select
-                  value={limit}
-                  onChange={(e) => setLimit(+e.target.value)}
-                >
-                  {Array.from({ length: 19 }, (_, i) => i + 2).map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {ru ? "Зачёт" : "Scoring"}
-                <select
-                  value={format}
-                  onChange={(e) => setFormat(e.target.value as Format)}
-                >
-                  {(["ao5", "best", "wins"] as const).map((f) => (
-                    <option key={f} value={f}>
-                      {labels[f]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {format !== "ao5" && (
-                <label>
-                  {ru ? "Сборки" : "Solves"}
-                  <select
-                    value={count}
-                    onChange={(e) => setCount(+e.target.value)}
-                  >
-                    {[1, 3, 5, 7, 10, 12].map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label>
-                {smartLabel}
-                <input
-                  type="checkbox"
-                  checked={smart}
-                  onChange={(e) => setSmart(e.target.checked)}
-                />
-              </label>
-              <p>
-                {ru
-                  ? "3×3 · Вход по ссылке · 24 часа"
-                  : "3×3 · Invite link · 24 hours"}
-              </p>
-            </>
-          )}
           <button
             data-primary=""
             disabled={busy || !(display || name).trim()}
@@ -538,7 +536,23 @@ function Lobby({
                 ? "Создать комнату"
                 : "Create room"}
           </button>
+          {!profile && (
+            <button
+              type="button"
+              onClick={() => {
+                signInFrom(location.hash);
+                location.hash = "#/settings/account";
+              }}
+            >
+              {ru ? "Войти или зарегистрироваться" : "Sign in or sign up"}
+            </button>
+          )}
         </form>
+      )}
+      {!id && import.meta.env.VITE_SMART_CUBE !== "0" && (
+        <a href="#/rooms/practice" data-part="room-solo">
+          {ru ? "Тренировка со смарт-кубом" : "Smart cube practice"}
+        </a>
       )}
       {id && !room && !error && !offline && <p>…</p>}
       {room && !joined && !room.guestSeat && !waiting && (
@@ -792,32 +806,37 @@ function Lobby({
               <p>{ru ? "Ждём старта" : "Waiting for host"}</p>
             ))}
           {host && !done && room.players.length > 1 && (
-            <details data-part="room-transfer">
-              <summary>
+            <div data-part="room-transfer">
+              <button
+                type="button"
+                aria-expanded={handing}
+                onClick={() => setHanding(!handing)}
+              >
                 {ru ? "Передать роль ведущего" : "Transfer host"}
-              </summary>
-              {ranked
-                .filter((p) => p.i !== room.seat)
-                .map((p) => (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    key={p.i}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          ru
-                            ? `Передать роль ведущего игроку ${p.name}?`
-                            : `Make ${p.name} the host?`,
+              </button>
+              {handing &&
+                ranked
+                  .filter((p) => p.i !== room.seat)
+                  .map((p) => (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      key={p.i}
+                      onClick={() => {
+                        if (
+                          confirm(
+                            ru
+                              ? `Передать роль ведущего игроку ${p.name}?`
+                              : `Make ${p.name} the host?`,
+                          )
                         )
-                      )
-                        void request("handoff", { next: p.i });
-                    }}
-                  >
-                    <bdi>{p.name}</bdi>
-                  </button>
-                ))}
-            </details>
+                          void request("handoff", { next: p.i });
+                      }}
+                    >
+                      <bdi>{p.name}</bdi>
+                    </button>
+                  ))}
+            </div>
           )}
           {host && !waiting && !done && !pending && (
             <button

@@ -1,0 +1,102 @@
+/* What is set once for an exercise (Setup.tsx): the round plate and its panel, a name and
+   its control on each line. */
+main[data-part="train"] [data-action="tr-setup"] {
+  flex: none;
+  width: var(--plate-h);
+  padding: 0;
+}
+[data-action="tr-setup"] > svg {
+  width: 22px;
+  height: 22px;
+}
+/* What is behind an open panel steps back on a phone and takes no press anywhere. */
+[data-part="tr-setup-ground"] {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+}
+[data-part="tr-setup-panel"] {
+  position: fixed;
+  z-index: 8;
+  box-sizing: border-box;
+  inset: auto var(--s3) calc(var(--s3) + env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 2 * var(--s7));
+  padding: var(--s2) var(--s4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px;
+  background: var(--ground);
+  box-shadow: var(--menu-shadow);
+  outline: none;
+  color: var(--ink);
+  font-size: calc(16px * var(--ts, 1));
+}
+[data-part="tr-setup-row"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  min-height: 60px;
+  padding-block: var(--s2);
+  box-sizing: border-box;
+}
+[data-part="tr-setup-row"] + [data-part="tr-setup-row"] {
+  border-top: 1px solid var(--group-rule, var(--line));
+}
+[data-part="tr-setup-row"] > span:first-child {
+  min-width: 0;
+  text-wrap: balance;
+}
+[data-part="tr-setup-row"] > :last-child {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+@media (max-width: 699px) {
+  [data-part="tr-setup-ground"] {
+    background: color-mix(in srgb, var(--ground) 62%, transparent);
+    animation: setup-veil 160ms var(--ease);
+  }
+  [data-part="tr-setup-panel"] {
+    animation: setup-rise var(--spring-sheet, 320ms ease-out);
+  }
+}
+@media (min-width: 700px) {
+  [data-part="tr-setup-panel"] {
+    inset: auto;
+    left: var(--at-left, 50%);
+    top: var(--at-top, 50%);
+    width: 340px;
+    font-size: calc(15px * var(--ts, 1));
+    transform-origin: var(--at-origin, 50%) bottom;
+    animation: setup-grow 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  [data-part="tr-setup-panel"][data-above="false"] {
+    transform-origin: var(--at-origin, 50%) top;
+  }
+  [data-part="tr-setup-row"] {
+    min-height: 52px;
+  }
+}
+@keyframes setup-veil {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes setup-rise {
+  from {
+    transform: translateY(calc(100% + var(--s5)));
+  }
+}
+@keyframes setup-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-part="tr-setup-panel"] {
+    animation: setup-veil 120ms var(--ease);
+  }
+}

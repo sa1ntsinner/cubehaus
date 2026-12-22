@@ -82,10 +82,12 @@ export async function choose(control: Locator, value: string) {
 }
 
 /** Opt in through Settings before opening the trainer in a persistent test. */
-export async function enableAlgorithms(page: Page, section = "timer") {
-  await page.goto(`/#/settings/${section}`);
+export async function enableAlgorithms(page: Page) {
+  await page.goto("/#/settings/look/shown");
   await choose(page.locator("#setting-algorithms"), "on");
-  await action(page, "settings-close").click();
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
   await expect(action(page, "train")).toBeVisible();
 }
 
@@ -269,16 +271,15 @@ type ChosenFile = Parameters<
 >[0];
 
 /**
- * A file chosen in Settings › Data (at the import, or at the restore) and its preview
+ * A file chosen in Settings › Data (a backup or another timer's) and its preview
  * read: `Import N solves` pressed when anything is new, else `Close`. Returns the line
  * saying what is already here, if any.
  */
 export async function chooseDataFile(
   page: Page,
   file: ChosenFile,
-  control: "import-file" | "backup-restore" = "import-file",
 ): Promise<string | null> {
-  const input = page.locator(`[data-action="${control}"] input`);
+  const input = page.locator('[data-action="import-file"] input');
   // The control is off until the history is open; Playwright sets files on a disabled
   // input all the same, and nothing then comes of it (a fresh load under a slow CPU, as
   // on the CI runner, reached it first: no preview).
@@ -419,4 +420,77 @@ export async function backToTheSolve(
       () => true,
       () => false,
     );
+}
+
+/**
+ * The newest solve's window on a phone: the card of last times opens into every past solve
+ * (DESIGN.md section 8, *Past solves*), and the newest is the first line there.
+ */
+export async function tapNewestSolve(page: Page) {
+  await page
+    .locator('main > [data-part="file"] li[data-newest]')
+    .click({ position: { x: 30, y: 10 } });
+  const list = page.locator('dialog[data-part="solve-history"]');
+  await expect
+    .poll(() =>
+      list.evaluate((element) =>
+        (element as HTMLElement).style.getPropertyValue("--p"),
+      ),
+    )
+    .toBe("1");
+  await list
+    .locator('li[data-index="0"] > [data-action="history-show"]')
+    .click();
+}
+
+/** Opens one set of the algorithms from the sheet behind the page's set plate. */
+export async function openSet(page: Page, set: string) {
+  await action(page, "train-set-open").click();
+  const sheet = page.locator('[data-part="train-set-sheet"]');
+  await expect(sheet).toBeVisible();
+  await sheet.locator(`[data-action="train-set"][data-set="${set}"]`).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(action(page, "train-set-open")).toHaveAttribute("data-set", set);
+}
+
+/** What is set once for a drill stands in a panel behind the foot's round plate. */
+export async function inSetup(
+  page: Page,
+  work: (panel: Locator) => Promise<unknown>,
+) {
+  await action(page, "tr-setup").click();
+  const panel = page.locator('[data-part="tr-setup-panel"]');
+  await expect(panel).toBeVisible();
+  await work(panel);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+}
+
+/** The drill shows a picture of the case, or a scramble that leads to it. */
+export async function drillBy(page: Page, view: "picture" | "scramble") {
+  await inSetup(page, async (panel) => {
+    const choice = panel.locator(
+      `[data-action="train-view"][data-view="${view}"]`,
+    );
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-checked", "true");
+  });
+}
+
+/** Which cases the drill draws: those that need it, the person's own, or all. */
+export async function drawFrom(page: Page, pool: "weak" | "mine" | "all") {
+  await page.locator(`[data-action="train-pool"][data-pool="${pool}"]`).click();
+}
+
+/** The exercise in view, chosen from the one plate of the practice screen's header. */
+export async function chooseExercise(page: Page, id: string) {
+  await choose(action(page, "tr-exercise"), id);
+}
+
+/** Takes the keyboard off the control just used, so the keys are the exercise's own. */
+export async function letGo(page: Page) {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement)
+      document.activeElement.blur();
+  });
 }

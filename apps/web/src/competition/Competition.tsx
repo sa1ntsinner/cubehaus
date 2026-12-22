@@ -25,6 +25,7 @@ import { browserCallOutputs, type CallOutputs, createCaller } from "../calls";
 import { haptic } from "../feel/haptics";
 import { focusControl } from "../input/focus-intent";
 import { bindKeyboard } from "../input/keyboard";
+import { useOver } from "../input/over";
 import { bindTouch } from "../input/touch";
 import { isTouchPhone, isTouchScreen } from "../input/touch-screen";
 import { actionKey, keysFor } from "../keys/keymap";
@@ -194,6 +195,7 @@ export function Competition({
   // A long scramble, part by part (DESIGN.md section 18a): offered as on the timer, by the
   // lines it stands on here. While it is open the keys and touches are its own.
   const scrambleLine = useRef<HTMLParagraphElement>(null);
+  const surface = useRef<HTMLElement>(null);
   const long = useLongScramble(
     scrambleLine,
     run && run.stage !== "pause" ? scrambleNow(run) : null,
@@ -606,14 +608,10 @@ export function Competition({
         {words.timer}
       </Back>
       <h1>{c.title}</h1>
-      {choosing && import.meta.env.VITE_ROOMS !== "0" && (
-        <a data-look="plate" href="#/rooms">
-          {words.language === "ru" ? "Собирать вместе" : "Solve together"}
-        </a>
-      )}
     </header>
   );
 
+  useOver(surface, `${choosing} ${run?.stage}`);
   if (!loaded || (choosing && chosen === null))
     return (
       <main data-part="competition" data-look="page" data-stage="loading">
@@ -626,24 +624,6 @@ export function Competition({
       <main data-part="competition" data-look="page" data-stage="start">
         {header}
         <section data-part="comp-start" data-no-timer="">
-          <div data-part="comp-length-row">
-            <Segmented
-              part="comp-length"
-              options={LENGTHS}
-              value={length === 5 ? "5" : "1"}
-              label={c.rounds}
-              name={(each) => (each === "1" ? c.one : c.five)}
-              onChange={(each) => {
-                const next = readLength(each);
-                setLength(next);
-                keep(LENGTH_KEY, String(next));
-              }}
-              item={(each) => ({
-                "data-action": "competition-length",
-                "data-length": each,
-              })}
-            />
-          </div>
           <Choice
             value={chosen}
             data-look="menu"
@@ -659,6 +639,22 @@ export function Competition({
               </option>
             ))}
           </Choice>
+          <Segmented
+            part="comp-length"
+            options={LENGTHS}
+            value={length === 5 ? "5" : "1"}
+            label={c.rounds}
+            name={(each) => (each === "1" ? c.one : c.five)}
+            onChange={(each) => {
+              const next = readLength(each);
+              setLength(next);
+              keep(LENGTH_KEY, String(next));
+            }}
+            item={(each) => ({
+              "data-action": "competition-length",
+              "data-length": each,
+            })}
+          />
           <button
             type="button"
             data-action="competition-start"
@@ -669,6 +665,11 @@ export function Competition({
           >
             {c.start}
           </button>
+          {import.meta.env.VITE_ROOMS !== "0" && (
+            <a data-look="plate" data-action="competition-rooms" href="#/rooms">
+              {words.language === "ru" ? "Собирать вместе" : "Solve together"}
+            </a>
+          )}
         </section>
       </main>
     );
@@ -759,6 +760,7 @@ export function Competition({
 
   return (
     <main
+      ref={surface}
       data-part="competition"
       data-look="page"
       data-stage={run.stage}

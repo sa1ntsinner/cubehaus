@@ -62,9 +62,10 @@ test("the tabs are the stages, and the old addresses open their parts", async ({
   await expect(
     page.locator('[data-part="trainer-tabs"] [aria-selected="true"]'),
   ).toHaveAttribute("data-trainer", "cross");
-  await expect(
-    page.locator('[data-part="tr-stages"] [data-stage="xcross"]'),
-  ).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator('[data-action="tr-exercise"]')).toHaveAttribute(
+    "data-exercise",
+    "xcross",
+  );
   await page.evaluate(() => {
     location.hash = "#/trainers/f2l-left/practice";
   });
@@ -103,7 +104,7 @@ test("Cases: slots and last slot sets mixed by the picker, shown and graded from
   await wv.click();
   await expect(wv).toHaveAttribute("aria-pressed", "true");
   const basic = sheet.locator('[data-action="pick-group"][data-group="basic"]');
-  await expect(basic).toHaveText("F2L 41/41");
+  await expect(basic).toHaveText("F2L");
   await sheet.locator('[data-action="pick-show"][data-group="basic"]').click();
   const rows = sheet.locator('[data-part="pair-row"]');
   await expect(rows).toHaveCount(41);
@@ -115,7 +116,7 @@ test("Cases: slots and last slot sets mixed by the picker, shown and graded from
     "BR",
   ]);
   await row.locator('[data-action="pick-pair"]').click();
-  await expect(basic).toHaveText("F2L 40/41");
+  await expect(basic).toHaveAttribute("aria-pressed", "mixed");
   await row.locator('[data-action="pick-case"]').first().click();
   await expect(row.locator('[aria-pressed="true"]')).toHaveCount(1);
   await expect(row.locator('[data-action="pick-pair"]')).toHaveAttribute(
@@ -125,11 +126,11 @@ test("Cases: slots and last slot sets mixed by the picker, shown and graded from
   await page.keyboard.press("Escape");
   await expect(sheet).toHaveCount(0);
   await expect(plate).toBeFocused();
-  await expect(plate).toContainText(/\d+\/\d+/);
+  await expect(plate).toContainText(/· \d+$/);
   // Kept: a reload opens the same choice.
   await page.reload();
   await expect(page.locator('[data-action="tr-cases"]')).toContainText(
-    /\d+\/\d+/,
+    /· \d+$/,
     { timeout: 20_000 },
   );
   const scramble = page.locator('[data-part="f2l-scramble"]');
@@ -150,8 +151,11 @@ test("PLL's hand: one hand is its own set, and its old address keeps the hand", 
   await page.evaluate(() => {
     location.hash = "#/trainers/pll/practice/cube";
   });
+  const setup = page.locator('[data-action="tr-setup"]');
   const hand = page.locator('[data-action="tr-hand"]');
-  await expect(hand).toHaveAttribute("data-hand", "two", { timeout: 20_000 });
+  await expect(setup).toBeVisible({ timeout: 20_000 });
+  await setup.click();
+  await expect(hand).toHaveAttribute("data-hand", "two");
   await hand.click();
   await page
     .locator('[data-part="choice-list"] [role="option"][data-value="oh-left"]')
@@ -163,10 +167,8 @@ test("PLL's hand: one hand is its own set, and its old address keeps the hand", 
   await page.evaluate(() => {
     location.hash = "#/trainers/oh-oll-right/practice";
   });
-  await expect(page.locator('[data-action="tr-hand"]')).toHaveAttribute(
-    "data-hand",
-    "oh-right",
-  );
+  await setup.click();
+  await expect(hand).toHaveAttribute("data-hand", "oh-right");
 });
 
 test("clear starts empty, and Only this case saves just its four cards", async ({
@@ -191,7 +193,7 @@ test("clear starts empty, and Only this case saves just its four cards", async (
   ).toHaveCount(1);
   await number.locator('[data-action="pick-only"]').click();
   await expect(dialog).toHaveCount(0);
-  await expect(plate).toHaveText(/^Cards 4\//);
+  await expect(plate).toHaveText(/^Cases · 4$/);
   await page.reload();
   await plate.click();
   await expand.click();
@@ -200,5 +202,5 @@ test("clear starts empty, and Only this case saves just its four cards", async (
   ).toHaveCount(4);
   await dialog.locator('[data-action="pick-none"]').click();
   await page.keyboard.press("Escape");
-  await expect(plate).toHaveText(/^Cards 4\//);
+  await expect(plate).toHaveText(/^Cases · 4$/);
 });

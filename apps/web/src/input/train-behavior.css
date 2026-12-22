@@ -1,7 +1,17 @@
-/* The drill surface takes a hold like the timer: no scrolling, selecting or callout under
-   the finger (engineer's input CSS, kept apart from the design). */
-[data-part="train-drill"] {
+/* The drill surface takes a hold like the timer: no selecting or callout under the finger
+   (engineer's input CSS, kept apart from the design). A drag up or down scrolls whenever
+   something is taller than its room, and a hold it began is let go: with the scroll taken
+   away in every state, a tall answer left its buttons out of reach (the iPhone app,
+   2026-12-22). Only where all of it is in sight, as it should be, is there no scroll. */
+[data-part="train-drill"],
+[data-part="train-drill"] > [data-part="tr-room"] {
+  touch-action: pan-y;
+}
+[data-part="train-drill"]:has(> [data-part="tr-room"]:not([data-over])),
+[data-part="train-drill"] > [data-part="tr-room"]:not([data-over]) {
   touch-action: none;
+}
+[data-part="train-drill"] {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;

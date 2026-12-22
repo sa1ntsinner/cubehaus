@@ -137,9 +137,10 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
   ],
   "coll-01320111": [
     "F' U2 F U L F' U F U' L'",
-    "L' U2 L U2 R U' L' U L R'",
     "R' U2 R U2 L U' R' U L' R",
+    "L' U2 L U B L' U L U' B'",
     "B' U2 B U R B' U B U' R'",
+    "F R' U' R2 U' R2 U2 R2 U' R' F'",
     "L F' U' F2 U' F2 U2 F2 U' F' L'",
     "L R' F2 U' F2 U F2 U L' U' R",
     "L R2 F2 R F2 R U' R' U L' R",
@@ -147,7 +148,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "B L' U' L2 U' L2 U2 L2 U' L' B'",
     "F B' R2 U' R2 U R2 U F' U' B",
     "F U F' U F2 D F' U2 F D' F2",
-    "F' B L2 U' L2 U L2 U B' U' F",
   ],
   "coll-01320120": [
     "F' U2 F' D' F U2 F' D F2",
@@ -194,12 +194,12 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
   "coll-01320222": [
     "L R' U' R U L' U2 R' U2 R",
     "L U F' U' F L' U' F' U2 F",
-    "L' R U' L U R' U2 L' U2 L",
     "B U L' U' L B' U' L' U2 L",
     "F' B U' F U B' U2 F' U2 F",
     "F B' U' B U F' U2 B' U2 B",
     "R U B' U' B R' U' B' U2 B",
     "L F U F2 U2 F2 U F2 U F L'",
+    "L' R U' L U L R2 F2 L' F2 R",
     "R' U L U' F2 U' F2 U F2 L' R",
     "B L U L2 U2 L2 U L2 U L B'",
     "B' U F U' R2 U' R2 U R2 F' B",
@@ -229,9 +229,9 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F' L' U' L2 U2 L2 U' L2 U' L' F",
     "L U' R' U F2 U F2 U' F2 L' R",
     "L' R U R' U' L2 R' F2 R F2 L'",
+    "R' F' U' F2 U2 F2 U' F2 U' F' R",
     "B U' F' U L2 U L2 U' L2 F B'",
     "B' R' U' R2 U2 R2 U' R2 U' R' B",
-    "F U' B' U R2 U R2 U' R2 F' B",
   ],
   "coll-01321020": [
     "F2 D F' U2 F D' F' U2 F'",
@@ -281,7 +281,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F' U' F U' R2 F' U2 F U2 F R2 F'",
     "F' U2 F U2 F R' F L F L' F R",
     "L F R' F R F L' F U2 F U2 F'",
-    "L' U' L U' F2 L' U2 L U2 L F2 L'",
+    "L' U' L U' F2 R' F2 L F2 R F2 L'",
     "L' U2 L F' L F' R' F' R F2 L' F",
     "R' F2 L F2 R F2 L' F2 U' R U' R'",
     "B L F' L F L B' L U2 L U2 L'",
@@ -300,11 +300,10 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "B' R2 B' L2 B R2 B' L2 B2",
     "F L F' U2 F L' F' L U2 L'",
     "F U' L' U R2 U' L U R2 F'",
-    "F' R' F U2 F' R F R' U2 R",
     "F' U R U' L2 U R' U' L2 F",
+    "F2 L2 U R U' L2 U R' U' F2",
   ],
   "coll-01321212": [
-    "L U' R' U L' U R U R' U R",
     "R U' L' U R' U L U L' U L",
     "R' U L U' R U' L' U' L U' L'",
     "B U' F' U B' U F U F' U F",
@@ -316,6 +315,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F' L F2 R U' R' U F2 L' F2 U' F'",
     "F' U' F U' R F' U2 F U2 F R' F'",
     "L U F U2 R U R2 F' L' F R F'",
+    "L U' L' U2 L R U' L2 U R' U' L",
   ],
   "coll-01321221": [
     "L' U2 L R' U F2 U F2 U' F2 R",
@@ -361,7 +361,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
   ],
   "coll-01322022": [
     "L U2 L' U' F' L U' L' U F",
-    "R U2 R' U2 L' U R U' L R'",
     "F U2 F' U2 B' U F U' F' B",
     "B U2 B' U' L' B U' B' U L",
     "F' L U L2 U L2 U2 L2 U L F",
@@ -372,6 +371,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F B' R2 U R2 U' R2 U' B U F'",
     "F' B L2 U L2 U' L2 U' F U B'",
     "F' U' F U' F2 D' F U2 F' D F2",
+    "F2 B' R2 F' R2 F' U F U' F' B",
   ],
   "coll-01322100": [
     "F2 L2 F' R2 F L2 F' R2 F'",
@@ -459,7 +459,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
   ],
   "coll-03210012": [
     "F U2 F' R' U F U F' U' R",
-    "F' U L U' L' U' F L U2 L'",
     "F' U2 F L U' F' U' F U L'",
     "L U' F' U F U L' F' U2 F",
     "L U2 L' F' U L U L' U' F",
@@ -470,6 +469,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "B U2 B' L' U B U B' U' L",
     "B' U2 B R U' B' U' B U R'",
     "L' U B U' B' U' L B U2 B'",
+    "R U' B' U B U R' B' U2 B",
   ],
   "coll-03210021": [
     "L' U L2 D R' F2 R D' L2 U' L",
@@ -480,10 +480,10 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F' U F2 D B' R2 B D' F2 U' F",
     "B U' B2 D' F R2 F' D B2 U B'",
     "B' U B2 D F' L2 F D' B2 U' B",
+    "F2 U F' U' R U2 F U2 F' R' U F'",
     "F2 U' F U L' U2 F' U2 F L U' F",
     "L2 U L' U' F U2 L U2 L' F' U L'",
-    "L2 U' L U B' U2 L' U2 L B U' L",
-    "R2 U R' U' B U2 R U2 R' B' U R'",
+    "R2 U' R U F' U2 R' U2 R F U' R",
   ],
   "coll-03210102": [
     "L F2 R' D R' D' R2 F2 L'",
@@ -539,9 +539,10 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F L' U' F2 U' L U L' F2 U L F'",
     "F' R U F2 U R' U' R F2 U' R' F",
     "L' F U L2 U F' U' F L2 U' F' L",
-    "R F' U' R2 U' F U F' R2 U F R'",
+    "B R' U' B2 U' R U R' B2 U R B'",
   ],
   "coll-03211212": [
+    "F R2 F2 U2 F R2 F' U2 F2 R2 F'",
     "F' L2 F2 U2 F' L2 F U2 F2 L2 F",
     "L F2 L2 U2 L F2 L' U2 L2 F2 L'",
     "R' F2 R2 U2 R' F2 L' U2 L2 F2 L'",
@@ -553,7 +554,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "R U2 R2 F2 L D2 L D2 L2 F2 R",
     "B L2 B2 U2 B L2 F U2 F2 L2 F",
     "B' R2 B2 U2 B' R2 F' U2 F2 R2 F'",
-    "F R2 F2 U2 F R2 B U2 B2 R2 B",
   ],
   "oll-00000012": [
     "F R2 F L2 F' R2 F L2 F2",
@@ -640,6 +640,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "R D2 L2 U' L2 U D2 R2 U2 R",
   ],
   "oll-00001212": [
+    "F R2 F2 U2 F R2 F' U2 F2 R2 F'",
     "F U F' U F U' F' U F U2 F'",
     "F U2 F' U' F U F' U' F U' F'",
     "F' L2 F2 U2 F' L2 F U2 F2 L2 F",
@@ -647,7 +648,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F' U2 F U F' U' F U F' U F",
     "L F2 L2 U2 L F2 L' U2 L2 F2 L'",
     "L U L' U L U' L' U L U2 L'",
-    "L U' R' U L' U R U R' U R",
     "R U' L' U R' U L U L' U L",
     "R' F2 R2 U2 R' F2 L' U2 L2 F2 L'",
     "R' U L U' R U' L' U' L U' L'",
@@ -697,7 +697,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
   ],
   "oll-00110102": [
     "F U F' U' F' L F L'",
-    "F' U' F U F R' F' R",
     "L' U' L U L F' L' F",
     "L U L' U' L' B L B'",
     "R' U' R U R B' R' B",
@@ -706,6 +705,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F R F U F' R' F U' F2",
     "F U2 F2 L F L' F U2 F'",
     "F' L' F' U' F L F' U F2",
+    "F' U' F R U R' F' U F",
     "F' U2 F2 R' F' R F' U2 F",
     "F2 U F2 U' F' L F2 L' F'",
   ],
@@ -851,7 +851,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
   ],
   "oll-00111122": [
     "F' L F2 L' U2 L' U2 L F'",
-    "F' R U2 R' U2 R' F2 R F'",
     "L' F U2 F' U2 F' L2 F L'",
     "R' F R2 F' U2 F' U2 F R'",
     "L' B L2 F' L2 B' L2 F L'",
@@ -862,6 +861,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "R' F2 L2 F L2 F L R U2 L'",
     "R' U2 L R F R2 F R2 F2 L'",
     "B' R2 F2 R F2 R F B U2 F'",
+    "F' U2 F B L F2 L F2 L2 B'",
   ],
   "oll-00111200": [
     "F' L2 D' L U' L' D L2 U F",
@@ -940,12 +940,12 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "R B2 L' B' L B' R'",
     "F U2 F' U2 F' L F L'",
     "F' L F R' F2 L' F2 R",
-    "R U2 R' U2 R' F R F'",
     "R' F R F' U2 F' U2 F",
     "B' R B R' U2 R' U2 R",
     "L U2 L' U2 L' B L B'",
     "L' B L F' L2 B' L2 F",
     "B U2 B' U2 B' R B R'",
+    "F U F R' F' R2 U' R' F'",
   ],
   "oll-00112100": [
     "F' L' F R' F' L U' F U R",
@@ -1046,7 +1046,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F U F' L' B' R' U' R B L",
   ],
   "oll-01010012": [
-    "F U R' F R F' U' F'",
     "F' U' L F' L' F U F",
     "L F R U' R' U F' L'",
     "R' F' L' U L U' F R",
@@ -1058,6 +1057,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "L' U' B L' B' L U L",
     "R B L U' L' U B' R'",
     "R U B' R B R' U' R'",
+    "B U L' B L B' U' B'",
   ],
   "oll-01010021": [
     "F2 L2 F' U R U' R' F L2 F2",
@@ -1130,7 +1130,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F' R' F2 R F' U' F2 U F2",
   ],
   "oll-01010222": [
-    "F' U' F L F' L' U L F L'",
+    "F' U' F L F' U F2 U' F' L'",
     "L F U' F' U F U2 F' U' L'",
     "L' U' L F U' R U2 R' U' F'",
     "R' U' R F R' F' U F R F'",
@@ -1173,7 +1173,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
   ],
   "oll-01011122": [
     "L F U F' U' F U F' U' L'",
-    "R' F' U' F U F' U' F U R",
     "B L U L' U' L U L' U' B'",
     "B' R' U' R U R' U' R U B",
     "L' B' U' B U B' U' B U L",
@@ -1184,6 +1183,7 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F' L F' L' F U F U' R U2 R'",
     "F' U' F' L F L' F U' F' U2 F",
     "F' U2 F U F' L F' L' F U F",
+    "F2 L' U L F U' R' F R2 U2 R'",
   ],
   "oll-01011212": [
     "F R' F' L F R2 U' R' U F' L'",
@@ -1461,9 +1461,9 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "L U2 L' R U R' F' L U2 L2 U' L F",
     "L2 F2 L' F2 U' L' U2 R U L R' U2 L'",
     "R U' R F2 U R U R U' R' U' F2 R2",
+    "R2 F2 U R U R' U' R' U' F2 R' U R'",
     "B' R' U R2 U2 R' B L U' L' R U2 R'",
     "F2 R2 F' R2 U' F' U2 B U F B' U2 F'",
-    "L F2 R2 D R' D' R' F2 L' U2 R' U R",
   ],
   "pll-01321230": [
     "F2 U' L R' F2 L' R U' F2",
@@ -1614,10 +1614,10 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "L2 U2 F2 U L2 U2 L2 F2 U F2 U2 F2 L2",
     "R D' F2 R2 U' L F2 L' U R2 F2 D R'",
     "L U' L2 F2 D' R B2 R' D F2 L2 U L'",
-    "R' U R2 B2 U R' B2 R U' B2 R2 U' R",
     "B2 L2 U2 L2 U' L2 B2 U2 B2 U' L2 U2 B2",
     "B2 U2 L2 U B2 U2 B2 L2 U L2 U2 L2 B2",
     "F D' L2 F2 U' B L2 B' U F2 L2 D F'",
+    "F U' F2 R2 D' B L2 B' D R2 F2 U F'",
   ],
   "pll-03211230": [
     "F R' F' L R F' L R' F' R F L2",
@@ -1637,7 +1637,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "F U' F2 L2 U' F L2 F' U L2 F2 U F'",
     "F2 L2 U2 L2 U L2 F2 U2 F2 U L2 U2 F2",
     "F2 U2 L2 U' F2 U2 F2 L2 U' L2 U2 L2 F2",
-    "R U' R2 F2 U' R F2 R' U F2 R2 U R'",
     "R2 F2 U2 F2 U F2 R2 U2 R2 U F2 U2 R2",
     "R2 U2 F2 U' R2 U2 R2 F2 U' F2 U2 F2 R2",
     "L' D F2 L2 U R' F2 R U' L2 F2 D' L",
@@ -1646,5 +1645,6 @@ export const LL_SETUPS: Readonly<Record<string, readonly string[]>> = {
     "B2 R2 U2 R2 U R2 B2 U2 B2 U R2 U2 B2",
     "B2 U2 R2 U' B2 U2 B2 R2 U' R2 U2 R2 B2",
     "F' D R2 F2 U B' R2 B U' F2 R2 D' F",
+    "F' U F2 L2 D B' R2 B D' L2 F2 U' F",
   ],
 };

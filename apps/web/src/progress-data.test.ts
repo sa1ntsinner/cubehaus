@@ -446,10 +446,9 @@ test("daily totals and the spread follow the scope", async () => {
       { day: "2026-11-03", count: 2, dnf: 0, mean: 10495, best: 10000 },
       { day: "2026-11-04", count: 2, dnf: 1, mean: 12000, best: 12000 },
     ]);
-    // Three finite results are too few for a spread; the records are the folder's.
+    // Three finite results are too few for a spread.
     expect(model.views.spread).toBeNull();
     expect(model.views.period).toBe("all");
-    expect(model.views.records.map(({ value }) => value)).toEqual([10000]);
     expect(model.views.weekdays?.map(({ count }) => count)).toEqual([
       0, 2, 2, 0, 0, 0, 0,
     ]);

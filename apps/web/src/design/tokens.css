@@ -19,8 +19,31 @@
   --s6: 32px;
   --s7: 48px;
   --s8: 64px;
+  /* The type scale (DESIGN.md section 3): one size for one role, on every screen. */
+  --t-note: 13px;
+  --t-body: 15px;
+  --t-head: 17px;
+  --t-figure: 22px;
+  --t-title: 32px;
+  --t-big: 80px;
+  /* Three corners: a control, a row or value inside something, a surface (and its menu). */
+  --r-control: 12px;
+  --r-item: 8px;
+  --r-menu: 14px;
+  --r-surface: 22px;
   /* The least size any text is drawn at, whatever the person's sizes (+ and −). */
   --text-floor: 11px;
+}
+@media (max-width: 699px) {
+  :root {
+    --t-title: 28px;
+    --t-big: 64px;
+  }
+}
+@media (pointer: coarse) {
+  :root {
+    --t-body: 16px;
+  }
 }
 
 /* The system's text size (feel/type-size.ts, DESIGN.md section 3): `--type` is the

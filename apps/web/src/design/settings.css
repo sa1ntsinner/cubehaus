@@ -176,6 +176,13 @@
   columns: 400px 2;
   column-gap: var(--s6);
 }
+/* A page behind a row (sizes, what is shown): its name, then its rows. */
+[data-part="settings"][data-screen="page"] > h1 {
+  margin: var(--s4) 0 var(--s5);
+}
+[data-part="settings"][data-screen="page"] [data-part="settings-section"] {
+  max-width: 960px;
+}
 [data-part="settings"] [data-part="settings-group"],
 [data-part="settings"] [data-part="keymap"] {
   break-inside: avoid;
@@ -199,8 +206,7 @@
 }
 [data-part="settings"] [data-part="group-head"] h2 {
   margin: 0;
-  font: 600 calc(15px * var(--ts, 1)) / 1.3 var(--font-ui);
-  color: var(--dim);
+  font: 600 calc(17px * var(--ts, 1)) / 1.3 var(--font-ui);
 }
 /* A word at the heading's end (Sizes' Reset) is a quiet one. */
 [data-part="group-head"] > [data-look="plate"] {
@@ -237,9 +243,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s2) var(--s4);
-  min-height: 52px;
-  padding: 6px var(--s4);
-  font-size: calc(15px * var(--ts, 1));
+  min-height: 48px;
+  padding: 4px var(--s4);
+  font-size: calc(var(--t-body, 15px) * var(--ts, 1));
   line-height: 1.3;
 }
 /* A hairline between rows, from the words' edge (a rule between rows, never a line under
@@ -295,7 +301,7 @@
   justify-content: space-between;
   gap: var(--s3);
   width: 100%;
-  min-height: 52px;
+  min-height: 48px;
   margin: 0;
   padding: 6px var(--s4);
   border: 0;
@@ -357,7 +363,7 @@
 /* ---- actions ---- */
 /* A file chooser is a plate holding its field, which stays in the page for the keyboard
    and screen readers, out of sight. */
-:is([data-action="backup-restore"], [data-action="import-file"]) input {
+[data-action="import-file"] input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -367,15 +373,11 @@
   clip-path: inset(50%);
   opacity: 0;
 }
-:is([data-action="backup-restore"], [data-action="import-file"]):has(
-  input:focus-visible
-) {
+[data-action="import-file"]:has(input:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-:is([data-action="backup-restore"], [data-action="import-file"]):has(
-  input:disabled
-) {
+[data-action="import-file"]:has(input:disabled) {
   color: var(--gutter);
   cursor: default;
 }
@@ -466,6 +468,7 @@
   gap: var(--s2);
   padding-inline: var(--s4) var(--s3);
   max-width: 100%;
+  font-size: calc(15px * var(--ts, 1));
 }
 [data-action="training-open"]::after {
   content: "";
@@ -481,26 +484,27 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Colours in play: six toggle plates, each a sticker and its word, in three columns of
-   two (white over yellow), the row's own line under its name. A colour in play is on;
-   one out of play keeps its sticker faint but in its own hue. */
-[data-part="settings"] li[data-setting="crossColours"] {
-  padding-bottom: var(--s3);
-}
+/* Colours in play: six stickers in a row, each a plate; one out of play stands faint in
+   its own hue. */
 [data-part="settings"] [data-look="group"] > li > [data-part="cross-colours"] {
-  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s1);
   min-width: 0;
-  margin: 0;
+  margin-block: 0;
   padding: 0;
   border: 0;
-  display: grid;
-  grid-template-rows: repeat(2, auto);
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--s2);
 }
 [data-action="cross-colour"] {
-  width: 100%;
+  width: var(--plate-h-compact);
+  padding: 0;
+}
+[data-action="cross-colour"] > [data-part="cross-swatch"] {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  transition: opacity var(--colour-t);
 }
 /* The narrowest column (320 px, Russian): the choices in a row draw their words closer
    and the theme's pictures stand two to a line, so nothing scrolls or is cut. */
@@ -526,24 +530,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-/* A narrow column: two to a line, each colour beside its opposite. */
-@container settings-group (max-width: 440px) {
-  [data-part="settings"]
-    [data-look="group"]
-    > li
-    > [data-part="cross-colours"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: none;
-    grid-auto-flow: row;
-  }
-}
-[data-part="cross-chip"] {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s2);
-}
-[data-action="cross-colour"][aria-pressed="false"] [data-part="cross-swatch"] {
-  opacity: 0.4;
+[data-action="cross-colour"][aria-pressed="false"]
+  > [data-part="cross-swatch"] {
+  opacity: 0.35;
 }
 
 /* Splits: each part's name on a field's plate, a round minus after it. */
@@ -605,7 +594,10 @@
 
 /* ---- Appearance: the theme as pictures of the timer ---- */
 [data-part="settings"] [data-look="group"] > li[data-setting="theme"] {
-  padding: var(--s3);
+  padding-block: 0 var(--s4);
+}
+[data-part="settings"] [data-look="group"] > li[data-setting="accent"]::before {
+  display: none;
 }
 [data-part="settings"] [data-look="group"] > li > [data-part="theme-choices"] {
   flex: 1 1 100%;
@@ -672,7 +664,7 @@
    picture. */
 [data-on] > [data-part="theme-frame"] {
   box-shadow:
-    0 0 0 2px var(--line),
+    0 0 0 2px var(--ground),
     0 0 0 4px var(--on-line);
 }
 @media (hover: hover) {
@@ -741,7 +733,18 @@
   opacity: 1;
 }
 
-/* Sizes: steppers at the right edge. A row's name is short: they share its line. */
+[data-part="settings"]
+  [data-look="group"]
+  > li[data-setting="accent"]
+  > :first-child {
+  flex-basis: auto;
+}
+/* Sizes: the figure between its two steps, bare in the row. */
+[data-part="settings"] [data-look="group"] > li > [data-look="stepper"] {
+  margin-inline-end: calc(-1 * var(--s2));
+  background: none;
+  box-shadow: none;
+}
 
 /* The custom theme's colours: each its hex in mono and a round swatch plate. */
 [data-part="settings"] [data-part="theme-editor"] [data-part="theme-colour"],
@@ -952,7 +955,7 @@
 @media (pointer: coarse) {
   [data-part="settings"] [data-look="group"] > li,
   [data-row="link"] > :is(a, button) {
-    min-height: 56px;
+    min-height: 52px;
   }
 }
 /* A phone on its side: the title and the sections take less of the short screen, so the
@@ -1046,68 +1049,8 @@
   white-space: normal;
 }
 
-[data-action="customize-menus"][aria-expanded="true"] > [data-part="row-mark"] {
-  rotate: 90deg;
-}
-
-[data-action="find-setting"] {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 8px 12px;
-  margin-bottom: var(--s3);
-  border: none;
-  border-radius: var(--plate-radius);
-  background: var(--line);
-  color: var(--ink);
-  font: inherit;
-  font-size: 16px;
-}
-[data-action="find-setting"]::placeholder {
-  color: var(--dim);
-}
-[data-part="settings-body"][data-searching] [data-part="settings-sections"],
-[data-part="settings-body"][data-searching] [data-part="settings-section"] {
-  display: none;
-}
-[data-layout="sidebar"] [data-part="settings-body"][data-searching] {
-  grid-template-columns: minmax(0, 560px);
-}
-[data-part="settings-results"] {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-[data-part="settings-results"] button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-align: start;
-  width: 100%;
-  min-height: 48px;
-  padding: 10px 12px;
-  gap: 12px;
-  border: none;
-  background: none;
-  border-radius: var(--plate-radius);
-  color: var(--ink);
-  font: inherit;
-  cursor: pointer;
-}
-[data-part="settings-results"] small {
-  color: var(--dim);
-}
-@media (hover: hover) {
-  [data-part="settings-results"] button:hover {
-    background: var(--line);
-  }
-}
-[data-part="settings-results"] button:focus-visible {
-  background: var(--line);
-}
-#settings-panel [data-setting]:focus,
-[data-action="find-setting"]:focus-visible {
+/* A row the command search came for. */
+#settings-panel [data-setting]:focus {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
   border-radius: var(--plate-radius);

@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { CDPSession, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { backToTheSolve, stubClipboard } from "./helpers";
+import { backToTheSolve, chooseExercise, stubClipboard } from "./helpers";
 
 // The sweep (sweep.spec.ts) for a finger on a phone: every control of the timer's page
 // tapped, and every control of what it opened, then left each way a finger leaves (the
@@ -34,11 +34,9 @@ for (const trainer of ["xcross", "pair", "pll", "oll"]) {
     await page.goto(
       `/?state=train-learn&test-seed=29#/trainers/${trainer}/practice`,
     );
-    await page.locator('[data-action="trainer-mode"][data-mode="guide"]').tap();
+    await chooseExercise(page, "guide");
     await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
-    await page
-      .locator('[data-action="trainer-mode"][data-mode="practice"]')
-      .tap();
+    await page.goBack();
     await expect(page.locator('[data-part="tr-task"]')).toHaveAttribute(
       "data-phase",
       /^(plan|ask)$/,

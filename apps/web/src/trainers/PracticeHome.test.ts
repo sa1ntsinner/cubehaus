@@ -12,7 +12,6 @@ test.each(["ru", "en"] as const)(
       ru,
       t: trainerWords[language],
       hidden: ["pll", "oll", "today"],
-      routeOf: (id) => `#/trainers/${id}/practice`,
       weak: "Weak",
       library: "Learn",
       plan: "Plan",

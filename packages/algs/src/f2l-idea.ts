@@ -2,6 +2,7 @@ import { placePair } from "@cubehaus/scramble/f2l";
 import { f2lState, mirrorAlg } from "@cubehaus/scramble/f2l-state";
 import type { KPuzzle } from "cubing/kpuzzle";
 import { joinedAt } from "./facelets";
+import { fixedFrame, pairFrame } from "./family";
 import { parseAlg } from "./metrics";
 
 /**
@@ -260,19 +261,16 @@ export function ideaWords(facts: IdeaFacts): { en: string; ru: string } {
   return { en: line("en"), ru: line("ru") };
 }
 
-const UNBACK: Record<string, string> = { B: "R", R: "F", F: "L", L: "B" };
-
 /** A slot's algorithm as the front right algorithm it stands for. */
 export function frontRightAlg(
   alg: string,
   slot: "fr" | "fl" | "br" | "bl",
 ): string {
-  const right = slot === "fl" || slot === "bl" ? mirrorAlg(alg) : alg;
-  if (slot === "fr" || slot === "fl") return right;
-  return right
-    .split(" ")
-    .map((t) => (UNBACK[t[0] as string] ?? t[0]) + t.slice(1))
-    .join(" ");
+  const flat = pairFrame(alg).join(" ");
+  const right = slot === "fl" || slot === "bl" ? mirrorAlg(flat) : flat;
+  return slot === "fr" || slot === "fl"
+    ? right
+    : fixedFrame(`y' ${right}`).join(" ");
 }
 
 /** The note for a case's main algorithm (front right frame), or null. */

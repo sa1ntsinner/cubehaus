@@ -290,7 +290,12 @@ for (const way of [
       "true",
       { timeout: 15_000 },
     );
-    await action(page, "solve-show").first().click();
+    // Opened with the pointer: the session's best, the newest solve here.
+    await page
+      .locator('[data-part="stats-totals"] button')
+      .filter({ hasText: "8.28" })
+      .first()
+      .click();
     const win = page.locator('dialog[data-part="solve-window"]');
     await expect(win).toBeVisible();
     await win.locator('[data-action="solve-more"]').click();
@@ -553,7 +558,7 @@ test("own scramble: typed, checked, reconstructed, replayed, kept and added to t
   await scrambleReady(page);
   await page
     .locator('main [data-part="solves"] button', { hasText: "9.87" })
-    .click();
+    .press("Enter");
   await expect(solve).toBeVisible();
   await expect(
     solve.locator('[data-part="solve-window-scramble"]'),

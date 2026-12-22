@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
-import { type DailyTotal, practiceVolume } from "../day";
 import { dateFormat } from "../intl";
 import type { Keymap } from "../keys/keymap";
-import { formatAxisTime, xTicks } from "../progress-chart";
+import { formatAxisTime } from "../progress-chart";
 import type { ProgressSlot, ProgressViews } from "../progress-views";
 import type { Text } from "../text";
 import {
@@ -13,13 +12,12 @@ import {
   type LinePoint,
   type Tick,
   TipLine,
-  timeTicks,
 } from "./ProgressFigure";
 
 /*
  * The views of Progress counted in the worker (progress-views.ts), each a question and
- * one chart: how the results spread, when in the day and the week they are fastest, how
- * a sitting warms up, how steady the solves are, how the single best fell.
+ * one chart: how the results spread, when in the day and the week they are fastest and
+ * how a sitting warms up. The value that answers stands on its mark.
  */
 
 type Common = {
@@ -49,25 +47,19 @@ export function ProgressSpread({
   format: (value: number) => string;
 }) {
   const [active, setActive] = useState<number | null>(null);
-  const { bins, step, count, dnf, over, median, mean, under } = spread;
+  const { bins, step, count, dnf, over, median, mean, under, heat } = spread;
   const first = bins[0]?.start ?? 0;
   const axis = moves ? String : formatAxisTime;
+  const hues = useMemo(
+    () => [(heat[0] - first) / step, (heat[1] - first) / step] as const,
+    [heat, first, step],
+  );
   // A bar's range and how many solves it holds: `9.00–10.00: 11 solves`, never a bare
   // `9.00 · 11`, which read as a time.
   const range = (start: number) =>
     format(start + step) !== format(start)
       ? `${format(start)}–${format(start + step)}`
       : format(start);
-  const bars = useMemo(
-    () =>
-      bins.map((bin) => ({
-        count: bin.count,
-        ...(under && bin.start + step <= under.limit
-          ? { tone: "faster" as const }
-          : {}),
-      })),
-    [bins, step, under],
-  );
   const ticks = useMemo(() => {
     // Round values a readable distance apart, on the bars' own edges: 12, 13, 14, never
     // 10.5, 12, 13.5.
@@ -93,26 +85,14 @@ export function ProgressSpread({
           : ""
       }
       facts={
-        <>
-          <Fact value={format(mean)} label={labels.mean} />
-          {under && (
-            <Fact
-              value={percent(under.share)}
-              label={labels.under(axis(under.limit))}
-              tone="faster"
-            />
-          )}
-          {over > 0 && (
-            <Fact value={numbers.format(over)} label={labels.over(axis(end))} />
-          )}
-          {dnf > 0 && (
-            <Fact
-              part="progress-distribution-dnf"
-              value={percent(dnf / (count + dnf))}
-              label={labels.dnf}
-            />
-          )}
-        </>
+        dnf > 0 && (
+          <Fact
+            part="progress-distribution-dnf"
+            value={percent(dnf / (count + dnf))}
+            label={labels.dnf}
+            tone="quiet"
+          />
+        )
       }
     >
       {/* The bars' counts as text: a screen reader reads them without a pointer. */}
@@ -124,14 +104,24 @@ export function ProgressSpread({
         ))}
       </ul>
       <Bars
-        spectrum
+        spectrum={hues}
         part="progress-distribution"
-        bars={bars}
+        bars={bins}
         ticks={ticks}
+        share={
+          under
+            ? `${percent(under.share)} ${labels.under(axis(under.limit))}`
+            : undefined
+        }
         marker={{
           at: (median - first) / step,
           label: `${format(median)} ${labels.median}`,
         }}
+        beyond={
+          over > 0
+            ? `${numbers.format(over)} ${labels.over(axis(end))}`
+            : undefined
+        }
         height={240}
         tip={
           bin && (
@@ -150,7 +140,6 @@ export function ProgressSpread({
           format(median),
           format(mean),
         )}
-        format={numbers.format}
         active={active}
         onActive={setActive}
         keymap={keymap}
@@ -183,7 +172,6 @@ export function ProgressSlots({
   summary,
   format,
   keymap,
-  numbers,
   labels,
   lead,
 }: Common & {
@@ -215,6 +203,17 @@ export function ProgressSlots({
         best = index;
     return best;
   }, [slots]);
+  const slowest = useMemo(() => {
+    let worst = -1;
+    for (const [index, slot] of slots.entries())
+      if (
+        slot.mean !== null &&
+        (worst === -1 || slot.mean > (slots[worst]?.mean ?? 0))
+      )
+        worst = index;
+    return worst;
+  }, [slots]);
+  const worst = slots[slowest];
   const slot = active === null ? undefined : slots[active];
   const best = slots[fastest];
   const slotTip = slot && active !== null && (
@@ -264,12 +263,18 @@ export function ProgressSlots({
           shape="points"
           ring={fastest}
           ringLabel={best && best.mean !== null ? format(best.mean) : undefined}
+          {...(slowest >= 0 && slowest !== fastest
+            ? {
+                peak: slowest,
+                peakLabel:
+                  worst && worst.mean !== null ? format(worst.mean) : undefined,
+              }
+            : {})}
           flat={1000}
           least={best && best.mean !== null ? best.mean * 0.04 : 0}
           ticks={[]}
           height={170}
           summary={said}
-          format={formatAxisTime}
           active={active}
           onActive={setActive}
           keymap={keymap}
@@ -279,9 +284,8 @@ export function ProgressSlots({
         tip={fastest >= 0 ? undefined : slotTip}
         bars={bars}
         ticks={ticks}
-        height={84}
+        height={64}
         summary={labels.said.volume(title)}
-        format={numbers.format}
         active={active}
         onActive={setActive}
         keymap={keymap}
@@ -373,10 +377,13 @@ export function ProgressWarm({
   );
   const ticks = useMemo(
     () =>
-      [1, 5, 10, 15, 20, 25, 30]
+      [1, 10, 20, 30]
         .filter((place) => place <= warm.points.length)
-        .map((place) => ({ at: place, label: numbers.format(place) })),
-    [warm, numbers],
+        .map((place) => ({
+          at: place,
+          label: place === 1 ? labels.place(1) : numbers.format(place),
+        })),
+    [warm, numbers, labels],
   );
   const tone = (sign: string) =>
     sign === "faster" ? "faster" : sign === "slower" ? "slower" : undefined;
@@ -393,13 +400,6 @@ export function ProgressWarm({
           ? `${labels.place(active + 1)}: ${picked.label}`
           : ""
       }
-      facts={
-        <Fact
-          value={firstSolve.label}
-          label={labels.firstSolve}
-          tone={tone(firstSolve.sign)}
-        />
-      }
     >
       <Line
         tip={
@@ -414,7 +414,10 @@ export function ProgressWarm({
           )
         }
         points={points}
+        peak={0}
+        peakLabel={`${firstSolve.label} ${labels.firstSolve}`}
         rule={0}
+        ruleLabel={labels.median}
         flat={500}
         ticks={ticks}
         height={240}
@@ -422,248 +425,9 @@ export function ProgressWarm({
           labels.sittings(warm.sittings),
           firstSolve.label,
         )}
-        format={(value) =>
-          value === 0 ? "0" : signed(value).label.replace(/\.?0+$/, "")
-        }
         active={active}
         onActive={setActive}
         keymap={keymap}
-      />
-    </Chart>
-  );
-}
-
-/** How steady the solves are: the standard deviation of the last window, over the solves. */
-export function ProgressSteady({
-  steady,
-  count,
-  format,
-  keymap,
-  numbers,
-  labels,
-  height = 220,
-}: Common & {
-  steady: NonNullable<ProgressViews["steady"]>;
-  count: number;
-  format: (value: number) => string;
-  height?: number;
-}) {
-  const [active, setActive] = useState<number | null>(null);
-  const points = useMemo<LinePoint[]>(
-    () => steady.points.map(({ index, value }) => ({ x: index, y: value })),
-    [steady],
-  );
-  const first = steady.points[0];
-  const last = steady.points.at(-1);
-  const best = useMemo(() => {
-    let at = 0;
-    for (const [index, point] of steady.points.entries())
-      if (point.value < (steady.points[at]?.value ?? Infinity)) at = index;
-    return at;
-  }, [steady]);
-  const point = active === null ? undefined : steady.points[active];
-  const name = labels.sigma(steady.window);
-  return (
-    <Chart
-      id="steady"
-      title={labels.steady}
-      said={
-        point
-          ? `${name} ${format(point.value)}, ${labels.solveNo(numbers.format(point.index + 1))}`
-          : ""
-      }
-      facts={last && <Fact value={format(last.value)} label={name} />}
-    >
-      <Line
-        area
-        tip={
-          point && (
-            <>
-              <TipLine value={format(point.value)} label={name} />
-              <TipLine
-                value={labels.solveNo(numbers.format(point.index + 1))}
-                tone="quiet"
-              />
-            </>
-          )
-        }
-        points={points}
-        domain={[steady.window - 1, count - 1]}
-        ring={best}
-        flat={500}
-        least={(last?.value ?? 0) * 0.5}
-        ticks={xTicks(steady.window, count, 260, 260).map((solve) => ({
-          at: solve - 1,
-          label: numbers.format(solve),
-        }))}
-        height={height}
-        summary={labels.said.steady(
-          steady.window,
-          format(first?.value ?? 0),
-          format(last?.value ?? 0),
-        )}
-        format={formatAxisTime}
-        active={active}
-        onActive={setActive}
-        keymap={keymap}
-      />
-    </Chart>
-  );
-}
-
-/**
- * How the single best fell: a step down at every record, over the dates, from three
- * records on. The bests themselves stand as figures at the top of the page.
- */
-export function ProgressRecords({
-  records,
-  now,
-  moves,
-  format,
-  dates,
-  locale,
-  keymap,
-  numbers,
-  labels,
-  height = 170,
-}: Common & {
-  records: ProgressViews["records"];
-  now: number;
-  moves: boolean;
-  format: (value: number) => string;
-  dates: Intl.DateTimeFormat;
-  locale: string;
-  height?: number;
-}) {
-  const [active, setActive] = useState<number | null>(null);
-  const points = useMemo<LinePoint[]>(
-    () => records.map(({ startedAt, value }) => ({ x: startedAt, y: value })),
-    [records],
-  );
-  const from = records[0]?.startedAt ?? now;
-  // A history of one day still has a width to draw over.
-  const to = Math.max(now, from + 3_600_000);
-  const ticks = useMemo(
-    () => timeTicks(from, to, 4, locale),
-    [from, to, locale],
-  );
-  const record = active === null ? undefined : records[active];
-  const first = records[0];
-  const last = records.at(-1);
-  if (!first || !last || records.length < 3) return null;
-  return (
-    <Chart
-      id="records"
-      title={labels.views.records}
-      facts={
-        <Fact
-          value={numbers.format(records.length)}
-          label={labels.recordCount(records.length)}
-        />
-      }
-      said={
-        record
-          ? `${format(record.value)}, ${dates.format(record.startedAt)}`
-          : ""
-      }
-    >
-      <Line
-        part="progress-records"
-        area
-        points={points}
-        domain={[from, to]}
-        shape="step"
-        dots={records.length <= 60}
-        tone="pb"
-        flat={moves ? 1 : 1000}
-        ticks={ticks}
-        height={height}
-        tip={
-          record && (
-            <>
-              <TipLine value={format(record.value)} tone="faster" />
-              <TipLine value={dates.format(record.startedAt)} tone="quiet" />
-              <TipLine
-                value={labels.solveNo(numbers.format(record.index + 1))}
-                tone="quiet"
-              />
-            </>
-          )
-        }
-        summary={labels.said.records(
-          format(first.value),
-          format(last.value),
-          dates.format(last.startedAt),
-        )}
-        format={moves ? String : formatAxisTime}
-        active={active}
-        onActive={setActive}
-        keymap={keymap}
-      />
-    </Chart>
-  );
-}
-
-/** Keep the training load visible alongside the rolling average. */
-export function ProgressVolume({
-  totals,
-  locale,
-  labels,
-  keymap,
-  numbers,
-  ru,
-}: Common & { totals: readonly DailyTotal[]; locale: string; ru: boolean }) {
-  const [active, setActive] = useState<number | null>(null);
-  const bars = useMemo(() => practiceVolume(totals), [totals]);
-  const dates = useMemo(
-    () =>
-      dateFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }),
-    [locale],
-  );
-  const ticks = useMemo(
-    () =>
-      bars.flatMap(({ day }, index) =>
-        index === 0 || index === 13 || index === 27
-          ? [{ at: index + 0.5, label: dates.format(Date.parse(day)) }]
-          : [],
-      ),
-    [bars, dates],
-  );
-  const count = bars.reduce((sum, bar) => sum + bar.count, 0);
-  const picked = active === null ? null : bars[active];
-  const first = bars.at(0),
-    last = bars.at(-1);
-  if (!first || !last) return null;
-  const title = ru ? "Сборки за 28 дней" : "Solves in 28 days";
-  const tip = picked ? labels.solveCount(picked.count) : "";
-  return (
-    <Chart
-      id="volume"
-      title={title}
-      facts={<Fact value={numbers.format(count)} />}
-      said={picked ? `${picked.day}, ${tip}` : ""}
-    >
-      <Bars
-        bars={bars}
-        ticks={ticks}
-        volume
-        height={120}
-        summary={`${title}, ${first.day} – ${last.day}, ${labels.solveCount(count)}`}
-        format={numbers.format}
-        tip={
-          picked && (
-            <>
-              <TipLine value={tip} />
-              <TipLine
-                tone="quiet"
-                value={dates.format(Date.parse(picked.day))}
-              />
-            </>
-          )
-        }
-        keymap={keymap}
-        active={active}
-        onActive={setActive}
       />
     </Chart>
   );

@@ -282,6 +282,30 @@ it("purges for good: the trash's end removes the row on other devices, and an ol
   }
 });
 
+it("reaches a waiting edit behind a full page of unsendable changes", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await attached(db);
+    await db.batch([
+      { sql: "INSERT INTO setting VALUES ('settings.global', '[1]', 1)" },
+      {
+        sql: `WITH RECURSIVE copies(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM copies WHERE n < 499)
+          INSERT INTO sync_outbox(table_name, row_key, payload)
+          SELECT table_name, row_key, payload FROM sync_outbox CROSS JOIN copies`,
+      },
+      { sql: "INSERT INTO setting VALUES ('progress.target.333', '9000', 2)" },
+    ]);
+    expect((await outbox(db)).map((change) => change.key)).toEqual([
+      ["progress.target.333"],
+    ]);
+    expect(await db.all("SELECT count(*) AS n FROM sync_dead")).toEqual([
+      { n: 500 },
+    ]);
+  } finally {
+    await db.close();
+  }
+});
+
 it("sets aside changes that cannot be sent or stored, and the rest still syncs", async () => {
   const db = createNodeDb(":memory:");
   try {
@@ -559,6 +583,63 @@ it("sends a session rename after the device clock is corrected", async () => {
   }
 });
 
+it.each([
+  { event: "333fm", local: { moves: 30 }, remote: { moves: 31 } },
+  {
+    event: "333fm",
+    local: { moves: 2, solution: "R U" },
+    remote: { moves: 2, solution: "F L" },
+  },
+  {
+    event: "333mbf",
+    local: { cubes_solved: 3, cubes_attempted: 4 },
+    remote: { cubes_solved: 3, cubes_attempted: 5 },
+  },
+])(
+  "keeps distinct $event results with equal times on sign-in",
+  async ({ event, local, remote }) => {
+    const db = createNodeDb(":memory:");
+    try {
+      await attached(db);
+      await db.batch([
+        {
+          sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('s','Practice',?,'a',1,1)",
+          params: [event],
+        },
+        {
+          sql: "INSERT INTO solve (id, session_id, event, time_ms, scramble, started_at, input, updated_at, moves, solution, cubes_solved, cubes_attempted) VALUES ('local','s',?,3456,'R U',3000,'manual',1,?,?,?,?)",
+          params: [
+            event,
+            local.moves ?? null,
+            local.solution ?? null,
+            local.cubes_solved ?? null,
+            local.cubes_attempted ?? null,
+          ],
+        },
+      ]);
+      await apply(db, "account", {
+        cursor: 1,
+        more: false,
+        changes: [
+          {
+            table: "solve",
+            key: ["remote"],
+            stamp: `100:0:${other}`,
+            fields: { ...solveFields, event, ...remote },
+            create: true,
+          },
+        ],
+      });
+      expect(await db.all("SELECT id FROM solve ORDER BY id")).toEqual([
+        { id: "local" },
+        { id: "remote" },
+      ]);
+    } finally {
+      await db.close();
+    }
+  },
+);
+
 it("keeps both solves on first sign-in when their penalties differ", async () => {
   const db = createNodeDb(":memory:");
   try {
@@ -603,6 +684,73 @@ it("writes this device's own earlier changes when they no longer wait in the out
       changes: [{ ...session, stamp: `${Date.now()}:0:${meta.device}` }],
     });
     expect(await db.all("SELECT id FROM session")).toEqual([{ id: "s" }]);
+  } finally {
+    await db.close();
+  }
+});
+
+it("a purged import from the previous account does not block a clean account", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await attached(db);
+    await db.batch([{ sql: "INSERT INTO import_seen VALUES ('csv', 'old')" }]);
+    await startClean(db, "other-account");
+    const result = await createStore(db).importBatch({
+      source: "csv",
+      sessions: [
+        {
+          sourceKey: "1",
+          name: "Practice",
+          event: "333",
+          meta: "{}",
+          solves: [
+            {
+              timeMs: 12000,
+              plus2: 0,
+              dnf: false,
+              scramble: "R U",
+              startedAt: 3000,
+              inspectionMs: null,
+              comment: null,
+              importHash: "old",
+              importExtra: null,
+            },
+          ],
+        },
+      ],
+    });
+    expect(result).toMatchObject({ added: 1, skipped: 0 });
+  } finally {
+    await db.close();
+  }
+});
+
+it("an import receipt cannot undo changes in a clean account", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await attached(db);
+    const store = createStore(db);
+    await store.sessions.create(
+      { name: "3×3", event: "333" },
+      { starter: true },
+    );
+    const file = await store.importBatch({
+      source: "csv",
+      retireStarter: true,
+      sessions: [
+        {
+          sourceKey: "1",
+          name: "Practice",
+          event: "333",
+          meta: "{}",
+          solves: [],
+        },
+      ],
+    });
+    await startClean(db, "other-account");
+    await expect(store.undoImport(file.undoToken as string)).rejects.toThrow();
+    expect(await store.sessions.list()).toEqual([]);
+    expect(await outbox(db)).toEqual([]);
   } finally {
     await db.close();
   }

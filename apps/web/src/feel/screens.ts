@@ -464,6 +464,11 @@ function leaveTo(control: HTMLElement, from: number, speed: number) {
     // A way back that changes no address or entry (a level of state alone) is drawn
     // within a frame or two: it is not waited for as long.
     const late = setTimeout(done, control.matches("a[href]") ? 500 : 150);
+    // The level above is drawn in its place, unseen: what scrolls on it, drawn while the
+    // screen still stood off to the side, stayed blank in WebKit.
+    parts.over.style.opacity = "0";
+    for (const running of parts.over.getAnimations()) running.cancel();
+    parts.over.style.translate = "";
     control.click();
   };
   settle(parts, from, width, width, Math.max(speed, 0)).then(back, back);

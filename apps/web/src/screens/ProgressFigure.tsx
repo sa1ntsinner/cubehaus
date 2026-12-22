@@ -6,9 +6,7 @@ import {
   useId,
   useMemo,
 } from "react";
-import { dateFormat } from "../intl";
 import { actionKey, type Keymap } from "../keys/keymap";
-import { roundTicks } from "../progress-chart";
 import { Fade, finishPlot, PlotCursor, Spectrum } from "./Spectrum";
 import { useProgressSize } from "./useProgressSize";
 
@@ -21,9 +19,10 @@ import { useProgressSize } from "./useProgressSize";
  * rising), never again on new data; none of it under reduced motion (progress.css).
  */
 
-const LEFT = 44;
-const RIGHT = 12;
-const TOP = 14;
+// The plot runs from the page's left edge to its right one: the values that matter stand on
+// the marks, so no axis of values takes a margin.
+const LEFT = 0;
+const TOP = 24;
 const BOTTOM = 24;
 
 export type Scrub = {
@@ -177,8 +176,8 @@ export function TipLine({
   );
 }
 
-/** About how wide a name of the 12 px mono axis is. */
-const AXIS_CHAR = 7.3;
+/** About how wide a letter of the 12 px axis is. */
+const AXIS_CHAR = 7;
 
 /** The ticks whose names do not run into the one before: a few, never a heap. */
 export function thinTicks(
@@ -230,44 +229,6 @@ function AxisX({
   });
 }
 
-function AxisY({
-  ticks,
-  y,
-  left,
-  right,
-  format,
-}: {
-  ticks: readonly number[];
-  y: (value: number) => number;
-  left: number;
-  right: number;
-  format: (value: number) => string;
-}) {
-  return ticks.map((value) => {
-    const line = Math.floor(y(value)) + 0.5;
-    return (
-      <g key={value}>
-        <line
-          data-part="progress-grid"
-          x1={left}
-          x2={right}
-          y1={line}
-          y2={line}
-        />
-        <text
-          data-part="progress-axis"
-          x={left - 8}
-          y={line}
-          textAnchor="end"
-          dominantBaseline="middle"
-        >
-          {format(value)}
-        </text>
-      </g>
-    );
-  });
-}
-
 /**
  * Counts as bars from zero, one a slot. `ticks` and `marker` are placed in slots from the
  * left edge: 0 is the first bar's left side, 1.5 the middle of the second.
@@ -276,26 +237,29 @@ export function Bars({
   bars,
   ticks,
   marker,
+  share,
+  beyond,
   height,
   summary,
-  format,
   part,
   tip,
   spectrum,
-  volume,
   ...scrub
 }: {
-  bars: readonly { count: number; tone?: "faster" }[];
-  /** The bars stand along a scale of times: coloured from the fastest to the slowest. */
-  spectrum?: boolean;
-  volume?: boolean;
+  bars: readonly { count: number }[];
+  /** The bars stand along a scale of times: the bars the fastest and the slowest colour
+      stand at, in the bars' own units. */
+  spectrum?: readonly [number, number];
   ticks: readonly Tick[];
   /** A hairline through the plot with its value over it (the median). */
   marker?: Tick;
+  /** What part of it is fast, said over the plot's start, where the fast bars stand. */
+  share?: string | undefined;
+  /** What lies past the last bar, said over the plot's end. */
+  beyond?: string | undefined;
   height: number;
   /** The chart in a sentence, for a reader that cannot see it. */
   summary: string;
-  format: (count: number) => string;
   part?: string;
   /** What the picked bar holds, on a plate by it. */
   tip?: ReactNode;
@@ -303,13 +267,16 @@ export function Bars({
   const clip = useId().replace(/[^A-Za-z0-9-]/g, "");
   const { ref, width } = useProgressSize(true);
   const left = LEFT;
-  const right = width - RIGHT;
-  const top = marker ? TOP + 8 : TOP;
+  const right = width;
   const bottom = height - BOTTOM;
   const count = bars.length;
   const band = count > 0 ? (right - left) / count : 0;
   const most = Math.max(1, ...bars.map((bar) => bar.count));
   const x = (at: number) => left + at * band;
+  // On a narrow plot the median's line and the fast share would meet: the share takes a
+  // line of its own under it, over the bars.
+  const stacked = !!share && !!marker && x(marker.at) <= 200;
+  const top = marker ? TOP + (stacked ? 20 : 4) : 2;
   const y = (value: number) => bottom - (value / most) * (bottom - top);
   const handlers = useScrub(scrub, count, width, (px) =>
     Math.max(0, Math.min(count - 1, Math.floor((px - left) / band))),
@@ -329,23 +296,14 @@ export function Bars({
           <clipPath id={clip}>
             <rect x={left - 1} y={0} width={right - left + 2} height={bottom} />
           </clipPath>
-          {volume && (
-            <linearGradient id={`${clip}-volume`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="var(--heat-3)" />
-              <stop offset="1" stopColor="var(--heat-3)" stopOpacity=".5" />
-            </linearGradient>
-          )}
           {spectrum && (
-            <Spectrum id={`${clip}-hue`} from={[left, 0]} to={[right, 0]} />
+            <Spectrum
+              id={`${clip}-hue`}
+              from={[left + spectrum[0] * band, 0]}
+              to={[left + spectrum[1] * band + 0.01, 0]}
+            />
           )}
         </defs>
-        <AxisY
-          ticks={roundTicks(0, most, 2).filter((value) => value > 0)}
-          y={at}
-          left={left}
-          right={right}
-          format={format}
-        />
         <g data-part="progress-rise" clipPath={`url(#${clip})`}>
           {bars.map((bar, index) => {
             // A slot with solves is never a bar too low to see.
@@ -356,15 +314,8 @@ export function Bars({
                 // biome-ignore lint/suspicious/noArrayIndexKey: a bar is its place
                 key={index}
                 data-count={bar.count}
-                data-tone={bar.tone}
                 data-spectrum={spectrum ? "" : undefined}
-                style={
-                  spectrum
-                    ? { fill: `url(#${clip}-hue)` }
-                    : volume && index !== count - 1
-                      ? { fill: `url(#${clip}-volume)` }
-                      : undefined
-                }
+                style={spectrum ? { fill: `url(#${clip}-hue)` } : undefined}
                 x={left + index * band + gap / 2}
                 width={Math.max(1, band - gap)}
                 y={bottom - tall}
@@ -390,13 +341,11 @@ export function Bars({
     bottom,
     clip,
     count,
-    format,
     gap,
     most,
     radius,
     right,
     spectrum,
-    volume,
     top,
   ]);
   return (
@@ -440,13 +389,13 @@ export function Bars({
               data-part="progress-marker"
               x1={Math.round(x(marker.at)) + 0.5}
               x2={Math.round(x(marker.at)) + 0.5}
-              y1={top - 4}
+              y1={top - (stacked ? 24 : 4)}
               y2={bottom}
             />
             <text
               data-part="progress-marker-label"
               x={x(marker.at)}
-              y={top - 9}
+              y={top - (stacked ? 29 : 9)}
               textAnchor={
                 x(marker.at) - left < 60
                   ? "start"
@@ -459,6 +408,23 @@ export function Bars({
             </text>
           </>
         )}
+        {drawing && share && (
+          <text data-part="progress-share" x={left} y={top - 9}>
+            {share}
+          </text>
+        )}
+        {drawing &&
+          beyond &&
+          (!marker || stacked || right - x(marker.at) > 180) && (
+            <text
+              data-part="progress-axis"
+              x={right}
+              y={top - 9}
+              textAnchor="end"
+            >
+              {beyond}
+            </text>
+          )}
         {drawing && (
           <AxisX ticks={ticks} x={x} y={height - 6} left={left} right={right} />
         )}
@@ -472,30 +438,64 @@ export function Bars({
   );
 }
 
+/** A mark's value is set from the plot's edge inward, so it is never cut. */
+const anchorAt = (x: number, left: number, right: number) =>
+  x - left < 24 ? "start" : right - x < 24 ? "end" : "middle";
+
+/**
+ * Where the level's name starts: under the level or over it, the first place from the left
+ * the line leaves clear, else the clearest. `at` is the line as pixels, left to right.
+ */
+function ruleSpot(
+  at: readonly { x: number; y: number }[],
+  level: number,
+  left: number,
+  right: number,
+) {
+  const long = 64;
+  let best = { x: left, y: level + 18, room: -1 };
+  for (let x = left; x <= Math.max(left, right - long); x += 16)
+    for (const y of [level + 18, level - 8]) {
+      let room = Infinity;
+      for (let px = x; px <= x + long; px += 4) {
+        const next = at.findIndex((point) => point.x >= px);
+        const b = at[next];
+        const a = at[next - 1] ?? b;
+        if (!a || !b) continue;
+        const share = b.x === a.x ? 0 : (px - a.x) / (b.x - a.x);
+        // Measured from the middle of the letters.
+        room = Math.min(room, Math.abs(a.y + (b.y - a.y) * share - (y - 4)));
+      }
+      if (room > 11) return { x, y };
+      if (room > best.room) best = { x, y, room };
+    }
+  return best;
+}
+
 export type LinePoint = { x: number; y: number | null };
 
 /**
- * One line over a real y axis, scaled to its own range so a real difference shows: the
- * slower (or larger) value up, as the trend has it. `step` holds a value until the next
- * point (records); `dots` marks every point; `points` is the marks alone, for slots that
- * do not follow one another as solves do (hours, weekdays).
+ * One line scaled to its own range so a real difference shows: the slower value up, as the
+ * trend has it. The values that matter stand on their marks (`ring`, `peak`), so there is
+ * no axis of values. `dots` marks every point; `points` is the marks alone, for slots
+ * that do not follow one another as solves do (hours, weekdays).
  */
 export function Line({
   points,
   domain,
   shape = "line",
   dots = false,
-  tone = "trend",
   ring,
   ringLabel,
+  peak,
+  peakLabel,
   rule,
-  include,
+  ruleLabel,
   flat,
   least = 0,
   ticks,
   height,
   summary,
-  format,
   part,
   area = false,
   tip,
@@ -504,17 +504,17 @@ export function Line({
   points: readonly LinePoint[];
   /** The x axis from and to; else the points' own first and last. */
   domain?: readonly [number, number];
-  shape?: "line" | "step" | "points";
+  shape?: "line" | "points";
   dots?: boolean;
-  /** `trend`: green where it is fastest, grey where slowest. `pb`: a record's colour. */
-  tone?: "trend" | "pb";
   /** The point that is the best of the line, ringed, with its value by it. */
   ring?: number;
   ringLabel?: string | undefined;
-  /** A level drawn across the plot (zero, a target). */
+  /** The slowest point, or another worth its value, written over it. */
+  peak?: number;
+  peakLabel?: string | undefined;
+  /** A level drawn across the plot (zero), and what it is. */
   rule?: number;
-  /** Values the y axis must hold beside the points'. */
-  include?: readonly number[];
+  ruleLabel?: string;
   /** What a flat line is padded by, in the values' unit. */
   flat: number;
   /** The least the y axis spans, so a hair's difference is not drawn as a cliff. */
@@ -522,7 +522,6 @@ export function Line({
   ticks: readonly Tick[];
   height: number;
   summary: string;
-  format: (value: number) => string;
   part?: string;
   /** The plot under the line filled, the line's colour fading to nothing at the floor. */
   area?: boolean;
@@ -532,7 +531,7 @@ export function Line({
   const id = useId().replace(/[^A-Za-z0-9-]/g, "");
   const { ref, width } = useProgressSize(true);
   const left = LEFT;
-  const right = width - RIGHT;
+  const right = width;
   const top = TOP;
   const bottom = height - BOTTOM;
   const plot = useMemo(() => {
@@ -546,12 +545,9 @@ export function Line({
     if (!Number.isFinite(low) || right - left < 24) return null;
     const fastest = low;
     const slowest = high;
-    for (const value of [
-      ...(include ?? []),
-      ...(rule === undefined ? [] : [rule]),
-    ]) {
-      low = Math.min(low, value);
-      high = Math.max(high, value);
+    if (rule !== undefined) {
+      low = Math.min(low, rule);
+      high = Math.max(high, rule);
     }
     if (high - low < least) {
       const middle = (high + low) / 2;
@@ -577,34 +573,23 @@ export function Line({
       runStart = null;
     };
     let drawn = 0;
-    let held: number | null = null;
     for (const point of points) {
       if (point.y === null) {
         if (drawn === 1) commands.push("h0");
         drawn = 0;
-        held = null;
         close();
         continue;
       }
       const px = x(point.x);
       const py = y(point.y);
-      if (shape === "step" && held !== null) {
-        commands.push(`H${px}`);
-        fill.push(`H${px}`);
-      }
       commands.push(`${drawn++ ? "L" : "M"}${px} ${py}`);
       if (runStart === null) {
         runStart = px;
         fill.push(`M${px} ${py}`);
       } else fill.push(`L${px} ${py}`);
       runEnd = px;
-      held = py;
     }
-    if (shape === "step" && held !== null) {
-      commands.push(`H${right}`);
-      fill.push(`H${right}`);
-      runEnd = right;
-    } else if (drawn === 1) commands.push("h0");
+    if (drawn === 1) commands.push("h0");
     close();
     return {
       x,
@@ -613,10 +598,8 @@ export function Line({
       fill: fill.join(" "),
       fastest,
       slowest,
-      low: low - pad,
-      high: high + pad,
     };
-  }, [points, domain, include, rule, flat, least, shape, right, bottom]);
+  }, [points, domain, rule, flat, least, right, bottom]);
   const handlers = useScrub(scrub, points.length, width, (px) => {
     if (!plot) return 0;
     let nearest = 0;
@@ -633,6 +616,18 @@ export function Line({
   const drawing = useMemo(() => {
     if (!plot) return null;
     const best = ring === undefined ? undefined : points[ring];
+    const slow = peak === undefined ? undefined : points[peak];
+    const named =
+      rule !== undefined && ruleLabel
+        ? ruleSpot(
+            points.flatMap(({ x, y }) =>
+              y === null ? [] : [{ x: plot.x(x), y: plot.y(y) }],
+            ),
+            plot.y(rule),
+            left,
+            right,
+          )
+        : null;
     return (
       <>
         <defs>
@@ -652,13 +647,6 @@ export function Line({
             />
           )}
         </defs>
-        <AxisY
-          ticks={roundTicks(plot.low, plot.high, height < 150 ? 3 : 4)}
-          y={plot.y}
-          left={left}
-          right={right}
-          format={format}
-        />
         {rule !== undefined && (
           <line
             data-part="progress-rule"
@@ -667,6 +655,11 @@ export function Line({
             y1={Math.floor(plot.y(rule)) + 0.5}
             y2={Math.floor(plot.y(rule)) + 0.5}
           />
+        )}
+        {named && (
+          <text data-part="progress-axis" x={named.x} y={named.y}>
+            {ruleLabel}
+          </text>
         )}
         <g data-part="progress-draw">
           {area && shape !== "points" && plot.fill && (
@@ -680,7 +673,6 @@ export function Line({
           {shape !== "points" && (
             <path
               data-part="progress-path"
-              data-tone={tone}
               stroke={`url(#${id})`}
               fill="none"
               d={plot.path}
@@ -692,7 +684,6 @@ export function Line({
                 point.y !== null && (
                   <circle
                     data-part="progress-dot"
-                    data-tone={tone}
                     key={point.x}
                     r={shape === "points" ? 4 : 2.5}
                     data-shape={shape}
@@ -723,18 +714,24 @@ export function Line({
                     ? plot.y(best.y) + 19
                     : plot.y(best.y) - 10
                 }
-                textAnchor={
-                  plot.x(best.x) - left < 24
-                    ? "start"
-                    : right - plot.x(best.x) < 24
-                      ? "end"
-                      : "middle"
-                }
+                textAnchor={anchorAt(plot.x(best.x), left, right)}
               >
                 {ringLabel}
               </text>
             )}
           </>
+        )}
+        {slow && slow.y !== null && peakLabel && (
+          <text
+            data-part="progress-peak"
+            x={plot.x(slow.x)}
+            // Over its point where that is the line's top; else over the whole line,
+            // which may rise beside it.
+            y={slow.y === plot.slowest ? plot.y(slow.y) - 11 : TOP - 11}
+            textAnchor={anchorAt(plot.x(slow.x), left, right)}
+          >
+            {peakLabel}
+          </text>
         )}
         <AxisX
           ticks={ticks}
@@ -747,19 +744,20 @@ export function Line({
     );
   }, [
     plot,
-    tone,
     shape,
     id,
     area,
     height,
     right,
     bottom,
-    format,
     rule,
+    ruleLabel,
     dots,
     points,
     ring,
     ringLabel,
+    peak,
+    peakLabel,
     ticks,
   ]);
   const picked = scrub.active === null ? undefined : points[scrub.active];
@@ -807,52 +805,4 @@ export function Line({
       )}
     </figure>
   );
-}
-
-const DAY = 86_400_000;
-
-/**
- * Names for a time axis from `from` to `to`, `most` at the most: days, then weeks, months,
- * quarters and years, whichever is the finest that fits. A January is named by its year.
- */
-export function timeTicks(
-  from: number,
-  to: number,
-  most: number,
-  locale: string,
-): Tick[] {
-  const span = to - from;
-  if (!(span > 0)) return [];
-  const limit = Math.max(2, most);
-  const dayName = dateFormat(locale, {
-    day: "numeric",
-    month: "short",
-  });
-  const monthName = dateFormat(locale, { month: "short" });
-  for (const days of [1, 7, 14]) {
-    if (span / (days * DAY) > limit) continue;
-    const ticks: Tick[] = [];
-    const first = new Date(from);
-    first.setHours(24, 0, 0, 0);
-    for (const at = first; at.getTime() <= to; at.setDate(at.getDate() + days))
-      ticks.push({ at: at.getTime(), label: dayName.format(at) });
-    return ticks;
-  }
-  for (const months of [1, 3, 6, 12, 24, 60, 120]) {
-    if (span / (months * 30.44 * DAY) > limit) continue;
-    const ticks: Tick[] = [];
-    const start = new Date(from);
-    const at = new Date(start.getFullYear(), 0, 1);
-    while (at.getTime() < from) at.setMonth(at.getMonth() + months);
-    for (; at.getTime() <= to; at.setMonth(at.getMonth() + months))
-      ticks.push({
-        at: at.getTime(),
-        label:
-          at.getMonth() === 0
-            ? String(at.getFullYear())
-            : monthName.format(at).replace(/\./g, ""),
-      });
-    return ticks;
-  }
-  return [];
 }

@@ -72,6 +72,17 @@ type Trick = {
 
 /** The model's weights, in milliseconds. One place, so the calibration has one thing to tune. */
 export const WEIGHTS = {
+  // Between pairs a front/back reach hides the next slot. A y at the
+  // boundary can overlap lookahead, and a wide R keeps the wrist grip.
+  pair: {
+    front: 46,
+    back: 48,
+    left: 10,
+    wideRight: -8,
+    regrip: 14,
+    rotation: [140, 62, 62],
+    view: 36,
+  },
   wrist: 68,
   wristDouble: 124,
   wide: 10,
@@ -562,6 +573,7 @@ const AXIS: Record<string, string> = {
 };
 
 type Profile = {
+  pair: boolean;
   cube: number;
   oneHand: Hand | null;
   table: boolean;
@@ -586,6 +598,7 @@ function profileOf(set: ScoreSet, table: boolean): Profile {
         : 3;
   return {
     cube,
+    pair: set.startsWith("f2l"),
     oneHand,
     table,
     view:
@@ -622,6 +635,12 @@ function choices(t: Token, p: Profile): (Trick & { hand: Hand })[] {
   // A big cube's wide turn is the 3×3's, heavier; its inner layer alone is a slice.
   let face = t.face;
   let extra = 0;
+  if (p.pair) {
+    if (upper === "F") extra = W.pair.front;
+    if (upper === "B") extra = W.pair.back;
+    if (upper === "L") extra = W.pair.left;
+    if (face === "r") extra = W.pair.wideRight;
+  }
   let risk = 0;
   if (big) {
     if (t.inner) {
@@ -688,7 +707,10 @@ function run(tokens: readonly Token[], p: Profile): Path {
       if (!prior || total(path) < total(prior)) next.set(key, path);
     };
     if (t.rotation) {
-      const price = W.rotation[t.face] as readonly [number, number, number];
+      const price =
+        p.pair && t.face === "y"
+          ? W.pair.rotation
+          : (W.rotation[t.face] as readonly [number, number, number]);
       const ms =
         (price[t.place === "first" ? 1 : t.place === "last" ? 2 : 0] +
           (t.q === 2 ? W.rotationDouble : 0)) *
@@ -698,7 +720,7 @@ function run(tokens: readonly Token[], p: Profile): Path {
       const view =
         p.final && t.place === "last"
           ? 0
-          : W.rotationView[p.view] *
+          : (p.pair ? W.pair.view : W.rotationView[p.view]) *
             (t.face === "x" && p.view !== "slots" ? 0.4 : 1);
       for (const path of paths)
         keep({
@@ -742,6 +764,7 @@ function run(tokens: readonly Token[], p: Profile): Path {
           const hidden =
             !p.oneHand && path.hand !== o.hand && path.hand !== "both";
           regrips++;
+          if (p.pair) ms += W.pair.regrip;
           if (hidden) {
             ms +=
               (path.kind === "wrist"
@@ -791,7 +814,9 @@ function run(tokens: readonly Token[], p: Profile): Path {
         // A view of the other slots: turns of the back and wide turns cover them.
         const flow =
           p.view === "slots" &&
-          (axis === "z" || t.depth > 1 || "MES".includes(t.face))
+          (axis === "z" ||
+            (t.depth > 1 && !(p.pair && t.face === "r")) ||
+            "MES".includes(t.face))
             ? t.face.toUpperCase() === "F"
               ? 4
               : 12

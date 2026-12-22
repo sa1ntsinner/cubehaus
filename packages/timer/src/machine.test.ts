@@ -213,6 +213,67 @@ test("uses the fixed default config", () => {
   });
 });
 
+test("decimal input timestamps keep an exact 60 ms solve at the minimum", () => {
+  const running = run(
+    [
+      ["press", 0],
+      ["release", 70.2],
+    ],
+    0,
+  ).state;
+  const config = { ...DEFAULT_TIMER_CONFIG, minSolveMs: 60 };
+  const stop = (at: number) =>
+    reduceTimer(running, { type: "press", at }, config);
+  expect(stop(130.2).effects).toMatchObject([{ type: "solve", timeMs: 60 }]);
+  expect(stop(130.199).effects).toEqual([{ type: "tooShort", timeMs: 59 }]);
+  expect(
+    reduceTimer(running, { type: "cancel", at: 130.2 }, config).effects,
+  ).toMatchObject([{ type: "discarded", kept: { timeMs: 60 } }]);
+});
+
+test("the full hold starts at decimal timestamp boundaries", () => {
+  expect(
+    run([
+      ["press", 230.3],
+      ["release", 530.3],
+    ]).state.phase,
+  ).toBe("running");
+});
+
+test("two split presses exactly 250 ms apart are not bounce", () => {
+  const config = { ...DEFAULT_TIMER_CONFIG, splitNames: ["A", "B"] };
+  const running = reduceTimer(
+    createTimerState(),
+    { type: "activate", at: 30.3 },
+    config,
+  ).state;
+  const first = reduceTimer(running, { type: "press", at: 280.3 }, config);
+  expect(
+    reduceTimer(first.state, { type: "press", at: 530.3 }, config).effects,
+  ).toMatchObject([
+    {
+      type: "solve",
+      timeMs: 500,
+      splits: [{ durationMs: 250 }, { durationMs: 250 }],
+    },
+  ]);
+});
+
+test("inspection counts the full 15 seconds at decimal timestamp boundaries", () => {
+  const inspecting = {
+    ...createTimerState(),
+    phase: "inspecting" as const,
+    inspectionStartedAt: 8400.1,
+  };
+  const began = reduceTimer(inspecting, { type: "deviceStart", at: 23400.1 });
+  expect(began.state.inspectionMs).toBe(15000);
+  const held = reduceTimer(inspecting, { type: "press", at: 23000 });
+  const running = reduceTimer(held.state, { type: "release", at: 23400.1 });
+  expect(
+    reduceTimer(running.state, { type: "press", at: 30000 }).effects,
+  ).toMatchObject([{ plus2: 1 }]);
+});
+
 test("floors fractional elapsed milliseconds in both state and effect", () => {
   const result = run([
     ["press", 0],

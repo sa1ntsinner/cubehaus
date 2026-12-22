@@ -51,8 +51,10 @@ test.each(["en", "ru"] as const)(
       }),
     );
     expect(html.match(/data-action="average-solve"/g)).toHaveLength(5);
-    expect(html).toContain("(DNF)");
-    expect(html).toContain("10.55+");
+    // Read as text: the brackets and the + are spans of their own (they hang outside).
+    const read = html.replace(/<[^>]*>/g, "");
+    expect(read).toContain("(DNF)");
+    expect(read).toContain("10.55+");
     expect(html).not.toContain("data-possible");
   },
 );

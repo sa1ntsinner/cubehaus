@@ -185,6 +185,45 @@ function validValue(kind: Kind | undefined, data: unknown) {
   return typeof data === "number" && Number.isSafeInteger(data);
 }
 
+// Match the SQLite CHECK constraints for both complete rows and partial edits.
+// Otherwise the server can acknowledge a change no device can apply.
+function withinLimits(field: string, value: unknown) {
+  switch (field) {
+    case "time_ms":
+    case "plus2":
+    case "exec_ms":
+    case "recog_ms":
+      return value === null || (typeof value === "number" && value >= 0);
+    case "dnf":
+    case "missed":
+    case "split":
+      return value === 0 || value === 1;
+    case "auf":
+      return typeof value === "number" && value >= 0 && value <= 3;
+    case "mode":
+      return value === "picture" || value === "scramble";
+    case "grade":
+      return (
+        value === "again" ||
+        value === "hard" ||
+        value === "good" ||
+        value === "easy"
+      );
+    case "cross_colour":
+      return (
+        value === null ||
+        value === "white" ||
+        value === "yellow" ||
+        value === "green" ||
+        value === "blue" ||
+        value === "red" ||
+        value === "orange"
+      );
+    default:
+      return true;
+  }
+}
+
 export type Table = keyof typeof tables;
 export const tableNames = Object.keys(tables) as Table[];
 export type Change = Edit & { table: Table; key: string[]; create?: true };
@@ -340,7 +379,9 @@ export function validChange(
     !Array.isArray(change.fields) &&
     Object.entries(change.fields).every(
       ([field, data]) =>
-        Object.hasOwn(types, field) && validValue(types[field], data),
+        Object.hasOwn(types, field) &&
+        validValue(types[field], data) &&
+        withinLimits(field, data),
     ) &&
     (change.table !== "activity" ||
       (deleted != null

@@ -78,7 +78,7 @@ test.each(["ru", "en"] as const)(
     expect(html.match(/data-part="pair-row"/g)).toHaveLength(41);
     expect(html.match(/data-action="pick-case"/g)).toHaveLength(164);
     expect(html).toContain('aria-label="F2L 41, BR, ');
-    expect(html).toContain("F2L 1/41");
+    expect(html).toMatch(/aria-pressed="mixed"[^>]*>F2L</);
   },
 );
 

@@ -15,6 +15,7 @@ import {
   migrate,
   SplitError,
   type Store,
+  starterKey,
 } from "./index";
 import { createNodeDb } from "./node-db";
 
@@ -558,6 +559,77 @@ function cubeTimePlan(
   };
 }
 
+test.each(["local", "imported"])(
+  "import keeps a different score in the same second (%s history)",
+  async (kind) => {
+    const sessions = [];
+    for (const [event, original, incoming] of [
+      ["333fm", { moves: 22 }, { moves: 25 }],
+      [
+        "333mbf",
+        { cubesSolved: 2, cubesAttempted: 3 },
+        { cubesSolved: 3, cubesAttempted: 3 },
+      ],
+    ] as const) {
+      const { id } = await store.sessions.create({ event, name: event });
+      const timeMs = event === "333fm" ? 0 : 10_000;
+      const current = solve(event, 10_123, {
+        event,
+        sessionId: id,
+        timeMs,
+        ...original,
+      });
+      await store.solves.add(current);
+      if (kind === "imported")
+        await db.batch([
+          {
+            sql: "UPDATE solve SET import_source='pending', import_hash=id WHERE id=?",
+            params: [current.id],
+          },
+        ]);
+      const draft = cubeTimePlan("cubetime", [
+        { timeMs, ...incoming, importHash: `${event}-new` },
+        { timeMs, ...original, importHash: `${event}-original` },
+      ]).sessions[0];
+      if (!draft) throw new Error("Missing session");
+      sessions.push({ ...draft, event, sourceKey: event });
+    }
+    const plan: ImportPlan = { source: "csv", sessions };
+    const preview = await store.reviewImport(plan);
+    expect(preview.sessions.map((session) => session.added)).toEqual([1, 1]);
+    expect(await store.importBatch(plan)).toMatchObject({
+      added: 2,
+      skipped: 2,
+    });
+    expect(
+      await db.all(
+        "SELECT moves, cubes_solved FROM solve WHERE import_source='csv' ORDER BY event",
+      ),
+    ).toEqual([
+      { moves: 25, cubes_solved: null },
+      { moves: null, cubes_solved: 3 },
+    ]);
+  },
+);
+
+test("a later exact ID match cannot also cover an earlier equal CSV row", async () => {
+  await store.solves.add(solve("existing", 10_123));
+  const file = {
+    ...cubeTimePlan("cubetime", [
+      { sourceId: "new", startedAt: 10_100 },
+      { sourceId: "existing", startedAt: 10_123 },
+    ]),
+    source: "csv",
+  };
+  expect(await store.reviewImport(file)).toMatchObject({
+    added: 1,
+    skipped: 1,
+  });
+  expect(await store.importBatch(file)).toMatchObject({ added: 1, skipped: 1 });
+  expect(await store.solves.count(sessionId)).toBe(2);
+  expect(await store.importBatch(file)).toMatchObject({ added: 0, skipped: 2 });
+});
+
 test("one history through the CSV and the csTimer route is imported once, in either order", async () => {
   const clean = { timeMs: 11000, startedAt: 10_123 };
   const dnf = { timeMs: 12000, startedAt: 20_456 };
@@ -675,6 +747,51 @@ test("two equal solves on both CubeTime routes stay two", async () => {
   expect((await store.solves.series(target)).values).toEqual(
     new Float64Array([Infinity, Infinity]),
   );
+});
+
+test("reimporting an empty session in the trash does not recreate it", async () => {
+  const file = cubeTimePlan("cubetime", []);
+  const first = await store.importBatch(file);
+  await store.sessions.remove(first.sessionIds[0] as string);
+  expect(await store.importBatch(file)).toMatchObject({
+    sessions: 0,
+    sessionIds: [null],
+  });
+});
+
+test("an import rolls back when another writer trashes the destination before the batch", async () => {
+  const first = await store.importBatch(cubeTimePlan("cubetime", [{}]));
+  const other = createStore({
+    ...db,
+    async batch(statements) {
+      await store.sessions.remove(first.sessionIds[0] as string);
+      await db.batch(statements);
+    },
+  });
+  await expect(
+    other.importBatch(cubeTimePlan("cubetime", [{}, { startedAt: 20_000 }])),
+  ).rejects.toThrow();
+  expect(await db.all("SELECT started_at FROM solve")).toEqual([
+    { started_at: 10_123 },
+  ]);
+});
+
+test("new rows in a repeat import survive expiry of its trashed session", async () => {
+  const first = await store.importBatch(cubeTimePlan("cubetime", [{}]));
+  const old = first.sessionIds[0] as string;
+  await store.sessions.remove(old);
+  const file = cubeTimePlan("cubetime", [{}, { startedAt: 20_000 }]);
+  const preview = await store.reviewImport(file);
+  const result = await store.importBatch(file);
+  await store.trash.expire(clock + 30 * day);
+  expect(await db.all("SELECT started_at FROM solve")).toEqual([
+    { started_at: 20_000 },
+  ]);
+  expect(preview.sessions).toMatchObject([
+    { target: null, create: true, added: 1, here: 1 },
+  ]);
+  expect(result.sessionIds[0]).not.toBe(old);
+  expect(await store.importBatch(file)).toMatchObject({ added: 0, skipped: 2 });
 });
 
 test("expired imports and timed solves never come back with a repeat import", async () => {
@@ -1874,6 +1991,74 @@ test("an old solve's comment reads as before, a hand-written last line `#oll` as
     comment: "bad last layer",
     mark: "oll",
   });
+});
+
+test("the starter stays when it already has session settings", async () => {
+  const starter = await store.sessions.create(
+    { name: "3×3", event: "333" },
+    { starter: true },
+  );
+  await store.settings.set(`settings.session.${starter.id}`, "{}");
+  const result = await store.importBatch({
+    ...cubeTimePlan("cubetime", [{}]),
+    retireStarter: true,
+  });
+  expect(result.removedStarter).toBe(false);
+  expect(await store.sessions.list()).toContainEqual(starter);
+});
+
+test("an import keeps the starter if another writer adopts it before the batch", async () => {
+  const starter = await store.sessions.create(
+    { name: "3×3", event: "333" },
+    { starter: true },
+  );
+  const other = createStore({
+    ...db,
+    async batch(statements) {
+      await store.sessions.adopt(starter.id);
+      await db.batch(statements);
+    },
+  });
+  const result = await other.importBatch({
+    ...cubeTimePlan("cubetime", [{}]),
+    retireStarter: true,
+  });
+  expect(result.removedStarter).toBe(false);
+  expect(await store.sessions.list()).toContainEqual(starter);
+});
+
+test("undoing a file restores the generated session it retired with its original ID", async () => {
+  const starter = await store.sessions.create(
+    { name: "3×3", event: "333" },
+    { starter: true },
+  );
+  const before = await store.sessions.list();
+  const result = await store.importBatch({
+    ...cubeTimePlan("cubetime", [{}]),
+    retireStarter: true,
+  });
+  expect(result.removedStarter).toBe(true);
+  await store.undoImport(result.undoToken as string);
+  expect(await store.sessions.list()).toEqual(before);
+  expect(await store.settings.get(starterKey)).toBe(starter.id);
+});
+
+test("undo leaves a replacement starter alone", async () => {
+  await store.sessions.create({ name: "3×3", event: "333" }, { starter: true });
+  const result = await store.importBatch({
+    ...cubeTimePlan("cubetime", [{}]),
+    retireStarter: true,
+  });
+  const next = await store.sessions.create(
+    { name: "New", event: "333" },
+    { starter: true },
+  );
+  await store.undoImport(result.undoToken as string);
+  expect((await store.sessions.list()).map(({ id }) => id)).toEqual([
+    sessionId,
+    next.id,
+  ]);
+  expect(await store.settings.get(starterKey)).toBe(next.id);
 });
 
 test("undo import keeps edits, repeat parents and later manual solves, even after reimport", async () => {

@@ -33,7 +33,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 5,
           "score": 25
-        }
+        },
+        "setup": "Rw U2 Rw U2 Rw' U2 Rw U2 Lw' U2 Rw U2 Rw' U2 Rw' x' U2 Rw'"
       },
       {
         "moves": "Rw2 B2 Rw' U2 Rw' U2 x' U2 Rw' U2 Rw U2 Rw' U2 Rw2 U2 x",
@@ -46,7 +47,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 25
-        }
+        },
+        "setup": "Rw U2 Rw U2 Rw' U2 Rw U2 Lw' U2 Rw U2 Rw' U2 Rw' x' U2 Rw'"
       },
       {
         "moves": "2R' U2 2L F2 2L' F2 2R2 U2 2R U2 2R' U2 F2 2R2 F2",
@@ -59,7 +61,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 2,
           "regrips": 8,
           "score": 29.5
-        }
+        },
+        "setup": "Rw U2 Rw U2 Rw' U2 Rw U2 Lw' U2 Rw U2 Rw' U2 Rw' x' U2 Rw'"
       },
       {
         "moves": "2R2 B2 U2 2L U2 2R' U2 2R U2 F2 2R F2 2L' B2 2R2",
@@ -72,7 +75,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 2,
           "regrips": 9,
           "score": 30.5
-        }
+        },
+        "setup": "Rw U2 Rw U2 Rw' U2 Rw U2 Lw' U2 Rw U2 Rw' U2 Rw' x' U2 Rw'"
       },
       {
         "moves": "Rw2 B2 U2 Lw U2 Rw' U2 Rw U2 F2 Rw F2 Lw' B2 Rw2",
@@ -85,7 +89,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 2,
           "regrips": 9,
           "score": 30.5
-        }
+        },
+        "setup": "Rw U2 Rw U2 Rw' U2 Rw U2 Lw' U2 Rw U2 Rw' U2 Rw' x' U2 Rw'"
       }
     ],
     "recognise": null,
@@ -127,7 +132,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 3,
           "regrips": 0,
           "score": 10
-        }
+        },
+        "setup": "Uw2 2R2 Uw2 2R2 U2 2R2"
       },
       {
         "moves": "Uw2 Rw2 U2 2R2 U2 Rw2 Uw2",
@@ -140,7 +146,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 9.5
-        }
+        },
+        "setup": "Uw2 2R2 Uw2 2R2 U2 2R2"
       },
       {
         "moves": "Rw2 F2 U2 Rw2 R2 U2 F2 Rw2",
@@ -153,7 +160,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 14.5
-        }
+        },
+        "setup": "Uw2 2R2 Uw2 2R2 U2 2R2"
       }
     ],
     "recognise": null,
@@ -195,7 +203,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 3,
           "regrips": 2,
           "score": 20
-        }
+        },
+        "setup": "R' U R U Uw2 2R2 Uw2 2R2 U2 2R2 U R' U' R"
       }
     ],
     "recognise": null,
@@ -295,7 +304,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 0,
           "score": 19.5
-        }
+        },
+        "setup": "Uw2 2R2 Uw2 2R2 U2 Rw2 U' R' U' R U R U R U' R U'"
       },
       {
         "moves": "R' U R' U' R' U' R' U R U R2 Uw2 Rw2 U2 Lw2 3Lw2 U2 Rw2 Uw2",
@@ -308,7 +318,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 2,
           "regrips": 2,
           "score": 25
-        }
+        },
+        "setup": "Uw2 2R2 Uw2 2R2 U2 Rw2 U' R' U' R U R U R U' R"
       }
     ],
     "recognise": null,
@@ -350,7 +361,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 28.5
-        }
+        },
+        "setup": "Uw2 2L2 Uw2 2L2 U2 2L2 U F R U' R' U R U R2 F' R U R U' R'"
       },
       {
         "moves": "Rw' R2 U' R' U 2R U' R U2 R' U' 2R U 2R' U' Rw' F Rw2 U' Rw' U' Rw U Rw' F'",
@@ -363,7 +375,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 33.5
-        }
+        },
+        "setup": "Uw2 2L2 Uw2 2L2 U2 2L2 U F R U' R' U R U R2 F' R U R U' R'"
       }
     ],
     "recognise": null,
@@ -405,7 +418,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 1,
           "regrips": 4,
           "score": 24
-        }
+        },
+        "setup": "R U R2 F' R U R U' R' F R U' R' U' 2L2 U2 2L2 Uw2 2L2 Uw2"
       },
       {
         "moves": "2R2 U2 2R2 Uw2 2R2 Uw2 U R U R' F' R U R' U' R' F R2 U' R'",
@@ -418,7 +432,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 27.5
-        }
+        },
+        "setup": "R U R2 F' R U R U' R' F R U' R' U' 2L2 U2 2L2 Uw2 2L2 Uw2"
       }
     ],
     "recognise": null,
@@ -460,7 +475,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 4,
           "score": 24.5
-        }
+        },
+        "setup": "R' U L' U2 R U' 3Rw B' Uw2 2R2 Uw2 Rw2 U2 Rw2 x' U2"
       },
       {
         "moves": "2R2 U2 2R2 Uw2 2R2 Uw2 R' U L' U2 R U' R' U2 L R",
@@ -473,7 +489,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 2,
           "regrips": 4,
           "score": 23.5
-        }
+        },
+        "setup": "R' U L' U2 R U' 3Rw B' Uw2 2R2 Uw2 Rw2 U2 Rw2 x'"
       }
     ],
     "recognise": null,
@@ -515,7 +532,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 26.5
-        }
+        },
+        "setup": "R' U2 R U2 R' F R U R' U' R' F' Rw2 U2 2R2 Uw2 2R2 Uw2"
       }
     ],
     "recognise": null,
@@ -557,7 +575,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 28.5
-        }
+        },
+        "setup": "Uw2 2R2 Uw2 2R2 U2 Rw2 F R U R U' R' F' R U2 R' U2 R U'"
       },
       {
         "moves": "Uw2 2R2 Uw2 2R2 U2 2R2 U2 R U' R' U' R U R D R' U' R D' R' U2 R'",
@@ -570,7 +589,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 29.5
-        }
+        },
+        "setup": "Uw2 2R2 Uw2 2R2 U2 Rw2 F R U R U' R' F' R U2 R' U2 R U"
       }
     ],
     "recognise": null,
@@ -612,7 +632,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 4,
           "regrips": 3,
           "score": 24.5
-        }
+        },
+        "setup": "x Uw2 2R2 Uw2 Rw2 U2 Rw2 B' 3Rw' U R' U2 L U' R U2"
       },
       {
         "moves": "F R U' R' U' 2R2 U2 2R2 Uw2 2R2 Uw2 R U R2 F' R U R U' R'",
@@ -625,7 +646,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 26.5
-        }
+        },
+        "setup": "x Uw2 2R2 Uw2 Rw2 U2 Rw2 B' 3Rw' U R' U2 L U' R U"
       }
     ],
     "recognise": null,
@@ -667,7 +689,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 1,
           "regrips": 4,
           "score": 24
-        }
+        },
+        "setup": "2R2 U2 2R2 Uw2 2R2 Uw2 R U R2 F' R U R U' R' F R U' R' U"
       },
       {
         "moves": "R U R' F' R U R' U' R' F R2 U' R' 2R2 U2 2R2 Uw2 2R2 Uw2",
@@ -680,7 +703,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 26.5
-        }
+        },
+        "setup": "2R2 U2 2R2 Uw2 2R2 Uw2 R U R2 F' R U R U' R' F R U' R'"
       }
     ],
     "recognise": null,
@@ -722,7 +746,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 30.5
-        }
+        },
+        "setup": "Uw2 2R2 Uw2 2R2 U2 Rw2 x D2 R U R' D2 R U' 3Lw U'"
       }
     ],
     "recognise": null,
@@ -764,7 +789,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 5,
           "score": 29
-        }
+        },
+        "setup": "U x Rw2 R' D' R U2 R' D R x' U2 R2 Rw2 U2 F2 Rw2 U'"
       },
       {
         "moves": "3Rw U' L D2 L' U L D2 x' Lw2 U2 2L2 Uw2 2L2 Uw2",
@@ -777,7 +803,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 6,
           "regrips": 5,
           "score": 28
-        }
+        },
+        "setup": "U x Rw2 R' D' R U2 R' D R x' U2 R2 Rw2 U2 F2 Rw2 U'"
       }
     ],
     "recognise": null,
@@ -848,7 +875,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 1,
           "regrips": 2,
           "score": 20.5
-        }
+        },
+        "setup": "Uw2 2R2 Uw2 2R2 U2 2R2 U R U R2 F' R U R U' R' F R U' R' U"
       }
     ],
     "recognise": null,
@@ -890,7 +918,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 1,
           "regrips": 2,
           "score": 20.5
-        }
+        },
+        "setup": "R U R2 F' R U R U' R' F R U' R' Uw2 2R2 Uw2 2R2 U2 2R2 U"
       }
     ],
     "recognise": null,
@@ -932,7 +961,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 8,
           "score": 40.5
-        }
+        },
+        "setup": "F R' F' R U R U' R' U Uw2 2R2 Uw2 2R2 U2 2R2 U F R U' R' U R U R' F'"
       },
       {
         "moves": "F R U' R' U' R U R' F' U' 2L2 U2 2L2 Uw2 2L2 Uw2 U' R U R' U' R' F R F'",
@@ -945,7 +975,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 3,
           "regrips": 7,
           "score": 38
-        }
+        },
+        "setup": "F R' F' R U R U' R' U Uw2 2R2 Uw2 2R2 U2 2R2 U F R U' R' U R U R' F'"
       }
     ],
     "recognise": null,
@@ -987,7 +1018,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 8,
           "score": 39.5
-        }
+        },
+        "setup": "z Rw2 Uw2 R2 U2 F U R U' R' U R U' R' U R U' R' F' Uw2 R2 Uw2 Rw2 z'"
       }
     ],
     "recognise": null,
@@ -1087,7 +1119,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 8,
           "score": 38.5
-        }
+        },
+        "setup": "Rw2 F2 U2 R2 F' R' U' R U R' U' R U R' U' R U F Rw2 U2 F2 Rw2"
       },
       {
         "moves": "Rw2 B2 U2 Rw2 B R U R' U' R U R' U' R U R' U' B' R2 U2 B2 Rw2",
@@ -1100,7 +1133,8 @@ export const FOUR_PARITY: readonly TrainerCaseData[] = [
           "left": 0,
           "regrips": 8,
           "score": 33.5
-        }
+        },
+        "setup": "Rw2 F2 U2 R2 F' R' U' R U R' U' R U R' U' R U F Rw2 U2 F2 Rw2"
       }
     ],
     "recognise": null,

@@ -88,9 +88,7 @@ test("the habits take the last 90 days once they hold enough beside older practi
     period: "all",
   });
   expect(all.spread?.count).toBe(170);
-  // The records and the steadiness are the whole history's whatever the period.
-  expect(auto.records).toEqual(all.records);
-  expect(auto.records.map(({ index }) => index)).toEqual([0, 50]);
+  // The steadiness is the whole history's whatever the period.
   expect(auto.steady?.window).toBe(50);
 });
 
@@ -113,7 +111,7 @@ test("a sitting's solves are measured against its median, by their order", () =>
   expect(views.warm?.points[0]).toEqual({ delta: 3000, sittings: 6 });
   expect(views.warm?.points[1]?.delta).toBe(1000);
   expect(views.warm?.points[5]?.delta).toBe(0);
-  // Fewest Moves has no clock to read: only the spread and the records.
+  // Fewest Moves has no clock to read: only the spread.
   const moves = progressViews(
     Float64Array.from(values.map((value) => value / 500)),
     Float64Array.from(startedAt),

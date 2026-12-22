@@ -167,6 +167,26 @@ test("a migration without a crash says migrated once, then already", async () =>
   await native.db.close();
 });
 
+test("saved goals before the first solve require a manual desktop merge", async () => {
+  const work = tempDir();
+  const path = join(work, "legacy.sqlite3");
+  await seedLegacyV2(path);
+  const native = await openNative(tempDir());
+  try {
+    await native.store.settings.set("goals.v1", "[]");
+    const journal = createPendingJournal(memoryStorage());
+    const legacy = fileSource(path, work);
+    expect(await handoffDesktop(legacy, native, journal)).toBe(
+      "needs-recovery",
+    );
+    expect(await ids(native.db)).toEqual([]);
+    expect(await mergeLegacy(legacy, native)).toBe(true);
+    expect(await native.store.settings.get("goals.v1")).toBe("[]");
+  } finally {
+    await native.db.close();
+  }
+});
+
 test("an independently filled file is never overwritten", async () => {
   const work = tempDir();
   const legacyPath = join(work, "legacy.sqlite3");

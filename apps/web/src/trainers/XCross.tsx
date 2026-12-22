@@ -21,13 +21,14 @@ import {
 } from "react";
 import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
-import { Segmented } from "../screens/Segmented";
 import { frontsFor, heldFrom, readTyped, slotIn } from "./fronts";
 import { inspectionClock, nextLimit } from "./inspection";
 import { LOG, xcrossAttempt } from "./log";
 import { MovesField } from "./MovePad";
 import { Player } from "./Player";
 import type { Drawn } from "./plan-work";
+import { Foot, giveKeysBack, Room } from "./Round";
+import { SetupRow } from "./Setup";
 import {
   chance,
   FrontPick,
@@ -472,144 +473,152 @@ export function XCross({ app, view, t }: TrainerProps) {
     >
       {/* The task; while the next one loads, the last one stands busy in its place. */}
       <form data-part="tr-body" onSubmit={submit} inert={loading}>
-        <div data-part="tr-top">
-          <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
-        </div>
-        <div data-part="tr-main">
-          <div data-part="tr-left">
-            {phase === "plan" && (
-              <p
-                data-part="tr-clock"
-                role="timer"
-                aria-label={
-                  left?.over
-                    ? t.x.over
-                    : clockLimit === "0"
-                      ? t.x.clockUp
-                      : t.x.clock
-                }
-                data-over={left?.over || undefined}
-                data-up={clockLimit === "0" || undefined}
-                data-off={left === null || undefined}
-              >
-                {left?.shown ?? ""}
-              </p>
-            )}
+        <Room>
+          <div data-part="tr-top">
+            <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
           </div>
-          <Player
-            held={heldFrom(onScreen.plan.held, onScreen.holding, holdingShown)}
-            moves={phase === "revealed" && shown ? shown.moves : []}
-            faces={facesOf(holdingShown)}
-            marked={marked}
-            label={t.cube(t.colour[crossFace])}
-            words={t.player}
-            controls={phase === "revealed"}
-          />
-          <div data-part="tr-aside">
-            {phase === "plan" && entering && (
-              <div data-part="tr-own">
-                <FrontPick
-                  holding={onScreen.holding}
-                  choice={frontChoice ?? "any"}
-                  found={null}
-                  onChange={setFrontChoice}
-                  t={t}
-                />
-                <MovesField
-                  inputRef={field}
-                  label={t.x.field}
-                  words={t.x}
-                  value={text}
-                  onChange={(next) => {
-                    setText(next);
-                    setNote(null);
-                  }}
-                />
-              </div>
-            )}
-            {phase === "revealed" && (
-              <ol
-                data-part="tr-solutions"
-                aria-label={t.x.solutions}
-                data-fronts={fronted || undefined}
-                data-named=""
-              >
-                {rows.map((row) => {
-                  const faces = facesOf(row.holding);
-                  return (
-                    <li key={row.key}>
-                      <button
-                        type="button"
-                        data-action="tr-solution"
-                        data-row={row.key}
-                        data-front={fronted ? faces.F : undefined}
-                        aria-pressed={row.key === selected}
-                        onClick={() => setSelected(row.key)}
-                      >
-                        {fronted && (
-                          <span data-part="tr-front">
-                            <Swatch
-                              face={faces.F}
-                              name={t.x.inFront(t.colour[faces.F])}
-                            />
-                          </span>
-                        )}
-                        <span data-part="tr-row-name">
-                          {row.slot === null ? (
-                            t.x.crossRow
-                          ) : (
-                            <>
-                              <span data-part="tr-row-kind">
-                                {t.tabs.xcross}
-                              </span>
-                              {row.slot}
-                              <span data-part="tr-pair-mark">
-                                <Swatch face={faces[row.slot[0] as Face]} />
-                                <Swatch face={faces[row.slot[1] as Face]} />
-                              </span>
-                              <span data-part="train-said">
-                                , {pairName(row.slot, faces)},
-                              </span>
-                            </>
-                          )}
-                        </span>
-                        <span data-part="tr-moves">{row.moves.join(" ")}</span>
-                        <span data-part="tr-count">{row.moves.length}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </div>
-        </div>
-        <div data-part="tr-line">
-          {phase === "plan" ? (
-            <>
-              <p data-part="tr-said" role="status">
-                {worth
-                  ? chose === null
-                    ? t.x.worth.ask
-                    : (chose === "xcross") === worthIt(onScreen.plan)
-                      ? t.x.worth.right(best, onScreen.plan.cross.length)
-                      : t.x.worth.wrong(best, onScreen.plan.cross.length)
-                  : note}
-              </p>
-              {worth && chose !== null && note && (
-                <p data-part="tr-said" role="status">
-                  {note}
+          <div data-part="tr-main">
+            <div data-part="tr-left">
+              {phase === "plan" && (
+                <p
+                  data-part="tr-clock"
+                  role="timer"
+                  aria-label={
+                    left?.over
+                      ? t.x.over
+                      : clockLimit === "0"
+                        ? t.x.clockUp
+                        : t.x.clock
+                  }
+                  data-over={left?.over || undefined}
+                  data-up={clockLimit === "0" || undefined}
+                  data-off={left === null || undefined}
+                >
+                  {left?.shown ?? ""}
                 </p>
               )}
-            </>
-          ) : (
-            <>
-              <p data-part="tr-verdict" role="status">
-                {verdict()}
-              </p>
-              {answered && <p data-part="tr-said">{t.x.how}</p>}
-            </>
-          )}
-        </div>
+            </div>
+            <Player
+              held={heldFrom(
+                onScreen.plan.held,
+                onScreen.holding,
+                holdingShown,
+              )}
+              moves={phase === "revealed" && shown ? shown.moves : []}
+              faces={facesOf(holdingShown)}
+              marked={marked}
+              label={t.cube(t.colour[crossFace])}
+              words={t.player}
+              controls={phase === "revealed"}
+            />
+            <div data-part="tr-aside">
+              {phase === "plan" && entering && (
+                <div data-part="tr-own">
+                  <FrontPick
+                    holding={onScreen.holding}
+                    choice={frontChoice ?? "any"}
+                    found={null}
+                    onChange={setFrontChoice}
+                    t={t}
+                  />
+                  <MovesField
+                    inputRef={field}
+                    label={t.x.field}
+                    words={t.x}
+                    value={text}
+                    onChange={(next) => {
+                      setText(next);
+                      setNote(null);
+                    }}
+                  />
+                </div>
+              )}
+              {phase === "revealed" && (
+                <ol
+                  data-part="tr-solutions"
+                  aria-label={t.x.solutions}
+                  data-fronts={fronted || undefined}
+                  data-named=""
+                >
+                  {rows.map((row) => {
+                    const faces = facesOf(row.holding);
+                    return (
+                      <li key={row.key}>
+                        <button
+                          type="button"
+                          data-action="tr-solution"
+                          data-row={row.key}
+                          data-front={fronted ? faces.F : undefined}
+                          aria-pressed={row.key === selected}
+                          onClick={() => setSelected(row.key)}
+                        >
+                          {fronted && (
+                            <span data-part="tr-front">
+                              <Swatch
+                                face={faces.F}
+                                name={t.x.inFront(t.colour[faces.F])}
+                              />
+                            </span>
+                          )}
+                          <span data-part="tr-row-name">
+                            {row.slot === null ? (
+                              t.x.crossRow
+                            ) : (
+                              <>
+                                <span data-part="tr-row-kind">
+                                  {t.tabs.xcross}
+                                </span>
+                                {row.slot}
+                                <span data-part="tr-pair-mark">
+                                  <Swatch face={faces[row.slot[0] as Face]} />
+                                  <Swatch face={faces[row.slot[1] as Face]} />
+                                </span>
+                                <span data-part="train-said">
+                                  , {pairName(row.slot, faces)},
+                                </span>
+                              </>
+                            )}
+                          </span>
+                          <span data-part="tr-moves">
+                            {row.moves.join(" ")}
+                          </span>
+                          <span data-part="tr-count">{row.moves.length}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          </div>
+          <div data-part="tr-line">
+            {phase === "plan" ? (
+              <>
+                <p data-part="tr-said" role="status">
+                  {worth
+                    ? chose === null
+                      ? t.x.worth.ask
+                      : (chose === "xcross") === worthIt(onScreen.plan)
+                        ? t.x.worth.right(best, onScreen.plan.cross.length)
+                        : t.x.worth.wrong(best, onScreen.plan.cross.length)
+                    : note}
+                </p>
+                {worth && chose !== null && note && (
+                  <p data-part="tr-said" role="status">
+                    {note}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <p data-part="tr-verdict" role="status">
+                  {verdict()}
+                </p>
+                {answered && <p data-part="tr-said">{t.x.how}</p>}
+              </>
+            )}
+          </div>
+        </Room>
         <div data-part="tr-actions" data-look="plates">
           {phase === "plan" ? (
             asking ? (
@@ -718,53 +727,75 @@ export function XCross({ app, view, t }: TrainerProps) {
             (hidden under a finger). */}
         {asking && !loading && <p data-part="tr-keys">{t.x.worth.keys}</p>}
       </form>
-      <div data-part="tr-options">
-        <Segmented
-          part="train-show"
-          options={X_LEVELS}
-          value={level}
-          label={t.x.level}
-          name={(id) => t.x.levels[id]}
-          onChange={setLevel}
-          item={(id) => ({
-            "data-action": "tr-level",
-            "data-level": id,
-            title: t.x.levelNames[id],
-          })}
-        />
-        <div data-part="tr-choices">
+      <Foot
+        label={t.setUp}
+        lead={[
+          {
+            label: t.x.level,
+            control: (
+              <Choice
+                value={level}
+                data-look="menu"
+                data-action="tr-level"
+                data-level={level}
+                aria-label={t.x.level}
+                onChange={(next) => {
+                  const found = X_LEVELS.find((each) => each === next);
+                  if (found) setLevel(found);
+                  giveKeysBack();
+                }}
+              >
+                {X_LEVELS.map((id) => (
+                  <option key={id} value={id}>
+                    {t.x.levelWord(id)}
+                  </option>
+                ))}
+              </Choice>
+            ),
+          },
+        ]}
+        figures={
+          <ProgressLine
+            attempts={attempts}
+            caseId={level}
+            t={t}
+            say={(figures) =>
+              level === "worth"
+                ? [t.rightRate(figures.rate)]
+                : [
+                    t.solvedRate(figures.rate),
+                    ...(figures.ms === null
+                      ? []
+                      : [t.c.planMedian(figures.ms)]),
+                    ...(figures.extra === null ? [] : [t.extra(figures.extra)]),
+                  ]
+            }
+          />
+        }
+      >
+        <SetupRow label={t.x.cross}>
           <Choice
             value={cross === "own" ? own : cross}
+            data-look="menu"
+            data-size="compact"
             data-action="tr-cross"
             aria-label={t.x.cross}
             onChange={(next) => setCross(next as CrossChoice)}
           >
             {FACES.map((face) => (
               <option key={face} value={face}>
-                {t.x.crossOf(t.colour[face])}
+                {t.colour[face]}
               </option>
             ))}
-            <option value="any">{`${t.x.cross}: ${t.x.anyColour}`}</option>
+            <option value="any">{t.x.anyColour}</option>
           </Choice>
-          {level !== "worth" && (
+        </SetupRow>
+        {level !== "worth" && (
+          <SetupRow label={t.x.inspection}>
             <InspectionChoice value={limit} onChange={setLimit} t={t} />
-          )}
-        </div>
-      </div>
-      <ProgressLine
-        attempts={attempts}
-        caseId={level}
-        t={t}
-        say={(figures) =>
-          level === "worth"
-            ? [t.rightRate(figures.rate)]
-            : [
-                t.solvedRate(figures.rate),
-                ...(figures.ms === null ? [] : [t.c.planMedian(figures.ms)]),
-                ...(figures.extra === null ? [] : [t.extra(figures.extra)]),
-              ]
-        }
-      />
+          </SetupRow>
+        )}
+      </Foot>
     </section>
   );
 }

@@ -177,7 +177,7 @@ test("too little, and nothing at all, are said in a line", async ({ page }) => {
   await openWeak(page, "weak-empty", "&lang=ru");
   await expect(page$(page)).toHaveAttribute("data-state", "empty");
   await expect(page.locator('[data-part="weak-note"]')).toContainText(
-    "Пока пусто",
+    "Слабые места появятся после нескольких тренировок",
   );
   await expect(page.locator('li[data-part="spot"]')).toHaveCount(0);
 });

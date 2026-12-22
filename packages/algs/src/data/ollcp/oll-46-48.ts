@@ -20,7 +20,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 6,
           "score": 23
-        }
+        },
+        "setup": "U F R U R' U' R U R' F R' F' R2 U' R' F'"
       },
       {
         "moves": "R' U' F' U F U' F' U F U' R U' R' U2 R",
@@ -33,7 +34,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 19
-        }
+        },
+        "setup": "U2 R' U2 R U R' U F' U' F U F' U' F U R"
       },
       {
         "moves": "F U F' U F U2 R U R' U' R U R' U' F'",
@@ -46,7 +48,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 19
-        }
+        },
+        "setup": "U' F U R U' R' U R U' R' U2 F' U' F U' F'"
       }
     ],
     "retiredAlgs": [
@@ -61,7 +64,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 19
-        }
+        },
+        "setup": "U' F U2 F' U' F U' R U R' U' R U R' U' F'"
       }
     ],
     "recognise": null,
@@ -95,7 +99,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 5,
           "score": 18
-        }
+        },
+        "setup": "U F' U' F R2 D r' U r D' R2"
       },
       {
         "moves": "F R U R' U' R' U R U' F' U R' U' R",
@@ -108,7 +113,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U2 R' U R U' F U R' U' R U R U' R' F'"
       },
       {
         "moves": "F U R2 U2 R' U R' U2 R U2 R U R2 F'",
@@ -121,7 +127,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 17
-        }
+        },
+        "setup": "U' F R2 U' R' U2 R' U2 R U' R U2 R2 U' F'"
       }
     ],
     "retiredAlgs": [
@@ -136,7 +143,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U R U R' U' R' U' F2 U F' R F U' F2"
       },
       {
         "moves": "R2 U' R F R' U R2 U' F' U' F' U F",
@@ -183,7 +191,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 18
-        }
+        },
+        "setup": "U' R' U' R' F R2 U' R' U2 R U R' F' R"
       },
       {
         "moves": "F R U R2 U' R F' U' R' U2 R",
@@ -196,7 +205,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 15
-        }
+        },
+        "setup": "U R' U2 R U F R' U R2 U' R' F'"
       },
       {
         "moves": "R U R' U' R U R' F' U2 F U' R U' R'",
@@ -209,7 +219,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 17
-        }
+        },
+        "setup": "U2 R U R' U F' U2 F R U' R' U R U' R'"
       }
     ],
     "retiredAlgs": [
@@ -237,7 +248,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 17
-        }
+        },
+        "setup": "U R F R2 U' R2 U R U2 R U F' R'"
       }
     ],
     "recognise": null,
@@ -284,7 +296,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 5,
           "score": 18
-        }
+        },
+        "setup": "U' R' U2 R U F R' F' U F R F'"
       },
       {
         "moves": "R2 U R2 U R' U' F' U F R' U' R2",
@@ -297,7 +310,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 15
-        }
+        },
+        "setup": "U2 R2 U R F' U' F U R U' R2 U' R2"
       }
     ],
     "retiredAlgs": [
@@ -312,7 +326,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 16
-        }
+        },
+        "setup": "U2 R U R' F' U' F R U R' U' R U' R'"
       },
       {
         "moves": "F' U2 F U F R U R' U' F2 U2 F",
@@ -325,7 +340,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 16.5
-        }
+        },
+        "setup": "U2 F' U2 F2 U R U' R' F' U' F' U2 F"
       }
     ],
     "recognise": null,
@@ -359,7 +375,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U2 f R2 f' U' r' U r U' r' U' r"
       },
       {
         "moves": "R U2 R' U' R' F' U' F U R2 U2 R'",
@@ -372,7 +389,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 15
-        }
+        },
+        "setup": "U R U2 R2 U' F' U F R U R U2 R'"
       },
       {
         "moves": "R' F R U R' F' R U F U2 F'",
@@ -400,7 +418,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 16.5
-        }
+        },
+        "setup": "U F2 U' F' R U R' U' F' U F2 U F2"
       },
       {
         "moves": "R' U' R U' R' U' F' U' F R U2 R' U R",
@@ -447,7 +466,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 12
-        }
+        },
+        "setup": "U' R' U2 R U R' F' U F R"
       },
       {
         "moves": "R' U' R' F R F' U R",
@@ -460,7 +480,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 13
-        }
+        },
+        "setup": "U' R' U' F R' F' R U R"
       },
       {
         "moves": "F U F R' F' R U' F'",
@@ -522,7 +543,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 8,
           "score": 22
-        }
+        },
+        "setup": "U' R' U' F R' F' R F R' F' R U R"
       },
       {
         "moves": "R' F' U' F U F' U' F U R",
@@ -535,7 +557,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 14
-        }
+        },
+        "setup": "U2 R' U' F' U F U' F' U F R"
       },
       {
         "moves": "F' L' U' L U L' U' L U F",
@@ -548,7 +571,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 4,
           "regrips": 2,
           "score": 15
-        }
+        },
+        "setup": "U' F' U' L' U L U' L' U L F"
       }
     ],
     "retiredAlgs": [
@@ -563,7 +587,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 15
-        }
+        },
+        "setup": "U2 F R2 U R2 U R2 U2 R' U2 R' U2 F'"
       },
       {
         "moves": "F R' U' R2 U' R2 U R F' U' R' U2 R",
@@ -576,7 +601,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 17
-        }
+        },
+        "setup": "U' R' U2 R U F R' U' R2 U R2 U R F'"
       }
     ],
     "recognise": null,
@@ -610,7 +636,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 16
-        }
+        },
+        "setup": "U' R U2 R' U' R U R' U2 R' F R F'"
       },
       {
         "moves": "R' U2 R U R' U' R U' R' F' U F U' R",
@@ -623,7 +650,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 17
-        }
+        },
+        "setup": "U' R' U F' U' F R U R' U R U' R' U2 R"
       },
       {
         "moves": "R U R' U' R U R' F' U' F U' R U2 R'",
@@ -651,7 +679,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 17
-        }
+        },
+        "setup": "U' R U2 R' U' R U R' U' F' U' F R U' R'"
       }
     ],
     "recognise": null,
@@ -685,7 +714,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 8,
           "score": 23
-        }
+        },
+        "setup": "U2 R' U' F R' F' R F U R U' R' F' R"
       },
       {
         "moves": "f' U f U2 R' U' R U' R2 U2 R",
@@ -698,7 +728,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 1,
           "score": 14
-        }
+        },
+        "setup": "U2 R' U2 R2 U R' U R U2 f' U' f"
       },
       {
         "moves": "R' F R U2 F' U' F U' F2 U2 F",
@@ -711,7 +742,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 16.5
-        }
+        },
+        "setup": "U' F' U2 F2 U F' U F U2 R' F' R"
       }
     ],
     "retiredAlgs": [
@@ -739,7 +771,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 18
-        }
+        },
+        "setup": "U' F' U2 F U' R U R' U R U' R' F' U F"
       }
     ],
     "recognise": null,
@@ -799,7 +832,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 16
-        }
+        },
+        "setup": "U F R2 U2 R U' R U R2 U' R U' R2 F'"
       }
     ],
     "retiredAlgs": [
@@ -814,7 +848,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 17
-        }
+        },
+        "setup": "U R U' R U2 R' U' R2 F' U' F U R' U2 R2"
       },
       {
         "moves": "R U2 R' U2 R2 U' R F R' U R' U' R' F'",
@@ -827,7 +862,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U F R U R U' R F' R' U R2 U2 R U2 R'"
       }
     ],
     "recognise": null,
@@ -861,7 +897,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18.5
-        }
+        },
+        "setup": "U2 R U R' F R U' R' U R U R' F2 U F"
       },
       {
         "moves": "R' U' F' U R U2 R U2 R' F U' R U' R'",
@@ -874,7 +911,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 19
-        }
+        },
+        "setup": "U2 R U R' U F' R U2 R' U2 R' U' F U R"
       },
       {
         "moves": "R' U' R U F R U R' U2 R' U2 R U F'",
@@ -887,7 +925,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U' F U' R' U2 R U2 R U' R' F' U' R' U R"
       }
     ],
     "retiredAlgs": [
@@ -902,7 +941,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 18
-        }
+        },
+        "setup": "U R' U2 F' U F U' R U R' U' R U' R' U' R"
       }
     ],
     "recognise": null,
@@ -936,7 +976,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 17
-        }
+        },
+        "setup": "U R U2 R' U' R U' R' F R U R' U' F'"
       },
       {
         "moves": "R' U' R U' R' U2 R U F R U R' U' F'",
@@ -949,7 +990,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U' F U R U' R' F' U' R' U2 R U R' U R"
       },
       {
         "moves": "R' U2 F' U2 F U' R2 U2 R2 U' R2 U' R'",
@@ -977,7 +1019,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 16.5
-        }
+        },
+        "setup": "U F' U' F U' F' U2 F2 R U R' U' F'"
       },
       {
         "moves": "F' U' F U' F' U2 F2 R U R' U' F'",
@@ -990,7 +1033,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 16.5
-        }
+        },
+        "setup": "U' F U R U' R' F2 U2 F U F' U F"
       }
     ],
     "recognise": null,
@@ -1024,7 +1068,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "U2 F U R U' R' U R U' R' F'"
       },
       {
         "moves": "f U R U' R' U R U' R' f'",
@@ -1065,7 +1110,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 16.5
-        }
+        },
+        "setup": "U2 R' F2 U' F2 U' F2 U2 F U2 F U2 R"
       },
       {
         "moves": "R U2 R' F' U F U' F' U F U' R U2 R'",
@@ -1112,7 +1158,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 15
-        }
+        },
+        "setup": "U R U2 R2 U' R U' R' U2 F R F'"
       },
       {
         "moves": "F R U' R' U' R U2 R' U' R U R' U' F'",
@@ -1125,7 +1172,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 17
-        }
+        },
+        "setup": "U F U R U' R' U R U2 R' U R U R' F'"
       },
       {
         "moves": "F R' F' U2 R U2 R U2 R' U' R' U R",
@@ -1138,7 +1186,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 17
-        }
+        },
+        "setup": "U R' U' R U R U2 R' U2 R' U2 F R F'"
       }
     ],
     "retiredAlgs": [
@@ -1187,7 +1236,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 16
-        }
+        },
+        "setup": "U F R' F' R U2 R U' R' U R U2 R'"
       },
       {
         "moves": "R U2 R' U' R U R' U' F' U' F R U' R'",
@@ -1213,7 +1263,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 17
-        }
+        },
+        "setup": "U R U R' U' R U R' F' U' F U' R U2 R'"
       }
     ],
     "recognise": null,
@@ -1247,7 +1298,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 17
-        }
+        },
+        "setup": "U r U2 R' U' R U R' U2 r' F R F'"
       },
       {
         "moves": "F U' R' U2 R U2 R U' R' F' U' R' U R",
@@ -1260,7 +1312,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U R' U' R U F R U R' U2 R' U2 R U F'"
       },
       {
         "moves": "F U R U R' U2 R' U2 R U2 F' U' R' U R",
@@ -1273,7 +1326,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 19
-        }
+        },
+        "setup": "U R' U' R U F U2 R' U2 R U2 R U' R' U' F'"
       }
     ],
     "retiredAlgs": [
@@ -1288,7 +1342,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 18
-        }
+        },
+        "setup": "U F R U' R' U R' U2 R2 U R2 U R2 U' R' F'"
       },
       {
         "moves": "R U R' U R U' R2 F' U' F R2 U' R2 U2 R",
@@ -1301,7 +1356,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 18
-        }
+        },
+        "setup": "U2 R' U2 R2 U R2 F' U F R2 U R' U' R U' R'"
       }
     ],
     "recognise": null,
@@ -1348,7 +1404,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 20
-        }
+        },
+        "setup": "U R U R' U R U2 R' F R' F' R U2 R U2 R'"
       },
       {
         "moves": "R' F2 U' F U' F2 U F U' F U2 F2 R",
@@ -1361,7 +1418,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 18
-        }
+        },
+        "setup": "U' R' F2 U2 F' U F' U' F2 U F' U F2 R"
       }
     ],
     "retiredAlgs": [
@@ -1376,7 +1434,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 18
-        }
+        },
+        "setup": "U2 R2 U2 R2 U2 R' U' R U2 R2 F' U2 F R U' R"
       },
       {
         "moves": "F2 U2 F' U R U' R' F2 U' F' U2 F U' F",
@@ -1389,7 +1448,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 19
-        }
+        },
+        "setup": "U' F' U F' U2 F U F2 R U R' U' F U2 F2"
       }
     ],
     "recognise": null,
@@ -1423,7 +1483,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 15
-        }
+        },
+        "setup": "U R' U' F' U F R2 U2 R' U' R U' R'"
       },
       {
         "moves": "R' U' F' U F R2 U2 R' U' R U' R'",
@@ -1436,7 +1497,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 15
-        }
+        },
+        "setup": "U' R U R' U R U2 R2 F' U' F U R"
       },
       {
         "moves": "F' r' F r F R U R' U' R U' R'",
@@ -1449,7 +1511,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 5,
           "score": 19.5
-        }
+        },
+        "setup": "U' R U R' U R U' R' F' r' F' r F"
       }
     ],
     "retiredAlgs": [
@@ -1464,7 +1527,8 @@ export const OLLCP_46_48: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 2,
           "score": 16
-        }
+        },
+        "setup": "U2 F R U' R2 U2 R2 U R2 U R2 U' R' F'"
       }
     ],
     "recognise": null,

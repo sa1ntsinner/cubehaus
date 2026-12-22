@@ -33,7 +33,9 @@ async function baseSolve(): Promise<string[]> {
     const base = await loadBase(set);
     const found = (() => {
       for (const entry of base.cases)
-        for (const way of ranked(set, entry).slice(0, 1))
+        for (const way of ranked(set, entry)
+          .sort((a, b) => a.cost - b.cost)
+          .slice(0, 1))
           for (const before of AUF)
             for (const after of set === "pll" ? AUF : [""]) {
               const moves = [before, way.moves, after]
@@ -104,13 +106,14 @@ describe("advice after a solve", () => {
         line.endsWith("// pair") &&
         index > lines.findIndex((each) => each.endsWith("// pair")),
     );
-    // The same pair made after a y (each face's turn named as it is held then), the
-    // cube turned back after it.
+    // Turn the insertion to the front. The back-face hold is slow enough
+    // to warrant a suggestion even when the pair is recognised correctly.
     const moves = (lines[second] ?? "").replace(" // pair", "");
     lines[second] =
-      `y ${renameTurns(moves, { U: "U", D: "D", R: "F", F: "L", L: "B", B: "R" })} y' // pair`;
+      `y' ${renameTurns(moves, { U: "U", D: "D", R: "B", F: "R", L: "F", B: "L" })} y // pair`;
     const split = splitSolve(SCRAMBLE, lines.join("\n"));
     const pairs = split?.parts.filter((part) => part.step === "pair") ?? [];
+    expect(pairs.length).toBeGreaterThanOrEqual(2);
     expect(pairs.every((part) => part.slots.length >= 1)).toBe(true);
     const advice = await adviseSolve({
       scramble: SCRAMBLE,
@@ -147,16 +150,15 @@ describe("advice after a solve", () => {
         { other: "FR", why: "joined", next: "FR" },
       ],
       [
-        "U B U' D2 B' U2 R2 B' L2 B2 U' F2 L2 R' B' U' R2 F2 D' L2",
-        "FR",
-        { other: "FL", why: "easy", next: "FL" },
+        "R' U F2 U' R' U F' R2 U' F U' F' R U' R2 U' R2 U F2 U'",
+        "BL",
+        { other: "FR", why: "easy", next: "FR" },
       ],
-      // The base ranked FR a hair quicker, but BR leaves FL joined: BR goes first, and
-      // "then" follows from BR.
+      // FR is a little quicker. Starting with BL leaves FR joined.
       [
-        "F2 R2 B' D' R2 F' R' D B R' F2 B' D' B2 D2 F' D' R' D2 L",
-        "BR",
-        { other: "FR", why: "joined", next: "FL" },
+        "R' U F U' R' U F' R2 U' F U2 F' R U' R2 U' R2 U F2 U'",
+        "BL",
+        { other: "FR", why: "joined", next: "FR" },
       ],
     ] as const) {
       const advice = await plan(scramble);
@@ -166,9 +168,9 @@ describe("advice after a solve", () => {
     }
     // Two as quick that differ only in moves: no word, the numbers show it.
     const moves = await plan(
-      "R F R' U R U' D' B U2 L2 D2 F B2 R D2 F' U L2 R' U",
+      "U B' U' D2 B' U2 R2 B' L2 B2 U' F2 L2 R' B' U' R2 F2 D' L2",
     );
-    expect(moves.first?.slot).toBe("BL");
+    expect(moves.first?.slot).toBe("BR");
     expect(moves.first?.tie).toBeUndefined();
   });
 

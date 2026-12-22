@@ -8,6 +8,7 @@ import type { AppView } from "../app-state";
 import { replaceRoute } from "../navigation";
 import { Choice } from "../screens/Choice";
 import { groupFigures, LOG } from "./log";
+import { giveKeysBack } from "./Round";
 import { type App, useAttempts, useStored } from "./shared";
 import type { TrainerWords } from "./words";
 
@@ -97,8 +98,7 @@ export function PllGroupMenu({
       onChange={(next) => {
         if (!isPllChoice(next)) return;
         onChange(next);
-        // The round's keys (digits, Space) are the answers' and the drill's, not the menu's.
-        (document.activeElement as HTMLElement | null)?.blur();
+        giveKeysBack();
       }}
     >
       <option value="all">{t.tree.groupAll}</option>

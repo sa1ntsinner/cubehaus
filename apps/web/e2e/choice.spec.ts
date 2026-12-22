@@ -12,7 +12,7 @@ test("the keys open the list, move, find a line by its letters, choose and leave
   await expect(control).toBeEnabled();
   await expect(control).toHaveAttribute("data-value", "D");
   // A screen reader hears a combobox named by its row, with the chosen word as its value.
-  await expect(page.getByRole("combobox", { name: "Top" })).toHaveText(
+  await expect(page.getByRole("combobox", { name: "Cube top" })).toHaveText(
     "Yellow",
   );
   await control.focus();
@@ -104,7 +104,7 @@ test("a press beside the list closes it and reaches nothing under it; the row's 
     "aria-expanded",
     "false",
   );
-  await page.getByText("Top", { exact: true }).click();
+  await page.getByText("Cube top", { exact: true }).click();
   await expect(page.locator(list)).toBeVisible();
   await page.locator(`${list} [role="option"][data-value="U"]`).click();
   await expect(control).toHaveAttribute("data-value", "U");
@@ -144,10 +144,10 @@ for (const scheme of ["dark", "light"] as const)
     await page.emulateMedia({ colorScheme: scheme });
     await page.setViewportSize({ width: 390, height: 560 });
     await page.goto("/#/settings/look");
-    // The last menu of a short screen: little room under it, so the list stands over it.
-    const control = page.locator("#setting-holdingFront");
+    // At the foot of a short screen: little room under it, so the list stands over it.
+    const control = page.locator("#setting-language");
     await expect(control).toBeEnabled();
-    await control.scrollIntoViewIfNeeded();
+    await control.evaluate((menu) => menu.scrollIntoView({ block: "end" }));
     await control.click();
     const lines = page.locator(list);
     await expect(lines).toBeVisible();
@@ -221,7 +221,7 @@ test.describe("on a touch screen", () => {
 test("a setting of solving holds for every session; one session can be set apart and brought back", async ({
   page,
 }) => {
-  // Inspection stands in Timer with the start; setting a session apart is Solving's.
+  // Inspection and the row that sets a session apart stand in the same list.
   await page.goto("/#/settings/timer");
   const inspection = page.locator("#setting-inspection");
   await expect(inspection).toBeEnabled();
@@ -232,13 +232,13 @@ test("a setting of solving holds for every session; one session can be set apart
   ).toHaveCount(0);
   await choose(inspection, "off");
   // One session: nothing to set apart from.
-  await page.goto("/#/settings/session");
+  await page.goto("/#/settings/timer");
   await expect(page.locator("#setting-apart")).toHaveCount(0);
   await action(page, "settings-close").click();
   // A second session, of another puzzle, starts with it.
   await createSession(page, "Two", "222");
   await expect(page.locator("main")).toHaveAttribute("data-inspection", "off");
-  await page.goto("/#/settings/session");
+  await page.goto("/#/settings/timer");
   const apart = page.locator("#setting-apart");
   await expect(apart).toHaveAttribute("data-value", "off");
   // Set apart, nothing changes at that moment; from then on its changes are its own.
@@ -247,7 +247,7 @@ test("a setting of solving holds for every session; one session can be set apart
   await expect(inspection).toHaveAttribute("data-value", "off");
   await choose(inspection, "official");
   await action(page, "settings-close").click();
-  await expect(page.locator("main")).not.toHaveAttribute(
+  await expect(page.locator("main[data-phase]")).not.toHaveAttribute(
     "data-inspection",
     "off",
   );
@@ -255,12 +255,12 @@ test("a setting of solving holds for every session; one session can be set apart
   await expect(page.locator("main")).toHaveAttribute("data-inspection", "off");
   await page.goto("/#/settings/timer");
   await expect(inspection).toHaveAttribute("data-value", "off");
-  await page.goto("/#/settings/session");
+  await page.goto("/#/settings/timer");
   await expect(apart).toHaveAttribute("data-value", "off");
   // Brought back, the second session follows the others again.
   await action(page, "settings-close").click();
   await switchSession(page, "Two");
-  await page.goto("/#/settings/session");
+  await page.goto("/#/settings/timer");
   await expect(apart).toHaveAttribute("data-value", "on");
   await choose(apart, "off");
   await page.goto("/#/settings/timer");

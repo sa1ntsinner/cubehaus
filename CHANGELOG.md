@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Progress answers four questions, a block each: am I getting faster, what are my bests, how even are my solves, when am I fast. The training volume chart, Single PBs, Consistency and the target's own chart have left the page; the bests and the distribution already said what they did.
+- The target is a level on the trend itself, with how far it is and about when you may reach it beside the field.
+- Charts carry their values on the line and the bars: the first solve of a sitting, the fastest and the slowest hour, the median.
+- One set of colours on every chart of times, from your fastest to your slowest, with cleaner steps between the hues. Counts and the calendar are grey.
+- Patterns shows three findings, each a figure and what it is of. Press one to see its chart.
+- The calendar of days, the splits and the cross colours open from the last line of Progress.
+- An average and a reconstruction keep Copy beside Share.
+
 ## 1.0.5
 
 - Open Progress to see your trend, training volume, personal bests, consistency and distribution as soon as there are enough solves. The volume chart covers four weeks ending on your last practice day.

@@ -213,7 +213,7 @@ export function SolveAdvice({
         )}
         <span data-part="advice-probe" aria-hidden="true" ref={closed.probe}>
           {longestSummaries(w).map((each) => (
-            <span key={each}>{`· ${each}`}</span>
+            <span key={each}>{each}</span>
           ))}
         </span>
       </h2>
@@ -265,7 +265,11 @@ function useClosedLines() {
           (each) => (each as HTMLElement).offsetWidth + 1,
         ),
       );
-      const room = h2.clientWidth;
+      const { paddingLeft, paddingRight } = getComputedStyle(head);
+      const room =
+        h2.clientWidth -
+        (Number.parseFloat(paddingLeft) || 0) -
+        (Number.parseFloat(paddingRight) || 0);
       setCount(
         title.offsetWidth + gap + longest + fold <= room
           ? 1

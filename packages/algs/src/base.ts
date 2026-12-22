@@ -102,7 +102,7 @@ export async function classify(
 }
 
 export type Style = "fast" | "beginner" | "oh-left" | "oh-right";
-function costOf(moves: string, style: Style, set: LibrarySet) {
+function costOf(moves: string, style: Style, set: LibrarySet, before = 0) {
   const profile =
     style === "oh-left"
       ? "oh-oll"
@@ -111,7 +111,7 @@ function costOf(moves: string, style: Style, set: LibrarySet) {
         : set;
   const { seconds, regrips, stm, risk, flow } = scoreExecution(moves, {
     set: profile,
-    before: 0,
+    before,
     after: 0,
   });
   const generators = new Set(
@@ -137,18 +137,28 @@ export function ranked(
       const best = f.variants
         .filter((v) => !v.retired && v.requires.every((s) => free.includes(s)))
         .map((v) => {
-          const moves = [turns[v.auf], v.moves].filter(Boolean).join(" ");
+          const moves = simplify(
+            [turns[v.auf], v.moves].filter(Boolean).join(" "),
+          );
           return {
             family: f.id,
+            sourceCount: f.sourceCount ?? 0,
             variant: v,
             moves,
-            ...costOf(moves, style, set),
+            // The scorer distinguishes an adjustment from an internal U.
+            ...(f.sourceCount !== undefined || set.startsWith("f2l")
+              ? costOf(v.moves, style, set, v.auf)
+              : costOf(moves, style, set)),
           };
         })
-        .sort(compare)[0];
+        .sort(
+          (a, b) =>
+            Number(!!b.variant.listed) - Number(!!a.variant.listed) ||
+            compare(a, b),
+        )[0];
       return best ? [best] : [];
     })
-    .sort(compare);
+    .sort((a, b) => b.sourceCount - a.sourceCount || compare(a, b));
 }
 
 function upright(state: CubeState) {
@@ -214,6 +224,7 @@ function pairReader(db: Map<Slot, Base>) {
               !!state && !!v.pseudo && matchesPartner(state, v.pseudo, before);
             return {
               caseId: c.id,
+              sourceCount: f.sourceCount ?? 0,
               slot,
               moves,
               auf: before,
@@ -235,8 +246,12 @@ function pairReader(db: Map<Slot, Base>) {
     free: readonly Slot[] = [],
     style: Style = "fast",
   ) {
-    return lookup(slot, faces, free, style);
+    return lookup(slot, faces, free, style).sort(
+      (a, b) => b.sourceCount - a.sourceCount || compare(a, b),
+    );
   }
+  // Solve analysis compares the fastest safe continuation from an actual
+  // state. The case picker uses forPair or ranked, which put lists first.
   function options(
     slot: Slot,
     state: CubeState,
@@ -267,7 +282,13 @@ function pairReader(db: Map<Slot, Base>) {
     for (const c of data.byTag("pseudo"))
       for (const f of c.families)
         for (const v of f.variants) {
-          if (!v.pseudo || !v.offset || !v.restore || insertions.has(v.moves))
+          if (
+            v.retired ||
+            !v.pseudo ||
+            !v.offset ||
+            !v.restore ||
+            insertions.has(v.moves)
+          )
             continue;
           const corner =
             v.pseudo.piece.length === 3 ? v.pseudo.piece : `D${slot}`;
@@ -326,6 +347,10 @@ const layers = {
   zbls: () => import("./data/base/zbls.json"),
   zbll: () => import("./data/base/zbll.json"),
 };
+export async function loadSecondBlock(): Promise<readonly Entry[]> {
+  return (await import("./data/base/sb.json")).default
+    .cases as unknown as Entry[];
+}
 export async function loadLayer(set: LayerSet) {
   const data = (await layers[set]()).default;
   const profile = set === "zbll" ? "pll" : "ls-right";
@@ -365,7 +390,7 @@ async function validated(record: PersonalAlgorithm) {
     if (!word || !c || (await layerKey(set, word)) !== c.key)
       throw Error("Wrong layer");
     const moves = closeFrame(word);
-    const auf = await layerSetup(set, c.preferred, moves);
+    const auf = await layerSetup(set, c.pictureMoves ?? c.preferred, moves);
     if (auf < 0) throw Error("No valid adjustment");
     return measure(scoringSet(set), moves, auf, "personal");
   }
@@ -425,7 +450,7 @@ export async function personalReader(records: readonly PersonalAlgorithm[]) {
     const v = await validated(record);
     const c = (await database(record.set)).byId(record.caseId);
     if (!c) throw Error("Unknown case");
-    const id = familyId(v.moves);
+    const id = familyId(v.moves, c);
     let family = c.families.find((f) => f.id === id);
     if (!family) {
       family = { id, variants: [] };

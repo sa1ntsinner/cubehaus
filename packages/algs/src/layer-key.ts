@@ -47,10 +47,22 @@ export function projection(set: LayerSet, p: KPattern) {
 export async function layerKey(set: LayerSet, input: string) {
   const moves = normalize(input);
   if (!moves) return null;
-  return projection(
-    set,
-    (await kpuzzle()).defaultPattern().applyAlg(inverse(closeFrame(moves))),
-  );
+  const start = (await kpuzzle())
+    .defaultPattern()
+    .applyAlg(inverse(closeFrame(moves)));
+  return alignedProjection(set, start);
+}
+
+export function alignedProjection(set: LayerSet, start: KPattern) {
+  // A joined pair fixes a unique insertion angle. Read the twists in that
+  // frame even when the writing includes its own initial U.
+  const key = projection(set, start);
+  if (key || (set !== "wv" && set !== "vls")) return key;
+  for (const u of turns.slice(1)) {
+    const aligned = projection(set, start.applyAlg(u));
+    if (aligned) return aligned;
+  }
+  return null;
 }
 
 export async function layerSetup(

@@ -69,7 +69,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 8.5
-        }
+        },
+        "setup": "U R2 F2 U2 R' U2 R2"
       },
       {
         "moves": "R2 F2 U2 R' U2 R2",
@@ -82,7 +83,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 8.5
-        }
+        },
+        "setup": "U R2 F2 U2 R' U2 R2"
       },
       {
         "moves": "R2 U2 R' U2 F2 R2",
@@ -95,7 +97,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 8.5
-        }
+        },
+        "setup": "U R2 F2 U2 R' U2 R2"
       }
     ],
     "retiredAlgs": [
@@ -110,7 +113,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 8.5
-        }
+        },
+        "setup": "U R2 F2 U2 R' U2 R2"
       }
     ],
     "recognise": {
@@ -146,7 +150,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 12
-        }
+        },
+        "setup": "R U' R F2 R' U R'"
       },
       {
         "moves": "R U' R F2 R' U R'",
@@ -187,7 +192,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 10
-        }
+        },
+        "setup": "R U' R F2 R' U R' U"
       },
       {
         "moves": "R F' U F2 U' F R'",
@@ -200,7 +206,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 10.5
-        }
+        },
+        "setup": "R U' R F2 R' U R' U2"
       }
     ],
     "recognise": {
@@ -236,7 +243,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 12
-        }
+        },
+        "setup": "U' R U2 R F2 R' U2 R'"
       },
       {
         "moves": "R U2 R F2 R' U2 R'",
@@ -249,7 +257,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 9.5
-        }
+        },
+        "setup": "U' R U2 R F2 R' U2 R'"
       },
       {
         "moves": "R' U2 R' F2 R F2 R U",
@@ -262,7 +271,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 13
-        }
+        },
+        "setup": "U' R U2 R F2 R' U2 R'"
       }
     ],
     "retiredAlgs": [
@@ -290,7 +300,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 12
-        }
+        },
+        "setup": "U' R U2 R F2 R' U2 R' U2"
       }
     ],
     "recognise": {
@@ -326,7 +337,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "U R2 U F R' F R' U R' U'"
       },
       {
         "moves": "R' U R' F U' R U R2",
@@ -339,7 +351,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 10.5
-        }
+        },
+        "setup": "U R2 U F R' F R' U R'"
       },
       {
         "moves": "R2 U' R' U F' R U' R",
@@ -352,7 +365,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 10.5
-        }
+        },
+        "setup": "U R2 U F R' F R' U R'"
       }
     ],
     "retiredAlgs": [
@@ -367,7 +381,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11
-        }
+        },
+        "setup": "U R2 U F R' F R' U R' U2"
       }
     ],
     "recognise": {
@@ -403,7 +418,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11
-        }
+        },
+        "setup": "R U2 F' R U F2 U R' U"
       },
       {
         "moves": "F R' U2 R' U' R U2 F'",
@@ -416,7 +432,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11
-        }
+        },
+        "setup": "R U2 F' R U F2 U R' U'"
       },
       {
         "moves": "R' U2 R F U2 R' U' R F'",
@@ -429,7 +446,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 13
-        }
+        },
+        "setup": "R U2 F' R U F2 U R' U2"
       }
     ],
     "retiredAlgs": [
@@ -444,7 +462,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12
-        }
+        },
+        "setup": "R U2 F' R U F2 U R' U2"
       }
     ],
     "recognise": {
@@ -480,7 +499,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 5,
           "regrips": 5,
           "score": 19
-        }
+        },
+        "setup": "F U' R2 U' R' U R2 F' U2"
       },
       {
         "moves": "F U2 R' U R U2 R F'",
@@ -493,7 +513,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11
-        }
+        },
+        "setup": "F U' R2 U' R' U R2 F' U2"
       },
       {
         "moves": "F R2 U' R U R2 U F'",
@@ -521,7 +542,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12
-        }
+        },
+        "setup": "F U' R2 U' R' U R2 F' U'"
       }
     ],
     "recognise": {
@@ -557,7 +579,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "F2 R2 U' F' U F2 R U2 R'"
       },
       {
         "moves": "R' U F2 U F U' F2 R",
@@ -570,7 +593,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "F2 R2 U' F' U F2 R U2 R' U2"
       },
       {
         "moves": "F' U R2 U F R' U2 F",
@@ -598,7 +622,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "F2 R2 U' F' U F2 R U2 R' U"
       }
     ],
     "recognise": {
@@ -634,7 +659,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 5,
           "score": 16.5
-        }
+        },
+        "setup": "R' U F2 U F U' F2 R U'"
       },
       {
         "moves": "R' U2 F U' F' U2 F' R",
@@ -647,7 +673,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "R' U F2 U F U' F2 R U2"
       },
       {
         "moves": "R' F2 U F' U' F2 U' R",
@@ -675,7 +702,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "R' U F2 U F U' F2 R U"
       }
     ],
     "recognise": {
@@ -711,7 +739,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 15
-        }
+        },
+        "setup": "R' U' R' F2 R2 U R' F2 R U2"
       },
       {
         "moves": "R' U F' U' R U R' U2 F R",
@@ -737,7 +766,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "R' U' R' F2 R2 U R' F2 R"
       }
     ],
     "retiredAlgs": [
@@ -752,7 +782,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "R' U' R' F2 R2 U R' F2 R"
       },
       {
         "moves": "F' U2 F U' F2 R2 F U F",
@@ -765,7 +796,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13.5
-        }
+        },
+        "setup": "R' U' R' F2 R2 U R' F2 R U'"
       }
     ],
     "recognise": {
@@ -801,7 +833,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 14
-        }
+        },
+        "setup": "R U R' U2 R2 F2 R' U' R' U"
       },
       {
         "moves": "R' U' F' R U2 R' F U R",
@@ -814,7 +847,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 14
-        }
+        },
+        "setup": "R U R' U2 R2 F2 R' U' R' U'"
       },
       {
         "moves": "R U R F2 R2 U2 R U' R'",
@@ -855,7 +889,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "R U R' U2 R2 F2 R' U' R' U'"
       }
     ],
     "recognise": {
@@ -891,7 +926,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "U' R2 F2 R U' R2 U R2 U' R' U'"
       },
       {
         "moves": "R' U2 R U R' U R' F2 R2",
@@ -904,7 +940,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "U' R2 F2 R U' R2 U R2 U' R' U'"
       },
       {
         "moves": "R U R' U R U2 R F2 R2",
@@ -917,7 +954,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "U' R2 F2 R U' R2 U R2 U' R'"
       }
     ],
     "retiredAlgs": [
@@ -932,7 +970,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "U' R2 F2 R U' R2 U R2 U' R'"
       }
     ],
     "recognise": {
@@ -981,7 +1020,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 15
-        }
+        },
+        "setup": "U R U R' U R2 F2 R' U2 R' U2"
       },
       {
         "moves": "R U2 R F2 R2 U' R U' R'",
@@ -994,7 +1034,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "U R U R' U R2 F2 R' U2 R'"
       }
     ],
     "retiredAlgs": [
@@ -1009,7 +1050,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "U R U R' U R2 F2 R' U2 R'"
       },
       {
         "moves": "F' U' F U' F2 R2 F U2 F",
@@ -1058,7 +1100,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "R' F R2 U2 R' U R2 F2 U' R' U'"
       },
       {
         "moves": "R2 F2 R U' R U' R' U2 R",
@@ -1071,7 +1114,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "R' F R2 U2 R' U R2 F2 U' R' U'"
       },
       {
         "moves": "R U2 R' U' R U' R F2 R2",
@@ -1084,7 +1128,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "R' F R2 U2 R' U R2 F2 U' R'"
       }
     ],
     "retiredAlgs": [
@@ -1099,7 +1144,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 11.5
-        }
+        },
+        "setup": "R' F R2 U2 R' U R2 F2 U' R' U'"
       }
     ],
     "recognise": {
@@ -1135,7 +1181,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12
-        }
+        },
+        "setup": "R' F2 R2 F' U' F2 U2 F' U'"
       },
       {
         "moves": "F R2 F2 R U' R2 U2 R'",
@@ -1148,7 +1195,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12
-        }
+        },
+        "setup": "R' F2 R2 F' U' F2 U2 F' U2"
       },
       {
         "moves": "F R2 F2 R U R2 U2 R",
@@ -1161,7 +1209,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12
-        }
+        },
+        "setup": "R' F2 R2 F' U' F2 U2 F' U2"
       }
     ],
     "retiredAlgs": [
@@ -1176,7 +1225,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12
-        }
+        },
+        "setup": "R' F2 R2 F' U' F2 U2 F' U2"
       }
     ],
     "recognise": {
@@ -1212,7 +1262,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 5,
           "regrips": 5,
           "score": 19
-        }
+        },
+        "setup": "U F R' F R' F2 R' U2 R"
       },
       {
         "moves": "R' U R' F R2 F R2 F'",
@@ -1225,7 +1276,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 5,
           "score": 14.5
-        }
+        },
+        "setup": "U F R' F R' F2 R' U2 R U"
       },
       {
         "moves": "F' R U' R F2 R U2 R'",
@@ -1238,7 +1290,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12
-        }
+        },
+        "setup": "U F R' F R' F2 R' U2 R"
       }
     ],
     "retiredAlgs": [
@@ -1253,7 +1306,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12.5
-        }
+        },
+        "setup": "U F R' F R' F2 R' U2 R U'"
       },
       {
         "moves": "F' U F' R U2 R F2 R'",
@@ -1266,7 +1320,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12.5
-        }
+        },
+        "setup": "U F R' F R' F2 R' U2 R U2"
       }
     ],
     "recognise": {
@@ -1315,7 +1370,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12
-        }
+        },
+        "setup": "R2 F' U2 R U' R U F"
       },
       {
         "moves": "R' F' U' R U F2 R' F2",
@@ -1328,7 +1384,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 5,
           "score": 14.5
-        }
+        },
+        "setup": "R2 F' U2 R U' R U F U"
       }
     ],
     "retiredAlgs": [
@@ -1343,7 +1400,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12
-        }
+        },
+        "setup": "R2 F' U2 R U' R U F U'"
       }
     ],
     "recognise": {
@@ -1392,7 +1450,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12.5
-        }
+        },
+        "setup": "U' F' R U' R F2 R U2 R' U2"
       },
       {
         "moves": "R U2 R' F2 R' U R' F",
@@ -1405,7 +1464,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12
-        }
+        },
+        "setup": "U' F' R U' R F2 R U2 R'"
       }
     ],
     "retiredAlgs": [
@@ -1420,7 +1480,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12.5
-        }
+        },
+        "setup": "U' F' R U' R F2 R U2 R' U'"
       }
     ],
     "recognise": {
@@ -1456,7 +1517,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12
-        }
+        },
+        "setup": "U' F' U' R' U R U2 F' R2 U2"
       },
       {
         "moves": "R2 F U2 R' U' R U F",
@@ -1469,7 +1531,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12
-        }
+        },
+        "setup": "U' F' U' R' U R U2 F' R2"
       },
       {
         "moves": "R2 F U' R U R' U' R' F",
@@ -1482,7 +1545,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 13
-        }
+        },
+        "setup": "U' F' U' R' U R U2 F' R2"
       }
     ],
     "retiredAlgs": [
@@ -1497,7 +1561,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12
-        }
+        },
+        "setup": "U' F' U' R' U R U2 F' R2 U"
       }
     ],
     "recognise": {
@@ -1533,7 +1598,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 6,
           "score": 16.5
-        }
+        },
+        "setup": "F2 R' U2 F U F' U' R' U2"
       },
       {
         "moves": "R U' R' F' U R U' R F2",
@@ -1546,7 +1612,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 13
-        }
+        },
+        "setup": "F2 R' U2 F U F' U' R' U2"
       },
       {
         "moves": "F' R U2 R' U' R U2 R F2",
@@ -1559,7 +1626,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12
-        }
+        },
+        "setup": "F2 R' U2 F U F' U' R' U'"
       }
     ],
     "retiredAlgs": [
@@ -1574,7 +1642,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12.5
-        }
+        },
+        "setup": "F2 R' U2 F U F' U' R'"
       },
       {
         "moves": "R U F U' F' U2 R F2",
@@ -1636,7 +1705,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12.5
-        }
+        },
+        "setup": "U' F U R F' U R2 F' R2 U"
       },
       {
         "moves": "F2 R' U2 R' U R U2 R' F",
@@ -1649,7 +1719,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12
-        }
+        },
+        "setup": "U' F U R F' U R2 F' R2"
       }
     ],
     "retiredAlgs": [
@@ -1664,7 +1735,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 12.5
-        }
+        },
+        "setup": "U' F U R F' U R2 F' R2 U'"
       }
     ],
     "recognise": {
@@ -1700,7 +1772,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 12.5
-        }
+        },
+        "setup": "R2 F U2 F2 R2 F' R2"
       },
       {
         "moves": "R2 F R2 F2 U2 F' R2",
@@ -1726,7 +1799,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 12.5
-        }
+        },
+        "setup": "R2 F U2 F2 R2 F' R2 U'"
       }
     ],
     "retiredAlgs": [
@@ -1741,7 +1815,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 12.5
-        }
+        },
+        "setup": "R2 F U2 F2 R2 F' R2 U'"
       },
       {
         "moves": "F2 R' F2 R2 U2 R F2",
@@ -1754,7 +1829,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 12.5
-        }
+        },
+        "setup": "R2 F U2 F2 R2 F' R2 U'"
       }
     ],
     "recognise": {
@@ -1831,7 +1907,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R2 U' R F' U' F' R2 U F' U'"
       },
       {
         "moves": "R' U2 R U2 R2 U' F' U F' R2",
@@ -1844,7 +1921,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "R2 U' R F' U' F' R2 U F'"
       }
     ],
     "recognise": {
@@ -1880,7 +1958,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 15
-        }
+        },
+        "setup": "F U' R2 F U F R' U R2 U"
       },
       {
         "moves": "R' U' F R U' F U2 R' U' F'",
@@ -1893,7 +1972,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 5,
           "score": 16.5
-        }
+        },
+        "setup": "F U' R2 F U F R' U R2 U"
       },
       {
         "moves": "F2 R2 U R U' R' F' U F'",
@@ -1921,7 +2001,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "F U' R2 F U F R' U R2 U"
       },
       {
         "moves": "R2 F U' F U R2 U2 R' U2 R",
@@ -1970,7 +2051,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 6,
           "score": 17.5
-        }
+        },
+        "setup": "R' U' F' U F R' F2 R2 U"
       },
       {
         "moves": "R' U F R U' F U2 R' F'",
@@ -1983,7 +2065,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 5,
           "score": 15.5
-        }
+        },
+        "setup": "R' U' F' U F R' F2 R2 U'"
       },
       {
         "moves": "F2 R2 U' R U R' F' U F2",
@@ -1996,7 +2079,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R' U' F' U F R' F2 R2 U'"
       }
     ],
     "retiredAlgs": [
@@ -2011,7 +2095,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R' U' F' U F R' F2 R2 U2"
       },
       {
         "moves": "F2 R2 F' R U R' U' F'",
@@ -2024,7 +2109,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 13.5
-        }
+        },
+        "setup": "R' U' F' U F R' F2 R2 U"
       }
     ],
     "recognise": {
@@ -2060,7 +2146,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 5,
           "score": 15.5
-        }
+        },
+        "setup": "R2 F2 R' U F R' F' R' U"
       },
       {
         "moves": "R F R2 U' F U' R' U' F",
@@ -2086,7 +2173,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R2 F2 R' U F R' F' R' U"
       }
     ],
     "retiredAlgs": [
@@ -2101,7 +2189,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R2 F2 R' U F R' F' R' U2"
       },
       {
         "moves": "F R U R' U' F R2 F2",
@@ -2114,7 +2203,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 13.5
-        }
+        },
+        "setup": "R2 F2 R' U F R' F' R' U"
       }
     ],
     "recognise": {
@@ -2150,7 +2240,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 5,
           "score": 16.5
-        }
+        },
+        "setup": "F2 R2 F' R F' U' R' U' R U'"
       },
       {
         "moves": "R' U2 F U R U R' U' F' R",
@@ -2191,7 +2282,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "F2 R2 F' R F' U' R' U' R U'"
       },
       {
         "moves": "R' U2 R2 U' R' F U2 R' U' R",
@@ -2204,7 +2296,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "F2 R2 F' R F' U' R' U' R U'"
       }
     ],
     "recognise": {
@@ -2240,7 +2333,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 2,
           "regrips": 8,
           "score": 21
-        }
+        },
+        "setup": "R' U R' F' U' F U F2 R2 U2"
       },
       {
         "moves": "R' F U R U' R' U' F' U2 R",
@@ -2281,7 +2375,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R' U R' F' U' F U F2 R2 U"
       },
       {
         "moves": "R' U R U2 F' R U' R2 U2 R'",
@@ -2294,7 +2389,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R' U R' F' U' F U F2 R2 U"
       }
     ],
     "recognise": {
@@ -2330,7 +2426,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 5,
           "score": 15.5
-        }
+        },
+        "setup": "F R' F R' F2 U R' U R U'"
       },
       {
         "moves": "F' U F' R U2 F' U F' R'",
@@ -2343,7 +2440,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 14
-        }
+        },
+        "setup": "F R' F R' F2 U R' U R"
       },
       {
         "moves": "R U R F2 U2 R' U2 R' U R'",
@@ -2356,7 +2454,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "F R' F R' F2 U R' U R"
       }
     ],
     "retiredAlgs": [
@@ -2371,7 +2470,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "F R' F R' F2 U R' U R"
       },
       {
         "moves": "R U2 R U R U' F2 R' U R'",
@@ -2384,7 +2484,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "F R' F R' F2 U R' U R U'"
       }
     ],
     "recognise": {
@@ -2433,7 +2534,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 14
-        }
+        },
+        "setup": "R' F R' F R2 U' F U' F' U"
       },
       {
         "moves": "R U' R F2 U R' U' R' U2 R'",
@@ -2446,7 +2548,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R' F R' F R2 U' F U' F'"
       }
     ],
     "retiredAlgs": [
@@ -2461,7 +2564,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R' F R' F R2 U' F U' F'"
       },
       {
         "moves": "R U' R F2 U2 R2 U' R' U' R2",
@@ -2474,7 +2578,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R' F R' F R2 U' F U' F'"
       }
     ],
     "recognise": {
@@ -2536,7 +2641,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "U R F2 U2 R' U F R' F R'"
       }
     ],
     "retiredAlgs": [
@@ -2551,7 +2657,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "U R F2 U2 R' U F R' F R' U2"
       },
       {
         "moves": "F R2 U2 R' U' R2 U2 R' U F'",
@@ -2564,7 +2671,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "U R F2 U2 R' U F R' F R' U2"
       }
     ],
     "recognise": {
@@ -2600,7 +2708,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R2 U2 R' U' F R' F R' U R' U"
       },
       {
         "moves": "R' U R' F U' R U' R' U2 R2",
@@ -2626,7 +2735,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "R2 U2 R' U' F R' F R' U R'"
       }
     ],
     "recognise": {
@@ -2675,7 +2785,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 14
-        }
+        },
+        "setup": "U' F' R2 U2 F R U2 F2 U' R'"
       },
       {
         "moves": "R2 F2 U R' U2 R U2 R' U R2",
@@ -2688,7 +2799,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "U' F' R2 U2 F R U2 F2 U' R'"
       }
     ],
     "retiredAlgs": [
@@ -2703,7 +2815,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "U' F' R2 U2 F R U2 F2 U' R' U"
       },
       {
         "moves": "R2 U R' U2 R U2 R' U F2 R2",
@@ -2716,7 +2829,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "U' F' R2 U2 F R U2 F2 U' R' U2"
       }
     ],
     "recognise": {
@@ -2752,7 +2866,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 16.5
-        }
+        },
+        "setup": "F2 R2 U2 R' U' R2 U' F2 U' R' U"
       },
       {
         "moves": "R' F2 U2 R U' R' F U' R",
@@ -2765,7 +2880,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 14
-        }
+        },
+        "setup": "F2 R2 U2 R' U' R2 U' F2 U' R'"
       },
       {
         "moves": "R2 U R' U' F2 R2 U' R U R'",
@@ -2778,7 +2894,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 12.5
-        }
+        },
+        "setup": "F2 R2 U2 R' U' R2 U' F2 U' R'"
       }
     ],
     "retiredAlgs": [
@@ -2793,7 +2910,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "F2 R2 U2 R' U' R2 U' F2 U' R' U'"
       },
       {
         "moves": "F R' U' R2 U2 R' U R2 U2 F'",
@@ -2806,7 +2924,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "F2 R2 U2 R' U' R2 U' F2 U' R' U'"
       }
     ],
     "recognise": {
@@ -2842,7 +2961,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "U F2 U' F2 R U2 R F2 U' R2"
       },
       {
         "moves": "F R U' R U R' U2 R' U F'",
@@ -2855,7 +2975,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "U F2 U' F2 R U2 R F2 U' R2"
       },
       {
         "moves": "F' R U2 R F2 U R2 U R'",
@@ -2868,7 +2989,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 13
-        }
+        },
+        "setup": "U F2 U' F2 R U2 R F2 U' R2"
       }
     ],
     "retiredAlgs": [
@@ -2883,7 +3005,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 13
-        }
+        },
+        "setup": "U F2 U' F2 R U2 R F2 U' R2 U'"
       }
     ],
     "recognise": {
@@ -2919,7 +3042,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 2,
           "regrips": 4,
           "score": 16
-        }
+        },
+        "setup": "U' R F' U F2 U' F2 R F' U' R'"
       },
       {
         "moves": "F R' U R U2 F' U R' U R",
@@ -2932,7 +3056,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 14
-        }
+        },
+        "setup": "U' R F' U F2 U' F2 R F' U' R'"
       },
       {
         "moves": "F R U' R U' R U2 R2 U F'",
@@ -2945,7 +3070,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "U' R F' U F2 U' F2 R F' U' R'"
       }
     ],
     "retiredAlgs": [
@@ -2960,7 +3086,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "U' R F' U F2 U' F2 R F' U' R'"
       },
       {
         "moves": "F U R' U R' U R2 U2 R F'",
@@ -2973,7 +3100,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "U' R F' U F2 U' F2 R F' U' R' U2"
       }
     ],
     "recognise": {
@@ -3022,7 +3150,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 14.5
-        }
+        },
+        "setup": "R U' F2 U' R F' R2 F U2 R' U2"
       },
       {
         "moves": "F R U' R2 U R' U R2 U2 F'",
@@ -3035,7 +3164,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "R U' F2 U' R F' R2 F U2 R'"
       }
     ],
     "retiredAlgs": [
@@ -3099,7 +3229,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 6,
           "score": 18.5
-        }
+        },
+        "setup": "R' U' F' U F2 R' F2 R U' R U"
       },
       {
         "moves": "R' U' R U' F U2 R' U' R F'",
@@ -3112,7 +3243,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 14
-        }
+        },
+        "setup": "R' U' F' U F2 R' F2 R U' R U'"
       },
       {
         "moves": "F R U2 R2 U R U' R U' F'",
@@ -3153,7 +3285,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "R' U' F' U F2 R' F2 R U' R U2"
       }
     ],
     "recognise": {
@@ -3189,7 +3322,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "R U' F2 U' R' F2 R F' U2 R' U'"
       },
       {
         "moves": "R' U' R' U' F U' F' U2 R F'",
@@ -3202,7 +3336,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 14.5
-        }
+        },
+        "setup": "R U' F2 U' R' F2 R F' U2 R' U'"
       },
       {
         "moves": "F R' U2 R' U R' U2 R U2 F'",
@@ -3215,7 +3350,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "R U' F2 U' R' F2 R F' U2 R'"
       }
     ],
     "retiredAlgs": [
@@ -3230,7 +3366,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "R U' F2 U' R' F2 R F' U2 R' U'"
       }
     ],
     "recognise": {
@@ -3279,7 +3416,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 15
-        }
+        },
+        "setup": "F R2 F R' F2 R' U2 F' R U2"
       },
       {
         "moves": "R U F' U F' R2 U2 R U' R'",
@@ -3292,7 +3430,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "F R2 F R' F2 R' U2 F' R"
       }
     ],
     "retiredAlgs": [
@@ -3307,7 +3446,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 13.5
-        }
+        },
+        "setup": "F R2 F R' F2 R' U2 F' R U'"
       },
       {
         "moves": "R U' F2 R' U2 R' F U2 F",
@@ -3356,7 +3496,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 15
-        }
+        },
+        "setup": "F' R' F U R' U2 F R' U' R'"
       },
       {
         "moves": "R' U' F R U' R U R' U2 R' F",
@@ -3382,7 +3523,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 2,
           "score": 13
-        }
+        },
+        "setup": "F' R' F U R' U2 F R' U' R'"
       }
     ],
     "retiredAlgs": [
@@ -3397,7 +3539,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 13.5
-        }
+        },
+        "setup": "F' R' F U R' U2 F R' U' R' U2"
       },
       {
         "moves": "R U2 R F' U2 F' R2 U' F",
@@ -3459,7 +3602,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 4,
           "score": 15.5
-        }
+        },
+        "setup": "R' F R2 F' R U F U' F R' U"
       },
       {
         "moves": "F' U' R U' R F2 U' R U R'",
@@ -3472,7 +3616,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 14
-        }
+        },
+        "setup": "R' F R2 F' R U F U' F R'"
       }
     ],
     "retiredAlgs": [
@@ -3523,7 +3668,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 15
-        }
+        },
+        "setup": "F2 U' R U R F2 R U' R' U R'"
       },
       {
         "moves": "F U' R2 U' R' U' F U2 R F' R",
@@ -3536,7 +3682,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 5,
           "score": 17.5
-        }
+        },
+        "setup": "F2 U' R U R F2 R U' R' U R'"
       },
       {
         "moves": "F R' U' R' U2 R' F U R' U R2",
@@ -3549,7 +3696,8 @@ export const TWO_DIAG: readonly (TrainerCaseData & { scrambles: readonly string[
           "left": 0,
           "regrips": 3,
           "score": 15
-        }
+        },
+        "setup": "F2 U' R U R F2 R U' R' U R'"
       }
     ],
     "retiredAlgs": [

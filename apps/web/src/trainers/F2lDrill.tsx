@@ -48,6 +48,7 @@ import { f2lAttempt, LOG } from "./log";
 import { Player } from "./Player";
 import { pairGroups } from "./pair-picker";
 import { pairPicture } from "./pair-picture";
+import { Foot, giveKeysBack, Room, usePhone } from "./Round";
 import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
 import { visitCubeCase } from "./trainers-return";
 import "./f2l.css";
@@ -217,6 +218,8 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   > | null>(null);
   const [task, setTask] = useState<Task | null>(null);
   const [shown, setShown] = useState(false);
+  // The task whose other solutions are open: the next one starts with them closed.
+  const [others, setOthers] = useState<Task | null>(null);
   const [round, setRound] = useState(0);
   const [temporary] = useState(isExercise);
   const [choices, setChoices] = useState<Record<string, string>>({});
@@ -454,37 +457,52 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     return () => window.removeEventListener("keydown", key);
   }, [shown, grade, reveal]);
 
+  const phone = usePhone();
   const settings = (
-    <div data-part="f2l-settings">
-      {loaded && (
-        <CasePicker
-          groups={displayGroups}
-          chosen={chosen}
-          states={states}
-          words={{ ...t.picker, cases: w.cards }}
-          back={t.tabs.f2l}
-          title={t.tabs.f2l}
-          onChange={(next) => setPickText(writePick(next, groups))}
-        />
-      )}
-      {hand && (
-        <Choice
-          value={hand}
-          data-look="menu"
-          data-action="f2l-hand"
-          aria-label={w.hand}
-          onChange={(value) => {
-            if (isHand(value)) setHand(value);
-          }}
-        >
-          {HANDS.map((each) => (
-            <option key={each} value={each}>
-              {w.hands[each]}
-            </option>
-          ))}
-        </Choice>
-      )}
-    </div>
+    <Foot
+      label={t.setUp}
+      lead={[
+        loaded
+          ? {
+              label: t.picker.cases,
+              control: (
+                <CasePicker
+                  groups={displayGroups}
+                  chosen={chosen}
+                  states={states}
+                  words={t.picker}
+                  back={t.tabs.f2l}
+                  title={t.tabs.f2l}
+                  onChange={(next) => setPickText(writePick(next, groups))}
+                />
+              ),
+            }
+          : null,
+        hand
+          ? {
+              label: w.hand,
+              control: (
+                <Choice
+                  value={hand}
+                  data-look="menu"
+                  data-action="f2l-hand"
+                  aria-label={w.hand}
+                  onChange={(value) => {
+                    if (isHand(value)) setHand(value);
+                    giveKeysBack();
+                  }}
+                >
+                  {HANDS.map((each) => (
+                    <option key={each} value={each}>
+                      {w.hands[each]}
+                    </option>
+                  ))}
+                </Choice>
+              ),
+            }
+          : null,
+      ]}
+    />
   );
 
   if (!task)
@@ -496,116 +514,139 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   const slot = task.item.slot;
   const card = pairRow(task.item.id)?.find((c) => c.id === task.item.id);
   const group = GROUP_NAMES[task.item.group] ?? task.item.group;
+  const show = (
+    <button
+      type="button"
+      data-look="plate"
+      data-weight="primary"
+      data-action="f2l-show"
+      aria-keyshortcuts="Space Enter"
+      onClick={reveal}
+    >
+      {w.show}
+    </button>
+  );
+  const grades = (
+    <>
+      {" "}
+      <button
+        type="button"
+        data-look="plate"
+        data-action="f2l-again"
+        aria-keyshortcuts="1"
+        onClick={() => grade("again")}
+      >
+        {w.again}
+      </button>
+      <button
+        type="button"
+        data-look="plate"
+        data-weight="primary"
+        data-action="f2l-good"
+        aria-keyshortcuts="2"
+        onClick={() => grade("good")}
+      >
+        {w.good}
+      </button>
+    </>
+  );
   return (
     <section
       data-part="tr-task"
       data-f2l="cases"
       data-phase={shown ? "shown" : "asking"}
     >
-      <div data-part="f2l-stage">
-        <div data-part="f2l-picture">
-          <Player
-            key={task.setup}
-            held={task.setup}
-            moves={[]}
-            faces={faces}
-            marked={[slotCorner(slot), slotEdge(slot)]}
-            label={w.picture(slot)}
-            words={t.player}
-            back={{ front: w.front, back: w.back, label: w.pictureBack }}
-            controls={false}
-          />
-        </div>
-        <div data-part="f2l-side">
-          <h2 data-part="f2l-ask">
-            {shown && card ? (
-              <a
-                href={`#/train/${card.set}/learn`}
-                data-action="train-answer-case"
-                data-look="word"
-                onClick={(e) => {
-                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
-                    visitCubeCase(location.hash, card.set, card.id);
-                }}
-              >
-                {task.item.label}
-                <Chevron />
-              </a>
-            ) : shown ? (
-              task.item.label
-            ) : (
-              w.askKey
-            )}
-          </h2>
-          <p data-part="f2l-scramble">{task.setup}</p>
-          {shown ? (
-            <div data-part="f2l-answer">
-              {group !== task.item.label && <p data-part="f2l-case">{group}</p>}
-              <ol data-part="f2l-order">
-                {ways.slice(0, 1).map((way) => (
-                  <li key={way.moves}>
-                    <span data-part="f2l-moves">{way.moves}</span>
-                    <span data-part="f2l-cost">
-                      {w.seconds(secondsText(way.cost))}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-              <p data-part="f2l-grades">
-                <button
-                  type="button"
-                  data-look="plate"
-                  data-action="f2l-again"
-                  aria-keyshortcuts="1"
-                  onClick={() => grade("again")}
+      <Room>
+        <div data-part="f2l-stage">
+          <div data-part="f2l-picture">
+            <Player
+              key={task.setup}
+              held={task.setup}
+              moves={[]}
+              faces={faces}
+              marked={[slotCorner(slot), slotEdge(slot)]}
+              label={w.picture(slot)}
+              words={t.player}
+              back={{ front: w.front, back: w.back, label: w.pictureBack }}
+              controls={false}
+            />
+          </div>
+          <div data-part="f2l-side">
+            <h2 data-part="f2l-ask">
+              {shown && card ? (
+                <a
+                  href={`#/train/${card.set}/learn`}
+                  data-action="train-answer-case"
+                  data-look="word"
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
+                      visitCubeCase(location.hash, card.set, card.id);
+                  }}
                 >
-                  {w.again}
-                </button>
-                <button
-                  type="button"
-                  data-look="plate"
-                  data-weight="primary"
-                  data-action="f2l-good"
-                  aria-keyshortcuts="2"
-                  onClick={() => grade("good")}
-                >
-                  {w.good}
-                </button>
-              </p>
-              {ways.length > 1 && (
-                <details data-part="f2l-alternates">
-                  <summary>
-                    {w.otherWays} · {ways.length - 1}
-                  </summary>
-                  <ol data-part="f2l-order" start={2}>
-                    {ways.slice(1).map((way) => (
-                      <li key={way.moves}>
-                        <span data-part="f2l-moves">{way.moves}</span>
-                        <span data-part="f2l-cost">
-                          {w.seconds(secondsText(way.cost))}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                </details>
+                  {task.item.label}
+                  <Chevron />
+                </a>
+              ) : shown ? (
+                task.item.label
+              ) : (
+                w.askKey
               )}
-            </div>
-          ) : (
-            <p>
-              <button
-                type="button"
-                data-look="plate"
-                data-weight="primary"
-                data-action="f2l-show"
-                aria-keyshortcuts="Space Enter"
-                onClick={reveal}
-              >
-                {w.show}
-              </button>
-            </p>
-          )}
+            </h2>
+            <p data-part="f2l-scramble">{task.setup}</p>
+            {shown ? (
+              <div data-part="f2l-answer">
+                {group !== task.item.label && (
+                  <p data-part="f2l-case">{group}</p>
+                )}
+                <ol data-part="f2l-order">
+                  {ways.slice(0, 1).map((way) => (
+                    <li key={way.moves}>
+                      <span data-part="f2l-moves">{way.moves}</span>
+                      <span data-part="f2l-cost">
+                        {w.seconds(secondsText(way.cost))}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                {!phone && <p data-part="f2l-grades">{grades}</p>}
+                {ways.length > 1 && (
+                  <div data-part="f2l-alternates">
+                    <button
+                      type="button"
+                      data-look="plate"
+                      data-size="compact"
+                      data-action="f2l-others"
+                      aria-expanded={others === task}
+                      onClick={() => setOthers(others === task ? null : task)}
+                    >
+                      {w.otherWays}
+                    </button>
+                    {others === task && (
+                      <ol data-part="f2l-order" start={2}>
+                        {ways.slice(1).map((way) => (
+                          <li key={way.moves}>
+                            <span data-part="f2l-moves">{way.moves}</span>
+                            <span data-part="f2l-cost">
+                              {w.seconds(secondsText(way.cost))}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              !phone && <p>{show}</p>
+            )}
+          </div>
         </div>
-      </div>
+      </Room>
+      {phone && (
+        <div data-part="tr-actions" data-look="plates">
+          {shown ? grades : show}
+        </div>
+      )}
       {settings}
     </section>
   );

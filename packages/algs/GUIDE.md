@@ -27,6 +27,18 @@ MPL-2.0. Generators lists written turn types. HTM, STM and QTM count the
 word alone. Seconds estimates execution including the picture setup.
 Regrips counts changes for the word. Estimates depend on the scoring profile.
 
+For F2L, source `regrip` means an alternate writing generated from the
+same sticker transformation. A front or back sequence can be turned with
+either hand after a y rotation. A neighbouring U can combine with the
+rotation (`U y'` becomes `d`, `U' y` becomes `d'`). Use the writing's own
+auf. A final rotation restores the original centres for the next pair and
+counts towards the time estimate.
+
+When matching pasted F2L moves, use `familyId(moves, entry)`. A family
+first published with only a wide or slice spelling keeps its original id.
+Its optional canonicalId gives the equivalent fixed-frame key. Where both
+ids already existed, the old duplicate remains retired for saved choices.
+
 ## Choosing an insertion
 
 1. Use f2l for FR, f2l-left for FL, f2l-back for BR and f2l-back-left for BL.
@@ -69,13 +81,19 @@ known executions. Missing fields mean unknown or inapplicable.
 
 Choose the immutable path in index.json for an exact release. The short
 file path revalidates. Both contain identical JSON. Source ids
-tracker, cc0 and list numbers refer to move strings in SOURCES.md. Search
-and offset are local MPL-2.0 searches. The preferred word preserves the
-original picture. Rank eligible variants afresh, including outside variants.
+tracker, cc0 and list numbers identify the input move lists. Search and
+offset are local MPL-2.0 searches. Use preferred for the single default
+and keep the exact case id and moves of a saved choice, even if retired.
+For ranked sets, sourceCount counts independent listings of the family.
+An execution can have a search origin and still be listed. The optional
+listed flag identifies a directly observed writing. The optional sourceRank
+records the position in the reference at its own angle. Show the first
+live variant of each family before offering alternate grips.
 coverage.json counts new outside families per case and flags outsideFirst
 for a winning outside execution at the stored angle.
 
-For wv, vhls, vls, zbls and zbll start at the inverse of preferred. Each
+For wv, vhls, vls, zbls and zbll invert pictureMoves when present,
+otherwise invert preferred. Each
 variant starts with its listed auf and solves from there. Empty families
 mean open. Related ids link overlapping goals. State equals the key.
 Top corners run UFR, URB, UBL, ULF and edges UF, UR, UB, UL.
@@ -90,6 +108,19 @@ Top corners run UFR, URB, UBL, ULF and edges UF, UR, UB, UL.
   twist, edge position and flip. The home positions are 4 and 8.
 - zbll uses the full last-layer key modulo U before and after. Finish
   with a U adjustment as needed. PLL is included and solved is omitted.
+
+Use loadLayer(set).then(db => db.byTag(mask)) for VLS edge flips
+or the least cyclic ZBLL corner twist string. The 0000 tag gives WV or
+PLL respectively. Each load reads only the named set.
+
+For sb use loadSecondBlock() or the cases in sb.json. The key is the
+FR pair modulo U. The first block, DR and the back-right pair stay
+solved. DF and DB are free. The first case setup fixes the picture.
+
+For a specific writing use setupOf(set, variant) from @cubehaus/algs/trainer
+and follow it with variant.moves without adding auf. Passing a trainer
+algorithm instead gives the setup for its startOf display. The case setups
+are the original reference positions, before any adjustment for a grip.
 
 For D insertions comparison gives a plain move and its picture auf with
 the same slots available. Positive savedSeconds favours the D insertion.

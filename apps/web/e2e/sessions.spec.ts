@@ -354,7 +354,7 @@ test("the inspection choice holds for every session, and a session set apart kee
   await createSession(page, "Two", "222");
   await expect(main).toHaveAttribute("data-inspection", "off");
   // Set apart, the session keeps what it had, and its change is its own.
-  await page.goto("/#/settings/session");
+  await page.goto("/#/settings/timer");
   await choose(page.locator("#setting-apart"), "on");
   await action(page, "settings-close").click();
   await expect(main).toHaveAttribute("data-inspection", "off");
@@ -1436,7 +1436,7 @@ test("timer layouts keep solve identity, display precision and quiet records", a
   await expect(time).toHaveAttribute("data-record", "true");
   await expect(fileTimes.first()).toHaveText("12.34");
   // The solve's window gives its time the same hue, and an older solve none.
-  await rows(page).first().locator('[data-action="solve-show"]').click();
+  await rows(page).first().locator('[data-action="solve-show"]').press("Enter");
   const windowTime = page.locator('[data-part="solve-window-time"]');
   await expect(windowTime).toHaveText("12.34");
   await expect(windowTime).toHaveAttribute("data-record", "true");
@@ -1461,14 +1461,15 @@ test("timer layouts keep solve identity, display precision and quiet records", a
     "data-value",
     "3",
   );
-  await page
-    .locator('[data-part="settings-sections"] [data-section="look"]')
-    .click();
+  await page.evaluate(() => {
+    location.hash = "#/settings/look/shown";
+  });
   await choose(page.locator("#setting-recordCue"), "off");
   await expect(page.locator("#setting-recordCue")).toHaveAttribute(
     "data-value",
     "off",
   );
+  await action(page, "settings-back").click();
   await closeSettings();
   await layout("times");
   await expect(time).toHaveText("12.349");
@@ -1477,6 +1478,9 @@ test("timer layouts keep solve identity, display precision and quiet records", a
   await expect(timer(page).locator("[data-record]")).toHaveCount(0);
 
   await settings();
+  await page
+    .locator('[data-part="settings-sections"] [data-section="look"]')
+    .click();
   await choose(settingLayout, "focus");
   await expect(settingLayout).toHaveAttribute("data-value", "focus");
   await closeSettings();

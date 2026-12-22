@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { tapNewestSolve } from "./helpers";
 
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
@@ -119,7 +120,7 @@ test("a click on ao5 opens its window; a held press, a right click or Shift+Ente
   await expect(win).toHaveCount(0);
 });
 
-test("every total that leads somewhere is one button over its whole tile", async ({
+test("every total that leads somewhere is one button over its whole line", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -127,8 +128,8 @@ test("every total that leads somewhere is one button over its whole tile", async
   // A wide window has room for every total.
   await expect(total(page, "ao12-best")).toBeVisible();
 
-  // The totals are tiles (2026-12-07): each pressable one answers at every point of its
-  // rounded body, its edges and the inside of its corners, and nowhere is another's.
+  // The totals are lines of a table (2026-12-21): each pressable one answers at every point
+  // of its own line, its edges and the inside of its corners, and nowhere is another's.
   const dead = await page.evaluate(() => {
     const out: string[] = [];
     for (const row of document.querySelectorAll<HTMLElement>(
@@ -144,7 +145,7 @@ test("every total that leads somewhere is one button over its whole tile", async
         Math.abs(box.width - tile.width) > 0.5 ||
         Math.abs(box.height - tile.height) > 0.5
       )
-        out.push(`${row.dataset.total} is smaller than its tile`);
+        out.push(`${row.dataset.total} is smaller than its line`);
       const { width: w, height: h } = box;
       // A point just inside each rounded corner's arc.
       const r = Number.parseFloat(getComputedStyle(button).borderTopLeftRadius);
@@ -153,8 +154,9 @@ test("every total that leads somewhere is one button over its whole tile", async
         [w / 2, h / 2],
         [0.5, h / 2],
         [w - 0.5, h / 2],
-        [w / 2, 0.5],
-        [w / 2, h - 0.5],
+        // Neighbouring lines share an edge, which can stand between two pixels.
+        [w / 2, 1],
+        [w / 2, h - 1],
         [c, c],
         [w - c, c],
         [c, h - c],
@@ -496,8 +498,8 @@ test.describe("on a phone", () => {
     // Each line of a short average is pressed whole (AverageLine.tsx).
     for (const line of await lines(page).all())
       expect((await boxOf(line)).height).toBeGreaterThanOrEqual(44);
-    for (const name of ["dialog-close", "average-copy"]) {
-      const target = await boxOf(win.locator(`[data-action="${name}"]`));
+    for (const name of ['[data-action="dialog-close"]', "[data-hand]"]) {
+      const target = await boxOf(win.locator(name));
       expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
     }
     // Nothing runs past the sheet's edge.
@@ -575,10 +577,7 @@ for (const [name, viewport, touch] of [
     }) => {
       if (touch) {
         await page.goto("/?state=stat-picker");
-        await page
-          .locator('li[data-solve-id] [data-action="solve-show"]')
-          .first()
-          .tap();
+        await tapNewestSolve(page);
       } else {
         await openSixty(page);
         await page.keyboard.press("Enter");
@@ -595,7 +594,8 @@ for (const [name, viewport, touch] of [
       if (touch) await ao12.tap();
       else await ao12.click();
       await expect(averageWindow(page)).toBeVisible();
-      await expect(solve).toHaveCount(0);
+      // On a phone the list of past solves stays under it, with that solve open.
+      if (!touch) await expect(solve).toHaveCount(0);
       // The keys stayed with the windows: the faded one gave none back to the page.
       expect(
         await averageWindow(page).evaluate((dialog) =>
@@ -667,10 +667,7 @@ for (const [name, viewport, touch] of [
     }) => {
       if (touch) {
         await page.goto("/?state=stat-picker");
-        await page
-          .locator('li[data-solve-id] [data-action="solve-show"]')
-          .first()
-          .tap();
+        await tapNewestSolve(page);
       } else {
         await openSixty(page);
         await page.keyboard.press("Enter");
@@ -683,9 +680,13 @@ for (const [name, viewport, touch] of [
       else await ao12.click();
       await expect(averageWindow(page)).toBeVisible();
       await page.keyboard.press("Escape");
+      // Over the list each window is a level of its own, left one at a time.
+      if (touch) await expect(averageWindow(page)).toHaveCount(0);
       await page.keyboard.press("Escape");
       await expect(solve).toHaveCount(0);
       await expect(averageWindow(page)).toHaveCount(0);
+      // The list it all opened from is the level under them.
+      if (touch) await page.keyboard.press("Escape");
       await expect(page.locator("dialog[open]")).toHaveCount(0);
     });
   });
@@ -778,8 +779,8 @@ test("a window that leaves never stands whole again on its way out", async ({
   }
 });
 
-// Share beside Copy hands the same text to the system's sheet (owner, 2026-12-06), and
-// stands only where a sheet exists: a touch screen with Web Share, or the phone app.
+// Copy is always one press; Share stands beside it where there is a sheet to open (a touch
+// screen with Web Share, or the phone app).
 test("a desktop browser keeps Copy alone", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSixty(page);
@@ -799,7 +800,7 @@ test.describe("on a phone with a share sheet", () => {
     isMobile: true,
     viewport: { width: 390, height: 844 },
   });
-  test("Share beside Copy sends the copied text, in the average's and the solve's window", async ({
+  test("Share stands beside Copy and sends its text, in the average's and the solve's window", async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -816,6 +817,7 @@ test.describe("on a phone with a share sheet", () => {
     await page.locator('[data-part="stats-now"] [data-slot="ao5"]').tap();
     const win = averageWindow(page);
     await expect(win).toBeVisible();
+    await expect(win.locator('[data-action="average-copy"]')).toBeVisible();
     await win.locator('[data-action="share"]').tap();
     await expect
       .poll(() =>
@@ -867,7 +869,6 @@ test("a target in Progress adds no forecast to the current or best ao5", async (
   page,
 }) => {
   await page.goto("/?state=event-333&rows=50&lang=en#/progress");
-  await page.locator('[data-action="progress-details"]').click();
   const field = page.locator('[data-action="progress-target"]');
   await field.fill("12");
   await field.press("Enter");
@@ -946,7 +947,7 @@ test("pointer menus keep keyboard navigation without outlining the initial item"
   );
 });
 
-test("short averages align the scramble with its time and centre the footer", async ({
+test("short averages align the scramble with its time and the head with its edges", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -964,10 +965,11 @@ test("short averages align the scramble with its time and centre the footer", as
   expect
     .soft(Math.abs(time.y + time.height / 2 - scramble.y - scramble.height / 2))
     .toBeLessThan(2);
-  const actions = part(page, "solve-window-actions");
-  const left = await boxOf(actions.locator("button").first());
-  const right = await boxOf(actions.locator("button").last());
-  const frame = await boxOf(actions);
+  // The one icon stands as far from its edge as the way out does from the other.
+  const win = averageWindow(page);
+  const frame = await boxOf(win);
+  const left = await boxOf(win.locator("[data-hand]"));
+  const right = await boxOf(win.locator('[data-action="dialog-close"]'));
   expect(
     Math.abs(
       left.x - frame.x - (frame.x + frame.width - right.x - right.width),

@@ -20,6 +20,12 @@ export function finishPlot({ currentTarget }: { currentTarget: Element }) {
  * strip and the cross colours' small lines all draw with these.
  */
 
+/**
+ * The five tokens and the four colours half way between them (heat.css): a gradient mixes
+ * in sRGB, where violet and coral meet in grey, so the halves are mixed in OKLCH and given.
+ */
+const stops = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+
 /** A chart's colours as one gradient, from the fastest value to the slowest. */
 export function Spectrum({
   id,
@@ -40,11 +46,9 @@ export function Spectrum({
       x2={to[0]}
       y2={to[1]}
     >
-      <stop data-stop="1" offset="0" />
-      <stop data-stop="2" offset="0.25" />
-      <stop data-stop="3" offset="0.5" />
-      <stop data-stop="4" offset="0.75" />
-      <stop data-stop="5" offset="1" />
+      {stops.map((stop) => (
+        <stop key={stop} data-stop={stop} offset={(stop - 1) / 8} />
+      ))}
     </linearGradient>
   );
 }

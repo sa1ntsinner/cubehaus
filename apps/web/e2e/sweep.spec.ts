@@ -2,7 +2,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { backToTheSolve, spaceStarts, stubClipboard } from "./helpers";
+import {
+  backToTheSolve,
+  chooseExercise,
+  spaceStarts,
+  stubClipboard,
+} from "./helpers";
 
 // Every control of the timer's page pressed, then left each way a person leaves (Esc, Esc
 // twice, a press on the page beside it, Back), and Space pressed at once: the next attempt
@@ -28,7 +33,7 @@ test("the sweep copies a solve into its test clipboard", async ({ page }) => {
   expect(await page.evaluate(() => Object.hasOwn(navigator, "clipboard"))).toBe(
     true,
   );
-  await page.locator('[data-action="solve-show"]').first().click();
+  await page.locator('[data-action="solve-show"]').first().press("Enter");
   await page.locator('[data-action="solve-more"]').click();
   await page.locator('[data-action="solve-copy"]').click();
   await expect
@@ -40,7 +45,7 @@ for (const [trainer, control] of [
   ["xcross", '[data-action="tr-primary"]'],
   ["pair", '[data-action="tr-place"]'],
   ["pll", '[data-action="rec-pick"]'],
-  ["oll", '[data-action="tr-group"][data-group="cross"]'],
+  ["oll", '[data-action="rec-pick"]'],
 ] as const) {
   test(`Space starts after leaving ${trainer} practice and guide`, async ({
     page,
@@ -50,9 +55,7 @@ for (const [trainer, control] of [
       location.hash = `#/trainers/${id}/practice`;
     }, trainer);
     await page.locator(control).first().click();
-    await page
-      .locator('[data-action="trainer-mode"][data-mode="guide"]')
-      .click();
+    await chooseExercise(page, "guide");
     await expect(page.locator('[data-part="tr-guide"]')).toBeVisible();
     await page.goBack();
     await expect(page.locator('[data-part="tr-task"]')).toHaveAttribute(

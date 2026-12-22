@@ -49,9 +49,16 @@ const noRecords: Records = {
 };
 
 import { startGrab } from "../feel/history-grab";
+import type { Start } from "../feel/unfold";
 import { windowOf } from "../list/window";
 import type { SessionStats } from "../session-stats";
-import { formatFileResult, solveTip, spokenResult } from "./file-result";
+import {
+  formatFileResult,
+  isSessionBest,
+  solveTip,
+  spokenResult,
+} from "./file-result";
+import { HistoryMark } from "./HistoryMark";
 import { NavIcon } from "./NavIcon";
 import { Segmented } from "./Segmented";
 
@@ -63,48 +70,6 @@ type InspectAverage = (
   byPointer?: boolean,
 ) => void;
 type OpenBest = (opener: HTMLElement, byPointer: boolean) => void;
-
-/** The visible shortcut shares its hit area with the upward pull. */
-function HistoryOpener({
-  short,
-  label,
-  onOpen,
-}: {
-  short: string;
-  label: string;
-  onOpen(opener: HTMLElement): void;
-}) {
-  return (
-    <button
-      type="button"
-      data-action="solves-history"
-      data-no-timer
-      aria-haspopup="dialog"
-      aria-label={label}
-      title={label}
-      onClick={(click) => onOpen(click.currentTarget)}
-    >
-      <span aria-hidden="true">
-        {short}
-        <svg
-          aria-hidden="true"
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
-          fill="none"
-        >
-          <path
-            d="M2 8 6 4 10 8"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
-    </button>
-  );
-}
 
 /** A press held this long on a slot opens the list of statistics (iOS's long press). */
 const HOLD_MS = 450;
@@ -124,6 +89,7 @@ export const SolveList = memo(function SolveList({
   onOpen,
   onHistory,
   onHistoryNear,
+  phone = false,
   peek = false,
 }: {
   app: AppState;
@@ -148,13 +114,13 @@ export const SolveList = memo(function SolveList({
     | ((id: string, opener: HTMLElement, byPointer: boolean) => void)
     | undefined;
   /**
-   * A phone's whole session (screens/SolveHistory.tsx), raised over the last times: a tap
-   * over them to its half stop, a pull up on them with the finger (`grab`).
+   * The whole session (screens/SolveHistory.tsx), opened out of the times: by a tap, a
+   * key, or a finger pulling a phone's card up (`grab`).
    */
-  onHistory?:
-    | ((opener: HTMLElement, stop: "half" | "full" | "grab") => void)
-    | undefined;
-  /** A finger came down where it may pull the whole session up: fetch it. */
+  onHistory?: ((opener: HTMLElement, start: Start) => void) | undefined;
+  /** The times stand in a card at the foot of a phone (DESIGN.md section 4). */
+  phone?: boolean;
+  /** A pointer or a finger is where it may open the whole session: fetch it. */
   onHistoryNear?: (() => unknown) | undefined;
   /**
    * A solve is open in its window over the live timer: its line stays marked, while the
@@ -343,6 +309,18 @@ export const SolveList = memo(function SolveList({
         row.setAttribute("data-fit-hidden", "");
       if (totals && result.totals === 0)
         totals.setAttribute("data-fit-hidden", "");
+      // The way into the whole list lies under the lines there are, all of them its target
+      // (design/timer.css).
+      const box = aside.getBoundingClientRect();
+      const lines = element.getBoundingClientRect();
+      aside.style.setProperty(
+        "--opens-foot",
+        `${Math.round(box.bottom - lines.bottom)}px`,
+      );
+      aside.style.setProperty(
+        "--opens-height",
+        `${Math.round(Math.min(lines.height, count * rowHeight.current))}px`,
+      );
       if (!result.lines)
         for (const part of parts) part.setAttribute("data-fit-hidden", "");
     }
@@ -550,12 +528,12 @@ export const SolveList = memo(function SolveList({
           data-part="file"
           data-size-part="times"
           data-size={view.settings.sizes.times}
-          // The phone has more than three entries to show.
+          // More solves than the card shows: its last line fades out.
           data-more={count > 3 ? "" : undefined}
-          // A pull up on the last times raises the whole session with the finger.
-          data-grab={onHistory && count > 3 ? "" : undefined}
+          // The times open into the whole session: pulled or tapped.
+          data-opens={onHistory && count > 0 ? "" : undefined}
           onTouchStart={
-            onHistory && count > 3
+            onHistory && phone && count > 0
               ? (touch) => {
                   const aside = touch.currentTarget;
                   void onHistoryNear?.();
@@ -565,12 +543,22 @@ export const SolveList = memo(function SolveList({
           }
           aria-label={text.progress.solves}
         >
-          {onHistory && count > 3 && (
-            <HistoryOpener
-              label={text.sessionMenu.history}
-              short={text.language === "ru" ? "Все" : "All"}
-              onOpen={(opener) => onHistory(opener, "half")}
-            />
+          {onHistory && count > 0 && (
+            <button
+              type="button"
+              data-action="solves-history"
+              data-look="icon"
+              data-no-timer
+              aria-haspopup="dialog"
+              aria-label={text.sessionMenu.history}
+              title={text.sessionMenu.history}
+              onPointerEnter={() => void onHistoryNear?.()}
+              onClick={(click) =>
+                onHistory(click.currentTarget, click.detail > 0 ? "tap" : "key")
+              }
+            >
+              <HistoryMark />
+            </button>
           )}
           <ol
             ref={list}
@@ -594,6 +582,7 @@ export const SolveList = memo(function SolveList({
                 requestMore();
             }}
             onKeyDown={walkRow}
+            onPointerEnter={() => void onHistoryNear?.()}
             onWheel={handsOn}
             onTouchStart={handsOn}
             onPointerDown={handsOn}
@@ -602,14 +591,14 @@ export const SolveList = memo(function SolveList({
             <Spacer count={Math.min(newer, cached)} height={height} />
             {cached < newer && marker}
             <Spacer count={Math.max(0, newer - cached)} height={height} />
-            {shown.rows.flatMap(({ solve, no, ao5, ao12, record }, index) => [
+            {shown.rows.flatMap(({ solve, no, ao5, ao12 }, index) => [
               index + newer === cached && marker,
               <li
                 key={solve.id}
                 data-solve-id={solve.id}
                 data-penalty={penaltyOf(solve)}
                 data-plus2={solve.plus2}
-                data-record={recordCue && !past && record ? true : undefined}
+                data-record={isSessionBest(solve, view) || undefined}
                 data-shown={solve.id === shownId || undefined}
                 data-newest={solve.id === newest?.id || undefined}
                 data-selected={picked.has(solve.id) || undefined}
@@ -685,6 +674,10 @@ export const SolveList = memo(function SolveList({
                       (picked.size > 0 && pressedBy.current !== "mouse")
                     )
                       void app.toggleSelected(solve.id);
+                    // The times are one thing: a press anywhere on them opens the list.
+                    // Enter on a line walked to opens that solve.
+                    else if (onHistory && (phone || click.detail > 0))
+                      onHistory(click.currentTarget, "tap");
                     else
                       onOpen?.(solve.id, click.currentTarget, click.detail > 0);
                   }}
@@ -745,8 +738,8 @@ export const SolveList = memo(function SolveList({
             <Spacer count={count - Math.max(end, cached)} height={height} />
           </ol>
           {enabled && count === 0 && emptyHint && (
-            // Where the first line will stand, as a comment; one of the two shows (CSS).
-            <p data-part="solves-empty">{`// ${emptyHint}`}</p>
+            // Where the first line will stand; one of the two shows (CSS).
+            <p data-part="solves-empty">{emptyHint}</p>
           )}
           {extendedFile && (
             <Stats
@@ -821,7 +814,7 @@ export const SolveList = memo(function SolveList({
           </>
         ) : (
           <>
-            {/* What the solve on show is: one of three, the one in use filled (DESIGN.md
+            {/* What the solve on show is: one of three, a set penalty ringed (DESIGN.md
                 section 8, the actions). The keys 2, D and ⌫ keep their own meanings. */}
             <Segmented
               part="penalty"
@@ -849,8 +842,7 @@ export const SolveList = memo(function SolveList({
             <button
               type="button"
               data-action="solve-delete"
-              data-look="plate"
-              data-size="compact"
+              data-look="icon"
               aria-label={text.deleteSolve}
               title={deleteTip}
               disabled={!target}
@@ -861,8 +853,7 @@ export const SolveList = memo(function SolveList({
             <button
               type="button"
               data-action="undo"
-              data-look="plate"
-              data-size="compact"
+              data-look="icon"
               aria-label={text.undo}
               title={undoTip}
               disabled={!enabled || !view.canUndo}

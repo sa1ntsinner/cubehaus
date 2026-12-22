@@ -116,8 +116,9 @@ test("a best of several sessions opens over its own solves, and the timer stays 
   const scopeWord = (name: string) =>
     page.locator(`[data-action="progress-scope"][data-value="${name}"]`);
   await scopeWord("folder").click();
-  await expect(page.locator('[data-part="progress-scope-count"]')).toHaveText(
-    "105 solves",
+  await expect(page.locator('[data-part="progress-top"]')).toHaveAttribute(
+    "data-count",
+    "105",
   );
   // The folder's best ao5 takes both sessions' solves, two of them started the same
   // minute (seed.ts, progress-scopes): the first 12.00, ending on B's 13.00.

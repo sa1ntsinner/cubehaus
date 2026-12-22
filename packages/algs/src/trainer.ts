@@ -7,6 +7,7 @@ import type { SetId } from "./types";
 export type { Metrics } from "./metrics";
 export {
   LEAD_LIVE_AT,
+  LIST_ORDER_LIVE_AT,
   LISTS_LIVE_AT,
   MAIN_BEFORE_LISTS,
   MAIN_BEFORE_REVIEW,
@@ -150,6 +151,7 @@ export {
   recogMedian,
   review,
 } from "./schedule";
+export { setupOf } from "./setup";
 export {
   type AlgPiece,
   algGroups,

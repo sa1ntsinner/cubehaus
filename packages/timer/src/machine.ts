@@ -107,9 +107,18 @@ export function createTimerState(): TimerState {
 
 type Result = { state: TimerState; effects: readonly TimerEffect[] };
 
+// Decimal timestamps can subtract to just below a whole millisecond. Only
+// correct differences within the floating-point resolution of the inputs.
+function difference(at: number, start: number) {
+  const ms = at - start;
+  const nearest = Math.round(ms);
+  const resolution = Number.EPSILON * Math.max(Math.abs(at), Math.abs(start));
+  return Math.abs(ms - nearest) <= resolution ? nearest : ms;
+}
+
 function calls(state: TimerState, at: number): Result {
   if (state.inspectionStartedAt === null) return { state, effects: [] };
-  const elapsed = at - state.inspectionStartedAt;
+  const elapsed = difference(at, state.inspectionStartedAt);
   const effects: TimerEffect[] = [];
   let called = state.called;
   if (called < 8 && elapsed >= 8000) {
@@ -172,7 +181,7 @@ export function reduceTimer(
       const timeMs =
         state.startedAt === null
           ? 0
-          : Math.max(0, Math.floor(input.at - state.startedAt));
+          : Math.max(0, Math.floor(difference(input.at, state.startedAt)));
       const kept =
         state.startedAt !== null && timeMs >= config.minSolveMs
           ? {
@@ -240,7 +249,10 @@ export function reduceTimer(
         inspectionMs:
           state.inspectionStartedAt === null
             ? null
-            : Math.max(0, Math.floor(input.at - state.inspectionStartedAt)),
+            : Math.max(
+                0,
+                Math.floor(difference(input.at, state.inspectionStartedAt)),
+              ),
       },
       effects: [],
     };
@@ -309,7 +321,7 @@ export function reduceTimer(
       // display only and never decides whether a release starts a solve.
       const ready =
         state.holdStartedAt !== null &&
-        input.at - state.holdStartedAt >= config.holdMs;
+        difference(input.at, state.holdStartedAt) >= config.holdMs;
       if (input.type === "tick") {
         const called = calls(state, input.at);
         return state.phase === "holding" && ready
@@ -339,7 +351,7 @@ export function reduceTimer(
           inspectionMs:
             state.inspectionStartedAt === null
               ? null
-              : Math.floor(input.at - state.inspectionStartedAt),
+              : Math.floor(difference(input.at, state.inspectionStartedAt)),
         },
         effects: [],
       };
@@ -351,7 +363,8 @@ export function reduceTimer(
       )
         return unchanged;
       const startedAt = state.startedAt;
-      const elapsed = (at: number) => Math.max(0, Math.floor(at - startedAt));
+      const elapsed = (at: number) =>
+        Math.max(0, Math.floor(difference(at, startedAt)));
       const timeMs = elapsed(input.at);
       let splits: SplitPart[] | undefined;
       const finished = state.splits ?? [];
@@ -359,7 +372,7 @@ export function reduceTimer(
       if (name !== undefined) {
         const last = state.lastSplitAt;
         const quitting = input.type === "stop";
-        if (!quitting && last !== undefined && input.at - last < 250)
+        if (!quitting && last !== undefined && difference(input.at, last) < 250)
           return unchanged;
         const durationMs = timeMs - (last === undefined ? 0 : elapsed(last));
         splits = [...finished, { name, durationMs }];

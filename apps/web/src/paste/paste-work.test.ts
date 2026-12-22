@@ -59,3 +59,17 @@ it("gives the person's own algorithms their U turns from the case's picture", as
     await ownAlgs([{ set: "pll", caseId: "pll-03210132", moves: "R U R'" }]),
   ).toEqual([]);
 });
+
+it("knows a turned insertion even when the family originally shipped with d alone", async () => {
+  const rows: ReadRow[] = [];
+  await readBlock(
+    { block: "R U R' U y' R' U2 R", choices: {}, own: [] },
+    (batch) => rows.push(...batch),
+    () => false,
+  );
+  expect(rows[0]?.matches.find((m) => m.set === "f2l")).toMatchObject({
+    caseId: "f2l-4201",
+    fresh: false,
+    known: true,
+  });
+});

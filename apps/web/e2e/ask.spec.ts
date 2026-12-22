@@ -4,7 +4,6 @@ test("Progress shows local patterns without provider controls", async ({
   page,
 }) => {
   await page.goto("/?state=progress-coach#/progress");
-  await page.locator('[data-action="progress-details"]').click();
   await expect(page.locator('[data-part="progress-coach"]')).toBeVisible();
   await expect(
     page.locator(

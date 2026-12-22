@@ -161,7 +161,7 @@ stored.describe("sizes", () => {
       );
       expect(await fontSize()).toBeGreaterThan(before * 1.1);
 
-      await page.goto("/#/settings/look");
+      await page.goto("/#/settings/look/sizes");
       await choose(page.locator('[data-size-control="time"]'), "130");
       await expect(page.locator('[data-action="reset-sizes"]')).toBeVisible();
       await page.goto("/#/");
@@ -176,7 +176,7 @@ stored.describe("sizes", () => {
         "data-size",
         "130",
       );
-      await page.goto("/#/settings/look");
+      await page.goto("/#/settings/look/sizes");
       await page.locator('[data-action="reset-sizes"]').click();
       await page.goto("/#/");
       await expect(scramble).toHaveAttribute("data-size", "100");
@@ -967,7 +967,8 @@ stored.describe("a finger's targets", () => {
 
 // A narrow, short window (a small phone on its side, or a laptop at 200 % zoom) gave the
 // solve's window a slit between its head and its comment: the time was cut or scrolled
-// out of sight inside it (accessibility pass, 2026-12-04). The sheet scrolls as one.
+// out of sight inside it (accessibility pass, 2026-12-04). On its side the solve and what is
+// written about it stand in two columns (2026-12-22).
 for (const { viewport, touch } of [
   { viewport: { width: 568, height: 320 }, touch: true },
   { viewport: { width: 640, height: 400 }, touch: false },
@@ -1005,7 +1006,7 @@ for (const { viewport, touch } of [
       };
     });
     expect(seen.visible).toBe(seen.height);
-    // And the parts of the sheet follow one another without running into each other.
+    // And the parts of the sheet stand clear of each other.
     const overlaps = await page
       .locator('[data-part="solve-window-box"]')
       .evaluate((box) => {
@@ -1019,21 +1020,27 @@ for (const { viewport, touch } of [
           );
         });
         const out: string[] = [];
-        let above: DOMRect | null = null;
+        const placed: DOMRect[] = [];
         for (const row of rows) {
           const box = row.getBoundingClientRect();
           const name = row.getAttribute("data-part");
-          if (above && box.top < above.bottom - 0.5)
-            out.push(
-              `${name} starts ${Math.round(above.bottom - box.top)} px up`,
-            );
+          for (const above of placed)
+            if (
+              box.top < above.bottom - 0.5 &&
+              box.bottom > above.top + 0.5 &&
+              box.left < above.right - 0.5 &&
+              box.right > above.left + 0.5
+            )
+              out.push(
+                `${name} starts ${Math.round(above.bottom - box.top)} px up`,
+              );
           // The solve squeezed shorter than what it holds spills over the next row.
           if (
             name === "solve-window-body" &&
             row.scrollHeight > row.clientHeight + 1
           )
             out.push(`${name} spills`);
-          above = box;
+          placed.push(box);
         }
         return out;
       });

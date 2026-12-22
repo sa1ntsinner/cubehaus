@@ -17,12 +17,12 @@ const sizes = [
 ];
 const screens: [state: string, hash: string][] = [
   ["switch", ""],
-  ["settings", "#/settings/session"],
   ["settings", "#/settings/timer"],
   ["settings", "#/settings/look"],
-  ["settings", "#/settings/keys"],
+  ["settings", "#/settings/look/shown"],
+  ["settings", "#/settings/look/sizes"],
   ["settings-data", "#/settings/data"],
-  ["settings", "#/settings/more"],
+  ["settings", "#/settings/data/about"],
   ["progress", "#/progress"],
 ];
 
@@ -110,11 +110,11 @@ for (const size of sizes) {
   });
 }
 
-test("at 320 px in Russian, each section in view is whole and the row runs on under the screen's edge", async ({
+test("at 320 px in Russian, every section of Settings is in sight and whole", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  for (const section of ["session", "timer", "look", "data", "more"]) {
+  for (const section of ["timer", "look", "data"]) {
     await page.goto(`/?state=settings&lang=ru#/settings/${section}`);
     const row = page.locator('[data-part="settings-sections"]');
     const chosen = row.locator('[role="tab"][aria-selected="true"]');
@@ -126,14 +126,10 @@ test("at 320 px in Russian, each section in view is whole and the row runs on un
           chosen.evaluate((tab) => {
             const strip = tab.closest('[data-part="settings-sections"]');
             if (!strip) throw new Error("no row");
-            const own = tab.getBoundingClientRect();
-            return (
-              own.left >= -0.5 &&
-              own.right <= innerWidth + 0.5 &&
-              // The row is wider than the screen: its strip reaches the edge, so the
-              // words that go on pass under it instead of ending in a closed track.
-              strip.getBoundingClientRect().right >= innerWidth - 1
-            );
+            return [...strip.querySelectorAll('[role="tab"]')].every((each) => {
+              const own = each.getBoundingClientRect();
+              return own.left >= -0.5 && own.right <= innerWidth + 0.5;
+            });
           }),
         { message: section },
       )
@@ -199,53 +195,35 @@ for (const { width, height } of [
   });
 }
 
-// Under 400 px the trainers stand three to a line (trainers.css, 2026-12-16): none runs
-// under the screen's edge, so every one is in sight and whole, the chosen one too.
-test("at 320 px in Russian, every trainer in the row is in sight and whole, the chosen one too", async ({
+// A phone has no row of stages: the one plate of the header names the exercise and opens
+// the others, and it stands whole beside the way back.
+test("at 320 px in Russian, the plate that names the exercise is in sight and whole", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  // The first pair is a stage of F2L: its tab is F2L's.
-  for (const [route, trainer] of [
-    ["cross", "cross"],
-    ["pair", "f2l"],
-    ["pll", "pll"],
-    ["slow", "slow"],
-  ] as const) {
-    await page.goto(`/?state=train-learn&lang=ru#/trainers/${route}/practice`);
-    const row = page.locator('[data-part="trainer-tabs"]');
-    const chosen = row.locator('[role="tab"][aria-selected="true"]');
-    await expect(chosen).toHaveAttribute("data-trainer", trainer);
-    await expect
-      .poll(
-        () =>
-          row.evaluate((strip) => {
-            const tabs = [...strip.querySelectorAll('[role="tab"]')];
-            const whole = (tab: Element) => {
-              const own = tab.getBoundingClientRect();
-              return (
-                own.width > 0 &&
-                own.left >= -0.5 &&
-                own.right <= innerWidth + 0.5 &&
-                tab.scrollWidth <= tab.clientWidth + 1
-              );
-            };
-            // Nothing to scroll to: no part of the row scrolls sideways with more in it.
-            const scrolls = [strip, ...strip.querySelectorAll("*")].some(
-              (part) =>
-                ["auto", "scroll"].includes(getComputedStyle(part).overflowX) &&
-                part.scrollWidth > part.clientWidth + 1,
-            );
-            return {
-              tabs: tabs.length,
-              whole: tabs.filter(whole).length,
-              scrolls,
-              page: document.documentElement.scrollWidth > innerWidth,
-            };
-          }),
-        { message: trainer },
-      )
-      .toEqual({ tabs: 6, whole: 6, scrolls: false, page: false });
-    await expect(chosen).toBeInViewport({ ratio: 1 });
+  for (const route of [
+    "cross/practice",
+    "pair/practice",
+    "f2l/practice/keyhole",
+    "pll/practice/recognise",
+    "pll/practice/attack",
+    "slow/practice",
+  ]) {
+    await page.goto(`/?state=train-learn&lang=ru#/trainers/${route}`);
+    const plate = page.locator('[data-action="tr-exercise"]');
+    await expect(plate, route).toBeInViewport({ ratio: 1 });
+    const back = await page
+      .locator('[data-action="train-close"]:visible')
+      .boundingBox();
+    const box = await plate.boundingBox();
+    expect(box?.x ?? 0, route).toBeGreaterThanOrEqual(
+      (back?.x ?? 0) + (back?.width ?? 0),
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      route,
+    ).toBe(true);
   }
 });

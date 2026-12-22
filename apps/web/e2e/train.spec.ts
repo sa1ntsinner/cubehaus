@@ -4,7 +4,11 @@ import { test as base, expect } from "./fixtures";
 import {
   choose,
   createSession,
+  drawFrom,
+  drillBy,
   enableAlgorithms,
+  inSetup,
+  openSet,
   sessionButton,
 } from "./helpers";
 
@@ -47,30 +51,19 @@ test("a picture drill records recognition and execution apart from solves", {
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(21);
   await addCase(page, "T");
   await expect(part(page, "train-recognise")).not.toBeEmpty();
-  await expect(part(page, "train-alg").first()).toContainText("R U R'");
+  await expect(action(page, "train-alg").first()).toContainText("R U R'");
   await addCase(page, "Y");
 
   // Drill: the picture's case, timed from the input events.
   await action(page, "train-mode").filter({ hasText: "Drill" }).click();
   await expect(page).toHaveURL(/#\/train\/pll\/drill$/);
   await expect(part(page, "train-picture").locator("svg")).toBeVisible();
-  const focus = action(page, "train-focus");
-  const before = await part(page, "train-drill").getAttribute("data-case-id");
-  await focus.click();
-  await expect(part(page, "train-view")).toBeHidden();
-  await expect(part(page, "train-picture")).toBeVisible();
-  await focus.click();
-  await expect(part(page, "train-view")).toBeVisible();
-  await expect(part(page, "train-drill")).toHaveAttribute(
-    "data-case-id",
-    before ?? "",
-  );
   for (let i = 0; i < 4; i++) {
     await attempt(page);
     const numbers = part(page, "train-numbers");
     // The first case came up on arrival: the time before the attempt is a wait, not
     // recognition (L7); every case asked for with Space has it.
-    if (i === 0) await expect(numbers).not.toContainText("recognition");
+    if (i === 0) await expect(numbers).toHaveCount(0);
     else await expect(numbers).toContainText("recognition");
     const time = await part(page, "train-time").textContent();
     // The hold does not count: about the quarter second between start and stop.
@@ -111,22 +104,27 @@ test("a picture drill records recognition and execution apart from solves", {
   await expect(page.locator('[data-part="progress-empty"]')).toBeVisible();
 });
 
-test("Space activates a drill option reached by Tab", async ({ page }) => {
+test("the drill's panel opens from the keyboard, keeps its keys and gives them back", async ({
+  page,
+}) => {
   await page.goto("/#/train/pll/drill");
   await action(page, "train-drill-all").click();
-  const options = part(page, "train-show");
-  const scramble = options.getByRole("button", { name: "Scramble" });
-  await expect(scramble).toHaveAttribute("aria-pressed", "false");
-
-  await options.getByRole("button", { name: "Picture" }).focus();
-  await page.keyboard.press("Tab");
-  await expect(scramble).toBeFocused();
+  const drill = part(page, "train-drill");
+  await expect(drill).toHaveAttribute("data-phase", "shown");
+  await action(page, "tr-setup").focus();
   await page.keyboard.press("Space");
-  await expect(scramble).toHaveAttribute("aria-pressed", "true");
-  await expect(part(page, "train-drill")).toHaveAttribute(
-    "data-phase",
-    "shown",
-  );
+  const panel = part(page, "tr-setup-panel");
+  await expect(panel).toBeVisible();
+  const split = panel.locator('[data-action="train-split"]');
+  await split.focus();
+  await page.keyboard.press("Space");
+  await expect(split).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Space");
+  await expect(split).toHaveAttribute("aria-checked", "false");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(action(page, "tr-setup")).toBeFocused();
+  await expect(drill).toHaveAttribute("data-phase", "shown");
 });
 
 test("a scramble drill records execution only", async ({ page }) => {
@@ -135,9 +133,7 @@ test("a scramble drill records execution only", async ({ page }) => {
   await page.goto("/#/train/pll/learn");
   await addCase(page, "Ua");
   await action(page, "train-mode").filter({ hasText: "Drill" }).click();
-  await part(page, "train-show")
-    .locator("button", { hasText: "Scramble" })
-    .click();
+  await drillBy(page, "scramble");
   await expect(part(page, "train-scramble")).toHaveAttribute(
     "data-ready",
     "true",
@@ -145,7 +141,7 @@ test("a scramble drill records execution only", async ({ page }) => {
   );
   await attempt(page);
   // With a scramble the person sees the case on the cube, which nothing here sees.
-  await expect(part(page, "train-numbers")).not.toContainText("recognition");
+  await expect(part(page, "train-numbers")).toHaveCount(0);
   await expect(part(page, "train-label")).toHaveText("Ua");
 
   // The way of showing is remembered.
@@ -155,9 +151,6 @@ test("a scramble drill records execution only", async ({ page }) => {
     "true",
     { timeout: 20_000 },
   );
-  await expect(
-    part(page, "train-show").locator("button", { hasText: "Scramble" }),
-  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("review takes what is due, then the missed, each with its look-alike", async ({
@@ -167,9 +160,6 @@ test("review takes what is due, then the missed, each with its look-alike", asyn
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/pll/learn");
   for (const label of ["T", "Y", "Ua"]) await addCase(page, label);
-  // A case just added is due: Review says so before its first case.
-  await page.goto("/#/train/pll/review");
-  await expect(part(page, "train-today")).toHaveText("3 due");
 
   // Drill until Y has been missed twice; the others are done right.
   await page.goto("/#/train/pll/drill");
@@ -185,7 +175,7 @@ test("review takes what is due, then the missed, each with its look-alike", asyn
   }
   expect(misses).toBe(2);
 
-  await action(page, "train-mode").filter({ hasText: "Review" }).click();
+  await drawFrom(page, "weak");
   // The route changes on the next hashchange: wait for Review before pressing.
   await expect(page.locator('main[data-part="train"]')).toHaveAttribute(
     "data-mode",
@@ -193,11 +183,9 @@ test("review takes what is due, then the missed, each with its look-alike", asyn
   );
   // Y (due again, or missed twice in five), then T, its look-alike among the cases
   // being learnt, back to back; then nothing more today.
-  await expect(part(page, "train-today")).toHaveText(/^1 (due|often missed)$/);
   await attempt(page);
   await expect(part(page, "train-label")).toHaveText("Y");
   await page.keyboard.press("Space");
-  await expect(part(page, "train-today")).toHaveCount(0);
   await attempt(page);
   await expect(part(page, "train-label")).toHaveText("T");
   await page.keyboard.press("Space");
@@ -218,11 +206,13 @@ test("every case of a set can be drilled without adding any", async ({
   await attempt(page);
 
   // The choice is the set's and stays; nothing was added to the person's own cases. With
-  // none of their own, Mine and All are no choice, and the drill does not offer it.
+  // none of their own, Mine is no choice, and the drill does not offer it.
   await page.reload();
   await expect(part(page, "train-label")).toHaveCount(0);
   await expect(part(page, "train-picture")).toBeVisible();
-  await expect(page.locator('[data-action="train-pool"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-action="train-pool"][data-pool="mine"]'),
+  ).toHaveCount(0);
   await page.goto("/#/train/pll/drill");
   await expect(part(page, "train-empty")).toBeVisible();
   await page.goto("/#/train/oll/learn");
@@ -238,8 +228,8 @@ test("every case of a set can be drilled without adding any", async ({
   await page.goto("/#/train/oll/drill");
   await expect(
     page.locator('[data-action="train-pool"][data-pool="all"]'),
-  ).toHaveAttribute("aria-pressed", "true");
-  await page.locator('[data-action="train-pool"][data-pool="mine"]').click();
+  ).toHaveAttribute("aria-checked", "true");
+  await drawFrom(page, "mine");
   await attempt(page);
   await expect(part(page, "train-label")).toHaveText("OLL 1");
 });
@@ -293,42 +283,27 @@ test("cases go into the drills and out in one tap each", async ({ page }) => {
   await page.goto("/#/train/oll/learn");
   const picked = part(page, "train-case-list").locator("input:checked");
   await expect(picked).toHaveCount(0);
-  // No None: All and 2-look are presets, and the one in use, pressed again, empties the
-  // drills.
-  await expect(action(page, "train-none")).toHaveCount(0);
-  await expect(action(page, "train-all")).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
-  // 2-look: exactly its ten cases.
-  await action(page, "train-two-look").click();
+  // One menu says what the drills hold: all, the 2-look cases, none.
+  const held = action(page, "train-held");
+  await expect(held).toHaveAttribute("data-value", "none");
+  await choose(held, "two");
   await expect(picked).toHaveCount(10);
-  await expect(action(page, "train-two-look")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  // One checkbox: one case more, without opening it.
+  // One checkbox: one case more, without opening it. The menu says it is a choice of
+  // their own.
   await part(page, "train-pick")
     .filter({ hasText: /^OLL 1$/ })
     .locator("input")
     .check();
   await expect(picked).toHaveCount(11);
   await expect(part(page, "train-case")).toHaveCount(0);
-  await action(page, "train-all").click();
+  await expect(held).toHaveAttribute("data-value", "own");
+  await choose(held, "all");
   await expect(picked).toHaveCount(57);
-  await expect(action(page, "train-all")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await action(page, "train-all").click();
-  await expect(picked).toHaveCount(0);
-  await action(page, "train-two-look").click();
-  await expect(picked).toHaveCount(10);
-  await action(page, "train-two-look").click();
+  await choose(held, "none");
   await expect(picked).toHaveCount(0);
   // PLL has its 2-look too.
   await page.goto("/#/train/pll/learn");
-  await action(page, "train-two-look").click();
+  await choose(held, "two");
   await expect(picked).toHaveCount(6);
 });
 
@@ -340,7 +315,7 @@ test("on a phone, back from a case lands on its tile where the list was", async 
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/oll/learn");
   const tile = page.locator(
-    '[data-part="train-case-list"] li[data-case-id] button[aria-label="OLL 40"]',
+    '[data-part="train-case-list"] li[data-case-id] button[aria-label="OLL 57"]',
   );
   await tile.scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => window.scrollY);
@@ -360,25 +335,21 @@ test("an algorithm chosen as mine is the one Learn and the drill show", async ({
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/pll/learn");
   await addCase(page, "Ga");
-  const main = part(page, "train-alg")
-    .first()
-    .locator('[data-part="train-moves"]');
-  const best = (await main.textContent())?.replace(/\s+/g, " ").trim();
-  // The line is the choice: its list holds every algorithm, the person's marked.
-  await action(page, "train-alg").click();
-  const options = page.locator('[data-part="choice-list"] [role="option"]');
-  await expect(options.first()).toHaveAttribute("aria-selected", "true");
-  await expect(options.first().locator('[data-part="choice-note"]')).toHaveText(
-    /^\d+ moves$/,
+  // Every algorithm of the case stands in one list; the person's is the one marked.
+  const algs = action(page, "train-alg");
+  const main = page.locator(
+    '[data-action="train-alg"][aria-checked="true"] [data-part="train-moves"]',
   );
-  await options.nth(1).click();
-  await expect(options).toHaveCount(0);
+  const best = (await main.textContent())?.replace(/\s+/g, " ").trim();
+  await expect(algs.first()).toHaveAttribute("aria-checked", "true");
+  await algs.nth(1).click();
+  await expect(algs.nth(1)).toHaveAttribute("aria-checked", "true");
   await expect(main).not.toHaveText(best as string, { useInnerText: true });
   const chosen = (await main.textContent())?.replace(/\s+/g, " ").trim();
   // Another set and back reads both from the database, after the writes.
-  await page.locator('[data-action="train-set"][data-set="oll"]').click();
+  await openSet(page, "oll");
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(57);
-  await page.locator('[data-action="train-set"][data-set="pll"]').click();
+  await openSet(page, "pll");
   await page
     .locator('[data-part="train-case-list"] li button[aria-label="Ga"]')
     .click();
@@ -408,10 +379,7 @@ test("an algorithm choice survives an immediate reload", async ({ page }) => {
     exact: true,
   });
   await tile.click();
-  await action(page, "train-alg").click();
-  const other = page
-    .locator('[data-part="choice-list"] [role="option"]')
-    .nth(1);
+  const other = action(page, "train-alg").nth(1);
   const chosen = (await other.getAttribute("data-value")) ?? "";
   expect(chosen).not.toBe("");
   // Hold the worker write until after this document is gone.
@@ -441,12 +409,9 @@ test("an algorithm choice survives an immediate reload", async ({ page }) => {
     }),
   ]);
   await tile.click();
-  await action(page, "train-alg").click();
   await expect(
-    page.locator(
-      `[data-part="choice-list"] [role="option"][data-value="${chosen}"]`,
-    ),
-  ).toHaveAttribute("aria-selected", "true");
+    page.locator(`[data-action="train-alg"][data-value="${chosen}"]`),
+  ).toHaveAttribute("aria-checked", "true");
 });
 
 test("F2L: the 41 cases from above each slot, each slot learnt and drilled on its own", async ({
@@ -481,10 +446,8 @@ test("F2L: the 41 cases from above each slot, each slot learnt and drilled on it
     ["BL", "f2l-back-left", /^[LUB'2\s]+$/, true],
   ] as const) {
     await action(page, "train-slot").filter({ hasText: label }).click();
-    await expect(page).toHaveURL(new RegExp(`#/train/${route}/learn$`));
-    await expect(
-      action(page, "train-set").filter({ hasText: "F2L" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(new RegExp(`#/train/${route}/learn(/c/.+)?$`));
+    await expect(action(page, "train-set-open")).toHaveText("F2L");
     // The same 41, numbered the same; a slot's drills are its own.
     await expect(part(page, "train-case-list").locator("li")).toHaveCount(41);
     await expect(
@@ -494,20 +457,28 @@ test("F2L: the 41 cases from above each slot, each slot learnt and drilled on it
         .locator('[data-action="train-pick"]'),
       label,
     ).not.toBeChecked();
-    // A case: the slot drawn from above its corner, its algorithm in that slot's faces,
+    // A case: the slot drawn from above its corner, its algorithms,
     // and one line that says what it does.
     await expect(part(page, "train-case").locator("h2")).toHaveText("F2L 13");
     await action(page, "train-add").click();
-    await expect(action(page, "train-remove")).toBeVisible();
-    const picture = part(page, "pair-cards").locator(
-      'button[aria-pressed="true"] svg[data-shape="slot"]',
+    await expect(action(page, "train-add")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const picture = part(page, "train-case-head").locator(
+      'svg[data-shape="slot"]',
     );
     await expect(picture).toBeVisible();
     if (mirrored) await expect(picture).toHaveAttribute("data-mirrored", "");
     else await expect(picture).not.toHaveAttribute("data-mirrored");
+    // Among its algorithms is one in the slot's own faces, with no turn of the cube.
+    await action(page, "train-alg-more").click();
     await expect(
-      part(page, "train-alg").first().locator('[data-part="train-moves"]'),
-    ).toHaveText(letters);
+      action(page, "train-alg")
+        .locator('[data-part="train-moves"]')
+        .filter({ hasText: letters })
+        .first(),
+    ).toBeAttached();
     await expect(part(page, "train-recognise")).not.toBeEmpty();
     // Drilled by picture, then by a scramble that leads to the case.
     await action(page, "train-mode").filter({ hasText: "Drill" }).click();
@@ -518,75 +489,61 @@ test("F2L: the 41 cases from above each slot, each slot learnt and drilled on it
     await attempt(page);
     await expect(part(page, "train-label")).toHaveText("F2L 13");
     await page.keyboard.press("Space");
-    await part(page, "train-show")
-      .locator("button", { hasText: "Scramble" })
-      .click();
+    await drillBy(page, "scramble");
     await expect(part(page, "train-scramble")).toHaveAttribute(
       "data-ready",
       "true",
       { timeout: 20_000 },
     );
-    await part(page, "train-show")
-      .locator("button", { hasText: "Picture" })
-      .click();
+    await drillBy(page, "picture");
     await action(page, "train-mode").filter({ hasText: "Learn" }).click();
   }
-  // The tab remembers the last slot.
-  await action(page, "train-set").filter({ hasText: "PLL" }).click();
-  await action(page, "train-set").filter({ hasText: "F2L" }).click();
-  await expect(page).toHaveURL(/#\/train\/f2l-back-left\/learn$/);
+  // F2L remembers the last slot.
+  await openSet(page, "pll");
+  await openF2l(page);
+  await expect(page).toHaveURL(/#\/train\/f2l-back-left\/learn(\/c\/.+)?$/);
 });
 
-test("the 2×2: its sets from the puzzle word, learnt and drilled like the 3×3's", async ({
+test("the 2×2: its sets from the page's plate, learnt and drilled like the 3×3's", async ({
   page,
 }) => {
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/pll/learn");
-  // One word at the bar's far end, the puzzle: it opens the others.
-  await expect(action(page, "train-puzzle")).toHaveText("3×3");
-  await choose(action(page, "train-puzzle"), "222");
-  await expect(action(page, "train-puzzle")).toHaveText("2×2");
-  await expect(page).toHaveURL(/#\/train\/two-oll\/learn$/);
-  // The 2×2's sets take the row; the 3×3's are gone from it.
-  await expect(action(page, "train-set")).toHaveText(["OLL", "PBL", "CLL"]);
+  // The plate names the set in view; behind it stand every puzzle's sets.
+  await expect(action(page, "train-set-open")).toHaveText("PLL");
   for (const [set, count] of [
     ["two-oll", 7],
     ["two-pbl", 5],
     ["two-cll", 42],
   ] as const) {
-    await page.locator(`[data-action="train-set"][data-set="${set}"]`).click();
+    await openSet(page, set);
     await expect(part(page, "train-case-list").locator("li")).toHaveCount(
       count,
     );
   }
-  await page.locator('[data-action="train-set"][data-set="two-pbl"]').click();
+  await openSet(page, "two-pbl");
   await addCase(page, "PBL 1");
   // Both layers matter: each side drawn whole, folded out from the top.
   await expect(
     part(page, "train-case").locator('svg[data-shape="two-net"]'),
   ).toBeVisible();
   await expect(
-    part(page, "train-alg").first().locator('[data-part="train-moves"]'),
+    action(page, "train-alg").first().locator('[data-part="train-moves"]'),
   ).toHaveText(/^[RUF'2\s]+$/);
   // Drilled by picture, then by a scramble shipped with the case.
   await action(page, "train-mode").filter({ hasText: "Drill" }).click();
   await attempt(page);
   await expect(part(page, "train-label")).toHaveText("PBL 1");
   await page.keyboard.press("Space");
-  await part(page, "train-show")
-    .locator("button", { hasText: "Scramble" })
-    .click();
+  await drillBy(page, "scramble");
   await expect(part(page, "train-scramble")).toHaveAttribute(
     "data-ready",
     "true",
   );
   await expect(part(page, "train-scramble")).toHaveText(/^[RUFLBD'2\s]+$/);
-  await part(page, "train-show")
-    .locator("button", { hasText: "Picture" })
-    .click();
-  // Back to the 3×3: the set it was left on.
-  await choose(action(page, "train-puzzle"), "333");
+  await drillBy(page, "picture");
+  await openSet(page, "pll");
   await expect(page).toHaveURL(/#\/train\/pll\/drill$/);
 });
 
@@ -596,13 +553,9 @@ test("one-handed: PLL and OLL for the left hand, mirrored for the right", async 
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/pll/learn");
-  await choose(action(page, "train-puzzle"), "333oh");
+  await openSet(page, "oh-pll");
   await expect(page).toHaveURL(/#\/train\/oh-pll\/learn$/);
-  await expect(action(page, "train-set")).toHaveText(["PLL", "OLL"]);
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(21);
-  await expect(
-    action(page, "train-member").filter({ hasText: "Left" }),
-  ).toHaveAttribute("aria-pressed", "true");
   const moves = part(page, "train-alg")
     .first()
     .locator('[data-part="train-moves"]');
@@ -611,7 +564,7 @@ test("one-handed: PLL and OLL for the left hand, mirrored for the right", async 
   await expect(moves).toHaveText(/^[^MES]+$/);
   const left = (await moves.textContent()) ?? "";
   // The other hand: the same cases, every algorithm mirrored left to right.
-  await action(page, "train-member").filter({ hasText: "Right" }).click();
+  await openSet(page, "oh-pll-right");
   await expect(page).toHaveURL(/#\/train\/oh-pll-right\/learn$/);
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(21);
   await part(page, "train-case-list")
@@ -619,8 +572,7 @@ test("one-handed: PLL and OLL for the left hand, mirrored for the right", async 
     .click();
   await expect(moves).not.toHaveText(left);
   await expect(moves).toHaveText(/^[^MES]+$/);
-  // The hand holds for OLL too.
-  await page.locator('[data-action="train-set"][data-set="oh-oll"]').click();
+  await openSet(page, "oh-oll-right");
   await expect(page).toHaveURL(/#\/train\/oh-oll-right\/learn$/);
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(57);
 });
@@ -631,64 +583,63 @@ test("the 4×4 and the 5×5: parity, last two centres and last two edges, drawn 
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/pll/learn");
-  await choose(action(page, "train-puzzle"), "444");
-  await expect(page).toHaveURL(/#\/train\/four-parity\/learn$/);
-  await expect(action(page, "train-set")).toHaveText(["Parity", "L2C", "L2E"]);
   for (const [set, count, shape, size] of [
     ["four-parity", 23, "top", "4"],
     ["four-l2c", 4, "slot", "4"],
     ["four-l2e", 2, "top", "4"],
   ] as const) {
-    await page.locator(`[data-action="train-set"][data-set="${set}"]`).click();
+    await openSet(page, set);
     const list = part(page, "train-case-list");
     await expect(list.locator("li")).toHaveCount(count);
     await expect(
       list.locator(`svg[data-shape="${shape}"][data-size="${size}"]`),
     ).toHaveCount(count);
   }
-  await page
-    .locator('[data-action="train-set"][data-set="four-parity"]')
-    .click();
+  await openSet(page, "four-parity");
   await addCase(page, "OLL");
   // Wide turns as the WCA writes them.
   await expect(
-    part(page, "train-alg").first().locator('[data-part="train-moves"]'),
+    action(page, "train-alg").first().locator('[data-part="train-moves"]'),
   ).toHaveText(/Rw/);
   // Drilled by picture, then by a scramble shipped with the case.
   await action(page, "train-mode").filter({ hasText: "Drill" }).click();
   await attempt(page);
   await expect(part(page, "train-label")).toHaveText("OLL");
   await page.keyboard.press("Space");
-  await part(page, "train-show")
-    .locator("button", { hasText: "Scramble" })
-    .click();
+  await drillBy(page, "scramble");
   await expect(part(page, "train-scramble")).toHaveAttribute(
     "data-ready",
     "true",
   );
   await expect(part(page, "train-scramble")).toHaveText(/^[RUFLBDw'23\s]+$/);
-  await part(page, "train-show")
-    .locator("button", { hasText: "Picture" })
-    .click();
-  await choose(action(page, "train-puzzle"), "555");
+  await drillBy(page, "picture");
+  await openSet(page, "five-l2c");
   await expect(page).toHaveURL(/#\/train\/five-l2c\/drill$/);
   await action(page, "train-mode").filter({ hasText: "Learn" }).click();
-  await expect(action(page, "train-set")).toHaveText(["L2C", "L2E"]);
   await expect(
     part(page, "train-case-list").locator('svg[data-size="5"]'),
   ).toHaveCount(19);
-  await page.locator('[data-action="train-set"][data-set="five-l2e"]').click();
+  await openSet(page, "five-l2e");
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(13);
 });
 
+/** F2L is one word in the sheet; it opens the slot last chosen. */
+async function openF2l(page: Page) {
+  await action(page, "train-set-open").click();
+  await part(page, "train-set-sheet")
+    .locator('[data-action="train-set"]')
+    .filter({ hasText: /^F2L$/ })
+    .click();
+}
+
 /** Review: what is due, each case followed at once by its look-alike, then nothing. */
 async function reviewInOrder(page: Page, labels: readonly string[]) {
-  await action(page, "train-mode").filter({ hasText: "Review" }).click();
+  await action(page, "train-mode").filter({ hasText: "Drill" }).click();
+  await drawFrom(page, "weak");
   await expect(page.locator('main[data-part="train"]')).toHaveAttribute(
     "data-mode",
     "review",
   );
-  await expect(part(page, "train-today")).toHaveText(`${labels.length} due`);
   for (const label of labels) {
     await attempt(page);
     await expect(part(page, "train-label")).toHaveText(label);
@@ -697,24 +648,14 @@ async function reviewInOrder(page: Page, labels: readonly string[]) {
   await expect(part(page, "train-empty")).toBeVisible();
 }
 
-test("last slot: one word in the row, two inserts, each learnt, drilled and reviewed", async ({
+test("last slot: two inserts, each learnt, drilled and reviewed", async ({
   page,
 }) => {
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/pll/learn");
-  await expect(action(page, "train-set")).toHaveText([
-    "PLL",
-    "OLL",
-    "COLL",
-    "F2L",
-    "LS",
-  ]);
-  await action(page, "train-set").filter({ hasText: "LS" }).click();
+  await openSet(page, "ls-right");
   await expect(page).toHaveURL(/#\/train\/ls-right\/learn$/);
-  await expect(
-    action(page, "train-member").filter({ hasText: "R U' R'" }),
-  ).toHaveAttribute("aria-pressed", "true");
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(26);
   // A case: its top as it is read, and beside it the cube from above the slot.
   await addCase(page, "LS-R 1");
@@ -725,21 +666,19 @@ test("last slot: one word in the row, two inserts, each learnt, drilled and revi
     part(page, "train-case").locator('svg[data-shape="slot"]'),
   ).toBeVisible();
   await expect(
-    part(page, "train-alg").first().locator('[data-part="train-moves"]'),
+    action(page, "train-alg").first().locator('[data-part="train-moves"]'),
   ).toHaveText(/^[RUF'2\s]+$/);
   // LS-R 14 looks like LS-R 1; LS-R 2 like neither.
   await addCase(page, "LS-R 2");
   await addCase(page, "LS-R 14");
   await reviewInOrder(page, ["LS-R 1", "LS-R 14", "LS-R 2"]);
   // Drilled by picture, then by a scramble that leads to the case.
-  await action(page, "train-mode").filter({ hasText: "Drill" }).click();
+  await drawFrom(page, "mine");
   await expect(page).toHaveURL(/#\/train\/ls-right\/drill$/);
   await attempt(page);
   await expect(part(page, "train-label")).toHaveText(/^LS-R (1|2|14)$/);
   await page.keyboard.press("Space");
-  await part(page, "train-show")
-    .locator("button", { hasText: "Scramble" })
-    .click();
+  await drillBy(page, "scramble");
   await expect(part(page, "train-scramble")).toHaveAttribute(
     "data-ready",
     "true",
@@ -748,20 +687,12 @@ test("last slot: one word in the row, two inserts, each learnt, drilled and revi
   await expect(part(page, "train-scramble")).toHaveText(/^[RUFLBD'2\s]+$/);
   await attempt(page);
   await page.keyboard.press("Space");
-  await part(page, "train-show")
-    .locator("button", { hasText: "Picture" })
-    .click();
-  // The other insert is a set of its own; the word remembers it.
+  await drillBy(page, "picture");
+  // The other insert is a set of its own.
   await action(page, "train-mode").filter({ hasText: "Learn" }).click();
-  await action(page, "train-member").filter({ hasText: "F' U F" }).click();
+  await openSet(page, "ls-front");
   await expect(page).toHaveURL(/#\/train\/ls-front\/learn$/);
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(26);
-  await expect(
-    action(page, "train-set").filter({ hasText: "LS" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await action(page, "train-set").filter({ hasText: "PLL" }).click();
-  await action(page, "train-set").filter({ hasText: "LS" }).click();
-  await expect(page).toHaveURL(/#\/train\/ls-front\/learn$/);
 });
 
 test("the 2×2's top in one go: CLL with the bottom solved, swapped side by side or across", async ({
@@ -770,21 +701,10 @@ test("the 2×2's top in one go: CLL with the bottom solved, swapped side by side
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/two-cll/learn");
-  // The row stays three words; the bottom is a quiet choice under CLL.
-  await expect(action(page, "train-set")).toHaveText(["OLL", "PBL", "CLL"]);
-  await expect(
-    action(page, "train-member").filter({ hasText: "Solved" }),
-  ).toHaveAttribute("aria-pressed", "true");
-  for (const [word, route] of [
-    ["Diag", "two-diag"],
-    ["Adj", "two-adj"],
-  ] as const) {
-    await action(page, "train-member").filter({ hasText: word }).click();
+  for (const route of ["two-diag", "two-adj"]) {
+    await openSet(page, route);
     await expect(page).toHaveURL(new RegExp(`#/train/${route}/learn$`));
     await expect(part(page, "train-case-list").locator("li")).toHaveCount(43);
-    await expect(
-      action(page, "train-set").filter({ hasText: "CLL" }),
-    ).toHaveAttribute("aria-pressed", "true");
   }
   // A case shows both layers' sides and how to tell it.
   await addCase(page, "Adj 1");
@@ -796,12 +716,10 @@ test("the 2×2's top in one go: CLL with the bottom solved, swapped side by side
   await addCase(page, "Adj 2");
   await addCase(page, "Adj 14");
   await reviewInOrder(page, ["Adj 1", "Adj 14", "Adj 2"]);
-  await action(page, "train-mode").filter({ hasText: "Drill" }).click();
+  await drawFrom(page, "mine");
   await attempt(page);
   await page.keyboard.press("Space");
-  await part(page, "train-show")
-    .locator("button", { hasText: "Scramble" })
-    .click();
+  await drillBy(page, "scramble");
   await expect(part(page, "train-scramble")).toHaveAttribute(
     "data-ready",
     "true",
@@ -810,13 +728,7 @@ test("the 2×2's top in one go: CLL with the bottom solved, swapped side by side
   await attempt(page);
   await expect(part(page, "train-label")).toHaveText(/^Adj (1|2|14)$/);
   await page.keyboard.press("Space");
-  await part(page, "train-show")
-    .locator("button", { hasText: "Picture" })
-    .click();
-  // CLL opens the bottom last chosen.
-  await action(page, "train-set").filter({ hasText: "OLL" }).click();
-  await action(page, "train-set").filter({ hasText: "CLL" }).click();
-  await expect(page).toHaveURL(/#\/train\/two-adj\/drill$/);
+  await drillBy(page, "picture");
 });
 
 test("a split drill times recognition and execution in one run, and Learn shows the case's figures", async ({
@@ -828,16 +740,13 @@ test("a split drill times recognition and execution in one run, and Learn shows 
   await addCase(page, "T");
   await action(page, "train-mode").filter({ hasText: "Drill" }).click();
   const drill = part(page, "train-drill");
-  // Off by default; one quiet word turns it on, and it is remembered.
-  await expect(action(page, "train-split")).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
-  await action(page, "train-split").click();
-  await expect(action(page, "train-split")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  // Off by default; a switch in the drill's panel turns it on, and it is remembered.
+  await inSetup(page, async (panel) => {
+    const split = panel.locator('[data-action="train-split"]');
+    await expect(split).toHaveAttribute("aria-checked", "false");
+    await split.click();
+    await expect(split).toHaveAttribute("aria-checked", "true");
+  });
   // A picture: the clock runs from the moment the case shows, no hold.
   for (let i = 0; i < 3; i++) {
     await expect(drill).toHaveAttribute("data-phase", "recognising");
@@ -855,14 +764,9 @@ test("a split drill times recognition and execution in one run, and Learn shows 
     await page.keyboard.press("Space");
   }
   await page.reload();
-  await expect(action(page, "train-split")).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(drill).toHaveAttribute("data-phase", "recognising");
   // A scramble: hold and let go as usual, then a press for the recognition.
-  await part(page, "train-show")
-    .locator("button", { hasText: "Scramble" })
-    .click();
+  await drillBy(page, "scramble");
   await expect(part(page, "train-scramble")).toHaveAttribute(
     "data-ready",
     "true",
@@ -879,15 +783,12 @@ test("a split drill times recognition and execution in one run, and Learn shows 
   await page.keyboard.press("Space");
   await expect(part(page, "train-numbers")).toContainText("recognition");
 
-  // Learn: the case's own figures, one line.
+  // Learn: the case's usual time beside its name.
   await action(page, "train-mode").filter({ hasText: "Learn" }).click();
   await part(page, "train-case-list")
     .locator('li button[aria-label="T"]')
     .click();
-  const numbers = part(page, "train-case").locator("[data-case-numbers]");
-  await expect(numbers).toHaveText(
-    /^4 attempts · avg \d+\.\d\d · best \d+\.\d\d · recognition \d+\.\d\d$/,
-  );
+  await expect(part(page, "train-case-time")).toHaveText(/^\d+\.\d\d$/);
 
   // ? lists the trainer's keys; Esc closes the list, not the trainer.
   await page.keyboard.press("Shift+Slash");
@@ -895,7 +796,7 @@ test("a split drill times recognition and execution in one run, and Learn shows 
   await expect(keys).toContainText("Split: the case is recognised");
   await page.keyboard.press("Escape");
   await expect(keys).toHaveCount(0);
-  await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
+  await expect(part(page, "train-case").locator("h2")).toHaveText("T");
 });
 
 test("the drill's clock runs as the timer's does, in whole seconds", async ({
@@ -946,42 +847,46 @@ test("wide Learn tabs between the picked tile and its case controls", async ({
   await tile.focus();
   await page.keyboard.press("Enter");
   const algs = action(page, "train-alg");
-  await expect(algs).toBeVisible();
-  // The case's algorithm (its choice of the others), its drill, adding it beside.
-  await page.keyboard.press("Tab");
-  await expect(algs).toBeFocused();
-  // Escape on the open list closes the list alone, the case stays.
-  await page.keyboard.press("Enter");
-  await expect(page.locator('[data-part="choice-list"]')).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.locator('[data-part="choice-list"]')).toHaveCount(0);
-  await expect(algs).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(action(page, "train-drill-case")).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
-  await expect(tile).toBeFocused();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  await expect(action(page, "train-add")).toBeFocused();
+  await expect(algs.first()).toBeVisible();
+  // The setup, the marked algorithm, the rest of them, a new one, the case's drill, adding it; the arrows
+  // go through the other algorithms.
+  const stops = [
+    action(page, "train-setup"),
+    algs.first(),
+    action(page, "train-alg-more"),
+    action(page, "train-own-add"),
+    action(page, "train-drill-case"),
+    action(page, "train-add"),
+  ];
+  for (const stop of stops) {
+    await page.keyboard.press("Tab");
+    await expect(stop).toBeFocused();
+  }
+  // The case's last control, then the picked tile's ring.
   const picks = part(page, "train-case-list").getByRole("checkbox", {
     name: "Ga",
     exact: true,
   });
-  // The case's last control, then the picked tile's ring.
-  await action(page, "train-add").focus();
   await page.keyboard.press("Tab");
   await expect(picks).toBeFocused();
+  for (const stop of [...stops].reverse()) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(stop).toBeFocused();
+  }
   await page.keyboard.press("Shift+Tab");
-  await expect(action(page, "train-add")).toBeFocused();
+  await expect(tile).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowDown");
+  await expect(algs.nth(1)).toBeFocused();
+  await expect(algs.nth(1)).toHaveAttribute("aria-checked", "true");
 });
 
 test("OLLCP: the OLL tiles open a group, its cases open and go into a drill", async ({
   page,
 }) => {
   await page.goto("/#/train/oll/learn");
-  await action(page, "train-member").filter({ hasText: "OLLCP" }).click();
+  await openSet(page, "ollcp");
   await expect(page).toHaveURL(/#\/train\/ollcp\/learn$/);
   // The first list: the 57 OLL cases and the one with nothing to orient.
   const tiles = part(page, "train-case-list").locator("li");
@@ -1002,7 +907,7 @@ test("OLLCP: the OLL tiles open a group, its cases open and go into a drill", as
   const tile = tiles.locator('button[aria-label="OLL 27-2"]');
   await tile.click();
   await expect(part(page, "train-case").locator("h2")).toHaveText("OLL 27-2");
-  await expect(part(page, "train-alg").first()).toBeVisible();
+  await expect(action(page, "train-alg").first()).toBeVisible();
   await expect(part(page, "train-recognise")).toHaveCount(0);
   await tiles.nth(1).locator('[data-action="train-pick"]').check();
 
@@ -1078,14 +983,12 @@ for (const mode of ["drill", "review"] as const) {
           '[data-action="train-pool"][data-pool="all"]',
         );
         await whole.click();
-        await expect(whole).toHaveAttribute("aria-pressed", "true");
+        await expect(whole).toHaveAttribute("aria-checked", "true");
         await page
           .locator('[data-action="train-mode"][data-mode="learn"]')
           .click();
-        await action(page, "train-all").click();
-        await page
-          .locator('[data-action="train-mode"][data-mode="review"]')
-          .click();
+        await choose(action(page, "train-held"), "all");
+        await page.goto("/#/train/ollcp/review");
         await expect(part(page, "train-picture")).toBeVisible();
       }
       await page.route(/\/oll-(?:\d\d-\d\d|skip)-[^/]+\.js$/, async (route) => {
@@ -1123,7 +1026,7 @@ test("the way in from a 2×2 session opens the 2×2's sets", async ({ page }) =>
   await expect(page).toHaveURL(/#\/train\/two-oll\/learn$/);
 });
 
-test("beside the list, the open case says Add to drills and does it", async ({
+test("beside the list, the open case's switch puts it in the drills", async ({
   page,
 }) => {
   await page.goto("/#/train/pll/learn");
@@ -1137,7 +1040,10 @@ test("beside the list, the open case says Add to drills and does it", async ({
   await expect(pick).toHaveAttribute("title", "Add to drills");
   await action(page, "train-add").click();
   await expect(pick).toBeChecked();
-  await expect(action(page, "train-remove")).toBeVisible();
+  await expect(action(page, "train-add")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 
 test("Drill this case runs that case alone, names it, goes on to the pool, and Learn opens on it again", async ({
@@ -1149,24 +1055,15 @@ test("Drill this case runs that case alone, names it, goes on to the pool, and L
     .filter({ has: page.locator('button[aria-label="T"]') });
   const id = await tile.getAttribute("data-case-id");
   await tile.locator("button").click();
-  // The one primary of the case, above its notes and its other algorithms.
+  // The one primary of the case, in sight without a scroll.
   const drillCase = action(page, "train-drill-case");
   await expect(
     part(page, "train-case").locator('[data-weight="primary"]'),
   ).toHaveCount(1);
   await expect(drillCase).toHaveText("Drill case");
-  const above = await page.evaluate(() => {
-    const at = (selector: string) =>
-      document.querySelector(selector)?.getBoundingClientRect().top ??
-      Number.POSITIVE_INFINITY;
-    return (
-      at('[data-action="train-drill-case"]') <
-      at('[data-part="train-recognise"]')
-    );
-  });
-  expect(above).toBe(true);
+  await expect(drillCase).toBeInViewport();
   await drillCase.click();
-  await expect(page).toHaveURL(/#\/train\/pll\/drill$/);
+  await expect(page).toHaveURL(/#\/train\/pll\/drill\/c\/.+$/);
   await expect(part(page, "train-only")).toContainText("Drilling T");
   // Not one of the person's cases, and still the case drawn, twice running.
   for (let round = 0; round < 2; round++) {
@@ -1211,7 +1108,7 @@ test("a wide window: the cases keep a grid's width and the open case takes the r
       has: page.locator('button[aria-label="T"]'),
     });
     await expect(list).toBeVisible();
-    expect((await list.boundingBox())?.width ?? 0).toBeLessThanOrEqual(720);
+    expect((await list.boundingBox())?.width ?? 0).toBeLessThanOrEqual(800);
     await list.locator('li button[aria-label="T"]').click();
     const box = await part(page, "train-case").boundingBox();
     const listBox = await list.boundingBox();
@@ -1310,7 +1207,7 @@ test("repeat survives a reload and the open case returns after two other draws",
   await expect(drill).toHaveAttribute("data-case-id", first);
 });
 
-test("an F2L lesson keeps the slot, exposes a QR code and filters only matching cases", async ({
+test("an F2L lesson keeps the slot and its search filters only matching cases", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1318,15 +1215,13 @@ test("an F2L lesson keeps the slot, exposes a QR code and filters only matching 
   await expect(
     part(page, "pair-cards").locator('button[aria-pressed="true"]'),
   ).toHaveAttribute("data-slot", "bl");
-  await expect(part(page, "pair-lesson")).toContainText("SpeedCubeDB #1");
-  await part(page, "pair-lesson").locator("summary").click();
-  await expect(part(page, "pair-lesson").locator("details svg")).toBeVisible();
+  await expect(action(page, "pair-share")).toBeVisible();
   await action(page, "train-case-close").click();
   await part(page, "pair-search").fill("SCDB 1");
   const tiles = part(page, "train-case-list").locator("li");
   await expect(tiles).toHaveCount(1);
   await expect(tiles).toHaveAttribute("data-case-id", "f2l-back-left-0101");
-  await action(page, "train-all").click();
+  await tiles.locator('[data-action="train-pick"]').check();
   await part(page, "pair-search").fill("");
   await expect(tiles).toHaveCount(41);
   await expect(

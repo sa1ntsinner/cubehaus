@@ -91,14 +91,14 @@ const screens: Screen[] = [
       await expect(part(page, "switch")).toBeVisible();
     },
   },
-  ...(["session", "timer", "look", "keys", "data", "account"] as const).map(
+  ...(["timer", "look", "look/shown", "keys", "data", "account"] as const).map(
     (section): Screen => ({
       name: `settings, ${section}`,
       open: async (page) => {
         await page.goto(at("session", `#/settings/${section}`));
         await expect(page.locator("h1").first()).toBeVisible();
         // Splits on: each split's name is a field.
-        if (section === "session")
+        if (section === "timer")
           await choose(
             page.locator('[data-setting="splits"] [data-part="choice"]'),
             "custom",
@@ -146,7 +146,6 @@ const screens: Screen[] = [
     name: "progress with a target",
     open: async (page) => {
       await page.goto(at("progress-target", "#/progress"));
-      await page.locator('[data-action="progress-details"]').click();
       await expect(part(page, "progress-target")).toBeVisible();
     },
   },
@@ -154,7 +153,6 @@ const screens: Screen[] = [
     name: "progress, patterns",
     open: async (page) => {
       await page.goto(at("progress-coach", "#/progress"));
-      await page.locator('[data-action="progress-details"]').click();
       await expect(part(page, "progress-coach")).toBeVisible();
     },
   },
@@ -395,7 +393,6 @@ test("the check sees a line under a field and an underlined link", async ({
   page,
 }) => {
   await page.goto(at("progress-target", "#/progress"));
-  await page.locator('[data-action="progress-details"]').click();
   await expect(part(page, "progress-target")).toBeVisible();
   // A constructed sheet: the page's policy refuses a <style> added to it.
   await page.evaluate(() => {

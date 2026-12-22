@@ -7,48 +7,42 @@ import { SlotDiagram } from "../scramble/TrainingDiagrams";
 import { texts } from "../text";
 import { PairCards } from "./PairCards";
 
-test("the four cards follow the active algorithm together", async () => {
+test("an open case stands large at its algorithm's angle over the four slots", async () => {
   const data = await Promise.all(
     (pairRows[0] ?? []).map((c) => loadTrainerSet(c.set)),
   );
   const byId = new Map(data.flat().map((c) => [c.id, c]));
-  for (const row of pairRows) {
-    const first = byId.get(row[0]?.id ?? "");
-    if (!first) throw Error("missing case");
-    const html = renderToStaticMarkup(
-      createElement(PairCards, {
-        current: first,
-        words: texts.en,
-        onSelect: () => {},
-      }),
+  const drawn = (
+    current: NonNullable<ReturnType<typeof byId.get>>,
+    words = texts.en,
+    quick = false,
+  ) =>
+    renderToStaticMarkup(
+      createElement(PairCards, { current, words, quick, onSelect: () => {} }),
     );
-    const images = html.match(/<svg.*?<\/svg>/g);
-    for (const [index, card] of row.entries()) {
-      const c = byId.get(card.id);
-      if (!c) throw Error(card.id);
-      const expected = renderToStaticMarkup(
+  for (const card of pairRows.flat()) {
+    const current = byId.get(card.id);
+    if (!current) throw Error(card.id);
+    const pictures = drawn(current).match(/<svg.*?<\/svg>/g);
+    expect(pictures, card.id).toEqual([
+      renderToStaticMarkup(
         createElement(SlotDiagram, {
-          stickers: pairPictureAt(card, pairAngle(first)),
+          stickers: pairPictureAt(card, pairAngle(current)),
           mirrored: card.slot.endsWith("L"),
         }),
-      );
-      expect(images?.[index], card.id).toBe(expected);
-    }
+      ),
+    ]);
   }
   for (const words of [texts.ru, texts.en]) {
     const current = byId.get(pairRows[12]?.[3]?.id ?? "");
     if (!current) throw Error("missing case");
-    const html = renderToStaticMarkup(
-      createElement(PairCards, {
-        current,
-        words,
-        onSelect: () => {},
-      }),
-    );
+    const html = drawn(current, words);
     expect(html).toContain('aria-label="F2L 13"');
-    expect(html.match(/data-shape="slot"/g)).toHaveLength(4);
-    expect(html.match(/data-mirrored/g)).toHaveLength(2);
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toMatch(/data-slot="br"[^>]+aria-pressed="true"/);
+    // Where a case is only chosen, each slot is its picture.
+    const quick = drawn(current, words, true);
+    expect(quick.match(/data-shape="slot"/g)).toHaveLength(4);
+    expect(quick.match(/data-mirrored/g)).toHaveLength(2);
   }
 });

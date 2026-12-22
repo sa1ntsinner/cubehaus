@@ -17,9 +17,8 @@ it("the support page names Settings rows as the app does, in both languages", ()
     const data = `${s.title} › ${s.sections.data}`;
     for (const path of [
       `${data} › ${s.backup} › ${s.backupSave}`,
-      `${data} › ${s.restore} › ${s.restoreChoose}`,
       `${data} › ${s.importFrom} › ${s.restoreChoose}`,
-      `${data} › ${s.version}`,
+      `${data} › ${s.pages.about} › ${s.version}`,
     ])
       expect(part, language).toContain(path);
   }

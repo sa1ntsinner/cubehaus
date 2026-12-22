@@ -4,6 +4,7 @@ import {
   enableAlgorithms,
   inspectionOff,
   keyboardSolve,
+  letGo,
   sessionButton,
 } from "./helpers";
 
@@ -132,7 +133,7 @@ test("a solve and a trainer round move the counts, and a goal opens its work", a
   await expect(back).toHaveText("0/10");
   const section = page.locator('[data-part="tr-task"][data-trainer="cross"]');
   await expect(section).toHaveAttribute("data-phase", "ready");
-  await page.locator("h1").click();
+  await letGo(page);
   await page.keyboard.press("Space");
   await expect(section).toHaveAttribute("data-phase", "inspect");
   await page.keyboard.press("Space");
@@ -373,9 +374,6 @@ test("a day under way: one goal leads, the reached stay in the list after it", a
   await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube$/);
   const back = page.locator('[data-action="train-goal"]');
   await expect(back).toHaveText("37/100");
-  await expect(page.locator('[data-action="train-results"]')).toHaveText(
-    /^Случаи на сегодня: \d+ из \d+$/,
-  );
   await back.click();
   await expect(page).toHaveURL(/#\/today$/);
   // Another trainer is no goal's: its header holds no count.

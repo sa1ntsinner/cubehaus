@@ -2,9 +2,9 @@ import type { Coach, CoachInsight } from "./coach";
 import { plural } from "./text";
 
 /**
- * The analyser's findings in words (coach.ts), English and Russian. One sentence each,
- * with the numbers it rests on inside it: the size, what it was measured against and how
- * much practice it was counted over. No advice and no praise; the numbers are the point.
+ * The analyser's findings in words (coach.ts), English and Russian, twice: one figure and
+ * a short clause, as Progress lists them, and one sentence with the numbers it rests on
+ * inside it, which a screen reader hears and a tip shows. No advice and no praise.
  */
 
 /** A run of plain words, or a figure set in the page's weight for figures. */
@@ -16,23 +16,22 @@ export type CoachFormat = {
   count: (n: number) => string;
 };
 
+/** A finding as a line of a table: its figure, and what the figure is of. */
+export type CoachShort = {
+  figure: string;
+  tone?: "faster" | "slower";
+  clause: string;
+};
+
 export type CoachWords = {
   title: string;
-  /** What the findings were counted over, after the number of solves. */
-  basis: (period: 30 | 90 | 365 | "all", solves: number) => string;
   few: (
     least: { solves: number; sittings: number },
     solves: number,
     sittings: number,
   ) => string;
   nothing: string;
-  /** The plate that shows every finding, and the one that goes back to the first. */
-  all: string;
-  fewer: string;
-  /** The link to the chart that shows a finding, for a screen reader. */
-  chart: (name: string) => string;
-  /** The link from the cross finding to the trainer that works on it. */
-  crossTrainer: string;
+  short: (found: CoachInsight, format: CoachFormat) => CoachShort;
   insight: (found: CoachInsight, format: CoachFormat) => CoachPiece[];
 };
 
@@ -69,6 +68,17 @@ const round = (text: string) =>
 const tone = (delta: number): "faster" | "slower" =>
   delta < 0 ? "faster" : "slower";
 
+/** A difference of times with its sign and what it is of. */
+const change = (
+  delta: number,
+  time: CoachFormat["time"],
+  clause: string,
+): CoachShort => ({
+  figure: `${delta < 0 ? "−" : "+"}${time(Math.abs(delta))}`,
+  tone: tone(delta),
+  clause,
+});
+
 const enDays = [
   "Mondays",
   "Tuesdays",
@@ -83,23 +93,94 @@ const many = (n: number, one: string, more: string) => (n === 1 ? one : more);
 
 const en: CoachWords = {
   title: "Patterns",
-  basis: (period, solves) =>
-    `${many(solves, "solve", "solves")}${
-      period === "all"
-        ? ", all time"
-        : period === 365
-          ? " in a year"
-          : ` in ${period} days`
-    }`,
   few: (least, solves, sittings) =>
     solves < least.solves
       ? `Patterns need ${least.solves} solves. This period has ${solves}.`
       : `Patterns need ${least.sittings} sittings of 5 solves or more. This period has ${sittings}.`,
   nothing: "No pattern stands out from the noise in these solves.",
-  all: "All",
-  fewer: "Fewer",
-  chart: (name) => `Show the chart: ${name}`,
-  crossTrainer: "Cross trainer",
+  short(found, { time }) {
+    switch (found.kind) {
+      case "hours":
+        return change(
+          found.deltaMs,
+          time,
+          `${enBlocks[found.block]?.toLowerCase() ?? ""}, ${clock(found.from)}–${clock(found.to)}`,
+        );
+      case "weekday":
+        return change(
+          found.deltaMs,
+          time,
+          found.day === 7 ? "at weekends" : `on ${enDays[found.day] ?? ""}`,
+        );
+      case "warm":
+        return change(found.firstMs, time, "first solve of a sitting");
+      case "fatigue":
+        return change(
+          found.deltaMs,
+          time,
+          `after ${found.after} solves in a sitting`,
+        );
+      case "gap":
+        return change(
+          found.deltaMs,
+          time,
+          found.gap === "long" ? "after a week away" : "after 2–3 days off",
+        );
+      case "streak":
+        return change(found.deltaMs, time, "from the fifth day in a row");
+      case "after":
+        return change(
+          found.deltaMs,
+          time,
+          found.what === "dnf"
+            ? "after a DNF"
+            : found.what === "plus2"
+              ? "after a +2"
+              : found.what === "pb"
+                ? "after a PB single"
+                : "after a bad solve",
+        );
+      case "steady":
+        return {
+          figure: percent(found.toShare),
+          tone: found.toShare < found.fromShare ? "faster" : "slower",
+          clause: `spread, was ${percent(found.fromShare)}`,
+        };
+      case "pace":
+      case "slower":
+        return change(
+          found.perWeekMs,
+          time,
+          `a week, over ${found.weeks} weeks`,
+        );
+      case "plateau":
+        return {
+          figure: time(found.atMs),
+          clause: `median, held for ${found.weeks} weeks`,
+        };
+      case "outliers":
+        return change(
+          found.costMs,
+          time,
+          `on your mean from solves over ${time(found.overMs)}`,
+        );
+      case "rate":
+        return {
+          figure: percent(found.to),
+          tone: found.to > found.from ? "slower" : "faster",
+          clause: `${found.what === "dnf" ? "DNF" : "+2"}, was ${percent(found.from)}`,
+        };
+      case "inspection":
+        return change(found.deltaMs, time, "with a longer inspection");
+      case "cross":
+        return change(found.perMoveMs, time, "for each extra cross move");
+      case "splits":
+        return {
+          figure: time(found.nowMs),
+          clause: `${found.part}, was ${time(found.thenMs)}`,
+        };
+    }
+  },
   insight(found, { time, count }) {
     switch (found.kind) {
       case "hours": {
@@ -204,23 +285,98 @@ const ruSide = (delta: number) => (delta < 0 ? "быстрее" : "медлен�
 
 const ru: CoachWords = {
   title: "Закономерности",
-  basis: (period, solves) =>
-    `${plural(solves, "сборка", "сборки", "сборок")} ${
-      period === "all"
-        ? "за всё время"
-        : period === 365
-          ? "за год"
-          : `за ${period} дней`
-    }`,
   few: (least, solves, sittings) =>
     solves < least.solves
       ? `Для закономерностей нужно ${least.solves} сборок. В этом периоде ${solves}.`
       : `Для закономерностей нужно ${least.sittings} подходов от 5 сборок. В этом периоде ${sittings}.`,
   nothing: "В этих сборках ничего не выделяется на фоне шума.",
-  all: "Все",
-  fewer: "Меньше",
-  chart: (name) => `Показать график: ${name}`,
-  crossTrainer: "Тренажёр креста",
+  short(found, { time }) {
+    switch (found.kind) {
+      case "hours":
+        return change(
+          found.deltaMs,
+          time,
+          `${ruBlocks[found.block]?.toLowerCase() ?? ""}, ${clock(found.from)}–${clock(found.to)}`,
+        );
+      case "weekday":
+        return change(
+          found.deltaMs,
+          time,
+          found.day === 7
+            ? "в выходные"
+            : (ruDays[found.day]?.toLowerCase() ?? ""),
+        );
+      case "warm":
+        return change(found.firstMs, time, "первая сборка подхода");
+      case "fatigue":
+        return change(
+          found.deltaMs,
+          time,
+          `после ${found.after} ${plural(found.after, "сборки", "сборок", "сборок")} за подход`,
+        );
+      case "gap":
+        return change(
+          found.deltaMs,
+          time,
+          found.gap === "long"
+            ? "после недели перерыва"
+            : "после 2–3 дней отдыха",
+        );
+      case "streak":
+        return change(found.deltaMs, time, "с пятого дня подряд");
+      case "after":
+        return change(
+          found.deltaMs,
+          time,
+          found.what === "dnf"
+            ? "после DNF"
+            : found.what === "plus2"
+              ? "после +2"
+              : found.what === "pb"
+                ? "после рекорда"
+                : "после неудачной сборки",
+        );
+      case "steady":
+        return {
+          figure: percent(found.toShare),
+          tone: found.toShare < found.fromShare ? "faster" : "slower",
+          clause: `разброс, был ${percent(found.fromShare)}`,
+        };
+      case "pace":
+      case "slower":
+        return change(
+          found.perWeekMs,
+          time,
+          `в неделю, за ${found.weeks} ${ruWeeks(found.weeks)}`,
+        );
+      case "plateau":
+        return {
+          figure: time(found.atMs),
+          clause: `медиана, уже ${found.weeks} ${ruWeeks(found.weeks)}`,
+        };
+      case "outliers":
+        return change(
+          found.costMs,
+          time,
+          `к среднему от сборок дольше ${time(found.overMs)}`,
+        );
+      case "rate":
+        return {
+          figure: percent(found.to),
+          tone: found.to > found.from ? "slower" : "faster",
+          clause: `${found.what === "dnf" ? "DNF" : "+2"}, было ${percent(found.from)}`,
+        };
+      case "inspection":
+        return change(found.deltaMs, time, "с долгой инспекцией");
+      case "cross":
+        return change(found.perMoveMs, time, "за каждый лишний ход креста");
+      case "splits":
+        return {
+          figure: time(found.nowMs),
+          clause: `${found.part}, было ${time(found.thenMs)}`,
+        };
+    }
+  },
   insight(found, { time, count }) {
     switch (found.kind) {
       case "hours": {

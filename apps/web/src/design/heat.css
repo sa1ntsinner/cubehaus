@@ -4,15 +4,27 @@
   stop-color: var(--heat-1);
 }
 [data-stop="2"] {
-  stop-color: var(--heat-2);
+  stop-color: color-mix(in oklch, var(--heat-1), var(--heat-2));
 }
 [data-stop="3"] {
-  stop-color: var(--heat-3);
+  stop-color: var(--heat-2);
 }
 [data-stop="4"] {
-  stop-color: var(--heat-4);
+  stop-color: color-mix(in oklch, var(--heat-2), var(--heat-3));
 }
 [data-stop="5"] {
+  stop-color: var(--heat-3);
+}
+[data-stop="6"] {
+  stop-color: color-mix(in oklch, var(--heat-3), var(--heat-4));
+}
+[data-stop="7"] {
+  stop-color: var(--heat-4);
+}
+[data-stop="8"] {
+  stop-color: color-mix(in oklch, var(--heat-4), var(--heat-5));
+}
+[data-stop="9"] {
   stop-color: var(--heat-5);
 }
 /* The fill under a line is the line's own colours, seen through a mask that thins out

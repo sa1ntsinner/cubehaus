@@ -466,7 +466,9 @@ async function lastLayer(
   const [id] = await classify(set, words).catch(() => [] as string[]);
   if (!id) return null;
   const entry = (await loadBase(set)).byId(id);
-  const best = entry ? ranked(set, entry, style)[0] : undefined;
+  if (!entry) return null;
+  // The base lists what most cubers use first; a saving is measured against the quickest.
+  const [best] = ranked(set, entry, style).sort((a, b) => a.cost - b.cost);
   if (!best) return null;
   const score = stepSeconds(words, set, style);
   return {

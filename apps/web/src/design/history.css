@@ -1,88 +1,106 @@
 /*
- * A phone's whole session (DESIGN.md section 8, *The whole session on a phone*). The sheet
- * rises from the foot like the others (design/motion.css, feel/sheet.ts): the ground, no
- * box, the way back at the top left with the session's name beside it; the solves as the
- * file's numbered lines at a finger's height, newest at the foot; a solve opened in place.
- * One search field under the head. With a pointer and room, a window of a column's width.
+ * The whole session, opened out of the times on the timer (DESIGN.md section 8, *Past
+ * solves*). The times on the timer and this list are one object at two sizes: everything
+ * here follows from `--p` (0 folded onto the times, 1 open) and the distances
+ * feel/unfold.ts writes beside it, so a finger can hold it anywhere between. On a phone the
+ * card grows to the screen; with a pointer the file opens to the left where it stands.
  */
 dialog[data-part="solve-history"] {
+  --history-edge: 28px;
+  --history-r: calc(var(--r-control) + var(--p, 1) * 10px);
   position: fixed;
   inset: 0;
   z-index: 8;
   box-sizing: border-box;
   width: 100%;
-  /* The on-screen keys lie over the page without making it shorter (input/keyboard-inset.ts):
-     the sheet ends above them, so the newest line stays in view while a query is typed. */
-  height: calc(100% - var(--keyboard-inset, 0px));
+  height: 100%;
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: env(safe-area-inset-top) 0 0;
+  padding: 0;
   border: 0;
-  background: var(--ground);
+  background: transparent;
   color: var(--ink);
   font-family: var(--font-ui);
   outline: none;
-  overflow: hidden;
-  overscroll-behavior: contain;
+  /* Clip, not hidden: a hidden box still scrolls from code, and a browser that takes the
+     focus to the field would scroll the whole surface to show it. */
+  overflow: clip;
 }
-dialog[data-part="solve-history"][open] {
-  display: flex;
-  flex-direction: column;
+dialog[data-part="solve-history"]::backdrop {
+  background: transparent;
 }
-@media (prefers-reduced-motion: no-preference) {
-  dialog[data-part="solve-history"][open]:not([data-detents]) {
-    animation: sheet-in 110ms var(--ease);
-  }
+/* The times themselves have gone into the list: their place on the timer waits. */
+body:has(dialog[data-part="solve-history"][open])
+  main
+  > [data-part="file"]
+  > :is([data-part="solves"], [data-action="solves-history"]),
+body:has(dialog[data-part="solve-history"][open])
+  main[data-touch-phone]
+  > [data-part="file"]::before {
+  visibility: hidden;
 }
-/* The panel is the sheet's body; only a phone's sheet gives it a shape of its own. */
+[data-part="history-veil"] {
+  position: absolute;
+  inset: 0;
+}
 [data-part="history-panel"] {
-  display: contents;
+  position: absolute;
+  top: var(--dock-top, 96px);
+  right: 16px;
+  bottom: var(--dock-bottom, 24px);
+  width: min(var(--dock-width, 460px), 100vw - 32px);
+  container: past / inline-size;
+  overflow: clip;
+  background: var(--ground);
+  clip-path: inset(
+    var(--cut-t, 0px) var(--cut-r, 0px) var(--cut-b, 0px) var(--cut-l, 0px)
+      round var(--history-r)
+  );
 }
-[data-part="history-veil"],
-[data-part="history-handle"],
-[data-part="history-ao5"] {
-  display: none;
-}
-
-/* The way back and the name: one row, the name centred on the screen as a title is. */
-[data-part="history-head"] {
-  flex: none;
-  display: grid;
-  /* Room for the longest way back (`Таймер` on its plate) on both sides keeps the name centred. */
-  grid-template-columns: 128px minmax(0, 1fr) 128px;
-  align-items: center;
-  gap: var(--s2);
-  min-height: 44px;
-  padding: var(--s3) max(var(--s4), env(safe-area-inset-right)) var(--s2)
-    max(var(--s4), env(safe-area-inset-left));
-}
-/* A phone: two 128 px sides left `Тренировка` cut at 390 px and two letters at 320. The
-   right side goes; the name centres in what is left after the way back. */
-@media (max-width: 419px) {
-  [data-part="history-head"] {
-    grid-template-columns: max-content minmax(0, 1fr);
-  }
-}
-[data-part="history-head"] > [data-look="back"] {
-  justify-self: start;
-}
-[data-part="history-head"] > h1 {
+[data-part="history-panel"] > h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   margin: 0;
-  text-align: center;
   overflow: hidden;
-  font: 600 17px / 1.3 var(--font-ui);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  clip-path: inset(50%);
+}
+/* The line round the surface, on the edge it has at the moment. */
+[data-part="history-ring"] {
+  position: absolute;
+  z-index: 3;
+  top: var(--cut-t, 0px);
+  right: var(--cut-r, 0px);
+  bottom: var(--cut-b, 0px);
+  left: var(--cut-l, 0px);
+  border-radius: var(--history-r);
+  box-shadow: inset 0 0 0 1px var(--plate-line);
+  opacity: var(--p, 1);
+  pointer-events: none;
 }
 
-/* The search: one field across the head's second row (section 17b's plate). */
+/* The field, and what the two quiet columns are. It comes down from behind the upper edge
+   as the edge moves away from the times, so it never lies over them. */
+[data-part="history-head"] {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+  padding: 12px 12px 14px 60px;
+  background: linear-gradient(
+    to bottom,
+    var(--ground) calc(100% - 12px),
+    transparent
+  );
+  opacity: var(--p, 1);
+}
 [data-part="history-find"] {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: var(--s2);
-  margin-top: var(--s1);
   padding-inline-end: 0;
 }
 [data-part="history-find"] > svg {
@@ -135,138 +153,230 @@ dialog[data-part="solve-history"][open] {
   outline-offset: -4px;
   border-radius: var(--field-r);
 }
-/* No match: one line where the newest would stand. */
-[data-part="history-none"] {
-  margin: auto 0 max(var(--s4), env(safe-area-inset-bottom));
-  padding: 0 max(var(--s4), env(safe-area-inset-right)) 0
-    max(var(--s4), env(safe-area-inset-left));
-  color: var(--dim);
-  font: 400 17px / 44px var(--font-ui);
+
+/* One chevron for both ways: it leaves its place by the times, turns round on the way and
+   stands where it takes the list back. */
+[data-part="history-panel"] > [data-action="dialog-close"] {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: var(--field-h);
+  margin: 0;
+  padding: 0;
+  translate: var(--mx, 0px) var(--my, 0px);
+}
+[data-part="history-mark"] {
+  --mark-from: -90deg;
+  rotate: calc(var(--mark-from) + var(--p, 1) * 180deg);
+  scale: calc(1 + var(--p, 1) * 0.25);
 }
 
-/* The lines: only those in view are built (SolveHistory.tsx), each one 44 px. */
+/* The lines: only those in view are built (screens/SolveHistory.tsx). */
 [data-part="history-scroll"] {
-  container: history / inline-size;
-  flex: 1 1 auto;
-  min-height: 0;
-  /* A short session stands at the foot, newest last, as the strip does. */
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  /* A short session stands at the foot with a pointer, newest last, as the file does. */
   display: flex;
   flex-direction: column;
+  padding: 104px 0 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
   outline: none;
-  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+[data-columns="clock"] [data-part="history-scroll"] {
+  padding-top: 72px;
+}
+[data-part="history-scroll"]::-webkit-scrollbar {
+  display: none;
 }
 [data-part="history-lines"] {
   position: relative;
   flex: none;
-  /* The newest line clears the home indicator. */
-  margin: auto 0 max(var(--s4), env(safe-area-inset-bottom));
+  margin: auto 0 0;
   padding: 0;
   list-style: none;
 }
+/* Folded, the lines stand as close as on the timer and on the same right edge. */
 [data-part="history-lines"] > li {
   position: absolute;
   inset-inline: 0;
-  height: 44px;
+  transform: translate(
+    var(--dx, 0px),
+    calc(var(--dy, 0px) + var(--i) * var(--squash, 0px))
+  );
+}
+dialog[data-far] [data-part="history-lines"] {
+  opacity: max(2 * var(--p, 1) - 1, 1 - 2 * var(--p, 1));
+}
+
+/* ---- the row (DESIGN.md section 8): number, day and note, ao5, ao12, the time ---- */
+[data-part="history-panel"] {
+  --history-time: calc(64px * var(--type, 1));
+  --history-average: calc(56px * var(--type, 1));
+  /* The person's text size (Settings) sizes the row; the container below reads it too. */
+  font-size: calc(16px * var(--type, 1));
 }
 [data-action="history-show"] {
   --press: 1;
-  display: grid;
-  grid-template-columns: 5ch 9ch minmax(0, 1fr) auto;
+  display: flex;
   align-items: baseline;
-  align-content: center;
-  column-gap: 2ch;
+  gap: 12px;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
   margin: 0;
-  padding: 0 max(var(--s4), env(safe-area-inset-right)) 0
-    max(var(--s4), env(safe-area-inset-left));
+  padding: 0 var(--dock-edge, 25px) 0 var(--history-edge);
   border: 0;
   background: none;
-  color: var(--ink);
+  color: var(--dim);
+  font: 400 calc(15px * var(--type, 1)) var(--font-ui);
+  font-variant-numeric: tabular-nums;
   text-align: start;
-  line-height: 44px;
+  white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 100ms var(--ease);
 }
-[data-action="history-show"]:active,
-[data-part="history-lines"] > li[data-shown] > [data-action="history-show"] {
+[data-action="history-show"]::before {
+  /* The fill of a line pressed or left open, with the surface's own corners in reach. */
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 12px;
+  border-radius: var(--r-item);
+}
+[data-part="history-lines"] > li {
+  z-index: 0;
+}
+dialog:not([data-moving]) [data-action="history-show"]:active::before,
+[data-part="history-lines"]
+  > li[data-shown]
+  > [data-action="history-show"]::before {
   background: var(--line);
 }
+@media (hover: hover) {
+  [data-action="history-show"]:hover::before {
+    background: var(--line);
+  }
+}
+/* One line box for the whole row, so every figure stands on one baseline. */
+[data-action="history-show"] > span {
+  line-height: var(--history-row, 44px);
+}
+[data-action="history-show"] > span:not([data-part="history-time"]),
+[data-part="history-labels"] {
+  opacity: clamp(0, 2 * var(--p, 1) - 1, 1);
+}
 [data-part="history-no"] {
-  color: var(--gutter);
-  font: 500 13px var(--font-mono);
+  flex: none;
+  min-width: calc(28px * var(--type, 1));
+  font-size: calc(13px * var(--type, 1));
+}
+[data-part="history-day"] {
+  flex: none;
+  color: var(--ink);
+  font-size: calc(14px * var(--type, 1));
+}
+[data-part="history-comment"] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: calc(14px * var(--type, 1));
+  text-overflow: ellipsis;
+}
+[data-part="history-ao5"],
+[data-part="history-ao12"],
+[data-part="history-clock"] {
+  flex: none;
+  min-width: var(--history-average);
   text-align: end;
 }
 [data-part="history-time"] {
-  font: 700 17px var(--font-solid);
+  flex: none;
+  min-width: var(--history-time);
+  /* The timer sets its last times quiet; open, the time leads its row. */
+  color: color-mix(in srgb, var(--ink) calc(var(--p, 1) * 100%), var(--dim));
+  /* As large as on the timer where it folds onto it (screens/SolveHistory.tsx). */
+  font-size: calc(
+    var(--time-size, 18px * var(--type, 1)) *
+    (1 + (var(--time-fold, 1) - 1) * (1 - var(--p, 1)))
+  );
+  font-weight: 500;
   letter-spacing: -0.01em;
   text-align: end;
+}
+li[data-record] [data-part="history-time"] {
+  color: var(--pb);
 }
 li[data-penalty="plus2"] [data-part="history-time"] {
   color: var(--warn);
 }
 li[data-penalty="dnf"] [data-part="history-time"] {
-  color: transparent;
-  -webkit-text-stroke: 1px var(--error);
+  color: var(--error);
 }
-[data-part="history-comment"] {
-  overflow: hidden;
-  color: var(--dim);
-  font: 500 14px var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-[data-part="history-day"] {
-  color: var(--gutter);
-  font: 13px var(--font-ui);
-  white-space: nowrap;
-}
-[data-part="history-day"] > [data-form="short"] {
-  display: none;
-}
-/* A narrow line (a phone): the comment has the room first, about ten characters at
-   least, so the day takes its figures (`07.01.24`) and the columns stand closer. In the
-   matches the comment is often what was searched for. */
-@container history (max-width: 439px) {
-  [data-action="history-show"] {
-    column-gap: 1ch;
-  }
-  [data-part="history-day"] > [data-form="long"] {
-    display: none;
-  }
-  [data-part="history-day"] > [data-form="short"] {
-    display: inline;
-  }
-}
-
-[data-action="history-show"]:focus-visible,
-[data-part="history-head"] > button:focus-visible {
+[data-action="history-show"]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
+  border-radius: var(--r-item);
+}
+[data-action="history-show"][data-pointer-return]:focus-visible {
+  outline: none;
+}
+/* What the two columns are, over their figures' right edges. */
+[data-part="history-labels"] {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-inline-start: -60px;
+  padding-inline-end: calc(var(--dock-edge, 25px) + var(--history-time));
+  color: var(--dim);
+  font: 400 calc(13px * var(--type, 1)) / 1.4 var(--font-ui);
+  text-align: end;
+}
+[data-part="history-labels"] > span {
+  min-width: var(--history-average);
 }
 
-/* After a delete: what happened and Undo, at the foot over the home indicator. */
+/* No match: one line where the newest would stand. */
+[data-part="history-none"] {
+  position: absolute;
+  inset: 112px var(--history-edge) auto;
+  margin: 0;
+  color: var(--dim);
+  font: 400 16px / 44px var(--font-ui);
+}
+/* On the way the lines go on under the card's lower edge. */
+[data-part="history-fade"] {
+  display: none;
+}
+
+/* After a delete: what happened and Undo, on a plate over the lines' foot. */
 [data-part="history-undo"] {
+  position: absolute;
+  z-index: 5;
+  inset: auto 12px calc(12px + var(--foot-safe, 0px));
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--s2);
   margin: 0;
-  padding: var(--s1) max(var(--s4), env(safe-area-inset-right))
-    max(var(--s2), env(safe-area-inset-bottom))
-    max(var(--s4), env(safe-area-inset-left));
-  border-top: 1px solid var(--line);
-  color: var(--dim);
-  font: 15px var(--font-ui);
+  padding: 0 6px 0 16px;
+  border-radius: var(--r-control);
+  background: var(--ground);
+  box-shadow: var(--plate-rim);
+  color: var(--ink);
+  font: 400 15px var(--font-ui);
 }
 [data-part="history-undo"] > button {
   min-width: 44px;
   min-height: 44px;
   margin: 0;
-  padding: 0;
+  padding: 0 10px;
   border: 0;
   background: none;
   color: var(--ink);
@@ -274,245 +384,93 @@ li[data-penalty="dnf"] [data-part="history-time"] {
   cursor: pointer;
 }
 
-/* With a pointer and room (a desktop, a tablet's window): the same sheet as a window of a
-   column's width over the timer, which stays behind it under the veil. */
-@media (hover: hover) and (pointer: fine) and (min-width: 640px) and (
-    min-height: 480px
-  ) {
-  dialog[data-part="solve-history"] {
-    --window-edge: var(--plate-line);
-    width: min(560px, calc(100vw - 2 * var(--s4)));
-    height: min(760px, calc(100dvh - 2 * var(--s6)));
-    margin: auto;
-    padding: 0;
-    border-radius: 22px;
-    box-shadow:
-      0 0 0 1px var(--window-edge),
-      0 28px 80px rgb(0 0 0 / 0.28);
-  }
-  :root[data-theme="light"] dialog[data-part="solve-history"] {
-    box-shadow:
-      0 0 0 1px var(--window-edge),
-      0 28px 80px rgb(0 0 0 / 0.12);
-  }
-  dialog[data-part="solve-history"]::backdrop {
-    background: var(--veil-plain);
-  }
-  [data-part="history-head"] {
-    padding: var(--s4) var(--s4) var(--s2);
-  }
-  [data-part="history-lines"] {
-    margin-bottom: var(--s2);
-  }
-  [data-action="history-show"] {
-    padding-inline: var(--s4);
-  }
-  [data-action="history-show"]:hover {
-    background: var(--line);
-  }
+/* ---- a phone: the card grows to the whole screen, newest first ---- */
+dialog[data-part="solve-history"][data-phone] {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --foot-safe: env(safe-area-inset-bottom, 0px);
+  --dock-edge: max(20px, env(safe-area-inset-right, 0px));
+  --history-edge: max(20px, env(safe-area-inset-left, 0px));
+  /* The keys lie over the page without making it shorter (input/keyboard-inset.ts). */
+  height: calc(100% - var(--keyboard-inset, 0px));
 }
-
-/*
- * A phone (owner on the iPhone, 2026-12-14: "I expected to drag it and so grow the number
- * of previous solves shown"): the sheet follows the finger from the strip of last times
- * and stops at half the screen and at the whole of it (feel/detent-sheet.ts). Its place is
- * its top edge, `--top`: the solves stand still at the foot, newest nearest the thumb,
- * and the edge rising over them shows more of them; the head rides on the edge. The timer
- * behind dims with it (`--shown`), and a tap on it puts the sheet away.
- */
-dialog[data-part="solve-history"][data-detents] {
-  --safe-top: env(safe-area-inset-top);
-  --sheet-r: 16px;
-  padding: 0;
-  background: transparent;
-  /* Clip, not hidden: a hidden box still scrolls from code, and a browser taking the field's
-   * focus while the head still rides low scrolls the whole sheet up to show it (WebKit held
-   * it there for half a second, the newest line above the screen). A clipped box has no
-   * scroll to give; the edge brings the field up itself. */
-  overflow: clip;
-}
-dialog[data-part="solve-history"][data-detents]::backdrop {
-  background: transparent;
-}
-[data-detents] > [data-part="history-veil"] {
-  display: block;
-  position: absolute;
-  inset: 0;
-  background: var(--scrim);
-  opacity: var(--shown, 0);
-}
-[data-detents] > [data-part="history-panel"] {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
+/* The timer goes quiet behind it as it grows. */
+[data-phone] > [data-part="history-veil"] {
   background: var(--ground);
-  overflow: clip;
-  clip-path: inset(
-    var(--top, 100%) 0 0 0 round var(--sheet-r) var(--sheet-r) 0 0
-  );
+  opacity: var(--p, 1);
 }
-[data-detents] [data-part="history-head"] {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 1;
-  padding-top: 0;
-  border-radius: var(--sheet-r) var(--sheet-r) 0 0;
-  /* The sheet's edge on a dark ground, where the panel meets the dimmed timer. */
-  box-shadow: inset 0 1px 0 var(--line);
-  background: var(--ground);
-  translate: 0 var(--top, 100%);
+[data-phone] > [data-part="history-panel"] {
+  inset: 0;
+  width: auto;
 }
-/* One row under the handle: the way back and the search beside it. The session's name is
-   for a screen reader only: the sheet rose from that session's own times. */
-dialog[data-detents] [data-part="history-head"] {
-  grid-template-columns: max-content minmax(0, 1fr);
-  padding-bottom: var(--s2);
+[data-phone] [data-part="history-ring"] {
+  opacity: calc(1 - var(--p, 1));
 }
-[data-detents] [data-part="history-head"] > h1 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+[data-phone] [data-part="history-head"] {
+  padding: calc(var(--safe-top) + 8px) 64px 14px var(--history-edge);
+  opacity: 1;
+  transform: translateY(calc(var(--cut-t, 0px) - (1 - var(--p, 1)) * 100%));
 }
-dialog[data-detents] [data-part="history-find"] {
-  grid-column: 2;
-  margin-top: 0;
+[data-phone] [data-part="history-labels"] {
+  margin-inline: 0 -64px;
+  padding-inline-end: calc(var(--dock-edge) + var(--history-time) + 12px);
 }
-/* Keep headings on the same tracks as the numbers, including at the half stop. */
-dialog[data-detents] {
-  --history-tracks: clamp(43px, 12vw, 54px) minmax(0, 1.15fr) minmax(0, 1fr);
-  --history-edge: max(
-    var(--s4),
-    env(safe-area-inset-left),
-    env(safe-area-inset-right),
-    calc((100vw - 460px) / 2)
-  );
+[data-phone] > [data-part="history-panel"] > [data-action="dialog-close"] {
+  top: calc(var(--safe-top) + 8px);
+  right: calc(var(--dock-edge) - 12px);
+  left: auto;
 }
-dialog[data-detents][data-columns="both"] {
-  --history-tracks: clamp(43px, 12vw, 54px) minmax(0, 1.15fr)
-    repeat(2, minmax(0, 1fr));
+[data-phone] [data-part="history-mark"] {
+  --mark-from: 0deg;
 }
-dialog[data-detents][data-columns="clock"] {
-  --history-tracks: clamp(43px, 12vw, 54px) minmax(0, 1.8fr) minmax(0, 1fr);
-}
-dialog[data-detents] [data-part="history-head"] {
-  padding-inline: var(--history-edge);
-  padding-bottom: 0;
-}
-[data-part="history-labels"] {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: var(--history-tracks);
-  column-gap: 6px;
-  padding-block: 4px 8px;
-  color: var(--dim);
-  text-align: end;
-  font: 500 13px / 1.2 var(--font-ui);
-  border-bottom: 1px solid var(--line);
-}
-[data-part="history-labels"] > :first-child {
-  text-align: start;
-}
-/* The handle: a short bar on the sheet's axis, a finger's height of target. */
-[data-detents] [data-part="history-handle"] {
-  display: grid;
-  grid-column: 1 / -1;
-  place-items: center;
-  height: 44px;
-  padding: 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-  margin: 0 calc(-1 * var(--s4)) -8px;
-  touch-action: none;
-}
-[data-detents] [data-part="history-handle"] > span {
-  width: 36px;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--gutter);
-}
-/* The lines fill the panel from the foot; at the top stop they start under the head and
-   its named edge. */
-[data-detents] [data-part="history-scroll"] {
-  padding-top: calc(var(--safe-top) + var(--head-h, 132px));
-  touch-action: none;
-}
-dialog[data-detents][data-stop="full"] [data-part="history-scroll"] {
+[data-phone] [data-part="history-scroll"] {
+  padding: calc(var(--safe-top) + 70px + 18px * var(--type, 1)) 0
+    calc(var(--foot-safe) + 16px);
   touch-action: pan-y;
 }
-/* A second baseline is reserved only on rows carrying a date or annotation. */
-dialog[data-detents]
-  [data-part="history-lines"]
-  > li
-  > [data-action="history-show"] {
-  grid-template-columns: var(--history-tracks);
-  column-gap: 6px;
-  row-gap: 1px;
-  padding-inline: var(--history-edge);
-  text-align: end;
-  font-variant-numeric: tabular-nums;
+[data-phone][data-columns="clock"] [data-part="history-scroll"] {
+  padding-top: calc(var(--safe-top) + 62px);
 }
-dialog[data-detents] [data-part="history-no"] {
-  grid-column: 1;
-  grid-row: 1;
-  text-align: start;
-  font: 500 clamp(11px, 3.2vw, 13px) / 1.2 var(--font-ui);
+/* biome-ignore lint/style/noDescendingSpecificity: the narrower rules above override this one on purpose */
+[data-phone] [data-part="history-lines"] {
+  margin: 0;
 }
-dialog[data-detents] [data-part="history-time"] {
-  grid-column: 2;
-  grid-row: 1;
-  font-size: clamp(16px, 4.7vw, 19px);
-  white-space: nowrap;
+[data-phone] [data-part="history-none"] {
+  top: calc(var(--safe-top) + 72px);
 }
-dialog[data-detents]
-  :is([data-part="history-ao5"], [data-part="history-ao12"]) {
+[data-phone] [data-part="history-fade"] {
+  position: absolute;
+  z-index: 2;
   display: block;
-  grid-row: 1;
-  color: var(--dim);
-  font: 500 clamp(14px, 4.1vw, 17px) / 1.2 var(--font-solid);
-  font-variant-numeric: tabular-nums;
-  text-align: end;
+  right: var(--cut-r, 0px);
+  bottom: var(--cut-b, 0px);
+  left: var(--cut-l, 0px);
+  /* Folded it covers the card's own 6 px alone, so its last line is whole. */
+  height: calc(6px + min(1, 6 * var(--p, 1)) * 20px);
+  background: linear-gradient(to top, var(--ground) 6px, transparent);
+  opacity: calc(1 - var(--p, 1));
+  pointer-events: none;
 }
-dialog[data-detents] [data-part="history-ao5"] {
-  grid-column: 3;
-}
-dialog[data-detents] [data-part="history-ao12"] {
-  grid-column: 4;
-}
-dialog[data-detents]
-  [data-long]
-  :is(
-    [data-part="history-time"],
-    [data-part="history-ao5"],
-    [data-part="history-ao12"]
-  ) {
-  font-size: clamp(13px, 3.9vw, 16px);
-}
-dialog[data-detents] [data-part="history-comment"] {
-  grid-row: 2;
-  grid-column: 1 / -1;
-  text-align: start;
-  font: 400 12px / 1.2 var(--font-ui);
-}
-dialog[data-detents] [data-date] [data-part="history-comment"] {
-  grid-column: 1 / -2;
-}
-dialog[data-detents] [data-part="history-day"] {
-  grid-column: -2 / -1;
-  grid-row: 2;
-  color: var(--dim);
-  font-size: 12px;
-}
-dialog[data-detents] [data-part="history-day"] > [data-form="long"] {
+/* Folded onto three times or fewer, no line runs off the card. */
+body:not(:has(main > [data-part="file"][data-more]))
+  [data-phone]
+  [data-part="history-fade"] {
   display: none;
 }
-dialog[data-detents] [data-part="history-day"] > [data-form="short"] {
-  display: inline;
+/* A narrow phone, or a large text, gives the note its room: the longer average is in the
+   solve's window. */
+@container past (max-width: 22.4em) {
+  [data-phone]
+    :is(
+      [data-part="history-ao12"],
+      [data-part="history-labels"] > :nth-child(2)
+    ) {
+    display: none;
+  }
 }
-
-[data-action="history-show"][data-pointer-return]:focus-visible {
-  outline: none;
+/* Narrower still for its text (320 px at the largest): the number gives way too, so a line
+   with a day keeps its time whole. */
+@container past (max-width: 16em) {
+  [data-phone] [data-part="history-no"] {
+    display: none;
+  }
 }

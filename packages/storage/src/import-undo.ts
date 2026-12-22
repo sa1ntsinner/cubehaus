@@ -8,6 +8,8 @@ const tables = [
   "added",
   "patched",
   "sessions",
+  "starter",
+  "marker",
   "before",
   "after",
 ] as const;
@@ -19,6 +21,8 @@ const capture = [
   ["added", "INSERT", "solve", "NEW"],
   ["patched", "UPDATE", "solve", "NEW"],
   ["sessions", "INSERT", "session", "NEW"],
+  ["starter", "DELETE", "session", "OLD"],
+  ["marker", "DELETE", "setting", "OLD"],
   ["before", "UPDATE", "import_session", "OLD"],
   ["new_binding", "INSERT", "import_session", "NEW"],
   ["changed_binding", "UPDATE", "import_session", "NEW"],
@@ -34,6 +38,8 @@ export function recordImport(
       sql: "CREATE TEMP TABLE file_ticket(token TEXT PRIMARY KEY, valid INTEGER NOT NULL CHECK(valid=1))",
     },
     { sql: "INSERT INTO file_ticket VALUES (?,1)", params: [token] },
+    { sql: "CREATE TEMP TABLE file_starter AS SELECT * FROM session WHERE 0" },
+    { sql: "CREATE TEMP TABLE file_marker AS SELECT * FROM setting WHERE 0" },
     ...["added", "patched", "sessions", "before", "after"].map((name) => ({
       sql: `CREATE TEMP TABLE file_${name} AS SELECT * FROM ${name === "sessions" ? "session" : name === "added" || name === "patched" ? "solve" : "import_session"} WHERE 0`,
     })),
@@ -42,7 +48,9 @@ export function recordImport(
     const key =
       table === "import_session"
         ? `(${bindings})=(${prefix}.source,${prefix}.source_scope,${prefix}.source_key)`
-        : `id=${prefix}.id`;
+        : table === "setting"
+          ? `key=${prefix}.key`
+          : `id=${prefix}.id`;
     before.push({
       sql: `CREATE TEMP TRIGGER capture_${name} ${prefix === "OLD" ? "BEFORE" : "AFTER"} ${action} ON main.${table}
 BEGIN INSERT INTO file_${name.endsWith("_binding") ? "after" : name} SELECT * FROM ${table} WHERE ${key}; END`,
@@ -104,6 +112,15 @@ export async function undoImport(db: Db, token: string, now: number) {
  AND NOT EXISTS (SELECT 1 FROM import_session WHERE session_id=a.id)
  AND NOT EXISTS (SELECT 1 FROM setting WHERE key='settings.session.'||a.id))`,
     },
+    // Only the generated starter and its marker can be removed by a file.
+    // Respect a newer starter or an ID that sync already brought back.
+    {
+      sql: `INSERT INTO session SELECT s.* FROM file_starter s
+        JOIN file_marker m ON m.value=s.id
+        WHERE NOT EXISTS (SELECT 1 FROM setting WHERE key=m.key)
+        AND NOT EXISTS (SELECT 1 FROM session WHERE id=s.id)`,
+    },
+    { sql: "INSERT INTO setting SELECT * FROM file_marker WHERE changes()=1" },
     ...drop,
   ]);
 }

@@ -30,7 +30,7 @@ const answerOf =
 
 const en: Words = {
   groupsLabel: "Group",
-  groupAll: "All",
+  groupAll: "All cases",
   groupName: {
     epll: "EPLL",
     bars: "3×1 or two 2×1 blocks",
@@ -113,7 +113,7 @@ const en: Words = {
 
 const ru: Words = {
   groupsLabel: "Группа",
-  groupAll: "Все",
+  groupAll: "Все случаи",
   groupName: {
     epll: "EPLL",
     bars: "3×1 или два блока 2×1",

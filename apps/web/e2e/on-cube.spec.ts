@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action } from "./helpers";
+import { action, chooseExercise, inSetup, letGo } from "./helpers";
 
 // Trainers › On the cube (DESIGN.md section 14c) and the inspection's length in the cross
 // and x-cross trainers. The drill is Algorithms' own: an attempt made here is in the
@@ -83,9 +83,7 @@ test.describe("on the cube, from the keys", () => {
     await attempt(page);
     await page.keyboard.press("Space");
     await expect(drill(page)).toHaveAttribute("data-phase", "shown");
-    await expect(page.locator('[data-part="train-session"]')).toContainText(
-      "3 this sitting",
-    );
+    await expect(action(page, "train-repeat")).toBeVisible();
     await page.keyboard.press("KeyS");
     await expect(page.locator('[data-part="train-session"]')).toContainText(
       "to go",
@@ -105,10 +103,11 @@ test.describe("on the cube, from the keys", () => {
     page,
   }) => {
     await page.goto("/#/trainers/pll/practice");
-    const way = (id: string) =>
-      page.locator(`[data-action="tr-way"][data-way="${id}"]`);
-    await expect(way("recognise")).toHaveAttribute("aria-checked", "true");
-    await way("cube").click();
+    await expect(action(page, "tr-exercise")).toHaveAttribute(
+      "data-exercise",
+      "recognise",
+    );
+    await chooseExercise(page, "cube");
     await expect(drill(page)).toHaveAttribute("data-phase", "shown");
     await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube$/);
     // Remembered: the tab opens the drill on the cube again.
@@ -203,12 +202,17 @@ test.describe("the inspection's length", () => {
     await expect(task).toHaveAttribute("data-phase", "ready", {
       timeout: 60_000,
     });
-    const limit = action(page, "tr-limit");
-    await expect(limit).toHaveAttribute("data-limit", "15");
-    for (const next of ["30", "60", "0"]) {
-      await page.keyboard.press("KeyI");
-      await expect(limit).toHaveAttribute("data-limit", next);
-    }
+    const limited = (value: string) =>
+      inSetup(page, (panel) =>
+        expect(panel.locator('[data-action="tr-limit"]')).toHaveAttribute(
+          "data-limit",
+          value,
+        ),
+      );
+    await limited("15");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("KeyI");
+    await limited("0");
+    await letGo(page);
     await page.keyboard.press("Space");
     await expect(task).toHaveAttribute("data-phase", "inspect");
     const clock = page.locator('[data-part="tr-clock"]');
@@ -221,14 +225,14 @@ test.describe("the inspection's length", () => {
     await page.keyboard.press("KeyY");
     await expect(task).toHaveAttribute("data-phase", "revealed");
     await expect(page.locator('[data-part="tr-verdict"]')).toContainText(
-      /Plan [2-9]\.\d\d s/,
+      /Plan\s[2-9]\.\d\d\ss/,
     );
     await expect(page.locator('[data-part="tr-progress"]')).toContainText(
       /plan\s[2-9]\.\d\d\ss/,
     );
     // Remembered with the trainer's other choices.
     await page.reload();
-    await expect(action(page, "tr-limit")).toHaveAttribute("data-limit", "0");
+    await limited("0");
   });
 
   test("x-cross: 60 seconds counts down from 60", async ({ page }) => {
@@ -237,10 +241,8 @@ test.describe("the inspection's length", () => {
     await expect(task).toHaveAttribute("data-phase", "plan", {
       timeout: 60_000,
     });
-    const limit = action(page, "tr-limit");
     await page.keyboard.press("KeyI");
     await page.keyboard.press("KeyI");
-    await expect(limit).toHaveAttribute("data-limit", "60");
     await expect(page.locator('[data-part="tr-clock"]')).toHaveText(
       /^(60|59|58)$/,
     );
@@ -256,7 +258,7 @@ test.describe("the set's list under a finger", () => {
   }) => {
     test.skip(browserName === "firefox", "no touch emulation");
     await openCube(page, "#/trainers/coll/practice");
-    const plate = page.locator('[data-action="tr-cube-set"]');
+    const plate = page.locator('[data-action="tr-exercise"]');
     await plate.tap();
     const line = page.locator(
       '[data-part="choice-list"] [role="option"][data-value="cmll"]',
@@ -273,7 +275,7 @@ test.describe("the set's list under a finger", () => {
     await page.waitForTimeout(600);
     await expect(drill(page)).toHaveAttribute("data-phase", "shown");
     await expect(page.locator('[data-part="train-result"]')).toHaveCount(0);
-    await expect(plate).toHaveAttribute("data-set", "cmll");
+    await expect(plate).toHaveAttribute("data-exercise", "cmll");
   });
 
   test("the list stays clear of the status bar and the home line", async ({
@@ -291,12 +293,18 @@ test.describe("the set's list under a finger", () => {
       );
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     });
-    await page.locator('[data-action="tr-cube-set"]').tap();
+    await page.locator('[data-action="tr-exercise"]').tap();
     const list = page.locator('[data-part="choice-list"]');
     await expect(list).toBeVisible();
     const box = await list.boundingBox();
     if (!box) throw new Error("no list");
-    expect(box.y).toBeGreaterThanOrEqual(59 + 8);
+    // Under its plate at the head of the screen, and over the home line.
+    const plate = await page
+      .locator('[data-action="tr-exercise"]')
+      .boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(
+      (plate?.y ?? 0) + (plate?.height ?? 0),
+    );
     expect(box.y + box.height).toBeLessThanOrEqual(844 - 34 - 8);
     // Past its 120 ms arrival: the shot is of the list at rest.
     await page.waitForTimeout(250);
@@ -309,7 +317,7 @@ test.describe("the set's list under a finger", () => {
   }) => {
     test.skip(browserName !== "chromium", "raw touch points");
     await openCube(page, "#/trainers/coll/practice");
-    await page.locator('[data-action="tr-cube-set"]').tap();
+    await page.locator('[data-action="tr-exercise"]').tap();
     const line = page.locator(
       '[data-part="choice-list"] [role="option"][data-value="cmll"]',
     );
@@ -353,14 +361,14 @@ test("PLL groups on the cube: a named group keeps its menu and only its cases, o
     await page.keyboard.press("Space");
   }
   // One choice for both ways: Recognise opens in the same group.
-  await page.locator('[data-action="tr-way"][data-way="recognise"]').click();
+  await chooseExercise(page, "recognise");
   await expect(
     page.locator('[data-part="tr-task"][data-trainer="pll"]'),
   ).toHaveAttribute("data-group", "diag-plain");
   await expect.poll(hash).toBe("#/trainers/pll/practice/recognise/diag-plain");
   // On the cube without a named group the case picker chooses (2026-12-16): one way
   // to choose cases in every case trainer.
-  await page.locator('[data-action="tr-way"][data-way="cube"]').click();
+  await chooseExercise(page, "cube");
   await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
   await expect.poll(hash).toBe("#/trainers/pll/practice/cube");
   await expect(action(page, "tr-pll-group")).toHaveCount(0);

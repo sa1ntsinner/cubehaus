@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test as base, expect } from "./fixtures";
-import { enableAlgorithms } from "./helpers";
+import { chooseExercise, enableAlgorithms, inSetup } from "./helpers";
 
 // PLL's time attack (DESIGN.md section 14c): every PLL in a row on the real cube against
 // one clock, timed as the timer times. All at once the cases stay in view and one press
@@ -46,13 +46,21 @@ async function choose(page: Page, action: string, value: string) {
   await expect(plate).toHaveAttribute("aria-checked", "true");
 }
 
-test("PLL offers a time attack as its third way, at its own address", async ({
+async function shuffle(page: Page) {
+  await inSetup(page, async (panel) => {
+    const order = panel.locator('[data-action="atk-order"]');
+    await order.click();
+    await expect(order).toHaveAttribute("aria-checked", "true");
+  });
+}
+
+test("PLL offers a time attack among its exercises, at its own address", async ({
   page,
 }) => {
   await page.evaluate(() => {
     location.hash = "#/trainers/pll/practice";
   });
-  await page.locator('[data-action="tr-way"][data-way="attack"]').click();
+  await chooseExercise(page, "attack");
   await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/attack$/);
   await expect(screen(page)).toHaveAttribute("data-phase", "idle");
   // Every PLL, in the standard order, each its picture and its name; no algorithm.
@@ -61,11 +69,15 @@ test("PLL offers a time attack as its third way, at its own address", async ({
     part(page, "atk-cases").locator('[data-part="case-diagram"]'),
   ).toHaveCount(21);
   await expect(part(page, "atk-time")).toHaveAttribute("data-look", "empty");
-  // OLL has the same three ways.
+  // OLL has a time attack too.
   await page.evaluate(() => {
     location.hash = "#/trainers/oll/practice";
   });
-  await expect(page.locator('[data-action="tr-way"]')).toHaveCount(3);
+  await page.locator('[data-action="tr-exercise"]').click();
+  await expect(
+    page.locator('[data-part="choice-list"] [data-value="attack"]'),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   // The way is remembered: PLL opens on it again.
   await page.evaluate(() => {
     location.hash = "#/trainers/pll/practice";
@@ -136,7 +148,7 @@ test("a record is the fastest run of its pace and order, and says so", async ({
   await expect(part(page, "atk-best")).toHaveText(`best ${best}`);
   // Another order is another record book.
   await page.locator('[data-action="atk-again"]').click();
-  await choose(page, "atk-order", "shuffle");
+  await shuffle(page);
   await run(900);
   await expect(part(page, "atk-time")).toHaveAttribute("data-record", "true");
   await expect(part(page, "atk-best")).toHaveCount(0);
@@ -186,7 +198,7 @@ test("both choices are remembered, and shuffled draws every case once in a new o
   page,
 }) => {
   await open(page);
-  await choose(page, "atk-order", "shuffle");
+  await shuffle(page);
   await choose(page, "atk-pace", "one");
   await page.reload();
   await expect(screen(page)).toHaveAttribute("data-order", "shuffle");

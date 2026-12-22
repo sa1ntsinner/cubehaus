@@ -1,6 +1,7 @@
 import type { Room } from "../room-protocol";
 import { clientKeyOf, localWorker } from "../server/local-fixture";
 import { expect, test } from "./fixtures";
+import { choose } from "./helpers";
 
 // One browser guest and independent HTTP players share the preview's local D1.
 for (const size of [2, 6, 20]) {
@@ -37,9 +38,9 @@ for (const size of [2, 6, 20]) {
       await page.goto("/#/rooms");
       const room = page.locator('main[data-part="room"]');
       await room.getByLabel("Guest name").fill("Guest zero");
-      await room.getByLabel("Seats").selectOption(String(size));
-      await room.getByLabel("Scoring").selectOption("best");
-      await room.getByLabel("Solves").selectOption("1");
+      await choose(page.locator("#room-seats"), String(size));
+      await choose(page.locator("#room-scoring"), "best");
+      await choose(page.locator("#room-solves"), "1");
       await room.getByRole("button", { name: "Create room" }).click();
       await expect(page).toHaveURL(/#\/rooms\/[a-f0-9]{32}$/);
       const id = page.url().split("/").at(-1);
@@ -66,7 +67,7 @@ for (const size of [2, 6, 20]) {
       const attempt = room.locator('[data-part="room-attempt"]');
       await expect(attempt).toBeVisible({ timeout: 30000 });
       const transfer = room.locator('[data-part="room-transfer"]');
-      await transfer.locator("summary").click();
+      await transfer.getByRole("button", { name: "Transfer host" }).click();
       page.once("dialog", (dialog) => dialog.accept());
       await transfer
         .getByRole("button", { name: "Player 1", exact: true })

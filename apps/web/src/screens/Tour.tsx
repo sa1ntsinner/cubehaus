@@ -399,7 +399,12 @@ export function Tour({
             {withKeys(text, keyName)}
           </p>
           {step === "start" && onTimerOnly && (
-            <button type="button" data-look="plate" onClick={onTimerOnly}>
+            <button
+              type="button"
+              data-action="tour-timer-only"
+              data-look="plate"
+              onClick={onTimerOnly}
+            >
               {language === "ru" ? "Только таймер" : "Timer only"}
             </button>
           )}
@@ -424,8 +429,7 @@ export function Tour({
             <button
               type="button"
               data-action="tour-skip"
-              data-look="plate"
-              data-size="compact"
+              data-look="word"
               onClick={() => onClose(false)}
             >
               {words.skip}

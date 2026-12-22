@@ -1,6 +1,7 @@
 import {
   type BackupV1,
   backupTables,
+  canReplaceStarter,
   type Db,
   migrate,
   restore,
@@ -81,23 +82,6 @@ async function handedOff(db: Db): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** Nothing of the person's yet: at most the session the app makes on its own. */
-async function pristine(db: Db): Promise<boolean> {
-  const [counts] = await db.all<{
-    solves: number;
-    folders: number;
-    sessions: number;
-  }>(
-    "SELECT (SELECT count(*) FROM solve) AS solves, (SELECT count(*) FROM folder) AS folders, (SELECT count(*) FROM session) AS sessions",
-  );
-  return (
-    !!counts &&
-    counts.solves === 0 &&
-    counts.folders === 0 &&
-    counts.sessions <= 1
-  );
-}
-
 /** The restore's own single transaction, with the marker as its last statement. */
 const withMarker = (db: Db): Db => ({
   ...db,
@@ -158,7 +142,7 @@ async function carry(
     return "new";
   }
   // A file with history of its own is never overwritten.
-  if (!(await pristine(db))) return "needs-recovery";
+  if (!(await canReplaceStarter(db))) return "needs-recovery";
   await keepSource?.(JSON.stringify(found.backup));
   try {
     await restore(withMarker(db), found.backup);

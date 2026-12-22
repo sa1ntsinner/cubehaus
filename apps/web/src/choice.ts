@@ -12,12 +12,13 @@ export type Placement = {
   maxHeight: number;
   /** It stands over the control: there was no room under it. */
   above: boolean;
-  /** Its right edge is the control's (a control in the right half of the screen). */
+  /** Its right edge is the control's (a control at the right end of its row). */
   alignRight: boolean;
 };
 
 /**
- * Under the control, its edge on the control's nearer edge; over it when there is more
+ * Under the control, on the edge the control itself stands on in its row (`row`; without
+ * one, the nearer side of the screen); over it when there is more
  * room there and the list does not fit under; never past the screen's margins, nor
  * under the device's own top and bottom.
  */
@@ -29,6 +30,7 @@ export function placeList(
   gap = 4,
   /** What the device keeps at the top and the bottom (a status bar, a home line). */
   safe: { top: number; bottom: number } = { top: 0, bottom: 0 },
+  row: { left: number; right: number } = { left: 0, right: viewport.width },
 ): Placement {
   const below = viewport.height - safe.bottom - anchor.bottom - gap - margin;
   const over = anchor.top - safe.top - gap - margin;
@@ -36,7 +38,7 @@ export function placeList(
   const room = Math.max(0, above ? over : below);
   const height = Math.min(list.height, room);
   const top = above ? anchor.top - gap - height : anchor.bottom + gap;
-  const alignRight = (anchor.left + anchor.right) / 2 > viewport.width / 2;
+  const alignRight = anchor.left - row.left > row.right - anchor.right;
   const wanted = alignRight ? anchor.right - list.width : anchor.left;
   const left = Math.max(
     margin,

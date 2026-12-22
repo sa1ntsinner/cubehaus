@@ -8,7 +8,14 @@
  * its way back replaces the address instead, so Back still leaves the page in one step.
  */
 
-const DEPTH = "cubehausDepth";
+export const DEPTH = "cubehausDepth";
+/** How many open windows the entry in view stands for (input/window-levels.ts). */
+export const WINDOWS = "cubehausWindows";
+/** The entries of open windows a link pressed in one of them leaves behind it. */
+let standing = 0;
+export function noteWindows(count: number): void {
+  standing = count;
+}
 /** The tour's entry stands right over a timer entry (it was opened from the timer). */
 const TOUR = "cubehausTourOverTimer";
 
@@ -39,15 +46,18 @@ export function noteRoute(
   win: Window = window,
 ): number {
   const current = state(win);
+  // Read once: the address after this one has nothing of theirs between.
+  const windows = standing;
+  standing = 0;
   const known = current?.[DEPTH];
   if (typeof known === "number") return known;
   const depth =
     to !== "over" || from === null
       ? 0
       : from === "timer"
-        ? 1
+        ? 1 + windows
         : from === "over" && before > 0
-          ? before + 1
+          ? before + 1 + windows
           : 0;
   // The timer's own entries need no mark (it has nothing behind it to go back to), so
   // opening the timer leaves the history as it found it.
@@ -145,6 +155,7 @@ export function openLevel(name: string, win: Window = window): void {
       ...(state(win) ?? {}),
       [DEPTH]: depth > 0 ? depth + 1 : 0,
       [LEVEL]: name,
+      [WINDOWS]: 0,
     },
     "",
   );

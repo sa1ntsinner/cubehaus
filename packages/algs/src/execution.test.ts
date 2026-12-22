@@ -175,7 +175,7 @@ describe("other ways of holding the cube", () => {
   });
 });
 
-test("every shipped list is in the order the scorer gives it", async () => {
+test("execution-led lists are in the order the scorer gives them", async () => {
   const sets = await Promise.all(
     trainerSetIds.map(async (set) => ({
       set,
@@ -187,8 +187,10 @@ test("every shipped list is in the order the scorer gives it", async () => {
     { set: "ollcp" as const, cases: await loadOllcp() },
   ])
     for (const c of cases) {
-      // A left slot is its right slot in a mirror, in the same order (build.ts).
-      if (set === "f2l-left" || set === "f2l-back-left") continue;
+      // Independent listings take precedence in the pair and last-layer
+      // sets. Their order is checked by f2l-lists and listed-order.
+      if (set.startsWith("f2l") || ["pll", "oll", "coll", "cmll"].includes(set))
+        continue;
       // The default may be the established algorithm inside the model's resolution
       // (rank.ts); the rest are by score, cheapest first.
       const rest = c.algs.slice(1);

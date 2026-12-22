@@ -61,6 +61,8 @@ export type Drill = {
 
 export type DrillEvent =
   | { type: "cancel" }
+  /** The start plate of a phone, let go: `down` is when the finger landed on it. */
+  | { type: "start"; down: number; at: number }
   | { type: "shown"; at: number }
   | { type: "down"; at: number }
   | { type: "up"; at: number };
@@ -96,6 +98,16 @@ export function drillStep(state: Drill, event: DrillEvent): Drill {
             measured: false,
           }
         : state;
+    case "start":
+      if (state.phase !== "shown" || (state.split && state.picture))
+        return state;
+      return {
+        ...state,
+        phase: state.split ? "recognising" : "running",
+        downAt: event.down,
+        firstDownAt: state.firstDownAt ?? event.down,
+        startAt: event.at,
+      };
     // The frame may come after a quick first press; it still marks when the case showed.
     case "shown":
       if (state.shownAt !== null || state.phase === "stopped") return state;

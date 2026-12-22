@@ -37,7 +37,7 @@ import {
   standardSets,
   validHiddenMenus,
 } from "../menu-visibility";
-import { backToTimer, replaceRoute } from "../navigation";
+import { backToTimer, backWithin, replaceRoute } from "../navigation";
 import type { HostPad } from "../pad/host";
 import { PairingRows } from "../pad/PairingRows";
 import type { SocialClient } from "../social/client";
@@ -45,7 +45,7 @@ import { PHONE_APP_BETA, PHONE_APP_URL, supportLinks } from "../support-config";
 import { BackupStamp } from "./BackupStamp";
 import { Choice } from "./Choice";
 import { Group } from "./SettingsGroup";
-import { findSettings } from "./settings-find";
+import { findSettings, type SettingsPage } from "./settings-find";
 import "../design/settings.css";
 
 import { ACCENTS } from "../accent";
@@ -184,6 +184,7 @@ function ShortcutSettings({
   words,
   enabled,
   keys,
+  extra,
 }: {
   app: AppState;
   view: AppView;
@@ -191,6 +192,8 @@ function ShortcutSettings({
   enabled: boolean;
   /** Keys at hand: the commands and their bindings; otherwise only the gestures. */
   keys: boolean;
+  /** A row that stands with them, last. */
+  extra?: ReactNode;
 }) {
   const t = words.settings;
   const language = view.settings.language;
@@ -391,6 +394,7 @@ function ShortcutSettings({
             href="#/tour"
             action="tour-open"
           />
+          {extra}
         </Group>
         {keys &&
           KEY_GROUPS.map((group) => {
@@ -469,19 +473,25 @@ function ShortcutSettings({
 const COLOUR_ORDER: readonly FaceLetter[] = ["U", "D", "F", "R", "B", "L"];
 
 /**
- * Settings is five short lists, one on screen at a time, picked from a row of words (a
- * sidebar on a wide window). A phone has no keys: its fifth is More, the rows of second
- * rank folded together.
+ * Settings is four short lists, one on screen at a time, picked from a row of words (a
+ * sidebar on a wide window). What is set once and left has a page of its own behind a
+ * named row.
  */
-export const SETTINGS_SECTIONS = [
-  "session",
-  "timer",
-  "look",
-  "keys",
-  "data",
-  "more",
-] as const;
+export const SETTINGS_SECTIONS = ["timer", "look", "data", "keys"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
+/** The pages behind a row, each in its section: `#/settings/look/shown`. */
+const PAGES: Record<SettingsPage, SettingsSection> = {
+  device: "timer",
+  shown: "look",
+  sizes: "look",
+  about: "data",
+};
+/** Sections by the names they had: an old link or a remembered one still opens. */
+const RENAMED: Record<string, SettingsSection> = {
+  session: "timer",
+  more: "keys",
+};
 
 const SECTION_KEY = "cubehaus.settings.section";
 function lastSection() {
@@ -673,12 +683,14 @@ function ThemePreview({
 }
 function ThemePicker({
   value,
+  label,
   names,
   custom,
   disabled,
   onChange,
 }: {
   value: ThemeChoice;
+  label: string;
   names: Record<ThemeChoice, string>;
   custom: ReturnType<typeof resolvedTokens> | null;
   disabled: boolean;
@@ -738,7 +750,7 @@ function ThemePicker({
       ref={list}
       id="setting-theme"
       role="radiogroup"
-      aria-labelledby="settings-group-theme"
+      aria-label={label}
       data-part="theme-choices"
       data-value={value}
       onKeyDown={keys}
@@ -808,7 +820,6 @@ export function Settings({
   const phone = useSyncExternalStore(watchTouchPhone, isTouchPhone);
   const keys = useSyncExternalStore(watchKeys, keysShown);
   const wide = useSyncExternalStore(watchWide, isWide);
-  const [menusOpen, setMenusOpen] = useState(false);
   const [hardwareSheet, setHardwareSheet] = useState(false);
   const [resetAsking, setResetAsking] = useState(false);
   const [resetDone, setResetDone] = useState(false);
@@ -822,24 +833,19 @@ export function Settings({
   // session apart only where there is more than one session, or this one already is.
   const offersApart =
     !!view.current && (view.apart || view.sessions.length > 1);
-  const sections = SETTINGS_SECTIONS.filter((id) =>
-    id === "session"
-      ? !!view.current &&
-        (offersApart ||
-          allowsSplits(view.current.event, view.settings.entry) ||
-          view.current.event === "333")
-      : id === "keys"
-        ? !phone
-        : id === "more"
-          ? phone
-          : true,
-  );
   // Opened without a section, Settings shows the one the person left it on.
-  const asked = connectRoute
-    ? "timer"
-    : route.slice("#/settings/".length) || lastSection();
+  const [named = "", sub] = route.slice("#/settings/".length).split("/");
+  const wanted = named || lastSection();
+  const asked = RENAMED[wanted] ?? wanted;
+  // Without keys at hand there is nothing to bind: the way to the controls' guide stands
+  // at the foot of the timer's list instead of on a tab of its own.
+  const bindings = keys && !phone;
+  const sections = SETTINGS_SECTIONS.filter((id) => id !== "keys" || bindings);
   const section: SettingsSection =
-    sections.find((id) => id === asked) ?? sections[0] ?? "timer";
+    sections.find((id) => id === asked) ?? "timer";
+  const page = (Object.keys(PAGES) as SettingsPage[]).find(
+    (id) => id === sub && PAGES[id] === section,
+  );
   useEffect(() => {
     try {
       localStorage.setItem(SECTION_KEY, section);
@@ -847,14 +853,6 @@ export function Settings({
       // Private windows: the first section each time.
     }
   }, [section]);
-  // Opened at its Data (the first visit's "Solves from another timer"): the keyboard is
-  // on the import.
-  useLayoutEffect(() => {
-    if (location.hash !== "#/settings/data") return;
-    document
-      .querySelector<HTMLInputElement>('[data-action="import-file"] input')
-      ?.focus({ preventScroll: true });
-  }, []);
   useLayoutEffect(() => {
     const close = (event: globalThis.KeyboardEvent) => {
       if (
@@ -865,11 +863,12 @@ export function Settings({
       )
         return;
       event.preventDefault();
-      backToTimer();
+      if (page) backWithin(`#/settings/${section}`);
+      else backToTimer();
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [view.keymap]);
+  }, [view.keymap, page, section]);
 
   const t = words.settings;
   const values = view.settings;
@@ -878,112 +877,31 @@ export function Settings({
   const enabled =
     database?.kind === "persistent" || database?.kind === "memory";
   const timed = eventInfo(session?.event ?? "333").kind === "time";
-  const [query, setQuery] = useState("");
-  const [jump, setJump] = useState<{
-    key: string;
-    section: SettingsSection;
-  } | null>(null);
-  const searchLabel =
-    words.language === "ru" ? "Поиск по настройкам" : "Search settings";
+  // One setting named by the command search (`#/settings/find/<key>`): its list or page
+  // opens with the keyboard on its row.
+  const [jump, setJump] = useState<string | null>(null);
   const requested = /^#\/settings\/find\/([a-zA-Z0-9.-]+)$/.exec(route)?.[1];
-  const results = findSettings(words, requested ?? query, {
-    phone,
-    bindings: keys,
-  }).filter(({ key, section }) => {
-    if (requested && key !== requested) return false;
-    if (
-      key.startsWith("theme-") &&
-      (values.theme !== "custom" || !view.customTheme)
-    )
-      return false;
-    if (
-      key.startsWith("menu-") &&
-      values.minimalToolbar &&
-      shortcuts.some((id) => key === `menu-${id}`)
-    )
-      return false;
-    if (!sections.includes(section)) return false;
-    switch (key) {
-      case "gestures":
-        return isTouchScreen();
-      case "commands":
-      case "keyboard-reset":
-        return keys && !phone;
-      case "phone-app":
-        return !inPhoneApp();
-      case "theme-strength":
-        return !!view.customTheme?.image;
-      case "reset-averages":
-        return Object.hasOwn(
-          values.statSlots,
-          slotKey(session?.event ?? "333", values.layout),
-        );
-      case "backup-folder":
-      case "backup-last":
-        return view.dbState?.kind === "persistent" && !!view.dbState.backups;
-      case "earlier":
-        return (
-          view.dbState?.kind === "persistent" && !!view.dbState.mergeEarlier
-        );
-      case "apart":
-        return offersApart;
-      case "crossColours":
-        return session?.event === "333" && values.cross === "assigned";
-      case "startMode":
-        return keys && values.timerInput === "keys";
-      case "awake":
-        return canKeepAwake();
-      case "vibration":
-        return inPhoneApp();
-      case "hardware":
-        return timed && values.timerInput !== "keys";
-      case "phone-pad":
-        return !phone;
-      case "training":
-      case "cross":
-        return session?.event === "333";
-      case "splits":
-        return session && allowsSplits(session.event, values.entry);
-      case "entry":
-        return session && timed;
-      case "smartCube":
-      case "timerInput":
-        return timed;
-      case "inspection":
-        return session && eventInfo(session.event).inspectionMs !== null;
-      default:
-        return true;
-    }
-  });
-  const openSetting = (item: (typeof results)[number]) => {
-    setQuery("");
-    if (item.key === "account") {
-      location.hash = "#/settings/account";
-      return;
-    }
-    setJump(item);
-    if (item.key === "menus" || item.key.startsWith("menu-"))
-      setMenusOpen(true);
-    if (section !== item.section) replaceRoute(`#/settings/${item.section}`);
-  };
-  const targetSection = requested ? results[0]?.section : undefined;
+  const target = requested
+    ? findSettings(words, requested, { phone, bindings: keys }).find(
+        ({ key }) => key === requested,
+      )
+    : undefined;
+  const targetRoute =
+    requested &&
+    `#/settings/${target?.section ?? section}${target?.page ? `/${target.page}` : ""}`;
   useLayoutEffect(() => {
-    if (!requested) return;
-    if (targetSection) {
-      setJump({ key: requested, section: targetSection });
-      if (requested === "menus" || requested.startsWith("menu-"))
-        setMenusOpen(true);
-    }
-    replaceRoute(`#/settings/${targetSection ?? section}`);
-  }, [requested, targetSection, section]);
+    if (!targetRoute) return;
+    setJump(requested);
+    replaceRoute(targetRoute);
+  }, [requested, targetRoute]);
   useLayoutEffect(() => {
-    if (!jump || jump.section !== section || requested) return;
+    if (!jump || requested) return;
     const row = document.querySelector<HTMLElement>(
-      jump.key.startsWith("binding-")
-        ? `#settings-panel [data-binding="${jump.key.slice(8)}"]`
-        : jump.key === "support"
+      jump.startsWith("binding-")
+        ? `#settings-panel [data-binding="${jump.slice(8)}"]`
+        : jump === "support"
           ? "#settings-support"
-          : `#settings-panel [data-setting="${jump.key}"]`,
+          : `#settings-panel [data-setting="${jump}"]`,
     );
     if (row) {
       row.tabIndex = -1;
@@ -991,23 +909,19 @@ export function Settings({
       row.scrollIntoView({ block: "center", behavior: "instant" });
     }
     setJump(null);
-  }, [jump, section, requested]);
+  }, [jump, requested]);
   const picker = useRef<HTMLInputElement>(null);
-  const restorePicker = useRef<HTMLInputElement>(null);
   // The control a preview or a refused file came from takes the keyboard back once the
   // controls are enabled again.
-  const returnFocus = useRef<"import" | "restore" | null>(null);
-  const files = useDataFiles(app, words, (control) => {
-    returnFocus.current = control;
+  const refocus = useRef(false);
+  const files = useDataFiles(app, words, () => {
+    refocus.current = true;
   });
   const { busy } = files;
   useEffect(() => {
-    if (busy || files.pending || !returnFocus.current) return;
-    (returnFocus.current === "import"
-      ? picker
-      : restorePicker
-    ).current?.focus();
-    returnFocus.current = null;
+    if (busy || files.pending || !refocus.current) return;
+    picker.current?.focus();
+    refocus.current = false;
   }, [busy, files.pending]);
 
   const dataEnabled = enabled && !!database.exportBackup;
@@ -1042,11 +956,10 @@ export function Settings({
           />
         </li>
       )}
-      {files.pending?.via === control && (
+      {control === "import" && files.pending && (
         <li data-part="data-under">
           <ImportPreviewPanel
             preview={files.pending.preview}
-            via={files.pending.via}
             words={words}
             busy={busy}
             onConfirm={() => void files.confirm()}
@@ -1159,76 +1072,51 @@ export function Settings({
       </Fragment>
     );
   };
-  const segmentedRow = <Id extends string>(
+  /** One of a few values, on a menu plate: every choice in the list has one shape. */
+  const menuRow = <Id extends string>(
     key: string,
     label: string,
     options: readonly Id[],
     value: Id,
     name: (id: Id) => string,
     onChange: (id: Id) => void,
-    heard?: (id: Id) => string,
   ) =>
-    groupRow(key, label, (id, labelId) => (
-      <Segmented
+    row(key, label, (id) => (
+      <Choice
         id={id}
-        part={`setting-${key}-choice`}
-        size="compact"
-        labelledBy={labelId}
-        label={label}
-        options={options}
+        data-look="menu"
         value={value}
         disabled={!enabled}
-        name={name}
-        onChange={onChange}
-        item={heard ? (each) => ({ "aria-label": heard(each) }) : undefined}
-      />
+        onChange={(picked) => onChange(picked as Id)}
+      >
+        {options.map((each) => (
+          <option key={each} value={each}>
+            {name(each)}
+          </option>
+        ))}
+      </Choice>
     ));
   // The two keys of a two-hand start, as Settings › Shortcuts binds them.
   const handBindings = (["timer.handLeft", "timer.handRight"] as const)
     .map((id) => keysFor(view.keymap, id)[0])
     .filter((binding): binding is string => !!binding);
-  const startModeRow = segmentedRow(
-    "startMode",
-    t.startMode,
-    ["space", "two-hand"] as const,
-    values.startMode,
-    (id) => (id === "space" ? t.startSpace : t.startTwoHand),
-    (picked) => set("startMode", picked),
-  );
-  const accentRow = segmentedRow(
-    "accent",
-    t.accent,
-    ACCENTS,
-    values.accent,
-    (id) => t.accentChoices[id],
-    (picked) => set("accent", picked),
-    (id) => t.accentChoices[id],
-  );
-  const precisionRow = segmentedRow(
-    "precision",
-    t.precision,
-    ["2", "3"] as const,
-    values.precision === 3 ? "3" : "2",
-    (id) => (id === "3" ? "12.345" : "12.34"),
-    (picked) => set("precision", picked === "3" ? 3 : 2),
-    (id) => id,
-  );
-  const algorithmsRow = switchRow(
-    "algorithms",
-    t.algorithmsRow,
-    values.algorithms,
-    (on) => set("algorithms", on),
-  );
-  const awakeRow =
-    canKeepAwake() &&
-    switchRow("awake", t.awake, values.awake, (on) => set("awake", on));
+  const accentRow = groupRow("accent", t.accent, (id, labelId) => (
+    <Segmented
+      id={id}
+      part="setting-accent-choice"
+      size="compact"
+      labelledBy={labelId}
+      label={t.accent}
+      options={ACCENTS}
+      value={values.accent}
+      disabled={!enabled}
+      name={(each) => t.accentChoices[each]}
+      onChange={(picked) => set("accent", picked)}
+      item={(each) => ({ "aria-label": t.accentChoices[each] })}
+    />
+  ));
   // The phone app's haptics: a row only where there are any (section 15a).
   const timerButton = useTimerButton();
-  const vibrationRow =
-    inPhoneApp() &&
-    switchRow("vibration", t.vibration, values.vibration, (on) =>
-      set("vibration", on),
-    );
   // The one row that sets the open session apart: off, the rows above are every
   // session's; on, they are this session's own.
   const apartRow =
@@ -1323,18 +1211,6 @@ export function Settings({
       </p>
     </li>
   );
-  const recordCueRow = switchRow(
-    "recordCue",
-    t.recordCue,
-    values.recordCue,
-    (on) => set("recordCue", on),
-  );
-  const todayRow = switchRow("today", t.today, values.today, (on) =>
-    set("today", on),
-  );
-  const adviceRow = switchRow("advice", t.advice, values.advice, (on) =>
-    set("advice", on),
-  );
   const holdingTopRow = row("holdingTop", t.holdingTop, (id) => (
     <Choice
       id={id}
@@ -1398,26 +1274,8 @@ export function Settings({
       </button>
     </li>
   );
-  const sizeGroup = (
-    <Group
-      id="sizes"
-      title={words.sizes.title}
-      part="sizes"
-      action={
-        VIEW_PARTS.some((part) => values.sizes[part] !== 100) && (
-          <button
-            type="button"
-            data-action="reset-sizes"
-            data-look="plate"
-            data-size="compact"
-            disabled={!enabled}
-            onClick={() => set("sizes", DEFAULT_SIZES)}
-          >
-            {words.sizes.reset}
-          </button>
-        )
-      }
-    >
+  const sizesPage = (
+    <Group id="sizes" part="sizes">
       {VIEW_PARTS.map((part) =>
         groupRow(`size-${part}`, words.sizes.part[part], (id, labelId) => (
           <Stepper
@@ -1440,7 +1298,113 @@ export function Settings({
           />
         )),
       )}
+      {VIEW_PARTS.some((part) => values.sizes[part] !== 100) && (
+        <li data-setting="reset-sizes">
+          <span>{words.sizes.reset}</span>
+          <button
+            type="button"
+            data-action="reset-sizes"
+            data-look="plate"
+            data-size="compact"
+            disabled={!enabled}
+            onClick={() => set("sizes", DEFAULT_SIZES)}
+          >
+            {t.resetAllAction}
+          </button>
+        </li>
+      )}
     </Group>
+  );
+  const devicePage = (
+    <Group id="device">
+      {inPhoneApp() &&
+        switchRow("vibration", t.vibration, values.vibration, (on) =>
+          set("vibration", on),
+        )}
+      {canKeepAwake() &&
+        switchRow("awake", t.awake, values.awake, (on) => set("awake", on))}
+      {switchRow("timer-button", t.timerButton, timerButton, setTimerButton)}
+      {timed && import.meta.env.VITE_SMART_CUBE !== "0" && (
+        <LinkRow
+          setting="smartCube"
+          label={t.smartCube}
+          href="#/rooms/practice"
+        />
+      )}
+    </Group>
+  );
+  // What stands on the screens: the parts of the timer, then the sets and trainers.
+  const shownPage = (
+    <>
+      <Group id="view">
+        {switchRow(
+          "minimalToolbar",
+          t.minimalToolbar,
+          values.minimalToolbar,
+          (on) => set("minimalToolbar", on),
+        )}
+        {!values.minimalToolbar &&
+          shortcuts.map((id) =>
+            menuSwitch(
+              id,
+              {
+                train: words.train.title,
+                trainers: words.train.trainers,
+                today: words.mark.today,
+                progress: words.progress.title,
+              }[id],
+            ),
+          )}
+      </Group>
+      <Group id="marks">
+        {switchRow("recordCue", t.recordCue, values.recordCue, (on) =>
+          set("recordCue", on),
+        )}
+        {switchRow("today", t.today, values.today, (on) => set("today", on))}
+        {switchRow("advice", t.advice, values.advice, (on) =>
+          set("advice", on),
+        )}
+        {resetAveragesRow}
+      </Group>
+      <Group id="set-menus">
+        {switchRow("algorithms", t.algorithmsRow, values.algorithms, (on) =>
+          set("algorithms", on),
+        )}
+        {values.algorithms && (
+          <>
+            {standardSets.map((id) =>
+              menuSwitch(
+                id,
+                {
+                  pll: "PLL",
+                  oll: "OLL / OLLCP",
+                  coll: "COLL / CMLL",
+                  f2l: "F2L",
+                  ls: "LS",
+                }[id],
+              ),
+            )}
+            {optionalTrainers.map((id) => menuSwitch(id, t.trainerMenus[id]))}
+          </>
+        )}
+      </Group>
+    </>
+  );
+  const aboutPage = (
+    <>
+      <Group id="about" part="data">
+        <AboutRows words={t} />
+      </Group>
+      <SupportRows words={t} />
+    </>
+  );
+  const pageRow = (id: SettingsPage) => (
+    <LinkRow
+      setting={id}
+      label={t.pages[id]}
+      href={`#/settings/${PAGES[id]}/${id}`}
+      action="settings-page"
+    />
   );
   const exportRow = (
     format: "cstimer" | "csv",
@@ -1483,6 +1447,7 @@ export function Settings({
       </span>
     </li>
   );
+  const sectionName = (id: SettingsSection) => t.sections[id];
   const accountTitle = accountWords(words.language).title;
   const accountRoute =
     route === "#/settings/account" || route.startsWith("#/settings/account/");
@@ -1509,6 +1474,31 @@ export function Settings({
       </main>
     );
   }
+  if (page)
+    return (
+      <main
+        data-look="page"
+        data-part="settings"
+        data-screen="page"
+        data-no-timer
+      >
+        <Back href={`#/settings/${section}`} data-action="settings-back">
+          {/* The section called Timer is not the timer. */}
+          {section === "timer" ? t.title : sectionName(section)}
+        </Back>
+        <h1>{t.pages[page]}</h1>
+        <div id="settings-panel" data-part="settings-section" data-page={page}>
+          {
+            {
+              device: devicePage,
+              shown: shownPage,
+              sizes: sizesPage,
+              about: aboutPage,
+            }[page]
+          }
+        </div>
+      </main>
+    );
   const backupsHere =
     view.dbState?.kind === "persistent" && view.dbState.backups
       ? view.dbState.backups
@@ -1538,47 +1528,8 @@ export function Settings({
           {t.busy}
         </p>
       )}
-      <div
-        data-part="settings-body"
-        data-searching={query.trim() ? true : undefined}
-      >
+      <div data-part="settings-body">
         <nav data-part="settings-nav" aria-label={t.title}>
-          <input
-            type="search"
-            data-action="find-setting"
-            placeholder={searchLabel}
-            aria-label={searchLabel}
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.nativeEvent.isComposing) return;
-              if (event.key === "Escape" && query) {
-                event.preventDefault();
-                setQuery("");
-              }
-              if (event.key === "Enter" && results[0]) {
-                event.preventDefault();
-                openSetting(results[0]);
-              }
-            }}
-          />
-          {query.trim() &&
-            (results.length ? (
-              <ul data-part="settings-results">
-                {results.map((item) => (
-                  <li key={item.key}>
-                    <button type="button" onClick={() => openSetting(item)}>
-                      <span>{item.label}</span>
-                      <small>{t.sections[item.section]}</small>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p role="status">
-                {words.language === "ru" ? "Ничего не найдено" : "No results"}
-              </p>
-            ))}
           <Tabs
             part="settings-sections"
             ids={sections}
@@ -1588,9 +1539,7 @@ export function Settings({
             orientation={wide ? "vertical" : undefined}
             href={(id) => `#/settings/${id}`}
             item={(id) => ({ id: `settings-tab-${id}`, "data-section": id })}
-            name={(id) =>
-              id === "keys" && !keys ? words.gestures.title : t.sections[id]
-            }
+            name={sectionName}
             // One screen: Back leaves Settings, it does not walk the sections.
             choose={(id) => replaceRoute(`#/settings/${id}`)}
           />
@@ -1603,90 +1552,6 @@ export function Settings({
           data-part="settings-section"
           data-section={section}
         >
-          {section === "session" && session && (
-            // The settings of solving: every session's, or this one's own when it is
-            // set apart (the last row; settings.ts `scopedSettings`).
-            <>
-              {(allowsSplits(session.event, values.entry) ||
-                session.event === "333") && (
-                <Group id="solving" part="settings-session-rows">
-                  {allowsSplits(session.event, values.entry) && (
-                    <SplitSettings
-                      key={session.id}
-                      value={values.splits}
-                      presets={hasSplitPresets(session.event)}
-                      enabled={enabled}
-                      words={words.splits}
-                      save={(value) => set("splits", value, true)}
-                    />
-                  )}
-                  {session.event === "333" && (
-                    <li data-setting="training">
-                      <span>{words.drill.setting}</span>
-                      <a
-                        href="#/drills"
-                        data-action="training-open"
-                        data-look="plate"
-                        data-size="compact"
-                        // Heard alone, the drill's name says nothing of what it changes.
-                        aria-label={`${words.drill.setting}: ${drillName(values.training, words) ?? words.drill.official}. ${words.drill.change}`}
-                      >
-                        <span data-part="training-current">
-                          {drillName(values.training, words) ??
-                            words.drill.official}
-                        </span>
-                      </a>
-                    </li>
-                  )}
-                </Group>
-              )}
-              {session.event === "333" && (
-                <Group id="cross" title={t.groups.cross}>
-                  {segmentedRow(
-                    "cross",
-                    t.cross,
-                    ["any", "assigned"] as const,
-                    values.cross === "assigned" ? "assigned" : "any",
-                    (id) => t.crossChoices[id],
-                    (picked) => set("cross", picked, true),
-                  )}
-                  {values.cross === "assigned" && (
-                    <li data-setting="crossColours">
-                      <span id="setting-crossColours">{t.crossColours}</span>
-                      <fieldset
-                        data-part="cross-colours"
-                        aria-labelledby="setting-crossColours"
-                      >
-                        {CROSS_COLOURS.map((colour) => (
-                          <button
-                            key={colour}
-                            type="button"
-                            data-action="cross-colour"
-                            data-look="toggle"
-                            data-size="compact"
-                            data-colour={colour}
-                            aria-pressed={inPlay.includes(colour)}
-                            disabled={!enabled}
-                            onClick={() => toggleColour(colour)}
-                          >
-                            <span data-part="cross-chip">
-                              <span
-                                data-part="cross-swatch"
-                                data-face={faceOfCrossColour(colour)}
-                                aria-hidden="true"
-                              />
-                              {words.cross.name[colour]}
-                            </span>
-                          </button>
-                        ))}
-                      </fieldset>
-                    </li>
-                  )}
-                </Group>
-              )}
-              {apartRow && <Group id="apart">{apartRow}</Group>}
-            </>
-          )}
           {section === "timer" && (
             <>
               {(timed || (keys && values.timerInput === "keys")) && (
@@ -1709,7 +1574,7 @@ export function Settings({
                 >
                   {session &&
                     timed &&
-                    segmentedRow(
+                    menuRow(
                       "entry",
                       t.entry,
                       ["timer", "typing"] as const,
@@ -1732,13 +1597,44 @@ export function Settings({
                       }}
                     />
                   )}
-                  {keys && values.timerInput === "keys" && startModeRow}
+                  {!phone && (
+                    <PairingRows
+                      host={hostPad}
+                      enabled={enabled}
+                      language={values.language}
+                    />
+                  )}
+                  {keys &&
+                    values.timerInput === "keys" &&
+                    menuRow(
+                      "startMode",
+                      t.startMode,
+                      ["space", "two-hand"] as const,
+                      values.startMode,
+                      (id) => (id === "space" ? t.startSpace : t.startTwoHand),
+                      (picked) => set("startMode", picked),
+                    )}
+                  {row("holdMs", t.holdMs, (id) => (
+                    <Choice
+                      id={id}
+                      data-look="menu"
+                      value={values.holdMs}
+                      disabled={!enabled}
+                      onChange={(picked) => set("holdMs", Number(picked))}
+                    >
+                      {(holdChoices.includes(values.holdMs)
+                        ? holdChoices
+                        : [...holdChoices, values.holdMs].sort((a, b) => a - b)
+                      ).map((ms) => (
+                        <option key={ms} value={ms}>
+                          {t.holdValue(ms)}
+                        </option>
+                      ))}
+                    </Choice>
+                  ))}
                 </Group>
               )}
-              {/* Inspection, its calls and the hold before the start: what a person sets
-                  before a competition, in one place (inspection stays a setting of solving,
-                  so a session set apart keeps its own, as time entry does). */}
-              <Group id="inspection" title={t.groups.start}>
+              <Group id="inspection">
                 {/* Blindfolded and Fewest Moves have no inspection to switch. */}
                 {session &&
                   eventInfo(session.event).inspectionMs !== null &&
@@ -1749,35 +1645,17 @@ export function Settings({
                     (on) => set("inspection", on ? "official" : "off", true),
                     ["official", "off"],
                   )}
-                {segmentedRow(
-                  "calls",
-                  t.calls,
-                  ["off", "tick", "voice"] as const,
-                  values.calls,
-                  (id) => t.callChoices[id],
-                  (picked) => set("calls", picked),
-                )}
-                {row("holdMs", t.holdMs, (id) => (
-                  <Choice
-                    id={id}
-                    data-look="menu"
-                    value={values.holdMs}
-                    disabled={!enabled}
-                    onChange={(picked) => set("holdMs", Number(picked))}
-                  >
-                    {(holdChoices.includes(values.holdMs)
-                      ? holdChoices
-                      : [...holdChoices, values.holdMs].sort((a, b) => a - b)
-                    ).map((ms) => (
-                      <option key={ms} value={ms}>
-                        {t.holdValue(ms)}
-                      </option>
-                    ))}
-                  </Choice>
-                ))}
-              </Group>
-              <Group id="running" title={t.groups.solving}>
-                {segmentedRow(
+                {/* Its calls are heard only while there is an inspection. */}
+                {values.inspection !== "off" &&
+                  menuRow(
+                    "calls",
+                    t.calls,
+                    ["off", "tick", "voice"] as const,
+                    values.calls,
+                    (id) => t.callChoices[id],
+                    (picked) => set("calls", picked),
+                  )}
+                {menuRow(
                   "running",
                   t.running,
                   ["hundredths", "tenths", "seconds", "hidden"] as const,
@@ -1791,43 +1669,111 @@ export function Settings({
                           ? "12"
                           : t.runningChoices.hidden,
                   (picked) => set("running", picked),
-                  (id) => t.runningChoices[id],
                 )}
-                {precisionRow}
-                {adviceRow}
+                {menuRow(
+                  "precision",
+                  t.precision,
+                  ["2", "3"] as const,
+                  values.precision === 3 ? "3" : "2",
+                  (id) => (id === "3" ? "12.345" : "12.34"),
+                  (picked) => set("precision", picked === "3" ? 3 : 2),
+                )}
               </Group>
-              {(vibrationRow || awakeRow || algorithmsRow) && (
-                <Group id="device">
-                  {switchRow(
-                    "timer-button",
-                    words.language === "ru"
-                      ? "Кнопка таймера без удержания"
-                      : "Timer button without holding",
-                    timerButton,
-                    setTimerButton,
-                  )}
-                  {vibrationRow}
-                  {awakeRow}
-                  {algorithmsRow}
-                </Group>
-              )}
-              {!phone && (
-                <Group id="pad">
-                  <PairingRows
-                    host={hostPad}
-                    enabled={enabled}
-                    language={values.language}
-                  />
-                </Group>
+              {session &&
+                (allowsSplits(session.event, values.entry) ||
+                  session.event === "333") && (
+                  <Group id="solving" part="settings-session-rows">
+                    {session.event === "333" && (
+                      <li data-setting="training">
+                        <span>{words.drill.setting}</span>
+                        <a
+                          href="#/drills"
+                          data-action="training-open"
+                          data-look="plate"
+                          data-size="compact"
+                          // Heard alone, the drill's name says nothing of what it changes.
+                          aria-label={`${words.drill.setting}: ${drillName(values.training, words) ?? words.drill.official}. ${words.drill.change}`}
+                        >
+                          <span data-part="training-current">
+                            {drillName(values.training, words) ??
+                              words.drill.official}
+                          </span>
+                        </a>
+                      </li>
+                    )}
+                    {allowsSplits(session.event, values.entry) && (
+                      <SplitSettings
+                        key={session.id}
+                        value={values.splits}
+                        presets={hasSplitPresets(session.event)}
+                        enabled={enabled}
+                        words={words.splits}
+                        save={(value) => set("splits", value, true)}
+                      />
+                    )}
+                    {session.event === "333" &&
+                      menuRow(
+                        "cross",
+                        t.cross,
+                        ["any", "assigned"] as const,
+                        values.cross === "assigned" ? "assigned" : "any",
+                        (id) => t.crossChoices[id],
+                        (picked) => set("cross", picked, true),
+                      )}
+                    {session.event === "333" && values.cross === "assigned" && (
+                      <li data-setting="crossColours">
+                        <span id="setting-crossColours">{t.crossColours}</span>
+                        <fieldset
+                          data-part="cross-colours"
+                          aria-labelledby="setting-crossColours"
+                        >
+                          {CROSS_COLOURS.map((colour) => (
+                            <button
+                              key={colour}
+                              type="button"
+                              data-action="cross-colour"
+                              data-look="toggle"
+                              data-size="compact"
+                              data-colour={colour}
+                              aria-pressed={inPlay.includes(colour)}
+                              aria-label={words.cross.name[colour]}
+                              disabled={!enabled}
+                              onClick={() => toggleColour(colour)}
+                            >
+                              <span
+                                data-part="cross-swatch"
+                                data-face={faceOfCrossColour(colour)}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          ))}
+                        </fieldset>
+                      </li>
+                    )}
+                  </Group>
+                )}
+              {apartRow && <Group id="apart">{apartRow}</Group>}
+              {bindings ? (
+                <Group id="ways">{pageRow("device")}</Group>
+              ) : (
+                <ShortcutSettings
+                  app={app}
+                  view={view}
+                  words={words}
+                  enabled={enabled}
+                  keys={false}
+                  extra={pageRow("device")}
+                />
               )}
             </>
           )}
           {section === "look" && (
             <>
-              <Group id="theme" title={t.groups.theme} part="theme">
+              <Group id="theme" part="theme">
                 <li data-setting="theme">
                   <ThemePicker
                     value={values.theme}
+                    label={t.groups.theme}
                     names={t.themeChoices}
                     custom={
                       view.customTheme ? resolvedTokens(view.customTheme) : null
@@ -1839,8 +1785,6 @@ export function Settings({
                     }}
                   />
                 </li>
-              </Group>
-              <Group id="accent" part="accent">
                 {accentRow}
               </Group>
               {values.theme === "custom" && view.customTheme && (
@@ -1852,7 +1796,7 @@ export function Settings({
                 />
               )}
               <Group id="view">
-                {segmentedRow(
+                {menuRow(
                   "layout",
                   t.layout,
                   ["lift", "times", "focus"] as const,
@@ -1860,16 +1804,13 @@ export function Settings({
                   (id) => t.layouts[id],
                   (picked) => set("layout", picked),
                 )}
-                {switchRow(
-                  "minimalToolbar",
-                  t.minimalToolbar,
-                  values.minimalToolbar,
-                  (on) => set("minimalToolbar", on),
-                )}
-                {recordCueRow}
-                {todayRow}
-                {resetAveragesRow}
-                {segmentedRow(
+                {pageRow("shown")}
+                {pageRow("sizes")}
+              </Group>
+              <Group id="hand">
+                {holdingTopRow}
+                {holdingFrontRow}
+                {menuRow(
                   "language",
                   t.language,
                   ["en", "ru"] as const,
@@ -1877,65 +1818,7 @@ export function Settings({
                   (id) => t.languages[id],
                   (picked) => set("language", picked),
                 )}
-                <li data-setting="menus" data-row="link">
-                  <button
-                    type="button"
-                    data-action="customize-menus"
-                    aria-expanded={menusOpen}
-                    onClick={() => setMenusOpen(!menusOpen)}
-                  >
-                    <span>{t.menus}</span>
-                    <span
-                      data-part="row-mark"
-                      data-kind="in"
-                      aria-hidden="true"
-                    />
-                  </button>
-                </li>
               </Group>
-              {menusOpen && (
-                <>
-                  {!values.minimalToolbar && (
-                    <Group id="timer-menus" title={t.timerMenus}>
-                      {shortcuts.map((id) =>
-                        menuSwitch(
-                          id,
-                          {
-                            train: words.train.title,
-                            trainers: words.train.trainers,
-                            today: words.mark.today,
-                            progress: words.progress.title,
-                          }[id],
-                        ),
-                      )}
-                    </Group>
-                  )}
-                  <Group id="set-menus" title={t.setMenus}>
-                    {standardSets.map((id) =>
-                      menuSwitch(
-                        id,
-                        {
-                          pll: "PLL",
-                          oll: "OLL / OLLCP",
-                          coll: "COLL / CMLL",
-                          f2l: "F2L",
-                          ls: "LS",
-                        }[id],
-                      ),
-                    )}
-                  </Group>
-                  <Group id="trainer-menus" title={words.train.trainers}>
-                    {optionalTrainers.map((id) =>
-                      menuSwitch(id, t.trainerMenus[id]),
-                    )}
-                  </Group>
-                </>
-              )}
-              <Group id="hand" title={t.groups.hand}>
-                {holdingTopRow}
-                {holdingFrontRow}
-              </Group>
-              {sizeGroup}
             </>
           )}
           {section === "keys" && (
@@ -1944,23 +1827,8 @@ export function Settings({
               view={view}
               words={words}
               enabled={enabled}
-              keys={keys}
+              keys
             />
-          )}
-          {section === "more" && (
-            // A phone's second rank: the gestures, then what is set once and left.
-            <>
-              <ShortcutSettings
-                app={app}
-                view={view}
-                words={words}
-                enabled={enabled}
-                keys={false}
-              />
-              <Group id="about" title={t.about} part="data">
-                <AboutRows words={t} />
-              </Group>
-            </>
           )}
           {section === "data" && (
             <>
@@ -1986,57 +1854,9 @@ export function Settings({
                     words={words}
                     importEnabled={importEnabled}
                     busy={busy}
-                    preview={(file) => files.choose(file, "restore")}
+                    preview={(file) => files.choose(file)}
                   />
                 )}
-                <li data-setting="restore">
-                  <span id="data-restore">{t.restore}</span>
-                  <label
-                    data-action="backup-restore"
-                    data-look="plate"
-                    data-size="compact"
-                  >
-                    {t.restoreChoose}
-                    <input
-                      type="file"
-                      accept=".json,.txt,.csv,.tsv,application/json,text/plain,text/csv"
-                      aria-describedby="data-restore"
-                      ref={restorePicker}
-                      disabled={!importEnabled || busy}
-                      onChange={({ currentTarget }) => {
-                        const file = currentTarget.files?.[0];
-                        currentTarget.value = "";
-                        if (file) void files.choose(file, "restore");
-                      }}
-                    />
-                  </label>
-                </li>
-                {under("restore")}
-                {earlier && (
-                  <li data-setting="earlier">
-                    <span id="data-earlier">{t.earlier}</span>
-                    <button
-                      type="button"
-                      data-action="earlier-add"
-                      data-look="plate"
-                      data-size="compact"
-                      aria-describedby="data-earlier"
-                      disabled={busy}
-                      onClick={() => void files.addEarlier()}
-                    >
-                      {t.earlierAdd}
-                    </button>
-                  </li>
-                )}
-                {earlier && under("earlier")}
-                <ActivityRows
-                  recorder={app.activity}
-                  language={words.language}
-                  disabled={!dataEnabled}
-                />
-                <UsageRow language={words.language} />
-              </Group>
-              <Group id="files" title={t.importExport} part="data">
                 <li
                   data-setting="import"
                   onDragOver={(event) => {
@@ -2050,8 +1870,7 @@ export function Settings({
                   onDrop={(event) => {
                     event.preventDefault();
                     const file = event.dataTransfer.files[0];
-                    if (file && importEnabled && !busy)
-                      void files.choose(file, "import");
+                    if (file && importEnabled && !busy) void files.choose(file);
                   }}
                 >
                   <span id="data-import">{t.importFrom}</span>
@@ -2070,7 +1889,7 @@ export function Settings({
                       onChange={({ currentTarget }) => {
                         const file = currentTarget.files?.[0];
                         currentTarget.value = "";
-                        if (file) void files.choose(file, "import");
+                        if (file) void files.choose(file);
                       }}
                     />
                   </label>
@@ -2092,17 +1911,35 @@ export function Settings({
                   "export-csv",
                 )}
                 {under("export", exportedFrom === "csv")}
+                {earlier && (
+                  <li data-setting="earlier">
+                    <span id="data-earlier">{t.earlier}</span>
+                    <button
+                      type="button"
+                      data-action="earlier-add"
+                      data-look="plate"
+                      data-size="compact"
+                      aria-describedby="data-earlier"
+                      disabled={busy}
+                      onClick={() => void files.addEarlier()}
+                    >
+                      {t.earlierAdd}
+                    </button>
+                  </li>
+                )}
+                {earlier && under("earlier")}
               </Group>
               {backupsHere && (
                 <BackupSettings app={app} backups={backupsHere} words={words} />
               )}
-              {!phone && (
-                <Group id="about" title={t.about} part="data">
-                  <AboutRows words={t} />
-                </Group>
-              )}
-              <SupportRows words={t} />
-              <Group id="reset" part="data">
+              <Group id="privacy" part="data">
+                <ActivityRows
+                  recorder={app.activity}
+                  language={words.language}
+                  disabled={!dataEnabled}
+                />
+                <UsageRow language={words.language} />
+                {pageRow("about")}
                 {resetRow}
               </Group>
             </>

@@ -2,7 +2,10 @@ import {
   type EventId,
   eventInfo,
   hasTimePenalty,
+  isCrossColour,
   isEventId,
+  isSolveMark,
+  packComment,
   readSplitParts,
 } from "@cubehaus/core";
 import {
@@ -206,6 +209,8 @@ function parsePending(data: Record<string, unknown>): TimerImport {
         (v) => v != null && (!Number.isSafeInteger(v) || v < 0),
       ) ||
       (item.solution != null && typeof item.solution !== "string") ||
+      (item.crossColour != null && !isCrossColour(item.crossColour)) ||
+      (item.mark != null && !isSolveMark(item.mark)) ||
       (item.repeatOf !== undefined && typeof item.repeatOf !== "string") ||
       (item.splits !== undefined &&
         !readSplitParts(JSON.stringify(item.splits), item.timeMs))
@@ -243,7 +248,8 @@ function parsePending(data: Record<string, unknown>): TimerImport {
       plus2,
       dnf,
       scramble,
-      comment,
+      comment: packComment(comment, item.mark ?? null),
+      crossColour: item.crossColour ?? null,
       startedAt,
       inspectionMs,
       row: group.solves.length + 1,
@@ -503,6 +509,7 @@ export async function importPlan(result: TimerImport): Promise<ImportPlan> {
         comment: solve.comment,
         startedAt: draft.startedAt,
         inspectionMs: solve.inspectionMs ?? null,
+        ...(solve.crossColour && { crossColour: solve.crossColour }),
         moves: solve.moves ?? null,
         solution: solve.solution ?? null,
         cubesSolved: solve.cubesSolved ?? null,

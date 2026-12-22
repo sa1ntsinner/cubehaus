@@ -1,0 +1,165 @@
+import type { Browser, CDPSession, Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { action, tourSeen } from "./helpers";
+
+// An open case turned like a page (feel/page-turn.ts): a finger drawn sideways on a phone,
+// the arrow keys at a keyboard. The order is the list's, the address names the case, and
+// one step back is the list.
+
+async function phone(browser: Browser, hash: string) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await tourSeen(context);
+  const page = await context.newPage();
+  await page.goto(`/?state=session&algorithms=1&lang=en${hash}`);
+  await expect(list(page).first()).toBeVisible();
+  return { context, page, cdp: await context.newCDPSession(page) };
+}
+
+const list = (page: Page) =>
+  page.locator('[data-part="train-case-list"] > li[data-case-id]');
+const opened = (page: Page) => page.locator('[data-part="train-case"]');
+const isCase = (page: Page, id: string | undefined) =>
+  expect(opened(page)).toHaveAttribute("data-case-id", id ?? "");
+const ids = (page: Page) =>
+  list(page).evaluateAll((items) =>
+    items.map((item) => (item as HTMLElement).dataset.caseId ?? ""),
+  );
+
+/** A finger drawn from one point to another, as real touch input. */
+async function draw(
+  cdp: CDPSession,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  { steps = 8, lift = true } = {},
+) {
+  const send = (type: string, points: { x: number; y: number }[]) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type: type as "touchStart",
+      touchPoints: points,
+    });
+  await send("touchStart", [from]);
+  for (let i = 1; i <= steps; i += 1)
+    await send("touchMove", [
+      {
+        x: from.x + ((to.x - from.x) * i) / steps,
+        y: from.y + ((to.y - from.y) * i) / steps,
+      },
+    ]);
+  if (lift) await send("touchEnd", []);
+}
+const left = [
+  { x: 330, y: 420 },
+  { x: 70, y: 424 },
+] as const;
+const right = [
+  { x: 70, y: 420 },
+  { x: 330, y: 424 },
+] as const;
+const still = (page: Page) =>
+  expect(page.locator('[data-part="page-beside"]')).toHaveCount(0);
+
+for (const set of ["f2l", "pll", "oll", "coll"])
+  test(`a swipe turns to the next case and back, one step from the list: ${set}`, async ({
+    browser,
+  }) => {
+    const { context, page, cdp } = await phone(browser, `#/train/${set}/learn`);
+    const order = await ids(page);
+    const at = Math.min(order.length - 3, 12);
+    await list(page).nth(at).locator("button").first().tap();
+    await isCase(page, order[at]);
+    const entries = await page.evaluate(() => history.length);
+    await draw(cdp, ...left);
+    await isCase(page, order[at + 1]);
+    await still(page);
+    await expect(page).toHaveURL(new RegExp(`/c/${order[at + 1]}$`));
+    await draw(cdp, ...left);
+    await isCase(page, order[at + 2]);
+    await draw(cdp, ...right);
+    await isCase(page, order[at + 1]);
+    await still(page);
+    expect(await page.evaluate(() => history.length)).toBe(entries);
+    // One Back is the list, with the case last seen in sight.
+    await page.goBack();
+    await expect(opened(page)).toHaveCount(0);
+    await expect(
+      page.locator(`li[data-case-id="${order[at + 1]}"]`),
+    ).toBeInViewport();
+    await context.close();
+  });
+
+test("a drag up scrolls the case, a short drag gives it back, the first has none before it", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await phone(browser, "#/train/pll/learn");
+  await page.setViewportSize({ width: 390, height: 560 });
+  const order = await ids(page);
+  await list(page).first().locator("button").first().tap();
+  await isCase(page, order[0]);
+  await draw(cdp, { x: 200, y: 460 }, { x: 206, y: 160 });
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-part="train-case-room"]')
+        .evaluate((room) => room.scrollTop),
+    )
+    .toBeGreaterThan(40);
+  await isCase(page, order[0]);
+  await draw(cdp, ...right);
+  await still(page);
+  await isCase(page, order[0]);
+  await draw(cdp, { x: 260, y: 300 }, { x: 215, y: 300 }, { steps: 20 });
+  await page.waitForTimeout(400);
+  await isCase(page, order[0]);
+  await context.close();
+});
+
+test("a second finger's swipe does not wait for the first to settle", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await phone(browser, "#/train/pll/learn");
+  const order = await ids(page);
+  await list(page).nth(2).locator("button").first().tap();
+  for (let i = 0; i < 4; i += 1) await draw(cdp, ...left, { steps: 3 });
+  await isCase(page, order[6]);
+  await still(page);
+  await context.close();
+});
+
+test("In Drills holds on the case and shows on the list after a swipe", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await phone(browser, "#/train/pll/learn");
+  const order = await ids(page);
+  await list(page).nth(3).locator("button").first().tap();
+  const add = page.locator('[data-action="train-add"]').last();
+  await expect(add).toHaveAttribute("aria-pressed", "false");
+  await add.tap();
+  await expect(add).toHaveAttribute("aria-pressed", "true");
+  await isCase(page, order[3]);
+  await draw(cdp, ...left);
+  await isCase(page, order[4]);
+  await draw(cdp, ...right);
+  await isCase(page, order[3]);
+  await still(page);
+  await expect(add).toHaveAttribute("aria-pressed", "true");
+  await context.close();
+});
+
+test("the arrow keys turn the open case beside the list", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?state=session&algorithms=1&lang=en#/train/pll/learn");
+  await expect(list(page).first()).toBeVisible();
+  const order = await ids(page);
+  await list(page).nth(1).locator("button").first().click();
+  await isCase(page, order[1]);
+  await page.keyboard.press("ArrowRight");
+  await isCase(page, order[2]);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await isCase(page, order[0]);
+  await expect(action(page, "train-case-close")).toBeHidden();
+});

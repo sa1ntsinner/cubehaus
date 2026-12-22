@@ -9,7 +9,7 @@ import {
   test,
 } from "@playwright/test";
 import { performanceSolve } from "../src/testing/performance-data";
-import { keyboardSolve } from "./helpers";
+import { choose, keyboardSolve } from "./helpers";
 
 const count = 100_000;
 const listSelector = '[data-part="solves"]';
@@ -77,14 +77,9 @@ test("the xcross worker and trainer navigation at 6x CPU throttle", async ({
       const scramble = page.locator('[data-part="tr-scramble"]');
       for (const level of ["free", "five", "six"]) {
         const previous = await scramble.textContent();
-        await page
-          .locator(`[data-action="tr-level"][data-level="${level}"]`)
-          .click();
+        await choose(page.locator('[data-action="tr-level"]'), level);
         await expect(scramble).not.toHaveText(previous ?? "");
         await expect(task).toHaveAttribute("data-phase", "plan");
-        await expect(
-          page.locator(`[data-action="tr-level"][data-level="${level}"]`),
-        ).toHaveAttribute("aria-checked", "true");
       }
       const draws = await page.evaluate(
         () =>
@@ -419,11 +414,8 @@ async function benchmark(
       await expect(page.locator("main")).not.toHaveAttribute("data-inspecting");
       await page.locator('[data-action="progress"]').click();
       await waitForMark(page, "progress-ready");
-      await expect(page.locator('[data-part="progress-event"]')).toHaveCount(1);
-      await expect(
-        page.locator('[data-part="progress-event-count"]'),
-      ).toHaveText(new Intl.NumberFormat("en-GB").format(count));
-      await page.locator('[data-action="progress-details"]').click();
+      // One session is no choice: its name does not stand on the page.
+      await expect(page.locator('[data-part="progress-event"]')).toHaveCount(0);
       // The spread of 100,000 results stays a handful of bars.
       const bars = page.locator(
         '[data-part="progress-distribution"] rect[data-count]',
@@ -607,7 +599,7 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
   await page.goto("/?seed=100000&history=grouped#/progress");
   const sessions = page.locator('[data-part="progress-event"]');
   const chart = page.locator('[data-part="progress-line"]');
-  const totals = page.locator('[data-part="progress-scope-count"]');
+  const top = page.locator('[data-part="progress-top"]');
   const stat = page.locator('[data-part="progress-average"]');
   const scope = (name: string) =>
     page.locator(`[data-action="progress-scope"][data-value="${name}"]`);
@@ -628,11 +620,12 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
           const start = performance.now();
           const observer = new MutationObserver(() => {
             if (
-              document.querySelector('[data-part="progress-scope-count"]')
-                ?.textContent === "100,000 solves" &&
+              document
+                .querySelector('[data-part="progress-top"]')
+                ?.getAttribute("data-count") === "100000" &&
               document.querySelector('[data-part="progress-line"]') &&
               document.querySelector('[data-part="progress-pbs"]') &&
-              document.querySelector('[data-part="progress-practice"]')
+              document.querySelector('[data-part="progress-more"]')
             ) {
               document.documentElement.dataset.folderReady = String(
                 performance.now() - start,
@@ -650,7 +643,7 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
       );
     });
     await scope("folder").click();
-    await expect(totals).toHaveText("100,000 solves");
+    await expect(top).toHaveAttribute("data-count", "100000");
     await expect(page.locator("html")).toHaveAttribute(
       "data-folder-ready",
       /\d/,
@@ -680,14 +673,10 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
       await page.reload();
       await expect(sessions).toHaveCount(50);
       await expect(chart).toBeAttached();
-      // Reload resets the disclosure. Measure the same detailed view on every pass.
-      await page.locator('[data-action="progress-details"]').click();
-      await expect(
-        page.locator('[data-part="progress-practice"]'),
-      ).toBeAttached();
+      await expect(page.locator('[data-part="progress-more"]')).toBeAttached();
       cold = Math.min(cold, await measure());
       await scope("session").click();
-      await expect(totals).toHaveCount(0);
+      await expect(top).not.toHaveAttribute("data-count", "100000");
       await expect(chart).toBeAttached();
       warm = Math.min(warm, await measure());
       if (cold < limit && warm < limit) break;

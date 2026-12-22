@@ -21,7 +21,7 @@ test("rebound actions share one effective map in all contexts", () => {
   const map = {
     "solve.dnf": ["KeyJ"],
     "picture.zoom": ["KeyY"],
-    "timer.start": ["KeyH"],
+    "timer.start": ["KeyB"],
     "timer.handLeft": ["ShiftLeft"],
     "timer.handRight": ["ShiftRight"],
     "progress.close": ["KeyX"],

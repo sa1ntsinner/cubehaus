@@ -5,12 +5,7 @@ import type { ImportPreview } from "../import";
 import type { Text } from "../text";
 
 /** The control a message answers, so it can stand beside that control. */
-export type DataControl =
-  | "import"
-  | "restore"
-  | "backup"
-  | "export"
-  | "earlier";
+export type DataControl = "import" | "backup" | "export" | "earlier";
 
 const exportFormats = {
   cstimer: { extension: "json", type: "application/json" },
@@ -19,16 +14,15 @@ const exportFormats = {
 
 /**
  * Settings › Data's files: backup, export, and any file chosen to import or restore.
- * Either control reads the file first and shows what it holds (`pending`); only the
- * preview's button writes, and a backup restores while another timer's file imports,
- * whichever control it came to. `message` says what happened and which control it
- * answers; `busy` holds every control while a file is read or written.
+ * The one control reads the file first and shows what it holds (`pending`); only the
+ * preview's button writes: a backup restores, another timer's file imports. `message`
+ * says what happened and which control it answers; `busy` holds every control while a file is read or written.
  */
 export function useDataFiles(
   app: AppState,
   words: Text,
   /** Puts the keyboard back on the control a preview came from. */
-  refocus: (control: "import" | "restore") => void,
+  refocus: () => void,
 ) {
   const t = words.settings;
   const [busy, setBusy] = useState(false);
@@ -38,7 +32,6 @@ export function useDataFiles(
   } | null>(null);
   const [pending, setPending] = useState<{
     file: File;
-    via: "import" | "restore";
     preview: ImportPreview;
   } | null>(null);
   // Only the latest file chosen counts.
@@ -106,26 +99,26 @@ export function useDataFiles(
     }
   }
 
-  /** Reads a file chosen at either control and shows what it holds; writes nothing. */
-  async function choose(file: File, via: "import" | "restore") {
+  /** Reads the chosen file and shows what it holds; writes nothing. */
+  async function choose(file: File) {
     const own = ++ticket.current;
     setBusy(true);
     setPending(null);
-    say(via, t.importReading);
+    say("import", t.importReading);
     try {
       const outcome = await app.previewImport(file);
       if (own !== ticket.current) return;
       if ("formatError" in outcome) {
-        say(via, t.importProblem[outcome.formatError]);
-        refocus(via);
+        say("import", t.importProblem[outcome.formatError]);
+        refocus();
       } else {
         setMessage(null);
-        setPending({ file, via, preview: outcome });
+        setPending({ file, preview: outcome });
       }
     } catch {
       if (own !== ticket.current) return;
-      say(via, t.importFailed);
-      refocus(via);
+      say("import", t.importFailed);
+      refocus();
     } finally {
       if (own === ticket.current) setBusy(false);
     }
@@ -134,16 +127,16 @@ export function useDataFiles(
   /** Writes what the preview showed. A failure leaves the database as it was. */
   async function confirm() {
     if (!pending) return;
-    const { file, via, preview } = pending;
+    const { file, preview } = pending;
     const own = ++ticket.current;
     setBusy(true);
-    say(via, preview.backup ? t.restoring : t.importing);
+    say("import", preview.backup ? t.restoring : t.importing);
     try {
       const outcome = await app.importFile(file);
       if (own !== ticket.current) return;
       setPending(null);
       say(
-        via,
+        "import",
         "formatError" in outcome
           ? t.importProblem[outcome.formatError]
           : "backup" in outcome
@@ -153,10 +146,10 @@ export function useDataFiles(
     } catch {
       if (own !== ticket.current) return;
       setPending(null);
-      say(via, t.importFailed);
+      say("import", t.importFailed);
     } finally {
       if (own === ticket.current) setBusy(false);
-      refocus(via);
+      refocus();
     }
   }
 
@@ -178,17 +171,16 @@ export function useDataFiles(
       );
     } finally {
       setBusy(false);
-      refocus("import");
+      refocus();
     }
   }
 
   function cancel() {
     if (!pending) return;
     ticket.current++;
-    const { via } = pending;
     setPending(null);
     setMessage(null);
-    refocus(via);
+    refocus();
   }
 
   return {

@@ -190,14 +190,11 @@
   color: var(--gutter);
   cursor: default;
 }
-/* A finger's lines are as tall as a finger. */
+/* A finger's lines are as tall as a finger; the words keep the plate's own size and stand
+   right under its word (4 px of the list and 12 of the line are the plate's 16). */
 @media (pointer: coarse) {
-  [data-part="choice-list"] {
-    font-size: calc(17px * var(--ts, 1));
-  }
   [data-part="choice-list"] > [role="option"] {
     min-height: 44px;
-    padding: 0 var(--s4);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,5 +1,5 @@
 /* What the chosen file will add, before anything is written: their sessions as a plain
-   table (name, puzzle, solves in mono), what stays out in `warn`, then go ahead or not. */
+   table (name, puzzle, solves), what stays out in `warn`, then go ahead or not. */
 [data-part="import-preview"] {
   margin-top: var(--s4);
   animation: preview-in 160ms var(--ease);
@@ -13,7 +13,10 @@
 [data-part="settings"] [data-part="import-sessions"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  column-gap: var(--s5);
+  gap: var(--s1) var(--s5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 [data-part="settings"] [data-part="import-sessions"] li {
   display: grid;
@@ -32,7 +35,6 @@
   color: var(--dim);
 }
 [data-part="import-sessions"] li > span:nth-child(3) {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-align: end;
   color: var(--dim);
@@ -63,40 +65,15 @@
   margin: var(--s3) 0 0;
   color: var(--warn);
 }
-/* The words line up with the list; the padding gives the focus ring room around them. */
+[data-part="import-actions"] > button {
+  scroll-margin-block: var(--s5)
+    calc(var(--s5) + env(safe-area-inset-bottom, 0px));
+}
 [data-part="import-actions"] {
   display: flex;
-  gap: var(--s3);
-  margin: var(--s4) 0 0 calc(-1 * var(--s2));
-}
-[data-part="import-actions"] button {
-  min-height: 44px;
-  padding-inline: var(--s2);
-  font-weight: 600;
-  color: var(--ink);
-  cursor: pointer;
-  transition: transform 140ms var(--ease);
-}
-[data-part="import-actions"] button:active:enabled {
-  transform: scale(0.96);
-}
-[data-part="import-actions"] [data-action="import-cancel"]:not(:only-child) {
-  font-weight: 500;
-  color: var(--dim);
-}
-@media (hover: hover) {
-  [data-part="import-actions"] button:hover:enabled {
-    color: var(--ink);
-  }
-}
-[data-part="import-actions"] button:focus-visible {
-  outline: 2px solid var(--double);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-[data-part="import-actions"] button:disabled {
-  color: var(--gutter);
-  cursor: default;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s4) 0 0;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-part="import-preview"] {
@@ -105,17 +82,9 @@
 }
 [data-part="import-sample"] {
   grid-column: 1 / -1;
-  font: 400 14px / 1.5 var(--font-ui);
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
   color: var(--dim);
-  overflow-wrap: anywhere;
-  padding-bottom: var(--s2);
-}
-[data-part="import-sample"] summary {
-  cursor: pointer;
-  color: var(--ink);
-  padding-block: var(--s2);
-}
-[data-part="import-sample"] bdi {
-  font-family: var(--font-mono);
 }

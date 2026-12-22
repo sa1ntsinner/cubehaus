@@ -2,8 +2,11 @@ import {
   formatSolve,
   formatTime,
   inspectionPenalty,
+  penaltyOf,
+  resultValue,
   type Solve,
 } from "@cubehaus/core";
+import type { AppView } from "../app-state";
 import { dateFormat } from "../intl";
 import type { Text } from "../text";
 
@@ -14,6 +17,22 @@ export function formatFileResult(solve: Solve, precision: 2 | 3 = 2): string {
   if (cubesSolved == null || cubesAttempted == null) return result;
   const time = formatTime(timeMs).replace(/\.\d+$/, "");
   return `DNF (${cubesSolved}/${cubesAttempted} ${time})`;
+}
+
+/**
+ * Whether a solve is the session's best single, which stands in `pb` wherever its time is
+ * listed (DESIGN.md section 8). A lone solve is no record, a +2 keeps its own colour, and
+ * Settings › Highlight records turns it off.
+ */
+export function isSessionBest(solve: Solve, view: AppView): boolean {
+  const { precision, recordCue } = view.settings;
+  return (
+    recordCue &&
+    view.stats.count > 1 &&
+    penaltyOf(solve) === "ok" &&
+    Number.isFinite(view.stats.best) &&
+    resultValue(solve, precision) === view.stats.best
+  );
 }
 
 /**

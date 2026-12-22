@@ -46,26 +46,6 @@
   }
 }
 
-/* Signed out, one plain line under the title: what an account is for. */
-[data-part="account-lead"] {
-  margin: calc(var(--s2) - var(--s6)) 0 var(--s5);
-  color: var(--dim);
-  font-size: 16px;
-  line-height: 1.4;
-}
-@media (max-width: 699px) {
-  [data-part="account-lead"] {
-    margin-top: calc(var(--s1) - var(--s5));
-  }
-}
-/* A phone on its side keeps a smaller title and less room under it (settings.css): the
-   line starts where that room ends instead of reaching back over the title. */
-@media (max-height: 430px) and (orientation: landscape) and (pointer: coarse) {
-  [data-part="account-lead"] {
-    margin-top: 0;
-  }
-}
-
 /*
  * The controls' one shape. Sign-in buttons follow the theme as the providers' rules allow:
  * Google's light button (white, a 1 px #747775 edge) on a light ground, its dark one

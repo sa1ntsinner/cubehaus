@@ -149,6 +149,26 @@ test("a viewer sees a published streak by the owner's clock", () => {
   expect(liveStreak({ streak: 0, last: null, off: 0 }, 0).days).toBe(0);
 });
 
+test("long averages count in whole seconds before awarding a barrier", () => {
+  const { summary, earned } = socialStats({
+    series: [
+      series(
+        "777",
+        [710000, 719000, 720000, 720000, 725000].map((ms, i) => [
+          noon(4 - i),
+          ms,
+        ]),
+      ),
+    ],
+    trainer: { pll: 0, oll: 0 },
+    now,
+  });
+  // The counted three average 11:59.667, which rounds to 12:00.
+  expect(summary.bests[0]?.a5).toBe(720000);
+  expect(earned.map(({ id }) => id)).not.toContain("a5:777:720");
+  expect(summary.pb).toMatchObject({ k: "a5", v: 720000 });
+});
+
 test("bests, barriers with the moment they fell, and the newest best", () => {
   const solves: [number, number][] = [];
   for (let i = 0; i < 120; i++)
@@ -233,6 +253,66 @@ test("a DNF never sets a best; a comeback and a busy day are noticed", () => {
   expect(ids).toContain("years:1");
   expect(stats.summary.bests.find(({ e }) => e === "333")?.s).toBe(20_000);
   expect(stats.summary.bests.find(({ e }) => e === "333")?.a5).toBeNull();
+});
+
+test("the server can read every displayed achievement in a large multi-event history", () => {
+  const { earned, summary } = socialStats({
+    series: [
+      "333",
+      "222",
+      "444",
+      "555",
+      "333oh",
+      "clock",
+      "minx",
+      "pyram",
+      "skewb",
+      "sq1",
+    ].map((event) =>
+      series(
+        event,
+        Array.from({ length: 100 }, (_, i) => [noon(99 - i), 8_000]),
+      ),
+    ),
+    trainer: { pll: 21, oll: 57 },
+    now,
+  });
+  expect(earned.length).toBeGreaterThan(200);
+  const published = checkedSummary(summary);
+  expect(published).not.toBeNull();
+  expect(
+    shownAchievements((published?.ach ?? []).map(([id, at]) => ({ id, at }))),
+  ).toEqual(
+    shownAchievements(earned).map(({ id, at }) => ({ id, at: at ?? 0 })),
+  );
+});
+
+test("the server keeps real leap days and rejects dates that roll into another month", () => {
+  const { summary } = socialStats({
+    series: [],
+    trainer: { pll: 0, oll: 0 },
+    now,
+  });
+  expect(checkedSummary({ ...summary, end: "2024-02-29" })).not.toBeNull();
+  expect(checkedSummary({ ...summary, end: "2025-02-29" })).toBeNull();
+  expect(checkedSummary({ ...summary, last: "2026-04-31" })).toBeNull();
+});
+
+test("profile bests and newest records must name an actual puzzle", () => {
+  const { summary } = socialStats({
+    series: [series("333", [[now, 9_500]])],
+    trainer: { pll: 0, oll: 0 },
+    now,
+  });
+  expect(
+    checkedSummary({
+      ...summary,
+      bests: [{ ...summary.bests[0], e: "constructor" }],
+    }),
+  ).toBeNull();
+  expect(
+    checkedSummary({ ...summary, pb: { ...summary.pb, e: "toString" } }),
+  ).toBeNull();
 });
 
 test("the server keeps a summary only as it must be, and can strip its times", () => {

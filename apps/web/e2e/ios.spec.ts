@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, inspectionOff, keyboardSolve, openSwitch } from "./helpers";
+import {
+  action,
+  inspectionOff,
+  keyboardSolve,
+  openSwitch,
+  tapNewestSolve,
+} from "./helpers";
 
 /** A finger at a point, through Chromium's own touch pipeline (CDP). */
 async function finger(page: Page) {
@@ -314,7 +320,7 @@ test.describe("on a phone", () => {
     await field.fill("Practice");
     await field.press("Enter");
     await expect(mark).toBeVisible();
-    await page.locator('li[data-solve-id] [data-action="solve-show"]').tap();
+    await tapNewestSolve(page);
     const sheet = page.locator('dialog[data-part="solve-window"]');
     await expect(sheet).toBeVisible();
     await expect(sheet.locator("textarea")).toHaveValue("Practice");
@@ -348,7 +354,8 @@ test.describe("on a phone", () => {
     await inspectionOff(page);
     const solves = page.locator('[data-part="solves"]');
     await keyboardSolve(page);
-    await expect(solves).toHaveCSS("touch-action", "pan-y");
+    // The card of last times is pulled, never scrolled (DESIGN.md section 8).
+    await expect(solves).toHaveCSS("touch-action", "none");
     const touch = await finger(page);
     const time = await centreOf(page, 'main > output[data-part="time"]');
     await touch("down", time);

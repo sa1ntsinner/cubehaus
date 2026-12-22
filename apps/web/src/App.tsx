@@ -66,6 +66,7 @@ import { allowHaptics } from "./feel/haptics";
 import { leavePopover } from "./feel/popover";
 import { leaveScreen, screenArrived, screenShown } from "./feel/screens";
 import { leaveSheet } from "./feel/sheet";
+import type { Start } from "./feel/unfold";
 import { LEARN_SOLVES, readLearned, writeLearned } from "./first-minute";
 import { canFullscreen, toggleFullscreen } from "./fullscreen";
 import type { GestureId } from "./gesture-hints";
@@ -1813,11 +1814,11 @@ function TimerPage({
   const timerEnabled =
     !drillBlocked &&
     (!entry || (isMulti && scramble !== null && measuredMs === undefined));
-  // Where a phone's whole session opens: to the top from the session's menu, to half from
-  // a tap over the last times, with the finger from a pull on them (feel/detent-sheet.ts).
-  const [historyStop, setHistoryStop] = useState<"half" | "full" | "grab">(
-    "full",
-  );
+  // How the whole session opens: out of the times under a finger or a press, or at once
+  // for a key (feel/unfold.ts).
+  const [historyStart, setHistoryStart] = useState<Start>("key");
+  // An average opened from a solve in the list: the list stands under it, as it was.
+  const [historyUnder, setHistoryUnder] = useState(false);
   const [modal, setModal] = useState<
     | "palette"
     | "help"
@@ -1876,7 +1877,6 @@ function TimerPage({
   const [averageOut, setAverageOut] = useState(false);
   const averageGoing = useRef(false);
   const [averageKey, setAverageKey] = useState(0);
-  // A phone's whole session opens from the session name's menu, on its newest lines.
   // One solve in its window (screens/SolveWindow.tsx): opened from the live timer, the
   // timer behind it stays on the newest solve and is live again when the window closes;
   // opened while a past solve is on show, the timer follows the window and stays there.
@@ -1948,6 +1948,7 @@ function TimerPage({
   }, [covered]);
   const closeDialog = () => {
     setModal(null);
+    setHistoryUnder(false);
     if (openCommands || openDrills) location.hash = "#/";
     setMoveOpen(false);
     setAverage(null);
@@ -2475,6 +2476,7 @@ function TimerPage({
   // What the timer itself shows of a past solve: nothing while that solve is only open
   // in its window over the live timer.
   const peeking =
+    modal === "history" ||
     (modal === "solve" && solveFrom === "live") ||
     (modal === "average" && averagePeek);
   const stageSolve = peeking ? undefined : shownSolve;
@@ -2591,7 +2593,8 @@ function TimerPage({
   }, [modal]);
   // The F2L cases in Mine, for the exercise of an F2L mark, read as a solve's window opens.
   useEffect(() => {
-    if (modal !== "solve" || !view.settings.algorithms) return;
+    if ((modal !== "solve" && modal !== "history") || !view.settings.algorithms)
+      return;
     let stale = false;
     void import("./weak/open")
       .then(({ f2lMine }) => f2lMine(app))
@@ -2729,9 +2732,17 @@ function TimerPage({
     solveEditing.current = false;
     setModal("solve");
   };
+  const backToHistory = () => {
+    setHistoryUnder(false);
+    setModal("history");
+  };
   const backToSolve = () => {
     averageGoing.current = true;
     setAverageOut(true);
+    if (historyUnder) {
+      backToHistory();
+      return;
+    }
     restoreSolveWindow();
   };
   const closeAverage = (again = false) => {
@@ -2742,6 +2753,11 @@ function TimerPage({
       return;
     }
     setSolveLeaving(false);
+    if (historyUnder) {
+      setAverage(null);
+      backToHistory();
+      return;
+    }
     // A second Escape while it went back: the solve's window it came from closes too.
     if (again && averageBack.current && modal === "average") {
       averageBack.current = false;
@@ -2761,6 +2777,37 @@ function TimerPage({
     }
     closeDialog();
   };
+  /**
+   * An average pressed in a solve's window. The average's window opens at once, from the
+   * figure pressed, as the solve's fades under it: one move, no empty frame (DESIGN.md
+   * section 8). From the list of past solves (`own` false) the list stays under it with
+   * that solve open, and the way back is there.
+   */
+  const averageOf =
+    (own: boolean) => async (name: "ao5" | "ao12", solve: Solve) => {
+      const [{ solves, endNo }] = await Promise.all([
+        app.averageWindow(solve, name, false),
+        warmAverage(),
+      ]);
+      if (solves.length === 0) return null;
+      return (from: HTMLElement) => {
+        // As in restoreSolveWindow, the previous shell may still be mounted.
+        averageGoing.current = false;
+        setAverageOut(false);
+        setAverageKey((key) => key + 1);
+        if (own) {
+          solveGoing.current = true;
+          setSolveOut(true);
+        } else setHistoryUnder(true);
+        averageBack.current = own;
+        averageOpener.current = from;
+        solveOpener.current = null;
+        setSolveLeaving(false);
+        setAveragePeek(!own || solveFrom === "live");
+        setAverage({ name, best: false, solve, solves, endNo });
+        setModal("average");
+      };
+    };
   /** The totals' `best`: the session's best single, in the solve window. */
   const openBest = (opener: HTMLElement, byPointer: boolean) => {
     void app.bestSolve().then((solve) => {
@@ -3281,7 +3328,7 @@ function TimerPage({
     },
     "session.history": () => {
       if (!editable) return;
-      setHistoryStop("full");
+      setHistoryStart("key");
       openDialog("history");
     },
     "recon.own": () => {
@@ -4352,30 +4399,7 @@ function TimerPage({
             }}
             editing={solveEditing.current}
             onClose={closeSolve}
-            onAverage={async (name, solve) => {
-              const [{ solves, endNo }] = await Promise.all([
-                app.averageWindow(solve, name, false),
-                warmAverage(),
-              ]);
-              if (solves.length === 0) return null;
-              // The average's window opens now, from the figure pressed, as the solve's
-              // fades under it: one move, no empty frame (DESIGN.md section 8).
-              return (from) => {
-                // As in restoreSolveWindow, the previous shell may still be mounted.
-                averageGoing.current = false;
-                setAverageOut(false);
-                setAverageKey((key) => key + 1);
-                solveGoing.current = true;
-                setSolveOut(true);
-                averageBack.current = true;
-                averageOpener.current = from;
-                solveOpener.current = null;
-                setSolveLeaving(false);
-                setAveragePeek(solveFrom === "live");
-                setAverage({ name, best: false, solve, solves, endNo });
-                setModal("average");
-              };
-            }}
+            onAverage={averageOf(true)}
             onRepeat={
               editable && kind === "time"
                 ? () => {
@@ -4436,12 +4460,24 @@ function TimerPage({
             }}
           />
         )}
-        {modal === "history" && (
+        {(modal === "history" || historyUnder) && (
           <SolveHistory
             app={app}
             view={view}
             words={words}
-            detents={phone ? historyStop : undefined}
+            phone={phone}
+            start={historyStart}
+            practice={practice}
+            onAverage={averageOf(false)}
+            onCase={
+              editable
+                ? (scroll) => {
+                    casesFrom.current = scroll;
+                    setSolveFrom("live");
+                    openDialog("f2l");
+                  }
+                : undefined
+            }
             onClose={closeDialog}
             onRepeat={() => {
               dialogOpener.current = null;
@@ -4457,9 +4493,12 @@ function TimerPage({
             view={view}
             words={words}
             opener={averageOpener.current}
-            onBack={averageBack.current ? backToSolve : undefined}
+            onBack={
+              averageBack.current || historyUnder ? backToSolve : undefined
+            }
+            inPlace={averageBack.current}
             onLeave={() => {
-              if (averageBack.current) return;
+              if (averageBack.current || historyUnder) return;
               setSolveLeaving(true);
               timerPage.current?.focus({ preventScroll: true });
             }}
@@ -4514,14 +4553,19 @@ function TimerPage({
         onLearned={learned}
         onOpen={openSolve}
         onHistory={
-          phone && editable
-            ? (opener, stop) => {
-                setHistoryStop(stop);
-                openDialog("history", opener);
+          editable
+            ? (opener, start) => {
+                setHistoryStart(start);
+                // Opened by a press, the keys go back to the timer: Space starts it.
+                openDialog(
+                  "history",
+                  (start === "tap" && timerPage.current) || opener,
+                );
               }
             : undefined
         }
         onHistoryNear={loadSolveHistory}
+        phone={phone}
         peek={peeking}
       />
       {view.settings.layout === "focus" &&
@@ -4581,7 +4625,7 @@ function TimerPage({
             editable
               ? {
                   history: (opener) => {
-                    setHistoryStop("full");
+                    setHistoryStart("tap");
                     openDialog("history", opener);
                   },
                   own: (opener) => openDialog("own", opener),

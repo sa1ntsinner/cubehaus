@@ -32,8 +32,11 @@ import { wakeLockHost } from "../phone-app";
 import { formatRunning } from "../running";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { Segmented } from "../screens/Segmented";
+import { Switch } from "../screens/Switch";
 import { type AlgChoices, myAlg } from "../train-state";
 import { keepAwake } from "../wake-lock";
+import { Foot, StartPlate, usePhone } from "./Round";
+import { SetupRow } from "./Setup";
 import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
 import "./attack.css";
 import {
@@ -48,7 +51,6 @@ import {
   isPace,
   isRecord,
   keptName,
-  ORDERS,
   type Order,
   type Pace,
   pacesFor,
@@ -63,8 +65,8 @@ const FIGURE = '[data-trainer="attack"] [data-part="atk-time"]';
 type Result = { run: AttackRun; record: boolean };
 
 /**
- * One case as a small card: its picture from above (PLL with its arrows, OLL its yellow
- * alone) and its name, OLL's number alone in the small cards (`21`, `OLL 21` large).
+ * One case as a small card: its picture from above (PLL with its arrows where it stands
+ * large, OLL its yellow alone) and its name, OLL's number alone in the small cards (`21`, `OLL 21` large).
  */
 function Card({
   set,
@@ -97,7 +99,10 @@ function Card({
         stickers={stickers}
         faces={faces}
         orientationOnly={set === "oll"}
-        arrows={set === "pll" ? pllArrows(stickers) : undefined}
+        // In the grid the picture is too small for arrows to read.
+        arrows={
+          set === "pll" && part !== "atk-case" ? pllArrows(stickers) : undefined
+        }
       />
       <span data-part="atk-name">
         {prefix && <span data-part="atk-name-set">{prefix}</span>}
@@ -332,6 +337,13 @@ export function Attack({
     return keepAwake(wakeLockHost(), document);
   }, [attempt, awake]);
 
+  const phone = usePhone();
+  // The plate that starts a run: let go of it and the clock runs, as after a hold.
+  const start = (at: number) => {
+    dispatch({ type: "press", at: at - holdMs });
+    dispatch({ type: "tick", at });
+    dispatch({ type: "release", at });
+  };
   if (!loaded || !cases || order === null || pace === null || deck === null)
     return (
       <section data-part="tr-task" data-trainer="attack" data-phase="loading" />
@@ -395,6 +407,19 @@ export function Attack({
           : cases
         : deck;
 
+  const again = (
+    <button
+      type="button"
+      data-look="plate"
+      data-weight="primary"
+      data-action="atk-again"
+      data-no-timer
+      aria-keyshortcuts="Space"
+      onClick={() => setResult(null)}
+    >
+      {a.again}
+    </button>
+  );
   return (
     <section
       data-part="tr-task"
@@ -457,19 +482,7 @@ export function Attack({
             {a.best(formatTime(other.ms, { precision }))}
           </p>
         )}
-        {shown === "result" && (
-          <button
-            type="button"
-            data-look="plate"
-            data-weight="primary"
-            data-action="atk-again"
-            data-no-timer
-            aria-keyshortcuts="Space"
-            onClick={() => setResult(null)}
-          >
-            {a.again}
-          </button>
-        )}
+        {!phone && shown === "result" && again}
       </div>
       {shown === "run" && pace === "one" && current ? (
         <ol data-part="atk-now" aria-label={a.cases}>
@@ -510,36 +523,61 @@ export function Attack({
           ))}
         </ol>
       )}
-      <div data-part="atk-controls" data-no-timer>
-        <Segmented
-          part="atk-order"
-          options={ORDERS}
-          value={order}
-          label={a.order}
-          name={(each) => (each === "order" ? a.inOrder : a.shuffled)}
-          onChange={(each) => {
-            storeOrder(each);
-            setResult(null);
-          }}
-          item={(each) => ({ "data-action": "atk-order", "data-order": each })}
-          size="compact"
-        />
-        {paces.length > 1 && (
-          <Segmented
-            part="atk-pace"
-            options={paces}
-            value={pace}
-            label={a.pace}
-            name={(each) => (each === "all" ? a.all : a.one)}
-            onChange={(each) => {
-              storePace(each);
+      {phone && (
+        <div data-part="tr-actions" data-look="plates">
+          {shown === "result" ? (
+            again
+          ) : shown === "wait" ? (
+            <StartPlate label={t.start} onStart={start} />
+          ) : (
+            <span data-part="tr-press" data-look="plate" data-weight="primary">
+              {pace === "one" && at + 1 < deck.length ? t.next : t.stop}
+            </span>
+          )}
+        </div>
+      )}
+      <Foot
+        part="atk-controls"
+        label={t.setUp}
+        lead={[
+          paces.length > 1
+            ? {
+                label: a.pace,
+                control: (
+                  <Segmented
+                    part="atk-pace"
+                    options={paces}
+                    value={pace}
+                    label={a.pace}
+                    name={(each) => (each === "all" ? a.all : a.one)}
+                    onChange={(each) => {
+                      storePace(each);
+                      setResult(null);
+                    }}
+                    item={(each) => ({
+                      "data-action": "atk-pace",
+                      "data-pace": each,
+                    })}
+                    size="compact"
+                  />
+                ),
+              }
+            : null,
+        ]}
+      >
+        <SetupRow label={a.shuffled}>
+          <Switch
+            data-action="atk-order"
+            data-order={order}
+            aria-label={a.shuffled}
+            checked={order === "shuffle"}
+            onChange={(on) => {
+              storeOrder(on ? "shuffle" : "order");
               setResult(null);
             }}
-            item={(each) => ({ "data-action": "atk-pace", "data-pace": each })}
-            size="compact"
           />
-        )}
-      </div>
+        </SetupRow>
+      </Foot>
       <p data-part="time-said" data-heard aria-live="polite">
         {said}
       </p>

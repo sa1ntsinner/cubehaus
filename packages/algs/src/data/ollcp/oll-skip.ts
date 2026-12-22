@@ -20,7 +20,8 @@ export const OLLCP_SKIP: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 16
-        }
+        },
+        "setup": "U' R U2 F U' R' U R U F' U R'"
       },
       {
         "moves": "F' U2 R' U F U' F' U' R U' F",
@@ -33,7 +34,8 @@ export const OLLCP_SKIP: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 17
-        }
+        },
+        "setup": "U' F' U R' U F U F' U' R U2 F"
       },
       {
         "moves": "R U2 F U' R' U R U F' U R'",
@@ -46,7 +48,8 @@ export const OLLCP_SKIP: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 16
-        }
+        },
+        "setup": "U2 R U' F U' R' U' R U F' U2 R'"
       }
     ],
     "retiredAlgs": [
@@ -61,7 +64,8 @@ export const OLLCP_SKIP: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 4,
           "score": 16
-        }
+        },
+        "setup": "U' R2 F2 R2 U R U' R F2 R' U R'"
       }
     ],
     "recognise": null,
@@ -95,7 +99,8 @@ export const OLLCP_SKIP: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U2 F U F' R2 F U' F' U' R2 U R2 U R2"
       },
       {
         "moves": "R' U' R F2 R' U R U F2 U' F2 U' F2",
@@ -108,7 +113,8 @@ export const OLLCP_SKIP: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U2 F2 U F2 U F2 U' R' U' R F2 R' U R"
       },
       {
         "moves": "F U F' R2 F U' F' U' R2 U R2 U R2",
@@ -121,7 +127,8 @@ export const OLLCP_SKIP: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U2 R2 U' R2 U' R2 U F U F' R2 F U' F'"
       }
     ],
     "retiredAlgs": [
@@ -136,7 +143,8 @@ export const OLLCP_SKIP: readonly OllcpCaseData[] = [
           "left": 0,
           "regrips": 3,
           "score": 18
-        }
+        },
+        "setup": "U2 R' U' R F2 R' U R U F2 U' F2 U' F2"
       }
     ],
     "recognise": null,

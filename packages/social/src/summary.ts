@@ -57,10 +57,13 @@ const count = (value: unknown, max: number): value is number =>
   value <= max;
 const moment = (value: unknown) => count(value, 4_102_444_800_000);
 const result = (value: unknown) => value === null || count(value, 86_400_000);
-const day = (value: unknown): value is string =>
-  typeof value === "string" &&
-  dayPattern.test(value) &&
-  !Number.isNaN(Date.parse(value));
+function day(value: unknown): value is string {
+  if (typeof value !== "string" || !dayPattern.test(value)) return false;
+  const date = new Date(value);
+  return (
+    Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
+}
 
 /** The summary as the server keeps it, or null when anything in it is not as it must be. */
 export function checkedSummary(value: unknown): Summary | null {
@@ -102,7 +105,11 @@ export function checkedSummary(value: unknown): Summary | null {
   for (const item of input.bests as unknown[]) {
     if (!item || typeof item !== "object") return null;
     const row = item as Record<string, unknown>;
-    if (typeof row.e !== "string" || !eventLabels[row.e] || events.has(row.e))
+    if (
+      typeof row.e !== "string" ||
+      !Object.hasOwn(eventLabels, row.e) ||
+      events.has(row.e)
+    )
       return null;
     if (!stats.every((key) => result(row[key]))) return null;
     events.add(row.e);
@@ -120,7 +127,7 @@ export function checkedSummary(value: unknown): Summary | null {
     if (
       typeof row !== "object" ||
       typeof row.e !== "string" ||
-      !eventLabels[row.e] ||
+      !Object.hasOwn(eventLabels, row.e) ||
       !stats.includes(row.k as (typeof stats)[number]) ||
       !count(row.v, 86_400_000) ||
       !moment(row.at)

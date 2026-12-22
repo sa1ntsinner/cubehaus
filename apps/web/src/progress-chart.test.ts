@@ -38,24 +38,24 @@ test("x ticks use round solve numbers with room for labels at both widths", () =
 
 test("dense plots average the values per column and leave all-DNF columns empty", () => {
   const series = [NaN, 1000, 3000, Infinity, Infinity, 5000, Infinity];
-  const plot = trendGeometry(series, 1, 55, 100);
-  expect(plot?.path).toMatch(/^M40\.5 [\d.]+ h0 M42\.5 [\d.]+ h0$/);
+  const plot = trendGeometry(series, 1, 47, 100);
+  expect(plot?.path).toMatch(/^M0\.5 [\d.]+ h0 M2\.5 [\d.]+ h0$/);
   expect(plot?.domain).toEqual([760, 5240]);
   expect(plot?.points).toEqual([
-    { x: 40.5, value: 2000 },
+    { x: 0.5, value: 2000 },
     null,
-    { x: 42.5, value: 5000 },
+    { x: 2.5, value: 5000 },
   ]);
 });
 
 test("dense buckets use the same x scale as the full-resolution points", () => {
-  const plot = trendGeometry([1000, 2000, 3000, 4000, 5000], 0, 55, 100);
+  const plot = trendGeometry([1000, 2000, 3000, 4000, 5000], 0, 47, 100);
   expect(plot?.points.map((point) => point?.value)).toEqual([1500, 3000, 4500]);
 });
 
 test("sparse plots keep every solve, with gaps and a padded flat domain", () => {
-  const plot = trendGeometry([1000, Infinity, 1000], 0, 152, 100);
-  expect(plot?.path).toBe("M40 44 h0 M140 44 h0");
+  const plot = trendGeometry([1000, Infinity, 1000], 0, 144, 100);
+  expect(plot?.path).toBe("M0 40 h0 M100 40 h0");
   expect(plot?.domain).toEqual([0, 2000]);
   expect(trendGeometry([Infinity], 0, 152, 100)).toBeNull();
 });
@@ -64,7 +64,7 @@ test("picking uses full resolution and the nearest finite solve, preferring the 
   const plot = trendGeometry(
     [NaN, 1000, 2000, Infinity, Infinity, 5000, 6000],
     1,
-    55,
+    47,
     100,
   );
   if (!plot) throw new Error("Missing trend");
@@ -73,8 +73,8 @@ test("picking uses full resolution and the nearest finite solve, preferring the 
   expect(plot.pick(plot.x(4))).toBe(5);
   expect(plot.pick(0)).toBe(1);
   expect(plot.pick(100)).toBe(6);
-  const tie = trendGeometry([1000, Infinity, 3000], 0, 100, 100);
-  expect(tie?.pick(64)).toBe(0);
+  const tie = trendGeometry([1000, Infinity, 3000], 0, 92, 100);
+  expect(tie?.pick(24)).toBe(0);
 });
 
 test("calendar levels use nearest rank quartiles of positive counts", () => {
@@ -118,10 +118,10 @@ test("the calendar is weeks from Monday that stop at today, the months named ove
   expect(yearLayout(days, "2026-01-03", 80).cells).toEqual([]);
 });
 
-test("a wide calendar is a year of weeks, and a day is 22 px at the most", () => {
-  const grid = yearLayout(new Map([["2022-06-06", 1]]), "2024-03-01", 1400);
+test("a wide calendar is a year of weeks, and a day is 28 px at the most", () => {
+  const grid = yearLayout(new Map([["2022-06-06", 1]]), "2024-03-01", 1600);
   expect(grid.weeks).toBe(53);
-  expect(grid.pitch).toBe(22);
+  expect(grid.pitch).toBe(28);
   expect(grid.first).toBe("2023-02-27");
   expect(grid.earlier).toBe(true);
   expect(grid.months.length).toBeGreaterThanOrEqual(12);
@@ -134,7 +134,7 @@ test("a short history is shown whole, from its first week, four months at the le
   expect(months.earlier).toBe(false);
   const days = yearLayout(new Map([["2024-02-28", 1]]), "2024-03-01", 1400);
   expect(days.weeks).toBe(17);
-  expect(days.pitch).toBe(22);
+  expect(days.pitch).toBe(28);
 });
 
 test("the calendar pages back through the history and stops at its first week", () => {

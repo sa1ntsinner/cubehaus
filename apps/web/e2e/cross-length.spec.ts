@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { test as base, expect } from "./fixtures";
-import { choose, enableAlgorithms } from "./helpers";
+import { choose, enableAlgorithms, letGo } from "./helpers";
 
 // Cross (DESIGN.md section 14c): after an attempt the person may give the length of their
 // own cross, as a count (digits, or the stepper on a phone) or as the moves themselves,
@@ -108,7 +108,7 @@ test.describe("on a desktop", () => {
     await expect(progress).toContainText("7 days: 50% within +1 · +1.8 moves");
     await expect(progress).not.toContainText("This sitting");
 
-    await page.locator("h1").click();
+    await letGo(page);
     await toAnswer(page);
     // Two digits close together make one count; Backspace takes it back.
     await page.keyboard.press("1");
@@ -123,7 +123,7 @@ test.describe("on a desktop", () => {
     await page.keyboard.press("y");
     await expect(section(page)).toHaveAttribute("data-phase", "revealed");
     await expect(part(page, "tr-verdict")).toContainText(
-      /^Solved\. Plan .* s, cross .* s, 8 moves\.$/,
+      /^Solved\. Plan\s.*\ss, cross\s.*\ss, 8 moves\.$/,
     );
     // The level is 7: one over the shortest.
     await expect(progress).toContainText(
@@ -137,7 +137,7 @@ test.describe("on a desktop", () => {
     await toAnswer(page);
     await page.keyboard.press("n");
     await expect(part(page, "tr-verdict")).toHaveText(
-      /^Not solved\. Plan .* s, cross .* s\.$/,
+      /^Not solved\. Plan\s.*\ss, cross\s.*\ss\.$/,
     );
     await expect(progress).toContainText(
       "This sitting: 100% within +1 · +1.0 moves",
@@ -149,12 +149,12 @@ test.describe("on a desktop", () => {
   }) => {
     await openCross(page);
     const progress = part(page, "tr-progress");
-    await page.locator("h1").click();
+    await letGo(page);
     await toAnswer(page);
     await page.keyboard.press("y");
     await expect(section(page)).toHaveAttribute("data-phase", "revealed");
     await expect(part(page, "tr-verdict")).toHaveText(
-      /^Solved\. Plan .* s, cross .* s\.$/,
+      /^Solved\. Plan\s.*\ss, cross\s.*\ss\.$/,
     );
     // The answer given, the length still can be: the stepper stays, and the keys too.
     await expect(action(page, "tr-length")).toBeVisible();
@@ -190,7 +190,7 @@ test.describe("on a desktop", () => {
     ).toBeVisible();
     await sheet.getByRole("button", { name: "Done" }).click();
     await openCross(page);
-    await page.locator("h1").click();
+    await letGo(page);
     // Inspection starts with Space; the timer does the rest.
     await page.keyboard.press("Space");
     await expect(section(page)).toHaveAttribute("data-phase", "inspect");
@@ -222,7 +222,7 @@ test.describe("on a desktop", () => {
     const shortest = (await section(page).getAttribute(
       "data-test-cross",
     )) as string;
-    await page.locator("h1").click();
+    await letGo(page);
     await toAnswer(page);
     await page.keyboard.press("m");
     const field = part(page, "tr-field");
@@ -260,13 +260,13 @@ test.describe("on a desktop", () => {
     page,
   }) => {
     await openCross(page);
-    await page.locator("h1").click();
+    await letGo(page);
     await toAnswer(page);
     await expect(action(page, "tr-solved")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(section(page)).toHaveAttribute("data-phase", "revealed");
     await expect(part(page, "tr-verdict")).toHaveText(
-      /^Solved\. Plan .* s, cross .* s\.$/,
+      /^Solved\. Plan\s.*\ss, cross\s.*\ss\.$/,
     );
     await expect(part(page, "tr-progress")).not.toContainText("within +1");
   });

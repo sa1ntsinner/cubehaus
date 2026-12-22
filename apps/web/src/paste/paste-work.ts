@@ -91,7 +91,8 @@ async function weigh(
   const c = await entryOf(m.set, m.caseId);
   const families = c ? live(c) : [];
   const variants = families.flatMap((f) => f.variants);
-  const fresh = !families.some((f) => f.id === familyId(m.moves));
+  const id = familyId(m.moves, c);
+  const fresh = !families.some((f) => f.id === id);
   const chosen = choices[`${m.set}/${m.caseId}`] ?? c?.preferred;
   const current =
     chosen === undefined

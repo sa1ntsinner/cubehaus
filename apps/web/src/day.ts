@@ -144,20 +144,3 @@ export function dailyMedians(
     };
   });
 }
-
-/** Four weeks ending on the last recorded civil day. The keys already
- * reflect the user's time zone. Count calendar dates, not elapsed hours. */
-export function practiceVolume(totals: readonly DailyTotal[]) {
-  const end = totals.at(-1);
-  if (!end) return [];
-  const counts = new Map(
-    totals.slice(-28).map(({ day, count }) => [day, count]),
-  );
-  const last = Date.parse(end.day);
-  return Array.from({ length: 28 }, (_, index) => {
-    const day = new Date(last - (27 - index) * 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-    return { day, count: counts.get(day) ?? 0 };
-  });
-}

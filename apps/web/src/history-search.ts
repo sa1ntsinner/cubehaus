@@ -189,16 +189,3 @@ export function findSolves<Line extends Searchable>(
     return terms.every((term) => meets(line, term, comment, precision));
   });
 }
-
-const two = (value: number) => String(value % 100).padStart(2, "0");
-/**
- * A day in figures for a narrow line, day first in either language, as the search reads
- * a date (`3.11` is 3 November): `07.01.24`, or `07.01` in the year of `today`.
- */
-export function dayInFigures(at: number, today = Date.now()): string {
-  const date = new Date(at);
-  const day = `${two(date.getDate())}.${two(date.getMonth() + 1)}`;
-  return date.getFullYear() === new Date(today).getFullYear()
-    ? day
-    : `${day}.${two(date.getFullYear())}`;
-}

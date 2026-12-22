@@ -1,15 +1,7 @@
-import { useState } from "react";
 import type { Coach, CoachChart } from "../coach";
-import {
-  type CoachFormat,
-  type CoachPiece,
-  coachLine,
-  coachWords,
-} from "../coach-text";
-import type { ProgressPeriod } from "../progress-views";
-import { Fact } from "./ProgressFigure";
+import { type CoachFormat, coachLine, coachWords } from "../coach-text";
 
-/** How many findings stand on the page before the rest is asked for. */
+/** How many findings the page has: the ones that matter most (coach.ts orders them). */
 const SHOWN = 3;
 
 /** Brings a chart of the page into view and puts the keyboard on it. */
@@ -29,26 +21,14 @@ function showChart(chart: CoachChart) {
   target.focus({ preventScroll: true });
 }
 
-function Pieces({ pieces }: { pieces: readonly CoachPiece[] }) {
-  return pieces.map((piece, index) =>
-    typeof piece === "string" ? (
-      piece
-    ) : (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence keep their order
-      <b key={index} data-tone={piece.tone}>
-        {piece.b}
-      </b>
-    ),
-  );
-}
-
 /**
  * Patterns (DESIGN.md section 14): what the analyser found in the solves of the period,
- * a sentence each with its numbers inside it, the most useful first.
+ * set as the bests are: the figure in one column, what it is of beside it. The whole line
+ * opens the chart it was read from; the sentence with every number is heard after it,
+ * and is the line's tip.
  */
 export function ProgressCoach({
   coach,
-  period,
   language,
   format,
   charts,
@@ -56,103 +36,80 @@ export function ProgressCoach({
   reveal,
 }: {
   coach: Coach;
-  period: ProgressPeriod;
   language: "en" | "ru";
   format: CoachFormat;
-  /** The charts on the page now, by their names: a finding links only to one of these. */
-  charts: Partial<Record<CoachChart, string>>;
-  /** The trainers are on (the Algorithms setting): the cross finding links to one. */
+  /** The charts on the page now: a finding opens only one of these. */
+  charts: ReadonlySet<CoachChart>;
+  /** The trainers are on (the Algorithms setting): the cross finding opens one. */
   trainers?: boolean;
-  /** Brings a chart that waits behind a tab into view before it is shown. */
+  /** Brings a chart that waits behind a choice into view before it is shown. */
   reveal?: (chart: CoachChart) => void;
 }) {
   const words = coachWords[language];
-  const [all, setAll] = useState(false);
-  const { insights } = coach;
-  const shown = all ? insights : insights.slice(0, SHOWN);
+  const shown = coach.insights.slice(0, SHOWN);
   return (
     <section data-part="progress-coach" data-state={coach.state}>
-      <header>
-        <h2>{words.title}</h2>
-        {coach.state === "ready" && (
-          <p data-part="progress-facts">
-            <Fact
-              value={format.count(coach.solves)}
-              label={words.basis(period, coach.solves)}
-            />
-          </p>
-        )}
-      </header>
+      <h2>{words.title}</h2>
       {coach.state === "few" ? (
         <p data-part="progress-coach-none">
           {words.few(coach.least, coach.solves, coach.sittings)}
         </p>
-      ) : insights.length === 0 ? (
+      ) : shown.length === 0 ? (
         <p data-part="progress-coach-none">{words.nothing}</p>
       ) : (
         <ol data-part="progress-coach-list">
           {shown.map((found) => {
-            const pieces = words.insight(found, format);
-            const name = found.chart ? charts[found.chart] : undefined;
+            const { figure, tone, clause } = words.short(found, format);
+            const line = coachLine(words.insight(found, format));
+            const { chart } = found;
+            // What is seen comes first in the name, so it can be said to press the line.
+            const name = `${figure} ${clause}. ${line}`;
+            const body = (
+              <>
+                <b data-tone={tone}>{figure}</b> <span>{clause}</span>
+              </>
+            );
             return (
               <li
                 key={`${found.kind}-${"what" in found ? found.what : ""}-${"gap" in found ? found.gap : ""}`}
                 data-kind={found.kind}
-                data-line={coachLine(pieces)}
+                data-line={line}
               >
-                <Pieces pieces={pieces} />
-                {found.kind === "cross" && trainers && (
-                  <>
-                    {" "}
-                    <a
-                      href="#/trainers/cross/practice"
-                      data-action="coach-trainer"
-                      data-value="cross"
-                    >
-                      {words.crossTrainer}
-                    </a>
-                  </>
-                )}
-                {found.chart && name && (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      data-action="coach-chart"
-                      data-value={found.chart}
-                      aria-label={words.chart(name)}
-                      onClick={() => {
-                        const chart = found.chart;
-                        if (!chart) return;
-                        reveal?.(chart);
-                        // The tab's chart is drawn on the next frame.
-                        requestAnimationFrame(() => showChart(chart));
-                      }}
-                    >
-                      {name}
-                    </button>
-                  </>
+                {found.kind === "cross" && trainers ? (
+                  <a
+                    href="#/trainers/cross/practice"
+                    data-action="coach-trainer"
+                    data-value="cross"
+                    aria-label={name}
+                    title={line}
+                  >
+                    {body}
+                  </a>
+                ) : chart && charts.has(chart) ? (
+                  <button
+                    type="button"
+                    data-action="coach-chart"
+                    data-value={chart}
+                    aria-label={name}
+                    title={line}
+                    onClick={() => {
+                      reveal?.(chart);
+                      // The chosen chart is drawn on the next frame.
+                      requestAnimationFrame(() => showChart(chart));
+                    }}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <p title={line}>
+                    <span data-heard>{line}</span>
+                    <span aria-hidden="true">{body}</span>
+                  </p>
                 )}
               </li>
             );
           })}
         </ol>
-      )}
-      {insights.length > SHOWN && (
-        // The rest of the findings, as the key list and the look board open theirs: one
-        // compact plate, All or Fewer, no count and no fold mark (owner, 2026-12-16).
-        <p data-part="coach-all">
-          <button
-            type="button"
-            data-action="coach-more"
-            data-look="plate"
-            data-size="compact"
-            aria-expanded={all}
-            onClick={() => setAll(!all)}
-          >
-            {all ? words.fewer : words.all}
-          </button>
-        </p>
       )}
     </section>
   );

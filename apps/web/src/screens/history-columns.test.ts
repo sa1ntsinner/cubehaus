@@ -22,7 +22,7 @@ test("distinguish an unavailable window from a DNF, preserving precision", () =>
 });
 
 test.each(["en", "ru"] as const)(
-  "the %s phone sheet keeps annotations and both rolling averages",
+  "the %s list keeps annotations and both rolling averages",
   (lang) => {
     const solves = Array.from({ length: 14 }, (_, index) => ({
       id: String(index),
@@ -52,20 +52,20 @@ test.each(["en", "ru"] as const)(
         onHistory: () => {},
       }),
     );
-    expect(list).toContain(lang === "ru" ? "Все<svg" : "All<svg");
+    expect(list).toContain(
+      `aria-label="${lang === "ru" ? "Все сборки" : "All solves"}"`,
+    );
     const sheet = renderToStaticMarkup(
       createElement(SolveHistory, {
         ...props,
-        detents: "half",
+        phone: true,
         onClose: () => {},
         onRepeat: () => {},
       }),
     );
-    expect(sheet).toContain('data-part="history-handle" aria-expanded="false"');
     expect(sheet).toContain('data-columns="both"');
     expect(sheet).toContain('data-part="history-ao12">12.98');
     expect(sheet).toContain('data-part="history-ao5">12.98');
     expect(sheet).toContain('data-part="history-comment">Pair');
-    expect(sheet).toContain(lang === "ru" ? "Время" : "Time");
   },
 );

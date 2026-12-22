@@ -1,0 +1,318 @@
+{
+  "oll": [
+    {
+      "moves": "R U2 R' R' F R F' U2 R' F R F'",
+      "source": "list29"
+    },
+    {
+      "moves": "F R U R' U' F' f R U R' U' f'",
+      "source": "list29"
+    },
+    {
+      "moves": "y' f R U R' U' f' U' F R U R' U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "y' f R U R' U' f' U F R U R' U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "r' U2 R U R' U r",
+      "source": "list29"
+    },
+    {
+      "moves": "r U2 R' U' R U' r'",
+      "source": "list29"
+    },
+    {
+      "moves": "r U R' U R U2 r'",
+      "source": "list29"
+    },
+    {
+      "moves": "y2 r' U' R U' R' U2 r",
+      "source": "list29"
+    },
+    {
+      "moves": "y R U R' U' R' F R R U R' U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U R' F R F' R U2 R'",
+      "source": "list29"
+    },
+    {
+      "moves": "M R U R' U R U2 R' U M'",
+      "source": "list29"
+    },
+    {
+      "moves": "y' M' R' U' R U' R' U2 R U' M",
+      "source": "list29"
+    },
+    {
+      "moves": "r U' r' U' r U r' F' U F",
+      "source": "list29"
+    },
+    {
+      "moves": "R' F R U R' F' R F U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "r' U' r R' U' R U r' U r",
+      "source": "list29"
+    },
+    {
+      "moves": "r U r' R U R' U' r U' r'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U R' F R F' U2 R' F R F'",
+      "source": "list29"
+    },
+    {
+      "moves": "y R U2 R' R' F R F' U2 M' U R U' r'",
+      "source": "list29"
+    },
+    {
+      "moves": "M U R U R' U' M' R' F R F'",
+      "source": "list29"
+    },
+    {
+      "moves": "r U R' U' M2 U R U' R' U' M'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U R U' R' U R U2 R'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U2 R2 U' R2 U' R2 U' U' R",
+      "source": "list29"
+    },
+    {
+      "moves": "R2 D R' U2 R D' R' U2 R'",
+      "source": "list29"
+    },
+    {
+      "moves": "r U R' U' r' F R F'",
+      "source": "list29"
+    },
+    {
+      "moves": "y F' r U R' U' r' F R",
+      "source": "list29"
+    },
+    {
+      "moves": "y R U2 R' U' R U' R'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U R U2 R'",
+      "source": "list29"
+    },
+    {
+      "moves": "r U R' U' M U R U' R'",
+      "source": "list29"
+    },
+    {
+      "moves": "y R U R' U' R U' R' F' U' F R U R'",
+      "source": "list29"
+    },
+    {
+      "moves": "y2 F U R U2 R' U' R U2 R' U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "R' U' F U R U' R' F' R",
+      "source": "list29"
+    },
+    {
+      "moves": "S R U R' U' R' F R f'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U' R' F R F'",
+      "source": "list29"
+    },
+    {
+      "moves": "y2 R U R2 U' R' F R U R U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U2 R' R' F R F' R U2 R'",
+      "source": "list29"
+    },
+    {
+      "moves": "y2 L' U' L U' L' U L U L F' L' F",
+      "source": "list29"
+    },
+    {
+      "moves": "F R U' R' U' R U R' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U R U' R' U' R' F R F'",
+      "source": "list29"
+    },
+    {
+      "moves": "y L F' L' U' L U F U' L'",
+      "source": "list29"
+    },
+    {
+      "moves": "y R' F R U R' U' F' U R",
+      "source": "list29"
+    },
+    {
+      "moves": "y2 R U R' U R U2 R' F R U R' U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "R' U' R U' R' U2 R F R U R' U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "y R' U' F' U F R",
+      "source": "list29"
+    },
+    {
+      "moves": "f R U R' U' f'",
+      "source": "list29"
+    },
+    {
+      "moves": "F R U R' U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "R' U' R' F R F' U R",
+      "source": "list29"
+    },
+    {
+      "moves": "F' L' U' L U L' U' L U F",
+      "source": "list29"
+    },
+    {
+      "moves": "F R U R' U' R U R' U' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "y2 r U' r2 U r2 U r2 U' r",
+      "source": "list29"
+    },
+    {
+      "moves": "r' U r2 U' r2 U' r2 U r'",
+      "source": "list29"
+    },
+    {
+      "moves": "f R U R' U' R U R' U' f'",
+      "source": "list29"
+    },
+    {
+      "moves": "y2 R' F' U' F U' R U R' U R",
+      "source": "list29"
+    },
+    {
+      "moves": "r' U' R U' R' U R U' R' U2 r",
+      "source": "list29"
+    },
+    {
+      "moves": "r U R' U R U' R' U R U2 r'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U2 R2 U' R U' R' U2 F R F'",
+      "source": "list29"
+    },
+    {
+      "moves": "r U r' U R U' R' U R U' R' r U' r'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U' M' U R U' r'",
+      "source": "list29"
+    }
+  ],
+  "pll": [
+    {
+      "moves": "x R' U R' D2 R U' R' D2 R2 x'",
+      "source": "list29"
+    },
+    {
+      "moves": "x R2 D2 R U R' D2 R U' R x'",
+      "source": "list29"
+    },
+    {
+      "moves": "y x' R U' R' D R U R' D' R U R' D R U' R' D' x",
+      "source": "list29"
+    },
+    {
+      "moves": "y R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R",
+      "source": "list29"
+    },
+    {
+      "moves": "R2 U R' U R' U' R U' R2 D U' R' U R D'",
+      "source": "list29"
+    },
+    {
+      "moves": "R' U' R U D' R2 U R' U R U' R U' R2 D",
+      "source": "list29"
+    },
+    {
+      "moves": "R2 U' R U' R U R' U R2 D' U R U' R' D",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U' D R2 U' R U' R' U R' U R2 D'",
+      "source": "list29"
+    },
+    {
+      "moves": "M2 U' M2 U2 M2 U' M2",
+      "source": "list29"
+    },
+    {
+      "moves": "y R' U L' U2 R U' R' U2 R L",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' F' R U R' U' R' F R2 U' R'",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R'",
+      "source": "list29"
+    },
+    {
+      "moves": "R' U R U' R' F' U' F R U R' F R' F' R U' R",
+      "source": "list29"
+    },
+    {
+      "moves": "y R U' R' U' R U R D R' U' R D' R' U2 R'",
+      "source": "list29"
+    },
+    {
+      "moves": "R' U2 R U2 R' F R U R' U' R' F' R2",
+      "source": "list29"
+    },
+    {
+      "moves": "R U R' U' R' F R2 U' R' U' R U R' F'",
+      "source": "list29"
+    },
+    {
+      "moves": "y2 M2 U M U2 M' U M2",
+      "source": "list29"
+    },
+    {
+      "moves": "y2 M2 U' M U2 M' U' M2",
+      "source": "list29"
+    },
+    {
+      "moves": "R' U R' U' R D' R' D R' U D' R2 U' R2 D R2",
+      "source": "list29"
+    },
+    {
+      "moves": "F R U' R' U' R U R' F' R U R' U' R' F R F'",
+      "source": "list29"
+    },
+    {
+      "moves": "M2 U M2 U M' U2 M2 U2 M'",
+      "source": "list29"
+    }
+  ]
+}

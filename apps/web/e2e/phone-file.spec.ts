@@ -1,12 +1,10 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-// The last times over ao5 and ao12 on a phone (DESIGN.md section 4; owner, 2026-12-12:
-// "only three are visible; it is not even clear one can scroll up"). With more than three
-// solves the list shows three whole lines and the lower part of a fourth, fading into the
-// ground at its top. The whole session rises from them as a sheet (owner, 2026-12-14: "I
-// expected to drag it"): a pull up on the times takes it with the finger to half the
-// screen or the whole of it, a tap over them raises it to half.
+// The last times over ao5 and ao12 on a phone (DESIGN.md sections 4 and 8, *Past solves*):
+// one card, newest first, more of them running off its lower edge. The card itself opens
+// into the whole session: a tap anywhere on it, or a pull up that it follows, and folds
+// back the same way. No half stop, and nothing on the timer moves.
 
 async function phone(
   context: BrowserContext,
@@ -86,7 +84,14 @@ for (const viewport of [
     );
     test.use({ viewport, hasTouch: true, isMobile: true });
 
-    test("three complete solves and a visible shortcut to the session", async ({
+    const share = (page: Page) =>
+      page
+        .locator('dialog[data-part="solve-history"]')
+        .evaluate((element) =>
+          Number(element.style.getPropertyValue("--p") || Number.NaN),
+        );
+
+    test("the card shows three whole times and opens at a tap, a pull and nowhere half way", async ({
       context,
     }) => {
       const { page, main } = await phone(
@@ -96,163 +101,151 @@ for (const viewport of [
       const file = page.locator('main > [data-part="file"]');
       const list = file.locator('[data-part="solves"]');
       const opener = file.locator('[data-action="solves-history"]');
-      await expect(opener).toBeVisible();
-      // All three results are readable, with the shortcut in reach.
-      const { height, row, mask } = await list.evaluate((element) => {
-        const line = element.querySelector("li[data-solve-id]");
+      await expect(opener).toHaveAccessibleName("All solves");
+      const { height, row, first } = await list.evaluate((element) => {
+        const lines = [...element.querySelectorAll("li[data-solve-id]")];
+        const box = element.getBoundingClientRect();
         return {
-          height: element.getBoundingClientRect().height,
-          row: line?.getBoundingClientRect().height ?? 0,
-          mask: getComputedStyle(element).maskImage,
+          height: box.height,
+          row: lines[0]?.getBoundingClientRect().height ?? 0,
+          first:
+            (lines[0]?.getBoundingClientRect().top ?? Number.NaN) - box.top,
         };
       });
-      expect(Math.abs(height - 3 * row)).toBeLessThan(1);
-      expect(mask).toBe("none");
-      // The shortcut sits above the times or beside them in a tight layout.
-      const [grab, column] = await Promise.all([
-        opener.boundingBox(),
-        list.boundingBox(),
-      ]);
-      if (!grab || !column) throw new Error("no box");
-      expect(grab.height).toBeGreaterThanOrEqual(44);
-      expect(grab.width).toBeGreaterThanOrEqual(44);
-      expect(grab.x).toBeGreaterThanOrEqual(0);
-      expect(grab.x + grab.width).toBeLessThanOrEqual(viewport.width);
-      if (await file.evaluate((el) => el.hasAttribute("data-tight"))) {
-        const gap =
-          viewport.width > viewport.height
-            ? grab.x - column.x - column.width
-            : column.x - grab.x - grab.width;
-        expect(gap).toBeGreaterThanOrEqual(-1);
-        expect(Math.abs(grab.y - column.y)).toBeLessThanOrEqual(2);
-      } else {
-        expect(Math.abs(grab.y + grab.height - column.y)).toBeLessThanOrEqual(
-          2,
-        );
-        expect(grab.x).toBeLessThanOrEqual(column.x + 1);
-        expect(grab.x + grab.width).toBeGreaterThanOrEqual(
-          column.x + column.width - 1,
-        );
-      }
-      await expect(opener).toHaveAccessibleName("All solves");
-      await expect(opener).toHaveText("All");
-      await expect(opener.locator("svg")).toBeVisible();
-      // A tap on it raises the whole session to half; leaving goes back to the timer.
-      const at = await centre(opener);
-      await finger(page, at.x, at.y);
+      // The newest at the top, and whole lines only: no figure is cut by the card's edge.
+      expect(Math.abs(first)).toBeLessThan(1);
+      expect(height / row).toBeGreaterThan(1.5);
+      expect(Math.abs(height / row - Math.round(height / row))).toBeLessThan(
+        0.03,
+      );
+      const card = await file.boundingBox();
+      if (!card) throw new Error("no card");
+      expect(card.height).toBeGreaterThanOrEqual(44);
+      expect(card.x + card.width).toBeLessThanOrEqual(viewport.width);
+
       const history = page.locator('dialog[data-part="solve-history"]');
+      const time = main.locator('> [data-part="time"]');
+      const before = await time.boundingBox();
+      const lines = await centre(list);
+      await finger(page, lines.x, lines.y);
       await expect(history).toBeVisible();
-      await expect(history).toHaveAttribute("data-stop", "half");
+      await expect.poll(() => share(page)).toBe(1);
       await expect(main).not.toHaveAttribute("data-inspecting", /.*/);
+      expect(await time.boundingBox()).toEqual(before);
       await page.keyboard.press("Escape");
       await expect(history).toHaveCount(0);
+      expect(await file.boundingBox()).toEqual(card);
       await page.waitForTimeout(400);
-      // A short slow pull up on the times, held as long as a hold to start, opens it at
-      // half too and starts nothing.
-      const times = await centre(list);
-      await finger(page, times.x, times.y, -60, 700);
-      await expect(history).toHaveAttribute("data-stop", "half");
+      // A short slow pull, held as long as a hold to start, opens it too, starts nothing.
+      await finger(page, lines.x, lines.y, -60, 700);
+      await expect.poll(() => share(page)).toBe(1);
       await expect(main).toHaveAttribute("data-phase", /idle|stopped/);
       await expect(main).not.toHaveAttribute("data-inspecting", /.*/);
-      await page.keyboard.press("Escape");
-      await expect(history).toHaveCount(0);
-      await page.waitForTimeout(400);
-      // A tap on a whole line still opens that solve.
-      const newest = list.locator("li[data-newest] [data-action='solve-show']");
-      const line = await centre(newest);
-      await finger(page, line.x, line.y);
-      await expect(
-        page.locator('dialog[data-part="solve-window"]'),
-      ).toBeVisible();
     });
 
-    test("the sheet follows the finger: up to the top, a tap on its handle, down and away", async ({
+    test("it follows the finger, turns round half way, and folds back on a pull down", async ({
       context,
     }) => {
-      test.skip(viewport.width > viewport.height, "a portrait sheet");
       const { page, main } = await phone(
         context,
         "/?state=event-333&rows=40&lang=en",
       );
-      const list = page.locator(
-        'main > [data-part="file"] > [data-part="solves"]',
-      );
+      const file = page.locator('main > [data-part="file"]');
       const history = page.locator('dialog[data-part="solve-history"]');
-      const top = () =>
-        history.evaluate((element) =>
-          Number.parseFloat(
-            getComputedStyle(element).getPropertyValue("--top"),
-          ),
-        );
-      // Under the finger the sheet's edge follows it.
+      const card = await file.boundingBox();
+      if (!card) throw new Error("no card");
       const cdp = await page.context().newCDPSession(page);
-      const from = await centre(list);
-      const touch = (
-        type: "touchStart" | "touchMove" | "touchEnd",
-        y: number,
-      ) =>
+      const x = card.x + card.width / 2;
+      const from = card.y + 24;
+      const touch = (type: "touchStart" | "touchMove" | "touchEnd", y = 0) =>
         cdp.send("Input.dispatchTouchEvent", {
           type,
-          touchPoints: type === "touchEnd" ? [] : [{ x: from.x, y, id: 1 }],
+          touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
         });
-      await touch("touchStart", from.y);
-      for (let y = from.y - 12; y >= from.y - 240; y -= 12) {
-        await touch("touchMove", y);
-        await page.waitForTimeout(16);
+      await touch("touchStart", from);
+      const pulled = Math.round(card.y / 2);
+      for (let y = 12; y <= pulled; y += 12) {
+        await touch("touchMove", from - y);
+        await page.waitForTimeout(12);
       }
+      await touch("touchMove", from - pulled);
       await expect(history).toBeVisible();
-      await page.waitForTimeout(100);
-      expect(Math.abs((await top()) - (from.y - 240 - 20))).toBeLessThan(4);
-      // Held still and let go: it settles at the nearest stop, half the screen.
+      await expect.poll(() => share(page)).toBeCloseTo(0.5, 1);
+      // Its upper edge moved exactly as far as the finger.
+      const edge = await history.evaluate((element) =>
+        Number.parseFloat(element.style.getPropertyValue("--cut-t")),
+      );
+      expect(Math.abs(edge - (card.y - pulled))).toBeLessThan(2);
+      // Back down to where it began and let go: it folds, the timer as it was.
+      for (let y = pulled; y >= 0; y -= 12) {
+        await touch("touchMove", from - y);
+        await page.waitForTimeout(12);
+      }
       await page.waitForTimeout(120);
-      await touch("touchEnd", 0);
-      await expect(history).toHaveAttribute("data-stop", "half");
-      await expect.poll(top).toBeCloseTo(viewport.height / 2, 0);
-      // A tap on the handle takes it to the top, and the lines scroll there.
-      const handle = history.locator('[data-part="history-handle"]');
-      const grip = await centre(handle);
-      await finger(page, grip.x, grip.y);
-      await expect(history).toHaveAttribute("data-stop", "full");
-      await expect.poll(top).toBeLessThan(4);
-      // A flick down on the handle puts it away, back to the timer at rest.
-      const down = await centre(handle);
-      await finger(page, down.x, down.y, 500, 90);
+      await touch("touchEnd");
       await expect(history).toHaveCount(0);
       await expect(main).toHaveAttribute("data-phase", /idle|stopped/);
+
+      // Open, a pull down from the newest line folds it; the list itself scrolls.
+      await page.waitForTimeout(400);
+      await finger(page, x, from);
+      await expect.poll(() => share(page)).toBe(1);
+      const row = history.locator("li[data-solve-id]").first();
+      const at = await centre(row);
+      await finger(page, at.x, at.y, 180, 160);
+      await expect(history).toHaveCount(0);
+      expect(await file.boundingBox()).toEqual(card);
     });
 
-    test("with less motion asked for, it stands at its stops at once", async ({
+    test("folded from far down the list it still ends on the newest times", async ({
       context,
     }) => {
-      test.skip(viewport.width > viewport.height, "a portrait sheet");
+      const { page } = await phone(
+        context,
+        "/?state=event-333&rows=40&lang=en",
+      );
+      const file = page.locator('main > [data-part="file"]');
+      const history = page.locator('dialog[data-part="solve-history"]');
+      const at = await centre(file);
+      await finger(page, at.x, at.y);
+      await expect.poll(() => share(page)).toBe(1);
+      const scroller = history.locator('[data-part="history-scroll"]');
+      await scroller.evaluate((element) => {
+        element.scrollTop = 900;
+      });
+      const shut = history.locator('[data-action="dialog-close"]');
+      const mark = await centre(shut);
+      await finger(page, mark.x, mark.y);
+      await expect(history).toHaveCount(0);
+      await expect(file.locator("li[data-newest]")).toBeInViewport();
+    });
+
+    test("with less motion asked for it is open and folded at once", async ({
+      context,
+    }) => {
       const { page } = await phone(
         context,
         "/?state=event-333&rows=40&lang=en",
       );
       await page.emulateMedia({ reducedMotion: "reduce" });
-      const opener = page.locator(
-        'main > [data-part="file"] > [data-action="solves-history"]',
-      );
-      const at = await centre(opener);
+      const at = await centre(page.locator('main > [data-part="file"]'));
       await finger(page, at.x, at.y);
       const history = page.locator('dialog[data-part="solve-history"]');
-      await expect(history).toHaveAttribute("data-stop", "half");
-      expect(
-        await history.evaluate((element) =>
-          getComputedStyle(element).getPropertyValue("--top"),
-        ),
-      ).toBe(`${viewport.height / 2}px`);
-      // A tap on the dimmed timer puts it away.
-      await finger(page, viewport.width / 2, 40);
+      await expect(history).toBeVisible();
+      expect(await share(page)).toBe(1);
+      const mark = await centre(
+        history.locator('[data-action="dialog-close"]'),
+      );
+      await finger(page, mark.x, mark.y);
       await expect(history).toHaveCount(0);
     });
 
-    test("three solves or fewer: no fade and no sheet", async ({ context }) => {
-      const { page } = await phone(context, "/?state=event-333&rows=3&lang=en");
+    test("a short session has the same card, whole", async ({ context }) => {
+      const { page } = await phone(context, "/?state=event-333&rows=2&lang=en");
       const file = page.locator('main > [data-part="file"]');
-      await expect(file.locator("li[data-solve-id]")).toHaveCount(3);
+      await expect(file.locator("li[data-solve-id]")).toHaveCount(2);
       await expect(file.locator('[data-action="solves-history"]')).toHaveCount(
-        0,
+        1,
       );
       expect(
         await file
@@ -262,9 +255,9 @@ for (const viewport of [
     });
   });
 
-// The compact shortcut beside the results remains tappable at 320px.
+// The smallest phone keeps the card clear of the timer.
 for (const viewport of [{ width: 320, height: 568 }])
-  test(`a phone at ${viewport.width}×${viewport.height}: three lines and a shortcut clear of the timer`, async ({
+  test(`a phone at ${viewport.width}×${viewport.height}: the card is whole, clear of the timer, and opens`, async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -276,22 +269,14 @@ for (const viewport of [{ width: 320, height: 568 }])
     const file = page.locator('main > [data-part="file"]');
     await expect(file).toHaveAttribute("data-more", "");
     const button = file.locator('[data-action="solves-history"]');
-    await expect(button).toBeVisible();
-    const rect = await button.boundingBox();
+    const rect = await file.boundingBox();
+    const time = await page.locator('main > [data-part="time"]').boundingBox();
     expect(rect?.width).toBeGreaterThanOrEqual(44);
     expect(rect?.height).toBeGreaterThanOrEqual(44);
-    const { height, row, mask } = await file
-      .locator('[data-part="solves"]')
-      .evaluate((element) => ({
-        height: element.getBoundingClientRect().height,
-        row:
-          element.querySelector("li[data-solve-id]")?.getBoundingClientRect()
-            .height ?? 0,
-        mask: getComputedStyle(element).maskImage,
-      }));
-    expect(Math.abs(height - 3 * row)).toBeLessThan(1);
-    expect(mask).toBe("none");
-    await button.tap();
+    expect(rect?.y ?? 0).toBeGreaterThanOrEqual(
+      (time?.y ?? 0) + (time?.height ?? 0) - 1,
+    );
+    await button.tap({ position: { x: 20, y: 20 } });
     await expect(
       page.locator('dialog[data-part="solve-history"]'),
     ).toBeVisible();

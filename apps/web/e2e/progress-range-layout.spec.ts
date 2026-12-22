@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { choose } from "./helpers";
 
 // The range of the trend on Progress, and a picked point's solves. Named to end in
 // `layout.spec.ts`, so WebKit runs it too (playwright.config.ts).
 
-const range = (page: Page, value: string) =>
-  page.locator(`[data-action="progress-range"][data-value="${value}"]`);
+const range = (page: Page) =>
+  page.locator('button[data-action="progress-range"]');
 const trend = (page: Page) => page.locator('[data-part="progress-trend"]');
 const averageWindow = (page: Page) =>
   page.locator('dialog[data-part="average-window"]');
@@ -24,26 +25,16 @@ test.describe("on a phone", () => {
     }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(big("ru"));
-      await expect(range(page, "last100")).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
-      await expect(range(page, "last100")).toHaveText("100 сборок");
+      await expect(range(page)).toHaveAttribute("data-value", "last100");
+      await expect(range(page)).toContainText("100 сборок");
       // Nothing in the last 30 days: that one cannot be chosen.
-      await expect(range(page, "days30")).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
-      // The whole choice on the screen, no word cut.
-      for (const value of ["last100", "days30", "all"]) {
-        const box = await range(page, value).boundingBox();
-        expect(box && box.x + box.width).toBeLessThanOrEqual(width);
-        expect(
-          await range(page, value).evaluate(
-            (element) => element.scrollWidth <= element.clientWidth,
-          ),
-        ).toBe(true);
-      }
+      await range(page).tap();
+      await expect(
+        page.locator('[role="option"]').filter({ hasText: "30 дней" }),
+      ).toHaveAttribute("aria-disabled", "true");
+      await range(page).press("Escape");
+      const plate = await range(page).boundingBox();
+      expect(plate && plate.x + plate.width).toBeLessThanOrEqual(width);
 
       // A tap on the line picks a point; its readout opens that average's solves.
       const svg = trend(page).locator("svg");
@@ -86,10 +77,10 @@ test.describe("on a phone", () => {
       await expect(point).toHaveCSS("outline-style", "none");
 
       // All of it, kept on this device.
-      await range(page, "all").tap();
-      await expect(range(page, "all")).toHaveAttribute("aria-checked", "true");
+      await choose(range(page), "all");
+      await expect(range(page)).toHaveAttribute("data-value", "all");
       await page.reload();
-      await expect(range(page, "all")).toHaveAttribute("aria-checked", "true");
+      await expect(range(page)).toHaveAttribute("data-value", "all");
     });
 });
 

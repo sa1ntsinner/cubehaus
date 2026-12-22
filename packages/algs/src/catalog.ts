@@ -18,12 +18,19 @@ export type Variant = {
     | `list${number}`
     | "cc0"
     | "search"
+    | "regrip"
     | "personal"
     | "offset";
   retired: boolean;
   requires: Slot[];
   // Turns from the canonical pair letters to this execution.
   setup?: number;
+  /** A verified alternative to undoing the writing, at its own angle. */
+  setupMoves?: string;
+  /** Position within the reference list for this slot and case. */
+  sourceRank?: number;
+  /** A direct observation of this writing, even if a search found it first. */
+  listed?: boolean;
   comparison?: { plain: string; auf: number; savedSeconds: number };
   keyhole?: Slot;
   offset?: string;
@@ -33,7 +40,12 @@ export type Variant = {
   partner?: { piece: string; faces: string };
   pseudo?: { piece: string; faces: string };
 };
-export type Family = { id: string; variants: Variant[] };
+export type Family = {
+  sourceCount?: number;
+  id: string;
+  canonicalId?: string;
+  variants: Variant[];
+};
 export type Entry = {
   id: string;
   key: string;
@@ -48,6 +60,9 @@ export type Entry = {
   };
   recognise: TrainerCaseData["recognise"];
   preferred: string;
+  /** Fixed layer picture. Changing the default must not change saved AUFs. */
+  pictureMoves?: string;
+  setups?: string[];
   families: Family[];
   related?: string[];
   mirror?: string;

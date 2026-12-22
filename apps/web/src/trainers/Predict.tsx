@@ -15,6 +15,7 @@ import {
   type PredictTask,
   predictTask,
 } from "./prediction";
+import { Foot, Room } from "./Round";
 import { SideView } from "./SideView";
 import {
   chance,
@@ -188,29 +189,34 @@ export function Predict({ app, view, t }: TrainerProps) {
       data-phase={said === null ? "ask" : right ? "right" : "wrong"}
       data-test-answer={TEST ? shown.answer : undefined}
     >
-      <div data-part="tr-look" data-after={said === null ? undefined : ""}>
-        <SideView
-          view={shown.view}
-          faces={faces}
-          label={p.before(shown.oll.label)}
-        />
-        {said !== null && (
+      <Room>
+        <div data-part="tr-look" data-after={said === null ? undefined : ""}>
           <SideView
-            view={shown.after}
+            view={shown.view}
             faces={faces}
-            label={p.after(shown.pll.label)}
+            label={p.before(shown.oll.label)}
           />
-        )}
-      </div>
-      <p data-part="tr-predict-alg">
-        <span data-part="tr-predict-case">{shown.oll.label}</span>{" "}
-        <span data-part="tr-predict-moves">{shown.shown}</span>
-      </p>
-      <p data-part="tr-said" role="status">
-        {said === null
-          ? p.ask
-          : (right ? p.right : p.wrong)(shown.pll.label, p.said[shown.answer])}
-      </p>
+          {said !== null && (
+            <SideView
+              view={shown.after}
+              faces={faces}
+              label={p.after(shown.pll.label)}
+            />
+          )}
+        </div>
+        <p data-part="tr-predict-alg">
+          <span data-part="tr-predict-case">{shown.oll.label}</span>{" "}
+          <span data-part="tr-predict-moves">{shown.shown}</span>
+        </p>
+        <p data-part="tr-said" role="status">
+          {said === null
+            ? p.ask
+            : (right ? p.right : p.wrong)(
+                shown.pll.label,
+                p.said[shown.answer],
+              )}
+        </p>
+      </Room>
       {/* The three answers stay after one is given, marked as Recognise marks its
           plates: the right one in `pb`, a wrong one chosen in `error`; the others step
           back. */}
@@ -252,13 +258,18 @@ export function Predict({ app, view, t }: TrainerProps) {
         </button>
       )}
       {said === null && <p data-part="tr-keys">{p.keys}</p>}
-      <ProgressLine
-        attempts={attempts}
-        t={t}
-        say={(figures) => [
-          t.rightRate(figures.rate),
-          ...(figures.ms === null ? [] : [t.median(figures.ms)]),
-        ]}
+      <Foot
+        label={t.setUp}
+        figures={
+          <ProgressLine
+            attempts={attempts}
+            t={t}
+            say={(figures) => [
+              t.rightRate(figures.rate),
+              ...(figures.ms === null ? [] : [t.median(figures.ms)]),
+            ]}
+          />
+        }
       />
     </section>
   );

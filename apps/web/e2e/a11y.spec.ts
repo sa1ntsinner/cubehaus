@@ -394,6 +394,8 @@ test("with reduced motion nothing animates longer than a frame", async ({
       document.getAnimations().flatMap((a) => {
         const timing = a.effect?.getComputedTiming();
         const duration = Number(timing?.duration ?? 0);
+        // A wait, not a motion: the words of a slow scramble are held back, then shown.
+        if ((a as CSSAnimation).animationName === "scramble-wait") return [];
         return duration > 1
           ? [
               `${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "script"} ${duration}`,
@@ -455,6 +457,11 @@ test("Escape leaves Progress, Settings and Algorithms and the timer takes the ke
     await page.keyboard.press("Tab");
     expect((await focusState(page)).tag, heading).not.toBe("body");
     await page.keyboard.press("Escape");
+    if (link === "train") {
+      // The algorithms stand on Practice.
+      await expect(page.locator("h1")).toHaveText("Practice");
+      await page.keyboard.press("Escape");
+    }
     await ready(page);
     // On the timer itself, so Space times the next solve at once.
     await expect(page.locator("[data-timer-surface]")).toBeFocused();
@@ -491,7 +498,9 @@ test("a case opened from the keyboard closes on Escape onto its tile", async ({
   await expect(page.locator('[data-part="train-case"] h2')).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(tile).toBeFocused();
-  // A second Escape leaves Algorithms.
+  // A second Escape leaves Algorithms for Practice, a third for the timer.
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/#\/trainers$/);
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#\/$/);
 });
@@ -502,7 +511,7 @@ test("the page title follows the screen and language", async ({ page }) => {
   // The trainer is on by default; a stored Off sends its links back to the timer.
   await expect(page.locator('[data-action="train"]')).toHaveCount(1);
   await expect(page.locator('[data-action="trainers"]')).toHaveCount(1);
-  await page.goto("/#/settings/timer");
+  await page.goto("/#/settings/look/shown");
   await choose(page.locator("#setting-algorithms"), "off");
   await page.goto("/#/train/pll/learn");
   await expect(page).toHaveURL(/#\/$/);

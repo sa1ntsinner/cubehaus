@@ -116,7 +116,7 @@ dialog[data-part="keys-help"] {
 }
 [data-part="keys-board"] [data-state="used"] rect {
   fill: transparent;
-  stroke: var(--on-line);
+  stroke: color-mix(in srgb, var(--ink) 70%, var(--ground));
 }
 [data-part="keys-board"] [data-state="used"] text {
   fill: var(--ink);

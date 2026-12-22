@@ -1,10 +1,10 @@
 /**
- * A finger that takes the phone's last times and pulls them up (DESIGN.md section 8, *The
- * whole session on a phone*). The pull starts on the strip, before the whole session's
- * sheet exists: this module keeps the finger from its first touch, says when it has gone
- * up far enough to be a pull (`onClaim`, which opens the sheet), and hands its moves to
- * the sheet once the sheet has mounted (`takeGrab`). Moves made in between (the sheet's
- * code still loading) are kept, so the sheet starts where the finger is, not where it was.
+ * A finger that takes a phone's card of last times and pulls it up (DESIGN.md section 8,
+ * *Past solves*). The pull starts on the card, before the list it opens into exists: this
+ * module keeps the finger from its first touch, says when it has gone up far enough to be a
+ * pull (`onClaim`, which opens the list), and hands its moves over once the list has
+ * mounted (`takeGrab`). Moves made in between (its code still loading) are kept, so the
+ * list starts where the finger is, not where it was.
  */
 
 /** How far a finger moves before a pull is a pull and not a tap. */
@@ -28,13 +28,13 @@ export interface Grab {
   history: GrabSample[];
   /** When the finger lifted (`stampOf`), once it has. */
   endedAt?: number | undefined;
-  /** Set by the sheet that takes the pull over. */
+  /** Set by the list that takes the pull over. */
   onMove?: ((y: number) => void) | undefined;
   onEnd?: ((cancelled: boolean, at: number) => void) | undefined;
 }
 
 let current: Grab | null = null;
-/** The claimed pull, until the sheet takes it: it may have ended before the sheet came. */
+/** The claimed pull, until the list takes it: it may have ended before the list came. */
 let handed: Grab | null = null;
 let claim: (() => void) | null = null;
 let startX = 0;
@@ -97,7 +97,7 @@ function finish(cancelled: boolean, at = performance.now()) {
 }
 
 /**
- * Keeps a finger that came down on the strip; `onClaim` runs once it has gone up far
+ * Keeps a finger that came down on the card; `onClaim` runs once it has gone up far
  * enough to be a pull. A finger already kept, or a second one, ends the first.
  */
 export function startGrab(event: TouchEvent, onClaim: () => void): void {
@@ -123,8 +123,8 @@ export function startGrab(event: TouchEvent, onClaim: () => void): void {
 }
 
 /**
- * The claimed pull, for the sheet that opened on it, once: it may still be under way or
- * have ended (`ended`) while the sheet was on its way. Null when there is none.
+ * The claimed pull, for the list that opened on it, once: it may still be under way or
+ * have ended (`ended`) while the list was on its way. Null when there is none.
  */
 export function takeGrab(): Grab | null {
   const grab = handed;

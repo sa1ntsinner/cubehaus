@@ -221,6 +221,7 @@ export function SessionSwitch({
       ref={dialog}
       tabIndex={-1}
       data-part="switch"
+      data-level=""
       data-no-timer
       data-searching={searching || undefined}
       data-purpose="move"

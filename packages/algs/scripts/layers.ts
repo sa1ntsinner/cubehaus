@@ -10,7 +10,7 @@ import { LAST_SLOT_KEYS } from "@cubehaus/scramble/last-slot";
 import type { KPattern } from "cubing/kpuzzle";
 import type { Entry } from "../src/catalog";
 import { exactSearch } from "../src/exact-search";
-import { familyId } from "../src/family";
+import { storedFamilyId } from "../src/family";
 import { fullOf } from "../src/last-slot";
 import { counts, inserts, type LayerSet, projection } from "../src/layer-key";
 import { loadTrainerSet } from "../src/load-set";
@@ -100,7 +100,7 @@ for (const set of Object.keys(counts) as LayerSet[]) {
         projection(set, solved.applyAlg(inverse(moves))) !== key
       )
         throw Error(`${set} ${key} ${moves}`);
-      const id = familyId(moves);
+      const id = storedFamilyId(moves);
       let family = families.find((f) => f.id === id);
       if (!family) {
         family = { id, variants: [] };

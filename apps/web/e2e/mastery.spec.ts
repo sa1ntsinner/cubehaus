@@ -46,8 +46,7 @@ test("the results say of each case where it stands and why", async ({
 }) => {
   await page.goto(at("train-mastery"));
   await expect(part(page, "train-picture").locator("svg")).toBeVisible();
-  // The pool's count is the way in; R is its key.
-  await expect(action(page, "train-results")).toContainText("2 of 6");
+  // The results stand in the drill's panel; R is their key.
   await page.keyboard.press("KeyR");
   const table = part(page, "results-table");
   await expect(table).toBeVisible();
@@ -114,7 +113,6 @@ test("the drill asks only for what is not done, and says when the pool is", asyn
 }) => {
   await openDatedDrill(page, "train-mastery-last");
   await page.clock.pauseAt(new Date(2026, 10, 22, 12, 0, 2));
-  await expect(action(page, "train-results")).toContainText("5 of 6");
   const drill = part(page, "train-drill");
   const shown = drill.and(page.locator('[data-phase="shown"]'));
   const end = page.locator('[data-part="train-empty"][data-done]');
@@ -144,6 +142,13 @@ test("the drill asks only for what is not done, and says when the pool is", asyn
   await expect(drill).toHaveAttribute("data-phase", "shown");
 });
 
+async function openResults(page: Page) {
+  await action(page, "tr-setup").click();
+  await page
+    .locator('[data-part="tr-setup-panel"] [data-action="train-results"]')
+    .click();
+}
+
 async function openDatedDrill(page: Page, state: string) {
   // Open the seeded database before replacing the page's clock.
   await page.goto(at(state).replace("/drill", "/learn"));
@@ -156,7 +161,7 @@ test("results update at local midnight without leaving the drill", async ({
   page,
 }) => {
   await openDatedDrill(page, "train-mastery");
-  await action(page, "train-results").click();
+  await openResults(page);
   const attempts = row(page, "Aa").locator('td[data-column="attempts"]');
   await expect(attempts).toHaveText("2 / 6");
   await page.clock.fastForward(13 * 60 * 60 * 1000);
@@ -247,8 +252,8 @@ test.describe("on a phone", () => {
       const drill = part(page, "train-drill");
       await expect(drill).toHaveAttribute("data-phase", "shown");
       await holdAndLift(page);
-      // Every control the stage holds stands somewhere under the finger while the clock
-      // runs, unseen; the time and an empty point of the stage too.
+      // The stop plate, any control the stage holds, an empty point of the stage and one
+      // where the head's controls stood a moment ago.
       const points = await page.evaluate(() => {
         const stage = document.querySelector('[data-part="train-drill"]');
         if (!stage) return [];
@@ -257,10 +262,11 @@ test.describe("on a phone", () => {
           return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         };
         return [
-          ...[...stage.querySelectorAll("button")]
+          ...[...stage.querySelectorAll('button, [data-part="tr-press"]')]
             .filter((each) => each.getBoundingClientRect().width > 2)
             .map(middle),
           middle(stage),
+          { x: innerWidth - 40, y: stage.getBoundingClientRect().y + 24 },
         ].filter(({ y }) => y > 0 && y < innerHeight);
       });
       expect(points.length).toBeGreaterThan(2);
@@ -296,7 +302,7 @@ test.describe("on a phone", () => {
       await page.goto(at("train-mastery"));
       await expect(part(page, "train-picture").locator("svg")).toBeVisible();
       const results = page.locator('dialog[data-part="train-results"]');
-      await action(page, "train-results").tap();
+      await openResults(page);
       await expect(results).toBeVisible();
       await page.waitForTimeout(500);
       const y = size.height / 2;
@@ -315,7 +321,7 @@ test.describe("on a phone", () => {
         "shown",
       );
       // The way back does the same.
-      await action(page, "train-results").tap();
+      await openResults(page);
       await expect(results).toBeVisible();
       await results.locator('[data-action="dialog-close"]').tap();
       await expect(results).toHaveCount(0);
@@ -329,7 +335,7 @@ test.describe("on a phone", () => {
       await page.setViewportSize(size);
       await page.goto(at("train-mastery", "ru"));
       await expect(part(page, "train-picture").locator("svg")).toBeVisible();
-      await action(page, "train-results").tap();
+      await openResults(page);
       const results = page.locator('dialog[data-part="train-results"]');
       await expect(results).toBeVisible();
       await page.waitForTimeout(600);

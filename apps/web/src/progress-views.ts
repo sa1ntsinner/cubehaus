@@ -1,11 +1,12 @@
 import type { ResultKind } from "@cubehaus/core";
-import { pbHistory, quantile } from "@cubehaus/stats";
+import { quantile } from "@cubehaus/stats";
 import { dateFormat } from "./intl";
+import { HEAT_SHARE } from "./progress-chart";
 
 /**
  * The views of Progress that are counted over the whole scope in the worker: how the
- * results spread, when in the day and the week they were made, how a sitting warms up,
- * how steady the solves are and how the single best fell. Everything here is one pass
+ * results spread, when in the day and the week they were made, how a sitting warms up
+ * and how steady the solves are. Everything here is one pass
  * (or one sort) over the series, so 100,000 solves stay a few milliseconds.
  */
 
@@ -28,6 +29,8 @@ export type ProgressSpread = {
   mean: number;
   /** The round barrier just under the median, and the share of results under it. */
   under: { limit: number; share: number } | null;
+  /** The times its colours run between (progress-chart.ts, `heatBounds`'s shares). */
+  heat: readonly [number, number];
 };
 
 export type ProgressViews = {
@@ -49,8 +52,6 @@ export type ProgressViews = {
   } | null;
   /** The standard deviation of the last `window` solves, over the solves. */
   steady: { window: number; points: { index: number; value: number }[] } | null;
-  /** Every single that was a personal best when it was made, oldest first. */
-  records: { index: number; startedAt: number; value: number }[];
 };
 
 const DAY_MS = 86_400_000;
@@ -62,7 +63,6 @@ const SITTINGS_LEAST = 5;
 const SLOT_LEAST = 3;
 const SPREAD_LEAST = 10;
 const STEADY_POINTS = 240;
-const RECORDS_KEPT = 300;
 
 const timeSteps = [
   10, 20, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10_000, 15_000, 30_000,
@@ -121,6 +121,11 @@ export function spreadOf(
     else over++;
   }
   const median = quantile(sorted, 0.5);
+  // The colours run between the same shares of the results as the trend's do.
+  const heat = [
+    quantile(sorted, HEAT_SHARE),
+    quantile(sorted, 1 - HEAT_SHARE),
+  ] as const;
   const limit = Math.floor(median / step) * step;
   const below = lowerBound(sorted, limit);
   return {
@@ -135,6 +140,7 @@ export function spreadOf(
     median,
     mean: sum / count,
     under: below > 0 ? { limit, share: below / count } : null,
+    heat,
   };
 }
 
@@ -359,16 +365,6 @@ export function progressViews(
   }
 
   const spread = spreadOf(recent, opts.kind);
-  const records =
-    opts.kind === "multi"
-      ? []
-      : pbHistory(values)
-          .slice(-RECORDS_KEPT)
-          .map((index) => ({
-            index,
-            startedAt: startedAt[index] as number,
-            value: values[index] as number,
-          }));
   return {
     period,
     periods,
@@ -377,6 +373,5 @@ export function progressViews(
     weekdays,
     warm: timed ? warmOf(recent, recentAt) : null,
     steady: timed ? steadyOf(values) : null,
-    records,
   };
 }

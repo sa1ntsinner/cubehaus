@@ -116,7 +116,8 @@ const screens: Screen[] = [
     open: async (page) => {
       await page.goto(at("train-mastery", "&phone#/train/pll/drill"));
       await expect(part(page, "train-picture").locator("svg")).toBeVisible();
-      await page.locator('[data-action="train-results"]').first().click();
+      await page.locator('[data-action="tr-setup"]').click();
+      await page.locator('[data-action="train-results"]').click();
       await page
         .locator('[data-verdict="learning"] [data-action="results-why"]')
         .first()
@@ -156,13 +157,25 @@ const screens: Screen[] = [
       await expect(part(page, "train-set-sheet")).toBeVisible();
     },
   },
-  ...(["session", "timer", "look", "keys", "data", "more"] as const).map(
+  ...(
+    [
+      "timer",
+      "timer/device",
+      "look",
+      "look/shown",
+      "look/sizes",
+      "keys",
+      "data",
+      "data/about",
+    ] as const
+  ).map(
     (section): Screen => ({
       name: `settings, ${section}`,
-      size: section === "more" ? phone : undefined,
       open: async (page) => {
         await page.goto(at("settings", `#/settings/${section}`));
-        await expect(page.locator("h1")).toHaveText("Settings");
+        await expect(page.locator("h1")).toHaveText(
+          section.includes("/") ? /./ : "Settings",
+        );
       },
     }),
   ),
@@ -254,7 +267,7 @@ const screens: Screen[] = [
     size: phone,
     open: async (page) => {
       await page.goto(at("progress", "#/progress"));
-      await page.locator('[data-action="progress-details"]').click();
+      await page.locator('[data-action="progress-more"]').click();
       await page
         .locator('[data-part="progress-calendar"]')
         .scrollIntoViewIfNeeded();
@@ -265,7 +278,6 @@ const screens: Screen[] = [
     name: "progress, a target",
     open: async (page) => {
       await page.goto(at("progress-target", "#/progress"));
-      await page.locator('[data-action="progress-details"]').click();
       await expect(part(page, "progress-target")).toBeVisible();
     },
   },
@@ -416,8 +428,11 @@ const screens: Screen[] = [
     size: phone,
     open: async (page) => {
       await page.goto(trainer("pll"));
+      await page.locator('[data-action="tr-setup"]').click();
       await page.locator('[data-action="tr-pll-group"]').click();
       await page.locator('[role="option"][data-value="block-outside"]').click();
+      await page.keyboard.press("Escape");
+      await expect(part(page, "tr-setup-panel")).toBeHidden();
       const task = page.locator(
         '[data-part="tr-task"][data-group="block-outside"][data-phase="ask"]',
       );
@@ -460,6 +475,7 @@ const screens: Screen[] = [
       await expect(
         page.locator('[data-part="tr-task"][data-phase="ready"]'),
       ).toBeVisible({ timeout: 60_000 });
+      await page.locator('[data-action="tr-setup"]').click();
       await page.locator('[data-action="tr-limit"]').click();
       await expect(page.locator('[data-part="choice-list"]')).toBeVisible();
     },

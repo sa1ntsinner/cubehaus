@@ -11,12 +11,18 @@ import {
   loadBase,
   loadLayer,
   type PersonalSet,
+  ranked,
   scoringSet,
 } from "./base";
 import { patternKey, pictureSetup, readKey, size } from "./classify";
 import { scoreExecution } from "./execution";
 import { closeFrame, fixedFrame } from "./family";
-import { counts, type LayerSet, layerSetup, projection } from "./layer-key";
+import {
+  alignedProjection,
+  counts,
+  type LayerSet,
+  layerSetup,
+} from "./layer-key";
 import {
   canonical,
   inverse,
@@ -161,23 +167,9 @@ function pictureCosts(set: PersonalSet, c: Entry, free: Slot[]) {
   const cache = prices.get(c) ?? new Map<string, number[]>();
   const found = cache.get(key);
   if (found) return found;
-  const costs: number[] = [];
-  for (const f of c.families) {
-    let best = Infinity;
-    for (const v of f.variants) {
-      if (v.retired || !v.requires.every((s) => free.includes(s))) continue;
-      // A written U setup is scored as part of the word by ranked().
-      const seconds = v.auf
-        ? scoreExecution(`${turns[v.auf]} ${v.moves}`, {
-            set: scoringSet(set),
-            before: 0,
-            after: 0,
-          }).seconds
-        : v.seconds;
-      best = Math.min(best, seconds);
-    }
-    if (Number.isFinite(best)) costs.push(best);
-  }
+  // The paste rank compares execution time even when the catalogue is
+  // ordered by independent listings. Compare the same family winners.
+  const costs = ranked(scoringSet(set), c, "fast", free).map((r) => r.cost);
   costs.sort((a, b) => a - b);
   cache.set(key, costs);
   prices.set(c, cache);
@@ -216,9 +208,10 @@ async function inspect(word: string) {
   ) {
     if (auf < 0) return;
     const profile = scoringSet(set);
+    const listed = c.families[0]?.sourceCount !== undefined;
     const { seconds } = scoreExecution(
-      [turns[auf], moves].filter(Boolean).join(" "),
-      { set: profile, before: 0, after: 0 },
+      listed ? moves : [turns[auf], moves].filter(Boolean).join(" "),
+      { set: profile, before: listed ? auf : 0, after: 0 },
     );
     const base = pictureCosts(set, c, requires);
     matches.push({
@@ -309,14 +302,14 @@ async function inspect(word: string) {
     }
     if (cross && done.length >= 3)
       for (const db of await layers) {
-        const key = projection(db.set, pattern);
+        const key = alignedProjection(db.set, pattern);
         const c = key && db.byKey(key);
         if (c)
           add(
             db.set,
             c,
             held,
-            await layerSetup(db.set, c.preferred, held),
+            await layerSetup(db.set, c.pictureMoves ?? c.preferred, held),
             db.set === "zbll" ? undefined : "FR",
           );
       }

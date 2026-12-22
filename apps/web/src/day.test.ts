@@ -1,12 +1,6 @@
 import { distribution } from "@cubehaus/stats";
 import { expect, test } from "vitest";
-import {
-  dailyMedians,
-  dailyTotals,
-  localDayKey,
-  practiceVolume,
-  totalOn,
-} from "./day";
+import { dailyMedians, dailyTotals, localDayKey, totalOn } from "./day";
 
 test("Berlin local midnight near the spring daylight-saving change", () => {
   const zone = "Europe/Berlin";
@@ -100,23 +94,4 @@ test("daily medians read only the last 90 civil days and skip DNFs", () => {
     { day: "2026-01-02", medianMs: 13000, finiteCount: 2 },
     { day: "2026-04-01", medianMs: 10500, finiteCount: 2 },
   ]);
-});
-
-test("practice volume ends at the last recorded day and keeps gaps across DST", () => {
-  const at = Float64Array.from(
-    ["2026-03-01", "2026-03-04", "2026-03-28", "2026-03-30", "2026-03-30"],
-    (day) => Date.parse(`${day}T12:00Z`),
-  );
-  const totals = dailyTotals(
-    at,
-    new Float64Array([12, 13, 14, Infinity, 15]),
-    "Europe/Berlin",
-  );
-  const bars = practiceVolume(totals);
-  expect(bars).toHaveLength(28);
-  expect(bars.at(0)?.day).toBe("2026-03-03");
-  expect(bars.at(-2)).toEqual({ day: "2026-03-29", count: 0 });
-  expect(bars.at(-1)).toEqual({ day: "2026-03-30", count: 2 });
-  expect(bars.reduce((sum, b) => sum + b.count, 0)).toBe(4);
-  expect(practiceVolume([])).toEqual([]);
 });

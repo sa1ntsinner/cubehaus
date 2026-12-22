@@ -29,6 +29,8 @@ import { callsOn, inspectionClock, nextLimit } from "./inspection";
 import { crossAttempt, LOG } from "./log";
 import { MovesField } from "./MovePad";
 import { Player } from "./Player";
+import { Foot, Room } from "./Round";
+import { SetupRow } from "./Setup";
 import {
   FrontPick,
   InspectionChoice,
@@ -665,197 +667,205 @@ export function Cross({
     >
       {/* The task; while the next one loads, the last one stands busy in its place. */}
       <div data-part="tr-body" inert={loading}>
-        <div data-part="tr-top">
-          <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
-        </div>
-        <div data-part="tr-main">
-          <div data-part="tr-left">
-            {phase !== "revealed" && (
-              // Kept in place before and after the inspection, so nothing under it moves.
-              <p
-                data-part="tr-clock"
-                role="timer"
-                aria-label={
-                  left?.over
-                    ? t.x.over
-                    : limit === "0"
-                      ? t.x.clockUp
-                      : t.x.clock
-                }
-                data-over={left?.over || undefined}
-                data-up={limit === "0" || undefined}
-                data-off={left === null || undefined}
-              >
-                {left?.shown ?? ""}
+        <Room>
+          <div data-part="tr-top">
+            <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
+          </div>
+          <div data-part="tr-main">
+            <div data-part="tr-left">
+              {phase !== "revealed" && (
+                // Kept in place before and after the inspection, so nothing under it moves.
+                <p
+                  data-part="tr-clock"
+                  role="timer"
+                  aria-label={
+                    left?.over
+                      ? t.x.over
+                      : limit === "0"
+                        ? t.x.clockUp
+                        : t.x.clock
+                  }
+                  data-over={left?.over || undefined}
+                  data-up={limit === "0" || undefined}
+                  data-off={left === null || undefined}
+                >
+                  {left?.shown ?? ""}
+                </p>
+              )}
+            </div>
+            <Player
+              held={heldFrom(
+                onScreen.plan.held,
+                onScreen.holding,
+                holdingShown,
+              )}
+              moves={phase === "revealed" && shown ? shown.moves : []}
+              faces={facesShown}
+              marked={marked}
+              label={t.cube(t.colour[onScreen.faces.D])}
+              words={t.player}
+              controls={phase === "revealed"}
+            />
+            <div data-part="tr-aside">
+              {(phase === "answer" || phase === "revealed") &&
+                (typing ? (
+                  <div data-part="tr-own">
+                    <FrontPick
+                      holding={onScreen.holding}
+                      choice={frontChoice ?? "any"}
+                      // The front the moves were read from, while the field holds them.
+                      found={
+                        mine?.moves && mine.moves.join(" ") === ownText.trim()
+                          ? (mine.holding ?? null)
+                          : null
+                      }
+                      onChange={setFrontChoice}
+                      t={t}
+                    />
+                    <MovesField
+                      inputRef={field}
+                      label={t.p.ownField}
+                      words={t.x}
+                      value={ownText}
+                      onChange={(next) => {
+                        setOwnText(next);
+                        setNote(null);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          applyOwn();
+                        } else if (event.key === "Escape") {
+                          event.preventDefault();
+                          backToAnswer();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      data-action="tr-own-use"
+                      data-look="plate"
+                      data-size="compact"
+                      aria-keyshortcuts="Enter"
+                      // The field keeps the focus (and the move keys their place).
+                      onPointerDown={(down) => down.preventDefault()}
+                      onClick={applyOwn}
+                    >
+                      {t.p.useOwn}
+                    </button>
+                  </div>
+                ) : (
+                  <div data-part="tr-length">
+                    <Stepper
+                      data-action="tr-length"
+                      data-unset={mine ? undefined : ""}
+                      title={c.lengthTip}
+                      label={c.length}
+                      less={c.fewer}
+                      more={c.more}
+                      value={mine?.count ?? BASE[onScreen.level]}
+                      min={1}
+                      max={MAX_COUNT}
+                      format={(count) => (mine ? c.moves(count) : c.length)}
+                      onStep={step}
+                    />
+                    <button
+                      type="button"
+                      data-action="tr-as-moves"
+                      data-look="plate"
+                      data-size="compact"
+                      aria-keyshortcuts="M"
+                      title={`${c.asMoves} · M`}
+                      onClick={openTyping}
+                    >
+                      {c.asMoves}
+                    </button>
+                  </div>
+                ))}
+              {phase === "revealed" && (
+                <ol
+                  data-part="tr-solutions"
+                  aria-label={t.x.solutions}
+                  data-fronts={fronted || undefined}
+                  data-named={slotted || undefined}
+                >
+                  {rows.map((row, index) => {
+                    const front = facesOf(row).F;
+                    return (
+                      <li key={row.key}>
+                        <button
+                          type="button"
+                          data-action="tr-solution"
+                          data-row={row.slot ?? "cross"}
+                          data-front={fronted ? front : undefined}
+                          aria-pressed={index === selected}
+                          onClick={() => setSelected(index)}
+                        >
+                          {fronted && (
+                            <span data-part="tr-front">
+                              <Swatch
+                                face={front}
+                                name={t.x.inFront(t.colour[front])}
+                              />
+                            </span>
+                          )}
+                          {slotted && (
+                            <span data-part="tr-row-name">
+                              {row.slot !== null && (
+                                <>
+                                  <span data-part="tr-row-kind">
+                                    {t.tabs.xcross}
+                                  </span>
+                                  {row.slot}
+                                  <span data-part="tr-pair-mark">
+                                    <Swatch
+                                      face={facesOf(row)[row.slot[0] as Face]}
+                                    />
+                                    <Swatch
+                                      face={facesOf(row)[row.slot[1] as Face]}
+                                    />
+                                  </span>
+                                  <span data-part="train-said">
+                                    , {pairName(row, row.slot)},
+                                  </span>
+                                </>
+                              )}
+                            </span>
+                          )}
+                          <span data-part="tr-moves">
+                            {row.moves.join(" ")}
+                          </span>
+                          {slotted && (
+                            <span data-part="tr-count">
+                              {row.slot === null ? "" : row.moves.length}
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          </div>
+          <div data-part="tr-line">
+            {(note ?? said) && (
+              <p data-part="tr-said" role="status">
+                {note ?? said}
+              </p>
+            )}
+            {phase === "revealed" && (
+              <p data-part="tr-verdict" role="status">
+                {c.verdict(
+                  answerWord,
+                  ready - start,
+                  done - ready,
+                  mine?.count ?? null,
+                )}
               </p>
             )}
           </div>
-          <Player
-            held={heldFrom(onScreen.plan.held, onScreen.holding, holdingShown)}
-            moves={phase === "revealed" && shown ? shown.moves : []}
-            faces={facesShown}
-            marked={marked}
-            label={t.cube(t.colour[onScreen.faces.D])}
-            words={t.player}
-            controls={phase === "revealed"}
-          />
-          <div data-part="tr-aside">
-            {(phase === "answer" || phase === "revealed") &&
-              (typing ? (
-                <div data-part="tr-own">
-                  <FrontPick
-                    holding={onScreen.holding}
-                    choice={frontChoice ?? "any"}
-                    // The front the moves were read from, while the field holds them.
-                    found={
-                      mine?.moves && mine.moves.join(" ") === ownText.trim()
-                        ? (mine.holding ?? null)
-                        : null
-                    }
-                    onChange={setFrontChoice}
-                    t={t}
-                  />
-                  <MovesField
-                    inputRef={field}
-                    label={t.p.ownField}
-                    words={t.x}
-                    value={ownText}
-                    onChange={(next) => {
-                      setOwnText(next);
-                      setNote(null);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault();
-                        applyOwn();
-                      } else if (event.key === "Escape") {
-                        event.preventDefault();
-                        backToAnswer();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    data-action="tr-own-use"
-                    data-look="plate"
-                    data-size="compact"
-                    aria-keyshortcuts="Enter"
-                    // The field keeps the focus (and the move keys their place).
-                    onPointerDown={(down) => down.preventDefault()}
-                    onClick={applyOwn}
-                  >
-                    {t.p.useOwn}
-                  </button>
-                </div>
-              ) : (
-                <div data-part="tr-length">
-                  <Stepper
-                    data-action="tr-length"
-                    data-unset={mine ? undefined : ""}
-                    title={c.lengthTip}
-                    label={c.length}
-                    less={c.fewer}
-                    more={c.more}
-                    value={mine?.count ?? BASE[onScreen.level]}
-                    min={1}
-                    max={MAX_COUNT}
-                    format={(count) => (mine ? c.moves(count) : c.length)}
-                    onStep={step}
-                  />
-                  <button
-                    type="button"
-                    data-action="tr-as-moves"
-                    data-look="plate"
-                    data-size="compact"
-                    aria-keyshortcuts="M"
-                    title={`${c.asMoves} · M`}
-                    onClick={openTyping}
-                  >
-                    {c.asMoves}
-                  </button>
-                </div>
-              ))}
-            {phase === "revealed" && (
-              <ol
-                data-part="tr-solutions"
-                aria-label={t.x.solutions}
-                data-fronts={fronted || undefined}
-                data-named={slotted || undefined}
-              >
-                {rows.map((row, index) => {
-                  const front = facesOf(row).F;
-                  return (
-                    <li key={row.key}>
-                      <button
-                        type="button"
-                        data-action="tr-solution"
-                        data-row={row.slot ?? "cross"}
-                        data-front={fronted ? front : undefined}
-                        aria-pressed={index === selected}
-                        onClick={() => setSelected(index)}
-                      >
-                        {fronted && (
-                          <span data-part="tr-front">
-                            <Swatch
-                              face={front}
-                              name={t.x.inFront(t.colour[front])}
-                            />
-                          </span>
-                        )}
-                        {slotted && (
-                          <span data-part="tr-row-name">
-                            {row.slot !== null && (
-                              <>
-                                <span data-part="tr-row-kind">
-                                  {t.tabs.xcross}
-                                </span>
-                                {row.slot}
-                                <span data-part="tr-pair-mark">
-                                  <Swatch
-                                    face={facesOf(row)[row.slot[0] as Face]}
-                                  />
-                                  <Swatch
-                                    face={facesOf(row)[row.slot[1] as Face]}
-                                  />
-                                </span>
-                                <span data-part="train-said">
-                                  , {pairName(row, row.slot)},
-                                </span>
-                              </>
-                            )}
-                          </span>
-                        )}
-                        <span data-part="tr-moves">{row.moves.join(" ")}</span>
-                        {slotted && (
-                          <span data-part="tr-count">
-                            {row.slot === null ? "" : row.moves.length}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </div>
-        </div>
-        <div data-part="tr-line">
-          {(note ?? said) && (
-            <p data-part="tr-said" role="status">
-              {note ?? said}
-            </p>
-          )}
-          {phase === "revealed" && (
-            <p data-part="tr-verdict" role="status">
-              {c.verdict(
-                answerWord,
-                ready - start,
-                done - ready,
-                mine?.count ?? null,
-              )}
-            </p>
-          )}
-        </div>
+        </Room>
         {phase === "answer" ? (
           <div data-part="tr-actions" data-look="plates">
             <button
@@ -914,44 +924,48 @@ export function Cross({
           </div>
         )}
       </div>
-      <div data-part="tr-options">
-        <Segmented
-          part="train-show"
-          options={CROSS_LEVELS}
-          value={level}
-          label={t.x.level}
-          name={(id) => c.levels[id]}
-          onChange={setLevel}
-          item={(id) => ({
-            "data-action": "tr-level",
-            "data-level": id,
-            title: c.levelNames[id],
-          })}
-        />
-        <Segmented
-          part="tr-cross-mode"
-          options={MODES}
-          value={mode}
-          label={c.mode}
-          name={(id) => c.modes[id]}
-          onChange={setMode}
-          item={(id) => ({ "data-action": "tr-cross-mode", "data-mode": id })}
-        />
-        <div data-part="tr-choices">
-          <InspectionChoice value={limit} onChange={setLimit} t={t} />
-        </div>
-      </div>
-      <ProgressLine
-        attempts={attempts}
-        caseId={mode === "pair" ? `pair-${level}` : level}
-        t={t}
-        say={(figures) => [
-          t.solvedRate(figures.rate),
-          ...(figures.ms === null ? [] : [c.planMedian(figures.ms)]),
-          ...(figures.execMs === null ? [] : [c.madeMedian(figures.execMs)]),
+      <Foot
+        label={t.setUp}
+        lead={[
+          {
+            label: t.x.level,
+            control: (
+              <Segmented
+                part="train-show"
+                options={CROSS_LEVELS}
+                value={level}
+                label={t.x.level}
+                name={(id) => c.levels[id]}
+                onChange={setLevel}
+                item={(id) => ({
+                  "data-action": "tr-level",
+                  "data-level": id,
+                  title: c.levelNames[id],
+                })}
+              />
+            ),
+          },
         ]}
-        more={lengthLines}
-      />
+        figures={
+          <ProgressLine
+            attempts={attempts}
+            caseId={mode === "pair" ? `pair-${level}` : level}
+            t={t}
+            say={(figures) => [
+              t.solvedRate(figures.rate),
+              ...(figures.ms === null ? [] : [c.planMedian(figures.ms)]),
+              ...(figures.execMs === null
+                ? []
+                : [c.madeMedian(figures.execMs)]),
+            ]}
+            more={lengthLines}
+          />
+        }
+      >
+        <SetupRow label={t.x.inspection}>
+          <InspectionChoice value={limit} onChange={setLimit} t={t} />
+        </SetupRow>
+      </Foot>
     </section>
   );
 }

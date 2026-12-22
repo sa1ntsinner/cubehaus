@@ -21,14 +21,12 @@ export const SHEETS = [
   "training",
   "train-set-sheet",
   "average-window",
-  "solve-history",
   "hardware-sheet",
   "source-sheet",
   "solve-window",
   "scramble-reading",
 ]
-  // A sheet with stops of its own (feel/detent-sheet.ts) follows the finger itself.
-  .map((part) => `dialog[open][data-part="${part}"]:not([data-detents])`)
+  .map((part) => `dialog[open][data-part="${part}"]`)
   .join(", ");
 
 /** The words that close a sheet: they send it down before they act. */

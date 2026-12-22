@@ -86,6 +86,7 @@ export function SolveWindow({
   onClose,
   onRepeat,
   onAverage,
+  stays = false,
   onCase,
   practice,
   scroll,
@@ -123,6 +124,8 @@ export function SolveWindow({
    * from the figure pressed, run as this one fades under it. Left out where the window
    * is over the average's own.
    */
+  /** Over the list of past solves: it stays open under an average, which comes back to it. */
+  stays?: boolean;
   onAverage?:
     | ((
         name: "ao5" | "ao12",
@@ -271,7 +274,8 @@ export function SolveWindow({
             // Its solves are read first; the average's window then takes this one's
             // place as it fades.
             void onAverage(name, solve).then((open) => {
-              if (open) handOff(() => open(from));
+              if (open && stays) open(from);
+              else if (open) handOff(() => open(from));
             });
           })
         }
@@ -1010,8 +1014,18 @@ function Comment({
   useLayoutEffect(() => {
     const area = field.current;
     if (!area) return;
-    area.style.height = "auto";
-    area.style.height = `${area.scrollHeight}px`;
+    const fit = () => {
+      area.style.height = "auto";
+      area.style.height = `${area.scrollHeight}px`;
+    };
+    fit();
+    // The prefix grows with the text size, which comes after the first frame on a phone:
+    // the field is measured again then, so no line of the comment is cut.
+    const prefix = area.previousElementSibling;
+    if (!prefix) return;
+    const watch = new ResizeObserver(fit);
+    watch.observe(prefix);
+    return () => watch.disconnect();
   }, [value]);
   return (
     <label

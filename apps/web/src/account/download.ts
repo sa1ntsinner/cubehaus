@@ -8,7 +8,7 @@ import type { Row, Table } from "@cubehaus/sync";
 
 /**
  * What the account server holds, as the app's own backup file: the account's synced rows
- * in the tables a backup has, so "Restore from backup" reads it, and the account itself
+ * in the tables a backup has, so "Import or restore" reads it, and the account itself
  * (email, devices) beside them, which a restore leaves alone.
  */
 export function accountBackup(

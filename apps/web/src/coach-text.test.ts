@@ -72,7 +72,7 @@ test("Russian counts take their forms", () => {
   const pace: CoachInsight = {
     kind: "pace",
     score: 1,
-    chart: "target",
+    chart: "trend",
     perWeekMs: -110,
     weeks: 9,
     nowMs: 13_540,
@@ -240,6 +240,11 @@ test("every kind of finding has words, and none of them shouts or advises", () =
         /!|undefined|NaN|\bshould\b|\btry\b|стоит|попробуйте/i,
       );
       expect(said.endsWith(".")).toBe(true);
+      // As a line of the table: a figure and a clause, never a sentence.
+      const short = coachWords[language].short(found, format);
+      expect(short.figure).toMatch(/^[+−]?\d+(\.\d+)?%?$/);
+      expect(short.clause.length).toBeLessThan(45);
+      expect(short.clause).not.toMatch(/undefined|NaN|\.$/);
     }
   expect(line("en", all[5] as CoachInsight)).toBe(
     "The solve after a DNF is 0.71 slower than the one before it, 84 times.",

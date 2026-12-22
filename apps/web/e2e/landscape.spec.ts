@@ -1,6 +1,6 @@
 import type { CDPSession, Locator, Page } from "@playwright/test";
 import { expect, test, webkit } from "@playwright/test";
-import { sessionButton } from "./helpers";
+import { sessionButton, tapNewestSolve } from "./helpers";
 
 // A long-lived WebKit process eventually stops delivering frames on time.
 // Give each phone a fresh process, keeping the same ephemeral mobile context.
@@ -313,41 +313,27 @@ for (const { width, height, insets } of phones) {
       // Wide and tall: the figure with room around it, and most of the screen.
       if (upright) {
         expect(zone.right - zone.left).toBeGreaterThan(width * 0.9);
-        // Half the screen, a little less on an SE, whose 667 px hold the same parts.
-        expect(zone.bottom - zone.top).toBeGreaterThan(
-          height * (height < 700 ? 0.48 : 0.5),
-        );
+        // Half the screen, near enough: the card of last times keeps its three.
+        expect(zone.bottom - zone.top).toBeGreaterThan(height * 0.48);
       } else {
         expect(zone.right - zone.left).toBeGreaterThan(width * 0.45);
       }
       expect(zone.bottom - zone.top).toBeGreaterThan(zone.time.height + 80);
 
-      // The file's strip, where it stands: right over the times, no wider than their
-      // column, a finger's height and no more.
+      // The card of last times, where it stands: a control of its own at the edge.
       const strip = await page.evaluate(() => {
-        const box = (selector: string) => {
-          const rect = document
-            .querySelector(selector)
-            ?.getBoundingClientRect();
-          return rect && rect.width > 0
+        const rect = document
+          .querySelector('main > [data-part="file"][data-opens]')
+          ?.getBoundingClientRect();
+        return {
+          strip: rect
             ? {
                 left: rect.left,
                 right: rect.right,
                 top: rect.top,
                 bottom: rect.bottom,
-                height: rect.height,
               }
-            : null;
-        };
-        return {
-          compact: !!document.querySelector(
-            'main > [data-part="file"][data-tight]',
-          ),
-          strip: box(
-            'main > [data-part="file"] > [data-action="solves-history"]',
-          ),
-          file: box('main > [data-part="file"]'),
-          times: box('main > [data-part="file"] > [data-part="solves"]'),
+            : null,
         };
       });
       const inStrip = (x: number, y: number) =>
@@ -357,26 +343,13 @@ for (const { width, height, insets } of phones) {
         y >= strip.strip.top &&
         y <= strip.strip.bottom;
       if (strip.strip) {
-        if (!strip.file || !strip.times)
-          throw new Error("No file under the strip");
-        if (strip.compact) {
-          expect(
-            Math.abs(strip.strip.left - strip.times.right),
-          ).toBeLessThanOrEqual(2);
-          expect(strip.strip.right - strip.strip.left).toBeGreaterThanOrEqual(
-            44,
-          );
-          expect(strip.strip.right).toBeLessThanOrEqual(width);
-          expect(strip.strip.right).toBeLessThanOrEqual(zone.time.x);
-        } else {
-          expect(strip.strip.left).toBeGreaterThanOrEqual(strip.file.left - 1);
-          expect(strip.strip.right).toBeLessThanOrEqual(strip.file.right + 1);
-          expect(
-            Math.abs(strip.strip.bottom - strip.times.top),
-          ).toBeLessThanOrEqual(2);
-        }
-        expect(strip.strip.height).toBeGreaterThanOrEqual(44);
-        expect(strip.strip.height).toBeLessThanOrEqual(48);
+        expect(strip.strip.right).toBeLessThanOrEqual(width);
+        expect(strip.strip.bottom - strip.strip.top).toBeGreaterThanOrEqual(44);
+        // It never reaches the figure.
+        expect(
+          strip.strip.left >= zone.time.x + zone.time.width ||
+            strip.strip.top >= zone.time.y + zone.time.height,
+        ).toBe(true);
       }
 
       // Every point of a 9 × 6 grid over the middle, and where ao5 and ao12 once stood:
@@ -391,7 +364,7 @@ for (const { width, height, insets } of phones) {
       const under = zone.time.y + zone.time.height + 22;
       for (const dx of [-0.5, 0, 0.5])
         points.push([zone.time.x + zone.time.width * (0.5 + dx), under]);
-      // Inside the strip a finger meets the strip; anywhere else, nothing.
+      // On the card a finger meets the card; anywhere else, nothing.
       const met = await blockers(page, points);
       const blocked = points.flatMap(([x, y], index) => {
         const what = met[index] ?? null;
@@ -416,7 +389,7 @@ for (const { width, height, insets } of phones) {
         [zone.time.x + zone.time.width + 4, under],
       ];
       for (const [x0, y] of tries) {
-        // A try that would land on the strip goes 16 px to the left of it.
+        // A try that would land on the card goes 16 px to the left of it.
         const x = inStrip(x0, y) && strip.strip ? strip.strip.left - 16 : x0;
         await page.touchscreen.tap(x, y);
         expect(await timerReaches(page, "inspecting"), `${x},${y}`).toBe("");
@@ -512,10 +485,7 @@ for (const { width, height, insets } of phones) {
       ).toBeVisible();
       await expect(main).not.toHaveAttribute("data-inspecting");
       await fresh();
-      await page
-        .locator('main [data-part="solves"] [data-action="solve-show"]')
-        .first()
-        .tap();
+      await tapNewestSolve(page);
       await expect(
         page.locator('dialog[data-part="solve-window"]'),
       ).toBeVisible();

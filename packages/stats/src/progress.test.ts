@@ -53,6 +53,18 @@ test("G3: the run still going ends today or yesterday; the longest is kept apart
   expect(practice(days, "2026-11-24").currentRun).toBeNull();
 });
 
+test("a future-dated import neither extends nor erases the current streak", () => {
+  const days = ["2026-03-28", "2026-03-29", "2026-03-30", "2026-04-04"];
+  expect(practice(days, "2026-03-29").currentRun).toEqual({
+    days: 2,
+    from: "2026-03-28",
+    to: "2026-03-29",
+  });
+  expect(practice(days, "2026-03-31").currentRun?.days).toBe(3);
+  expect(practice(days, "2026-04-01").currentRun).toBeNull();
+  expect(practice(days, "2026-03-27").currentRun).toBeNull();
+});
+
 test("practice counts February 29 in a consecutive run", () => {
   expect(practice(["2024-02-28", "2024-02-29", "2024-03-01"])).toEqual({
     activeDays: 3,

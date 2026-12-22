@@ -46,18 +46,14 @@ test("a detected file imports once and retires the empty starter", async ({
     .setInputFiles(exportFile);
   const preview = page.locator('[data-part="import-preview"]');
   await expect(preview.locator('[data-part="import-sessions"] li')).toHaveText([
-    "Practice3×36 solvesCheck times+2 × 1 · DNF × 1File best · 10.51R U",
-    "OH practiceOH1 solveCheck times+2 × 1 · DNF × 0File best · 22.87R U2",
+    "Practice3×36 solvesbest 10.51 · +2 × 1 · DNF × 1",
+    "OH practiceOH1 solvebest 22.87 · +2 × 1",
     "Two2×20 solves",
   ]);
   await expect(page.locator('[data-action="import-confirm"]')).toBeFocused();
   await expect(page.locator('[data-action="import-confirm"]')).toHaveText(
     "Import 7 solves",
   );
-  const sample = preview.locator('[data-part="import-sample"]').first();
-  await sample.locator("summary").click();
-  await expect(sample.getByText("File best · 10.51")).toBeVisible();
-  await expect(sample.getByText("R U", { exact: true })).toBeVisible();
   await page.locator('[data-action="import-confirm"]').click();
   await expect(result).toHaveText("Added 7 solves in 3 new sessions.");
   await page.goto("/#/");
@@ -160,7 +156,7 @@ test("a native backup restores sessions, solves and order in a fresh profile", {
     await fresh.goto("/");
     await expect(sessionButton(fresh)).toBeEnabled();
     await fresh.goto("/#/settings/data");
-    const input = fresh.locator('[data-action="backup-restore"] input');
+    const input = fresh.locator('[data-action="import-file"] input');
     const result = fresh.locator('[data-part="data-result"]');
     await input.setInputFiles({
       name: "broken.json",
@@ -186,7 +182,7 @@ test("a native backup restores sessions, solves and order in a fresh profile", {
     expect(await ids(fresh)).toEqual(solveIds);
 
     await fresh.goto("/#/settings/data");
-    expect(await chooseDataFile(fresh, file, "backup-restore")).toBe(
+    expect(await chooseDataFile(fresh, file)).toBe(
       "All 7 solves are already here.",
     );
 
@@ -438,22 +434,18 @@ test("CubeDesk import keeps both sessions and solve provenance after a refused f
   expect(after.tables.import_session).toEqual(before.tables.import_session);
 });
 
-test("a solves file chosen at the restore says what it is, and a plain list imports", async ({
+test("a timer’s file is looked at first, and a plain list imports", async ({
   page,
 }) => {
   await openImport(page);
   const result = page.locator('[data-part="data-result"]');
   await page
-    .locator('[data-action="backup-restore"] input')
+    .locator('[data-action="import-file"] input')
     .setInputFiles(exportFile);
-  await expect(page.locator('[data-part="import-kind"]')).toHaveText(
-    "This is a csTimer file, not a backup. Its solves can be imported.",
-  );
+  await expect(page.locator('[data-part="import-preview"]')).toBeVisible();
   await page.locator('[data-action="import-cancel"]').click();
   await expect(page.locator('[data-part="import-preview"]')).toHaveCount(0);
-  await expect(
-    page.locator('[data-action="backup-restore"] input'),
-  ).toBeFocused();
+  await expect(page.locator('[data-action="import-file"] input')).toBeFocused();
 
   const list = {
     name: "times.txt",

@@ -12,7 +12,7 @@ test("clearing a comment before its save returns survives a reload", async ({
   await entry.fill("12.34");
   await entry.press("Enter");
   const open = action(page, "solve-show").first();
-  await open.click();
+  await open.press("Enter");
   const comment = page.locator('textarea[name="solve-comment"]');
   const note = "Cross\nCheck first pair";
   await comment.fill(note);
@@ -41,7 +41,34 @@ test("clearing a comment before its save returns survives a reload", async ({
   await expect(action(page, "solve-mark")).toHaveText("OLL");
   await page.reload();
   await expect(sessionButton(page)).toBeEnabled();
-  await open.click();
+  await open.press("Enter");
   await expect(action(page, "solve-mark")).toHaveText("OLL");
   await expect(comment).toHaveValue("");
+});
+
+// The owner's rule: on a phone a window fits the screen (2026-12-22).
+test("a solve stands whole on a small phone, upright and on its side", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [667, 375],
+    [844, 390],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("about:blank");
+    await page.goto("/?state=solve-window&lang=ru&type=1.35");
+    const box = page.locator('[data-part="solve-window-box"]');
+    await expect(box).toBeVisible();
+    await expect
+      .poll(() => box.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBeLessThanOrEqual(1);
+    for (const name of [
+      '[data-part="solve-window-time"]',
+      '[data-part="solve-window-picture"]',
+      '[data-action="penalty-dnf"]',
+    ])
+      await expect(box.locator(name).first()).toBeInViewport({ ratio: 0.99 });
+  }
 });

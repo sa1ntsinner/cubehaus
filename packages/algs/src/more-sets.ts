@@ -10,8 +10,19 @@ import type { TrainerCaseData } from "./types";
  */
 export type MoreSetId = "vls" | "zbll" | "sb";
 
-/** An algorithm as the files keep it: its moves, the U turns before them, the setup. */
-export type MoreAlg = [moves: string, auf: number, setup: string];
+/**
+ * An algorithm as the files keep it: its moves, the U turns before them, the setup, and
+ * the other spellings somebody may have chosen it by. `retired` is one the list leaves
+ * out (list-order.ts `drags`), kept for somebody who chose it, and `odd` one that stands
+ * in the whole list alone.
+ */
+export type MoreAlg = [
+  moves: string,
+  auf: number,
+  setup: string,
+  aliases?: string[],
+  place?: "retired" | "odd",
+];
 export type MoreCase = {
   id: string;
   state: string;
@@ -40,12 +51,29 @@ export type MoreGroup = {
   cases: readonly TrainerCaseData[];
 };
 
-const algOf = ([moves, auf, setup]: MoreAlg): {
+const algOf = ([moves, auf, setup, aliases, place]: MoreAlg): {
   moves: string;
   auf: number;
   setup: string;
+  aliases?: string[];
   metrics: Metrics;
-} => ({ moves, auf, setup, metrics: metricsOf(moves) });
+  odd?: true;
+} => ({
+  moves,
+  auf,
+  setup,
+  ...(aliases?.length ? { aliases } : {}),
+  metrics: metricsOf(moves),
+  ...(place === "odd" ? { odd: true } : {}),
+});
+
+const listed = (algs: readonly MoreAlg[]) => {
+  const retired = algs.filter((alg) => alg[4] === "retired").map(algOf);
+  return {
+    algs: algs.filter((alg) => alg[4] !== "retired").map(algOf),
+    ...(retired.length ? { retiredAlgs: retired } : {}),
+  };
+};
 
 const caseOf = (
   c: MoreCase,
@@ -56,7 +84,7 @@ const caseOf = (
   label,
   group,
   state: c.state,
-  algs: c.algs.map(algOf),
+  ...listed(c.algs),
   scrambles: c.scrambles,
   recognise: null,
   subsets: [],
@@ -131,7 +159,7 @@ export async function loadZbllGroup(
   return group.cases.map((c) => {
     const row = byId.get(c.id);
     if (!row) throw new Error(`${c.id} has no algorithms`);
-    return { ...c, algs: row.algs.map(algOf), scrambles: row.scrambles };
+    return { ...c, ...listed(row.algs), scrambles: row.scrambles };
   });
 }
 
@@ -172,10 +200,31 @@ export async function withWinterLists(
       : `${alg.auf} ${alg.moves}`;
   };
   return cases.map((c) => {
-    const known = new Set(c.algs.map(played));
-    const more = (lists[c.id] ?? [])
-      .map(algOf)
-      .filter((alg) => !known.has(played(alg)));
-    return { ...c, algs: [...c.algs, ...more] };
+    const algs = [...c.algs];
+    const known = new Map(algs.map((alg, i) => [played(alg), i]));
+    const more = listed(lists[c.id] ?? []);
+    const retired = [...(c.retiredAlgs ?? []), ...(more.retiredAlgs ?? [])];
+    for (const alg of more.algs) {
+      const at = known.get(played(alg));
+      const own = at === undefined ? undefined : algs[at];
+      if (at === undefined || !own) algs.push(alg);
+      // The same turns: a choice saved by another spelling still finds them.
+      else if (alg.aliases || alg.moves !== own.moves)
+        algs[at] = {
+          ...own,
+          aliases: [
+            ...new Set([
+              ...(own.aliases ?? []),
+              alg.moves,
+              ...(alg.aliases ?? []),
+            ]),
+          ].filter((moves) => moves !== own.moves),
+        };
+    }
+    return {
+      ...c,
+      algs,
+      ...(retired.length ? { retiredAlgs: retired } : {}),
+    };
   });
 }

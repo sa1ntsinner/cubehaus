@@ -844,3 +844,116 @@ it("a solve's mark goes out as its comment, passes the server's check, and lands
     await laptop.close();
   }
 });
+
+it("keeps local turns through duplicate merging and later remote updates without uploading them", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await attached(db);
+    const store = createStore(db);
+    const own = await store.sessions.create({ name: "Home", event: "333" });
+    await store.solves.add({
+      id: "local",
+      sessionId: own.id,
+      event: "333",
+      scramble: "R U",
+      timeMs: 3456,
+      startedAt: 3000,
+      inspectionMs: null,
+      comment: null,
+      dnf: false,
+      plus2: 0,
+      input: "smart-cube",
+      turnStream: "private-turns",
+    });
+    expect(JSON.stringify(await outbox(db))).not.toContain("private-turns");
+    await apply(db, "account", {
+      cursor: 1,
+      more: false,
+      changes: [
+        { ...session, stamp: `1:0:${other}` },
+        {
+          table: "solve",
+          key: ["remote"],
+          create: true,
+          fields: solveFields,
+          stamp: `2:0:${other}`,
+        },
+      ],
+    });
+    expect(await store.solves.get("local")).toBeUndefined();
+    await apply(db, "account", {
+      cursor: 2,
+      more: false,
+      changes: [
+        {
+          table: "solve",
+          key: ["remote"],
+          fields: { plus2: 1 },
+          stamp: `3:0:${other}`,
+        },
+      ],
+    });
+    expect(await store.solves.get("remote")).toMatchObject({
+      turnStream: "private-turns",
+      plus2: 1,
+    });
+    expect(JSON.stringify(await outbox(db))).not.toContain("private-turns");
+  } finally {
+    await db.close();
+  }
+});
+
+it("a solve's drill goes out in a field every server and app knows, and lands on another device", async () => {
+  const phone = createNodeDb(":memory:");
+  const laptop = createNodeDb(":memory:");
+  try {
+    const from = await attached(phone);
+    await attached(laptop);
+    await apply(phone, "account", { cursor: 1, more: false, changes: [] });
+    await phone.batch([
+      {
+        sql: "INSERT INTO session (id, name, event, order_key, created_at, updated_at) VALUES ('s', '3×3', '333', 'a', 1, 1)",
+      },
+    ]);
+    await createStore(phone).solves.add({
+      id: "drilled",
+      sessionId: "s",
+      event: "333",
+      timeMs: 6280,
+      plus2: 0,
+      dnf: false,
+      scramble: "R U",
+      startedAt: 3000,
+      inspectionMs: null,
+      comment: null,
+      drill: "easy-cross",
+      input: "keyboard",
+    });
+    const changes = await outbox(phone);
+    for (const change of changes)
+      expect(validChange(change, from.device, Date.now())).toBe(true);
+    const sent = changes.find((change) => change.table === "solve");
+    // No field an older one would refuse: the list is the one it has always had.
+    expect(Object.keys(sent?.fields ?? {}).sort()).toEqual(
+      Object.keys(solveFields).sort(),
+    );
+    expect(sent?.fields?.import_extra).toBe('{"v":1,"drill":"easy-cross"}');
+    await apply(laptop, "account", { cursor: 2, more: false, changes });
+    const store = createStore(laptop);
+    expect(await store.solves.get("drilled")).toMatchObject({
+      drill: "easy-cross",
+    });
+    expect(
+      (
+        await store.solves.scopedSeries({
+          kind: "session",
+          id: "s",
+          event: "333",
+        })
+      ).drill,
+    ).toEqual(Uint8Array.from([1]));
+  } finally {
+    await phone.close();
+    await laptop.close();
+  }
+});

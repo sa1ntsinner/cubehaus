@@ -19,6 +19,9 @@ import {
 } from "./phone-app";
 import { type LoadedSeed, loadSeed } from "./testing/load";
 import "./design/index.css";
+// The base of every solve's window, before the sheets that refine it: as a file of its own,
+// shared by lazy screens, it came after them and undid the phone's layout.
+import "./design/solve-window.css";
 
 // The trials are over (hairline chosen 2026-12-14, the flat main action kept 2026-12-15):
 // a device that tried one forgets it.

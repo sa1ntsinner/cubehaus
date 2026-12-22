@@ -1,5 +1,6 @@
 import {
   type CrossColour,
+  drillEvidence,
   type EventId,
   eventInfo,
   type Folder,
@@ -87,6 +88,14 @@ export type ProgressSeries = {
   plus2?: Float64Array;
   /** Timed events, from `scopedSeries`: inspection in ms, −1 where none was recorded. */
   inspectionMs?: Float64Array;
+  /** From `scopedSeries`: each solve's session, as a key of `sessionIds`. */
+  session?: Float64Array;
+  /** From `scopedSeries`: the live sessions read, those without solves too. */
+  sessionIds?: Readonly<Record<number, string>>;
+  /** From `scopedSeries`: each solve's row, for `atRows`. */
+  row?: Float64Array;
+  /** 3×3, from `scopedSeries`: 1 for a solve made on a drill's scramble; none: no such. */
+  drill?: Uint8Array;
 };
 /**
  * 3×3, from `scopedScrambles`, in the order of `scopedSeries`: each solve's scramble, for
@@ -100,6 +109,16 @@ export type ColourSeries = ProgressSeries & { colours: CrossColour[] };
 
 /** Rows of scrambles read in one step (`scopedScrambles`). */
 const SCRAMBLE_PAGE = 5000;
+/** Rows of the whole table read at once (`readTable`), about 40 ms of them. */
+const TABLE_PAGE = 10_000;
+const numberColumns = [
+  "values",
+  "startedAt",
+  "plus2",
+  "inspectionMs",
+  "session",
+  "row",
+] as const;
 
 export interface Store {
   activity: ActivityStore;
@@ -275,16 +294,8 @@ export interface Store {
       sessionId: string,
     ): Promise<{ values: Float64Array; startedAt: Float64Array }>;
     scopedSeries(scope: ProgressScope): Promise<ProgressSeries>;
-    /**
-     * The `n` solves of a scope, oldest first, that end at one of its series: the solve
-     * started at `end.startedAt` with `end.later` solves of the same start after it in
-     * the series' order (started_at, id). Empty when the scope has fewer before it.
-     */
-    scopedWindow(
-      scope: ProgressScope,
-      end: { startedAt: number; later: number },
-      n: number,
-    ): Promise<Solve[]>;
+    /** The live solves on these rows of a series (`ProgressSeries.row`), in their order. */
+    atRows(rows: readonly number[]): Promise<Solve[]>;
     /**
      * 3×3 only (none for another puzzle): read apart, as they cost as much again. Stops
      * between two pages once `signal` is aborted, rejecting with its reason.
@@ -474,17 +485,22 @@ type SolveRow = Omit<Solve, "dnf" | "splits" | "mark"> & {
 } & SplitRow;
 const sessionFields =
   "id, name, event, order_key AS orderKey, folder_id AS folderId, archived, created_at AS createdAt";
+// The drill rides in the versioned JSON every version already stores, syncs and backs up
+// (docs/data-format.md): a column of its own would be refused by older apps and servers.
+const drillField =
+  "CASE WHEN json_valid(import_extra) THEN json_extract(import_extra, '$.drill') END";
 const legacySplits =
   "CASE WHEN import_source = 'cstimer' THEN import_extra END";
 const solveFields = `id, session_id AS sessionId, event, time_ms AS timeMs, plus2, dnf,
   scramble, started_at AS startedAt, inspection_ms AS inspectionMs, comment, input,
   moves, solution, cubes_solved AS cubesSolved, cubes_attempted AS cubesAttempted,
-  cross_colour AS crossColour, splits, ${legacySplits} AS legacySplits`;
+  cross_colour AS crossColour, turn_stream AS turnStream, splits, ${legacySplits} AS legacySplits,
+  ${drillField} AS drill`;
 const insertSolve = `INSERT OR IGNORE INTO solve (
   id, session_id, event, time_ms, plus2, dnf, scramble, started_at, inspection_ms,
   comment, input, import_source, import_hash, updated_at,
-  moves, solution, cubes_solved, cubes_attempted, cross_colour, splits
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  moves, solution, cubes_solved, cubes_attempted, cross_colour, splits, import_extra, turn_stream
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 function splitsOf(row: SplitRow): SplitPart[] | undefined {
   const parts = readSplitParts(row.splits, row.timeMs);
@@ -500,7 +516,14 @@ function splitsOf(row: SplitRow): SplitPart[] | undefined {
 function solveOf<T extends SolveRow>(
   row: T,
 ): Omit<T, "dnf" | "splits" | "legacySplits"> & Solve {
-  const { crossColour, splits: _splits, legacySplits: _legacy, ...rest } = row;
+  const {
+    crossColour,
+    turnStream,
+    drill,
+    splits: _splits,
+    legacySplits: _legacy,
+    ...rest
+  } = row;
   const parts = splitsOf(row);
   // The mark rides on the comment's last line (docs/data-format.md): read out here.
   const { comment, mark } = readComment(row.comment);
@@ -510,7 +533,9 @@ function solveOf<T extends SolveRow>(
     ...(mark ? { mark } : {}),
     dnf: row.dnf !== 0,
     ...(crossColour ? { crossColour } : {}),
+    ...(drill ? { drill } : {}),
     ...(parts ? { splits: parts } : {}),
+    ...(turnStream ? { turnStream } : {}),
   };
 }
 
@@ -567,8 +592,238 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
         solve.cubesAttempted ?? null,
         solve.crossColour ?? null,
         solve.splits ? JSON.stringify(solve.splits) : null,
+        solve.drill ? JSON.stringify({ v: 1, drill: solve.drill }) : null,
+        solve.turnStream ?? null,
       ],
     };
+  }
+
+  /**
+   * Which 3×3 solves were made on a drill's scramble, by row: said by the solve, or read
+   * once from its scramble and kept while the app runs (`drillEvidence`). Nothing is
+   * written. A solve's scramble never changes, so later reads look at the new rows alone.
+   */
+  const noDrills = () => ({
+    through: 0,
+    id: "",
+    era: 0,
+    sure: new Set<number>(),
+    maybe: new Set<number>(),
+  });
+  let drills = noDrills();
+
+  /** Drops what was judged when the rows are not the ones it was judged by. */
+  async function checkDrills() {
+    // Another solve under the last row read (the trash emptied), or the history cleared
+    // for an account's (`startClean` raises the generation): read anew.
+    const [last] = await db.all<{ id: string | null; era: number | null }>(
+      `SELECT (SELECT id FROM solve WHERE rowid = ?) AS id,
+        (SELECT generation FROM activity_control WHERE id = 1) AS era`,
+      [drills.through],
+    );
+    const era = last?.era ?? 0;
+    if (drills.through > 0 && (last?.id !== drills.id || era !== drills.era))
+      drills = noDrills();
+    drills.era = era;
+  }
+
+  /**
+   * Every live solve's numbers, in order of start (then id). Reading the table off the
+   * disk is most of what a long history costs (100,000 solves: about 270 ms on OPFS, each
+   * time), so it is read once for every scope, the bests and the social count, the
+   * scrambles not yet judged along with it, and kept until the database changes.
+   */
+  type Numbers = Record<(typeof numberColumns)[number], Float64Array>;
+  let table: { stamp: string; numbers: Numbers } | undefined;
+  let reading: Promise<unknown> | undefined;
+
+  /**
+   * Another text after any write, by this connection or another. A connection opened anew
+   * counts its changes from nothing: its own mark, a temporary table, is not there yet.
+   */
+  async function stampOf(): Promise<string> {
+    const [found] = await db.all<{ marked: number; stamp: string }>(
+      `SELECT EXISTS (SELECT 1 FROM temp.sqlite_schema WHERE name = 'table_read') AS marked,
+        total_changes() || '/' || (SELECT data_version FROM pragma_data_version) AS stamp`,
+    );
+    if (found?.marked) return found.stamp;
+    table = undefined;
+    await db.all("CREATE TEMP TABLE IF NOT EXISTS table_read (at INTEGER)");
+    return stampOf();
+  }
+
+  /** The next page of the table as it was written; the scrambles in it are judged. */
+  async function readTablePage(after: number, pages: number[][][]) {
+    // One row of lists: a page of rows costs more to hand over than to read. Beside max()
+    // a bare column is that row's (SQLite's own rule).
+    const [page] = await db.all<
+      Record<(typeof numberColumns)[number], string> & {
+        size: number;
+        last: number | null;
+        id: string;
+        judge: string;
+        scrambles: string;
+        said: string;
+      }
+    >(
+      `SELECT count(*) AS size, max(row) AS last, id,
+        ${numberColumns.map((name) => `json_group_array("${name}") FILTER (WHERE live) AS "${name}"`).join(", ")},
+        json_group_array(row) FILTER (WHERE scramble IS NOT NULL) AS judge,
+        json_group_array(scramble) FILTER (WHERE scramble IS NOT NULL) AS scrambles,
+        json_group_array(row) FILTER (WHERE said) AS said
+      FROM (SELECT rowid AS row, id, started_at AS startedAt, plus2, deleted_at IS NULL AS live,
+          CASE WHEN dnf = 1 THEN -1 ELSE time_ms + 2000 * plus2 END AS "values",
+          COALESCE(inspection_ms, -1) AS inspectionMs,
+          (SELECT rowid FROM session WHERE session.id = solve.session_id) AS session,
+          CASE WHEN rowid > ? AND event = '333' THEN scramble END AS scramble,
+          rowid > ? AND event = '333' AND import_extra IS NOT NULL
+            AND ${drillField} IS NOT NULL AS said
+        FROM solve NOT INDEXED WHERE rowid > ? ORDER BY rowid LIMIT ?)`,
+      [drills.through, drills.through, after, TABLE_PAGE],
+    );
+    if (!page?.last) return null;
+    pages.push(numberColumns.map((name) => JSON.parse(page[name])));
+    if (page.last > drills.through) {
+      const judge: number[] = JSON.parse(page.judge);
+      const scrambles: string[] = JSON.parse(page.scrambles);
+      for (const [i, scramble] of scrambles.entries()) {
+        const found = drillEvidence(scramble);
+        if (found)
+          (found === "drill" ? drills.sure : drills.maybe).add(
+            judge[i] as number,
+          );
+      }
+      for (const row of JSON.parse(page.said) as number[]) drills.sure.add(row);
+      drills.through = page.last;
+      drills.id = page.id;
+    }
+    return page.size < TABLE_PAGE ? null : page.last;
+  }
+
+  /** The pages as columns, by the time each solve started, then by its id. */
+  async function inOrder(pages: readonly number[][][]): Promise<Numbers> {
+    const length = pages.reduce((n, page) => n + (page[0]?.length ?? 0), 0);
+    const written = numberColumns.map((_, column) => {
+      const all = new Float64Array(length);
+      let at = 0;
+      for (const page of pages) {
+        const part = page[column] as number[];
+        all.set(part, at);
+        at += part.length;
+      }
+      return all;
+    });
+    const of = (name: (typeof numberColumns)[number]) =>
+      written[numberColumns.indexOf(name)] as Float64Array;
+    const values = of("values");
+    for (let i = 0; i < length; i++) if (values[i] === -1) values[i] = Infinity;
+    const startedAt = of("startedAt");
+    const row = of("row");
+    let sorted = true;
+    let ties = false;
+    for (let i = 1; i < length; i++) {
+      const step = (startedAt[i] as number) - (startedAt[i - 1] as number);
+      if (step < 0) sorted = false;
+      else if (step === 0) ties = true;
+    }
+    if (!sorted || ties) {
+      const start = (i: number) => startedAt[i] as number;
+      const order = Uint32Array.from({ length }, (_, i) => i);
+      if (!sorted) order.sort((a, b) => start(a) - start(b));
+      // Solves started at the same moment: the ids of those alone are read.
+      const same: [from: number, to: number][] = [];
+      for (let from = 0, to: number; from < length; from = to) {
+        to = from + 1;
+        while (
+          to < length &&
+          start(order[to] as number) === start(order[from] as number)
+        )
+          to++;
+        if (to - from > 1) same.push([from, to]);
+      }
+      if (same.length) {
+        const [found] = await db.all<{ rows: string; ids: string }>(
+          `SELECT json_group_array(rowid) AS rows, json_group_array(id) AS ids FROM solve
+            WHERE rowid IN (SELECT value FROM json_each(?))`,
+          [
+            JSON.stringify(
+              same.flatMap(([from, to]) =>
+                Array.from(order.subarray(from, to), (i) => row[i]),
+              ),
+            ),
+          ],
+        );
+        const names: string[] = JSON.parse(found?.ids ?? "[]");
+        const ids = new Map(
+          (JSON.parse(found?.rows ?? "[]") as number[]).map((no, i) => [
+            no,
+            names[i] as string,
+          ]),
+        );
+        const id = (i: number) => ids.get(row[i] as number) as string;
+        for (const [from, to] of same)
+          order.subarray(from, to).sort((a, b) => (id(a) < id(b) ? -1 : 1));
+      }
+      for (const [column, all] of written.entries())
+        written[column] = Float64Array.from(order, (i) => all[i] as number);
+    }
+    return Object.fromEntries(
+      numberColumns.map((name, column) => [name, written[column]]),
+    ) as Numbers;
+  }
+
+  /**
+   * The table's numbers, from the last read of it while nothing was written since. A step
+   * at a time through `run` with a break between, or all in one (`paged` false, inside a
+   * `run`); undefined when something was written between two steps.
+   */
+  async function readTable(paged: boolean): Promise<Numbers | undefined> {
+    const step = <T>(operation: () => Promise<T>) =>
+      paged ? run(operation) : operation();
+    let stamp = "";
+    const kept = await step(async () => {
+      stamp = await stampOf();
+      if (table?.stamp === stamp) return table.numbers;
+      await checkDrills();
+      return undefined;
+    });
+    if (kept) return kept;
+    const pages: number[][][] = [];
+    for (let after: number | null = 0; ; ) {
+      const from: number = after;
+      after = await step(() => readTablePage(from, pages));
+      if (after === null) break;
+      if (paged) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return step(async () => {
+      if ((await stampOf()) !== stamp) return undefined;
+      const numbers = await inOrder(pages);
+      table = { stamp, numbers };
+      return numbers;
+    });
+  }
+
+  /**
+   * The solves of a series made on a drill's scramble. A cross that came solved is one
+   * only beside another drill solve of its session: alone it may be a lucky scramble.
+   */
+  function drillsAmong(row: Float64Array, session: Float64Array) {
+    if (drills.sure.size + drills.maybe.size === 0) return;
+    const out = new Uint8Array(row.length);
+    const before = new Map<number, number>();
+    const odd = (i: number) =>
+      drills.sure.has(row[i] as number) || drills.maybe.has(row[i] as number);
+    let any = false;
+    for (let i = 0; i < row.length; i++) {
+      const of = session[i] as number;
+      const previous = before.get(of);
+      before.set(of, i);
+      if (!odd(i)) continue;
+      if (drills.sure.has(row[i] as number)) out[i] = 1;
+      if (previous !== undefined && odd(previous)) out[i] = out[previous] = 1;
+      if (out[i]) any = true;
+    }
+    return any ? out : undefined;
   }
 
   /** The live sessions of a progress scope's puzzle. */
@@ -579,8 +834,8 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
         : scope.kind === "folder"
           ? "folder_id = ? AND EXISTS (SELECT 1 FROM folder WHERE folder.id = session.folder_id AND folder.deleted_at IS NULL)"
           : "id IN (SELECT value FROM json_each(?))";
-    return db.all<{ id: string }>(
-      `SELECT id FROM session WHERE deleted_at IS NULL AND event = ? AND ${membership}`,
+    return db.all<{ id: string; no: number }>(
+      `SELECT id, rowid AS no FROM session WHERE deleted_at IS NULL AND event = ? AND ${membership}`,
       [
         scope.event,
         scope.kind === "selection" ? JSON.stringify(scope.ids) : scope.id,
@@ -854,7 +1109,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
               'startedAt', v.started_at, 'inspectionMs', v.inspection_ms, 'comment', v.comment,
               'input', v.input, 'moves', v.moves, 'solution', v.solution,
               'cubesSolved', v.cubes_solved, 'cubesAttempted', v.cubes_attempted,
-              'splits', v.splits, 'legacySplits', CASE WHEN v.import_source = 'cstimer' THEN v.import_extra END)
+              'turnStream',v.turn_stream,'splits', v.splits, 'legacySplits', CASE WHEN v.import_source = 'cstimer' THEN v.import_extra END)
               FROM solve AS v WHERE v.session_id = session.id AND v.deleted_at IS NULL
               ORDER BY v.started_at DESC, v.id DESC LIMIT 1) AS last
           FROM session WHERE deleted_at IS NULL ORDER BY order_key, id`,
@@ -1492,8 +1747,8 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
           await db.batch([
             {
               sql: `INSERT OR IGNORE INTO solve_repeat (id, solve_id, time_ms, plus2, dnf,
-                started_at, inspection_ms, comment, input, updated_at, splits)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                started_at, inspection_ms, comment, input, updated_at, splits, turn_stream)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               params: [
                 solve.id,
                 solve.repeatOf,
@@ -1506,6 +1761,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
                 solve.input,
                 now(),
                 solve.splits ? JSON.stringify(solve.splits) : null,
+                solve.turnStream ?? null,
               ],
             },
           ]);
@@ -1794,80 +2050,90 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
             startedAt: Float64Array.from(rows, (row) => row.startedAt),
           };
         }),
-      // Each session's newest solves up to that start, read by its chronological index, and
-      // merged: a few rows a session, however long the history.
-      scopedWindow: (scope, end, n) =>
+      atRows: (rows) =>
         run(async () => {
-          const { startedAt, later } = end;
-          if (
-            !Number.isSafeInteger(n) ||
-            n < 1 ||
-            !Number.isSafeInteger(later) ||
-            later < 0 ||
-            !Number.isFinite(startedAt)
-          )
-            return [];
-          const take = n + later;
-          const rows: SolveRow[] = [];
-          for (const { id } of await scopeSessions(scope))
-            rows.push(
-              ...(await db.all<SolveRow>(
-                `SELECT ${solveFields} FROM solve WHERE session_id = ? AND deleted_at IS NULL
-                  AND started_at <= ? ORDER BY started_at DESC, id DESC LIMIT ?`,
-                [id, startedAt, take],
-              )),
-            );
-          rows.sort(
-            (a, b) =>
-              b.startedAt - a.startedAt ||
-              (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+          if (!rows.length) return [];
+          const found = await db.all<SolveRow & { at: number }>(
+            `SELECT ${solveFields}, rowid AS at FROM solve
+              WHERE deleted_at IS NULL AND rowid IN (${rows.map(() => "?").join(",")})`,
+            [...rows],
           );
-          const window = rows.slice(later, take);
-          if (window.length < n || window[0]?.startedAt !== startedAt)
-            return [];
-          return window.reverse().map(solveOf);
+          const byRow = new Map(
+            found.map(({ at, ...row }) => [at, solveOf(row)]),
+          );
+          return rows.flatMap((row) => byRow.get(row) ?? []);
         }),
-      scopedSeries: (scope) =>
-        run(async () => {
+      scopedSeries: async (scope) => {
+        const timed = eventInfo(scope.event).kind === "time";
+        // A page at a time first, one read for all who ask meanwhile: a solve saved then
+        // waits for one page. The read below finds it kept, or starts over in one go.
+        if (timed) {
+          reading ??= readTable(true).finally(() => {
+            reading = undefined;
+          });
+          await reading;
+        }
+        return run(async () => {
           const sessions = await scopeSessions(scope);
           if (!sessions.length)
             return {
               values: new Float64Array(),
               startedAt: new Float64Array(),
+              session: new Float64Array(),
+              sessionIds: {},
+              row: new Float64Array(),
             };
-          // One session reads its chronological index. Several sessions read the
-          // table in the order it was written and sort once: following each
-          // session's index through interleaved rows jumps across the whole file,
-          // and a subquery lets SQLite pick the (session_id, time_ms) index and
-          // fetch the rows in time order. Both took seconds on OPFS at 100,000.
-          const where = `FROM solve ${sessions.length === 1 ? "INDEXED BY solve_by_session" : "NOT INDEXED"}
-            WHERE deleted_at IS NULL AND session_id IN (${sessions.map(() => "?").join(",")})
-            ORDER BY started_at, id`;
-          const params = sessions.map(({ id }) => id);
-          if (eventInfo(scope.event).kind === "time") {
-            const [
-              values = new Float64Array(),
-              startedAt = new Float64Array(),
-              plus2 = new Float64Array(),
-              inspectionMs = new Float64Array(),
-            ] = await db.columns(
-              `SELECT CASE WHEN dnf = 1 THEN 1e999 ELSE time_ms + 2000 * plus2 END, started_at,
-                plus2, COALESCE(inspection_ms, -1) ${where}`,
-              params,
-            );
-            return { values, startedAt, plus2, inspectionMs };
+          const sessionIds = Object.fromEntries(
+            sessions.map(({ id, no }) => [no, id]),
+          );
+          if (timed) {
+            const all = (await readTable(false)) as Numbers;
+            const wanted = new Set(sessions.map(({ no }) => no));
+            const places: number[] = [];
+            for (let i = 0; i < all.session.length; i++)
+              if (wanted.has(all.session[i] as number)) places.push(i);
+            const pick = (column: Float64Array) =>
+              places.length === column.length
+                ? column
+                : Float64Array.from(places, (i) => column[i] as number);
+            const session = pick(all.session);
+            const row = pick(all.row);
+            const drill =
+              scope.event === "333" ? drillsAmong(row, session) : undefined;
+            return {
+              values: pick(all.values),
+              startedAt: pick(all.startedAt),
+              plus2: pick(all.plus2),
+              inspectionMs: pick(all.inspectionMs),
+              session,
+              sessionIds,
+              row,
+              ...(drill ? { drill } : {}),
+            };
           }
-          const rows = await db.all<SolveRow>(
-            `SELECT ${solveFields} ${where}`,
-            params,
+          const no =
+            "(SELECT rowid FROM session WHERE session.id = solve.session_id)";
+          // One session reads its chronological index. Several sessions read the table in
+          // the order it was written and sort once: following each session's index
+          // through interleaved rows jumps across the whole file.
+          const rows = await db.all<SolveRow & { no: number; at: number }>(
+            `SELECT ${solveFields}, ${no} AS no, rowid AS at
+              FROM solve ${sessions.length === 1 ? "INDEXED BY solve_by_session" : "NOT INDEXED"}
+              WHERE deleted_at IS NULL AND session_id IN (${sessions.map(() => "?").join(",")})
+              ORDER BY started_at, id`,
+            sessions.map(({ id }) => id),
           );
           return {
             values: Float64Array.from(rows, (row) =>
               resultValue({ ...solveOf(row), event: scope.event }),
             ),
             startedAt: Float64Array.from(rows, (row) => row.startedAt),
+            session: Float64Array.from(rows, (row) => row.no),
+            sessionIds,
+            row: Float64Array.from(rows, (row) => row.at),
           };
-        }),
+        });
+      },
       // Read a page at a time, each a step of its own with a break after it, so a solve
       // saved meanwhile waits for one page and not for all of them (100,000 took about half a second on OPFS).
       // The pages follow the table as it was written, and the rows are sorted once.
@@ -1961,7 +2227,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
                 solve_repeat.time_ms AS timeMs, solve_repeat.plus2, solve_repeat.dnf,
                 solve.scramble, solve_repeat.started_at AS startedAt,
                 solve_repeat.inspection_ms AS inspectionMs, solve_repeat.comment,
-                solve_repeat.input, solve_repeat.splits, solve_repeat.solve_id AS repeatOf
+                solve_repeat.input, solve_repeat.turn_stream AS turnStream, solve_repeat.splits, solve_repeat.solve_id AS repeatOf
               FROM solve_repeat JOIN solve ON solve.id = solve_repeat.solve_id
               WHERE solve_repeat.solve_id = ? AND solve_repeat.deleted_at IS NULL
                 AND solve.deleted_at IS NULL

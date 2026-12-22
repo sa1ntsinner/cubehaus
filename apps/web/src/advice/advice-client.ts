@@ -1,4 +1,13 @@
-import type { Advice, AdviceRequest } from "./solve-advice";
+import type {
+  AdviceRequest,
+  AnalysisRecord,
+  StepChoice,
+  Trace,
+} from "@cubehaus/coach";
+import type { Store } from "@cubehaus/storage";
+import { addCorrection } from "../db/corrections";
+import type { CoachApi } from "./advice-worker";
+import { discardRecords, localAnalysis } from "./analysis-store";
 
 /**
  * The advice worker, started by the first solve window that asks and kept for the page's
@@ -7,17 +16,18 @@ import type { Advice, AdviceRequest } from "./solve-advice";
  * typed or changed is advised anew.
  */
 type Reply =
-  | { id: number; ok: true; value: Advice }
+  | { id: number; ok: true; value: unknown }
   | { id: number; ok: false; error: string };
 
 let worker: Worker | null = null;
 let next = 0;
 const waiting = new Map<
   number,
-  { resolve(value: Advice): void; reject(error: Error): void }
+  { resolve(value: unknown): void; reject(error: Error): void }
 >();
-const kept = new Map<string, Promise<Advice>>();
-const done = new Map<string, Advice>();
+const inflight = new Map<string, Promise<AnalysisRecord>>();
+const scheduled = new Map<string, ReturnType<typeof setTimeout>>();
+const done = new Map<string, AnalysisRecord>();
 const MOST_KEPT = 200;
 
 function start(): Worker {
@@ -46,7 +56,7 @@ function start(): Worker {
   return created;
 }
 
-export const adviceKey = (solveId: string, request: AdviceRequest) =>
+export const adviceKey = (solveId: string, request: AdviceRequest | Trace) =>
   JSON.stringify([solveId, request]);
 
 /**
@@ -56,29 +66,97 @@ export const adviceKey = (solveId: string, request: AdviceRequest) =>
  */
 export const adviceNow = (key: string) => done.get(key);
 
-export function advise(key: string, request: AdviceRequest): Promise<Advice> {
-  const known = kept.get(key);
-  if (known) return known;
+/** Stateless calls share the prepared worker. Only analyse() persists records. */
+export function callCoach<M extends keyof CoachApi>(
+  method: M,
+  ...args: Parameters<CoachApi[M]>
+): Promise<Awaited<ReturnType<CoachApi[M]>>> {
   worker ??= start();
   const sent = worker;
   const id = ++next;
-  const asked = new Promise<Advice>((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
-    sent.postMessage({ id, request });
-  });
-  kept.set(key, asked);
-  asked.then(
-    (value) => {
-      if (kept.get(key) === asked) done.set(key, value);
-    },
-    () => kept.delete(key),
-  );
-  if (kept.size > MOST_KEPT) {
-    const oldest = kept.keys().next().value;
-    if (oldest !== undefined) {
-      kept.delete(oldest);
-      done.delete(oldest);
+  return new Promise((resolve, reject) => {
+    waiting.set(id, {
+      resolve: (value) => resolve(value as Awaited<ReturnType<CoachApi[M]>>),
+      reject,
+    });
+    try {
+      sent.postMessage({ id, method, args });
+    } catch (error) {
+      waiting.delete(id);
+      reject(error);
     }
-  }
+  });
+}
+
+export function preparePractice() {
+  void callCoach("prepareCoach").catch(() => undefined);
+}
+
+export function analyse(solveId: string, request: AdviceRequest | Trace) {
+  const key = adviceKey(solveId, request);
+  const known = inflight.get(key);
+  if (known) return known;
+  const asked = localAnalysis(solveId, key, () =>
+    callCoach("analyseSolve", request),
+  );
+  inflight.set(key, asked);
+  const finish = () => {
+    if (inflight.get(key) === asked) inflight.delete(key);
+  };
+  asked.then((record) => {
+    if (inflight.get(key) !== asked) return;
+    finish();
+    if (solveId.startsWith("practice:")) return;
+    done.set(key, record);
+    const oldest = done.keys().next().value;
+    if (done.size > MOST_KEPT && oldest !== undefined) done.delete(oldest);
+  }, finish);
   return asked;
+}
+
+export function scheduleAdvice(id: string, request: AdviceRequest | Trace) {
+  clearTimeout(scheduled.get(id));
+  scheduled.set(
+    id,
+    setTimeout(() => {
+      scheduled.delete(id);
+      analyse(id, request).catch(() => undefined);
+    }, 600),
+  );
+}
+
+export function forgetAnalysis(ids?: readonly string[]) {
+  const removed = ids ? new Set(ids) : null;
+  for (const [id, timer] of scheduled)
+    if (!removed || removed.has(id)) {
+      clearTimeout(timer);
+      scheduled.delete(id);
+    }
+  for (const map of [done, inflight]) {
+    for (const key of map.keys())
+      if (!removed || removed.has(JSON.parse(key)[0])) map.delete(key);
+  }
+  return discardRecords(ids);
+}
+
+/**
+ * The person's own word for a step of a solve, kept with their settings. The solve asked
+ * about again, and every later one with the same turns, is read with it.
+ */
+export async function correctAnalysis(
+  store: Store["settings"],
+  solveId: string,
+  request: AdviceRequest | Trace,
+  index: number,
+  choice: StepChoice,
+) {
+  const before = await analyse(solveId, request);
+  const { record, correction } = await callCoach(
+    "correctStep",
+    before,
+    index,
+    choice,
+  );
+  await addCorrection(store, correction);
+  return record;
 }

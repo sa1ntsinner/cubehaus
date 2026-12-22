@@ -9,7 +9,6 @@
 dialog[data-part="switch"] {
   --row: 44px;
   --lead: 1.1em;
-  --close-left: max(var(--s5), calc(50% - 280px));
   position: fixed;
   inset: 0;
   z-index: 8;
@@ -22,10 +21,7 @@ dialog[data-part="switch"] {
   max-height: none;
   margin: 0;
   /* Room above the content for the way back, however short the window. */
-  padding: calc(
-      max(12vh, calc(44px + 2 * var(--s4))) +
-      env(safe-area-inset-top)
-    )
+  padding: calc(var(--page-top) + 44px + var(--s4) + env(safe-area-inset-top))
     max(var(--s5), env(safe-area-inset-right))
     calc(var(--s7) + env(safe-area-inset-bottom))
     max(var(--s5), env(safe-area-inset-left));
@@ -66,7 +62,7 @@ dialog[data-part="switch"] > :not([data-action="dialog-close"]) {
   padding-inline: var(--s3);
   cursor: text;
 }
-[data-part="switch-find"] > span {
+label[data-part="switch-find"] > span {
   flex: none;
   width: var(--lead);
   font-family: var(--font-mono);
@@ -83,6 +79,7 @@ dialog[data-part="switch"] > :not([data-action="dialog-close"]) {
    before the name. */
 p[data-part="switch-find"] {
   margin-block: 0;
+  padding-inline: 0;
   cursor: auto;
 }
 [data-part="switch-view"] {
@@ -154,7 +151,7 @@ li[data-picked] > [data-action="switch-pick"],
 li[data-current] > [data-action="switch-pick"] {
   color: var(--ink);
 }
-/* The lead column: a dot on the open session, a plus on a row that makes one. */
+/* The lead column: a tick on the open session, a plus on a row that makes one. */
 [data-action="switch-pick"]::before {
   content: "";
   flex: none;
@@ -168,8 +165,12 @@ li:is([data-row="event"], [data-row="create"])
   content: "+";
 }
 li[data-current] > [data-action="switch-pick"]::before {
-  content: "•" / "";
-  color: var(--ink);
+  content: "";
+  align-self: center;
+  height: 14px;
+  background: var(--ink);
+  -webkit-mask: var(--tick) center / 14px no-repeat;
+  mask: var(--tick) center / 14px no-repeat;
 }
 /* The archive and the trash lead in. */
 li[data-row="view"] > [data-action="switch-pick"]::before {
@@ -184,9 +185,6 @@ li[data-row="view"] > [data-action="switch-pick"]::before {
 }
 [data-part="switch-note"] {
   min-width: 0;
-}
-li[data-current] [data-part="switch-label"] {
-  font-weight: 600;
 }
 /* Matched letters keep the row's face and stand on the `line` fill. */
 [data-part="switch-label"] mark {
@@ -256,7 +254,6 @@ li[data-row="trashed"] [data-part="switch-note"] {
 /* The lead column in the rows' own size (1.1 × 19px), so the words line up with names. */
 [data-part="switch-foot"] {
   margin-block: var(--s4) 0;
-  padding-inline: calc(var(--s3) + 21px + var(--s2)) var(--s3);
   font-size: 15px;
   color: var(--gutter);
 }
@@ -270,7 +267,7 @@ li[data-row="trashed"] [data-part="switch-note"] {
   column-gap: var(--s5);
   min-width: 0;
   margin: var(--s1) 0 0;
-  padding: 0 var(--s3) 0 calc(var(--s3) + 21px + var(--s2));
+  padding: 0;
   border: 0;
   font-size: 15px;
 }
@@ -281,22 +278,6 @@ li[data-row="trashed"] [data-part="switch-note"] {
   margin: var(--s2) 0 0;
   padding: 0;
   color: var(--ink);
-}
-[data-part="switch-empty-trash"] > button {
-  min-height: 44px;
-  color: var(--dim);
-}
-[data-part="switch-empty-trash"]
-  > :is(
-    [data-action="switch-empty-trash"],
-    [data-action="switch-empty-confirm"]
-  ) {
-  color: var(--error);
-}
-@media (hover: hover) {
-  [data-part="switch-empty-trash"] > [data-action="switch-empty-cancel"]:hover {
-    color: var(--ink);
-  }
 }
 
 /* ---- moving a row: it stays in place, faded, while a line shows where it lands, or a
@@ -512,8 +493,7 @@ li[data-depth="1"] > [data-part="switch-rename"] {
 @media (max-width: 699px) {
   dialog[data-part="switch"] {
     --row: 52px;
-    --close-left: var(--s4);
-    padding: calc(var(--s4) + 44px + var(--s2) + env(safe-area-inset-top))
+    padding: calc(var(--page-top) + 44px + var(--s4) + env(safe-area-inset-top))
       max(var(--s4), env(safe-area-inset-right))
       calc(var(--s4) + env(safe-area-inset-bottom))
       max(var(--s4), env(safe-area-inset-left));
@@ -534,10 +514,6 @@ li[data-depth="1"] > [data-part="switch-rename"] {
   [data-part="switch-foot"],
   [data-part="switch-left"] {
     font-size: 16px;
-  }
-  [data-part="switch-foot"],
-  [data-part="switch-empty-trash"] {
-    padding-inline-start: calc(var(--s3) + 24px + var(--s2));
   }
   [data-part="switch-empty-trash"] {
     font-size: 16px;

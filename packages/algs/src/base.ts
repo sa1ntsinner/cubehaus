@@ -1,5 +1,6 @@
 import { type CubeState, cubeState } from "@cubehaus/cube";
 import {
+  byCentres,
   crossSolved,
   findPiece,
   SLOTS,
@@ -7,7 +8,7 @@ import {
   slotsSolved,
 } from "@cubehaus/cube/pieces";
 import { type Catalogue, type Entry, index, type Variant } from "./catalog";
-import { type LibrarySet, scoreExecution } from "./execution";
+import { executionFloor, type LibrarySet, scoreExecution } from "./execution";
 import { closeFrame, familyId } from "./family";
 import type { LayerSet } from "./layer-key";
 import { compareSupport } from "./list-order";
@@ -17,6 +18,7 @@ import {
   inspectPair,
   inverse,
   normalize,
+  pairAt,
   pairFaces,
   pairSets,
   simplify,
@@ -69,6 +71,29 @@ export function loadBase(set: LibrarySet) {
     data.catch(() => cache.delete(set));
   }
   return data;
+}
+
+export { handSet, readLastLayer } from "./state-cases";
+
+/** Read the actual starting position. Other unfinished slots are available to
+ * a variant, but a variant need not disturb all of them. */
+export async function readPair(state: CubeState, slot: Slot) {
+  const pair = pairAt(byCentres(state), slot);
+  if (!pair) return null;
+  const set = pairSets[slot];
+  const entry = (await loadBase(set)).byKey(pair.key);
+  if (!entry) return null;
+  const star = entry.families
+    .flatMap((f) => f.variants)
+    .find((v) => v.moves === entry.preferred);
+  const preferred = star?.requires.every((s) => pair.requires.includes(s))
+    ? simplify(
+        [turns[(pair.auf + (star.setup ?? 0)) % 4], star.moves]
+          .filter(Boolean)
+          .join(" "),
+      )
+    : null;
+  return { set, id: entry.id, free: pair.requires, auf: pair.auf, preferred };
 }
 
 export async function classify(
@@ -126,14 +151,17 @@ function costOf(moves: string, style: Style, set: LibrarySet, before = 0) {
 }
 const compare = (a: { cost: number }, b: { cost: number }) => a.cost - b.cost;
 
-/** Keep the builder's speed-checked order for the standard F2L picker. */
+/** Keep the builder's order where the lists made one: it knows which writings people use. */
 export function ranked(
   set: LibrarySet,
   c: Entry,
   style: Style = "fast",
   free: readonly Slot[] = [],
 ) {
-  const builtOrder = style === "fast" && c.id.startsWith("f2l-");
+  const builtOrder =
+    style === "fast" &&
+    (c.id.startsWith("f2l-") ||
+      c.families.every((f) => f.sourceCount !== undefined));
   const picks = c.families.flatMap((f) => {
     const choices = f.variants
       .filter((v) => !v.retired && v.requires.every((s) => free.includes(s)))
@@ -188,27 +216,45 @@ function matchesPartner(
   return faces === p.faces;
 }
 
-export async function loadPairs() {
-  const db = new Map(
-    await Promise.all(
-      SLOTS.map(async (s) => [s, await loadBase(pairSets[s])] as const),
-    ),
-  );
-  return pairReader(db);
+let standard: Promise<ReturnType<typeof pairReader>> | undefined;
+/** The shipped pairs, read once: every solve asks, and the times it weighs are kept. */
+export function loadPairs() {
+  standard ??= Promise.all(
+    SLOTS.map(async (s) => [s, await loadBase(pairSets[s])] as const),
+  ).then((sets) => pairReader(new Map(sets)));
+  standard.catch(() => {
+    standard = undefined;
+  });
+  return standard;
+}
+/** The most answers a pair reader keeps: a solve asks for a few hundred. */
+const MOST_KEPT = 2000;
+function kept<T>(map: Map<string, T>, key: string, make: () => T): T {
+  let value = map.get(key);
+  if (value === undefined) {
+    value = make();
+    if (map.size >= MOST_KEPT) map.clear();
+    map.set(key, value);
+  }
+  return value;
 }
 function pairReader(db: Map<Slot, Base>) {
   const costs = new Map<string, ReturnType<typeof costOf>>();
-  function lookup(
+  const weigh = (moves: string, style: Style, set: LibrarySet) =>
+    kept(costs, `${set} ${style} ${moves}`, () => costOf(moves, style, set));
+  type Found = ReturnType<typeof find>;
+  const cases = new Map<string, Found>();
+  /** Each family's quickest writing for a pair at an angle, in the catalogue's order. */
+  function find(
     slot: Slot,
     faces: string,
     allowed: readonly Slot[],
     style: Style,
-    state?: CubeState,
   ) {
     const { key, auf } = canonical(faces);
     const c = db.get(slot)?.byKey(key);
     if (!c) return [];
-    const picks = c.families.flatMap((f) => {
+    return c.families.flatMap((f) => {
       const choices = f.variants
         .filter(
           (v) => !v.retired && v.requires.every((s) => allowed.includes(s)),
@@ -218,14 +264,6 @@ function pairReader(db: Map<Slot, Base>) {
           const moves = simplify(
             [turns[before], v.moves].filter(Boolean).join(" "),
           );
-          const id = style + moves;
-          let score = costs.get(id);
-          if (!score) {
-            score = costOf(moves, style, pairSets[slot]);
-            costs.set(id, score);
-          }
-          const pseudo =
-            !!state && !!v.pseudo && matchesPartner(state, v.pseudo, before);
           return {
             caseId: c.id,
             sourceCount: f.sourceCount ?? 0,
@@ -236,13 +274,67 @@ function pairReader(db: Map<Slot, Base>) {
             requires: v.requires,
             family: f.id,
             variant: v,
-            pseudo,
-            ...score,
+            pseudo: false,
+            ...weigh(moves, style, pairSets[slot]),
           };
         })
         .sort(compare);
       return choices.slice(0, 1);
     });
+  }
+  type Writing = { moves: string; least: number };
+  const written = new Map<string, readonly Writing[]>();
+  /** Every writing for a pair that leaves the bottom layer alone, set up for its angle,
+   * by the least time it can take: most never have to be weighed. */
+  function writings(slot: Slot, faces: string, allowed: readonly Slot[]) {
+    return kept(written, [slot, faces, ...allowed].join(" "), () => {
+      const { key, auf } = canonical(faces);
+      return (db.get(slot)?.byKey(key)?.families ?? [])
+        .flatMap((f) => f.variants)
+        .filter(
+          (v) => !v.retired && v.requires.every((s) => allowed.includes(s)),
+        )
+        .map((v) => {
+          const before = turns[(auf + (v.setup ?? 0)) % 4];
+          const moves = simplify([before, v.moves].filter(Boolean).join(" "));
+          return { moves, least: floorOf(moves) };
+        })
+        .filter(({ moves }) => !moves.includes("D"))
+        .sort((a, b) => a.least - b.least);
+    });
+  }
+  const quickest = new Map<string, string>();
+  /** The quickest of them for two hands. */
+  function insertion(slot: Slot, state: CubeState) {
+    const done = slotsSolved(state);
+    const allowed = SLOTS.filter((s) => !done.includes(s));
+    const faces = pairFaces(state, slot);
+    return kept(quickest, [slot, faces, ...allowed].join(" "), () => {
+      let best = { moves: "", cost: Number.POSITIVE_INFINITY };
+      for (const { moves, least } of writings(slot, faces, allowed)) {
+        if (least >= best.cost) break;
+        const { cost } = weigh(moves, "fast", pairSets[slot]);
+        if (cost < best.cost) best = { moves, cost };
+      }
+      return best.moves;
+    });
+  }
+  function lookup(
+    slot: Slot,
+    faces: string,
+    allowed: readonly Slot[],
+    style: Style,
+    state?: CubeState,
+  ) {
+    const picks = kept(cases, [slot, faces, style, ...allowed].join(" "), () =>
+      find(slot, faces, allowed, style),
+    ).map((pick) => ({
+      ...pick,
+      pseudo:
+        !!state &&
+        !!pick.variant.pseudo &&
+        matchesPartner(state, pick.variant.pseudo, pick.auf),
+    }));
     // A real cube needs the fastest continuation. A case lookup keeps
     // the catalogue family order and rescores grips at the given angle.
     if (state) return picks.sort(compare);
@@ -341,7 +433,10 @@ function pairReader(db: Map<Slot, Base>) {
       )
       .sort(compare);
   }
-  return { options, forPair, rankPairs, pseudoOptions, after };
+  return {
+    ...{ options, forPair, rankPairs, pseudoOptions, after },
+    ...{ weigh, writings, insertion },
+  };
 }
 
 export type { LayerSet } from "./layer-key";
@@ -496,9 +591,9 @@ type Pairs = Awaited<ReturnType<typeof loadPairs>>;
 function plain(pairs: Pairs, state: CubeState, slot: Slot) {
   return pairs.options(slot, state).find((o) => !o.moves.includes("D"));
 }
-function compareRoute(moves: string, baseline: string) {
-  const plainSeconds = costOf(baseline, "fast", "f2l").cost;
-  const seconds = costOf(moves, "fast", "f2l").cost;
+function compareRoute(pairs: Pairs, moves: string, baseline: string) {
+  const plainSeconds = pairs.weigh(baseline, "fast", "f2l").cost;
+  const seconds = pairs.weigh(moves, "fast", "f2l").cost;
   return {
     route: moves,
     plain: baseline,
@@ -537,7 +632,7 @@ export function continuations(pairs: Pairs, state: CubeState, slot: Slot) {
             setup: !follow ? "solved" : joined ? "joined" : "easy",
             follow: follow?.moves ?? "",
             turns: follow?.reasons.stm ?? 0,
-            ...compareRoute(route, baseline),
+            ...compareRoute(pairs, route, baseline),
           },
         ];
       });
@@ -561,6 +656,13 @@ const offsets = ["D", "D2", "D'"].flatMap((offset) =>
   }),
 );
 
+const floorOf = (moves: string) => executionFloor(moves.split(" "), "f2l");
+
+/** No pair goes in with less, whatever its turns overlap with: three turns, in seconds. */
+const LEAST_PAIR = 0.1;
+/** The most the first turn of a step can overlap with the last of the step before. */
+const JOIN = 0.04;
+
 // Compare routes to the same finish. The offset alone may have solved
 // only one piece in each slot. Try both orders for any remaining work.
 function finishBoth(
@@ -568,76 +670,139 @@ function finishBoth(
   state: CubeState,
   corner: Slot,
   edge: Slot,
-  prefix: string,
+  prefix = { moves: "", least: 0 },
+  limit = Number.POSITIVE_INFINITY,
 ) {
-  const routes: string[] = [];
+  let best: { route: string; cost: number } | undefined;
   for (const order of [
     [corner, edge],
     [edge, corner],
   ]) {
     let current = state;
-    const route = prefix ? [prefix] : [];
+    let done = slotsSolved(state);
+    let { least } = prefix;
+    const steps = prefix.moves ? [prefix.moves] : [];
     for (const slot of order) {
-      if (slotsSolved(current).includes(slot)) continue;
-      const step = plain(pairs, current, slot);
-      if (!step) break;
-      current = after(current, step);
-      route.push(step.moves);
+      if (done.includes(slot)) continue;
+      const free = SLOTS.filter((s) => !done.includes(s));
+      const ways = pairs.writings(slot, pairFaces(current, slot), free);
+      if (!ways[0]) break;
+      least += ways[0].least - JOIN;
+      const left = order.filter((s) => s !== slot && !done.includes(s)).length;
+      const most = Math.min(limit, best?.cost ?? limit);
+      if (least + (slot === order[0] ? left * LEAST_PAIR : 0) >= most) break;
+      const moves = pairs.insertion(slot, current);
+      current = after(current, { moves });
+      done = slotsSolved(current);
+      steps.push(moves);
     }
-    if (order.every((slot) => slotsSolved(current).includes(slot)))
-      routes.push(route.join(" "));
+    if (!order.every((slot) => done.includes(slot))) continue;
+    const route = steps.join(" ");
+    if (floorOf(route) >= Math.min(limit, best?.cost ?? limit)) continue;
+    const { cost } = pairs.weigh(route, "fast", "f2l");
+    if (cost < Math.min(limit, best?.cost ?? limit)) best = { route, cost };
   }
-  return routes.sort(
-    (a, b) => costOf(a, "fast", "f2l").cost - costOf(b, "fast", "f2l").cost,
-  )[0];
+  return best?.route;
 }
 
-export function offsetOptions(pairs: Pairs, state: CubeState) {
-  if (!upright(state)) return [];
+/** Every D offset that puts a mismatched corner and edge in together, the shortest first. */
+function offsetInsertions(
+  pairs: Pairs,
+  state: CubeState,
+  picks: (typeof pairs)["writings"] | (typeof pairs)["forPair"],
+) {
   const done = slotsSolved(state);
+  const baselines = new Map<string, string | undefined>();
   return offsets
     .flatMap(({ corner, edge, colours, offset, restore }) => {
       if (done.includes(corner) || done.includes(edge)) return [];
       const spot = findPiece(state, `D${corner}`);
       const other = findPiece(state, edge);
       if (spot.home || other.home) return [];
+      const both = corner + edge;
+      if (!baselines.has(both))
+        baselines.set(both, finishBoth(pairs, state, corner, edge));
+      const baseline = baselines.get(both);
+      if (!baseline) return [];
       const shifted = after(state, { moves: offset });
       const facing = findPiece(shifted, `D${corner}`).facing;
       const faces =
         colours.map((c) => facing[c]).join("") +
         pairFaces(shifted, edge).slice(3);
       const free = SLOTS.filter((s) => !done.includes(s) || s === edge);
-      const baseline = finishBoth(pairs, state, corner, edge, "");
-      if (!baseline) return [];
-      return pairs.forPair(edge, faces, free).flatMap((pick) => {
+      return picks(edge, faces, free).flatMap((pick) => {
         if (pick.moves.includes("D")) return [];
         const moves = [offset, pick.moves, restore].join(" ");
-        const end = after(state, { moves });
-        if (
-          !crossSolved(end) ||
-          !done.every((s) => slotsSolved(end).includes(s)) ||
-          !findPiece(end, `D${corner}`).home ||
-          !findPiece(end, edge).home
-        )
-          return [];
-        const route = finishBoth(pairs, end, corner, edge, moves);
-        if (!route) return [];
         return [
           {
-            corner,
-            edge,
-            offset,
-            restore,
-            moves,
-            faces,
-            completed: slotsSolved(end).filter((s) => !done.includes(s)),
-            ...costOf(moves, "fast", "f2l"),
-            ...compareRoute(route, baseline),
+            ...{ corner, edge, offset, restore, moves, faces, baseline },
+            least: floorOf(moves),
           },
         ];
       });
     })
+    .sort((a, b) => a.least - b.least);
+}
+
+/**
+ * An offset insertion carried through to both pairs, beside making them one by one; null
+ * where it breaks something, or cannot come under `limit` seconds.
+ */
+function finishedOffset(
+  pairs: Pairs,
+  state: CubeState,
+  {
+    baseline,
+    least,
+    ...insertion
+  }: ReturnType<typeof offsetInsertions>[number],
+  limit = Number.POSITIVE_INFINITY,
+) {
+  const { corner, edge, moves } = insertion;
+  const done = slotsSolved(state);
+  const end = after(state, { moves });
+  const now = slotsSolved(end);
+  if (
+    !crossSolved(end) ||
+    !done.every((s) => now.includes(s)) ||
+    !findPiece(end, `D${corner}`).home ||
+    !findPiece(end, edge).home
+  )
+    return null;
+  const left = [corner, edge].filter((slot) => !now.includes(slot)).length;
+  if (least + left * LEAST_PAIR >= limit) return null;
+  const route = finishBoth(
+    ...([pairs, end, corner, edge, { moves, least }, limit] as const),
+  );
+  if (!route) return null;
+  return {
+    ...insertion,
+    completed: now.filter((s) => !done.includes(s)),
+    ...pairs.weigh(moves, "fast", "f2l"),
+    ...compareRoute(pairs, route, baseline),
+  };
+}
+
+export function offsetOptions(pairs: Pairs, state: CubeState) {
+  if (!upright(state)) return [];
+  return offsetInsertions(pairs, state, pairs.forPair)
+    .flatMap((each) => finishedOffset(pairs, state, each) ?? [])
     .sort((a, b) => a.seconds - b.seconds);
+}
+
+/** The first of `offsetOptions` that saves this much, weighing only what could be it. */
+export function offsetWorth(pairs: Pairs, state: CubeState, saves: number) {
+  if (!upright(state)) return null;
+  let best: ReturnType<typeof finishedOffset> = null;
+  for (const each of offsetInsertions(pairs, state, pairs.writings)) {
+    const plain = pairs.weigh(each.baseline, "fast", "f2l").cost;
+    const limit = Math.min(plain - saves + 1e-9, best?.seconds ?? plain);
+    if (each.least >= limit) continue;
+    const found = finishedOffset(pairs, state, each, limit);
+    if (found && found.savedSeconds >= saves)
+      if (!best || found.seconds < best.seconds) best = found;
+  }
+  return best;
 }
 
 export type { PasteMatch, PasteRow } from "./paste";

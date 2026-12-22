@@ -5,7 +5,7 @@ import { trainerSet } from "./index";
 import { trainerSetIds } from "./load-set";
 import { loadOllcp } from "./ollcp-set";
 import { PICKED_LEADS } from "./rank";
-import { MAIN_BEFORE_LIST_ORDER } from "./replaced";
+import { MAIN_BEFORE_LIST_ORDER, MAIN_BEFORE_SOLVES } from "./replaced";
 
 // Compare moves, not rendered notation: the diagram can absorb the starting turn.
 // These are the project's dated lists, not a claim about a changing live ranking.
@@ -15,9 +15,12 @@ test("the previous two-handed defaults still resolve to the original first listi
     const cases = trainerSet(set);
     expect(cases.length).toBe(Object.keys(list).length);
     for (const c of cases)
-      expect(MAIN_BEFORE_LIST_ORDER[c.id] ?? c.algs[0]?.moves, c.id).toBe(
-        list[c.label]?.[0],
-      );
+      expect(
+        MAIN_BEFORE_LIST_ORDER[c.id] ??
+          MAIN_BEFORE_SOLVES[c.id] ??
+          c.algs[0]?.moves,
+        c.id,
+      ).toBe(list[c.label]?.[0]);
   }
 });
 test("all indexed public alternatives still have their case and preferred execution", async () => {

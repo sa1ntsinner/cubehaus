@@ -39,14 +39,6 @@ main[data-timer-surface][data-touch-phone]:has(
   inset-block-end: calc(64px + env(safe-area-inset-bottom));
 }
 
-@media (min-width: 700px) and (max-width: 1099px) {
-  :root
-    [data-part="today"]
-    > :is([data-part="today-heading"], [data-part="today-body"]) {
-    width: min(100%, 680px);
-    margin-inline: auto;
-  }
-}
 @media (any-pointer: coarse) {
   main[data-touch-phone] > [data-action="inspection-cancel"] {
     min-height: 48px;

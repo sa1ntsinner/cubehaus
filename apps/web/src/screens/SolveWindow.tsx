@@ -7,20 +7,33 @@ import {
   penaltyOf,
   SOLVE_MARKS,
   type Solve,
+  type SplitPart,
   toggleMark,
 } from "@cubehaus/core";
+import { stepOf } from "@cubehaus/cube";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { type AdviceView, useSolveAdvice } from "../advice/SolveAdvice";
+import { flushSync } from "react-dom";
+import { useCrossCount, useMoveless } from "../advice/Moveless";
+import {
+  type AdviceView,
+  advisable,
+  useSolveAdvice,
+} from "../advice/SolveAdvice";
 import type { AppState, AppView } from "../app-state";
 import { formatSolveLine } from "../average-copy";
+import { useCaseName } from "../coach/case-name";
+import { Guide, useOneLook } from "../coach/Guide";
+import { STEPS, toEnter, withoutLast } from "../coach/guide-text";
+import type { Training } from "../coach/training";
 import { reducedMotion, SPRINGS, springCurve } from "../feel/spring";
 import { useScrub } from "../input/use-scrub";
 import { EDGE_PX } from "../input/window-levels";
@@ -30,6 +43,7 @@ import { Drawing, useDrawing } from "../scramble/Picture.tsx";
 import { movesUpTo, pictureSupport } from "../scramble/picture";
 import type { Text } from "../text";
 import { type Exercise, type NamedCase, practiceOf } from "../weak/spots";
+import { CellChevron } from "./CellChevron";
 import { formatFileResult, spokenResult } from "./file-result";
 import { markTip } from "./MarkRow";
 import { PopMenu } from "./PopMenu";
@@ -52,8 +66,8 @@ function lineOf(id: string): HTMLElement | null {
 }
 
 /** Where the window's scrolling parts stood: its body, and the whole box where it scrolls
- * as one (a short screen). */
-export type WindowScroll = { body: number; box: number };
+ * as one (a short screen); and which side of its plate was up. */
+export type WindowScroll = { body: number; box: number; analysis?: boolean };
 
 /** What the window needs for a mark's exercise: the F2L cases in Mine by slot, the case
  * the person named for a solve (`Which case?`), and what opens the exercise. */
@@ -242,11 +256,31 @@ export function SolveWindow({
 
   // The plate turned over to the analysis: it stays so while the steps walk, and Back,
   // an edge swipe and Escape turn it back before they close the window.
-  const [analysis, setAnalysis] = useState(false);
+  const [analysis, setAnalysis] = useState(scroll?.analysis ?? false);
+
+  /** Its moves are being entered over the analysis it has without them: a level more. */
+  const [entry, setEntry] = useState<string | null>(null);
+
+  /** The average last asked for; a step or the window's end leaves it unanswered. */
+  const asked = useRef(0);
+  const steppedTo = kept.current?.solve.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new solve is what ends it.
+  useEffect(
+    () => () => {
+      asked.current += 1;
+    },
+    [steppedTo],
+  );
 
   const shown = kept.current;
   if (!shown) return null;
   const { solve, no } = shown;
+  const showAnalysis = (open: boolean) => {
+    setEntry(null);
+    setAnalysis(open);
+  };
+  /** One level up from the plate's other side. */
+  const up = () => (entry === solve.id ? setEntry(null) : setAnalysis(false));
 
   return (
     <dialog
@@ -257,7 +291,7 @@ export function SolveWindow({
           event.currentTarget.dataset.inner !== undefined
         ) {
           event.preventDefault();
-          setAnalysis(false);
+          up();
         } else shell.onCancel(event);
       }}
       data-part="solve-window"
@@ -278,7 +312,10 @@ export function SolveWindow({
         bodyRef={body}
         startEditing={editing}
         analysis={analysis}
-        onAnalysis={setAnalysis}
+        onAnalysis={showAnalysis}
+        entry={entry === solve.id}
+        onEntry={(open) => setEntry(open ? solve.id : null)}
+        onUp={up}
         onStep={step}
         onLeave={leave}
         onRepeat={onRepeat}
@@ -288,8 +325,12 @@ export function SolveWindow({
           onAverage &&
           ((name, from) => {
             // Its solves are read first; the average's window then takes this one's
-            // place as it fades.
+            // place as it fades. Asked for again, stepped on or closed meanwhile, the
+            // answer is for a window that is no more.
+            asked.current += 1;
+            const mine = asked.current;
             void onAverage(name, solve).then((open) => {
+              if (asked.current !== mine || leaving.current) return;
               if (open && stays) open(from);
               else if (open) handOff(() => open(from));
             });
@@ -315,6 +356,9 @@ function Content({
   startEditing,
   analysis,
   onAnalysis,
+  entry,
+  onEntry,
+  onUp,
   onStep,
   onLeave,
   onRepeat,
@@ -338,6 +382,11 @@ function Content({
   /** The plate shows the analysis. */
   analysis: boolean;
   onAnalysis(open: boolean): void;
+  /** The moves are being entered over the analysis: that is the level under them. */
+  entry: boolean;
+  onEntry(open: boolean): void;
+  /** One level up from the plate's other side. */
+  onUp(): void;
   onStep(by: -1 | 1, swipe?: boolean): void;
   onLeave(then?: () => void): void;
   onRepeat: (() => void) | undefined;
@@ -359,13 +408,57 @@ function Content({
   const upto = look?.id === solve.id ? look.n : null;
   const [copied, setCopied] = useState<"done" | "failed" | null>(null);
   const [typing, setTyping] = useState(false);
-  const advice = useSolveAdvice({
+  // A solve without its moves, or left half way through them, is entered on the plate
+  // where its analysis will stand (coach/Guide.tsx).
+  const asked = advisable(solve, view.settings);
+  const written = solve.solution ?? "";
+  const entering = useMemo(
+    () => (asked ? toEnter(solve.scramble, written) : null),
+    [asked, solve.scramble, written],
+  );
+  const { advice, context } = useSolveAdvice({
     app,
     view,
     solve,
     settings: view.settings,
     words,
+    unfinished: entering !== null,
   });
+  const [crossCount, setCrossCount] = useCrossCount(solve.id);
+  const moveless = useMoveless({
+    view,
+    asked: entering !== null && written.trim() === "",
+    scramble: solve.scramble,
+    splits: solve.splits,
+    count: crossCount,
+    context,
+    words,
+  });
+  const review = advice ?? (entry ? null : moveless);
+  const oneLook = useOneLook(app, analysis && entering !== null);
+  const guided = useMemo(
+    () => context && { ...context, oneLook },
+    [context, oneLook],
+  );
+  /** The step that comes next, as the plate's cell says it. */
+  const question = () => {
+    const step = STEPS[entering?.at ?? 0];
+    if (written.trim() === "" || step === undefined) return words.guide.first;
+    return words.guide.next(
+      typeof step === "number"
+        ? words.guide.pair(step)
+        : step === "cross"
+          ? words.advice.names.cross
+          : words.advice.names[step],
+    );
+  };
+  // Entered here, the last step can still be taken back beside the analysis it led to.
+  const [entered, setEntered] = useState<string | null>(null);
+  const enter = (next: string) => {
+    setEntered(solve.id);
+    onEntry(false);
+    void app.setReconstruction(solve, next);
+  };
   const box = useRef<HTMLDivElement>(null);
   // The exercise of the mark: only a step that has one, and for F2L the case the person
   // named for this solve. Nothing is guessed from the scramble.
@@ -391,6 +484,7 @@ function Content({
   const scrolled = (): WindowScroll => ({
     body: bodyRef.current?.scrollTop ?? 0,
     box: box.current?.scrollTop ?? 0,
+    analysis,
   });
   // The window as the reconstruction editor (screens/Reconstruction.tsx), for this solve.
   const cube = reconSize(solve);
@@ -402,7 +496,7 @@ function Content({
   useLayoutEffect(() => {
     if (recon) return app.activity.reconstruction(event);
   }, [app, event, recon]);
-  const hasRecon = cube !== undefined && (solve.solution ?? "").trim() !== "";
+  const hasRecon = cube !== undefined && written.trim() !== "";
   const moved = useRef<{ height: number } | null>(null);
   const turn = (to: boolean) => {
     const dialog = box.current?.closest("dialog");
@@ -499,7 +593,7 @@ function Content({
       key.key === "Escape" &&
       box.current?.closest("dialog")?.dataset.inner !== undefined
     )
-      act(() => onAnalysis(false));
+      act(onUp);
     else if (plain && (key.key === "ArrowLeft" || key.key === "ArrowUp"))
       act(() => onStep(-1));
     else if (plain && (key.key === "ArrowRight" || key.key === "ArrowDown"))
@@ -511,7 +605,12 @@ function Content({
       act(() => void app.penalty(solve, "dnf"));
     else if (actionKey(keymap, "solve.delete", key)) act(remove);
     else if (actionKey(keymap, "solve.comment", key))
-      act(() => box.current?.querySelector("textarea")?.focus());
+      act(() => {
+        // The comment is on the plate's other side: turned back within this very press, so
+        // that the next letter is already the comment's.
+        flushSync(() => onAnalysis(false));
+        box.current?.querySelector("textarea")?.focus();
+      });
     else if (
       markable &&
       [...SOLVE_MARKS, "clear"].some((mark) =>
@@ -761,7 +860,11 @@ function Content({
           <SolvePicture
             solve={solve}
             alg={
-              upto === null ? solve.scramble : movesUpTo(solve.scramble, upto)
+              upto !== null
+                ? movesUpTo(solve.scramble, upto)
+                : analysis && entering
+                  ? [solve.scramble, ...entering.moves].join(" ")
+                  : solve.scramble
             }
             stepping={upto !== null}
           />
@@ -899,6 +1002,7 @@ function Content({
               solve={solve}
               words={words}
               onTyping={setTyping}
+              waiting={app.unkeptComment(solve.id)}
               onKeep={(next) => app.setComment(solve, next)}
               onDone={() => box.current?.focus({ preventScroll: true })}
             />
@@ -919,13 +1023,59 @@ function Content({
                     size={cube}
                     words={words}
                     precision={precision}
+                    unfinished={entering !== null}
                   />
                 </span>
                 <CellChevron />
               </button>
             ) : null
           }
-          advice={advice}
+          advice={review}
+          guide={
+            !entering || review
+              ? null
+              : {
+                  question: question(),
+                  face: (
+                    <Guide
+                      key={solve.id}
+                      solve={solve}
+                      progress={entering}
+                      context={guided}
+                      words={words}
+                      count={crossCount}
+                      onKeep={enter}
+                      onCount={(next) => {
+                        setCrossCount(next);
+                        onEntry(false);
+                      }}
+                      onBack={onUp}
+                      onWrite={() => turn(true)}
+                    />
+                  ),
+                }
+          }
+          onUndo={
+            entered === solve.id && !entering
+              ? () => enter(withoutLast(written))
+              : undefined
+          }
+          training={
+            review?.training && practice ? (
+              <TrainCell
+                training={review.training}
+                words={words}
+                onOpen={() => {
+                  const { exercise } = review.training as Training;
+                  const at = scrolled();
+                  onLeave(() =>
+                    practice.onOpen(exercise, { id: solve.id, no }, at),
+                  );
+                }}
+              />
+            ) : null
+          }
+          onEnter={entering && moveless ? () => onEntry(true) : undefined}
           analysis={analysis}
           onAnalysis={onAnalysis}
         />
@@ -942,24 +1092,6 @@ function Content({
                 : ""}
       </p>
     </div>
-  );
-}
-
-/** What a cell opens: a list over it, or what is behind it. */
-function CellChevron({ up = false }: { up?: boolean }) {
-  return (
-    <svg
-      data-part="cell-chevron"
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.25"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={up ? "M6 15l6-6 6 6" : "M9 6l6 6-6 6"} />
-    </svg>
   );
 }
 
@@ -981,6 +1113,10 @@ function Plate({
   comment,
   recon,
   advice,
+  guide,
+  onUndo,
+  training,
+  onEnter,
   analysis,
   onAnalysis,
 }: {
@@ -995,6 +1131,14 @@ function Plate({
   comment: ReactNode;
   recon: ReactNode;
   advice: AdviceView | null;
+  /** The solve is still to be entered: what is asked next, and where it is answered. */
+  guide: { question: string; face: ReactNode } | null;
+  /** Takes back the last step, while the solve was entered here. */
+  onUndo: (() => void) | undefined;
+  /** The one thing to train next. */
+  training: ReactNode;
+  /** From an analysis without the moves to entering them. */
+  onEnter: (() => void) | undefined;
   analysis: boolean;
   onAnalysis(open: boolean): void;
 }) {
@@ -1004,8 +1148,11 @@ function Plate({
   // Between two solves the plate stays turned while the next one is worked out.
   const turned =
     analysis &&
-    advice !== null &&
-    (advice.lines !== null || advice.state === "working");
+    (guide !== null ||
+      (advice !== null &&
+        (advice.lines !== null ||
+          advice.state === "working" ||
+          onUndo !== undefined)));
   // Turned over it is a level of its own to the ways back (input/window-levels.ts).
   useLayoutEffect(() => {
     const dialog = plate.current?.closest("dialog");
@@ -1015,6 +1162,16 @@ function Plate({
       delete dialog.dataset.inner;
     };
   }, [turned]);
+  /** The control that had the keys last. */
+  const held = useRef<Element | null>(null);
+  useEffect(() => {
+    const dialog = plate.current?.closest("dialog");
+    const note = (focus: FocusEvent) => {
+      held.current = focus.target as Element;
+    };
+    dialog?.addEventListener("focusin", note);
+    return () => dialog?.removeEventListener("focusin", note);
+  }, []);
   // It grows and gives back from the height it had, and what comes in slides the way it
   // opened; the focus goes with it.
   const was = useRef<{ turned: boolean; height: number }>({
@@ -1030,14 +1187,26 @@ function Plate({
       element.style.setProperty("--was", `${from.height}px`);
     const height = element.getBoundingClientRect().height;
     was.current = { turned, height };
-    if (from.turned === turned) return;
-    element
-      .querySelector<HTMLElement>(
+    const box = element.closest<HTMLElement>("[data-window-box]");
+    if (from.turned === turned) {
+      // The control the keys were on may have gone with its solve: they stay in the window
+      // while it is the one that has them. Tab past the last control is no such thing: the
+      // browser's own bar has its turn, and that control still stands.
+      if (
+        document.activeElement === document.body &&
+        held.current?.isConnected === false &&
+        box?.closest("dialog")?.matches(":modal:not([data-leaving])")
+      )
+        box.focus({ preventScroll: true });
+      return;
+    }
+    (
+      element.querySelector<HTMLElement>(
         turned
           ? '[data-action="analysis-back"]'
           : '[data-action="advice-open"]',
-      )
-      ?.focus({ preventScroll: true });
+      ) ?? box
+    )?.focus({ preventScroll: true });
     if (reducedMotion()) return;
     const curve = springCurve(SPRINGS.snappy);
     element.animate(
@@ -1075,6 +1244,12 @@ function Plate({
     return () => watch.disconnect();
   }, []);
   useLayoutEffect(() => told.current());
+  if (turned && guide)
+    return (
+      <div ref={plate} data-part="solve-plate" data-turned="" data-guide="">
+        {guide.face}
+      </div>
+    );
   if (turned && advice)
     return (
       <div
@@ -1089,19 +1264,60 @@ function Plate({
           aria-label={words.advice.title}
           data-state={advice.state}
         >
-          <button
-            type="button"
-            data-cell
-            data-action="analysis-back"
-            onClick={() => onAnalysis(false)}
-          >
-            <CellChevron />
-            <span data-part="cell-name">{words.advice.title}</span>
-            {advice.lines === null && (
-              <span data-part="cell-value">{advice.summary}</span>
+          <div data-part="analysis-head">
+            <button
+              type="button"
+              data-cell
+              data-action="analysis-back"
+              aria-label={[
+                words.advice.title,
+                ...(advice.lines === null ? [advice.summary] : []),
+                words.advice.back,
+              ].join(", ")}
+              onClick={() => onAnalysis(false)}
+            >
+              <CellChevron />
+              <span data-part="cell-name">{words.advice.title}</span>
+              {advice.lines === null && (
+                <span data-part="cell-value">{advice.summary}</span>
+              )}
+            </button>
+            {onUndo && (
+              <button
+                type="button"
+                data-cell
+                data-action="guide-undo"
+                aria-label={words.guide.undo}
+                title={words.guide.undo}
+                onClick={onUndo}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.25"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3" />
+                </svg>
+              </button>
             )}
-          </button>
+            {training}
+          </div>
           {advice.lines}
+          {onEnter && advice.lines && (
+            <button
+              type="button"
+              data-cell
+              data-action="analysis-enter"
+              onClick={onEnter}
+            >
+              <span data-part="cell-name">{words.guide.enter}</span>
+              <CellChevron />
+            </button>
+          )}
         </section>
       </div>
     );
@@ -1148,13 +1364,21 @@ function Plate({
       )}
       {solve.splits && solve.splits.length > 0 && (
         <div data-part="plate-row">
-          <div data-cell>
-            <SplitLine
+          {solve.splits.length > MOST_IN_LINE ? (
+            <StepTimes
               parts={solve.splits}
-              current={undefined}
+              words={words}
               precision={precision}
             />
-          </div>
+          ) : (
+            <div data-cell>
+              <SplitLine
+                parts={solve.splits}
+                current={undefined}
+                precision={precision}
+              />
+            </div>
+          )}
         </div>
       )}
       {/* What went wrong: the penalty, on or off, and what cost the time. A penalty that is
@@ -1171,11 +1395,7 @@ function Plate({
                 ? `${words.penaltyPlus2}, ${note.text}`
                 : words.penaltyPlus2
             }
-            onClick={() =>
-              void (penalty === "plus2"
-                ? app.penalty(solve, "ok")
-                : app.penalty(solve, "plus2", true))
-            }
+            onClick={() => void app.pressPenalty(solve, "plus2")}
           >
             <span data-part="cell-name">
               {penalty === "plus2" ? note?.text : words.penaltyPlus2}
@@ -1187,11 +1407,7 @@ function Plate({
           data-cell
           data-action="penalty-dnf"
           aria-pressed={penalty === "dnf"}
-          onClick={() =>
-            void (penalty === "dnf"
-              ? app.penalty(solve, "dnf")
-              : app.penalty(solve, "dnf", true))
-          }
+          onClick={() => void app.pressPenalty(solve, "dnf")}
         >
           <span data-part="cell-name">
             {penalty === "dnf" && note
@@ -1203,7 +1419,23 @@ function Plate({
       </div>
       <div data-part="plate-row">{comment}</div>
       {recon && <div data-part="plate-row">{recon}</div>}
-      {advice && (
+      {guide && (
+        <div data-part="plate-row">
+          <button
+            type="button"
+            data-cell
+            data-part="solve-advice"
+            data-action="advice-open"
+            data-state="ask"
+            onClick={() => onAnalysis(true)}
+          >
+            <span data-part="cell-name">{words.advice.title}</span>
+            <span data-part="cell-value">{guide.question}</span>
+            <CellChevron />
+          </button>
+        </div>
+      )}
+      {advice && !guide && (
         <div data-part="plate-row">
           {advice.lines ? (
             <button
@@ -1235,6 +1467,71 @@ function Plate({
   );
 }
 
+/** More times than this do not stand on one line with their names. */
+const MOST_IN_LINE = 4;
+
+/** A time for every step: a cell each, under the step's name as the guide's strip has it. */
+function StepTimes({
+  parts,
+  words,
+  precision,
+}: {
+  parts: readonly SplitPart[];
+  words: Text;
+  precision: 2 | 3;
+}) {
+  const named = (name: string) => {
+    const step = stepOf(name) ?? name;
+    return step === "cross"
+      ? words.advice.cross
+      : (/^([1-4])\w\w pair$/.exec(step)?.[1] ?? step);
+  };
+  return parts.map((part, n) => (
+    // biome-ignore lint/suspicious/noArrayIndexKey: parts keep their recorded order and may share a name.
+    <p key={n} data-cell data-step-time="">
+      <span data-part="cell-name">{named(part.name)}</span>
+      <span data-part="cell-value">
+        {formatTime(part.durationMs, { precision })}
+      </span>
+    </p>
+  ));
+}
+
+/** From the analysis to the exercise of its costliest finding: one, on the case itself. */
+function TrainCell({
+  training,
+  words,
+  onOpen,
+}: {
+  training: Training;
+  words: Text;
+  onOpen(): void;
+}) {
+  const { step, number, set, caseId } = training;
+  const name = useCaseName(set, caseId);
+  const label =
+    step === "pair"
+      ? words.guide.train.pair(number)
+      : step === "cross" || step === "xcross"
+        ? words.guide.train[step]
+        : step === "f2l"
+          ? "F2L"
+          : [step.toUpperCase(), name?.replace(/^(OLL|PLL) /, "")]
+              .filter(Boolean)
+              .join(" ");
+  return (
+    <button
+      type="button"
+      data-cell
+      data-action="analysis-train"
+      onClick={onOpen}
+    >
+      <span data-part="cell-name">{words.mark.practiseCase(label)}</span>
+      <CellChevron />
+    </button>
+  );
+}
+
 /** A comment as it is stored: every line as written, without blank ends. */
 export function keptComment(written: string): string {
   return written
@@ -1251,23 +1548,42 @@ export function keptComment(written: string): string {
 function Comment({
   solve,
   words,
+  waiting,
   onTyping,
   onKeep,
   onDone,
 }: {
   solve: Solve;
   words: Text;
+  /** Words the history has not taken yet (null: erased); they stand here all the same. */
+  waiting: string | null | undefined;
   onTyping(typing: boolean): void;
-  onKeep(comment: string): Promise<void>;
+  /** Resolves to whether the history took it. */
+  onKeep(comment: string): Promise<boolean>;
   /** The field was left by a key: the keys are the window's again. */
   onDone(): void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   // The previous save can still be in the queue when the field opens again.
   // Show the latest submission until its own write finishes, even for an erase.
-  const [pending, setPending] = useState<{ text: string } | null>(null);
+  const [pending, setPending] = useState<{ text: string } | null>(() =>
+    waiting === undefined ? null : { text: waiting ?? "" },
+  );
   const [draft, setDraft] = useState<string | null>(null);
   const before = useRef("");
+  // Being written and not handed over: a step or the window's end takes the field away
+  // with the keys still in it, and a field taken away is not always told it lost them.
+  const unsaved = useRef<string | null>(null);
+  const keep = useRef(onKeep);
+  keep.current = onKeep;
+  useLayoutEffect(
+    () => () => {
+      if (unsaved.current !== null)
+        void keep.current(keptComment(unsaved.current));
+      unsaved.current = null;
+    },
+    [],
+  );
   const value = draft ?? pending?.text ?? solve.comment ?? "";
   // The field is as tall as its text, up to a few lines (design/solve-window.css).
   // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the text changes.
@@ -1315,7 +1631,11 @@ function Comment({
         enterKeyHint="done"
         maxLength={500}
         value={value}
-        onChange={(change) => setDraft(change.currentTarget.value)}
+        onChange={(change) => {
+          const { value: text } = change.currentTarget;
+          setDraft(text);
+          unsaved.current = text === before.current ? null : text;
+        }}
         onFocus={(focus) => {
           before.current = focus.currentTarget.value;
           setDraft(before.current);
@@ -1323,6 +1643,7 @@ function Comment({
         }}
         onBlur={(blur) => {
           setDraft(null);
+          unsaved.current = null;
           onTyping(false);
           // Read from its start again, where it is longer than its field.
           blur.currentTarget.scrollTop = 0;
@@ -1331,11 +1652,15 @@ function Comment({
           const next = keptComment(blur.currentTarget.value);
           const submission = { text: next };
           setPending(submission);
-          void onKeep(next).finally(() => {
-            setPending((last) => (last === submission ? null : last));
+          void onKeep(next).then((taken) => {
+            if (taken)
+              setPending((last) => (last === submission ? null : last));
           });
         }}
         onKeyDown={(key) => {
+          // The input method's own: a word taken or given up, not the comment. WebKit
+          // sends the one that ends a word after the composition, as key 229.
+          if (key.nativeEvent.isComposing || key.keyCode === 229) return;
           if (key.key === "Enter" && !key.shiftKey) {
             key.preventDefault();
             key.currentTarget.blur();

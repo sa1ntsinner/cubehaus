@@ -353,7 +353,7 @@ export const ACTIONS: readonly ActionSpec[] = [
   },
   {
     id: "record.toggle",
-    title: { en: "Highlight PBs", ru: "Выделять рекорды" },
+    title: { en: "Highlight session bests", ru: "Выделять лучшее в сессии" },
     keys: [],
     when: atRest,
   },

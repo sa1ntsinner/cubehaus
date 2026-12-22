@@ -66,7 +66,7 @@ main[data-part="competition"] > * {
   margin: var(--s3) 0 0;
   padding: 0;
   list-style: none;
-  font: 500 17px / 24px var(--font-mono);
+  font: 500 17px / 24px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
@@ -425,7 +425,7 @@ main[data-part="competition"][data-touch-phone][data-inspecting]
   background: var(--group-rule);
 }
 [data-part="comp-averages"] > li > data {
-  font: 500 17px / 24px var(--font-mono);
+  font: 500 17px / 24px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }

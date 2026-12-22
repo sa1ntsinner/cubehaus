@@ -42,7 +42,7 @@
 }
 [data-part="progress-comp-mean"] {
   min-width: 5ch;
-  font: 500 17px / 24px var(--font-mono);
+  font: 500 17px / 24px var(--font-ui);
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
@@ -51,9 +51,6 @@
 }
 /* A phone: a round's five times keep one line down to 320. */
 @media (max-width: 699px) {
-  [data-part="progress-comp-runs"] > li {
-    padding-inline: var(--s3);
-  }
   [data-part="progress-comp-runs"] [data-part="comp-round-times"] {
     flex-wrap: nowrap;
     font-size: 13px;

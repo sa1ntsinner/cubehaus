@@ -21,7 +21,9 @@ export type Variant = {
     | "search"
     | "regrip"
     | "personal"
-    | "offset";
+    | "offset"
+    /** Used in recorded solves (sources/solves.json), on no list. */
+    | "solves";
   retired: boolean;
   requires: Slot[];
   // Turns from the canonical pair letters to this execution.

@@ -1,8 +1,10 @@
 import PAIR_HISTORY from "./data/f2l-history.json";
 import REFERENCE_HISTORY from "./data/f2l-reference-history.json";
+import WRITTEN_HISTORY from "./data/f2l-written-history.json";
 import LEAD_HISTORY from "./data/lead-history.json";
 import LIST_HISTORY from "./data/list-history.json";
 import SCORE_HISTORY from "./data/score-history.json";
+import SOLVES_HISTORY from "./data/solves-history.json";
 /**
  * Main algorithms that were replaced, oldest change first. Someone who drilled a case
  * before a change, and never chose an algorithm for it, learnt the main algorithm of that
@@ -169,6 +171,18 @@ export const REFERENCE_LIVE_AT = Date.parse("2026-12-22T12:00:00Z");
 export const MAIN_BEFORE_REFERENCE: Readonly<Record<string, string>> =
   REFERENCE_HISTORY;
 
+// Revision time until the first release with the rules for how a pair is written.
+export const WRITTEN_LIVE_AT = Date.parse("2026-12-22T19:30:00Z");
+/** The stars that broke a rule for a writing (written.ts), until its release. */
+export const MAIN_BEFORE_WRITTEN: Readonly<Record<string, string>> =
+  WRITTEN_HISTORY;
+
+// Revision time until the first release that counts what solvers turn.
+export const SOLVES_LIVE_AT = Date.parse("2026-12-22T19:31:00Z");
+/** The stars that gave way to a writing more solvers use (solves.ts), until its release. */
+export const MAIN_BEFORE_SOLVES: Readonly<Record<string, string>> =
+  SOLVES_HISTORY;
+
 /** Every change of main algorithms, oldest first. */
 export const MAIN_CHANGES: readonly {
   liveAt: number;
@@ -182,6 +196,8 @@ export const MAIN_CHANGES: readonly {
   { liveAt: PAIRS_LIVE_AT, before: MAIN_BEFORE_PAIRS },
   { liveAt: LIST_ORDER_LIVE_AT, before: MAIN_BEFORE_LIST_ORDER },
   { liveAt: REFERENCE_LIVE_AT, before: MAIN_BEFORE_REFERENCE },
+  { liveAt: WRITTEN_LIVE_AT, before: MAIN_BEFORE_WRITTEN },
+  { liveAt: SOLVES_LIVE_AT, before: MAIN_BEFORE_SOLVES },
 ];
 
 /**

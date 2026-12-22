@@ -61,6 +61,8 @@ export type TrainerCaseData = {
     moves: string;
     auf: number;
     metrics: Metrics;
+    /** Not a writing people use (written.ts): shown only with the whole list. */
+    odd?: true;
   }[];
   retiredAlgs?: TrainerCaseData["algs"];
   recognise: { en: string; ru: string } | null;

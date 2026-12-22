@@ -51,6 +51,7 @@ const comments = [
   "  spaces kept  ",
   "=1+1",
 ];
+const drills = ["easy-cross", "pll", "two-gen"];
 const moves = ["R", "U", "F", "L", "D", "B"];
 
 /**
@@ -119,6 +120,9 @@ async function history(seed: number): Promise<Db> {
         updated_at: 1,
         deleted_at: r.chance(0.1) ? at + 1 : null,
       };
+      // Some were timed on a drill's scramble.
+      if (event === "333" && i % 3 === 0)
+        row.import_extra = JSON.stringify({ v: 1, drill: r.pick(drills) });
       if (event === "333fm") {
         row.moves = r.int(20, 45);
         row.solution = "R U R' U' // ok, done\nU2 // AUF";
@@ -127,6 +131,7 @@ async function history(seed: number): Promise<Db> {
         row.cubes_attempted = r.int(2, 8);
         row.cubes_solved = r.int(0, Number(row.cubes_attempted));
       }
+      if (event === "333oh") row.turn_stream = "1BAACAAADhE";
       if (event === "333" && r.chance(0.5)) {
         const first = r.int(0, timeMs);
         row.splits = JSON.stringify([
@@ -169,6 +174,9 @@ function view(tables: Tables, fields: "table" | "cstimer") {
           dnf: solve.dnf,
           scramble: solve.scramble,
           comment: solve.comment,
+          drill: solve.import_extra
+            ? (JSON.parse(String(solve.import_extra)).drill ?? null)
+            : null,
         };
         if (fields === "cstimer")
           return {
@@ -186,6 +194,7 @@ function view(tables: Tables, fields: "table" | "cstimer") {
           cubes_solved: solve.cubes_solved,
           cubes_attempted: solve.cubes_attempted,
           splits: splits ?? null,
+          turn_stream: solve.turn_stream ?? null,
         };
       }),
   }));

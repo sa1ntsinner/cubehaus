@@ -21,12 +21,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { browserCallOutputs, createCaller } from "./calls";
 import { haptic } from "./feel/haptics";
 import { linkState, listenLink, stopLink } from "./hardware/link";
 import { useTimerButton } from "./input/activation";
 import { bindKeyboard } from "./input/keyboard";
+import { timerCube } from "./input/smart-cube";
 import { bindTouch } from "./input/touch";
 import { type Action, createKeyEngine, type KeyState } from "./keys/engine";
 import { type Keymap, keysFor } from "./keys/keymap";
@@ -121,6 +123,7 @@ export function createTimerController(deps: {
 }): TimerController {
   let state = createTimerState();
   let owner: Source | null = null;
+  let cubeStopped = false;
   let active: Attempt | null = null;
   let config: TimerConfig | undefined;
   const controller: TimerController = {
@@ -145,7 +148,12 @@ export function createTimerController(deps: {
           input.type === "activate")
       )
         return;
-      if (input.type === "activate" && state.phase === "stopped")
+      // No matching keyup follows a stop sent by a cube.
+      if (
+        (input.type === "activate" ||
+          (cubeStopped && input.type === "press")) &&
+        state.phase === "stopped"
+      )
         controller.dispatch({ type: "release", at: input.at }, source);
       const previous = state;
       if (
@@ -179,6 +187,11 @@ export function createTimerController(deps: {
       }
       const result = reduceTimer(previous, input, config);
       state = result.state;
+      if (previous.phase !== state.phase)
+        cubeStopped =
+          state.phase === "stopped" &&
+          current === "smart-cube" &&
+          input.type === "deviceStop";
       if (!isHeld(state)) owner = null;
       else if (!isHeld(previous)) owner = source ?? null;
       if (active && previous.phase !== "running" && state.phase === "running")
@@ -291,6 +304,7 @@ export function useTimer(options: {
           latest.current.settings,
         ),
       onChange: (next, previous) => {
+        timerCube.changed(next, previous);
         setState(next);
         if (
           next.phase !== previous.phase &&
@@ -313,7 +327,7 @@ export function useTimer(options: {
       },
       onSolve: (solve) => {
         // The fixture's stopped result is already in its seeded history.
-        if (!replaying.current) latest.current.onSolve(solve);
+        if (!replaying.current) latest.current.onSolve(timerCube.record(solve));
       },
       onDiscarded: (solve) => {
         if (!replaying.current) latest.current.onDiscarded?.(solve);
@@ -466,7 +480,21 @@ export function useTimer(options: {
     lastSession.current = session?.id;
   }, [enabled, modal, session?.id, timer]);
 
+  const asleep = options.asleep === true;
   const { scramble } = options;
+  const cube = useSyncExternalStore(timerCube.subscribe, timerCube.read);
+  const event = session?.event ?? "333";
+  const inspection = options.settings.inspection === "official";
+  useLayoutEffect(() => () => timerCube.detach(timer), [timer]);
+  useLayoutEffect(() => {
+    timerCube.configure({
+      timer,
+      scramble,
+      event,
+      inspection,
+      enabled: !!session && enabled && !modal && !asleep,
+    });
+  }, [timer, scramble, event, inspection, session, enabled, modal, asleep]);
   useLayoutEffect(() => {
     if (!seed || !session || scramble === null || replayed.current) return;
     replayed.current = true;
@@ -540,7 +568,7 @@ export function useTimer(options: {
 
   // Covered by another screen: a hold in progress lets go; a running clock runs on, its
   // stop is the next press back on the timer.
-  const asleep = options.asleep === true;
+
   useLayoutEffect(() => {
     if (!asleep) return;
     resetKeyboard.current?.();
@@ -621,6 +649,7 @@ export function useTimer(options: {
 
   return {
     state,
+    cube,
     hands,
     keyState,
     buttonMode,

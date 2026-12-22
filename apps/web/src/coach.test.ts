@@ -1,6 +1,6 @@
+import { type Coach, type CoachInsight, coach } from "@cubehaus/coach/history";
+import { trendOf, tTwoSided, welch } from "@cubehaus/coach/stats";
 import { expect, test } from "vitest";
-import { type Coach, type CoachInsight, coach } from "./coach";
-import { trendOf, tTwoSided, welch } from "./coach-stats";
 import { dailyMedians } from "./day";
 import { type History, history } from "./testing/coach-history";
 

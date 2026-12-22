@@ -112,6 +112,8 @@ export function ProgressCompetition({
       <Chart
         id="competition"
         title={c.series}
+        // The choice over it says the name.
+        lead
         said={
           picked ? `${average(picked.average)}, ${dates.format(picked.at)}` : ""
         }

@@ -86,6 +86,7 @@
 [data-part="recon-count"],
 [data-part="recon-time"] {
   color: var(--gutter);
+  font-family: var(--font-ui);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   text-align: end;
@@ -120,7 +121,7 @@
 }
 [data-part="recon"] {
   display: grid;
-  grid-template-columns: minmax(200px, 38%) minmax(0, 1fr);
+  grid-template-columns: minmax(256px, 38%) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   column-gap: var(--s6);
   row-gap: var(--s3);
@@ -199,16 +200,17 @@
    whatever it says, so nothing beside it moves while it runs. */
 [data-part="recon-under"] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* The clock and the speed are never cut: the room beyond them is shared. */
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
-  column-gap: var(--s2);
+  column-gap: var(--s1);
   width: 100%;
   max-width: 380px;
 }
 [data-part="recon-clock"] {
   justify-self: end;
   color: var(--gutter);
-  font: 400 14px / 1.5 var(--font-mono);
+  font: 400 14px / 1.5 var(--font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: color 120ms ease;
@@ -220,7 +222,8 @@
   justify-self: start;
   justify-content: flex-start;
   color: var(--gutter);
-  font: 400 14px / 1.5 var(--font-mono);
+  font: 400 14px / 1.5 var(--font-ui);
+  font-variant-numeric: tabular-nums;
 }
 /* The player's three steps stand in one track (controls.css), as the timer's dock. */
 [data-part="recon-transport"] svg {
@@ -551,34 +554,18 @@
   [data-part="recon-head-end"] {
     gap: var(--s1);
   }
+  /* The cube, and its steps between the clock and the speed on one line under it. */
   [data-part="recon-stage"] {
-    position: relative;
-    height: clamp(120px, 27dvh, 240px);
+    height: clamp(150px, 30dvh, 270px);
+    gap: var(--s1);
+  }
+  [data-part="recon-under"] {
+    flex: none;
+    max-width: none;
   }
   [data-part="cube-3d"] {
     width: auto;
     height: 100%;
-  }
-  [data-part="recon-transport"] {
-    position: absolute;
-    inset-block-end: 0;
-    inset-inline-end: 0;
-    flex-direction: column-reverse;
-  }
-  /* The steps stand at the cube's right, the clock and the speed at its left. */
-  [data-part="recon-under"] {
-    display: contents;
-  }
-  [data-part="recon-clock"],
-  [data-part="recon-under"] > [data-part="choice"] {
-    position: absolute;
-    inset-inline-start: 0;
-  }
-  [data-part="recon-under"] > [data-part="choice"] {
-    inset-block-end: 0;
-  }
-  [data-part="recon-clock"] {
-    inset-block-end: calc(var(--plate-h-compact) + var(--s2));
   }
   [data-part="recon-side"] {
     row-gap: var(--s2);
@@ -604,7 +591,7 @@
     display: none;
   }
 }
-/* A phone: the head's plates draw closer, and the result gives way to them in Russian
+/* A phone: the head's plates draw closer, and the result gives way to them
    (the clock under the cube says it too). */
 @media (max-width: 699px) {
   [data-part="recon-head-end"] > :is([data-look="plate"], [data-look="menu"]) {
@@ -615,14 +602,11 @@
   }
 }
 @media (max-width: 419px) {
-  :lang(ru) [data-part="recon-result"] {
+  [data-part="recon-result"] {
     display: none;
   }
 }
 @media (max-width: 359px) {
-  [data-part="recon-result"] {
-    display: none;
-  }
   /* Copy and Share both stand here: their targets touch, so the way back keeps its number. */
   [data-part="recon-head-end"] {
     gap: 0;
@@ -653,7 +637,7 @@
     display: none;
   }
   [data-part="recon-stage"] {
-    height: clamp(96px, 22dvh, 150px);
+    height: clamp(128px, 23dvh, 150px);
   }
   [data-part="recon-pad"] > button {
     height: 42px;

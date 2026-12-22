@@ -23,7 +23,7 @@ import { loadTrainerSet, trainerSetIds } from "../src/load-set";
 import { buildOllcp, renderOllcp } from "../src/ollcp";
 import { loadOllcp } from "../src/ollcp-set";
 import { RESOLUTION } from "../src/rank";
-import { MAIN_BEFORE_LEAD } from "../src/replaced";
+import { MAIN_BEFORE_LEAD, MAIN_BEFORE_SOLVES } from "../src/replaced";
 import { SOLVED } from "../src/two";
 import { buildTwo, goalOf, renderTwo } from "../src/two-build";
 import { distances } from "../src/two-search";
@@ -43,14 +43,24 @@ if (process.argv[2] === "--explain") {
   console.log(fingering.split(" · ").join("\n"));
   process.exit(0);
 }
-function savePairs(built: Awaited<ReturnType<typeof buildPairs>>["trainer"]) {
+function savePairs({
+  trainer: built,
+  rewritten,
+  outused,
+}: Awaited<ReturnType<typeof buildPairs>>) {
   save(built.set, render(built));
   // The ratings report keeps its original baseline. The new history
   // interval starts with the actual defaults at the previous release.
   for (const c of built.cases) {
     const was = leads[c.id as keyof typeof leads];
     if (!was) throw Error(c.id);
-    const first = c.algs[0];
+    // The star people had until the rules for a writing (written.ts) took it down.
+    // Then the one until the count of solvers (solves.ts) did.
+    const before = outused[c.id];
+    if (before) solvesHistory[c.id] = before;
+    if (rewritten[c.id]) writtenHistory[c.id] = rewritten[c.id] as string;
+    const until = rewritten[c.id] ?? before;
+    const first = until ? c.algs.find((a) => a.moves === until) : c.algs[0];
     if (first?.moves !== was && !first?.aliases?.includes(was))
       pairHistory[c.id] = was;
   }
@@ -60,11 +70,26 @@ function savePairHistory() {
     new URL("../src/data/f2l-reference-history.json", import.meta.url),
     `${JSON.stringify(pairHistory, null, 2)}\n`,
   );
+  writeFileSync(
+    new URL("../src/data/f2l-written-history.json", import.meta.url),
+    `${JSON.stringify(writtenHistory, null, 2)}\n`,
+  );
+}
+function saveSolvesHistory() {
+  writeFileSync(
+    new URL("../src/data/solves-history.json", import.meta.url),
+    `${JSON.stringify(solvesHistory, null, 2)}\n`,
+  );
 }
 const pairHistory: Record<string, string> = {};
+const writtenHistory: Record<string, string> = {};
+const solvesHistory: Record<string, string> = {};
 if (process.argv.includes("--f2l")) {
-  for (const slot of SLOTS) savePairs((await buildPairs(slot)).trainer);
+  for (const slot of SLOTS) savePairs(await buildPairs(slot));
+  for (const [id, was] of Object.entries(MAIN_BEFORE_SOLVES))
+    if (!id.startsWith("f2l")) solvesHistory[id] = was;
   savePairHistory();
+  saveSolvesHistory();
   process.exit(0);
 }
 const puzzle = await kpuzzle();
@@ -106,7 +131,7 @@ const report = [
   "",
   "OLL, PLL, COLL and CMLL compare with the defaults before ordering families by independent listings. A different family can take the default only if its lead costs at most 3% more than the previous writing at the saved angle. PLL Gb keeps its default. The other sets retain their historical baselines.",
   "",
-  "F2L applies the same ceiling against Build 94 and allows no slowdown on tied publisher counts. Within 3% at equal support, fewer F and B turns come first, then fewer rotations, then list44 support. The change totals below still use the original scoring baseline.",
+  "F2L applies the same ceiling against Build 94 and allows no slowdown on tied publisher counts. Within 3% at equal support, fewer F and B turns come first, then fewer rotations, then list44 support. After that the writings people use go first (src/written.ts): a slice, a change of grip in an odd place, a turn of the back or an opening half turn needs publishers who print it, and a grip nobody prints stands above a printed one of its family only if it is 8% faster. In every set but OLLCP, a writing that five or more recorded solvers use, and twice as many as the default, comes before both unless it costs over 10% more, or 15% where nobody uses the default and ten use the other (src/used.ts). The change totals below still use the original scoring baseline.",
   "",
   "| Set | Cases | Default changed | The model would lead with another |",
   "| --- | ---: | ---: | ---: |",
@@ -158,12 +183,13 @@ function record(set: ScoreSet, cases: readonly TrainerCaseData[]) {
 }
 const ollLists = await buildListed("oll");
 const oll = ollLists.built;
-for (const { built, history } of [
+for (const { built, history, outused } of [
   ollLists,
   await buildListed("pll"),
   await buildListed("coll"),
 ]) {
   Object.assign(listedHistory, history);
+  Object.assign(solvesHistory, outused);
   save(built.set, render(built));
   record(built.set, built.cases);
 }
@@ -175,13 +201,14 @@ for (const set of ["pll", "oll"] as const)
         name,
         lists: right ? await mirrored(set, lists) : lists,
       });
+    Object.assign(solvesHistory, built.outused);
     save(name, render(built));
     record(name, built.cases);
   }
 for (const slot of SLOTS) {
-  const { trainer } = await buildPairs(slot);
-  savePairs(trainer);
-  record(trainer.set, trainer.cases);
+  const built = await buildPairs(slot);
+  savePairs(built);
+  record(built.trainer.set, built.trainer.cases);
 }
 savePairHistory();
 for (const set of ["ls-front", "ls-right"] as const) {
@@ -191,6 +218,7 @@ for (const set of ["ls-front", "ls-right"] as const) {
 }
 const { built: corners, history } = await buildListedCmll();
 Object.assign(listedHistory, history);
+saveSolvesHistory();
 writeFileSync(
   new URL("../src/data/list-history.json", import.meta.url),
   `${JSON.stringify(listedHistory, null, 2)}\n`,

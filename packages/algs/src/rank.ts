@@ -8,6 +8,7 @@ import {
   MAIN_BEFORE_PICK,
   MAIN_BEFORE_REVIEW,
 } from "./replaced";
+import { pickUsed, type Used } from "./used";
 
 /**
  * Defaults picked by hand, over the list's first place: where the list's count is known to
@@ -71,6 +72,10 @@ export type RankOptions = {
    * scores it: the most-used algorithm is the default, and the model orders the rest.
    */
   listLeads?: boolean | undefined;
+  /** How many solvers use a writing: one that enough of them do takes the lead (used.ts). */
+  used?: Used | undefined;
+  /** Told which lead gave way to it. */
+  outused?: ((was: string) => void) | undefined;
 };
 
 /**
@@ -86,7 +91,16 @@ export function rank<T extends Candidate>(
   id: string,
   options: readonly T[],
   limit: number,
-  { old, established, isPublic, readable, hadIdea, listLeads }: RankOptions,
+  {
+    old,
+    established,
+    isPublic,
+    readable,
+    hadIdea,
+    listLeads,
+    used,
+    outused,
+  }: RankOptions,
 ): T[] {
   const unique = new Map<string, { alg: T; cost: number }>();
   for (const alg of options)
@@ -129,9 +143,24 @@ export function rank<T extends Candidate>(
     sorted.splice(sorted.indexOf(lead), 1);
     sorted.unshift(lead);
   }
+  const star = sorted[0]?.alg;
+  const first = star ? [star.moves] : [];
+  if (star && used) {
+    const pick = pickUsed(
+      set,
+      star,
+      sorted.map(({ alg }) => alg),
+      used,
+    );
+    first.unshift(...[pick.lead, ...pick.next].map((alg) => alg.moves));
+    if (pick.lead !== star) outused?.(star.moves);
+    const place = ({ alg }: { alg: T }) =>
+      first.indexOf(alg.moves) + 1 || first.length + 1;
+    sorted.sort((a, b) => place(a) - place(b));
+  }
   const keep = new Set(
     [
-      sorted[0]?.alg.moves,
+      ...first,
       old,
       MAIN_BEFORE_REVIEW[id],
       MAIN_BEFORE_LISTS[id],

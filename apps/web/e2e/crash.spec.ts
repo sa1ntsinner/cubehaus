@@ -22,6 +22,10 @@ const launch = async (profile: string, baseURL?: string) => {
   return context;
 };
 
+/**
+ * Kills the browser. The checks end this way too, once they have read the history: asked
+ * to close, Chromium waits for its own processes to go, 10 s and more on a busy Mac.
+ */
 async function crash(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Browser.crash").catch(() => {});
@@ -76,7 +80,7 @@ test("a solve saved as the browser dies is there once afterwards", async ({
     after.locator('[data-part="solves"] [data-solve-id]'),
   ).toHaveCount(1);
   expect((await tables(after)).solve).toHaveLength(1);
-  await context.close();
+  await crash(after);
 });
 
 // Made-up history: three sessions of 2000 solves each.
@@ -116,8 +120,9 @@ for (const wait of [0, 40, 120, 400]) {
     if (wait) await page.waitForTimeout(wait);
     await crash(page);
     const context = await launch(profile, baseURL);
-    const rows = await tables(await reopen(context));
-    await context.close();
+    const after = await reopen(context);
+    const rows = await tables(after);
+    await crash(after);
     const solves = rows.solve?.length ?? 0;
     const names = (rows.session ?? []).map((s) => s.name).sort();
     // Whole, or nothing: never a session without its solves.

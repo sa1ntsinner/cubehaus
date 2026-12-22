@@ -222,7 +222,13 @@ test("folder and selected sessions combine one puzzle in chronological order", a
   await page.keyboard.press("Enter");
   await expect(scopeWord("folder")).toHaveAttribute("aria-checked", "true");
   await expect(part("top")).toHaveAttribute("data-count", "105");
-  await expect(stat("ao100")).toHaveAttribute("aria-checked", "true");
+  // 105 solves, and no session of a hundred: no ao100, as among the bests.
+  await expect(stat("ao12")).toHaveAttribute("aria-checked", "true");
+  await expect(stat("ao100")).toHaveAttribute("aria-disabled", "true");
+  await expect(stat("ao100")).toHaveAttribute(
+    "title",
+    "ao100 · needs 100 solves in one session",
+  );
   // The folder's day holds both sessions' solves.
   await action("more").click();
   await part("calendar").locator('rect[data-day="2026-11-01"]').click();
@@ -230,13 +236,14 @@ test("folder and selected sessions combine one puzzle in chronological order", a
     "105 solves",
   );
 
-  for (const name of ["ao5", "ao12", "ao100"]) {
+  for (const name of ["ao5", "ao12"]) {
     await stat(name).click();
     await expect(stat(name)).toHaveAttribute("aria-checked", "true");
     await expect(part("best")).toBeAttached();
   }
   await stat("ao5").click();
-  await expect(part("average")).toHaveText("12.00");
+  // The last solve is A's, and so are the five of its average.
+  await expect(part("average")).toHaveText("13.67");
   await expect(part("target")).toHaveCount(1);
   await choose(action("puzzle"), "333fm");
   await expect(part("top")).toHaveAttribute("data-count", "3");
@@ -273,7 +280,7 @@ test("folder and selected sessions combine one puzzle in chronological order", a
   await scopeWord("folder").click();
   await expect(part("top")).toHaveAttribute("data-count", "105");
   await stat("ao5").click();
-  await expect(part("average")).toHaveText("12.67");
+  await expect(part("average")).toHaveText("14.73");
 });
 
 test("on a phone the days are read by a tap, and today counts in the file", async ({

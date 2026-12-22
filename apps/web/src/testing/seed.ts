@@ -25,6 +25,7 @@ import {
   type ViewSizes,
   viewSizesKey,
 } from "../view-size";
+import { seedBests, seedDrills } from "./bests-history";
 import { history as madeHistory } from "./coach-history";
 import { seedCompetition } from "./competition-seed";
 import { seedAdvice, seedGoals } from "./goals-seed";
@@ -52,6 +53,8 @@ export interface Seed {
   rows?: number;
   /** `splits=1`: Cross · F2L · LL on, and the newest solve split into those parts. */
   splits?: boolean;
+  /** `splits=steps`: a reconstructed state's solve with a time for each of its steps. */
+  steps?: boolean;
   /** `bulk=N`: N more made-up solves, older than the rest, in the open session (a full one). */
   bulk?: number;
   /** `final=MS`: the time a stopped or running state shows, for the figures' shots. */
@@ -275,6 +278,7 @@ export function parseSeed(search: string): Seed | undefined {
   return {
     ...(eventState && rows > 0 ? { rows: Math.min(60, rows) } : {}),
     ...(params.get("splits") === "1" ? { splits: true } : {}),
+    ...(params.get("splits") === "steps" ? { steps: true } : {}),
     ...(final > 0 ? { final } : {}),
     ...(Number(params.get("bulk")) > 0
       ? { bulk: Math.min(20_000, Math.floor(Number(params.get("bulk")))) }
@@ -497,6 +501,17 @@ const reconTexts: Partial<Record<string, string | null>> = {
   ].join("\n"),
 };
 
+/** The third pair took twice what it should have. */
+const stepShares = [
+  ["Cross", 0.12],
+  ["1st pair", 0.13],
+  ["2nd pair", 0.12],
+  ["3rd pair", 0.27],
+  ["4th pair", 0.12],
+  ["OLL", 0.09],
+  ["PLL", 0.15],
+] as const;
+
 const isRunning = (value: string | null) =>
   value === "hundredths" ||
   value === "tenths" ||
@@ -628,6 +643,22 @@ export function seededSolves(seed: Seed, sessionId: string): Solve[] {
           ? sampleBrowsed
           : scramble,
       ...(planted ? { solution: reconTexts[state] ?? null } : {}),
+      ...((planted || browsed) && seed.steps
+        ? {
+            splits: stepShares.map(([name, share], n, all) => ({
+              name,
+              durationMs:
+                n < all.length - 1
+                  ? Math.floor(timeMs * share)
+                  : all
+                      .slice(0, -1)
+                      .reduce(
+                        (left, [, each]) => left - Math.floor(timeMs * each),
+                        timeMs,
+                      ),
+            })),
+          }
+        : {}),
       // Solves today are dated by the page's clock: the last minutes before it opened.
       startedAt:
         state === "today"
@@ -980,6 +1011,8 @@ export async function openSeed(seed: Seed): Promise<DbState> {
     if (history.target !== null)
       await store.settings.set(targetKey("333"), String(history.target));
   }
+  if (seed.state === "progress-bests") await seedBests(store, session);
+  if (seed.state === "progress-drills") await seedDrills(store, session);
   if (seed.state === "progress-scopes") {
     const b = await store.sessions.create({ event: "333", name: "B" });
     const c = await store.sessions.create({ event: "333fm", name: "C" });

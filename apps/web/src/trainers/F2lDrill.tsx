@@ -458,8 +458,11 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   }, [shown, grade, reveal]);
 
   const phone = usePhone();
+  // One foot, before the first case as after it: without the key it was built anew as the
+  // case came, and the case list opened meanwhile closed under the person's hand.
   const settings = (
     <Foot
+      key="foot"
       label={t.setUp}
       lead={[
         loaded

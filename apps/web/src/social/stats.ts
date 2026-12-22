@@ -12,7 +12,10 @@ import {
 } from "@cubehaus/social";
 import type { SocialStats } from "@cubehaus/social/compute";
 
-const kept = "cubehaus.social.v1";
+// v2: an average is over one session's solves. What v1 kept could hold averages of
+// solves from two sessions, so only its streak is read, until the first count.
+const kept = "cubehaus.social.v2";
+const before = "cubehaus.social.v1";
 const seenKey = "cubehaus.achievements.seen";
 
 type Snapshot = {
@@ -39,10 +42,14 @@ function write(key: string, value: unknown) {
 
 export function createLocalStats(now = () => Date.now()) {
   const held = read<Summary>(kept);
+  const streakOf = held ?? read<Summary>(before);
+  // The first count under a new rule finds old results anew and drops ones that never
+  // were: neither is news.
+  let recount = !held;
   let snapshot: Snapshot = {
     summary: held,
     // A streak counted yesterday is read by today's date.
-    streak: held ? liveStreak(held, now()) : { days: 0, today: false },
+    streak: streakOf ? liveStreak(streakOf, now()) : { days: 0, today: false },
     fresh: null,
   };
   const listeners = new Set<() => void>();
@@ -59,7 +66,15 @@ export function createLocalStats(now = () => Date.now()) {
     set(stats: SocialStats) {
       write(kept, stats.summary);
       const ids = stats.earned.map(({ id }) => id);
-      const seen = read<string[]>(seenKey);
+      // Marked afresh then, so a barrier an average of two sessions had taken is still
+      // said on the day it truly falls.
+      const seen = recount ? null : read<string[]>(seenKey);
+      if (recount) {
+        recount = false;
+        try {
+          localStorage.removeItem(before);
+        } catch {}
+      }
       let fresh: string | null = null;
       if (seen) {
         const known = new Set(seen);

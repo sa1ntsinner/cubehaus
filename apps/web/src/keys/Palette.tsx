@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { keepFocusInside } from "../input/tab-loop";
+import type { EarlyKeys } from "./early";
 import type { Action } from "./engine";
 import { Keycaps } from "./Keycaps";
 import { actionKey, type Keymap } from "./keymap";
@@ -158,6 +159,7 @@ export function Palette({
   placeholder,
   closeLabel,
   emptyLabel,
+  early,
   onClose,
 }: {
   algorithms?: boolean;
@@ -169,14 +171,16 @@ export function Palette({
   placeholder: string;
   closeLabel: string;
   emptyLabel: string;
+  /** What was typed before this code was here (keys/early.ts). */
+  early?: EarlyKeys | undefined;
   onClose(): void;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => early?.text ?? "");
   const [selected, setSelected] = useState(0);
   // The query takes the focus as the palette opens, without scrolling it: on a touch
   // screen the sheet is still rising from the foot (design/motion.css).
   const queryField = useRef<HTMLInputElement>(null);
-  useEffect(() => queryField.current?.focus({ preventScroll: true }), []);
+  useLayoutEffect(() => queryField.current?.focus({ preventScroll: true }), []);
   const found = useMemo(
     () =>
       paletteMatches(
@@ -200,6 +204,15 @@ export function Palette({
     onClose();
     void action.run();
   };
+  // Its name and Enter were typed already: it is run as if the list had been there.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it opens.
+  useEffect(() => {
+    if (!early) return;
+    const entered = early.entered;
+    early.text = "";
+    early.entered = false;
+    if (entered) run(found[0]);
+  }, []);
   return (
     <dialog
       data-part="palette"

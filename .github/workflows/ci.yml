@@ -64,11 +64,14 @@ jobs:
       - run: pnpm --filter @cubehaus/web build
       - run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 
-  e2e:
-    # Chromium only: it runs every spec, and one engine fits a hosted runner well inside
-    # the limit below. WebKit and the performance budgets are run on a Mac before a release.
+  chromium:
+    # WebKit and the performance budgets run on a Mac before a release.
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -79,13 +82,23 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @cubehaus/web exec playwright install --with-deps chromium
-      - run: pnpm --filter @cubehaus/web exec playwright test --project=chromium
+      - run: pnpm --filter @cubehaus/web exec playwright install --with-deps --only-shell chromium
+      - run: pnpm --filter @cubehaus/web exec playwright test --project=chromium --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         continue-on-error: true
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.shard }}
           path: apps/web/test-results/**/trace.zip
           retention-days: 3
           if-no-files-found: ignore
+
+  # The release script reads this exact job name, including when a shard fails.
+  e2e:
+    needs: chromium
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: test "${{ needs.chromium.result }}" = success

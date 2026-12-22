@@ -120,6 +120,35 @@ test.describe("on the cube, from the keys", () => {
     await expect(page).toHaveURL(/#\/trainers\/coll\/practice$/);
     await expect(scramble(page)).toBeVisible({ timeout: 30_000 });
   });
+
+  test("COLL starts without the Sune cases Learn advises against, until they are chosen", async ({
+    page,
+  }) => {
+    await openCube(page, "#/trainers/coll/practice");
+    const cases = action(page, "tr-cases");
+    await expect(cases).toHaveText(/ 30$/);
+    await cases.click();
+    const sheet = page.locator('dialog[data-part="case-picker"]');
+    await sheet.locator('[data-action="pick-all"]').click();
+    await expect(cases).toHaveText("All cases");
+    await expect(sheet).toHaveCount(0);
+    await page.reload();
+    await expect(cases).toHaveText("All cases");
+    // Why: on the case's own page.
+    await page.goto("/#/train/coll/learn/c/coll-01320222");
+    const note = page.locator(
+      '[data-part="train-case"] [data-part="train-recognise"]',
+    );
+    await expect(note).toContainText("S 5");
+    await page.goto("/#/train/coll/learn/c/coll-01322220");
+    await expect(note).toContainText("take this one");
+    await page.goto("/#/train/coll/learn/c/coll-01230012");
+    await expect(page.locator('[data-part="train-case"]')).toHaveAttribute(
+      "data-case-id",
+      "coll-01230012",
+    );
+    await expect(note).not.toContainText("ZBLL");
+  });
 });
 
 test.describe("on the cube, with a finger", () => {

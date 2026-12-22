@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   leaveSheet,
   passVeil,
@@ -123,7 +124,9 @@ export function useWindowShell({
    * Gives way to the window that takes this one's place (an average pressed in a solve's
    * window, or that solve's window again as the average goes back): `then` opens it at
    * once, over this one and on this one's veil, while this one fades where it stands.
-   * One move, and the keys stay with the windows throughout.
+   * One move, and the keys stay with the windows throughout. The window coming is drawn
+   * here, in this same step, and both fades start in the next frame: left to an ordinary
+   * render, a busy machine drew it some frames later, with this one half gone by then.
    */
   const handOff = useCallback((then: () => void) => {
     const dialog = modal.current;
@@ -140,20 +143,16 @@ export function useWindowShell({
       dialog.setAttribute("data-leaving", "");
       dialog.style.pointerEvents = "none";
     }
-    then();
+    flushSync(then);
     if (!dialog || reducedMotion()) done();
-    // From the frame the window coming is drawn in, so the two never dip together.
     else
-      requestAnimationFrame(
-        () =>
-          void fade(
-            dialog,
-            0,
-            140,
-            undefined,
-            "cubic-bezier(0.4, 0, 0.7, 0.2)",
-          ).then(done, done),
-      );
+      void fade(
+        dialog,
+        0,
+        140,
+        undefined,
+        "cubic-bezier(0.4, 0, 0.7, 0.2)",
+      ).then(done, done);
   }, []);
 
   /** Sends the window back where it came from, then tells the owner. */

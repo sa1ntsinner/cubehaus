@@ -10,9 +10,10 @@ import { cubeState, type Face } from "@cubehaus/cube";
 import { CORNER_PLACES, EDGE_PLACES } from "@cubehaus/cube/cross";
 import { topOf } from "../src/angles";
 import { loadLayer, loadSecondBlock, ranked } from "../src/base";
-import type { Entry } from "../src/catalog";
+import type { Entry, Variant } from "../src/catalog";
 import { closeFrame } from "../src/family";
 import { layerGoal } from "../src/layer-key";
+import { drags } from "../src/list-order";
 import { loadTrainerSet } from "../src/load-set";
 import type { MoreAlg, MoreCase } from "../src/more-sets";
 import { inverse, simplify, turns } from "../src/pair-state";
@@ -20,6 +21,7 @@ import { lastSlotPictures, pictureOf } from "../src/pictures";
 import { recolour } from "../src/show";
 import { startOf, yFoldOf } from "../src/start";
 import type { TrainerCaseData } from "../src/types";
+import { layerFault } from "../src/written";
 
 const out = new URL("../src/data/more/", import.meta.url);
 mkdirSync(out, { recursive: true });
@@ -126,6 +128,7 @@ function built(
     const row = `${n}/${rotation}/${moves}`;
     return !rows.has(row) && rows.add(row);
   });
+  const main = shown[0] as Variant;
   const algs = shown.map((v): MoreAlg => {
     const start = startOf(v, yFoldOf(set));
     const played = [turns[v.auf], v.moves].filter(Boolean).join(" ");
@@ -142,6 +145,12 @@ function built(
       );
     for (const way of [...ways].reverse())
       if (/^[URFDLB]['2]?( [URFDLB]['2]?)*$/.test(way)) scrambles.add(way);
+    const spellings = (v.aliases ?? []).map((a) => a.moves);
+    const place = drags(v, main)
+      ? "retired"
+      : layerFault(v.moves)
+        ? "odd"
+        : undefined;
     const wanted = target(start.turns);
     for (const way of ways)
       for (const colour of set === "zbll" ? turns : [""])
@@ -151,7 +160,11 @@ function built(
             seen(setup) === wanted &&
             goal(set, closeFrame(`${setup} ${start.moves}`))
           )
-            return [v.moves, v.auf, setup];
+            return place
+              ? [v.moves, v.auf, setup, spellings, place]
+              : spellings.length
+                ? [v.moves, v.auf, setup, spellings]
+                : [v.moves, v.auf, setup];
         }
     throw Error(`${c.id}: no setup for ${v.moves}`);
   });

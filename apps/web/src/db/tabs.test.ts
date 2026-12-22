@@ -38,7 +38,7 @@ test("another tab reads and writes through the tab that holds the history", asyn
   stops.push(serveTabs(worker));
   const port = remotePort();
   stops.push(() => port.close());
-  expect(await port.reach(500)).toBe(true);
+  expect(await port.reach(500)).toBe("same");
   const client = createDbClient(port);
   expect(await client.all("SELECT ?", [7])).toEqual([{ answer: "SELECT ?" }]);
   // The holder's worker saw it under an id of the asking tab's own.

@@ -59,6 +59,8 @@ ids already existed, the old duplicate remains retired for saved choices.
 2. Keep only active variants where every slot in requires may be changed.
    If none were specified, protect all other slots. An open case can require
    another slot just to contain a piece. Never sacrifice a completed pair.
+   preferred only needs slots the case's own pieces stand in. A corner on
+   top stands in none. The other writings keep their slots in requires.
 3. For the picture, prefix auf quarter turns of U. For a live pair instead
    add the count from step 1 to setup modulo four. Counts 0,1,2,3 mean
    no move, U, U2, U'. For the picture, take the first legal variant of
@@ -101,6 +103,52 @@ publisher count. At a given count, group writings within 3% of the
 fastest remaining writing. Prefer fewer F and B turns, then fewer cube
 rotations, then support from list44 (`trusted: true`), then lower cost.
 The flag adds no extra vote. Filter by free slots before ranking.
+Then the writings people use go first (`src/written.ts`, `preferWritten`).
+What counts is how many publishers print the same hand turns for any slot,
+in the mirror or from behind. These writings go under the others of their
+family, and a published family with nothing else goes under the other
+published ones:
+
+- a slice (S, E, M) that fewer than two publishers print so
+- two changes of grip on the way, or one with a single side turn before
+  or after it, that fewer than two print so
+- a B turn or a wide turn that nobody prints so
+- an opening y2 that nobody prints for this slot
+- a wide turn beside the rotation that undoes it
+
+A grip nobody prints stands above a printed one of its family only if it
+is more than 8% faster. The default stays unless it breaks one of these
+rules itself or needs a slot that may be solved. Then the best writing of
+its family takes the place if it costs at most 8% more, else the first
+published family that costs at most 3% more. Both count from the cheaper
+of the default and the Build 94 one. With neither the default stays,
+except one that can cost a slot. `f2l-written-history.json` names the
+defaults that gave way.
+
+Turns that undo each other, or make one turn, are written as that turn,
+with the publishers of the longer spelling, which stays as an alias.
+A last layer spelt with three kinds of wide turn is a writing people do
+not use either (`layerFault`). The trainer marks all of these `odd`. The
+app shows them only with the whole list, so a case can open with fewer
+rows.
+
+Last come the counts of what strong solvers turned in recorded solves
+(`sources/solves.json`, `src/used.ts`): for a case and an execution, the
+number of solvers and of solves, two-handed and one-handed. A writing
+with five solvers or more, and at least twice as many as the default,
+becomes the default. If it costs over 10% more, averaged over the four
+angles, it goes second. The limit is 15% where no solver uses the
+default and ten or more use the other. Elsewhere the counts only order
+families that have as many publishers and times within 3%, from two
+solvers on. The count goes to the turns once, whatever grips they are
+listed in. The one-handed OLL and PLL lists follow the one-handed counts,
+with the mirror's solvers added. `solves-history.json` names the old
+defaults.
+Source `solves` marks a writing on no list that five solvers use.
+
+In every set a writing that takes over two seconds and over twice the
+default goes under the rest. The trainer lists leave it out and keep it
+for whoever chose it.
 An execution can have a search origin and still be listed. The optional
 listed flag identifies a directly observed execution. The optional sourceRank
 records its best position in the reference across equivalent writings.
@@ -111,7 +159,9 @@ PLL, COLL, CMLL, WV, VLS, ZBLL and SB accept these entries. They count
 as one publisher per family after the default has been chosen.
 
 Alternatives with the same turns share one row across picture adjustments,
-closing rotations and final U turns. Internal grip changes, wide turns and
+closing rotations and final U turns. On a last layer the kept spelling
+has no opening y and no turn undone by the next one (`R R'`), and the
+published spelling stays an alias. Internal grip changes, wide turns and
 mirrors keep separate rows. Show the first
 live variant of each family before offering alternate grips.
 coverage.json counts new outside families per case and flags outsideFirst

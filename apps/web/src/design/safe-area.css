@@ -14,7 +14,7 @@
 /* The session word and the grid's way back share the same touch position. */
 :root {
   --phone-inline: max(
-    18px,
+    var(--s4),
     env(safe-area-inset-left),
     env(safe-area-inset-right)
   );

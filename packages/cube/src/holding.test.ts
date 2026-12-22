@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cubeState } from "./cube";
 import {
   DEFAULT_HOLDING,
   frontsFor,
@@ -8,6 +9,7 @@ import {
   isHolding,
   renameTurns,
 } from "./holding";
+import { byCentres } from "./pieces";
 
 describe("how the cube is held", () => {
   it("the 24 ways to hold the cube are exactly the valid top and front pairs", () => {
@@ -65,6 +67,20 @@ describe("how the cube is held", () => {
     expect(renameTurns("2R2 3Rw' Uw2 x y' z2", holdingFaces("DF"))).toBe(
       "2L2 3Lw' Dw2 x' y z2",
     );
+    // A slice follows the face it is named after, whichever way it then turns.
+    for (const holding of HOLDINGS)
+      for (const move of ["M", "E'", "S", "M2", "r", "u'", "f2"]) {
+        const faces = holdingFaces(holding);
+        const renamed = renameTurns(move, faces);
+        const turned = byCentres(cubeState(3, move));
+        const other = byCentres(cubeState(3, renamed));
+        const mapped = (face: string) => faces[face as keyof typeof faces];
+        for (const face of ["U", "D", "F", "B", "R", "L"] as const)
+          expect(
+            [...other[mapped(face)]].sort(),
+            `${holding} ${move} ${renamed}`,
+          ).toEqual([...turned[face]].map(mapped).sort());
+      }
   });
 });
 

@@ -1,5 +1,5 @@
 import { cubeState } from "@cubehaus/cube";
-import { crossSolved, SLOTS, type Slot } from "@cubehaus/cube/pieces";
+import { crossSolved, type Slot } from "@cubehaus/cube/pieces";
 import {
   F2L_CASES,
   F2L_SLOTS,
@@ -23,16 +23,21 @@ import { scoreExecution } from "./execution";
 import { f2lIdea, frontRightAlg } from "./f2l-idea";
 import { mirror, pairLists, trustedSource } from "./f2l-lists";
 import { f2lWritings, pairOpening } from "./f2l-writings";
-import { familyId, storedFamilyId } from "./family";
+import { familyId, storedFamilyId, turnsId } from "./family";
+import { joined, joins } from "./joins";
 import {
   compareVariants,
+  drags,
   orderFamilies,
   orderPairFamilies,
+  preferUsed,
+  preferWritten,
 } from "./list-order";
 import { mergeVariants, trainerAliases } from "./merge-variants";
 import { metricsOf } from "./metrics";
 import {
   canonical,
+  heldSlots,
   inspectPair,
   inverse,
   normalize,
@@ -41,11 +46,14 @@ import {
   simplify,
   turns,
 } from "./pair-state";
+import { usesOf } from "./solves";
 import { startOf } from "./start";
+import { counter, MIN_SOLVERS } from "./used";
 import { measure } from "./variant";
 import { kpuzzle, verifyF2l } from "./verify";
+import { pairFault, prints } from "./written";
 
-const joined = new Set(
+const plainInserts = new Set(
   F2L_SLOTS.flatMap((s) => ["R U' R'", "F' U F"].map((w) => slotAlg(w, s))),
 );
 // Preserve the original representative of each offset for saved family ids.
@@ -163,7 +171,7 @@ export async function buildPairs(slot: Slot) {
         if (
           long ||
           original?.pseudo ||
-          joined.has(path.split(" ").slice(1, -1).join(" "))
+          plainInserts.has(path.split(" ").slice(1, -1).join(" "))
         ) {
           const other = pairFaces(cubeState(3, inverse(moves)), v.keyhole);
           const corner = p.faces.startsWith(`D${slot}`);
@@ -267,6 +275,9 @@ export async function buildPairs(slot: Slot) {
   }
   const trainer: BuiltSet = { set, candidates: 0, cases: [], rejected: [] };
   const previous: [string, string[]][] = [];
+  // Stars that gave way to a writing people use, and to one that solvers turn.
+  const rewritten: Record<string, string> = {};
+  const outused: Record<string, string> = {};
   for (const row of rows.values()) {
     // Some old d records had their own id. If both spellings shipped,
     // keep the old record for saved choices and rank the family once.
@@ -328,6 +339,22 @@ export async function buildPairs(slot: Slot) {
         insert(row, best.moves, "regrip", false, familyId(best.moves, row));
       }
     }
+    const writings = row.families.flatMap((f) =>
+      f.variants.map((v) => v.moves),
+    );
+    const uses = await usesOf(
+      row.id,
+      "two",
+      writings,
+      (word) => inspectPair(slot, word)?.key === row.key,
+    );
+    const used = counter(uses);
+    const have = new Set(writings.map(turnsId));
+    for (const { moves } of uses)
+      if (used.least(moves) >= MIN_SOLVERS && !have.has(turnsId(moves))) {
+        have.add(turnsId(moves));
+        insert(row, moves, "solves", false, familyId(moves, row));
+      }
     for (const f of row.families) {
       const id = f.canonicalId ?? f.id;
       const evidence = listed?.families.get(id);
@@ -367,13 +394,7 @@ export async function buildPairs(slot: Slot) {
     row.families.sort(orderFamilies);
     // Each legal configuration needs a solution that disturbs only slots
     // occupied by the target pieces. Protect that path before pruning.
-    const mandatory = SLOTS.filter(
-      (s) =>
-        s !== slot &&
-        [row.key.slice(0, 3), row.key.slice(3)].some((piece) =>
-          [...s].every((face) => piece.includes(face)),
-        ),
-    );
+    const mandatory = heldSlots(row.key, slot);
     const safe = (v: Variant) =>
       !v.retired && v.requires.every((s) => mandatory.includes(s));
     const fallback = row.families.find((f) => f.variants.some(safe));
@@ -392,6 +413,7 @@ export async function buildPairs(slot: Slot) {
       const best = f.variants[0];
       if (!best) throw Error(row.id);
       if (f.sourceCount || f === fallback || best.retired) continue;
+      if (f.variants.some((v) => used.least(v.moves) >= MIN_SOLVERS)) continue;
       if (best.stm <= 9 && best.seconds <= 1 && best.regrips <= 1 && extra < 3)
         extra++;
       else for (const v of f.variants) v.retired = true;
@@ -404,16 +426,51 @@ export async function buildPairs(slot: Slot) {
       for (const v of [...f.variants]) {
         if (v.retired) continue;
         if (v.moves === was) previousStar = v;
-        const { moves, auf } = pairOpening(v.moves, v.auf);
-        if (moves !== v.moves) add(row, moves, auf, false, "regrip", f.id, v);
+        const { moves, auf } = pairOpening(joined(v.moves), v.auf);
+        if (moves === v.moves) continue;
+        // Turns made one read as another family, printed by the same lists.
+        const id = joins(v.moves) ? familyId(moves, row) : f.id;
+        add(row, moves, auf, false, "regrip", id, v);
+        const home = row.families.find((o) => o.id === id);
+        if (home)
+          home.sourceCount = Math.max(
+            home.sourceCount ?? 0,
+            f.sourceCount ?? 0,
+          );
       }
     if (!previousStar) throw Error(`${row.id} missing star ${was}`);
     row.preferred = previousStar.moves;
     mergeVariants(set, row);
     orderPairFamilies(row, previousStar);
+    const odd = new Set<Variant>();
+    const printed = new Set<Variant>();
+    for (const f of row.families)
+      for (const v of f.variants) {
+        if (v.retired) continue;
+        if (pairFault(set, v.moves)) odd.add(v);
+        if (prints(v.moves)) printed.add(v);
+      }
+    const replaced = preferWritten(
+      row,
+      {
+        odd: (v) => odd.has(v),
+        printed: (v) => printed.has(v),
+        safe,
+      },
+      previousStar,
+    );
+    if (replaced) rewritten[row.id] = replaced.moves;
+    const unused = preferUsed(set, row, used, (v) => Number(odd.has(v)), safe);
+    if (unused) outused[row.id] = unused.moves;
     const first = row.families[0]?.variants[0];
     if (!first) throw Error(row.id);
-    if (first.retired || (old && first.requires.length))
+    // The star sets the angle of the picture. With neither piece on top there is nothing
+    // for an opening U to line up.
+    if (first.auf && !row.key.includes("U")) {
+      first.auf = 0;
+      first.seconds = measure(set, first.moves, 0, first.source).seconds;
+    }
+    if (!safe(first) || (old && first.requires.length))
       throw Error(`${row.id} lead ${first.moves} needs ${first.requires}`);
     const variants = row.families.flatMap((f) => f.variants);
     for (const v of variants) {
@@ -446,6 +503,7 @@ export async function buildPairs(slot: Slot) {
           auf: v.auf,
           metrics: metricsOf(v.moves),
           ...trainerAliases(v),
+          ...(pairFault(set, v.moves) ? { odd: true as const } : {}),
           ...(setup ? { setup } : {}),
         };
       };
@@ -455,6 +513,7 @@ export async function buildPairs(slot: Slot) {
         row.families.filter((f) => f.sourceCount).flatMap((f) => f.variants),
       );
       const algs = [...new Set([...leads, ...protectedMoves])]
+        .filter((v) => !drags(v, first))
         .sort((a, b) => Number(supported.has(b)) - Number(supported.has(a)))
         .map(make);
       const retiredAlgs = [
@@ -469,6 +528,14 @@ export async function buildPairs(slot: Slot) {
           if (!v) throw Error(m);
           return make(v);
         });
+      retiredAlgs.push(
+        ...protectedMoves
+          .filter(
+            (v) =>
+              drags(v, first) && !retiredAlgs.some((a) => a.moves === v.moves),
+          )
+          .map(make),
+      );
       for (const a of [...algs, ...retiredAlgs]) {
         const result = await verifyF2l(
           row.id.slice(set.length + 1),
@@ -539,5 +606,5 @@ export async function buildPairs(slot: Slot) {
       ),
     ];
   }
-  return { trainer, entries: [...rows.values()], previous };
+  return { trainer, entries: [...rows.values()], previous, rewritten, outused };
 }

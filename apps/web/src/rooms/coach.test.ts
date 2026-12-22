@@ -1,5 +1,5 @@
+import { algorithmMetrics, analyze, type Trace } from "@cubehaus/coach/rhythm";
 import { expect, it } from "vitest";
-import { algorithmMetrics, analyze, type Trace } from "./coach";
 
 const moves = "R U F D B L R U F D B L".split(" ");
 function trace(

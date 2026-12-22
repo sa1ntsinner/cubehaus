@@ -21,8 +21,11 @@ export function DbFailure({
   state,
   words,
   rescue,
+  update,
 }: {
   rescue?: ReactNode;
+  /** Takes the new version, when one is ready: the way to a newer version's history. */
+  update?: (() => void) | undefined;
   state: Extract<DbState, { kind: "failed" }>;
   words: Text;
 }) {
@@ -34,8 +37,9 @@ export function DbFailure({
   const restoreFile = recovery?.restoreFile;
   const restoreLatest = recovery?.restoreLatest;
   const saveReadable = recovery?.saveReadable;
+  const updateNow = state.newer ? update : undefined;
   const actions = Boolean(
-    restoreLatest || restoreFile || saveReadable || rescue,
+    restoreLatest || restoreFile || saveReadable || rescue || updateNow,
   );
 
   async function act(
@@ -97,6 +101,15 @@ export function DbFailure({
       </span>
       {actions && (
         <span data-part="db-recovery-actions">
+          {updateNow && (
+            <button
+              type="button"
+              data-action="apply-update"
+              onClick={updateNow}
+            >
+              {words.updateAction}
+            </button>
+          )}
           {rescue}
           {restoreLatest && (
             <button

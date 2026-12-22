@@ -623,7 +623,10 @@ export function Cross({
   const { start, ready, done } = marks.current;
   const said =
     phase === "ready"
-      ? c.say.ready
+      ? // What to do with the scramble is said until the first attempt is kept.
+        attempts?.length === 0
+        ? c.say.ready
+        : null
       : phase === "inspect"
         ? pairMode
           ? c.say.inspectPair

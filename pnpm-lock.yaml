@@ -211,6 +211,9 @@ importers:
       '@cubehaus/algs':
         specifier: workspace:*
         version: link:../../packages/algs
+      '@cubehaus/coach':
+        specifier: workspace:*
+        version: link:../../packages/coach
       '@cubehaus/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -293,6 +296,21 @@ importers:
       ts-fsrs:
         specifier: 6.0.0
         version: 6.0.0
+
+  packages/coach:
+    dependencies:
+      '@cubehaus/algs':
+        specifier: workspace:*
+        version: link:../algs
+      '@cubehaus/core':
+        specifier: workspace:*
+        version: link:../core
+      '@cubehaus/cube':
+        specifier: workspace:*
+        version: link:../cube
+      '@cubehaus/stats':
+        specifier: workspace:*
+        version: link:../stats
 
   packages/core: {}
 

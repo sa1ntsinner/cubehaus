@@ -1,17 +1,22 @@
 import { loadBase, loadPairs, ranked } from "@cubehaus/algs/base";
 import { crossAnswers } from "@cubehaus/algs/cross";
+import { analyseSolve } from "@cubehaus/coach";
+import { type AdviceRequest, heldFor, planSolve } from "@cubehaus/coach/advice";
+import { crossOrder } from "@cubehaus/coach/cross-order";
 import { type CubeState, cubeState, type Face } from "@cubehaus/cube";
 import { renameTurns } from "@cubehaus/cube/holding";
 import { describe, expect, it } from "vitest";
 import { texts } from "../text";
-import { crossOrder } from "./cross-order";
-import { adviseSolve, heldFor, planSolve, splitSolve } from "./solve-advice";
+import { reviewRows } from "./SolveAdvice";
 
 const SCRAMBLE = "R2 D' B2 U F2 L2 D' R2 U' B2 U2 F' D' L' B R' U L2 F2 R' U'";
 const FACES: readonly Face[] = ["U", "L", "F", "R", "B", "D"];
 const solvedTop = (s: CubeState) => s.U.every((x) => x === "U");
 const solved = (s: CubeState) => FACES.every((f) => s[f].every((x) => x === f));
 const AUF = ["", "U", "U2", "U'"];
+/** What the solve window gets: the advice of the record the worker makes. */
+const adviseSolve = async (request: AdviceRequest) =>
+  (await analyseSolve(request)).advice;
 
 /**
  * A solve the base itself would make, held yellow on top (white cross): its quickest
@@ -57,9 +62,16 @@ async function baseSolve(): Promise<string[]> {
 describe("advice after a solve", () => {
   it("cuts a typed solve where the cube says each step ended", async () => {
     const lines = await baseSolve();
-    const split = splitSolve(SCRAMBLE, lines.join("\n"));
-    expect(split?.colour).toBe("U");
-    const steps = split?.parts.map((part) => part.step) ?? [];
+    const record = await analyseSolve({
+      scramble: SCRAMBLE,
+      solution: lines.join("\n"),
+      holding: "DF",
+      colours: ["U"],
+    });
+    expect(record.colour).toBe("U");
+    const steps = record.steps
+      .map((step) => step.kind)
+      .filter((kind) => kind !== "auf");
     expect(steps[0]).toMatch(/cross/);
     expect(steps.filter((step) => step === "pair").length).toBeGreaterThan(0);
     expect(steps.slice(-2)).toEqual(["oll", "pll"]);
@@ -111,16 +123,15 @@ describe("advice after a solve", () => {
     const moves = (lines[second] ?? "").replace(" // pair", "");
     lines[second] =
       `y' ${renameTurns(moves, { U: "U", D: "D", R: "B", F: "R", L: "F", B: "L" })} y // pair`;
-    const split = splitSolve(SCRAMBLE, lines.join("\n"));
-    const pairs = split?.parts.filter((part) => part.step === "pair") ?? [];
-    expect(pairs.length).toBeGreaterThanOrEqual(2);
-    expect(pairs.every((part) => part.slots.length >= 1)).toBe(true);
-    const advice = await adviseSolve({
+    const { steps, advice } = await analyseSolve({
       scramble: SCRAMBLE,
       solution: lines.join("\n"),
       holding: "DF",
       colours: ["U"],
     });
+    const pairs = steps.filter((step) => step.kind === "pair");
+    expect(pairs.length).toBeGreaterThanOrEqual(2);
+    expect(pairs.every((step) => step.slots.length >= 1)).toBe(true);
     if (advice.kind !== "review") throw new Error(advice.kind);
     expect(advice.steps.filter((step) => step.uses !== "xcross")).toEqual([]);
   });
@@ -177,15 +188,6 @@ describe("advice after a solve", () => {
     );
     expect(moves.first?.slot).toBe("BR");
     expect(moves.first?.tie).toBeUndefined();
-  });
-
-  it("puts the reason in one short line in both languages", () => {
-    expect(
-      texts.en.advice.sameTime("BR", texts.en.advice.tieWhy.joined("FR", "BL")),
-    ).toBe("BR is as quick; FR leaves BL's pair joined");
-    expect(
-      texts.ru.advice.sameTime("FR", texts.ru.advice.tieWhy.easy("BL", "FR")),
-    ).toBe("FR так же быстро; BL оставляет лёгкую пару FR");
   });
 
   it("names an X-cross missed only when it was at most a turn over the cross made", async () => {
@@ -284,4 +286,18 @@ describe("which of the cross and the X-cross leads", () => {
     expect(near.first?.slot).not.toBe(near.xcross.slot);
     expect(near.next?.slot).not.toBe(near.xcross.slot);
   });
+});
+
+it("calls a cross that takes a pair with it an X-cross, on its row and in the cell", () => {
+  const way = { moves: "R U", turns: 2, seconds: 1 };
+  const row = (uses?: "xcross") =>
+    reviewRows(
+      {
+        kind: "review",
+        steps: [{ step: "cross", uses, slot: "FR", better: way, mine: way }],
+      } as unknown as Parameters<typeof reviewRows>[0],
+      texts.ru,
+    )[0];
+  expect(row("xcross")).toMatchObject({ kind: "xcross", name: "X-кросс FR" });
+  expect(row()).toMatchObject({ kind: "cross", name: "Крест" });
 });

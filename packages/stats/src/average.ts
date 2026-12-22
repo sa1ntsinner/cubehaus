@@ -52,6 +52,13 @@ export function trimmedMean(sorted: Float64Array, n: number): number {
   return sum / (n - 2 * t);
 }
 
+/** An average as it is shown: rounded half up at the precision, whole seconds from 10:00. */
+export function shownAverage(ms: number, precision: 2 | 3 = 2): number {
+  if (!Number.isFinite(ms)) return ms;
+  const unit = ms >= 600_000 ? 1000 : precision === 3 ? 1 : 10;
+  return Math.round(Number((ms / unit).toPrecision(12))) * unit;
+}
+
 /** The smallest finite value; ties go to the earliest index. */
 export function best(
   series: Float64Array,

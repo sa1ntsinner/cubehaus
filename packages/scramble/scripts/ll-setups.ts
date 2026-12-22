@@ -265,7 +265,7 @@ for (const [kind, cases] of sets)
     wanted.set(id, c.label);
     // A rotated writing can replace a plain one in the list. Keep the
     // inverse of the plain spelling out of the drill as well.
-    for (const a of c.algs)
+    for (const a of [...c.algs, ...(c.retiredAlgs ?? [])])
       for (const word of [a.moves, ...(a.aliases ?? [])]) {
         const moves = word.replaceAll("2'", "2").trim();
         if (plain.test(moves)) banned.add(trimU(invert(moves)));

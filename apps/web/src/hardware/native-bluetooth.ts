@@ -71,6 +71,7 @@ export async function nativeBluetooth(
   }
   const advert = found.manufacturerData?.[QIYI_COMPANY_ID];
   let withResponse: boolean | undefined;
+  let closed = false;
   return {
     id: deviceId,
     ganMac,
@@ -124,7 +125,15 @@ export async function nativeBluetooth(
     onDisconnect(handler) {
       onDisconnect = handler;
     },
+    async reopen() {
+      await BleClient.connect(deviceId, () => onDisconnect?.());
+      if (closed) {
+        await BleClient.disconnect(deviceId).catch(() => {});
+        throw new Error("Closed");
+      }
+    },
     disconnect() {
+      closed = true;
       onDisconnect = undefined;
       void BleClient.disconnect(deviceId).catch(() => {});
     },

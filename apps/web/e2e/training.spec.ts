@@ -130,9 +130,14 @@ test("a late PLL scramble never replaces the OLL case picked after it", async ({
   ]);
   const backup = JSON.parse(
     await readFile((await download.path()) as string, "utf8"),
-  ) as { tables: { solve: { scramble: string }[] } };
+  ) as { tables: { solve: { scramble: string; import_extra: string }[] } };
   const stored = backup.tables.solve[0]?.scramble ?? "";
   expect(stored).toBe(shown);
+  // The solve says which drill it was made on.
+  expect(JSON.parse(backup.tables.solve[0]?.import_extra ?? "{}")).toEqual({
+    v: 1,
+    drill: "oll",
+  });
   // Replayed on a solved cube, the stored scramble makes OLL 27.
   expect(classifyLL(puzzle.defaultPattern().applyAlg(stored)).oll).toBe(oll27);
   // The setting row names the drill and leads back to the sheet.
@@ -181,12 +186,12 @@ test("PLL cases start from the trainer's drills, and empty words open the picker
   await expect(caseButton(page, "T")).toHaveAttribute("aria-pressed", "true");
   await closeSheet(page);
   await expect(line(page)).toContainText("Drill: PLL T");
-  // Nothing picked: the line's words are the way to the picker.
+  // Nothing picked: the line is still the plate that opens the picker.
   await page.keyboard.press("KeyL");
   await expect(sheet(page)).toBeVisible();
   await sheet(page).locator('[data-action="training-none"]').click();
   await closeSheet(page);
-  await action(page, "drill-pick").click();
+  await action(page, "drill-change").click();
   await expect(sheet(page)).toBeVisible();
 });
 

@@ -219,7 +219,8 @@ function storedAlg<A extends ChoiceAlg>(
   return (
     c.algs.find((a) => a.moves === moves) ??
     c.algs.find((a) => a.aliases?.includes(moves)) ??
-    c.retiredAlgs?.find((a) => a.moves === moves)
+    c.retiredAlgs?.find((a) => a.moves === moves) ??
+    c.retiredAlgs?.find((a) => a.aliases?.includes(moves))
   );
 }
 

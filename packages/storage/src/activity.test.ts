@@ -40,7 +40,7 @@ test("schema 10 upgrades with an empty record, recording on, and every row kept"
       },
     ]);
     const before = await old.all("SELECT * FROM session");
-    expect(await migrate(old)).toBe(11);
+    expect(await migrate(old)).toBe(12);
     expect(await old.all("SELECT value FROM setting")).toEqual([
       { value: "kept" },
     ]);
@@ -216,7 +216,7 @@ test("the backup holds the record, the stretch in progress included, and restore
   };
   await store.write("tab", 0, "device", [finished], stretch);
   const file = await snapshot(db);
-  expect(file.schema).toBe(11);
+  expect(file.schema).toBe(12);
   expect(file.tables.activity).toEqual([
     expect.objectContaining({
       id: "finished",

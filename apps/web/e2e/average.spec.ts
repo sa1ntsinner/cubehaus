@@ -564,6 +564,17 @@ function watchFrames(page: Page) {
   });
 }
 
+type SwapFrame = { solve: number; average: number; veil: number };
+
+/** The frames `watchFrames` took, once it has them all. */
+async function watchedFrames(page: Page) {
+  const handle = await page.waitForFunction(() => {
+    const all = (window as unknown as { swapFrames: SwapFrame[] }).swapFrames;
+    return all.length >= 90 ? all : null;
+  });
+  return (await handle.jsonValue()) as SwapFrame[];
+}
+
 for (const [name, viewport, touch] of [
   ["a desktop", { width: 1440, height: 900 }, false],
   ["a narrow window", { width: 600, height: 800 }, false],
@@ -602,21 +613,7 @@ for (const [name, viewport, touch] of [
           dialog.contains(document.activeElement),
         ),
       ).toBe(true);
-      const frames = await page
-        .waitForFunction(() => {
-          const all = (
-            window as unknown as {
-              swapFrames: { solve: number; average: number; veil: number }[];
-            }
-          ).swapFrames;
-          return all.length >= 90 ? all : null;
-        })
-        .then(
-          (handle) =>
-            handle.jsonValue() as Promise<
-              { solve: number; average: number; veil: number }[]
-            >,
-        );
+      const frames = await watchedFrames(page);
       // One window or the other is always there, and the veil never lifts.
       const emptiest = Math.min(
         ...frames.map(({ solve, average }) => Math.max(solve, average)),
@@ -637,21 +634,7 @@ for (const [name, viewport, touch] of [
           dialog.contains(document.activeElement),
         ),
       ).toBe(true);
-      const back = await page
-        .waitForFunction(() => {
-          const all = (
-            window as unknown as {
-              swapFrames: { solve: number; average: number; veil: number }[];
-            }
-          ).swapFrames;
-          return all.length >= 90 ? all : null;
-        })
-        .then(
-          (handle) =>
-            handle.jsonValue() as Promise<
-              { solve: number; average: number; veil: number }[]
-            >,
-        );
+      const back = await watchedFrames(page);
       expect(
         Math.min(...back.map(({ solve, average }) => Math.max(solve, average))),
       ).toBeGreaterThanOrEqual(0.5);
@@ -690,6 +673,45 @@ for (const [name, viewport, touch] of [
       await expect(page.locator("dialog[open]")).toHaveCount(0);
     });
   });
+
+// A busy machine commits the window coming some frames after the press that asked for it:
+// the one going stands whole until then, and the veil with it.
+test("a window drawn late takes the other's place with no empty frame", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 600, height: 800 });
+  // Ordinary renders are scheduled by a message: each one arrives 100 ms late on request.
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (this: MessagePort, ...sent) {
+      const send = () => Reflect.apply(post, this, sent);
+      if (document.documentElement.hasAttribute("data-late"))
+        setTimeout(send, 100);
+      else send();
+    };
+  });
+  await openSixty(page);
+  await page.keyboard.press("Enter");
+  const solve = solveWindow(page);
+  await expect(solve).toBeVisible();
+  await solve.evaluate((element) =>
+    Promise.all(element.getAnimations().map(({ finished }) => finished)),
+  );
+  await page.evaluate(() =>
+    document.documentElement.setAttribute("data-late", ""),
+  );
+  await watchFrames(page);
+  await solve
+    .locator('[data-action="solve-average"][data-slot="ao12"]')
+    .click();
+  await expect(averageWindow(page)).toBeVisible();
+  const frames = await watchedFrames(page);
+  expect(
+    Math.min(...frames.map(({ solve, average }) => Math.max(solve, average))),
+  ).toBeGreaterThanOrEqual(0.5);
+  expect(Math.min(...frames.map(({ veil }) => veil))).toBeGreaterThan(0.95);
+  expect(frames.at(-1)?.average).toBeCloseTo(1, 2);
+});
 
 // An average asked for with its key opens once its solves are read. A press on the page
 // in that gap met no window: the window then came up over the press, which did nothing,

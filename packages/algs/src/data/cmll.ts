@@ -5424,18 +5424,19 @@ export const CMLL: readonly TrainerCaseData[] = [
         "setup": "U' R U2 R' U' R U' R' U2"
       },
       {
-        "moves": "U' L U L' U L U2 L'",
-        "auf": 3,
+        "moves": "L U L' U L U2 L'",
+        "auf": 2,
         "metrics": {
-          "moves": 8,
+          "moves": 7,
           "rotations": 0,
           "wide": 0,
           "fbd": 0,
           "left": 4,
           "regrips": 0,
-          "score": 10
+          "score": 9
         },
         "aliases": [
+          "U' L U L' U L U2 L'",
           "y L U L' U L U2 L' y'"
         ],
         "setup": "U' R U2 R' U' R U' R' U2"
@@ -6263,21 +6264,22 @@ export const CMLL: readonly TrainerCaseData[] = [
         "setup": "R' U2 R U R' U R U"
       },
       {
-        "moves": "L' U' L U' L' U2 L",
-        "auf": 1,
+        "moves": "R' U' R U' R' U2 R",
+        "auf": 3,
         "metrics": {
           "moves": 7,
           "rotations": 0,
           "wide": 0,
           "fbd": 0,
-          "left": 4,
+          "left": 0,
           "regrips": 0,
-          "score": 9
+          "score": 7
         },
         "aliases": [
-          "U' L' U' L U' L' U2 L"
+          "U R' U' R U' R' U2 R",
+          "y' R' U' R U' R' U2 R y"
         ],
-        "setup": "R' U2 R U R' U R U2"
+        "setup": "R' U2 R U R' U R"
       },
       {
         "moves": "U r' U' R U' R' U2 r",
@@ -6367,22 +6369,21 @@ export const CMLL: readonly TrainerCaseData[] = [
         "setup": "R' U2 R U R' U R U2"
       },
       {
-        "moves": "y' R' U' R U' R' U2 R y",
-        "auf": 0,
+        "moves": "L' U' L U' L' U2 L",
+        "auf": 1,
         "metrics": {
           "moves": 7,
-          "rotations": 2,
+          "rotations": 0,
           "wide": 0,
           "fbd": 0,
-          "left": 0,
+          "left": 4,
           "regrips": 0,
-          "score": 11
+          "score": 9
         },
         "aliases": [
-          "R' U' R U' R' U2 R",
-          "U R' U' R U' R' U2 R"
+          "U' L' U' L U' L' U2 L"
         ],
-        "setup": "R' U2 R U R' U R"
+        "setup": "R' U2 R U R' U R U2"
       },
       {
         "moves": "l' U' L U' L' U2 l",
@@ -6626,6 +6627,23 @@ export const CMLL: readonly TrainerCaseData[] = [
         "setup": "U2 F R' F' R U2 R U2 R'"
       },
       {
+        "moves": "U' r U2 R' U2 R' F R F' M",
+        "auf": 1,
+        "metrics": {
+          "moves": 10,
+          "rotations": 0,
+          "wide": 2,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 16
+        },
+        "aliases": [
+          "U' r U2 R' U2 R' F R F' M' M2"
+        ],
+        "setup": "U2 F R' F' R U2 R U2 R'"
+      },
+      {
         "moves": "R U R' U' R' F R2 U R' U' F'",
         "auf": 0,
         "metrics": {
@@ -6640,20 +6658,6 @@ export const CMLL: readonly TrainerCaseData[] = [
         "aliases": [
           "U' R U R' U' R' F R2 U R' U' F'"
         ],
-        "setup": "U2 F R' F' R U2 R U2 R'"
-      },
-      {
-        "moves": "U' r U2 R' U2 R' F R F' M' M2",
-        "auf": 1,
-        "metrics": {
-          "moves": 11,
-          "rotations": 0,
-          "wide": 3,
-          "fbd": 2,
-          "left": 0,
-          "regrips": 4,
-          "score": 17.5
-        },
         "setup": "U2 F R' F' R U2 R U2 R'"
       },
       {
@@ -6744,6 +6748,21 @@ export const CMLL: readonly TrainerCaseData[] = [
           "score": 13
         },
         "setup": "U2 F R' F' R U2 R U2 R' U'"
+      },
+      {
+        "moves": "U' r U2 R' U2 R' F R F' M' M2",
+        "auf": 1,
+        "metrics": {
+          "moves": 11,
+          "rotations": 0,
+          "wide": 3,
+          "fbd": 2,
+          "left": 0,
+          "regrips": 4,
+          "score": 17.5
+        },
+        "odd": true,
+        "setup": "U2 F R' F' R U2 R U2 R'"
       }
     ],
     "recognise": {

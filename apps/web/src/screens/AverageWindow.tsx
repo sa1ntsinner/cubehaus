@@ -254,7 +254,8 @@ export function AverageWindow({
     read();
   }, [stats, open, read]);
   useEffect(() => {
-    if (!detail) leave();
+    // Out of the effect: the window it goes back to is drawn at once (`handOff`).
+    if (!detail) queueMicrotask(() => leave());
   }, [detail, leave]);
 
   useEffect(() => {

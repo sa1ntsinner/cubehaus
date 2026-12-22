@@ -9,7 +9,8 @@ import {
   frontsFor,
   holdingFaces,
 } from "@cubehaus/cube/holding";
-import { executionFloor, scoreExecution } from "./execution";
+import type { Style } from "./base";
+import { executionFloor, type ScoreSet, scoreExecution } from "./execution";
 
 /**
  * Cross answers by the way the cube is held (DESIGN.md section 14c, docs/algorithm-scoring.md
@@ -74,23 +75,38 @@ export function turnsFor(
   return moves.map((move) => (map[move[0] as string] ?? "") + move.slice(1));
 }
 
+/** One hand turns a cross as it turns the pairs after it, so it is weighed as they are. */
+const profileFor = (style: Style): ScoreSet =>
+  style === "oh-left"
+    ? "oh-oll"
+    : style === "oh-right"
+      ? "oh-oll-right"
+      : "cross";
+
 /** The time the model gives a cross's turns: no U turn before it, the first pair after it. */
-export const crossSeconds = (moves: readonly string[]) =>
+export const crossSeconds = (
+  moves: readonly string[],
+  style: Style = "fast",
+) =>
   moves.length === 0
     ? 0
-    : scoreExecution(moves.join(" "), { set: "cross", before: 0, after: 0 })
-        .seconds;
+    : scoreExecution(moves.join(" "), {
+        set: profileFor(style),
+        before: 0,
+        after: 0,
+      }).seconds;
 
 /** The quickest front for one answer. */
 export function bestFront(
   moves: readonly string[],
   holding: string,
   fronts: readonly string[],
+  style: Style = "fast",
 ): Fronted {
   let best: Fronted | null = null;
   for (const front of fronts.length ? fronts : [holding]) {
     const written = turnsFor(moves, holding, front);
-    const seconds = crossSeconds(written);
+    const seconds = crossSeconds(written, style);
     if (!best || seconds < best.seconds - 1e-9)
       best = { holding: front, moves: written, seconds };
   }
@@ -147,9 +163,11 @@ export type CrossAnswerOptions = {
   /** How many answers to give. */
   most?: number;
   /** Up to how many turns over the shortest: 1, and 2 when that many stay few. */
-  extra?: 1 | 2;
+  extra?: 0 | 1 | 2;
   /** The answers two turns over the shortest past which that length is left out. */
   cap?: number;
+  /** The hands the times are for. */
+  style?: Style;
 };
 
 /**
@@ -164,6 +182,7 @@ function quickest(
   fronts: readonly string[],
   most: number,
   played: Map<string, number>,
+  style: Style,
 ): Fronted[] {
   const ways = answers.flatMap((moves, answer) =>
     fronts.map((front) => {
@@ -172,7 +191,7 @@ function quickest(
         answer,
         front,
         written,
-        floor: executionFloor(written, "cross"),
+        floor: executionFloor(written, profileFor(style)),
       };
     }),
   );
@@ -193,7 +212,7 @@ function quickest(
     const key = way.written.join(" ");
     let seconds = played.get(key);
     if (seconds === undefined) {
-      seconds = crossSeconds(way.written);
+      seconds = crossSeconds(way.written, style);
       played.set(key, seconds);
     }
     const now: Fronted = {
@@ -220,7 +239,7 @@ export function crossAnswers(
   held: string,
   holding: string,
   fronts: readonly string[],
-  { most = 5, extra = 2, cap = 6000 }: CrossAnswerOptions = {},
+  { most = 5, extra = 2, cap = 6000, style = "fast" }: CrossAnswerOptions = {},
 ): Fronted[] {
   const shortest = crossDistance(crossStateOf(held, "D"));
   if (shortest === 0) return [{ holding, moves: [], seconds: 0 }];
@@ -238,9 +257,9 @@ export function crossAnswers(
     all.push(...found);
   }
   const played = new Map<string, number>();
-  const shown = quickest(all, holding, allowed, most, played);
+  const shown = quickest(all, holding, allowed, most, played, style);
   if (!shown.some((answer) => answer.moves.length === shortest)) {
-    const [first] = quickest(short, holding, allowed, 1, played);
+    const [first] = quickest(short, holding, allowed, 1, played, style);
     if (first) shown.splice(most - 1, 1, first);
   }
   return shown;

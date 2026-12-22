@@ -126,6 +126,11 @@ test("the algorithm chosen as mine is the one shown, the others are one tap away
   // Choosing the best again forgets the choice; one no longer shipped falls back.
   expect(chooseAlg(mine, "pll", c, "A B")).toEqual({});
   expect(myAlg(c, { "pll/pll-T": "X Y" }, "pll").moves).toBe("A B");
+  // A writing the list left out still answers to its other spelling.
+  const kept = { moves: "G H", auf: 0, aliases: ["y G H y'"] };
+  expect(
+    myAlg({ ...c, retiredAlgs: [kept] }, { "pll/pll-T": "y G H y'" }, "pll"),
+  ).toBe(kept);
   expect(parseChoices('{"pll/pll-T":"C D","x":3}')).toEqual({
     "pll/pll-T": "C D",
   });

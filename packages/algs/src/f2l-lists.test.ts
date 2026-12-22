@@ -8,17 +8,27 @@ import setups from "./candidates/f2l-setups.json";
 import { scoreExecution } from "./execution";
 import { pairLists } from "./f2l-lists";
 import { f2lOrder } from "./f2l-order";
-import { orderPairFamilies } from "./list-order";
+import { orderPairFamilies, PRINT_MARGIN } from "./list-order";
 import { executionKey } from "./merge-variants";
 import {
+  heldSlots,
   inspectPair,
   pairFaces,
   pairSets,
   simplify,
   turns,
 } from "./pair-state";
-import { mainAt, REFERENCE_LIVE_AT } from "./replaced";
+import {
+  MAIN_BEFORE_SOLVES,
+  MAIN_BEFORE_WRITTEN,
+  mainAt,
+  REFERENCE_LIVE_AT,
+  WRITTEN_LIVE_AT,
+} from "./replaced";
 import * as trainer from "./trainer";
+import { MIN_SOLVERS } from "./used";
+import { placedByUse } from "./used-fixtures";
+import { pairFault, prints } from "./written";
 
 it("keeps earlier transferred grips and their saved aliases after adding a direct listing", async () => {
   for (const [set, id, moves] of [
@@ -42,11 +52,18 @@ it("preserves earlier defaults without starting a new interval for an alias", as
       const old = leads[c.id as keyof typeof leads];
       const first = c.algs[0];
       expect.assert(first && old, c.id);
-      const changed = executionKey(set, old) !== executionKey(set, first.moves);
+      const same = (moves: string) =>
+        executionKey(set, old) === executionKey(set, moves);
+      const before = MAIN_BEFORE_SOLVES[c.id];
       expect(mainAt(c.id, REFERENCE_LIVE_AT - 1), c.id).toBe(
-        changed ? old : undefined,
+        before && same(before) ? before : same(first.moves) ? undefined : old,
       );
-      expect(mainAt(c.id, REFERENCE_LIVE_AT), c.id).toBeUndefined();
+      expect(mainAt(c.id, REFERENCE_LIVE_AT), c.id).toBe(
+        MAIN_BEFORE_WRITTEN[c.id] ?? MAIN_BEFORE_SOLVES[c.id],
+      );
+      expect(mainAt(c.id, WRITTEN_LIVE_AT), c.id).toBe(
+        MAIN_BEFORE_SOLVES[c.id],
+      );
     }
   }
 });
@@ -73,9 +90,12 @@ it("keeps the reference insertions only when their helper slot is free", async (
 
 it("keeps the faster star on a tie and caps the cost of switching families in both pickers", async () => {
   const pairs = await loadPairs();
+  // Two such stars stood until the count of solvers.
+  expect(MAIN_BEFORE_SOLVES).toMatchObject({
+    "f2l-4000": "F' U F U R U' R'",
+    "f2l-0080": "R U R' U' R U R' U' R U R'",
+  });
   for (const [slot, id, lead, votes] of [
-    ["FR", "f2l-4000", "F' U F U R U' R'", [7, 8]],
-    ["FR", "f2l-0080", "R U R' U' R U R' U' R U R'", [8, 8]],
     ["BR", "f2l-back-0080", "U' R' U R U' R' U R U' R' U R", [8, 8]],
   ] as const) {
     const set = pairSets[slot];
@@ -206,8 +226,34 @@ for (const slot of SLOTS) {
       const live = c.families.filter((f) => f.variants.some((v) => !v.retired));
       const counts = live.map((f) => f.sourceCount);
       expect(counts[0], c.id).toBeTypeOf("number");
-      const rest = counts.slice(1);
-      expect(rest, c.id).toEqual([...rest].sort((a, b) => (b ?? 0) - (a ?? 0)));
+      // By count, except that a published family that can only be written oddly goes
+      // under the others (written.test.ts).
+      const place = (f: (typeof live)[number]) => {
+        const v = f.variants.filter((v) => !v.retired);
+        const shown = v.find((v) => !v.requires.length) ?? v[0];
+        return f.sourceCount && pairFault(set, shown?.moves ?? "") ? 1 : 0;
+      };
+      const { placed } = await placedByUse(c);
+      const rest = live.slice(1).filter((f) => f.sourceCount && !placed.has(f));
+      expect(
+        rest.map((f) => f.sourceCount),
+        c.id,
+      ).toEqual(
+        [...rest]
+          .sort(
+            (a, b) =>
+              place(a) - place(b) ||
+              (b.sourceCount ?? 0) - (a.sourceCount ?? 0),
+          )
+          .map((f) => f.sourceCount),
+      );
+      expect(
+        live
+          .slice(1)
+          .filter((f) => !placed.has(f))
+          .slice(rest.length)
+          .some((f) => f.sourceCount),
+      ).toBe(false);
       const preferred = live
         .flatMap((f) => f.variants)
         .filter((v) => !v.retired && v.moves === c.preferred);
@@ -230,11 +276,31 @@ for (const slot of SLOTS) {
         .find((a) => a.moves === was);
       const lead = preferred[0];
       expect.assert(prior && old && lead, c.id);
+      const own = heldSlots(c.key, slot);
+      const safe = (v: { requires: readonly string[] }) =>
+        v.requires.every((s) => own.includes(s as typeof slot));
+      expect(safe(lead), `${c.id} ${lead.moves}`).toBe(true);
+      // The count of solvers has its own limit (used.test.ts).
+      if (placed.size) continue;
+      const before = prior.variants.find(
+        (v) => v.moves === was || v.aliases?.some((a) => a.moves === was),
+      );
+      expect.assert(before, c.id);
+      // One that could cost a slot had to go.
+      if (!safe(before)) continue;
       const seconds = scoreExecution(was, {
         set,
         before: old.auf,
         after: 0,
       }).seconds;
+      // One that broke a rule for a writing gave way within its own limits.
+      if (lead.moves !== was && (pairFault(set, was) || !prints(was))) {
+        const limit = live[0] === prior ? 1 + PRINT_MARGIN : 1.03;
+        expect(lead.seconds / seconds, c.id).toBeLessThanOrEqual(
+          limit + Number.EPSILON,
+        );
+        continue;
+      }
       if (live[0] !== prior)
         expect(lead.seconds, c.id).toBeLessThanOrEqual(
           seconds * 1.03 + Number.EPSILON,
@@ -275,7 +341,10 @@ for (const slot of SLOTS) {
       if (c.tags.includes("basic"))
         expect(ranked(set, c)[0]?.variant.moves, c.id).toBe(c.preferred);
       for (const setup of c.setups ?? []) positions.add(setup);
-      const machines = live.filter((f) => !f.sourceCount);
+      const { solvers } = await placedByUse(c);
+      const machines = live.filter(
+        (f) => !f.sourceCount && solvers(f) < MIN_SOLVERS,
+      );
       expect(machines.length, c.id).toBeLessThanOrEqual(3);
       for (const f of live) {
         const observations = row?.families.get(f.canonicalId ?? f.id);

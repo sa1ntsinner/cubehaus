@@ -92,7 +92,7 @@ for (const [name, viewport, touch] of [
       page,
     }) => {
       await page.goto("/?state=solve-window");
-      const analysis = page.locator('[data-part="solve-analysis"]');
+      const analysis = page.locator('[data-part="solve-plate"][data-turned]');
       await page.locator('[data-action="advice-open"]').click();
       await expect(analysis).toBeVisible();
       await expect
@@ -159,7 +159,7 @@ test.describe("a page that owns its left edge", () => {
       })),
       "no touch events to send in this browser",
     );
-    const analysis = page.locator('[data-part="solve-analysis"]');
+    const analysis = page.locator('[data-part="solve-plate"][data-turned]');
     const no = page.locator('dialog [data-part="solve-window-no"]');
     const before = await no.textContent();
     await page.locator('[data-action="advice-open"]').tap();

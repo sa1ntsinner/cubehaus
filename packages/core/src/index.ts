@@ -7,6 +7,7 @@ export {
   faceOfCrossColour,
   isCrossColour,
 } from "./cross-colour";
+export { drillEvidence } from "./drill";
 export {
   defaultStats,
   EVENTS,
@@ -67,3 +68,9 @@ export {
   type SplitPart,
   splitsFromCsTimer,
 } from "./splits";
+export {
+  decodeTurns,
+  encodeTurns,
+  type Rotation,
+  type TurnStream,
+} from "./turns";

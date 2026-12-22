@@ -460,6 +460,10 @@ export async function mergeCreated(db: Database, created: ReadonlySet<string>) {
         sql: "DELETE FROM sync_outbox WHERE table_name = 'solve' AND row_key = json_array(?)",
         params: [duplicate.id],
       },
+      {
+        sql: "UPDATE solve SET turn_stream = (SELECT turn_stream FROM solve WHERE id = ?) WHERE id = ? AND turn_stream IS NULL",
+        params: [duplicate.id, target],
+      },
       { sql: "DELETE FROM solve WHERE id = ?", params: [duplicate.id] },
 
       // writeRow left the unique import hash with its local owner until now.

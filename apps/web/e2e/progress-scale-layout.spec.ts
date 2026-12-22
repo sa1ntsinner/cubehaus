@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { choose } from "./helpers";
+import { choose, chooseDataFile, switchSession } from "./helpers";
 
 // The trend tells the truth about scale (DESIGN.md section 14): its height never spans
 // less than 2 % of the median drawn, its ticks are no finer than the precision on show,
@@ -27,13 +27,31 @@ const seconds = (label: string) => {
   return Number(minutes) * 60 + Number(rest);
 };
 
-test("a folder whose ao100 moves by a hundredth is not drawn as a mountain, and no tick is finer than a hundredth", async ({
+test("a session whose ao100 moves by a hundredth is not drawn as a mountain, and no tick is finer than a hundredth", async ({
   page,
 }) => {
-  await page.goto("/?state=progress-scopes&lang=en#/progress");
-  await page
-    .locator('[data-action="progress-scope"][data-value="folder"]')
-    .click();
+  await page.goto("/?lang=en#/settings/data");
+  await chooseDataFile(page, {
+    name: "even.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        session1: Array.from({ length: 105 }, (_, i) => [
+          [0, 15_000 + (i % 12) * 100],
+          "R U",
+          "",
+          1_760_000_000 + i * 60,
+        ]),
+        properties: { sessionData: { 1: { name: "Even", scrType: "333" } } },
+      }),
+    ),
+  });
+  await expect(
+    page.locator('[data-part="data-result"][data-from="import"]'),
+  ).toHaveText(/^Added 105 solves/);
+  await page.goto("/#/");
+  await switchSession(page, "Even");
+  await page.goto("/#/progress");
   await expect(stat(page, "ao100")).toHaveAttribute("aria-checked", "true");
   await expect(trend(page)).toHaveAttribute("data-stat", "ao100");
   // The plot is drawn a frame after the stat is set: wait for its ticks.

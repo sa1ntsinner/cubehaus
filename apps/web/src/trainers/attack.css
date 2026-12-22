@@ -110,7 +110,7 @@ main[data-part="train"]:has(
   justify-content: center;
   gap: var(--s1) var(--s3);
   margin: 0;
-  font: 400 15px / 22px var(--font-mono);
+  font: 400 15px / 22px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
@@ -200,7 +200,7 @@ main[data-part="train"] [data-part="atk-next"] [data-part="case-diagram"] {
 /* The best of the pace and order, when it is not this run: `best 17.90`. */
 [data-part="atk-best"] {
   margin: 0;
-  font: 400 15px / 22px var(--font-mono);
+  font: 400 15px / 22px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
@@ -270,6 +270,20 @@ main[data-part="train"] [data-part="atk-next"] [data-part="case-diagram"] {
     row-gap: var(--s2);
     margin-top: var(--s2);
     padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  /* The narrowest have an upright phone's plate, here under the time. */
+  main[data-part="train"]
+    > [data-trainer="attack"][data-trainer][data-part="tr-task"]:not(
+      [data-phase="loading"]
+    ) {
+    display: grid;
+    & > [data-part="tr-actions"][data-look="plates"] {
+      grid-area: controls;
+    }
+    & > [data-part="atk-cases"] {
+      align-self: center;
+      max-height: 100%;
+    }
   }
   [data-part="atk-time"] {
     --stroke: 1.6px;
@@ -373,8 +387,51 @@ main[data-part="train"] [data-part="atk-next"] [data-part="case-diagram"] {
       "cases"
       "controls";
   }
+  /* Eight to a row: every case of the set on one screen. */
   [data-trainer="attack"][data-set="oll"] > [data-part="atk-cases"] {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: clamp(0px, calc((100dvh - 560px) / 40), 8px) 2px;
+  }
+  [data-trainer="attack"][data-set="oll"] [data-part="atk-case"] {
+    gap: 2px;
+    padding: 1px 2px;
+  }
+  main[data-part="train"]
+    > [data-trainer="attack"][data-set="oll"]
+    [data-part="atk-case"]
+    [data-part="case-diagram"] {
+    max-width: calc(
+      (
+        100dvh -
+        env(safe-area-inset-top) -
+        env(safe-area-inset-bottom) -
+        238px
+      ) /
+      8 -
+      16px
+    );
+  }
+}
+
+/* A phone on its side: twelve to a row, so the whole set stands beside the time. */
+@media (max-height: 499px) and (orientation: landscape) {
+  main[data-part="train"]
+    > [data-trainer="attack"][data-set="oll"]:not([data-phase="loading"]) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  }
+  [data-trainer="attack"][data-set="oll"] > [data-part="atk-cases"] {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--s1) 2px;
+  }
+  [data-trainer="attack"][data-set="oll"] [data-part="atk-case"] {
+    gap: 2px;
+    padding: 0 2px;
+  }
+}
+/* A desktop: ten to a row, on one screen as well. */
+@media (min-width: 1100px) and (min-height: 500px) {
+  [data-trainer="attack"][data-set="oll"] > [data-part="atk-cases"] {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
   }
 }
 
@@ -391,9 +448,10 @@ main[data-part="train"] [data-part="atk-next"] [data-part="case-diagram"] {
 /* A long set's slowest cases, named under the time in `warn`, as they are marked. */
 [data-part="atk-slowest"] {
   margin: 0;
-  font: 400 15px / 22px var(--font-mono);
+  font: 400 15px / 22px var(--font-ui);
   color: var(--warn);
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 /*

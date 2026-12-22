@@ -100,7 +100,8 @@ function inverseSteps(steps: readonly ReconStep[]): ReconStep[] {
 
 /**
  * Reads a reconstruction. It takes what people paste: curly apostrophes, `R'2`, wide
- * moves as `Rw` or `r`, slices, rotations (also `[r]`, `[u2]`), `(R U R' U')3`,
+ * moves as `Rw` or `r`, slices, rotations (also `[r]`, `[u2]`), `(R U R' U')3`
+ * or `(…)x3`,
  * `[R, U]` and `[R: U]`, a move count in brackets, and anything after `//`. What is not
  * a move of this cube is marked `invalid` and skipped.
  */
@@ -132,9 +133,12 @@ export function parseReconstruction(
       }) - 1;
 
     const suffix = (group: Extract<Node, { kind: "group" }>) => {
-      const match = /^(')?(?:[*×]?(\d{1,3}))?(')?/.exec(
-        text.slice(at, codeEnd).replace(APOSTROPHES, "'"),
-      );
+      // `x3` after a bracket is a repeat. With a space before it `x2` is a turn of the
+      // cube, but there is no turn `x3`.
+      const match =
+        /^(')?(?:(?:[*×xX^]|\s+[xX](?=[3-9]|\d\d))?(\d{1,3}))?(')?/.exec(
+          text.slice(at, codeEnd).replace(APOSTROPHES, "'"),
+        );
       const length = match?.[0].length ?? 0;
       if (length > 0) {
         add("punct", at, at + length);
@@ -146,6 +150,23 @@ export function parseReconstruction(
       return group;
     };
 
+    /** `R'U'` and `LF'` without spaces: every part must be a move, or none is read. */
+    const glued = (start: number, end: number) => {
+      const parts =
+        text
+          .slice(start, end)
+          .replace(APOSTROPHES, "'")
+          .match(/[URFDLBMESurfdlbxyz]w?(?:2'|'2|2|')?/g) ?? [];
+      if (parts.length < 2 || parts.join("").length !== end - start) return [];
+      // `Full` is a word, not four moves.
+      if (/[a-vx-z]/.test(parts.join("")) && !/[2']/.test(parts.join("")))
+        return [];
+      const moves = parts.flatMap((part) => {
+        const move = canonicalMove(part, size);
+        return move ? [{ move, length: part.length }] : [];
+      });
+      return moves.length === parts.length ? moves : [];
+    };
     const sequence = (depth: number): Node[] => {
       const items: Node[] = [];
       while (at < codeEnd) {
@@ -218,6 +239,16 @@ export function parseReconstruction(
         let end = at;
         while (end < codeEnd && !BREAK.test(text[end] as string)) end++;
         const move = canonicalMove(text.slice(at, end), size);
+        const several = move ? [] : glued(at, end);
+        if (several.length) {
+          for (const { move, length } of several) {
+            const token = add("move", at, at + length);
+            (tokens[token] as ReconToken).move = move;
+            items.push({ kind: "move", token });
+            at += length;
+          }
+          continue;
+        }
         const token = add(move ? "move" : "invalid", at, end);
         if (move) {
           (tokens[token] as ReconToken).move = move;
@@ -441,16 +472,18 @@ const NAMES: readonly (readonly [
     "пара4",
   ],
   ["F2L", "F2L"],
-  ["OLL", "OLL", "олл"],
-  ["PLL", "PLL", "плл"],
-  ["LL", "LL", "lastlayer", "последнийслой"],
-  ["ZBLL", "ZBLL"],
+  // Subsets of a step are that step: OLL with the corners placed, PLL of edges alone.
+  ["OLL", "OLL", "олл", "ollcp", "ocll"],
+  ["PLL", "PLL", "плл", "epll", "cpll"],
+  ["LL", "LL", "lastlayer", "последнийслой", "1lll", "ell"],
+  ["ZBLL", "ZBLL", "2gll"],
   ["COLL", "COLL"],
   ["AUF", "AUF", "ауф"],
   ["FB", "FB", "firstblock", "первыйблок"],
   ["SB", "SB", "secondblock", "второйблок"],
   ["CMLL", "CMLL"],
   ["LSE", "LSE", "l6e"],
+  ["EO", "EO", "edgeorientation"],
   ["EOLine", "EOLine"],
   ["EOCross", "EOCross"],
   ["left block", "левый блок", "leftblock", "lb"],
@@ -478,19 +511,57 @@ for (const [name, ru, ...typed] of NAMES) {
     BY_TYPED.set(squash(spelling), name);
 }
 
+/** Last slots named for what they do to the last layer: some orient it as they go in. */
+const LAST_SLOT = new Map<string, readonly string[]>([
+  ...["zbls", "vhls", "eols", "cpls"].map(
+    (name) => [name, ["4th pair"]] as const,
+  ),
+  ...["ols", "vls", "wv", "wvls", "hls", "sv", "svls", "cls"].map(
+    (name) => [name, ["4th pair", "OLL"]] as const,
+  ),
+]);
+
 /**
- * The step a comment names (`x-cross`, `F2L 1`, `1-я пара`, `OLL (5)`, `OLL + PLL`), in
- * the community's spelling; null when it is the person's own words.
+ * The step a comment names (`x-cross`, `F2L 1`, `1-я пара`, `OLL (5)`, `OLL + PLL`,
+ * `3rd/4th pairs`, `4th pair/ZBLS`), in the community's spelling; null when it is the
+ * person's own words. A pseudo cross or pair is the step it stands for.
  */
 export function stepOf(comment: string | null): string | null {
   if (!comment) return null;
   // A move count or a case name after the step is not part of its name.
   const bare = comment.replace(/\s*[([][^)\]]*[)\]]\s*$/, "").trim();
-  const parts = bare.split(/\s*(?:\+|&|\/)\s*/);
-  const names = parts.map((part) => BY_TYPED.get(squash(part)));
-  if (names.length === 0 || names.some((name) => name === undefined))
-    return null;
-  return names.join(" + ");
+  const said = bare.split(/\s*(?:\+|&|\/)\s*/).map((part) =>
+    squash(part)
+      .replace(/^pseudo/, "")
+      .replace(/^(?:white|yellow|red|orange|blue|green)(?=x*cross$)/, "")
+      .replace(/pairs$/, "pair")
+      .replace(/^f2lpair(?=\d$)/, "f2l")
+      .replace(/^(\d(?:st|nd|rd|th))slot$/, "$1pair"),
+  );
+  // A pseudo cross put right on the way: the step it is done in is the one that counts.
+  const others = said.filter((part) => !/^(?:finish|fix)cross$/.test(part));
+  const parts = others.length ? others : said;
+  // `3rd/4th pairs` and `F2L 3+4` write the word once.
+  const [first = ""] = parts;
+  const before = /^(?:f2l|pair|пара)(?=\d$)/.exec(first)?.[0];
+  const after =
+    parts.length > 1 && /\d.*(pair|пара)$/.exec(parts.at(-1) ?? "")?.[1];
+  const names = new Set<string>();
+  for (const part of parts) {
+    const found = LAST_SLOT.get(part) ?? [
+      BY_TYPED.get(part) ??
+        (before && /^\d$/.test(part)
+          ? BY_TYPED.get(before + part)
+          : after && /^\d(?:st|nd|rd|th|я)?$/.test(part)
+            ? BY_TYPED.get(part + after)
+            : undefined),
+    ];
+    for (const name of found) {
+      if (name === undefined) return null;
+      names.add(name);
+    }
+  }
+  return names.size ? [...names].join(" + ") : null;
 }
 
 /** A step's name as it is written in a language; a person's own label stays as it is. */

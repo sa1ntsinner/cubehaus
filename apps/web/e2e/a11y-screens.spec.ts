@@ -495,6 +495,35 @@ const screens: Screen[] = [
       await expect(part(page, "tr-guide")).toBeVisible();
     },
   },
+  ...[undefined, phone].map((size) => ({
+    name: `a solve entered by confirming${size ? " on a phone" : ""}`,
+    size,
+    open: async (page: Page) => {
+      await page.goto(at("solve-window", `&test-seed=${++seed}`));
+      await page.locator('[data-action="advice-open"]').click();
+      const ready = page.locator('[data-part="guide"]:not([aria-busy])');
+      await expect(ready).toHaveAttribute("data-at", "0");
+      await page.locator('[data-part="guide-way"][data-lit]').click();
+      await expect(ready).toHaveAttribute("data-at", "1");
+      await expect(page.locator("[data-verdict]")).toBeVisible();
+    },
+  })),
+  {
+    name: "a step slower than the level, and what to train",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("recon", "&splits=steps&algorithms=1"));
+      await expect(part(page, "solve-advice")).toHaveAttribute(
+        "data-state",
+        "review",
+      );
+      await part(page, "solve-advice").click();
+      await expect(
+        page.locator('[data-action="analysis-train"]'),
+      ).toBeVisible();
+      await page.locator("li:has([data-slow]) > button").click();
+    },
+  },
 ];
 
 test.skip(

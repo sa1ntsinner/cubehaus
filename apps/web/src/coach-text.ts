@@ -1,4 +1,4 @@
-import type { Coach, CoachInsight } from "./coach";
+import type { Coach, CoachInsight } from "@cubehaus/coach/history";
 import { plural } from "./text";
 
 /**
@@ -137,7 +137,7 @@ const en: CoachWords = {
             : found.what === "plus2"
               ? "after a +2"
               : found.what === "pb"
-                ? "after a PB single"
+                ? "after a best single"
                 : "after a bad solve",
         );
       case "steady":
@@ -226,7 +226,7 @@ const en: CoachWords = {
             : found.what === "plus2"
               ? "a +2"
               : found.what === "pb"
-                ? "a PB single"
+                ? "a best single"
                 : `a bad one (over ${time(found.overMs ?? 0)})`;
         return say`The solve after ${what} is ${delta} than the one before it, ${count(found.times)} ${many(found.times, "time", "times")}.`;
       }
@@ -333,7 +333,7 @@ const ru: CoachWords = {
             : found.what === "plus2"
               ? "после +2"
               : found.what === "pb"
-                ? "после рекорда"
+                ? "после лучшего сингла"
                 : "после неудачной сборки",
         );
       case "steady":
@@ -422,7 +422,7 @@ const ru: CoachWords = {
             : found.what === "plus2"
               ? ["+2", "перед ним"]
               : found.what === "pb"
-                ? ["рекорда", "перед ним"]
+                ? ["лучшего сингла", "перед ним"]
                 : [
                     `неудачной (дольше ${time(found.overMs ?? 0)})`,
                     "перед ней",

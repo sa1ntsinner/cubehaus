@@ -1,4 +1,4 @@
-import type { Coach, CoachChart } from "../coach";
+import type { Coach, CoachChart } from "@cubehaus/coach/history";
 import { type CoachFormat, coachLine, coachWords } from "../coach-text";
 
 /** How many findings the page has: the ones that matter most (coach.ts orders them). */

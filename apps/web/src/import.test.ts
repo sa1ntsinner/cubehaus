@@ -453,6 +453,7 @@ test("the emergency download previews, recovers original IDs and cannot duplicat
     startedAt: 1700000000000,
     comment: "Test",
     crossColour: "blue",
+    drill: "easy-cross",
     mark: "f2l",
     scramble: "R U",
     inspectionMs: 12345,
@@ -490,6 +491,7 @@ test("the emergency download previews, recovers original IDs and cannot duplicat
         splits: row.splits,
         comment: "Test",
         crossColour: row.crossColour,
+        drill: row.drill,
         mark: row.mark,
       },
     ]);

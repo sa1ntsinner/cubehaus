@@ -116,6 +116,34 @@
   flex: 1 1 auto;
   min-width: 0;
 }
+/* A time for every step: its name over it, all of one width. */
+[data-part="plate-row"] > [data-step-time] {
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding-inline: 0;
+  font-size: min(13px, 3.4vw);
+}
+[data-part="plate-row"] > [data-step-time] > [data-part="cell-value"] {
+  margin: 0;
+}
+@media (max-height: 600px) {
+  [data-part="plate-row"] > [data-step-time] {
+    min-height: 40px;
+  }
+}
+/* The lowest screens hold one row of figures: the solve's own steps before its averages,
+   which every list of solves has. */
+@media (orientation: landscape) and (max-height: 340px) {
+  [data-part="solve-plate"]:has(:is([data-step-time], [data-part="split-line"]))
+    > [data-part="plate-row"]:has(> [data-slot]) {
+    display: none;
+  }
+  [data-part="plate-row"]:has(> [data-slot]) + [data-part="plate-row"] {
+    border-block-start: 0;
+  }
+}
 /* What went wrong: where the largest text does not leave the mistake its word, it goes
    under the penalties. The hairlines are the row's own ground, seen between the cells. */
 [data-part="plate-row"][data-wrong] {
@@ -292,7 +320,13 @@
   pointer-events: none;
 }
 [data-part="solve-analysis"] {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
   container: analysis / inline-size;
+}
+[data-part="solve-analysis"] > * {
+  flex: none;
 }
 [data-action="analysis-back"][data-cell] {
   position: sticky;

@@ -1,0 +1,28 @@
+{
+  "name": "@cubehaus/coach",
+  "version": "1.0.6",
+  "private": true,
+  "type": "module",
+  "license": "MPL-2.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./advice": "./src/solve-advice.ts",
+    "./cross-order": "./src/cross-order.ts",
+    "./history": "./src/history.ts",
+    "./version": "./src/version.ts",
+    "./splits": "./src/splits.ts",
+    "./stats": "./src/coach-stats.ts",
+    "./rhythm": "./src/rhythm.ts",
+    "./segments": "./src/segments.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "stamp": "node --import ../algs/scripts/resolve.mjs scripts/stamp.ts"
+  },
+  "dependencies": {
+    "@cubehaus/algs": "workspace:*",
+    "@cubehaus/core": "workspace:*",
+    "@cubehaus/cube": "workspace:*",
+    "@cubehaus/stats": "workspace:*"
+  }
+}

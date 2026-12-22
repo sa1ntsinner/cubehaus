@@ -6,7 +6,7 @@ export type GanMove = GanTurn & GanTime;
 type Input =
   | Extract<GanCubePacket, { kind: "moves" | "history" }>
   | { kind: "state"; serial: number };
-type Pending = GanTurn & { time: GanTime | null };
+type Pending = GanTurn & { notification: number; time: GanTime | null };
 
 const distance = (from: number, to: number) => (to - from) & 255;
 
@@ -26,12 +26,18 @@ export class GanMoves {
   private previous: number | undefined;
   private clock: number | undefined;
 
-  receive(packet: Input, hostMs: number) {
+  /** After a lost connection the next position tells at once what was missed. */
+  resume() {
+    this.lastArrival = -Infinity;
+  }
+
+  receive(packet: Input, hostMs: number, notification = 0) {
+    const notifications: number[] = [];
     const moves: GanMove[] = [];
     const requests: HistoryRequest[] = [];
     if (this.last === undefined) {
       if (packet.kind === "state") this.last = packet.serial;
-      return { moves, requests };
+      return { moves, requests, notifications };
     }
     if (packet.kind === "state") {
       if (hostMs - this.lastArrival >= 500) this.advance(packet.serial);
@@ -39,13 +45,18 @@ export class GanMoves {
       for (const { serial, move, cubeMs } of packet.moves) {
         if (!this.advance(serial)) continue;
         this.lastArrival = hostMs;
-        this.pending.set(serial, { serial, move, time: { cubeMs, hostMs } });
+        this.pending.set(serial, {
+          serial,
+          move,
+          notification,
+          time: { cubeMs, hostMs },
+        });
       }
     } else {
       for (const turn of packet.moves) {
         const delta = distance(this.last, turn.serial);
         if (delta > 0 && delta <= this.ahead && !this.pending.has(turn.serial))
-          this.pending.set(turn.serial, { ...turn, time: null });
+          this.pending.set(turn.serial, { ...turn, notification, time: null });
       }
     }
     // Hold recovered moves until their next real timestamp is known, unless
@@ -69,9 +80,10 @@ export class GanMoves {
         next !== undefined
           ? next - step * batch.length
           : (this.previous ?? -50);
-      for (const [i, { move, serial, time }] of batch.entries()) {
+      for (const [i, { move, serial, time, notification }] of batch.entries()) {
         const cubeMs = Math.round(start + step * (i + 1));
         moves.push({ move, serial, cubeMs, hostMs: time?.hostMs ?? null });
+        notifications.push(notification);
         this.previous = cubeMs;
         this.pending.delete(serial);
         this.last = serial;
@@ -87,7 +99,7 @@ export class GanMoves {
         ...windows((this.last + first) & 255, (this.last + last) & 255),
       );
     }
-    return { moves, requests };
+    return { moves, requests, notifications };
   }
 
   private advance(serial: number) {
@@ -110,24 +122,47 @@ export class GanMoves {
   }
 }
 
-// Least squares of arrival on cube time. Centring removes the host epoch,
-// and subtracting the first fitted turn cancels the intercept.
-export function fitGanClock(samples: readonly GanTime[]) {
-  const observed = samples.filter(
-    (s): s is { cubeMs: number; hostMs: number } => s.hostMs !== null,
-  );
-  let slope = 1;
-  if (observed.length >= 3) {
-    const x = observed.reduce((sum, t) => sum + t.cubeMs, 0) / observed.length;
-    const y = observed.reduce((sum, t) => sum + t.hostMs, 0) / observed.length;
-    let covariance = 0,
-      variance = 0;
-    for (const { cubeMs, hostMs } of observed) {
-      covariance += (cubeMs - x) * (hostMs - y);
-      variance += (cubeMs - x) ** 2;
-    }
-    if (variance > 0 && covariance > 0) slope = covariance / variance;
-  }
+/** Less than this says more about radio delays than about the cube's clock. */
+const LEAST_SPAN_MS = 5000;
+const LEAST_TURNS = 10;
+/** A crystal is never this far out: something else happened to the clock. */
+const MOST_DRIFT = 0.02;
+
+/**
+ * How many of the app's milliseconds one of the cube's lasts: least squares of arrival on
+ * cube time over every turn of the connection, scrambling included, as a single solve is
+ * too short to tell drift from radio delays.
+ */
+export function clockRate() {
+  let n = 0,
+    x = 0,
+    y = 0,
+    covariance = 0,
+    variance = 0,
+    from = 0,
+    to = 0;
+  return {
+    add({ cubeMs, hostMs }: GanTime) {
+      if (hostMs === null) return;
+      if (!n) from = cubeMs;
+      to = cubeMs;
+      n++;
+      const dx = cubeMs - x;
+      x += dx / n;
+      y += (hostMs - y) / n;
+      covariance += dx * (hostMs - y);
+      variance += dx * (cubeMs - x);
+    },
+    get rate() {
+      if (n < LEAST_TURNS || to - from < LEAST_SPAN_MS) return 1;
+      const rate = covariance / variance;
+      return Math.abs(rate - 1) <= MOST_DRIFT ? rate : 1;
+    },
+  };
+}
+
+/** The turns' times from the first, on the app's clock. */
+export function ganOffsets(samples: readonly GanTime[], rate: number) {
   // A quiet-state recovery can precede the very first live clock reading.
   // Anchor those leading estimates to that reading, never to device boot.
   const anchor = samples.findIndex((t) => t.hostMs !== null);
@@ -136,6 +171,6 @@ export function fitGanClock(samples: readonly GanTime[]) {
       ? (samples[anchor]?.cubeMs ?? 0) - 50 * anchor
       : (samples[0]?.cubeMs ?? 0);
   return samples.map(({ cubeMs }, i) =>
-    Math.round((i < anchor ? 50 * i : cubeMs - first) * slope),
+    Math.round((i < anchor ? 50 * i : cubeMs - first) * rate),
   );
 }

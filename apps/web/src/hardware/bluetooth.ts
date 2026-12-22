@@ -46,6 +46,8 @@ export interface BleDevice {
     value: Uint8Array,
   ): Promise<void>;
   onDisconnect(handler: () => void): void;
+  /** Connects again to a device that dropped, without asking the person. */
+  reopen?(): Promise<void>;
   disconnect(): void;
 }
 
@@ -150,14 +152,23 @@ export async function webDevice(
   signal.throwIfAborted();
   const gatt = device.gatt;
   if (!gatt) throw new Error("The device has no GATT server");
-  const server = await gatt.connect();
+  let server = await gatt.connect();
   if (signal.aborted) {
     gatt.disconnect();
     signal.throwIfAborted();
   }
   const characteristic = async (service: string, uuid: string) =>
     (await server.getPrimaryService(service)).getCharacteristic(uuid);
-  const listeners = new AbortController();
+  let listeners = new AbortController();
+  let closed = false;
+  let dropped: (() => void) | undefined;
+  const watch = () => {
+    if (dropped)
+      device.addEventListener("gattserverdisconnected", dropped, {
+        once: true,
+        signal: listeners.signal,
+      });
+  };
   return {
     name: device.name ?? "",
     id: device.id ?? "",
@@ -165,11 +176,12 @@ export async function webDevice(
     advert: null,
     async notify(service, uuid, on) {
       const c = await characteristic(service, uuid);
+      const { signal } = listeners;
       c.addEventListener(
         "characteristicvaluechanged",
         () => {
           const view = c.value;
-          if (view && !listeners.signal.aborted)
+          if (view && !signal.aborted)
             on(
               new Uint8Array(
                 view.buffer,
@@ -178,7 +190,7 @@ export async function webDevice(
               ).slice(),
             );
         },
-        { signal: listeners.signal },
+        { signal },
       );
       await c.startNotifications();
     },
@@ -192,12 +204,22 @@ export async function webDevice(
         : c.writeValue(bytes));
     },
     onDisconnect(handler) {
-      device.addEventListener("gattserverdisconnected", handler, {
-        once: true,
-        signal: listeners.signal,
-      });
+      dropped = handler;
+      watch();
+    },
+    async reopen() {
+      listeners.abort();
+      const next = await gatt.connect();
+      if (closed) {
+        gatt.disconnect();
+        throw new Error("Closed");
+      }
+      server = next;
+      listeners = new AbortController();
+      watch();
     },
     disconnect() {
+      closed = true;
       listeners.abort();
       if (gatt.connected) gatt.disconnect();
     },

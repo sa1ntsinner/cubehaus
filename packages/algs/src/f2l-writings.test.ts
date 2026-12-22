@@ -14,6 +14,7 @@ import { buildPairs } from "./f2l-build";
 import { f2lOrder } from "./f2l-order";
 import { f2lWritings, pairOpening } from "./f2l-writings";
 import { closeFrame } from "./family";
+import { drags } from "./list-order";
 import { loadTrainerSet } from "./load-set";
 import { executionKey } from "./merge-variants";
 import { canonical, inverse, pairFaces, pairSets, turns } from "./pair-state";
@@ -323,9 +324,12 @@ for (const set of Object.values(pairSets)) {
     const db = await loadBase(set);
     for (const c of await loadTrainerSet(set)) {
       const grips = new Set(c.algs.map((a) => startOf(a, "none").moves));
-      for (const f of db.byId(c.id)?.families ?? [])
+      const families = db.byId(c.id)?.families ?? [];
+      const star = families[0]?.variants[0];
+      expect.assert(star, c.id);
+      for (const f of families)
         for (const v of f.variants)
-          if (!v.retired && !v.requires.length)
+          if (!v.retired && !v.requires.length && !drags(v, star))
             expect(grips.has(startOf(v, "none").moves), v.moves).toBe(true);
     }
   });

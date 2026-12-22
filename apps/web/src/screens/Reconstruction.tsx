@@ -263,20 +263,22 @@ function Totals({
   numbers,
   metric,
   words,
+  unfinished,
 }: {
   numbers: ReturnType<typeof useNumbers>;
   metric: Metric;
   words: Text;
+  unfinished?: boolean | undefined;
 }) {
   return (
     <span data-part="recon-totals">
-      <Verdict result={numbers.result} words={words} />
+      {!unfinished && <Verdict result={numbers.result} words={words} />}
       {numbers.moves > 0 && (
         <span>
           {numbers.moves} {METRIC_NAME[metric]}
         </span>
       )}
-      {numbers.tps && (
+      {!unfinished && numbers.tps && (
         <span>
           {numbers.tps} {words.recon.tps}
         </span>
@@ -294,11 +296,14 @@ export function ReconTotals({
   size,
   words,
   precision,
+  unfinished,
 }: {
   solve: Solve;
   size: number;
   words: Text;
   precision: 2 | 3;
+  /** Still being entered: how long it is so far, and no verdict on it. */
+  unfinished?: boolean;
 }) {
   const { metric } = useMemo(readPrefs, []);
   const recon = useMemo(
@@ -306,7 +311,14 @@ export function ReconTotals({
     [solve.solution, size],
   );
   const numbers = useNumbers(recon, solve, metric, precision);
-  return <Totals numbers={numbers} metric={metric} words={words} />;
+  return (
+    <Totals
+      unfinished={unfinished}
+      numbers={numbers}
+      metric={metric}
+      words={words}
+    />
+  );
 }
 
 const FACE_KEYS = ["R", "U", "F", "L", "D", "B"] as const;

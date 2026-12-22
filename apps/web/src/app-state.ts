@@ -26,6 +26,7 @@ import {
   type TrashEntry,
 } from "@cubehaus/storage";
 import { createActivityRecorder } from "./activity/recorder";
+import { forgetAnalysis } from "./advice/advice-client";
 import type { ExportFileResult, RestoreFileResult } from "./backup-file";
 import {
   createDefaultSession,
@@ -34,8 +35,9 @@ import {
   loadSessions,
   previousSessionKey,
 } from "./db/flow";
+import { createNoteJournal, type NoteJournal } from "./db/notes";
 import type { DbState } from "./db/open";
-import type { PendingJournal } from "./db/pending";
+import { memoryStorage, type PendingJournal } from "./db/pending";
 import { ownerSilent } from "./db/tabs";
 import type {
   ImportFileResult,
@@ -246,8 +248,14 @@ function dateBound(dates: Float64Array, at: number, upper = false): number {
 export function createAppState(
   journal: PendingJournal,
   onChange: (view: AppView) => void,
-  /** `pageSize`: newest solves held in memory (tests use a small one). */
-  { pageSize = defaultPageSize }: { pageSize?: number } = {},
+  /**
+   * `pageSize`: newest solves held in memory (tests use a small one). `notes`: where a
+   * comment waits for its write.
+   */
+  {
+    pageSize = defaultPageSize,
+    notes = createNoteJournal(memoryStorage()),
+  }: { pageSize?: number; notes?: NoteJournal } = {},
 ) {
   const history = createUndoStack();
   const activity = createActivityRecorder();
@@ -439,6 +447,7 @@ export function createAppState(
   }
 
   async function rereadRestored(db: Store) {
+    void forgetAnalysis();
     scopeSettled = false;
     keymap = parseKeymap(await db.settings.get(keymapKey));
     customTheme = await loadTheme(db.settings);
@@ -803,6 +812,7 @@ export function createAppState(
         await select(db, next);
       }
       for (const { id } of removed) await db.sessions.remove(id);
+      void forgetAnalysis();
       await readLayout(db);
       await dissolve(
         db,
@@ -889,6 +899,28 @@ export function createAppState(
     );
   }
 
+  /**
+   * The solve a press was made on. A step that was already under way may have put it out
+   * of sight, and out of the loaded page: the edit is still that solve's.
+   */
+  async function pressed(db: Store, target: Solve): Promise<Solve | undefined> {
+    if (target.sessionId !== current?.id) return onScreen(target.id);
+    return onScreen(target.id) ?? (await db.solves.get(target.id));
+  }
+
+  /** The comments an earlier history did not take. */
+  async function writeNotes(db: Store) {
+    for (const note of notes.all()) {
+      const solve = await db.solves.get(note.id);
+      if (solve && solve.comment !== note.text)
+        await db.solves.setComment(
+          note.id,
+          packComment(note.text, solve.mark ?? null),
+        );
+      notes.confirm(note);
+    }
+  }
+
   async function writePenalty(db: Store, solve: Solve, penalty: PenaltyFields) {
     const location =
       solve.sessionId === current?.id ? await position(db, solve) : null;
@@ -938,6 +970,7 @@ export function createAppState(
       solution,
       comment === undefined ? undefined : packComment(comment, mark),
     );
+    void forgetAnalysis([id]);
     const change = comment === undefined ? { solution } : { solution, comment };
     rows = rows.map((row) => (row.id === id ? { ...row, ...change } : row));
     if (shown?.id === id) shown = { ...shown, ...change };
@@ -979,6 +1012,44 @@ export function createAppState(
         repeats,
         shownId: shownId ?? repeats.at(-1)?.id ?? rootId,
       };
+  }
+
+  function changePenalty(
+    target: Solve,
+    action: Penalty,
+    next: (solve: Pick<Solve, "plus2" | "dnf" | "inspectionMs">) => {
+      plus2: number;
+      dnf: boolean;
+    },
+  ): Promise<void> {
+    return edit(async (db) => {
+      if (target.repeatOf !== undefined) {
+        const repeat = again?.repeats.find((item) => item.id === target.id);
+        if (!repeat) return;
+        const before = { plus2: repeat.plus2, dnf: repeat.dnf };
+        const after = next(repeat);
+        if (before.plus2 === after.plus2 && before.dnf === after.dnf) return;
+        await writeRepeat(db, repeat, after);
+        history.push({
+          label: text.undoPenalty,
+          offer: penaltyOffer(action, before, after),
+          undo: () => writeRepeat(db, repeat, before),
+        });
+        return;
+      }
+      const solve = await pressed(db, target);
+      if (!solve) return;
+      if (action === "plus2" && !hasTimePenalty(solve.event)) return;
+      const before = { plus2: solve.plus2, dnf: solve.dnf };
+      const after = next(solve);
+      if (before.plus2 === after.plus2 && before.dnf === after.dnf) return;
+      await writePenalty(db, solve, after);
+      history.push({
+        label: text.undoPenalty,
+        offer: penaltyOffer(action, before, after),
+        undo: () => writePenalty(db, solve, before),
+      });
+    });
   }
 
   return {
@@ -1089,9 +1160,15 @@ export function createAppState(
     pendingSolves: () => journal.all(),
     open(next: DbState): Promise<void> {
       return run(async () => {
-        // Busy never replaces an open history, except one held by another tab.
+        // Busy never replaces an open history, except one held by another tab. A wait
+        // can still learn that the other tab is an older build.
         const remote = dbState?.kind === "persistent" && !!dbState.remote;
-        if (next === dbState || (next.kind === "busy" && dbState && !remote))
+        const learnt =
+          dbState?.kind === "busy" && next.kind === "busy" && !!next.older;
+        if (
+          next === dbState ||
+          (next.kind === "busy" && dbState && !remote && !learnt)
+        )
           return;
         lastFile = null;
         markOpenStep("db-open");
@@ -1116,6 +1193,7 @@ export function createAppState(
         unwrittenIndex = undefined;
         for (const session of sessions) knownSessions.add(session.id);
         await flush(store, false);
+        await writeNotes(store);
         await select(store, current);
         dbState = next;
       });
@@ -1753,9 +1831,7 @@ export function createAppState(
      * DNF and keeps or makes one +2, and DNF keeps a +2 under it as a key does.
      */
     penalty(target: Solve, action: Penalty, choose = false): Promise<void> {
-      const next = (
-        solve: Pick<Solve, "plus2" | "dnf" | "inspectionMs">,
-      ): { plus2: number; dnf: boolean } =>
+      return changePenalty(target, action, (solve) =>
         action === "ok"
           ? { plus2: 0, dnf: false }
           : choose
@@ -1767,61 +1843,68 @@ export function createAppState(
                 }
             : action === "dnf"
               ? { plus2: solve.plus2, dnf: !solve.dnf }
-              : { plus2: nextPlus2(solve), dnf: solve.dnf };
-      return edit(async (db) => {
-        if (target.repeatOf !== undefined) {
+              : { plus2: nextPlus2(solve), dnf: solve.dnf },
+      );
+    },
+    /**
+     * A press on a penalty's own cell: that penalty on, or off where it is on. Each press
+     * is of the solve as the presses before it leave it, not as it was last drawn, so two
+     * quick ones are on and off whatever the history's pace. A DNF taken off leaves the +2
+     * under it.
+     */
+    pressPenalty(target: Solve, cell: "plus2" | "dnf"): Promise<void> {
+      return changePenalty(target, cell, (solve) =>
+        cell === "dnf"
+          ? { plus2: solve.plus2, dnf: !solve.dnf }
+          : solve.plus2 > 0 && !solve.dnf
+            ? { plus2: 0, dnf: false }
+            : {
+                plus2: solve.plus2 > 0 ? solve.plus2 : nextPlus2(solve),
+                dnf: false,
+              },
+      );
+    },
+    /**
+     * Keeps a solve's comment; false where the history did not take it. The words then wait
+     * (db/notes.ts) and are written when it opens again.
+     */
+    async setComment(target: Solve, comment: string | null): Promise<boolean> {
+      const next = comment === "" ? null : comment;
+      const note = { id: target.id, text: next };
+      const repeated = target.repeatOf !== undefined;
+      if (!repeated) notes.add(note);
+      let taken = false;
+      await edit(async (db) => {
+        if (repeated) {
           const repeat = again?.repeats.find((item) => item.id === target.id);
-          if (!repeat) return;
-          const before = { plus2: repeat.plus2, dnf: repeat.dnf };
-          const after = next(repeat);
-          if (before.plus2 === after.plus2 && before.dnf === after.dnf) return;
-          await writeRepeat(db, repeat, after);
-          history.push({
-            label: text.undoPenalty,
-            offer: penaltyOffer(action, before, after),
-            undo: () => writeRepeat(db, repeat, before),
-          });
+          if (repeat && repeat.comment !== next) {
+            await writeRepeat(db, repeat, { comment: next });
+            history.push({
+              label: text.undoComment,
+              undo: () => writeRepeat(db, repeat, { comment: repeat.comment }),
+            });
+          }
+          taken = true;
           return;
         }
-        const solve = onScreen(target.id);
-        if (!solve) return;
-        if (action === "plus2" && !hasTimePenalty(solve.event)) return;
-        const before = { plus2: solve.plus2, dnf: solve.dnf };
-        const after = next(solve);
-        if (before.plus2 === after.plus2 && before.dnf === after.dnf) return;
-        await writePenalty(db, solve, after);
-        history.push({
-          label: text.undoPenalty,
-          offer: penaltyOffer(action, before, after),
-          undo: () => writePenalty(db, solve, before),
-        });
-      });
-    },
-    setComment(target: Solve, comment: string | null): Promise<void> {
-      return edit(async (db) => {
-        if (target.repeatOf !== undefined) {
-          const repeat = again?.repeats.find((item) => item.id === target.id);
-          const next = comment === "" ? null : comment;
-          if (!repeat || repeat.comment === next) return;
-          await writeRepeat(db, repeat, { comment: next });
+        // Whatever is on screen by now, the words are that solve's.
+        const solve = onScreen(target.id) ?? (await db.solves.get(target.id));
+        if (solve && solve.comment !== next) {
+          const mark = solve.mark ?? null;
+          await writeComment(db, solve.id, next, mark);
           history.push({
             label: text.undoComment,
-            undo: () => writeRepeat(db, repeat, { comment: repeat.comment }),
+            undo: () => writeComment(db, solve.id, solve.comment, mark),
           });
-          return;
         }
-        if (target.sessionId !== current?.id) return;
-        const solve = onScreen(target.id) ?? (await db.solves.get(target.id));
-        const next = comment === "" ? null : comment;
-        if (!solve || solve.comment === next) return;
-        const mark = solve.mark ?? null;
-        await writeComment(db, solve.id, next, mark);
-        history.push({
-          label: text.undoComment,
-          undo: () => writeComment(db, solve.id, solve.comment, mark),
-        });
+        notes.confirm(note);
+        taken = true;
       });
+      return taken;
     },
+    /** A comment the history has not taken yet; null where it was to be erased. */
+    unkeptComment: (id: string): string | null | undefined =>
+      notes.get(id)?.text,
     /**
      * What cost a solve its time (DESIGN.md section 7, *The mark*): `mark` set, or taken
      * off with null. The comment's words stay as they are. Repeats carry no mark.
@@ -1907,7 +1990,7 @@ export function createAppState(
         // A root goes with its repeats; the timer leaves its scramble.
         if (again?.root.id === target.id) again = null;
         const offset = rows.findIndex((row) => row.id === target.id);
-        const solve = onScreen(target.id);
+        const solve = await pressed(db, target);
         if (!solve || solve.sessionId !== current?.id) return;
         const { index } = await position(db, solve);
         // Deleting the solve on show closes it: the timer is live again, never a
@@ -1923,6 +2006,7 @@ export function createAppState(
             : null;
         const last = rows.at(-1);
         await db.solves.remove(solve.id);
+        void forgetAnalysis([solve.id]);
         await series.change(index, true);
         if (offset >= 0) {
           rows.splice(offset, 1);
@@ -2201,6 +2285,7 @@ export function createAppState(
         if (!session || ids.length === 0) return;
         const wasShown = shown && selected.has(shown.id) ? shown : null;
         for (const id of ids) await db.solves.remove(id);
+        void forgetAnalysis(ids);
         const after = wasShown
           ? ((await db.solves.near(session.id, wasShown, -1)) ??
             (await db.solves.near(session.id, wasShown, 1)) ??

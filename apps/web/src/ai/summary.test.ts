@@ -1,6 +1,7 @@
+import { coach } from "@cubehaus/coach/history";
 import { expect, test } from "vitest";
-import { coach } from "../coach";
 import { dailyMedians, dailyTotals } from "../day";
+import { personalBests } from "../event-solves";
 import { progressDetails } from "../progress-data";
 import { progressViews } from "../progress-views";
 import type { ProgressModel } from "../progress-worker";
@@ -36,7 +37,8 @@ function model(): ProgressModel {
     ),
     trend: null,
     series: [],
-    records: details.pbs,
+    records: personalBests(made, "333"),
+    drills: false,
     days: details.days,
     practice: details.practice,
     today: details.today,

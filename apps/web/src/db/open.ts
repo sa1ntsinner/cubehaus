@@ -61,18 +61,26 @@ export type SettledDbState =
   | ({ kind: "memory"; reason: string } & WritableDb)
   | { kind: "failed"; reason: string; newer?: boolean; recovery?: DbRecovery };
 
-export type DbState = SettledDbState | { kind: "busy" };
+/** `older`: the tab that holds the history runs an older build (db/tabs.ts). */
+export type DbState = SettledDbState | { kind: "busy"; older?: true };
 
 export const LOCK_GRACE_MS = 1500;
+/**
+ * How long this tab stays as while opening, without a word, when an older build's tab
+ * holds the history. Out of sight, that tab usually takes the update and lets go by then.
+ */
+export const OLDER_GRACE_MS = 10_000;
 
 type DatabaseOpening = {
   initial: Promise<DbState>;
   ready: Promise<SettledDbState>;
   /**
    * While another tab holds the history: each time this tab reaches it again (after the
-   * holder went quiet), the state that works through it. Returns a stop.
+   * holder went quiet), the state that works through it. And when the history goes to a
+   * newer build's tab, from this one or from the holder: the state that says so, whose
+   * promise ends once nothing here uses the history any more. Returns a stop.
    */
-  follow(listener: (state: SettledDbState) => void): () => void;
+  follow(listener: (state: DbState) => void | Promise<void>): () => void;
 };
 
 /** The history held by another tab, worked on through it. */
@@ -127,8 +135,29 @@ export function openDatabase({
   // Another tab may hold the history: asked at once, so a tab that waits for the lock
   // can show it at the end of the grace period instead of the busy line.
   let lockHeld = false;
-  const followers = new Set<(state: SettledDbState) => void>();
-  let reached: SettledDbState | null = null;
+  const followers = new Set<(state: DbState) => void | Promise<void>>();
+  let reached: DbState | null = null;
+  let report: ((state: DbState) => void) | undefined;
+  let olderTimer: ReturnType<typeof setTimeout> | undefined;
+  async function tell(state: DbState) {
+    reached = state;
+    const heard = [...followers].map((listener) => listener(state));
+    report?.(state);
+    await Promise.all(heard);
+  }
+  function forgetOlder() {
+    clearTimeout(olderTimer);
+    olderTimer = undefined;
+  }
+  /** The history is a newer build's now: this page must not touch it again. */
+  function outdated() {
+    forgetOlder();
+    return tell({
+      kind: "failed",
+      reason: "A newer cubehaus has the history open in another tab",
+      newer: true,
+    });
+  }
   let stopWatching = () => {};
   /**
    * Until a holder answers: a new one announces itself, and one that went quiet (a tab
@@ -156,20 +185,24 @@ export function openDatabase({
         reached = null;
         waitForHolder();
       },
+      onNewer: () => void outdated(),
     });
-    void port.reach(1000).then((answered) => {
-      if (lockHeld) {
-        port.close();
+    void port.reach(1000).then((holder) => {
+      if (lockHeld || holder !== "same") port.close();
+      if (lockHeld || holder === "newer") return;
+      if (holder === "same") {
+        forgetOlder();
+        void tell(remoteState(port));
         return;
       }
-      if (!answered) {
-        port.close();
-        waitForHolder();
-        return;
-      }
-      const state = remoteState(port);
-      reached = state;
-      for (const listener of followers) listener(state);
+      // An older build's file has not the columns this one reads, and only the tab that
+      // holds it can let it go: nothing is read or written through that tab.
+      if (holder === "older")
+        olderTimer ??= setTimeout(
+          () => void tell({ kind: "busy", older: true }),
+          OLDER_GRACE_MS,
+        );
+      waitForHolder();
     });
   }
   reach();
@@ -190,6 +223,7 @@ export function openDatabase({
       "pagehide",
       () => {
         clearTimeout(grace);
+        forgetOlder();
         waiting.abort();
         cleanup();
       },
@@ -260,8 +294,22 @@ export function openDatabase({
             : undefined;
         if (sync) await sync.init();
         const store = createStore(client);
-        // The other tabs work on this history through this one from now on.
-        if (locked && result.kind === "persistent" && worker) serveTabs(worker);
+        // The other tabs work on this history through this one from now on, until one
+        // with a newer schema asks for the files: what is being written here is finished,
+        // the page stops using the history, and the files and the lock are let go.
+        if (locked && result.kind === "persistent" && worker) {
+          const opened = client;
+          let leaving = false;
+          const stopServing = serveTabs(worker, () => {
+            if (leaving) return;
+            leaving = true;
+            void outdated().then(async () => {
+              stopServing();
+              await opened.close().catch(() => {});
+              cleanup();
+            });
+          });
+        }
         resolve({
           ...result,
           store,
@@ -285,11 +333,11 @@ export function openDatabase({
     }
     // The grace period only measures lock acquisition. Opening and migrating
     // the database can take longer once the document has the lock.
-    busy = new Promise((report) => {
-      grace = setTimeout(
-        () => report(reached ?? { kind: "busy" }),
-        LOCK_GRACE_MS,
-      );
+    busy = new Promise((resolve) => {
+      grace = setTimeout(() => {
+        report = resolve;
+        if (reached || !olderTimer) report(reached ?? { kind: "busy" });
+      }, LOCK_GRACE_MS);
     });
     try {
       void navigator.locks
@@ -297,6 +345,7 @@ export function openDatabase({
           clearTimeout(grace);
           lockHeld = true;
           stopWatching();
+          forgetOlder();
           if (waiting.signal.aborted) return;
           const held = new Promise<void>((done) => {
             release = done;

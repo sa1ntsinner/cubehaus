@@ -1,0 +1,184 @@
+/*
+ * The chooser of sets (DESIGN.md section 14a): every set as the picture it is known by,
+ * its name the caption, a puzzle's sets under the puzzle's name.
+ */
+[data-part="train-sets"] {
+  --card: 92px;
+  --card-gap: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s6) 40px;
+}
+[data-part="train-set-group"] {
+  min-width: 0;
+}
+[data-part="train-set-puzzle"] {
+  margin: 0 0 var(--s2);
+  font-size: calc(15px * min(var(--ts, 1), 1.15));
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink);
+}
+[data-part="train-set-list"] {
+  display: grid;
+  grid-template-columns: repeat(var(--n), var(--card));
+  gap: var(--s3) var(--card-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-part="train-set-item"] {
+  position: relative;
+  display: block;
+}
+/* What a long press opens stands under the whole name. */
+[data-part="train-set-list"]
+  [data-part="train-set-item"]
+  > [data-part="switch-menu"] {
+  top: 100%;
+}
+[data-part="train-set-list"] [data-action="train-set"] {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  font: inherit;
+  font-size: calc(13px * var(--ts, 1));
+  line-height: 1.3;
+  text-align: start;
+  color: var(--dim);
+  /* A key's move keeps its card clear of the way back. */
+  scroll-margin: 124px 0 var(--s5);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The room is the picture's from the first frame: a square, whatever is drawn in it. */
+[data-part="set-picture"] {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+}
+[data-part="set-picture"] [data-part="case-diagram"] {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* A cube seen from its corner is its own shape and needs no body behind it. */
+[data-part="set-picture"] [data-shape="slot"] {
+  background: none;
+}
+/* Both layers of a 2×2 reach the drawing's edge: the body keeps its margin round them. */
+[data-part="set-picture"] [data-shape="two-net"] {
+  box-sizing: border-box;
+  padding: 5%;
+}
+/* One hand: the cube in it, the hand a hairline round two of its sides. */
+[data-part="set-picture"][data-hand] [data-part="case-diagram"] {
+  position: absolute;
+  top: 16%;
+  right: 0;
+  width: 68%;
+  height: 68%;
+}
+[data-part="set-picture"][data-hand="right"] [data-part="case-diagram"] {
+  right: auto;
+  left: 0;
+}
+[data-part="set-hand"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[data-hand="right"] > [data-part="set-hand"] {
+  scale: -1 1;
+}
+[data-part="set-name"] {
+  display: block;
+  padding: 6px 0;
+}
+[data-part="train-set-list"] [aria-pressed="true"] {
+  color: var(--ink);
+}
+/* The tick hangs past the name and takes no room, so a long name never drops it to a line
+   of its own. */
+[data-part="train-set-list"]
+  [aria-pressed="true"]
+  [data-part="set-name"]::after {
+  content: "";
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  margin: 0.15em 0 0 4px;
+  background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
+}
+[data-part="train-set-list"] [data-action="train-set"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+@media (hover: hover) {
+  [data-part="train-set-list"] [data-action="train-set"]:hover {
+    color: var(--ink);
+  }
+}
+/* A tablet has the height for larger pictures. */
+@media (min-width: 700px) and (min-height: 900px) and (pointer: coarse) {
+  [data-part="train-sets"] {
+    --card: 104px;
+  }
+}
+/* The way back's band on a narrow screen, where the word stands higher (sheet.css). */
+@media (max-width: 699px) {
+  dialog[data-part="train-set-sheet"]::after {
+    height: calc(var(--s4) + 44px + var(--s2) + env(safe-area-inset-top));
+  }
+}
+@media (max-width: 599px) {
+  [data-part="train-sets"] {
+    display: block;
+    --card-gap: 14px;
+  }
+  [data-part="train-set-group"] + [data-part="train-set-group"] {
+    margin-top: var(--s5);
+  }
+  [data-part="train-set-list"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  dialog[data-part="train-set-sheet"] {
+    --w: 1164px;
+    inset: var(--at-top, 72px) auto auto
+      max(
+        var(--s5),
+        min(var(--at-left, 96px), calc(100vw - var(--w) - var(--s5)))
+      );
+    box-sizing: border-box;
+    width: min(var(--w), calc(100vw - 2 * var(--s5)));
+    max-height: calc(100dvh - var(--at-top, 72px) - var(--s5));
+    padding: var(--s5);
+    border-radius: var(--menu-radius);
+    box-shadow: var(--menu-shadow);
+    transform-origin: top left;
+    animation: var(--menu-enter);
+  }
+  dialog[data-part="train-set-sheet"]::after {
+    display: none;
+  }
+  dialog[data-part="train-set-sheet"]::backdrop {
+    background: transparent;
+  }
+  dialog[data-part="train-set-sheet"] > [data-action="dialog-close"] {
+    display: none;
+  }
+}

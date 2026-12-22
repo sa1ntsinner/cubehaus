@@ -284,6 +284,140 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
   }
 }
 
+/* The first pair on a phone on its side: the cube and what comes next on the left, the
+   question and its drawings on the right, all on one screen. */
+@media (max-height: 500px) and (min-width: 600px) {
+  main[data-trainers]
+    [data-trainer="pair"][data-part="tr-task"]:not([data-phase="loading"]) {
+    /* What the header, the scramble, the cross and the plate leave of the height. */
+    --cube: clamp(96px, calc(100dvh - 244px), 190px);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.6fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "scramble scramble scramble"
+      "cross cross aside"
+      "stage stage aside"
+      "next options aside";
+    align-items: center;
+    gap: var(--s2) var(--s4);
+    margin-top: var(--s1);
+    &
+      :is(
+        [data-part="tr-body"],
+        [data-part="tr-room"],
+        [data-part="tr-top"],
+        [data-part="tr-main"]
+      ) {
+      display: contents;
+    }
+    & [data-part="tr-left"] {
+      display: none;
+    }
+    & [data-part="tr-top"] > :first-child {
+      grid-area: scramble;
+      justify-self: center;
+    }
+    & [data-part="tr-cross"] {
+      grid-area: cross;
+      flex-wrap: nowrap;
+      gap: var(--s2);
+      justify-self: center;
+      & > [data-part="tr-moves"] {
+        font-size: 15px;
+        white-space: nowrap;
+      }
+    }
+    & [data-part="tr-own"] {
+      grid-area: scramble;
+      z-index: 1;
+      background: var(--ground);
+    }
+    & [data-part="tr-stage"] {
+      grid-area: stage;
+      justify-self: center;
+      width: var(--cube);
+    }
+    & [data-part="tr-aside"] {
+      grid-area: aside;
+      /* From the top: the line a choice opens under it moves nothing. */
+      align-self: start;
+      justify-self: center;
+      max-width: none;
+    }
+    & [data-part="tr-ask"] {
+      margin: 0 0 var(--s1);
+      line-height: 1.25;
+      text-align: center;
+    }
+    & :is([data-part="tr-pickers"], [data-part="tr-pairs"]) {
+      justify-content: center;
+    }
+    & [data-part="tr-stage"] > [data-part="cube-3d"] {
+      flex: none;
+      width: var(--cube);
+    }
+    & [data-part="tr-grid"] {
+      --cell: min(44px, calc((100dvh - 244px) / 3), calc((50vw - 112px) / 6));
+    }
+    & [data-part="tr-facing"] {
+      margin-top: 0;
+    }
+    & [data-part="tr-actions"] {
+      grid-area: next;
+      position: static;
+      box-shadow: none;
+    }
+    & > [data-part="tr-options"] {
+      grid-area: options;
+      justify-self: start;
+      margin: 0;
+    }
+    & > [data-part="tr-progress"] {
+      display: none;
+    }
+    & [data-part="tr-line"] {
+      grid-area: aside;
+      align-self: center;
+      justify-self: center;
+      text-align: center;
+    }
+    /* What is missing is said in the question's place. */
+    &:has([data-part="tr-said"]:not(:empty)) [data-part="tr-ask"] {
+      visibility: hidden;
+    }
+    &:not([data-phase="revealed"]) [data-part="tr-line"] {
+      align-self: start;
+    }
+    /* Answered: the cube shows it, so the drawings give their place to the words. */
+    &[data-phase="revealed"]
+      :is([data-part="tr-pickers"], [data-part="tr-ask"]) {
+      display: none;
+    }
+    &[data-phase="revealed"] [data-part="tr-stage"] {
+      flex-direction: row;
+      width: auto;
+      & > [data-part="cube-3d"] {
+        width: var(--cube);
+      }
+    }
+  }
+}
+
+/* A tablet upright has no room for the drawings beside a cube in the middle: the cube
+   takes the left half, the question and its drawings the right. */
+@media (min-width: 700px) and (max-width: 1099px) and (min-height: 501px) {
+  [data-trainer="pair"] [data-part="tr-main"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+  [data-trainer="pair"] [data-part="tr-left"] {
+    display: none;
+  }
+  [data-trainer="pair"] [data-part="tr-aside"] {
+    max-width: none;
+  }
+}
+
 /* ---- the cube and its replay ---- */
 [data-part="tr-stage"] {
   display: flex;
@@ -351,7 +485,7 @@ main[data-part="train"] > [data-part="trainers-head"] > h1 {
   min-width: 5ch;
   margin-inline-start: var(--s2);
   color: var(--gutter);
-  font: 400 13px / 1 var(--font-mono);
+  font: 400 13px / 1 var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 
@@ -473,7 +607,7 @@ main[data-part="train"] a:focus-visible {
   overflow-wrap: anywhere;
 }
 [data-part="tr-count"] {
-  font: 400 14px / 1.5 var(--font-mono);
+  font: 400 14px / 1.5 var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--gutter);
 }
@@ -537,8 +671,8 @@ main[data-part="train"] a:focus-visible {
   color: var(--dim);
 }
 [data-part="tr-ask"] {
-  font-size: 17px;
-  font-weight: 500;
+  font-size: calc(var(--t-head) * var(--ts, 1));
+  font-weight: 600;
   line-height: 1.4;
 }
 [data-part="tr-ask"] [data-part="tr-swatch"] {
@@ -730,7 +864,7 @@ main[data-part="train"] a:focus-visible {
 [data-part="tr-time"] {
   min-height: 24px;
   margin: 0;
-  font: 400 15px / 24px var(--font-mono);
+  font: 400 15px / 24px var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
@@ -766,7 +900,7 @@ main[data-part="train"] a:focus-visible {
   color: var(--ink);
 }
 [data-part="tr-path-leaf"] {
-  font: 600 17px / 24px var(--font-mono);
+  font: 600 17px / 24px var(--font-ui);
   color: var(--ink);
 }
 /* A PLL group learned (18 of its last 20 right): the word, and the next group as a plate. */
@@ -777,8 +911,9 @@ main[data-part="train"] a:focus-visible {
   justify-content: center;
   gap: var(--s2) var(--s4);
   margin: var(--s2) 0 0;
-  font: 500 13px / 20px var(--font-mono);
+  font: 500 13px / 20px var(--font-ui);
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 /* The answers, and over them what a wrong answer is told: one place, so nothing under
    the picture moves between a question and the next. */
@@ -864,8 +999,9 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   height: 96px;
 }
 [data-part="tr-tile-name"] {
-  font: 400 13px / 18px var(--font-mono);
+  font: 400 13px / 18px var(--font-ui);
   color: var(--dim);
+  font-variant-numeric: tabular-nums;
 }
 [data-part="tr-tiles"] button:disabled {
   cursor: default;
@@ -876,8 +1012,9 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
 [data-part="tr-keys"] {
   margin: var(--s3) 0 0;
   text-align: center;
-  font: 400 13px / 20px var(--font-mono);
+  font: 400 13px / 20px var(--font-ui);
   color: var(--gutter);
+  font-variant-numeric: tabular-nums;
 }
 @media (hover: none) and (pointer: coarse) {
   [data-part="tr-keys"] {
@@ -983,8 +1120,9 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
 }
 [data-part="tr-case-name"] {
   grid-area: name;
-  font: 500 16px / 1.2 var(--font-mono);
+  font: 500 16px / 1.2 var(--font-ui);
   color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 [data-part="tr-case-level"] {
   grid-area: level;
@@ -998,7 +1136,7 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   grid-area: time;
   display: flex;
   gap: var(--s2);
-  font: 400 15px / 1.2 var(--font-mono);
+  font: 400 15px / 1.2 var(--font-ui);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
@@ -1035,7 +1173,7 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
 }
 [data-part="tr-guide"] > h3 {
   margin: var(--s6) 0 var(--s2);
-  font-size: 16px;
+  font-size: var(--t-head);
   font-weight: 600;
 }
 [data-part="tr-guide"] > p {
@@ -1051,7 +1189,6 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
 }
 [data-part="tr-guide"] > ol > li::marker {
   color: var(--gutter);
-  font-family: var(--font-mono);
   font-size: 14px;
 }
 [data-part="tr-guide"] code {
@@ -1123,7 +1260,7 @@ main[data-part="train"] [data-part="tr-whole"] [data-part="case-diagram"] {
   display: grid;
   justify-items: center;
   gap: 2px;
-  font: 400 13px / 18px var(--font-mono);
+  font: 400 13px / 18px var(--font-ui);
   color: var(--dim);
 }
 [data-part="tr-table"] li > svg {
@@ -1748,16 +1885,12 @@ main[data-part="train"]:has(
 }
 
 /* ---- Practice: the contents page (PracticeHome.tsx) ----
-   Each stage a picture, its name and its exercises as plain words under it: two stages to
-   a line on a phone, three on a tablet, all in one row on a desktop. The words lead somewhere, so none is boxed. */
-main[data-part="practice-home"] {
-  --page-max: 1240px;
-}
-main[data-look="page"][data-part="practice-home"] h1 {
-  margin-block: var(--s3) var(--s5);
-}
-[data-part="practice-home"] [data-action="practice-resume"] {
+   Each stage a picture, its name and its exercises as plain words under it: three stages to
+   a line on a phone, where the whole page is one screen, all in one row on a desktop. The words lead somewhere, so none is boxed. */
+main[data-part="practice-home"] > [data-action="practice-resume"][data-look] {
   display: flex;
+  flex-direction: row;
+  align-items: center;
   justify-content: space-between;
   gap: var(--s3);
   width: 100%;
@@ -1837,6 +1970,103 @@ main[data-part="practice-home"] [data-part="practice-stage"] a:focus-visible {
   margin-top: var(--s7);
   gap: var(--s2);
 }
+@media (max-width: 699px) and (min-height: 500px) {
+  main[data-part="practice-home"] {
+    /* What the page has besides its twelve rows of words. A row is a finger's height while
+       the screen has it and closes up on a lower one, so the whole page stays in sight. */
+    --rest: 294px;
+    --word: clamp(
+      28px,
+      calc(
+        (
+          100dvh -
+          env(safe-area-inset-top) -
+          env(safe-area-inset-bottom) -
+          var(--rest)
+        ) /
+        12
+      ),
+      44px
+    );
+    padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom));
+    &:has([data-action="practice-resume"]) {
+      --rest: 366px;
+    }
+  }
+  [data-part="practice-exercises"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s3);
+    margin-top: var(--s4);
+  }
+  /* A stage's picture stands on its name's line. */
+  [data-part="practice-stage"] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
+    align-items: center;
+    column-gap: var(--s2);
+    & > h2 {
+      margin: 0;
+    }
+    & > ul {
+      grid-column: 1 / -1;
+    }
+    & > [data-part="practice-picture"] {
+      width: 28px;
+      height: 28px;
+    }
+    & a {
+      min-height: var(--word);
+      font-size: calc(15px * var(--ts, 1));
+    }
+  }
+  /* The other sets are three times as many: two places wide, their words in two columns. */
+  [data-part="practice-stage"][data-stage="more"] {
+    grid-column: span 2;
+    & > ul {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--s3);
+    }
+  }
+  /* One exercise: a line of its own. */
+  [data-part="practice-stage"][data-stage="slow"] {
+    grid-column: 1 / -1;
+    display: flex;
+  }
+  [data-part="practice-links"] {
+    display: grid;
+    grid-auto-columns: auto;
+    grid-auto-flow: column;
+    margin-top: var(--s3);
+    & > a {
+      --plate-h: 44px;
+      padding-inline: var(--s1);
+      font-size: calc(14px * min(var(--ts, 1), 1.1));
+    }
+  }
+}
+@media (max-width: 359px) {
+  [data-part="practice-stage"] a,
+  [data-part="practice-links"] > a {
+    font-size: calc(13px * min(var(--ts, 1), 1.1));
+  }
+}
+/* A low phone: the page's name stands on the way back's line. */
+@media (max-width: 699px) and (max-height: 760px) {
+  main[data-part="practice-home"] {
+    --rest: 258px;
+    &:has([data-action="practice-resume"]) {
+      --rest: 326px;
+    }
+    & > h1 {
+      margin-top: -44px;
+      text-align: end;
+      font-size: var(--t-figure);
+      line-height: 44px;
+    }
+  }
+}
 @media (min-width: 700px) {
   [data-part="practice-exercises"] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1858,5 +2088,81 @@ main[data-part="practice-home"] [data-part="practice-stage"] a:focus-visible {
   }
   [data-part="practice-stage"] a {
     min-height: 36px;
+  }
+}
+/* Where a stage's place is wide enough, a tablet upright and a wide window: the other sets'
+   words in two columns, so the page is one screen. */
+@media (min-width: 700px) and (max-width: 1099px) and (min-height: 500px),
+  (min-width: 1400px) and (min-height: 500px) {
+  [data-part="practice-stage"][data-stage="more"] > ul {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    justify-content: start;
+    column-gap: var(--s5);
+  }
+}
+/* A phone on its side: every stage in one row, its picture on its name's line, and the
+   metronome under the shortest list. */
+@media (min-width: 600px) and (max-height: 499px) {
+  main[data-part="practice-home"] > h1 {
+    margin-top: -44px;
+    text-align: center;
+    font-size: var(--t-figure);
+    line-height: 44px;
+  }
+  /* At the right end of the same line. */
+  main[data-part="practice-home"] > [data-action="practice-resume"][data-look] {
+    width: max-content;
+    min-height: 44px;
+    margin: calc(-44px - var(--s2)) 0 0 auto;
+    padding-block: 0;
+  }
+  [data-part="practice-exercises"] {
+    grid-template-columns: repeat(6, auto);
+    grid-template-rows: auto 1fr;
+    justify-content: space-between;
+    gap: 0 var(--s3);
+    margin-top: var(--s3);
+  }
+  [data-part="practice-stage"] {
+    grid-row: 1 / span 2;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: start;
+    align-items: center;
+    column-gap: var(--s2);
+    & > h2 {
+      margin: 0;
+    }
+    & > ul {
+      grid-column: 1 / -1;
+    }
+    & > [data-part="practice-picture"] {
+      width: 28px;
+      height: 28px;
+    }
+    & a {
+      min-height: clamp(26px, calc((100dvh - 214px) / 6), 40px);
+      white-space: nowrap;
+      font-size: calc(15px * var(--ts, 1));
+    }
+  }
+  [data-part="practice-stage"][data-stage="cross"] {
+    grid-row: 1;
+  }
+  [data-part="practice-stage"][data-stage="slow"] {
+    grid-area: 2 / 1;
+  }
+  [data-part="practice-stage"][data-stage="more"] {
+    grid-column: span 2;
+    & > ul {
+      display: grid;
+      grid-template-columns: repeat(2, auto);
+      column-gap: var(--s4);
+    }
+  }
+  [data-part="practice-links"] {
+    --plate-h: 44px;
+    margin-top: var(--s2);
   }
 }

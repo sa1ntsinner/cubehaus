@@ -7,8 +7,7 @@
  */
 
 dialog[data-part="f2l-cases"] {
-  --close-left: max(var(--page-pad), calc(50% - var(--page-max) / 2));
-  padding-inline: var(--close-left);
+  padding-inline: var(--page-edge);
 }
 [data-part="f2l-cases"] > :not([data-action="dialog-close"]) {
   box-sizing: border-box;
@@ -71,10 +70,11 @@ dialog[data-part="f2l-cases"] {
   background: none;
 }
 [data-action="f2l-case"] > span {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 13px;
   white-space: nowrap;
   color: var(--dim);
+  font-variant-numeric: tabular-nums;
 }
 [data-action="f2l-case"] > span::before {
   content: "";

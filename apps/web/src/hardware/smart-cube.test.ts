@@ -1,6 +1,11 @@
 import { cube3x3x3 } from "cubing/puzzles";
 import { expect, test } from "vitest";
-import { attachCube, cubeAttempt } from "./smart-cube";
+import {
+  attachCube,
+  type CubeReading,
+  cubeAttempt,
+  type Stream,
+} from "./smart-cube";
 
 test("the position arms the clock, the next move starts it, and only the solved position stops it", async () => {
   const solved = (await cube3x3x3.kpuzzle()).defaultPattern();
@@ -91,20 +96,126 @@ test("setup guidance follows the physical position through a wrong turn and spli
   expect(run.move("U'", 5)).toEqual({ phase: "setup", next: "F" });
   expect(run.move("F", 6)).toEqual({ phase: "ready" });
 });
-test("clock drift is fitted per solve without the setup turns", async () => {
+/** A cube on a connection of its own, its clock and its radio as each check sets them. */
+async function onAir(scramble: string) {
   const solved = (await cube3x3x3.kpuzzle()).defaultPattern();
-  const run = cubeAttempt(solved, "R U F");
-  for (const [i, move] of ["R", "U", "F", "F'", "U'", "R'"].entries()) {
-    const cubeMs = 1000 * i;
-    run.move(move, cubeMs, undefined, {
-      cubeMs,
-      hostMs: i < 3 ? 10 * i : 10000 + cubeMs * 1.01,
-    });
-  }
-  expect(run.read()).toMatchObject({
-    phase: "done",
-    timingQuality: "cube-clock",
-    ms: 2020,
-    offsets: [0, 1010, 2020],
+  let send: Parameters<Stream["addAlgLeafListener"]>[0] = () => {};
+  const device = Object.assign(new EventTarget(), {
+    name: () => "Test",
+    tag: "gan-i4" as const,
+    disconnect() {},
+    getPattern: async () => solved,
+    addAlgLeafListener(listener: typeof send) {
+      send = listener;
+    },
   });
+  const seen: CubeReading[] = [];
+  await attachCube(
+    device,
+    scramble,
+    (reading) => seen.push(reading),
+    new AbortController().signal,
+  );
+  const turn = (move: string, cubeMs: number, arrival: number, lost = false) =>
+    send({
+      latestAlgLeaf: move,
+      timeStamp: cubeMs,
+      arrival,
+      gan: { cubeMs, hostMs: lost ? null : arrival },
+    });
+  return { seen, turn, device };
+}
+
+test("the cube's clock is set to the app's by every turn of the connection", async () => {
+  const scramble = "R U F D L B R U F D L B";
+  const { seen, turn } = await onAir(scramble);
+  const inverse = scramble
+    .split(" ")
+    .reverse()
+    .map((move) => `${move}'`);
+  let cubeMs = 0;
+  for (const [i, move] of [...scramble.split(" "), ...inverse].entries()) {
+    cubeMs += i < 12 ? 700 : 5000;
+    turn(move, cubeMs, 40_000 + cubeMs / 0.99 + (i % 3) * 8);
+  }
+  const done = seen.at(-1);
+  if (done?.phase !== "done") throw Error(done?.phase);
+  // 55 s on a clock one per cent slow, with uneven radio delays.
+  expect(done.ms).toBeGreaterThan(55_520);
+  expect(done.ms).toBeLessThan(55_590);
+  expect(done.offsets.at(-1)).toBe(done.ms);
+});
+
+test("too few turns to tell drift from radio delay leave the cube's clock as it is", async () => {
+  const { seen, turn } = await onAir("R U");
+  turn("R", 0, 100);
+  turn("U", 400, 560);
+  turn("U'", 1000, 1130);
+  turn("R'", 1700, 1900);
+  expect(seen.at(-1)).toMatchObject({ phase: "done", ms: 700 });
+});
+
+test("a solve that ended while the radio was gone gets no time in practice", async () => {
+  const { seen, turn, device } = await onAir("R U");
+  turn("R", 0, 100);
+  turn("U", 400, 500);
+  turn("U'", 1000, 1100);
+  device.dispatchEvent(new Event("paused"));
+  turn("R'", 1050, 9000, true);
+  expect(seen.at(-1)).toEqual({ phase: "invalid" });
+});
+
+test("a cube called back in the middle of a solve is said to be away until it is back", async () => {
+  const { seen, turn, device } = await onAir("R U");
+  turn("R", 0, 100);
+  turn("U", 400, 500);
+  turn("U'", 1000, 1100);
+  device.dispatchEvent(new Event("paused"));
+  expect(seen.at(-1)).toEqual({ phase: "running", away: true });
+  device.dispatchEvent(new Event("resumed"));
+  expect(seen.at(-1)).toEqual({ phase: "running" });
+  turn("R'", 1700, 1900);
+  expect(seen.at(-1)).toMatchObject({ phase: "done", ms: 700 });
+});
+
+test("a cube that drops before the first turn is lost at once in practice", async () => {
+  const { seen, turn, device } = await onAir("R U");
+  turn("R", 0, 100);
+  device.dispatchEvent(new Event("paused"));
+  expect(seen.at(-1)).toEqual({ phase: "invalid" });
+});
+
+test("the stored turn stream is the practice trace even for a keyboard time", async () => {
+  const { traceFor } = await import("./smart-cube");
+  const { encodeTurns } = await import("@cubehaus/core");
+  const moves = ["U'", "R'"],
+    offsets = [0, 125];
+  const turnStream = encodeTurns({
+    moves,
+    offsets,
+    clock: "cube-clock",
+    device: "gan-i4",
+    rotations: [],
+    recovered: 1,
+  });
+  expect(traceFor({ turnStream, scramble: "R U" })).toMatchObject({
+    scramble: "R U",
+    moves,
+    offsets,
+    timingQuality: "cube-clock",
+    ms: 125,
+  });
+  expect(traceFor({ turnStream: "bad", scramble: "R U" })).toBeNull();
+  // Turns that do not solve the scramble say nothing of the solve.
+  expect(traceFor({ turnStream, scramble: "R U F" })).toBeNull();
+  const partial = encodeTurns({
+    moves,
+    offsets,
+    clock: "cube-clock",
+    quality: "interrupted",
+    device: "gan-i4",
+    rotations: [],
+    recovered: 0,
+  });
+  expect(traceFor({ turnStream: partial, scramble: "R U" })).toBeNull();
 });

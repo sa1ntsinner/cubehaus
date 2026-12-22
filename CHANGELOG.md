@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Blindfolded scrambles no longer end on a turn that the wide turns after it undo, such as L Rw' on a 3x3x3 or Lw 3Rw' on a 5x5x5. A 4x4x4 scramble no longer turns the same layers twice in a row, which happened now and then. Every state and orientation stays as likely as before.
+- Your bests for an event are now counted the same way everywhere: an average is solves in a row inside one session, and solves made in a drill (an easy cross, a set case, a cube left one step from solved) do not count. A best, a badge or a barrier that rested on an average across two sessions or on drill solves may get worse or go. The profile others see and Progress now show the same numbers.
+- After an update, a tab still on the old version no longer makes the new one say that your history could not be opened. The new tab waits, keeps your solves and writes them once the old tab reloads or closes.
+- COLL tells you to keep Sune and Anti-Sune and finish with PLL, and names the one case of each shape to take first: S 5 and AS 4. The COLL drill on the cube leaves the others out until you choose them.
 - Progress answers four questions, a block each: am I getting faster, what are my bests, how even are my solves, when am I fast. The training volume chart, Single PBs, Consistency and the target's own chart have left the page; the bests and the distribution already said what they did.
 - The target is a level on the trend itself, with how far it is and about when you may reach it beside the field.
 - Charts carry their values on the line and the bars: the first solve of a sitting, the fastest and the slowest hour, the median.
@@ -10,6 +14,18 @@
 - The calendar of days, the splits and the cross colours open from the last line of Progress.
 - An average and a reconstruction keep Copy beside Share.
 - With a mouse or a trackpad, press and hold anywhere on the empty part of the timer to start, not only on the time. The same in the metronome, the time attacks and a competition.
+- The way back and the title stand in the same place on every screen and in every sheet, on a phone, a tablet and a desktop.
+- Everything that does something looks like a button: Save backup, Start the clock, Check, the drill under the scramble, Archive and Trash in the sessions.
+- The main button at the foot of a phone is one size everywhere. Times, counts and case names use one typeface.
+- The trash shows its name again instead of one letter.
+- A result keeps the width of its digits when the timer stops, so a time full of ones no longer tightens.
+- Practice and the OLL time attack fit one phone screen, upright or on its side.
+- In every list the one in use has a tick.
+- Tracking the first pair works on a phone held on its side and on a tablet, where the drawings were cut off.
+- The reconstruction's steps, clock and speed stand in one row under the cube on a phone.
+- Multi-Blind is entered on one plate: attempted, solved, time.
+- The list of F2L cases no longer closes by itself while the trainer is still loading, and Predict no longer swaps its first case after a reload.
+- On a tablet, Save backup is in reach again when the app asks for it.
 
 ## 1.0.5
 

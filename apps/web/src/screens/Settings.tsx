@@ -1525,7 +1525,7 @@ export function Settings({
         // The rows below are off while another tab holds the database: say why, in the
         // timer's own db-state line.
         <p data-part="db-state" data-kind="busy">
-          {t.busy}
+          {view.dbState.older ? t.busyOlder : t.busy}
         </p>
       )}
       <div data-part="settings-body">

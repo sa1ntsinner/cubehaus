@@ -3,6 +3,7 @@ import scrambles from "./candidates/cmll-scrambles.json";
 import searched from "./candidates/cmll-search.json";
 import type { Entry, Variant } from "./catalog";
 import { type BuiltCmll, buildCmll } from "./cmll";
+import { drags } from "./list-order";
 import { appendLists, familyOf } from "./listings";
 import { trainerAliases } from "./merge-variants";
 import { metricsOf } from "./metrics";
@@ -10,6 +11,7 @@ import { isListed, publicMoves } from "./rank";
 import type { LastLayerSet } from "./types";
 import { measure } from "./variant";
 import { kpuzzle } from "./verify";
+import { layerFault } from "./written";
 
 type ListedSet = LastLayerSet | "cmll";
 export const hasTrainerLists = (set: string): set is ListedSet =>
@@ -21,6 +23,7 @@ function choice(v: Variant): BuiltAlg {
     auf: v.auf,
     metrics: metricsOf(v.moves),
     ...trainerAliases(v),
+    ...(layerFault(v.moves) ? { odd: true as const } : {}),
   };
 }
 
@@ -63,19 +66,25 @@ async function rankTrainer<T extends BuiltSet | BuiltCmll>(
       familyOf(row, a.moves).variants.push(v);
     }
   }
-  await appendLists(set, rows);
+  const outused = await appendLists(set, rows);
   const history: Record<string, string> = {};
   for (const c of old.cases) {
     const row = rows.get(c.id.slice(set.length + 1));
     const previous = c.algs[0];
     if (!row || !previous) throw Error(c.id);
-    if (previous.moves !== row.preferred) history[c.id] = previous.moves;
+    // The star the lists chose, until the count of solvers (solves.ts) took it down.
+    const before = outused[c.id] ?? row.preferred;
+    if (previous.moves !== before) history[c.id] = previous.moves;
+    const star = row.families
+      .flatMap((f) => f.variants)
+      .find((v) => v.moves === row.preferred);
+    if (!star) throw Error(c.id);
     const heads: BuiltAlg[] = [],
       other: BuiltAlg[] = [],
       saved: BuiltAlg[] = [];
     for (const f of row.families)
       for (const [i, v] of f.variants.entries()) {
-        if (v.retired) saved.push(choice(v));
+        if (v.retired || drags(v, star)) saved.push(choice(v));
         else (i === 0 ? heads : other).push(choice(v));
       }
     const options = [...heads, ...other];
@@ -85,5 +94,5 @@ async function rankTrainer<T extends BuiltSet | BuiltCmll>(
     if (saved.length) c.retiredAlgs = saved;
     else delete c.retiredAlgs;
   }
-  return { rows, history, built: old };
+  return { rows, history, outused, built: old };
 }

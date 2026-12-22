@@ -1,4 +1,4 @@
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { action, chooseExercise, openSet, tourSeen } from "./helpers";
 
@@ -8,12 +8,22 @@ import { action, chooseExercise, openSet, tourSeen } from "./helpers";
 
 const url = "/?state=session&algorithms=1&lang=en";
 
+// Closed after each test, one skipped or failed half way too. A phone left open stays in
+// the browser every later test shares, and each of those has WebKit film it once more: some
+// 150 tests on, that browser took tens of seconds to open the pairing page (pad-ios).
+let opened: BrowserContext | undefined;
+test.afterEach(async () => {
+  await opened?.close();
+  opened = undefined;
+});
+
 async function phone(browser: Browser, owns = false) {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
   });
+  opened = context;
   await tourSeen(context);
   // A Home Screen web app owns its left edge, as the iPhone app does (main.tsx).
   if (owns)
@@ -23,7 +33,7 @@ async function phone(browser: Browser, owns = false) {
   const page = await context.newPage();
   await page.goto(url);
   await expect(action(page, "session-switch")).toBeEnabled();
-  return { context, page };
+  return page;
 }
 
 const go = (page: Page, hash: string) =>
@@ -83,7 +93,7 @@ async function edgeSwipe(page: Page) {
 test("a case on a phone is a level: one way back, and Back comes to the list", async ({
   browser,
 }) => {
-  const { context, page } = await phone(browser);
+  const page = await phone(browser);
   await go(page, "#/train/pll/learn");
   await openCase(page);
   // One way back at the top, to the list; the timer's is the list's.
@@ -103,7 +113,6 @@ test("a case on a phone is a level: one way back, and Back comes to the list", a
   await expect(caseView(page)).toHaveCount(0);
   await page.goBack();
   await onPractice(page);
-  await context.close();
 });
 
 // Practice, a list, a case, its drill: four steps down and four back, whichever way back
@@ -128,7 +137,7 @@ for (const [name, back] of Object.entries(WAYS))
         back === edgeSwipe && browserName === "webkit",
         "this WebKit builds no Touch by hand; real drags are checked in the simulator",
       );
-      const { context, page } = await phone(browser, true);
+      const page = await phone(browser, true);
       if (start === "a link to the drill") {
         await page.goto("about:blank");
         await page.goto(`${url}#/train/f2l/learn`);
@@ -169,16 +178,15 @@ for (const [name, back] of Object.entries(WAYS))
       await back(page);
       await onPractice(page);
       if (start === "a link to the drill" && name === "the browser's Back")
-        return context.close();
+        return;
       await back(page);
       await onTimer(page);
-      await context.close();
     });
 
 test("a link to a case stands on its list, an exercise on Practice", async ({
   browser,
 }) => {
-  const { context, page } = await phone(browser);
+  const page = await phone(browser);
   await page.goto("about:blank");
   await page.goto(`${url}#/train/f2l/learn/scdb/3`);
   await expect(caseView(page)).toBeVisible();
@@ -200,11 +208,10 @@ test("a link to a case stands on its list, an exercise on Practice", async ({
   await onPractice(page);
   await page.goBack();
   await onTimer(page);
-  await context.close();
 });
 
 test("Practice opened from Today leads back to Today", async ({ browser }) => {
-  const { context, page } = await phone(browser);
+  const page = await phone(browser);
   await go(page, "#/today");
   await expect(page.locator('main[data-part="today"]')).toBeVisible();
   await go(page, "#/train/pll/learn");
@@ -216,11 +223,10 @@ test("Practice opened from Today leads back to Today", async ({ browser }) => {
   );
   await page.locator('main [data-look="back"]:visible').click();
   await expect(page).toHaveURL(/#\/today$/);
-  await context.close();
 });
 
 test("tabs of one screen are not steps of the history", async ({ browser }) => {
-  const { context, page } = await phone(browser);
+  const page = await phone(browser);
   await go(page, "#/train/pll/learn");
   await expect(cases(page)).toBeVisible();
   await openSet(page, "oll");
@@ -239,13 +245,12 @@ test("tabs of one screen are not steps of the history", async ({ browser }) => {
   await onPractice(page);
   await page.goBack();
   await expect(page.locator("main[data-trainers]")).toHaveCount(0);
-  await context.close();
 });
 
 test("a nested screen opened from the timer goes back to its parent", async ({
   browser,
 }) => {
-  const { context, page } = await phone(browser);
+  const page = await phone(browser);
   await go(page, "#/settings/account");
   const back = page.locator('main[data-screen="account"] [data-look="back"]');
   await expect(back).toHaveText("Settings");
@@ -261,13 +266,12 @@ test("a nested screen opened from the timer goes back to its parent", async ({
   await expect(page.locator('main[data-part="settings"]')).toHaveCount(0);
   await page.goBack();
   await expect(page.locator('main[data-part="settings"]')).toHaveCount(0);
-  await context.close();
 });
 
 test("a swipe from the left edge goes where the way back goes", async ({
   browser,
 }) => {
-  const { context, page } = await phone(browser, true);
+  const page = await phone(browser, true);
   test.skip(
     !(await page.evaluate(() => {
       try {
@@ -300,5 +304,4 @@ test("a swipe from the left edge goes where the way back goes", async ({
   await edgeSwipe(page);
   await expect(page).toHaveURL(/#\/settings$/);
   await expect(page.locator('main[data-part="settings"]')).toBeVisible();
-  await context.close();
 });

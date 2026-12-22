@@ -50,6 +50,7 @@ export function dailyTotals(
 ): DailyTotal[] {
   const out: DailyTotal[] = [];
   const sums: number[] = [];
+  const finite: number[] = [];
   let day = "";
   let nextDay = -Infinity;
   for (let i = 0; i < startedAt.length; i++) {
@@ -64,18 +65,20 @@ export function dailyTotals(
       total = { day, count: 0, dnf: 0, mean: null, best: null };
       out.push(total);
       sums.push(0);
+      finite.push(0);
     }
     total.count++;
     const value = values[i] as number;
     if (value === Infinity) total.dnf++;
     else if (Number.isFinite(value)) {
       sums[sums.length - 1] = (sums.at(-1) ?? 0) + value;
+      finite[finite.length - 1] = (finite.at(-1) ?? 0) + 1;
       if (total.best === null || value < total.best) total.best = value;
     }
   }
   for (const [index, total] of out.entries()) {
-    const finite = total.count - total.dnf;
-    total.mean = finite > 0 ? (sums[index] as number) / finite : null;
+    const n = finite[index] as number;
+    total.mean = n > 0 ? (sums[index] as number) / n : null;
   }
   return out;
 }

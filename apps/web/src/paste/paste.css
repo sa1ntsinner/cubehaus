@@ -12,7 +12,7 @@
   padding-bottom: calc(var(--s4, 16px) * 3);
 }
 [data-part="paste"] > h1 {
-  margin: 0;
+  margin: var(--s1) 0 var(--s2);
 }
 [data-part="paste-for"] {
   display: flex;
@@ -76,6 +76,8 @@
 }
 [data-part="paste-group"] > h2 {
   margin: 0;
+  font-size: calc(var(--t-head) * var(--ts, 1));
+  font-weight: 600;
 }
 [data-action="paste-fold"] {
   display: flex;

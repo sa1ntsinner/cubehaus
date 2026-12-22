@@ -323,6 +323,7 @@ function F2lParts({
   const phone = usePhone();
   const settings = (
     <Foot
+      key="foot"
       label={t.setUp}
       figures={
         phone && part === "first" ? (

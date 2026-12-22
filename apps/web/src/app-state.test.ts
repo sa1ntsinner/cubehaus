@@ -5,6 +5,7 @@ import { createStore, migrate } from "@cubehaus/storage";
 import { createNodeDb } from "@cubehaus/storage/node";
 import { expect, test, vi } from "vitest";
 import { createAppState } from "./app-state";
+import { createNoteJournal } from "./db/notes";
 import { createPendingJournal, memoryStorage } from "./db/pending";
 import { createTimerController } from "./useTimer";
 
@@ -1105,6 +1106,111 @@ test("undo the last file after a timer visit, preserving a later manual solve", 
     expect(app.view.rows.map((row) => row.solve.timeMs)).toEqual([2000]);
     expect(await app.undoImport()).toBe(false);
     expect(app.view.dbState?.kind).toBe("persistent");
+  } finally {
+    await db.close();
+  }
+});
+
+test("a penalty's cell pressed twice before its write returns is on and off again", async () => {
+  const { db, app, open, store } = await setup();
+  try {
+    await open();
+    const session = app.view.current;
+    ok(session);
+    await app.add(solve(session, 1, 9000));
+    const drawn = () => app.view.rows[0]?.solve as Solve;
+    // Both presses carry the solve as it was drawn, before the first is written.
+    for (const cell of ["plus2", "dnf"] as const) {
+      const before = drawn();
+      await Promise.all([
+        app.pressPenalty(before, cell),
+        app.pressPenalty(before, cell),
+      ]);
+      expect(await store.solves.get(before.id)).toMatchObject({
+        plus2: 0,
+        dnf: false,
+      });
+      await Promise.all([1, 2, 3].map(() => app.pressPenalty(before, cell)));
+      expect(await store.solves.get(before.id)).toMatchObject(
+        cell === "dnf" ? { dnf: true } : { plus2: 1 },
+      );
+      await app.pressPenalty(before, cell);
+    }
+    // The three-way choice stands: +2 from a DNF is a +2; a DNF off keeps the +2 under it.
+    await app.pressPenalty(drawn(), "dnf");
+    await app.pressPenalty(drawn(), "plus2");
+    expect(drawn()).toMatchObject({ plus2: 1, dnf: false });
+    await app.pressPenalty(drawn(), "dnf");
+    await app.pressPenalty(drawn(), "dnf");
+    expect(drawn()).toMatchObject({ plus2: 1, dnf: false });
+  } finally {
+    await db.close();
+  }
+});
+
+test("an edit lands on the solve it was pressed on, a step to one outside the page under way", async () => {
+  const db = createNodeDb(":memory:");
+  await migrate(db);
+  const store = createStore(db);
+  const app = createAppState(createPendingJournal(memoryStorage()), () => {}, {
+    pageSize: 2,
+  });
+  try {
+    await app.open({ kind: "persistent", store });
+    const session = app.view.current;
+    ok(session);
+    for (const n of [1, 2, 3, 4]) await app.add(solve(session, n, 9000 + n));
+    for (let n = 0; n < 2; n++) await app.browse(-1);
+    const two = app.view.shown?.solve as Solve;
+    expect(two.id).toBe("00002");
+    const stepping = app.browse(-1);
+    await app.penalty(two, "plus2");
+    await stepping;
+    expect(app.view.shown?.solve.id).toBe("00001");
+    expect(await store.solves.get("00002")).toMatchObject({ plus2: 1 });
+    expect(await store.solves.get("00001")).toMatchObject({ plus2: 0 });
+    // And its delete, from the solve after it.
+    const one = app.view.shown?.solve as Solve;
+    await app.live();
+    await app.deleteSolve(one);
+    expect(await store.solves.get("00001")).toBeUndefined();
+    expect(app.view.stats.count).toBe(3);
+  } finally {
+    await db.close();
+  }
+});
+
+test("a comment the history refused is kept, and written when the history opens again", async () => {
+  const { db, store, journal } = await setup();
+  const storage = memoryStorage();
+  const start = () =>
+    createAppState(journal, () => {}, { notes: createNoteJournal(storage) });
+  try {
+    const app = start();
+    await app.open({ kind: "persistent", store });
+    const session = app.view.current;
+    ok(session);
+    await app.add(solve(session, 1, 9000));
+    const row = app.view.rows[0]?.solve as Solve;
+    await app.setMark(row, "oll");
+    expect(await app.setComment(row, "a word")).toBe(true);
+    expect(app.unkeptComment(row.id)).toBeUndefined();
+    vi.spyOn(store.solves, "setComment").mockRejectedValueOnce(
+      new Error("disk"),
+    );
+    expect(await app.setComment(row, "lost the last pair")).toBe(false);
+    expect(app.view.dbState?.kind).toBe("failed");
+    expect(app.unkeptComment(row.id)).toBe("lost the last pair");
+
+    const again = start();
+    expect(again.unkeptComment(row.id)).toBe("lost the last pair");
+    await again.open({ kind: "persistent", store });
+    expect(again.view.rows[0]?.solve).toMatchObject({
+      comment: "lost the last pair",
+      mark: "oll",
+    });
+    expect(again.unkeptComment(row.id)).toBeUndefined();
+    expect(storage.map.size).toBe(0);
   } finally {
     await db.close();
   }

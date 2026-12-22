@@ -14,6 +14,7 @@ import type { TrainerAttempt, TrainerCase } from "@cubehaus/storage";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import type { AppView } from "../app-state";
 import { byShape, groupName, shapeOf } from "../catalogue";
+import { firstCollPick } from "../coll-shapes";
 import { readAlgChoices } from "../db/alg-choices";
 import { replayDrillChanges } from "../db/drill-journal";
 import { backToTimer } from "../navigation";
@@ -222,7 +223,13 @@ export function OnCube({
     [list, t.picker, labels, set, ru],
   );
   const pickText = state?.pick ?? null;
-  const chosen = useMemo(() => readPick(pickText, groups), [pickText, groups]);
+  const chosen = useMemo(
+    () =>
+      (pickText === null && state && list
+        ? firstCollPick(set, list, state.rows.length, state.attempts)
+        : null) ?? readPick(pickText, groups),
+    [pickText, groups, set, list, state],
+  );
   const states = useMemo(
     () => caseStates(state?.attempts ?? []),
     [state?.attempts],

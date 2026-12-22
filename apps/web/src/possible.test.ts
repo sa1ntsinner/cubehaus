@@ -1,7 +1,7 @@
 import { countedMs, formatAverage } from "@cubehaus/core";
-import { statOf } from "@cubehaus/stats";
+import { shownAverage, statOf } from "@cubehaus/stats";
 import { describe, expect, it } from "vitest";
-import { needFor, possibleAo5, shownAverage } from "./possible";
+import { needFor, possibleAo5 } from "./possible";
 
 const ao5 = { kind: "ao", n: 5 } as const;
 const mo3 = { kind: "mo", n: 3 } as const;

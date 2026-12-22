@@ -259,8 +259,8 @@
   )
   h2 {
   margin: 0 0 var(--s2);
-  font: 600 calc(15px * var(--ts, 1)) / 1.3 var(--font-ui);
-  color: var(--dim);
+  font: 600 calc(var(--t-head) * var(--ts, 1)) / 1.3 var(--font-ui);
+  color: var(--ink);
 }
 [data-part="today-later-list"] > [data-part="goal"] {
   display: flex;

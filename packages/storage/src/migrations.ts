@@ -1,6 +1,6 @@
 import type { Db } from "./db";
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 export class NewerSchemaError extends Error {}
 
 const schemaV1 = [
@@ -149,6 +149,10 @@ const migrations: readonly (readonly string[])[] = [
       generation INTEGER NOT NULL
     ) STRICT`,
     "INSERT INTO activity_control VALUES (1, 1, 0)",
+  ],
+  [
+    "ALTER TABLE solve ADD COLUMN turn_stream TEXT",
+    "ALTER TABLE solve_repeat ADD COLUMN turn_stream TEXT",
   ],
 ];
 

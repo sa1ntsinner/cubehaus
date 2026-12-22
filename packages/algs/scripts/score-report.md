@@ -45,21 +45,21 @@ Each row is a case where cubers agree; the model has to put the first algorithm 
 
 OLL, PLL, COLL and CMLL compare with the defaults before ordering families by independent listings. A different family can take the default only if its lead costs at most 3% more than the previous writing at the saved angle. PLL Gb keeps its default. The other sets retain their historical baselines.
 
-F2L applies the same ceiling against Build 94 and allows no slowdown on tied publisher counts. Within 3% at equal support, fewer F and B turns come first, then fewer rotations, then list44 support. The change totals below still use the original scoring baseline.
+F2L applies the same ceiling against Build 94 and allows no slowdown on tied publisher counts. Within 3% at equal support, fewer F and B turns come first, then fewer rotations, then list44 support. After that the writings people use go first (src/written.ts): a slice, a change of grip in an odd place, a turn of the back or an opening half turn needs publishers who print it, and a grip nobody prints stands above a printed one of its family only if it is 8% faster. In every set but OLLCP, a writing that five or more recorded solvers use, and twice as many as the default, comes before both unless it costs over 10% more, or 15% where nobody uses the default and ten use the other (src/used.ts). The change totals below still use the original scoring baseline.
 
 | Set | Cases | Default changed | The model would lead with another |
 | --- | ---: | ---: | ---: |
-| oll | 57 | 12 | 12 |
-| pll | 21 | 7 | 6 |
+| oll | 57 | 11 | 15 |
+| pll | 21 | 5 | 5 |
 | coll | 40 | 13 | 7 |
 | oh-pll | 21 | 0 | 0 |
 | oh-pll-right | 21 | 0 | 0 |
 | oh-oll | 57 | 0 | 0 |
 | oh-oll-right | 57 | 0 | 0 |
-| f2l | 41 | 25 | 17 |
-| f2l-left | 41 | 27 | 9 |
+| f2l | 41 | 24 | 16 |
+| f2l-left | 41 | 28 | 9 |
 | f2l-back-left | 41 | 38 | 9 |
-| f2l-back | 41 | 38 | 15 |
+| f2l-back | 41 | 37 | 16 |
 | ls-front | 26 | 0 | 0 |
 | ls-right | 26 | 2 | 2 |
 | cmll | 42 | 24 | 7 |
@@ -84,20 +84,17 @@ F2L applies the same ceiling against Build 94 and allows no slowdown on tied pub
 | oll OLL 19 | S' R U R' S U' R' F R F' | 0.896 | M U R U R' U' M' R' F R F' | 0.834 | 0.802 | 0.021 | 0.011 | 0.000 |
 | oll OLL 20 | r U R' U' M2 U R U' R' U' M' | 0.779 | M' U' R' U' R U M2 U' R' U r | 0.781 | 0.741 | 0.029 | 0.011 | 0.000 |
 | oll OLL 25 | R U2 R D R' U2 R D' R2 | 0.779 | F' r U R' U' r' F R | 0.652 | 0.624 | 0.018 | 0.010 | 0.000 |
-| oll OLL 28 | r U R' U' M U R U' R' | 0.645 | M' U' M U2 M' U' M | 0.603 | 0.560 | 0.033 | 0.010 | 0.000 |
+| oll OLL 28 | r U R' U' M U R U' R' | 0.645 | r U R' U' r' R U R U' R' | 0.672 | 0.653 | 0.015 | 0.005 | 0.000 |
 | oll OLL 29 | r2 D' r U r' D r2 U' r' U' r | 0.979 | R U R' U' R U' R' F' U' F R U R' | 0.908 | 0.868 | 0.012 | 0.008 | 0.021 |
-| oll OLL 32 | S R U R' U' R' F R f' | 0.771 | R U B' U' R' U R B R' | 0.766 | 0.732 | 0.018 | 0.016 | 0.000 |
 | oll OLL 39 | f' r U r' U' r' F r S | 0.871 | L F' L' U' L U F U' L' | 0.767 | 0.737 | 0.018 | 0.011 | 0.000 |
 | oll OLL 47 | F R' F' R U2 R U' R' U R U2 R' | 0.909 | R' F' U' F U F' U' F U R | 0.802 | 0.763 | 0.022 | 0.017 | 0.000 |
 | oll OLL 55 | R' F U R U' R2 F' R2 U R' U' R | 1.010 | R U2 R2 U' R U' R' U2 F R F' | 0.877 | 0.851 | 0.017 | 0.010 | 0.000 |
 | oll OLL 56 | r U r' U R U' R' U R U' R' r U' r' | 0.928 | F R U R' U' R F' r U R' U' r' | 0.914 | 0.854 | 0.020 | 0.012 | 0.028 |
 | pll Aa | x R' U R' D2 R U' R' D2 R2 x' | 0.944 | x' R' D R' U2 R D' R' U2 R2 x | 0.900 | 0.865 | 0.013 | 0.011 | 0.012 |
 | pll Ab | x R2 D2 R U R' D2 R U' R x' | 0.944 | x' R2 U2 R D R' U2 R D' R x | 0.900 | 0.865 | 0.013 | 0.011 | 0.012 |
-| pll F | R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R | 1.292 | U' R' U R U' R2 F' U' F U R F R' F' R2 | 1.232 | 1.181 | 0.028 | 0.022 | 0.000 |
-| pll Ga | R2 U R' U R' U' R U' R2 D U' R' U R D' | 1.187 | R2 u R' U R' U' R u' R2 F' U F | 1.208 | 1.139 | 0.041 | 0.029 | 0.000 |
-| pll H | M2 U M2 U2 M2 U M2 | 0.764 | M2 U' M2 U2 M2 U' M2 | 0.764 | 0.713 | 0.039 | 0.012 | 0.000 |
+| pll Ga | R2 U R' U R' U' R U' R2 D U' R' U R D' | 1.187 | R2 U R' U R' U' R U' R2 U' D R' U R D' | 1.177 | 1.137 | 0.021 | 0.020 | 0.000 |
 | pll Ja | x R2 F R F' R U2 r' U r U2 x' | 1.067 | U' R' U L' U2 R U' R' U2 R L | 0.909 | 0.894 | 0.014 | 0.001 | 0.000 |
-| pll V | R' U R' U' R D' R' D R' U D' R2 U' R2 D R2 | 1.367 | y F' U F' U' R' F' R2 U' R' U R' F R F y' | 1.456 | 1.373 | 0.029 | 0.024 | 0.030 |
+| pll V | R' U R' U' R D' R' D R' U D' R2 U' R2 D R2 | 1.367 | F' U F' U' R' F' R2 U' R' U R' F R F | 1.219 | 1.168 | 0.028 | 0.023 | 0.000 |
 | coll H 2 | R U R' U R U L' U R' U' L | 0.971 | R U R' U R U r' F R' F' r | 0.855 | 0.825 | 0.018 | 0.011 | 0.000 |
 | coll Pi 3 | R' U' F' R U R' U' R' F R2 U2 R' U2 R | 1.106 | U F U R U' R' U R U2 R' U' R U R' F' | 0.988 | 0.966 | 0.015 | 0.007 | 0.000 |
 | coll Pi 4 | R U' L' U R' U L U L' U L | 0.963 | R U' r' F R' F r U r' F r | 0.894 | 0.846 | 0.032 | 0.017 | 0.000 |
@@ -111,26 +108,25 @@ F2L applies the same ceiling against Build 94 and allows no slowdown on tied pub
 | coll AS 2 | R2 D R' U2 R D' R2 U' R U' R' | 0.909 | U' R L' U' L U R' U2 L' U2 L | 0.899 | 0.879 | 0.018 | 0.002 | 0.000 |
 | coll AS 5 | R2 D R' U R D' R' U R' U' R U' R' | 0.940 | U2 R' F U2 F' R F R' U2 R F' | 0.874 | 0.843 | 0.018 | 0.013 | 0.000 |
 | coll AS 6 | R U' R' U2 R U' R' U2 R' D' R U R' D R | 1.006 | R U2 r' F R' F' r U' R U' R' | 0.842 | 0.806 | 0.025 | 0.011 | 0.000 |
-| f2l F2L 1 | R U' R' U' R U' R' U R U' R' | 0.655 | R2 U2 R' U' R U' R2 | 0.636 | 0.587 | 0.013 | 0.008 | 0.028 |
+| f2l F2L 1 | R U' R' U' R U' R' U R U' R' | 0.655 | U' R U' R' U' R U' R' U R U' R' | 0.655 | 0.647 | 0.009 | 0.000 | 0.000 |
 | f2l F2L 2 | F' U2 F U F' U' F | 0.888 | y' R' U2 R U R' U' R y | 0.693 | 0.609 | 0.008 | 0.004 | 0.072 |
 | f2l F2L 4 | F U R U' R' F' R U' R' | 0.770 | y' R2 U2 R U R' U R2 y | 0.854 | 0.753 | 0.016 | 0.013 | 0.072 |
 | f2l F2L 6 | F' L' U2 L F | 0.637 | y' R' U' R U' R' U R y | 0.661 | 0.579 | 0.008 | 0.002 | 0.072 |
 | f2l F2L 8 | R U' R2 F R F' R U' R' | 0.817 | y' R' U2 R U' R' U R y | 0.699 | 0.617 | 0.008 | 0.002 | 0.072 |
-| f2l F2L 9 | R U' R' U R U' R' U2 R U' R' | 0.694 | d R' U2 R d' R U R' | 0.641 | 0.595 | 0.017 | 0.005 | 0.024 |
 | f2l F2L 10 | F R' F' R | 0.500 | y' R' U R y | 0.451 | 0.373 | 0.004 | 0.002 | 0.072 |
 | f2l F2L 14 | R U' R' F' U' F U' R U R' | 0.820 | y' R' U2 R U2 R' U R y | 0.737 | 0.655 | 0.008 | 0.002 | 0.072 |
+| f2l F2L 15 | R U R' U R U R' | 0.483 | U' R U' R' U' R U R' | 0.452 | 0.447 | 0.004 | 0.000 | 0.000 |
 | f2l F2L 16 | F' U' F U F' U2 F | 0.888 | y' R' U' R U2 R' U R y | 0.699 | 0.617 | 0.008 | 0.002 | 0.072 |
 | f2l F2L 18 | F' U F U' F' U' F | 0.850 | y' R' U R U' R' U' R y | 0.661 | 0.579 | 0.008 | 0.002 | 0.072 |
 | f2l F2L 20 | R U2 R' U F' U' F | 0.705 | U' R U2 R' d R' U' R y | 0.639 | 0.575 | 0.013 | 0.004 | 0.048 |
-| f2l F2L 22 | R U' R' U F' U' F | 0.666 | d R' U' R U' R' U' R y | 0.632 | 0.564 | 0.015 | 0.005 | 0.048 |
+| f2l F2L 22 | R U' R' U F' U' F | 0.666 | U R U' R' d R' U' R y | 0.602 | 0.537 | 0.013 | 0.004 | 0.048 |
 | f2l F2L 23 | R U2 R' U' R U2 R' | 0.508 | R U2 R' U2 R U' R' | 0.508 | 0.502 | 0.006 | 0.000 | 0.000 |
 | f2l F2L 24 | F' U' F | 0.432 | y' R' U' R y | 0.431 | 0.350 | 0.006 | 0.003 | 0.072 |
-| f2l F2L 25 | R U' R' U R U' R' U R U' R' | 0.668 | R U R' U' R U R' U' R U R' | 0.700 | 0.695 | 0.004 | 0.000 | 0.000 |
-| f2l F2L 26 | R' F R F' R U' R' | 0.649 | y' R' U R d' R U' R' | 0.623 | 0.552 | 0.016 | 0.007 | 0.048 |
+| f2l F2L 25 | R U' R' U R U' R' U R U' R' | 0.668 | U R U' R' U R U' R' U R U' R' | 0.668 | 0.662 | 0.006 | 0.000 | 0.000 |
+| f2l F2L 26 | R' F R F' R U' R' | 0.649 | U' R' F R F' R U' R' | 0.649 | 0.628 | 0.007 | 0.006 | 0.008 |
 | f2l F2L 28 | F' U' F U' R U R' | 0.661 | y' R' U' R d' R U R' | 0.613 | 0.549 | 0.012 | 0.004 | 0.048 |
 | f2l F2L 30 | R U R' U F' U' F | 0.685 | R U R' d R' U' R y | 0.621 | 0.558 | 0.011 | 0.004 | 0.048 |
-| f2l F2L 31 | R' F R F' R U R' | 0.668 | F' U F U R U' R' | 0.675 | 0.648 | 0.011 | 0.008 | 0.008 |
-| f2l F2L 34 | R' F R F' U R U' R' | 0.716 | d R' U' R U R' U' R y | 0.645 | 0.579 | 0.013 | 0.005 | 0.048 |
+| f2l F2L 34 | R' F R F' U R U' R' | 0.716 | R U' R' F' U' F | 0.591 | 0.565 | 0.011 | 0.007 | 0.008 |
 | f2l F2L 36 | R U R' U' F R' F' R | 0.747 | y' R' U R U' R' U R y | 0.674 | 0.594 | 0.006 | 0.002 | 0.072 |
 | f2l F2L 37 | R2 U2 F R2 F' U2 R' U R' | 1.016 | y' R' U R d' R U2 R' U2 R U' R' | 0.909 | 0.834 | 0.020 | 0.007 | 0.048 |
 | f2l F2L 38 | R U' R' U' R U R' U2 R U' R' | 0.700 | y' R' U R U' R' U2 R U' R' U R y | 0.922 | 0.838 | 0.010 | 0.002 | 0.072 |
@@ -144,6 +140,7 @@ F2L applies the same ceiling against Build 94 and allows no slowdown on tied pub
 | f2l-left F2L 9 | L' U L U' L' U L U2 L' U L | 0.870 | d' L U2 L' d L' U' L | 0.762 | 0.713 | 0.021 | 0.005 | 0.024 |
 | f2l-left F2L 10 | F' L F L' | 0.555 | y' R U' R' y | 0.430 | 0.350 | 0.006 | 0.002 | 0.072 |
 | f2l-left F2L 14 | L' U L F U F' U L' U' L | 0.969 | y' R U2 R' U2 R U' R' y | 0.716 | 0.632 | 0.010 | 0.002 | 0.072 |
+| f2l-left F2L 15 | L' U' L U' L' U' L | 0.616 | U L' U L U L' U' L | 0.572 | 0.563 | 0.009 | 0.000 | 0.000 |
 | f2l-left F2L 16 | F U F' U' F U2 F' | 0.888 | y' R U R' U2 R U' R' y | 0.697 | 0.615 | 0.008 | 0.002 | 0.072 |
 | f2l-left F2L 17 | L' U' L U2 L' U L U' L' U L | 0.895 | F U' F' U2 L' U' L | 0.777 | 0.749 | 0.012 | 0.008 | 0.008 |
 | f2l-left F2L 18 | F U' F' U F U F' | 0.878 | y' R U' R' U R U R' y | 0.672 | 0.592 | 0.006 | 0.002 | 0.072 |
@@ -159,7 +156,7 @@ F2L applies the same ceiling against Build 94 and allows no slowdown on tied pub
 | f2l-left F2L 32 | L' U L F' L F L' | 0.769 | L' U L d R U' R' y | 0.727 | 0.657 | 0.018 | 0.003 | 0.048 |
 | f2l-left F2L 34 | L F' L' F U' L' U L | 0.832 | d R U R' U' R U R' y | 0.668 | 0.606 | 0.011 | 0.003 | 0.048 |
 | f2l-left F2L 36 | L' U' L U F' L F L' | 0.876 | y' R U' R' U R U' R' y | 0.653 | 0.571 | 0.008 | 0.002 | 0.072 |
-| f2l-left F2L 37 | L2 U2 F' L2 F U2 L U' L | 1.168 | y2 R' U R d' R U2 R' U2 R U' R' y | 1.065 | 0.951 | 0.022 | 0.008 | 0.084 |
+| f2l-left F2L 37 | L2 U2 F' L2 F U2 L U' L | 1.168 | L' U L d' L U2 L' U2 L U' L' y' | 1.094 | 1.013 | 0.025 | 0.008 | 0.048 |
 | f2l-left F2L 38 | L' U L U L' U' L U2 L' U L | 0.876 | y' R U' R' U R U2 R' U R U' R' y | 0.914 | 0.830 | 0.010 | 0.002 | 0.072 |
 | f2l-left F2L 39 | F R U2 R' F' L' U' L | 0.889 | L' U L U L' U L d' L U L' y' | 0.988 | 0.913 | 0.022 | 0.004 | 0.048 |
 | f2l-left F2L 41 | L' U L F R U2 R' F' | 0.866 | y' R U' R' U' R U' R' d R' U' R y2 | 0.973 | 0.866 | 0.018 | 0.005 | 0.084 |
@@ -173,7 +170,7 @@ F2L applies the same ceiling against Build 94 and allows no slowdown on tied pub
 | f2l-back-left F2L 9 | B' U B U' B' U B U2 B' U B | 1.693 | U' L U2 L' d L' U' L y | 0.766 | 0.697 | 0.017 | 0.004 | 0.048 |
 | f2l-back-left F2L 10 | L' B L B' | 0.681 | L U' L' | 0.311 | 0.300 | 0.006 | 0.004 | 0.000 |
 | f2l-back-left F2L 11 | B' U B U' B' U' B | 1.091 | y R' U R U' R' U' R y' | 0.661 | 0.579 | 0.008 | 0.002 | 0.072 |
-| f2l-back-left F2L 12 | B' U B U2 L U L' | 0.888 | y R' U R y' U2 L U L' | 0.855 | 0.763 | 0.014 | 0.006 | 0.072 |
+| f2l-back-left F2L 12 | B' U B U2 L U L' | 0.888 | y' L' U L U2 y L U L' | 0.893 | 0.797 | 0.018 | 0.006 | 0.072 |
 | f2l-back-left F2L 13 | B' U' B | 0.556 | y R' U' R y' | 0.431 | 0.350 | 0.006 | 0.003 | 0.072 |
 | f2l-back-left F2L 14 | L U2 L' U' L U2 L' | 0.644 | L U2 L' U2 L U' L' | 0.654 | 0.636 | 0.013 | 0.005 | 0.000 |
 | f2l-back-left F2L 15 | B' U' B U' B' U' B | 1.062 | y R' U' R U' R' U' R y' | 0.642 | 0.556 | 0.010 | 0.004 | 0.072 |
@@ -200,10 +197,10 @@ F2L applies the same ceiling against Build 94 and allows no slowdown on tied pub
 | f2l-back-left F2L 38 | B' U B U B' U' B U2 B' U B | 1.693 | L U' L' U L U2 L' U L U' L' | 0.912 | 0.882 | 0.021 | 0.009 | 0.000 |
 | f2l-back-left F2L 39 | L F U2 F' L' B' U' B | 1.163 | y' L' U L U L' U L d' L U L' | 0.994 | 0.920 | 0.022 | 0.004 | 0.048 |
 | f2l-back-left F2L 40 | B' U B U' B' U2 B U' B' U B | 1.664 | y R' U R U' R' U2 R U' R' U R y' | 0.922 | 0.838 | 0.010 | 0.002 | 0.072 |
-| f2l-back-left F2L 41 | B' U B L F U2 F' L' | 1.171 | y2 R U' R' U' R U' R' d R' U' R y' | 0.973 | 0.866 | 0.018 | 0.005 | 0.084 |
+| f2l-back-left F2L 41 | B' U B L F U2 F' L' | 1.171 | y R' U R r' U r U2 r' U' r y' | 0.921 | 0.811 | 0.028 | 0.010 | 0.072 |
 | f2l-back F2L 1 | B U' B' U' B U' B' U B U' B' | 1.597 | y R2 U2 R' U' R U' R2 y' | 0.811 | 0.714 | 0.016 | 0.009 | 0.072 |
 | f2l-back F2L 3 | B U2 B' U' B U B' | 1.129 | y R U2 R' U' R U R' y' | 0.697 | 0.615 | 0.008 | 0.002 | 0.072 |
-| f2l-back F2L 4 | R U B U' B' R' B U' B' | 1.238 | R2 U2 R U R' U R2 | 0.676 | 0.625 | 0.013 | 0.011 | 0.028 |
+| f2l-back F2L 4 | R U B U' B' R' B U' B' | 1.238 | U R' U R U R' U R U' R' U R | 0.738 | 0.708 | 0.003 | 0.000 | 0.028 |
 | f2l-back F2L 5 | B U2 B' U B U' B' | 1.129 | y R U2 R' U R U' R' y' | 0.691 | 0.609 | 0.008 | 0.002 | 0.072 |
 | f2l-back F2L 6 | R' F' U2 F R | 0.561 | U2 R' U' R U' R' U R | 0.464 | 0.450 | 0.009 | 0.005 | 0.000 |
 | f2l-back F2L 7 | B U B' U B U' B' | 1.120 | y R U R' U R U' R' y' | 0.672 | 0.592 | 0.006 | 0.002 | 0.072 |
@@ -213,7 +210,6 @@ F2L applies the same ceiling against Build 94 and allows no slowdown on tied pub
 | f2l-back F2L 11 | B U' B' U B U B' | 1.120 | y R U' R' U R U R' y' | 0.672 | 0.592 | 0.006 | 0.002 | 0.072 |
 | f2l-back F2L 12 | B U' B' U2 R' U' R | 0.804 | R' U' R U2 R' U R U' R' U R | 0.742 | 0.718 | 0.015 | 0.009 | 0.000 |
 | f2l-back F2L 13 | B U B' | 0.580 | y R U R' y' | 0.449 | 0.371 | 0.004 | 0.002 | 0.072 |
-| f2l-back F2L 14 | R' U2 R U R' U2 R | 0.523 | R' U2 R U2 R' U R | 0.539 | 0.526 | 0.009 | 0.005 | 0.000 |
 | f2l-back F2L 15 | B U B' U B U B' | 1.116 | y R U R' U R U R' y' | 0.691 | 0.613 | 0.004 | 0.002 | 0.072 |
 | f2l-back F2L 16 | R' U' R U R' U2 R | 0.485 | R' U' R U2 R' U R | 0.501 | 0.488 | 0.009 | 0.005 | 0.000 |
 | f2l-back F2L 17 | B U B' U2 B U' B' U B U' B' | 1.664 | R' U R U2 y R U R' y' | 0.813 | 0.726 | 0.011 | 0.005 | 0.072 |
@@ -228,8 +224,8 @@ F2L applies the same ceiling against Build 94 and allows no slowdown on tied pub
 | f2l-back F2L 28 | R' U' R U' B U B' | 0.795 | U' R' U' R d' R U R' y' | 0.608 | 0.543 | 0.013 | 0.004 | 0.048 |
 | f2l-back F2L 29 | B U' B' U2 B U' B' | 1.100 | R' U' R U2 R' U' R | 0.472 | 0.464 | 0.006 | 0.002 | 0.000 |
 | f2l-back F2L 30 | B U B' U R' U' R | 0.809 | y R U R' d R' U' R | 0.626 | 0.564 | 0.010 | 0.004 | 0.048 |
-| f2l-back F2L 31 | B' R B R' B U B' | 1.132 | R' U R U y R U' R' y' | 0.761 | 0.671 | 0.013 | 0.006 | 0.072 |
-| f2l-back F2L 32 | B U' B' R B' R' B | 1.159 | y R U' R' y' U' R' U R | 0.769 | 0.672 | 0.016 | 0.009 | 0.072 |
+| f2l-back F2L 31 | B' R B R' B U B' | 1.132 | R' U R d L U' L' y | 0.765 | 0.693 | 0.018 | 0.006 | 0.048 |
+| f2l-back F2L 32 | B U' B' R B' R' B | 1.159 | y' L U' L' d' R' U R | 0.786 | 0.705 | 0.022 | 0.011 | 0.048 |
 | f2l-back F2L 33 | B U' B' U B U' B' | 1.091 | y R U' R' U R U' R' y' | 0.653 | 0.571 | 0.008 | 0.002 | 0.072 |
 | f2l-back F2L 34 | B' R B R' U B U' B' | 1.211 | R' U' R U R' U' R | 0.448 | 0.441 | 0.004 | 0.002 | 0.000 |
 | f2l-back F2L 35 | B U B' U' B U B' | 1.120 | d' R U R' U' R U R' y' | 0.659 | 0.595 | 0.011 | 0.004 | 0.048 |
@@ -345,44 +341,45 @@ F2L and the two-handed last-layer lists use independent listings before executio
 
 | Set and case | Default | total | Quickest in the model | total | Fingering of the quickest |
 | --- | --- | ---: | --- | ---: | --- |
+| oll OLL 1 | R U2 R2 F R F' U2 R' F R F' | 0.984 | R U' R2 D' r U' r' D R2 U R' | 0.883 | R (right wrist) · U' (left index flick) · R2 (right wrist) · D' (left ring push) · r (right wrist) · U' (left index flick) · r' (right wrist) · D (left ring flick) · R2 (right wrist) · U (right index flick) · R' (right wrist) |
 | oll OLL 3 | f R U R' U' f' U' F R U R' U' F' | 1.052 | M R U R' U r U2 r' U M' | 0.743 | M (left ring push) · R (right wrist) · U (right index flick) · R' (right wrist) · U (right index flick) · r (right wrist) · U2 (left index and middle) · r' (right wrist) · U (right index flick) · M' (left ring flick) |
 | oll OLL 4 | f R U R' U' f' U F R U R' U' F' | 1.080 | M' R' U' R U' r' U2 r U' M | 0.710 | M' (left ring flick) · R' (right wrist) · U' (left index flick) · R (right wrist) · U' (left index flick) · r' (right wrist) · U2 (left index and middle) · r (right wrist) · U' (left index flick) · M (right ring push) |
 | oll OLL 9 | R U R' U' R' F R2 U R' U' F' | 0.839 | M R U2 R' U' R U' R' U' M' | 0.674 | M (left ring push) · R (right wrist) · U2 (left index and middle) · R' (right wrist) · U' (left index flick) · R (right wrist) · U' (left index flick) · R' (right wrist) · U' (left index flick) · M' (right ring flick) |
-| oll OLL 10 | R U R' U R' F R F' R U2 R' | 0.830 | R' U2 R M U R' U R U' M' | 0.743 | R' (right wrist) · U2 (left index and middle) · R (right wrist) · M (left ring push) · U (right index flick) · R' (right wrist) · U (left index push) · R (right wrist) · U' (left index flick) · M' (right ring flick) |
+| oll OLL 10 | R U R' U R' F R F' R U2 R' | 0.830 | M' R' U2 R U R' U R U M | 0.721 | M' (left ring flick) · R' (right wrist) · U2 (left index and middle) · R (right wrist) · U (right index flick) · R' (right wrist) · U (left index push) · R (right wrist) · U (right index flick) · M (left ring push) |
 | oll OLL 11 | r' R2 U R' U R U2 R' U M' | 0.775 | M R U R' U R U2 R' U M' | 0.709 | M (left ring push) · R (right wrist) · U (right index flick) · R' (right wrist) · U (right index flick) · R (right wrist) · U2 (left index and middle) · R' (right wrist) · U (right index flick) · M' (left ring flick) |
 | oll OLL 17 | R U R' U R' F R F' U2 R' F R F' | 1.020 | R' F R U' M' U2 r' U' F' U R | 0.841 | R' (right wrist) · F (right index pull) · R (right wrist) · U' (left index flick) · M' (right ring flick) · U2 (left index and middle) · r' (right wrist) · U' (left index flick) · F' (right index push) · U (left index push) · R (right wrist) |
 | oll OLL 18 | r U R' U R U2 r2 U' R U' R' U2 r | 0.969 | R D r' U r D' R' U' r' U' R U M' | 0.894 | R (right wrist) · D (left ring flick) · r' (right wrist) · U (right index flick) · r (right wrist) · D' (left ring push) · R' (right wrist) · U' (left index flick) · r' (right wrist) · U' (left index flick) · R (right wrist) · U (right index flick) · M' (left ring flick) |
+| oll OLL 28 | r U R' U' r' R U R U' R' | 0.672 | M' U' M U2 M' U' M | 0.603 | M' (right ring flick) · U' (left index flick) · M (right ring push) · U2 (left index and middle) · M' (right ring flick) · U' (left index flick) · M (right ring push) |
 | oll OLL 29 | R U R' U' R U' R' F' U' F R U R' | 0.908 | U r U R' U' M2 R' F R F' M' | 0.804 | U (right index flick) · r (right wrist) · U (right index flick) · R' (right wrist) · U' (left index flick) · M2 (left ring and middle) · R' (right wrist) · F (right index pull) · R (right wrist) · F' (right index push) · M' (left ring flick) |
-| oll OLL 36 | R U R2 F' U' F U R2 U2 R' | 0.880 | R' U' R U' R' U2 F' U' F U R | 0.785 | R' (right wrist) · U' (left index flick) · R (right wrist) · U' (left index flick) · R' (right wrist) · U2 (left index and middle) · F' (right index push) · U' (left index flick) · F (right index pull) · U (left index push) · R (right wrist) |
+| oll OLL 36 | L' U' L U' L' U L U L F' L' F | 0.964 | R' U' R U' R' U2 F' U' F U R | 0.785 | R' (right wrist) · U' (left index flick) · R (right wrist) · U' (left index flick) · R' (right wrist) · U2 (left index and middle) · F' (right index push) · U' (left index flick) · F (right index pull) · U (left index push) · R (right wrist) |
 | oll OLL 39 | L F' L' U' L U F U' L' | 0.767 | R U' r' U' F' U F M' | 0.658 | R (right wrist) · U' (left index flick) · r' (right wrist) · U' (left index flick) · F' (right index push) · U (left index push) · F (right index pull) · M' (left ring flick) |
 | oll OLL 41 | R U R' U R U2 R' F R U R' U' F' | 0.942 | M' R' F' U' F U R U' M | 0.693 | M' (left ring flick) · R' (right wrist) · F' (right index push) · U' (left index flick) · F (right index pull) · U (left index push) · R (right wrist) · U' (left index flick) · M (right ring push) |
 | oll OLL 42 | R' U' R U' R' U2 R F R U R' U' F' | 0.911 | M U F R U R' U' F' M' | 0.729 | M (left ring push) · U (right index flick) · F (left index push) · R (right wrist) · U (right index flick) · R' (right wrist) · U' (left index flick) · F' (right index push) · M' (left ring flick) |
+| oll OLL 44 | f R U R' U' f' | 0.562 | F U R U' R' F' | 0.497 | F (left index push) · U (right index flick) · R (right wrist) · U' (left index flick) · R' (right wrist) · F' (right index push) |
 | pll E | x' R U' R' D R U R' D' R U R' D R U' R' D' x | 1.187 | R' F R U R' U' D' R' D F' D' R U D R | 1.085 | R' (start thumb on top, right wrist) · F (left index push) · R (right wrist) · U (right index flick) · R' (right wrist) · U' (left index flick) · D' (right ring flick) · R' (right wrist) · D (left ring flick) · F' (right index push) · D' (left ring push) · R (right wrist) · U (right index flick) · D (left ring flick) · R (right wrist) |
-| pll Ga | R2 u R' U R' U' R u' R2 F' U F | 1.208 | r U2 R U' r' F U R' U' F' r U' r' | 1.050 | r (start thumb under, right wrist) · U2 (left index and middle) · R (right wrist) · U' (left index flick) · r' (right wrist) · F (left index push) · U (right index flick) · R' (right wrist) · U' (left index flick) · F' (right index push) · r (right wrist) · U' (left index flick) · r' (right wrist) |
-| pll Gb | D R' U' R U D' R2 U R' U R U' R U' R2 | 1.178 | r U r' F U R U' F' r U R' U2 r' | 1.079 | r (start thumb under, right wrist) · U (right index flick) · r' (right wrist) · F (right index pull) · U (left index push) · R (right wrist) · U' (left index flick) · F' (right index push) · r (right wrist) · U (right index flick) · R' (right wrist) · U2 (left index and middle) · r' (right wrist) |
+| pll Ga | R2 U R' U R' U' R U' R2 U' D R' U R D' | 1.177 | r U2 R U' r' F U R' U' F' r U' r' | 1.050 | r (start thumb under, right wrist) · U2 (left index and middle) · R (right wrist) · U' (left index flick) · r' (right wrist) · F (left index push) · U (right index flick) · R' (right wrist) · U' (left index flick) · F' (right index push) · r (right wrist) · U' (left index flick) · r' (right wrist) |
+| pll Gb | R' U' R U D' R2 U R' U R U' R U' R2 D | 1.199 | r U r' F U R U' F' r U R' U2 r' | 1.079 | r (start thumb under, right wrist) · U (right index flick) · r' (right wrist) · F (right index pull) · U (left index push) · R (right wrist) · U' (left index flick) · F' (right index push) · r (right wrist) · U (right index flick) · R' (right wrist) · U2 (left index and middle) · r' (right wrist) |
 | pll Jb | R U R' F' R U R' U' R' F R2 U' R' | 1.012 | R U' F U' R' U' R U F' U2 R' | 0.883 | R (start thumb under, right wrist) · U' (left index flick) · F (right index pull) · U' (left index flick) · R' (right wrist) · U' (left index flick) · R (right wrist) · U (left index push) · F' (right index push) · U2 (left index and middle) · R' (right wrist) |
 | pll Na | R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R' | 1.502 | L U' R U2 r' F M' U' R U2 r' F l' | 1.261 | L (start thumb on top, left wrist) · U' (left index flick) · R (take the hold over, right wrist) · U2 (left index and middle) · r' (right wrist) · F (right index pull) · M' (left ring flick) · U' (left index flick) · R (right wrist) · U2 (left index and middle) · r' (right wrist) · F (right index pull) · l' (take the hold over, left wrist) |
-| pll V | y F' U F' U' R' F' R2 U' R' U R' F R F y' | 1.456 | R' U R U' R' f' U' R U2 R' U' R U' R' f R | 1.182 | R' (start thumb on top, right wrist) · U (right index flick) · R (right wrist) · U' (left index flick) · R' (right wrist) · f' (right index push) · U' (left index flick) · R (right wrist) · U2 (left index and middle) · R' (right wrist) · U' (left index flick) · R (right wrist) · U' (left index flick) · R' (right wrist) · f (left index push) · R (right wrist) |
 | coll Pi 2 | R U R' U' R' F R2 U R' U' R U R' U' F' | 1.067 | R U2 R' U' R U R' U2 r' F R F' M' | 0.984 | R (right wrist) · U2 (left index and middle) · R' (right wrist) · U' (left index flick) · R (right wrist) · U (right index flick) · R' (right wrist) · U2 (left index and middle) · r' (right wrist) · F (right index pull) · R (right wrist) · F' (right index push) · M' (left ring flick) |
 | coll Pi 4 | R U' r' F R' F r U r' F r | 0.894 | U2 r' F R F' r U' R' U' R U' R' | 0.793 | U2 (left index and middle) · r' (right wrist) · F (right index pull) · R (right wrist) · F' (right index push) · r (right wrist) · U' (left index flick) · R' (right wrist) · U' (left index flick) · R (right wrist) · U' (left index flick) · R' (right wrist) |
 | coll Pi 5 | F U R U' R' U R U' R2 F' R U R U' R' | 1.075 | R' U2 R U R' U' R U F R' U R U' F' | 0.986 | R' (right wrist) · U2 (left index and middle) · R (right wrist) · U (right index flick) · R' (right wrist) · U' (left index flick) · R (right wrist) · U (right index flick) · F (left index push) · R' (right wrist) · U (left index push) · R (right wrist) · U' (left index flick) · F' (right index push) |
 | coll L 1 | R U R' U R U' R' U R U' R' U R U2 R' | 0.949 | R U' R' L' U2 L U L' U L R U2 R' | 0.854 | R (right wrist) · U' (left index flick) · R' (right wrist) · L' (left wrist) · U2 (right index and middle) · L (left wrist) · U (right index flick) · L' (left wrist) · U (right index flick) · L (left wrist) · R (right wrist) · U2 (left index and middle) · R' (right wrist) |
-| coll S 2 | L' U2 L U2 R U' L' U L R' | 0.885 | r' F2 r U2 R U' r' F M' | 0.809 | r' (right wrist) · F2 (right index and middle pull) · r (right wrist) · U2 (left index and middle) · R (right wrist) · U' (left index flick) · r' (right wrist) · F (left index push) · M' (right ring flick) |
+| coll S 2 | L' U2 L U2 R U' L' U L R' | 0.885 | R' U2 R U F R' U R U' F' | 0.761 | R' (right wrist) · U2 (left index and middle) · R (right wrist) · U (right index flick) · F (left index push) · R' (right wrist) · U (left index push) · R (right wrist) · U' (left index flick) · F' (right index push) |
 | coll AS 2 | U' R L' U' L U R' U2 L' U2 L | 0.899 | F U R' U' R F' U' R' U2 R | 0.748 | F (left index push) · U (right index flick) · R' (right wrist) · U' (left index flick) · R (right wrist) · F' (right index push) · U' (left index flick) · R' (right wrist) · U2 (left index and middle) · R (right wrist) |
 | coll AS 3 | R' U' R U' R2 D' R U2 R' D R2 | 0.906 | R U2 R' U2 r' F R F' M' | 0.754 | R (right wrist) · U2 (left index and middle) · R' (right wrist) · U2 (left index and middle) · r' (right wrist) · F (right index pull) · R (right wrist) · F' (right index push) · M' (left ring flick) |
 | f2l F2L 4 | y' R2 U2 R U R' U R2 y | 0.854 | U2 R U' R' U r U' R' U R U r' | 0.706 | U2 (left index and middle) · R (right wrist) · U' (left index flick) · R' (right wrist) · U (right index flick) · r (right wrist) · U' (left index flick) · R' (right wrist) · U (right index flick) · R (right wrist) · U (right index flick) · r' (right wrist) |
 | f2l F2L 6 | y' R' U' R U' R' U R y | 0.661 | U2 r U' r' U2 r U r' | 0.525 | U2 (left index and middle) · r (right wrist) · U' (left index flick) · r' (right wrist) · U2 (left index and middle) · r (right wrist) · U (right index flick) · r' (right wrist) |
 | f2l F2L 8 | y' R' U2 R U' R' U R y | 0.699 | M' U R U2 R' U' R U r' | 0.644 | M' (left ring flick) · U (right index flick) · R (right wrist) · U2 (left index and middle) · R' (right wrist) · U' (left index flick) · R (right wrist) · U (right index flick) · r' (right wrist) |
+| f2l F2L 9 | R U' R' U R U' R' U2 R U' R' | 0.694 | d R' U2 R d' R U R' | 0.641 | d (right index flick) · R' (right wrist) · U2 (left index and middle) · R (right wrist) · d' (left index flick) · R (right wrist) · U (right index flick) · R' (right wrist) |
 | f2l F2L 10 | y' R' U R y | 0.451 | U r U R' U' M | 0.416 | U (right index flick) · r (right wrist) · U (right index flick) · R' (right wrist) · U' (left index flick) · M (right ring push) |
 | f2l F2L 12 | R U' R' U2 F' U' F | 0.675 | U M' U R U' r' U' R U R' | 0.606 | U (right index flick) · M' (left ring flick) · U (right index flick) · R (right wrist) · U' (left index flick) · r' (right wrist) · U' (left index flick) · R (right wrist) · U (right index flick) · R' (right wrist) |
 | f2l F2L 14 | y' R' U2 R U2 R' U R y | 0.737 | U2 R U' R' r U' R' U R U r' | 0.655 | U2 (left index and middle) · R (right wrist) · U' (left index flick) · R' (right wrist) · r (right wrist) · U' (left index flick) · R' (right wrist) · U (right index flick) · R (right wrist) · U (right index flick) · r' (right wrist) |
 | f2l F2L 16 | y' R' U' R U2 R' U R y | 0.699 | U2 r U' R' U R U r' | 0.482 | U2 (left index and middle) · r (right wrist) · U' (left index flick) · R' (right wrist) · U (right index flick) · R (right wrist) · U (right index flick) · r' (right wrist) |
 | f2l F2L 17 | R U R' U2 R U' R' U R U' R' | 0.713 | M U r U' r' U' M' | 0.552 | M (left ring push) · U (right index flick) · r (right wrist) · U' (left index flick) · r' (right wrist) · U' (left index flick) · M' (right ring flick) |
-| f2l F2L 22 | d R' U' R U' R' U' R y | 0.632 | U' r U R' U' M R U' R' | 0.568 | U' (left index flick) · r (right wrist) · U (right index flick) · R' (right wrist) · U' (left index flick) · M (left ring push) · R (right wrist) · U' (left index flick) · R' (right wrist) |
-| f2l F2L 25 | R U R' U' R U R' U' R U R' | 0.700 | U2 R d' R U R' d R' | 0.614 | U2 (left index and middle) · R (right wrist) · d' (left index flick) · R (right wrist) · U (right index flick) · R' (right wrist) · d (right index flick) · R' (right wrist) |
+| f2l F2L 25 | U R U' R' U R U' R' U R U' R' | 0.668 | U2 R d' R U R' d R' | 0.614 | U2 (left index and middle) · R (right wrist) · d' (left index flick) · R (right wrist) · U (right index flick) · R' (right wrist) · d (right index flick) · R' (right wrist) |
 | f2l F2L 30 | R U R' d R' U' R y | 0.621 | U2 M' U R U' r' R U' R' | 0.550 | U2 (right index and middle) · M' (left ring flick) · U (right index flick) · R (right wrist) · U' (left index flick) · r' (right wrist) · R (right wrist) · U' (left index flick) · R' (right wrist) |
 | f2l F2L 32 | R U' R' F R' F' R | 0.659 | R U' M' U R' U' M | 0.554 | R (right wrist) · U' (left index flick) · M' (left ring flick) · U (right index flick) · R' (right wrist) · U' (left index flick) · M (right ring push) |
-| f2l F2L 34 | d R' U' R U R' U' R y | 0.645 | R U' R' F' U' F | 0.591 | R (right wrist) · U' (left index flick) · R' (right wrist) · F' (right index push) · U' (left index flick) · F (right index pull) |
 | f2l F2L 37 | y' R' U R d' R U2 R' U2 R U' R' | 0.909 | U2 R U' R' U' R U' M' U' R' U R U r' | 0.833 | U2 (left index and middle) · R (right wrist) · U' (left index flick) · R' (right wrist) · U' (left index flick) · R (right wrist) · U' (left index flick) · M' (right ring flick) · U' (left index flick) · R' (right wrist) · U (right index flick) · R (right wrist) · U (right index flick) · r' (right wrist) |
 | f2l F2L 38 | y' R' U R U' R' U2 R U' R' U R y | 0.922 | R U' R' U' R U R' U2 R U' R' | 0.700 | R (right wrist) · U' (left index flick) · R' (right wrist) · U' (left index flick) · R (right wrist) · U (right index flick) · R' (right wrist) · U2 (left index and middle) · R (right wrist) · U' (left index flick) · R' (right wrist) |
 | f2l F2L 39 | R U' R' U' R U' R' d R' U' R y | 0.811 | r U' r' U2 r U r' R U R' | 0.718 | r (right wrist) · U' (left index flick) · r' (right wrist) · U2 (left index and middle) · r (right wrist) · U (right index flick) · r' (right wrist) · R (right wrist) · U (right index flick) · R' (right wrist) |
@@ -397,7 +394,7 @@ F2L and the two-handed last-layer lists use independent listings before executio
 | f2l-left F2L 39 | L' U L U L' U L d' L U L' y' | 0.988 | F R U2 R' F' L' U' L | 0.889 | F (left index push) · R (right wrist) · U2 (left index and middle) · R' (right wrist) · F' (right index push) · L' (take the hold over, left wrist) · U' (left index flick) · L (left wrist) |
 | f2l-left F2L 41 | y' R U' R' U' R U' R' d R' U' R y2 | 0.973 | F U' F U R U' R' F2 | 0.856 | F (start thumb under, right index pull) · U' (left index flick) · F (right index pull) · U (left index push) · R (right wrist) · U' (left index flick) · R' (right wrist) · F2 (right index and middle pull) |
 | f2l-back-left F2L 1 | y R2 U2 R U R' U R2 y' | 0.854 | U2 r U R' U R U2 B r' | 0.737 | U2 (left index and middle) · r (right wrist) · U (right index flick) · R' (right wrist) · U (right index flick) · R (right wrist) · U2 (left index and middle) · B (right ring pull) · r' (right wrist) |
-| f2l-back-left F2L 12 | y R' U R y' U2 L U L' | 0.855 | M' U l U' l' U' M | 0.671 | M' (left ring flick) · U (right index flick) · l (left wrist) · U' (right index push) · l' (left wrist) · U' (left index flick) · M (right ring push) |
+| f2l-back-left F2L 12 | y' L' U L U2 y L U L' | 0.893 | M' U l U' l' U' M | 0.671 | M' (left ring flick) · U (right index flick) · l (left wrist) · U' (right index push) · l' (left wrist) · U' (left index flick) · M (right ring push) |
 | f2l-back-left F2L 17 | L U' L' U2 y R' U' R y' | 0.856 | S' d' r' U r d S | 0.773 | S' (right index on the slice) · d' (left index flick) · r' (right wrist) · U (left index push) · r (right wrist) · d (right index flick) · S (left index on the slice) |
 | f2l-back-left F2L 21 | y R' U' R U2 R' U R y' | 0.699 | U2 l U' L' U L U l' | 0.636 | U2 (right index and middle) · l (left wrist) · U' (right index push) · L' (left wrist) · U (right index flick) · L (left wrist) · U (right index flick) · l' (left wrist) |
 | f2l-back-left F2L 25 | L U L' U' L U L' U' L U L' | 0.854 | U2 L d' L U L' d L' | 0.712 | U2 (right index and middle) · L (left wrist) · d' (left index flick) · L (left wrist) · U (right index flick) · L' (left wrist) · d (right index flick) · L' (left wrist) |
@@ -406,6 +403,7 @@ F2L and the two-handed last-layer lists use independent listings before executio
 | f2l-back-left F2L 31 | L U' L' d' R' U R y' | 0.766 | U L U' M U L' U' M' | 0.609 | U (right index flick) · L (left wrist) · U' (right index push) · M (left index pull) · U (right index flick) · L' (left wrist) · U' (left index flick) · M' (right ring flick) |
 | f2l-back-left F2L 39 | y' L' U L U L' U L d' L U L' | 0.994 | y r' U r U2 r' U' r R' U' R y' | 0.908 | y (turn the cube) · r' (right wrist) · U (right index flick) · r (right wrist) · U2 (left index and middle) · r' (right wrist) · U' (left index flick) · r (right wrist) · R' (right wrist) · U' (left index flick) · R (right wrist) · y' (turn the cube) |
 | f2l-back F2L 1 | y R2 U2 R' U' R U' R2 y' | 0.811 | U2 R' U R U' r' U R U' R' U' r | 0.722 | U2 (left index and middle) · R' (right wrist) · U (left index push) · R (right wrist) · U' (left index flick) · r' (right wrist) · U (left index push) · R (right wrist) · U' (left index flick) · R' (right wrist) · U' (left index flick) · r (right wrist) |
+| f2l-back F2L 4 | U R' U R U R' U R U' R' U R | 0.738 | R U2 R' U' R U' R2 U' R | 0.638 | R (right wrist) · U2 (left index and middle) · R' (right wrist) · U' (left index flick) · R (right wrist) · U' (left index flick) · R2 (right wrist) · U' (left index flick) · R (right wrist) |
 | f2l-back F2L 7 | y R U R' U R U' R' y' | 0.672 | U2 r' U r U2 r' U' r | 0.537 | U2 (left index and middle) · r' (right wrist) · U (left index push) · r (right wrist) · U2 (left index and middle) · r' (right wrist) · U' (left index flick) · r (right wrist) |
 | f2l-back F2L 12 | R' U' R U2 R' U R U' R' U R | 0.742 | M' U' r' U r U M | 0.574 | M' (right ring flick) · U' (left index flick) · r' (right wrist) · U (left index push) · r (right wrist) · U (right index flick) · M (left ring push) |
 | f2l-back F2L 15 | y R U R' U R U R' y' | 0.691 | U2 R' U R d' R U R' y' | 0.636 | U2 (left index and middle) · R' (right wrist) · U (left index push) · R (right wrist) · d' (left index flick) · R (right wrist) · U (right index flick) · R' (right wrist) · y' (turn the cube) |
@@ -414,8 +412,8 @@ F2L and the two-handed last-layer lists use independent listings before executio
 | f2l-back F2L 21 | y R U R' U2 R U' R' y' | 0.697 | U2 r' U R U' R' U' r | 0.481 | U2 (left index and middle) · r' (right wrist) · U (left index push) · R (right wrist) · U' (left index flick) · R' (right wrist) · U' (left index flick) · r (right wrist) |
 | f2l-back F2L 23 | y R U2 R' U2 R U' R' y' | 0.716 | U r U2 R2 U' R2 U' r' | 0.614 | U (right index flick) · r (right wrist) · U2 (left index and middle) · R2 (right wrist) · U' (left index flick) · R2 (right wrist) · U' (left index flick) · r' (right wrist) |
 | f2l-back F2L 25 | U' R' U R U' R' U R U' R' U R | 0.719 | U2 R' d R' U' R d' R | 0.592 | U2 (left index and middle) · R' (right wrist) · d (right index flick) · R' (right wrist) · U' (left index flick) · R (right wrist) · d' (left index flick) · R (right wrist) |
-| f2l-back F2L 31 | R' U R U y R U' R' y' | 0.761 | U' R' U M U' R U M' | 0.550 | U' (left index flick) · R' (right wrist) · U (left index push) · M (right index pull) · U' (left index flick) · R (right wrist) · U (right index flick) · M' (left ring flick) |
-| f2l-back F2L 32 | y R U' R' y' U' R' U R | 0.769 | U' R U R U R U' R' U' R' | 0.689 | U' (left index flick) · R (right wrist) · U (right index flick) · R (right wrist) · U (left index push) · R (regrip to home meanwhile, right wrist) · U' (left index flick) · R' (right wrist) · U' (left index flick) · R' (right wrist) |
+| f2l-back F2L 31 | R' U R d L U' L' y | 0.765 | U' R' U M U' R U M' | 0.550 | U' (left index flick) · R' (right wrist) · U (left index push) · M (right index pull) · U' (left index flick) · R (right wrist) · U (right index flick) · M' (left ring flick) |
+| f2l-back F2L 32 | y' L U' L' d' R' U R | 0.786 | U' R U R U R U' R' U' R' | 0.689 | U' (left index flick) · R (right wrist) · U (right index flick) · R (right wrist) · U (left index push) · R (regrip to home meanwhile, right wrist) · U' (left index flick) · R' (right wrist) · U' (left index flick) · R' (right wrist) |
 | f2l-back F2L 37 | R' U R d' R U2 R' U2 R U' R' y' | 0.903 | R' U R r U2 R2 U' R2 U' r' | 0.817 | R' (right wrist) · U (left index push) · R (right wrist) · r (right wrist) · U2 (left index and middle) · R2 (right wrist) · U' (left index flick) · R2 (right wrist) · U' (left index flick) · r' (right wrist) |
 | f2l-back F2L 39 | y R U' R' U' R U' R' d R' U' R | 0.817 | R' U R r' U r U2 r' U' r | 0.741 | R' (right wrist) · U (left index push) · R (right wrist) · r' (right wrist) · U (left index push) · r (right wrist) · U2 (left index and middle) · r' (right wrist) · U' (left index flick) · r (right wrist) |
 | f2l-back F2L 40 | y R U' R' U R U2 R' U R U' R' y' | 0.914 | R' U' R U R' U2 R U R' U' R | 0.710 | R' (right wrist) · U' (left index flick) · R (right wrist) · U (right index flick) · R' (right wrist) · U2 (left index and middle) · R (right wrist) · U (right index flick) · R' (right wrist) · U' (left index flick) · R (right wrist) |

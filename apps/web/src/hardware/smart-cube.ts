@@ -1,21 +1,37 @@
-import { fitGanClock, type GanTime } from "@cubehaus/hardware";
+import {
+  decodeTurns,
+  encodeTurns,
+  type Rotation,
+  type TurnStream,
+} from "@cubehaus/core";
+import { cubeState, isSolved } from "@cubehaus/cube";
+import {
+  clockRate,
+  type GanGyro,
+  type GanTime,
+  ganOffsets,
+} from "@cubehaus/hardware";
 import type { KPattern } from "cubing/kpuzzle";
 import { inPhoneApp } from "../phone-app";
 import type { GanOptions } from "./gan-cube";
+import { createGrip } from "./grip";
 
 export type CubeReading =
   | { phase: "setup"; next?: string }
-  | { phase: "ready" | "running" | "invalid" }
+  | { phase: "ready" | "invalid" }
+  /** `away`: the radio is gone and being called back, the solve goes on. */
+  | { phase: "running"; away?: true }
   | {
       phase: "done";
       ms: number;
+      turnStream?: string;
       timingQuality?: "cube-clock";
       moves: readonly string[];
       offsets: readonly number[];
     };
 
 const faceTurn = /^[URFDLB]2?'?$/;
-function same(a: KPattern, b: KPattern) {
+export function same(a: KPattern, b: KPattern) {
   return ["CORNERS", "EDGES"].every((key) => {
     const actual = a.patternData[key],
       target = b.patternData[key];
@@ -71,16 +87,10 @@ export function cubeAttempt(initial: KPattern, scramble: string) {
   let previous = -Infinity;
   const moves: string[] = [];
   const offsets: number[] = [];
-  const samples: GanTime[] = [];
   return {
     read: () => current,
     position: () => trace?.join(" "),
-    move(
-      token: string,
-      at: number,
-      reported?: KPattern,
-      gan?: GanTime,
-    ): CubeReading {
+    move(token: string, at: number, reported?: KPattern): CubeReading {
       if (current.phase === "done" || current.phase === "invalid")
         return current;
       if (
@@ -102,22 +112,11 @@ export function cubeAttempt(initial: KPattern, scramble: string) {
       if (current.phase === "setup") return update(setup());
       start ??= at;
       moves.push(token);
-      if (gan) samples.push(gan);
       offsets.push(Math.round(at - start));
       if (!same(state, solved)) return update({ phase: "running" });
-      const fitted =
-        samples.length === moves.length ? fitGanClock(samples) : undefined;
-      const ms = (fitted ?? offsets).at(-1) ?? 0;
+      const ms = offsets.at(-1) ?? 0;
       current =
-        ms > 0
-          ? {
-              phase: "done",
-              ms,
-              moves,
-              offsets: fitted ?? offsets,
-              ...(fitted ? { timingQuality: "cube-clock" as const } : {}),
-            }
-          : { phase: "invalid" };
+        ms > 0 ? { phase: "done", ms, moves, offsets } : { phase: "invalid" };
       return current;
     },
   };
@@ -125,12 +124,17 @@ export function cubeAttempt(initial: KPattern, scramble: string) {
 
 export type Stream = EventTarget & {
   name(): string | undefined;
+  tag?: TurnStream["device"];
+  oriented?(): boolean;
+  gyroListener?(listen: (sample: GanGyro & { hostMs: number }) => void): void;
   disconnect(): void;
   getPattern(): Promise<KPattern>;
   addAlgLeafListener(
     listener: (event: {
       latestAlgLeaf: { toString(): string };
       timeStamp: number;
+      arrival?: number;
+      recovered?: boolean;
       gan?: GanTime;
       pattern?: KPattern;
     }) => void,
@@ -138,61 +142,116 @@ export type Stream = EventTarget & {
   stopTrackingMoves?(): void;
 };
 
-export async function attachCube(
-  device: Stream,
-  scramble: string,
-  onReading: (value: CubeReading) => void,
-  signal: AbortSignal,
-) {
+export type TurnPacket = {
+  move: string;
+  at: number;
+  host: number;
+  clock?: GanTime;
+  recovered: boolean;
+};
+type Consumer = {
+  move(packet: TurnPacket, position: KPattern): void;
+  rotate(move: string, at: number): void;
+  lost(): void;
+  aborted?(): void;
+  /** The radio is gone and being called back; the turns missed may still come. */
+  paused?(): void;
+  resumed?(): void;
+};
+export type CubeFeed = Awaited<ReturnType<typeof trackCube>>;
+
+// A single notification subscription follows the physical position even
+// between attempts. Practice can hand this connection back to the timer.
+export async function trackCube(device: Stream, signal: AbortSignal) {
   let closed = false;
-  const lost = () => {
-    if (closed) return;
-    disconnect();
-    onReading({ phase: "invalid" });
-  };
+  let consumer: Consumer | undefined;
+  const grip = createGrip();
+  const clock = clockRate();
+  const paused = () => !closed && consumer?.paused?.();
+  const resumed = () => !closed && consumer?.resumed?.();
   function disconnect() {
     if (closed) return;
     closed = true;
-    signal.removeEventListener("abort", disconnect);
+    signal.removeEventListener("abort", abort);
     device.removeEventListener("disconnect", lost);
+    device.removeEventListener("paused", paused);
+    device.removeEventListener("resumed", resumed);
     try {
       device.stopTrackingMoves?.();
     } finally {
       device.disconnect();
     }
   }
-  signal.addEventListener("abort", disconnect, { once: true });
+  function lost() {
+    if (closed) return;
+    disconnect();
+    consumer?.lost();
+  }
+  function abort() {
+    disconnect();
+    consumer?.aborted?.();
+  }
+  signal.addEventListener("abort", abort, { once: true });
   device.addEventListener("disconnect", lost);
+  device.addEventListener("paused", paused);
+  device.addEventListener("resumed", resumed);
   try {
     signal.throwIfAborted();
     let position = await device.getPattern();
     signal.throwIfAborted();
     if (closed) throw new Error("Disconnected");
-    let run = cubeAttempt(position, scramble);
+    let previous = -Infinity;
+    device.gyroListener?.(({ quaternion, hostMs }) => {
+      if (closed) return;
+      const move = grip.sample(quaternion);
+      if (move) consumer?.rotate(move, hostMs);
+    });
     device.addAlgLeafListener((event) => {
       if (closed) return;
-      const token = event.latestAlgLeaf.toString();
-      const before = run.read().phase;
-      const next = run.move(token, event.timeStamp, event.pattern, event.gan);
-      if (next.phase === "invalid" || !faceTurn.test(token)) {
+      const move = event.latestAlgLeaf.toString().replace(/2'$/, "2"),
+        at = event.timeStamp;
+      const host = event.arrival ?? event.gan?.hostMs ?? at;
+      if (
+        !faceTurn.test(move) ||
+        !Number.isFinite(at) ||
+        !Number.isFinite(host) ||
+        at < previous
+      ) {
         lost();
         return;
       }
-      position = event.pattern ?? position.applyMove(token);
-      if (next.phase !== before || next.phase === "setup") onReading(next);
+      previous = at;
+      position = position.applyMove(move);
+      if (event.pattern && !same(position, event.pattern)) {
+        lost();
+        return;
+      }
+      if (event.gan) clock.add(event.gan);
+      consumer?.move(
+        {
+          move,
+          at,
+          host,
+          ...(event.gan ? { clock: event.gan } : {}),
+          recovered: event.recovered ?? event.gan?.hostMs === null,
+        },
+        position,
+      );
     });
-    onReading(run.read());
     return {
-      position: () => run.position(),
-      refresh() {
-        if (!closed && run.read().phase === "setup") onReading(run.read());
-      },
-      name: device.name() ?? "3×3",
+      tag:
+        device.tag ??
+        (device.name()?.startsWith("Gi")
+          ? ("giiker" as const)
+          : ("other" as const)),
+      position: () => position,
+      oriented: () => device.oriented?.() ?? false,
+      rate: () => clock.rate,
+      recentre: grip.recentre,
       disconnect,
-      reset(next: string) {
-        if (closed) return;
-        run = cubeAttempt(position, next);
-        onReading(run.read());
+      listen(next: Consumer) {
+        consumer = next;
+        if (closed) next.lost();
       },
     };
   } catch (error) {
@@ -201,12 +260,163 @@ export async function attachCube(
   }
 }
 
-export async function connectCube(
+/**
+ * The turns of one attempt and the official time they give, the same on the main timer
+ * and in the practice room. The time runs from the first turn to the last by the cube's
+ * clock, at the rate that clock keeps beside the app's (`clockRate`); a cube without a
+ * clock is timed by when its turns arrive. A first or last turn that came without its
+ * own time is not guessed at: the app's clock decides, from when it learned of the first
+ * to when it learned of the last, and the solve is marked `estimated`.
+ */
+export function recordTurns(
+  device: TurnStream["device"],
+  rate: () => number = () => 1,
+) {
+  const turns: TurnPacket[] = [],
+    moves: string[] = [],
+    rotations: Rotation[] = [];
+  function timed() {
+    const first = turns[0],
+      last = turns.at(-1);
+    if (!first || !last) return { ms: 0, offsets: [] };
+    const clocks = turns.flatMap((turn) => turn.clock ?? []);
+    const offsets = clocks.length
+      ? ganOffsets(clocks, rate())
+      : turns.map((turn) => Math.round(turn.at - first.at));
+    const ms = offsets.at(-1) as number;
+    if (!first.recovered && !last.recovered) return { ms, offsets };
+    // Never less than the turns that did come with a time.
+    const late = Math.max(0, Math.round(last.host - first.host) - ms);
+    return {
+      ms: ms + late,
+      offsets: offsets.map((offset, i) =>
+        i === turns.length - 1 || (i > 0 && first.recovered && !last.recovered)
+          ? offset + late
+          : offset,
+      ),
+      quality: "estimated" as const,
+    };
+  }
+  return {
+    add(turn: TurnPacket, move = turn.move) {
+      if (turns.length >= 1000) return false;
+      if (turns[0] && !!turn.clock !== !!turns[0].clock) return false;
+      turns.push(turn);
+      moves.push(move);
+      return true;
+    },
+    rotate(move: string, at: number) {
+      const [first] = turns;
+      if (!first || rotations.length >= 1000) return;
+      const ms = Math.round(at - first.host);
+      if (ms >= (rotations.at(-1)?.ms ?? 0)) rotations.push({ move, ms });
+    },
+    timed,
+    /** `whole` once the last turn solved the cube. */
+    stream(whole: boolean) {
+      if (!turns.length) return;
+      const { ms, offsets, quality } = timed();
+      return encodeTurns({
+        device,
+        clock: turns[0]?.clock ? "cube-clock" : "arrival",
+        ...(whole
+          ? quality
+            ? { quality }
+            : {}
+          : { quality: "interrupted" as const }),
+        recovered: turns.filter((turn) => turn.recovered).length,
+        moves,
+        offsets,
+        rotations: rotations.filter((r) => r.ms <= ms),
+      });
+    },
+  };
+}
+
+export async function attachCube(
+  device: Stream,
   scramble: string,
   onReading: (value: CubeReading) => void,
   signal: AbortSignal,
-  gan?: GanOptions,
 ) {
+  const feed = await trackCube(device, signal);
+  let trace = recordTurns(feed.tag, feed.rate);
+  // Turns missed while the radio was gone. The end of a solve among them has no time.
+  let missed = false;
+  try {
+    let run = cubeAttempt(feed.position(), scramble);
+    feed.listen({
+      lost: () => onReading({ phase: "invalid" }),
+      paused() {
+        missed = true;
+        // Only a running solve is worth waiting for: elsewhere the loss is said at once.
+        if (run.read().phase === "running") {
+          onReading({ phase: "running", away: true });
+          return;
+        }
+        feed.disconnect();
+        onReading({ phase: "invalid" });
+      },
+      resumed() {
+        if (run.read().phase === "running") onReading({ phase: "running" });
+      },
+      rotate: (move, at) => trace.rotate(move, at),
+      move(turn, position) {
+        const before = run.read().phase;
+        if (!turn.recovered) missed = false;
+        if (before === "ready" || before === "running") trace.add(turn);
+        const next = run.move(turn.move, turn.at, position);
+        if (
+          next.phase === "invalid" ||
+          (next.phase === "done" && before !== "done" && missed)
+        ) {
+          feed.disconnect();
+          onReading({ phase: "invalid" });
+          return;
+        }
+        if (next.phase === "done" && before !== "done") {
+          const { ms, offsets, quality } = trace.timed();
+          const turnStream = trace.stream(true);
+          onReading({
+            ...next,
+            ms,
+            offsets,
+            ...(turnStream ? { turnStream } : {}),
+            // A time the app's clock decided is never called the cube's.
+            ...(turn.clock && !quality
+              ? { timingQuality: "cube-clock" as const }
+              : {}),
+          });
+        } else if (next.phase !== before || next.phase === "setup")
+          onReading(next);
+      },
+    });
+    onReading(run.read());
+    return {
+      feed,
+      position: () => run.position(),
+      refresh() {
+        if (run.read().phase === "setup") onReading(run.read());
+      },
+      name: device.name() ?? "3×3",
+      disconnect: feed.disconnect,
+      reset(next: string) {
+        trace = recordTurns(feed.tag, feed.rate);
+        missed = false;
+        run = cubeAttempt(feed.position(), next);
+        onReading(run.read());
+      },
+    };
+  } catch (error) {
+    feed.disconnect();
+    throw error;
+  }
+}
+
+export async function openCube(
+  signal: AbortSignal,
+  gan?: GanOptions,
+): Promise<Stream> {
   if (gan) {
     const [{ ganStream }, { webDevice }, { nativeBluetooth }] =
       await Promise.all([
@@ -219,21 +429,61 @@ export async function connectCube(
       signal,
       "i4",
     );
-    return attachCube(ganStream(device, gan), scramble, onReading, signal);
+    return ganStream(device, gan);
   }
   if (inPhoneApp()) {
     const [{ nativeGiiKer }, { BleClient }] = await Promise.all([
       import("./native-smart-cube"),
       import("@capacitor-community/bluetooth-le"),
     ]);
-    return attachCube(
-      await nativeGiiKer(signal, BleClient),
-      scramble,
-      onReading,
-      signal,
-    );
+    return nativeGiiKer(signal, BleClient);
   }
   const { connectSmartPuzzle } = await import("cubing/bluetooth");
   signal.throwIfAborted();
-  return attachCube(await connectSmartPuzzle(), scramble, onReading, signal);
+  return connectSmartPuzzle();
+}
+
+export async function connectCube(
+  scramble: string,
+  onReading: (value: CubeReading) => void,
+  signal: AbortSignal,
+  gan?: GanOptions,
+) {
+  return attachCube(await openCube(signal, gan), scramble, onReading, signal);
+}
+
+/**
+ * The turns of a solve for its analysis, or nothing where they are not the whole of it:
+ * what was typed for the solve, or its scramble, is then all there is to speak of.
+ */
+export function traceFor({
+  scramble,
+  turnStream,
+}: {
+  scramble: string;
+  turnStream?: string | undefined;
+}): import("@cubehaus/coach").Trace | null {
+  const stream = decodeTurns(turnStream);
+  if (!stream || !turnStream || stream.moves.length < 2) return null;
+  const ms = stream.offsets.at(-1);
+  if (
+    !ms ||
+    stream.quality === "interrupted" ||
+    !scramble
+      .trim()
+      .split(/\s+/)
+      .every((move) => faceTurn.test(move)) ||
+    !isSolved(cubeState(3, `${scramble} ${stream.moves.join(" ")}`))
+  )
+    return null;
+  return {
+    scramble,
+    moves: stream.moves,
+    offsets: stream.offsets,
+    ms,
+    turnStream,
+    ...(stream.clock === "cube-clock" && !stream.quality
+      ? { timingQuality: stream.clock }
+      : {}),
+  };
 }

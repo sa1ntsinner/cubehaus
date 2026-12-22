@@ -98,10 +98,12 @@ describe("the last-layer drills' short setups", () => {
         .join(" ");
     for (const c of [...PLL, ...OLL, ...COLL]) {
       const setups = new Set(LL_SETUPS[c.id]);
-      for (const a of c.algs) {
-        const undone = invert(a.moves).replace(/^(U2?'? )+|( U2?'?)+$/g, "");
-        expect(setups.has(undone), `${c.label}: ${a.moves}`).toBe(false);
-      }
+      // One a person saved long ago counts too, under any spelling.
+      for (const a of [...c.algs, ...(c.retiredAlgs ?? [])])
+        for (const moves of [a.moves, ...(a.aliases ?? [])]) {
+          const undone = invert(moves).replace(/^(U2?'? )+|( U2?'?)+$/g, "");
+          expect(setups.has(undone), `${c.label}: ${moves}`).toBe(false);
+        }
     }
   });
 

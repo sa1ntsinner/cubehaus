@@ -20,7 +20,7 @@ main[data-part="progress"] > [data-part="progress-heading"] {
   justify-content: space-between;
   gap: var(--s4);
   min-height: 44px;
-  margin: var(--s4) 0 var(--s5);
+  margin: var(--head-gap) 0 var(--s4);
 }
 main[data-part="progress"] h1 {
   margin: 0;
@@ -148,6 +148,11 @@ main[data-part="progress"] > [role="alert"] {
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--s3) var(--s6);
+}
+[data-part="progress-drills"] {
+  margin: 0;
+  font-size: 15px;
+  color: var(--dim);
 }
 [data-part="progress-average"] {
   font-family: var(--font-solid);
@@ -1180,24 +1185,11 @@ figure[data-kind="bars"] rect[data-part="progress-pick"] {
 [data-action="progress-split-practice"][data-pointer-return]:focus-visible {
   outline: none;
 }
-@media (min-height: 501px) and (min-width: 375px) {
-  main[data-part="progress"] > nav {
-    float: inline-start;
-    margin-inline-end: var(--s5);
-    min-height: 44px;
-    align-items: center;
-  }
-}
 /* The line's last point: where the person is now. */
 [data-part="progress-latest"] {
   fill: var(--ink);
   stroke: var(--ground);
   stroke-width: 2;
-}
-@media (min-height: 501px) {
-  main[data-part="progress"] > [data-part="progress-heading"] {
-    margin: 0 0 var(--s3);
-  }
 }
 /*
  * A phone on its side (DESIGN.md section 14, 2026-12-14): the plot is what is looked at,

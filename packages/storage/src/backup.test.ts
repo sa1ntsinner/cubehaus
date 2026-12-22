@@ -55,6 +55,7 @@ const solveRow = (id: string, over: Record<string, SqlValue> = {}) => ({
   import_extra: null,
   cross_colour: null,
   splits: null,
+  turn_stream: null,
   ...over,
 });
 
@@ -71,6 +72,7 @@ const repeatRow = (id: string, over: Record<string, SqlValue> = {}) => ({
   updated_at: 6000,
   deleted_at: null,
   splits: null,
+  turn_stream: null,
   ...over,
 });
 
@@ -876,4 +878,56 @@ test("a solve's mark goes round a backup file in its comment; an old file's comm
     ),
   });
   expect((await createStore(old).solves.get("c"))?.comment).toBe("words");
+});
+
+test("turns follow main and repeat solves through backup, trash and restore", async () => {
+  const db = await fresh();
+  await seed(db);
+  const s = createStore(db);
+  const first = await s.solves.get("a");
+  if (!first) throw Error();
+  const solve = {
+    ...first,
+    id: "smart",
+    input: "smart-cube" as const,
+    turnStream: "fixture",
+  };
+  await s.solves.add(solve);
+  await s.solves.add({ ...solve, id: "again", repeatOf: solve.id });
+  const target = await fresh();
+  await restore(target, JSON.parse(JSON.stringify(await snapshot(db))));
+  const copy = createStore(target);
+  await copy.solves.remove(solve.id);
+  expect(await copy.solves.get(solve.id)).toBeUndefined();
+  await copy.solves.restore(solve.id);
+  expect(await copy.solves.get(solve.id)).toMatchObject({
+    turnStream: "fixture",
+  });
+  expect(await copy.repeats.list(solve.id)).toMatchObject([
+    { turnStream: "fixture" },
+  ]);
+});
+
+test("a newer account backup with no stream cannot erase local turns, and a restored stream fills a synced solve", async () => {
+  const source = await fresh(),
+    target = await fresh();
+  await seed(source);
+  const original = await snapshot(source);
+  const row = original.tables.solve?.find((row) => row.id === "a");
+  const local = structuredClone(original);
+  const saved = local.tables.solve?.find((row) => row.id === "a");
+  if (!row || !saved) throw Error();
+  saved.turn_stream = "local-only";
+  row.updated_at = Number(saved.updated_at) + 1;
+  await restore(target, local);
+  await restore(target, original);
+  expect((await createStore(target).solves.get("a"))?.turnStream).toBe(
+    "local-only",
+  );
+  const remote = await fresh();
+  await restore(remote, original);
+  await restore(remote, local);
+  expect((await createStore(remote).solves.get("a"))?.turnStream).toBe(
+    "local-only",
+  );
 });

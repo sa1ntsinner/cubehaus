@@ -5,6 +5,7 @@
  * name here. Every test is free of the cube's orientation, so rotations, slices and wide
  * moves never mislead it.
  */
+import { cfopTracker } from "./cfop";
 import { type CubeState, cubeFacelets, type Face } from "./cube";
 import { type Method, type Reconstruction, reconState } from "./reconstruction";
 
@@ -86,65 +87,12 @@ const home = (cube: Flat, facelets: readonly number[]) =>
 const outer = (cubie: readonly number[]) =>
   cubie.filter((value) => value !== 2).length;
 
-function cubiesOf(face: Face, kind: 2 | 3): number[][] {
-  const [axis, value] = layer(face, 3);
-  return [...M3().cubies]
-    .filter(([key]) => {
-      const cubie = key.split(",").map(Number);
-      return cubie[axis] === value && outer(cubie) === kind;
-    })
-    .map(([, facelets]) => facelets);
-}
-
-function crossOn(cube: Flat, face: Face): boolean {
-  return cubiesOf(face, 2).every((edge) => home(cube, edge));
-}
-
-/** How many of the four corner-and-edge pairs beside a face's cross are solved. */
-function pairsOn(cube: Flat, face: Face): number {
-  const [axis, value] = layer(face, 3);
-  let solved = 0;
-  for (const [key, corner] of M3().cubies) {
-    const cubie = key.split(",").map(Number);
-    if (cubie[axis] !== value || outer(cubie) !== 3) continue;
-    const beside = cubie.map((at, index) => (index === axis ? 2 : at)).join();
-    if (home(cube, corner) && home(cube, M3().cubies.get(beside) as number[]))
-      solved++;
-  }
-  return solved;
-}
-
 function faceIsOneColour(cube: Flat, face: Face): boolean {
   const from = FACES.indexOf(face) * 9;
   return cube
     .slice(from, from + 9)
     .every((colour) => colour === cube[from + 4]);
 }
-
-/** The last layer over `face` is solved but for a turn of it. */
-function permutedOver(cube: Flat, face: Face): boolean {
-  const top = OPPOSITE[face];
-  const [axis, value] = layer(top, 3);
-  const sides = ROUND[face];
-  const rows = sides.map((side) => {
-    const row = M3()
-      .facelets.map((facelet, index) => ({ ...facelet, index }))
-      .filter(
-        (facelet) => facelet.face === side && facelet.cubie[axis] === value,
-      )
-      .map((facelet) => cube[facelet.index] as Face);
-    return row.every((colour) => colour === row[0]) ? (row[0] as Face) : null;
-  });
-  if (rows.some((row) => row === null)) return false;
-  return [0, 1, 2, 3].some((turn) =>
-    rows.every(
-      (row, index) => row === centre(cube, sides[(index + turn) % 4] as Face),
-    ),
-  );
-}
-
-const ORDINAL = ["1st pair", "2nd pair", "3rd pair", "4th pair"];
-const CROSS = ["cross", "xcross", "xxcross", "xxxcross", "xxxxcross"];
 
 interface Tracker {
   /** Takes the state in as where things stand, naming nothing. */
@@ -157,60 +105,17 @@ interface Tracker {
  * cross can appear by chance at the very end, on another face. Such a solve gets no
  * names at all rather than a wrong one.
  */
-const LATEST_CROSS = [12, 20, 28, 36, 44];
 const LATEST_BLOCK = 20;
 
 function cfop(): Tracker {
-  let face: Face | null = null;
-  let pairs = 0;
-  let oriented = false;
-  let permuted = false;
-  let solved = false;
-  let lost = false;
-
-  const step = (cube: Flat, name: boolean, turns = 0): string[] => {
-    const parts: string[] = [];
-    if (lost) return parts;
-    if (face === null) {
-      // The cross is the first one that stands at the end of a line; with two at once
-      // (never seen in a real solve), the one with more pairs beside it.
-      const found = FACES.filter((candidate) => crossOn(cube, candidate)).sort(
-        (a, b) => pairsOn(cube, b) - pairsOn(cube, a),
-      )[0];
-      if (!found) return parts;
-      face = found;
-      pairs = pairsOn(cube, face);
-      if (name && turns > (LATEST_CROSS[pairs] as number)) {
-        lost = true;
-        return parts;
-      }
-      parts.push(CROSS[pairs] as string);
-    } else if (crossOn(cube, face)) {
-      const now = pairsOn(cube, face);
-      if (now > pairs) {
-        parts.push(...ORDINAL.slice(pairs, now));
-        pairs = now;
-      }
-    }
-    const two = crossOn(cube, face) && pairsOn(cube, face) === 4;
-    const top = two && faceIsOneColour(cube, OPPOSITE[face]);
-    const all = top && permutedOver(cube, face);
-    const whole = all && FACES.every((each) => faceIsOneColour(cube, each));
-    if (all && !permuted) {
-      // Orientation and permutation reached on one line: one look, or two algorithms
-      // written together. `LL` is true of both.
-      parts.push(oriented ? "PLL" : "LL");
-    } else if (top && !oriented) parts.push("OLL");
-    else if (whole && !solved && permuted) parts.push("AUF");
-    oriented ||= top;
-    permuted ||= all;
-    solved ||= whole;
-    return name ? parts : [];
+  const tracker = cfopTracker();
+  const read = (cube: Flat, turns: number) => {
+    const state = Object.fromEntries(
+      FACES.map((f, i) => [f, cube.slice(9 * i, 9 * i + 9)]),
+    ) as CubeState;
+    return tracker.advance(state, turns).labels;
   };
-  return {
-    absorb: (cube) => void step(cube, false),
-    advance: (cube, turns) => step(cube, true, turns),
-  };
+  return { absorb: (cube) => void read(cube, 0), advance: read };
 }
 
 /** A 1×2×3 block on face `side`, lying on face `floor`; its colour on the floor, or null. */

@@ -11,7 +11,8 @@ export type InputKind =
   | "manual"
   | "imported"
   | "stackmat"
-  | "bluetooth";
+  | "bluetooth"
+  | "smart-cube";
 
 export interface Solve {
   id: string;
@@ -28,12 +29,18 @@ export interface Solve {
   /** What cost the solve its time (mark.ts); kept on the comment's last line. */
   mark?: SolveMark | null | undefined;
   input: InputKind;
+  turnStream?: string;
   moves?: number | null;
   solution?: string | null;
   cubesSolved?: number | null;
   cubesAttempted?: number | null;
   /** 3×3: the colour the cross was built on, when the app assigned one (schema 9). */
   crossColour?: CrossColour | null;
+  /**
+   * 3×3: the drill its scramble was made for (`pll`, `cross-solved`…), when it was not a
+   * standard one. Such a solve is practice: it is in no best of the puzzle (drill.ts).
+   */
+  drill?: string | null;
   /** The part names and raw durations recorded in this solve. */
   splits?: readonly SplitPart[];
   /**

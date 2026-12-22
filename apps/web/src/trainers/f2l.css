@@ -58,7 +58,7 @@
 }
 [data-part="f2l-ask"] {
   margin: 0;
-  font-size: calc(20px * var(--ts, 1));
+  font-size: calc(var(--t-head) * var(--ts, 1));
   font-weight: 600;
 }
 

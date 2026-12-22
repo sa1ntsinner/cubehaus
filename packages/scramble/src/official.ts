@@ -1,5 +1,5 @@
 import type { EventId } from "@cubehaus/core";
-import { officialBigCube, officialTwoByTwo } from "./rewrite";
+import { mergeTurns, officialBigCube, officialTwoByTwo } from "./rewrite";
 
 // The official program writes Clock's front pins in this order; the
 // library writes the same turns in another. Clock turns add up, so any
@@ -38,6 +38,11 @@ export function toOfficial(event: EventId, scramble: string): string {
   switch (event) {
     case "222":
       return officialTwoByTwo(scramble);
+    // The library solves a random 4x4x4 state in stages. Now and then one stage ends
+    // and the next begins on the same layers, written as two turns in a row.
+    case "444":
+    case "444bf":
+      return mergeTurns(scramble);
     case "666":
       return officialBigCube(scramble);
     case "333bf":

@@ -1,6 +1,10 @@
 import { formatAverage, formatMoves, type ResultKind } from "@cubehaus/core";
-import { best, pbHistory, practice, rolling } from "@cubehaus/stats";
-import type { ProgressSeries } from "@cubehaus/storage";
+import {
+  best,
+  practice,
+  type SessionAverages,
+  sessionRolling,
+} from "@cubehaus/stats";
 import { localDayKey } from "./day";
 
 const averages = [
@@ -43,26 +47,6 @@ function lastOnOrBefore(
 
 /** What the trend can draw: each single (2026-12-13), or an average. */
 export type ProgressStat = "single" | (typeof averages)[number]["name"] | "mo3";
-type Best = {
-  name: ProgressStat;
-  value: number;
-  at: number;
-  index: number;
-  /**
-   * Solves after it in the series started at the same moment: with `at`, where its
-   * window is found in the store (`scopedWindow`).
-   */
-  later: number;
-};
-
-/** How many solves after `index` started at the same moment (the series is in order). */
-export function laterAtSameStart(startedAt: ArrayLike<number>, index: number) {
-  const at = startedAt[index];
-  let later = 0;
-  while (startedAt[index + later + 1] === at) later++;
-  return later;
-}
-
 // Compare the figures as Progress shows them, at the precision on show.
 function displayedAverageMs(value: number, precision: 2 | 3 = 2): number {
   const [whole = "", fraction = ""] = formatAverage(value, { precision }).split(
@@ -91,13 +75,30 @@ export function formatProgressDifference(
 }
 
 export function progressDetails(
-  { values, startedAt }: ProgressSeries,
+  {
+    values,
+    startedAt,
+    session = new Float64Array(values.length),
+    practised = startedAt,
+    averages: within = sessionRolling({ values, session }),
+  }: {
+    values: Float64Array;
+    startedAt: Float64Array;
+    /** Each solve's session: an average on the line is of one, as the bests are. */
+    session?: ArrayLike<number>;
+    /** When every solve was made, those left out of the times too: the days count them. */
+    practised?: Float64Array;
+    /** The averages of these solves, shared with what else is worked out of them. */
+    averages?: SessionAverages;
+  },
   now: number,
   opts: {
     kind?: ResultKind;
     stat?: ProgressStat | null;
     timeZone?: string;
     precision?: 2 | 3;
+    /** Drills: their line has no best to be measured against. */
+    drills?: boolean;
   } = {},
 ) {
   const kind = opts.kind ?? "time";
@@ -116,19 +117,9 @@ export function progressDetails(
     kind === "moves"
       ? (value: number) => Number(formatMoves(value, { mean: true }))
       : (value: number) => displayedAverageMs(value, opts.precision);
-  const pbs: Best[] = [];
-  const single = best(values);
-  if (single)
-    pbs.push({
-      name: "single",
-      value: single.value,
-      at: startedAt[single.index] as number,
-      index: single.index,
-      later: laterAtSameStart(startedAt, single.index),
-    });
-
   // The singles as a line of their own, beside the averages: a DNF a gap, a +2 counted
-  // as shown. Their best is the single best above, not a second one.
+  // as shown. Each line's `record` is its own lowest point, marked on the chart: the
+  // person's bests of the puzzle are another matter (event-solves.ts).
   const singles =
     kind === "time" && values.length > 0
       ? [
@@ -136,28 +127,26 @@ export function progressDetails(
             name: "single" as const,
             first: 0,
             series: values,
-            record: single?.index,
+            record: best(values)?.index,
           },
         ]
       : [];
   const averaged = windowsForKind
     .filter(({ n }) => n <= values.length)
     .map(({ name, n }) => {
-      const series = rolling(values, {
+      const series = within({
         kind: kind === "moves" ? "mo" : "ao",
         n,
       });
-      const record = pbHistory(series).at(-1);
-      if (record !== undefined)
-        pbs.push({
-          name,
-          value: series[record] as number,
-          at: startedAt[record] as number,
-          index: record,
-          later: laterAtSameStart(startedAt, record),
-        });
-      return { name, first: n - 1, series, record };
-    });
+      return {
+        name,
+        // With one session the n-th solve; with several, the first to have an average.
+        first: series.findIndex((value) => !Number.isNaN(value)),
+        series,
+        record: best(series)?.index,
+      };
+    })
+    .filter(({ first }) => first >= 0);
   const windows = [...singles, ...averaged];
 
   // Automatic: the longest average with a value to draw (never the singles); one that has only ever been DNF
@@ -166,7 +155,13 @@ export function progressDetails(
     windows.find(({ name }) => name === opts.stat) ??
     averaged.findLast(({ record }) => record !== undefined) ??
     averaged.at(-1);
-  const value = main?.series.at(-1) ?? NaN;
+  // The newest there is: the last solve's session may be too short for one of its own.
+  const upTo = (series: Float64Array, index: number) => {
+    for (let i = index; i >= 0; i--)
+      if (!Number.isNaN(series[i])) return series[i] as number;
+    return NaN;
+  };
+  const value = main ? upTo(main.series, main.series.length - 1) : NaN;
   const comparisons: { key: 30 | 365 | "best"; delta: number }[] = [];
   if (main && Number.isFinite(value)) {
     const current = displayed(value);
@@ -176,14 +171,14 @@ export function progressDetails(
         .slice(0, 10);
       const cutoffIndex = lastOnOrBefore(startedAt, cutoff, timeZone);
       if (cutoffIndex === main.series.length - 1) continue;
-      const previous = main.series[cutoffIndex] ?? NaN;
+      const previous = upTo(main.series, cutoffIndex);
       if (Number.isFinite(previous))
         comparisons.push({
           key: days,
           delta: current - displayed(previous),
         });
     }
-    if (main.record !== undefined)
+    if (main.record !== undefined && !opts.drills)
       comparisons.push({
         key: "best",
         delta: current - displayed(main.series[main.record] as number),
@@ -193,7 +188,7 @@ export function progressDetails(
   const days = new Map<string, number>();
   let day = "";
   let nextDay = -Infinity;
-  for (const at of startedAt) {
+  for (const at of practised) {
     if (timeZone || at >= nextDay) {
       day = localDayKey(at, timeZone);
       if (!timeZone) {
@@ -206,9 +201,11 @@ export function progressDetails(
 
   return {
     current: main ? { ...main, value, comparisons } : null,
-    pbs,
     today,
-    windows,
+    windows: windows.map((each) => ({
+      ...each,
+      latest: upTo(each.series, each.series.length - 1),
+    })),
     days,
     practice: practice([...days.keys()].sort(), today),
   };

@@ -228,7 +228,7 @@ test("CSV has one row per live solve with exact strings and integer fields", asy
   const [head, ...rows] = readCsv(text);
   expect(head).toEqual([...csvHeadings]);
   expect(head?.join(",")).toBe(
-    "session_id,session_name,event,id,time_ms,plus2,dnf,started_at_utc,scramble,comment,inspection_ms,moves,solution,cubes_solved,cubes_attempted,splits,final_time",
+    "session_id,session_name,event,id,time_ms,plus2,dnf,started_at_utc,scramble,comment,inspection_ms,moves,solution,cubes_solved,cubes_attempted,turn_stream,splits,drill,final_time",
   );
   expect(rows.map((row) => row[3])).toEqual([
     "a1",
@@ -256,12 +256,14 @@ test("CSV has one row per live solve with exact strings and integer fields", asy
     "",
     "",
     "",
+    "",
+    "",
     "14.34",
   ]);
   // final_time is the single as shown: truncated at the precision on show (countedMs).
   const three = readCsv(encodeCsv(backup, { precision: 3 }).text.slice(1));
   expect(three[1]?.at(-1)).toBe("14.345");
-  expect(rows[6]?.at(-2)).toBe(
+  expect(rows[6]?.at(-3)).toBe(
     '[{"name":"1","durationMs":7000},{"name":"2","durationMs":5345}]',
   );
   expect(rows[3]?.[7]).toBe("2023-11-14T22:13:24.123Z");

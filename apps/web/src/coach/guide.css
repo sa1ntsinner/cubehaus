@@ -1,0 +1,460 @@
+/*
+ * A solve entered by confirming (coach/Guide.tsx, DESIGN.md section 8d), on the solve
+ * window's plate. Five parts from top to foot, in the same places at every step, so the
+ * eye and the thumb stay where they are: the strip of steps, which one, the ways, the
+ * coach's line where it has one, the person's own moves.
+ */
+[data-part="solve-plate"][data-turned][data-guide] {
+  --cell-h: 48px;
+  --way-h: 42px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+[data-part="guide"] {
+  --face: calc(15px * min(var(--ts, 1), 1.15));
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  outline: none;
+}
+/* The ways scroll in their own part and say so there. */
+[data-part="solve-plate"][data-guide]::after {
+  content: none;
+}
+[data-part="guide"] > * {
+  flex: none;
+}
+[data-part="guide"] > * + * {
+  border-block-start: 1px solid var(--plate-line);
+}
+
+/* ---- the strip: where the solve stands, and the way back to any step of it ---- */
+[data-part="guide-strip"],
+[data-part="guide-which"] {
+  display: flex;
+}
+[data-part="guide-strip"] > [data-cell],
+[data-part="guide-which"] > [data-cell] {
+  flex: 1 1 0;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  font-size: var(--face);
+}
+[data-part="guide-strip"] > * + *,
+[data-part="guide-which"] > * + * {
+  border-inline-start: 1px solid var(--plate-line);
+}
+[data-part="guide-strip"] > [data-action="analysis-back"][data-cell] {
+  position: static;
+  flex: 0 0 44px;
+  width: auto;
+  border-block-end: 0;
+  background: none;
+}
+[data-part="guide-strip"]
+  > [data-action="analysis-back"]
+  > [data-part="cell-chevron"] {
+  margin: 0;
+}
+/* The words need more than the numbers, and each has its place at every step. */
+[data-part="guide-strip"]
+  > [data-action="guide-step"]:is(
+    :nth-child(2),
+    :nth-last-child(1),
+    :nth-last-child(2)
+  ) {
+  flex-grow: 1.5;
+}
+[data-part="guide-strip"] > [data-action="guide-step"]:nth-child(2) {
+  flex-grow: 2.1;
+}
+[data-part="guide-strip"] > [data-action="guide-step"] {
+  color: var(--gutter);
+}
+[data-part="guide-strip"] > [data-done] {
+  color: var(--ink);
+}
+[data-part="guide-strip"] > [aria-current="step"] {
+  background: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-part="guide-strip"] > :disabled,
+[data-part="guide-strip"] > [aria-current="step"] {
+  cursor: default;
+}
+@media (hover: hover) {
+  [data-part="solve-plate"]
+    [data-part="guide-strip"]
+    > button[data-cell]:disabled:hover {
+    background: none;
+  }
+}
+
+/* ---- which one: a colour, a pair or the case, each by its own stickers ---- */
+[data-part="guide-which"] {
+  min-height: var(--cell-h);
+}
+[data-part="guide-which"] > [data-cell][aria-pressed="true"] {
+  border-radius: var(--r-control);
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+[data-part="guide-which"] > p[data-cell] {
+  justify-content: flex-start;
+  padding-inline: var(--s3);
+  font-weight: 500;
+}
+[data-part="guide-sticker"] {
+  flex: none;
+  width: 28px;
+  height: 18px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--a) 0 50%, var(--b) 50%);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+}
+[data-part="guide-loss"] {
+  color: var(--dim);
+}
+[data-part="guide-loss"]:empty {
+  display: none;
+}
+[aria-pressed="true"] > [data-part="guide-loss"] {
+  color: var(--ink);
+}
+/* Six colours: the figure goes under its sticker. */
+[data-part="guide-which"][data-many]
+  > [data-cell]:has([data-part="guide-loss"]) {
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.2;
+}
+
+/* ---- the ways: one press agrees. Five in sight, wherever there is the height ---- */
+[data-part="guide-ways"] {
+  position: relative;
+  display: flex;
+  flex: 0 1 calc(5 * var(--way-h) + 4px);
+  height: calc(5 * var(--way-h) + 4px);
+  min-height: calc(2 * var(--way-h) - 4px);
+}
+/* The coach's line has the fifth one's place. */
+[data-part="guide"]:has(> [data-part="guide-line"]) > [data-part="guide-ways"] {
+  flex-basis: calc(4 * var(--way-h) + 3px);
+  height: calc(4 * var(--way-h) + 3px);
+}
+[data-part="guide-ways"] > ul {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: none;
+  font: 400 var(--face) / 1.4 var(--font-ui);
+}
+/* Fewer ways than there is room for: the last one closes, and the place is kept. */
+[data-part="guide-ways"] li:last-child {
+  box-shadow: 0 1px var(--plate-line);
+}
+[data-part="guide-ways"][data-more]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 32px;
+  background: linear-gradient(transparent, var(--ground));
+  pointer-events: none;
+}
+[data-part="guide-ways"] li,
+[data-part="guide-way"] {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+[data-part="guide-ways"] li + li {
+  border-block-start: 1px solid var(--plate-line);
+}
+[data-part="guide-way"] {
+  align-content: center;
+  align-items: baseline;
+  width: 100%;
+  min-height: var(--way-h);
+  margin: 0;
+  padding: 8px var(--s3);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+}
+button[data-part="guide-way"] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+p[data-part="guide-way"] {
+  color: var(--dim);
+}
+button[data-part="guide-way"][data-lit],
+button[data-part="guide-way"]:active {
+  background: var(--line);
+}
+@media (hover: hover) {
+  button[data-part="guide-way"]:hover {
+    background: var(--line);
+  }
+}
+button[data-part="guide-way"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+  border-radius: var(--r-control);
+}
+[data-part="guide-note"] {
+  color: var(--dim);
+  white-space: nowrap;
+}
+/* The next step is being worked out: what was there steps back, and nothing moves. */
+[data-part="guide"][aria-busy] [data-part="guide-ways"] > ul,
+[data-part="guide"][aria-busy] [data-part="guide-which"] {
+  opacity: 0.4;
+  transition: opacity 120ms ease 120ms;
+}
+
+/* ---- the coach's one line ---- */
+[data-part="guide-line"] {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: center;
+  align-items: baseline;
+  column-gap: var(--s3);
+  min-height: var(--way-h);
+  margin: 0;
+  padding: 0 var(--s3);
+  font: 400 var(--face) / 1.4 var(--font-ui);
+}
+[data-part="guide-said"] {
+  color: var(--dim);
+}
+[data-part="guide-said"][data-verdict] {
+  grid-column: 1 / -1;
+  color: var(--ink);
+}
+[data-part="guide-line"] [data-part="advice-moves"] {
+  color: var(--dim);
+}
+
+/* ---- the person's own moves ---- */
+[data-part="guide-field"] {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--cell-h);
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  outline: none;
+  color: var(--ink);
+  font: 400 16px / 1.5 var(--font-mono);
+}
+[data-part="guide-field"]::placeholder {
+  color: var(--dim);
+  font: 400 var(--face) / 1.5 var(--font-ui);
+  opacity: 1;
+}
+[data-part="guide-field"]:focus {
+  border-radius: 0 0 13px 13px;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+[data-part="guide-field"][aria-invalid] {
+  box-shadow: inset 0 0 0 1.5px var(--error);
+}
+[data-part="guide-foot"] {
+  display: flex;
+}
+[data-part="guide-foot"] > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+[data-part="guide-foot"] > [data-cell] {
+  font-size: var(--face);
+}
+[data-part="guide-foot"] > * + * {
+  border-inline-start: 1px solid var(--plate-line);
+}
+[data-action="guide-write"] > [data-part="cell-chevron"] {
+  margin-inline-start: auto;
+}
+[data-action="guide-by-count"][data-cell] {
+  flex: 0 1 max-content;
+  justify-content: center;
+}
+[data-action="guide-by-count"] > [data-part="cell-name"] {
+  color: var(--dim);
+}
+[data-action="guide-by-count"][aria-pressed="true"] {
+  border-radius: var(--r-control);
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+[data-action="guide-by-count"][aria-pressed="true"] > [data-part="cell-name"] {
+  color: var(--ink);
+}
+
+/* ---- a cross by its count: one strict grid in the ways' place ---- */
+[data-part="guide"] > [data-part="guide-counts"] {
+  display: grid;
+  flex: 0 1 calc(5 * var(--way-h) + 4px);
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  min-height: calc(2 * var(--way-h) - 4px);
+}
+[data-part="guide-counts"] > [data-cell] {
+  justify-content: center;
+  min-height: 0;
+  padding: 0;
+  font-size: calc(17px * min(var(--ts, 1), 1.15));
+  font-variant-numeric: tabular-nums;
+}
+[data-part="guide-counts"] > :not(:nth-child(4n + 1)) {
+  border-inline-start: 1px solid var(--plate-line);
+}
+[data-part="guide-counts"] > :nth-child(n + 5) {
+  border-block-start: 1px solid var(--plate-line);
+}
+[data-part="guide-counts"] > :disabled {
+  color: var(--gutter);
+  cursor: default;
+}
+[data-part="guide-counts"] > [aria-pressed="true"] {
+  border-radius: var(--r-control);
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+/* ---- from an analysis without the moves to entering them ---- */
+/* It stands at the plate's foot whatever is over it: the rows go under it, which says there
+   are more of them. */
+[data-part="solve-plate"][data-turned]:has([data-action="analysis-enter"]) {
+  display: grid;
+  scroll-padding-block-end: var(--cell-h);
+}
+[data-part="solve-plate"]:has([data-action="analysis-enter"])::after {
+  content: none;
+}
+[data-part="solve-analysis"]:has(> [data-action="analysis-enter"])
+  > [data-part="advice-lines"] {
+  border-block-end: 0;
+  box-shadow: none;
+}
+[data-part="solve-analysis"] > [data-action="analysis-enter"] {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: 0;
+  width: 100%;
+  background: var(--ground);
+  margin-block-start: auto;
+  border-block-start: 1px solid var(--plate-line);
+  font-size: calc(15px * min(var(--ts, 1), 1.15));
+}
+[data-action="analysis-enter"] > [data-part="cell-name"] {
+  color: var(--ink);
+}
+[data-action="analysis-enter"] > [data-part="cell-chevron"] {
+  margin-inline-start: auto;
+}
+
+/* ---- short screens: lower cells before fewer ways ---- */
+@media (max-height: 600px), (orientation: landscape) and (max-height: 500px) {
+  [data-part="solve-plate"][data-turned][data-guide] {
+    --cell-h: 44px;
+  }
+  /* The cross is made: the scramble has said what it had to say. */
+  [data-mode="solve"]:has([data-part="guide"]:not([data-at="0"]))
+    [data-part="solve-window-scramble"] {
+    display: none;
+  }
+}
+
+/* The lowest screens: two ways in sight, and the coach's line no higher than its words. */
+@media (orientation: landscape) and (max-height: 340px) {
+  [data-part="solve-plate"][data-turned][data-guide] {
+    --cell-h: 40px;
+    --way-h: 38px;
+  }
+  [data-part="guide-line"] {
+    min-height: 30px;
+  }
+  [data-part="guide-foot"] > [data-action="guide-write"] {
+    padding-inline-end: var(--s1);
+    gap: var(--s1);
+  }
+  [data-part="guide-foot"] > [data-action="guide-by-count"] {
+    padding-inline: var(--s2);
+  }
+}
+
+/* ---- the analysis's head: back, the last step taken back, the one thing to train ---- */
+[data-part="analysis-head"] {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  display: flex;
+  border-block-end: 1px solid var(--plate-line);
+  background: var(--ground);
+}
+[data-part="solve-analysis"] > [data-part="analysis-head"] > [data-cell] {
+  position: static;
+  flex: 1 1 auto;
+  width: auto;
+  border-block-end: 0;
+}
+[data-part="solve-analysis"] > [data-part="analysis-head"] > * + * {
+  border-inline-start: 1px solid var(--plate-line);
+}
+[data-part="solve-analysis"]
+  > [data-part="analysis-head"]
+  > [data-action="guide-undo"] {
+  flex: 0 0 48px;
+  justify-content: center;
+  padding: 0;
+}
+[data-action="guide-undo"] > svg {
+  width: 18px;
+  height: 18px;
+}
+[data-part="analysis-head"] > [data-action="analysis-train"] {
+  justify-content: space-between;
+}
+[data-action="analysis-train"] > [data-part="cell-name"] {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+[data-part="analysis-head"] > [data-cell] {
+  font-size: calc(15px * min(var(--ts, 1), 1.15));
+}
+/* Beside the one thing to train a narrow plate keeps the way back as its arrow. */
+@container analysis (max-width: 330px) {
+  [data-part="solve-analysis"]
+    > [data-part="analysis-head"]:has(> [data-action="analysis-train"])
+    > [data-action="analysis-back"] {
+    flex: 0 0 44px;
+    justify-content: center;
+    padding: 0;
+  }
+  [data-part="analysis-head"]:has(> [data-action="analysis-train"])
+    > [data-action="analysis-back"]
+    > [data-part="cell-name"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}

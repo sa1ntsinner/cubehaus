@@ -113,3 +113,60 @@ export function officialBigCube(scramble: string): string {
     (turn) => turn.prefix === "3" && turn.wide && awaySides.has(turn.face),
   );
 }
+
+const axis: Record<Face, string> = {
+  U: "y",
+  D: "y",
+  F: "z",
+  B: "z",
+  R: "x",
+  L: "x",
+};
+
+/** The axis a turn goes round ("x", "y" or "z"), or nothing when it is not a turn. */
+export function axisOf(token: string | undefined): string | undefined {
+  const turn = parse(token ?? "");
+  return turn ? axis[turn.face] : undefined;
+}
+
+/**
+ * The same scramble with no layer turned twice in one run of turns about one axis:
+ * "Fw2 Fw'" becomes "Fw", and so does "Fw2 F Fw'" with its F kept. Turns about one axis
+ * can go in any order, so the state stays exactly the same.
+ */
+export function mergeTurns(scramble: string): string {
+  const out: (Turn | string)[] = [];
+  for (const token of scramble.split(/\s+/).filter(Boolean)) {
+    const turn = parse(token);
+    if (!turn) {
+      out.push(token); // a rotation of the whole puzzle: nothing joins across it
+      continue;
+    }
+    // Back through the turns about the same axis, to one of the same layers. A turn that
+    // goes away can bring two runs together; the turns after it still look back past it.
+    let at = out.length - 1;
+    let same: Turn | undefined;
+    for (; at >= 0; at--) {
+      const before = out[at] as Turn | string;
+      if (typeof before === "string" || axis[before.face] !== axis[turn.face])
+        break;
+      if (
+        before.face === turn.face &&
+        before.prefix === turn.prefix &&
+        before.wide === turn.wide
+      ) {
+        same = before;
+        break;
+      }
+    }
+    if (!same) {
+      if (turn.amount !== 0) out.push(turn);
+      continue;
+    }
+    same.amount = (same.amount + turn.amount) % 4;
+    if (same.amount === 0) out.splice(at, 1);
+  }
+  return out
+    .map((turn) => (typeof turn === "string" ? turn : write(turn)))
+    .join(" ");
+}

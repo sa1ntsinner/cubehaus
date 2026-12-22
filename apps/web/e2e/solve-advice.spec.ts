@@ -114,24 +114,6 @@ test("a solve as the base would make it is a clean solve", async ({ page }) => {
   await expect(page.locator('[data-action="advice-open"]')).toHaveCount(0);
 });
 
-test("without a reconstruction: the cross and the first two pairs", async ({
-  page,
-}) => {
-  await page.goto(at("solve-window", "ru"));
-  await expect(cell(page)).toHaveAttribute("data-state", "plan");
-  await expect(cell(page).locator('[data-part="cell-name"]')).toHaveText(
-    "Разбор",
-  );
-  await expect(summary(page)).toHaveText("крест, икс-крест, пары");
-  await turnOver(page);
-  await expect(line(page, "cross")).toContainText("Крест");
-  await expect(
-    line(page, "cross").locator('[data-part="advice-front"]'),
-  ).toBeVisible();
-  await expect(line(page, "pair")).toContainText("Пара 1");
-  await expect(line(page, "then")).toContainText("Пара 2");
-});
-
 test("the analysis takes the plate's place: nothing beside it moves, it stays over the next solve, and Esc turns it back before it closes the window", async ({
   page,
 }) => {
@@ -156,8 +138,8 @@ test("the analysis takes the plate's place: nothing beside it moves, it stays ov
   expect(await cube.boundingBox()).toEqual(cubeBefore);
   // The next solve's analysis in the same place.
   await dialog.locator('[data-action="solve-earlier"]').click();
-  await expect(analysis(page)).toHaveAttribute("data-state", "plan");
-  await expect(line(page, "cross")).toBeVisible();
+  // It has no moves yet: the same place asks for its first step.
+  await expect(page.locator('[data-part="guide"]')).toBeVisible();
   // One level at a time: the plate, then the window.
   await page.keyboard.press("Escape");
   await expect(analysis(page)).toHaveCount(0);
@@ -249,7 +231,7 @@ for (const [width, height] of [
     const field = page.locator('[data-part="recon-field"]');
     await field.fill(WHOLE);
     await field.press("Escape");
-    await expect(summary(page)).toHaveText("cross, pairs, OLL, PLL");
+    await expect(summary(page)).toHaveText("X-cross, pairs, OLL, PLL");
     await settled(page);
     const time = page.locator('[data-part="solve-window-time"]');
     const window = page.locator('dialog[data-part="solve-window"]');

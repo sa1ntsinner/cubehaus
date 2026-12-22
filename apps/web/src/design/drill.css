@@ -7,28 +7,32 @@ main > :is([data-part="drill"], [data-part="cross"]) {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  align-items: baseline;
-  column-gap: var(--s3);
+  align-items: center;
+  gap: var(--s2);
   margin: 0;
   font: 400 14px var(--font-ui);
   color: var(--dim);
   text-align: center;
 }
-main > [data-part="drill"] button {
-  min-height: 32px;
-  color: var(--dim);
+/* The drill's name is the plate that opens the choice, with a menu's chevron at its end; a
+   long one takes a second line rather than passing the screen. */
+[data-action="drill-change"][data-look="plate"] {
+  height: auto;
+  min-height: var(--plate-h-compact);
+  max-width: 100%;
+  padding-block: var(--s1);
+  white-space: normal;
 }
-/* A finger's target (DESIGN.md section 18b): Change and Solution were 32 px tall. */
-@media (hover: none), (pointer: coarse) {
-  main > [data-part="drill"] button {
-    min-height: 44px;
-    min-width: 44px;
-  }
-}
-@media (hover: hover) {
-  main > [data-part="drill"] button:hover {
-    color: var(--ink);
-  }
+[data-action="drill-change"] > span::after {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 14px;
+  margin-inline-start: var(--s2);
+  vertical-align: -2px;
+  background: var(--gutter);
+  -webkit-mask: var(--chevron-menu) center / contain no-repeat;
+  mask: var(--chevron-menu) center / contain no-repeat;
 }
 [data-part="drill-solution"] {
   flex-basis: 100%;

@@ -9,8 +9,9 @@
 export type PractisedFrom = {
   id: string;
   no: number;
-  /** Where the window stood: its body, and the whole box where it scrolls as one. */
-  scroll: { body: number; box: number };
+  /** Where the window stood: its body, the whole box where it scrolls as one, and whether
+   * its plate showed the analysis. */
+  scroll: { body: number; box: number; analysis?: boolean };
   /** The trainer's address prefix (`#/trainers/cross/`): its own steps stay inside. */
   trainer: string;
 };

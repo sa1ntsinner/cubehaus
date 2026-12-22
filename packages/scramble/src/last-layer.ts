@@ -246,3 +246,37 @@ export function collKey(state: LastLayer): string {
 
 export const isCollState = (state: LastLayer) =>
   state.eo.every((v) => v === 0) && state.co.some((v) => v !== 0);
+
+/** Shared keys for the scramble reader, catalogue verifier and solve analyser.
+ * The scramble catalogue includes the two skips. The algorithm base omits them. */
+export function caseKey(
+  set: "oll" | "pll" | "coll" | "zbll",
+  state: LastLayer,
+) {
+  switch (set) {
+    case "oll":
+      return ollKey(state);
+    case "pll":
+      return isOriented(state) ? pllKey(state) : null;
+    case "coll":
+      return isCollState(state) ? collKey(state) : null;
+    case "zbll":
+      return state.eo.some(Boolean) ? null : fullKey(state);
+  }
+}
+
+/** One naming boundary for sticker and pattern readers. Scramble drills use
+ * the skip ids too. The full LL and ZBLL share the same permutation key. */
+export function lastLayerIds(state: LastLayer) {
+  const pll = caseKey("pll", state);
+  const coll = caseKey("coll", state);
+  const zbll = caseKey("zbll", state);
+  const full = zbll ?? fullKey(state);
+  return {
+    oll: `oll-${caseKey("oll", state)}`,
+    pll: pll && `pll-${pll}`,
+    coll: coll && `coll-${coll}`,
+    zbll: zbll && `zbll-${zbll}`,
+    ll: `ll-${full}`,
+  };
+}

@@ -18,16 +18,15 @@ import {
   stickersOf,
 } from "@cubehaus/scramble/last-layer";
 import {
+  caseKey,
   isOriented,
   type LastLayer,
-  ollKey,
-  pllKey,
   turnAfter,
 } from "@cubehaus/scramble/last-layer-state";
 import { Alg } from "cubing/alg";
 import { KPattern, type KPuzzle } from "cubing/kpuzzle";
 import { puzzles } from "cubing/puzzles";
-import { collKey, collState, isCollState } from "./coll";
+import { collState } from "./coll";
 import type { LastLayerSet } from "./types";
 
 /** The last-layer sets; F2L has its own check below. */
@@ -106,9 +105,8 @@ function goalHolds(set: SetId, state: LastLayer): boolean {
 
 /** The class key of a state in a set, or null when the state is not one of its cases. */
 export function keyIn(set: SetId, state: LastLayer): string | null {
-  if (set === "oll") return isOriented(state) ? null : ollKey(state);
-  if (set === "pll") return isOriented(state) ? pllKey(state) : null;
-  return isCollState(state) ? collKey(state) : null;
+  if (set === "oll" && isOriented(state)) return null;
+  return caseKey(set, state);
 }
 
 /** A member of a case of the set, by its class key. */

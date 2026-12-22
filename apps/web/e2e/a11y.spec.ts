@@ -382,7 +382,7 @@ test("a finished solve and a penalty are heard once each, the running time never
   await expect(said).toHaveText("");
   await page.keyboard.press("Space");
   // A second and a bit beats the session's best: the hue on screen is said in words.
-  await expect(said).toHaveText(/^\d+\.\d\d, new PB$/);
+  await expect(said).toHaveText(/^\d+\.\d\d, session best$/);
   const result = (await said.textContent())?.split(",")[0];
   // Keys rest for 200 ms after a stop, so a bounce cannot act.
   await page.waitForTimeout(250);

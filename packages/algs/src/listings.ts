@@ -12,12 +12,23 @@ import tracker from "./candidates/tracker.json";
 import type { Entry, Family, Variant } from "./catalog";
 import { pictureSetup, readKey } from "./classify";
 import { closeFrame, storedFamilyId } from "./family";
+import { joined, joins } from "./joins";
 import { layerGoal, layerKey, layerSetup } from "./layer-key";
-import { compareVariants, orderFamilies, trainerDefault } from "./list-order";
-import { mergeVariants } from "./merge-variants";
+import {
+  compareVariants,
+  drags,
+  orderFamilies,
+  preferUsed,
+  trainerDefault,
+} from "./list-order";
+import { executionKey, mergeVariants } from "./merge-variants";
 import { canonical, inverse, pairFaces, simplify, turns } from "./pair-state";
 import { parseLine } from "./parse-line";
+import { publisher } from "./publisher";
+import { usesOf } from "./solves";
+import { counter } from "./used";
 import { measure } from "./variant";
+import { plainWriting } from "./written";
 
 type SetName = keyof typeof lists;
 const layer = (set: SetName) => set === "wv" || set === "vls" || set === "zbll";
@@ -73,17 +84,6 @@ function solves(set: SetName, sequence: string) {
   });
 }
 
-// Chapters of a single publisher count once, including across sets.
-function publisher(source: string) {
-  const n = Number(source.slice(4));
-  if (n >= 1 && n <= 2) return "list1";
-  if (n >= 3 && n <= 9) return "list3";
-  if (n >= 10 && n <= 12) return "list10";
-  if (n >= 17 && n <= 22) return "list17";
-  if (n >= 24 && n <= 28) return "list24";
-  return source;
-}
-
 export function familyOf(c: Entry, moves: string) {
   const id = storedFamilyId(moves);
   let f = c.families.find((f) => f.id === id);
@@ -110,6 +110,8 @@ export async function appendLists(
   rows: Map<string, Entry>,
   ownEntries: readonly { set: string; case: string; moves: string }[] = own,
 ) {
+  // Stars that gave way to a writing solvers turn.
+  const outused: Record<string, string> = {};
   const votes = new Map<Family, Set<string>>();
   function observe(f: Family, source: string) {
     const tags = votes.get(f) ?? new Set<string>();
@@ -256,7 +258,47 @@ export async function appendLists(
   for (const c of rows.values()) {
     const setup = c.setups?.[0];
     if (!setup) throw Error(`Missing setup ${c.id}`);
+    // Turns that undo each other are written without them, credited to the same lists.
+    const heard = new Set(
+      c.families.flatMap((f) =>
+        f.variants
+          .filter((v) => !v.retired && !joins(v.moves))
+          .map((v) => executionKey(set, v.moves)),
+      ),
+    );
+    for (const f of [...c.families])
+      for (const v of [...f.variants]) {
+        if (v.retired || !joins(v.moves)) continue;
+        const key = executionKey(set, v.moves);
+        if (heard.has(key)) continue;
+        heard.add(key);
+        const clean = familyOf(c, joined(v.moves));
+        clean.variants.push({
+          ...measure(profile(set), joined(v.moves), v.auf, v.source),
+          ...(v.listed ? { listed: true } : {}),
+        });
+        const tags = votes.get(clean) ?? new Set<string>();
+        for (const tag of votes.get(f) ?? []) tags.add(tag);
+        votes.set(clean, tags);
+        clean.sourceCount = tags.size;
+      }
     for (const f of c.families) {
+      // The picture takes an opening turn of the cube. Write the turns without it and
+      // without its undoing at the end; the merge keeps the old spelling as an alias.
+      for (const v of [...f.variants]) {
+        const plain = !v.retired && plainWriting(set, v.moves, v.auf);
+        if (!plain) continue;
+        if (storedFamilyId(plain.moves) !== f.id) throw Error(v.moves);
+        const known = f.variants.find((o) => o.moves === plain.moves);
+        if (known) {
+          known.retired = false;
+          if (v.listed) known.listed = true;
+        } else
+          f.variants.push({
+            ...measure(profile(set), plain.moves, plain.auf, v.source),
+            ...(v.listed ? { listed: true } : {}),
+          });
+      }
       for (const v of f.variants) {
         const held = closeFrame(v.moves);
         const u = turns.find((t) =>
@@ -267,5 +309,23 @@ export async function appendLists(
       }
     }
     mergeVariants(set, c);
+    const uses = await usesOf(
+      c.id,
+      "two",
+      c.families.flatMap((f) => f.variants.map((v) => v.moves)),
+      async (word) => (await identify(set, word))?.key === c.key,
+    );
+    if (!uses.length) continue;
+    const star = c.families
+      .flatMap((f) => f.variants)
+      .find((v) => v.moves === c.preferred) as Variant;
+    const unused = preferUsed(
+      profile(set),
+      c,
+      counter(uses),
+      (v) => Number(joins(v.moves)) + 2 * Number(drags(v, star)),
+    );
+    if (unused) outused[c.id] = unused.moves;
   }
+  return outused;
 }

@@ -156,7 +156,13 @@ export function useSiteMove(app: AppState, view: AppView, words: Text) {
         {line === "saved" ? (
           <>
             {t.saved}{" "}
-            <a href={restoreAt.href} target="_blank" rel="noreferrer">
+            <a
+              href={restoreAt.href}
+              target="_blank"
+              rel="noreferrer"
+              data-look="plate"
+              data-size="compact"
+            >
               {t.openRestore}
             </a>
           </>
@@ -165,6 +171,8 @@ export function useSiteMove(app: AppState, view: AppView, words: Text) {
             {t.done}{" "}
             <button
               type="button"
+              data-look="plate"
+              data-size="compact"
               onClick={() => {
                 const peer = destination.current;
                 if (peer && !peer.closed) {
@@ -181,7 +189,12 @@ export function useSiteMove(app: AppState, view: AppView, words: Text) {
           </>
         ) : (
           line !== "sending" && (
-            <button type="button" onClick={() => void start()}>
+            <button
+              type="button"
+              data-look="plate"
+              data-size="compact"
+              onClick={() => void start()}
+            >
               {line === "offer" ? t.action : t.save}
             </button>
           )

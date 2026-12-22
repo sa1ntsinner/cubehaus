@@ -65,7 +65,10 @@ export function canonical(faces: string) {
 
 export function inspectPair(slot: Slot, moves: string) {
   const setup = inverse(moves);
-  const state = cubeState(3, setup);
+  return pairAt(cubeState(3, setup), slot);
+}
+
+export function pairAt(state: CubeState, slot: Slot) {
   if (!crossSolved(state)) return null;
   const done = slotsSolved(state);
   if (done.includes(slot)) return null;
@@ -73,6 +76,18 @@ export function inspectPair(slot: Slot, moves: string) {
   const requires = SLOTS.filter((s) => s !== slot && !done.includes(s));
   return { ...canonical(faces), requires, faces };
 }
+
+/** The other slots a pair's own pieces stand in: they are open whatever else is solved. A
+ * corner on top is over a slot, not in it. */
+export const heldSlots = (key: string, slot: Slot): Slot[] =>
+  SLOTS.filter(
+    (s) =>
+      s !== slot &&
+      [key.slice(0, 3), key.slice(3)].some(
+        (piece) =>
+          !piece.includes("U") && [...s].every((face) => piece.includes(face)),
+      ),
+  );
 
 export function simplify(word: string) {
   const out: string[] = [];

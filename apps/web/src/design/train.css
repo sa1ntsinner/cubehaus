@@ -33,9 +33,6 @@ main[data-part="train"] {
     --ts: 1;
   }
 }
-main[data-part="train"]:not([data-trainers]) {
-  --page-max: 1240px;
-}
 main[data-part="train"]
   button:not([data-look], [data-part="plate-option"]):focus-visible {
   outline: 2px solid var(--ring);
@@ -117,120 +114,6 @@ main[data-part="train"] [data-action="train-set-open"] {
   }
   [data-part="train-filter"]:empty {
     display: flex;
-  }
-}
-
-/* ---- every puzzle's sets ----
-   On a phone a sheet: one table, a puzzle's name at the left of its sets, two to a line.
-   With a pointer the table hangs under its plate, a puzzle to a column. */
-[data-part="train-set-group"] {
-  display: grid;
-  grid-template-columns: 5.25rem minmax(0, 1fr);
-  column-gap: var(--s3);
-  padding: var(--s1) 0;
-  border-top: 1px solid var(--line);
-}
-[data-part="train-set-group"]:first-of-type {
-  border-top: 0;
-}
-[data-part="train-set-puzzle"] {
-  margin: 0;
-  padding: 11px 0;
-  font-size: calc(15px * min(var(--ts, 1), 1.15));
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--ink);
-}
-[data-part="train-set-list"] {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: var(--s3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-[data-part="train-set-item"] {
-  position: relative;
-  display: block;
-}
-[data-part="train-set-list"] [data-action="train-set"] {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  width: 100%;
-  min-height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  font: inherit;
-  font-size: calc(16px * var(--ts, 1));
-  text-align: start;
-  color: var(--dim);
-  cursor: pointer;
-  transition: color var(--colour-t);
-  -webkit-tap-highlight-color: transparent;
-}
-[data-part="train-set-list"] [data-action="train-set"][aria-pressed="true"] {
-  font-weight: 600;
-  color: var(--ink);
-}
-/* The set in view, ticked as a menu's line is. */
-[data-part="train-set-list"]
-  [data-action="train-set"][aria-pressed="true"]::after {
-  content: "";
-  width: 13px;
-  height: 10px;
-  background: currentColor;
-  clip-path: polygon(0 55%, 14% 41%, 37% 64%, 86% 0, 100% 14%, 37% 92%);
-}
-[data-part="train-set-list"] [data-action="train-set"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 0;
-}
-@media (hover: hover) {
-  [data-part="train-set-list"] [data-action="train-set"]:hover {
-    color: var(--ink);
-  }
-}
-@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
-  dialog[data-part="train-set-sheet"] {
-    inset: var(--at-top, 72px) auto auto var(--at-left, 96px);
-    width: max-content;
-    max-width: calc(100vw - 2 * var(--s5));
-    padding: var(--s4) var(--s5);
-    border-radius: var(--menu-radius);
-    box-shadow: var(--menu-shadow);
-    transform-origin: top left;
-    animation: var(--menu-enter);
-  }
-  dialog[data-part="train-set-sheet"][open] {
-    display: flex;
-    gap: var(--s7);
-  }
-  dialog[data-part="train-set-sheet"]::backdrop {
-    background: transparent;
-  }
-  dialog[data-part="train-set-sheet"] > [data-action="dialog-close"] {
-    display: none;
-  }
-  [data-part="train-set-group"] {
-    display: block;
-    padding: 0;
-    border: 0;
-  }
-  [data-part="train-set-puzzle"] {
-    padding: 0 0 var(--s1);
-    white-space: nowrap;
-  }
-  [data-part="train-set-list"] {
-    grid-template-columns: auto;
-  }
-  [data-part="train-set-list"] [data-action="train-set"] {
-    min-height: 34px;
-    font-size: calc(15px * var(--ts, 1));
-    white-space: nowrap;
   }
 }
 
@@ -417,7 +300,7 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
     display: flex;
     flex-direction: column;
     height: 100dvh;
-    padding-block: calc(var(--s3) + env(safe-area-inset-top))
+    padding-block: calc(var(--page-top) + env(safe-area-inset-top))
       max(var(--s4), env(safe-area-inset-bottom));
     overflow: clip;
   }
@@ -436,6 +319,21 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
     > [data-action="train-case-close"] {
     align-self: start;
     margin-block: 0;
+    /* The case is a narrow column in the middle; its way back stays on the page's edge. */
+    margin-inline-start: calc(
+      -1 *
+      max(
+        0px,
+        (
+          100vw -
+          max(var(--pad), env(safe-area-inset-left)) -
+          max(var(--pad), env(safe-area-inset-right)) -
+          34rem
+        ) /
+        2
+      ) -
+      14.5px
+    );
   }
   [data-part="train-case-room"] {
     display: block;
@@ -459,9 +357,6 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
     [data-part="train-case"]
     > [data-part="train-case-actions"] {
     margin: 0;
-  }
-  main[data-part="train"] [data-part="train-case-actions"] > * {
-    min-height: 52px;
   }
 }
 /* A phone on its side: the picture stands beside what is read. */
@@ -632,8 +527,23 @@ main[data-part="train"] [data-action="train-alg"] {
     color var(--colour-t);
 }
 main[data-part="train"] [data-action="train-alg"][aria-checked="true"] {
-  background: var(--line);
   color: var(--ink);
+}
+/* The one in use is ticked, as in every list; the tick stands in the star's place. */
+[data-action="train-alg"][aria-checked="true"] > [data-part="train-star"] {
+  > svg {
+    display: none;
+  }
+  &::before {
+    content: "";
+    display: block;
+    width: 14px;
+    height: 14px;
+    margin: 0 -1px -2px;
+    background: currentColor;
+    -webkit-mask: var(--tick) center / contain no-repeat;
+    mask: var(--tick) center / contain no-repeat;
+  }
 }
 /* What a long list keeps back: one quiet row on the moves' own edge. */
 main[data-part="train"] [data-action="train-alg-more"] {
@@ -1167,8 +1077,7 @@ main[data-part="train"]
 /* ---- the phone ---- */
 @media (max-width: 699px) {
   main[data-part="train"] {
-    --pad: var(--s4);
-    padding: calc(var(--s4) + env(safe-area-inset-top)) var(--pad)
+    padding: calc(var(--page-top) + env(safe-area-inset-top)) var(--pad)
       calc(var(--s7) + env(safe-area-inset-bottom));
   }
   main[data-part="train"]:has([data-part="train-drill"]) {
@@ -1203,7 +1112,7 @@ main[data-part="train"]
 @media (max-height: 500px) and (orientation: landscape) {
   main[data-part="train"],
   main[data-part="train"]:has([data-part="train-drill"]) {
-    padding-block: var(--s2) calc(var(--s2) + env(safe-area-inset-bottom));
+    padding-block: var(--page-top) calc(var(--s2) + env(safe-area-inset-bottom));
   }
   main[data-part="train"]:not([data-trainers]):has([data-part="train-drill"]) {
     display: grid;

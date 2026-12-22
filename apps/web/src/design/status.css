@@ -32,74 +32,32 @@
     animation: none;
   }
 }
-/* The main action of a message, as every action pair (DESIGN.md section 17a): 600 `ink`, the
-   hover plate under a pointer (design/hover.css). */
+/* A message that offers something: its words, then its plates, on one row; the words take
+   the lines they need and the plates keep their size. */
 :is(
-    [data-part="update"][data-kind="site-move"],
-    [data-part="db-state"]:is(
-      [data-kind="unsaved"],
-      [data-kind="memory"],
-      [data-kind="copy"],
-      [data-kind="home"],
-      [data-kind="wiped"],
-      [data-kind="account"]
-    )
+  [data-part="update"][data-kind="site-move"],
+  [data-part="db-state"]:is(
+    [data-kind="unsaved"],
+    [data-kind="memory"],
+    [data-kind="copy"],
+    [data-kind="home"],
+    [data-kind="account"]
   )
-  :is(a, button) {
-  margin-inline-start: var(--s2);
-  font-weight: 600;
-  color: var(--ink);
+) {
+  display: flex;
+  align-items: center;
+  gap: var(--s2) var(--s3);
 }
-@media (hover: hover) and (pointer: fine) {
-  :is(
-      [data-part="update"][data-kind="site-move"],
-      [data-part="db-state"]:is(
-        [data-kind="unsaved"],
-        [data-kind="memory"],
-        [data-kind="copy"],
-        [data-kind="home"],
-        [data-kind="wiped"],
-        [data-kind="account"]
-      )
-    )
-    :is(a, button):hover {
-    color: var(--ink);
-  }
+:is([data-part="update"], [data-part="db-state"]) > [data-look="plate"] {
+  flex: none;
 }
-/* The account's offer: Sign in is the main action, Not now the quiet one (500, `dim`). */
-[data-part="db-state"][data-kind="account"] > [data-action="account-offer-no"] {
-  font-weight: 500;
-  color: var(--dim);
-}
-@media (hover: hover) and (pointer: fine) {
-  [data-part="db-state"][data-kind="account"]
-    > [data-action="account-offer-no"]:hover {
-    color: var(--ink);
-  }
-}
-@media (pointer: coarse) {
-  [data-part="db-state"]:is([data-kind="account"], [data-kind="memory"])
-    > button {
-    min-height: 44px;
-  }
-}
-/* Narrow, the words take their line and the two actions the next, from the same edge. */
+/* Narrow, the account's two plates take the line under its words, from the same edge. */
 @media (max-width: 599px) {
+  [data-part="db-state"][data-kind="account"] {
+    flex-wrap: wrap;
+  }
   [data-part="db-state"][data-kind="account"] > span {
-    display: block;
-  }
-  [data-part="db-state"][data-kind="account"] > [data-action="account-offer"] {
-    margin-inline-start: 0;
-  }
-}
-
-@media (pointer: coarse) {
-  [data-part="update"][data-kind="site-move"] > :is(a, button) {
-    display: inline-flex;
-    align-items: center;
-    min-width: 44px;
-    min-height: 44px;
-    margin-inline-start: 0;
+    flex: 1 0 100%;
   }
 }
 
@@ -250,6 +208,22 @@ p[data-part="account-row"] > a {
     align-self: center;
   }
 }
+/* A tablet has the height: a message takes a line of its own over the links, as on a
+   phone. Beside them it was cut to a few letters and its plate was out of reach. */
+@media (hover: none) and (min-width: 700px) and (min-height: 500px) {
+  main > footer[data-part="status-line"] {
+    flex-wrap: wrap;
+  }
+  [data-part="status-line"]
+    > :is([data-part="db-state"], [data-part="notice"], [data-part="update"]) {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  /* The penalties stay on the links' line. */
+  main > [data-part="last-actions"] {
+    align-self: end;
+  }
+}
 
 main[data-touch-phone] > footer[data-part="status-line"] {
   display: grid;
@@ -268,6 +242,15 @@ main[data-touch-phone]
   grid-area: 1 / 1 / 2 / -1;
   justify-self: start;
   padding-block: 0;
+}
+/* Beside a plate the words keep their size: the row they share has one height to give. */
+main[data-touch-phone]
+  > footer
+  > :is([data-part="db-state"], [data-part="update"]):has(
+    > [data-look="plate"][data-size="compact"]
+  ) {
+  font-size: 13px;
+  line-height: 16px;
 }
 main[data-touch-phone] > footer > [data-part="sessions"] {
   grid-area: 2 / 1;

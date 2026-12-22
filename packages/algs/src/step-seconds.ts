@@ -1,7 +1,15 @@
+import type { CubeState } from "@cubehaus/cube";
+import {
+  fromKey,
+  llKey,
+  turnAfter,
+  turnBefore,
+} from "@cubehaus/scramble/last-layer-state";
 import type { Entry, LibrarySet, Style } from "./base";
 import { type ScoreSet, scoreExecution } from "./execution";
 import { normalize } from "./pair-state";
 import { startOf, U_TURN } from "./start";
+import { topOf } from "./state-cases";
 
 export { executionId } from "./family";
 
@@ -17,15 +25,26 @@ export async function pictureAngle(
   return pictureSetup(set, entry, word).catch(() => -1);
 }
 
-/** Set up just the difference between the reconstruction's angle and the algorithm's. */
+/**
+ * Set up just the difference between the reconstruction's angle and the algorithm's. A
+ * symmetric case stands at several angles at once (`layerAngles`): the quickest is taken.
+ */
 export function layerStep(
   set: LibrarySet,
   moves: string,
   angle: number,
-  from: number,
+  from: readonly number[],
 ) {
-  const before = (angle + 4 - from) % 4;
-  const { seconds } = scoreExecution(moves, { set, before, after: 0 });
+  const [{ before, seconds }] = from
+    .map((at) => (angle + 4 - at) % 4)
+    .sort((a, b) => a - b)
+    .map((before) => ({
+      before,
+      seconds: scoreExecution(moves, { set, before, after: 0 }).seconds,
+    }))
+    .sort((a, b) => a.seconds - b.seconds) as [
+    { before: number; seconds: number },
+  ];
   const start = startOf({ moves, auf: before }, "none");
   return {
     moves: [U_TURN[start.turns], start.moves].filter(Boolean).join(" "),
@@ -60,4 +79,49 @@ export function stepSeconds(
     after: 0,
   });
   return { seconds, turns };
+}
+
+/**
+ * A person's own OLL or PLL, weighed as `layerStep` weighs the base's: the turn of the top
+ * that starts it is its setup, so `U x R' ...` pays for the rotation what `x R' ...` does.
+ */
+export function layerSeconds(set: LibrarySet, moves: string) {
+  const [, turn, rest] = /^(U2?'?) ((?!U).+)$/.exec(moves) ?? [];
+  if (!turn || !rest) return stepSeconds(moves, set).seconds;
+  const before = turn.includes("2") ? 2 : turn.endsWith("'") ? 3 : 1;
+  return scoreExecution(rest, { set, before, after: 0 }).seconds;
+}
+
+/** Turns from the catalogue picture to an actual last-layer position: every one that
+ * fits, as a symmetric case looks the same from two or four sides. OLL ignores
+ * permutation. For PLL a final AUF can rename every piece. */
+export function layerAngles(
+  set: "oll" | "pll",
+  entry: Entry,
+  start: CubeState,
+): number[] {
+  const top = topOf(start);
+  if (!top) return [];
+  const angles: number[] = [];
+  let picture = fromKey(entry.state);
+  for (let angle = 0; angle < 4; angle++) {
+    if (set === "oll") {
+      if (
+        picture.eo.every((v, i) => v === top.eo[i]) &&
+        picture.co.every((v, i) => v === top.co[i])
+      )
+        angles.push(angle);
+    } else {
+      let adjusted = picture;
+      for (let end = 0; end < 4; end++) {
+        if (llKey(adjusted) === llKey(top)) {
+          angles.push(angle);
+          break;
+        }
+        adjusted = turnBefore(adjusted);
+      }
+    }
+    picture = turnAfter(picture);
+  }
+  return angles;
 }

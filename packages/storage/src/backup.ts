@@ -227,6 +227,12 @@ manifest[11] = [
   ["activity", { key: ["id"], columns: activityColumns }],
 ];
 
+manifest[12] = (manifest[11] ?? []).map(([name, table]) =>
+  name === "solve" || name === "solve_repeat"
+    ? [name, { ...table, columns: [...table.columns, "turn_stream"] }]
+    : [name, table],
+);
+
 export function backupTables(
   schema = SCHEMA_VERSION,
 ): readonly [string, Table][] {
@@ -608,6 +614,11 @@ export async function restore(
       }
       if (name === "session" && live && !current) result.sessions.added++;
       if (name === "solve" && duplicates.has(row.id ?? null)) {
+        if (row.turn_stream)
+          statements.push({
+            sql: "UPDATE solve SET turn_stream = ? WHERE id = ? AND turn_stream IS NULL",
+            params: [row.turn_stream, duplicates.get(row.id ?? null) ?? null],
+          });
         result.unchanged++;
       } else if (!current) {
         statements.push({
@@ -620,7 +631,13 @@ export async function restore(
       } else if (same(current, row, columns)) {
         result.unchanged++;
       } else if (Number(row.updated_at) > Number(current.updated_at)) {
-        const rest = columns.filter((column) => !key.includes(column));
+        // An account download has no local turns. Preserve the recording
+        // independently of which copy has the latest penalty or comment.
+        const rest = columns.filter(
+          (column) =>
+            !key.includes(column) &&
+            (column !== "turn_stream" || row.turn_stream != null),
+        );
         statements.push({
           sql: `UPDATE ${name} SET ${rest.map((column) => `${column} = ?`).join(", ")} WHERE ${key
             .map((column) => `${column} = ?`)
@@ -629,6 +646,17 @@ export async function restore(
             ...rest.map((column) => row[column] ?? null),
             ...key.map((column) => row[column] ?? null),
           ],
+        });
+        result.updated++;
+        if (name === "solve" && live) result.solves.updated++;
+      } else if (
+        row.turn_stream &&
+        current.turn_stream == null &&
+        (name === "solve" || name === "solve_repeat")
+      ) {
+        statements.push({
+          sql: `UPDATE ${name} SET turn_stream = ? WHERE id = ? AND turn_stream IS NULL`,
+          params: [row.turn_stream, row.id ?? null],
         });
         result.updated++;
         if (name === "solve" && live) result.solves.updated++;

@@ -34,6 +34,9 @@
   /* The shape is a sticker's (2026-12-12): a rounded square with continuous corners where
      the browser draws them, never a capsule. */
   --plate-radius: var(--r-control);
+  /* The mark of the one in use in a list, and of a plate that opens a list. */
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5l5 5 10-11'/%3E%3C/svg%3E");
+  --chevron-menu: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
   --plate-radius-compact: var(--r-control);
   --plate-corner: superellipse(1.6);
   /* The body is a line, not a fill (owner, 2026-12-14, chosen from ten looks): one 1 px
@@ -69,6 +72,11 @@
   --page-max: 1600px;
   --page-pad: clamp(var(--s4), 5vw, 96px);
   --page-top: var(--s7);
+  /* The page's own left edge in what covers the whole window (a sheet over the screen). */
+  --page-edge: max(var(--page-pad), calc(50% - var(--page-max) / 2));
+  /* A title that shares its line with a control: the line is a control tall, and the
+     title stands where it stands alone. */
+  --head-gap: calc(var(--s4) - (44px - 1.1 * var(--t-title)) / 2);
 }
 :root[data-theme="light"] {
   /* On white the line takes a step more of the ink, so it still reads at arm's length. */
@@ -93,7 +101,8 @@
 }
 @media (max-width: 699px) {
   :root {
-    --page-top: var(--s4);
+    --page-pad: var(--s4);
+    --page-top: var(--s3);
   }
 }
 @media (max-height: 500px) and (min-width: 600px) {

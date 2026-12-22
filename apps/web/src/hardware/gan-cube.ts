@@ -30,54 +30,58 @@ export type GanOptions = {
   log?: GanCapture;
 };
 
+type Recording = {
+  started: number;
+  packets: PacketLogEntry[];
+  recovered: number;
+  details?: Details;
+  source?: string;
+};
+
 // Keep debug traffic separate from practice files. No device ID, MAC, name
-// suffix or decoded orientation samples. A new recording replaces the old one.
+// suffix or decoded orientation samples. A new recording replaces the old one
+// with its first packet: a connection that never got that far leaves it be.
 export class GanCapture {
-  private packets: PacketLogEntry[] = [];
-  private started: number | undefined;
-  private details: Details | undefined;
-  private recovered = 0;
-  private source: string | undefined;
+  private kept: Recording | undefined;
+  private now: Recording | undefined;
   get size() {
-    return this.packets.length;
+    return this.kept?.packets.length ?? 0;
   }
   start() {
-    this.packets = [];
-    this.started = performance.now();
-    this.details = undefined;
-    this.source = undefined;
-    this.recovered = 0;
+    this.now = { started: performance.now(), packets: [], recovered: 0 };
   }
   stop() {
-    this.started = undefined;
+    this.now = undefined;
   }
   address(source: "advert" | "saved" | "manual") {
-    if (this.started !== undefined) this.source = source;
+    if (this.now) this.now.source = source;
   }
   info(details: Details) {
-    if (this.started === undefined) return;
+    if (!this.now) return;
     const { model, ...rest } = details;
-    this.details = model === "GANi4" ? details : rest;
+    this.now.details = model === "GANi4" ? details : rest;
   }
   recovery() {
-    if (this.started !== undefined) this.recovered++;
+    if (this.now) this.now.recovered++;
   }
   record(dir: "in" | "out", bytes: Uint8Array, at: number) {
-    if (this.started === undefined) return;
-    this.packets.push({
-      t: Math.round(at - this.started),
+    if (!this.now) return;
+    this.kept = this.now;
+    this.now.packets.push({
+      t: Math.round(at - this.now.started),
       dir,
       hex: hex(bytes),
     });
     if (this.size >= 20000) this.stop();
   }
   file() {
+    const { source, details, recovered = 0, packets = [] } = this.kept ?? {};
     return JSON.stringify({
       format: "cubehaus-gan-gen4-v1",
-      addressSource: this.source,
-      details: this.details,
-      recovered: this.recovered,
-      packets: this.packets,
+      addressSource: source,
+      details,
+      recovered,
+      packets,
     });
   }
 }
@@ -106,11 +110,15 @@ function saved(key: string) {
   }
 }
 
+/** How long a cube that dropped is called back before it counts as lost. */
+const CALL_BACK_MS = 20_000;
+
 export function ganStream(device: BleDevice, options: GanOptions): Stream {
   const events = new EventTarget();
   const key = device.id ? `cubehaus.gan.i4.${device.id}` : "";
   const queue = new GanMoves();
-  const early: GanMove[] = [];
+  let gyro: GanOptions["onGyro"];
+  const early: (GanMove & { arrival: number })[] = [];
   let listen: Parameters<Stream["addAlgLeafListener"]>[0] | undefined;
   let details: Details = { gyroSupported: false };
   let closed = false;
@@ -121,12 +129,17 @@ export function ganStream(device: BleDevice, options: GanOptions): Stream {
   let handshake: ReturnType<typeof setTimeout> | undefined;
   let stalled: ReturnType<typeof setTimeout> | undefined;
   const log = options.log;
+  /** Subscribes and asks for the position; set once the cube's address is known. */
+  let begin: (() => Promise<void>) | undefined;
+  let paused = false;
+  let calling: ReturnType<typeof setTimeout> | undefined;
   function disconnect() {
     if (closed) return;
     closed = true;
     log?.stop();
     clearTimeout(handshake);
     clearTimeout(stalled);
+    clearTimeout(calling);
     device.disconnect();
     fail(new Error("GAN disconnected"));
   }
@@ -135,12 +148,55 @@ export function ganStream(device: BleDevice, options: GanOptions): Stream {
     disconnect();
     events.dispatchEvent(new Event("disconnect"));
   }
-  function deliver(turn: GanMove) {
+  // The cube keeps its last turns, so a short gap in the radio loses none of them.
+  function dropped() {
+    if (closed) return;
+    if (!position || !device.reopen || !begin) {
+      lost();
+      return;
+    }
+    clearTimeout(stalled);
+    stalled = undefined;
+    if (paused) return;
+    paused = true;
+    calling = setTimeout(lost, CALL_BACK_MS);
+    events.dispatchEvent(new Event("paused"));
+    void callBack();
+  }
+  const pause = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const go = () => {
+        clearTimeout(timer);
+        events.removeEventListener("resumed", go);
+        resolve();
+      };
+      const timer = setTimeout(go, ms);
+      events.addEventListener("resumed", go);
+    });
+  async function callBack() {
+    while (paused && !closed) {
+      try {
+        await device.reopen?.();
+        queue.resume();
+        await begin?.();
+        // Its position says what was missed. If that does not come, start over.
+        await pause(3000);
+      } catch {
+        await pause(500);
+      }
+    }
+  }
+  function deliver(turn: GanMove, arrival: number) {
     if (closed) return;
     if (turn.hostMs === null) log?.recovery();
     if (listen)
-      listen({ latestAlgLeaf: turn.move, timeStamp: turn.cubeMs, gan: turn });
-    else early.push(turn);
+      listen({
+        latestAlgLeaf: turn.move,
+        timeStamp: turn.cubeMs,
+        arrival,
+        gan: turn,
+      });
+    else early.push({ ...turn, arrival });
   }
   function report(update: Partial<Details>) {
     details = { ...details, ...update };
@@ -183,7 +239,7 @@ export function ganStream(device: BleDevice, options: GanOptions): Stream {
           log?.record("out", bytes, performance.now());
           await device.write(GAN_CUBE_SERVICE, GAN_CUBE_WRITE, bytes);
         })
-        .catch(lost);
+        .catch(dropped);
     }
     let requested = -Infinity;
     function receive(bytes: Uint8Array) {
@@ -207,6 +263,7 @@ export function ganStream(device: BleDevice, options: GanOptions): Stream {
           return;
         case "gyro":
           if (!details.gyroSupported) report({ gyroSupported: true });
+          gyro?.({ ...packet, hostMs });
           options.onGyro?.({ ...packet, hostMs });
           return;
       }
@@ -249,6 +306,7 @@ export function ganStream(device: BleDevice, options: GanOptions): Stream {
         stalled = undefined;
         requested = -Infinity;
       }
+      const back = paused && packet.kind !== "moves" && !result.requests.length;
       for (const turn of result.moves) {
         position = position?.applyMove(turn.move);
         serial = turn.serial;
@@ -257,23 +315,37 @@ export function ganStream(device: BleDevice, options: GanOptions): Stream {
             throw new Error("GAN history mismatch");
           checkpoint = undefined;
         }
-        deliver(turn);
+        deliver(turn, hostMs);
+      }
+      if (back && !closed) {
+        paused = false;
+        clearTimeout(calling);
+        events.dispatchEvent(new Event("resumed"));
       }
     }
-    await device.notify(GAN_CUBE_SERVICE, GAN_CUBE_NOTIFY, (bytes) => {
-      try {
-        receive(bytes);
-      } catch {
-        lost();
-      }
-    });
-    send("state");
+    const open = async () => {
+      await device.notify(GAN_CUBE_SERVICE, GAN_CUBE_NOTIFY, (bytes) => {
+        try {
+          receive(bytes);
+        } catch {
+          lost();
+        }
+      });
+      send("state");
+    };
+    begin = open;
+    await open();
     send("hardware");
     send("battery");
   }
 
-  device.onDisconnect(lost);
+  device.onDisconnect(dropped);
   return Object.assign(events, {
+    tag: "gan-i4" as const,
+    oriented: () => details.gyroSupported,
+    gyroListener(fn: GanOptions["onGyro"]) {
+      gyro = fn;
+    },
     name: () => device.name,
     disconnect,
     getPattern() {
@@ -295,6 +367,7 @@ export function ganStream(device: BleDevice, options: GanOptions): Stream {
         listener({
           latestAlgLeaf: turn.move,
           timeStamp: turn.cubeMs,
+          arrival: turn.arrival,
           gan: turn,
         });
     },

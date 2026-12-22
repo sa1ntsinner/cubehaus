@@ -1,3 +1,4 @@
+import type { Coach } from "@cubehaus/coach/history";
 import {
   type CrossFace,
   crossColourOfFace,
@@ -30,13 +31,13 @@ import {
   wcaPersonUrl,
 } from "../account/wca-records";
 import type { AppState, AppView } from "../app-state";
-import type { Coach } from "../coach";
 import { ProgressCompetition } from "../competition/ProgressCompetition";
 import { type Run, roundsOf } from "../competition/run";
 import { readRuns } from "../competition/store";
 import { competitionWords } from "../competition/words";
 import { localDayKey } from "../day";
 import { DbFailure } from "../db/DbFailure";
+import type { ResultSolves } from "../event-solves";
 import { focusControl } from "../input/focus-intent";
 import { actionKey } from "../keys/keymap";
 import { backToTimer } from "../navigation";
@@ -77,7 +78,7 @@ import {
 import { Segmented } from "./Segmented";
 import { SolveWindow } from "./SolveWindow";
 import "../design/progress.css";
-import type { CoachChart } from "../coach";
+import type { CoachChart } from "@cubehaus/coach/history";
 import { dateFormat, numberFormat, plainYear } from "../intl";
 import type { SocialClient } from "../social/client";
 import { ProfileChip } from "../social/ProfileChip";
@@ -89,11 +90,6 @@ const AverageWindow = lazy(() =>
     default: AverageWindow,
   })),
 );
-
-/** A best of the page, as the model gives it. */
-type Best = ProgressModel["records"][number];
-/** The solves a best spans. */
-const bestSizes = { single: 1, mo3: 3, ao5: 5, ao12: 12, ao100: 100 } as const;
 
 /**
  * A best open in the solve window or the average window: the row it was opened from, and
@@ -507,9 +503,10 @@ export function Progress({
    * the timer, so a best of another session opens that one there for the while.
    */
   const openBest = async (
-    best: Pick<Best, "name" | "at" | "later">,
+    name: ProgressStat,
+    find: () => Promise<ResultSolves | null>,
     row: HTMLElement,
-    /** A best of the scope, or any average of the trend (a point picked on it). */
+    /** A personal best, or any average of the trend (a point picked on it). */
     isBest = true,
   ) => {
     if (!app || !store || !scope || windowUp.current) return;
@@ -521,14 +518,11 @@ export function Progress({
     };
     let opened = false;
     try {
-      const n = bestSizes[best.name];
-      const solves = await store.solves.scopedWindow(
-        scope,
-        { startedAt: best.at, later: best.later },
-        n,
-      );
+      const found = await find();
+      if (!found) return;
+      const solves = await store.solves.atRows(found.rows);
       const end = solves.at(-1);
-      if (!end || solves.length < n) return;
+      if (!end || solves.length < found.rows.length) return;
       if (end.sessionId !== app.view.current?.id)
         await app.visitSession(end.sessionId);
       await app.showSolve(end.id);
@@ -545,24 +539,20 @@ export function Progress({
       if (!no) return;
       opened = true;
       setOpen(
-        best.name === "single"
+        name === "single"
           ? { kind: "single", id: end.id, row, back }
           : {
               kind: "average",
               row,
               back,
               request: {
-                name: best.name,
+                name,
                 best: isBest,
                 solve: end,
                 solves,
                 fixed: true,
-                // Solves of several sessions have no one number to count from.
-                endNo: solves.every(
-                  ({ sessionId }) => sessionId === end.sessionId,
-                )
-                  ? no
-                  : 0,
+                // With a drill's solve left out between them they do not count in a row.
+                endNo: found.unbroken ? no : 0,
               },
             },
       );
@@ -792,6 +782,8 @@ export function Progress({
 
   const signed = (delta: number) =>
     formatProgressDifference(delta, kind, precision);
+  // A target is for full solves: a line of drills is not measured against it.
+  const aims = kind === "time" && !details?.drills;
   const views = details?.views;
   const charts = { keymap: view.keymap, numbers, labels };
   // What is counted in the scope: in a selection the row's own names are the ticks.
@@ -853,7 +845,7 @@ export function Progress({
   const ranged =
     !!details &&
     !!current?.record &&
-    details.count - current.first >= 2 &&
+    current.averages >= 2 &&
     shownRanges(current.ranges).filter((each) =>
       rangeOpen(current.ranges[each], details.count),
     ).length > 1;
@@ -887,6 +879,13 @@ export function Progress({
     />
   );
   // One session is nothing to choose from: the row comes with the second.
+  const series = competitionWords[text.language === "ru" ? "ru" : "en"].series;
+  // The one session beside the competitions: two values, the shared segmented choice.
+  // More sessions can be counted together, so they stay plates of their own.
+  const only =
+    sessions?.length === 1 && view.folders.length === 0 && competitionCount > 0
+      ? sessions[0]
+      : undefined;
   const choosing =
     (sessions?.length ?? 0) > 1 ||
     view.folders.length > 0 ||
@@ -920,88 +919,107 @@ export function Progress({
       {result?.model === null && <p role="alert">{labels.failed}</p>}
       {sessions && choosing && (
         <div data-part="progress-bar">
-          <nav data-part="progress-events" aria-label={labels.solves}>
-            {sessions.map(({ session, count }) => (
-              <button
-                key={session.id}
-                type="button"
-                data-part="progress-event"
-                data-look="toggle"
-                data-session-id={session.id}
-                aria-pressed={
-                  mode === "folder" || competition ? false : counted(session.id)
-                }
-                data-counted={
-                  (!competition && counted(session.id)) || undefined
-                }
-                // The bare count is read with its unit: "3×3, 60 solves".
-                aria-label={
-                  count > 0
-                    ? `${session.name}, ${labels.solveCount(count)}`
-                    : undefined
-                }
-                onClick={() => {
-                  setCompetition(false);
-                  if (mode === "selection" && scope?.kind === "selection") {
-                    // Several sessions: a name is a tick. One of another puzzle turns the
-                    // view to that puzzle, whose own ticks are kept.
-                    const ticked = scope.ids.includes(session.id);
-                    if (session.event !== event) {
-                      setEventOverride(session.event);
-                      setStat(null);
-                    }
-                    setIncluded((now) => {
-                      const all = [...new Set([...(now ?? []), ...scope.ids])];
-                      return ticked && session.event === event
-                        ? all.filter((id) => id !== session.id)
-                        : [...new Set([...all, session.id])];
-                    });
-                    return;
+          {only && (
+            <Segmented
+              part="progress-kinds"
+              options={["session", "competition"] as const}
+              value={competition ? "competition" : "session"}
+              label={labels.solves}
+              name={(each) =>
+                each === "competition" ? series : only.session.name
+              }
+              onChange={(each) => setCompetition(each === "competition")}
+              item={(each) => ({
+                "data-action":
+                  each === "competition"
+                    ? "progress-competition"
+                    : "progress-session",
+                "aria-label":
+                  each === "competition"
+                    ? `${series}, ${competitionCount}`
+                    : undefined,
+              })}
+            />
+          )}
+          {!only && (
+            <nav data-part="progress-events" aria-label={labels.solves}>
+              {sessions.map(({ session, count }) => (
+                <button
+                  key={session.id}
+                  type="button"
+                  data-part="progress-event"
+                  data-look="toggle"
+                  data-session-id={session.id}
+                  aria-pressed={
+                    mode === "folder" || competition
+                      ? false
+                      : counted(session.id)
                   }
-                  setSelection(session.id);
-                  setMode("session");
-                  setEventOverride(undefined);
-                  setIncluded(undefined);
-                }}
-              >
-                <span data-part="progress-event-body">
-                  <span
-                    data-part="progress-event-name"
-                    data-label={session.name}
-                  >
-                    {session.name}
-                  </span>
-                </span>
-              </button>
-            ))}
-            {competitionCount > 0 && (
-              <button
-                type="button"
-                data-part="progress-event"
-                data-look="toggle"
-                data-action="progress-competition"
-                aria-pressed={competition}
-                data-counted={competition || undefined}
-                aria-label={`${competitionWords[text.language === "ru" ? "ru" : "en"].series}, ${competitionCount}`}
-                onClick={() => setCompetition(true)}
-              >
-                <span data-part="progress-event-body">
-                  <span
-                    data-part="progress-event-name"
-                    data-label={
-                      competitionWords[text.language === "ru" ? "ru" : "en"]
-                        .series
+                  data-counted={
+                    (!competition && counted(session.id)) || undefined
+                  }
+                  // The bare count is read with its unit: "3×3, 60 solves".
+                  aria-label={
+                    count > 0
+                      ? `${session.name}, ${labels.solveCount(count)}`
+                      : undefined
+                  }
+                  onClick={() => {
+                    setCompetition(false);
+                    if (mode === "selection" && scope?.kind === "selection") {
+                      // Several sessions: a name is a tick. One of another puzzle turns the
+                      // view to that puzzle, whose own ticks are kept.
+                      const ticked = scope.ids.includes(session.id);
+                      if (session.event !== event) {
+                        setEventOverride(session.event);
+                        setStat(null);
+                      }
+                      setIncluded((now) => {
+                        const all = [
+                          ...new Set([...(now ?? []), ...scope.ids]),
+                        ];
+                        return ticked && session.event === event
+                          ? all.filter((id) => id !== session.id)
+                          : [...new Set([...all, session.id])];
+                      });
+                      return;
                     }
-                  >
-                    {
-                      competitionWords[text.language === "ru" ? "ru" : "en"]
-                        .series
-                    }
+                    setSelection(session.id);
+                    setMode("session");
+                    setEventOverride(undefined);
+                    setIncluded(undefined);
+                  }}
+                >
+                  <span data-part="progress-event-body">
+                    <span
+                      data-part="progress-event-name"
+                      data-label={session.name}
+                    >
+                      {session.name}
+                    </span>
                   </span>
-                </span>
-              </button>
-            )}
-          </nav>
+                </button>
+              ))}
+              {competitionCount > 0 && (
+                <button
+                  type="button"
+                  data-part="progress-event"
+                  data-look="toggle"
+                  data-action="progress-competition"
+                  aria-pressed={competition}
+                  data-counted={competition || undefined}
+                  aria-label={`${series}, ${competitionCount}`}
+                  onClick={() => setCompetition(true)}
+                >
+                  <span data-part="progress-event-body">
+                    <span data-part="progress-event-name" data-label={series}>
+                      {series}
+                    </span>
+                  </span>
+                </button>
+              )}
+            </nav>
+          )}
           {!competition &&
             selected &&
             (sessions.length > 1 || view.folders.length > 0) && (
@@ -1125,7 +1143,11 @@ export function Progress({
                             "data-action": "progress-stat",
                             "aria-disabled": none ? "true" : undefined,
                             title: none
-                              ? labels.scope.needs(name, statWindows[name])
+                              ? labels.scope.needs(
+                                  name,
+                                  statWindows[name],
+                                  mode !== "session",
+                                )
                               : undefined,
                           };
                         }}
@@ -1163,6 +1185,9 @@ export function Progress({
                         })}
                       </dl>
                     </div>
+                    {details.drills && (
+                      <p data-part="progress-drills">{labels.drills}</p>
+                    )}
                   </>
                 ) : (
                   kind !== "multi" && (
@@ -1175,12 +1200,14 @@ export function Progress({
               <div data-part="progress-main">
                 {/* One average is one dot in an empty plot: until there are two, say when
                   the line starts. */}
-                {current?.record && details.count - current.first < 2 && (
+                {current?.record && current.averages < 2 && (
                   <p data-part="progress-needs">
-                    {labels.trendNeeds(current.first + 2)}
+                    {labels.trendNeeds(
+                      Math.max(current.first + 2, details.count + 1),
+                    )}
                   </p>
                 )}
-                {current?.record && details.count - current.first >= 2 && (
+                {current?.record && current.averages >= 2 && (
                   <ProgressTrend
                     keymap={view.keymap}
                     // What the model on show was asked, not the model's key: that holds the
@@ -1198,16 +1225,20 @@ export function Progress({
                     shortDate={shortDates}
                     numbers={numbers}
                     labels={labels}
-                    goal={kind === "time" ? target : null}
+                    goal={aims ? target : null}
                     onOpen={
                       app
                         ? (point, from) =>
                             void openBest(
-                              {
-                                name: current.name,
-                                at: point.startedAt,
-                                later: point.later,
-                              },
+                              current.name,
+                              async () =>
+                                (reader &&
+                                  modelKey &&
+                                  (await reader.solves(
+                                    modelKey,
+                                    point.index,
+                                  ))) ||
+                                null,
                               from,
                               false,
                             )
@@ -1218,7 +1249,7 @@ export function Progress({
                 {/* Under the line, by the thumb: how much of the history it takes, and the
                     time to beat, which the line draws as a level. One range that can
                     draw (a short history) is no choice. */}
-                {(ranged || (kind === "time" && settingStore)) && (
+                {(ranged || (aims && settingStore)) && (
                   <div data-part="progress-foot">
                     {ranged && current && (
                       <span data-part="progress-range">
@@ -1252,7 +1283,7 @@ export function Progress({
                         </Choice>
                       </span>
                     )}
-                    {kind === "time" && settingStore && (
+                    {aims && settingStore && (
                       <ProgressTarget
                         target={target}
                         onTarget={setTarget}
@@ -1308,7 +1339,11 @@ export function Progress({
                                   aria-haspopup="dialog"
                                   aria-labelledby={`${word} ${word}-figure`}
                                   onClick={(click) =>
-                                    void openBest(best, click.currentTarget)
+                                    void openBest(
+                                      name,
+                                      async () => best,
+                                      click.currentTarget,
+                                    )
                                   }
                                 >
                                   {figure}

@@ -8,6 +8,7 @@ import {
   isCollState,
   isOriented,
   type LastLayer,
+  lastLayerIds,
   ollKey,
   parityOf,
   pllKey,
@@ -282,13 +283,8 @@ export function classifyLL(pattern: KPattern): {
   coll: string | null;
   ll: string;
 } {
-  const state = lastLayerOf(pattern);
-  return {
-    oll: `oll-${ollKey(state)}`,
-    pll: isOriented(state) ? `pll-${pllKey(state)}` : null,
-    coll: isCollState(state) ? `coll-${collKey(state)}` : null,
-    ll: `ll-${fullKey(state)}`,
-  };
+  const { oll, pll, coll, ll } = lastLayerIds(lastLayerOf(pattern));
+  return { oll, pll, coll, ll };
 }
 
 const randomPermutation = (rng: () => number) => {

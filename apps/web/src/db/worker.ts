@@ -434,6 +434,8 @@ async function execute(method: string, args: unknown[]): Promise<unknown> {
   if (method === "progress.coach") return progress.coach(args[0] as string);
   if (method === "progress.point")
     return progress.point(...(args as Parameters<typeof progress.point>));
+  if (method === "progress.solves")
+    return progress.solves(...(args as Parameters<typeof progress.solves>));
   if (method === "social.read") return social.read(args[0] as number);
   throw new Error(`Unknown database method: ${method}`);
 }

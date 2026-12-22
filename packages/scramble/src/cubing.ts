@@ -7,6 +7,7 @@ import {
   experimentalSolve3x3x3IgnoringCenters,
   setSearchDebug,
 } from "cubing/search";
+import { withoutJoin3, withoutJoin5 } from "./blind-join";
 import { toOfficial } from "./official";
 import {
   createPyraminxSolver,
@@ -117,12 +118,16 @@ async function longEnough(event: ShortEvent): Promise<string> {
   }
 }
 
+// A 3x3x3 blindfolded scramble whose final wide turns do not join its last turns.
+async function blind3(): Promise<string> {
+  return withoutJoin3(await raw("333bf"), await kpuzzle333(), solve333);
+}
+
 // One scramble per cube, all different (Regulation 4g2), one per line.
 async function multiBlind(cubes: number): Promise<string> {
   const count = Math.max(2, Math.floor(cubes));
   const lines = new Set<string>();
-  while (lines.size < count)
-    lines.add(toOfficial("333mbf", await raw("333bf")));
+  while (lines.size < count) lines.add(toOfficial("333mbf", await blind3()));
   return [...lines].join("\n");
 }
 
@@ -132,6 +137,9 @@ export async function cubingGenerate(
 ): Promise<string> {
   if (event === "333fm") return fewestMoves();
   if (event === "333mbf") return multiBlind(options?.cubes ?? 2);
+  if (event === "333bf") return toOfficial(event, await blind3());
+  if (event === "555bf")
+    return toOfficial(event, await withoutJoin5(() => raw(event)));
   if (event === "pyram") return elevenMovePyraminx();
   if (event === "222" || event === "skewb")
     return toOfficial(event, await longEnough(event));

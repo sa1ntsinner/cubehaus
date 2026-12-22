@@ -1,4 +1,5 @@
 import {
+  decodeTurns,
   type EventId,
   eventInfo,
   isEventId,
@@ -78,6 +79,8 @@ const columns = {
   cubesSolved: /^cubessolved$/,
   cubesAttempted: /^cubesattempted$/,
   splits: /^splits$/,
+  turnStream: /^turnstream$/,
+  drill: /^drill$/,
 } as const;
 type Column = keyof typeof columns;
 
@@ -422,7 +425,9 @@ export function parseTimerTable(
               solution: (solution >= 0 && cells[solution]) || null,
               cubesSolved: integer(cells[at.cubesSolved]),
               cubesAttempted: integer(cells[at.cubesAttempted]),
+              turnStream: cells[at.turnStream],
               splits: at.splits >= 0 ? cells[at.splits] : undefined,
+              drill: (at.drill >= 0 && cells[at.drill]?.trim()) || undefined,
             },
           }
         : {}),
@@ -456,7 +461,9 @@ interface Row {
     solution: string | null;
     cubesSolved: number | null;
     cubesAttempted: number | null;
+    turnStream: string | undefined;
     splits: string | undefined;
+    drill: string | undefined;
   };
 }
 
@@ -510,10 +517,11 @@ function fill(session: Session, result: TimerImport, rows: Row[], now: number) {
     if (undated) solve.undated = true;
     if (row.keep && row.cells) solve.csv = row.cells;
     if (row.own) {
-      const { id, splits, ...rest } = row.own;
+      const { id, splits, turnStream, ...rest } = row.own;
       if (id) solve.id = id;
       Object.assign(solve, rest);
       const parts = readSplitParts(splits, timed.timeMs);
+      if (turnStream && decodeTurns(turnStream)) solve.turnStream = turnStream;
       if (parts) solve.splits = parts;
     }
     session.solves.push(solve);

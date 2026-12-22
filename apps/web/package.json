@@ -15,6 +15,7 @@
     "@capacitor-community/bluetooth-le": "8.3.0",
     "@capacitor/core": "8.6.2",
     "@cubehaus/algs": "workspace:*",
+    "@cubehaus/coach": "workspace:*",
     "@cubehaus/core": "workspace:*",
     "@cubehaus/cube": "workspace:*",
     "@cubehaus/hardware": "workspace:*",

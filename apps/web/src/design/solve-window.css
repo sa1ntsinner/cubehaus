@@ -641,10 +641,12 @@ dialog[data-window]::backdrop {
 /* The mark in use: a tick at the line's end. */
 [data-part="pop-menu"] > button[aria-checked="true"]::after {
   content: "";
-  width: 13px;
-  height: 10px;
+  flex: none;
+  width: 16px;
+  height: 16px;
   background: currentColor;
-  clip-path: polygon(0 55%, 14% 41%, 37% 64%, 86% 0, 100% 14%, 37% 92%);
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
 }
 /* Delete last, set apart by a hairline, in the error's hue; the date stands over a
    hairline of its own. */

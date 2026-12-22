@@ -22,8 +22,13 @@ export default defineConfig({
   workers: 2,
   // A hosted runner has two slow cores: a step that takes 5 s there is retried, never here.
   retries: process.env.CI ? 2 : 0,
-  // English unless a spec names another: the first run takes the browser's language.
-  use: { baseURL: origin, locale: "en-US", trace: "retain-on-failure" },
+  use: {
+    baseURL: origin,
+    // The first run takes the browser's language.
+    locale: "en-US",
+    // Retaining failures records every test. Opt in locally with --trace retain-on-failure.
+    trace: process.env.CI ? "retain-on-failure" : "off",
+  },
   projects: [
     {
       name: "chromium",
@@ -46,10 +51,10 @@ export default defineConfig({
     {
       name: "webkit",
       // Only what depends on the engine: touch and gestures, the timer's input, layout,
-      // the first-run tour, storage, offline, the theme's first paint, the app's own menu of choices and the reconstruction's field. The rest is the same code in both,
+      // the first-run tour, storage, offline, the theme's first paint, the app's own menu of choices, the reconstruction's field and where the keys go in the solve window. The rest is the same code in both,
       // and Chromium runs it (axe and the keyboard walks too: one engine is enough).
       testMatch:
-        /(ios|gestures|timer|tour|voice|layout|landscape|storage|offline|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery)\.spec\.ts$/,
+        /(ios|gestures|timer|tour|voice|layout|landscape|storage|offline|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery|guide|solve-window-edits)\.spec\.ts$/,
       use: { browserName: "webkit" },
       // WebKit keeps an origin's file system outside the profile, shared by every WebKit
       // process on the machine (e2e/fixtures.ts): two workers' tests would open, and clear,
@@ -69,7 +74,8 @@ export default defineConfig({
     {
       name: "perf",
       testMatch: perfSpec,
-      use: chromium,
+      // Keep the recording conditions under which the budgets were set.
+      use: { ...chromium, trace: "retain-on-failure" },
       dependencies: ["chromium", "webkit", "webkit-account"],
       workers: 1,
     },

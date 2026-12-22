@@ -1,5 +1,5 @@
+import type { CoachInsight } from "@cubehaus/coach/history";
 import { expect, test } from "vitest";
-import type { CoachInsight } from "./coach";
 import { coachLine, coachWords } from "./coach-text";
 
 const format = {
@@ -250,7 +250,7 @@ test("every kind of finding has words, and none of them shouts or advises", () =
     "The solve after a DNF is 0.71 slower than the one before it, 84 times.",
   );
   expect(line("ru", all[8] as CoachInsight)).toBe(
-    "Сборка после рекорда на 0.90 медленнее, чем сборка перед ним; 22 случая.",
+    "Сборка после лучшего сингла на 0.90 медленнее, чем сборка перед ним; 22 случая.",
   );
   expect(line("en", all[12] as CoachInsight)).toBe(
     "36 of your 1240 solves ran over 19.80. Without them your mean would be 0.34 lower, 13.91 instead of 14.25.",

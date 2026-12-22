@@ -30,6 +30,9 @@ type Reading = {
   families: number | ((at: number) => number);
   // True when two neighbours cancel or merge, or break the event's own rule.
   clash?(before: string, after: string, beforeThat?: string): boolean;
+  // The final wide turns that set a blindfolded orientation: the first of them must not
+  // go round the axis of the turn before it.
+  ending?: RegExp;
   // Positions to count (the rest have too few scrambles reaching them).
   positions?: number;
   // A random-state puzzle: the mean length of its (shortest) scrambles.
@@ -68,8 +71,8 @@ const blind = (scramble: string) =>
 const readings: Record<EventId, Reading> = {
   "333": { count: 300, moves: tokens, ...cube, meanLength: [17, 21.5] },
   "333oh": { count: 150, moves: tokens, ...cube, meanLength: [17, 21.5] },
-  "333bf": { count: 150, moves: blind, ...cube },
-  "333mbf": { count: 75, moves: blind, ...cube },
+  "333bf": { count: 150, moves: blind, ...cube, ending: /^[RFU]w/ },
+  "333mbf": { count: 75, moves: blind, ...cube, ending: /^[RFU]w/ },
   "333fm": {
     count: 150,
     moves: (scramble) => tokens(scramble).slice(3, -3),
@@ -106,6 +109,7 @@ const readings: Record<EventId, Reading> = {
     count: 100,
     moves: (scramble) => tokens(scramble).filter((move) => !/^3/.test(move)),
     ...bigCube,
+    ending: /^3/,
   },
   "666": {
     count: 100,
@@ -229,6 +233,16 @@ function check(event: EventId, scrambles: string[]) {
         ),
         `${event} #${n}: ${moves.join(" ")} at ${i}`,
       ).not.toBe(true);
+  // The join of a blindfolded scramble and its orientation.
+  if (reading.ending)
+    for (const line of scrambles.flatMap((scramble) => scramble.split("\n"))) {
+      const moves = tokens(line);
+      const at = moves.findIndex((move) => reading.ending?.test(move));
+      if (at > 0)
+        expect(axis(moves[at] as string), `${event}: ${line}`).not.toBe(
+          axis(moves[at - 1] as string),
+        );
+    }
   // Every position's moves.
   const longest = Math.max(...countedLists.map((moves) => moves.length));
   const positions = Math.min(reading.positions ?? longest, longest);

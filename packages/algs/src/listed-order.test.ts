@@ -15,12 +15,19 @@ import reference from "./candidates/list29.json";
 import standard from "./candidates/list29-standard.json";
 import { scoreExecution } from "./execution";
 import { closeFrame } from "./family";
+import { joins } from "./joins";
 import { layerGoal } from "./layer-key";
-import { trainerDefault } from "./list-order";
+import {
+  compareVariants,
+  drags,
+  orderFamilies,
+  trainerDefault,
+} from "./list-order";
 import { loadTrainerSet } from "./load-set";
 import { inverse, turns } from "./pair-state";
-import { MAIN_BEFORE_LIST_ORDER } from "./replaced";
+import { MAIN_BEFORE_LIST_ORDER, MAIN_BEFORE_SOLVES } from "./replaced";
 import { setupOf } from "./setup";
+import { placedByUse } from "./used-fixtures";
 
 const sets = ["pll", "oll", "coll", "cmll", "wv", "vls", "zbll", "sb"] as const;
 type SetName = (typeof sets)[number];
@@ -81,15 +88,28 @@ for (const set of sets) {
       );
       const live = active.flatMap((f) => f.variants.filter((v) => !v.retired));
       expect(active[0]?.sourceCount, c.id).toBeGreaterThan(0);
-      for (const [i, f] of active.entries()) {
-        const next = active[i + 1];
+      const star = live.find((v) => v.moves === c.preferred);
+      const { placed, count } = await placedByUse(c);
+      const byLists = active.filter((f) => !placed.has(f));
+      for (const [i, f] of byLists.entries()) {
+        const next = byLists[i + 1];
         if (!next) break;
+        // A spelling with turns that undo each other goes last, and so does one that
+        // takes far longer than the star.
+        const [lead] = next.variants;
+        if (lead && star && (joins(lead.moves) || drags(lead, star))) continue;
         expect(f.sourceCount, c.id).toBeGreaterThanOrEqual(
           next.sourceCount ?? 0,
         );
-        if (f.sourceCount === next.sourceCount)
+        // The star stays first when a rival's shorter spelling makes that one cheaper.
+        // Within 3% the number of solvers decides.
+        if (
+          f.sourceCount === next.sourceCount &&
+          f.variants[0]?.moves !== c.preferred
+        )
           expect(f.variants[0]?.seconds, c.id).toBeLessThanOrEqual(
-            next.variants[0]?.seconds ?? 0,
+            (next.variants[0]?.seconds ?? 0) *
+              (count(f) > count(next) ? 1.03 + Number.EPSILON : 1),
           );
       }
       expect(
@@ -97,7 +117,9 @@ for (const set of sets) {
         c.id,
       ).toHaveLength(1);
       if (c.id === "pll-01322031")
-        expect(c.preferred).toBe("D R' U' R U D' R2 U R' U R U' R U' R2");
+        expect(MAIN_BEFORE_SOLVES[c.id]).toBe(
+          "D R' U' R U D' R2 U R' U R U' R U' R2",
+        );
       else if (!training.length) expect(live[0]?.moves, c.id).toBe(c.preferred);
       expect(live.find((v) => v.moves === c.preferred)?.listed, c.id).toBe(
         true,
@@ -119,7 +141,11 @@ for (const set of sets) {
       if (training.length) {
         const order = [
           c.preferred,
-          ...picks.map((r) => r.variant.moves).filter((m) => m !== c.preferred),
+          // The trainer leaves out what takes far longer than the star.
+          ...picks
+            .filter((r) => !star || !drags(r.variant, star))
+            .map((r) => r.variant.moves)
+            .filter((m) => m !== c.preferred),
         ];
         expect(
           training
@@ -242,7 +268,19 @@ for (const set of sets) {
         const db = await loadBase(set);
         for (const { id, preferred } of previous ?? []) {
           const row = db.byId(id);
-          const family = row?.families[0];
+          expect.assert(row, id);
+          // The order of the lists alone, before the count of solvers.
+          const { placed } = await placedByUse(row);
+          const byLists = placed.size
+            ? row.families
+                .map((f) => ({
+                  ...f,
+                  variants: [...f.variants].sort(compareVariants),
+                }))
+                .sort(orderFamilies)
+            : row.families;
+          const star = MAIN_BEFORE_SOLVES[id] ?? row.preferred;
+          const family = byLists[0];
           const lead = family?.variants[0];
           const old = row?.families
             .flatMap((f) => f.variants)
@@ -267,7 +305,7 @@ for (const set of sets) {
             lead.moves !== preferred &&
             (family.variants.includes(old) ||
               lead.seconds <= exact.seconds * 1.03);
-          expect(row?.preferred, id).toBe(change ? lead.moves : preferred);
+          expect(star, id).toBe(change ? lead.moves : preferred);
           expect(MAIN_BEFORE_LIST_ORDER[id], id).toBe(
             change ? preferred : undefined,
           );

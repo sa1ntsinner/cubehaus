@@ -54,6 +54,7 @@ export {
   turnsPerSecond,
 } from "./reconstruction";
 export { detectSteps, isSolved, reconResult } from "./reconstruction-steps";
+export { type Part, type Split, splitSolve } from "./split";
 export { type Sq1Layer, type Sq1Wedge, square1Layers } from "./square1";
 export { STICKER_COLOURS, stickerColours } from "./stickers";
 export {

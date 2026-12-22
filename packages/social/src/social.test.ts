@@ -27,6 +27,7 @@ function series(event: string, solves: readonly [at: number, ms: number][]) {
     kind: "time" as const,
     values: Float64Array.from(solves, ([, ms]) => ms),
     startedAt: Float64Array.from(solves, ([at]) => at),
+    session: solves.map(() => 0),
   };
 }
 
@@ -213,6 +214,31 @@ test("bests, barriers with the moment they fell, and the newest best", () => {
       now,
     }),
   ).toEqual(stats);
+});
+
+test("a barrier and the first ao100 take an average of one session, never of two", () => {
+  // Three quick solves end one session and two begin the next; a hundred solves in all.
+  const solves: [number, number][] = Array.from({ length: 100 }, (_, i) => [
+    noon(1) + i * 1000,
+    i >= 47 && i < 52 ? 9_000 : 20_500,
+  ]);
+  const all = series("333", solves);
+  const ids = (session: number[]) =>
+    socialStats({
+      series: [{ ...all, session }],
+      trainer: { pll: 0, oll: 0 },
+      now,
+    }).earned.map(({ id }) => id);
+  const one = ids(solves.map(() => 0));
+  expect(one).toContain("a5:333:10");
+  expect(one).toContain("ao100");
+  const two = ids(solves.map((_, i) => (i < 50 ? 0 : 1)));
+  expect(two).toContain("s:333:10");
+  expect(two).not.toContain("a5:333:10");
+  expect(two).toContain("a5:333:20");
+  expect(two).not.toContain("ao100");
+  // Every habit is counted over both.
+  expect(two).toContain("solves:100");
 });
 
 test("the calendar ranks a day among the person's own days: one huge day does not pale the rest", () => {

@@ -163,12 +163,18 @@ function layerCycles(n: number): [Layers, Layers, Layers] {
 }
 
 /** Face colours in net order, each face read row by row from the top left. */
-export function cubeState(n: number, alg: string): CubeState {
+export function cubeState(
+  n: number,
+  alg: string,
+  start?: CubeState,
+): CubeState {
   if (!Number.isInteger(n) || n < 2 || n > 7) {
     throw new RangeError("Cube size must be an integer from 2 to 7");
   }
   const area = n * n;
-  const colours = FACES.flatMap((face) => Array<Face>(area).fill(face));
+  const colours = FACES.flatMap((face) =>
+    start ? start[face] : Array<Face>(area).fill(face),
+  );
   const cycles = layerCycles(n);
 
   for (const token of alg.split(/\s+/)) {

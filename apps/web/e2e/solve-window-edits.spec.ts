@@ -1,0 +1,200 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+// What a hand does faster than the window answers, and what it does while the plate is
+// turned (screens/SolveWindow.tsx): no press lands on another thing than the one pressed.
+const at = (state: string, more = "") =>
+  `/?state=${state}&lang=en&theme=dark&now=2026-11-22T12:00${more}`;
+const win = (page: Page) => page.locator('dialog[data-part="solve-window"]');
+const comment = (page: Page) => page.locator('textarea[name="solve-comment"]');
+const analysis = (page: Page) => page.locator('[data-part="solve-analysis"]');
+const dnf = (page: Page) =>
+  win(page).locator('[data-part="plate-row"] [data-action="penalty-dnf"]');
+async function turnOver(page: Page) {
+  await expect(page.locator('[data-part="solve-advice"]')).toHaveAttribute(
+    "data-state",
+    "review",
+  );
+  await page.locator('[data-action="advice-open"]').click();
+  await expect(analysis(page)).toBeVisible();
+}
+
+test("C over the analysis writes a comment: no letter of it is a shortcut", async ({
+  page,
+}) => {
+  await page.goto(at("recon"));
+  await turnOver(page);
+  await analysis(page).locator("li > button").first().focus();
+  await page.keyboard.press("c");
+  await page.keyboard.type("d2 dropped it");
+  await expect(comment(page)).toHaveValue("d2 dropped it");
+  await page.keyboard.press("Enter");
+  await expect(dnf(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    win(page).locator('[data-action="penalty-plus2"]'),
+  ).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a key that belongs to the input method finishes no comment", async ({
+  page,
+}) => {
+  await page.goto(at("recon"));
+  await comment(page).click();
+  await page.keyboard.type("draft");
+  for (const key of ["Enter", "Escape"]) {
+    const taken = await comment(page).evaluate(
+      (area, name) =>
+        !area.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: name,
+            bubbles: true,
+            cancelable: true,
+            isComposing: true,
+          }),
+        ),
+      key,
+    );
+    expect(taken, key).toBe(false);
+    await expect(comment(page)).toBeFocused();
+    await expect(comment(page)).toHaveValue("draft");
+  }
+  await expect(win(page)).toBeVisible();
+  // The next plain key is the field's own again.
+  await page.keyboard.press("Enter");
+  await expect(comment(page)).not.toBeFocused();
+  await expect(comment(page)).toHaveValue("draft");
+});
+
+test("More opened again after Copy stays open, and a comment begun keeps its keys", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "the clipboard's permission");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(at("recon"));
+  const more = page.locator('[data-action="solve-more"]');
+  const menu = page.locator('[data-part="solve-more-place"] [role="menu"]');
+  const copy = page.locator('[data-action="solve-copy"]');
+  await more.click();
+  await copy.click();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await more.click();
+  await page.waitForTimeout(900);
+  await expect(menu).toBeVisible();
+  await copy.click();
+  await page.keyboard.press("Escape");
+  await comment(page).focus();
+  await page.waitForTimeout(900);
+  await expect(comment(page)).toBeFocused();
+  // Left alone the list goes by itself, back to its plate.
+  await more.click();
+  await copy.click();
+  await expect(menu).toHaveCount(0);
+  await expect(more).toBeFocused();
+});
+
+test("the arrows go on from solve to solve over the analysis", async ({
+  page,
+}) => {
+  await page.goto(at("recon"));
+  await turnOver(page);
+  const no = win(page).locator('[data-part="solve-window-no"]');
+  await analysis(page).locator("li > button").first().focus();
+  await expect(no).toHaveText("56");
+  for (const next of ["55", "54"]) {
+    await page.keyboard.press("ArrowLeft");
+    await expect(no).toHaveText(next);
+    await expect
+      .poll(() =>
+        win(page).evaluate((dialog) => dialog.contains(document.activeElement)),
+      )
+      .toBe(true);
+  }
+  for (const next of ["55", "56", "57"]) {
+    await page.keyboard.press("ArrowRight");
+    await expect(no).toHaveText(next);
+  }
+});
+
+test("a comment still being written goes with a step, and with the window", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(at("recon"));
+  const step = (to: "earlier" | "later") =>
+    win(page)
+      .locator(`[data-action="solve-${to}"]`)
+      // Pressed with no focus change, as a swipe steps.
+      .evaluate((button: HTMLButtonElement) => button.click());
+  const no = win(page).locator('[data-part="solve-window-no"]');
+  await comment(page).click();
+  await page.keyboard.type("stepped away");
+  await step("earlier");
+  await expect(no).toHaveText("55");
+  await expect(comment(page)).not.toHaveValue("stepped away");
+  await step("later");
+  await expect(no).toHaveText("56");
+  await expect(comment(page)).toHaveValue("stepped away");
+  await comment(page).fill("closed over it");
+  await win(page)
+    .locator('[data-action="dialog-close"]')
+    .evaluate((button: HTMLButtonElement) => button.click());
+  await expect(win(page)).toHaveCount(0);
+  await page
+    .locator('main li[data-solve-id] [data-action="solve-show"]')
+    .nth(4)
+    .press("Enter");
+  await expect(no).toHaveText("56");
+  await expect(comment(page)).toHaveValue("closed over it");
+});
+
+test("an average asked for from a window that has gone opens nothing", async ({
+  page,
+}) => {
+  // The answer held back, as a slow module or a slow history would.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.goto(at("session"));
+  await page.route(/AverageWindow/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page
+    .locator('[data-action="solves-history"]')
+    .evaluate((column: HTMLElement) => column.click());
+  const list = page.locator('dialog[data-part="solve-history"]');
+  await list.locator("li[data-solve-id] button").first().click();
+  await expect(win(page)).toBeVisible();
+  await win(page).locator('[data-action="solve-average"]').first().click();
+  await win(page).locator('[data-action="dialog-close"]').click();
+  await expect(win(page)).toHaveCount(0);
+  release();
+  await page.waitForTimeout(1500);
+  await expect(page.locator('[data-part="average-window"]')).toHaveCount(0);
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+});
+
+test("the analysis's way back says where it goes", async ({ page }) => {
+  await page.goto(at("recon"));
+  await turnOver(page);
+  await expect(
+    page.locator('[data-action="analysis-back"]'),
+  ).toHaveAccessibleName("Analysis, back to the solve");
+});
+
+test("on a phone the cube stands beside the time, its box no taller than its picture", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?state=solve-window&lang=en&now=2026-11-22T12:00");
+  const box = page.locator('[data-part="solve-window-picture"]');
+  const cube = box.locator("svg").first();
+  await expect(cube).toBeVisible();
+  // A base sheet loaded after the window's own once gave the box half as much again.
+  const [outer, inner] = [await box.boundingBox(), await cube.boundingBox()];
+  expect(outer?.height).toBeLessThanOrEqual((inner?.height ?? 0) + 2);
+});

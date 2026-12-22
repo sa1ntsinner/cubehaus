@@ -56,6 +56,7 @@ export function isPendingSolve(value: unknown): value is Solve {
     (s.inspectionMs === null ||
       (typeof s.inspectionMs === "number" &&
         Number.isFinite(s.inspectionMs))) &&
+    (s.turnStream === undefined || typeof s.turnStream === "string") &&
     (s.comment === null || typeof s.comment === "string") &&
     [
       "keyboard",
@@ -64,6 +65,7 @@ export function isPendingSolve(value: unknown): value is Solve {
       "imported",
       "stackmat",
       "bluetooth",
+      "smart-cube",
     ].includes(String(s.input))
   );
 }

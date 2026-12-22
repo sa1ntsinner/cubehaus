@@ -17,6 +17,7 @@ import {
 import {
   type CSSProperties,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -260,7 +261,8 @@ export function Attack({
   const holdRef = useRef(holdMs);
   holdRef.current = holdMs;
   const loaded = order !== null && pace !== null && deck !== null;
-  useEffect(() => {
+  // Bound before the screen is painted: a key that follows the first frame is heard.
+  useLayoutEffect(() => {
     if (!loaded) return;
     const unbindKeyboard = bindKeyboard(
       window,

@@ -1,5 +1,7 @@
 import { loadBase, type Style } from "@cubehaus/algs/base";
 import { loadTrainerSet } from "@cubehaus/algs/trainer";
+import { analyseSolve } from "@cubehaus/coach";
+import { worthAlternative } from "@cubehaus/coach/advice";
 import { describe, expect, it } from "vitest";
 import { ownAlgs } from "../paste/paste-work";
 import { texts } from "../text";
@@ -7,7 +9,6 @@ import { type AlgChoices, chooseAlg, myAlg } from "../train-state";
 import { withOwn } from "../trainers/algorithms";
 import { heldAlg, inverse } from "../trainers/prediction";
 import { adviceKey } from "./advice-client";
-import { reviewSolve, splitSolve, worthAlternative } from "./solve-advice";
 
 async function fixture(set: "pll" | "oll" | "oh-pll-right", label: string) {
   const entry = (await loadBase(set)).cases.find((c) => c.label === label);
@@ -44,14 +45,11 @@ async function advice(
   const solution =
     step === "oll" ? `${heldAlg(moves)} M2 U M U2 M' U M2` : moves;
   const request = solve(solution, choices, style);
-  const split = splitSolve(request.scramble, solution);
-  if (!split) throw Error(solution);
-  // These inverse setups include slices and wide turns. The cross planner
-  // takes official scrambles only, and the cross is already solved here.
-  const parts = split.parts.filter((part) => part.step === step);
-  expect(parts).toHaveLength(1);
-  const result = await reviewSolve(request, { ...split, parts });
-  return result.steps.find((s) => s.step === step);
+  // The record the worker makes for the solve window, not a part of its work.
+  const { steps, advice } = await analyseSolve(request);
+  expect(steps.filter((each) => each.kind === step)).toHaveLength(1);
+  if (advice.kind !== "review") throw Error(advice.kind);
+  return advice.steps.find((s) => s.step === step);
 }
 
 describe("last-layer advice", () => {

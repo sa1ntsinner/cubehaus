@@ -1,4 +1,4 @@
-import type { CoachInsight } from "../coach";
+import type { CoachInsight } from "@cubehaus/coach/history";
 import type { AiFailure, AiProvider } from "./provider";
 
 /** Ask AI's words, English and Russian (DESIGN.md section 14, Ask AI). */

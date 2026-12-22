@@ -27,13 +27,18 @@ async function open(page: Page, lang: "en" | "ru", extra = "") {
   await expect(
     page.locator('[data-part="picture-choice"] > label > img'),
   ).toHaveCount(extra ? 2 : 4);
-  // Measured with the app's own faces, every picture decoded.
+  // Measured with the app's own faces, every picture decoded, and the section at rest:
+  // it comes up 6 px as it arrives (design/settings.css).
   await page.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all(
       [...document.querySelectorAll("main img")].map((img) =>
         (img as HTMLImageElement).decode().catch(() => undefined),
       ),
+    );
+    const section = document.querySelector('[data-part="settings-section"]');
+    await Promise.all(
+      (section?.getAnimations() ?? []).map(({ finished }) => finished),
     );
   });
 }
@@ -163,20 +168,21 @@ for (const size of sizes)
       }
 
       // The plus stands on the pictures' line, never parted from them.
-      const rounds = await page
-        .locator('[data-part="picture-row"] > * ')
-        .evaluateAll((items) =>
-          items.map((el) => Math.round(el.getBoundingClientRect().top)),
-        );
-      const plus = await page
-        .locator('[data-picture="add"]')
-        .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-      const first2 = await page
-        .locator('[data-part="picture-choice"] > label')
-        .first()
-        .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-      expect(rounds.length).toBe(2);
-      expect(Math.abs(plus - first2)).toBeLessThanOrEqual(1);
+      // Read in one go: they are compared with each other.
+      const { children, plus, round } = await page
+        .locator('[data-part="picture-row"]')
+        .evaluate((row) => {
+          const top = (selector: string) =>
+            row.querySelector(selector)?.getBoundingClientRect().top ??
+            Number.NaN;
+          return {
+            children: row.children.length,
+            plus: top('[data-picture="add"]'),
+            round: top('[data-part="picture-choice"] > label'),
+          };
+        });
+      expect(children).toBe(2);
+      expect(Math.abs(plus - round)).toBeLessThanOrEqual(1);
 
       // A row's actions are the lighter row plate, 44 px to a finger at its middle.
       const plates = await page

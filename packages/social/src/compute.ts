@@ -3,7 +3,13 @@
  * person's own solves. It runs on the device, signed in or not, and gives the same
  * answer for the same solves every time: nothing here is kept that could be lost.
  */
-import { pbHistory, practice, rolling } from "@cubehaus/stats";
+import {
+  type BestName,
+  eventBests,
+  practice,
+  type SessionAverages,
+  shownAverage,
+} from "@cubehaus/stats";
 import {
   backSteps,
   barriers,
@@ -22,7 +28,7 @@ import type { Streak } from "./streak";
 import { type Bests, CAL_DAYS, type NewestBest, type Summary } from "./summary";
 
 /**
- * One puzzle's solves, oldest first. `values` as they count: milliseconds at the shown
+ * One puzzle's solves on its own scrambles, oldest first. `values` as they count: milliseconds at the shown
  * precision, moves for Fewest Moves, Infinity for a DNF.
  */
 export type SolveSeries = {
@@ -30,6 +36,15 @@ export type SolveSeries = {
   kind: "time" | "moves" | "multi";
   values: Float64Array;
   startedAt: Float64Array;
+  /** Each solve's session (`EventSolves`): an average never spans two. */
+  session: ArrayLike<number>;
+  /** The averages of these solves, shared with what else is worked out of them. */
+  averages?: SessionAverages;
+  /**
+   * When every solve of it was made, those of drills too: practice counts in the days and
+   * the solves, not in a best. None: the same as `startedAt`.
+   */
+  practised?: Float64Array;
 };
 
 export type SocialInput = {
@@ -52,20 +67,16 @@ export type SocialStats = {
 };
 
 const dayMs = 86_400_000;
-const averages = [
-  ["a5", 5],
-  ["a12", 12],
-  ["a100", 100],
-] as const;
+/** The profile's columns; a mean of three has none. */
+const columns: Partial<Record<BestName, "s" | "a5" | "a12" | "a100">> = {
+  single: "s",
+  ao5: "a5",
+  ao12: "a12",
+  ao100: "a100",
+};
 
 function dayKey(date: Date) {
   return `${String(date.getFullYear()).padStart(4, "0")}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
-
-/** Averages round half up to hundredths, or whole seconds from 10:00. */
-function shown(value: number) {
-  const unit = value >= 600_000 ? 1000 : 10;
-  return Math.round(value / unit) * unit;
 }
 
 export function socialStats(input: SocialInput): SocialStats {
@@ -75,7 +86,10 @@ export function socialStats(input: SocialInput): SocialStats {
   // Every practised day, with its solves, by the device's own civil days.
   const days = new Map<string, number>();
   let total = 0;
-  for (const { startedAt } of input.series) {
+  const practised = input.series.map(
+    (each) => each.practised ?? each.startedAt,
+  );
+  for (const startedAt of practised) {
     total += startedAt.length;
     let day = "";
     let nextDay = -Infinity;
@@ -103,7 +117,7 @@ export function socialStats(input: SocialInput): SocialStats {
   if (total >= (solveSteps[0] ?? Infinity)) {
     const all = new Float64Array(total);
     let offset = 0;
-    for (const { startedAt } of input.series) {
+    for (const startedAt of practised) {
       all.set(startedAt, offset);
       offset += startedAt.length;
     }
@@ -155,7 +169,7 @@ export function socialStats(input: SocialInput): SocialStats {
   const ordered = [...input.series].sort(
     (a, b) => eventOrder.indexOf(a.event) - eventOrder.indexOf(b.event),
   );
-  for (const { event, kind, values, startedAt } of ordered) {
+  for (const { event, kind, values, startedAt, session, averages } of ordered) {
     if (values.length === 0) continue;
     tried.set(event, startedAt[0] as number);
     if (blindEvents.includes(event)) {
@@ -167,15 +181,19 @@ export function socialStats(input: SocialInput): SocialStats {
     const unit = kind === "moves" ? 1 : 1000;
     const steps = barriers[event] ?? [];
     const row: Bests = { e: event, s: null, a5: null, a12: null, a100: null };
-    const note = (
-      key: "s" | "a5" | "a12" | "a100",
-      series: Float64Array,
-      value: (raw: number) => number,
-    ) => {
-      const records = pbHistory(series);
-      const newest = records.at(-1);
-      if (newest === undefined) return;
-      const best = value(series[newest] as number);
+    for (const { name, series, records } of eventBests(
+      { values, session },
+      kind,
+      averages,
+    )) {
+      const key = columns[name];
+      if (!key) continue;
+      const value = (index: number) => {
+        const raw = series[index] as number;
+        return name === "single" ? raw : shownAverage(raw);
+      };
+      const newest = records.at(-1) as number;
+      const best = value(newest);
       row[key] = kind === "moves" ? Math.round(best * 1000) : best;
       const at = startedAt[newest] as number;
       if (kind === "time" && (!pb || at > pb.at))
@@ -185,7 +203,7 @@ export function socialStats(input: SocialInput): SocialStats {
       for (const step of steps) {
         while (
           from < records.length &&
-          value(series[records[from] as number] as number) >= step * unit
+          value(records[from] as number) >= step * unit
         )
           from++;
         if (from === records.length) break;
@@ -194,19 +212,13 @@ export function socialStats(input: SocialInput): SocialStats {
           at: startedAt[records[from] as number] ?? null,
         });
       }
-    };
-    note("s", values, (raw) => raw);
-    if (kind === "time")
-      for (const [key, n] of averages) {
-        if (values.length < n) continue;
-        const series = rolling(values, { kind: "ao", n });
-        note(key, series, shown);
-        if (n === 100) {
-          const reached = series.findIndex((value) => Number.isFinite(value));
-          if (reached >= 0)
-            firstHundred = Math.min(firstHundred, startedAt[reached] as number);
-        }
-      }
+      // The first ao100 with a value is the first record of them.
+      if (name === "ao100")
+        firstHundred = Math.min(
+          firstHundred,
+          startedAt[records[0] as number] as number,
+        );
+    }
     bests.push(row);
   }
   if (firstHundred < Infinity) earned.push({ id: "ao100", at: firstHundred });

@@ -82,11 +82,22 @@ const TURN_OF: Record<FaceLetter, string> = {
   B: "z'",
 };
 
+const SLICE: Record<string, FaceLetter> = { M: "L", E: "D", S: "F" };
+const SLICE_OF: Record<FaceLetter, string> = {
+  L: "M",
+  R: "M'",
+  D: "E",
+  U: "E'",
+  F: "S",
+  B: "S'",
+};
+
 /**
  * The turns renamed face by face (`R` becomes the face held on the right). A rotation
- * keeps every turn's direction, so only the letter changes; wide turns keep their `w`,
- * and a big cube's turns their layer (`2R`, `3Rw`). A whole-cube turn is renamed by the
- * face it follows: x goes with R, so where R becomes L it is x the other way.
+ * keeps every turn's direction, so only the letter changes; wide turns keep their `w` or
+ * their small letter, and a big cube's turns their layer (`2R`, `3Rw`). A whole-cube turn
+ * is renamed by the face it follows: x goes with R, so where R becomes L it is x the other
+ * way. A slice likewise: M goes with L, E with D and S with F.
  */
 export function renameTurns(
   turns: string,
@@ -97,10 +108,13 @@ export function renameTurns(
     .split(/\s+/)
     .filter(Boolean)
     .map((turn) => {
-      const whole = /^([xyz])(2?)('?)$/.exec(turn);
-      if (whole) {
-        const [, axis = "", twice, back] = whole;
-        const named = TURN_OF[faces[AXIS[axis] as FaceLetter]];
+      const centre = /^([xyzMES])(2?)('?)$/.exec(turn);
+      if (centre) {
+        const [, axis = "", twice, back] = centre;
+        const slice = SLICE[axis];
+        const named = slice
+          ? SLICE_OF[faces[slice]]
+          : TURN_OF[faces[AXIS[axis] as FaceLetter]];
         const turned = named.endsWith("'");
         const letter = named[0] as string;
         if (twice) return `${letter}2`;
@@ -108,8 +122,10 @@ export function renameTurns(
       }
       const [, layer = "", face = "", rest = ""] =
         /^(\d*)(.)(.*)$/.exec(turn) ?? [];
-      if (!(face in faces)) throw new Error(`Cannot rename ${turn}`);
-      return `${layer}${faces[face as FaceLetter]}${rest}`;
+      const upper = face.toUpperCase();
+      if (!(upper in faces)) throw new Error(`Cannot rename ${turn}`);
+      const named = faces[upper as FaceLetter];
+      return `${layer}${face === upper ? named : named.toLowerCase()}${rest}`;
     })
     .join(" ");
 }

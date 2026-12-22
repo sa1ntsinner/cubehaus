@@ -103,6 +103,8 @@ export function AccountOffer({
         type="button"
         data-no-timer
         data-action="account-offer"
+        data-look="plate"
+        data-size="compact"
         onClick={() => {
           signInFrom("#/");
           location.hash = "#/settings/account";
@@ -114,6 +116,8 @@ export function AccountOffer({
         type="button"
         data-no-timer
         data-action="account-offer-no"
+        data-look="plate"
+        data-size="compact"
         onClick={() => {
           const next = noteSaidNo(marks, Date.now());
           writeOfferMarks(offerStore(), next);

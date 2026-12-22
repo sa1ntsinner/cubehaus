@@ -810,8 +810,6 @@ export function Timer({
                 <span />
                 <span />
               </span>
-            ) : result && shown?.event !== "333mbf" ? (
-              setFigures(time)
             ) : (
               time
             )}
@@ -860,24 +858,6 @@ export function Timer({
         {said}
       </p>
     </>
-  );
-}
-
-/**
- * A result at rest is set, not counted: the figures share one width so a running time does
- * not shiver, which leaves a 1 standing apart from its neighbour. At rest each 1 is drawn
- * up to it (design/timer.css); the text stays the same.
- */
-function setFigures(time: string | null) {
-  return time?.split(/(1)/).map((part, index) =>
-    part === "1" ? (
-      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text
-      <span key={index} data-part="time-one">
-        1
-      </span>
-    ) : (
-      part
-    ),
   );
 }
 
@@ -1325,6 +1305,8 @@ function CommentField({
       value={value}
       onChange={(change) => setValue(change.currentTarget.value)}
       onKeyDown={(key) => {
+        // The input method's own key ends its word, not the comment (as in SolveWindow).
+        if (key.nativeEvent.isComposing || key.keyCode === 229) return;
         if (key.key === "Enter") {
           key.preventDefault();
           finish(value.trim());
@@ -1392,10 +1374,13 @@ export function Moves({
   line,
   event,
   upto,
+  now,
 }: {
   line: string;
   event: EventId;
   upto: number | null;
+  /** The move to make next, where a cube says how far it is: those before it are done. */
+  now?: number | undefined;
 }) {
   let next = 0;
   const rows =
@@ -1418,6 +1403,9 @@ export function Moves({
           data-move={moveKind(move, event)}
           data-n={n}
           data-after={upto !== null && n > upto ? "" : undefined}
+          data-turned={
+            now === undefined || n > now ? undefined : n < now ? "done" : "now"
+          }
         >
           {move}
         </span>

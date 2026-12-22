@@ -9,6 +9,7 @@ import { Back } from "../screens/Back";
 import { Choice } from "../screens/Choice";
 import { LinkCode } from "../screens/LinkCode";
 import { Switch } from "../screens/Switch";
+import type { Settings } from "../settings";
 import type { SocialClient } from "../social/client";
 import type { Text } from "../text";
 import { Attempt, connectAttempt, time, useRoomCube } from "./Attempt";
@@ -38,11 +39,13 @@ export default function RoomScreen({
   social,
   words,
   holdMs,
+  running,
 }: {
   id: string;
   social: SocialClient;
   words: Text;
   holdMs: number;
+  running: Settings["running"];
 }) {
   const { account, me } = useSyncExternalStore(
     social.subscribe,
@@ -51,7 +54,13 @@ export default function RoomScreen({
   const [asGuest, resumeGuest] = useState(false);
   const player = asGuest ? null : account;
   if (id === "practice")
-    return <Practice ru={words.language === "ru"} holdMs={holdMs} />;
+    return (
+      <Practice
+        ru={words.language === "ru"}
+        holdMs={holdMs}
+        running={running}
+      />
+    );
   return (
     <Lobby
       key={player ?? ""}

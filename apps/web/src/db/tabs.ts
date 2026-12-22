@@ -14,7 +14,13 @@
  *
  * Only the owner syncs with the account: the other tabs' changes are written by its
  * worker, which tells its own sync about them, so a change goes up once.
+ *
+ * Two builds can be open at once, right after an update. A tab says which schema its build
+ * works with, and only tabs of one schema share a history. A tab with a newer schema needs
+ * the files to itself to upgrade them, so an owner that hears one gives way (open.ts).
+ * Builds from before this say no schema: they are older, and hold on until they reload.
  */
+import { SCHEMA_VERSION } from "@cubehaus/storage";
 import type { WorkerPort } from "./client";
 
 const CHANNEL = "cubehaus-db";
@@ -42,12 +48,13 @@ const SHARED = new Set([
   "progress.coach",
   "progress.stopCoach",
   "progress.point",
+  "progress.solves",
   "social.read",
 ]);
 
 type Message =
-  | { type: "hello"; from: string }
-  | { type: "owner"; from: string }
+  | { type: "hello"; from: string; schema?: number }
+  | { type: "owner"; from: string; schema?: number }
   | { type: "bye"; from: string }
   | { type: "changed"; from: string }
   | {
@@ -58,6 +65,13 @@ type Message =
       args: unknown[];
     }
   | { type: "reply"; to: string; id: number; result?: unknown; error?: string };
+
+/** Another tab's build beside this one, by the schema it says. */
+export type OtherBuild = "older" | "same" | "newer";
+function buildOf({ schema = 0 }: { schema?: number }): OtherBuild {
+  if (schema === SCHEMA_VERSION) return "same";
+  return schema > SCHEMA_VERSION ? "newer" : "older";
+}
 
 export const tabId: string =
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -102,11 +116,21 @@ export function watchOwner(listener: (owner: string) => void): () => void {
 
 /**
  * The owner's side: other tabs' requests go to `worker` under ids of their own, and the
- * answers go back. Started once the database is open; stopped when the page goes.
+ * answers go back. Started once the database is open; stopped when the page goes, or by
+ * the owner once `onNewer` has said that a tab with a newer schema needs the files.
  */
-export function serveTabs(worker: WorkerPort): () => void {
+export function serveTabs(
+  worker: WorkerPort,
+  onNewer: () => void = () => {},
+): () => void {
   if (!tabsAvailable()) return () => {};
   const line = channel();
+  const announce = () =>
+    line.postMessage({
+      type: "owner",
+      from: tabId,
+      schema: SCHEMA_VERSION,
+    } satisfies Message);
   const prefix = "tab:";
   const fromWorker = (event: Event) => {
     const { id, result, error, wrote } = (event as MessageEvent).data ?? {};
@@ -124,9 +148,11 @@ export function serveTabs(worker: WorkerPort): () => void {
   };
   worker.addEventListener("message", fromWorker);
   line.onmessage = ({ data }: MessageEvent<Message>) => {
-    if (data.type === "hello")
-      line.postMessage({ type: "owner", from: tabId } satisfies Message);
-    else if (data.type === "request") {
+    if (data.type === "hello") {
+      announce();
+      // One that says no schema is from before this check, and works through this tab.
+      if (buildOf(data) === "newer") onNewer();
+    } else if (data.type === "request") {
       if (!SHARED.has(data.method)) {
         line.postMessage({
           type: "reply",
@@ -143,7 +169,7 @@ export function serveTabs(worker: WorkerPort): () => void {
       });
     }
   };
-  line.postMessage({ type: "owner", from: tabId } satisfies Message);
+  announce();
   let stopped = false;
   const stop = () => {
     if (stopped) return;
@@ -157,8 +183,8 @@ export function serveTabs(worker: WorkerPort): () => void {
 }
 
 export interface RemotePort extends WorkerPort {
-  /** Resolves true once an owner has answered, false after `ms` without one. */
-  reach(ms: number): Promise<boolean>;
+  /** Resolves with the owner's build once it answers, null after `ms` without one. */
+  reach(ms: number): Promise<OtherBuild | null>;
   close(): void;
 }
 
@@ -173,6 +199,8 @@ export function remotePort(
     handoverMs?: number;
     /** No owner answered in time: every waiting request has failed, the port is shut. */
     onSilent?: () => void;
+    /** The history has gone to a newer build's tab: as above, for good. */
+    onNewer?: () => void;
   } = {},
 ): RemotePort {
   const answerMs = options.answerMs ?? ANSWER_MS;
@@ -183,7 +211,7 @@ export function remotePort(
     number,
     { message: Message; timer: ReturnType<typeof setTimeout> }
   >();
-  let reached: (() => void) | null = null;
+  let reached: ((build: OtherBuild) => void) | null = null;
   let closed = false;
   const answer = (data: { id: number; result?: unknown; error?: string }) => {
     const call = waiting.get(data.id);
@@ -199,9 +227,12 @@ export function remotePort(
     line.close();
   };
   // One request unanswered in time: the owner is gone quiet, and every request fails.
-  const silent = () => {
+  const giveUp = () => {
     for (const id of [...waiting.keys()]) answer({ id, error: OWNER_SILENT });
     close();
+  };
+  const silent = () => {
+    giveUp();
     options.onSilent?.();
   };
   const timeout = (_id: number, ms: number) => setTimeout(silent, ms);
@@ -215,7 +246,13 @@ export function remotePort(
   line.onmessage = ({ data }: MessageEvent<Message>) => {
     if (data.type === "reply" && data.to === tabId) answer(data);
     else if (data.type === "owner") {
-      reached?.();
+      const build = buildOf(data);
+      reached?.(build);
+      if (build === "newer") {
+        giveUp();
+        options.onNewer?.();
+        return;
+      }
       for (const id of waiting.keys()) send(id, answerMs);
     } else if (data.type === "bye")
       for (const call of waiting.values()) {
@@ -249,17 +286,21 @@ export function remotePort(
       send(id, answerMs);
     },
     reach(ms) {
-      return new Promise<boolean>((resolve) => {
+      return new Promise<OtherBuild | null>((resolve) => {
         const timer = setTimeout(() => {
           reached = null;
-          resolve(false);
+          resolve(null);
         }, ms);
-        reached = () => {
+        reached = (build) => {
           clearTimeout(timer);
           reached = null;
-          resolve(true);
+          resolve(build);
         };
-        line.postMessage({ type: "hello", from: tabId } satisfies Message);
+        line.postMessage({
+          type: "hello",
+          from: tabId,
+          schema: SCHEMA_VERSION,
+        } satisfies Message);
       });
     },
     close() {

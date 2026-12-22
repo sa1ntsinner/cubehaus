@@ -13,7 +13,6 @@ dialog[data-part="switch"][data-layout="grid"] {
   --tile: 136px;
   --glyph: 88px;
   --column: 720px;
-  --close-left: max(var(--s5), calc(50% - var(--column) / 2));
   --tile-ground: var(--ground);
   font-size: 15px;
 }
@@ -488,24 +487,14 @@ path[data-glyph][data-pen="open"] {
    and on a phone the trash band that comes with a drag never covers the last row. */
 [data-part="switch-places"] {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: var(--s5);
+  gap: var(--s2);
   min-height: 44px;
   margin-top: var(--s5);
 }
-[data-layout="grid"] [data-part="switch-places"] > button {
-  min-height: 44px;
-  padding: 0 var(--s2);
-  font-size: 15px;
-  color: var(--gutter);
-}
 [data-part="switch-places"][data-hidden] {
   visibility: hidden;
-}
-@media (hover: hover) {
-  [data-layout="grid"] [data-part="switch-places"] > button:hover {
-    color: var(--ink);
-  }
 }
 @media (hover: hover) {
   [data-action="switch-find"] {
@@ -652,7 +641,12 @@ dialog[data-part="switch"][data-layout="grid"]
     --tile: 84px;
     --glyph: 56px;
     font-size: 15px;
-    padding-top: calc(var(--s4) + 44px + var(--s2) + env(safe-area-inset-top));
+    padding-top: calc(
+      var(--page-top) +
+      44px +
+      var(--s4) +
+      env(safe-area-inset-top)
+    );
   }
   dialog[data-layout="grid"]:not([data-searching]):not([data-view])
     > [data-part="switch-grid"] {
@@ -725,8 +719,7 @@ dialog[data-layout="grid"] li > [data-action="switch-pick"]::before {
   /* The veil takes colour from the timer under it: `gutter` there came to 4.40–4.49:1, on
      the floor. The foot's words and the trash's note step up to `dim`, as the notes do on
      the `line` fill. */
-  dialog[data-layout="grid"]
-    :is([data-part="switch-places"] > button, [data-part="switch-foot"]) {
+  dialog[data-layout="grid"] [data-part="switch-foot"] {
     color: var(--dim);
   }
   @supports not (
@@ -1164,21 +1157,6 @@ dialog[data-part="switch"][data-anchored] > label[data-part="switch-find"] {
   border-radius: var(--plate-radius-compact);
   box-shadow: 0 0 0 var(--s3) var(--pop-ground);
 }
-dialog[data-part="switch"][data-anchored]
-  > [data-part="switch-places"]
-  > button {
-  min-height: 36px;
-  padding: 0 var(--s3);
-  border-radius: 18px;
-  font-size: 14px;
-}
-@media (hover: hover) {
-  dialog[data-part="switch"][data-anchored]
-    [data-part="switch-places"]
-    > button:hover {
-    background: var(--plate-fill-hover);
-  }
-}
 dialog[data-part="switch"][data-anchored] [data-part="switch-foot"] {
   font-size: 14px;
 }
@@ -1251,14 +1229,6 @@ dialog[data-part="switch"][data-anchored][data-view]
   justify-content: flex-start;
   min-height: 0;
   margin-top: var(--s2);
-}
-dialog[data-part="switch"][data-anchored][data-view]
-  > [data-part="switch-places"]
-  > button {
-  min-height: 36px;
-  padding: 0 var(--s3);
-  border-radius: 18px;
-  font-size: 14px;
 }
 /* In the popover a card's menu is fixed to the window (SessionGrid places it), so the
    popover's scrolling edge never cuts it. */

@@ -92,7 +92,9 @@ export function ProgressTrend({
   // The line starts where the range does; the best is ringed only when it is inside.
   const { from: first, start, end } = trend;
   const record =
-    trend.record && trend.record.index >= first ? trend.record : null;
+    trend.best && trend.record && trend.record.index >= first
+      ? trend.record
+      : null;
   const format = useCallback(
     (value: number) =>
       moves ? formatMovesAverage(value) : formatAverage(value, { precision }),

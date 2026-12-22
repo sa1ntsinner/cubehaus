@@ -47,6 +47,8 @@ const en = {
     title: "Analysis",
     working: "Looking…",
     clean: "Clean solve",
+    /** After the title, in the way back's own name. */
+    back: "back to the solve",
     /** The closed line's word for a solve the cube does not read as CFOP. */
     unreadShort: "not read as CFOP",
     /** The cell's steps, each in its shortest form: `cross, pairs, PLL`. */
@@ -62,8 +64,6 @@ const en = {
     pair: (n: number) => `Pair ${n}`,
     oll: "OLL",
     pll: "PLL",
-    /** How the cube is held for the moves: `White below, green in front`. */
-    atBottom: (colour: string) => `${colour} below`,
     /** Under a row that is open: the person's own moves, and a quicker algorithm. */
     you: "You",
     option: "Option",
@@ -72,18 +72,48 @@ const en = {
     seconds: (s: string) => `${s} s`,
     keyhole: "keyhole",
     through: (slots: string) => `through ${slots}`,
-    /** Two first pairs as quick: `BR is as quick; FR leaves BL's pair joined`. */
-    sameTime: (other: string, reason: string) =>
-      `${other} is as quick; ${reason}`,
-    tieWhy: {
-      solved: (first: string, next: string) => `${first} also solves ${next}`,
-      joined: (first: string, next: string) =>
-        `${first} leaves ${next}'s pair joined`,
-      easy: (first: string, next: string) =>
-        `${first} leaves ${next} an easy pair`,
-    },
     inFront: (colour: string) => `${colour} in front`,
     pseudo: "pseudo pair",
+    /** A step slower than the person's level allows: `3.9 s, your level 2.7 s`. */
+    level: (own: string, level: string) => `${own}, your level ${level}`,
+  },
+  // A solve entered by confirming each step (coach/Guide.tsx).
+  guide: {
+    /** What the Analysis cell asks before anything is entered, and half way through. */
+    first: "Which cross?",
+    next: (step: string) => `Next: ${step}`,
+    steps: "Steps of the solve",
+    pair: (n: number) => `pair ${n}`,
+    pairOf: (a: string, b: string, slot: string) => `${a} and ${b}, ${slot}`,
+    best: "best",
+    over: (s: string) => `+${s} s`,
+    leaves: "then",
+    bestCross: "One of the best here",
+    /** Instead of the moves of a cross: how many there were (advice/Moveless.tsx). */
+    count: "Move count",
+    made: (n: number) => `you made ${n} moves`,
+    crossOn: (colour: string) => `cross on ${colour}`,
+    inSight: "in sight at inspection",
+    /** From the analysis of a solve without moves to entering them. */
+    enter: "Enter the moves",
+    quicker: {
+      cross: (colour: string, s: string) => `${colour} was ${s} s quicker`,
+      xcross: (slot: string, s: string) => `X-cross ${slot} was ${s} s quicker`,
+      same: (turns: number, s: string) =>
+        `${turns} ${turns === 1 ? "move was" : "moves were"} enough, ${s} s quicker`,
+    },
+    other: "Other moves",
+    unread: "These are not moves",
+    looking: "Looking…",
+    nothing: "Type the next moves",
+    undo: "One step back",
+    back: "Back to the solve",
+    /** What the analysis sends to train: `Practise pair 2`. */
+    train: {
+      cross: "cross",
+      xcross: "X-cross",
+      pair: (n?: number) => (n ? `pair ${n}` : "F2L"),
+    },
   },
   // Many algorithms pasted at once, each sorted into its case (paste/Paste.tsx).
   paste: {
@@ -183,7 +213,7 @@ const en = {
     clear: "Clear",
     added: (name: string) => `Added to “${name}”.`,
   },
-  spokenRecord: "new PB",
+  spokenRecord: "session best",
   spokenDeleted: "Deleted.",
   /** Said after a picked line or session, which the eye tells by its fill. */
   spokenPicked: "picked",
@@ -440,6 +470,12 @@ const en = {
     skip: "Skip",
     // VLS's group with no top edge up yet, and its cases (`No edges 5`).
     noEdges: "No edges",
+    // COLL's Sune and Anti-Sune cases: what to do instead (coll-shapes.ts).
+    collNotes: {
+      S: "Keep Sune and finish with PLL: COLL gains little here. If you learn one case, take S 5. Learn the rest later, as ZBLL.",
+      AS: "Keep Anti-Sune and finish with PLL: COLL gains little here. If you learn one case, take AS 4. Learn the rest later, as ZBLL.",
+      worth: "If you learn one COLL case of this shape, take this one.",
+    },
     // The 3×3's longer sets, after the ones most people learn.
     further: "3×3 more",
     add: "Add to drills",
@@ -556,6 +592,8 @@ const en = {
     /** Under the trend: averages that are DNF and so left out of the line. */
     needs: (n: number) => `An average needs ${n} solves.`,
     trendNeeds: (n: number) => `The trend line needs ${n} solves.`,
+    /** Under the average of a session that is mostly drills. */
+    drills: "Solves on drill scrambles. Personal bests leave them out.",
     colours: "By cross colour",
     colourNeeds: (n: number) => `An average needs ${n} solves of the colour`,
     none: "Times show here after the first solve.",
@@ -647,7 +685,9 @@ const en = {
       puzzle: "Event",
       average: "Average",
       /** An average the solves are too few for, in the list: why it cannot be chosen. */
-      needs: (name: string, n: number) => `${name} · needs ${n} solves`,
+      /** `inOne`: several sessions are on show, and an average is of one. */
+      needs: (name: string, n: number, inOne = false) =>
+        `${name} · needs ${n} solves${inOne ? " in one session" : ""}`,
       noneTicked: "Tick a session to count its solves.",
       count: (n: number) =>
         `${n.toLocaleString("en-GB")} ${n === 1 ? "solve" : "solves"}`,
@@ -688,6 +728,8 @@ const en = {
   unsavedDownload: "Download",
   dbBusy:
     "Open in another tab that is not answering. Solves made here are saved as soon as it answers or closes.",
+  dbOlder:
+    "An older version is open in another tab. Solves made here are saved once you reload or close it.",
   dbOpenFailed: "Your solve history would not open. New solves wait here.",
   dbNewer: "Update cubehaus to open your history.",
   dbRestoreLatest: "Restore the latest backup",
@@ -876,6 +918,8 @@ const en = {
   inspectionCancelled: "Inspection cancelled",
   solveDiscarded: "Solve discarded",
   tooShort: "Under 0.06 s. Attempt not saved.",
+  cubeInterrupted: "Cube connection lost. Stop the timer yourself.",
+  cubeEstimated: "The cube's first or last turn was lost. Check this time.",
   plus2Sum: (raw: string, added: number, result: string) =>
     `+2: ${raw} + ${added} = ${result}`,
   inspectionPenalty: (penalty: "+2" | "DNF", seconds: string) =>
@@ -886,8 +930,8 @@ const en = {
     typing: "Typing",
     solution: "Solution",
     time: "Time",
-    attempted: "Cubes attempted",
-    solved: "Cubes solved",
+    attempted: "Attempted",
+    solved: "Solved",
     scrambles: "Show scrambles",
     check: "Check solution",
     startClock: "Start timer",
@@ -1247,6 +1291,8 @@ const en = {
     },
     title: "Settings",
     busy: "Open in another tab that is not answering. Settings can be changed there, or here once it answers or closes.",
+    busyOlder:
+      "An older version is open in another tab. Settings can be changed here once you reload or close it.",
     language: "Language",
     languages: { en: "English", ru: "Русский" },
     inspection: "Inspection",
@@ -1301,7 +1347,7 @@ const en = {
     crossColours: "Colours to practise",
     layout: "Timer layout",
     layouts: { lift: "Detailed", times: "Compact", focus: "Focus" },
-    recordCue: "Highlight PBs",
+    recordCue: "Highlight session bests",
     advice: "Solve analysis",
     onOff: { on: "On", off: "Off" },
     today: "Solves today",
@@ -1511,20 +1557,20 @@ const ru: Text = {
     title: "Разбор",
     working: "Считаю…",
     clean: "Чисто",
+    back: "назад к сборке",
     unreadShort: "не читается как CFOP",
     names: {
       cross: "крест",
-      xcross: "икс-крест",
+      xcross: "x-кросс",
       pairs: "пары",
       oll: "OLL",
       pll: "PLL",
     },
     cross: "Крест",
-    xcross: "Икс-крест",
+    xcross: "X-кросс",
     pair: (n: number) => `Пара ${n}`,
     oll: "OLL",
     pll: "PLL",
-    atBottom: (colour: string) => `${colour} снизу`,
     you: "У вас",
     option: "Вариант",
     alreadySolved: "уже собрана",
@@ -1532,18 +1578,42 @@ const ru: Text = {
     seconds: (s: string) => `${s} с`,
     keyhole: "кейхол",
     through: (slots: string) => `через ${slots}`,
-    sameTime: (other: string, reason: string) =>
-      `${other} так же быстро; ${reason}`,
-    tieWhy: {
-      solved: (first: string, next: string) =>
-        `${first} заодно собирает ${next}`,
-      joined: (first: string, next: string) =>
-        `${first} оставляет пару ${next} соединённой`,
-      easy: (first: string, next: string) =>
-        `${first} оставляет лёгкую пару ${next}`,
-    },
     inFront: (colour: string) => `${colour} спереди`,
     pseudo: "псевдопара",
+    level: (own: string, level: string) => `${own}, ваш уровень ${level}`,
+  },
+  guide: {
+    first: "Какой крест?",
+    next: (step: string) => `Дальше ${step}`,
+    steps: "Шаги сборки",
+    pair: (n: number) => `пара ${n}`,
+    pairOf: (a: string, b: string, slot: string) => `${a} и ${b}, ${slot}`,
+    best: "лучший",
+    over: (s: string) => `+${s} с`,
+    leaves: "затем",
+    bestCross: "Один из лучших здесь",
+    count: "Число ходов",
+    made: (n: number) => `у вас ${n} ${plural(n, "ход", "хода", "ходов")}`,
+    crossOn: (colour: string) => `цвет креста: ${colour}`,
+    inSight: "видно на инспекции",
+    enter: "Ввести ходы",
+    quicker: {
+      cross: (colour: string, s: string) => `${colour} быстрее на ${s} с`,
+      xcross: (slot: string, s: string) => `X-кросс ${slot} быстрее на ${s} с`,
+      same: (turns: number, s: string) =>
+        `Хватило бы ${turns} ${plural(turns, "хода", "ходов", "ходов")}, быстрее на ${s} с`,
+    },
+    other: "Другие ходы",
+    unread: "Это не ходы",
+    looking: "Считаю…",
+    nothing: "Впишите следующие ходы",
+    undo: "На шаг назад",
+    back: "Назад к сборке",
+    train: {
+      cross: "крест",
+      xcross: "x-кросс",
+      pair: (n?: number) => (n ? `пару ${n}` : "F2L"),
+    },
   },
   paste: {
     title: "Вставить алгоритмы",
@@ -1630,7 +1700,7 @@ const ru: Text = {
     clear: "Очистить",
     added: (name) => `Добавлено в «${name}».`,
   },
-  spokenRecord: "новый рекорд",
+  spokenRecord: "лучшее в сессии",
   spokenDeleted: "Удалено.",
   spokenPicked: "выбрано",
   noSolve: "Сборок ещё нет",
@@ -1857,6 +1927,11 @@ const ru: Text = {
     },
     skip: "Пропуск",
     noEdges: "Без рёбер",
+    collNotes: {
+      S: "Делайте Суне и PLL: COLL даёт мало. Если учить один случай, то S 5, остальные позже в ZBLL.",
+      AS: "Делайте Антисуне и PLL: COLL даёт мало. Если учить один случай, то AS 4, остальные позже в ZBLL.",
+      worth: "Если учить в COLL один случай этой формы, то этот.",
+    },
     further: "3×3 ещё",
     add: "В отработку",
     remove: "Убрать из отработки",
@@ -1944,10 +2019,10 @@ const ru: Text = {
   progress: {
     title: "Прогресс",
     solves: "Сборки",
-    since: { 30: "за 30 дней", 365: "за год", best: "от рекорда" },
+    since: { 30: "за 30 дней", 365: "за год", best: "от лучшего" },
     against: (key: 30 | 365 | "best", name: string, value: string) =>
       key === "best"
-        ? `Рекорд ${name}: ${value}`
+        ? `Лучшее ${name}: ${value}`
         : `${name} ${key === 30 ? "30 дней" : "год"} назад: ${value}`,
     single: "сингл",
     official: { single: "WCA сингл", average: "WCA среднее" },
@@ -1963,6 +2038,7 @@ const ru: Text = {
       `Для среднего нужно ${n} ${plural(n, "сборка", "сборки", "сборок")} этого цвета`,
     needs: (n: number) =>
       `Для среднего ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")}.`,
+    drills: "Сборки на учебных скрамблах. В рекорды они не идут.",
     trendNeeds: (n: number) =>
       `Для линии тренда ${plural(n, "нужна", "нужны", "нужно")} ${n} ${plural(n, "сборка", "сборки", "сборок")}.`,
     none: "Здесь появится время после первой сборки.",
@@ -2045,8 +2121,8 @@ const ru: Text = {
       selection: "Несколько",
       puzzle: "Дисциплина",
       average: "Среднее",
-      needs: (name: string, n: number) =>
-        `${name} · нужно ${n} ${plural(n, "сборка", "сборки", "сборок")}`,
+      needs: (name: string, n: number, inOne = false) =>
+        `${name} · нужно ${n} ${plural(n, "сборка", "сборки", "сборок")}${inOne ? " в одной сессии" : ""}`,
       noneTicked: "Отметьте сессию, чтобы посчитать её сборки.",
       count: (n: number) =>
         `${n.toLocaleString("ru-RU")} ${plural(n, "сборка", "сборки", "сборок")}`,
@@ -2086,6 +2162,8 @@ const ru: Text = {
   unsavedDownload: "Скачать",
   dbBusy:
     "Открыто в другой вкладке, которая не отвечает. Сборки отсюда сохранятся, как только она ответит или закроется.",
+  dbOlder:
+    "В другой вкладке открыта старая версия. Сборки отсюда сохранятся, когда вы обновите или закроете её.",
   dbOpenFailed: "История сборок не открылась. Новые сборки ждут здесь.",
   dbNewer: "Обновите cubehaus, чтобы открыть историю.",
   dbRestoreLatest: "Восстановить последнюю копию",
@@ -2267,6 +2345,9 @@ const ru: Text = {
   inspectionCancelled: "Инспекция отменена",
   solveDiscarded: "Сборка отменена",
   tooShort: "Меньше 0.06 с. Попытка не записана.",
+  cubeInterrupted: "Связь с кубиком потеряна. Остановите таймер сами.",
+  cubeEstimated:
+    "Первый или последний ход кубика потерян. Проверьте это время.",
   plus2Sum: (raw: string, added: number, result: string) =>
     `+2: ${raw} + ${added} = ${result}`,
   inspectionPenalty: (penalty: "+2" | "DNF", seconds: string) =>
@@ -2277,8 +2358,8 @@ const ru: Text = {
     typing: "Вручную",
     solution: "Решение",
     time: "Время",
-    attempted: "Кубиков в попытке",
-    solved: "Кубиков собрано",
+    attempted: "В попытке",
+    solved: "Собрано",
     scrambles: "Показать скрамблы",
     check: "Проверить решение",
     startClock: "Запустить таймер",
@@ -2609,6 +2690,8 @@ const ru: Text = {
     },
     title: "Настройки",
     busy: "Открыто в другой вкладке, которая не отвечает. Настройки можно изменить там или здесь, когда она ответит или закроется.",
+    busyOlder:
+      "В другой вкладке открыта старая версия. Настройки можно изменить здесь, когда вы обновите или закроете её.",
     language: "Язык",
     languages: { en: "English", ru: "Русский" },
     inspection: "Инспекция",
@@ -2663,7 +2746,7 @@ const ru: Text = {
     crossColours: "Цвета для тренировки",
     layout: "Вид таймера",
     layouts: { lift: "Подробный", times: "Компактный", focus: "Фокус" },
-    recordCue: "Выделять рекорды",
+    recordCue: "Выделять лучшее в сессии",
     advice: "Разбор после сборки",
     onOff: { on: "Вкл.", off: "Выкл." },
     today: "Сборки за сегодня",

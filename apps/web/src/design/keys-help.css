@@ -7,8 +7,7 @@
  * under what they act on, each with its small mark.
  */
 dialog[data-part="keys-help"] {
-  --close-left: max(var(--page-pad), calc(50% - var(--page-max) / 2));
-  padding-inline: var(--close-left);
+  padding-inline: var(--page-edge);
 }
 [data-part="keys-help"] > :not([data-action="dialog-close"]) {
   max-width: var(--page-max);
@@ -72,10 +71,6 @@ dialog[data-part="keys-help"] {
 }
 [data-part="keys-help"] [data-action="commands-open"] {
   flex: none;
-  min-height: 44px;
-  padding-inline: var(--s3);
-  font-weight: 500;
-  color: var(--dim);
 }
 
 /* ---- the keyboard and the first group ---- */
@@ -154,8 +149,8 @@ dialog[data-part="keys-help"] {
 }
 [data-part="keys-group"] > h2 {
   margin: 0 0 var(--s2);
-  font: 600 calc(15px * var(--ts, 1)) / 1.3 var(--font-ui);
-  color: var(--dim);
+  font: 600 calc(var(--t-head) * var(--ts, 1)) / 1.3 var(--font-ui);
+  color: var(--ink);
 }
 [data-part="keys-group"] li[data-action-id] {
   position: relative;

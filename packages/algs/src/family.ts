@@ -49,6 +49,15 @@ export function fixedFrame(moves: string) {
   return out;
 }
 
+/** A key without a grip as it reads in each way of holding the cube. */
+export const inEveryFrame = (key: string) =>
+  frames.map((map) =>
+    key
+      .split(" ")
+      .map((t) => rename(t, map))
+      .join(" "),
+  );
+
 // The first directed face fixes two axes of freedom. Only four rolls
 // around it remain. A reflection reverses the sense of each turn.
 function familyKey(tokens: string[], mirrors = true) {
@@ -76,6 +85,78 @@ export function storedFamilyId(moves: string) {
   return familyKey(fixedFrame(moves));
 }
 
+/** A wide turn or a slice as outer turns and the rotation that goes with them. */
+function outerTurns(token: string) {
+  const power = token.slice(1);
+  const reverse = power === "2" ? "2" : power ? "" : "'";
+  switch (token[0]) {
+    case "u":
+      return `D${power} y${power}`;
+    case "d":
+      return `U${power} y${reverse}`;
+    case "r":
+      return `L${power} x${power}`;
+    case "l":
+      return `R${power} x${reverse}`;
+    case "f":
+      return `B${power} z${power}`;
+    case "b":
+      return `F${power} z${reverse}`;
+    case "S":
+      return `F${reverse} B${power} z${power}`;
+    case "E":
+      return `U${power} D${reverse} y${reverse}`;
+    case "M":
+      return `L${reverse} R${power} x${reverse}`;
+    default:
+      return token;
+  }
+}
+
+/**
+ * The faces that turn, however it is spelt: `M` is `r R'` and `d` is `U y'`. Like
+ * `executionId` it leaves out the grip and the first and last turn of the top.
+ */
+export function turnsId(moves: string) {
+  const word = moves
+    .replaceAll("2'", "2")
+    .replace(/\b([URFDLB])w/g, (_, face) => face.toLowerCase());
+  // Turns of two opposite faces commute: keep each such run as one group.
+  const groups: number[][] = [];
+  const trim = () => {
+    if (groups.at(-1)?.every((n) => n % 4 === 0)) groups.pop();
+  };
+  for (const t of fixedFrame(word.split(" ").map(outerTurns).join(" "))) {
+    const face = faces.indexOf(t.charAt(0));
+    const last = groups.at(-1);
+    const n = t.endsWith("2") ? 2 : t.endsWith("'") ? 3 : 1;
+    if (last?.some((k, i) => k % 4 && i % 3 === face % 3)) {
+      last[face] = (last[face] ?? 0) + n;
+      trim();
+    } else groups.push([...faces].map((_, i) => (i === face ? n : 0)));
+  }
+  for (const end of [0, -1])
+    for (let g = groups.at(end); g?.[0]; g = groups.at(end)) {
+      g[0] = 0;
+      if (g[3]) break;
+      groups.splice(end, 1);
+    }
+  return frames
+    .map((map) =>
+      groups
+        .map((g) =>
+          g
+            .flatMap((n, i) =>
+              n % 4 ? [map[i] + (["", "", "2", "'"][n % 4] as string)] : [],
+            )
+            .sort()
+            .join("+"),
+        )
+        .join(" "),
+    )
+    .sort()[0] as string;
+}
+
 // On a 3×3 the lower two layers turn together in d = U y'.
 // Expand before tracking the frame so subsequent turns use the new grip.
 export function pairFrame(moves: string) {
@@ -86,34 +167,7 @@ export function pairFrame(moves: string) {
   if (!/[xyz]/.test(word) || frame(plain.join(" ")) === faces) return plain;
   // A rotation can cancel the centre motion of a wide turn or slice.
   // Expand in the held frame, where r = L x, f = B z and S = F' B z.
-  return fixedFrame(
-    plain
-      .map((t) => {
-        const power = t.slice(1);
-        const reverse = power === "2" ? "2" : power ? "" : "'";
-        switch (t[0]) {
-          case "u":
-            return `D${power} y${power}`;
-          case "r":
-            return `L${power} x${power}`;
-          case "l":
-            return `R${power} x${reverse}`;
-          case "f":
-            return `B${power} z${power}`;
-          case "b":
-            return `F${power} z${reverse}`;
-          case "S":
-            return `F${reverse} B${power} z${power}`;
-          case "E":
-            return `U${power} D${reverse} y${reverse}`;
-          case "M":
-            return `L${reverse} R${power} x${reverse}`;
-          default:
-            return t;
-        }
-      })
-      .join(" "),
-  );
+  return fixedFrame(plain.map(outerTurns).join(" "));
 }
 
 export function familyId(moves: string, entry?: Entry) {

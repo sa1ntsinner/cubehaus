@@ -1,5 +1,5 @@
+import type { CoachInsight } from "@cubehaus/coach/history";
 import { eventInfo } from "@cubehaus/core";
-import type { CoachInsight } from "../coach";
 import { coachLine, coachWords } from "../coach-text";
 import type { ProgressModel } from "../progress-worker";
 
@@ -25,7 +25,7 @@ const tested: Record<CoachInsight["kind"], string> = {
   gap: "an effect of days off before practice",
   streak: "an effect of many days in a row",
   after:
-    "a slower or faster solve right after a DNF, a +2, a bad solve or a PB",
+    "a slower or faster solve right after a DNF, a +2, a bad solve or a best single",
   steady: "a change in consistency",
   pace: "a falling daily median",
   slower: "a rising daily median",
@@ -44,7 +44,11 @@ export function buildSummary(model: ProgressModel): string {
   lines.push(
     "Summary of one speedcuber's own solves (aggregates only; times in seconds).",
     `Event: ${info.label}`,
-    `Solves counted: ${model.count}`,
+    `Solves counted: ${model.count}${
+      model.drills
+        ? " (made on drill scrambles, not full solves; the personal bests below are of full solves)"
+        : ""
+    }`,
   );
   // The latest single is one solve, not an average: the bests below carry the single.
   const averages = Object.entries(model.current)

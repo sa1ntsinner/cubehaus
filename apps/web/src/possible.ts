@@ -1,4 +1,4 @@
-import { type Stat, statOf } from "@cubehaus/stats";
+import { type Stat, shownAverage, statOf } from "@cubehaus/stats";
 
 /**
  * What the last solve of an open average can still make of it (DESIGN.md section 8, the
@@ -6,13 +6,6 @@ import { type Stat, statOf } from "@cubehaus/stats";
  * already in, as they count (`resultValue`, `countOf`: +2 added, a DNF Infinity, at the
  * precision on show); an average is compared as it is shown, rounded half up.
  */
-
-/** An average as it is shown: rounded half up at the precision, whole seconds from 10:00. */
-export function shownAverage(ms: number, precision: 2 | 3 = 2): number {
-  if (!Number.isFinite(ms)) return ms;
-  const unit = ms >= 600_000 ? 1000 : precision === 3 ? 1 : 10;
-  return Math.round(Number((ms / unit).toPrecision(12))) * unit;
-}
 
 /**
  * The best and the worst an average of five can still come to with four solves in: the

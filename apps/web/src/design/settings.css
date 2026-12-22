@@ -21,7 +21,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--s4);
-  margin: var(--s4) 0 var(--s6);
+  margin: var(--head-gap) 0 var(--s5);
 }
 [data-part="settings"] [data-part="settings-heading"] h1 {
   flex: none;
@@ -113,9 +113,8 @@
 [data-layout="tabs"] [data-part="settings-sections"][data-tabs] {
   margin-bottom: var(--s6);
 }
-/* The sections run to the screen's edges, the track drawn round the words rather than
-   on the strip: a row too long for the screen goes on under the edge, so its cut never
-   reads as the row's end (Russian at 320 px). A row that fits looks as before. */
+/* The sections run to the screen's edges: a row too long for the screen goes on under the
+   edge, so its cut never reads as the row's end (Russian at 320 px). */
 [data-layout="tabs"] [data-part="settings-sections"][data-tabs] {
   max-width: calc(100% + 2 * var(--page-pad));
   margin-inline: calc(-1 * var(--page-pad));
@@ -127,18 +126,6 @@
   [data-part="settings-sections"]
   > [data-part="plate-list"] {
   isolation: isolate;
-}
-[data-layout="tabs"]
-  [data-part="settings-sections"]
-  > [data-part="plate-list"]::before {
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--plate-inset));
-  z-index: -1;
-  border-radius: var(--plate-radius-compact);
-  corner-shape: var(--plate-corner);
-  background: var(--plate-fill);
-  box-shadow: inset 0 0 0 1px var(--plate-edge);
 }
 [data-layout="sidebar"] > [data-part="settings-body"] {
   display: grid;
@@ -356,7 +343,8 @@
 
 /* A value beside a row's name (the version), quiet. */
 [data-part="version-value"] {
-  font: 500 calc(14px * var(--ts, 1)) var(--font-mono);
+  font: 400 calc(15px * var(--ts, 1)) var(--font-ui);
+  font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
 
@@ -462,7 +450,8 @@
 }
 
 /* ---- Solving ---- */
-/* Scrambles: the drill's name on a plate, a chevron after it: it opens the drill sheet. */
+/* Scrambles: the drill's name on a plate with the menus' mark, as every value that opens
+   its choices. */
 [data-action="training-open"] {
   flex-direction: row;
   gap: var(--s2);
@@ -473,11 +462,11 @@
 [data-action="training-open"]::after {
   content: "";
   flex: none;
-  width: 7px;
+  width: 8px;
   height: 12px;
   background: var(--gutter);
-  -webkit-mask: var(--row-in) center / contain no-repeat;
-  mask: var(--row-in) center / contain no-repeat;
+  -webkit-mask: var(--chevron-menu) center / contain no-repeat;
+  mask: var(--chevron-menu) center / contain no-repeat;
 }
 [data-part="training-current"] {
   min-width: 0;

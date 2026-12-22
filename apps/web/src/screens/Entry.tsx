@@ -115,6 +115,8 @@ function FewestClock({ words }: { words: Text }) {
       <button
         type="button"
         data-action="fm-start"
+        data-look="plate"
+        data-size="compact"
         disabled={started !== undefined}
         onClick={() => setStarted(performance.now())}
       >
@@ -460,6 +462,8 @@ export function Entry({
           <button
             type="button"
             data-action="entry-scrambles"
+            data-look="plate"
+            data-size="compact"
             disabled={multi.locked || checking || !countChanged}
             onClick={() => {
               const pair = splitCount(attempted);
@@ -523,12 +527,19 @@ export function Entry({
       <button
         type="submit"
         data-action="entry-save"
+        data-look="plate"
+        data-size="compact"
         disabled={scramble === null || checking || timerRunning}
       >
         {kind === "moves" && !shownPreview ? words.entry.check : words.save}
       </button>
       {measuredMs !== undefined && (
-        <button type="button" onClick={discard}>
+        <button
+          type="button"
+          data-look="plate"
+          data-size="compact"
+          onClick={discard}
+        >
           {words.cancel}
         </button>
       )}

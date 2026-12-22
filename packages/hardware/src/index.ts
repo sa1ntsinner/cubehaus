@@ -3,6 +3,7 @@ export { crc16ccitt, crc16modbus } from "./crc";
 export * from "./gan";
 export * from "./gan-cube";
 export * from "./gan-moves";
+export * from "./gan-recording";
 export * from "./qiyi";
 export * from "./recording";
 export {

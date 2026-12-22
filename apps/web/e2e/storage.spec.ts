@@ -281,6 +281,86 @@ test("every tab shows the same solves, live, and the history stays when its hold
   }
 });
 
+// What a tab says of its build on the channel the tabs share (db/tabs.ts): no schema, as
+// builds from before that check, or a later one, to which this build is the older.
+async function sayBuild(page: Page, schema?: number) {
+  await page.addInitScript((said) => {
+    globalThis.BroadcastChannel = class extends BroadcastChannel {
+      constructor(name: string) {
+        super(name);
+        if (said !== null)
+          this.addEventListener("message", ({ data }) => delete data.schema);
+      }
+      override postMessage(message: { type?: string; schema?: number }) {
+        const { schema: own, ...rest } = message;
+        const schema = own === undefined ? null : said;
+        super.postMessage(schema === null ? rest : { ...rest, schema });
+      }
+    };
+  }, schema ?? null);
+}
+
+test("beside an older version's tab the timer works, and its solves are saved once that tab goes", async ({
+  page,
+  context,
+}) => {
+  await sayBuild(page);
+  await page.goto("/");
+  await expectPersistent(page);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
+  const second = await context.newPage();
+  try {
+    await second.goto("/");
+    await keyboardSolve(second);
+    await expect(solves(second)).toHaveCount(1);
+    // Nothing is said at first; then one plain line, never the failure.
+    await expect(dbState(second)).toHaveAttribute("data-kind", "opening");
+    await expect(dbState(second)).toHaveText("");
+    await expect(dbState(second)).toHaveText(
+      "An older version is open in another tab. Solves made here are saved once you reload or close it.",
+      { timeout: 15_000 },
+    );
+    await page.close();
+    await expectPersistent(second);
+    await expect(solves(second)).toHaveCount(2);
+    await second.reload({ waitUntil: "domcontentloaded" });
+    await expectPersistent(second);
+    await expect(solves(second)).toHaveCount(2);
+  } finally {
+    await second.close();
+  }
+});
+
+test("a newer version's tab gets the history at once, and the older one says to update", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await expectPersistent(page);
+  await keyboardSolve(page);
+  await expect(solves(page)).toHaveCount(1);
+  const second = await context.newPage();
+  await sayBuild(second, 999);
+  try {
+    await second.goto("/");
+    await expectPersistent(second);
+    await expect(solves(second)).toHaveCount(1);
+    await expect(dbState(page)).toHaveText(
+      "Update cubehaus to open your history.",
+    );
+    // The timer there goes on, and what it times reaches the history on the next load.
+    await keyboardSolve(page);
+    await expect(solves(page)).toHaveCount(1);
+    await second.close();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expectPersistent(page);
+    await expect(solves(page)).toHaveCount(2);
+  } finally {
+    if (!second.isClosed()) await second.close();
+  }
+});
+
 // A page that has just gone (a reload, a closed tab) lets the Web Lock go before its
 // worker has closed the pool's files; on a busy machine that has taken seconds. Here a
 // worker of another page holds the files instead, with no lock, and lets go after a

@@ -90,6 +90,11 @@ button[data-part="advice-row"]:focus-visible {
 [data-part="advice-cost"][data-saves] {
   color: var(--pb);
 }
+/* What it cost against the person's own level. */
+[data-part="advice-cost"][data-slow] {
+  color: var(--ink);
+  font-weight: 600;
+}
 [data-part="advice-row"] > [data-part="chevron"] {
   align-self: start;
   width: 16px;
@@ -102,55 +107,35 @@ button[data-part="advice-row"]:focus-visible {
   rotate: 180deg;
 }
 
-/* ---- how the cube is held for a cross: a sticker of the colour in front, the cross's
-   own colour along its foot ---- */
+/* ---- how the cube is held for a cross: a sticker of the colour in front ---- */
 [data-part="advice-front"] {
   --front: var(--pz-F);
-  --bottom: var(--front);
   display: inline-block;
   width: 14px;
   height: 14px;
   margin-inline-start: 8px;
   border-radius: 3px;
-  background: linear-gradient(var(--front) 0 9px, var(--bottom) 9px);
+  background: var(--front);
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
   vertical-align: -2px;
 }
 [data-part="advice-front"][data-face="U"] {
   --front: var(--pz-U);
 }
-[data-part="advice-front"][data-bottom="U"] {
-  --bottom: var(--pz-U);
-}
 [data-part="advice-front"][data-face="F"] {
   --front: var(--pz-F);
-}
-[data-part="advice-front"][data-bottom="F"] {
-  --bottom: var(--pz-F);
 }
 [data-part="advice-front"][data-face="R"] {
   --front: var(--pz-R);
 }
-[data-part="advice-front"][data-bottom="R"] {
-  --bottom: var(--pz-R);
-}
 [data-part="advice-front"][data-face="B"] {
   --front: var(--pz-B);
-}
-[data-part="advice-front"][data-bottom="B"] {
-  --bottom: var(--pz-B);
 }
 [data-part="advice-front"][data-face="L"] {
   --front: var(--pz-L);
 }
-[data-part="advice-front"][data-bottom="L"] {
-  --bottom: var(--pz-L);
-}
 [data-part="advice-front"][data-face="D"] {
   --front: var(--pz-D);
-}
-[data-part="advice-front"][data-bottom="D"] {
-  --bottom: var(--pz-D);
 }
 
 /* ---- an open row: the same columns, the names quiet ---- */
@@ -164,6 +149,11 @@ button[data-part="advice-row"]:focus-visible {
 [data-part="advice-detail"] [data-part="advice-label"] {
   color: var(--dim);
   font-weight: 400;
+}
+
+/* Nothing but two times behind the row: they stand on the moves' own edge. */
+[data-part="advice-facts"] {
+  grid-column: 2;
 }
 
 /* ---- a whole solve in sight at once: lower rows under a pointer, and on a phone on its
@@ -200,6 +190,12 @@ button[data-part="advice-row"]:focus-visible {
   [data-part="advice-row"]
     > :is([data-part="advice-moves"], [data-part="advice-facts"]) {
     grid-area: 2 / 1 / 3 / -1;
+  }
+}
+/* A step with no moves to show is its name and its figure: one line. */
+@container analysis (max-width: 420px) {
+  [data-part="advice-row"][data-short] > [data-part="advice-moves"] {
+    display: none;
   }
 }
 @media (max-height: 600px) {

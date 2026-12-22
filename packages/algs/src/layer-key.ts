@@ -2,7 +2,11 @@ import { cubeState } from "@cubehaus/cube";
 import { crossSolved, slotsSolved } from "@cubehaus/cube/pieces";
 import { f2lKey, f2lOf, f2lReady } from "@cubehaus/scramble/f2l";
 import { lastLayerOf } from "@cubehaus/scramble/last-layer";
-import { fullKey, solvedLastLayer } from "@cubehaus/scramble/last-layer-state";
+import {
+  caseKey,
+  fullKey,
+  solvedLastLayer,
+} from "@cubehaus/scramble/last-layer-state";
 import type { KPattern } from "cubing/kpuzzle";
 import { closeFrame } from "./family";
 import { inverse, normalize, turns } from "./pair-state";
@@ -27,7 +31,7 @@ export function projection(set: LayerSet, p: KPattern) {
   if (set === "zbll") {
     if (f2lKey(f2lOf(p))) return null;
     const top = lastLayerOf(p);
-    return top.eo.some(Boolean) ? null : fullKey(top);
+    return caseKey("zbll", top);
   }
   for (const [i, insert] of inserts.entries()) {
     const end = p.applyAlg(insert);

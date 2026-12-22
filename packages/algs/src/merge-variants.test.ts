@@ -73,7 +73,9 @@ it("ignores notation, picture adjustments and finishes, keeping the actual turns
   expect(key(" U2'  (R2' U' Rw)  U2 y2 x' ")).toBe(key("R2U'r"));
   expect(key("R U (R' F)2 U'")).toBe(key("R U R' F R' F"));
   expect(key("R U' U' R' R' F")).toBe(key("R U2 R2' F"));
-  expect(key("R U U' F")).not.toBe(key("R F"));
+  expect(key("R U U' F")).toBe(key("R F"));
+  expect(key("U R U' U R' U R U2 R'")).toBe(key("R U2 R'"));
+  expect(key("R U F U' F")).not.toBe(key("R F F"));
   expect(key("r U R'")).not.toBe(key("L F R'"));
   expect(key("R U R'")).not.toBe(key("R y U R'"));
   expect(key("R U R'")).not.toBe(key("x R U R' x'"));

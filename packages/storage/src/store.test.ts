@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Solve } from "@cubehaus/core";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import {
   createStore,
   type Db,
@@ -1765,39 +1765,83 @@ test("colour series: the scope's solves with a cross colour, oldest first, DNF i
   expect(both.colours).toEqual(["white", "yellow", "yellow", "green"]);
 });
 
-test("a scope's window: the solves ending at one of its series, across sessions and equal starts", async () => {
+test("a series says each solve's session and row, and its rows read back as solves", async () => {
   const other = await store.sessions.create({ name: "B", event: "333" });
   await store.solves.add(solve("a", 1));
   await store.solves.add({ ...solve("b", 2), sessionId: other.id });
   await store.solves.add(solve("c", 3));
-  await store.solves.add(solve("d", 3));
-  await store.solves.add({ ...solve("e", 3), sessionId: other.id });
-  await store.solves.add(solve("f", 4));
+  await store.solves.add({ ...solve("d", 3), sessionId: other.id });
   await store.solves.add(solve("x", 2));
   await store.solves.remove("x");
-  const both = {
+  const series = await store.solves.scopedSeries({
     kind: "selection",
     ids: [sessionId, other.id],
     event: "333",
-  } as const;
-  const ids = async (later: number, n: number, startedAt = 3) =>
-    (await store.solves.scopedWindow(both, { startedAt, later }, n)).map(
-      ({ id }) => id,
-    );
-  // The series reads a b c d e f: d is the second of the three started at 3.
-  expect(await ids(1, 3)).toEqual(["b", "c", "d"]);
-  expect(await ids(0, 5)).toEqual(["a", "b", "c", "d", "e"]);
-  expect(await ids(2, 1)).toEqual(["c"]);
-  expect(await ids(0, 1, 4)).toEqual(["f"]);
-  // Fewer solves before it than asked for, or no solve at that start.
-  expect(await ids(2, 4)).toEqual([]);
-  expect(await ids(0, 1, 2.5)).toEqual([]);
-  const one = { kind: "session", id: sessionId, event: "333" } as const;
+  });
   expect(
-    (await store.solves.scopedWindow(one, { startedAt: 4, later: 0 }, 2)).map(
-      ({ id }) => id,
+    Array.from(series.session ?? [], (no) => series.sessionIds?.[no]),
+  ).toEqual([sessionId, other.id, sessionId, other.id]);
+  const rows = [...(series.row ?? [])];
+  const ids = async (asked: number[]) =>
+    (await store.solves.atRows(asked)).map(({ id }) => id);
+  expect(await ids(rows)).toEqual(["a", "b", "c", "d"]);
+  expect(await ids([rows[3] as number, rows[0] as number])).toEqual(["d", "a"]);
+  expect(await ids([])).toEqual([]);
+  await store.solves.remove("a");
+  expect(await ids(rows)).toEqual(["b", "c", "d"]);
+});
+
+test("a drill's solves are marked: by what they say, else by their scramble, a lone lucky cross not", async () => {
+  const standard = "D2 B2 U' F2 L2 U R2 D' B2 U2 L' F D2 R B' U L2 D F' R2";
+  const pll = "R U R' U' R' F R2 U' R' U' R U R' F'";
+  // A cross that came solved on D, and nothing else home with it.
+  const cross = "D R' D2 F' D2 L2 U2 B R2 B' R2 F U2 F2 L' F L2 U' L R' D'";
+  const marks = async () => {
+    const { drill, row } = await store.solves.scopedSeries({
+      kind: "session",
+      id: sessionId,
+      event: "333",
+    });
+    return Array.from(row ?? [], (_, i) => drill?.[i] ?? 0);
+  };
+  expect(await marks()).toEqual([]);
+  await store.solves.add(solve("a", 1, { scramble: standard }));
+  await store.solves.add(solve("b", 2, { scramble: cross }));
+  await store.solves.add(solve("c", 3, { scramble: "" }));
+  expect(await marks()).toEqual([0, 0, 0]);
+  await store.solves.add(solve("d", 4, { scramble: pll }));
+  // An easy cross leaves no trace in its scramble: the solve says it.
+  await store.solves.add(
+    solve("e", 5, { scramble: standard, drill: "easy-cross" }),
+  );
+  expect(await marks()).toEqual([0, 0, 0, 1, 1]);
+  await store.solves.add(solve("f", 6, { scramble: cross }));
+  await store.solves.add(solve("g", 7, { scramble: standard }));
+  await store.solves.add(solve("h", 8, { scramble: cross }));
+  await store.solves.add(solve("i", 9, { scramble: cross }));
+  expect(await marks()).toEqual([0, 0, 0, 1, 1, 1, 0, 1, 1]);
+  // Nothing was written; the name of the drill comes back with its solve alone.
+  const page = await store.solves.page(sessionId, { limit: 9 });
+  expect(page.filter((each) => each.drill).map(({ id }) => id)).toEqual(["e"]);
+  expect(
+    await db.all(
+      "SELECT id, import_extra FROM solve WHERE import_extra IS NOT NULL",
     ),
-  ).toEqual(["d", "f"]);
+  ).toEqual([{ id: "e", import_extra: '{"v":1,"drill":"easy-cross"}' }]);
+  // Seen by a store opened on them all at once too.
+  expect(
+    (
+      await createStore(db).solves.scopedSeries({
+        kind: "session",
+        id: sessionId,
+        event: "333",
+      })
+    ).drill,
+  ).toEqual(Uint8Array.from([0, 0, 0, 1, 1, 1, 0, 1, 1]));
+  // The newest gone for good and another in its row: read anew.
+  await db.batch([{ sql: "DELETE FROM solve WHERE id IN ('i', 'h')" }]);
+  await store.solves.add(solve("j", 10, { scramble: standard }));
+  expect(await marks()).toEqual([0, 0, 0, 1, 1, 1, 0, 0]);
 });
 
 test("a 3×3 progress series leaves the scrambles to a read of their own, in the same order", async () => {
@@ -2161,4 +2205,91 @@ test("the sync journal sees the undo but never the local receipt", async () => {
       `%${file.undoToken}%`,
     ]),
   ).toEqual([{ n: 0 }]);
+});
+
+test("a scope's series is what the table holds, after every kind of write, read off it once between two", async () => {
+  const other = await store.sessions.create({ name: "B", event: "333" });
+  const two = await store.sessions.create({ name: "2", event: "222" });
+  const scopes = [
+    { kind: "session", id: sessionId, event: "333" },
+    { kind: "selection", ids: [sessionId, other.id], event: "333" },
+    { kind: "session", id: two.id, event: "222" },
+  ] as const;
+  const reads = vi.spyOn(db, "all");
+  const tableReads = () =>
+    reads.mock.calls.filter(([sql]) => sql.includes("FROM solve NOT INDEXED"))
+      .length;
+  const check = async () => {
+    reads.mockClear();
+    const got = await Promise.all(
+      scopes.map((scope) => store.solves.scopedSeries(scope)),
+    );
+    expect(tableReads()).toBeLessThanOrEqual(1);
+    for (const [i, scope] of scopes.entries()) {
+      const ids = scope.kind === "session" ? [scope.id] : scope.ids;
+      const rows = await db.all<Record<string, number>>(
+        `SELECT CASE WHEN dnf = 1 THEN 1e999 ELSE time_ms + 2000 * plus2 END AS "values",
+          started_at AS startedAt, plus2, COALESCE(inspection_ms, -1) AS inspectionMs,
+          (SELECT rowid FROM session WHERE id = session_id) AS session, rowid AS row
+        FROM solve WHERE deleted_at IS NULL AND session_id IN (${ids.map(() => "?")})
+        ORDER BY started_at, id`,
+        ids,
+      );
+      for (const name of [
+        "values",
+        "startedAt",
+        "plus2",
+        "inspectionMs",
+        "session",
+        "row",
+      ] as const)
+        expect(Array.from(got[i]?.[name] ?? []), name).toEqual(
+          rows.map((row) => row[name]),
+        );
+    }
+  };
+  await check();
+  // Written out of order, several at one moment, their ids against the order written.
+  for (const [i, id] of ["f", "b", "e", "a", "d", "c"].entries())
+    await store.solves.add({
+      ...solve(id, [5, 3, 5, 3, 9, 3][i] as number, {
+        timeMs: 9000 + i,
+        plus2: i % 3,
+        inspectionMs: i % 2 ? i * 100 : null,
+      }),
+      sessionId: [sessionId, other.id, two.id][i % 3] as string,
+      event: i % 3 === 2 ? "222" : "333",
+    });
+  await check();
+  await check();
+  expect(tableReads()).toBe(0);
+  await store.solves.setPenalty("b", { plus2: 0, dnf: true });
+  await check();
+  await store.solves.remove("f");
+  await check();
+  await store.solves.restore("f");
+  await db.batch([{ sql: "DELETE FROM solve WHERE id = 'c'" }]);
+  await check();
+  await store.sessions.remove(other.id);
+  expect((await store.solves.scopedSeries(scopes[1])).values).toHaveLength(2);
+});
+
+test("a solve written between two pages of the table is in the series asked for before it", async () => {
+  await store.solves.addImported(
+    Array.from({ length: 10_050 }, (_, i) => ({
+      ...solve(`p${String(i).padStart(5, "0")}`, i + 10),
+      importSource: "cstimer",
+      importHash: `h${i}`,
+    })),
+  );
+  const asked = store.solves.scopedSeries({
+    kind: "session",
+    id: sessionId,
+    event: "333",
+  });
+  const saved = store.solves.add(solve("late", 5, { timeMs: 1234 }));
+  await saved;
+  const { values } = await asked;
+  expect(values).toHaveLength(10_051);
+  expect(values[0]).toBe(1234);
 });

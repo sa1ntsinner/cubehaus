@@ -136,11 +136,26 @@
   cursor: pointer;
   outline: none;
 }
-/* The chosen one is said by its weight and its ink; the line under the pointer or the
-   keys by its ground. */
+/* The chosen one is said by a tick at the line's end and its ink, as in every list; the
+   line under the pointer or the keys by its ground. */
 [data-part="choice-list"] > [role="option"][aria-selected="true"] {
   color: var(--ink);
-  font-weight: 600;
+}
+[data-part="choice-list"]
+  > [role="option"][aria-selected="true"]:not([data-forms])::after {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: auto;
+  background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
+}
+[data-part="choice-list"]
+  > [role="option"][aria-selected="true"]
+  > [data-part="choice-word"] {
+  padding-inline-end: var(--s4);
 }
 [data-part="choice-list"] > [role="option"][data-active] {
   background: var(--choice-on);
@@ -168,7 +183,16 @@
 }
 [data-part="choice-forms"] > [data-form][data-chosen] {
   color: var(--ink);
-  font-weight: 600;
+}
+[data-part="choice-forms"] > [data-form][data-chosen]::after {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline-start: var(--s1);
+  background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
 }
 [data-part="choice-forms"] > [data-form][data-active] {
   background: var(--choice-on);
@@ -249,9 +273,6 @@
   -webkit-mask: var(--chevron-menu) center / contain no-repeat;
   mask: var(--chevron-menu) center / contain no-repeat;
   rotate: none;
-}
-:root {
-  --chevron-menu: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
 }
 @media (hover: hover) {
   [data-part="choice"][data-look="menu"]:hover:enabled {

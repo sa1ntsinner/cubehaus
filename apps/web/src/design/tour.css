@@ -140,7 +140,7 @@
   text-align: center;
 }
 [data-part="tour-stats"] span {
-  font: 15px / 1 var(--font-mono);
+  font: 15px / 1 var(--font-ui);
   color: var(--dim);
 }
 [data-part="tour-stats"] b {

@@ -1759,8 +1759,8 @@ export const OH_OLL_RIGHT: readonly TrainerCaseData[] = [
     "state": "2301110023011212",
     "algs": [
       {
-        "moves": "l' U' L U' L' U L U' L' U2 l",
-        "auf": 0,
+        "moves": "l' U2 L U L' U' L U L' U l",
+        "auf": 1,
         "metrics": {
           "moves": 11,
           "rotations": 0,
@@ -1772,8 +1772,8 @@ export const OH_OLL_RIGHT: readonly TrainerCaseData[] = [
         }
       },
       {
-        "moves": "l' U2 L U L' U' L U L' U l",
-        "auf": 1,
+        "moves": "l' U' L U' L' U L U' L' U2 l",
+        "auf": 0,
         "metrics": {
           "moves": 11,
           "rotations": 0,

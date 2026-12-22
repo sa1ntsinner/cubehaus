@@ -19,6 +19,7 @@ import {
   turnsPerSecond,
 } from "./reconstruction";
 import { detectSteps, isSolved, reconResult } from "./reconstruction-steps";
+import { splitSolve } from "./split";
 
 const moves = (text: string, size = 3) =>
   parseReconstruction(text, size).steps.map((step) => step.move);
@@ -170,6 +171,58 @@ describe("step names", () => {
     expect(stepOf("locked up here")).toBeNull();
     expect(stepName("xcross + 2nd pair", "ru")).toBe("xcross + 2-я пара");
     expect(stepName("cross", "ru")).toBe("крест");
+  });
+  it("knows the subsets, the joint pairs and the pseudo steps solvers write", () => {
+    for (const [comment, step] of [
+      ["EPLL", "PLL"],
+      ["4th pair/ZBLS", "4th pair"],
+      ["ZBLS", "4th pair"],
+      ["2GLL", "ZBLL"],
+      ["1LLL", "LL"],
+      ["ELL", "LL"],
+      ["EO", "EO"],
+      ["OLS", "4th pair + OLL"],
+      ["4th pair / VLS", "4th pair + OLL"],
+      ["WVLS", "4th pair + OLL"],
+      ["OLL(CP)", "OLL"],
+      ["pseudo cross", "cross"],
+      ["Pseudo-XXCross (8)", "xxcross"],
+      ["pseudo 1st pair", "1st pair"],
+      ["3rd/4th pairs", "3rd pair + 4th pair"],
+      ["1st + 2nd pair", "1st pair + 2nd pair"],
+      ["2nd pair & 3rd pair", "2nd pair + 3rd pair"],
+      ["F2L 3+4", "3rd pair + 4th pair"],
+      ["3/4 пара", "3rd pair + 4th pair"],
+      ["yellow cross", "cross"],
+      ["F2L pair 2", "2nd pair"],
+      ["2nd slot", "2nd pair"],
+      ["pseudo", null],
+      ["3rd", null],
+      ["4th pair, slow", null],
+    ] as const)
+      expect(stepOf(comment), comment).toBe(step);
+  });
+  it("reads repeats and moves written together, and turns of the cube as such", () => {
+    const read = (text: string) => {
+      const { steps, tokens } = parseReconstruction(text, 3);
+      return [
+        steps.map((s) => s.move).join(" "),
+        tokens.filter((t) => t.kind === "invalid").map((t) => t.text),
+      ];
+    };
+    const three = "R U R' U' R U R' U' R U R' U'";
+    for (const text of ["3", "x3", "X3", "*3", "×3", "^3", " x3"])
+      expect(read(`(R U R' U')${text}`), text).toEqual([three, []]);
+    expect(read("(R U)x2 F")).toEqual(["R U R U F", []]);
+    expect(read("(R U) x2 F")).toEqual(["R U x2 F", []]);
+    expect(read("(R U)x3' F")).toEqual(["U' R' U' R' U' R' F", []]);
+    expect(read("R U R'U'")).toEqual(["R U R' U'", []]);
+    expect(read("RUR’U’ LF' R2U MU2")).toEqual([
+      "R U R' U' L F' R2 U M U2",
+      [],
+    ]);
+    // Words are not moves run together.
+    expect(read("Full RUQ")).toEqual(["", ["Full", "RUQ"]]);
   });
   it("offers the step that comes next", () => {
     expect(nextStep("cfop", 3, [])).toBe("cross");
@@ -372,4 +425,52 @@ describe("sharing", () => {
 it("steps the same cube the engine does", () => {
   const recon = parseReconstruction("[R, U]", 3);
   expect(reconState(recon, "F")).toEqual(cubeState(3, "F R U R' U'"));
+});
+
+describe("CFOP boundaries per move", () => {
+  function split(lines: string[]) {
+    const moves = lines.join(" ");
+    return splitSolve(undo(moves), moves);
+  }
+  it("counts all slots brought by the cross and separates AUF", () => {
+    for (const n of [0, 1, 2, 3]) {
+      const solve = split([CFOP[0] as string, ...CFOP.slice(1 + n)]);
+      expect(solve?.parts[0]?.slots).toHaveLength(n);
+      expect(solve?.parts.slice(1, 5 - n).flatMap((p) => p.slots)).toEqual(
+        ["BR", "BL", "FL", "FR"].slice(n),
+      );
+      expect(solve?.parts.slice(-3).map((p) => p.step)).toEqual([
+        "oll",
+        "pll",
+        "auf",
+      ]);
+    }
+  });
+  it("follows the same colour through a rotation and a wide turn, and reads skips", () => {
+    const solve = split([
+      ...CFOP.slice(0, 2),
+      "x x' r r'",
+      ...CFOP.slice(2, 5),
+      "M2 U M U2 M' U M2",
+    ]);
+    expect(solve?.parts.map((p) => p.step)).toEqual([
+      "cross",
+      "pair",
+      "pair",
+      "pair",
+      "pair",
+      "pll",
+    ]);
+    expect(split([...CFOP.slice(0, 5), SUNE])?.parts.at(-1)?.step).toBe("oll");
+    expect(split(CFOP.slice(0, 5))?.parts.at(-1)?.step).toBe("pair");
+  });
+  it("keeps a pseudo insertion together through the D offset and restore", () => {
+    const solve = split(["D R U' R' D'"]);
+    expect(solve?.parts.at(-1)).toMatchObject({
+      step: "pair",
+      from: 0,
+      to: 5,
+      slots: ["FR", "FL"],
+    });
+  });
 });

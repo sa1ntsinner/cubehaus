@@ -20,6 +20,7 @@ export interface SolveDraft {
    * time at which each earlier phase ended, latest first.
    */
   phases?: number[];
+  turnStream?: string;
   splits?: readonly SplitPart[];
   /** Row items after the date that cubehaus does not read, kept unchanged. */
   extra?: unknown[];
@@ -35,6 +36,8 @@ export interface SolveDraft {
   undated?: boolean;
   inspectionMs?: number | null;
   crossColour?: CrossColour | null;
+  /** The drill the scramble was made for, in a file this app wrote. */
+  drill?: string;
   moves?: number | null;
   solution?: string | null;
   cubesSolved?: number | null;
@@ -129,6 +132,10 @@ function scrambleType(meta: Record<string, unknown> | undefined) {
   if (typeof nested === "string") return nested;
   return typeof meta?.scrType === "string" ? meta.scrType : undefined;
 }
+
+/** How a file for csTimer names a solve in the list of those made on a drill. */
+export const drillKey = (startedAt: number, timeMs: number) =>
+  `${Math.floor(startedAt / 1000)}:${timeMs}`;
 
 function parseSolve(row: unknown, index: number): SolveDraft | undefined {
   if (!Array.isArray(row)) return;
@@ -238,14 +245,21 @@ export function parseCsTimerData(value: unknown): ImportResult {
       );
 
     const solves: SolveDraft[] = [];
+    const drills = record(meta?.cubehausDrills);
     rows.forEach((row, index) => {
       const solve = parseSolve(row, index);
-      if (solve) solves.push(solve);
-      else
+      if (solve) {
+        const drill = drills?.[drillKey(solve.startedAt, solve.timeMs)];
+        if (typeof drill === "string") solve.drill = drill;
+        solves.push(solve);
+      } else
         issues.push({ sessionKey: key, row: index + 1, code: "invalid-row" });
     });
     const draft: SessionDraft = { key, name, event: event.id, solves };
-    if (meta) draft.meta = meta;
+    if (meta) {
+      const { cubehausDrills: _, ...kept } = meta;
+      draft.meta = kept;
+    }
     return draft;
   });
   return { source: "cstimer", sessions, issues };

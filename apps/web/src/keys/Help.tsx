@@ -113,7 +113,8 @@ export function Help({
           <button
             type="button"
             data-action="tour-open"
-            data-look="word"
+            data-look="plate"
+            data-size="compact"
             onClick={onTour}
           >
             {tourLabel}
@@ -280,7 +281,8 @@ function KeyList({
             <button
               type="button"
               data-action="commands-open"
-              data-look="word"
+              data-look="plate"
+              data-size="compact"
               onClick={onCommands}
             >
               {commandsLabel}

@@ -52,26 +52,32 @@ export type PieceSpot = {
 };
 
 type Sticker = readonly [Face, number];
-const stickersOf = (kind: "corner" | "edge", place: number): Sticker[] => {
-  const row = (kind === "corner" ? CORNER_PLACES : EDGE_PLACES)[
-    place
-  ] as readonly (Face | number)[];
-  const out: Sticker[] = [];
-  for (let k = 0; k < row.length; k += 2)
-    out.push([row[k] as Face, row[k + 1] as number]);
-  return out;
+const stickersIn = (rows: readonly (readonly (Face | number)[])[]) =>
+  rows.map((row) => {
+    const out: Sticker[] = [];
+    for (let k = 0; k < row.length; k += 2)
+      out.push([row[k] as Face, row[k + 1] as number]);
+    return out;
+  });
+const PLACES = {
+  corner: stickersIn(CORNER_PLACES),
+  edge: stickersIn(EDGE_PLACES),
 };
-const sorted = (letters: string) => [...letters].sort().join("");
+const stickersOf = (kind: "corner" | "edge", place: number) =>
+  PLACES[kind][place] as Sticker[];
 
 /** Where the piece with these colours is, and how it is turned. */
 export function findPiece(state: CubeState, piece: string): PieceSpot {
   const kind = piece.length === 3 ? "corner" : "edge";
-  const want = sorted(piece);
-  const count = kind === "corner" ? 8 : 12;
-  for (let place = 0; place < count; place++) {
-    const stickers = stickersOf(kind, place);
+  for (const [place, stickers] of PLACES[kind].entries()) {
+    // No piece has a colour twice, so the one with all of these is the one named.
+    if (
+      !stickers.every(([face, index]) =>
+        piece.includes(state[face][index] as Face),
+      )
+    )
+      continue;
     const colours = stickers.map(([face, index]) => state[face][index] as Face);
-    if (sorted(colours.join("")) !== want) continue;
     const facing: Record<string, Face> = {};
     stickers.forEach(([face], k) => {
       facing[colours[k] as Face] = face;
@@ -128,4 +134,15 @@ export function slotsSolved(state: CubeState): Slot[] {
       findPiece(state, slotCorner(slot)).home &&
       findPiece(state, slotEdge(slot)).home,
   );
+}
+
+/** Name each sticker by the face carrying its centre, keeping the current grip. */
+export function byCentres(state: CubeState): CubeState {
+  const faces = Object.keys(state) as Face[];
+  const name = {} as Record<Face, Face>;
+  for (const f of faces) name[state[f][4] as Face] = f;
+  if (faces.every((f) => name[f] === f)) return state;
+  return Object.fromEntries(
+    faces.map((f) => [f, state[f].map((c) => name[c])]),
+  ) as CubeState;
 }

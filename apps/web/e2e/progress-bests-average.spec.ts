@@ -109,7 +109,7 @@ for (const lang of ["en", "ru"] as const) {
   });
 }
 
-test("a best of several sessions opens over its own solves, and the timer stays on its session", async ({
+test("a folder's bests and every average of its line are of one session each, and the timer stays on its session", async ({
   page,
 }) => {
   await page.goto("/?state=progress-scopes#/progress");
@@ -120,30 +120,61 @@ test("a best of several sessions opens over its own solves, and the timer stays 
     "data-count",
     "105",
   );
-  // The folder's best ao5 takes both sessions' solves, two of them started the same
-  // minute (seed.ts, progress-scopes): the first 12.00, ending on B's 13.00.
-  await expect(best(page, "ao5").locator("data")).toHaveText("12.00");
+  // The best ao5 is A's own: B's quick solves between them are not in it.
+  await expect(best(page, "ao5").locator("data")).toHaveText("13.67");
   await best(page, "ao5").click();
   const win = averageWindow(page);
-  await expect(win).toBeVisible();
   await expect(win.locator('[data-part="solve-window-time"]')).toHaveText(
-    "12.00",
+    "13.67",
   );
   await expect(lines(page).locator('[data-part="average-time"]')).toHaveText([
-    "(15.30)",
+    "15.00",
+    "(15.20)",
     "(10.00)",
-    "11.00",
     "12.00",
+    "14.00",
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
+
+  // The line runs over both sessions, each average of its own session's solves: the last
+  // point is A's, the same five as its best; the one before it is B's.
+  await page.locator('[data-action="progress-stat"][data-value="ao5"]').click();
+  await expect(
+    page.locator('[data-part="progress-ring-label"]').first(),
+  ).toHaveText("best 13.67");
+  await page.locator('[data-part="progress-trend"]').focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(win).toBeVisible();
+  await expect(win.locator('[data-part="solve-window-time"]')).toHaveText(
+    "13.67",
+  );
+  await page.keyboard.press("Escape");
+  await expect(win).toHaveCount(0);
+  await page.locator('[data-part="progress-trend"]').focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter");
+  await expect(win).toBeVisible();
+  await expect(win.locator('[data-part="solve-window-time"]')).toHaveText(
+    "14.47",
+  );
+  await expect(lines(page).locator('[data-part="average-time"]')).toHaveText([
+    "(16.10)",
+    "15.10",
+    "15.30",
+    "(11.00)",
     "13.00",
   ]);
-  // Each line opens its solve, A's as B's: a solve of the other session opens in its own
-  // session for the while, and closing comes back to the line.
+  // Each line opens its solve: B's open in B for the while, and closing comes back to the
+  // line.
   const solveOver = solveWindow(page);
   for (const [index, time] of [
+    "16.10",
+    "15.10",
     "15.30",
-    "10.00",
     "11.00",
-    "12.00",
     "13.00",
   ].entries()) {
     const line = lines(page)
@@ -161,17 +192,17 @@ test("a best of several sessions opens over its own solves, and the timer stays 
   await page.keyboard.press("Escape");
   await expect(win).toHaveCount(0);
 
-  // B's own best, from the session word: B opens on the timer for the while.
+  // With B alone on show the bests are still the person's: the single is A's.
   await scopeWord("session").click();
   await page
     .locator('[data-part="progress-event"]')
     .filter({ has: page.getByText("B", { exact: true }) })
     .click();
-  await expect(best(page, "single").locator("data")).toHaveText("11.00");
+  await expect(best(page, "single").locator("data")).toHaveText("10.00");
   await best(page, "single").click();
   const solve = solveWindow(page);
   await expect(solve.locator('[data-part="solve-window-time"]')).toHaveText(
-    "11.00",
+    "10.00",
   );
   await page.keyboard.press("Escape");
   await expect(solve).toHaveCount(0);
@@ -179,6 +210,105 @@ test("a best of several sessions opens over its own solves, and the timer stays 
   await page.keyboard.press("Escape");
   await expect(page.locator('main[data-part="progress"]')).toHaveCount(0);
   await expect(sessionButton(page)).toHaveText("A");
+});
+
+test("the profile and Progress state the same bests, whichever session is on show", async ({
+  page,
+}) => {
+  // Three sessions of 3×3, a best in each (testing/bests-history.ts).
+  const figures = ["6.16", "8.45", "9.00", "10.86"];
+  await page.goto("/?state=progress-bests&lang=en#/progress");
+  const pbs = page.locator('[data-part="progress-pbs"] data');
+  const session = (name: string) =>
+    page
+      .locator('[data-part="progress-event"]')
+      .filter({ has: page.getByText(name, { exact: true }) });
+  for (const name of ["Short", "Older", "Practice"]) {
+    await session(name).click();
+    await expect(session(name)).toHaveAttribute("aria-pressed", "true");
+    await expect(pbs).toHaveText(figures);
+  }
+  // The line on show keeps its own lowest point, which is no personal best by name.
+  await page
+    .locator('[data-action="progress-stat"][data-value="ao12"]')
+    .click();
+  await expect(
+    page.locator('[data-part="progress-ring-label"]').first(),
+  ).toHaveText("best 10.48");
+  await expect(pbs).toHaveText(figures);
+
+  // A best of a session that is not on show, an archived one, opens over its solves.
+  await best(page, "ao12").click();
+  await expect(
+    averageWindow(page).locator('[data-part="solve-window-time"]'),
+  ).toHaveText("9.00");
+  await expect(lines(page)).toHaveCount(12);
+  await page.keyboard.press("Escape");
+  await expect(averageWindow(page)).toHaveCount(0);
+  await expect(best(page, "ao12")).toBeFocused();
+  await expect(sessionButton(page)).toHaveText("Practice");
+
+  await page.locator('[data-action="profile"]').click();
+  await expect(
+    page.locator('[data-part="profile-bests"] tbody tr').first().locator("td"),
+  ).toHaveText(figures);
+});
+
+test("drill solves are in no best: left out of the line, or a line of their own that names none", async ({
+  page,
+}) => {
+  // PLL cases among full solves, and a session of cases (testing/bests-history.ts).
+  await page.goto("/?state=progress-drills&lang=en#/progress");
+  const pbs = page.locator('[data-part="progress-pbs"] data');
+  const top = page.locator('[data-part="progress-top"]');
+  const note = page.locator('[data-part="progress-drills"]');
+  await expect(top).toHaveAttribute("data-count", "40");
+  await expect(pbs.first()).toHaveText("10.90");
+  const figures = await pbs.allTextContents();
+  expect(figures).toHaveLength(3);
+  await expect(note).toHaveCount(0);
+  await page.locator('[data-action="progress-stat"][data-value="ao5"]').click();
+  await expect(
+    page.locator('[data-part="progress-ring-label"]').first(),
+  ).toHaveText(`best ${figures[1]}`);
+  // The best ao5 has the cases in its middle: it opens over its five full solves.
+  await best(page, "ao5").click();
+  await expect(lines(page).locator('[data-part="average-time"]')).toHaveText([
+    "(11.60)",
+    "(10.90)",
+    "11.00",
+    "11.10",
+    "11.00",
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(averageWindow(page)).toHaveCount(0);
+
+  await page
+    .locator('[data-part="progress-event"]')
+    .filter({ has: page.getByText("Cases", { exact: true }) })
+    .click();
+  await expect(top).toHaveAttribute("data-count", "30");
+  await expect(note).toHaveText(
+    "Solves on drill scrambles. Personal bests leave them out.",
+  );
+  await expect(page.locator('[data-part="progress-line"]')).toBeAttached();
+  await expect(
+    page.locator(
+      '[data-part="progress-trend"] [data-part="progress-ring-label"]',
+    ),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('[data-part="progress-deltas"] [data-key="best"]'),
+  ).toHaveCount(0);
+  await expect(pbs).toHaveText(figures);
+  await page.locator('[data-action="profile"]').click();
+  await expect(
+    page
+      .locator('[data-part="profile-bests"] tbody tr')
+      .first()
+      .locator("td")
+      .nth(1),
+  ).toHaveText(figures[1] as string);
 });
 
 test.describe("on a phone", () => {

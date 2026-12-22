@@ -983,8 +983,8 @@ export function scoreExecution(
 
 const floors = new Map<string, readonly [number, number, number]>();
 /**
- * A floor under `scoreExecution(moves, { set, before: 0, after: 0 }).seconds` for face
- * turns without rotations: each turn at its cheapest trick, with the most a turn can
+ * A floor under `scoreExecution(moves, { set, before: 0, after: 0 }).seconds`. Rotations
+ * are left out, as they only add: each turn at its cheapest trick, with the most a turn can
  * overlap the one before it (the opposite face's together, else another hand's overlap),
  * and no regrip, change of hold or grip left away from home. A search weighs many
  * answers by it and plays out only those that may still beat the ones it has.
@@ -997,6 +997,10 @@ export function executionFloor(
   let ms = 0;
   let axis = "";
   for (const text of moves) {
+    if (/^[xyz]/.test(text)) {
+      axis = "";
+      continue;
+    }
     const key = `${set}/${text}`;
     let floor = floors.get(key);
     if (!floor) {

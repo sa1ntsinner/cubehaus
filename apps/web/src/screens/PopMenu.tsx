@@ -9,6 +9,33 @@ import {
 import { menuRoom, moveInMenu } from "../input/menu";
 
 /**
+ * The press that closes a menu does nothing else: its click, which follows the release (a
+ * touch's a moment later), reaches nothing. One that never comes leaves the next alone.
+ */
+function takeClick() {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const events: Record<string, (event: Event) => void> = {
+    click(click) {
+      click.preventDefault();
+      click.stopPropagation();
+      off();
+    },
+    pointerup() {
+      late = setTimeout(off, 400);
+    },
+    pointercancel: () => off(),
+    pointerdown: () => off(),
+  };
+  const off = () => {
+    clearTimeout(late);
+    for (const [name, act] of Object.entries(events))
+      document.removeEventListener(name, act, true);
+  };
+  for (const [name, act] of Object.entries(events))
+    document.addEventListener(name, act, true);
+}
+
+/**
  * A plate that opens a short list of words over it (DESIGN.md section 8, *The solve
  * window*): the solve's rarer actions behind one "more", the mark's names behind the mark.
  * The list stands by its plate (`side`), on the ground with a hairline, as the session's
@@ -80,14 +107,44 @@ export function PopMenu({
         return;
       down.stopPropagation();
       down.preventDefault();
+      takeClick();
       setOpen(false);
     };
+    // Safari takes the focus off an item that is pressed: Escape is still the menu's.
+    const leave = (key: KeyboardEvent) => {
+      if (key.key !== "Escape") return;
+      if (key.target instanceof Node && list.current?.contains(key.target))
+        return;
+      key.preventDefault();
+      key.stopPropagation();
+      setOpen(false);
+      plate.current?.focus({ preventScroll: true });
+    };
     document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", leave, true);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", leave, true);
+    };
   }, [open]);
   const close = () => {
     setOpen(false);
     plate.current?.focus({ preventScroll: true });
+  };
+  // What an item calls when it is done, at once or a moment later: it closes the list it
+  // was pressed in and no other, and takes the keys from nothing they have gone on to.
+  const opening = useRef(0);
+  const mine = opening.current;
+  const done = () => {
+    if (opening.current !== mine || !list.current) return;
+    const has = document.activeElement;
+    if (
+      has === document.body ||
+      has?.contains(list.current) ||
+      list.current.contains(has)
+    )
+      close();
+    else setOpen(false);
   };
   const keys = (key: ReactKeyboardEvent<HTMLDivElement>) => {
     if (moveInMenu(list.current, key)) return;
@@ -110,7 +167,10 @@ export function PopMenu({
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => {
+          opening.current += 1;
+          setOpen((was) => !was);
+        }}
       >
         {trigger}
       </button>
@@ -131,7 +191,7 @@ export function PopMenu({
               {heading}
             </p>
           )}
-          {children(close)}
+          {children(done)}
         </div>
       )}
     </span>

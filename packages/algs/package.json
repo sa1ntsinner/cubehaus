@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./trainer": "./src/trainer.ts",
+    "./hand": "./src/hand.ts",
     "./base": "./src/base.ts",
     "./ollcp": "./src/ollcp-set.ts",
     "./more": "./src/more-sets.ts",
@@ -16,7 +17,8 @@
     "./memory": "./src/memory.ts",
     "./pll-tree": "./src/pll-tree.ts",
     "./cross": "./src/cross-answers.ts",
-    "./steps": "./src/step-seconds.ts"
+    "./steps": "./src/step-seconds.ts",
+    "./rows": "./src/alg-rows.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

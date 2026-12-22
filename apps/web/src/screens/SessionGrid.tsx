@@ -2562,6 +2562,9 @@ export function SessionGrid({
             <button
               type="button"
               data-action="switch-empty-confirm"
+              data-look="plate"
+              data-tone="danger"
+              data-size="compact"
               onClick={() => deleteForever("all")}
             >
               {t.emptyTrash}
@@ -2569,6 +2572,8 @@ export function SessionGrid({
             <button
               type="button"
               data-action="switch-empty-cancel"
+              data-look="plate"
+              data-size="compact"
               onClick={() => setEmptying(false)}
             >
               {words.cancel}
@@ -2579,6 +2584,9 @@ export function SessionGrid({
             <button
               type="button"
               data-action="switch-empty-trash"
+              data-look="plate"
+              data-tone="danger"
+              data-size="compact"
               onClick={() => setEmptying(true)}
             >
               {t.emptyTrash}
@@ -2591,6 +2599,8 @@ export function SessionGrid({
           <button
             type="button"
             data-action="switch-view"
+            data-look="plate"
+            data-size="compact"
             data-id="trash"
             onClick={() => goTo("trash")}
           >
@@ -2612,6 +2622,8 @@ export function SessionGrid({
           <button
             type="button"
             data-action="switch-competition"
+            data-look="plate"
+            data-size="compact"
             onClick={() => {
               onClose("competition");
               location.hash = "#/competition";
@@ -2625,6 +2637,8 @@ export function SessionGrid({
             <button
               type="button"
               data-action="switch-find"
+              data-look="plate"
+              data-size="compact"
               onClick={() => {
                 beforeFind.current = selected ?? null;
                 setFinding(true);
@@ -2637,6 +2651,8 @@ export function SessionGrid({
             <button
               type="button"
               data-action="switch-view"
+              data-look="plate"
+              data-size="compact"
               data-id="archive"
               onClick={() => goTo("archive")}
             >
@@ -2647,6 +2663,8 @@ export function SessionGrid({
             <button
               type="button"
               data-action="switch-view"
+              data-look="plate"
+              data-size="compact"
               data-id="trash"
               onClick={() => goTo("trash")}
             >

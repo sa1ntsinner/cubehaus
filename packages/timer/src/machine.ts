@@ -46,7 +46,7 @@ export type TimerInput =
   // with the time it shows. The device's time is the result.
   | { type: "deviceReady"; at: number }
   | { type: "deviceUnready"; at: number }
-  | { type: "deviceStart"; at: number }
+  | { type: "deviceStart"; at: number; inspectionMs?: number }
   | { type: "deviceStop"; at: number; timeMs: number }
   | { type: "deviceReset"; at: number };
 
@@ -249,10 +249,11 @@ export function reduceTimer(
         inspectionMs:
           state.inspectionStartedAt === null
             ? null
-            : Math.max(
+            : (input.inspectionMs ??
+              Math.max(
                 0,
                 Math.floor(difference(input.at, state.inspectionStartedAt)),
-              ),
+              )),
       },
       effects: [],
     };

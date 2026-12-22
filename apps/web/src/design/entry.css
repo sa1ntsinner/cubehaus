@@ -79,17 +79,15 @@ main
 [data-part="fm-clock"][data-over="true"] {
   color: var(--error);
 }
-[data-action="fm-start"] {
-  flex-basis: 100%;
-  margin-top: calc(-1 * var(--s2));
-  color: var(--dim);
-}
-@media (hover: hover) {
-  [data-action="fm-start"]:hover:not(:disabled) {
-    color: var(--ink);
+/* One under another, each on the middle: the clock, its plate, the solution, the check. A
+   short window keeps them in rows (below). */
+@media (min-height: 501px) {
+  main > [data-part="entry"]:has([data-part="fm-clock"]) {
+    display: grid;
+    justify-items: center;
   }
 }
-/* Once running, the word leaves but keeps its line, so nothing below moves. */
+/* Once running, the plate leaves but keeps its line, so nothing below moves. */
 [data-action="fm-start"]:disabled {
   visibility: hidden;
 }
@@ -129,26 +127,15 @@ main
   margin: 0;
 }
 
-/* ---- the words that act ---- */
-[data-part="entry"] button {
-  padding: var(--s1) 0;
-  font-weight: 600;
-  color: var(--ink);
-}
-@media (hover: hover) {
-  [data-part="entry"] button:hover:not(:disabled) {
-    color: var(--prime);
-  }
-}
-
 /* ---- what the check says ---- */
 [data-part="entry-error"],
 [data-part="entry-feedback"] {
   flex-basis: 100%;
   margin: 0;
   text-align: center;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 [data-part="entry-error"] {
   color: var(--error);
@@ -167,29 +154,58 @@ main
   order: 2;
 }
 
-/* ---- Multi-Blind: the two counts and the time on one line, each field as wide as what it
-   holds ("1:00:00.00" at most). Show scrambles appears under the count only while it can
-   act, so nothing beside the field being typed in moves. ---- */
+/* ---- Multi-Blind: one plate of three cells, the two counts and the time, each with its
+   word over it, then the save. Show scrambles and what the check says stand under the
+   plate only while they are there. ---- */
 main > [data-part="entry"]:has([data-part="cubes-solved"]) {
   display: grid;
-  grid-template-columns: repeat(5, auto);
-  /* Show scrambles and a note take a row of their own only while they are there: a named
-     empty row would still keep its gap. */
+  grid-template-columns: repeat(3, minmax(6rem, 8.5rem)) max-content max-content;
   grid-template-areas: "attempted solved time save cancel";
   justify-content: center;
-  justify-items: start;
-  align-items: end;
-  gap: var(--s3) var(--s5);
+  align-items: center;
+  gap: var(--s2) 0;
 }
-[data-part="entry"] label:has([data-part="cubes-attempted"]) {
-  grid-area: attempted;
+[data-part="entry"]:has([data-part="cubes-solved"]) label {
+  align-self: stretch;
+  gap: 0;
+  padding: var(--s2) var(--s2) 0;
+  border: 1px solid var(--plate-line);
+  border-inline-start-width: 0;
+  text-align: center;
+  white-space: nowrap;
+  cursor: text;
+  &:has([data-part="cubes-attempted"]) {
+    grid-area: attempted;
+    border-inline-start-width: 1px;
+    border-start-start-radius: var(--plate-radius);
+    border-end-start-radius: var(--plate-radius);
+  }
+  &:has([data-part="cubes-solved"]) {
+    grid-area: solved;
+  }
+  &:has([data-part="entry-input"]) {
+    grid-area: time;
+    border-start-end-radius: var(--plate-radius);
+    border-end-end-radius: var(--plate-radius);
+  }
+  /* The cell being typed in, by its ground; the caret says the rest. */
+  &:focus-within {
+    background: var(--plate-step);
+    color: var(--ink);
+  }
 }
-[data-part="entry"] label:has([data-part="cubes-solved"]) {
-  grid-area: solved;
-}
-[data-part="entry"]:has([data-part="cubes-solved"])
-  label:has([data-part="entry-input"]) {
-  grid-area: time;
+[data-part="entry"]:has([data-part="cubes-solved"]) label input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 [data-part="entry"]:has([data-part="cubes-solved"]) [data-action="entry-save"] {
   grid-area: save;
@@ -197,15 +213,15 @@ main > [data-part="entry"]:has([data-part="cubes-solved"]) {
 [data-part="entry"]:has([data-part="cubes-solved"]) button:not([data-action]) {
   grid-area: cancel;
 }
-/* The words stand on the fields' line: as tall as a plate, their words on its middle. */
 [data-part="entry"]:has([data-part="cubes-solved"])
   :is([data-action="entry-save"], button:not([data-action])) {
   min-height: 44px;
+  margin-inline-start: var(--s3);
 }
 [data-part="entry"]:has([data-part="cubes-solved"])
   [data-action="entry-scrambles"] {
   grid-column: 1 / -1;
-  grid-row: auto;
+  justify-self: center;
 }
 [data-part="entry"]:has([data-part="cubes-solved"])
   [data-action="entry-scrambles"]:disabled {
@@ -214,12 +230,7 @@ main > [data-part="entry"]:has([data-part="cubes-solved"]) {
 [data-part="entry"]:has([data-part="cubes-solved"])
   :is([data-part="entry-error"], [data-part="entry-feedback"]) {
   grid-column: 1 / -1;
-  grid-row: auto;
   justify-self: center;
-}
-[data-part="entry"]:has([data-part="cubes-solved"]) [data-part="entry-input"] {
-  width: 10ch;
-  text-align: center;
 }
 
 @media (max-width: 699px) {
@@ -254,21 +265,23 @@ main > [data-part="entry"]:has([data-part="cubes-solved"]) {
   [data-part="entry"] input {
     min-height: 44px;
   }
-  /* Two counts, then the time with its words. */
+}
+@media (max-width: 699px) and (min-height: 431px) {
+  /* The plate takes the width, the save stands under it; a step clear of the result. */
   main > [data-part="entry"]:has([data-part="cubes-solved"]) {
-    grid-template-columns: repeat(3, auto);
+    width: 100%;
+    max-width: 420px;
+    justify-self: center;
+    margin-bottom: var(--s4);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas:
-      "attempted solved solved"
-      "time save cancel";
+      "attempted solved time"
+      "save save save"
+      "cancel cancel cancel";
   }
   [data-part="entry"]:has([data-part="cubes-solved"])
-    [data-part="entry-input"] {
-    width: 10ch;
-  }
-  /* The fields' 44 px are their whole plate, so the two rows of counts stay short enough
-     for the cubes' scrambles above them on a 320 × 568 phone. */
-  [data-part="entry"]:has([data-part="cubes-solved"]) input {
-    box-sizing: border-box;
+    :is([data-action="entry-save"], button:not([data-action])) {
+    margin: 0;
   }
 }
 
@@ -316,9 +329,21 @@ main > [data-part="entry"]:has([data-part="cubes-solved"]) {
   main > [data-part="entry"]:has([data-part="fm-clock"]) {
     row-gap: var(--s2);
   }
-  /* The solution and the word that checks it share a line. */
-  main > [data-part="entry"]:has([data-part="fm-clock"]) label {
-    flex: 1 1 0;
+  /* The clock and its plate share a line, the solution and its check the next: both
+     clear of the picture in the corner. */
+  main > [data-part="entry"]:has([data-part="fm-clock"]) {
+    display: grid;
+    grid-template-columns: minmax(0, 250px) auto;
+    align-items: center;
+    column-gap: var(--s3);
+  }
+  main > [data-part="entry"] > [data-action="fm-start"] {
+    margin: 0;
+  }
+  main
+    > [data-part="entry"]:has([data-part="fm-clock"])
+    > [data-action="entry-save"] {
+    align-self: end;
   }
   main
     > [data-part="entry"]:has([data-part="fm-clock"])
@@ -331,18 +356,7 @@ main > [data-part="entry"]:has([data-part="cubes-solved"]) {
   }
   main > [data-part="entry"]:has([data-part="cubes-solved"]) {
     row-gap: var(--s1);
-    column-gap: var(--s3);
   }
-  /* biome-ignore lint/style/noDescendingSpecificity: the fm and multi-blind entries never meet */
-  [data-part="entry"]:has([data-part="cubes-solved"])
-    [data-part="entry-input"] {
-    width: 8ch;
-  }
-}
-
-/* Multi-Blind's labels stay one line each, above their fields. */
-[data-part="entry"]:has([data-part="cubes-solved"]) label {
-  white-space: nowrap;
 }
 
 /* A phone: Fewest Moves reserves five scramble lines, so its clock, start word, solution

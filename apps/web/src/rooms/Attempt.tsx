@@ -5,17 +5,23 @@ import {
   reduceTimer,
   type TimerInput,
 } from "@cubehaus/timer";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { GanCapture, GanOptions } from "../hardware/gan-cube";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { GanOptions } from "../hardware/gan-cube";
 import { type CubeReading, connectCube } from "../hardware/smart-cube";
 import { strayControl } from "../input/focus-intent";
+import { timerCube } from "../input/smart-cube";
 import { inPhoneApp } from "../phone-app";
-import { Cube3D } from "../scramble/Cube3D";
 import { Moves } from "../screens/Timer";
-import { GanLog, GanPairing } from "./GanPairing";
 import "./behavior.css";
 import { Breakdown } from "./Breakdown";
 import type { Draft, roomMemory } from "./recovery";
+import { Ticking } from "./Ticking";
 
 export const time = (ms: number) => (ms === 0 ? "DNF" : formatTime(ms));
 type Result = {
@@ -25,104 +31,57 @@ type Result = {
   moves?: readonly string[];
 };
 // Keep the connection between rounds. Only the current attempt receives readings.
-export function useRoomCube(done: boolean) {
+/** A cube that dropped in the middle of a solve, while it is being called back. */
+export const reconnecting = (ru: boolean) =>
+  ru ? "Восстанавливаем связь с кубом…" : "Reconnecting to the cube…";
+
+export function useRoomCube(done: boolean, practice = false) {
   const link = useRef<{
     controller: AbortController;
     device?: Awaited<ReturnType<typeof connectCube>>;
     receive: ((reading: CubeReading) => void) | undefined;
+    /** The link is gone while no attempt reads it: a result is on show. */
+    lost?: () => void;
   } | null>(null);
   useEffect(() => {
     if (done) return;
     return () => {
-      link.current?.controller.abort();
+      if (
+        practice &&
+        link.current?.device &&
+        ["", "#/"].includes(location.hash)
+      )
+        timerCube.adopt(link.current.device.feed);
+      else link.current?.controller.abort();
       link.current = null;
     };
-  }, [done]);
+  }, [done, practice]);
   return link;
 }
-export function Attempt({
-  link,
-  solo = false,
-  log,
-  onTrace,
-  memory,
-  expiresAt,
-  id,
-  seat,
-  round,
-  ru,
-  smart,
-  scramble,
-  submit,
-  busy,
-  holdMs,
-}: {
-  onTrace?: (reading: Extract<CubeReading, { phase: "done" }>) => void;
-  link: ReturnType<typeof useRoomCube>;
-  expiresAt: number;
-  memory: ReturnType<typeof roomMemory>;
-  id: string;
-  seat: number;
-  round: number;
-  ru: boolean;
-  smart: boolean;
-  scramble: string;
-  submit: (value: Result) => void;
-  busy: boolean;
-  holdMs: number;
-} & ({ solo: true; log: GanCapture } | { solo?: false; log?: never })) {
-  const [restored] = useState(() => memory.read(id, seat, round));
-  const [result, setResult] = useState<Draft | undefined>(restored);
-  const stop = useCallback(
-    (value: Draft) => {
-      memory.save(id, seat, round, value, expiresAt);
-      setResult(value);
-    },
-    [memory, expiresAt, id, seat, round],
-  );
-  const [position, setPosition] = useState<string>();
-  const [next, setNext] = useState<string>();
-  const [phase, change] = useState<CubeReading["phase"] | "asking">();
-
-  const [pairing, pair] = useState(false);
-  const [clock, setClock] = useState(createTimerState);
-  const machine = useRef(clock);
-  const running =
-    clock.phase === "running" ? (clock.startedAt ?? undefined) : undefined;
-  const [penalty, setPenalty] = useState(restored?.penalty === true);
-  const [elapsed, tick] = useState(0);
-
-  const receive = useCallback(
-    (reading: CubeReading) => {
-      if (solo)
-        setPosition(
-          reading.phase === "ready"
-            ? scramble
-            : link.current?.device?.position(),
-        );
-      setNext(reading.phase === "setup" ? reading.next : undefined);
-      change(reading.phase);
-      if (reading.phase === "done") {
-        onTrace?.(reading);
-        stop({
-          ms: reading.ms,
-          moves: reading.moves,
-          offsets: reading.offsets,
-        });
-      }
-    },
-    [stop, solo, scramble, link, onTrace],
-  );
+/**
+ * Hands the cube's readings to the attempt on screen: a cube already connected starts on
+ * its scramble, and one still being chosen is let go when the attempt leaves. `idle`: no
+ * attempt to read for (its result is kept, or its scramble is not there yet).
+ */
+export function useReadings(
+  link: ReturnType<typeof useRoomCube>,
+  scramble: string,
+  receive: (reading: CubeReading) => void,
+  idle: boolean,
+  lost: () => void,
+) {
+  const gone = useRef(lost);
+  gone.current = lost;
   useEffect(() => {
     const current = link.current;
-    if (current?.device && !restored) {
+    if (current?.device && !idle) {
       current.receive = receive;
       try {
         current.device.reset(scramble);
       } catch {
         current.controller.abort();
         link.current = null;
-        change("invalid");
+        gone.current();
       }
     }
     return () => {
@@ -135,15 +94,31 @@ export function Attempt({
         }
       }
     };
-  }, [scramble, link, receive, restored]);
-  useEffect(() => {
-    if (running === undefined) return;
-    const id = setInterval(() => tick(performance.now() - running), 32);
-    return () => clearInterval(id);
-  }, [running]);
-  const manual = !smart && !phase && !result && !pairing;
+  }, [scramble, link, receive, idle]);
+}
+
+/** The clock by hand: Space, or a press on what it is given to (`input`). */
+export function useHandClock(
+  manual: boolean,
+  holdMs: number,
+  solved: (ms: number) => void,
+) {
+  const [clock, setClock] = useState(createTimerState);
+  const machine = useRef(clock);
+  const running =
+    clock.phase === "running" ? (clock.startedAt ?? undefined) : undefined;
+  // Every attempt starts afresh: a stop let go after its result, or a hold left behind,
+  // is not the next one's.
+  const on = useRef(manual);
+  on.current = manual;
+  useLayoutEffect(() => {
+    if (!manual) return;
+    machine.current = createTimerState();
+    setClock(machine.current);
+  }, [manual]);
   const input = useCallback(
     (event: TimerInput) => {
+      if (!on.current) return;
       const { state, effects } = reduceTimer(machine.current, event, {
         ...OFFICIAL_TIMER_CONFIG,
         inspectionMs: null,
@@ -152,12 +127,12 @@ export function Attempt({
       machine.current = state;
       setClock(state);
       for (const effect of effects)
-        if (effect.type === "solve") stop({ ms: effect.timeMs });
+        if (effect.type === "solve") solved(effect.timeMs);
     },
-    [holdMs, stop],
+    [holdMs, solved],
   );
   useEffect(() => {
-    if (clock.phase !== "holding") return;
+    if (!manual || clock.phase !== "holding") return;
     let frame = 0;
     const check = (at: number) => {
       input({ type: "tick", at });
@@ -166,7 +141,7 @@ export function Attempt({
     };
     frame = requestAnimationFrame(check);
     return () => cancelAnimationFrame(frame);
-  }, [input, clock.phase]);
+  }, [input, manual, clock.phase]);
   useEffect(() => {
     if (!manual) return;
     function press(event: KeyboardEvent) {
@@ -189,7 +164,11 @@ export function Attempt({
       if (!event.repeat) input({ type: "press", at: event.timeStamp });
     }
     const release = (e: KeyboardEvent) => {
-      if (e.code === "Space") input({ type: "release", at: e.timeStamp });
+      if (e.code !== "Space") return;
+      // The pad is a button too: Space is the hold's, not a click of its own.
+      if (e.target instanceof Element && e.target.closest("[data-clock]"))
+        e.preventDefault();
+      input({ type: "release", at: e.timeStamp });
     };
     const cancel = (e: Event) => input({ type: "blur", at: e.timeStamp });
     window.addEventListener("keydown", press);
@@ -201,6 +180,72 @@ export function Attempt({
       window.removeEventListener("blur", cancel);
     };
   }, [input, manual]);
+  return { clock, running, input };
+}
+
+export function Attempt({
+  link,
+  memory,
+  expiresAt,
+  id,
+  seat,
+  round,
+  ru,
+  smart,
+  scramble,
+  submit,
+  busy,
+  holdMs,
+}: {
+  link: ReturnType<typeof useRoomCube>;
+  expiresAt: number;
+  memory: ReturnType<typeof roomMemory>;
+  id: string;
+  seat: number;
+  round: number;
+  ru: boolean;
+  smart: boolean;
+  scramble: string;
+  submit: (value: Result) => void;
+  busy: boolean;
+  holdMs: number;
+}) {
+  const [restored] = useState(() => memory.read(id, seat, round));
+  const [result, setResult] = useState<Draft | undefined>(restored);
+  const stop = useCallback(
+    (value: Draft) => {
+      memory.save(id, seat, round, value, expiresAt);
+      setResult(value);
+    },
+    [memory, expiresAt, id, seat, round],
+  );
+  const [next, setNext] = useState<string>();
+  const [phase, change] = useState<CubeReading["phase"] | "asking">();
+  const [away, setAway] = useState(false);
+  const [penalty, setPenalty] = useState(restored?.penalty === true);
+
+  const receive = useCallback(
+    (reading: CubeReading) => {
+      setNext(reading.phase === "setup" ? reading.next : undefined);
+      setAway(reading.phase === "running" && reading.away === true);
+      change(reading.phase);
+      if (reading.phase === "done") {
+        stop({
+          ms: reading.ms,
+          moves: reading.moves,
+          offsets: reading.offsets,
+        });
+      }
+    },
+    [stop],
+  );
+  useReadings(link, scramble, receive, !!restored, () => change("invalid"));
+  const manual = !smart && !phase && !result;
+  const { clock, running, input } = useHandClock(
+    manual,
+    holdMs,
+    useCallback((ms: number) => stop({ ms }), [stop]),
+  );
   const labels = {
     asking: ru ? "Подключение…" : "Connecting…",
     invalid: ru ? "Проверьте подключение куба" : "Check cube connection",
@@ -217,29 +262,9 @@ export function Attempt({
   };
   return (
     <section data-part="room-attempt" data-phase={phase ?? clock.phase}>
-      {solo && manual && running === undefined && (
-        <p>
-          {ru
-            ? "Подключите собранный куб. После скрамбла первый ход запустит таймер."
-            : "Connect a solved cube. The first turn after setup starts the timer."}
-        </p>
-      )}
       <p data-scramble="">
         <Moves line={scramble} event="333" upto={null} />
       </p>
-      {solo &&
-        phase &&
-        (phase === "ready" || phase === "setup") &&
-        position !== undefined && (
-          <div style={{ maxWidth: 220, margin: "auto" }}>
-            <Cube3D
-              size={3}
-              scramble={position}
-              moves={[]}
-              label={ru ? "Положение куба" : "Cube position"}
-            />
-          </div>
-        )}
       {result ? (
         <>
           <p>
@@ -285,13 +310,7 @@ export function Attempt({
               })
             }
           >
-            {solo
-              ? ru
-                ? "Следующая сборка"
-                : "Next solve"
-              : ru
-                ? "Отправить"
-                : "Submit"}
+            {ru ? "Отправить" : "Submit"}
           </button>
           {result.moves && result.offsets && (
             <Breakdown
@@ -319,7 +338,11 @@ export function Attempt({
               }}
               onPointerCancel={(e) => input({ type: "blur", at: e.timeStamp })}
             >
-              {running !== undefined ? time(Math.max(1, elapsed)) : "0.00"}
+              {running !== undefined ? (
+                <Ticking since={running} shows="hundredths" />
+              ) : (
+                "0.00"
+              )}
             </button>
           )}
           {manual && running === undefined && (
@@ -329,18 +352,9 @@ export function Attempt({
                 : "Hold the timer or Space. Release to start."}
             </p>
           )}
-          {pairing && log && (!phase || phase === "asking") && (
-            <GanPairing
-              ru={ru}
-              log={log}
-              connect={(options) => {
-                void connectAttempt(link, scramble, receive, change, options);
-              }}
-            />
-          )}
-          {phase && !(pairing && phase === "asking") && (
+          {phase && (
             <p role="status">
-              {labels[phase]}
+              {phase === "running" && away ? reconnecting(ru) : labels[phase]}
               {phase === "setup" && next && (
                 <>
                   {" "}
@@ -350,18 +364,16 @@ export function Attempt({
             </p>
           )}
           {running === undefined &&
-            (phase || pairing ? (
+            (phase ? (
               <button
                 type="button"
                 onClick={() => {
                   link.current?.controller.abort();
                   link.current = null;
-                  log?.stop();
-                  pair(false);
                   change(undefined);
                 }}
               >
-                {!phase || phase === "asking"
+                {phase === "asking"
                   ? ru
                     ? "Отмена"
                     : "Cancel"
@@ -374,34 +386,19 @@ export function Attempt({
                       : "Disconnect"}
               </button>
             ) : inPhoneApp() || "bluetooth" in navigator ? (
-              <>
-                {solo && (
-                  <button type="button" onClick={() => pair(true)}>
-                    GAN i4
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() =>
-                    connectAttempt(link, scramble, receive, change)
-                  }
-                >
-                  {solo
-                    ? inPhoneApp()
-                      ? "GiiKER 3×3"
-                      : ru
-                        ? "Другие кубы"
-                        : "Other cubes"
-                    : inPhoneApp()
-                      ? ru
-                        ? "Подключить GiiKER 3×3"
-                        : "Connect GiiKER 3×3"
-                      : ru
-                        ? "Подключить смарт-куб"
-                        : "Connect smart cube"}
-                </button>
-              </>
-            ) : smart || solo ? (
+              <button
+                type="button"
+                onClick={() => connectAttempt(link, scramble, receive, change)}
+              >
+                {inPhoneApp()
+                  ? ru
+                    ? "Подключить GiiKER 3×3"
+                    : "Connect GiiKER 3×3"
+                  : ru
+                    ? "Подключить смарт-куб"
+                    : "Connect smart cube"}
+              </button>
+            ) : smart ? (
               <p>
                 {ru
                   ? "Нужен браузер с Web Bluetooth"
@@ -410,8 +407,7 @@ export function Attempt({
             ) : null)}
         </>
       )}
-      {log && phase !== "asking" && <GanLog log={log} ru={ru} />}
-      {!solo && running === undefined && (
+      {running === undefined && (
         <button
           type="button"
           disabled={busy}
@@ -431,9 +427,10 @@ export async function connectAttempt(
   link: ReturnType<typeof useRoomCube>,
   scramble: string,
   receive: (reading: CubeReading) => void,
-  change: (phase: "asking" | "invalid") => void,
+  change: (phase: "asking" | "invalid", error?: unknown) => void,
   gan?: GanOptions,
 ) {
+  timerCube.disconnect();
   const controller = new AbortController();
   link.current = { controller, receive };
   change("asking");
@@ -442,7 +439,8 @@ export async function connectAttempt(
       scramble,
       (reading) => {
         if (link.current?.controller !== controller) return;
-        link.current.receive?.(reading);
+        if (link.current.receive) link.current.receive(reading);
+        else if (reading.phase === "invalid") link.current.lost?.();
         if (reading.phase === "invalid") link.current = null;
       },
       controller.signal,
@@ -452,11 +450,11 @@ export async function connectAttempt(
       link.current.device = device;
       device.refresh();
     } else device.disconnect();
-  } catch {
+  } catch (error) {
     if (link.current?.controller === controller) {
       gan?.log?.stop();
       link.current = null;
-      change("invalid");
+      change("invalid", error);
     }
   }
 }

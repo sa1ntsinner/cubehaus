@@ -188,6 +188,7 @@ function onStage(holdMs = 300) {
       },
     }),
     elementFromPoint: (x: number) => (x >= 200 && x <= 240 ? button : ground),
+    querySelectorAll: () => [button],
   };
   const piece = (tagName: string, on: string) => ({
     tagName,
@@ -198,7 +199,16 @@ function onStage(holdMs = 300) {
     closest: (selector: string) => (selector === on ? {} : null),
   });
   const ground = piece("MAIN", "main");
-  const button = piece("BUTTON", "button");
+  const button = {
+    ...piece("BUTTON", "button"),
+    contains: (other: unknown) => other === button,
+    getBoundingClientRect: () => ({
+      left: 200,
+      top: 0,
+      right: 240,
+      bottom: 99,
+    }),
+  };
   const line = piece("P", "p");
   const time = piece("OUTPUT", "output");
   const config = { inspectionMs: null, holdMs, minSolveMs: 0 };

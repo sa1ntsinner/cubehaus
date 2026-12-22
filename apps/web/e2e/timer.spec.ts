@@ -144,29 +144,27 @@ test("holds, readies, runs and stops using Space", { tag: "@smoke" }, async ({
   await page.keyboard.up("Space");
 });
 
-// The figures of a result are set apart from a running time's (each 1 in a span of its own),
-// and they leave the page as a hold begins: a touch must land on the time, which stays, or
-// the timer never hears the finger go.
-test("a press on any figure of a result lands on the time itself", async ({
-  page,
-}) => {
+// A result made of ones is as wide as any other of its length: the number neither tightens
+// nor moves as the timer stops.
+test("a result keeps the running time's figure widths", async ({ page }) => {
   await page.goto("/?state=stopped&lang=en");
   const time = page.locator('main > output[data-part="time"]');
   await expect(time).toHaveText("11.28");
-  const ones = time.locator('[data-part="time-one"]');
-  await expect(ones).toHaveCount(2);
-  const hit = await ones.evaluateAll((parts) =>
-    parts.map((part) => {
-      const box = part.getBoundingClientRect();
-      return (
-        document.elementFromPoint(
-          box.left + box.width / 2,
-          box.top + box.height / 2,
-        ) === part.parentElement
-      );
-    }),
-  );
-  expect(hit).toEqual([true, true]);
+  const [ones, zeros] = await time.evaluate((output) => {
+    const width = () => {
+      const range = document.createRange();
+      range.selectNodeContents(output);
+      return range.getBoundingClientRect().width;
+    };
+    const text = output.firstChild as Text;
+    const at = width();
+    const kept = text.data;
+    text.data = "00.00";
+    const other = width();
+    text.data = kept;
+    return [at, other];
+  });
+  expect(Math.abs((ones ?? 0) - (zeros ?? 0))).toBeLessThan(0.1);
 });
 
 test("a short hold, Meta+Space and Control+Space leave the timer idle", async ({

@@ -3,21 +3,16 @@ import {
   algUnits,
   angleFromScramble,
   angleKind,
-  bigShape,
   bigSize,
   caseMedian,
   type Grade,
   gradeOf,
   lastSlotPictures,
-  lastSlotTop,
-  loadTrainerSet,
   lookalikesFor,
   lookOf,
   masteryOf,
   median,
   newCard,
-  pictureOf,
-  pllArrows,
   poolToday,
   puzzleOf,
   recogniseAt,
@@ -27,7 +22,6 @@ import {
   type SetId,
   type Start,
   slotAlg,
-  slotMirrored,
   slotOf,
   startOf,
   type TrainerCaseData,
@@ -49,7 +43,6 @@ import {
 import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
 import type { TrainerAttempt, TrainerCase } from "@cubehaus/storage";
 import {
-  createContext,
   Fragment,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -70,12 +63,8 @@ import { algRows } from "../alg-list";
 import { caseSetup } from "../alg-setup";
 import { type AlgTable, algParts, algTable } from "../alg-table";
 import type { AppView, createAppState } from "../app-state";
-import {
-  caseColour,
-  catalogueGroups,
-  groupName,
-  previewFace,
-} from "../catalogue";
+import { catalogueGroups, groupName, previewFace } from "../catalogue";
+import { collNote } from "../coll-shapes";
 import { readAlgChoices, writeAlgChoice } from "../db/alg-choices";
 import {
   drillChangeWritten,
@@ -116,12 +105,6 @@ import { lessonOf, pairInfo } from "../pair-lesson";
 import { matchPair, querySlot } from "../pair-search";
 import { inPhoneApp } from "../phone-app";
 import { formatRunning, nextDigit } from "../running";
-import {
-  CaseDiagram,
-  SlotDiagram,
-  TopDiagram,
-  TwoDiagram,
-} from "../scramble/TrainingDiagrams";
 import {
   createTrainingClient,
   type TrainingClient,
@@ -193,6 +176,15 @@ import {
 } from "../trainers/trainers-return";
 import { WIDGET_SET_KEY, widgetsChanged } from "../widget-snapshot";
 import { Choice } from "./Choice";
+import {
+  Held,
+  isF2l,
+  isLastSlot,
+  isTwo,
+  Picture,
+  stickersAt,
+  stickersOf,
+} from "./case-picture";
 import { DrillResults } from "./DrillResults";
 import { resultsWords } from "./drill-results-words";
 import {
@@ -200,13 +192,14 @@ import {
   isGrouped,
   loadGroupedSet,
   loadPlainSet,
-  ollcpStickers,
   type SetGroup,
 } from "./grouped-sets";
 import { PairCards } from "./PairCards";
 import { PairLesson } from "./PairLesson";
 import { Segmented } from "./Segmented";
+import { SetSheet } from "./SetSheet";
 import { Switch } from "./Switch";
+import { SetPicture } from "./set-pictures";
 import { Tabs } from "./Tabs";
 import "../design/safe-area.css";
 import "../design/sheet.css";
@@ -261,7 +254,6 @@ const FURTHER: readonly TrainSet[] = [
   "zbll",
 ];
 const ROUX: readonly TrainSet[] = ["cmll", "sb"];
-const isTwo = (set: TrainSet) => set.startsWith("two-");
 const isBig = (set: TrainSet) => bigSize(set) !== null;
 const isFamily = (tab: Tab): tab is Family => tab in FAMILIES;
 /** Every set a route can open: the rows' own and each family's members. */
@@ -282,8 +274,6 @@ const puzzleOfEvent = (event: string | undefined): TrainPuzzle =>
     ? (event as TrainPuzzle)
     : "333";
 const FAMILY_IDS = Object.keys(FAMILIES) as Family[];
-const isF2l = (set: TrainSet) => slotOf(set) !== null;
-const isLastSlot = (set: TrainSet) => set.startsWith("ls-") || set === "vls";
 /** Sets whose drill scrambles come with their data. */
 const shipsScrambles = (set: TrainSet) =>
   isTwo(set) || isBig(set) || set === "cmll" || set === "sb" || isGrouped(set);
@@ -733,6 +723,8 @@ function AlgChoice({
   );
 }
 
+export { CaseThumb, Held } from "./case-picture";
+
 /** How long Undo stands after an own algorithm is removed. */
 const UNDO_MS = 8000;
 
@@ -741,94 +733,6 @@ const listOpen = (event: KeyboardEvent) =>
   document.querySelector("dialog[open]") !== null ||
   (event.target instanceof Element &&
     event.target.closest('[role="combobox"][aria-expanded="true"]') !== null);
-
-/** The colours of the faces as the person holds the cube, for every picture here. */
-export const Held = createContext<Record<string, string> | undefined>(
-  undefined,
-);
-
-/**
- * A case's picture: a last-slot case as its top is read (the pair in colour, the corners
- * up or not; seen from above the slot, 26 cases at 60 px looked alike), every other as
- * `pictureOf` draws it after `turns` U turns (and a 2×2's `rotation` turns y).
- */
-const stickersOf = (
-  set: TrainSet,
-  c: TrainerCaseData,
-  turns = 0,
-  rotation = 0,
-) =>
-  isLastSlot(set)
-    ? lastSlotTop(c, turns)
-    : set === "sb"
-      ? // The two blocks and their last pair; the edge the view hides stays where it is.
-        lastSlotPictures(c, turns).slot + (c.pictures?.slot[27] ?? "")
-      : // OLLCP: the corners in colour, an edge says only whether it shows the top colour.
-        ((set === "ollcp" ? ollcpStickers(c, turns) : undefined) ??
-        pictureOf(c, turns, rotation));
-
-/** A case's picture as the cube stands when `alg` (the person's, as a rule) starts. */
-const stickersAt = (set: TrainSet, c: TrainerCaseData, alg?: Start) =>
-  recolour(
-    stickersOf(set, c, alg?.turns ?? 0, alg?.rotation ?? 0),
-    caseColour(set, c),
-  );
-
-function Picture({
-  set,
-  stickers,
-  arrows = false,
-}: {
-  set: TrainSet;
-  stickers: string;
-  /** PLL: arrows on the top for which piece goes where. */
-  arrows?: boolean;
-}) {
-  const faces = useContext(Held);
-  const big = bigSize(set);
-  if (big)
-    // The last two centres as the cube is held for them, the top and the front in view
-    // (the right face says nothing); parity and the last two edges from above.
-    return bigShape(set) === "fold" ? (
-      <SlotDiagram stickers={stickers} faces={faces} size={big} />
-    ) : (
-      <TopDiagram stickers={stickers} faces={faces} size={big} />
-    );
-  if (isTwo(set))
-    return (
-      <TwoDiagram
-        stickers={stickers}
-        faces={faces}
-        orientationOnly={set === "two-oll"}
-      />
-    );
-  if (isF2l(set) || set === "sb" || (isLastSlot(set) && stickers.length === 27))
-    return (
-      <SlotDiagram
-        stickers={stickers}
-        faces={faces}
-        mirrored={slotMirrored(slotOf(set) ?? "fr")}
-      />
-    );
-  return (
-    <CaseDiagram
-      stickers={stickers}
-      arrows={
-        arrows && plainSet(set) === "pll" ? pllArrows(stickers) : undefined
-      }
-      faces={faces}
-      orientationOnly={plainSet(set) === "oll"}
-      edgesOnTop={set === "coll"}
-    />
-  );
-}
-
-/** A case's small picture as Algorithms' list draws it: the trainers' case picker. */
-export function CaseThumb({ set, c }: { set: TrainSet; c: TrainerCaseData }) {
-  return (
-    <Picture set={set} stickers={previewFace(set, c) ?? stickersOf(set, c)} />
-  );
-}
 
 export function Train({
   app,
@@ -1071,7 +975,6 @@ export function Train({
   const [filterPlace, setFilterPlace] = useState<HTMLElement | null>(null);
   const setOpener = useRef<HTMLButtonElement>(null);
   const [tools, setTools] = useState<HTMLElement | null>(null);
-  const setSheetBox = useRef<HTMLDialogElement>(null);
   const closeSetSheet = () => {
     setSetSheet(false);
     setSetMenu(null);
@@ -1079,17 +982,6 @@ export function Train({
       setOpener.current?.focus({ preventScroll: true }),
     );
   };
-  useEffect(() => {
-    const sheet = setSheetBox.current;
-    if (!setSheet || !sheet || sheet.open) return;
-    // With a pointer the sets are a table under their plate (design/train.css).
-    const plate = setOpener.current?.getBoundingClientRect();
-    if (plate) {
-      sheet.style.setProperty("--at-left", `${plate.left}px`);
-      sheet.style.setProperty("--at-top", `${plate.bottom + 8}px`);
-    }
-    sheet.showModal();
-  }, [setSheet]);
   const swallowSetClick = useRef(false);
   useEffect(() => {
     if (!phone || !stored) return;
@@ -1371,7 +1263,11 @@ export function Train({
           if (id !== set) chooseSet(id);
         }}
       >
-        {setName(id)}
+        <SetPicture set={id} />
+        <span data-part="set-name">
+          {/* The insert's moves stay on one line when the name takes two. */}
+          {setName(id).replace(/ (?=[UF]\b)(?!F')/g, "\u00a0")}
+        </span>
       </button>
     );
     // The phone app only: a long press on the word opens its one action, the session
@@ -1669,39 +1565,14 @@ export function Train({
         </main>
       </ToolsPlace.Provider>
       {setSheet && (
-        <dialog
-          ref={setSheetBox}
-          data-part="train-set-sheet"
-          aria-label={t.sets}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            // Before the screen's own Escape, which leaves Algorithms.
-            event.preventDefault();
-            closeSetSheet();
-          }}
-          onCancel={(event) => {
-            event.preventDefault();
-            closeSetSheet();
-          }}
-          onClick={(event) => {
-            if (event.target === event.currentTarget) closeSetSheet();
-          }}
-        >
-          <Back data-action="dialog-close" onClick={closeSetSheet}>
-            {t.title}
-          </Back>
-          {/* Every puzzle's sets in one list, the puzzle named over its own. */}
-          {setSections.map(({ id, name, sets }) => (
-            <section key={id} data-part="train-set-group" data-sets={id}>
-              <h2 data-part="train-set-puzzle">{name}</h2>
-              <ul data-part="train-set-list">
-                {sets.map((each) => (
-                  <li key={each}>{setItem(each)}</li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </dialog>
+        <SetSheet
+          sections={setSections}
+          item={setItem}
+          opener={setOpener}
+          label={t.sets}
+          back={t.title}
+          onClose={closeSetSheet}
+        />
       )}
       {keysOpen && (
         <TrainKeys words={words} ru={ru} onClose={() => setKeysOpen(false)} />
@@ -2394,9 +2265,14 @@ function Learn({
       </div>
     );
     const table = algTable(set, c, (moves) => own.has(`${c.id}/${moves}`));
-    const recognise = note && (
-      <p data-part="train-recognise">{ru ? note.ru : note.en}</p>
-    );
+    const advice = collNote(set, c);
+    const line = [
+      note && (ru ? note.ru : note.en),
+      advice && t.collNotes[advice],
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const recognise = line && <p data-part="train-recognise">{line}</p>;
 
     return (
       <>

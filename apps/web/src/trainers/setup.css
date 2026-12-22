@@ -2,7 +2,9 @@
    its control on each line. */
 main[data-part="train"] [data-action="tr-setup"] {
   flex: none;
-  width: var(--plate-h);
+  width: var(--plate-h-compact);
+  height: var(--plate-h-compact);
+  min-width: 0;
   padding: 0;
 }
 [data-action="tr-setup"] > svg {

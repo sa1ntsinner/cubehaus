@@ -1,6 +1,7 @@
 import { cubeState } from "@cubehaus/cube";
 import { expect, it } from "vitest";
 import { topOf } from "./angles";
+import { loadLayer } from "./base";
 import { layerGoal } from "./layer-key";
 import { loadTrainerSet } from "./load-set";
 import {
@@ -71,6 +72,25 @@ it("ZBLL: seven shapes, listed without algorithms, each solved from its setup", 
   }
 });
 
+it("finds a ZBLL algorithm by every spelling it was ever listed under", async () => {
+  const { cases } = await loadLayer("zbll");
+  const base = new Map(cases.map((c) => [c.id, c]));
+  for (const shape of await loadZbll())
+    for (const c of await loadZbllGroup(shape)) {
+      const known = new Set(
+        [...c.algs, ...(c.retiredAlgs ?? [])].flatMap((a) => [
+          a.moves,
+          ...(a.aliases ?? []),
+        ]),
+      );
+      for (const f of base.get(c.id)?.families ?? [])
+        for (const v of f.variants)
+          if (!v.retired)
+            for (const { moves } of [v, ...(v.aliases ?? [])])
+              expect(known.has(moves), `${c.id} ${moves}`).toBe(true);
+    }
+});
+
 it("the second block: 65 last pairs, no two of them drawn alike", async () => {
   const cases = await loadSecondBlockPairs();
   expect(cases).toHaveLength(65);
@@ -83,8 +103,13 @@ it("Winter Variation keeps its cases and defaults, with longer lists", async () 
   const longer = await withWinterLists(shipped);
   expect(longer.map((c) => c.id)).toEqual(shipped.map((c) => c.id));
   longer.forEach((c, i) => {
-    expect(c.algs[0]).toEqual(shipped[i]?.algs[0]);
+    expect(c.algs[0]).toMatchObject(shipped[i]?.algs[0] ?? {});
     expect(c.algs.length).toBeGreaterThanOrEqual(shipped[i]?.algs.length ?? 0);
   });
   each("wv", longer);
+  // Somebody listed a joke for the first case. It is there for whoever chose it only.
+  const joke = /^M2 S2 M2 S2/;
+  const first = longer.find((c) => c.id === "ls-right-2220");
+  expect(first?.algs.some((a) => joke.test(a.moves))).toBe(false);
+  expect(first?.retiredAlgs?.some((a) => joke.test(a.moves))).toBe(true);
 });

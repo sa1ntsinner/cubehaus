@@ -7,7 +7,7 @@ test("practice checks each position and exports only the local turn history", as
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/#/rooms/practice");
-  const file = page.locator('[data-part="turn-history"] input[type="file"]');
+  const file = page.locator('[data-part="cube-way"] input[type="file"]');
   const moves = "R U F D B L R U F D B L".split(" ");
   const solves = Array.from({ length: 10 }, (_, i) => {
     const offsets = moves.map(
@@ -30,13 +30,16 @@ test("practice checks each position and exports only the local turn history", as
     });
   await load([...solves, { ...solves[0], scramble: "R" }]);
   await expect(
-    page.locator('[data-part="turn-history"] [role=alert]'),
+    page.locator('[data-part="cube-way"] [role=alert]'),
   ).toBeVisible();
   await load(solves);
-  const review = page.locator('[data-part="turn-history"]');
-  await expect(review).toContainText("1.05 s");
+  const review = page.locator('[data-part="cube-review"]');
+  // The session first, then the last solve's own rhythm.
   await expect(review).toContainText("3.10 s");
   await expect(review).toContainText("2.55 s");
+  await review.getByRole("radio", { name: "Rhythm" }).click();
+  await expect(review).toContainText("1.05 s");
+  await review.getByRole("radio", { name: "Session" }).click();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -49,5 +52,5 @@ test("practice checks each position and exports only the local turn history", as
   );
   await page.reload();
   await expect(file).toBeAttached();
-  await expect(review).not.toContainText("2.55 s");
+  await expect(review).toHaveCount(0);
 });

@@ -8,8 +8,7 @@
  */
 
 dialog[data-part="training"] {
-  --close-left: max(var(--page-pad), calc(50% - var(--page-max) / 2));
-  padding-inline: var(--close-left);
+  padding-inline: var(--page-edge);
 }
 [data-part="training"] > :not([data-action="dialog-close"]) {
   box-sizing: border-box;
@@ -70,7 +69,6 @@ fieldset[data-part="training-kinds"] {
 }
 [data-part="training-kinds"] > div > label:first-child:has(:checked) {
   color: var(--ink);
-  font-weight: 500;
 }
 [data-part="training-kinds"] input[type="radio"] {
   appearance: none;
@@ -100,9 +98,6 @@ fieldset[data-part="training-kinds"] {
   background: var(--ink);
   -webkit-mask: var(--tick) center / contain no-repeat;
   mask: var(--tick) center / contain no-repeat;
-}
-:root {
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5l5 5 10-11'/%3E%3C/svg%3E");
 }
 @media (hover: hover) {
   [data-part="training-kinds"] > div:not(:has(:checked)):hover > label {
@@ -165,12 +160,13 @@ fieldset[data-part="training-kinds"] {
   width: 100%;
   padding: var(--s2) var(--s1);
   border-radius: 12px;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 13px;
   color: var(--gutter);
   transition:
     background-color var(--colour-t),
     color var(--colour-t);
+  font-variant-numeric: tabular-nums;
 }
 @media (hover: hover) {
   [data-part="training-case-list"] button:hover {

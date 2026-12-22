@@ -1,5 +1,5 @@
+import type { segments } from "@cubehaus/coach/segments";
 import { useState } from "react";
-import type { segments } from "./segments";
 
 export function stageLabel(value: string, ru: boolean) {
   if (!value) return ru ? "Ходы" : "Moves";
@@ -41,7 +41,7 @@ export function Breakdown({
       onToggle={async (e) => {
         if (groups || !e.currentTarget.open) return;
         try {
-          const { segments } = await import("./segments");
+          const { segments } = await import("@cubehaus/coach/segments");
           set(segments(scramble, moves, offsets));
         } catch {
           set([]);

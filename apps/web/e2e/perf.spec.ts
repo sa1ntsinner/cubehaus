@@ -651,8 +651,11 @@ test("100,000 interleaved solves load cold and warm folder progress", async ({
     const ms = Number(
       await page.locator("html").getAttribute("data-folder-ready"),
     );
+    // The newest average is of the last solve's own session, one solve in fifty here.
     const values = Float64Array.from({ length: 100 }, (_, index) =>
-      resultValue(performanceSolve(count - 100 + index, "synthetic", 1)),
+      resultValue(
+        performanceSolve(count - 1 - (99 - index) * 50, "synthetic", 1),
+      ),
     );
     await expect(stat).toHaveText(
       formatAverage(statOf(values, { kind: "ao", n: 100 })),

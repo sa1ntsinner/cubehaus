@@ -3,9 +3,9 @@ import { statOf } from "@cubehaus/stats";
 import { createStore, migrate } from "@cubehaus/storage";
 import { createNodeDb } from "@cubehaus/storage/node";
 import { expect, test, vi } from "vitest";
+import { personalBests, resultSizes } from "./event-solves";
 import {
   formatProgressDifference,
-  laterAtSameStart,
   progressDetails,
   progressEvents,
 } from "./progress-data";
@@ -61,12 +61,6 @@ test("loads and computes progress for 100,000 stored solves", async () => {
       365,
       "best",
     ]);
-    expect(details.pbs.map(({ name }) => name)).toEqual([
-      "single",
-      "ao5",
-      "ao12",
-      "ao100",
-    ]);
     expect(
       [...details.days.values()].reduce((sum, count) => sum + count, 0),
     ).toBe(count);
@@ -93,23 +87,17 @@ test("loads and computes progress for 100,000 stored solves", async () => {
       }),
     );
     // Each best opens on its own solves, read from the store without the whole series.
-    const scope = {
-      kind: "session",
-      id: session.id,
-      event: session.event,
-    } as const;
-    const sizes = { single: 1, ao5: 5, ao12: 12, ao100: 100 } as const;
-    for (const best of progressDetails(
-      { ...loaded, values: countedSeries(loaded.values) },
-      first + count * 600_000,
-    ).pbs) {
-      const n = sizes[best.name as keyof typeof sizes];
-      const solves = await store.solves.scopedWindow(
-        scope,
-        { startedAt: best.at, later: best.later },
-        n,
-      );
-      expect(solves.at(-1)?.id).toBe(String(best.index));
+    expect(chart.records.map(({ name }) => name)).toEqual([
+      "single",
+      "ao5",
+      "ao12",
+      "ao100",
+    ]);
+    for (const best of chart.records) {
+      const n = resultSizes[best.name];
+      expect(best.rows).toHaveLength(n);
+      const solves = await store.solves.atRows(best.rows);
+      expect(solves.at(-1)?.startedAt).toBe(best.at);
       const values = countedSeries(
         Float64Array.from(solves, (solve) =>
           solve.dnf ? Infinity : solve.timeMs + 2000 * solve.plus2,
@@ -124,22 +112,33 @@ test("loads and computes progress for 100,000 stored solves", async () => {
   }
 });
 
-test("a best's later count: the solves after it that started at the same moment", () => {
-  expect(laterAtSameStart([1, 2, 2, 2, 3], 1)).toBe(2);
-  expect(laterAtSameStart([1, 2, 2, 2, 3], 3)).toBe(0);
-  expect(laterAtSameStart([5], 0)).toBe(0);
-  const details = progressDetails(
+test("a best says the solves it is of: its session's, a drill's between them left out", () => {
+  const read = {
+    values: Float64Array.from([9000, 7000, 8000, 2000, 7500, 8000, 9000]),
+    startedAt: Float64Array.from([1, 2, 2, 2, 2, 3, 3]),
+    session: Float64Array.from([1, 1, 2, 1, 1, 1, 1]),
+    sessionIds: { 1: "a", 2: "b" },
+    row: Float64Array.from([11, 12, 13, 14, 15, 16, 17]),
+    drill: Uint8Array.from([0, 0, 0, 1, 0, 0, 0]),
+  };
+  expect(personalBests(read, "333")).toEqual([
     {
-      values: Float64Array.from([9000, 8000, 7000, 8000, 9000]),
-      startedAt: Float64Array.from([1, 2, 2, 3, 3]),
+      name: "single",
+      value: 7000,
+      at: 2,
+      sessionId: "a",
+      rows: [12],
+      unbroken: true,
     },
-    10,
-  );
-  expect(
-    details.pbs.map(({ name, index, later }) => [name, index, later]),
-  ).toEqual([
-    ["single", 2, 0],
-    ["ao5", 4, 0],
+    {
+      name: "ao5",
+      value: 24500 / 3,
+      at: 3,
+      sessionId: "a",
+      rows: [11, 12, 15, 16, 17],
+      // The drill's solve stands among them: they are not numbered in a row.
+      unbroken: false,
+    },
   ]);
 });
 
@@ -176,7 +175,6 @@ test("DNF-only solves still count as practice without bests or comparisons", () 
     comparisons: [],
     record: undefined,
   });
-  expect(details.pbs).toEqual([]);
   expect([...details.days]).toEqual([["2026-03-02", 5]]);
   expect(details.practice.longestRun?.days).toBe(1);
 });
@@ -270,6 +268,8 @@ test("folder scope interleaves ties and ignores deleted sessions", async () => {
       [a, "x2", 2000, 12000],
       [b, "b2", 2000, 13000],
       [a, "x3", 3000, 14000],
+      [a, "x4", 4000, 16000],
+      [a, "x5", 5000, 18000],
       [c, "c1", 2000, 31],
     ] as const;
     for (const [session, id, startedAt, timeMs] of entries) {
@@ -302,35 +302,39 @@ test("folder scope interleaves ties and ignores deleted sessions", async () => {
       timeZone: "UTC",
     } as const;
     const first = await reader.readProgress(scope, { ...options, revision: 1 });
-    expect(first.count).toBe(5);
-    expect(first.current.ao5).toBe(12000);
+    expect(first.count).toBe(7);
+    // A's own five: B's between them are of another session.
+    expect(first.current.ao5).toBe(14000);
     expect(read).toHaveBeenCalledExactlyOnceWith(scope);
     const raw = await store.solves.scopedSeries(scope);
-    expect([...raw.values]).toEqual([11000, 10000, 13000, 12000, 14000]);
-    expect([...raw.startedAt]).toEqual([1000, 1000, 2000, 2000, 3000]);
-    expect(await reader.counts(1)).toEqual({ [a.id]: 3, [b.id]: 2, [c.id]: 1 });
-    const point = await reader.point(first.key, 4);
+    expect([...raw.values]).toEqual([
+      11000, 10000, 13000, 12000, 14000, 16000, 18000,
+    ]);
+    expect([...raw.startedAt]).toEqual([
+      1000, 1000, 2000, 2000, 3000, 4000, 5000,
+    ]);
+    expect(await reader.counts(1)).toEqual({ [a.id]: 5, [b.id]: 2, [c.id]: 1 });
+    const point = await reader.point(first.key, 6);
     expect(point).toEqual({
-      index: 4,
-      startedAt: 3000,
-      value: 12000,
-      later: 0,
+      index: 6,
+      startedAt: 5000,
+      value: 14000,
     });
 
     await store.sessions.remove(b.id);
     expect(
       (await reader.readProgress(scope, { ...options, revision: 2 })).count,
-    ).toBe(3);
+    ).toBe(5);
     await store.sessions.restore(b.id);
     expect(
       (await reader.readProgress(scope, { ...options, revision: 3 })).count,
-    ).toBe(5);
+    ).toBe(7);
     await store.solves.setPenalty("x2", { plus2: 0, dnf: true });
     const edited = await reader.readProgress(scope, {
       ...options,
       revision: 4,
     });
-    expect(edited.current.ao5).toBeCloseTo(12666.666666, 5);
+    expect(edited.current.ao5).toBe(16000);
   } finally {
     await db.close();
   }

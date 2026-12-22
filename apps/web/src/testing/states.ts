@@ -200,6 +200,9 @@ export const namedStates = [
   "progress",
   "progress-empty",
   "progress-scopes",
+  // The puzzle's bests lie in three sessions (testing/bests-history.ts).
+  "progress-bests",
+  "progress-drills",
   ...Object.keys(progressHistories),
   // Months of made-up practice with habits planted in it, and the same with none.
   "progress-coach",

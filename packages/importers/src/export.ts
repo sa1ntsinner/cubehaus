@@ -6,6 +6,7 @@ import {
   readSplitParts,
   splitsFromCsTimer,
 } from "@cubehaus/core";
+import { drillKey } from "./cstimer";
 import { eventOfScrType, scrTypeOf } from "./cstimer-events";
 
 type Value = string | number | null | undefined;
@@ -54,6 +55,12 @@ function json(text: Value): Record<string, unknown> | undefined {
   } catch {
     return;
   }
+}
+
+/** The drill a solve's scramble was made for (`Solve.drill`), or none. */
+function drillOf(row: Row): string | null {
+  const drill = json(row.import_extra)?.drill;
+  return typeof drill === "string" ? drill : null;
 }
 
 /** What to export: every live session, or one of them. */
@@ -127,11 +134,21 @@ export function encodeCsTimer(
       eventOfScrType(original, session.name).id === session.event
         ? original
         : scrTypeOf(session.event);
+    // csTimer's rows have no place for a drill: its name goes beside the session's.
+    const drills = Object.fromEntries(
+      session.solves.flatMap((row) => {
+        const drill = drillOf(row);
+        return drill
+          ? [[drillKey(Number(row.started_at), Number(row.time_ms)), drill]]
+          : [];
+      }),
+    );
     sessionData[n] = {
       name: session.name,
       opt: { ...options, scrType },
       // A file of one session numbers it 1 whichever it is: its own ID keeps it apart.
       ...(only ? { cubehausSession: session.id } : {}),
+      ...(Object.keys(drills).length ? { cubehausDrills: drills } : {}),
     };
     file[`session${n}`] = session.solves.map((row) => {
       const id = String(row.id);
@@ -195,7 +212,9 @@ export const csvHeadings = [
   "solution",
   "cubes_solved",
   "cubes_attempted",
+  "turn_stream",
   "splits",
+  "drill",
   "final_time",
 ] as const;
 
@@ -243,11 +262,15 @@ export function encodeCsv(
       const source = json(row.import_extra);
       const legacyParts = splitsFromCsTimer(total, source?.phases);
       const splits = readSplitParts(row.splits, total) ?? legacyParts;
-      const onlyPhases =
-        legacyParts &&
+      const written =
         source &&
-        Object.keys(source).every((key) => key === "v" || key === "phases");
-      if (row.import_extra != null && !onlyPhases)
+        Object.keys(source).every(
+          (key) =>
+            key === "v" ||
+            key === "drill" ||
+            (key === "phases" && legacyParts !== undefined),
+        );
+      if (row.import_extra != null && !written)
         issues.push({
           id: String(row.id),
           field: "import_extra",
@@ -270,7 +293,9 @@ export function encodeCsv(
           row.solution ?? null,
           row.cubes_solved ?? null,
           row.cubes_attempted ?? null,
+          row.turn_stream ?? null,
           splits ? JSON.stringify(splits) : null,
+          drillOf(row),
           finalTime(session.event, row, options?.precision),
         ]
           .map(cell)

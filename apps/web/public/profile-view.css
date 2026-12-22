@@ -70,7 +70,7 @@
 }
 
 /* The figures, as the slots under the timer: the number in the solid face, its name in
-   mono under it. */
+   the interface face under it. */
 [data-part="profile-slots"] {
   display: flex;
   flex-wrap: wrap;
@@ -94,7 +94,8 @@
 }
 [data-part="profile-slots"] dt {
   color: var(--dim);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
   font-size: 13px;
   line-height: 1.2;
@@ -155,7 +156,8 @@
 [data-part="profile-view"] thead th {
   height: 24px;
   color: var(--gutter);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
   font-size: 13px;
 }
@@ -199,7 +201,8 @@
 [data-part="profile-achievements"] time {
   flex: none;
   color: var(--gutter);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 500;
 }
@@ -235,7 +238,8 @@
 }
 [data-part="profile-calendar"] text {
   fill: var(--gutter);
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
+  font-variant-numeric: tabular-nums;
   font-size: 10px;
   font-weight: 500;
 }

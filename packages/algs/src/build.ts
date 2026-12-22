@@ -15,7 +15,9 @@ import { metricsOf, tidy } from "./metrics";
 import { noteFor } from "./notes";
 import { rank } from "./rank";
 import { layerSetups } from "./setup-build";
+import { mirrorUses, usesOf } from "./solves";
 import type { TrainerCaseData } from "./types";
+import { counter } from "./used";
 import {
   caseOf,
   memberState,
@@ -48,6 +50,8 @@ export type BuiltSet = {
   candidates: number;
   rejected: { label: string; alg: string; reason: string }[];
   cases: BuiltCase[];
+  /** Leads that gave way to a writing solvers use (solves.ts), by case. */
+  outused?: Record<string, string>;
 };
 
 /** The one-handed sets: PLL and OLL for the left hand, and each in the mirror. */
@@ -210,6 +214,28 @@ export async function mirrored(
   return out;
 }
 
+/** One-handed counts of a case: the other hand's solvers turn the mirror of it. */
+async function oneHanded(set: SetId, name: BuiltSet["set"], c: BuiltCase) {
+  const main = c.algs[0];
+  if (!main) return undefined;
+  const right = name.endsWith("-right");
+  const other = right ? name.replace("-right", "") : `${name}-right`;
+  const uses = async (of: string, words: string[]) => {
+    const key = await caseOf(set, words[0] as string);
+    return usesOf(
+      `${of}-${key}`,
+      "one",
+      words,
+      async (word) => (await caseOf(set, word)) === key,
+    );
+  };
+  const words = c.algs.map((a) => a.moves);
+  return counter(
+    await uses(name, words),
+    mirrorUses(await uses(other, words.map(mirrorAlg))),
+  );
+}
+
 export async function buildSet(
   set: SetId,
   /** The set the data is for, when not `set` itself: a one-handed set and its lists. */
@@ -339,15 +365,20 @@ export async function buildSet(
       ...later,
       [mute.label]: (later[mute.label] ?? 0) + 1,
     });
+  const outused: Record<string, string> = {};
   for (const c of cases)
     c.algs = rank(as.name, c.id, c.algs, ALGS_A_CASE, {
+      used: as.name === set ? undefined : await oneHanded(set, as.name, c),
+      outused: (was) => {
+        outused[c.id] = was;
+      },
       old: c.algs[0]?.moves,
       established: firstListed.get(c.id) ?? c.algs[0]?.moves,
       isPublic: (m) => !own.has(m),
       // The one-handed lists are sheets, not a count of users: the model leads there.
       listLeads: as.name === set,
     });
-  return { set: as.name, candidates, rejected, cases };
+  return { set: as.name, candidates, rejected, cases, outused };
 }
 
 /** The data file's text: a header with the counts, then the cases. */

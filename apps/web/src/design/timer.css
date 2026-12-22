@@ -509,13 +509,6 @@ main > output[data-part="time"] {
      of the wider "0.00" beside the narrower running "1". */
   will-change: transform;
 }
-/* A 1 at rest gives back the room its shared width leaves on both sides. A finger lands on
-   the time itself, never on the 1: the result leaves the page as a hold begins, and a
-   touch whose own element is gone never tells the timer that it was let go. */
-[data-part="time-one"] {
-  pointer-events: none;
-  margin-inline: -0.045em -0.115em;
-}
 /* The running time hidden (Settings, DESIGN.md section 7): three dots where the time
    stands, a quarter of a figure's height, in the time's ink, breathing one after another
    (opacity only, on the compositor). The box is a figure tall and sits on the baseline,
@@ -1407,6 +1400,12 @@ main > [data-part="hand-keys"] {
   }
 }
 
+/* The one message a running clock lets through: a cube that is lost will not stop it. */
+main[data-phase="running"]
+  > :has(> [data-kind="cube-lost"])
+  > :not([data-kind="cube-lost"]) {
+  opacity: 0;
+}
 /* ---- while the solve is armed and running only the time stays ---- */
 /* Only faded: a touch anywhere, on a hidden control too, still reaches the input code and
    stops the solve. */
@@ -1414,6 +1413,7 @@ main[data-phase="running"]
   > :not(
     output[data-part="time"],
     button[data-action="timer-activate"],
+    :has(> [data-kind="cube-lost"]),
     [data-part="time-under"]:has(> [data-part="split-line"][data-active])
   ),
 main[data-phase="ready"]
@@ -1941,8 +1941,19 @@ main [data-part="stat-picker"] button[data-stat-choice] {
   transition: background-color 100ms var(--ease);
 }
 [data-stat-choice][aria-current="true"] {
-  background: var(--choice-on);
   color: var(--ink);
+}
+[data-stat-choice][aria-current="true"]
+  > [data-part="stat-choice-name"]::after {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: var(--s2);
+  background: currentColor;
+  -webkit-mask: var(--tick) center / contain no-repeat;
+  mask: var(--tick) center / contain no-repeat;
+  vertical-align: -3px;
 }
 @media (hover: hover) {
   [data-stat-choice]:hover {
@@ -2257,10 +2268,11 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
 }
 /* An average still short of solves: how many to go, quiet, in the stat's own place. */
 [data-stat] [data-part="to-go"] {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 0.8em;
   font-weight: 400;
   color: var(--gutter);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The big cubes' scrambles on a phone sit at about 12 px, at the text floor. Dark letters on

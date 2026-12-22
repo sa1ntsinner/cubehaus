@@ -1,6 +1,6 @@
+import { segments } from "@cubehaus/coach/segments";
 import { expect, test } from "vitest";
 import { roomMemory } from "./recovery";
-import { segments } from "./segments";
 
 test("returning to a room restores a stopped attempt but never another seat's attempt", () => {
   const data = new Map<string, string>();

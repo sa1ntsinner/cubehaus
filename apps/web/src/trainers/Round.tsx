@@ -27,16 +27,21 @@ export function giveKeysBack() {
  * parts out as its own rules say: there the two boxes here are no boxes at all.
  */
 const PHONE = "(max-width: 699px)";
-const phone = () => typeof matchMedia === "function" && matchMedia(PHONE);
-export function usePhone(): boolean {
+export const usePhone = () => useMatch(PHONE);
+
+/** A phone on its side: wide, and too low for two drawings one under the other. */
+export const useSideways = () =>
+  useMatch("(max-height: 500px) and (min-width: 600px)");
+
+function useMatch(query: string): boolean {
   return useSyncExternalStore(
     (changed) => {
-      const media = phone();
-      if (!media) return () => {};
+      if (typeof matchMedia !== "function") return () => {};
+      const media = matchMedia(query);
       media.addEventListener("change", changed);
       return () => media.removeEventListener("change", changed);
     },
-    () => phone() && matchMedia(PHONE).matches,
+    () => typeof matchMedia === "function" && matchMedia(query).matches,
     () => false,
   );
 }

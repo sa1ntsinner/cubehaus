@@ -257,7 +257,9 @@ function parsePending(data: Record<string, unknown>): TimerImport {
       solution: item.solution ?? null,
       cubesSolved: item.cubesSolved ?? null,
       cubesAttempted: item.cubesAttempted ?? null,
+      ...(item.turnStream ? { turnStream: item.turnStream } : {}),
       ...(item.splits ? { splits: item.splits } : {}),
+      ...(item.drill ? { drill: item.drill } : {}),
     });
   }
   return { source: "pending", sessions: [...groups.values()], issues: [] };
@@ -500,8 +502,10 @@ export async function importPlan(result: TimerImport): Promise<ImportPlan> {
       if (solve.twisty) extra.twisty = solve.twisty;
       if (solve.cubedesk) extra.cubedesk = solve.cubedesk;
       if (!allowPlus2 && solve.plus2) extra.plus2 = solve.plus2;
+      if (solve.drill) extra.drill = solve.drill;
       planned.push({
         timeMs: solve.timeMs,
+        ...(solve.turnStream ? { turnStream: solve.turnStream } : {}),
         ...(solve.splits ? { splits: solve.splits } : {}),
         plus2: allowPlus2 ? solve.plus2 : 0,
         dnf: solve.dnf,

@@ -3,7 +3,7 @@
  * database and counted there (in the database's worker on the web, so a long history
  * never holds the page).
  */
-import { countedSeries, EVENTS } from "@cubehaus/core";
+import { EVENTS } from "@cubehaus/core";
 import {
   LEARNT_ATTEMPTS,
   type SocialStats,
@@ -11,6 +11,7 @@ import {
   socialStats,
 } from "@cubehaus/social/compute";
 import type { Store } from "@cubehaus/storage";
+import { readEvent, solvesOfKind } from "../event-solves";
 
 export function createSocialReader(store: Store) {
   return {
@@ -18,22 +19,21 @@ export function createSocialReader(store: Store) {
       const sessions = await store.sessions.list();
       const series: SolveSeries[] = [];
       for (const { id: event, kind } of EVENTS) {
-        const ids = sessions
-          .filter((session) => session.event === event)
-          .map((session) => session.id);
-        if (ids.length === 0) continue;
-        const read = await store.solves.scopedSeries({
-          kind: "selection",
-          ids,
-          event,
-        });
+        if (!sessions.some((session) => session.event === event)) continue;
+        const read = await readEvent(store, sessions, event);
         if (read.values.length === 0) continue;
+        const { values, startedAt, session, averages } = solvesOfKind(
+          read,
+          event,
+        );
         series.push({
           event,
           kind,
-          // Times count as the timer shows them, to hundredths.
-          values: kind === "time" ? countedSeries(read.values, 2) : read.values,
-          startedAt: read.startedAt,
+          values,
+          startedAt,
+          session,
+          averages,
+          practised: read.startedAt,
         });
       }
       const learnt = async (set: string) => {

@@ -88,11 +88,14 @@ it("compares a paste with the kept execution when the saved pick was merged", as
   );
   const match = rows[0]?.matches.find((m) => m.set === "coll");
   expect(match?.main).toBe(true);
-  expect(match?.current).toBe(match?.seconds);
-  expect(rows[1]?.matches.find((m) => m.set === "coll")).toMatchObject({
+  // The list writes it without the turns of the cube, which the paste is timed with.
+  const kept = rows[1]?.matches.find((m) => m.set === "coll");
+  expect(match?.current).toBe(kept?.seconds);
+  expect(match?.seconds).toBeGreaterThan(kept?.seconds ?? Infinity);
+  expect(kept).toMatchObject({
     main: true,
     known: true,
     fresh: false,
-    current: match?.seconds,
+    current: kept?.seconds,
   });
 });

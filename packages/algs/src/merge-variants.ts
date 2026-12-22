@@ -1,8 +1,15 @@
 import type { Entry, Family, Variant } from "./catalog";
 import { pairOpening } from "./f2l-writings";
-import { compareSupport, compareVariants, orderFamilies } from "./list-order";
+import { joined } from "./joins";
+import {
+  compareSupport,
+  compareVariants,
+  drags,
+  orderFamilies,
+} from "./list-order";
 import { parseLine } from "./parse-line";
 import { startOf, yFoldOf } from "./start";
+import { plainWriting } from "./written";
 
 // Compare what is turned from the picture. In particular Learn absorbs y
 // on a last layer, but shows it on a pair. Never rename turns into a fixed
@@ -10,7 +17,10 @@ import { startOf, yFoldOf } from "./start";
 function execution(set: string, word: string) {
   const parsed = parseLine(word);
   if (!parsed) throw Error(word);
-  const moves = set.startsWith("f2l") ? pairOpening(parsed, 0).moves : parsed;
+  const pair = set.startsWith("f2l");
+  // A publisher's `R R'` is no turn at all, only two groups of moves printed in a row.
+  const clean = joined(parsed);
+  const moves = pair ? pairOpening(clean, 0).moves : clean;
   // A last-slot picture keeps the y grip visible. An opening U adjacent
   // to it is still an adjustment, in either order. Compare the grip separately.
   const slot = set === "vls" || set === "wv";
@@ -18,13 +28,13 @@ function execution(set: string, word: string) {
   const key = start.moves
     .replace(/( [Uxyz][2']?)+$/, "")
     .replace(/\b2?([URFDLB])w/g, (_, face) => face.toLowerCase())
-    // Two identical flicks can spell a half turn. Do not cancel turns,
-    // commute them, or combine a grip change with a neighbouring turn.
+    // Two identical flicks can spell a half turn. Do not commute turns or
+    // combine a grip change with a neighbouring turn.
     .replace(/\b([URFDLBurfdlbMES])('?) \1\2(?= |$)/g, (_, face) => `${face}2`);
   return {
     key: start.rotation ? `${start.rotation}/${key}` : key,
     head: moves.slice(0, moves.length - start.moves.length),
-    stacked: moves !== parsed,
+    stacked: moves !== parsed || !!plainWriting(set, parsed, 0),
   };
 }
 
@@ -36,6 +46,7 @@ type Member = {
   family: Family;
   variant: Variant;
   head: string;
+  /** Has turns that do nothing or that the picture takes: there is a shorter spelling. */
   stacked: boolean;
 };
 
@@ -66,6 +77,7 @@ function compare(
 }
 
 export function mergeVariants(set: string, c: Entry) {
+  const led = c.families[0]?.variants[0]?.moves === c.preferred;
   const groups = new Map<string, Member[]>();
   for (const family of c.families)
     for (const variant of family.variants) {
@@ -101,12 +113,35 @@ export function mergeVariants(set: string, c: Entry) {
       if (moves === c.preferred) c.preferred = kept.moves;
       if (variant.listed) kept.listed = true;
       // A family id can be a saved key in its own right.
-      if (family !== first.family) variant.retired = true;
-      else family.variants.splice(family.variants.indexOf(variant), 1);
+      if (family !== first.family) {
+        variant.retired = true;
+        delete variant.sourceRank;
+      } else family.variants.splice(family.variants.indexOf(variant), 1);
     }
   }
   for (const f of c.families) f.variants.sort(compareVariants);
-  c.families.sort(orderFamilies);
+  const main = c.families
+    .flatMap((f) => f.variants)
+    .find((v) => v.moves === c.preferred);
+  const slow = (f: Family) => {
+    const v = f.variants[0];
+    return Number(!!v && !v.retired && !!main && drags(v, main));
+  };
+  c.families.sort(
+    (a, b) =>
+      Number(a.variants[0]?.retired) - Number(b.variants[0]?.retired) ||
+      slow(a) - slow(b) ||
+      orderFamilies(a, b),
+  );
+  // A shorter spelling can make a family cheaper. At equal support the star stays.
+  const star = c.families.find((f) =>
+    f.variants.some((v) => v.moves === c.preferred && !v.retired),
+  );
+  const first = star?.variants.find((v) => v.moves === c.preferred);
+  if (led && star && first && !compareSupport(c.families[0] ?? star, star)) {
+    c.families = [star, ...c.families.filter((f) => f !== star)];
+    star.variants = [first, ...star.variants.filter((v) => v !== first)];
+  }
   // A rank from a different hold must not break an existing speed tie.
   for (const [v, rank] of ranks) v.sourceRank = rank;
 }

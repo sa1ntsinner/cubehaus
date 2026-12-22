@@ -6,6 +6,7 @@ import { SourceChoice } from "./account/SourceChoice";
 import { accountWords } from "./account/words";
 import { useActivityRoute, useTimerActivity } from "./activity/hooks";
 import { hardwareWords } from "./hardware/words";
+import { EarlyTyping } from "./keys/early";
 import { type HostPad, useHostPad, useHostTimer } from "./pad/host";
 import { PadLine } from "./pad/PadLine";
 import { padWords } from "./pad/words";
@@ -54,8 +55,13 @@ import { colourNews, createCrossAssigner, crossHistory } from "./cross-assign";
 import { DbFailure } from "./db/DbFailure";
 import { replayDrillChanges } from "./db/drill-journal";
 import { backupDue } from "./db/native";
+import { createNoteJournal } from "./db/notes";
 import { openDatabase } from "./db/open";
-import { createPendingJournal, memoryStorage } from "./db/pending";
+import {
+  createPendingJournal,
+  type JournalStorage,
+  memoryStorage,
+} from "./db/pending";
 import { SafetyLine, SaveCopy } from "./db/SafetyLine";
 import { watchChanges } from "./db/tabs";
 import { tellDesktopAppearance } from "./desktop-appearance";
@@ -398,7 +404,7 @@ export function App({
   const [{ app, journal }] = useState(() => {
     // Accessing localStorage itself can throw in restricted contexts.
     const fixtureStorage = seed ? memoryStorage() : undefined;
-    const journal = createPendingJournal({
+    const storage: JournalStorage = {
       get length() {
         return (fixtureStorage ?? window.localStorage).length;
       },
@@ -408,8 +414,10 @@ export function App({
         (fixtureStorage ?? window.localStorage).setItem(key, value),
       removeItem: (key) =>
         (fixtureStorage ?? window.localStorage).removeItem(key),
-    });
-    return { app: createAppState(journal, setSnapshot), journal };
+    };
+    const journal = createPendingJournal(storage);
+    const notes = createNoteJournal(storage);
+    return { app: createAppState(journal, setSnapshot, { notes }), journal };
   });
   const [account] = useState(() =>
     createAccountClient(
@@ -460,10 +468,13 @@ export function App({
       // Another tab holds the history: this one works on it through that tab, and again
       // whenever it reaches it after that tab went quiet (db/tabs.ts).
       const remotes = new Set<{ close(): void }>();
-      stopFollowing = follow((state) => {
+      // A newer build's tab has the history: nothing opened before that may come back.
+      let gone = false;
+      stopFollowing = follow(async (state) => {
         if (state.kind === "persistent" && state.remote)
           remotes.add(state.remote);
-        if (active) void app.open(state);
+        if (state.kind === "failed") gone = true;
+        if (active) await app.open(state);
       });
       const state = await initial;
       if (active) await app.open(state);
@@ -472,8 +483,7 @@ export function App({
         (state.kind === "persistent" && state.remote)
       ) {
         const settled = await ready;
-        stopFollowing();
-        if (active) await app.open(settled);
+        if (active && !gone) await app.open(settled);
         if (state.kind === "persistent" && state.remote)
           remotes.add(state.remote);
         for (const remote of remotes) remote.close();
@@ -838,25 +848,39 @@ export function App({
   const socialDb = view.dbState;
   const socialRows = view.rows;
   const socialSessions = view.sessions;
+  // The rows also change as the list is scrolled. That does not put a waiting count off,
+  // so a long history is read soon after the start, before Progress asks for the same
+  // solves (the store keeps what it read).
+  const counts = useRef<{ waiting: ReturnType<typeof setTimeout> | null }>({
+    waiting: null,
+  });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another database or account drops the count that waits and the one under way.
+  useEffect(() => {
+    const own: typeof counts.current = { waiting: null };
+    counts.current = own;
+    return () => {
+      if (own.waiting !== null) clearTimeout(own.waiting);
+      counts.current = { waiting: null };
+    };
+  }, [socialDb, localStats, social, summaryOwner]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the rows and sessions say when to count again.
   useEffect(() => {
     if (socialDb?.kind !== "memory" && socialDb?.kind !== "persistent") return;
+    const own = counts.current;
+    if (own.waiting !== null) return;
     const reader = socialDb.social ?? createSocialReader(socialDb.store);
-    let live = true;
-    const timer = setTimeout(() => {
+    own.waiting = setTimeout(() => {
+      own.waiting = null;
       void reader.read(Date.now()).then(
         (stats) => {
-          if (!live) return;
+          // Dropped for another database or account, or when a newer count waits.
+          if (counts.current !== own || own.waiting !== null) return;
           localStats.set(stats);
           if (summaryOwner) social.offer(stats.summary, summaryOwner);
         },
         () => undefined,
       );
     }, 1200);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
   }, [socialDb, socialRows, socialSessions, localStats, social, summaryOwner]);
 
   const dbKind = view.dbState?.kind;
@@ -946,7 +970,9 @@ export function App({
         : dbKind === "memory"
           ? words.dbMemory
           : dbKind === "busy"
-            ? words.dbBusy
+            ? view.dbState?.kind === "busy" && view.dbState.older
+              ? words.dbOlder
+              : words.dbBusy
             : null;
 
   // One boundary for every screen, so a transition keeps the shown one in place. The
@@ -1041,6 +1067,7 @@ export function App({
           key={route}
           id={route.slice(8)}
           holdMs={view.settings.holdMs}
+          running={view.settings.running}
           social={social}
           words={words}
         />
@@ -1260,6 +1287,8 @@ function RescueButton({
         disabled={saving}
         data-no-timer
         data-action="download-unsaved"
+        data-look="plate"
+        data-size="compact"
         onClick={() => void save()}
       >
         {count
@@ -1482,6 +1511,9 @@ function TimerPage({
     [view.settings.holding, view.settings.crossColours],
   );
   const [assigner] = useState(createCrossAssigner);
+  // The drill each scramble was made for: kept by the scramble, so a solve says what it
+  // was timed on, whatever is chosen by the time it is saved.
+  const [drilled] = useState(() => new Map<string, string>());
   const crossNow = useRef<{
     on: boolean;
     colours: readonly CrossColour[];
@@ -1521,6 +1553,7 @@ function TimerPage({
             : null;
         if (fixed) {
           if (colour) assigner.keep(fixed, colour);
+          if (request) drilled.set(fixed, request.kind);
           return fixed;
         }
         if (colour && request && "face" in request)
@@ -1533,6 +1566,7 @@ function TimerPage({
           );
           if (made) {
             if (colour) assigner.keep(made.scramble, colour);
+            if (request) drilled.set(made.scramble, request.kind);
             return made.scramble;
           }
         }
@@ -1675,19 +1709,24 @@ function TimerPage({
         timed.scramble === root.scramble &&
         timed.sessionId === root.sessionId;
       const cross = crossNow.current;
-      // The colour the mark showed for this scramble goes with the solve.
+      const drill =
+        timed.event === "333" ? drilled.get(timed.scramble) : undefined;
+      // The colour the mark showed for this scramble goes with the solve, and its drill.
       const solve: Solve = again
         ? { ...timed, repeatOf: root.id }
         : cross.on && timed.event === "333"
           ? {
               ...timed,
+              ...(drill ? { drill } : {}),
               crossColour: assigner.colourFor(
                 timed.scramble,
                 cross.colours,
                 cross.history,
               ),
             }
-          : timed;
+          : drill
+            ? { ...timed, drill }
+            : timed;
       if (solve.event === "333mbf") setTimedMulti(null);
       setRecent(solve);
       void app.add(solve).then(() => {
@@ -1698,7 +1737,7 @@ function TimerPage({
       if (event === solve.event && (!entry || sessionId === solve.sessionId))
         nextScramble();
     },
-    [app, assigner, entry, event, nextScramble, sessionId],
+    [app, assigner, drilled, entry, event, nextScramble, sessionId],
   );
 
   // Back on screen, the queue made ahead fills again (nothing is made while hidden).
@@ -1805,11 +1844,11 @@ function TimerPage({
         // own code is loaded when it is first wanted; this is no sooner than that.
         const settings = view.settings;
         void import("./advice/SolveAdvice").then(({ warmAdvice }) =>
-          warmAdvice(solve, settings),
+          warmAdvice(solve, settings, app.storedSettings()),
         );
       }
     },
-    [choosing, nextScramble, save, scramble, sessionId, view.settings],
+    [app, choosing, nextScramble, save, scramble, sessionId, view.settings],
   );
   const timerEnabled =
     !drillBlocked &&
@@ -1962,6 +2001,7 @@ function TimerPage({
         preventScroll: true,
       });
   };
+  const [early] = useState(() => ({ text: "", entered: false }));
   // The tour again (the palette, the help sheet): it opens over the timer at its address.
   const openTour = () => {
     if (modal !== null) closeDialog();
@@ -3795,10 +3835,18 @@ function TimerPage({
     view.unsaved > 0 ||
     !!undoDelete ||
     !!undoOffer;
+  const { estimated } = timer.cube;
+  useEffect(() => {
+    if (estimated) setNotice(words.cubeEstimated);
+  }, [estimated, words.cubeEstimated]);
   // What just happened, or a gesture's hint. On a phone they stand apart from the status
   // row, in no one's place (MessagePlace); elsewhere in the row's message place.
   const discardShown = discarded !== null && !undoDelete;
-  const noticeShown = !!notice || (merged > 0 && !syncBusy && !undoDelete);
+  // Stands for as long as the clock waits for the person's own stop.
+  const cubeLost =
+    timer.cube.phase === "interrupted" && state.phase === "running";
+  const noticeShown =
+    cubeLost || !!notice || (merged > 0 && !syncBusy && !undoDelete);
   const hintShown = !notice && (merged === 0 || syncBusy) && hint !== null;
   // The day's advice (goals/DayAdvice.tsx) is a message too, after what just happened;
   // it stands before the line about keeping the history, which waits.
@@ -3835,8 +3883,15 @@ function TimerPage({
         </p>
       )}
       {noticeShown && (
-        <p data-part="notice" data-no-timer role="status">
-          {notice ?? accountWords(words.language).merged(merged)}
+        <p
+          data-part="notice"
+          data-kind={cubeLost ? "cube-lost" : undefined}
+          data-no-timer={cubeLost ? undefined : ""}
+          role="status"
+        >
+          {cubeLost
+            ? words.cubeInterrupted
+            : (notice ?? accountWords(words.language).merged(merged))}
         </p>
       )}
       {hintShown && (
@@ -3883,6 +3938,9 @@ function TimerPage({
       }
       data-no-timer={zoom === "open" ? "" : undefined}
       data-phase={state.phase}
+      data-cube-phase={
+        timer.cube.phase === "off" ? undefined : timer.cube.phase
+      }
       data-inspecting={inspecting || undefined}
       data-commenting={commenting ? "" : undefined}
       data-arrangement="c"
@@ -4178,31 +4236,20 @@ function TimerPage({
           )}
           {(drill || choosing) && !inspecting && (
             <>
-              <span>
-                {words.drill.line}:{" "}
-                {drillBlocked ? (
-                  // No case picked: the words themselves open the picker.
-                  <button
-                    type="button"
-                    data-action="drill-pick"
-                    disabled={!editable || timerActive}
-                    onClick={(input) =>
-                      openDialog("drills", input.currentTarget)
-                    }
-                  >
-                    {drillName(profile, words, crossColour !== null, caseNames)}
-                  </button>
-                ) : (
-                  drillName(profile, words, crossColour !== null, caseNames)
-                )}
-              </span>{" "}
+              {/* What is drilled is itself the plate that opens the choice. */}
               <button
                 type="button"
                 data-action="drill-change"
+                data-look="plate"
+                data-size="compact"
+                aria-haspopup="dialog"
                 disabled={!editable || timerActive}
                 onClick={(input) => openDialog("drills", input.currentTarget)}
               >
-                {words.drill.change}
+                <span>
+                  {words.drill.line}:{" "}
+                  {drillName(profile, words, crossColour !== null, caseNames)}
+                </span>
               </button>
               {choosing && choice?.lengths && (
                 <ChoiceResult
@@ -4221,6 +4268,8 @@ function TimerPage({
                     <button
                       type="button"
                       data-action="drill-solution"
+                      data-look="plate"
+                      data-size="compact"
                       aria-expanded={solutionFor !== null}
                       onClick={toggleSolution}
                     >
@@ -4255,6 +4304,8 @@ function TimerPage({
                               <button
                                 type="button"
                                 data-action="drill-retry"
+                                data-look="plate"
+                                data-size="compact"
                                 onClick={findSolution}
                               >
                                 {words.drill.retry}
@@ -4270,7 +4321,9 @@ function TimerPage({
           )}
         </p>
       )}
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={modal === "palette" ? <EarlyTyping into={early} /> : null}
+      >
         {modal === "palette" && (
           <Palette
             timed={kind === "time"}
@@ -4288,6 +4341,7 @@ function TimerPage({
             placeholder={words.palettePlaceholder}
             closeLabel={words.backToTimer}
             emptyLabel={words.paletteEmpty}
+            early={early}
             onClose={closeDialog}
           />
         )}
@@ -4691,6 +4745,7 @@ function TimerPage({
           <DbFailure
             state={view.dbState}
             words={words}
+            update={reloadSafe && view.unsaved === 0 ? applyUpdate : undefined}
             rescue={
               view.rescueCount > 0 && view.unsaved === 0 ? (
                 <RescueButton

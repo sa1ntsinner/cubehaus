@@ -155,6 +155,8 @@ export function SaveCopy({
         type="button"
         data-no-timer
         data-action="save-copy"
+        data-look="plate"
+        data-size="compact"
         aria-disabled={busy || undefined}
         onClick={() => {
           if (!busy) void save();

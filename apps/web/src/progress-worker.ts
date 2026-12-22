@@ -1,19 +1,19 @@
-import {
-  type CrossColour,
-  countedSeries,
-  eventInfo,
-  faceOfCrossColour,
-} from "@cubehaus/core";
+import { type Coach, coach } from "@cubehaus/coach/history";
+import { type CrossColour, eventInfo, faceOfCrossColour } from "@cubehaus/core";
 import { crossLengths } from "@cubehaus/cube/cross";
 import type { ProgressScope, ProgressSeries, Store } from "@cubehaus/storage";
-import { type Coach, coach } from "./coach";
 import { type DailyTotal, dailyMedians, dailyTotals, localDayKey } from "./day";
-import { heatBounds, medianFrom } from "./progress-chart";
 import {
-  laterAtSameStart,
-  type ProgressStat,
-  progressDetails,
-} from "./progress-data";
+  mainKind,
+  type PersonalBest,
+  personalBests,
+  type ResultSolves,
+  readEvent,
+  solvesOfKind,
+  solvesOfResult,
+} from "./event-solves";
+import { heatBounds, medianFrom } from "./progress-chart";
+import { type ProgressStat, progressDetails } from "./progress-data";
 import { chosenRange, type ProgressRange, rangeStarts } from "./progress-range";
 import {
   type ProgressPeriod,
@@ -25,8 +25,6 @@ export type ProgressPoint = {
   index: number;
   startedAt: number;
   value: number;
-  /** Solves after it started at the same moment: where its solves are in the store. */
-  later: number;
 };
 
 export type ProgressRequest = {
@@ -50,17 +48,27 @@ type Details = ReturnType<typeof progressDetails>;
 export type ProgressModel = {
   key: string;
   event: ProgressScope["event"];
+  /** The solves the times are of: `drills` or not, never both (`solvesOfKind`). */
   count: number;
+  /**
+   * Most of the solves on show were made on drill scrambles: the times are theirs, the
+   * full solves among them left out. Else the other way round.
+   */
+  drills: boolean;
   current: Partial<Record<ProgressStat, number>>;
   trend: {
     name: ProgressStat;
     value: number;
     first: number;
+    /** How many averages the line has: a line needs two. */
+    averages: number;
     /** The range drawn, where its line starts, and where each range would start. */
     range: ProgressRange;
     from: number;
     ranges: Record<ProgressRange, number>;
     record: ProgressPoint | null;
+    /** The record is a best to name: not on a line of drills. */
+    best: boolean;
     start: ProgressPoint | null;
     end: ProgressPoint | null;
     comparisons: NonNullable<Details["current"]>["comparisons"];
@@ -75,7 +83,8 @@ export type ProgressModel = {
     scatter: boolean;
   } | null;
   series: (ProgressPoint | null)[];
-  records: Details["pbs"];
+  /** The person's bests of the puzzle, whichever of its sessions are on show. */
+  records: PersonalBest[];
   days: Details["days"];
   practice: Details["practice"];
   today: string;
@@ -97,6 +106,8 @@ type Frame = {
   values: Float64Array;
   startedAt: Float64Array;
   finite: number[];
+  /** The solves of the average the line has at an index. */
+  solves: (index: number) => ResultSolves | null;
   /** The coach of this read, worked out on its first ask and kept. */
   coach: () => Promise<Coach | null>;
   /** Stops the coach being worked out; the next ask starts it again. */
@@ -112,7 +123,6 @@ function point(
     index,
     startedAt: dates[index] as number,
     value: values[index] as number,
-    later: laterAtSameStart(dates, index),
   };
 }
 
@@ -154,7 +164,8 @@ function sample(
       if (high === -1 || value > (values[high] as number)) high = index;
     }
     if (low === -1) {
-      points.push(null);
+      // A DNF is a gap; a solve whose session has no average yet is not on the line.
+      if (values.subarray(from, to).includes(Infinity)) points.push(null);
       continue;
     }
     const kept = new Set([low, high]);
@@ -232,6 +243,7 @@ export function createProgressReader(store: Store) {
   let counts: Promise<Record<string, number>> | undefined;
   const inputs = new Map<string, Promise<ProgressSeries>>();
   const frames = new Map<string, Frame>();
+  const bests = new Map<string, Promise<PersonalBest[]>>();
 
   function reset(next: number) {
     if (next === revision) return;
@@ -239,13 +251,40 @@ export function createProgressReader(store: Store) {
     counts = undefined;
     inputs.clear();
     frames.clear();
+    bests.clear();
+  }
+
+  function countsOf() {
+    counts ??= store.solves.progressCounts();
+    return counts;
+  }
+
+  /** The person's bests of a puzzle; `shown` is what was read of it for the chart. */
+  async function bestsOf(
+    event: ProgressScope["event"],
+    precision: 2 | 3,
+    shown: ProgressSeries,
+  ): Promise<PersonalBest[]> {
+    const sessions = await store.sessions.list();
+    const read = new Set(Object.values(shown.sessionIds ?? {}));
+    const others = sessions.filter(
+      ({ id, event: of }) => of === event && !read.has(id),
+    );
+    const solves = others.length > 0 ? await countsOf() : {};
+    // The chart's own read is enough when no other session of the puzzle has a solve.
+    return personalBests(
+      others.some(({ id }) => solves[id])
+        ? await readEvent(store, sessions, event)
+        : shown,
+      event,
+      precision,
+    );
   }
 
   return {
     counts(next: number) {
       reset(next);
-      counts ??= store.solves.progressCounts();
-      return counts;
+      return countsOf();
     },
     async readProgress(
       scope: ProgressScope,
@@ -282,11 +321,12 @@ export function createProgressReader(store: Store) {
       const read = await input;
       const precision = options.precision ?? 2;
       // The store hands raw times; Progress counts them as the timer does (countedMs).
-      const data =
-        eventInfo(scope.event).kind === "time"
-          ? { ...read, values: countedSeries(read.values, precision) }
-          : read;
-      const details = progressDetails(data, options.now, {
+      const shown = mainKind(read);
+      const drills = shown === "drill";
+      const data = solvesOfKind(read, scope.event, shown, precision);
+      const practised = { ...data, practised: read.startedAt };
+      const details = progressDetails(practised, options.now, {
+        drills,
         kind: eventInfo(scope.event).kind,
         stat: options.stat,
         timeZone: options.timeZone,
@@ -320,21 +360,37 @@ export function createProgressReader(store: Store) {
         kind === "time"
           ? dailyMedians(data.startedAt, data.values, options.now, 90, zone)
           : [];
+      const bestsKey = `${scope.event} ${precision}`;
+      let records = bests.get(bestsKey);
+      if (!records) {
+        records = bestsOf(scope.event, precision, read);
+        if (revision === options.revision) bests.set(bestsKey, records);
+      }
+      // The days count every solve; their mean and best are of those on show.
+      let dayValues = data.values;
+      if (data.from) {
+        dayValues = new Float64Array(read.values.length).fill(NaN);
+        for (const [i, from] of data.from.entries())
+          dayValues[from] = data.values[i] as number;
+      }
       const model: ProgressModel = {
         key,
         event: scope.event,
         count: data.values.length,
+        drills,
         current: Object.fromEntries(
-          details.windows.map(({ name, series }) => [name, series.at(-1)]),
+          details.windows.map(({ name, latest }) => [name, latest]),
         ),
         trend: selected && {
           name: selected.name,
           value: selected.value,
           first: selected.first,
+          averages: values.reduce((n, value) => n + +!Number.isNaN(value), 0),
           range,
           from,
           ranges,
           record: at(selected.record),
+          best: !drills,
           start: at(result.finite[0]),
           end: at(result.finite.at(-1)),
           comparisons: selected.comparisons,
@@ -343,11 +399,11 @@ export function createProgressReader(store: Store) {
           heat: heatBounds(values, selected.first),
         },
         series: result.points,
-        records: details.pbs,
+        records: await records,
         days: details.days,
         practice: details.practice,
         today: details.today,
-        totals: dailyTotals(data.startedAt, data.values, zone),
+        totals: dailyTotals(read.startedAt, dayValues, zone),
         recent,
         views,
         coach: null,
@@ -358,7 +414,8 @@ export function createProgressReader(store: Store) {
         | { promise: Promise<Coach | null>; stop: AbortController }
         | undefined;
       const later = async (signal: AbortSignal): Promise<Coach | null> => {
-        if (kind !== "time") return null;
+        // What it says is of full solves.
+        if (kind !== "time" || drills) return null;
         // The parts of a session timed in parts; a folder's sessions may be cut differently.
         const splits =
           scope.kind === "session"
@@ -369,6 +426,8 @@ export function createProgressReader(store: Store) {
             ? await store.solves.scopedScrambles(scope, signal)
             : undefined;
         signal.throwIfAborted();
+        const ofShown = <T>(all: readonly T[]) =>
+          data.from ? Array.from(data.from, (i) => all[i] as T) : all;
         return coach(
           {
             values: data.values,
@@ -378,10 +437,10 @@ export function createProgressReader(store: Store) {
             splits,
             recent,
             crossLength:
-              crosses && crosses.scrambles.length === data.values.length
+              crosses && crosses.scrambles.length === read.values.length
                 ? await crossLengthsOf(
-                    crosses.scrambles,
-                    crosses.crossColours,
+                    ofShown(crosses.scrambles),
+                    ofShown(crosses.crossColours),
                     options.crossColour ?? "white",
                     signal,
                   )
@@ -402,6 +461,10 @@ export function createProgressReader(store: Store) {
           values,
           startedAt: data.startedAt,
           finite: result.finite,
+          solves: (index) =>
+            selected && Number.isFinite(values[index])
+              ? solvesOfResult(data, read, selected.name, index)
+              : null,
           coach: () => {
             if (!coached) {
               const stop = new AbortController();
@@ -428,6 +491,10 @@ export function createProgressReader(store: Store) {
      */
     async stopCoach(key: string): Promise<void> {
       frames.get(key)?.stopCoach();
+    },
+    /** The solves of the average a chart read before has at an index of its line. */
+    async solves(key: string, index: number): Promise<ResultSolves | null> {
+      return frames.get(key)?.solves(index) ?? null;
     },
     async point(
       key: string,

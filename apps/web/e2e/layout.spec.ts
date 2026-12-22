@@ -738,10 +738,20 @@ for (const width of [320, 393, 430]) {
         test.setTimeout(120_000);
         const problems: string[] = [];
         for (const lang of ["en", "ru"]) {
+          // Both modes seed the same cases. Only the route changes between
+          // screens, so keep the database open until the language changes.
+          const url = `/?state=train-learn&lang=${lang}&theme=light&test-turn=0`;
           for (const set of trainSets) {
             for (const mode of trainModes) {
-              await page.goto(
-                `/?state=train-${mode}&lang=${lang}&theme=light&test-turn=0#/train/${set}/${mode}`,
+              await page.goto(`${url}#/train/${set}/${mode}`);
+              // Modes alternate. Wait for the new contents as well as the header.
+              await page.waitForFunction(
+                (mode) =>
+                  document.querySelector(
+                    `main[data-part="train"][data-mode="${mode}"] :is([data-part="train-${mode}"], [data-part="train-empty"])`,
+                  ) !== null,
+                mode,
+                { timeout: 5000 },
               );
               await expect(
                 page.locator('main[data-part="train"]'),

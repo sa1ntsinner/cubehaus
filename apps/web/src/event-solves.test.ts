@@ -1,0 +1,214 @@
+import { eventBests } from "@cubehaus/stats";
+import { createStore, migrate, type Store } from "@cubehaus/storage";
+import { createNodeDb } from "@cubehaus/storage/node";
+import { expect, test } from "vitest";
+import { readEvent, resultSizes, solvesOfKind } from "./event-solves";
+import { createProgressReader } from "./progress-worker";
+import { createSocialReader } from "./social/reader";
+import { bestsOfHistory, seedBests } from "./testing/bests-history";
+
+const now = Date.UTC(2026, 10, 4, 12);
+const options = {
+  revision: 1,
+  now,
+  width: 300,
+  stat: null,
+  timeZone: "UTC",
+} as const;
+
+async function withHistory(
+  run: (store: Store, open: { id: string }) => Promise<void>,
+) {
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    const store = createStore(db, () => now);
+    const open = await store.sessions.create({ name: "3×3", event: "333" });
+    await seedBests(store, open);
+    await run(store, open);
+  } finally {
+    await db.close();
+  }
+}
+
+/** The profile's 3×3 row, by Progress's names. */
+async function profileBests(store: Store) {
+  const { summary } = await createSocialReader(store).read(now);
+  const row = summary.bests.find(({ e }) => e === "333");
+  return { single: row?.s, ao5: row?.a5, ao12: row?.a12, ao100: row?.a100 };
+}
+
+test("the profile and Progress state the same bests, whichever session is on show", async () => {
+  await withHistory(async (store, open) => {
+    // Every solve of the puzzle as one row, the rule the profile had: a better ao5 and
+    // ao12 than any session holds, and the same ao100.
+    const all = solvesOfKind(
+      await readEvent(store, await store.sessions.list(), "333"),
+      "333",
+    );
+    const merged = Object.fromEntries(
+      eventBests(
+        { values: all.values, session: all.values.map(() => 0) },
+        "time",
+      ).map(({ name, series, records }) => [
+        name,
+        Math.round(series[records.at(-1) as number] as number),
+      ]),
+    );
+    expect(merged).toEqual({
+      single: 6_160,
+      ao5: 7_500,
+      ao12: 8_715,
+      ao100: 10_860,
+    });
+
+    expect(await profileBests(store)).toEqual(bestsOfHistory);
+    const reader = createProgressReader(store);
+    const names = new Map(
+      (await store.sessions.list()).map(({ id, name }) => [id, name]),
+    );
+    for (const id of names.keys()) {
+      const { records, trend } = await reader.readProgress(
+        { kind: "session", id, event: "333" },
+        options,
+      );
+      expect(
+        records.map(({ name, value, sessionId }) => [
+          name,
+          Math.round(value),
+          names.get(sessionId),
+        ]),
+      ).toEqual([
+        ["single", 6_160, "Short"],
+        ["ao5", 8_450, "3×3"],
+        ["ao12", 9_000, "Older"],
+        ["ao100", 10_860, "3×3"],
+      ]);
+      // The chart keeps the lowest point of its own line.
+      if (id === open.id) expect(trend?.record?.value).toBeCloseTo(10_860);
+      // Each opens over its own solves.
+      for (const { name, rows, sessionId, unbroken } of records) {
+        const solves = await store.solves.atRows(rows);
+        expect(solves).toHaveLength(resultSizes[name]);
+        expect(new Set(solves.map((solve) => solve.sessionId))).toEqual(
+          new Set([sessionId]),
+        );
+        expect(unbroken).toBe(true);
+      }
+    }
+  });
+});
+
+test("a session in the trash holds no bests; one merged into another is that session", async () => {
+  await withHistory(async (store, open) => {
+    const idOf = async (name: string) =>
+      (await store.sessions.list()).find((each) => each.name === name)?.id ??
+      "";
+    await store.sessions.remove(await idOf("Older"));
+    expect((await profileBests(store)).ao12).toBeGreaterThan(
+      bestsOfHistory.ao12,
+    );
+    // The person says the two are one: their solves are consecutive now.
+    await store.sessions.merge([await idOf("Short")], open.id);
+    expect((await profileBests(store)).ao5).toBe(7_500);
+  });
+});
+
+const standard = "D2 B2 U' F2 L2 U R2 D' B2 U2 L' F D2 R B' U L2 D F' R2";
+const pll = "R U R' U' R' F R2 U' R' U' R U R' F'";
+
+test("drill solves are in no best and no barrier; the full solves around them follow each other", async () => {
+  const db = createNodeDb(":memory:");
+  try {
+    await migrate(db);
+    const store = createStore(db, () => now);
+    const mixed = await store.sessions.create({ name: "Mixed", event: "333" });
+    const cases = await store.sessions.create({ name: "Cases", event: "333" });
+    let n = 0;
+    const add = (sessionId: string, timeMs: number, more: object) =>
+      store.solves.add({
+        id: `s${String(n).padStart(3, "0")}`,
+        sessionId,
+        event: "333",
+        timeMs,
+        plus2: 0,
+        dnf: false,
+        scramble: standard,
+        startedAt: now - 86_400_000 + n++ * 60_000,
+        inspectionMs: null,
+        comment: null,
+        input: "keyboard",
+        ...more,
+      });
+    // Five full solves, a case from before the field after the third, and one that says
+    // which drill it was, on a scramble that says nothing.
+    for (const ms of [11_000, 11_200, 11_400]) await add(mixed.id, ms, {});
+    await add(mixed.id, 2_100, { scramble: pll });
+    await add(mixed.id, 6_900, { drill: "easy-cross" });
+    for (const ms of [11_600, 11_800]) await add(mixed.id, ms, {});
+    // A session of cases, with one full solve among them.
+    for (let i = 0; i < 12; i++)
+      await add(cases.id, 2_000 + i * 10, { scramble: pll });
+    await add(cases.id, 12_000, {});
+
+    const bests = [
+      ["single", 11_000],
+      ["ao5", 11_400],
+    ];
+    const stats = await createSocialReader(store).read(now);
+    expect(stats.summary.bests).toEqual([
+      { e: "333", s: 11_000, a5: 11_400, a12: null, a100: null },
+    ]);
+    const ids = stats.earned.map(({ id }) => id);
+    expect(ids).toContain("s:333:12");
+    expect(ids).not.toContain("s:333:10");
+    // Practice all the same.
+    expect(stats.summary.solves).toBe(20);
+
+    const reader = createProgressReader(store);
+    const read = (scope: Parameters<typeof reader.readProgress>[0]) =>
+      reader.readProgress(scope, { ...options, stat: "ao5" });
+    const full = await read({ kind: "session", id: mixed.id, event: "333" });
+    expect(full.records.map(({ name, value }) => [name, value])).toEqual(bests);
+    expect(full).toMatchObject({ count: 5, drills: false });
+    expect(full.trend).toMatchObject({ value: 11_400, best: true });
+    // The day counts all seven, its best among the full ones.
+    expect(full.totals).toMatchObject([{ count: 7, best: 11_000 }]);
+    const window = await reader.solves(full.key, 4);
+    expect(window?.unbroken).toBe(false);
+    expect(
+      (await store.solves.atRows(window?.rows ?? [])).map(({ id }) => id),
+    ).toEqual(["s000", "s001", "s002", "s005", "s006"]);
+
+    // Mostly cases: their own line, with nothing on it called a best.
+    const drilled = await read({ kind: "session", id: cases.id, event: "333" });
+    expect(drilled).toMatchObject({ count: 12, drills: true });
+    expect(drilled.records.map(({ name, value }) => [name, value])).toEqual(
+      bests,
+    );
+    expect(drilled.trend?.best).toBe(false);
+    expect(drilled.trend?.comparisons.map(({ key }) => key)).not.toContain(
+      "best",
+    );
+    expect(await reader.coach(drilled.key)).toBeNull();
+  } finally {
+    await db.close();
+  }
+});
+
+test("the line of several sessions never goes under the bests beside it", async () => {
+  await withHistory(async (store) => {
+    const reader = createProgressReader(store);
+    const ids = (await store.sessions.list()).map(({ id }) => id);
+    for (const stat of ["single", "ao5", "ao12", "ao100"] as const) {
+      const { trend, records } = await reader.readProgress(
+        { kind: "selection", ids, event: "333" },
+        { ...options, stat },
+      );
+      expect(trend?.record?.value).toBeCloseTo(bestsOfHistory[stat]);
+      expect(records.find(({ name }) => name === stat)?.value).toBeCloseTo(
+        bestsOfHistory[stat],
+      );
+    }
+  });
+});

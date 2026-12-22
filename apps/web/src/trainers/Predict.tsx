@@ -45,6 +45,7 @@ const pick = <T,>(list: readonly T[]) =>
 export function Predict({ app, view, t }: TrainerProps) {
   const { attempts, add } = useAttempts(app, view, LOG.pllPredict);
   const stored = app.storedSettings();
+  const opening = view.dbState === null;
   const [sets, setSets] = useState<{
     oll: readonly TrainerCaseData[];
     pll: readonly TrainerCaseData[];
@@ -58,6 +59,9 @@ export function Predict({ app, view, t }: TrainerProps) {
   );
 
   useEffect(() => {
+    // Not before the person's own algorithms can be read: a case shown with the
+    // catalogue's moves would change to another under their eyes.
+    if (!stored && opening) return;
     let stale = false;
     void Promise.all([
       practiceSet("oll", stored),
@@ -74,7 +78,7 @@ export function Predict({ app, view, t }: TrainerProps) {
     return () => {
       stale = true;
     };
-  }, [stored]);
+  }, [stored, opening]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next case.
   const shown = useMemo<Shown | null>(() => {

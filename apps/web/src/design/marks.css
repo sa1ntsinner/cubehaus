@@ -11,12 +11,8 @@
   align-items: baseline;
   justify-content: center;
   gap: var(--s3);
-  font-family: var(--font-mono);
   font-size: 15px;
   color: var(--dim);
-}
-[data-part="time-mark"] > [data-look="word"] {
-  font-family: var(--font-ui);
 }
 main[data-touch-phone] [data-part="time-mark"] {
   pointer-events: none;

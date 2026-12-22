@@ -41,3 +41,31 @@ test("round-trip the optional cube clock source without metadata or old-file cha
   const file = practiceFile([tagged]).replace("cube-clock", "unknown");
   await expect(readPractice(file)).rejects.toThrow();
 });
+
+test("practice and timer share a stream with rotation events and recovery quality", async () => {
+  const { encodeTurns } = await import("@cubehaus/core");
+  const turnStream = encodeTurns({
+    ...trace,
+    device: "gan-i4",
+    clock: "cube-clock",
+    recovered: 1,
+    rotations: [{ move: "x", ms: 100 }],
+  });
+  const tagged = { ...trace, turnStream, timingQuality: "cube-clock" as const };
+  const file = practiceFile([tagged]);
+  expect(JSON.parse(file).solves[0].turnStream).toBe(turnStream);
+  expect(await readPractice(file)).toEqual([tagged]);
+  await expect(
+    readPractice(file.replace(turnStream, turnStream.slice(1))),
+  ).rejects.toThrow();
+});
+
+test("a +2 travels beside the raw time, and only as one", async () => {
+  const late = { ...trace, plus2: true as const };
+  const file = practiceFile([late, trace]);
+  expect(JSON.parse(file).solves).toEqual([{ ...trace, plus2: true }, trace]);
+  expect(await readPractice(file)).toEqual([late, trace]);
+  await expect(
+    readPractice(file.replace('"plus2":true', '"plus2":2')),
+  ).rejects.toThrow();
+});

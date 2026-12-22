@@ -125,6 +125,7 @@ test("Gen4 setup, two batched turns and a complete solve use the cube clock, and
     ms: 412,
     offsets: [0, 412],
     timingQuality: "cube-clock",
+    turnStream: expect.any(String),
   });
   log.stop();
   const text = log.file();
@@ -188,8 +189,77 @@ test("a lost solve turn is requested, interpolated and delivered before the last
     ms: 412,
     offsets: [0, 362, 412],
     timingQuality: "cube-clock",
+    turnStream: expect.any(String),
   });
   ctl.abort();
+});
+const turnPacket = (serial: number, move: string, cubeMs: number) => {
+  const bytes = new Uint8Array(20);
+  bytes.set([1, 7]);
+  new DataView(bytes.buffer).setUint32(2, cubeMs, true);
+  bytes[6] = serial;
+  bytes[8] =
+    ([2, 32, 8, 1, 16, 4]["URFDLB".indexOf(move.charAt(0))] ?? 0) +
+    (move.endsWith("'") ? 64 : 0);
+  return hex(bytes);
+};
+test("a cube that drops out in a solve is called back and gives the turns it kept", async () => {
+  vi.useFakeTimers();
+  const { d, send, writes, drop } = fake();
+  let refusals = 2;
+  d.reopen = vi.fn(async () => {
+    if (refusals-- > 0) throw new Error("Out of reach");
+  });
+  const seen = vi.fn();
+  const stream = ganStream(d, { requestMac: vi.fn() });
+  const link = await attachCube(
+    stream,
+    "R F L B D U F",
+    seen,
+    new AbortController().signal,
+  );
+  for (const [i, move] of ["R", "F", "L", "B", "D", "U", "F"].entries())
+    send(turnPacket(6 + i, move, 100 * i));
+  expect(seen).toHaveBeenLastCalledWith({ phase: "ready" });
+  send(turnPacket(13, "F'", 2000));
+  // The next two turns are made while the radio is gone.
+  drop();
+  const asked = writes.length;
+  await vi.advanceTimersByTimeAsync(1200);
+  expect(d.reopen).toHaveBeenCalledTimes(3);
+  expect(writes.slice(asked)).toContain("dd0400ed00");
+  send("ed0e0f00650bbab2a044d22b5891d75000000000");
+  await vi.advanceTimersByTimeAsync(10);
+  expect(writes).toContain("d1040f0002");
+  send("d1020f76");
+  for (const [i, move] of ["U'", "D'", "B'", "L'", "F'", "R'"].entries())
+    send(turnPacket(16 + i, move, 4000 + 200 * i));
+  expect(seen).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      phase: "done",
+      ms: 3000,
+      moves: ["F'", "F", "F'", "U'", "D'", "B'", "L'", "F'", "R'"],
+    }),
+  );
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(d.disconnect).not.toHaveBeenCalled();
+  link.disconnect();
+});
+test("a cube that does not come back is given up", async () => {
+  vi.useFakeTimers();
+  const { d, drop } = fake();
+  d.reopen = async () => {
+    throw new Error("Out of reach");
+  };
+  const lost = vi.fn();
+  const stream = ganStream(d, { requestMac: vi.fn() });
+  stream.addEventListener("disconnect", lost);
+  await stream.getPattern();
+  drop();
+  await vi.advanceTimersByTimeAsync(19_000);
+  expect(lost).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(lost).toHaveBeenCalledOnce();
 });
 test("diagnostics cannot export a name suffix from firmware", () => {
   const log = new GanCapture();
@@ -244,4 +314,24 @@ test("an unchanged position with the firmware's spurious zero counter after seri
   await vi.waitFor(() => expect(writes.length).toBeGreaterThanOrEqual(3));
   expect(writes.some((w) => w.startsWith("d1"))).toBe(false);
   ctl.abort();
+});
+
+test("a recording that got no traffic leaves the last one to be saved", () => {
+  const log = new GanCapture();
+  log.start();
+  log.address("manual");
+  log.record("in", new Uint8Array([1]), performance.now());
+  log.stop();
+  const last = log.file();
+  // A chooser that was closed: started, never connected.
+  log.start();
+  log.address("saved");
+  log.stop();
+  expect(log.size).toBe(1);
+  expect(log.file()).toBe(last);
+  log.start();
+  log.record("out", new Uint8Array([2]), performance.now());
+  log.record("in", new Uint8Array([3]), performance.now());
+  expect(log.size).toBe(2);
+  expect(JSON.parse(log.file()).addressSource).toBeUndefined();
 });

@@ -40,6 +40,47 @@ async function toTimer(page: Page) {
 const primary = (page: Page) =>
   page.locator('main [data-weight="primary"]:visible');
 
+// The header can appear before the exercise. A drill also needs its first
+// case before its start plate can take a tap.
+async function waitForRound(page: Page) {
+  await page.waitForFunction(
+    () => {
+      const screen = document.querySelector('main[data-part="train"]');
+      const task = screen?.querySelector('[data-part="tr-task"]');
+      if (task) return task.getAttribute("data-phase") !== "loading";
+      const drill = screen?.querySelector(
+        '[data-part="train-drill"][data-case-id]',
+      );
+      return (
+        !!drill &&
+        !drill.querySelector('[data-part="train-scramble"][data-ready="false"]')
+      );
+    },
+    undefined,
+    { timeout: 15_000 },
+  );
+}
+
+// Give the tap a paint, then measure at the end of the layout transitions.
+async function settled(page: Page) {
+  await page.evaluate(async () => {
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+    await document.fonts.ready;
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.playState === "running" &&
+            animation.effect?.getComputedTiming().iterations !== Infinity,
+        )
+        .map((animation) => animation.finished),
+    );
+  });
+}
+
 /** What the screen shows is on the screen. Returns where the next step's foot stands. */
 async function whole(page: Page, name: string, size: Size) {
   await expect
@@ -143,11 +184,11 @@ for (const size of [
       for (const [name, hash, steps] of ROUNDS) {
         await toTimer(page);
         await go(page, hash);
+        await waitForRound(page);
         await expect(page.locator('main[data-part="train"]')).toBeVisible();
-        await page.waitForTimeout(500);
         for (let at = 0; at <= steps.length; at += 1) {
           if (at > 0) await steps[at - 1]?.(page);
-          await page.waitForTimeout(350);
+          await settled(page);
           const foot = await whole(page, `${name}, state ${at + 1}`, size);
           if (foot !== null) feet.set(`${name}, state ${at + 1}`, foot);
         }

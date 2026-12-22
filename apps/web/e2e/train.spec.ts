@@ -623,6 +623,78 @@ test("the 4×4 and the 5×5: parity, last two centres and last two edges, drawn 
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(13);
 });
 
+test("the chooser of sets: each a picture, one press or a few keys away", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#/train/pll/learn");
+  const sheet = part(page, "train-set-sheet");
+  const card = (set: string) =>
+    sheet.locator(`[data-action="train-set"][data-set="${set}"]`);
+  const open = async () => {
+    await action(page, "train-set-open").click();
+    await expect(sheet).toBeVisible();
+  };
+  await open();
+  // Every card is a picture, and all of them fit without scrolling.
+  await expect(sheet.locator('[data-action="train-set"]')).toHaveCount(25);
+  await expect(
+    sheet.locator('[data-action="train-set"] [data-part="case-diagram"]'),
+  ).toHaveCount(25);
+  expect(await sheet.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
+  // The set in view is marked; the arrows go across and down from it.
+  await expect(card("pll")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(card("oll")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(card("sb")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(card("two-pbl")).toBeFocused();
+  // A word typed goes to its set, and leaves the page behind alone.
+  await page.keyboard.type("ollc");
+  await expect(card("ollcp")).toBeFocused();
+  await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
+  // Esc closes the chooser and nothing else.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
+  await expect(action(page, "train-set-open")).toBeFocused();
+  // Opened with a key, the set in view is in hand.
+  await page.keyboard.press("Enter");
+  await expect(card("pll")).toBeFocused();
+  await page.keyboard.type("4x4 l2e");
+  await expect(card("four-l2e")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/train\/four-l2e\/learn$/);
+});
+
+test("the chooser on a phone opens with the set in view in sight", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const sheet = part(page, "train-set-sheet");
+  for (const set of ["pll", "five-l2e"]) {
+    await page.goto(`/#/train/${set}/learn`);
+    await action(page, "train-set-open").click();
+    await expect(
+      sheet.locator(`[data-action="train-set"][data-set="${set}"]`),
+    ).toBeInViewport({ ratio: 1 });
+    if (set === "pll") {
+      // The first group whole, and the next one begun: more follows.
+      for (const each of ["oll", "coll", "f2l", "ls-right"])
+        await expect(
+          sheet.locator(`[data-action="train-set"][data-set="${each}"]`),
+        ).toBeInViewport({ ratio: 1 });
+      expect(
+        await sheet.evaluate((e) => e.scrollWidth - e.clientWidth),
+      ).toBeLessThanOrEqual(0);
+    }
+    await action(page, "dialog-close").click();
+    await expect(sheet).toHaveCount(0);
+  }
+});
+
 /** F2L is one word in the sheet; it opens the slot last chosen. */
 async function openF2l(page: Page) {
   await action(page, "train-set-open").click();

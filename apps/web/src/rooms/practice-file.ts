@@ -1,25 +1,32 @@
+import type { Trace } from "@cubehaus/coach/rhythm";
+import { decodeTurns } from "@cubehaus/core";
 import { cubeAttempt } from "../hardware/smart-cube";
-import type { Trace } from "./coach";
 
 const format = "cubehaus-turns-v1";
+/** A solve of the session: the cube's own moves and clock, and a +2 beside them. */
+export type Practised = Trace & { plus2?: true };
 export const maxBytes = 2_000_000;
 export const limit = 100;
-export function practiceFile(traces: readonly Trace[]) {
+export function practiceFile(traces: readonly Practised[]) {
   return JSON.stringify({
     format,
-    solves: traces.map(({ scramble, moves, offsets, ms, timingQuality }) => ({
-      scramble,
-      moves,
-      offsets,
-      ms,
-      timingQuality,
-    })),
+    solves: traces.map(
+      ({ scramble, moves, offsets, ms, timingQuality, turnStream, plus2 }) => ({
+        scramble,
+        moves,
+        offsets,
+        ms,
+        timingQuality,
+        turnStream,
+        plus2,
+      }),
+    ),
   });
 }
 
 // A file may come from outside the app. Replay each solution, rejecting turns
 // after the first solved position, before admitting any of it to the session.
-export async function readPractice(text: string): Promise<Trace[]> {
+export async function readPractice(text: string): Promise<Practised[]> {
   const turn = (token: unknown) =>
     typeof token === "string" && /^[URFDLB](?:2'?|')?$/.test(token);
   const invalid = new Error("Invalid practice file");
@@ -35,8 +42,17 @@ export async function readPractice(text: string): Promise<Trace[]> {
   const { cube3x3x3 } = await import("cubing/puzzles");
   const solved = (await cube3x3x3.kpuzzle()).defaultPattern();
   return data.solves.map(
-    ({ scramble, moves, offsets, ms, timingQuality }: Trace) => {
+    ({
+      scramble,
+      moves,
+      offsets,
+      ms,
+      timingQuality,
+      turnStream,
+      plus2,
+    }: Practised) => {
       if (
+        (plus2 !== undefined && plus2 !== true) ||
         (timingQuality !== undefined && timingQuality !== "cube-clock") ||
         typeof scramble !== "string" ||
         scramble.length > 500 ||
@@ -52,6 +68,17 @@ export async function readPractice(text: string): Promise<Trace[]> {
         !offsets.every(Number.isSafeInteger)
       )
         throw invalid;
+      if (turnStream !== undefined) {
+        const decoded = decodeTurns(turnStream);
+        if (
+          !decoded ||
+          decoded.moves.join(" ") !== moves.join(" ") ||
+          decoded.offsets.join() !== offsets.join() ||
+          (decoded.quality ? "arrival" : decoded.clock) !==
+            (timingQuality ?? "arrival")
+        )
+          throw invalid;
+      }
       const run = cubeAttempt(solved.applyAlg(scramble), scramble);
       for (const [i, move] of moves.entries()) {
         const at = offsets[i];
@@ -62,7 +89,15 @@ export async function readPractice(text: string): Promise<Trace[]> {
         )
           throw invalid;
       }
-      return { scramble, moves, offsets, ms, timingQuality };
+      return {
+        scramble,
+        moves,
+        offsets,
+        ms,
+        timingQuality,
+        turnStream,
+        ...(plus2 ? { plus2 } : {}),
+      };
     },
   );
 }

@@ -128,19 +128,6 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
     "state": "0321000002130000",
     "algs": [
       {
-        "moves": "L' U' L U L U' L' U2 R L U' L' U R' U L' U L",
-        "auf": 0,
-        "metrics": {
-          "moves": 18,
-          "rotations": 0,
-          "wide": 0,
-          "fbd": 0,
-          "left": 8,
-          "regrips": 4,
-          "score": 26
-        }
-      },
-      {
         "moves": "L U F L' U' L U L F' L2 U L U L' U' L U' L'",
         "auf": 3,
         "metrics": {
@@ -153,6 +140,19 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
           "score": 27.5
         },
         "setup": "U' L U L' U L U' L' U' L2 F L' U' L' U L F' U' L'"
+      },
+      {
+        "moves": "L' U' L U L U' L' U2 R L U' L' U R' U L' U L",
+        "auf": 0,
+        "metrics": {
+          "moves": 18,
+          "rotations": 0,
+          "wide": 0,
+          "fbd": 0,
+          "left": 8,
+          "regrips": 4,
+          "score": 26
+        }
       }
     ],
     "recognise": {

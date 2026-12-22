@@ -7,12 +7,34 @@ import { isInteractive, isTyping } from "./target";
  */
 export const MISS_PX = 24;
 
-const AROUND = [MISS_PX / 3, (MISS_PX * 2) / 3, MISS_PX].flatMap((reach) =>
-  Array.from({ length: 8 }, (_, step) => {
-    const turn = (step * Math.PI) / 4;
-    return [reach * Math.cos(turn), reach * Math.sin(turn)] as const;
-  }),
-);
+/** Everything a press may be meant for, as `isInteractive` knows it. */
+const CONTROLS =
+  "button, a, input, textarea, select, [contenteditable], [data-no-timer]";
+
+/**
+ * Whether a control's nearest point is within reach of the press, and is the control's: one
+ * that is hidden, covered or lets presses through is not in the way. Read only as a press
+ * comes down at rest, never while the time runs.
+ */
+function besideControl(page: Document, x: number, y: number): boolean {
+  for (const control of page.querySelectorAll(CONTROLS)) {
+    const { left, top, right, bottom } = control.getBoundingClientRect();
+    if (right - left < 1 || bottom - top < 1) continue;
+    const near = {
+      x: Math.min(Math.max(x, left), right),
+      y: Math.min(Math.max(y, top), bottom),
+    };
+    if (Math.hypot(near.x - x, near.y - y) > MISS_PX) continue;
+    // Inside its edge, and inside a rounded corner.
+    const inset = Math.min(8, (right - left) / 2, (bottom - top) / 2);
+    const there = page.elementFromPoint(
+      Math.min(Math.max(near.x, left + inset), right - inset),
+      Math.min(Math.max(near.y, top + inset), bottom - inset),
+    );
+    if (there && control.contains(there) && isInteractive(there)) return true;
+  }
+  return false;
+}
 
 /**
  * Whether a mouse or trackpad press at rest is on the timer's own empty ground, where it
@@ -32,9 +54,5 @@ export function onGround(pointer: PointerEvent, ground: string): boolean {
     selection.removeAllRanges();
     return false;
   }
-  return !AROUND.some(([x, y]) =>
-    isInteractive(
-      page.elementFromPoint(pointer.clientX + x, pointer.clientY + y),
-    ),
-  );
+  return !besideControl(page, pointer.clientX, pointer.clientY);
 }

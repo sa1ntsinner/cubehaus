@@ -17,7 +17,7 @@ import { readTyped } from "./fronts";
 import { LOG, pairAttempt } from "./log";
 import { type Placed, PlacePicker } from "./PlacePicker";
 import { Player } from "./Player";
-import { Foot, giveKeysBack, Room, usePhone } from "./Round";
+import { Foot, giveKeysBack, Room, usePhone, useSideways } from "./Round";
 import {
   chance,
   FrontPick,
@@ -97,6 +97,7 @@ export function Pair({ app, view, t }: TrainerProps) {
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const phone = usePhone();
+  const sideways = useSideways();
   const [piece, setPiece] = useState<"corner" | "edge">("corner");
   const [corner, setCorner] = useState<Placed>(EMPTY);
   const [edge, setEdge] = useState<Placed>(EMPTY);
@@ -338,7 +339,7 @@ export function Pair({ app, view, t }: TrainerProps) {
   };
   // A pair on a phone is asked in two steps, its corner and then its edge: the drawings of
   // both do not fit one screen.
-  const stepped = phone && level === "pair" && !done;
+  const stepped = (phone || sideways) && level === "pair" && !done;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (loading) return;
@@ -488,7 +489,8 @@ export function Pair({ app, view, t }: TrainerProps) {
                     <button
                       type="button"
                       data-action="tr-shortest"
-                      data-look="word"
+                      data-look="plate"
+                      data-size="compact"
                       onClick={() => changeCross(onScreen.shortest)}
                     >
                       {t.p.shortest}
@@ -498,7 +500,8 @@ export function Pair({ app, view, t }: TrainerProps) {
                       <button
                         type="button"
                         data-action="tr-own"
-                        data-look="word"
+                        data-look="plate"
+                        data-size="compact"
                         onClick={() => setOwning(true)}
                       >
                         {t.p.own}

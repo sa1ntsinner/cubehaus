@@ -125,9 +125,7 @@
   /* The things the event pictures add to a cube (puzzle-glyph.ts): the hand of One-Handed,
      the sleep mask of the Blindfolded events and its stitched eyes, the pencil of Fewest
      Moves, and Clock's face. */
-  --pz-skin: #efbd94;
-  --pz-mask: #303136;
-  --pz-lash: #c9cacf;
+  --pz-mask: #3b3c43;
   --pz-pencil: #ffc21a;
   --pz-face: #3a4150;
 }

@@ -11,11 +11,16 @@ import {
 } from "@cubehaus/core";
 import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
 import type { TrainerAttempt, TrainerCase } from "@cubehaus/storage";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { AppView } from "../app-state";
 import { byShape, groupName, shapeOf } from "../catalogue";
 import { firstCollPick } from "../coll-shapes";
-import { readAlgChoices } from "../db/alg-choices";
 import { replayDrillChanges } from "../db/drill-journal";
 import { backToTimer } from "../navigation";
 import { CaseThumb, Held, Practice, TrainKeys } from "../screens/Train";
@@ -27,7 +32,7 @@ import {
   type TrainSet,
 } from "../train-state";
 import { practisedFrom } from "../weak/practice-return";
-import { practiceSet } from "./algorithms";
+import { choicesFor, practiceSet } from "./algorithms";
 import {
   CasePicker,
   caseStates,
@@ -94,7 +99,9 @@ export function OnCube({
 }) {
   const store = app.trainer();
   const stored = app.storedSettings();
-  const opening = view.dbState === null;
+  // Only while there is no store: it can be here a moment before the view says the database
+  // is open, and what was read from it must not go and come back.
+  const opening = !store && view.dbState === null;
   const ru = view.settings.language === "ru";
   const [cases, setCases] = useState<{
     set: TrainSet;
@@ -123,7 +130,7 @@ export function OnCube({
   useEffect(() => {
     let stale = false;
     setState(null);
-    if (!store && opening) return;
+    if (opening) return;
     if (!store) {
       setState({
         rows: [],
@@ -142,7 +149,7 @@ export function OnCube({
       store.attempts(set),
       stored?.get(SHOW_KEY) ?? null,
       exerciseChoice(poolKey(set)) ?? stored?.get(poolKey(set)) ?? null,
-      stored ? readAlgChoices(stored) : {},
+      choicesFor(set, stored, store),
       stored?.get(SPLIT_KEY) ?? null,
       stored?.get(F2L_CROSS_KEY) ?? null,
       stored?.get(pickKey(set)) ?? null,
@@ -189,10 +196,9 @@ export function OnCube({
   const faces = useMemo(() => holdingFaces(holding), [holding]);
 
   const list = cases?.set === set ? cases.list : null;
-  const bottoms = words.train.memberWords["two-cll"];
   const labels = useMemo(
-    () => caseLabels(set, list ?? [], bottoms, words.train.skip),
-    [set, list, bottoms, words.train.skip],
+    () => caseLabels(set, list ?? [], words.train.skip),
+    [set, list, words.train.skip],
   );
   const shownChoices = useMemo(
     () =>
@@ -203,24 +209,20 @@ export function OnCube({
   );
 
   // Persist the original group ids so old selections still round-trip.
+  const nameOf = useCallback((id: string) => groupName(set, id, ru), [set, ru]);
   const groups = useMemo(
-    () => groupsOf(list ?? [], t.picker, labels),
-    [list, t.picker, labels],
+    () => groupsOf(list ?? [], nameOf, labels),
+    [list, nameOf, labels],
   );
   const displayGroups = useMemo(
     () =>
       groupsOf(
         (list ?? []).map((c) => ({ ...c, group: shapeOf(set, c) })),
-        t.picker,
+        nameOf,
         labels,
         (c) => <CaseThumb set={set} c={c} />,
-      )
-        .sort(byShape)
-        .map((g) => ({
-          ...g,
-          name: t.picker.groups[g.id] ?? groupName(g.id, ru),
-        })),
-    [list, t.picker, labels, set, ru],
+      ).sort(byShape(set)),
+    [list, nameOf, labels, set],
   );
   const pickText = state?.pick ?? null;
   const chosen = useMemo(

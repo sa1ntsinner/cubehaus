@@ -18,6 +18,7 @@ import { OH_PLL_RIGHT } from "./data/oh-pll-right";
 import { OLL } from "./data/oll";
 import { PLL } from "./data/pll";
 import { TWO_ADJ } from "./data/two-adj";
+import { TWO_ANTI } from "./data/two-anti";
 import { TWO_CLL } from "./data/two-cll";
 import { TWO_DIAG } from "./data/two-diag";
 import { TWO_OLL } from "./data/two-oll";
@@ -41,6 +42,7 @@ const SETS: Record<SetId, readonly TrainerCaseData[]> = {
   "two-cll": TWO_CLL,
   "two-adj": TWO_ADJ,
   "two-diag": TWO_DIAG,
+  "two-anti": TWO_ANTI,
   "ls-right": LS_RIGHT,
   "ls-front": LS_FRONT,
   "four-parity": FOUR_PARITY,

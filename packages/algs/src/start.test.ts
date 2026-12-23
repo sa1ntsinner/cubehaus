@@ -1,13 +1,14 @@
 import { cubeState } from "@cubehaus/cube";
 import { describe, expect, it } from "vitest";
 import { topOf } from "./angles";
+import { fixedFrame } from "./family";
 import { loadTrainerSet, trainerSetIds } from "./load-set";
 import { lastSlotPictures, lastSlotTop, pictureOf } from "./pictures";
 import { recogniseAt } from "./recognise-at";
 import { startOf, U_TURN, yFoldOf } from "./start";
 import { applyTwo, sameTwo } from "./two";
 import { goalOf } from "./two-build";
-import { stateFromKey } from "./two-cases";
+import { stateFromKey, upright } from "./two-cases";
 import type { TrainerCaseData } from "./types";
 
 const undo = (move: string) =>
@@ -123,7 +124,9 @@ describe("an algorithm's start", () => {
                 .join(" ")
                 .trim(),
             );
-            const after = applyTwo(s, start.moves);
+            const after = upright(
+              applyTwo(s, fixedFrame(start.moves).join(" ")),
+            );
             if (!goal.some((g) => sameTwo(g, after))) failures.push(where);
             checked++;
           } else if (set.startsWith("ls-")) {
@@ -212,6 +215,6 @@ describe("recognition at the start's angle", () => {
     expect(ja.recognise?.en).toMatch(/bar on the left/i);
     // After U the left side is at the back.
     expect(recogniseAt("pll", ja, pll, 1)?.en).toMatch(/bar at the back/i);
-    expect(recogniseAt("pll", ja, pll, 1)?.ru).toMatch(/полоса сзади/i);
+    expect(recogniseAt("pll", ja, pll, 1)?.ru).toMatch(/полоска сзади/i);
   });
 });

@@ -28,11 +28,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { groupName } from "../catalogue";
 import { strayControl } from "../input/focus-intent";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
 import { exercisePair } from "./exercise";
+import { ollGroupMarks } from "./group-pictures";
 import { LookBoard } from "./LookBoard";
 import { groupFigures, LOG, lookAttempt, lookGroup, lookPick } from "./log";
 import {
@@ -801,6 +803,7 @@ export function Recognise({
                         t={t}
                         value={pllChoice ?? "all"}
                         learned={learned}
+                        faces={faces}
                         onChange={choosePll}
                       />
                     ),
@@ -816,6 +819,7 @@ export function Recognise({
                         data-action="tr-group"
                         data-group={group}
                         aria-label={t.look.groups}
+                        marks={ollGroupMarks(faces)}
                         onChange={(next) => {
                           if (!isGroup(next)) return;
                           setGroup(next);
@@ -824,7 +828,13 @@ export function Recognise({
                       >
                         {GROUPS.map((id) => (
                           <option key={id} value={id}>
-                            {id === "all" ? t.look.groupAll : t.look.group[id]}
+                            {id === "all"
+                              ? t.look.groupAll
+                              : groupName(
+                                  "oll",
+                                  id,
+                                  view.settings.language === "ru",
+                                )}
                           </option>
                         ))}
                       </Choice>

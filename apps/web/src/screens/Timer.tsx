@@ -10,6 +10,7 @@ import {
   type Solve,
   type SolveMark,
   type SplitPart,
+  shownParts,
 } from "@cubehaus/core";
 import type { FaceLetter } from "@cubehaus/cube/holding";
 import type { TimerPhase } from "@cubehaus/timer";
@@ -28,7 +29,7 @@ import { haptic } from "../feel/haptics";
 import { type MoveBox, moveAt, moveLines } from "../input/scrub";
 import { isTouchPhone } from "../input/touch-screen";
 import { useScrub } from "../input/use-scrub";
-import { dateFormat } from "../intl";
+import { dateFormat, plainYear } from "../intl";
 import type { Keymap } from "../keys/keymap";
 import { formatRunning, inspectionDisplay } from "../running";
 import { Picture } from "../scramble/Picture.tsx";
@@ -886,14 +887,16 @@ export function noteOf(
 /** When a past solve was done: day, month, the year only when it is not this one, time. */
 export function solveDate(at: number, language: "en" | "ru") {
   const date = new Date(at);
-  return dateFormat(language === "en" ? "en-GB" : "ru", {
-    day: "numeric",
-    month: "short",
-    year:
-      date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  return plainYear(
+    dateFormat(language === "en" ? "en-GB" : "ru", {
+      day: "numeric",
+      month: "short",
+      year:
+        date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  ).format(date);
 }
 
 export function SplitLine({
@@ -905,7 +908,7 @@ export function SplitLine({
   current: string | undefined;
   precision: Settings["precision"];
 }) {
-  const durations = parts.map((part) =>
+  const durations = shownParts(parts, precision).map((part) =>
     formatTime(part.durationMs, { precision }),
   );
   return (

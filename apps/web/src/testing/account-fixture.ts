@@ -102,6 +102,42 @@ function portrait(ground: string, figure: string, size = 128): string {
   return canvas.toDataURL("image/png").slice("data:image/png;base64,".length);
 }
 
+/** Followed people: long and short names, a newest best of each kind, streaks in each state. */
+function people(now: number) {
+  const day = (ago: number) =>
+    new Date((now - ago * DAY) * 1000).toISOString().slice(0, 10);
+  const at = now * 1000;
+  const person = (
+    handle: string,
+    name: string,
+    streak: number,
+    ago: number,
+    pb: { e: string; k: string; v: number } | null,
+  ) => ({
+    handle,
+    name,
+    photo: null,
+    streak,
+    last: day(ago),
+    off: 60,
+    pb: pb && { ...pb, at: at - ago * DAY * 1000 },
+  });
+  return [
+    person("max_cubes", "Max", 412, 0, { e: "333", k: "s", v: 5_870 }),
+    person("lena", "Lena Schwarzenberger-Hoffmann", 9, 1, {
+      e: "333oh",
+      k: "a5",
+      v: 13_420,
+    }),
+    person("ivan_555", "Иван Кузнецов", 0, 12, {
+      e: "555bf",
+      k: "s",
+      v: 638_000,
+    }),
+    person("quiet", "", 3, 0, null),
+  ];
+}
+
 function json(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), {
     status,
@@ -242,6 +278,17 @@ export function installAccountFixture(params: URLSearchParams) {
         return json({});
       case "social/me":
         return json({ profile });
+      case "social/profile": {
+        const { public: shown, times, name, handle } = input;
+        profile = {
+          ...profile,
+          ...(typeof shown === "boolean" ? { public: shown } : {}),
+          ...(typeof times === "boolean" ? { times } : {}),
+          ...(typeof name === "string" ? { name } : {}),
+          ...(typeof handle === "string" ? { handle } : {}),
+        };
+        return json({ profile });
+      }
       case "social/myphoto": {
         const found = picture(
           url.searchParams.get("id") ?? profile.photo ?? "",
@@ -261,7 +308,7 @@ export function installAccountFixture(params: URLSearchParams) {
         return json({ profile });
       }
       case "social/people":
-        return json({ people: [], blocked: [] });
+        return json({ people: people(now), blocked: ["old_rival"] });
       case "sync/pull":
         return gzipJson({ cursor: 0, more: false, changes: [] });
       case "sync/push":

@@ -1,13 +1,11 @@
 import {
-  type F2lSetId,
-  f2lOrder,
   pictureOf,
   recolour,
   type TrainerCaseData,
   turnPicture,
 } from "@cubehaus/algs/trainer";
 import { pairPreview } from "./f2l-cards";
-import { learnGroups, type TrainSet } from "./train-state";
+import { learnGroups, plainSet, type TrainSet } from "./train-state";
 
 const order = [
   "T",
@@ -24,19 +22,10 @@ const order = [
   "3 up",
   "oriented",
 ];
-const names: Record<string, [string, string]> = {
-  S: ["Sune", "Sune"],
-  AS: ["Anti-Sune", "Anti-Sune"],
-  edges: ["Edges", "Рёбра"],
-  corners: ["Corners", "Углы"],
-  g: ["G perms", "G"],
-  adjacent: ["Adjacent", "Соседние"],
-  diagonal: ["Diagonal", "Диагональ"],
-  dot: ["Dot", "Точка"],
-  line: ["Line", "Линия"],
-  cross: ["Cross", "Крест"],
-  oll: ["OLL", "OLL"],
-  oriented: ["Oriented", "Ориентированы"],
+type Name = readonly [en: string, ru: string];
+const names: Record<string, Name> = {
+  S: ["Sune", "Суне"],
+  AS: ["Antisune", "Антисуне"],
   // The second block's last pair, by where its two pieces are.
   top: ["Both on top", "Оба наверху"],
   edge: ["Edge in the slot", "Ребро в слоте"],
@@ -44,33 +33,68 @@ const names: Record<string, [string, string]> = {
   slot: ["Both in the slot", "Оба в слоте"],
   front: ["Edge at the bottom front", "Ребро внизу спереди"],
   back: ["Edge at the bottom back", "Ребро внизу сзади"],
-  joined: ["Paired", "Собранная пара"],
-  apart: ["Separated", "Раздельно"],
+  oriented: ["Oriented", "Ориентированы"],
 };
-export function groupName(id: string, ru: boolean) {
-  if (/^\d up$/.test(id)) return ru ? `${id[0]} сверху` : id;
-  if (/^\d$/.test(id)) return (ru ? "Группа " : "Group ") + id;
-  return names[id]?.[ru ? 1 : 0] ?? id;
+/** OLL by its edges, then the cases with every corner up. `L` elsewhere is a corner case. */
+const ollNames: Record<string, Name> = {
+  dot: ["Dot", "Точка"],
+  line: ["Line", "Палка"],
+  L: ["L shape", "Галка"],
+  cross: ["Cross", "Крест"],
+  corners: ["All corners up", "Все углы вверх"],
+};
+/** PLL by what is swapped. */
+const pllNames: Record<string, Name> = {
+  edges: ["Edges only", "Только рёбра"],
+  corners: ["Corners only", "Только углы"],
+  g: ["G perms", "G-пермы"],
+  adjacent: ["Adjacent corners", "Соседние углы"],
+  diagonal: ["Diagonal corners", "Диагональные углы"],
+};
+/** A group's name as cubers say it, in the set it belongs to. */
+export function groupName(set: TrainSet, id: string, ru: boolean): string {
+  const say = (name?: Name) => name?.[ru ? 1 : 0];
+  const plain = plainSet(set);
+  if (set === "four-parity") {
+    if (id === "oll") return ru ? "OLL-паритет" : "OLL parity";
+    const what = say(pllNames[id])?.toLowerCase() ?? id;
+    return ru ? `PLL-паритет, ${what}` : `PLL parity, ${what}`;
+  }
+  const up = /^([0-4]) up$/.exec(id)?.[1];
+  if (up) {
+    // How many corners already show the top's colour.
+    if (up === "0") return ru ? "Ни одного угла вверх" : "No corners up";
+    if (up === "1") return ru ? "1 угол вверх" : "1 corner up";
+    return ru ? `${up} угла вверх` : `${up} corners up`;
+  }
+  // The last two centres, by how many pieces of each still have to change places.
+  const swaps = /^\d$/.exec(id)?.[0];
+  if (swaps) {
+    if (ru) return swaps === "1" ? "Менять 1 деталь" : `Менять ${swaps} детали`;
+    return swaps === "1" ? "1 piece to swap" : `${swaps} pieces to swap`;
+  }
+  const own =
+    plain === "oll" ? ollNames[id] : plain === "pll" ? pllNames[id] : undefined;
+  return say(own) ?? say(names[id]) ?? id;
 }
-export function byShape(a: { id: string }, b: { id: string }) {
-  return order.indexOf(a.id) - order.indexOf(b.id);
+/** In the order they are learnt: the cross first and the dots last; edges, then corners. */
+const learnt: Partial<Record<TrainSet, readonly string[]>> = {
+  oll: ["cross", "corners", "line", "L", "dot"],
+  pll: ["edges", "corners", "adjacent", "g", "diagonal"],
+};
+export function byShape(set: TrainSet) {
+  const ids = learnt[plainSet(set)] ?? order;
+  return (a: { id: string }, b: { id: string }) =>
+    ids.indexOf(a.id) - ids.indexOf(b.id);
 }
 export function pairSections(set: TrainSet, ru: boolean) {
   const pairs = learnGroups(set);
   if (!pairs) return null;
-  const places = f2lOrder(set as F2lSetId);
-  return [
-    ...["joined", "apart"].map((id) => ({
-      id,
-      name: groupName(id, ru),
-      ids: places
-        .filter(
-          (p) => p.section.startsWith("top-") && p.section.endsWith(`-${id}`),
-        )
-        .map((p) => p.id),
-    })),
-    ...pairs.slice(1).map((g) => ({ ...g, name: ru ? g.ru : g.en })),
-  ];
+  return pairs.map(({ id, en, ids, ...group }) => ({
+    id,
+    name: ru ? group.ru : en,
+    ids,
+  }));
 }
 // The 2×2 model stores URF, UFL, ULB, UBR twists after the permutation.
 // Rotating U changes where the cycle starts, never the shape.
@@ -88,8 +112,10 @@ for (const [id, twists] of Object.entries({
   for (let n = 0; n < 4; n++)
     shapes.set(twists.slice(n) + twists.slice(0, n), id);
 }
+/** The 2×2 sets that solve the top in one go: CLL, EG-1, EG-2 and Anti-CLL. */
+const isWholeTop = (set: TrainSet) => /^two-(cll|adj|diag|anti)$/.test(set);
 export function shapeOf(set: TrainSet, c: TrainerCaseData) {
-  return ["two-cll", "two-adj", "two-diag"].includes(set)
+  return isWholeTop(set)
     ? (shapes.get(c.state.slice(8, 12)) ?? c.group)
     : c.group;
 }
@@ -120,9 +146,9 @@ export function catalogueGroups(
     return [{ id: "all", name: null, cases }];
   return Array.from(groups, ([id, row]) => ({
     id,
-    name: groupName(id, ru),
+    name: groupName(set, id, ru),
     cases: row,
-  })).sort(byShape);
+  })).sort(byShape(set));
 }
 
 // Compare only the top colour, including the side strips. A single oriented
@@ -164,7 +190,7 @@ export const caseColour = (set: TrainSet, c: TrainerCaseData) =>
 export function previewFace(set: TrainSet, c: TrainerCaseData) {
   if (set.startsWith("f2l")) return pairPreview(c.id);
   if (set === "zbll") return zbllFace(c).face;
-  const two = ["two-cll", "two-adj", "two-diag", "two-oll"].includes(set);
+  const two = isWholeTop(set) || set === "two-oll";
   if (!two && !["coll", "cmll", "oll", "oh-oll", "oh-oll-right"].includes(set))
     return;
   const cached = cache.get(c);

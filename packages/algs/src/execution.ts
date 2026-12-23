@@ -15,7 +15,8 @@ import type { SetId } from "./types";
  * one case (execution-fixtures.ts holds the calibration).
  */
 /** A set of the algorithm library. */
-export type LibrarySet = SetId | "ollcp";
+/** Anti-CLL has no cases or algorithms of its own to keep: both come from CLL and EG-2. */
+export type LibrarySet = Exclude<SetId, "two-anti"> | "ollcp";
 /** Or `cross`: a cross (or an xcross) before the first pair, made with the cube as held. */
 export type ScoreSet = LibrarySet | "cross";
 

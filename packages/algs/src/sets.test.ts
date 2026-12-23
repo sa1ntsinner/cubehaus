@@ -73,19 +73,20 @@ describe("last-slot sets in the trainer", () => {
 });
 
 describe("F2L groups for the list", () => {
-  it("four groups by where the pair is, holding the learner's order", () => {
+  it("five groups, the three-move inserts and then by where the pair is, in the numbers' order", () => {
     for (const set of SLOTS) {
       const groups = f2lGroups(set);
       expect(groups.map((g) => g.id)).toEqual([
+        "basic",
         "top",
-        "edge",
         "corner",
+        "edge",
         "slot",
       ]);
       expect(groups.flatMap((g) => g.ids)).toEqual(
         f2lOrder(set).map((o) => o.id),
       );
-      expect(groups.map((g) => g.ids.length)).toEqual([24, 6, 6, 5]);
+      expect(groups.map((g) => g.ids.length)).toEqual([4, 20, 6, 6, 5]);
       for (const g of groups) {
         expect(g.en.length).toBeGreaterThan(0);
         expect(g.ru.length).toBeGreaterThan(0);

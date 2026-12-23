@@ -611,11 +611,7 @@ export function App({
               return widgetSnapshot(
                 set && trainer
                   ? await import("./widget-trainer").then((module) =>
-                      module.readWidgetTrainer(
-                        trainer,
-                        set,
-                        textFor(settings.language).train.memberWords["two-cll"],
-                      ),
+                      module.readWidgetTrainer(trainer, set),
                     )
                   : null,
                 current && values

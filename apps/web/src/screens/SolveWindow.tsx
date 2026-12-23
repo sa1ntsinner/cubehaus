@@ -8,6 +8,7 @@ import {
   SOLVE_MARKS,
   type Solve,
   type SplitPart,
+  shownParts,
   toggleMark,
 } from "@cubehaus/core";
 import { stepOf } from "@cubehaus/cube";
@@ -1486,7 +1487,7 @@ function StepTimes({
       ? words.advice.cross
       : (/^([1-4])\w\w pair$/.exec(step)?.[1] ?? step);
   };
-  return parts.map((part, n) => (
+  return shownParts(parts, precision).map((part, n) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: parts keep their recorded order and may share a name.
     <p key={n} data-cell data-step-time="">
       <span data-part="cell-name">{named(part.name)}</span>

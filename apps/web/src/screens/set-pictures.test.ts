@@ -1,5 +1,7 @@
 import { loadSecondBlockPairs, loadVls } from "@cubehaus/algs/more";
 import {
+  acrossArrow,
+  cllPicture,
   loadTrainerSet,
   type SetId,
   startOf,
@@ -31,9 +33,35 @@ async function caseOf(set: TrainSet, id: string): Promise<TrainerCaseData> {
 
 test("every set has a picture, and no two are alike", () => {
   for (const set of ROUTE_SETS) expect(SET_PICTURES[set], set).toBeDefined();
-  // The hand tells one-handed sets from the others; the stickers do all the rest.
-  const seen = Object.values(SET_PICTURES).map(([, stickers]) => stickers);
+  // One-handed sets have cases of their own besides the hollow side, and Anti-CLL's arrow tells it from
+  // EG-2, whose cases are its own; the stickers do all the rest.
+  const drawn = (set: TrainSet) => {
+    const stickers = SET_PICTURES[set]?.[1] ?? "";
+    const arrow = set === "two-anti" && acrossArrow(stickers);
+    return `${stickers}${arrow ? ` ${arrow.from}-${arrow.to}` : ""}`;
+  };
+  const seen = ROUTE_SETS.map(drawn);
   expect(new Set(seen).size).toBe(seen.length);
+  expect(SET_PICTURES["two-anti"]?.[1]).toBe(SET_PICTURES["two-diag"]?.[1]);
+});
+
+test("Anti-CLL's arrow joins the corners whose swap makes the CLL case", async () => {
+  // The picture's own state with those two pieces, and the bottom's two, changed over.
+  const marked = await caseOf("two-anti", SET_PICTURES["two-anti"]?.[0] ?? "");
+  const stickers = SET_PICTURES["two-anti"]?.[1] ?? "";
+  const arrow = acrossArrow(stickers);
+  expect(arrow).toMatchObject({ from: 0, to: 8, both: true });
+  // The back left and the front right corner's stickers trade; the others stay. The model
+  // swaps the other pair, which is the same case with opposite colours for each other.
+  const cll = [...cllPicture(marked)]
+    .map((x) => ({ F: "B", B: "F", R: "L", L: "R" })[x] ?? x)
+    .join("");
+  const kept = [1, 2, 4, 7, 8, 11];
+  const read = (p: string, at: readonly number[]) =>
+    at.map((i) => p[i]).join("");
+  expect(read(cll, kept)).toBe(read(stickers, kept));
+  expect(read(cll, [0, 9, 10])).toBe(read(stickers, [3, 5, 6]));
+  expect(read(cll, [3, 5, 6])).toBe(read(stickers, [0, 9, 10]));
 });
 
 test("each picture is its set's own case, as its algorithm starts", async () => {

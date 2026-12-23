@@ -104,6 +104,21 @@ fieldset[data-part="training-kinds"] {
     color: var(--ink);
   }
 }
+/* What the scramble leaves to solve, before its name. */
+[data-part="training-picture"] {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-inline-end: var(--s3);
+}
+[data-part="training-picture"] svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+[data-part="training-picture"] [data-shape="slot"] {
+  background: none;
+}
 /* The chosen drill's own choices (turns, the cross colour): menu plates on its row, over
    the row's radio. */
 [data-part="training-kinds"]
@@ -162,7 +177,7 @@ fieldset[data-part="training-kinds"] {
   border-radius: 12px;
   font-family: var(--font-ui);
   font-size: 13px;
-  color: var(--gutter);
+  color: var(--dim);
   transition:
     background-color var(--colour-t),
     color var(--colour-t);
@@ -170,7 +185,7 @@ fieldset[data-part="training-kinds"] {
 }
 @media (hover: hover) {
   [data-part="training-case-list"] button:hover {
-    color: var(--dim);
+    color: var(--ink);
   }
 }
 [data-part="training-case-list"] button[aria-pressed="true"] {
@@ -179,13 +194,6 @@ fieldset[data-part="training-kinds"] {
 }
 [data-part="training-case-list"] button:active {
   --press: 1;
-}
-/* Not picked: grey, so a dimmed colour never turns muddy (yellow on black went olive). */
-[data-part="training-case-list"]
-  [aria-pressed="false"]
-  > [data-part="case-diagram"] {
-  filter: grayscale(1);
-  opacity: 0.5;
 }
 
 [data-part="training"] {

@@ -71,17 +71,17 @@ describe("note words", () => {
     const pbl = trainerSet("two-pbl").map((c) => c.recognise);
     expect(pbl).toContainEqual({
       en: "One bar on top, no bar on the bottom.",
-      ru: "Сверху одна полоса, снизу полос нет.",
+      ru: "Сверху одна полоска, снизу полосок нет.",
     });
     expect(pbl).toContainEqual({
       en: "Top solved, no bar on the bottom.",
-      ru: "Верх собран, снизу полос нет.",
+      ru: "Верх собран, снизу полосок нет.",
     });
     // The same kind on both layers is said once in Russian.
     expect(pbl.map((n) => n?.ru)).toEqual(
       expect.arrayContaining([
-        "Ни сверху, ни снизу полос нет.",
-        "Сверху и снизу по одной полосе.",
+        "Ни сверху, ни снизу полосок нет.",
+        "Сверху и снизу по одной полоске.",
       ]),
     );
   });

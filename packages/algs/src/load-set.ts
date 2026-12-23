@@ -29,8 +29,12 @@ const loaders: Record<SetId, () => Promise<readonly TrainerCaseData[]>> = {
   "two-cll": () => import("./data/two-cll").then(({ TWO_CLL }) => TWO_CLL),
   "two-adj": () => import("./data/two-adj").then(({ TWO_ADJ }) => TWO_ADJ),
   "two-diag": () => import("./data/two-diag").then(({ TWO_DIAG }) => TWO_DIAG),
+  "two-anti": () => import("./data/two-anti").then(({ TWO_ANTI }) => TWO_ANTI),
 };
 
 export const loadTrainerSet = (id: SetId) => loaders[id]();
 
-export const trainerSetIds = Object.keys(loaders) as SetId[];
+/** The sets with cases of their own (Anti-CLL's are EG-2's). */
+export const trainerSetIds = (Object.keys(loaders) as SetId[]).filter(
+  (set) => set !== "two-anti",
+) as Exclude<SetId, "two-anti">[];

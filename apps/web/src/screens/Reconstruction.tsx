@@ -1,4 +1,4 @@
-import { eventInfo, formatTime, type Solve } from "@cubehaus/core";
+import { eventInfo, formatTime, type Solve, shownParts } from "@cubehaus/core";
 import {
   caretAfter,
   countMoves,
@@ -163,7 +163,10 @@ function useNumbers(
   return useMemo(() => {
     const moves = countMoves(recon, metric);
     const tps = turnsPerSecond(moves, solve.timeMs);
-    const times = splitTimes(recon, solve.splits);
+    const times = splitTimes(
+      recon,
+      solve.splits && shownParts(solve.splits, precision),
+    );
     return {
       moves,
       tps: tps === null ? null : formatTps(tps),

@@ -46,6 +46,13 @@ function optionsOf(children: ReactNode): ChoiceOption[] {
   return options;
 }
 
+/** A picture before a line's word (`marks`): a case, a puzzle, a set. */
+export const ChoicePicture = ({ children }: { children: ReactNode }) => (
+  <span data-part="choice-picture" aria-hidden="true">
+    {children}
+  </span>
+);
+
 /** Narrower than this, a list of algorithms opens as a sheet along the screen's foot. */
 const SHEET_BELOW = 560;
 
@@ -99,7 +106,7 @@ export function Choice({
   /** What the control shows in place of the chosen word (a colour's square); its name is the control's label. */
   face?: ReactNode;
   /** A mark before a line's word, by the choice's value (a colour's square). */
-  marks?: Record<string, ReactNode>;
+  marks?: Record<string, ReactNode> | undefined;
   /** A quiet figure at a line's end, by the choice's value (an algorithm's move count). */
   notes?: Record<string, ReactNode>;
   /** What the list holds, for its look (`algs`: long lines of moves that may wrap). */

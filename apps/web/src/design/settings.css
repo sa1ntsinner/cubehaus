@@ -429,12 +429,6 @@
   > li[data-part="data-under"]::before {
   display: none;
 }
-[data-part="backup-stamp"] button {
-  min-height: 44px;
-  min-width: 44px;
-  color: var(--ink);
-  font-weight: 600;
-}
 [data-part="backup-stamp"],
 [data-part="import-undo-note"],
 [data-part="data-result"] {
@@ -884,12 +878,34 @@
 [data-part="backup-value"] output {
   overflow: hidden;
   min-width: 0;
-  max-width: 34ch;
-  font-family: var(--font-mono);
-  font-size: calc(14px * var(--ts, 1));
+  font-size: calc(var(--t-note, 13px) * var(--ts, 1));
   color: var(--dim);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* One line: the name, the value cut to what is left, the plate at the row's end. */
+[data-part="settings"]
+  [data-look="group"]
+  > li:is([data-setting="backup-folder"], [data-setting="backup-last"]) {
+  flex-wrap: nowrap;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li[data-setting="backup-folder"]
+  > :first-child {
+  flex: none;
+}
+[data-part="settings"]
+  [data-look="group"]
+  > li[data-setting="backup-folder"]
+  > [data-part="backup-value"] {
+  flex: 0 1 auto;
+}
+/* Too narrow for the three: the day stands on the first copy, right under this row. */
+@media (max-width: 379px) {
+  [data-setting="backup-last"] output {
+    display: none;
+  }
 }
 [data-setting="backup-folder"] output {
   direction: rtl;

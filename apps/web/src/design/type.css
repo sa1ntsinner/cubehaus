@@ -8,7 +8,10 @@
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
+  /* Every letter as wide as the face draws it. Otherwise Chromium on Linux rounds each
+     one to a whole pixel (Geist Mono at 12.5 px: 8 instead of 7.5), and a line sized to
+     its room no longer fits it. Kerning stays on. */
+  text-rendering: geometricPrecision;
 }
 
 body {
@@ -46,6 +49,7 @@ textarea {
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
+  text-rendering: inherit;
 }
 button {
   background: none;

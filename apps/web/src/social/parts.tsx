@@ -1,4 +1,4 @@
-/** Small parts the profile's screens share: the flame, a photo, a switch. */
+/** Small parts the profile's screens share: the flame, a photo. */
 import { FLAME_PATH, monogram } from "@cubehaus/social";
 import { useEffect, useState } from "react";
 import { photoAddress } from "./client";
@@ -72,35 +72,5 @@ export function Photo({
     <span data-part="profile-photo" data-empty="" aria-hidden="true">
       {monogram(name, handle)}
     </span>
-  );
-}
-
-/** On or off, at once: a switch in the theme's own ink. */
-export function Switch({
-  id,
-  on,
-  disabled,
-  busy,
-  onChange,
-}: {
-  id: string;
-  on: boolean;
-  disabled?: boolean;
-  busy?: boolean;
-  onChange(next: boolean): void;
-}) {
-  return (
-    <button
-      type="button"
-      id={id}
-      role="switch"
-      data-part="toggle"
-      aria-checked={on}
-      aria-busy={busy || undefined}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-    >
-      <span aria-hidden="true" />
-    </button>
   );
 }

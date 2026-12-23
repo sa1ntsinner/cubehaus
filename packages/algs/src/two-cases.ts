@@ -21,6 +21,13 @@ import { applyTwo, SOLVED, sameTwo, type Two } from "./two";
 
 export type TwoSet = "two-oll" | "two-pbl" | "two-cll" | "two-adj" | "two-diag";
 
+/**
+ * The set a set's states are: Anti-CLL meets EG-2's (`two-diag`), and only solves them
+ * another way (anti-cll.ts).
+ */
+export const statesSet = (set: TwoSet | "two-anti"): TwoSet =>
+  set === "two-anti" ? "two-diag" : set;
+
 /** The sets whose bottom is one colour but needs its pieces swapped. */
 export const BOTTOM_SWAP = ["two-adj", "two-diag"] as const;
 const isSwap = (set: TwoSet) => set === "two-adj" || set === "two-diag";
@@ -72,6 +79,14 @@ export function upright(s: Two): Two {
   }
   throw new RangeError("No hold puts the DBL corner home");
 }
+
+/**
+ * The state one swap across on both layers away: a CLL state's EG-2 partner, and back. The
+ * same twists stand at the same places; two of the top's pieces and two of the bottom's have
+ * changed places.
+ */
+export const acrossOf = (s: Two): Two =>
+  upright(composeTwo(applyTwo(SOLVED, "R2 F2 R2"), s));
 
 const keyOf = (s: Two) => `${s.cp.join("")}${s.co.join("")}`;
 export const stateKey = keyOf;

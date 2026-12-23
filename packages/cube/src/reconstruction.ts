@@ -421,10 +421,10 @@ const NAMES: readonly (readonly [
 ])[] = [
   ["inspection", "инспекция", "insp", "осмотр"],
   ["cross", "крест", "кросс"],
-  ["xcross", "xcross", "xкрест", "икскросс", "икскрест", "xкросс"],
-  ["xxcross", "xxcross", "doublexcross", "dxcross", "xxкрест", "xxкросс"],
-  ["xxxcross", "xxxcross", "triplexcross", "xxxкрест", "xxxкросс"],
-  ["xxxxcross", "xxxxcross", "xxxxкрест"],
+  ["xcross", "X-кросс", "xкрест", "икскросс", "икскрест", "xкросс"],
+  ["xxcross", "XX-кросс", "doublexcross", "dxcross", "xxкрест", "xxкросс"],
+  ["xxxcross", "XXX-кросс", "triplexcross", "xxxкрест", "xxxкросс"],
+  ["xxxxcross", "XXXX-кросс", "xxxxкрест"],
   [
     "1st pair",
     "1-я пара",
@@ -502,6 +502,8 @@ const squash = (text: string) =>
   text
     .toLowerCase()
     .replace(/[\s\-_.#]+/g, "")
+    // `х-кросс` typed with the Russian letter.
+    .replace(/х(?=[хx]*кр)/g, "x")
     .replace(/ё/g, "е");
 const BY_TYPED = new Map<string, string>();
 const RU_NAME = new Map<string, string>();

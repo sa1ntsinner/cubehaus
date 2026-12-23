@@ -69,8 +69,8 @@ export function catalogReview(
     ["two-oll", "2×2 OLL"],
     ["two-pbl", "2×2 PBL"],
     ["two-cll", "2×2 CLL"],
-    ["two-adj", "2×2 adjacent swap"],
-    ["two-diag", "2×2 diagonal swap"],
+    ["two-adj", "2×2 EG-1"],
+    ["two-diag", "2×2 EG-2"],
   ] as const) {
     const set = id as TwoSet;
     const table = distances(twoGoalOf(set));

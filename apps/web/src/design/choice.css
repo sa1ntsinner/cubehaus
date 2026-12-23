@@ -136,6 +136,33 @@
   cursor: pointer;
   outline: none;
 }
+/* A thing chosen by its look stands before its name: a case, a puzzle, a set. */
+[data-part="choice-list"]
+  > [role="option"]:has(> [data-part="choice-picture"]) {
+  padding-block: var(--s1);
+}
+[data-part="choice-picture"] {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-inline-end: var(--s3);
+}
+[data-part="choice-picture"] svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+[data-part="choice-picture"] [data-shape="slot"] {
+  background: none;
+}
+/* A line without one (`All cases`) keeps its word in the words' column. */
+[data-part="choice-list"]:has([data-part="choice-picture"])
+  > [role="option"]:not(:has(> [data-part="choice-picture"]))
+  > [data-part="choice-word"] {
+  margin-inline-start: calc(36px + var(--s3));
+}
 /* The chosen one is said by a tick at the line's end and its ink, as in every list; the
    line under the pointer or the keys by its ground. */
 [data-part="choice-list"] > [role="option"][aria-selected="true"] {

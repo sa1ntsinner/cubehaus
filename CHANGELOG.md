@@ -2,8 +2,17 @@
 
 ## Unreleased
 
+- 2×2: the sets for a swapped bottom layer are called EG-1 and EG-2, and their cases and CLL's have the names cubers use: Sune, Anti-Sune, Pi, U, L, T, H. What you learnt and chose there stays.
+- 2×2 Anti-CLL is a set of its own, in Algorithms and in Practice: every EG-2 case solved with the CLL algorithm you know and R2 F2 R2 after it. Change your CLL algorithm and the Anti-CLL one changes with it. Each case says how much longer it is than EG-2.
 - Blindfolded scrambles no longer end on a turn that the wide turns after it undo, such as L Rw' on a 3x3x3 or Lw 3Rw' on a 5x5x5. A 4x4x4 scramble no longer turns the same layers twice in a row, which happened now and then. Every state and orientation stays as likely as before.
 - Your bests for an event are now counted the same way everywhere: an average is solves in a row inside one session, and solves made in a drill (an easy cross, a set case, a cube left one step from solved) do not count. A best, a badge or a barrier that rested on an average across two sessions or on drill solves may get worse or go. The profile others see and Progress now show the same numbers.
+- The parts of a solve add up to its time to the last digit, in the solve, the reconstruction and Progress.
+- A case has one usual time: the median Results shows is what its page in Algorithms shows too.
+- Days in a row are counted in one place, beside the flame. The plan's own run is called the plan streak.
+- When a session's best average is not your PB, the trend says "session best".
+- The profile has sub-11 and the other whole seconds from 18 to 10 as barriers on 3x3x3 and one-handed, writes a ten-minute result in whole seconds as the timer does, and its tables share their columns.
+- When the history cannot be opened, the ways out are buttons and the scramble picture no longer covers the message on a small phone.
+- What's shown in Settings has its three groups named, and backups keep each on one line.
 - After an update, a tab still on the old version no longer makes the new one say that your history could not be opened. The new tab waits, keeps your solves and writes them once the old tab reloads or closes.
 - COLL tells you to keep Sune and Anti-Sune and finish with PLL, and names the one case of each shape to take first: S 5 and AS 4. The COLL drill on the cube leaves the others out until you choose them.
 - Progress answers four questions, a block each: am I getting faster, what are my bests, how even are my solves, when am I fast. The training volume chart, Single PBs, Consistency and the target's own chart have left the page; the bests and the distribution already said what they did.

@@ -4,18 +4,24 @@ import {
   type F2lSetId,
   f2lOrder,
   loadTrainerSet,
+  slotMirrored,
   type TrainerCaseData,
 } from "@cubehaus/algs/trainer";
 import type { MarkedSolve } from "@cubehaus/core";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { AppState, AppView } from "../app-state";
+import { pairPreview } from "../f2l-cards";
 import { dayOfMs, dayRange } from "../goals/model";
 import { storeOf } from "../goals/useToday";
 import { backWithin } from "../navigation";
+import { SlotDiagram } from "../scramble/TrainingDiagrams";
+import { CaseThumb, Held } from "../screens/case-picture";
 import { Segmented } from "../screens/Segmented";
 import { textFor } from "../text";
 import { LOG } from "../trainers/log";
+import { StagePicture } from "../trainers/stage-pictures";
 import {
   rememberWeak,
   takeWeak,
@@ -77,6 +83,7 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
   const language: Language = view.settings.language === "ru" ? "ru" : "en";
   const t = weakWords[language];
   const steps = textFor(language).mark.names;
+  const faces = holdingFaces(view.settings.holding);
   const slots = textFor(language).train.slots;
   const store = storeOf(view);
   const opening = view.dbState === null;
@@ -226,6 +233,38 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
     }
   };
 
+  // The case to train first; a look mixed up shows the case it was taken for at the end.
+  const pictureOf = (spot: Spot, taken = false): ReactNode => {
+    if (spot.kind === "look") {
+      const id = taken ? spot.chose : spot.caseId;
+      for (const set of ["pll", "oll"] as const) {
+        const c = data?.[`${set}Cases`].find((each) => each.id === id);
+        if (c) return <CaseThumb set={set} c={c} />;
+      }
+      return null;
+    }
+    if (taken) return null;
+    if (spot.kind === "f2l") {
+      const stickers = pairPreview(spot.caseId);
+      return (
+        stickers && (
+          <SlotDiagram
+            stickers={stickers}
+            faces={faces}
+            mirrored={slotMirrored(SLOTS[spot.set as F2lSetId] ?? "fr")}
+          />
+        )
+      );
+    }
+    const step = spot.kind === "cross" ? "cross" : spot.mark;
+    return step === "cross" ||
+      step === "f2l" ||
+      step === "oll" ||
+      step === "pll" ? (
+      <StagePicture stage={step} faces={faces} />
+    ) : null;
+  };
+
   const restoredOnce = useRef(false);
   useEffect(() => {
     if (!read || !restored || restoredOnce.current) return;
@@ -330,36 +369,47 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
         />
       </header>
       {read === null ? null : read.spots.length > 0 ? (
-        <ul ref={list} data-look="group" data-part="weak-list">
-          {read.spots.map((spot) => {
-            const { name, figure } = lineOf(spot);
-            return (
-              <li
-                key={spot.key}
-                data-part="spot"
-                data-kind={spot.kind}
-                data-key={spot.key}
-              >
-                <button
-                  type="button"
-                  data-action="weak-open"
-                  title={
-                    spot.kind === "cross"
-                      ? `${t.crossTip} · Enter`
-                      : t.openTip(name)
-                  }
-                  onClick={() => void open(spot)}
+        <Held.Provider value={faces}>
+          <ul ref={list} data-look="group" data-part="weak-list">
+            {read.spots.map((spot) => {
+              const { name, figure } = lineOf(spot);
+              const taken = pictureOf(spot, true);
+              return (
+                <li
+                  key={spot.key}
+                  data-part="spot"
+                  data-kind={spot.kind}
+                  data-key={spot.key}
                 >
-                  <span data-part="spot-name">{name}</span>
-                  <span data-part="spot-figure">{figure}</span>
-                  <span data-part="spot-go" aria-hidden="true">
-                    <Chevron />
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                  <button
+                    type="button"
+                    data-action="weak-open"
+                    title={
+                      spot.kind === "cross"
+                        ? `${t.crossTip} · Enter`
+                        : t.openTip(name)
+                    }
+                    onClick={() => void open(spot)}
+                  >
+                    <span data-part="spot-picture" aria-hidden="true">
+                      {pictureOf(spot)}
+                    </span>
+                    <span data-part="spot-name">{name}</span>
+                    <span data-part="spot-figure">{figure}</span>
+                    {taken && (
+                      <span data-part="spot-taken" aria-hidden="true">
+                        {taken}
+                      </span>
+                    )}
+                    <span data-part="spot-go" aria-hidden="true">
+                      <Chevron />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Held.Provider>
       ) : (
         <p data-part="weak-note" role="status">
           {noteOf(read.verdict, t)}

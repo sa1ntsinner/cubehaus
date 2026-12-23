@@ -29,6 +29,7 @@ import { DevicesAndSolves } from "./SourceChoice";
 import { nativeAccount } from "./transport";
 import { accountWords } from "./words";
 import "../design/account.css";
+import { dateFormat, plainYear } from "../intl";
 import { Group } from "../screens/SettingsGroup";
 import { isWide, watchWide } from "../screens/wide";
 import type { SocialClient } from "../social/client";
@@ -712,10 +713,13 @@ export function AccountSettings({
                   data-method="passkey"
                   mark={<PasskeyMark />}
                   name={words.passkey}
-                  value={new Date(passkey.created * 1000).toLocaleDateString(
-                    language,
-                    { day: "numeric", month: "short", year: "numeric" },
-                  )}
+                  value={plainYear(
+                    dateFormat(language === "en" ? "en-GB" : "ru", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    }),
+                  ).format(new Date(passkey.created * 1000))}
                   actions={
                     methodCount > 1 && (
                       <button

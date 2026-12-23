@@ -1,4 +1,5 @@
 import {
+  acrossArrow,
   bigShape,
   bigSize,
   lastSlotPictures,
@@ -63,11 +64,17 @@ export function Picture({
   set,
   stickers,
   arrows = false,
+  held,
 }: {
   set: TrainSet;
   stickers: string;
-  /** PLL: arrows on the top for which piece goes where. */
+  /**
+   * PLL: arrows on the top for which piece goes where. Anti-CLL: the two corners whose
+   * swap makes it the CLL case it is played as.
+   */
   arrows?: boolean;
+  /** One-handed: the side in the hand, its layer hollow. */
+  held?: "left" | "right" | undefined;
 }) {
   const faces = useContext(Held);
   const big = bigSize(set);
@@ -85,6 +92,7 @@ export function Picture({
         stickers={stickers}
         faces={faces}
         orientationOnly={set === "two-oll"}
+        arrow={arrows && set === "two-anti" ? acrossArrow(stickers) : undefined}
       />
     );
   if (isF2l(set) || set === "sb" || (isLastSlot(set) && stickers.length === 27))
@@ -101,6 +109,7 @@ export function Picture({
       arrows={
         arrows && plainSet(set) === "pll" ? pllArrows(stickers) : undefined
       }
+      held={held}
       faces={faces}
       orientationOnly={plainSet(set) === "oll"}
       edgesOnTop={set === "coll"}

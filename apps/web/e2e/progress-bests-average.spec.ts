@@ -228,13 +228,13 @@ test("the profile and Progress state the same bests, whichever session is on sho
     await expect(session(name)).toHaveAttribute("aria-pressed", "true");
     await expect(pbs).toHaveText(figures);
   }
-  // The line on show keeps its own lowest point, which is no personal best by name.
+  // The line on show keeps its own lowest point, named the session's: the PB is another.
   await page
     .locator('[data-action="progress-stat"][data-value="ao12"]')
     .click();
   await expect(
     page.locator('[data-part="progress-ring-label"]').first(),
-  ).toHaveText("best 10.48");
+  ).toHaveText("session best 10.48");
   await expect(pbs).toHaveText(figures);
 
   // A best of a session that is not on show, an archived one, opens over its solves.

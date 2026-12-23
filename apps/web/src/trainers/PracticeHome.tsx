@@ -1,22 +1,28 @@
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 import type { MenuId } from "../menu-visibility";
-import {
-  CaseDiagram,
-  SlotDiagram,
-  TwoDiagram,
-} from "../scramble/TrainingDiagrams";
+import { Held } from "../screens/case-picture";
+import { SetPicture } from "../screens/set-pictures";
+import type { TrainSet } from "../train-state";
 import { exerciseName, exercisesOf, stageName, stagesOf } from "./exercises";
 import { lastPractice } from "./practice-start";
-import type { TrainerId, TrainerWords } from "./words";
+import { StagePicture } from "./stage-pictures";
+import type { TrainerWords } from "./words";
 
-/** The last layer of a T perm, of a Sune and of a CLL, as Algorithms draws them. */
-const PLL_T = "UUUUUUUUUBBLFRBLFFRLR";
-const OLL_SUNE = "FULUUUUUBRRURBUBLULFF";
-/** The cross as it is planned: its own side up, each edge on its centre. */
-const CROSS = "xDxDDDxDxxFxxLxxBxxRx";
-/** A pair over its open slot, the rest of the first two layers solved. */
-const PAIR = "xxRxxxxFxxRxFFxFFxxxFxRRxRR";
-const CLL = "ULUBFURBFRLU";
+/** A set's name without its puzzle: `2×2 CLL` is CLL, since only one puzzle has it. */
+const bareName = (name: string) => name.replace(/^\d×\d /, "");
+
+/**
+ * What a further set is called here, under its picture's own puzzle: the puzzle's name
+ * stays only where two puzzles share the set's (OLL, L2C, L2E).
+ */
+function shortName(name: string, all: readonly string[]): string {
+  const bare = bareName(name);
+  const shared =
+    bare === "OLL" || all.filter((n) => bareName(n) === bare).length > 1;
+  return shared ? name : bare;
+}
+
+type Stage = ComponentProps<typeof StagePicture>["stage"];
 
 /**
  * Practice (DESIGN.md section 14c): the contents page of the trainers. Each stage of the
@@ -42,18 +48,8 @@ export function PracticeHome({
   library: string;
 }) {
   const last = lastPractice(hidden);
-  const pictures: Partial<Record<TrainerId, ReactNode>> = {
-    cross: (
-      <CaseDiagram stickers={CROSS} faces={faces} orientationOnly={false} />
-    ),
-    f2l: <SlotDiagram stickers={PAIR} faces={faces} />,
-    pll: <CaseDiagram stickers={PLL_T} faces={faces} orientationOnly={false} />,
-    oll: <CaseDiagram stickers={OLL_SUNE} faces={faces} orientationOnly />,
-    more: <TwoDiagram stickers={CLL} faces={faces} />,
-    slow: <Beat />,
-  };
   return (
-    <>
+    <Held.Provider value={faces}>
       <h1>{ru ? "Практика" : "Practice"}</h1>
       {last && (
         <a
@@ -73,11 +69,11 @@ export function PracticeHome({
         {stagesOf(hidden).map((id) => (
           <section key={id} data-part="practice-stage" data-stage={id}>
             <span data-part="practice-picture" aria-hidden="true">
-              {pictures[id]}
+              <StagePicture stage={id as Stage} faces={faces} />
             </span>
             <h2>{stageName(id, t)}</h2>
             <ul>
-              {exercisesOf(id, t, hidden).map((each) => (
+              {exercisesOf(id, t, hidden).map((each, _, all) => (
                 <li key={each.id}>
                   <a
                     href={each.route}
@@ -85,7 +81,15 @@ export function PracticeHome({
                     data-trainer={id}
                     data-exercise={each.id}
                   >
-                    {id === "slow" ? t.s.atTempo : each.name}
+                    {id === "more" && <SetPicture set={each.id as TrainSet} />}
+                    {id === "slow"
+                      ? t.s.atTempo
+                      : id === "more"
+                        ? shortName(
+                            each.name,
+                            all.map((e) => e.name),
+                          )
+                        : each.name}
                   </a>
                 </li>
               ))}
@@ -111,22 +115,6 @@ export function PracticeHome({
           </a>
         )}
       </nav>
-    </>
+    </Held.Provider>
   );
 }
-
-/** The metronome: even beats, the one sounding now taller than the rest. */
-const Beat = () => (
-  <svg viewBox="0 0 40 40" aria-hidden="true" data-part="practice-beat">
-    {[4, 12, 20, 28, 36].map((x, at) => (
-      <rect
-        key={x}
-        x={x - 1.5}
-        y={at === 2 ? 6 : 14}
-        width="3"
-        height={at === 2 ? 28 : 12}
-        rx="1.5"
-      />
-    ))}
-  </svg>
-);

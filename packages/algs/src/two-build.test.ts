@@ -6,9 +6,11 @@ import { TWO_CLL } from "./data/two-cll";
 import { TWO_DIAG } from "./data/two-diag";
 import { TWO_OLL } from "./data/two-oll";
 import { TWO_PBL } from "./data/two-pbl";
+import { fixedFrame } from "./family";
 import { pictureOf } from "./index";
+import { joins } from "./joins";
 import { applyTwo, SOLVED, sameTwo, twoStickers } from "./two";
-import { buildTwo, goalOf, renderTwo } from "./two-build";
+import { buildAnti, buildTwo, goalOf, renderTwo } from "./two-build";
 import {
   classesOf,
   inSet,
@@ -41,6 +43,17 @@ describe("2×2 sets from our own search", () => {
   ] as const)
     it(`${set}: ${count} cases, every algorithm solves its case and every scramble leads to it`, () => {
       const built = buildTwo(set, { goal: distances(goalOf(set)), exact });
+      if (set === "two-diag") {
+        // Anti-CLL comes with it, and tells each EG-2 case how the two compare.
+        const cll = buildTwo("two-cll", {
+          goal: distances(goalOf("two-cll")),
+          exact,
+        });
+        const anti = renderTwo(buildAnti(cll, built, exact));
+        const file = new URL("./data/two-anti.ts", import.meta.url);
+        if (process.env.ALGS_WRITE === "1") writeFileSync(file, anti);
+        expect(readFileSync(file, "utf8")).toBe(anti);
+      }
       const text = renderTwo(built);
       if (process.env.ALGS_WRITE === "1") writeFileSync(dataFile(set), text);
       expect(readFileSync(dataFile(set), "utf8")).toBe(text);
@@ -61,12 +74,15 @@ describe("2×2 sets from our own search", () => {
       for (const c of shipped) {
         const shown = stateFromKey(c.state);
         expect(c.algs.length, c.label).toBeGreaterThanOrEqual(1);
-        expect(c.algs.length, c.label).toBeLessThanOrEqual(3);
         expect(c.algs.every((a) => a.auf >= 0 && a.auf < 4)).toBe(true);
         for (const alg of c.algs) {
-          expect(alg.moves).toMatch(/^[URFDLB]['2]?( [URFDLB]['2]?)*$/);
           // On our model: from the case, U turned as the algorithm says, then it.
-          const after = applyTwo(shown, `${U[alg.auf]} ${alg.moves}`.trim());
+          const flat = fixedFrame(alg.moves).join(" ");
+          const after = upright(
+            applyTwo(shown, `${U[alg.auf]} ${flat}`.trim()),
+          );
+          expect(joins(alg.moves), alg.moves).toBe(false);
+          expect(alg.moves).not.toMatch(/ U['2]?$/);
           expect(reached(after), `${c.label}: ${alg.moves}`).toBe(true);
         }
         // The picture: the top's four and the side rows; with both layers' sides where

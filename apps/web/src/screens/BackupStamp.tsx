@@ -82,6 +82,8 @@ export function BackupStamp({
             {ru ? "Прежняя копия" : "Earlier backup"} · {file}{" "}
             <button
               type="button"
+              data-look="plate"
+              data-size="compact"
               disabled={!importEnabled || busy || reading}
               onClick={() => void show(file)}
             >
@@ -96,6 +98,8 @@ export function BackupStamp({
             {ru ? "Не удалось обновить копию." : "Could not update the backup."}{" "}
             <button
               type="button"
+              data-look="plate"
+              data-size="compact"
               onClick={() =>
                 window.dispatchEvent(new Event("cubehaus-copy-retry"))
               }

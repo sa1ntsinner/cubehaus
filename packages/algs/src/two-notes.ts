@@ -144,13 +144,13 @@ export function layerKind(s: Two, layer: "top" | "bottom"): 0 | 1 | 4 {
 const KIND: Record<"top" | "bottom", Record<0 | 1 | 4, Words>> = {
   top: {
     4: { en: "top solved", ru: "верх собран" },
-    1: { en: "one bar on top", ru: "сверху одна полоса" },
-    0: { en: "no bar on top", ru: "сверху полос нет" },
+    1: { en: "one bar on top", ru: "сверху одна полоска" },
+    0: { en: "no bar on top", ru: "сверху полосок нет" },
   },
   bottom: {
     4: { en: "bottom solved", ru: "низ собран" },
-    1: { en: "one bar on the bottom", ru: "снизу одна полоса" },
-    0: { en: "no bar on the bottom", ru: "снизу полос нет" },
+    1: { en: "one bar on the bottom", ru: "снизу одна полоска" },
+    0: { en: "no bar on the bottom", ru: "снизу полосок нет" },
   },
 };
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -167,9 +167,9 @@ export function twoNoteRaw(set: "two-oll" | "two-pbl", s: Two): Words {
     // Russian says a kind both layers share once.
     const both =
       kinds[0] === 0 && kinds[1] === 0
-        ? "Ни сверху, ни снизу полос нет"
+        ? "Ни сверху, ни снизу полосок нет"
         : kinds[0] === 1 && kinds[1] === 1
-          ? "Сверху и снизу по одной полосе"
+          ? "Сверху и снизу по одной полоске"
           : null;
     return {
       en: `${capital(top.en)}, ${low.en}.`,

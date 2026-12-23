@@ -133,7 +133,17 @@ test("iOS restores 100 protected solves alongside a new solve exactly once", asy
   const confirm = page.locator('[data-action="import-confirm"]');
   const cancel = page.locator('[data-action="import-cancel"]');
   await expect(open).toBeVisible();
-  expect((await open.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  // A row's plate is drawn 36 px tall and takes a finger over 44 (DESIGN.md, *A row's
+  // action*): the points 3 px above and below it are the button's too.
+  expect(
+    await open.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const x = box.x + box.width / 2;
+      return [box.top - 3, box.bottom + 3].every((y) =>
+        element.contains(document.elementFromPoint(x, y)),
+      );
+    }),
+  ).toBe(true);
   await open.click();
   await expect(confirm).toHaveText("Import 100 solves");
   await cancel.click();

@@ -10,6 +10,7 @@ import {
   nameProblem,
   normalizeHandle,
   profileModel,
+  viewWords,
   withoutTimes,
 } from "@cubehaus/social";
 import {
@@ -29,14 +30,16 @@ import { signInFrom } from "../account/return-to";
 import { accountWords } from "../account/words";
 import { Back } from "../screens/Back";
 import { ShareButton } from "../screens/ShareButton";
+import { Switch } from "../screens/Switch";
+import { canShareText } from "../share";
 import type { Text } from "../text";
 import { type Seen, type SocialClient, SocialError } from "./client";
 import { profileOrigin } from "./origin";
 import { PhotoCrop } from "./PhotoCrop";
 import { ProfileView } from "./ProfileView";
-import { Flame, Photo, Switch } from "./parts";
+import { Flame, Photo } from "./parts";
 import type { LocalStats } from "./stats";
-import { socialWords } from "./words";
+import { type SocialWords, socialWords } from "./words";
 
 type Props = {
   route: string;
@@ -206,23 +209,11 @@ function Profile({ words, account, social, stats }: Props) {
                   {t.people}
                 </a>
                 {me?.public && me.handle && !me.hidden && (
-                  <button
-                    type="button"
-                    data-action="profile-copy"
-                    data-look="plate"
-                    data-size="compact"
-                    onClick={() =>
-                      void copyText(linkOf(me.handle ?? "")).then(setCopied)
-                    }
-                  >
-                    {copied ? t.copied : t.copyLink}
-                  </button>
-                )}
-                {me?.public && me.handle && !me.hidden && (
-                  <ShareButton
-                    label={t.shareLink}
-                    look={{ "data-look": "plate", "data-size": "compact" }}
-                    text={() => linkOf(me.handle ?? "")}
+                  <HandLink
+                    handle={me.handle}
+                    copied={copied}
+                    onCopied={setCopied}
+                    words={t}
                   />
                 )}
               </>
@@ -254,6 +245,47 @@ function Profile({ words, account, social, stats }: Props) {
         </p>
       )}
     </main>
+  );
+}
+
+/**
+ * The profile's link, handed on in one way: the system's share sheet, which copies too, or
+ * Copy where there is no sheet.
+ */
+function HandLink({
+  handle,
+  copied,
+  onCopied,
+  words: t,
+}: {
+  handle: string;
+  copied: boolean;
+  onCopied: (copied: boolean) => void;
+  words: SocialWords;
+}) {
+  const look = { "data-look": "plate", "data-size": "compact" };
+  if (canShareText())
+    return (
+      <ShareButton
+        label={t.shareLink}
+        look={look}
+        text={() => linkOf(handle)}
+      />
+    );
+  return (
+    <button
+      type="button"
+      data-action="profile-copy"
+      {...look}
+      onClick={() =>
+        void copyText(linkOf(handle)).then((done) => {
+          onCopied(done);
+          setTimeout(() => onCopied(false), 1600);
+        })
+      }
+    >
+      {copied ? t.copied : t.copyLink}
+    </button>
   );
 }
 
@@ -449,20 +481,22 @@ function ProfileEdit({ words, account, social, stats }: Props) {
         <button
           type="submit"
           data-part="account-submit"
+          data-look="plate"
+          data-weight="primary"
           aria-busy={pending === "save" || undefined}
           disabled={!changed || waits || pending !== null}
         >
           {t.save}
         </button>
       </form>
-      <ul data-part="profile-switches">
+      <ul data-part="profile-switches" data-look="group">
         <li>
           <label htmlFor="profile-public">{t.public}</label>
           <Switch
             id="profile-public"
-            on={!!me?.public}
+            checked={!!me?.public}
             disabled={!me || pending !== null}
-            busy={pending === "public"}
+            aria-busy={pending === "public" || undefined}
             onChange={(next) => {
               if (!next) {
                 setAsking(false);
@@ -476,9 +510,18 @@ function ProfileEdit({ words, account, social, stats }: Props) {
           <li data-part="profile-ask">
             <h2>{t.publicTitle}</h2>
             <p>{t.publicBody}</p>
+            <p>
+              {t.publicRule}{" "}
+              <a
+                href={`terms.html#from-profile${language === "ru" ? "-ru" : ""}`}
+                data-action="page-open"
+              >
+                {t.rules}
+              </a>
+            </p>
             {me && (
               <details>
-                <summary>
+                <summary data-look="plate" data-size="compact">
                   {language === "ru"
                     ? "Что увидят другие"
                     : "Preview as a visitor"}
@@ -503,15 +546,6 @@ function ProfileEdit({ words, account, social, stats }: Props) {
                 />
               </details>
             )}
-            <p>
-              {t.publicRule}{" "}
-              <a
-                href={`terms.html#from-profile${language === "ru" ? "-ru" : ""}`}
-                data-action="page-open"
-              >
-                {t.rules}
-              </a>
-            </p>
             <p data-part="profile-ask-actions">
               <button
                 type="button"
@@ -544,9 +578,9 @@ function ProfileEdit({ words, account, social, stats }: Props) {
           <label htmlFor="profile-times">{t.times}</label>
           <Switch
             id="profile-times"
-            on={!!me?.times}
+            checked={!!me?.times}
             disabled={!me || pending !== null}
-            busy={pending === "times"}
+            aria-busy={pending === "times" || undefined}
             onChange={(next) =>
               void act("times", () => social.change({ times: next }))
             }
@@ -557,21 +591,11 @@ function ProfileEdit({ words, account, social, stats }: Props) {
             <a href={`/u/${me.handle}`} target="_blank" rel="noopener">
               cubehaus.app/u/{me.handle}
             </a>
-            <button
-              type="button"
-              data-action="profile-copy"
-              onClick={() =>
-                void copyText(linkOf(me.handle ?? "")).then((done) => {
-                  setCopied(done);
-                  setTimeout(() => setCopied(false), 1600);
-                })
-              }
-            >
-              {copied ? t.copied : t.copyLink}
-            </button>
-            <ShareButton
-              label={t.shareLink}
-              text={() => linkOf(me.handle ?? "")}
+            <HandLink
+              handle={me.handle}
+              copied={copied}
+              onCopied={setCopied}
+              words={t}
             />
           </li>
         )}
@@ -686,7 +710,7 @@ function People({ words, account, social }: Props) {
               </p>
             )}
           </div>
-          <ul data-part="people">
+          <ul data-part="people" data-look="group">
             {(people ?? []).map((person) => {
               const streak = liveStreak(
                 { streak: person.streak, last: person.last, off: person.off },
@@ -724,7 +748,7 @@ function People({ words, account, social }: Props) {
                       data-live={streak.days > 0}
                       title={
                         streak.days > 0
-                          ? `${streak.days} ${words.progress.practice.run(streak.days)}`
+                          ? `${streak.days} ${viewWords(language).run(streak.days)}`
                           : undefined
                       }
                     >
@@ -739,7 +763,7 @@ function People({ words, account, social }: Props) {
           {blocked.length > 0 && (
             <>
               <h2>{t.blocked}</h2>
-              <ul data-part="people-blocked">
+              <ul data-part="people-blocked" data-look="group">
                 {blocked.map((name) => (
                   <li key={name}>
                     <span>@{name}</span>

@@ -1,13 +1,14 @@
 import type { EventId } from "@cubehaus/core";
 import type { FaceLetter } from "@cubehaus/cube/holding";
 import { heldColour, puzzleGlyph } from "../puzzle-glyph";
+import { ChoicePicture } from "./Choice";
 
 type Faces = Readonly<Record<FaceLetter, FaceLetter>>;
 
 /**
  * A puzzle's tile picture (puzzle-glyph.ts): a solved puzzle seen in three dimensions
  * (`data-depth="3d"`), in the colours the person holds (`holdingFaces`), with what the
- * event adds to it (a hand, a sleep mask, a pencil); decoration, so screen readers skip it.
+ * event changes in it (a covered layer, a band, a pencil); decoration, so screen readers skip it.
  */
 export function PuzzleGlyph({
   event,
@@ -40,6 +41,17 @@ export function PuzzleGlyph({
     </svg>
   );
 }
+
+/** The events' pictures for a list of them (Choice's `marks`), by the event's id. */
+export const eventMarks = (events: readonly EventId[], faces: Faces) =>
+  Object.fromEntries(
+    events.map((event) => [
+      event,
+      <ChoicePicture key={event}>
+        <PuzzleGlyph event={event} faces={faces} />
+      </ChoicePicture>,
+    ]),
+  );
 
 /** Up to four puzzles of a folder, two by two. */
 export function FolderGlyph({

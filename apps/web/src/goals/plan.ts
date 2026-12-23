@@ -1,4 +1,5 @@
 import { type EventId, eventInfo, isEventId, newId } from "@cubehaus/core";
+import { setWord } from "../train-state";
 import {
   EVERY_DAY,
   type Goal,
@@ -58,6 +59,9 @@ export const drillSets = [
   "two-oll",
   "two-pbl",
   "two-cll",
+  "two-adj",
+  "two-diag",
+  "two-anti",
   "four-parity",
   "four-l2c",
   "four-l2e",
@@ -80,7 +84,7 @@ export function setName(set: string, language: "en" | "ru"): string {
           ? "WV F' U F"
           : text.toUpperCase();
   if (set.startsWith("ls-")) return word(set);
-  if (head === "two") return `2×2 ${word(tail)}`;
+  if (head === "two") return `2×2 ${setWord(set)}`;
   if (head === "four") return `4×4 ${word(tail)}`;
   if (head === "five") return `5×5 ${word(tail)}`;
   if (head === "oh") return `OH ${word(tail)}`;

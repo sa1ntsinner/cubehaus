@@ -45,7 +45,7 @@ export function lookalikesFor(
           ? sideNear(set)
           : set === "ls-right" || set === "ls-front"
             ? lastSlotNear
-            : set === "two-cll" || set === "two-adj" || set === "two-diag"
+            : /^two-(cll|adj|diag|anti)$/.test(set)
               ? twoNear
               : () => null;
   const map = new Map<string, string[]>();

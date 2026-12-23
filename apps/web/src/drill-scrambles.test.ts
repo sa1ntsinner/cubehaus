@@ -115,6 +115,7 @@ const checks: Record<SetId, { n: 2 | 3 | 4 | 5; check: Check }> = {
   "two-cll": { n: 2, check: solved },
   "two-adj": { n: 2, check: solved },
   "two-diag": { n: 2, check: solved },
+  "two-anti": { n: 2, check: solved },
   "oh-pll": { n: 3, check: solved },
   "oh-oll": { n: 3, check: oriented },
   "oh-pll-right": { n: 3, check: solved },

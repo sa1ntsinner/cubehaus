@@ -1,4 +1,5 @@
 import { EVENTS, type EventId, eventInfo, isEventId } from "@cubehaus/core";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -13,7 +14,10 @@ import { actionKey } from "../keys/keymap";
 import { backToTimer } from "../navigation";
 import { Choice } from "../screens/Choice";
 import { NavIcon } from "../screens/NavIcon";
+import { eventMarks } from "../screens/PuzzleGlyph";
 import { Segmented } from "../screens/Segmented";
+import { setMarks } from "../screens/set-pictures";
+import type { TrainSet } from "../train-state";
 import { trainerOf } from "../weak/practice-return";
 import type { DaySnapshot } from "./days";
 import { noteFromGoal } from "./goal-return";
@@ -1557,6 +1561,7 @@ function AddGoal({
       ?.focus({ preventScroll: true });
   };
 
+  const faces = holdingFaces(view.settings.holding);
   const presetIds = presets.values.map(String);
   const shown =
     typed ?? (presets.values.includes(target) ? "" : String(target));
@@ -1615,6 +1620,7 @@ function AddGoal({
             data-size="compact"
             data-part="goal-puzzle"
             aria-label={t.puzzle}
+            marks={eventMarks(puzzles.filter(isEventId), faces)}
             value={event}
             onChange={setEvent}
           >
@@ -1632,6 +1638,7 @@ function AddGoal({
             data-size="compact"
             data-part="goal-set"
             aria-label={t.set}
+            marks={setMarks(freeSets as readonly TrainSet[], faces)}
             value={otherSet}
             onChange={setOtherSet}
           >

@@ -105,10 +105,9 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       { h: "How to practise" },
       {
         steps: [
-          "Start at 7: long crosses are where the time goes.",
+          "If you do not plan the whole cross yet, start at ≤5. When 9 of 10 come out solved at a level, go up one. The long ones, 7 and 8, are where the most time is lost.",
           "While you learn, 8 to 12 seconds of inspection is normal. It comes down as planning gets quicker.",
           "Inspection is 15 seconds, as in a competition, with the calls at 8 and 12. For a cross with its pair take 30 or 60 seconds, or no limit, where the clock counts up; I steps through them. At a limit the clock holds at zero and waits for you. The time you spent looking is kept either way, and the line under the trainer shows it.",
-          "When 9 of 10 come out solved at a level, go up one.",
           "After each attempt, play the shortest cross and compare it with yours.",
         ],
       },
@@ -352,7 +351,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "More sets on the cube",
     blocks: [
       {
-        p: "Every other set Algorithms knows, drilled the same way: F2L in each slot, last slot, CMLL, one-handed PLL and OLL, the 2×2's sets, and the last steps of the 4×4 and the 5×5. Choose the set with the plate at the foot.",
+        p: "Every other set Algorithms knows, drilled the same way: F2L in each slot, last slot, CMLL, one-handed PLL and OLL, the 2×2's sets, and the last steps of the 4×4 and the 5×5. Choose the set with the plate at the foot. On the 2×2, EG-2 and Anti-CLL have the same cases: learn EG-2's algorithms, or play the CLL ones you know and R2 F2 R2 after them. Anti-CLL is about two turns and 0.2 s longer on average; on S 4 and O 1 it is more than half a second.",
       },
       ...enCube,
     ],
@@ -427,10 +426,9 @@ const ru: typeof en = {
       { h: "Как тренироваться" },
       {
         steps: [
-          "Начните с уровня 7: больше всего времени уходит на длинные кресты.",
+          "Если весь крест пока не планируется, начните с уровня ≤5. Когда на уровне собираются 9 из 10, переходите на следующий. Больше всего времени теряется на длинных крестах, 7 и 8.",
           "Пока вы учитесь, инспекция в 8–12 секунд — это нормально. Она сократится, когда планирование ускорится.",
           "Инспекция длится 15 секунд, как на соревнованиях, с объявлениями на 8 и 12. Для креста с парой возьмите 30 или 60 секунд или инспекцию без лимита, где время идёт вверх; I переключает их. На лимите часы останавливаются на нуле и ждут вас. Время, потраченное на взгляд, сохраняется в любом случае, и строка под тренажёром его показывает.",
-          "Когда на уровне собираются 9 из 10, переходите на следующий.",
           "После каждой попытки проиграйте кратчайший крест и сравните со своим.",
         ],
       },
@@ -591,7 +589,7 @@ const ru: typeof en = {
       { h: "Что читать" },
       {
         steps: [
-          "Полоса: три наклейки одного цвета на стороне.",
+          "Полоска: три наклейки одного цвета на стороне.",
           "Фары: две крайние наклейки стороны совпадают, средняя другая.",
           "Блок: средняя наклейка совпадает с одной из соседних. Заметьте, где блок: у общего угла двух сторон или у дальнего края.",
           "Две крайние наклейки: одного цвета или нет.",
@@ -600,7 +598,7 @@ const ru: typeof en = {
       },
       { h: "Порядок" },
       {
-        p: "Сначала ищите самую крупную фигуру: полосу, затем фары, затем блок. Ещё один признак из списка выше определяет случай. В таблице — все рисунки, сгруппированные по фигурам на двух сторонах.",
+        p: "Сначала ищите самую крупную фигуру: полоску, затем фары, затем блок. Ещё один признак из списка выше определяет случай. В таблице — все рисунки, сгруппированные по фигурам на двух сторонах.",
       },
       { table: "pll" },
       { h: "Как тренироваться" },
@@ -620,7 +618,7 @@ const ru: typeof en = {
           {
             href: SARAH,
             title: "Sarah's Cubing Site: 2-Side PLL Recognition Guide",
-            note: "Распознавание по перестановке углов, фарам и блокам (на английском).",
+            note: "Узнавание по перестановке углов, фарам и блокам (на английском).",
           },
         ],
       },
@@ -635,7 +633,7 @@ const ru: typeof en = {
       { h: "Что читать" },
       {
         steps: [
-          "Рёбра наверху: ни одного (точка), два противоположных (линия), два соседних (уголок) или все четыре (крест).",
+          "Рёбра наверху: ни одного (точка), два противоположных (палка), два соседних (галка) или все четыре (крест).",
           "Углы наверху: сколько и где.",
           "Боковые ряды: где виден верхний цвет спереди и справа. Если у угла его нет ни сверху, ни на видимой стороне, он на скрытой.",
         ],
@@ -665,7 +663,7 @@ const ru: typeof en = {
     title: "COLL на кубе",
     blocks: [
       {
-        p: "COLL собирает углы последнего слоя одним алгоритмом, когда его рёбра уже ориентированы, и остаётся пропуск PLL или цикл рёбер. Случай узнают по углам: фигура верхнего цвета, затем наклейки на сторонах.",
+        p: "COLL собирает углы последнего слоя одним алгоритмом, когда его рёбра уже ориентированы, и остаётся PLL-скип или цикл рёбер. Случай узнают по углам: фигура верхнего цвета, затем наклейки на сторонах.",
       },
       ...ruCube,
     ],
@@ -674,7 +672,7 @@ const ru: typeof en = {
     title: "Другие наборы на кубе",
     blocks: [
       {
-        p: "Все остальные наборы «Алгоритмов» отрабатываются так же: F2L в каждом слоте, последний слот, CMLL, PLL и OLL одной рукой, наборы 2×2 и последние шаги 4×4 и 5×5. Набор выбирается пластиной внизу.",
+        p: "Все остальные наборы «Алгоритмов» отрабатываются так же: F2L в каждом слоте, последний слот, CMLL, PLL и OLL одной рукой, наборы 2×2 и последние шаги 4×4 и 5×5. Набор выбирается пластиной внизу. На 2×2 у EG-2 и Anti-CLL одни и те же случаи: можно выучить алгоритмы EG-2 или сыграть знакомый CLL и после него R2 F2 R2. Anti-CLL в среднем длиннее на два хода и на 0,2 с, а на S 4 и O 1 больше чем на полсекунды.",
       },
       ...ruCube,
     ],

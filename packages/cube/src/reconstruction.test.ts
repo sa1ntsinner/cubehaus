@@ -169,7 +169,11 @@ describe("step names", () => {
     expect(stepOf("крест")).toBe("cross");
     expect(stepOf("OLL + PLL")).toBe("OLL + PLL");
     expect(stepOf("locked up here")).toBeNull();
-    expect(stepName("xcross + 2nd pair", "ru")).toBe("xcross + 2-я пара");
+    expect(stepName("xcross + 2nd pair", "ru")).toBe("X-кросс + 2-я пара");
+    // As it is shown, as it used to be, and with the Russian letter.
+    for (const typed of ["X-кросс", "xcross", "х-кросс", "Х-Крест"])
+      expect(stepOf(typed)).toBe("xcross");
+    expect(stepOf("ХХ-кросс")).toBe("xxcross");
     expect(stepName("cross", "ru")).toBe("крест");
   });
   it("knows the subsets, the joint pairs and the pseudo steps solvers write", () => {

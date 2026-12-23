@@ -105,6 +105,8 @@ export function DbFailure({
             <button
               type="button"
               data-action="apply-update"
+              data-look="plate"
+              data-size="compact"
               onClick={updateNow}
             >
               {words.updateAction}
@@ -115,6 +117,8 @@ export function DbFailure({
             <button
               type="button"
               data-action="restore-latest-backup"
+              data-look="plate"
+              data-size="compact"
               aria-disabled={busy || undefined}
               onClick={() => {
                 if (!busy) restore(restoreLatest);
@@ -128,6 +132,8 @@ export function DbFailure({
               <button
                 type="button"
                 data-action="restore-backup-file"
+                data-look="plate"
+                data-size="compact"
                 aria-disabled={busy || undefined}
                 onClick={() => {
                   if (!busy) picker.current?.click();
@@ -153,7 +159,9 @@ export function DbFailure({
             <button
               type="button"
               data-action="save-readable"
-              data-quiet={restoreLatest || restoreFile ? "" : undefined}
+              data-look="plate"
+              data-size="compact"
+              data-tone={restoreLatest || restoreFile ? "quiet" : undefined}
               aria-disabled={busy || undefined}
               onClick={() => {
                 if (busy) return;

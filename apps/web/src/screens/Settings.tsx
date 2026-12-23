@@ -55,6 +55,7 @@ import {
   isTouchScreen,
   watchTouchPhone,
 } from "../input/touch-screen";
+import { dateFormat, plainYear } from "../intl";
 import { ACTIONS } from "../keys/actions";
 import { groupOf, KEY_GROUPS, shortTitle } from "../keys/groups";
 import { capsText, Keycaps } from "../keys/Keycaps";
@@ -1336,7 +1337,7 @@ export function Settings({
   // What stands on the screens: the parts of the timer, then the sets and trainers.
   const shownPage = (
     <>
-      <Group id="view">
+      <Group id="view" title={t.shownGroups.buttons}>
         {switchRow(
           "minimalToolbar",
           t.minimalToolbar,
@@ -1356,7 +1357,7 @@ export function Settings({
             ),
           )}
       </Group>
-      <Group id="marks">
+      <Group id="marks" title={t.shownGroups.timer}>
         {switchRow("recordCue", t.recordCue, values.recordCue, (on) =>
           set("recordCue", on),
         )}
@@ -1366,7 +1367,7 @@ export function Settings({
         )}
         {resetAveragesRow}
       </Group>
-      <Group id="set-menus">
+      <Group id="set-menus" title={t.shownGroups.practice}>
         {switchRow("algorithms", t.algorithmsRow, values.algorithms, (on) =>
           set("algorithms", on),
         )}
@@ -1795,7 +1796,7 @@ export function Settings({
                   words={words}
                 />
               )}
-              <Group id="view">
+              <Group id="view" title={t.shownGroups.buttons}>
                 {menuRow(
                   "layout",
                   t.layout,
@@ -2087,15 +2088,17 @@ function BackupSettings({
   // and its Copy now share one line on a 320 px phone.
   const when = (copy: BackupMeta) => {
     const at = new Date(copy.createdAt);
-    return at.toLocaleString(words.locale, {
-      day: "numeric",
-      month: "short",
-      ...(at.getFullYear() !== new Date().getFullYear() && {
-        year: "numeric",
+    return plainYear(
+      dateFormat(words.locale, {
+        day: "numeric",
+        month: "short",
+        ...(at.getFullYear() !== new Date().getFullYear() && {
+          year: "numeric",
+        }),
+        hour: "2-digit",
+        minute: "2-digit",
       }),
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    ).format(at);
   };
 
   useEffect(() => {

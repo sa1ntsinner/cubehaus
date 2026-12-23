@@ -1,10 +1,16 @@
 import { cubeState } from "@cubehaus/cube";
+import { antiAlg, antiMoves } from "./anti-cll";
+import SURVEY from "./candidates/survey.json";
+import { scoreExecution } from "./execution";
+import { fixedFrame } from "./family";
+import { joined } from "./joins";
 import { metricsOf } from "./metrics";
 import { inverse, simplify } from "./pair-state";
 import { isListed, publicMoves, rankedList } from "./rank";
 import { startOf } from "./start";
 import { applyTwo, facesOf, SOLVED, sameTwo, type Two } from "./two";
 import {
+  acrossOf,
   classesOf,
   composeTwo,
   inverseTwo,
@@ -15,9 +21,11 @@ import {
   type TwoSet,
   upright,
 } from "./two-cases";
+import { byName, cllName, diagName, shapeOfKey } from "./two-names";
 import { cllNote, layerKind, twoNoteRaw } from "./two-notes";
 import { distances, SOLVED_UP_TO_U, scrambleTo, solveTwo } from "./two-search";
 import type { TrainerCaseData } from "./types";
+import { layerFault } from "./written";
 
 /**
  * The 2×2 sets' shipped data, every algorithm and scramble from our own search
@@ -50,13 +58,27 @@ export function goalOf(set: TwoSet): readonly Two[] {
   );
 }
 
-const LABEL: Record<TwoSet, string> = {
-  "two-oll": "OLL",
-  "two-pbl": "PBL",
-  "two-cll": "CLL",
-  "two-adj": "Adj",
-  "two-diag": "Diag",
-};
+/** Each case's name, in the order the cases were built in. */
+function labelsOf(set: TwoSet, keys: readonly string[]): string[] {
+  if (set === "two-cll") return keys.map(cllName);
+  if (set === "two-diag") return keys.map(diagName);
+  const word = set === "two-oll" ? "OLL" : "PBL";
+  const count = new Map<string, number>();
+  return keys.map((key, i) => {
+    if (set !== "two-adj") return `${word} ${i + 1}`;
+    const shape = shapeOfKey(key);
+    const n = (count.get(shape) ?? 0) + 1;
+    count.set(shape, n);
+    return `${shape} ${n}`;
+  });
+}
+
+// What the surveyed lists print for the set, beside the public lists' first places.
+const surveyed = (set: TwoSet): string[] =>
+  (SURVEY as Record<string, { moves: string }[]>)[set]?.map((x) => x.moves) ??
+  [];
+/** A turn of the top at an algorithm's end solves nothing: the 2×2 is solved up to it. */
+const closed = (moves: string) => moves.replace(/( U['2]?)+$/, "");
 
 function seeded(seed: number) {
   let value = seed >>> 0;
@@ -81,6 +103,7 @@ type Ranked = {
   moves: string;
   auf: number;
   metrics: ReturnType<typeof metricsOf>;
+  aliases?: string[];
 };
 const byScore = (a: Ranked, b: Ranked) =>
   a.metrics.score - b.metrics.score ||
@@ -123,7 +146,7 @@ function drawMember(set: TwoSet, shown: Two, rng: () => number): Two {
 }
 
 export type BuiltTwo = {
-  set: TwoSet;
+  set: TwoSet | "two-anti";
   candidates: number;
   cases: (TrainerCaseData & { scrambles: string[] })[];
 };
@@ -176,6 +199,26 @@ export function buildTwo(
     const shown = best.shown;
     const id = `${set}-${stateKey(best.shown)}`;
     const targets = goalOf(set);
+    const known = new Set(publicMoves(id));
+    const printed: Ranked[] = [];
+    for (const word of surveyed(set)) {
+      // Some lists print an execution and the turns that undo its end in one line.
+      const moves = closed(joined(word));
+      if (known.has(moves) || layerFault(moves)) continue;
+      // Written with a turn of the whole cube or a wide turn: the same turns held still.
+      const flat = fixedFrame(moves).join(" ");
+      if (!/^[URFDLB2' ]+$/.test(flat)) continue;
+      const k = U_TURNS.findIndex((pre) => {
+        const end = upright(
+          applyTwo(shown, [pre, flat].filter(Boolean).join(" ")),
+        );
+        return targets.some((g) => sameTwo(g, end));
+      });
+      if (k < 0) continue;
+      known.add(moves);
+      printed.push({ moves, auf: k, metrics: metricsOf(moves) });
+      candidates++;
+    }
     for (const moves of publicMoves(id)) {
       const faces = facesOf(applyTwo(SOLVED, moves)),
         stickers = cubeState(2, moves);
@@ -197,11 +240,14 @@ export function buildTwo(
       shown: best.shown,
       keys,
       legacy: kept[0] as Ranked,
-      selection: rankedList(set, id, ranked, kept, 3, {
-        established: publicMoves(id)[0],
-        isPublic: isListed,
-        listLeads: true,
-      }),
+      selection: tidy(
+        rankedList(set, id, ranked, kept, 3, {
+          established: publicMoves(id)[0],
+          isPublic: isListed,
+          listLeads: true,
+        }),
+        printed,
+      ),
     };
   });
   // Our own order: fewer turns first, then the state.
@@ -237,8 +283,12 @@ export function buildTwo(
       : note;
   };
   const rng = seeded(set.length * 7919);
+  const labels = labelsOf(
+    set,
+    built.map((c) => stateKey(c.shown)),
+  );
   const cases = built.map((c, i) => {
-    const label = `${LABEL[set]} ${i + 1}`;
+    const label = labels[i] as string;
     const scrambles: string[] = [];
     for (let n = 0; n < 8; n++)
       scrambles.push(scrambleTo(exact, drawMember(set, c.shown, rng), rng()));
@@ -249,7 +299,11 @@ export function buildTwo(
         [U_TURNS[start.turns], ...Array(start.rotation).fill("U D'")].join(" "),
       );
       const back = inverse(start.moves);
-      if (sameTwo(applyTwo(SOLVED, back), wanted)) return a;
+      if (
+        /^[URFDLB2' ]+$/.test(back) &&
+        sameTwo(applyTwo(SOLVED, back), wanted)
+      )
+        return a;
       // An OLL solution may leave both layers permuted. Build the actual
       // picture from solved instead of assuming it only needs a final U.
       return {
@@ -279,7 +333,145 @@ export function buildTwo(
       scrambles,
     };
   });
+  if (cllLike) cases.sort((a, b) => byName(a.label, b.label));
   return { set, candidates, cases };
+}
+
+/**
+ * Adds what the surveyed lists print and puts it above what only our search found, and
+ * drops a closing turn of the top, which stays as the row's other spelling. The default
+ * stays first.
+ */
+function tidy(
+  { algs, retiredAlgs = [] }: { algs: Ranked[]; retiredAlgs?: Ranked[] },
+  printed: readonly Ranked[],
+) {
+  const [first, ...rest] = algs;
+  const cost = (a: Ranked) =>
+    scoreExecution(a.moves, { set: "two-cll" }).seconds;
+  const rows: Ranked[] = [];
+  for (const alg of [
+    first as Ranked,
+    ...[...rest.filter((a) => isListed(a.moves)), ...printed].sort(
+      (a, b) => cost(a) - cost(b),
+    ),
+    ...rest.filter((a) => !isListed(a.moves)),
+  ]) {
+    const moves = closed(alg.moves);
+    const same = rows.find((r) => r.moves === moves);
+    const spelt = moves === alg.moves ? [] : [alg.moves];
+    if (same) same.aliases = [...(same.aliases ?? []), ...spelt];
+    else
+      rows.push({
+        ...alg,
+        moves,
+        metrics: metricsOf(moves),
+        ...(spelt.length ? { aliases: spelt } : {}),
+      });
+  }
+  const listed = (moves: string) =>
+    rows.some((r) => r.moves === moves || r.aliases?.includes(moves));
+  const kept = retiredAlgs.filter((a) => !listed(a.moves));
+  return kept.length ? { algs: rows, retiredAlgs: kept } : { algs: rows };
+}
+
+/**
+ * Anti-CLL (anti-cll.ts): every EG-2 case again, solved with the algorithms of the CLL case
+ * one swap away, each in the order CLL lists it. The case is drawn as CLL's own is held, and
+ * both sets learn how much longer this way is.
+ */
+export function buildAnti(
+  cll: BuiltTwo,
+  diag: BuiltTwo,
+  exact: Uint8Array,
+): BuiltTwo {
+  const goal = goalOf("two-diag");
+  const classes = classesOf("two-diag");
+  const all = classes.map((keys) => statesOf("two-diag", keys));
+  const rng = seeded("two-anti".length * 7919);
+  const seconds = (moves: string) =>
+    scoreExecution(moves, { set: "two-diag" }).seconds;
+  const cases = diag.cases.map((twin) => {
+    const from = cll.cases.find((c) => c.label === twin.label);
+    const at = classes.findIndex((keys) => keys.includes(twin.state));
+    const shown = from
+      ? acrossOf(stateFromKey(from.state))
+      : stateFromKey(twin.state);
+    if (!classes[at]?.includes(stateKey(shown))) throw Error(twin.id);
+    const played = (alg: TrainerCaseData["algs"][number]) => {
+      const one = { ...antiAlg(alg), setup: "" };
+      const aliases = (alg.aliases ?? [])
+        .map(antiMoves)
+        .filter((moves) => moves !== one.moves);
+      const flat = fixedFrame(one.moves).join(" ");
+      const end = upright(
+        applyTwo(shown, [U_TURNS[one.auf], flat].filter(Boolean).join(" ")),
+      );
+      if (!goal.some((g) => sameTwo(g, end)))
+        throw Error(`${twin.id} ${one.moves}`);
+      const start = startOf(one, "whole");
+      const wanted = [
+        U_TURNS[start.turns],
+        ...Array(start.rotation).fill("U D'"),
+      ].join(" ");
+      const back = inverse(start.moves);
+      const { setup: _, ...rest } = one;
+      return {
+        ...rest,
+        ...(aliases.length ? { aliases } : {}),
+        ...(/^[URFDLB2' ]+$/.test(back) &&
+        sameTwo(applyTwo(SOLVED, back), applyTwo(shown, wanted))
+          ? {}
+          : {
+              setup: simplify(
+                [scrambleTo(exact, shown, 0), wanted].filter(Boolean).join(" "),
+              ),
+            }),
+      };
+    };
+    const unique = (list: ReturnType<typeof played>[]) =>
+      list.filter((a, i) => list.findIndex((b) => b.moves === a.moves) === i);
+    const algs = unique(
+      from
+        ? from.algs.map(played)
+        : twin.algs.map(({ moves, auf, metrics }) => ({ moves, auf, metrics })),
+    );
+    const retired = unique((from?.retiredAlgs ?? []).map(played)).filter(
+      (a) => !algs.some((b) => b.moves === a.moves),
+    );
+    const mine = algs[0]?.moves as string;
+    const theirs = twin.algs[0]?.moves as string;
+    const swap = {
+      cll: from?.id ?? null,
+      label: from?.label ?? null,
+      turns: metricsOf(mine).moves - metricsOf(theirs).moves,
+      seconds: Number((seconds(mine) - seconds(theirs)).toFixed(2)),
+    };
+    twin.swap = swap;
+    const note = cllNote(shown, all.filter((_, i) => i !== at).flat());
+    const scrambles: string[] = [];
+    for (let n = 0; n < 8; n++)
+      scrambles.push(
+        scrambleTo(exact, drawMember("two-diag", shown, rng), rng()),
+      );
+    return {
+      id: `two-anti-${twin.id.slice("two-diag-".length)}`,
+      label: twin.label,
+      group: twin.group,
+      state: stateKey(shown),
+      algs,
+      ...(retired.length ? { retiredAlgs: retired } : {}),
+      recognise: note ? { en: note.en, ru: note.ru } : null,
+      subsets: [],
+      swap,
+      scrambles,
+    };
+  });
+  return {
+    set: "two-anti",
+    candidates: cases.reduce((n, c) => n + c.algs.length, 0),
+    cases,
+  };
 }
 
 /** The case's group: how many top stickers face up (OLL), each layer's kind (PBL). */

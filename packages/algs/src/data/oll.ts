@@ -88,7 +88,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A dot; no corner up; bars of the top colour on the left and the right.",
-      "ru": "Точка; ни один угол не смотрит вверх; слева и справа полосы цвета верха."
+      "ru": "Точка; ни один угол не смотрит вверх; слева и справа полоски цвета верха."
     },
     "subsets": [],
     "retiredAlgs": [
@@ -280,7 +280,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A dot; no corner up; a bar of the top colour in front; the back left corner faces left.",
-      "ru": "Точка; ни один угол не смотрит вверх; спереди полоса цвета верха; задний левый угол смотрит влево."
+      "ru": "Точка; ни один угол не смотрит вверх; спереди полоска цвета верха; задний левый угол смотрит влево."
     },
     "subsets": [
       "2-look"
@@ -701,7 +701,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the right; one corner up, the front right; the back left corner faces the back.",
-      "ru": "Уголок спереди и справа; вверх смотрит только передний правый угол; задний левый угол смотрит назад."
+      "ru": "Галка спереди и справа; вверх смотрит только передний правый угол; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -807,7 +807,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the right; one corner up, the back right; the back left corner faces left.",
-      "ru": "Уголок сзади и справа; вверх смотрит только задний правый угол; задний левый угол смотрит влево."
+      "ru": "Галка сзади и справа; вверх смотрит только задний правый угол; задний левый угол смотрит влево."
     },
     "subsets": [],
     "retiredAlgs": [
@@ -929,7 +929,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; one corner up, the front left; the back left corner faces the back.",
-      "ru": "Уголок сзади и слева; вверх смотрит только передний левый угол; задний левый угол смотрит назад."
+      "ru": "Галка сзади и слева; вверх смотрит только передний левый угол; задний левый угол смотрит назад."
     },
     "subsets": [],
     "retiredAlgs": [
@@ -1048,7 +1048,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the left; one corner up, the back left; the back right corner faces the back.",
-      "ru": "Уголок спереди и слева; вверх смотрит только задний левый угол; задний правый угол смотрит назад."
+      "ru": "Галка спереди и слева; вверх смотрит только задний левый угол; задний правый угол смотрит назад."
     },
     "subsets": []
   },
@@ -1201,7 +1201,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; one corner up, the front right; the back left corner faces left.",
-      "ru": "Уголок сзади и слева; вверх смотрит только передний правый угол; задний левый угол смотрит влево."
+      "ru": "Галка сзади и слева; вверх смотрит только передний правый угол; задний левый угол смотрит влево."
     },
     "subsets": [],
     "retiredAlgs": [
@@ -1385,7 +1385,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the left; one corner up, the back right; the back left corner faces the back.",
-      "ru": "Уголок спереди и слева; вверх смотрит только задний правый угол; задний левый угол смотрит назад."
+      "ru": "Галка спереди и слева; вверх смотрит только задний правый угол; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -1532,7 +1532,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the right; one corner up, the front left; the back left corner faces the back.",
-      "ru": "Уголок спереди и справа; вверх смотрит только передний левый угол; задний левый угол смотрит назад."
+      "ru": "Галка спереди и справа; вверх смотрит только передний левый угол; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -1703,7 +1703,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the right; one corner up, the back left; the back right corner faces the back.",
-      "ru": "Уголок сзади и справа; вверх смотрит только задний левый угол; задний правый угол смотрит назад."
+      "ru": "Галка сзади и справа; вверх смотрит только задний левый угол; задний правый угол смотрит назад."
     },
     "subsets": []
   },
@@ -1837,7 +1837,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; one corner up, the front left; the back left corner faces the back.",
-      "ru": "Линия слева направо; вверх смотрит только передний левый угол; задний левый угол смотрит назад."
+      "ru": "Палка слева направо; вверх смотрит только передний левый угол; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -1951,7 +1951,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; one corner up, the front right; the back left corner faces left.",
-      "ru": "Линия слева направо; вверх смотрит только передний правый угол; задний левый угол смотрит влево."
+      "ru": "Палка слева направо; вверх смотрит только передний правый угол; задний левый угол смотрит влево."
     },
     "subsets": []
   },
@@ -2068,7 +2068,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; one corner up, the front right; the back left corner faces the back.",
-      "ru": "Линия слева направо; вверх смотрит только передний правый угол; задний левый угол смотрит назад."
+      "ru": "Палка слева направо; вверх смотрит только передний правый угол; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -2171,7 +2171,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; one corner up, the back right; the back left corner faces left.",
-      "ru": "Линия слева направо; вверх смотрит только задний правый угол; задний левый угол смотрит влево."
+      "ru": "Палка слева направо; вверх смотрит только задний правый угол; задний левый угол смотрит влево."
     },
     "subsets": []
   },
@@ -2436,7 +2436,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A dot; both right corners up; a bar of the top colour on the left.",
-      "ru": "Точка; вверх смотрят оба правых угла; слева полоса цвета верха."
+      "ru": "Точка; вверх смотрят оба правых угла; слева полоска цвета верха."
     },
     "subsets": [],
     "retiredAlgs": [
@@ -3758,7 +3758,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; all four corners up.",
-      "ru": "Уголок сзади и слева; все углы смотрят вверх."
+      "ru": "Галка сзади и слева; все углы смотрят вверх."
     },
     "subsets": []
   },
@@ -3906,7 +3906,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the left; both back corners up; the front left corner faces left.",
-      "ru": "Уголок спереди и слева; вверх смотрят оба задних угла; передний левый угол смотрит влево."
+      "ru": "Галка спереди и слева; вверх смотрят оба задних угла; передний левый угол смотрит влево."
     },
     "subsets": []
   },
@@ -4088,7 +4088,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; both front corners up; the back left corner faces left.",
-      "ru": "Уголок сзади и слева; вверх смотрят оба передних угла; задний левый угол смотрит влево."
+      "ru": "Галка сзади и слева; вверх смотрят оба передних угла; задний левый угол смотрит влево."
     },
     "subsets": []
   },
@@ -4225,7 +4225,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the right; both right corners up; the back left corner faces the back.",
-      "ru": "Уголок сзади и справа; вверх смотрят оба правых угла; задний левый угол смотрит назад."
+      "ru": "Галка сзади и справа; вверх смотрят оба правых угла; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -4390,7 +4390,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the right; both right corners up; the back left corner faces the back.",
-      "ru": "Уголок спереди и справа; вверх смотрят оба правых угла; задний левый угол смотрит назад."
+      "ru": "Галка спереди и справа; вверх смотрят оба правых угла; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -4524,7 +4524,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; both right corners up; the back left corner faces the back.",
-      "ru": "Линия слева направо; вверх смотрят оба правых угла; задний левый угол смотрит назад."
+      "ru": "Палка слева направо; вверх смотрят оба правых угла; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -4672,7 +4672,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from front to back; both right corners up; the back left corner faces the back.",
-      "ru": "Линия спереди назад; вверх смотрят оба правых угла; задний левый угол смотрит назад."
+      "ru": "Палка спереди назад; вверх смотрят оба правых угла; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -4784,7 +4784,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the right; two corners up across, the back left and the front right; the back right corner faces right.",
-      "ru": "Уголок спереди и справа; вверх смотрят задний левый и передний правый углы; задний правый угол смотрит вправо."
+      "ru": "Галка спереди и справа; вверх смотрят задний левый и передний правый углы; задний правый угол смотрит вправо."
     },
     "subsets": [],
     "retiredAlgs": [
@@ -4965,7 +4965,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; two corners up across, the back right and the front left; the back left corner faces left.",
-      "ru": "Уголок сзади и слева; вверх смотрят задний правый и передний левый углы; задний левый угол смотрит влево."
+      "ru": "Галка сзади и слева; вверх смотрят задний правый и передний левый углы; задний левый угол смотрит влево."
     },
     "subsets": []
   },
@@ -5068,7 +5068,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; two corners up across, the back left and the front right; the back right corner faces right.",
-      "ru": "Уголок сзади и слева; вверх смотрят задний левый и передний правый углы; задний правый угол смотрит вправо."
+      "ru": "Галка сзади и слева; вверх смотрят задний левый и передний правый углы; задний правый угол смотрит вправо."
     },
     "subsets": []
   },
@@ -5202,7 +5202,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; two corners up across, the back right and the front left; the back left corner faces the back.",
-      "ru": "Уголок сзади и слева; вверх смотрят задний правый и передний левый углы; задний левый угол смотрит назад."
+      "ru": "Галка сзади и слева; вверх смотрят задний правый и передний левый углы; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -5343,7 +5343,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; two corners up across, the back right and the front left.",
-      "ru": "Линия слева направо; вверх смотрят задний правый и передний левый углы."
+      "ru": "Палка слева направо; вверх смотрят задний правый и передний левый углы."
     },
     "subsets": []
   },
@@ -5464,7 +5464,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; two corners up across, the back left and the front right.",
-      "ru": "Линия слева направо; вверх смотрят задний левый и передний правый углы."
+      "ru": "Палка слева направо; вверх смотрят задний левый и передний правый углы."
     },
     "subsets": []
   },
@@ -5601,7 +5601,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; both front corners up; headlights of the top colour at the back.",
-      "ru": "Уголок сзади и слева; вверх смотрят оба передних угла; сзади фары цвета верха."
+      "ru": "Галка сзади и слева; вверх смотрят оба передних угла; сзади фары цвета верха."
     },
     "subsets": [],
     "retiredAlgs": [
@@ -5796,7 +5796,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the left; both back corners up; headlights of the top colour in front.",
-      "ru": "Уголок спереди и слева; вверх смотрят оба задних угла; спереди фары цвета верха."
+      "ru": "Галка спереди и слева; вверх смотрят оба задних угла; спереди фары цвета верха."
     },
     "subsets": []
   },
@@ -5916,7 +5916,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; both back corners up; a bar of the top colour in front.",
-      "ru": "Уголок сзади и слева; вверх смотрят оба задних угла; спереди полоса цвета верха."
+      "ru": "Галка сзади и слева; вверх смотрят оба задних угла; спереди полоска цвета верха."
     },
     "subsets": []
   },
@@ -6042,7 +6042,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the right; both right corners up; a bar of the top colour on the left.",
-      "ru": "Уголок спереди и справа; вверх смотрят оба правых угла; слева полоса цвета верха."
+      "ru": "Галка спереди и справа; вверх смотрят оба правых угла; слева полоска цвета верха."
     },
     "subsets": [
       "2-look"
@@ -6166,7 +6166,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; both right corners up; headlights of the top colour on the left.",
-      "ru": "Линия слева направо; вверх смотрят оба правых угла; слева фары цвета верха."
+      "ru": "Палка слева направо; вверх смотрят оба правых угла; слева фары цвета верха."
     },
     "subsets": [
       "2-look"
@@ -6285,7 +6285,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from front to back; both left corners up; a bar of the top colour on the right.",
-      "ru": "Линия спереди назад; вверх смотрят оба левых угла; справа полоса цвета верха."
+      "ru": "Палка спереди назад; вверх смотрят оба левых угла; справа полоска цвета верха."
     },
     "subsets": []
   },
@@ -6394,7 +6394,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; no corner up; headlights of the top colour at the back; the front left corner faces left.",
-      "ru": "Уголок сзади и слева; ни один угол не смотрит вверх; сзади фары цвета верха; передний левый угол смотрит влево."
+      "ru": "Галка сзади и слева; ни один угол не смотрит вверх; сзади фары цвета верха; передний левый угол смотрит влево."
     },
     "subsets": []
   },
@@ -6497,7 +6497,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the left; no corner up; headlights of the top colour on the left; the back right corner faces the back.",
-      "ru": "Уголок сзади и слева; ни один угол не смотрит вверх; слева фары цвета верха; задний правый угол смотрит назад."
+      "ru": "Галка сзади и слева; ни один угол не смотрит вверх; слева фары цвета верха; задний правый угол смотрит назад."
     },
     "subsets": []
   },
@@ -6631,7 +6631,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the right; no corner up; a bar of the top colour on the left; the back right corner faces the back.",
-      "ru": "Уголок сзади и справа; ни один угол не смотрит вверх; слева полоса цвета верха; задний правый угол смотрит назад."
+      "ru": "Галка сзади и справа; ни один угол не смотрит вверх; слева полоска цвета верха; задний правый угол смотрит назад."
     },
     "subsets": []
   },
@@ -6758,7 +6758,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the right; no corner up; a bar of the top colour on the left; the back right corner faces the back.",
-      "ru": "Уголок спереди и справа; ни один угол не смотрит вверх; слева полоса цвета верха; задний правый угол смотрит назад."
+      "ru": "Галка спереди и справа; ни один угол не смотрит вверх; слева полоска цвета верха; задний правый угол смотрит назад."
     },
     "subsets": []
   },
@@ -6865,7 +6865,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; no corner up; headlights of the top colour on the right; the back left corner faces the back.",
-      "ru": "Линия слева направо; ни один угол не смотрит вверх; справа фары цвета верха; задний левый угол смотрит назад."
+      "ru": "Палка слева направо; ни один угол не смотрит вверх; справа фары цвета верха; задний левый угол смотрит назад."
     },
     "subsets": []
   },
@@ -7030,7 +7030,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from front to back; no corner up; a bar of the top colour on the left; the back right corner faces the back.",
-      "ru": "Линия спереди назад; ни один угол не смотрит вверх; слева полоса цвета верха; задний правый угол смотрит назад."
+      "ru": "Палка спереди назад; ни один угол не смотрит вверх; слева полоска цвета верха; задний правый угол смотрит назад."
     },
     "subsets": [],
     "retiredAlgs": [
@@ -7156,7 +7156,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L in front and on the right; no corner up; headlights of the top colour on the right; a bar of the top colour on the left.",
-      "ru": "Уголок спереди и справа; ни один угол не смотрит вверх; справа фары цвета верха; слева полоса цвета верха."
+      "ru": "Галка спереди и справа; ни один угол не смотрит вверх; справа фары цвета верха; слева полоска цвета верха."
     },
     "subsets": []
   },
@@ -7262,7 +7262,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "An L at the back and on the right; no corner up; headlights of the top colour on the right; a bar of the top colour on the left.",
-      "ru": "Уголок сзади и справа; ни один угол не смотрит вверх; справа фары цвета верха; слева полоса цвета верха."
+      "ru": "Галка сзади и справа; ни один угол не смотрит вверх; справа фары цвета верха; слева полоска цвета верха."
     },
     "subsets": []
   },
@@ -7365,7 +7365,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; no corner up; bars of the top colour in front and at the back.",
-      "ru": "Линия слева направо; ни один угол не смотрит вверх; спереди и сзади полосы цвета верха."
+      "ru": "Палка слева направо; ни один угол не смотрит вверх; спереди и сзади полоски цвета верха."
     },
     "subsets": []
   },
@@ -7493,7 +7493,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; no corner up; headlights of the top colour on the left and the right.",
-      "ru": "Линия слева направо; ни один угол не смотрит вверх; слева и справа фары цвета верха."
+      "ru": "Палка слева направо; ни один угол не смотрит вверх; слева и справа фары цвета верха."
     },
     "subsets": []
   },
@@ -7610,7 +7610,7 @@ export const OLL: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A line from left to right; all four corners up.",
-      "ru": "Линия слева направо; все углы смотрят вверх."
+      "ru": "Палка слева направо; все углы смотрят вверх."
     },
     "subsets": []
   }

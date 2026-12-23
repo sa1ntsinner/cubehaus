@@ -1,4 +1,5 @@
 import {
+  antiMoves,
   LEAD_LIVE_AT,
   LIST_ORDER_LIVE_AT,
   LISTS_LIVE_AT,
@@ -8,11 +9,12 @@ import {
   SCORE_LIVE_AT,
   trainerSet,
 } from "@cubehaus/algs";
+import { metricsOf } from "@cubehaus/algs/base";
 import { describe, expect, it, test } from "vitest";
 import { texts } from "./text";
 import {
-  caseFigures,
   caseLabels,
+  caseNickname,
   chooseAlg,
   drillElapsed,
   drillStep,
@@ -28,11 +30,13 @@ import {
   otherAlgs,
   parseChoices,
   setOfSlot,
+  setWord,
   showCase,
   storedMember,
   storedSlot,
   unmeasured,
 } from "./train-state";
+import { withOwn } from "./trainers/algorithms";
 
 test("a picture drill records recognition and execution from input timestamps", () => {
   let s = showCase(true);
@@ -261,6 +265,7 @@ test("the set row stays short: F2L, last slot and the 2×2's top in one go each 
     "two-cll",
     "two-adj",
     "two-diag",
+    "two-anti",
   ]);
   // Each member is one word of the family's quiet choice, and reads back from storage.
   expect(memberOf("ls", "front")).toBe("ls-front");
@@ -271,7 +276,7 @@ test("the set row stays short: F2L, last slot and the 2×2's top in one go each 
   expect(storedMember("f2l", "left")).toBe("fl");
 });
 
-test("F2L reads in the learner's order, numbered 1 to 41 in it, in four groups", () => {
+test("F2L reads in its numbers' order, 1 to 41, in five groups", () => {
   for (const set of ["f2l", "f2l-left", "f2l-back", "f2l-back-left"] as const) {
     const labels = caseLabels(set, trainerSet(set));
     const groups = learnGroups(set);
@@ -286,9 +291,10 @@ test("F2L reads in the learner's order, numbered 1 to 41 in it, in four groups",
         .sort(),
     );
     expect(groups?.map((g) => g.en)).toEqual([
+      "Basic inserts",
       "Both on top",
-      "Edge in the slot",
       "Corner in the slot",
+      "Edge in the slot",
       "Both in the slot",
     ]);
   }
@@ -299,33 +305,67 @@ test("F2L reads in the learner's order, numbered 1 to 41 in it, in four groups",
   ).toBe("WV 2");
 });
 
-test("the 2×2's swapped bottoms are named in the interface's language, in the set row's words", () => {
-  for (const lang of ["en", "ru"] as const) {
-    const words = texts[lang].train.memberWords["two-cll"];
-    for (const [set, word] of [
-      ["two-adj", words.adj],
-      ["two-diag", words.diag],
-    ] as const) {
-      const labels = caseLabels(set, trainerSet(set), words);
-      const cases = trainerSet(set);
-      expect(cases.map((c) => labels.get(c.id))).toEqual(
-        cases.map((_, i) => `${word} ${i + 1}`),
-      );
-    }
-    // The solved bottom's cases keep CLL, as the set row's word says.
-    expect(
-      caseLabels("two-cll", trainerSet("two-cll"), words).get(
-        trainerSet("two-cll")[0]?.id ?? "",
-      ),
-    ).toBe("CLL 1");
+test("the 2×2's sets have the names cubers use, and one case one name in all of them", () => {
+  expect(["two-cll", "two-adj", "two-diag", "two-anti"].map(setWord)).toEqual([
+    "CLL",
+    "EG-1",
+    "EG-2",
+    "Anti-CLL",
+  ]);
+  for (const set of ["two-cll", "two-adj", "two-diag", "two-anti"] as const) {
+    const names = [...caseLabels(set, trainerSet(set)).values()];
+    expect(new Set(names).size).toBe(trainerSet(set).length);
+    for (const name of names) expect(name).toMatch(/^(T|L|S|AS|U|Pi|H|O) \d$/);
   }
-  expect(
-    caseLabels(
-      "two-adj",
-      trainerSet("two-adj"),
-      texts.ru.train.memberWords["two-cll"],
-    ).get(trainerSet("two-adj")[2]?.id ?? ""),
-  ).toBe("Сосед 3");
+  const sune = trainerSet("two-cll").find((c) => c.label === "AS 1");
+  expect(sune && caseNickname("two-cll", sune)).toBe("Antisune");
+});
+
+test("Anti-CLL plays the CLL algorithm a person chose, until they choose another there", () => {
+  const c = trainerSet("two-anti").find((c) => c.label === "S 5");
+  const cll = trainerSet("two-cll").find((c) => c.label === "S 5");
+  expect.assert(c && cll);
+  expect(c.swap?.cll).toBe(cll.id);
+  const second = cll.algs[1]?.moves as string;
+  const followed = { [`two-cll/${cll.id}`]: second };
+  expect(myAlg(c, {}, "two-anti")).toBe(c.algs[0]);
+  expect(myAlg(c, followed, "two-anti").moves).toBe(antiMoves(second));
+  // Choosing what it follows is no choice; the default then is one, and comes back off.
+  const key = `two-anti/${c.id}`;
+  const first = c.algs[0]?.moves as string;
+  expect(chooseAlg(followed, "two-anti", c, antiMoves(second))).toEqual(
+    followed,
+  );
+  const own = chooseAlg(followed, "two-anti", c, first);
+  expect(own[key]).toBe(first);
+  expect(myAlg(c, own, "two-anti")).toBe(c.algs[0]);
+  // A person's own CLL algorithm, with a turn of the cube in it, is played too.
+  const mine = {
+    set: "two-cll" as const,
+    caseId: cll.id,
+    moves: "R U' R' F R' F' R U",
+    auf: 0,
+  };
+  const [held] = withOwn([c], [{ ...mine, metrics: metricsOf(mine.moves) }]);
+  expect(held?.algs.some((a) => a.moves === antiMoves(mine.moves))).toBe(true);
+});
+
+test("a choice saved for the 2×2 under an older build still finds its algorithm", () => {
+  // The set's ids are as they were; a closing turn of the top is left out of the row now.
+  const was = "R2 U R' U' R2 U' R' U R U' R U2 R'";
+  expect(trainerSet("two-adj").every((c) => c.id.startsWith("two-adj-"))).toBe(
+    true,
+  );
+  const pi = trainerSet("two-diag").find((c) =>
+    c.algs[0]?.aliases?.some((a) => a.endsWith("F2 U2")),
+  );
+  const old = pi?.algs[0]?.aliases?.[0] ?? was;
+  expect.assert(pi);
+  expect(myAlg(pi, { [`two-diag/${pi.id}`]: old }, "two-diag")).toBe(
+    pi.algs[0],
+  );
+  expect(storedMember("two-cll", "diag")).toBe("diag");
+  expect(storedMember("two-cll", "anti")).toBe("anti");
 });
 
 test("a case whose main algorithm changed keeps the one chosen as mine, and lists the others", () => {
@@ -356,10 +396,11 @@ test("OLLCP stands under OLL, its cases named by their number in a group", () =>
     { id: "ollcp-a", label: "OLL 27-3" },
     { id: "ollcp-b", label: "OLL skip-2" },
   ] as never;
-  // The group with nothing to orient takes the interface's word, as the 2×2's bottoms do.
-  expect([
-    ...caseLabels("ollcp", cases, undefined, "Пропуск").values(),
-  ]).toEqual(["OLL 27-3", "Пропуск 2"]);
+  // The group with nothing to orient takes the interface's word.
+  expect([...caseLabels("ollcp", cases, "Скип").values()]).toEqual([
+    "OLL 27-3",
+    "Скип 2",
+  ]);
 });
 
 test("an OLLCP route names a group by its OLL case, 0 for the skip", () => {
@@ -386,44 +427,6 @@ test("L7: a case shown unasked, or left while the page was hidden, has no recogn
   h = drillStep(h, { type: "up", at: 20_000 + HOLD_MS });
   h = drillStep(h, { type: "down", at: 21_000 });
   expect(h.result?.recogMs).toBeNull();
-});
-
-describe("a case's own figures", () => {
-  const at = (
-    caseId: string,
-    execMs: number,
-    missed = false,
-    recogMs?: number,
-  ) => ({ caseId, execMs, missed, recogMs: recogMs ?? null, at: 0 }) as const;
-
-  it("say nothing before the first attempt", () => {
-    expect(caseFigures([at("b", 1000)], "a")).toBeNull();
-  });
-
-  it("count every attempt and time the clean ones", () => {
-    expect(
-      caseFigures(
-        [
-          at("a", 2000, false, 500),
-          at("a", 1500),
-          at("a", 900, true),
-          at("b", 100),
-          at("a", 2500, false, 700),
-        ],
-        "a",
-      ),
-    ).toEqual({ attempts: 4, mean: 2000, best: 1500, missed: 1, recog: 600 });
-  });
-
-  it("have no times when every attempt was missed", () => {
-    expect(caseFigures([at("a", 900, true)], "a")).toEqual({
-      attempts: 1,
-      mean: null,
-      best: null,
-      missed: 1,
-      recog: null,
-    });
-  });
 });
 
 test("the catalogue default is labelled only when another execution is in use", async () => {

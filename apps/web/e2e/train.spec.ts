@@ -314,8 +314,9 @@ test("on a phone, back from a case lands on its tile where the list was", async 
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/oll/learn");
+  // A dot: the dots are learnt last, so they stand at the end of the list.
   const tile = page.locator(
-    '[data-part="train-case-list"] li[data-case-id] button[aria-label="OLL 57"]',
+    '[data-part="train-case-list"] li[data-case-id] button[aria-label="OLL 1"]',
   );
   await tile.scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => window.scrollY);
@@ -428,12 +429,12 @@ test("F2L: the 41 cases from above each slot, each slot learnt and drilled on it
   await expect(
     action(page, "train-slot").filter({ hasText: "FR" }),
   ).toHaveAttribute("aria-pressed", "true");
-  // In a learner's order, numbered in it, grouped by the pair’s position.
+  // Under the numbers cubers use, grouped by the pair’s position.
   await expect(part(page, "train-group-name")).toHaveText([
-    "Paired",
-    "Separated",
-    "Edge in the slot",
+    "Basic inserts",
+    "Both on top",
     "Corner in the slot",
+    "Edge in the slot",
     "Both in the slot",
   ]);
   await expect(
@@ -637,10 +638,10 @@ test("the chooser of sets: each a picture, one press or a few keys away", async 
   };
   await open();
   // Every card is a picture, and all of them fit without scrolling.
-  await expect(sheet.locator('[data-action="train-set"]')).toHaveCount(25);
+  await expect(sheet.locator('[data-action="train-set"]')).toHaveCount(26);
   await expect(
     sheet.locator('[data-action="train-set"] [data-part="case-diagram"]'),
-  ).toHaveCount(25);
+  ).toHaveCount(26);
   expect(await sheet.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
   // The set in view is marked; the arrows go across and down from it.
   await expect(card("pll")).toHaveAttribute("aria-pressed", "true");
@@ -767,27 +768,27 @@ test("last slot: two inserts, each learnt, drilled and reviewed", async ({
   await expect(part(page, "train-case-list").locator("li")).toHaveCount(26);
 });
 
-test("the 2×2's top in one go: CLL with the bottom solved, swapped side by side or across", async ({
+test("the 2×2's top in one go: CLL, EG-1, EG-2 and Anti-CLL", async ({
   page,
 }) => {
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto("/#/train/two-cll/learn");
-  for (const route of ["two-diag", "two-adj"]) {
+  for (const route of ["two-diag", "two-anti", "two-adj"]) {
     await openSet(page, route);
     await expect(page).toHaveURL(new RegExp(`#/train/${route}/learn$`));
     await expect(part(page, "train-case-list").locator("li")).toHaveCount(43);
   }
   // A case shows both layers' sides and how to tell it.
-  await addCase(page, "Adj 1");
+  await addCase(page, "U 1");
   await expect(
     part(page, "train-case").locator('svg[data-shape="two-net"]'),
   ).toBeVisible();
   await expect(part(page, "train-recognise")).not.toBeEmpty();
-  // Adj 14 looks like Adj 1; Adj 2 does not come first among its look-alikes.
-  await addCase(page, "Adj 2");
-  await addCase(page, "Adj 14");
-  await reviewInOrder(page, ["Adj 1", "Adj 14", "Adj 2"]);
+  // U 3 looks like U 1; O 1 does not come first among its look-alikes.
+  await addCase(page, "O 1");
+  await addCase(page, "U 3");
+  await reviewInOrder(page, ["U 1", "U 3", "O 1"]);
   await drawFrom(page, "mine");
   await attempt(page);
   await page.keyboard.press("Space");
@@ -798,9 +799,46 @@ test("the 2×2's top in one go: CLL with the bottom solved, swapped side by side
   );
   await expect(part(page, "train-scramble")).toHaveText(/^[RUFLBD'2\s]+$/);
   await attempt(page);
-  await expect(part(page, "train-label")).toHaveText(/^Adj (1|2|14)$/);
+  await expect(part(page, "train-label")).toHaveText(/^(U 1|U 3|O 1)$/);
   await page.keyboard.press("Space");
   await drillBy(page, "picture");
+});
+
+test("Anti-CLL plays the CLL algorithm chosen for the case, and drills it", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(sessionButton(page)).toBeEnabled();
+  await page.goto("/#/train/two-cll/learn");
+  const open = (name: string) =>
+    part(page, "train-case-list")
+      .getByRole("button", { name, exact: true })
+      .click();
+  await open("U 1");
+  const second = action(page, "train-alg").nth(1);
+  const moves = await second.locator('[data-part="train-moves"]').innerText();
+  await second.click();
+  await page.goto("/#/train/two-anti/learn");
+  await addCase(page, "U 1");
+  // The state and, beside it, the CLL case it is played as.
+  await expect(part(page, "train-case-head").locator("svg")).toHaveCount(2);
+  await expect(part(page, "train-recognise")).toContainText(/Play CLL\sU\s1/);
+  const chosen = action(page, "train-alg").and(
+    page.locator('[aria-checked="true"], [aria-pressed="true"]'),
+  );
+  const start = moves.replace(/\s+/g, " ").trim().split(" ").slice(0, -1);
+  await expect(chosen.locator('[data-part="train-moves"]')).toContainText(
+    start.join(" "),
+  );
+  await action(page, "train-mode").filter({ hasText: "Drill" }).click();
+  await drawFrom(page, "mine");
+  await drillBy(page, "scramble");
+  await expect(part(page, "train-scramble")).toHaveAttribute(
+    "data-ready",
+    "true",
+  );
+  await attempt(page);
+  await expect(part(page, "train-label")).toHaveText("U 1");
 });
 
 test("a split drill times recognition and execution in one run, and Learn shows the case's figures", async ({
@@ -1221,7 +1259,7 @@ test("COLL lists six matching previews per shape and opens the actual case", {
     "T",
     "L",
     "Sune",
-    "Anti-Sune",
+    "Antisune",
     "U",
     "Pi",
     "H",
@@ -1299,4 +1337,63 @@ test("an F2L lesson keeps the slot and its search filters only matching cases", 
   await expect(
     part(page, "train-case-list").locator("li[data-learning]"),
   ).toHaveCount(1);
+});
+
+// The way to Algorithms taken while the history opens, its answers held back as on a slow
+// machine: the list was drawn from the store, taken away when the view said the database
+// is open, and drawn again.
+test("the list of cases, once drawn, stays while the history opens", async ({
+  page,
+}) => {
+  // The held answers alone take most of the usual limit on a slow machine.
+  test.setTimeout(60_000);
+  await enableAlgorithms(page);
+  await page.addInitScript(() => {
+    const seen = window as unknown as { answers: number; listGone: boolean };
+    seen.answers = 0;
+    seen.listGone = false;
+    let slow = false;
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (this: Worker, message: unknown) {
+      // The first thing read once the store is there: from here the opening is slow.
+      if (!slow && JSON.stringify(message)?.includes('"keymap.v1"')) {
+        slow = true;
+        location.hash = "#/train/pll/learn";
+      }
+      if (!slow) return post.call(this, message);
+      setTimeout(() => {
+        seen.answers++;
+        post.call(this, message);
+      }, 120);
+    } as typeof post;
+    let drawn = false;
+    new MutationObserver(() => {
+      const now = !!document.querySelector('[data-part="train-case-list"]');
+      if (drawn && !now) seen.listGone = true;
+      drawn = now;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+  await expect(
+    page.locator('[data-part="train-case-list"]').first(),
+  ).toBeVisible({ timeout: 20_000 });
+  // Open once nothing more is read.
+  let answers = -1;
+  await expect
+    .poll(
+      async () => {
+        const was = answers;
+        answers = await page.evaluate(
+          () => (window as unknown as { answers: number }).answers,
+        );
+        return answers > 0 && answers === was;
+      },
+      { intervals: [1000], timeout: 20_000 },
+    )
+    .toBe(true);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { listGone: boolean }).listGone,
+    ),
+  ).toBe(false);
 });

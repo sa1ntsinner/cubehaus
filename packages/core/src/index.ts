@@ -66,6 +66,7 @@ export {
 export {
   readSplitParts,
   type SplitPart,
+  shownParts,
   splitsFromCsTimer,
 } from "./splits";
 export {

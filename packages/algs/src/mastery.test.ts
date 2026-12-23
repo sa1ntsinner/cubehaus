@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { cleanFlags, DAY, masteryOf, poolToday, targetFor } from "./mastery";
+import {
+  cleanFlags,
+  DAY,
+  masteryOf,
+  poolToday,
+  targetFor,
+  usualMs,
+} from "./mastery";
 import type { AttemptLike } from "./schedule";
 
 // Today starts at day 100; an attempt `day` days ago at `n` minutes past its noon.
@@ -267,6 +274,19 @@ describe("the verdict", () => {
       done: true,
     });
   });
+});
+
+it("a case's usual time is the median of Results", () => {
+  const history = [
+    ...run(20, 9, 3000),
+    ...run(1, 7, 1900),
+    miss(0),
+    hit(0, 5000),
+    ...run(0, 4, 1700),
+    hit(0, 1800, 400),
+  ];
+  expect(usualMs(history, "t")).toBe(judge(history).medianMs);
+  expect(usualMs(history, "other")).toBeNull();
 });
 
 describe("a pool today", () => {

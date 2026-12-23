@@ -228,7 +228,11 @@ export function profileModel(
       const x = Math.floor(offset / 7) * CAL_PITCH;
       cells.push({ x, y: CAL_TOP + (offset % 7) * CAL_PITCH, level, day });
       if (day.endsWith("-01") && x - (months.at(-1)?.x ?? -99) >= 36)
-        months.push({ x, name: month.format(at).replace(".", "") });
+        // Three letters, as Progress writes them (`Sep`, `сен`).
+        months.push({
+          x,
+          name: month.format(at).replace(".", "").slice(0, 3),
+        });
     }
     calendar = {
       width: weeks * CAL_PITCH - (CAL_PITCH - CAL_CELL),

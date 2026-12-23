@@ -38,9 +38,12 @@ test("all indexed public alternatives still have their case and preferred execut
       ).toContain(moves[0]);
       continue;
     }
-    expect(MAIN_BEFORE_LIST_ORDER[id] ?? c?.algs[0]?.moves, id).toBe(
-      PICKED_LEADS[id] ?? moves[0],
-    );
+    const lead = c?.algs[0];
+    const listed = PICKED_LEADS[id] ?? moves[0];
+    // A 2×2's closing turn of the top is left out of the row, which keeps it as an alias.
+    if (listed && lead?.aliases?.includes(listed) && id.startsWith("two-"))
+      expect(listed.replace(/ U['2]?$/, ""), id).toBe(lead.moves);
+    else expect(MAIN_BEFORE_LIST_ORDER[id] ?? lead?.moves, id).toBe(listed);
     if (PICKED_LEADS[id])
       expect(
         c?.algs.some((a) => a.moves === moves[0]),

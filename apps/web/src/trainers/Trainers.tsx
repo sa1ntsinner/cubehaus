@@ -10,6 +10,7 @@ import {
 import type { AppView, createAppState } from "../app-state";
 import { backToTimer, depthHere, levelHere, replaceRoute } from "../navigation";
 import { Choice } from "../screens/Choice";
+import { setMarks } from "../screens/set-pictures";
 import { Tabs } from "../screens/Tabs";
 import type { Text } from "../text";
 import type { TrainSet } from "../train-state";
@@ -408,6 +409,14 @@ export function Trainers({
               data-action="tr-exercise"
               data-exercise={exercise}
               aria-label={t.exercise}
+              marks={
+                tab === "more"
+                  ? setMarks(
+                      exercises.map((each) => each.id as TrainSet),
+                      holdingFaces(view.settings.holding),
+                    )
+                  : undefined
+              }
               face={
                 <span data-part="choice-value">
                   {tab !== "cross" && tab !== "more" && tab !== "slow" && (

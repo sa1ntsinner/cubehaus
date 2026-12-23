@@ -1,6 +1,9 @@
 import type { Arrow } from "@cubehaus/algs";
 import "../design/case-diagram.css";
 
+/** The line of a hollow sticker, in stickers. */
+const LINE = 0.065;
+
 /** The top of the cube with its side stickers, as a cuber draws a last-layer case. */
 export function CaseDiagram({
   stickers,
@@ -9,7 +12,13 @@ export function CaseDiagram({
   faces,
   arrows,
   marks,
+  held,
 }: {
+  /**
+   * One-handed: the side of the cube that lies in the hand. Its layer is under the fingers,
+   * so its stickers are drawn hollow, in their own colours; the free side is solid.
+   */
+  held?: "left" | "right" | undefined;
   /**
    * Stickers spoken of (indices into `stickers`): every other sticker is quieted, 72 %
    * toward the body's colour, as the trainers mark pieces.
@@ -89,18 +98,27 @@ export function CaseDiagram({
       viewBox={`${1 - strip - gap} ${1 - strip - gap} ${3 + 2 * (strip + gap)} ${3 + 2 * (strip + gap)}`}
       aria-hidden="true"
     >
-      {cells.map((cell) => (
-        <rect
-          key={`${cell.x},${cell.y}`}
-          x={cell.x + gap / 2}
-          y={cell.y + gap / 2}
-          width={cell.w - gap}
-          height={cell.h - gap}
-          rx={0.12}
-          fill={quiet(cell.i, fill(cell.c))}
-          data-marked={marks?.has(cell.i) || undefined}
-        />
-      ))}
+      {cells.map((cell) => {
+        const colour = quiet(cell.i, fill(cell.c));
+        const hollow =
+          held === "left" ? cell.x < 2 : held === "right" && cell.x >= 3;
+        // The line lies inside the sticker's own edge, so hollow and solid ones align.
+        const inset = hollow ? (gap + LINE) / 2 : gap / 2;
+        return (
+          <rect
+            key={`${cell.x},${cell.y}`}
+            x={cell.x + inset}
+            y={cell.y + inset}
+            width={cell.w - 2 * inset}
+            height={cell.h - 2 * inset}
+            rx={hollow ? 0.12 - LINE / 2 : 0.12}
+            fill={hollow ? "none" : colour}
+            stroke={hollow ? colour : undefined}
+            strokeWidth={hollow ? LINE : undefined}
+            data-marked={marks?.has(cell.i) || undefined}
+          />
+        );
+      })}
       {arrows && arrows.length > 0 && (
         <g data-part="case-arrows" fill="var(--pz-body)">
           {arrows.map((arrow) => (
@@ -129,10 +147,13 @@ export function TwoDiagram({
   stickers,
   faces,
   orientationOnly = false,
+  arrow,
 }: {
   stickers: string;
   faces?: Record<string, string> | undefined;
   orientationOnly?: boolean;
+  /** Anti-CLL: two top corners across that change places (`acrossArrow`). */
+  arrow?: Arrow | null | undefined;
 }) {
   const paint = (face: string) => `var(--pz-${faces?.[face] ?? face})`;
   const fill = (letter: string) =>
@@ -199,6 +220,16 @@ export function TwoDiagram({
           fill={fill(cell.c)}
         />
       ))}
+      {arrow && (
+        // The arrow is laid out on a 3×3's top: the same face, two thirds the size.
+        <g
+          data-part="case-arrows"
+          fill="var(--pz-body)"
+          transform="translate(1 1) scale(0.6667) translate(-1 -1)"
+        >
+          <ArrowLine arrow={arrow} weight={3} />
+        </g>
+      )}
     </svg>
   );
 }
@@ -460,7 +491,8 @@ const centre = (place: number) => ({
  * stickers' centres at both ends. An arrow between two neighbouring corners runs close to
  * their side of the face, so it never crosses an edge piece's own arrow.
  */
-function ArrowLine({ arrow }: { arrow: Arrow }) {
+/** `weight` thickens it where the top is a small part of the drawing (a 2×2's both layers). */
+function ArrowLine({ arrow, weight = 1 }: { arrow: Arrow; weight?: number }) {
   let a = centre(arrow.from);
   let b = centre(arrow.to);
   if (arrow.piece === "corner" && (a.x === b.x || a.y === b.y)) {
@@ -479,8 +511,8 @@ function ArrowLine({ arrow }: { arrow: Arrow }) {
   const ux = (b.x - a.x) / length;
   const uy = (b.y - a.y) / length;
   const inset = 0.2;
-  const head = 0.24;
-  const wing = 0.11;
+  const head = 0.24 * weight;
+  const wing = 0.11 * weight;
   const tip = { x: b.x - ux * inset, y: b.y - uy * inset };
   const tail = { x: a.x + ux * inset, y: a.y + uy * inset };
   const headAt = (p: { x: number; y: number }, sx: number, sy: number) => {
@@ -500,8 +532,8 @@ function ArrowLine({ arrow }: { arrow: Arrow }) {
         x2={end.x}
         y2={end.y}
         stroke="var(--pz-body)"
-        strokeWidth={0.065}
-        strokeLinecap="round"
+        strokeWidth={0.065 * weight}
+        strokeLinecap={weight > 1 ? "butt" : "round"}
       />
       <polygon points={headAt(tip, ux, uy)} />
       {arrow.both && <polygon points={headAt(tail, -ux, -uy)} />}

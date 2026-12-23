@@ -99,6 +99,26 @@ export function cleanFlags(attempts: readonly AttemptLike[]): boolean[] {
   );
 }
 
+/**
+ * A case's usual time: the median of its last twelve clean attempts, the one figure
+ * wherever a case's time is said (Results, its page); null with none.
+ */
+export function usualMs(
+  attempts: readonly AttemptLike[],
+  caseId: string,
+): number | null {
+  const own = attempts
+    .filter((a) => a.caseId === caseId)
+    .sort((a, b) => a.at - b.at);
+  const flags = cleanFlags(own);
+  return median(
+    own
+      .filter((_, i) => flags[i])
+      .slice(-WINDOW)
+      .map((a) => a.execMs),
+  );
+}
+
 /** Clean attempts counted at the end of one day's attempts, toward `target`. */
 function counted(
   day: readonly { missed: boolean; clean: boolean }[],

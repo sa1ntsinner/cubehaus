@@ -9,7 +9,7 @@ import { stickersOf } from "@cubehaus/scramble/last-layer";
 import { fromKey, turnAfter } from "@cubehaus/scramble/last-layer-state";
 import { bigShape, bigSize, turnBig } from "./big-picture";
 import { applyTwo, twoStickers } from "./two";
-import { stateFromKey } from "./two-cases";
+import { acrossOf, stateFromKey } from "./two-cases";
 import type { TrainerCaseData } from "./types";
 
 /** The F2L slot a case or set id stands for, or null for a last-layer one. */
@@ -121,7 +121,7 @@ export function pictureOf(
         stateFromKey(c.state),
         `${["", "U", "U2", "U'"][n] as string}${y}`.trim(),
       ),
-      /^two-(pbl|adj|diag)-/.test(c.id),
+      /^two-(pbl|adj|diag|anti)-/.test(c.id),
     );
   }
   if (c.pictures) return turnPicture(c.pictures.top, turns);
@@ -155,4 +155,22 @@ export function turnPicture(picture: string, turns: number): string {
     p = turned + row(1) + row(2) + row(3) + row(0);
   }
   return p;
+}
+
+/**
+ * Anti-CLL: the CLL case a case is played as, turned as its picture is. The bottom is solved
+ * in it, so it is drawn as CLL's own cases are.
+ */
+export function cllPicture(
+  c: Pick<TrainerCaseData, "state">,
+  turns = 0,
+  rotation = 0,
+): string {
+  const n = (((turns + rotation) % 4) + 4) % 4;
+  return twoStickers(
+    applyTwo(
+      acrossOf(stateFromKey(c.state)),
+      ["", "U", "U2", "U'"][n] as string,
+    ),
+  );
 }

@@ -5,7 +5,7 @@
 const en = {
   title: "Competition",
   start: "Start",
-  event: "Puzzle",
+  event: "Event",
   round: (n: number) => `Round ${n}`,
   roundOf: (n: number, all: number) => `Round ${n} of ${all}`,
   rounds: "Rounds",
@@ -41,7 +41,7 @@ type Words = typeof en;
 const ru: Words = {
   title: "Соревнование",
   start: "Начать",
-  event: "Головоломка",
+  event: "Дисциплина",
   round: (n) => `Раунд ${n}`,
   roundOf: (n, all) => `Раунд ${n} из ${all}`,
   rounds: "Раунды",

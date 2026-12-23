@@ -15,6 +15,7 @@ export const MORE_SETS: readonly TrainSet[] = [
   "two-cll",
   "two-adj",
   "two-diag",
+  "two-anti",
   "four-parity",
   "four-l2c",
   "four-l2e",

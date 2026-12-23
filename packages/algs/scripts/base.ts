@@ -192,6 +192,16 @@ for (const set of sets) {
           ).ok;
         if (!ok) throw Error(`${c.id} ${m}`);
         add(row, m, a.auf, !c.algs.includes(a), "catalogue");
+        const v = row.families
+          .flatMap((f) => f.variants)
+          .find((v) => v.moves === m);
+        // An old spelling with a closing turn of the top finds the row without it.
+        if (v && a.aliases?.length)
+          v.aliases = a.aliases.map((moves) => ({
+            moves,
+            auf: a.auf,
+            source: "catalogue" as const,
+          }));
       }
     }
     for (const { word, source } of [...outside(size(set)), ...selected(set)]) {

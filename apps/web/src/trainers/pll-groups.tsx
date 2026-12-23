@@ -3,10 +3,12 @@ import {
   PLL_GROUP_IDS,
   type PllGroup,
 } from "@cubehaus/algs/pll-tree";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { AppView } from "../app-state";
 import { replaceRoute } from "../navigation";
 import { Choice } from "../screens/Choice";
+import { pllGroupMarks } from "./group-pictures";
 import { groupFigures, LOG } from "./log";
 import { giveKeysBack } from "./Round";
 import { type App, useAttempts, useStored } from "./shared";
@@ -81,9 +83,12 @@ export function PllGroupMenu({
   t,
   value,
   learned,
+  faces,
   onChange,
 }: {
   t: TrainerWords;
+  /** The colours as the person holds the cube, for the groups' pictures. */
+  faces: Record<string, string>;
   value: PllChoice;
   learned: ReadonlyMap<PllGroup, boolean>;
   onChange(next: PllChoice): void;
@@ -94,6 +99,7 @@ export function PllGroupMenu({
       data-look="menu"
       data-action="tr-pll-group"
       aria-label={t.tree.groupsLabel}
+      marks={pllGroupMarks(faces)}
       title={t.tree.groupsLabel}
       onChange={(next) => {
         if (!isPllChoice(next)) return;
@@ -127,6 +133,12 @@ export function LearnedGroupMenu({
 }) {
   const learned = useLearnedGroups(app, view);
   return (
-    <PllGroupMenu t={t} value={value} learned={learned} onChange={onChange} />
+    <PllGroupMenu
+      t={t}
+      value={value}
+      learned={learned}
+      faces={holdingFaces(view.settings.holding)}
+      onChange={onChange}
+    />
   );
 }

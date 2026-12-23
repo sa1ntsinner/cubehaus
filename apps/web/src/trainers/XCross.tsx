@@ -780,6 +780,9 @@ export function XCross({ app, view, t }: TrainerProps) {
             data-size="compact"
             data-action="tr-cross"
             aria-label={t.x.cross}
+            marks={Object.fromEntries(
+              FACES.map((face) => [face, <Swatch key={face} face={face} />]),
+            )}
             onChange={(next) => setCross(next as CrossChoice)}
           >
             {FACES.map((face) => (

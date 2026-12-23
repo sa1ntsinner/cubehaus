@@ -129,3 +129,41 @@ export function pllArrows(picture: string): Arrow[] {
   }
   return out;
 }
+
+/** A 2×2 picture's top corners: the place as above, then its two side stickers. */
+const TWO_CORNERS: readonly [number, number, number][] = [
+  [0, 9, 10],
+  [2, 8, 7],
+  [6, 4, 11],
+  [8, 5, 6],
+];
+
+/**
+ * Anti-CLL's arrow: the two top corners whose swap, with the bottom's own, makes the CLL case
+ * the picture is played as. The pieces across from each other at home are two pairs, and
+ * swapping either gives the same case a half turn apart; the pair standing across is drawn,
+ * the back left corner's where both do, none where neither does.
+ */
+export function acrossArrow(picture: string): Arrow | null {
+  const homes = TWO_CORNERS.map(([at, a, b]) => {
+    // A turned corner shows the top's colour on a side; its third colour is on the top.
+    const [up] = [picture[at === 0 ? 0 : at === 2 ? 1 : at === 6 ? 2 : 3]];
+    const sides = [up, picture[a], picture[b]].filter((x) => x !== "U");
+    return { at, home: sides.sort().join("") };
+  });
+  const across: Record<string, string> = {
+    FR: "BL",
+    BL: "FR",
+    FL: "BR",
+    BR: "FL",
+  };
+  for (const [from, to] of [
+    [0, 8],
+    [2, 6],
+  ] as const) {
+    const a = homes.find((h) => h.at === from)?.home ?? "";
+    const b = homes.find((h) => h.at === to)?.home;
+    if (across[a] === b) return { piece: "corner", from, to, both: true };
+  }
+  return null;
+}

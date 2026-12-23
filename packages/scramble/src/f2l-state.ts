@@ -23,7 +23,6 @@ export type F2lGroup = "top" | "edge" | "corner" | "slot";
 export type F2lCase = {
   id: string;
   key: string;
-  label: string;
   group: F2lGroup;
 };
 
@@ -70,7 +69,7 @@ export function groupOf(state: F2lState): F2lGroup {
 
 const GROUPS: readonly F2lGroup[] = ["top", "edge", "corner", "slot"];
 
-/** The 41 cases, ids `f2l-` and the key, labelled `F2L 1` to `F2L 41` in our own order. */
+/** The 41 cases, ids `f2l-` and the key. Their numbers are in algs (f2l-order.ts). */
 export const F2L_CASES: readonly F2lCase[] = (() => {
   const keys = new Set<string>();
   for (const corner of [0, 1, 2, 3, 4])
@@ -85,10 +84,9 @@ export const F2L_CASES: readonly F2lCase[] = (() => {
       GROUPS.indexOf(groupOf(f2lState(a))) -
         GROUPS.indexOf(groupOf(f2lState(b))) || a.localeCompare(b),
   );
-  return sorted.map((key, i) => ({
+  return sorted.map((key) => ({
     id: `f2l-${key}`,
     key,
-    label: `F2L ${i + 1}`,
     group: groupOf(f2lState(key)),
   }));
 })();

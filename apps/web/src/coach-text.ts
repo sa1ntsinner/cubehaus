@@ -95,7 +95,7 @@ const en: CoachWords = {
   title: "Patterns",
   few: (least, solves, sittings) =>
     solves < least.solves
-      ? `Patterns need ${least.solves} solves. This period has ${solves}.`
+      ? `Patterns need ${least.solves} solves without a DNF. This period has ${solves}.`
       : `Patterns need ${least.sittings} sittings of 5 solves or more. This period has ${sittings}.`,
   nothing: "No pattern stands out from the noise in these solves.",
   short(found, { time }) {
@@ -287,7 +287,7 @@ const ru: CoachWords = {
   title: "Закономерности",
   few: (least, solves, sittings) =>
     solves < least.solves
-      ? `Для закономерностей нужно ${least.solves} сборок. В этом периоде ${solves}.`
+      ? `Для закономерностей нужно ${least.solves} сборок без DNF. В этом периоде ${solves}.`
       : `Для закономерностей нужно ${least.sittings} подходов от 5 сборок. В этом периоде ${sittings}.`,
   nothing: "В этих сборках ничего не выделяется на фоне шума.",
   short(found, { time }) {

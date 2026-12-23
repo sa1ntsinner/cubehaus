@@ -129,15 +129,17 @@
 
 [data-part="profile-view"] h2 {
   margin: 48px 0 12px;
-  color: var(--dim);
-  font-size: 15px;
+  color: var(--ink);
+  font-size: 17px;
   font-weight: 600;
   line-height: 1.3;
 }
 
 /* Bests, and the barriers that fell: a line a puzzle, a column a stat, the figures
-   ending on one edge. */
+   ending on one edge. The columns are of one width, so the two tables stand on the same
+   edges, whatever each has in them. */
 [data-part="profile-view"] table {
+  table-layout: fixed;
   width: 100%;
   border-collapse: collapse;
   font-size: 19px;
@@ -155,14 +157,16 @@
 }
 [data-part="profile-view"] thead th {
   height: 24px;
-  color: var(--gutter);
+  color: var(--dim);
   font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   font-size: 13px;
 }
+[data-part="profile-view"] thead td {
+  width: 72px;
+}
 [data-part="profile-view"] tbody th {
-  width: 1%;
   padding: 0 12px 0 0;
   color: var(--dim);
   font-size: 16px;
@@ -200,7 +204,7 @@
 }
 [data-part="profile-achievements"] time {
   flex: none;
-  color: var(--gutter);
+  color: var(--dim);
   font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
   font-size: 13px;
@@ -220,21 +224,22 @@
   width: 634px;
   height: 96px;
 }
+/* The days of Progress, in its own four strengths of the ink (progress.css). */
 [data-part="profile-calendar"] rect {
   rx: 2.5px;
   fill: var(--line);
 }
 [data-part="profile-calendar"] rect[data-level="1"] {
-  fill: color-mix(in oklab, var(--pb) 32%, var(--line));
+  fill: color-mix(in oklab, var(--ink) 22%, var(--line));
 }
 [data-part="profile-calendar"] rect[data-level="2"] {
-  fill: color-mix(in oklab, var(--pb) 54%, var(--line));
+  fill: color-mix(in oklab, var(--ink) 38%, var(--line));
 }
 [data-part="profile-calendar"] rect[data-level="3"] {
-  fill: color-mix(in oklab, var(--pb) 76%, var(--line));
+  fill: color-mix(in oklab, var(--ink) 56%, var(--line));
 }
 [data-part="profile-calendar"] rect[data-level="4"] {
-  fill: var(--pb);
+  fill: color-mix(in oklab, var(--ink) 76%, var(--line));
 }
 [data-part="profile-calendar"] text {
   fill: var(--gutter);
@@ -244,6 +249,13 @@
   font-weight: 500;
 }
 
+/* With the room for all of it the year runs from edge to edge of the column. */
+@media (min-width: 700px) {
+  [data-part="profile-calendar"] {
+    flex: 1 1 auto;
+    height: auto;
+  }
+}
 @media (max-width: 699px) {
   [data-part="profile-photo"] {
     width: 88px;
@@ -270,7 +282,10 @@
     font-size: 17px;
   }
   [data-part="profile-view"] table :is(th, td) {
-    padding-left: 6px;
+    padding-left: 4px;
+  }
+  [data-part="profile-view"] thead td {
+    width: 48px;
   }
   [data-part="profile-view"] tbody th {
     padding-right: 2px;
@@ -287,6 +302,15 @@
   }
   [data-part="profile-achievements"] li {
     font-size: 16px;
+  }
+}
+/* The narrowest phones: four columns of `4:06.36` keep a step between them. */
+@media (max-width: 359px) {
+  [data-part="profile-view"] table {
+    font-size: 15px;
+  }
+  [data-part="profile-view"] [data-part="profile-barriers"] tbody td {
+    font-size: 13px;
   }
 }
 @media (forced-colors: active) {

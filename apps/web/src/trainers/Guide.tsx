@@ -6,6 +6,7 @@ import {
 } from "@cubehaus/algs/trainer";
 import { holdingFaces } from "@cubehaus/cube/holding";
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
+import { groupName } from "../catalogue";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { type Block, GUIDES } from "./guides";
 import { SideView } from "./SideView";
@@ -126,7 +127,7 @@ export function Guide({
       <div key={index} data-part="tr-table" data-table="oll">
         {OLL_GROUPS.map((group) => (
           <section key={group}>
-            <h4>{t.look.group[group]}</h4>
+            <h4>{groupName("oll", group, language === "ru")}</h4>
             <ul>
               {cases
                 .filter((c) => c.group === group)

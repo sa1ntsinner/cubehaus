@@ -5,7 +5,7 @@ import type { TrainerCaseData } from "../types";
 export const F2L: readonly TrainerCaseData[] = [
   {
     "id": "f2l-0000",
-    "label": "F2L 1",
+    "label": "F2L 23",
     "group": "top",
     "state": "2020",
     "algs": [
@@ -665,7 +665,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0001",
-    "label": "F2L 2",
+    "label": "F2L 18",
     "group": "top",
     "state": "0001",
     "algs": [
@@ -1187,7 +1187,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0010",
-    "label": "F2L 3",
+    "label": "F2L 17",
     "group": "top",
     "state": "0010",
     "algs": [
@@ -1485,7 +1485,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0011",
-    "label": "F2L 4",
+    "label": "F2L 24",
     "group": "top",
     "state": "2031",
     "algs": [
@@ -2469,7 +2469,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0020",
-    "label": "F2L 5",
+    "label": "F2L 19",
     "group": "top",
     "state": "3010",
     "algs": [
@@ -2813,7 +2813,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0021",
-    "label": "F2L 6",
+    "label": "F2L 22",
     "group": "top",
     "state": "2001",
     "algs": [
@@ -3537,7 +3537,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0030",
-    "label": "F2L 7",
+    "label": "F2L 21",
     "group": "top",
     "state": "2010",
     "algs": [
@@ -4126,7 +4126,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0031",
-    "label": "F2L 8",
+    "label": "F2L 20",
     "group": "top",
     "state": "1001",
     "algs": [
@@ -4826,7 +4826,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0100",
-    "label": "F2L 9",
+    "label": "F2L 12",
     "group": "top",
     "state": "0100",
     "algs": [
@@ -5165,7 +5165,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0101",
-    "label": "F2L 10",
+    "label": "F2L 2",
     "group": "top",
     "state": "1111",
     "algs": [
@@ -5843,7 +5843,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0110",
-    "label": "F2L 11",
+    "label": "F2L 14",
     "group": "top",
     "state": "1120",
     "algs": [
@@ -6254,7 +6254,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0111",
-    "label": "F2L 12",
+    "label": "F2L 16",
     "group": "top",
     "state": "0111",
     "algs": [
@@ -7458,7 +7458,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0120",
-    "label": "F2L 13",
+    "label": "F2L 4",
     "group": "top",
     "state": "0120",
     "algs": [
@@ -7937,7 +7937,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0121",
-    "label": "F2L 14",
+    "label": "F2L 8",
     "group": "top",
     "state": "3111",
     "algs": [
@@ -8645,7 +8645,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0130",
-    "label": "F2L 15",
+    "label": "F2L 10",
     "group": "top",
     "state": "1100",
     "algs": [
@@ -9049,7 +9049,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0131",
-    "label": "F2L 16",
+    "label": "F2L 6",
     "group": "top",
     "state": "3121",
     "algs": [
@@ -9683,7 +9683,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0200",
-    "label": "F2L 17",
+    "label": "F2L 15",
     "group": "top",
     "state": "0200",
     "algs": [
@@ -10614,7 +10614,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0201",
-    "label": "F2L 18",
+    "label": "F2L 13",
     "group": "top",
     "state": "3231",
     "algs": [
@@ -11198,7 +11198,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0210",
-    "label": "F2L 19",
+    "label": "F2L 1",
     "group": "top",
     "state": "3200",
     "algs": [
@@ -11759,7 +11759,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0211",
-    "label": "F2L 20",
+    "label": "F2L 11",
     "group": "top",
     "state": "0211",
     "algs": [
@@ -12500,7 +12500,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0220",
-    "label": "F2L 21",
+    "label": "F2L 5",
     "group": "top",
     "state": "1230",
     "algs": [
@@ -12969,7 +12969,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0221",
-    "label": "F2L 22",
+    "label": "F2L 9",
     "group": "top",
     "state": "2201",
     "algs": [
@@ -13476,7 +13476,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0230",
-    "label": "F2L 23",
+    "label": "F2L 7",
     "group": "top",
     "state": "1200",
     "algs": [
@@ -13899,7 +13899,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0231",
-    "label": "F2L 24",
+    "label": "F2L 3",
     "group": "top",
     "state": "0231",
     "algs": [
@@ -14366,7 +14366,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0080",
-    "label": "F2L 25",
+    "label": "F2L 32",
     "group": "edge",
     "state": "0080",
     "algs": [
@@ -15003,7 +15003,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0081",
-    "label": "F2L 26",
+    "label": "F2L 31",
     "group": "edge",
     "state": "0081",
     "algs": [
@@ -15806,7 +15806,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0180",
-    "label": "F2L 27",
+    "label": "F2L 34",
     "group": "edge",
     "state": "3180",
     "algs": [
@@ -16219,7 +16219,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0181",
-    "label": "F2L 28",
+    "label": "F2L 36",
     "group": "edge",
     "state": "2181",
     "algs": [
@@ -17085,7 +17085,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0280",
-    "label": "F2L 29",
+    "label": "F2L 33",
     "group": "edge",
     "state": "1280",
     "algs": [
@@ -17608,7 +17608,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-0281",
-    "label": "F2L 30",
+    "label": "F2L 35",
     "group": "edge",
     "state": "1281",
     "algs": [
@@ -18364,7 +18364,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-4000",
-    "label": "F2L 31",
+    "label": "F2L 25",
     "group": "corner",
     "state": "4020",
     "algs": [
@@ -19422,7 +19422,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-4001",
-    "label": "F2L 32",
+    "label": "F2L 26",
     "group": "corner",
     "state": "4031",
     "algs": [
@@ -20255,7 +20255,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-4100",
-    "label": "F2L 33",
+    "label": "F2L 27",
     "group": "corner",
     "state": "4110",
     "algs": [
@@ -20832,7 +20832,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-4101",
-    "label": "F2L 34",
+    "label": "F2L 29",
     "group": "corner",
     "state": "4121",
     "algs": [
@@ -21359,7 +21359,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-4200",
-    "label": "F2L 35",
+    "label": "F2L 30",
     "group": "corner",
     "state": "4210",
     "algs": [
@@ -21832,7 +21832,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-4201",
-    "label": "F2L 36",
+    "label": "F2L 28",
     "group": "corner",
     "state": "4201",
     "algs": [
@@ -23670,7 +23670,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-4181",
-    "label": "F2L 39",
+    "label": "F2L 40",
     "group": "slot",
     "state": "4181",
     "algs": [
@@ -24389,7 +24389,7 @@ export const F2L: readonly TrainerCaseData[] = [
   },
   {
     "id": "f2l-4280",
-    "label": "F2L 40",
+    "label": "F2L 39",
     "group": "slot",
     "state": "4280",
     "algs": [

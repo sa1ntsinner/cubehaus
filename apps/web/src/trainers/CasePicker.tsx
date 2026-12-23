@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { keepFocusInside } from "../input/tab-loop";
-import { matchPair, speedNumber } from "../pair-search";
+import { matchPair } from "../pair-search";
 import { Back } from "../screens/Back";
 import "../design/sheet.css";
 import "./case-picker.css";
@@ -61,7 +61,6 @@ export type PickerWords = {
   states: Record<CaseState, string>;
   show: string;
   hide: string;
-  groups: Record<string, string>;
 };
 
 /** A set's cases in its own groups, in the set's order. */
@@ -69,7 +68,7 @@ export function groupsOf<
   C extends { id: string; label: string; group: string },
 >(
   cases: readonly C[],
-  words: PickerWords,
+  name: (group: string) => string,
   labels?: ReadonlyMap<string, string>,
   picture?: (c: C) => ReactNode,
 ): PickGroup[] {
@@ -80,7 +79,7 @@ export function groupsOf<
       groups
         .set(c.group, {
           id: c.group,
-          name: words.groups[c.group] ?? c.group,
+          name: name(c.group),
           cases: [],
         })
         .get(c.group);
@@ -260,10 +259,6 @@ export function filterGroups(
         return [];
       const visible = {
         ...row,
-        label:
-          number && /\d/.test(query)
-            ? `${row.label} · SCDB ${speedNumber(Number(number))}`
-            : row.label,
         heading: pending,
       };
       pending = undefined;

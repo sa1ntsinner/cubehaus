@@ -1,5 +1,6 @@
 import { eventInfo, type Solve } from "@cubehaus/core";
 import { countMoves, parseReconstruction } from "@cubehaus/cube";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   useEffect,
@@ -27,6 +28,7 @@ import { Drawing, useDrawing } from "../scramble/Picture.tsx";
 import type { Text } from "../text";
 import { Choice } from "./Choice";
 import { formatFileResult } from "./file-result";
+import { eventMarks } from "./PuzzleGlyph";
 import { ReconEditor, ReconSummary } from "./Reconstruction";
 import { ShareButton } from "./ShareButton";
 import { Moves } from "./Timer";
@@ -242,6 +244,13 @@ export function OwnRecon({
         ? words.own.needTime
         : null;
   const cube = CUBES[state.size] ?? "333";
+  const pictures = eventMarks(
+    Object.values(CUBES),
+    holdingFaces(view.settings.holding),
+  );
+  const puzzleMarks = Object.fromEntries(
+    Object.entries(CUBES).map(([size, event]) => [size, pictures[event]]),
+  );
 
   if (editing)
     return (
@@ -403,6 +412,7 @@ export function OwnRecon({
                 aria-label={words.own.puzzle}
                 data-look="menu"
                 data-action="own-puzzle"
+                marks={puzzleMarks}
                 onChange={(value) => update({ size: Number(value) })}
               >
                 {Object.entries(CUBES).map(([size, event]) => (

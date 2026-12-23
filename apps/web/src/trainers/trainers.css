@@ -1950,6 +1950,15 @@ main[data-part="practice-home"] [data-shape="slot"] {
   transition: color var(--colour-t);
   -webkit-tap-highlight-color: transparent;
 }
+/* Another set is known by its picture, as in Algorithms' chooser. */
+[data-part="practice-stage"] a > [data-part="set-picture"] {
+  flex: none;
+  width: 26px;
+  margin-inline-end: var(--s2);
+}
+[data-part="practice-stage"][data-stage="more"] a {
+  white-space: nowrap;
+}
 [data-part="practice-stage"] a:active {
   color: var(--ink);
   transition-duration: 0ms;
@@ -2019,14 +2028,19 @@ main[data-part="practice-home"] [data-part="practice-stage"] a:focus-visible {
       min-height: var(--word);
       font-size: calc(15px * var(--ts, 1));
     }
+    & a > [data-part="set-picture"] {
+      width: min(26px, var(--word) - 6px);
+      margin-inline-end: 6px;
+    }
   }
   /* The other sets are three times as many: two places wide, their words in two columns. */
   [data-part="practice-stage"][data-stage="more"] {
     grid-column: span 2;
     & > ul {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: var(--s3);
+      grid-template-columns: repeat(2, auto);
+      justify-content: space-between;
+      column-gap: var(--s2);
     }
   }
   /* One exercise: a line of its own. */
@@ -2076,10 +2090,17 @@ main[data-part="practice-home"] [data-part="practice-stage"] a:focus-visible {
     width: 96px;
     height: 96px;
   }
-  /* A desktop window holds every stage in one row, as a book's contents on one page. */
+  /* A desktop window holds every stage in one row, as a book's contents on one page; the
+     other sets take two places. */
   @media (min-width: 1100px) {
     [data-part="practice-exercises"] {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+    [data-part="practice-stage"][data-stage="more"] {
+      grid-column: span 2;
+    }
+    [data-part="practice-stage"] a {
+      white-space: nowrap;
     }
     [data-part="practice-picture"] {
       width: 96px;
@@ -2090,15 +2111,13 @@ main[data-part="practice-home"] [data-part="practice-stage"] a:focus-visible {
     min-height: 36px;
   }
 }
-/* Where a stage's place is wide enough, a tablet upright and a wide window: the other sets'
-   words in two columns, so the page is one screen. */
-@media (min-width: 700px) and (max-width: 1099px) and (min-height: 500px),
-  (min-width: 1400px) and (min-height: 500px) {
+/* A tablet and a window: the other sets' words in two columns, so the page is one screen. */
+@media (min-width: 700px) and (min-height: 500px) {
   [data-part="practice-stage"][data-stage="more"] > ul {
     display: grid;
     grid-template-columns: repeat(2, auto);
     justify-content: start;
-    column-gap: var(--s5);
+    column-gap: clamp(var(--s2), 2vw, var(--s6));
   }
 }
 /* A phone on its side: every stage in one row, its picture on its name's line, and the
@@ -2145,6 +2164,9 @@ main[data-part="practice-home"] [data-part="practice-stage"] a:focus-visible {
       min-height: clamp(26px, calc((100dvh - 214px) / 6), 40px);
       white-space: nowrap;
       font-size: calc(15px * var(--ts, 1));
+    }
+    & a > [data-part="set-picture"] {
+      width: 22px;
     }
   }
   [data-part="practice-stage"][data-stage="cross"] {

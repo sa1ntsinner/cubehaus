@@ -20,6 +20,28 @@ export function splitsFromCsTimer(
   return parts;
 }
 
+/**
+ * The parts as they are printed: each from the shown end of the one before to its own
+ * shown end, at the precision on show, so the parts of a solve add up to its time to the
+ * last digit (1.85, 6.24, 1.62 and 1.85 cut one by one came to 11.56 under 11.57). From
+ * ten minutes a time shows whole seconds; its parts keep their decimals.
+ */
+export function shownParts<T extends { durationMs: number }>(
+  parts: readonly T[],
+  precision: 2 | 3 = 2,
+): T[] {
+  const unit = precision === 3 ? 1 : 10;
+  let end = 0;
+  let shown = 0;
+  return parts.map((part) => {
+    end += part.durationMs;
+    const at = Math.floor(end / unit) * unit;
+    const durationMs = at - shown;
+    shown = at;
+    return { ...part, durationMs };
+  });
+}
+
 /** Read the optional JSON field. Ignore malformed data from a damaged backup. */
 export function readSplitParts(
   value: unknown,

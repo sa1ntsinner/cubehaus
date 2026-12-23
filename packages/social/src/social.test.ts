@@ -84,7 +84,8 @@ test("names in both languages, and only for ids that exist", () => {
   expect(achievementName("years:2", "ru")).toBe("2 года с кубиком");
   expect(achievementName("back:1", "en")).toBe("Back after a year");
   expect(achievementName("bld:333bf", "en")).toBe("3BLD success");
-  expect(knownAchievement("s:333:11")).toBe(false);
+  expect(knownAchievement("s:333:11")).toBe(true);
+  expect(knownAchievement("s:333:19")).toBe(false);
   expect(knownAchievement("solves:7")).toBe(false);
   expect(knownAchievement("<script>")).toBe(false);
   expect(achievementName("nope", "en")).toBeNull();
@@ -365,4 +366,7 @@ test("the server keeps a summary only as it must be, and can strip its times", (
   expect(formatResult("333", 9_870)).toBe("9.87");
   expect(formatResult("444", 62_340)).toBe("1:02.34");
   expect(formatResult("333fm", 27_000)).toBe("27");
+  // From ten minutes whole seconds, as the timer has it.
+  expect(formatResult("555bf", 638_000)).toBe("10:38");
+  expect(formatResult("555bf", 3_723_000, true)).toBe("1:02:03");
 });

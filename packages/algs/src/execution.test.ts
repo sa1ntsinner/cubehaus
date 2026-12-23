@@ -191,6 +191,15 @@ test("execution-led lists are in the order the scorer gives them", async () => {
       // sets. Their order is checked by f2l-lists and listed-order.
       if (set.startsWith("f2l") || ["pll", "oll", "coll", "cmll"].includes(set))
         continue;
+      if (set.startsWith("two-")) {
+        // What people print by score, then what only our search found by score.
+        const cost = c.algs
+          .slice(1)
+          .map((a) => scoreExecution(a.moves, { set: "two-cll" }).seconds);
+        const falls = cost.filter((s, i) => i && s < (cost[i - 1] as number));
+        expect(falls.length, c.id).toBeLessThanOrEqual(1);
+        continue;
+      }
       // The default may be the established algorithm inside the model's resolution
       // (rank.ts); the rest are by score, cheapest first.
       const rest = c.algs.slice(1);

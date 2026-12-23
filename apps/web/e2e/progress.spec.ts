@@ -96,10 +96,9 @@ test("progress compares stored solves and shows DNF-only days", {
       "2026-03-03",
     );
   }
-  // The days wait behind the page's last line. The run still going (G3): the last solves
-  // were weeks before "now", so none is said.
+  // The days wait behind the page's last line; the days in a row are the flame's to say.
   await page.locator('[data-action="progress-more"]').click();
-  await expect(part("practice-numbers")).toHaveText("2 days · longest 2");
+  await expect(part("practice-numbers")).toHaveText("2 days");
   await expect(
     part("calendar").locator('rect:not([data-level="0"])'),
   ).toHaveCount(2);
@@ -566,7 +565,7 @@ test("Patterns gives a figure and a clause a line, opens its chart, and says whe
   await page.goto("/?state=progress&lang=ru#/progress");
   await expect(
     page.locator('[data-part="progress-coach"][data-state="few"]'),
-  ).toContainText("Для закономерностей нужно 100 сборок.");
+  ).toContainText("Для закономерностей нужно 100 сборок без DNF.");
 });
 
 test("on a phone nothing on Progress is wider than the screen", async ({

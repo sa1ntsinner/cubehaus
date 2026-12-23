@@ -37,6 +37,7 @@ export function ProgressTrend({
   numbers,
   labels,
   goal = null,
+  bestName,
   onOpen,
 }: {
   name: string;
@@ -54,6 +55,8 @@ export function ProgressTrend({
   labels: Text["progress"];
   /** The target time, drawn as a level where it falls inside the plot. */
   goal?: number | null;
+  /** Whose best the line's is, where it is not the person's (`session best`). */
+  bestName?: string | undefined;
   /** The picked point's solves: its readout is then a button that opens them. */
   onOpen?: ((point: ProgressPoint, from: HTMLElement) => void) | undefined;
 }) {
@@ -167,7 +170,7 @@ export function ProgressTrend({
         : null;
     // The line's own fastest and slowest carry their values, so how much it moved is
     // read off the line. Each stands beside its point, inside the plot.
-    const mark = (point: ProgressPoint, below: boolean) => {
+    const mark = (point: ProgressPoint, below: boolean, reach = 48) => {
       const x = plot.x(point.index);
       const y = plot.y(point.value);
       return {
@@ -175,9 +178,9 @@ export function ProgressTrend({
         x,
         y,
         labelY: below ? y + 21 : y - 12,
-        anchor: (x < plot.left + 48
+        anchor: (x < plot.left + reach
           ? "start"
-          : x > plot.right - 48
+          : x > plot.right - reach
             ? "end"
             : "middle") as "start" | "middle" | "end",
       };
@@ -190,7 +193,7 @@ export function ProgressTrend({
       if (!high || point.value > high.value) high = point;
     }
     const best = record ?? low;
-    const bestMark = best && mark(best, true);
+    const bestMark = best && mark(best, true, bestName ? 88 : 48);
     const slowMark =
       high && best && format(high.value) !== format(best.value)
         ? mark(high, false)
@@ -338,7 +341,9 @@ export function ProgressTrend({
               textAnchor={bestMark.anchor}
             >
               {record
-                ? labels.bestMark(format(record.value))
+                ? bestName
+                  ? `${bestName} ${format(record.value)}`
+                  : labels.bestMark(format(record.value))
                 : format(bestMark.point.value)}
             </text>
           </g>
@@ -367,6 +372,7 @@ export function ProgressTrend({
     width,
     goal,
     labels,
+    bestName,
     format,
     heatFast,
     heatSlow,

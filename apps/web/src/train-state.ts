@@ -2,6 +2,8 @@ import type { MoreSetId } from "@cubehaus/algs/more";
 import type { OllcpEntry } from "@cubehaus/algs/ollcp";
 import {
   type AttemptLike,
+  antiMoves,
+  cllOf,
   type F2lSection,
   type F2lSetId,
   f2lGroups,
@@ -203,6 +205,7 @@ type WithAlgs<A> = {
   id: string;
   algs: readonly A[];
   retiredAlgs?: readonly A[];
+  swap?: TrainerCaseData["swap"];
 };
 
 const choiceKey = (set: string, caseId: string) => `${set}/${caseId}`;
@@ -224,13 +227,23 @@ function storedAlg<A extends ChoiceAlg>(
   );
 }
 
+/**
+ * Anti-CLL plays a person's own CLL algorithm: with no choice made here, the choice they
+ * made for that CLL case, with the swap of both layers after it.
+ */
+function followedAlg<A extends ChoiceAlg>(c: WithAlgs<A>, choices: AlgChoices) {
+  const cll = cllOf(c);
+  const moves = cll && choices[choiceKey("two-cll", cll)];
+  return moves ? storedAlg(c, antiMoves(moves)) : undefined;
+}
+
 export function myAlg<A extends ChoiceAlg>(
   c: WithAlgs<A>,
   choices: AlgChoices,
   set = "",
 ): A {
   const chosen = choices[choiceKey(set, c.id)];
-  return (storedAlg(c, chosen) ?? c.algs[0]) as A;
+  return (storedAlg(c, chosen) ?? followedAlg(c, choices) ?? c.algs[0]) as A;
 }
 
 /** Show a way back to the catalogue without overriding a learnt or personal choice. */
@@ -255,7 +268,7 @@ export function otherAlgs<A extends { moves: string }>(
 
 /**
  * The choices after choosing `moves`; choosing what the case shows with no choice (the
- * best one, or the one `learnt` keeps) forgets the choice.
+ * best one, the one `learnt` keeps, or the one that follows CLL's) forgets the choice.
  */
 export function chooseAlg<A extends { moves: string }>(
   choices: AlgChoices,
@@ -266,8 +279,11 @@ export function chooseAlg<A extends { moves: string }>(
 ): Record<string, string> {
   const next: Record<string, string> = { ...choices };
   const key = choiceKey(set, c.id);
-  if (moves === (storedAlg(c, learnt[key]) ?? c.algs[0])?.moves)
-    delete next[key];
+  const unchosen =
+    storedAlg(c, learnt[key]) ??
+    followedAlg(c, { ...learnt, ...choices }) ??
+    c.algs[0];
+  if (moves === unchosen?.moves) delete next[key];
   else next[key] = moves;
   return next;
 }
@@ -346,7 +362,8 @@ export type TrainSet = SetId | "ollcp" | MoreSetId;
  * last layer's corners over whole first
  * two layers (COLL) or over two side blocks (CMLL), Winter Variation's two inserts (the
  * pair goes in with R U' R' or with F' U F), and the 2×2's top in one go over a bottom that is
- * solved, swapped side by side, or swapped across. Each remembers the member last chosen.
+ * solved (CLL), swapped side by side (EG-1) or across (EG-2, and Anti-CLL for the same
+ * states with CLL's algorithms). Each remembers the member last chosen.
  */
 export const FAMILIES = {
   f2l: {
@@ -371,8 +388,8 @@ export const FAMILIES = {
   },
   "two-cll": {
     key: "trainer.bottom",
-    choices: ["solved", "adj", "diag"],
-    members: ["two-cll", "two-adj", "two-diag"],
+    choices: ["solved", "adj", "diag", "anti"],
+    members: ["two-cll", "two-adj", "two-diag", "two-anti"],
   },
   // One hand: the lists are written for the left hand; the right hand's are their mirror.
   // One choice for both sets: a person turns with one hand.
@@ -398,9 +415,16 @@ export type Choice<F extends Family> = (typeof FAMILIES)[F]["choices"][number];
  * `L2C`. The puzzle is said beside the row, so the word leaves it out. `Parity` is a word,
  * not letters: the interface's own (text.ts, `setWords`) where there is one.
  */
+const TWO_NAMES: Readonly<Record<string, string>> = {
+  "two-adj": "EG-1",
+  "two-diag": "EG-2",
+  "two-anti": "Anti-CLL",
+};
 export const setWord = (tab: string): string => {
   // The last slot's set is Winter Variation by its cubers' name.
   if (tab === "ls" || tab === "ls-right") return "WV";
+  const named = TWO_NAMES[tab];
+  if (named) return named;
   const word = tab.replace(/^(two|oh|four|five)-/, "");
   return word === "parity" ? "Parity" : word.toUpperCase();
 };
@@ -450,16 +474,13 @@ export function storedMember<F extends Family>(
 }
 
 /**
- * Case names as Learn and the drill show them: F2L numbered in the learner's order; the
- * 2×2's swapped bottoms by the set row's own words in the interface's language (`Adj 3`,
- * `Сосед 3`), so a title, its tile and what a screen reader hears name the set alike;
+ * Case names as Learn and the drill show them: F2L numbered in the learner's order;
  * OLLCP's two cases with nothing to orient by the interface's word for that group
  * (`skip`) in the same form.
  */
 export function caseLabels(
   set: TrainSet,
   cases: readonly TrainerCaseData[],
-  bottoms?: { adj: string; diag: string },
   skip?: string,
   /** VLS's group with no edge up, by the interface's word (`No edges 5`). */
   noEdges?: string,
@@ -490,18 +511,7 @@ export function caseLabels(
     return new Map(
       f2lOrder(set as F2lSetId).map((place) => [place.id, place.label]),
     );
-  const word =
-    set === "two-adj"
-      ? bottoms?.adj
-      : set === "two-diag"
-        ? bottoms?.diag
-        : null;
-  return new Map(
-    cases.map((c) => [
-      c.id,
-      word ? c.label.replace(/^\S+(?= \d+$)/, word) : c.label,
-    ]),
-  );
+  return new Map(cases.map((c) => [c.id, c.label]));
 }
 
 /**
@@ -522,7 +532,18 @@ const OLL_NAMES: Readonly<Record<string, string>> = {
 export const caseNickname = (
   set: TrainSet,
   c: TrainerCaseData,
-): string | undefined => (set === "oll" ? OLL_NAMES[c.label] : undefined);
+  ru = false,
+): string | undefined => {
+  const name =
+    set === "oll"
+      ? OLL_NAMES[c.label]
+      : /^two-(cll|adj|diag|anti)$/.test(set)
+        ? { S: "Sune", AS: "Antisune" }[c.label.split(" ")[0] ?? ""]
+        : undefined;
+  return ru && name
+    ? name.replace("Antisune", "Антисуне").replace("Sune", "Суне")
+    : name;
+};
 
 /** F2L's list in Learn: the learner's order in four groups. Other sets: one list. */
 export function learnGroups(set: TrainSet): F2lSection[] | null {
@@ -586,41 +607,6 @@ export function groupOfCase(
   if (set === "ollcp") return String((c as unknown as OllcpEntry).oll);
   // ZBLL's cases stand under COLL's (`Pi 3`), whose shape is the group.
   return groupIn(set, c.group.toLowerCase().split(" ")[0]);
-}
-
-/** A case's own figures in Learn: every attempt counts, the clean ones are timed. */
-export type CaseFigures = {
-  attempts: number;
-  /** Mean and best execution of the clean attempts; null when every one was missed. */
-  mean: number | null;
-  best: number | null;
-  missed: number;
-  /** Mean recognition where it was timed (a picture, or a split drill); else null. */
-  recog: number | null;
-};
-
-export function caseFigures(
-  attempts: readonly AttemptLike[],
-  caseId: string,
-): CaseFigures | null {
-  const own = attempts.filter((a) => a.caseId === caseId);
-  if (own.length === 0) return null;
-  const clean = own.filter((a) => !a.missed);
-  const exec = clean.map((a) => a.execMs);
-  const recog = clean
-    .map((a) => a.recogMs)
-    .filter((ms): ms is number => typeof ms === "number");
-  const mean = (values: readonly number[]) =>
-    values.length === 0
-      ? null
-      : Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
-  return {
-    attempts: own.length,
-    mean: mean(exec),
-    best: exec.length === 0 ? null : Math.min(...exec),
-    missed: own.length - clean.length,
-    recog: mean(recog),
-  };
 }
 
 const FIRST_KEY = "cubehaus.drill.first";

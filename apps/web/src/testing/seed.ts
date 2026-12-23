@@ -1320,6 +1320,7 @@ async function seedTrainer(store: Store): Promise<void> {
     "two-cll",
     "two-adj",
     "two-diag",
+    "two-anti",
     "ls-right",
     "ls-front",
     "oh-pll",

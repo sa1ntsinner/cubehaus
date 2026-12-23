@@ -56,10 +56,10 @@ it("keeps a genuine offset when the adjacent rotation cannot absorb it", () => {
   expect(pairOpening(moves, 2)).toEqual({ moves, auf: 2 });
 });
 
-it("offers the turned insert beside the sledge in Learn's first case", async () => {
-  const [first] = f2lOrder("f2l");
-  expect(first?.id).toBe("f2l-0101");
-  const c = (await loadTrainerSet("f2l")).find((c) => c.id === first?.id);
+it("offers the turned insert beside the sledge in F2L 2", async () => {
+  const second = f2lOrder("f2l")[1];
+  expect(second?.id).toBe("f2l-0101");
+  const c = (await loadTrainerSet("f2l")).find((c) => c.id === second?.id);
   expect(
     [...(c?.algs ?? []), ...(c?.retiredAlgs ?? [])].map((a) => a.moves),
   ).toEqual(expect.arrayContaining(["F R' F' R", "F' U F", "y' R' U R y"]));

@@ -33,8 +33,6 @@ function shiftDay(day: string, by: number) {
 export function ProgressPractice({
   days,
   totals,
-  run,
-  longest = 0,
   today,
   locale,
   numbers,
@@ -45,9 +43,6 @@ export function ProgressPractice({
 }: {
   days: ReadonlyMap<string, number>;
   totals: readonly DailyTotal[];
-  run: number;
-  /** The longest run of days in the scope; shown beside the current one when longer. */
-  longest?: number;
   today: string;
   locale: string;
   numbers: Intl.NumberFormat;
@@ -275,12 +270,6 @@ export function ProgressPractice({
           <p data-part="progress-practice-numbers">
             {[
               `${numbers.format(days.size)} ${labels.practice.days(days.size)}`,
-              ...(run > 0
-                ? [`${numbers.format(run)} ${labels.practice.run(run)}`]
-                : []),
-              ...(longest > run
-                ? [`${labels.longestRun} ${numbers.format(longest)}`]
-                : []),
               ...(todayCount > 0
                 ? [
                     `${numbers.format(todayCount)} ${labels.practice.today(todayCount)}`,

@@ -37,6 +37,8 @@ for (const mark of SOLVE_MARKS) {
   for (const words of Object.values(texts))
     markWords.set(fold(words.mark.names[mark]), mark);
 }
+// The word the lockup had before it was called what cubers call it.
+markWords.set("клин", "lockup");
 
 /** Month names as written in either language, whole or cut (`nov`, `нояб.`, `ноября`). */
 const MONTHS: readonly (readonly string[])[] = [

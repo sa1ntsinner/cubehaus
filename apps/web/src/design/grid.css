@@ -223,14 +223,8 @@ path[data-glyph][data-pen="open"] {
 [data-glyph="grey"] {
   --sticker: var(--pz-grey);
 }
-[data-glyph="skin"] {
-  --sticker: var(--pz-skin);
-}
 [data-glyph="mask"] {
   --sticker: var(--pz-mask);
-}
-[data-glyph="lash"] {
-  --sticker: var(--pz-lash);
 }
 [data-glyph="pencil"] {
   --sticker: var(--pz-pencil);

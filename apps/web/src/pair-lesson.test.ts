@@ -1,17 +1,21 @@
 import { expect, test } from "vitest";
 import { pairRows } from "./f2l-cards";
 import { lessonHash, lessonOf } from "./pair-lesson";
-import { matchPair, querySlot, speedNumber } from "./pair-search";
+import { matchPair, querySlot } from "./pair-search";
 
-test("SpeedCubeDB aliases and stable links resolve to the original four permanent ids", () => {
-  expect(new Set(pairRows.map((_, i) => speedNumber(i + 1))).size).toBe(41);
-  expect(speedNumber(9)).toBe(1);
-  expect(speedNumber(1)).toBe(2);
+test("numbered links and stable links resolve to the original four permanent ids", () => {
+  // Links sent before the app took the common numbers open the same cases as then.
+  for (const [number, id] of [
+    [1, "f2l-0210"],
+    [2, "f2l-0101"],
+    [41, "f2l-4281"],
+  ] as const)
+    expect(lessonOf(`#/train/f2l/learn/scdb/${number}`)?.id).toBe(id);
   for (const [i, row] of pairRows.entries())
     for (const c of row) {
-      expect(
-        lessonOf(`#/train/f2l/learn/scdb/${speedNumber(i + 1)}/${c.slot}`)?.id,
-      ).toBe(c.id);
+      expect(lessonOf(`#/train/f2l/learn/scdb/${i + 1}/${c.slot}`)?.id).toBe(
+        c.id,
+      );
       for (let angle = 0; angle < 4; angle++)
         expect(lessonOf(lessonHash(c.id, angle))).toMatchObject({
           id: c.id,
@@ -37,13 +41,11 @@ test("reject an unknown id or slot and gracefully handle a future schema", () =>
     angle: null,
   });
 });
-test("numbers need a namespace only when ambiguous", () => {
+test("a number finds its one case, however it is written", () => {
   const found = (q: string) =>
     pairRows.flatMap((_, i) => (matchPair(i + 1, q) ? [i + 1] : []));
-  expect(found("1")).toEqual([1, 9]);
-  expect(found("scdb 1")).toEqual([9]);
-  expect(found("SpeedCubeDB #2")).toEqual([1]);
-  expect(found("F2L 1")).toEqual([1]);
+  for (const query of ["1", "F2L 1", "f2l1", "scdb 1", "SpeedCubeDB #1"])
+    expect(found(query)).toEqual([1]);
   expect(found("FR")).toHaveLength(41);
   expect(querySlot("левый задний")).toBe("BL");
   expect(querySlot("front right")).toBe("FR");

@@ -27,7 +27,6 @@
   [data-part="profile-ask"] p a,
   [data-action="account-profile"],
   [data-part="source-actions"] button,
-  [data-part="db-recovery-actions"] > button,
   [data-part="update"][data-kind="site-move"] :is(a, button),
   [data-part="db-state"]:is(
       [data-kind="unsaved"],
@@ -75,7 +74,6 @@
   [data-part="profile-ask"] p a,
   [data-action="account-profile"],
   [data-part="source-actions"] button,
-  [data-part="db-recovery-actions"] > button,
   [data-part="update"][data-kind="site-move"] :is(a, button),
   [data-part="db-state"]:is(
       [data-kind="unsaved"],
@@ -134,7 +132,6 @@
     [data-part="profile-ask"] p a,
     [data-action="account-profile"],
     [data-part="source-actions"] button,
-    [data-part="db-recovery-actions"] > button,
     [data-part="update"][data-kind="site-move"] :is(a, button),
     [data-part="db-state"]:is(
         [data-kind="unsaved"],
@@ -184,7 +181,6 @@
     [data-part="profile-ask"] p a,
     [data-action="account-profile"],
     [data-part="source-actions"] button,
-    [data-part="db-recovery-actions"] > button,
     [data-part="update"][data-kind="site-move"] :is(a, button),
     [data-part="db-state"]:is(
         [data-kind="unsaved"],

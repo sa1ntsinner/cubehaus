@@ -165,7 +165,10 @@ export function withoutTimes(summary: Summary): Summary {
   };
 }
 
-/** A result as it is written: 9.87, 1:02.34, 1:02:03.45; moves for Fewest Moves. */
+/**
+ * A result as the timer writes it: 9.87, 1:02.34, from ten minutes whole seconds
+ * (10:38, 1:02:03); moves for Fewest Moves.
+ */
 export function formatResult(event: string, ms: number, average = false) {
   if (event === "333fm")
     return average ? (ms / 1000).toFixed(2) : String(Math.round(ms / 1000));
@@ -175,6 +178,7 @@ export function formatResult(event: string, ms: number, average = false) {
   if (seconds < 60) return `${seconds}.${fraction}`;
   const minutes = Math.floor(seconds / 60);
   const rest = String(seconds % 60).padStart(2, "0");
-  if (minutes < 60) return `${minutes}:${rest}.${fraction}`;
-  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${rest}.${fraction}`;
+  if (minutes < 10) return `${minutes}:${rest}.${fraction}`;
+  if (minutes < 60) return `${minutes}:${rest}`;
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${rest}`;
 }

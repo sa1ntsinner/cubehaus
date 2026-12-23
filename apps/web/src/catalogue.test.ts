@@ -23,7 +23,7 @@ for (const set of ["coll", "cmll"] as const)
       "T",
       "L",
       "Sune",
-      "Anti-Sune",
+      "Antisune",
     ]);
     expect(groups.slice(0, 6).map((g) => g.cases.length)).toEqual([
       6, 6, 6, 6, 6, 6,
@@ -55,9 +55,9 @@ for (const set of [
       cases.map((c) => c.id).sort(),
     );
     if (set === "f2l")
-      expect(groups.map((g) => g.cases.length)).toEqual([2, 22, 6, 6, 5]);
+      expect(groups.map((g) => g.cases.length)).toEqual([4, 20, 6, 6, 5]);
   });
-for (const set of ["two-cll", "two-adj", "two-diag"] as const)
+for (const set of ["two-cll", "two-adj", "two-diag", "two-anti"] as const)
   test(`${set} groups by corner shape, including adjacent and diagonal swaps`, () => {
     const groups = catalogueGroups(set, trainerSet(set), false);
     expect(groups.map((g) => g.id)).toEqual([

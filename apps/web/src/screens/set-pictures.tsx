@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { TrainSet } from "../train-state";
-import { Picture } from "./case-picture";
+import { ChoicePicture } from "./Choice";
+import { Held, Picture } from "./case-picture";
 import "../design/set-cards.css";
 
 /**
@@ -51,6 +52,8 @@ export const SET_PICTURES: Partial<
   // The same top over each swapped bottom, so the two differ by the bottom row.
   "two-adj": ["two-adj-0321756421120000", "RRFBLLUBUUFUFRBFRBLL"],
   "two-diag": ["two-diag-0321476521210000", "LLRRUUFFUUBBBFRLFBLR"],
+  // The same case as EG-2's, with the two corners marked that change places after CLL.
+  "two-anti": ["two-anti-0321476521210000", "LLRRUUFFUUBBBFRLFBLR"],
   // One edge flipped: a 3×3 never shows it.
   "four-parity": ["four-parity-flip", "UUUUUUUUUUUUUxxUxUUxxxxxxxxxxxxx"],
   "four-l2c": ["four-l2c-FUUF-FUFU", "xxxxxUFxxFUxxxxxxxxxxFUxxFUxxxxx"],
@@ -65,30 +68,37 @@ export const SET_PICTURES: Partial<
   ],
 };
 
-/**
- * The hand a one-handed set is solved with, as the solver sees it from above: the first
- * finger along the back, the thumb along the front. The left one; the right is its mirror.
- */
-const HAND =
-  "M7 100C7 92 4 84 3 74 1.5 60 3 46 7 35 10 25 14 14 22 8.500 27 5 33 5.200 39 4.800 46 4.200 53 3 59 3 67 3 68.500 12.500 61 13.600 54 14.500 47 14 41 15M44 84.500C50 85.500 55 84.800 60 86 68 88 66.500 97.500 58.500 97.500 50 97.500 41 98 34 95 31 93.700 29 92 27 90 26 93 25.500 96 25.500 100M33 27C28 24.500 24 25 20.500 28M27 90C22 84 18 79 17.500 72";
+/** The sets' pictures for a list of them (Choice's `marks`), by the set's id. */
+export const setMarks = (
+  sets: readonly TrainSet[],
+  faces: Record<string, string>,
+) =>
+  Object.fromEntries(
+    sets.map((set) => [
+      set,
+      <ChoicePicture key={set}>
+        <Held.Provider value={faces}>
+          <SetPicture set={set} />
+        </Held.Provider>
+      </ChoicePicture>,
+    ]),
+  );
 
-/** One set's picture, on its own puzzle; a one-handed set's in the hand it is for. */
+/**
+ * One set's picture, on its own puzzle. A one-handed set is the same flat diagram with the
+ * layer that lies in the hand drawn hollow, on the side of that hand.
+ */
 export const SetPicture = memo(function SetPicture({ set }: { set: TrainSet }) {
   const stickers = SET_PICTURES[set]?.[1];
   if (!stickers) return null;
-  const hand = set.startsWith("oh-");
+  const held = !set.startsWith("oh-")
+    ? undefined
+    : set.endsWith("-right")
+      ? "right"
+      : "left";
   return (
-    <span
-      data-part="set-picture"
-      data-hand={hand ? (set.endsWith("-right") ? "right" : "left") : undefined}
-      aria-hidden="true"
-    >
-      {hand && (
-        <svg data-part="set-hand" viewBox="0 0 100 100" aria-hidden="true">
-          <path d={HAND} />
-        </svg>
-      )}
-      <Picture set={set} stickers={stickers} arrows />
+    <span data-part="set-picture" data-held={held} aria-hidden="true">
+      <Picture set={set} stickers={stickers} arrows={!held} held={held} />
     </span>
   );
 });

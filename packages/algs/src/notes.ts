@@ -105,7 +105,7 @@ function pllFacts(): Fact[] {
       "all-mixed",
       mixed,
       "no headlights and no bar, three colours on every side",
-      "ни фар, ни полос: на каждой стороне три цвета",
+      "ни фар, ни полосок: на каждой стороне три цвета",
     ),
     every(
       "all-lights-opposite",
@@ -147,7 +147,7 @@ function pllFacts(): Fact[] {
         id: `bar-${s}`,
         holds: (p) => bar(p, s),
         en: `a bar ${WHERE.en[s]}`,
-        ru: `полоса ${WHERE.ru[s]}`,
+        ru: `полоска ${WHERE.ru[s]}`,
         cost: 1,
         sides: [s],
       },
@@ -267,12 +267,12 @@ function shapeOf(p: string): Fact {
       : n === 4
         ? { en: "a cross", ru: "крест" }
         : edges.L && edges.R
-          ? { en: "a line from left to right", ru: "линия слева направо" }
+          ? { en: "a line from left to right", ru: "палка слева направо" }
           : edges.F && edges.B
-            ? { en: "a line from front to back", ru: "линия спереди назад" }
+            ? { en: "a line from front to back", ru: "палка спереди назад" }
             : {
                 en: `an L ${fb} and ${lr}`,
-                ru: `уголок ${edges.F ? "спереди" : "сзади"} и ${edges.L ? "слева" : "справа"}`,
+                ru: `галка ${edges.F ? "спереди" : "сзади"} и ${edges.L ? "слева" : "справа"}`,
               };
   return {
     id: `shape-${key}`,
@@ -349,7 +349,7 @@ function ollFacts(): Fact[] {
         id: `top-bars-${a}${b}`,
         holds: (p) => bars(p, a) && bars(p, b),
         en: `bars of the top colour ${en}`,
-        ru: `${ru} полосы цвета верха`,
+        ru: `${ru} полоски цвета верха`,
         cost: 1,
         sides: [a, b],
       },
@@ -368,7 +368,7 @@ function ollFacts(): Fact[] {
         id: `top-bar-${s}`,
         holds: (p) => bars(p, s),
         en: `a bar of the top colour ${WHERE.en[s]}`,
-        ru: `${WHERE.ru[s]} полоса цвета верха`,
+        ru: `${WHERE.ru[s]} полоска цвета верха`,
         cost: 1,
         sides: [s],
       },

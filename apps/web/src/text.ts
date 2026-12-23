@@ -1,6 +1,47 @@
 import { EVENTS, eventInfo, type RoundFormat } from "@cubehaus/core";
 import type { CsvIssueCode, FileProblem } from "./import";
-import { dateFormat } from "./intl";
+import { dateFormat, plainYear } from "./intl";
+
+/** Keeps `EG-2`, a move sequence and a figure with its unit on one line. */
+const whole = (line: string) =>
+  line
+    .replace(/EG-2/g, "EG\u20112")
+    .replace(/R2 F2 R2/g, "R2\u00a0F2\u00a0R2")
+    .replace(/(CLL) (\w+) (\d)/g, "$1\u00a0$2\u00a0$3")
+    .replace(/(\d) (s|с|turns?|ход[а-я]*)(?=[ ,.])/g, "$1\u00a0$2");
+
+/**
+ * What Anti-CLL costs over EG-2 on a case: whole turns, and the model's seconds to a tenth.
+ * Under a twentieth of a second nobody can tell the two apart.
+ */
+const swapCost = (turns: number, seconds: number): string => {
+  const count = `${Math.abs(turns)} ${Math.abs(turns) === 1 ? "turn" : "turns"}`;
+  const time = Math.abs(seconds).toFixed(1);
+  const more =
+    turns > 0 ? `${count} longer` : turns < 0 ? `${count} shorter` : "";
+  if (Math.abs(seconds) < 0.05)
+    return more ? `${more}, about as quick as EG-2.` : "As quick as EG-2.";
+  const slower = `about ${time} s ${seconds > 0 ? "slower" : "quicker"}`;
+  const line = more
+    ? `${more} and ${slower} than EG-2.`
+    : `${slower} than EG-2.`;
+  return line.charAt(0).toUpperCase() + line.slice(1);
+};
+const swapCostRu = (turns: number, seconds: number): string => {
+  const count = Math.abs(turns);
+  const moves = `${count} ${plural(count, "ход", "хода", "ходов")}`;
+  const time = Math.abs(seconds).toFixed(1).replace(".", ",");
+  const more = turns > 0 ? `на ${moves} длиннее` : `на ${moves} короче`;
+  if (Math.abs(seconds) < 0.05)
+    return turns
+      ? `${more.replace("на", "На")}, по времени так же.`
+      : "Так же быстро, как EG-2.";
+  const slower = `примерно на ${time} с ${seconds > 0 ? "медленнее" : "быстрее"}`;
+  const line = turns
+    ? `${more} и ${slower}, чем EG-2.`
+    : `${slower}, чем EG-2.`;
+  return line.charAt(0).toUpperCase() + line.slice(1);
+};
 
 const en = {
   language: "en" as "en" | "ru",
@@ -434,10 +475,15 @@ const en = {
       oll: { oll: "OLL", ollcp: "OLLCP" },
       coll: { coll: "COLL", cmll: "CMLL" },
       ls: { right: "R U' R'", front: "F' U F" },
-      "two-cll": { solved: "Solved", adj: "Adj", diag: "Diag" },
+      "two-cll": {
+        solved: "CLL",
+        adj: "EG-1",
+        diag: "EG-2",
+        anti: "Anti-CLL",
+      },
       // One-handed: the hand that turns.
-      "oh-pll": { left: "Left", right: "Right" },
-      "oh-oll": { left: "Left", right: "Right" },
+      "oh-pll": { left: "left", right: "right" },
+      "oh-oll": { left: "left", right: "right" },
     },
     members: {
       oll: {
@@ -456,6 +502,7 @@ const en = {
         solved: "Bottom solved",
         adj: "Bottom corners swapped side by side",
         diag: "Bottom corners swapped across",
+        anti: "Bottom corners swapped across, solved with CLL",
       },
       "oh-pll": {
         left: "Algorithms for the left hand",
@@ -470,14 +517,24 @@ const en = {
     skip: "Skip",
     // VLS's group with no top edge up yet, and its cases (`No edges 5`).
     noEdges: "No edges",
+    // EG-2 and Anti-CLL, on a case's page: the other way to solve it and what it costs.
+    // `cll` is the CLL case's name; `turns` and `seconds` how much longer Anti-CLL is.
+    withoutEg2: (cll: string, turns: number, seconds: number) =>
+      whole(
+        `Without learning EG-2: play CLL ${cll}, then R2 F2 R2 (Anti-CLL). ${swapCost(turns, seconds)}`,
+      ),
+    playedAsCll: (cll: string, turns: number, seconds: number) =>
+      whole(
+        `Play CLL ${cll}, then R2 F2 R2. No EG-2 to learn. ${swapCost(turns, seconds)}`,
+      ),
     // COLL's Sune and Anti-Sune cases: what to do instead (coll-shapes.ts).
     collNotes: {
       S: "Keep Sune and finish with PLL: COLL gains little here. If you learn one case, take S 5. Learn the rest later, as ZBLL.",
-      AS: "Keep Anti-Sune and finish with PLL: COLL gains little here. If you learn one case, take AS 4. Learn the rest later, as ZBLL.",
+      AS: "Keep Antisune and finish with PLL: COLL gains little here. If you learn one case, take AS 4. Learn the rest later, as ZBLL.",
       worth: "If you learn one COLL case of this shape, take this one.",
     },
     // The 3×3's longer sets, after the ones most people learn.
-    further: "3×3 more",
+    further: "3×3 advanced",
     add: "Add to drills",
     remove: "Remove from drills",
     // The case page's primary, and the drill it opens: its case named, the way on.
@@ -526,12 +583,8 @@ const en = {
     recognition: "recognition",
     median: "median",
     // A case's own figures in Learn, one line once it has an attempt.
-    figures: {
-      attempts: (n: number) => `${n} ${n === 1 ? "attempt" : "attempts"}`,
-      mean: "avg",
-      best: "best",
-      missed: (n: number) => `${n} missed`,
-    },
+    /** The figure beside a case's name: its median, as Results has it. */
+    usual: "median",
     next: "Next",
     missed: "Missed",
     // The sitting so far, under the time before a hold (drill-session.ts).
@@ -582,13 +635,14 @@ const en = {
         : `${name} ${key === 30 ? "30 days" : "a year"} ago: ${value}`,
     single: "single",
     official: { single: "WCA single", average: "WCA average" },
-    /** Practice's three figures, each named over its number. */
+    /**
+     * The days of the scope and today's solves. Days in a row are the person's, of every
+     * puzzle, and stand in one place: the flame (social/ProfileChip.tsx).
+     */
     practice: {
       days: (n: number): string => (n === 1 ? "day" : "days"),
-      run: (_n: number): string => "in a row",
       today: (_n: number): string => "today",
     },
-    longestRun: "longest",
     /** Under the trend: averages that are DNF and so left out of the line. */
     needs: (n: number) => `An average needs ${n} solves.`,
     trendNeeds: (n: number) => `The trend line needs ${n} solves.`,
@@ -610,6 +664,17 @@ const en = {
     },
     /** The best average and the target, named on the trend where they stand. */
     bestMark: (value: string) => `best ${value}`,
+    /** The same where the PB lies outside what the line shows: whose best it is. */
+    scopeBest: {
+      session: "session best",
+      folder: "folder best",
+      selection: "best of these",
+    },
+    fromScopeBest: {
+      session: "from session best",
+      folder: "from folder best",
+      selection: "from the best of these",
+    },
     goalMark: (value: string) => `target ${value}`,
     hours: "Time of day",
     weekdays: "Weekdays",
@@ -779,12 +844,12 @@ const en = {
     title: "Scrambles",
     kind: {
       official: "WCA",
-      "easy-cross": "Cross in a few moves",
-      "easy-xcross": "X-cross in a few moves",
+      "easy-cross": "Easy cross",
+      "easy-xcross": "Easy X-cross",
       "cross-solved": "Cross solved",
       "edges-only": "Edges only",
       "corners-only": "Corners only",
-      "two-gen": "R and U only",
+      "two-gen": "2-gen, R and U",
       oll: "OLL cases",
       pll: "PLL cases",
       coll: "COLL cases",
@@ -812,7 +877,7 @@ const en = {
     choose: "choose the cross",
     edgesOnly: "edges only",
     cornersOnly: "corners only",
-    twoGen: "R and U only",
+    twoGen: "2-gen, R and U",
     cases: (set: string, n: number) =>
       n === 0
         ? `${set}, no case picked`
@@ -823,7 +888,7 @@ const en = {
     all: "All",
     none: "None",
     pickOne: "Pick at least one case.",
-    group: { cross: "Cross", dot: "Dot", line: "Line", L: "L" },
+    group: { cross: "Cross", dot: "Dot", line: "Line", L: "L shape" },
     solution: "Solution",
     hide: "Hide",
     searching: "searching",
@@ -1075,8 +1140,7 @@ const en = {
     back: "Back to sessions",
     restored: (name: string) => `Restored: ${name}`,
     trashEmpty: "The trash is empty.",
-    trashNote: "Deleted sessions and solves stay here for 30 days.",
-    solves: (n: number) => `${n} ${n === 1 ? "solve" : "solves"}`,
+    solves: (n: number) => `${countEn(n)} ${n === 1 ? "solve" : "solves"}`,
     /** A folder card's figure. */
     sessions: (n: number) => `${n} ${n === 1 ? "session" : "sessions"}`,
     left: (span: string) => `${span} left`,
@@ -1371,6 +1435,12 @@ const en = {
     trainerMenus: { more: "More sets", slow: "Metronome" },
     minimalToolbar: "Timer only",
     algorithmsRow: "Algorithms and trainers",
+    /** What to show: the headings of its three groups. */
+    shownGroups: {
+      buttons: "Buttons under the timer",
+      timer: "On the timer",
+      practice: "Practice",
+    },
     entry: "Time entry",
     startTwoHand: "Two keys",
     startHandsNote: "Hold both keys, then release.",
@@ -1404,11 +1474,13 @@ function lost(fields: readonly string[], words: Record<string, string>) {
 /** "18 Nov", with the year when it is not this one. */
 function dayOf(locale: string, at: number) {
   const year = new Date(at).getFullYear() !== new Date().getFullYear();
-  return dateFormat(locale, {
-    day: "numeric",
-    month: "short",
-    ...(year ? { year: "numeric" } : {}),
-  }).format(at);
+  return plainYear(
+    dateFormat(locale, {
+      day: "numeric",
+      month: "short",
+      ...(year ? { year: "numeric" } : {}),
+    }),
+  ).format(new Date(at));
 }
 
 /** "a, b and c". */
@@ -1814,7 +1886,7 @@ const ru: Text = {
       f2l: "F2L",
       oll: "OLL",
       pll: "PLL",
-      lockup: "Клин",
+      lockup: "Локап",
     },
     which: "Какой случай?",
     practise: {
@@ -1861,18 +1933,18 @@ const ru: Text = {
     inDrills: "В отработке",
     held: {
       all: "В отработке: все",
-      two: "В отработке: 2 этапа",
+      two: "В отработке: 2-look",
       own: "В отработке: свои",
       none: "В отработке: нет",
     },
     heldLong: {
       all: "Все случаи",
-      two: "В два этапа",
+      two: "2-look",
       own: "Отмеченные",
       none: "Ни одного",
     },
     all: "Все",
-    twoLook: "В два этапа",
+    twoLook: "2-look",
     puzzle: "Головоломка",
     trainers: "Тренажёры",
     puzzles: {
@@ -1894,9 +1966,14 @@ const ru: Text = {
       oll: { oll: "OLL", ollcp: "OLLCP" },
       coll: { coll: "COLL", cmll: "CMLL" },
       ls: { right: "R U' R'", front: "F' U F" },
-      "two-cll": { solved: "Собран", adj: "Сосед", diag: "Диаг" },
-      "oh-pll": { left: "Левая", right: "Правая" },
-      "oh-oll": { left: "Левая", right: "Правая" },
+      "two-cll": {
+        solved: "CLL",
+        adj: "EG-1",
+        diag: "EG-2",
+        anti: "Anti-CLL",
+      },
+      "oh-pll": { left: "левая", right: "правая" },
+      "oh-oll": { left: "левая", right: "правая" },
     },
     members: {
       oll: {
@@ -1915,6 +1992,7 @@ const ru: Text = {
         solved: "Низ собран",
         adj: "Внизу переставлены соседние углы",
         diag: "Внизу переставлены углы по диагонали",
+        anti: "Внизу переставлены углы по диагонали, решение через CLL",
       },
       "oh-pll": {
         left: "Алгоритмы для левой руки",
@@ -1925,14 +2003,22 @@ const ru: Text = {
         right: "Те же зеркально, для правой руки",
       },
     },
-    skip: "Пропуск",
+    skip: "Скип",
     noEdges: "Без рёбер",
+    withoutEg2: (cll: string, turns: number, seconds: number) =>
+      whole(
+        `Можно не учить EG-2: сыграйте CLL ${cll}, затем R2 F2 R2 (Anti-CLL). ${swapCostRu(turns, seconds)}`,
+      ),
+    playedAsCll: (cll: string, turns: number, seconds: number) =>
+      whole(
+        `Сыграйте CLL ${cll}, затем R2 F2 R2. EG-2 учить не нужно. ${swapCostRu(turns, seconds)}`,
+      ),
     collNotes: {
       S: "Делайте Суне и PLL: COLL даёт мало. Если учить один случай, то S 5, остальные позже в ZBLL.",
       AS: "Делайте Антисуне и PLL: COLL даёт мало. Если учить один случай, то AS 4, остальные позже в ZBLL.",
       worth: "Если учить в COLL один случай этой формы, то этот.",
     },
-    further: "3×3 ещё",
+    further: "3×3, продвинутые",
     add: "В отработку",
     remove: "Убрать из отработки",
     drillCase: "Отработать",
@@ -1976,13 +2062,7 @@ const ru: Text = {
     preparing: "// готовлю скрамбл",
     recognition: "узнавание",
     median: "медиана",
-    figures: {
-      attempts: (n: number) =>
-        `${n} ${plural(n, "попытка", "попытки", "попыток")}`,
-      mean: "среднее",
-      best: "лучшее",
-      missed: (n: number) => `${n} ${plural(n, "ошибка", "ошибки", "ошибок")}`,
-    },
+    usual: "медиана",
     next: "Дальше",
     missed: "Ошибка",
     session: (n: number, mean: string | null) =>
@@ -2028,11 +2108,9 @@ const ru: Text = {
     official: { single: "WCA сингл", average: "WCA среднее" },
     practice: {
       days: (n) => plural(n, "день", "дня", "дней"),
-      run: (n) => plural(n, "день подряд", "дня подряд", "дней подряд"),
       today: (n) =>
         plural(n, "сборка сегодня", "сборки сегодня", "сборок сегодня"),
     },
-    longestRun: "лучшая серия",
     colours: "По цвету креста",
     colourNeeds: (n: number) =>
       `Для среднего нужно ${n} ${plural(n, "сборка", "сборки", "сборок")} этого цвета`,
@@ -2054,6 +2132,16 @@ const ru: Text = {
       when: "Когда",
     },
     bestMark: (value: string) => `лучшее ${value}`,
+    scopeBest: {
+      session: "лучшее в сессии",
+      folder: "лучшее в папке",
+      selection: "лучшее из этих",
+    },
+    fromScopeBest: {
+      session: "от лучшего в сессии",
+      folder: "от лучшего в папке",
+      selection: "от лучшего из этих",
+    },
     goalMark: (value: string) => `цель ${value}`,
     hours: "Время суток",
     weekdays: "Дни недели",
@@ -2209,12 +2297,12 @@ const ru: Text = {
     title: "Скрамблы",
     kind: {
       official: "WCA",
-      "easy-cross": "Крест за несколько ходов",
-      "easy-xcross": "X-кросс за несколько ходов",
+      "easy-cross": "Лёгкий крест",
+      "easy-xcross": "Лёгкий X-кросс",
       "cross-solved": "Крест собран",
       "edges-only": "Только рёбра",
       "corners-only": "Только углы",
-      "two-gen": "Только R и U",
+      "two-gen": "2-gen, R и U",
       oll: "Случаи OLL",
       pll: "Случаи PLL",
       coll: "Случаи COLL",
@@ -2244,7 +2332,7 @@ const ru: Text = {
     choose: "выбор креста",
     edgesOnly: "только рёбра",
     cornersOnly: "только углы",
-    twoGen: "только R и U",
+    twoGen: "2-gen, R и U",
     cases: (set: string, n: number) =>
       n === 0
         ? `${set}, случаи не выбраны`
@@ -2255,7 +2343,12 @@ const ru: Text = {
     all: "Все",
     none: "Ни одного",
     pickOne: "Выберите хотя бы один случай.",
-    group: { cross: "Крест", dot: "Точка", line: "Линия", L: "Уголок" },
+    group: {
+      cross: "Крест",
+      dot: "Точка",
+      line: "Палка линия",
+      L: "Галка уголок",
+    },
     solution: "Решение",
     hide: "Скрыть",
     searching: "поиск…",
@@ -2493,8 +2586,8 @@ const ru: Text = {
     back: "Назад к сессиям",
     restored: (name) => `Восстановлено: ${name}`,
     trashEmpty: "Корзина пуста.",
-    trashNote: "Удалённые сессии и сборки лежат здесь 30 дней.",
-    solves: (n) => `${n} ${plural(n, "сборка", "сборки", "сборок")}`,
+    solves: (n) =>
+      `${groupedCount(n)} ${plural(n, "сборка", "сборки", "сборок")}`,
     sessions: (n) => `${n} ${plural(n, "сессия", "сессии", "сессий")}`,
     left: (span) => `ещё ${span}`,
     restore: "Восстановить",
@@ -2768,6 +2861,11 @@ const ru: Text = {
     trainerMenus: { more: "Другие наборы", slow: "Метроном" },
     minimalToolbar: "Только таймер",
     algorithmsRow: "Алгоритмы и тренажёры",
+    shownGroups: {
+      buttons: "Кнопки под таймером",
+      timer: "На таймере",
+      practice: "Практика",
+    },
     entry: "Ввод времени",
     startTwoHand: "Две клавиши",
     startHandsNote: "Зажмите обе клавиши и отпустите.",

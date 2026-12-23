@@ -32,14 +32,17 @@ export type LastSlotSetId = "ls-right" | "ls-front";
 
 /**
  * The 2×2 sets: orient the top (OLL), both layers' places (PBL), the top in one (CLL), and
- * the top in one with the bottom's pieces swapped side by side (adj) or across (diag).
+ * the top in one with the bottom's pieces swapped side by side (`two-adj`, EG-1) or across
+ * (`two-diag`, EG-2). Anti-CLL (`two-anti`) meets EG-2's states and solves them with CLL's
+ * algorithms (anti-cll.ts); a case's id ends as its EG-2 case's.
  */
 export type TwoSetId =
   | "two-oll"
   | "two-pbl"
   | "two-cll"
   | "two-adj"
-  | "two-diag";
+  | "two-diag"
+  | "two-anti";
 
 /** A case as shipped: built by build.ts from verified candidates. */
 export type TrainerCaseData = {
@@ -72,6 +75,17 @@ export type TrainerCaseData = {
    */
   idea?: { en: string; ru: string } | null;
   subsets: readonly string[];
+  /**
+   * EG-2 and Anti-CLL, one state solved two ways: the CLL case Anti-CLL plays it as (null
+   * for the swap alone) with its name, and how much longer Anti-CLL's default is than
+   * EG-2's, in turns and in the model's seconds.
+   */
+  swap?: {
+    cll: string | null;
+    label: string | null;
+    turns: number;
+    seconds: number;
+  };
   /**
    * 2×2, last slot, CMLL and the big cubes: drill scrambles made at build time, each
    * leading to the case.

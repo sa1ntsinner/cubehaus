@@ -6,7 +6,7 @@ import "../design/possible.css";
 
 /** A target as the barrier is said: 12.00 is `12`, 11.50 is `11.5`. */
 function barrier(ms: number): string {
-  return formatTime(ms).replace(/\.?0+$/, "");
+  return formatTime(ms).replace(/\.0+$|(\.\d*?[1-9])0+$/, "$1");
 }
 
 /**

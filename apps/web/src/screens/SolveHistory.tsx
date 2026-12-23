@@ -32,7 +32,7 @@ import {
   followScale,
   historyRowHeight,
 } from "../feel/type-size";
-import { dateFormat } from "../intl";
+import { dateFormat, plainYear } from "../intl";
 import { historyColumns, historyValues } from "./history-columns";
 
 /** Lines built beyond the ones in view, either side. */
@@ -509,12 +509,14 @@ export function SolveHistory({
 /** The day a solve was done, for the first line of each day: `26 Nov`, `3 Mar 2025`. */
 function dayOf(at: number, language: "en" | "ru") {
   const date = new Date(at);
-  return dateFormat(language === "en" ? "en-GB" : "ru", {
-    day: "numeric",
-    month: "short",
-    year:
-      date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
-  }).format(date);
+  return plainYear(
+    dateFormat(language === "en" ? "en-GB" : "ru", {
+      day: "numeric",
+      month: "short",
+      year:
+        date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    }),
+  ).format(date);
 }
 
 const dayKey = (at: number) => new Date(at).toDateString();

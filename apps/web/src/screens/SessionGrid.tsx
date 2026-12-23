@@ -2551,8 +2551,9 @@ export function SessionGrid({
           ];
         })}
       </ul>
-      {place === "trash" && (
-        <p data-part="switch-foot">{top.length ? t.trashNote : t.trashEmpty}</p>
+      {/* What lies here says itself how long it stays (`30 days left`). */}
+      {place === "trash" && top.length === 0 && (
+        <p data-part="switch-foot">{t.trashEmpty}</p>
       )}
       {place === "trash" &&
         top.length > 0 &&

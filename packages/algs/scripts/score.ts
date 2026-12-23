@@ -25,7 +25,13 @@ import { loadOllcp } from "../src/ollcp-set";
 import { RESOLUTION } from "../src/rank";
 import { MAIN_BEFORE_LEAD, MAIN_BEFORE_SOLVES } from "../src/replaced";
 import { SOLVED } from "../src/two";
-import { buildTwo, goalOf, renderTwo } from "../src/two-build";
+import {
+  type BuiltTwo,
+  buildAnti,
+  buildTwo,
+  goalOf,
+  renderTwo,
+} from "../src/two-build";
 import { distances } from "../src/two-search";
 import type { SetId, TrainerCaseData } from "../src/types";
 import { kpuzzle } from "../src/verify";
@@ -240,6 +246,7 @@ for (const set of [
   record(set, built.cases);
 }
 const exact = distances([SOLVED]);
+const small = new Map<string, BuiltTwo>();
 for (const set of [
   "two-oll",
   "two-pbl",
@@ -248,9 +255,19 @@ for (const set of [
   "two-diag",
 ] as const) {
   const built = buildTwo(set, { goal: distances(goalOf(set)), exact });
-  save(set, renderTwo(built));
+  small.set(set, built);
   record(set, built.cases);
 }
+// Anti-CLL also writes on each EG-2 case how the two ways compare.
+small.set(
+  "two-anti",
+  buildAnti(
+    small.get("two-cll") as BuiltTwo,
+    small.get("two-diag") as BuiltTwo,
+    exact,
+  ),
+);
+for (const [set, built] of small) save(set, renderTwo(built));
 writeFileSync(
   new URL("score-report.md", import.meta.url),
   [...report, ...changes, ...disagreements, ""].join("\n"),

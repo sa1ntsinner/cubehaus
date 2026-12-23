@@ -113,6 +113,24 @@ test("cases added to learning in a span, not those taken out again", async () =>
   ]);
 });
 
+test("a 2×2 state learnt as EG-2 and as Anti-CLL counts once, when it was put in first", async () => {
+  await db.batch([
+    {
+      sql: `INSERT INTO trainer_case (set_id, case_id, card, due_at, added_at, updated_at,
+        removed_at) VALUES ('two-diag', 'two-diag-1', '{}', 0, 50, 1, NULL),
+        ('two-anti', 'two-anti-1', '{}', 0, 120, 1, NULL),
+        ('two-anti', 'two-anti-2', '{}', 0, 130, 1, NULL),
+        ('two-diag', 'two-diag-2', '{}', 0, 140, 1, NULL),
+        ('two-anti', 'two-anti-3', '{}', 0, 150, 1, NULL),
+        ('two-diag', 'two-diag-3', '{}', 0, 100, 1, 145)`,
+    },
+  ]);
+  expect(await createGoalReader(db).cases(100, 200)).toEqual([
+    { setId: "two-anti", at: 130 },
+    { setId: "two-anti", at: 150 },
+  ]);
+});
+
 test("active time by day, and by screen, a stretch in progress counted once at its newest", async () => {
   await db.batch([
     {

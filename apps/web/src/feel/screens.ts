@@ -258,7 +258,8 @@ export function leaveScreen(apply: () => void, doc: Document = document): void {
     .finally(() => {
       if (shown !== transition) return;
       shown = null;
-      delete root.dataset.nav;
+      // Another screen may be sliding in by now: that mark is its own.
+      if (root.dataset.nav === "back") delete root.dataset.nav;
     });
 }
 

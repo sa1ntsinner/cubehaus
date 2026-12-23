@@ -5,6 +5,8 @@ import {
   angleKind,
   bigSize,
   caseMedian,
+  cllOf,
+  cllPicture,
   type Grade,
   gradeOf,
   lastSlotPictures,
@@ -29,6 +31,7 @@ import {
   turnScramble,
   turnTop,
   U_TURN,
+  usualMs,
   yFoldOf,
 } from "@cubehaus/algs/trainer";
 import {
@@ -65,7 +68,7 @@ import { type AlgTable, algParts, algTable } from "../alg-table";
 import type { AppView, createAppState } from "../app-state";
 import { catalogueGroups, groupName, previewFace } from "../catalogue";
 import { collNote } from "../coll-shapes";
-import { readAlgChoices, writeAlgChoice } from "../db/alg-choices";
+import { writeAlgChoice } from "../db/alg-choices";
 import {
   drillChangeWritten,
   noteDrillChange,
@@ -114,7 +117,6 @@ import type { Settings } from "../settings";
 import type { Text } from "../text";
 import {
   type AlgChoices,
-  caseFigures,
   caseLabels,
   caseNickname,
   choiceOf,
@@ -140,7 +142,7 @@ import {
   takeFirstCase,
   unmeasured,
 } from "../train-state";
-import { withOwn } from "../trainers/algorithms";
+import { choicesFor, ownOf, withOwn } from "../trainers/algorithms";
 import {
   decodeDrill,
   delayCase,
@@ -710,7 +712,14 @@ function AlgChoice({
       {/* The paste screen does not read the second block's last pair. */}
       {set !== "sb" && (
         <a
-          href={`#/train/paste/${set}/${c.id}`}
+          // Anti-CLL plays CLL's algorithms: one added to the CLL case is played here too.
+          href={`#/train/paste/${
+            set === "two-anti"
+              ? cllOf(c)
+                ? `two-cll/${cllOf(c)}`
+                : `two-diag/${c.id.replace("two-anti-", "two-diag-")}`
+              : `${set}/${c.id}`
+          }`}
           data-look="plate"
           data-size="compact"
           data-action="train-own-add"
@@ -850,7 +859,7 @@ export function Train({
     if (!stored || ownRead < 0) return;
     let stale = false;
     void ownEntries(stored)
-      .then((all) => readOwn(all.filter((r) => r.set === set)))
+      .then((all) => readOwn(all.filter(ownOf(set))))
       .then((algs) => {
         if (!stale) setOwn({ set, algs });
       })
@@ -883,11 +892,13 @@ export function Train({
 
   // While the database opens there is no store yet: wait for it rather than draw the
   // cases without it and again with it, which would drop a case opened in between.
-  const opening = view.dbState === null;
+  // Only while there is none: the store can be here a moment before the view says the
+  // database is open, and the cases already drawn from it must not go and come back.
+  const opening = !store && view.dbState === null;
   useEffect(() => {
     let stale = false;
     setRows(null);
-    if (!store && opening) return;
+    if (opening) return;
     if (!store) {
       setRows([]);
       setByPicture(true);
@@ -901,7 +912,7 @@ export function Train({
       store.attempts(set),
       stored?.get(showKey) ?? null,
       stored?.get(poolKey(set)) ?? null,
-      stored ? readAlgChoices(stored) : {},
+      choicesFor(set, stored, store),
       stored?.get(splitKey) ?? null,
       Promise.all(FAMILY_IDS.map((f) => stored?.get(FAMILIES[f].key) ?? null)),
       stored?.get(f2lCrossKey) ?? null,
@@ -1148,12 +1159,11 @@ export function Train({
     return rows.filter((r) => ids.has(r.caseId));
   }, [openGroup, rows]);
   const learning = useMemo(() => new Set(rows?.map((r) => r.caseId)), [rows]);
-  const bottoms = words.train.memberWords["two-cll"];
   // OLLCP's group with nothing to orient, and its cases (`Skip 1`).
   const skipWord = words.train.skip;
   const labels = useMemo(
-    () => caseLabels(set, cases ?? [], bottoms, skipWord, t.noEdges),
-    [set, cases, bottoms, skipWord, t.noEdges],
+    () => caseLabels(set, cases ?? [], skipWord, t.noEdges),
+    [set, cases, skipWord, t.noEdges],
   );
   // What each case shows: the person's own choice, else the algorithm they learnt it with.
   const learnt = useMemo(
@@ -1168,16 +1178,18 @@ export function Train({
 
   const puzzle = puzzleFor(set);
   // A set's name: the interface's own where it is a word (`Parity`), a member of a family
-  // by its own (`OLLCP`, `LS F' U F`, `CLL Adj`), else its letters.
+  // by its own (`OLLCP`, `LS F' U F`, `EG-1`), else its letters.
   const setName = (id: TrainSet) => {
     const tab = familyOf(id);
     const word =
       (t.setWords as Partial<Record<string, string>>)[tab] ?? setWord(tab);
     if (!isFamily(tab) || tab === "f2l") return word;
     if (tab === "oll" || tab === "coll") return setWord(id);
+    // CLL, EG-1, EG-2 and Anti-CLL each have a name of their own.
+    if (tab === "two-cll") return setWord(id);
     const member = choiceOf(tab, id);
     // Winter Variation is the R U' R' insert's own name.
-    return member === "solved" || (tab === "ls" && member === "right")
+    return tab === "ls" && member === "right"
       ? word
       : `${word} ${t.memberWords[tab][member as never]}`;
   };
@@ -1211,7 +1223,7 @@ export function Train({
         ? id === "none"
           ? t.noEdges
           : id.toUpperCase().replace("-", " ")
-        : groupName({ pi: "Pi" }[id] ?? id.toUpperCase(), ru);
+        : groupName(of, { pi: "Pi" }[id] ?? id.toUpperCase(), ru);
   const chooseSet = (id: TrainSet) => {
     const tab = familyOf(id);
     if (isFamily(tab)) keepMember(tab, choiceOf(tab, id));
@@ -2080,7 +2092,7 @@ function Learn({
             ...g,
             cases: g.cases.filter(
               (c) =>
-                matchPair(pairInfo(c.id)?.local ?? 0, query) ||
+                matchPair(pairInfo(c.id)?.number ?? 0, query) ||
                 g.name?.toLowerCase().includes(query.trim().toLowerCase()),
             ),
           }))
@@ -2269,6 +2281,13 @@ function Learn({
     const line = [
       note && (ru ? note.ru : note.en),
       advice && t.collNotes[advice],
+      // EG-2 and Anti-CLL name each other on every case both ways can solve.
+      c.swap?.label &&
+        (set === "two-anti" ? t.playedAsCll : t.withoutEg2)(
+          c.swap.label,
+          c.swap.turns,
+          c.swap.seconds,
+        ),
     ]
       .filter(Boolean)
       .join(" ");
@@ -2304,8 +2323,16 @@ function Learn({
             <Picture
               set={set}
               stickers={stickersAt(set, c, mineAt(c))}
-              arrows
+              // Anti-CLL says it with the CLL case beside it.
+              arrows={set !== "two-anti"}
             />
+            {/* Anti-CLL: beside it the CLL case it is played as. */}
+            {cllOf(c) && (
+              <Picture
+                set="two-cll"
+                stickers={cllPicture(c, mineAt(c)?.turns, mineAt(c)?.rotation)}
+              />
+            )}
             {/* Last slot: beside its top, the cube from above the slot, the pair ready. */}
             {isLastSlot(set) && c.pictures && (
               <Picture
@@ -2318,10 +2345,10 @@ function Learn({
         <div data-part="train-case-title">
           <h2 ref={live ? caseTitle : undefined} tabIndex={-1}>
             {labelOf(c)}
-            {caseNickname(set, c) && (
+            {caseNickname(set, c, ru) && (
               <span data-part="train-case-nickname">
                 {" "}
-                {caseNickname(set, c)}
+                {caseNickname(set, c, ru)}
               </span>
             )}
           </h2>
@@ -2621,7 +2648,7 @@ const WAITING_ALG = {
   metrics: { moves: 14 },
 } as TrainerCaseData["algs"][number];
 
-/** The case's usual time, beside its name once it has one: the mean of its clean attempts. */
+/** The case's usual time, beside its name once it has one: as Results has it. */
 function CaseTime({
   attempts,
   caseId,
@@ -2633,11 +2660,11 @@ function CaseTime({
   words: Text;
   precision: 2 | 3;
 }) {
-  const mean = caseFigures(attempts, caseId)?.mean ?? null;
-  if (mean === null) return null;
+  const usual = usualMs(attempts, caseId);
+  if (usual === null) return null;
   return (
-    <span data-part="train-case-time" title={words.train.figures.mean}>
-      {formatTime(mean, { precision })}
+    <span data-part="train-case-time" title={words.train.usual}>
+      {formatTime(usual, { precision })}
     </span>
   );
 }

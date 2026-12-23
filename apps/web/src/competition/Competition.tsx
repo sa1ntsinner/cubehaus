@@ -5,6 +5,7 @@ import {
   formatTime,
   newId,
 } from "@cubehaus/core";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import {
   createTimerState,
   OFFICIAL_TIMER_CONFIG,
@@ -36,6 +37,7 @@ import { useLongScramble } from "../scramble/use-long-scramble";
 import { Choice } from "../screens/Choice";
 import { PossibleFacts } from "../screens/PossibleFacts";
 import { useTarget } from "../screens/ProgressTarget";
+import { eventMarks } from "../screens/PuzzleGlyph";
 import { ScrambleReading } from "../screens/ScrambleReading";
 import { Segmented } from "../screens/Segmented";
 import { Moves } from "../screens/Timer";
@@ -638,6 +640,10 @@ export function Competition({
             data-look="menu"
             data-action="competition-event"
             aria-label={c.event}
+            marks={eventMarks(
+              COMPETITION_EVENTS,
+              holdingFaces(view.settings.holding),
+            )}
             onChange={(next) => {
               if (isCompetitionEvent(next)) storeEvent(next);
             }}

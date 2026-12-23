@@ -58,9 +58,14 @@ const ORDER: readonly string[] = [
   "vls",
   "wv",
 ];
-/** The second block's lines are not read here: its last pair is no F2L pair to the reader. */
+/**
+ * The second block's lines are not read here: its last pair is no F2L pair to the reader.
+ * Anti-CLL has no algorithms of its own: a line is read as CLL's or EG-2's.
+ */
 const choosable = (set: string): set is TrainSet =>
-  set !== "sb" && (ROUTE_SETS as readonly string[]).includes(set);
+  set !== "sb" &&
+  set !== "two-anti" &&
+  (ROUTE_SETS as readonly string[]).includes(set);
 
 /** `#/train/paste/<set>/<case>`: the case the screen was opened for, from its algorithm list. */
 export function pasteTarget(route: string) {
@@ -80,8 +85,6 @@ function setTitle(set: string, words: Text) {
     }`;
   if (set.startsWith("ls-"))
     return set === "ls-front" ? `WV · ${t.memberWords.ls.front}` : "WV";
-  if (set === "two-adj" || set === "two-diag")
-    return `2×2 CLL · ${t.memberWords["two-cll"][set === "two-adj" ? "adj" : "diag"]}`;
   if (set.startsWith("two-")) return `2×2 ${setWord(set)}`;
   if (set.startsWith("four-"))
     return `4×4 ${(t.setWords as Partial<Record<string, string>>)[set] ?? setWord(set)}`;
@@ -162,7 +165,6 @@ export function Paste({
       ].filter(choosable),
     [groups, target],
   );
-  const bottoms = words.train.memberWords["two-cll"];
   const skip = words.train.skip;
   const asked = useRef(new Set<string>());
   useEffect(() => {
@@ -174,13 +176,13 @@ export function Paste({
           setCases((was) =>
             new Map(was).set(set, {
               byId: new Map(list.map((c) => [c.id, c])),
-              labels: caseLabels(set, list, bottoms, skip, words.train.noEdges),
+              labels: caseLabels(set, list, skip, words.train.noEdges),
             }),
           ),
         )
         .catch(() => asked.current.delete(set));
     }
-  }, [sets, bottoms, skip, words.train.noEdges]);
+  }, [sets, skip, words.train.noEdges]);
   const caseOf = (set: string, id: string) => cases.get(set)?.byId.get(id);
   const caseName = (set: string, id: string) => {
     const c = caseOf(set, id);

@@ -8,6 +8,7 @@ import {
   formatMoves,
   formatMultiValue,
   formatTime,
+  shownParts,
 } from "@cubehaus/core";
 import { holdingFaces } from "@cubehaus/cube/holding";
 import { type SplitStanding, splitSummary } from "@cubehaus/stats";
@@ -75,6 +76,7 @@ import {
   ProgressWarm,
   ProgressWeekdays,
 } from "./ProgressViews";
+import { eventMarks } from "./PuzzleGlyph";
 import { Segmented } from "./Segmented";
 import { SolveWindow } from "./SolveWindow";
 import "../design/progress.css";
@@ -614,7 +616,10 @@ export function Progress({
         if (!stale)
           setLoadedSplits({
             request: splitRequest,
-            parts: splitSummary(series),
+            // As each solve prints them, so a best here is one the solve shows.
+            parts: splitSummary(
+              series.map((each) => shownParts(each, precision)),
+            ),
           });
       },
       () => {},
@@ -622,7 +627,7 @@ export function Progress({
     return () => {
       stale = true;
     };
-  }, [store, splitRequest]);
+  }, [store, splitRequest, precision]);
   const parts =
     loadedSplits?.request === splitRequest ? loadedSplits.parts : undefined;
   // The last model stands while the same solves are read again (the history's revision
@@ -853,7 +858,15 @@ export function Progress({
   // What is asked for seldom waits behind the page's last line: the days, and the splits
   // and the cross colours of those who have them. Back from a drill it is open again.
   const [more, setMore] = useState(!!back);
-  const run = details?.practice.currentRun?.days ?? 0;
+  // The line's best against the person's: a session's own is not the PB beside it.
+  const personal = details?.records.find(({ name }) => name === current?.name);
+  const scopeBest =
+    scope &&
+    personal &&
+    current?.record &&
+    personal.value < current.record.value
+      ? scope.kind
+      : null;
   const patterns = details?.coach && views && (
     <ProgressCoach
       coach={details.coach}
@@ -1069,6 +1082,10 @@ export function Progress({
                   <Choice
                     data-action="progress-puzzle"
                     aria-label={labels.scope.puzzle}
+                    marks={eventMarks(
+                      puzzles,
+                      holdingFaces(view.settings.holding),
+                    )}
                     value={event}
                     onChange={(picked) => {
                       setEventOverride(puzzles.find((item) => item === picked));
@@ -1178,7 +1195,11 @@ export function Progress({
                                 average(current.value - delta),
                               )}
                             >
-                              <dt>{labels.since[key]}</dt>
+                              <dt>
+                                {key === "best" && scopeBest
+                                  ? labels.fromScopeBest[scopeBest]
+                                  : labels.since[key]}
+                              </dt>
                               <dd>{label}</dd>
                             </div>
                           );
@@ -1226,6 +1247,9 @@ export function Progress({
                     numbers={numbers}
                     labels={labels}
                     goal={aims ? target : null}
+                    bestName={
+                      scopeBest ? labels.scopeBest[scopeBest] : undefined
+                    }
                     onOpen={
                       app
                         ? (point, from) =>
@@ -1492,9 +1516,7 @@ export function Progress({
                 {/* Open, the days say it themselves. */}
                 <span data-part="progress-more-says">
                   {!more &&
-                    (run > 0
-                      ? `${numbers.format(run)} ${labels.practice.run(run)}`
-                      : `${numbers.format(details.days.size)} ${labels.practice.days(details.days.size)}`)}
+                    `${numbers.format(details.days.size)} ${labels.practice.days(details.days.size)}`}
                 </span>
                 <span data-part="progress-chevron" aria-hidden="true" />
               </button>
@@ -1503,9 +1525,6 @@ export function Progress({
               <div id={`${bestsId}-more`} data-part="progress-more-body">
                 <ProgressPractice
                   days={details.days}
-                  // The run still going; the longest is details.practice.longestRun.
-                  run={run}
-                  longest={details.practice.longestRun?.days ?? 0}
                   today={details.today}
                   locale={text.locale}
                   numbers={numbers}

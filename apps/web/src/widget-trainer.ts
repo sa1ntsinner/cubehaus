@@ -10,7 +10,6 @@ import { type WidgetTrainer, widgetTrainer } from "./widget-snapshot";
 export async function readWidgetTrainer(
   trainer: Store["trainer"],
   set: string,
-  bottoms: { adj: string; diag: string },
 ): Promise<WidgetTrainer | null> {
   let cases: Awaited<ReturnType<typeof loadTrainerSet>>;
   try {
@@ -19,13 +18,13 @@ export async function readWidgetTrainer(
     // A set this build does not know (a setting from a newer one): no widget set.
     return null;
   }
-  // The word the set row shows; OLL's and COLL's members by their own names (CMLL).
+  // The word the set row shows; a member with a name of its own by it (CMLL, EG-1).
   const family = familyOf(set as TrainSet);
   return widgetTrainer({
     set,
-    name: setWord(family === "oll" || family === "coll" ? set : family),
+    name: setWord(["oll", "coll", "two-cll"].includes(family) ? set : family),
     ids: cases.map((c) => c.id),
     learning: await trainer.cases(set),
-    labels: caseLabels(set as TrainSet, cases, bottoms),
+    labels: caseLabels(set as TrainSet, cases),
   });
 }

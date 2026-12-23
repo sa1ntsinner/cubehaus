@@ -85,7 +85,7 @@ export function drillName(
  * over afterwards (renamed for the scrambling orientation, the scramble mixed the bottom
  * layer, which the owner found inconvenient; 2026-12-03). Its picture is drawn in the
  * colours held, so it still matches the hand. Cross drills name a colour and are
- * scrambled as usual; `R and U only` names its letters and is solved in the hand it is
+ * scrambled as usual; `2-gen, R and U` names its letters and is solved in the hand it is
  * scrambled in.
  */
 export function solvingHold(request: TrainingProfile["request"]): boolean {

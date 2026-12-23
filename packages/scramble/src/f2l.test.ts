@@ -97,9 +97,6 @@ describe("F2L cases of the front right slot", () => {
     expect(keys.size).toBe(41);
     expect(F2L_CASES).toHaveLength(41);
     expect(new Set(F2L_CASES.map((c) => c.id)).size).toBe(41);
-    expect(F2L_CASES.map((c) => c.label)).toEqual(
-      Array.from({ length: 41 }, (_, i) => `F2L ${i + 1}`),
-    );
     const groups = Object.groupBy(F2L_CASES, (c) => c.group);
     expect(groups.top).toHaveLength(24);
     expect(groups.edge).toHaveLength(6);

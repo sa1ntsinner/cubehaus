@@ -9,6 +9,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { keepFocusInside } from "../input/tab-loop";
 import { Choice } from "../screens/Choice";
 import type { Text } from "../text";
+import { KindPicture } from "./KindPicture";
 import { CaseDiagram } from "./TrainingDiagrams";
 import { isChoosing, type TrainingProfile } from "./training-client";
 import "../design/sheet.css";
@@ -212,6 +213,9 @@ export function Training({
                     fillFromTrainer(option);
                   }}
                 />{" "}
+                <span data-part="training-picture" aria-hidden="true">
+                  <KindPicture kind={option} faces={faces} />
+                </span>
                 {t.kind[option]}
               </label>
               {kind === option &&

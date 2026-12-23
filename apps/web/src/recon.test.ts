@@ -126,7 +126,7 @@ it("turns a cross into an xcross where a pair came with it, and keeps a person's
   ]);
   expect(
     nameSteps(`${lines[0]}`, 0, { ...given, scramble, language: "ru" }).text,
-  ).toBe(`${lines[0]} // xcross`);
+  ).toBe(`${lines[0]} // X-кросс`);
   expect(
     nameSteps(LINES[0] as string, 0, { ...given, language: "ru" }).text,
   ).toBe(`${LINES[0]} // крест`);

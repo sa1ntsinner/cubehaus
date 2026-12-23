@@ -9,6 +9,7 @@ import {
   seenKey,
   stateFromKey,
   stateKey,
+  statesSet,
   type TwoSet,
 } from "./two-cases";
 import { cllNote, twoNoteRaw } from "./two-notes";
@@ -69,7 +70,7 @@ export function recogniseAt(
     return same(words(0)) ? words(k) : null;
   }
   if (set.startsWith("two-")) {
-    const two = set as TwoSet;
+    const two = statesSet(set as TwoSet | "two-anti");
     const at = (key: string, a: number, y: number): Two =>
       applyTwo(
         stateFromKey(key),

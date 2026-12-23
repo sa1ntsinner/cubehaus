@@ -492,10 +492,11 @@ test("a new session's puzzles say each name once, to sight and to a screen reade
   await openSwitch(page);
   await part(page, "switch-grid").locator('li[data-tile="add"] button').click();
   await expect(part(page, "switch")).toHaveAttribute("data-view", "new");
-  // The picture says the event with a thing, not with letters: a pencil, a hand, a mask.
+  // The picture says the event with a thing, not with letters: a pencil, a covered
+  // layer, a band; never a hand or a face.
   for (const [event, name, thing] of [
     ["333fm", "FMC", "pencil"],
-    ["333oh", "OH", "skin"],
+    ["333oh", "OH", "mask"],
     ["333bf", "3BLD", "mask"],
   ] as const) {
     const tile = part(page, "switch-grid").locator(

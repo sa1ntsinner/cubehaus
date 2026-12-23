@@ -75,32 +75,6 @@
   box-sizing: border-box;
   padding: 5%;
 }
-/* One hand: the cube in it, the hand a hairline round two of its sides. */
-[data-part="set-picture"][data-hand] [data-part="case-diagram"] {
-  position: absolute;
-  top: 16%;
-  right: 0;
-  width: 68%;
-  height: 68%;
-}
-[data-part="set-picture"][data-hand="right"] [data-part="case-diagram"] {
-  right: auto;
-  left: 0;
-}
-[data-part="set-hand"] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  fill: none;
-  stroke: var(--dim);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-[data-hand="right"] > [data-part="set-hand"] {
-  scale: -1 1;
-}
 [data-part="set-name"] {
   display: block;
   padding: 6px 0;

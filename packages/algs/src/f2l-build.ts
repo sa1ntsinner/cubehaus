@@ -22,6 +22,7 @@ import type { Entry, Variant } from "./catalog";
 import { scoreExecution } from "./execution";
 import { f2lIdea, frontRightAlg } from "./f2l-idea";
 import { mirror, pairLists, trustedSource } from "./f2l-lists";
+import { f2lOrder } from "./f2l-order";
 import { f2lWritings, pairOpening } from "./f2l-writings";
 import { familyId, storedFamilyId, turnsId } from "./family";
 import { joined, joins } from "./joins";
@@ -207,8 +208,12 @@ export async function buildPairs(slot: Slot) {
       id,
     );
   }
+  // The stored name is the number a person sees (f2l-order.ts), in every slot.
+  const labels = new Map(f2lOrder(set).map((c) => [c.id, c.label]));
   for (const item of F2L_CASES) {
     const id = `${set}-${item.key}`;
+    const label = labels.get(id);
+    if (!label) throw Error(id);
     const old = before[id as keyof typeof before];
     const preferred = old.moves[0];
     if (!preferred) throw Error(id);
@@ -222,7 +227,7 @@ export async function buildPairs(slot: Slot) {
     const c: Entry = {
       id,
       key: p.key,
-      label: item.label,
+      label,
       state: old.state,
       tags: [item.group, "basic"],
       preferred,

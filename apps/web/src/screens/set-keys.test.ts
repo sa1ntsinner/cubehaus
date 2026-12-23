@@ -44,8 +44,8 @@ test("an arrow at an edge stays, Home and End go to the ends", () => {
 const CARDS = [
   { name: "PLL", group: "3×3" },
   { name: "OLL", group: "3×3" },
-  { name: "WV F' U F", group: "3×3 more" },
-  { name: "OLLCP", group: "3×3 more" },
+  { name: "WV F' U F", group: "3×3 advanced" },
+  { name: "OLLCP", group: "3×3 advanced" },
   { name: "Второй блок", group: "Roux" },
   { name: "OLL", group: "2×2" },
   { name: "PBL", group: "2×2" },

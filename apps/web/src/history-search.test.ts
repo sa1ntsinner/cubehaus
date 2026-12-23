@@ -83,6 +83,8 @@ test("a mark's name in either language finds the mark, or a comment with the wor
   ];
   expect(nos(rows, "Cross")).toEqual([4, 2]);
   expect(nos(rows, "крест")).toEqual([4]);
+  expect(nos(rows, "локап")).toEqual([3]);
+  // The word it had before.
   expect(nos(rows, "клин")).toEqual([3]);
   expect(nos(rows, "lockup ugh")).toEqual([3]);
   expect(nos(rows, "PLL")).toEqual([1]);

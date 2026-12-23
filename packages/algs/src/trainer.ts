@@ -24,14 +24,13 @@ export type {
 } from "./types";
 
 /**
- * Names for the sets whose common names say little: the 2×2's top in one go with the
- * bottom's pieces swapped side by side or across. `short` fits the sets row.
+ * Names for the sets whose common names say little: the 2×2's EG-1, EG-2 and Anti-CLL. `short` fits the sets row.
  */
 export const SET_NAMES: Partial<
   Record<SetId, { short: { en: string; ru: string }; en: string; ru: string }>
 > = {
   "two-adj": {
-    short: { en: "Adj", ru: "Сосед" },
+    short: { en: "EG-1", ru: "EG-1" },
     en: "Top in one go, bottom corners swapped side by side",
     ru: "Верх за один алгоритм, внизу переставлены соседние углы",
   },
@@ -46,9 +45,14 @@ export const SET_NAMES: Partial<
     ru: "Последний слот: вставка пары F' U F с ориентацией углов",
   },
   "two-diag": {
-    short: { en: "Diag", ru: "Диаг" },
+    short: { en: "EG-2", ru: "EG-2" },
     en: "Top in one go, bottom corners swapped across",
     ru: "Верх за один алгоритм, внизу переставлены углы по диагонали",
+  },
+  "two-anti": {
+    short: { en: "Anti-CLL", ru: "Anti-CLL" },
+    en: "EG-2's cases with CLL's algorithms, then R2 F2 R2",
+    ru: "Случаи EG-2 алгоритмами CLL, затем R2 F2 R2",
   },
 };
 
@@ -85,7 +89,8 @@ export {
   turnTop,
   viewItem,
 } from "./angles";
-export { type Arrow, pllArrows } from "./arrows";
+export { antiAlg, antiMoves, cllOf, isAnti, LAYER_SWAP } from "./anti-cll";
+export { type Arrow, acrossArrow, pllArrows } from "./arrows";
 export {
   BIG_SETS,
   type BigSetId,
@@ -95,16 +100,12 @@ export {
   turnBig,
 } from "./big-picture";
 export {
-  type F2lFacing,
-  type F2lFacts,
   type F2lPlace,
   type F2lSection,
   type F2lSetId,
   type F2lWhere,
-  f2lFacts,
   f2lGroups,
   f2lOrder,
-  f2lSections,
 } from "./f2l-order";
 export { loadTrainerSet } from "./load-set";
 export { lookalikesFor } from "./lookalike";
@@ -114,6 +115,7 @@ export {
   poolToday,
   type Reason,
   type Trend,
+  usualMs,
   type Verdict,
 } from "./mastery";
 export {
@@ -127,6 +129,7 @@ export {
   type Trace,
 } from "./memory";
 export {
+  cllPicture,
   lastSlotPictures,
   lastSlotTop,
   pictureOf,

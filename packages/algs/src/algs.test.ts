@@ -586,7 +586,10 @@ describe("trainer sets", () => {
     const built = await rebuilt("f2l-left");
     const right = trainerSet("f2l");
     const left = trainerSet("f2l-left");
-    expect(left.map((c) => c.label)).toEqual(right.map((c) => c.label));
+    // The same 41 numbers; which mirrored case has which is f2l-order.test.ts's.
+    expect(left.map((c) => c.label).sort()).toEqual(
+      right.map((c) => c.label).sort(),
+    );
     const puzzle = await kpuzzle();
     for (const [i, c] of left.entries()) {
       const r = right[i] as (typeof right)[number];
@@ -637,7 +640,9 @@ describe("trainer sets", () => {
       const built = await rebuilt(set);
       const right = trainerSet("f2l");
       const cases = trainerSet(set);
-      expect(cases.map((c) => c.label)).toEqual(right.map((c) => c.label));
+      expect(cases.map((c) => c.label).sort()).toEqual(
+        right.map((c) => c.label).sort(),
+      );
       const puzzle = await kpuzzle();
       for (const [i, c] of cases.entries()) {
         const key = (right[i] as (typeof right)[number]).id.slice(4);

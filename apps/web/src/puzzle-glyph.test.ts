@@ -42,36 +42,38 @@ test("a cube shows its grid on three faces: 2×2 to 7×7 differ by their sticker
       new Set(["U", "F", "R"]),
     );
   }
-  // Multi-Blind is three cubes.
+  // Multi-Blind is three cubes, a band over the middle row of each one's two sides.
   expect(
     puzzleGlyph("333mbf").shapes.filter(
       ({ colour }) => colour === "U" || colour === "F" || colour === "R",
     ).length,
-  ).toBe(3 * 27);
+  ).toBe(3 * 21);
 });
 
-test("the events of a cube say themselves: a hand, a sleep mask, a pencil", () => {
-  const colours = (id: Parameters<typeof puzzleGlyph>[0]) =>
-    puzzleGlyph(id).shapes.map(({ colour }) => colour);
+test("the events of a cube say themselves by its stickers, never by a hand or a face", () => {
+  const shapes = (id: Parameters<typeof puzzleGlyph>[0]) =>
+    puzzleGlyph(id).shapes;
   const count = (id: Parameters<typeof puzzleGlyph>[0], colour: string) =>
-    colours(id).filter((c) => c === colour).length;
-  // One-Handed: a 3×3 and a hand (a palm, a wrist, four fingers and a thumb).
-  expect(count("333oh", "U")).toBe(9);
-  expect(count("333oh", "skin")).toBe(7);
+    shapes(id).filter((shape) => shape.colour === colour).length;
+  // One-Handed: a 3×3, its left layer covered on the top and the front.
+  expect(count("333oh", "U")).toBe(6);
+  expect(count("333oh", "F")).toBe(6);
+  expect(count("333oh", "R")).toBe(9);
+  expect(count("333oh", "mask")).toBe(2);
   // Fewest Moves: a 3×3 and a pencil, its eraser at the top.
   expect(count("333fm", "U")).toBe(9);
   expect(count("333fm", "pencil")).toBe(2);
   expect(count("333fm", "pink")).toBe(1);
-  // The Blindfolded events: their own cube, its top whole, in a mask with two eyes.
-  for (const [id, n, masks] of [
+  // The Blindfolded events: their own cube, its top whole, a band over the middle layers.
+  for (const [id, n, cubes] of [
     ["333bf", 3, 1],
     ["444bf", 4, 1],
     ["555bf", 5, 1],
     ["333mbf", 3, 3],
   ] as const) {
-    expect(count(id, "U"), id).toBe(n * n * masks);
-    expect(count(id, "mask"), id).toBe(2 * masks);
-    expect(count(id, "lash"), id).toBe(2 * masks);
+    expect(count(id, "U"), id).toBe(n * n * cubes);
+    expect(count(id, "F"), id).toBe(2 * n * cubes);
+    expect(count(id, "mask"), id).toBe(2 * cubes);
   }
   // No letters: the picture says the event, the name under it says it again in words.
   expect(Object.keys(puzzleGlyph("333oh"))).toEqual(["shapes"]);

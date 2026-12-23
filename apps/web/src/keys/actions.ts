@@ -77,7 +77,7 @@ export const ACTIONS: readonly ActionSpec[] = [
       ["f2l", "Mark: F2L", "Отметка: F2L", "Digit3"],
       ["oll", "Mark: OLL", "Отметка: OLL", "Digit4"],
       ["pll", "Mark: PLL", "Отметка: PLL", "Digit5"],
-      ["lockup", "Mark: lockup", "Отметка: клин", "Digit6"],
+      ["lockup", "Mark: lockup", "Отметка: локап", "Digit6"],
       ["clear", "No mark", "Без отметки", "Digit0"],
     ] as const
   ).map(

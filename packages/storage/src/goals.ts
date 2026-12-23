@@ -67,11 +67,23 @@ export function createGoalReader(db: Db) {
       );
       return rows.map((row) => ({ ...row, missed: row.missed !== 0 }));
     },
-    /** Cases put into learning in the span and still in it. */
+    /**
+     * Cases put into learning in the span and still in it. A 2×2 state learnt both as EG-2
+     * and as Anti-CLL (`two-diag`, `two-anti`: the same id but for the set) is one case, the
+     * one put in first.
+     */
     async cases(from: number, to: number) {
       return db.all<{ setId: string; at: number }>(
         `SELECT set_id AS setId, added_at AS at FROM trainer_case
           WHERE removed_at IS NULL AND added_at >= ?1 AND added_at < ?2
+            AND NOT (set_id IN ('two-diag', 'two-anti') AND EXISTS (
+              SELECT 1 FROM trainer_case AS twin
+              WHERE twin.set_id IN ('two-diag', 'two-anti')
+                AND twin.set_id <> trainer_case.set_id
+                AND substr(twin.case_id, 10) = substr(trainer_case.case_id, 10)
+                AND twin.removed_at IS NULL
+                AND (twin.added_at < trainer_case.added_at
+                  OR (twin.added_at = trainer_case.added_at AND twin.set_id < trainer_case.set_id))))
           ORDER BY added_at, set_id, case_id`,
         [from, to],
       );

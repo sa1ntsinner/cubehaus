@@ -1,8 +1,7 @@
 import { pairRows } from "./f2l-cards";
-import { speedNumber } from "./pair-search";
 
 const cards = pairRows.flatMap((row, i) =>
-  row.map((c) => ({ ...c, local: i + 1, source: speedNumber(i + 1) })),
+  row.map((c) => ({ ...c, number: i + 1 })),
 );
 export const pairInfo = (id: string) => cards.find((c) => c.id === id);
 export function lessonHash(id: string, angle: number) {
@@ -20,13 +19,14 @@ export function lessonOf(hash: string) {
       ? { ...card, legacy, angle: legacy ? null : Number(match[3]) }
       : null;
   }
-  const source =
+  // The address other sites' numbers were given; the app's own are the same now.
+  const numbered =
     /^#\/train\/f2l\/learn\/scdb\/(\d{1,2})(?:\/(FR|FL|BR|BL))?$/i.exec(hash);
-  if (!source) return null;
+  if (!numbered) return null;
   const card = cards.find(
     (c) =>
-      c.source === Number(source[1]) &&
-      c.slot === (source[2] ?? "FR").toUpperCase(),
+      c.number === Number(numbered[1]) &&
+      c.slot === (numbered[2] ?? "FR").toUpperCase(),
   );
   return card ? { ...card, legacy: false, angle: null } : null;
 }

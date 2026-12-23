@@ -38,9 +38,10 @@ import {
  * set reads as one family: 2×2 to 7×7 differ by their grid; Skewb and Square-1 are cubes
  * cut their own way; Pyraminx, Megaminx and FTO are built as their solids and projected
  * the same way (puzzle-solid.ts); Clock stands up, turned a little from the viewer.
- * The events of a cube say themselves with a thing in the same material: One-Handed is
- * the cube in one hand, the Blindfolded events their cube in a sleep mask (Multi-Blind
- * three), Fewest Moves the cube with a pencil.
+ * The events of a cube say themselves by the cube's own stickers: One-Handed has the
+ * layer that lies in the hand covered in black, the Blindfolded events a band over the
+ * middle layers (Multi-Blind three cubes). Fewest Moves is the cube with a pencil. No hand, face
+ * or person is ever drawn (the owner, 2026-12-22).
  */
 
 type Point = readonly [number, number];
@@ -58,9 +59,7 @@ export type GlyphColour =
   | "lime"
   | "pink"
   | "grey"
-  | "skin"
   | "mask"
-  | "lash"
   | "pencil"
   | "face";
 export interface GlyphShape {
@@ -75,11 +74,11 @@ export interface GlyphShape {
   /** The rim of a body that has one to show (Clock's side): the core, a step lighter. */
   rim?: true;
   /**
-   * Drawn with a pen this wide as well as filled: a finger, a strap, an outline of core
-   * round a thing laid on the puzzle. Round at its ends and corners.
+   * Drawn with a pen this wide as well as filled: an outline of core round a thing laid
+   * on the puzzle. Round at its ends and corners.
    */
   pen?: number;
-  /** A pen line only, not filled (a clock's hand, an eye's lashes). */
+  /** A pen line only, not filled (a pencil's ferrule). */
   open?: true;
 }
 export interface Glyph {
@@ -707,151 +706,72 @@ function laid(d: string, edge: number, colour: GlyphColour, shade?: number) {
   return [{ d, pen: edge * 2 }, thing];
 }
 
-/** A finger or a strap: a pen line of `width` with its rim of core. */
-function tube(
-  points: readonly Point[],
-  width: number,
-  edge: number,
-  colour: GlyphColour,
-  shade?: number,
-): GlyphShape[] {
-  const d = polyline(points);
-  const body: GlyphShape = { d, colour, pen: width, open: true };
-  if (shade) body.shade = shade;
-  return [{ d, pen: width + edge * 2, open: true }, body];
-}
-
-/**
- * A cube's front and right faces unrolled into one band round its near edge, as
- * `isoCube` draws them: `s` from −1 (the front's far edge) through 0 (the near edge) to 1
- * (the right's far edge), `v` from 0 at their top edge to 1 at their foot. A shape drawn
- * across s = 0 folds round the edge as a strap would.
- */
-function sideBand(cx: number, cy: number, radius: number) {
-  const c30 = Math.cos(Math.PI / 6);
-  const upLeft: Point = [cx - radius * c30, cy - radius / 2];
-  const centre: Point = [cx, cy];
-  const upRight: Point = [cx + radius * c30, cy - radius / 2];
-  return (s: number, v: number): Point =>
-    s <= 0
-      ? add(add(upLeft, mul(sub(centre, upLeft), 1 + s)), [0, radius * v])
-      : add(add(centre, mul(sub(upRight, centre), s)), [0, radius * v]);
-}
-
 const samples = (from: number, to: number, n: number) =>
   Array.from({ length: n + 1 }, (_, k) => from + ((to - from) * k) / n);
 
 /**
- * A sleep mask on a cube: two soft lobes over the eyes, one on the front and one on the
- * right, the bridge between them on the near edge, the strap going round both sides and
- * on behind. Black cloth in the faces' light, with a closed eye stitched on each lobe.
+ * A cube of `n` with some of its layers covered in black: the cells `covered` names lose
+ * their stickers, and one smooth panel per face lies in their place. `panels` are those
+ * panels on the top, the front and the right, in the face's own square; null for none.
  */
-function sleepMask(
-  cx: number,
-  cy: number,
-  radius: number,
-  seam: number,
+function coveredCube(
+  n: number,
+  [cx, cy, radius]: readonly [number, number, number],
+  covered: (face: number, column: number, row: number) => boolean,
+  panels: readonly [Point[] | null, Point[] | null, Point[] | null],
 ): GlyphShape[] {
-  const at = sideBand(cx, cy, radius);
-  const smooth = (a: number, b: number, x: number) => {
-    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-    return t * t * (3 - 2 * t);
-  };
-  // The lobes' middle and half width along the band; the strap beyond them.
-  const mid = 0.46;
-  const half = 0.36;
-  const top = (s: number) => 0.15 + 0.11 * smooth(0.74, 0.9, Math.abs(s));
-  const foot = (s: number) => {
-    const a = (Math.abs(s) - mid) / half;
-    const lobe = Math.abs(a) < 1 ? 0.34 + 0.32 * Math.sqrt(1 - a * a) : 0;
-    return Math.max(0.41, lobe);
-  };
-  const piece = (from: number, to: number) => {
-    const ss = samples(from, to, 48);
-    return [
-      ...ss.map((s) => at(s, top(s))),
-      ...[...ss].reverse().map((s) => at(s, foot(s))),
-    ];
-  };
-  const reach = 1;
-  const edge = Math.max(0.9, seam * 0.8);
-  const outline = polygon(piece(-reach, reach));
-  // A closed eye on each lobe: a lid's curve and three lashes.
-  const eye = (c: number) => {
-    const lid = (t: number) => {
-      const s = c + (t - 0.5) * 0.34;
-      return [s, 0.37 + 0.09 * (1 - (2 * t - 1) ** 2)] as const;
-    };
-    let d = polyline(samples(0, 1, 12).map((t) => at(...lid(t))));
-    for (const t of [0.22, 0.5, 0.78]) {
-      const [s, v] = lid(t);
-      d += polyline([at(s, v), at(s + (t - 0.5) * 0.12, v + 0.08)]);
-    }
-    return d;
-  };
-  const lash = Math.max(0.9, radius * 0.035);
-  return [
-    { d: outline, pen: edge * 2 },
-    { d: polygon(piece(-reach, 0.004)), colour: "mask", shade: 2 },
-    { d: polygon(piece(0, reach)), colour: "mask", shade: 4 },
-    { d: eye(-mid), colour: "lash", shade: 2, pen: lash, open: true },
-    { d: eye(mid), colour: "lash", shade: 4, pen: lash, open: true },
-  ];
+  // The core first, then each face's cells row by row: the top, the front, the right.
+  const kept = cube(n, cx, cy, radius).filter((_, index) => {
+    if (index === 0) return true;
+    const k = (index - 1) % (n * n);
+    return !covered(
+      Math.floor((index - 1) / (n * n)),
+      k % n,
+      Math.floor(k / n),
+    );
+  });
+  const laidOn = panels.flatMap((panel, on) => {
+    const drawn = panel && isoCube(cx, cy, radius, [panel], radius / n)[on + 1];
+    return drawn ? [{ ...drawn, colour: "mask" as const }] : [];
+  });
+  return [...kept, ...laidOn];
 }
 
-/** A cube of `n` in a sleep mask. */
-function maskedCube(n: number, cx = 50, cy = 50, radius = 46): GlyphShape[] {
-  const seam = Math.max(0.8, Math.min(2.4, (radius / n) * 0.1));
-  return [...cube(n, cx, cy, radius), ...sleepMask(cx, cy, radius, seam)];
-}
+const box = (u0: number, u1: number, v0: number, v1: number): Point[] => [
+  [u0, v0],
+  [u1, v0],
+  [u1, v1],
+  [u0, v1],
+];
+
+const WHOLE = [50, 50, 46] as const;
 
 /**
- * One-Handed: the cube held in one hand from below: the palm cupped under its foot, four
- * fingers curled up its right face, the thumb up its front, the wrist going down out of
- * the picture.
+ * One-Handed: the cube with its left layer covered, the one that lies in the hand (most
+ * solvers hold the cube in the left): on the top and the front, the right side free.
  */
-function oneHanded(): GlyphShape[] {
-  const [cx, cy, radius] = [52, 36, 35];
-  const at = sideBand(cx, cy, radius);
-  const edge = 1.3;
-  const shapes: GlyphShape[] = [];
-  // The wrist, broad, going down out of the picture: cut square at the box's foot.
-  const [wx, wy] = at(0.05, 1.2);
-  const wrist: Point[] = [
-    [wx - 10, wy],
-    [wx + 10, wy],
-    [wx + 8, 99.2],
-    [wx - 12, 99.2],
-  ];
-  shapes.push(...laid(polygon(wrist), edge, "skin", 3));
-  // The palm under the foot, from the thumb's root to the little finger's.
-  const palm = (
-    [
-      [-0.74, 0.9],
-      [0, 0.9],
-      [0.98, 0.9],
-      [0.98, 1.12],
-      [0.55, 1.33],
-      [-0.15, 1.38],
-      [-0.7, 1.2],
-    ] as const
-  ).map(([s, v]) => at(s, v));
-  shapes.push(...laid(roundedPath(palm, 7), edge, "skin", 2));
-  shapes.push(...cube(3, cx, cy, radius));
-  // Four fingers up the right face, the middle the longest, the little one the shortest.
-  const fingers: [number, number][] = [
-    [0.22, 0.5],
-    [0.43, 0.43],
-    [0.64, 0.47],
-    [0.85, 0.6],
-  ];
-  for (const [s, tip] of fingers)
-    shapes.push(...tube([at(s, 1.06), at(s, tip)], 7.4, edge, "skin", 2));
-  // The thumb up the front from the palm, leaning toward the near edge.
-  shapes.push(
-    ...tube([at(-0.6, 1.12), at(-0.5, 0.8), at(-0.4, 0.58)], 8.4, edge, "skin"),
+const oneHanded = () =>
+  coveredCube(3, WHOLE, (face, column) => face < 2 && column === 0, [
+    box(0, 1 / 3, 0, 1),
+    box(0, 1 / 3, 0, 1),
+    null,
+  ]);
+
+/**
+ * Blindfolded: the cube of `n` with a band over its middle layers, round both sides; the
+ * top and the outer layers keep their stickers, so the size still reads.
+ */
+function bandedCube(
+  n: number,
+  place: readonly [number, number, number] = WHOLE,
+) {
+  const band = box(0, 1, 1 / n, (n - 1) / n);
+  return coveredCube(
+    n,
+    place,
+    (face, _, row) => face > 0 && row > 0 && row < n - 1,
+    [null, band, band],
   );
-  return shapes;
 }
 
 /**
@@ -1079,18 +999,18 @@ function draw(event: EventId): Glyph {
     case "333fm":
       return { shapes: fewestMoves() };
     case "333bf":
-      return { shapes: maskedCube(3) };
+      return { shapes: bandedCube(3) };
     case "444bf":
-      return { shapes: maskedCube(4) };
+      return { shapes: bandedCube(4) };
     case "555bf":
-      return { shapes: maskedCube(5) };
+      return { shapes: bandedCube(5) };
     case "333mbf":
-      // Three masked cubes: two behind, one in front.
+      // Three banded cubes: two behind, one in front.
       return {
         shapes: [
-          ...maskedCube(3, 28, 32, 25),
-          ...maskedCube(3, 72, 32, 25),
-          ...maskedCube(3, 50, 66, 30),
+          ...bandedCube(3, [28, 32, 25]),
+          ...bandedCube(3, [72, 32, 25]),
+          ...bandedCube(3, [50, 66, 30]),
         ],
       };
     case "pyram":
@@ -1128,7 +1048,7 @@ const heldAsCube = new Set<EventId>([
  * top and in front; `holdingFaces`), the way the trainer draws its cases: a cube drawn
  * with white on top shows yellow there for someone who solves yellow on top. Puzzles not
  * held as a cube (Megaminx, Pyraminx, FTO, Clock) keep their own colours, and so do the
- * things drawn with a cube (a hand, a mask, a pencil).
+ * things drawn with a cube (a band, a pencil).
  */
 export function heldColour(
   event: EventId,

@@ -117,7 +117,7 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "No headlights and no bar, three colours on every side.",
-      "ru": "Ни фар, ни полос: на каждой стороне три цвета."
+      "ru": "Ни фар, ни полосок: на каждой стороне три цвета."
     },
     "subsets": []
   },
@@ -157,7 +157,7 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A bar in front; three colours on the right.",
-      "ru": "Полоса спереди; справа три цвета."
+      "ru": "Полоска спереди; справа три цвета."
     },
     "subsets": []
   },
@@ -348,7 +348,7 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A bar on the right; a pair in front next to the left side.",
-      "ru": "Полоса справа; пара спереди у левой стороны."
+      "ru": "Полоска справа; пара спереди у левой стороны."
     },
     "subsets": []
   },
@@ -388,7 +388,7 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A bar in front; a pair on the right next to the back.",
-      "ru": "Полоса спереди; пара справа у задней стороны."
+      "ru": "Полоска спереди; пара справа у задней стороны."
     },
     "subsets": []
   },
@@ -646,7 +646,7 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A bar at the back; headlights on the right round the opposite colour.",
-      "ru": "Полоса сзади; фары справа, между ними противоположный цвет."
+      "ru": "Полоска сзади; фары справа, между ними противоположный цвет."
     },
     "subsets": [
       "2-look"
@@ -703,7 +703,7 @@ export const OH_PLL_RIGHT: readonly TrainerCaseData[] = [
     ],
     "recognise": {
       "en": "A bar at the back; headlights on the left round the opposite colour.",
-      "ru": "Полоса сзади; фары слева, между ними противоположный цвет."
+      "ru": "Полоска сзади; фары слева, между ними противоположный цвет."
     },
     "subsets": [
       "2-look"

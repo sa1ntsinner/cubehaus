@@ -12,7 +12,7 @@ import { roundTicks } from "./round-axis";
 import { type Run, roundsOf } from "./run";
 import { competitionWords } from "./words";
 import "./progress-competition.css";
-import { dateFormat } from "../intl";
+import { dateFormat, plainYear } from "../intl";
 
 /**
  * Competition rounds in Progress (DESIGN.md section 14e): their own series, apart from the
@@ -47,11 +47,13 @@ export function ProgressCompetition({
   );
   const dates = useMemo(
     () =>
-      dateFormat(locale, {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }),
+      plainYear(
+        dateFormat(locale, {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }),
+      ),
     [locale],
   );
   // A row's date: the year only when it is not this one, so a phone keeps the row whole.

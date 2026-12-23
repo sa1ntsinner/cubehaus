@@ -117,7 +117,7 @@ test.describe("on a small phone in Russian", () => {
     );
     await expect(task(page)).toHaveAttribute("data-phase", "ask");
     const plate = page.locator('[data-action="tr-exercise"]');
-    await expect(plate).toContainText("Прогноз");
+    await expect(plate).toContainText("Предсказание");
     const box = await plate.boundingBox();
     expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(320);

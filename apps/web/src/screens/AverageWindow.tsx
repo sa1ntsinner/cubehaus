@@ -367,7 +367,11 @@ export function AverageWindow({
   if (!detail || !stat) return null;
   const first = data.solves[0] as Solve;
   const last = data.solves[count - 1] as Solve;
-  const title = best ? `${words.best} ${detail.name}` : detail.name;
+  // From the timer the best is the session's; from Progress it is what was asked for.
+  const bestName = request.fixed
+    ? `${words.best} ${detail.name}`
+    : words.sessionBest(detail.name);
+  const title = best ? bestName : detail.name;
   const switchable = other !== null && other > 0 && other !== data.endNo;
   const dnf = !Number.isFinite(detail.value);
   const oneDay =
@@ -437,12 +441,12 @@ export function AverageWindow({
                     type="button"
                     data-action="average-best"
                     data-part="plate-option"
-                    data-label={`${words.best} ${detail.name}`}
+                    data-label={bestName}
                     data-on={best ? "" : undefined}
                     aria-pressed={best}
                     onClick={() => switchTo(true)}
                   >
-                    {`${words.best} ${detail.name}`}
+                    {bestName}
                   </button>
                 </SegmentedRow>
               </>

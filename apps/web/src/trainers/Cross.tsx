@@ -494,7 +494,7 @@ export function Cross({
     [],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const OURS =
       '[data-action="tr-primary"], [data-action="tr-solved"], [data-action="tr-cross-only"], [data-action="tr-not-solved"]';
     const kind = (target: EventTarget | null) => {

@@ -1,26 +1,40 @@
 /**
- * The way back from a screen of its own (Settings, Progress, Algorithms) to the timer
- * under it. Going back is going back in the history, never a new entry: each entry a
- * screen of its own stands on is marked with how many entries lie between it and the
- * timer it came from, so its way back (the link, Escape, a swipe from the left edge)
- * steps back over all of them at once, and the browser's Back and Forward still walk
- * the same entries. A screen opened straight from an address has no timer behind it:
- * its way back replaces the address instead, so Back still leaves the page in one step.
+ * The way back (DESIGN.md section 17c, *The way back*): the screens a person has gone
+ * through, as they went through them. Every entry of the history a screen stands on keeps
+ * the steps under it, the timer first, so Back is always the screen the person came from,
+ * its name is known without asking the screen, and the levels menu can jump over several
+ * at once. Going back is going back in the history, never a new entry, so the browser's
+ * Back and Forward walk the same screens; a reload keeps the steps with the entry.
+ *
+ * A screen opened straight from an address came from nowhere: it stands on the levels that
+ * hold it (places.ts, `parentsOf`), and the first of them leads to the timer by replacing
+ * its own address, so the browser's Back still leaves the page.
  */
 
-export const DEPTH = "cubehausDepth";
+/** How many entries lie between this screen's own entry and the first of its steps. */
+export const AT = "cubehausAt";
+const STEPS = "cubehausSteps";
+const NAME = "cubehausName";
 /** How many open windows the entry in view stands for (input/window-levels.ts). */
 export const WINDOWS = "cubehausWindows";
+/** A level inside one screen that has no screen of its own to name it (Time by hand). */
+const LEVEL = "cubehausLevel";
+/** The tour's entry stands right over a timer entry (it was opened from the timer). */
+const TOUR = "cubehausTourOverTimer";
+export const TIMER = "#/";
+
 /** The entries of open windows a link pressed in one of them leaves behind it. */
 let standing = 0;
 export function noteWindows(count: number): void {
   standing = count;
 }
-/** The tour's entry stands right over a timer entry (it was opened from the timer). */
-const TOUR = "cubehausTourOverTimer";
 
 /** The screens a route shows; only the timer and the screens over it matter here. */
 export type Screen = "timer" | "over" | "other";
+/** One screen gone through: its address, its entry, and its name where it gave one. */
+export type Step = { route: string; at: number; name?: string };
+/** The screen in view and what it stands on, the first step first. */
+export type Trail = { steps: readonly Step[]; here: Step };
 
 type State = Record<string, unknown> | null;
 
@@ -29,41 +43,148 @@ function state(win: Window): State {
   return value && typeof value === "object" ? (value as State) : null;
 }
 
-/** How many entries back the timer stands from the entry in view (0: none behind it). */
-export function depthHere(win: Window = window): number {
-  const depth = state(win)?.[DEPTH];
-  return typeof depth === "number" && depth > 0 ? depth : 0;
+const onTimer: Trail = { steps: [], here: { route: TIMER, at: 0 } };
+/** The trail in view, kept as the address changes: a new entry starts without one. */
+const kept = new WeakMap<Window, Trail>();
+/** Where the entry of that trail stands among the browser's own. */
+const stood = new WeakMap<Window, number>();
+/** The entry's number where the browser says it, else how many entries there are. */
+function place(win: Window): number {
+  const { navigation } = win as unknown as {
+    navigation?: { currentEntry?: { index: number } | null };
+  };
+  return navigation?.currentEntry?.index ?? win.history.length;
+}
+function remember(win: Window, trail: Trail): void {
+  kept.set(win, trail);
+  stood.set(win, place(win));
+}
+
+function read(win: Window): Trail {
+  const current = state(win);
+  if (typeof current?.[AT] !== "number") return onTimer;
+  const name = current[NAME];
+  return {
+    steps: Array.isArray(current[STEPS]) ? (current[STEPS] as Step[]) : [],
+    here: {
+      route: win.location.hash,
+      at: current[AT],
+      ...(typeof name === "string" ? { name } : {}),
+    },
+  };
 }
 
 /**
- * Marks the entry in view, after an address change from `from` to `to`. An entry that is
- * already marked (Back or Forward onto it, a reload) keeps its mark.
+ * The same address opened again leaves a bare entry: in the place of the one in view, or
+ * (a browser driven from outside) over it. Its marks are put back, since nobody has gone
+ * anywhere; one over it is as much further from the first step.
+ */
+function heal(win: Window): void {
+  const was = kept.get(win);
+  if (!was || was.here.route === TIMER || was.here.route !== win.location.hash)
+    return;
+  if (typeof state(win)?.[AT] === "number") return;
+  const { at, name } = was.here;
+  win.history.replaceState(
+    {
+      ...(state(win) ?? {}),
+      [AT]: at + Math.max(0, place(win) - (stood.get(win) ?? place(win))),
+      [STEPS]: [...was.steps],
+      ...(name === undefined ? {} : { [NAME]: name }),
+    },
+    "",
+  );
+  remember(win, read(win));
+}
+
+/** The screen in view and the steps under it. */
+export function trailHere(win: Window = window): Trail {
+  return kept.get(win) ?? read(win);
+}
+
+const heard = new Set<() => void>();
+const leaving = new Set<(from: Step) => void>();
+/** Hears the trail change without a change of address (a level, a name). */
+export function onTrail(hear: () => void): () => void {
+  heard.add(hear);
+  return () => heard.delete(hear);
+}
+/** Hears a screen about to be stood on, while it is still drawn (feel/screens.ts). */
+export function onLeave(hear: (from: Step) => void): () => void {
+  leaving.add(hear);
+  return () => leaving.delete(hear);
+}
+
+function keep(win: Window, tell = false): Trail {
+  const trail = read(win);
+  remember(win, trail);
+  if (tell) for (const hear of [...heard]) hear();
+  return trail;
+}
+
+/** How many entries back the first step stands, open windows included. */
+const deep = (win: Window) => {
+  heal(win);
+  const windows = state(win)?.[WINDOWS];
+  return read(win).here.at + (typeof windows === "number" ? windows : 0);
+};
+
+/** What a change of address was: a screen opened, or an entry stood on before. */
+export type Way = "opened" | "returned" | "timer";
+
+/**
+ * Marks the entry in view after a change of address. `from` is null as the page loads;
+ * `parents` are the levels an address opened cold stands on. `same` says whether two
+ * addresses are one screen (its tabs): the way back does not count such an entry.
  */
 export function noteRoute(
   from: Screen | null,
   to: Screen,
-  before: number,
+  parents: readonly string[] = [],
   win: Window = window,
-): number {
+  same: (a: string, b: string) => boolean = () => false,
+): Way {
   const current = state(win);
   // Read once: the address after this one has nothing of theirs between.
   const windows = standing;
   standing = 0;
-  const known = current?.[DEPTH];
-  if (typeof known === "number") return known;
-  const depth =
-    to !== "over" || from === null
-      ? 0
-      : from === "timer"
-        ? 1 + windows
-        : from === "over" && before > 0
-          ? before + 1 + windows
-          : 0;
-  // The timer's own entries need no mark (it has nothing behind it to go back to), so
-  // opening the timer leaves the history as it found it.
-  if (to === "over")
-    win.history.replaceState({ ...(current ?? {}), [DEPTH]: depth }, "");
-  return depth;
+  const was = kept.get(win) ?? onTimer;
+  // The timer is the first step of any trail: its entries need no mark.
+  if (to === "timer") {
+    remember(win, onTimer);
+    return "timer";
+  }
+  if (typeof current?.[AT] === "number") {
+    const now = read(win);
+    if (from !== null && now.here.at > was.here.at)
+      for (const hear of leaving) hear(was.here);
+    keep(win);
+    return "returned";
+  }
+  if (from === null) {
+    const steps: Step[] = [];
+    for (const [at, route] of [...parents, win.location.hash].entries()) {
+      const mark = { ...(current ?? {}), [AT]: at, [STEPS]: [...steps] };
+      if (at === 0) win.history.replaceState(mark, "", route);
+      else win.history.pushState(mark, "", route);
+      steps.push({ route, at });
+    }
+    keep(win);
+    return "opened";
+  }
+  const tab =
+    was.here.route !== TIMER && same(was.here.route, win.location.hash);
+  if (!tab) for (const hear of leaving) hear(was.here);
+  win.history.replaceState(
+    {
+      ...(current ?? {}),
+      [AT]: was.here.at + windows + 1,
+      [STEPS]: tab ? [...was.steps] : [...was.steps, was.here],
+    },
+    "",
+  );
+  keep(win);
+  return "opened";
 }
 
 /** Changes the address without a new entry, and says so as a link would. */
@@ -73,20 +194,86 @@ export function replaceRoute(hash: string, win: Window = window): void {
   win.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
-/** Back to the timer under the screen in view. */
+/** The timer in this entry's place: nothing of the screen's stays with it. */
+function becomeTimer(win: Window): void {
+  win.history.replaceState(null, "", TIMER);
+  win.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+/** The step one level up; null where that is a timer no entry stands for. */
+export function stepBelow(win: Window = window): Step | null {
+  return trailHere(win).steps.at(-1) ?? null;
+}
+
+/** Back over the screens in between to one of the steps; null: to the timer. */
+export function goTo(step: Step | null, win: Window = window): void {
+  if (step) {
+    const by = step.at - deep(win);
+    // Already there; a step of nothing would load the page again.
+    if (by !== 0) win.history.go(by);
+    return;
+  }
+  const { steps } = trailHere(win);
+  if (steps[0]?.route === TIMER) {
+    win.history.go(-deep(win));
+    return;
+  }
+  const over = deep(win);
+  if (over === 0) {
+    becomeTimer(win);
+    return;
+  }
+  // Opened by its address, no timer lies under it: the first level becomes it.
+  win.addEventListener("popstate", () => becomeTimer(win), { once: true });
+  win.history.go(-over);
+}
+
+/** One level up: the screen the one in view was opened from. */
+export function goBack(win: Window = window): void {
+  goTo(stepBelow(win), win);
+}
+
+/** To the timer, over whatever lies between. */
 export function backToTimer(win: Window = window): void {
-  const depth = depthHere(win);
-  if (depth > 0) win.history.go(-depth);
-  else replaceRoute("#/", win);
+  goTo(null, win);
 }
 
 /**
- * One step back within the screens over the timer (Settings › Account to Settings): back
- * in the history when the step before is one of them, else the address replaced.
+ * Opens a screen by its address; one the person has already gone through is gone back to,
+ * so a link between two screens never piles them up in the history.
  */
-export function backWithin(hash: string, win: Window = window): void {
-  if (depthHere(win) > 1) win.history.back();
-  else replaceRoute(hash, win);
+export function openRoute(hash: string, win: Window = window): void {
+  const { steps } = trailHere(win);
+  const under = steps.findLast((step) => step.route === hash);
+  if (under) goTo(under, win);
+  else win.location.hash = hash;
+}
+
+/** The screen in view gives its name, for the way back of what opens over it. */
+export function nameHere(name: string, win: Window = window): void {
+  const current = state(win);
+  if (typeof current?.[AT] !== "number" || current[NAME] === name) return;
+  win.history.replaceState({ ...current, [NAME]: name }, "");
+  keep(win);
+}
+
+/** Names the steps of an address opened cold, which only the screen over them knows. */
+export function nameSteps(
+  name: (route: string) => string | undefined,
+  win: Window = window,
+): void {
+  const current = state(win);
+  const { steps } = read(win);
+  let named = false;
+  const next = steps.map((step) => {
+    const found = step.name === undefined && name(step.route);
+    if (!found) return step;
+    named = true;
+    return { ...step, name: found };
+  });
+  if (!named) return;
+  win.history.replaceState({ ...current, [STEPS]: next }, "");
+  keep(win, true);
 }
 
 /** Marks the tour's entry when it was opened from the timer, so closing it goes back. */
@@ -132,9 +319,6 @@ export function leaveTour(win: Window = window): void {
   step();
 }
 
-/** A level inside one screen that has no address of its own (an open case on a phone). */
-const LEVEL = "cubehausLevel";
-
 /** The level the entry in view stands for, if it is one. */
 export function levelHere(win: Window = window): string | null {
   const level = state(win)?.[LEVEL];
@@ -142,23 +326,33 @@ export function levelHere(win: Window = window): string | null {
 }
 
 /**
- * Opens a level inside the screen in view as an entry of the same address, so the
- * system's Back, the browser's swipe, the way back and a swipe from the left edge all
- * lead to the level under it (DESIGN.md section 17c, *The way back*). The entry counts
- * one more step to the timer, so the timer's way back still steps over all of them.
+ * Opens a level inside the screen in view as an entry of its own, at the same address or
+ * at `route`, so the system's Back, the browser's swipe, the way back and a swipe from the
+ * left edge all lead to the level under it.
  */
-export function openLevel(name: string, win: Window = window): void {
+export function openLevel(
+  name: string,
+  route?: string,
+  win: Window = window,
+): void {
   if (levelHere(win) === name) return;
-  const depth = depthHere(win);
+  const { steps, here } = read(win);
+  for (const hear of leaving) hear(here);
+  const { [NAME]: _, ...rest } = state(win) ?? {};
   win.history.pushState(
     {
-      ...(state(win) ?? {}),
-      [DEPTH]: depth > 0 ? depth + 1 : 0,
+      ...rest,
+      [AT]: here.at + 1,
+      [STEPS]: [...steps, here],
       [LEVEL]: name,
       [WINDOWS]: 0,
     },
     "",
+    route ?? win.location.hash,
   );
+  keep(win, true);
+  if (route !== undefined && route !== here.route)
+    win.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
 /**
@@ -171,28 +365,19 @@ export function closeLevel(name: string, win: Window = window): boolean {
   return true;
 }
 
-/**
- * The screen a nested one goes back to, where its way back names one (Settings › Account
- * to Settings, a person to People, Weak spots to Today); null where the way back is the
- * timer's.
- */
-export function parentOf(route: string): string | null {
-  if (route === "#/settings/account" || route.startsWith("#/settings/account/"))
-    return "#/settings";
-  if (route === "#/profile/edit" || route === "#/people") return "#/profile";
-  if (/^#\/u\/[^/]+$/.test(route)) return "#/people";
-  if (route === "#/weak") return "#/today";
-  return null;
-}
-
-/**
- * A nested screen opened straight from the timer (the command palette, a goal): its
- * parent's entry is put under it, so the history reads timer, parent, screen and the
- * system's Back goes where the way back does. Returns the screen's new depth.
- */
-export function standOnParent(parent: string, win: Window = window): number {
-  const here = win.location.hash;
-  win.history.replaceState({ ...(state(win) ?? {}), [DEPTH]: 1 }, "", parent);
-  win.history.pushState({ ...(state(win) ?? {}), [DEPTH]: 2 }, "", here);
-  return 2;
+/** Follows the entries that change without an address (a level closed by Back). */
+export function followTrail(win: Window = window): () => void {
+  const popped = () => {
+    heal(win);
+    // A new entry has no state yet: its change of address marks it.
+    if (typeof state(win)?.[AT] !== "number") return;
+    const { here } = trailHere(win);
+    const now = read(win).here;
+    const same = now.route === here.route;
+    // Gone back: known at once, before the change of address is told. A second Escape
+    // pressed in between counted from the screen just left, went nowhere and reloaded.
+    if (now.at < here.at || (same && now.at !== here.at)) keep(win, same);
+  };
+  win.addEventListener("popstate", popped);
+  return () => win.removeEventListener("popstate", popped);
 }

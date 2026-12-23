@@ -497,6 +497,24 @@
   --chevron-back: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E");
 }
 
+/* A screen's way back holds the levels above it (screens/WayBack.tsx): the plates' short
+   list, by the chevron. A finger held on it selects nothing and opens no callout. */
+a[data-back][data-look="back"] {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+[data-part="pop-menu"][data-menu="levels"] {
+  position: fixed;
+  z-index: 20;
+  max-width: calc(100vw - 16px);
+  max-height: 60dvh;
+}
+[data-part="pop-menu"][data-menu="levels"] > button[data-under] {
+  background: var(--line);
+}
+
 /* ---- the segmented choice (and the tabs, in the same look) ---- */
 /* No line round the row (2026-12-21): the ring round the value in use is the only one. */
 [data-look="segmented"] {

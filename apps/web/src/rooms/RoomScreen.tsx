@@ -5,10 +5,10 @@ import { handOff } from "../backup-file";
 import { readPlatform } from "../db/safety";
 import { useOver } from "../input/over";
 import { inPhoneApp } from "../phone-app";
-import { Back } from "../screens/Back";
 import { Choice } from "../screens/Choice";
 import { LinkCode } from "../screens/LinkCode";
 import { Switch } from "../screens/Switch";
+import { WayBack } from "../screens/WayBack";
 import type { Settings } from "../settings";
 import type { SocialClient } from "../social/client";
 import type { Text } from "../text";
@@ -383,7 +383,7 @@ function Lobby({
   useOver(page);
   return (
     <main ref={page} data-part="room" data-look="page" data-no-timer="">
-      <Back href="#/">{words.timer}</Back>
+      <WayBack />
       <h1>{done ? (ru ? "Итоги" : "Results") : title}</h1>
       {id &&
         !joined &&

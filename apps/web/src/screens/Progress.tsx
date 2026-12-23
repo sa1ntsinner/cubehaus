@@ -19,6 +19,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -41,7 +42,7 @@ import { DbFailure } from "../db/DbFailure";
 import type { ResultSolves } from "../event-solves";
 import { focusControl } from "../input/focus-intent";
 import { actionKey } from "../keys/keymap";
-import { backToTimer } from "../navigation";
+import { goBack } from "../navigation";
 import { PLOT_RIGHT } from "../progress-chart";
 import {
   formatProgressDifference,
@@ -85,7 +86,7 @@ import { dateFormat, numberFormat, plainYear } from "../intl";
 import type { SocialClient } from "../social/client";
 import { ProfileChip } from "../social/ProfileChip";
 import type { LocalStats } from "../social/stats";
-import { Back } from "./Back";
+import { WayBack } from "./WayBack";
 
 const AverageWindow = lazy(() =>
   import("./AverageWindow").then(({ AverageWindow }) => ({
@@ -462,7 +463,7 @@ export function Progress({
     };
   }, [pendingModel, request]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function resize() {
       setWidth(sampleWidth());
     }
@@ -475,7 +476,7 @@ export function Progress({
       )
         return;
       event.preventDefault();
-      backToTimer();
+      goBack();
     }
     window.addEventListener("resize", resize);
     window.addEventListener("keydown", close);
@@ -907,7 +908,7 @@ export function Progress({
   return (
     <main data-no-timer data-part="progress" data-look="page">
       <nav>
-        <Back href="#/">{text.backToTimer}</Back>
+        <WayBack />
       </nav>
       <header data-part="progress-heading">
         <h1>{labels.title}</h1>

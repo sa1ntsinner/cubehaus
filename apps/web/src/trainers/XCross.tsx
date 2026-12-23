@@ -233,7 +233,7 @@ export function XCross({ app, view, t }: TrainerProps) {
   const loading = task === null;
   // The keys of the loop, set on each render below (they need the task in view).
   const keys = useRef<(event: KeyboardEvent) => boolean>(() => false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     function down(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;

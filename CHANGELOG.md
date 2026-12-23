@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Back returns to the screen you came from. Algorithms opened from the timer goes back to the timer, no longer to Practice; opened from Practice, it goes back to Practice.
+- On a phone every screen slides over the one it was opened from, and the swipe from the left edge shows that screen under your finger the whole way. There is no black screen between them any more.
+- Hold the way back at the top left, or right-click it, for a list of the screens above. The timer is the last one.
+- Back returns a list to the place you left even when you tap a link while the list is still moving.
+- The trainers are called Practice everywhere, as their screen is.
+- An answer in a trainer is kept even when the page is closed or reloaded right after it.
 - 2×2: the sets for a swapped bottom layer are called EG-1 and EG-2, and their cases and CLL's have the names cubers use: Sune, Anti-Sune, Pi, U, L, T, H. What you learnt and chose there stays.
 - 2×2 Anti-CLL is a set of its own, in Algorithms and in Practice: every EG-2 case solved with the CLL algorithm you know and R2 F2 R2 after it. Change your CLL algorithm and the Anti-CLL one changes with it. Each case says how much longer it is than EG-2.
 - Blindfolded scrambles no longer end on a turn that the wide turns after it undo, such as L Rw' on a 3x3x3 or Lw 3Rw' on a 5x5x5. A 4x4x4 scramble no longer turns the same layers twice in a row, which happened now and then. Every state and orientation stays as likely as before.

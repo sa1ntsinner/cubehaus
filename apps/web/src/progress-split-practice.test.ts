@@ -3,7 +3,6 @@ import { createNodeDb } from "@cubehaus/storage/node";
 import { expect, test } from "vitest";
 import { practiceSession, splitPractice } from "./progress-split-practice";
 import { parseTrainersRoute } from "./trainers/route";
-import { trainersAfter, wayBack } from "./trainers/trainers-return";
 
 function sample(index = 0, increase = 800) {
   return Array.from({ length: 24 }, (_, i) => {
@@ -32,10 +31,6 @@ test("a larger median for a named phase, not the longest stage, selects exactly 
     if (id === "pll" || id === "oll")
       expect(parseTrainersRoute(route).way).toBe("cube");
     if (id === "f2l") expect(parseTrainersRoute(route).group).toBe("cases");
-    const from = trainersAfter(null, "#/progress", route, 1);
-    if (!from) throw Error("No way back");
-    expect(from.route).toBe("#/progress");
-    expect(wayBack(from, 2)).toEqual({ steps: 1 });
   }
   expect(splitPractice(sample(), "chosen")).toMatchObject({
     name: "Cross",

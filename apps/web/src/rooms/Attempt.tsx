@@ -142,7 +142,7 @@ export function useHandClock(
     frame = requestAnimationFrame(check);
     return () => cancelAnimationFrame(frame);
   }, [input, manual, clock.phase]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!manual) return;
     function press(event: KeyboardEvent) {
       if (

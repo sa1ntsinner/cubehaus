@@ -238,14 +238,16 @@ main > [data-part="scramble"] {
   justify-self: center;
   box-sizing: border-box;
   width: fit-content;
-  max-width: calc(var(--per-shown) * var(--move-measure) * 1ch);
+  max-width: calc(var(--per-shown) * var(--move-measure) * 1ch / var(--fit, 1));
   margin: 0;
   font-family: var(--font-mono);
   font-weight: 500;
   text-align: center;
   word-spacing: -0.4ch;
-  /* Whole pixels: N lines and the reserved N lines are the same height to the pixel. */
-  line-height: round(1.35em, 1px);
+  /* Whole pixels: N lines and the reserved N lines are the same height to the pixel.
+     --fit: a scramble longer than the event's lines steps its letters down until it stands
+     on them (scramble/fit-scramble.ts); the rows and the line's width stay as they are. */
+  line-height: round(1.35em / var(--fit, 1), 1px);
   /* One 3×3 scramble on one line at a laptop's width. */
   --per: 21;
   --move-measure: 3;
@@ -286,7 +288,7 @@ main > [data-part="scramble"] {
       (var(--lines-shown) * 1.35)
     )
   );
-  font-size: var(--scramble-size);
+  font-size: calc(var(--scramble-size) * var(--fit, 1));
   min-height: calc(var(--lines-shown) * 1lh);
 }
 main > [data-part="scramble"] [data-move] {
@@ -347,7 +349,11 @@ main > [data-part="scramble"][data-event="minx"] {
   --lines: 7;
   --move-measure: 4;
   --max: 30px;
-  line-height: round(1.5em, 1px);
+  /* Seven rows of its own, whole at any size: a larger one grows the letters, never the
+     count (a row that wrapped took more lines than the box kept, a smaller size fewer). */
+  --per-shown: var(--per);
+  --lines-shown: var(--lines);
+  line-height: round(1.5em / var(--fit, 1), 1px);
 }
 main > [data-part="scramble"][data-event="clock"] {
   --per: 8;
@@ -394,7 +400,7 @@ main > [data-part="scramble"][data-event="333mbf"] {
       [data-event="333oh"],
       [data-event="333bf"]
     ) {
-    max-width: calc(11 * var(--move-measure) * 1ch);
+    max-width: calc(11 * var(--move-measure) * 1ch / var(--fit, 1));
   }
 }
 main > [data-part="scramble"][data-event="333mbf"] br {
@@ -643,6 +649,16 @@ main > [data-part="time-under"] {
   max-width: min(44ch, 100%);
   margin: calc(-1 * var(--s3)) 0 0;
   text-align: center;
+}
+/* The line of a mark or a comment stands in the gap the averages keep from the time, so
+   marking a solve moves neither (2026-12-22: +2 lifted the time 6 px and pushed the
+   averages down 8). */
+main
+  > [data-part="time-under"]:not(
+    [data-repeat],
+    :has(> :not([data-part="time-note"], [data-part="time-comment"]))
+  ) {
+  margin-block-end: -14px;
 }
 [data-part="time-under"] > p {
   margin: 0;
@@ -1051,6 +1067,10 @@ li[data-penalty="dnf"] [data-part="solve-time"] {
    averages under it. */
 [data-part="stats-totals"] {
   display: grid;
+  /* A long name takes the ground at its left, never an ellipsis. */
+  align-self: flex-end;
+  width: max-content;
+  min-width: 100%;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1693,15 +1713,18 @@ main[data-inspecting]:is([data-phase="holding"], [data-phase="ready"])
     --per: 7;
     --plines: 3;
     --cap: 26dvh;
-    font-size: max(
-      var(--text-floor),
-      min(
-        var(--max) *
-        var(--size-scramble, 1),
-        100cqi /
-        (var(--per-shown) * var(--move-measure) * 0.6),
-        var(--cap) /
-        (var(--short-lines-shown) * 1.35)
+    font-size: calc(
+      var(--fit, 1) *
+      max(
+        var(--text-floor),
+        min(
+          var(--max) *
+          var(--size-scramble, 1),
+          100cqi /
+          (var(--per-shown) * var(--move-measure) * 0.6),
+          var(--cap) /
+          (var(--short-lines-shown) * 1.35)
+        )
       )
     );
   }
@@ -2303,17 +2326,24 @@ main > [data-part="time-under"] > [data-part="time-meta"] > button {
     --cap: 36dvh;
     justify-self: center;
     align-content: end;
-    width: calc(var(--per) * var(--move-measure) * 1ch + 0.15ch);
+    width: calc(
+      (var(--per) * var(--move-measure) + 0.15) *
+      1ch /
+      var(--fit, 1)
+    );
     max-width: 100%;
-    font-size: max(
-      var(--text-floor),
-      min(
-        var(--max) *
-        var(--size-scramble, 1),
-        100cqi /
-        ((var(--per) * var(--move-measure) + 0.15) * 0.601),
-        var(--cap) /
-        (var(--plines) * 1.35)
+    font-size: calc(
+      var(--fit, 1) *
+      max(
+        var(--text-floor),
+        min(
+          var(--max) *
+          var(--size-scramble, 1),
+          100cqi /
+          ((var(--per) * var(--move-measure) + 0.15) * 0.601),
+          var(--cap) /
+          (var(--plines) * 1.35)
+        )
       )
     );
   }
@@ -2705,25 +2735,30 @@ main[data-touch-phone] > [data-part="scramble"][data-ready="true"] {
   --scramble-width: 100cqi;
   --per: 7;
   --move-measure: 2.65;
+  /* A line's width in characters. */
+  --measure: calc(var(--per) * var(--move-measure));
   --max: 24px;
   --plines: 3;
   --cap: 100dvh;
   --row-height: 1.35;
   justify-self: center;
   align-content: start;
-  width: calc(var(--per) * var(--move-measure) * 1ch + 0.15ch);
+  width: calc((var(--measure) + 0.15) * 1ch / var(--fit, 1));
   min-height: calc(var(--plines) * 1lh);
   max-width: var(--scramble-width);
   margin: 0;
-  font-size: max(
-    var(--text-floor),
-    min(
-      var(--max) *
-      var(--size-scramble, 1),
-      var(--scramble-width) /
-      ((var(--per) * var(--move-measure) + 0.15) * 0.601),
-      var(--phone-line-room) /
-      var(--row-height)
+  font-size: calc(
+    var(--fit, 1) *
+    max(
+      var(--text-floor),
+      min(
+        var(--max) *
+        var(--size-scramble, 1),
+        var(--scramble-width) /
+        ((var(--measure) + 0.15) * 0.601),
+        var(--phone-line-room) /
+        var(--row-height)
+      )
     )
   );
 }
@@ -2766,6 +2801,8 @@ main[data-touch-phone] > [data-part="scramble"][data-ready="true"] {
   --scramble-width: calc(100cqi - 2 * var(--step-room));
   /* Each line on the axis, so the steps stand evenly at its two ends. */
   text-align: center;
+  /* No move left alone on the last line. */
+  text-wrap: balance;
 }
 main[data-touch-phone] > [data-part="scramble"] > [data-action^="scramble-"] {
   top: calc(50% - 22px);
@@ -2895,20 +2932,29 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       )
       0 auto auto auto minmax(44px, auto);
   }
+  /* The narrowest line at which no scramble of the event takes more than its reserved
+     lines, counted over hundreds of the generator's own, so the letters are as large as
+     those lines allow. (2026-12-22: the width was the widest move times a count; a 5×5
+     then filled five of its seven lines at 13 px, a Clock two of three.) */
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"]:is(
       [data-event="222"],
       [data-event="skewb"],
       [data-event="pyram"]
     ) {
-    --per: 8;
+    --measure: 12.6;
     --plines: 2;
     --max: 30px;
   }
+  /* Up to four tips after its moves. */
+  main[data-touch-phone]
+    > [data-part="scramble"][data-ready="true"][data-event="pyram"] {
+    --measure: 18.4;
+  }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="333bf"] {
-    --per: 8;
-    --move-measure: 3.65;
+    --measure: 21.4;
+    --max: 26px;
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"]:is(
@@ -2920,16 +2966,15 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="fto"] {
-    --move-measure: 3.65;
-    --max: 19px;
+    --measure: 18.4;
+    --max: 26px;
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"]:is(
       [data-event="444"],
       [data-event="444bf"]
     ) {
-    --per: 10;
-    --move-measure: 3.45;
+    --measure: 26.6;
     --max: 20px;
     --plines: 5;
   }
@@ -2938,9 +2983,8 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       [data-event="555"],
       [data-event="555bf"]
     ) {
-    --per: 9;
-    --move-measure: 4.45;
-    --max: 16px;
+    --measure: 28;
+    --max: 20px;
     --plines: 7;
   }
   main[data-touch-phone]
@@ -2948,13 +2992,13 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       [data-event="666"],
       [data-event="777"]
     ) {
-    --per: 9;
-    --move-measure: 4.4;
-    --max: 15px;
+    --measure: 33;
+    --max: 18px;
     --plines: 9;
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="777"] {
+    --measure: 31;
     --plines: 12;
   }
   main[data-touch-phone]
@@ -2966,15 +3010,15 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="clock"] {
-    --per: 7;
-    --move-measure: 5.65;
-    --max: 18px;
+    --measure: 21.6;
+    --max: 26px;
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="sq1"] {
-    --per: 4;
-    --move-measure: 8.2;
-    --max: 18px;
+    --measure: 25.6;
+    /* A pair and its slash are one box: balancing them took more lines in WebKit. */
+    text-wrap: wrap;
+    --max: 24px;
     --plines: 5;
   }
   /* Three lines of seven between the two steps, large (sketch 04). */
@@ -2995,7 +3039,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     > [data-part="scramble"][data-ready="true"]:has(
       [data-part="balanced-scramble-break"]
     ) {
-    width: calc(var(--per) * var(--move-measure) * 1ch + 0.15ch);
+    width: calc((var(--measure) + 0.15) * 1ch / var(--fit, 1));
   }
   main[data-touch-phone]:has(
     > [data-part="scramble"]:is([data-event="666"], [data-event="777"])
@@ -3004,10 +3048,6 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
   }
 }
 @media (max-width: 359px) and (orientation: portrait) {
-  main[data-touch-phone]
-    > [data-part="scramble"][data-ready="true"][data-event="222"] {
-    --per: 7;
-  }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"]:is(
       [data-event="333"],
@@ -3022,9 +3062,15 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
       [data-event="666"],
       [data-event="777"]
     ) {
-    --move-measure: 4.15;
     --row-height: 1.12;
-    line-height: round(calc(var(--row-height) * 1em), 1px);
+    line-height: round(var(--row-height) * 1em / var(--fit, 1), 1px);
+  }
+  /* A narrower gap, so a row of eleven stays one row: its last U stood on a line of its own
+     under every row (2026-12-22). */
+  main[data-touch-phone]
+    > [data-part="scramble"][data-ready="true"][data-event="minx"] {
+    --measure: 36;
+    word-spacing: -0.65ch;
   }
   main[data-touch-phone]:has(
     > [data-part="scramble"]:is(
@@ -3160,7 +3206,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     --max: 17px;
     --plines: 5;
     --row-height: 1.25;
-    line-height: round(1.25em, 1px);
+    line-height: round(1.25em / var(--fit, 1), 1px);
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="777"] {
@@ -3173,7 +3219,7 @@ main[data-touch-phone] > [data-part="scramble-picture"] svg {
     --max: 16px;
     --plines: 7;
     --row-height: 1.3;
-    line-height: round(1.3em, 1px);
+    line-height: round(1.3em / var(--fit, 1), 1px);
   }
   main[data-touch-phone]
     > [data-part="scramble"][data-ready="true"][data-event="clock"] {
@@ -3533,10 +3579,10 @@ main[data-touch-phone] > [data-part="cue"] {
       min(var(--cap), var(--phone-scramble-room, 100dvh)) /
       var(--plines)
     );
-    line-height: 1.35;
+    line-height: calc(1.35 / var(--fit, 1));
   }
   main > [data-part="scramble"][data-event="minx"] {
-    line-height: 1.5;
+    line-height: calc(1.5 / var(--fit, 1));
   }
   main > [data-part="scramble"][data-event="333mbf"] {
     line-height: 1.6;
@@ -3547,16 +3593,16 @@ main[data-touch-phone] > [data-part="cue"] {
         [data-event="666"],
         [data-event="777"]
       ) {
-      line-height: var(--row-height);
+      line-height: calc(var(--row-height) / var(--fit, 1));
     }
   }
   @media (orientation: landscape) {
     main[data-touch-phone]
       > [data-part="scramble"]:is([data-event="666"], [data-event="777"]) {
-      line-height: 1.25;
+      line-height: calc(1.25 / var(--fit, 1));
     }
     main[data-touch-phone] > [data-part="scramble"][data-event="minx"] {
-      line-height: 1.3;
+      line-height: calc(1.3 / var(--fit, 1));
     }
   }
   @media (max-width: 699px) {

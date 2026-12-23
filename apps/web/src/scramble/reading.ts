@@ -2,12 +2,13 @@ import type { EventId } from "@cubehaus/core";
 import { moveRows } from "./picture";
 
 /**
- * A long scramble read part by part (DESIGN.md section 18a). Measured on the phone: a
- * 3×3 takes three lines, a 4×4 four, a 5×5 four or five, a 6×6 seven or eight, a 7×7
- * nine, a megaminx seven to fourteen. From five lines the eye loses its place between a
- * glance at the cube and the next move, and the timer offers the reading view.
+ * A long scramble read part by part (DESIGN.md section 18a). On an upright phone a 4×4 and
+ * a Square-1 take up to five lines, a 5×5 six or seven, a 6×6 up to nine, a 7×7 up to
+ * twelve, a megaminx seven. From six lines (five on a screen wider than tall, where a line
+ * is longer) the eye loses its place between a glance at the cube and the next move, and
+ * the timer offers the reading view.
  */
-export const READ_FROM_LINES = 5;
+export const readFromLines = (upright: boolean): number => (upright ? 6 : 5);
 
 /** Moves to a row: five, so a row is read at a glance and the eye counts its place. */
 const ROW = 5;

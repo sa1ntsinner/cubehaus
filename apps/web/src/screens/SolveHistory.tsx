@@ -41,6 +41,15 @@ const OVERSCAN = 12;
 /** The lines' height with a pointer when no file is on screen to take it from. */
 const FILE_LINE = 29;
 
+/** The narrowest the list stands beside the time. */
+const LEAST = 400;
+/** The time and what stands under it, out of the list's way (design/history.css). */
+const stepAside = (by: number) => {
+  const main = document.querySelector<HTMLElement>("main[data-timer-surface]");
+  if (by < 0) main?.style.setProperty("--history-aside", `${by}px`);
+  else main?.style.removeProperty("--history-aside");
+};
+
 /**
  * Where the list folds to (feel/unfold.ts): the times on the timer, or the edge it comes
  * from when none are on screen. With a pointer the surface is first set over the file, so
@@ -122,12 +131,25 @@ function foldOf(dialog: HTMLElement, phone: boolean): Fold {
     set("--dock-bottom", height - bottom);
     set(
       "--dock-top",
-      Math.round(Math.max(16, Math.min((card?.top ?? 96) - 12, bottom - 420))),
+      Math.round(Math.max(16, Math.min((card?.top ?? 96) - 12, bottom - 320))),
     );
-    // The time on the timer stays whole beside it where the window allows.
-    const figure = edges(document.querySelector('main > [data-part="time"]'));
-    const room = innerWidth - 16 - (figure?.right ?? 0) - 24;
-    set("--dock-width", Math.min(520, Math.max(400, room)));
+    // The time and its averages stay whole beside it: where the window is too narrow for
+    // both (a tablet) they step aside, as far as the list needs (2026-12-22: at 820 px it
+    // covered half the time). Read from the layout, not from where they are seen: they may
+    // be on their way already.
+    const beside = [
+      ...document.querySelectorAll<HTMLElement>(
+        'main > output[data-part="time"], main > [data-part="stats"]',
+      ),
+    ].filter((part) => part.offsetWidth > 0);
+    const left = Math.min(...beside.map((part) => part.offsetLeft));
+    const right = Math.max(
+      0,
+      ...beside.map((part) => part.offsetLeft + part.offsetWidth),
+    );
+    const room = innerWidth - 16 - right - 24;
+    set("--dock-width", Math.min(520, Math.max(LEAST, room)));
+    stepAside(Math.max(room - LEAST, 16 - left));
     toNewest();
     const at = card ? pair() : null;
     if (at) {
@@ -315,10 +337,12 @@ export function SolveHistory({
     return () => {
       controller.destroy();
       fold.current = null;
+      stepAside(0);
     };
   }, []);
   const leave = useCallback((byPointer: boolean) => {
     // It folds onto the newest times, so the whole session is back under it.
+    stepAside(0);
     setQuery("");
     setAll(null);
     fold.current?.shut(byPointer);
@@ -610,12 +634,16 @@ function Lines({
     const element = scroller.current;
     if (!element || placed.current === rowHeight || element.clientHeight === 0)
       return;
+    // Placed before, the lines have another height now: it stays where it stands, told of
+    // by a scroll event or not yet.
+    if (placed.current > 0) memory.current = element.scrollTop / placed.current;
     placed.current = rowHeight;
     element.scrollTop =
       memory.current !== null
         ? memory.current * rowHeight
         : newestFirst
-          ? 0
+          ? // It opens at the top by itself; scrolled before it was placed, it stays.
+            element.scrollTop
           : element.scrollHeight;
     memory.current = element.scrollTop / rowHeight;
   }, [memory, newestFirst, rowHeight]);
@@ -623,6 +651,16 @@ function Lines({
     place();
     measure();
   }, [place, measure]);
+
+  // Another list takes its place (a query): where it stands is kept, even when its last
+  // scroll was not told of yet.
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    return () => {
+      if (element && placed.current > 0 && element.clientHeight > 0)
+        memory.current = element.scrollTop / placed.current;
+    };
+  }, [memory]);
 
   useEffect(() => {
     const element = scroller.current;

@@ -30,7 +30,7 @@ import { useOver } from "../input/over";
 import { bindTouch } from "../input/touch";
 import { isTouchPhone, isTouchScreen } from "../input/touch-screen";
 import { actionKey, keysFor } from "../keys/keymap";
-import { backToTimer } from "../navigation";
+import { goBack } from "../navigation";
 import { wakeLockHost } from "../phone-app";
 import { formatRunning, inspectionDisplay } from "../running";
 import { useLongScramble } from "../scramble/use-long-scramble";
@@ -82,7 +82,7 @@ import { type CompetitionWords, competitionWords } from "./words";
 import "../design/safe-area.css";
 import "./competition.css";
 import "./behavior.css";
-import { Back } from "../screens/Back";
+import { WayBack } from "../screens/WayBack";
 
 const TEST = import.meta.env.VITE_TEST_HOOKS === "1";
 
@@ -457,7 +457,7 @@ export function Competition({
   const holdRef = useRef(holdMs);
   holdRef.current = holdMs;
   const timing = live;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!timing) return;
     const unbindKeyboard = bindKeyboard(
       window,
@@ -550,7 +550,7 @@ export function Competition({
 
   // Escape at rest goes back to the timer, the run kept; with the question open, it
   // closes the question.
-  useEffect(() => {
+  useLayoutEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== "Escape" || event.repeat)
         return;
@@ -558,7 +558,7 @@ export function Competition({
       if (readingNow.current) return;
       event.preventDefault();
       if (asking) setAsking(false);
-      else backToTimer();
+      else goBack();
     }
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -615,9 +615,7 @@ export function Competition({
 
   const header = (
     <header data-part="comp-head" data-no-timer="">
-      <Back href="#/" data-action="competition-close">
-        {words.timer}
-      </Back>
+      <WayBack data-action="competition-close" />
       <h1>{c.title}</h1>
     </header>
   );
@@ -707,7 +705,7 @@ export function Competition({
             data-action="competition-done"
             data-look="plate"
             data-weight="primary"
-            onClick={() => backToTimer()}
+            onClick={() => goBack()}
           >
             {c.done}
           </button>

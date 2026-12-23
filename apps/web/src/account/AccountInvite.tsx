@@ -1,4 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { AccountClient } from "./client";
 import { inviteNow, readInviteMarks, writeInviteMarks } from "./invite";
 import { offerStore } from "./offer";
@@ -65,7 +70,7 @@ export function AccountInvite({
     return () => clearTimeout(timer);
   }, [state, can]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (state !== "shown") return;
     const leave = (event: Event) => {
       const target = event.target;

@@ -1,5 +1,5 @@
 import { haptic } from "../feel/haptics";
-import { DEPTH, noteWindows, WINDOWS } from "../navigation";
+import { noteWindows, WINDOWS } from "../navigation";
 
 /**
  * The windows of a page as levels of the history: past solves, a solve over them, its
@@ -79,13 +79,11 @@ export function installWindowLevels(
       stepBack(at - count);
       return;
     }
-    const depth = Number(state?.[DEPTH]) || 0;
     for (let level = at + 1; level <= count; level++)
       history.pushState(
         {
           ...(state ?? {}),
           [WINDOWS]: level,
-          ...(depth > 0 ? { [DEPTH]: depth + level - at } : {}),
         },
         "",
       );

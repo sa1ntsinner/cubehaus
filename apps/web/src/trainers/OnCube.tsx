@@ -15,6 +15,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
@@ -22,7 +23,7 @@ import type { AppView } from "../app-state";
 import { byShape, groupName, shapeOf } from "../catalogue";
 import { firstCollPick } from "../coll-shapes";
 import { replayDrillChanges } from "../db/drill-journal";
-import { backToTimer } from "../navigation";
+import { goBack } from "../navigation";
 import { CaseThumb, Held, Practice, TrainKeys } from "../screens/Train";
 import type { Text } from "../text";
 import {
@@ -174,7 +175,7 @@ export function OnCube({
   }, [store, stored, set, opening]);
 
   // `?` lists the drill's keys, as in Algorithms.
-  useEffect(() => {
+  useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
       if (event.key === "?" && !event.metaKey && !event.ctrlKey) {
@@ -278,7 +279,7 @@ export function OnCube({
             : null
         }
         onPool={() => {
-          if (from) backToTimer();
+          if (from) goBack();
           else setUnpin(true);
         }}
         key={`${pinned}/${set}/${state.whole}/${byView ? choice : (pickText ?? "")}`}

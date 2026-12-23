@@ -24,8 +24,14 @@ const synced = (page: Page) =>
 const solves = (page: Page) =>
   page.locator('[data-part="solves"] [data-solve-id]');
 
-async function signIn(page: Page, address = email) {
+/** The account's address opened cold, as from a link: it stands on Settings. */
+async function openAccount(page: Page) {
+  await page.goto("about:blank");
   await page.goto("/#/settings/account");
+}
+
+async function signIn(page: Page, address = email) {
+  await openAccount(page);
   await page.getByLabel("Email", { exact: true }).fill(address);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -424,7 +430,7 @@ test("signing in to another account asks once, and starting clean leaves the oth
     await signIn(page, accounts[0]);
     await timeSolve(page);
     await expect(solves(page)).toHaveCount(1);
-    await page.goto("/#/settings/account");
+    await openAccount(page);
     await expect(page.locator('[data-sync="synced"]')).toHaveCount(1, {
       timeout: 15000,
     });

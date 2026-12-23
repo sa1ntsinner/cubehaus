@@ -211,7 +211,7 @@ test.describe("on a desktop", () => {
     await page.goto("/");
     await expect(sessionButton(page)).toBeEnabled();
     const link = action(page, "trainers");
-    await expect(link).toHaveAccessibleName("Trainers");
+    await expect(link).toHaveAccessibleName("Practice");
     await link.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#\/trainers/);
@@ -1860,7 +1860,7 @@ test.describe("slow turning", () => {
     expect(consumed).toBe(true);
     await expect(page).toHaveURL(/#\/trainers\/slow\/practice$/);
     await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/#\/trainers$/);
+    await expect(page).toHaveURL(/#\/$/);
     await expect(section).toHaveCount(0);
   });
 
@@ -2198,7 +2198,7 @@ test("opened from another screen, the way back names it and leads there over the
   const close = page.locator('main[data-trainers] [data-action="train-close"]');
   for (const [from, word, back] of [
     ["#/today", "Today", 'main[data-part="today"]'],
-    ["#/train", "Algorithms", 'main[data-part="train"]:not([data-trainers])'],
+    ["#/train", "PLL", 'main[data-part="train"]:not([data-trainers])'],
   ] as const) {
     await page.evaluate((hash) => {
       location.hash = hash;
@@ -2224,21 +2224,15 @@ test("opened from another screen, the way back names it and leads there over the
       .poll(() => page.evaluate(() => location.hash))
       .toMatch(new RegExp(`^${from}(/|$)`));
     await expect(page.locator(back)).toBeVisible();
-    // One step back from there is the timer, not a trainer; the algorithms stand on
-    // Practice first.
+    // One step back from there is the timer, not a trainer.
     await page.goBack();
-    if (from === "#/train") {
-      await expect(page).toHaveURL(/#\/trainers$/);
-      await page.goBack();
-    }
     await expect(page.locator('main[data-part="train"]')).toHaveCount(0);
     await expect(page.locator('main[data-part="today"]')).toHaveCount(0);
     await expect(page).toHaveURL(/#\/$|\/$/);
   }
-  // From the timer an exercise stands on Practice, and Practice on the timer.
-  await page.evaluate(() => {
-    location.hash = "#/trainers/cross/practice";
-  });
+  // Opened from Practice an exercise stands on it, and Practice on the timer.
+  await action(page, "trainers").click();
+  await page.locator('[data-action="trainer"][data-exercise="cross"]').click();
   await expect(close).toHaveText("Practice");
   await close.click();
   await expect(page).toHaveURL(/#\/trainers$/);

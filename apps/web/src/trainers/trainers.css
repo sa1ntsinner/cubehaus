@@ -2188,3 +2188,14 @@ main[data-part="practice-home"] [data-part="practice-stage"] a:focus-visible {
     margin-top: var(--s2);
   }
 }
+
+/* Said only when the wait is long enough to ask about: a quick one shows no words that
+   would be gone again at once (a screen coming in waits as long, feel/screens.ts). */
+[data-part="tr-note"][data-late] {
+  animation: tr-late 1ms 250ms both;
+}
+@keyframes tr-late {
+  from {
+    visibility: hidden;
+  }
+}

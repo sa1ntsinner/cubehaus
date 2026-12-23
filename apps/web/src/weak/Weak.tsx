@@ -10,23 +10,26 @@ import {
 import type { MarkedSolve } from "@cubehaus/core";
 import { holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { AppState, AppView } from "../app-state";
 import { pairPreview } from "../f2l-cards";
 import { dayOfMs, dayRange } from "../goals/model";
 import { storeOf } from "../goals/useToday";
-import { backWithin } from "../navigation";
+import { goBack } from "../navigation";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
 import { CaseThumb, Held } from "../screens/case-picture";
 import { Segmented } from "../screens/Segmented";
 import { textFor } from "../text";
 import { LOG } from "../trainers/log";
 import { StagePicture } from "../trainers/stage-pictures";
-import {
-  rememberWeak,
-  takeWeak,
-  weakFromPractice,
-} from "../trainers/trainers-return";
+import { rememberWeak, takeWeak } from "../trainers/trainers-return";
 import { openExercise } from "./open";
 import {
   crossSpots,
@@ -45,8 +48,8 @@ import {
 } from "./spots";
 import { type WeakWords, weakWords } from "./words";
 import "./weak.css";
-import { Back } from "../screens/Back";
 import { Chevron } from "../screens/Chevron";
+import { WayBack } from "../screens/WayBack";
 
 type Language = "en" | "ru";
 const WINDOW_IDS = WINDOWS.map(String) as readonly WindowId[];
@@ -288,14 +291,14 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
   // Escape leads back; ↑ ↓ walk the lines; Enter on the page opens the weakest.
   const latest = useRef({ spots: read?.spots ?? [], open });
   latest.current = { spots: read?.spots ?? [], open };
-  useEffect(() => {
+  useLayoutEffect(() => {
     function keys(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        backWithin(weakFromPractice() ? "#/trainers" : "#/today");
+        goBack();
         return;
       }
       const lines = [
@@ -347,13 +350,7 @@ export function Weak({ app, view }: { app: AppState; view: AppView }) {
       tabIndex={-1}
     >
       <nav>
-        <Back href={weakFromPractice() ? "#/trainers" : "#/today"}>
-          {weakFromPractice()
-            ? language === "ru"
-              ? "Практика"
-              : "Practice"
-            : t.back}
-        </Back>
+        <WayBack />
       </nav>
       <header data-part="weak-heading">
         <h1>{t.title}</h1>

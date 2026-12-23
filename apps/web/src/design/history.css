@@ -40,6 +40,26 @@ body:has(dialog[data-part="solve-history"][open])
   > [data-part="file"]::before {
   visibility: hidden;
 }
+/* Where the open list would lie on the time, the time steps aside with what stands under
+   it (SolveHistory.tsx, `stepAside`). */
+main[data-timer-surface]
+  > :is(
+    output[data-part="time"],
+    [data-part="time-under"],
+    [data-part="stats"]
+  ) {
+  translate: var(--history-aside, 0) 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  main[data-timer-surface]:not([data-touch-phone])
+    > :is(
+      output[data-part="time"],
+      [data-part="time-under"],
+      [data-part="stats"]
+    ) {
+    transition: translate 240ms var(--ease);
+  }
+}
 [data-part="history-veil"] {
   position: absolute;
   inset: 0;

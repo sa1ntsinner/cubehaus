@@ -232,7 +232,7 @@ export function Tour({
   // Escape skips, arrows and Enter or Space walk the steps; the penalty step tries the
   // person's own keys on the demo time.
   const demo = useRef<((action: DemoAction) => void) | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const mac = isMacPlatform();
     const own = (id: string, event: KeyboardEvent) =>
       keysFor(keymap, id).some((key) => matchesBinding(key, event, mac));

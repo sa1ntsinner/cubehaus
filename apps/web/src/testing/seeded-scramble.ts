@@ -68,3 +68,71 @@ export function seededScramble(
   }
   return moves.join(" ");
 }
+
+/** The most moves (Square-1: turn pairs) seen in thousands of the generator's own. */
+const longest: Partial<Record<EventId, number>> = {
+  "444": 48,
+  "444bf": 48,
+  fto: 31,
+  sq1: 16,
+};
+/** The two wide turns that set a blindfolded cube's orientation at the scramble's end. */
+const orientation: Partial<Record<EventId, [string, string]>> = {
+  "333bf": ["Rw", "Uw"],
+  "444bf": ["x", "y"],
+  "555bf": ["3Rw", "3Uw"],
+};
+const clockPins = [
+  ["UR", "DR", "DL", "UL", "U", "R", "D", "L", "ALL"],
+  ["U", "R", "D", "L", "ALL"],
+];
+
+/**
+ * A scramble as long as the event's come (e2e/scramble-lines.spec.ts): a random-state
+ * puzzle's length varies, and here every one has up to its longest. The generator itself
+ * takes a quarter of a second for a 4×4, too long for thousands.
+ */
+export function longScramble(event: EventId, random: () => number): string {
+  const pick = <T>(items: readonly T[]) =>
+    items[Math.floor(random() * items.length)] as T;
+  const moves: string[] = [];
+  const most = longest[event];
+  if (event === "clock") {
+    const side = (pins: readonly string[]) =>
+      pins.map((pin) => `${pin}${Math.floor(random() * 7)}${pick(["+", "-"])}`);
+    return [
+      ...side(clockPins[0] as string[]),
+      "y2",
+      ...side(clockPins[1] as string[]),
+    ].join(" ");
+  }
+  if (event === "sq1" && most) {
+    const turn = () => Math.floor(random() * 12) - 5;
+    const pairs = Math.floor(random() * 6) + most - 5;
+    while (moves.length < pairs) moves.push(`(${turn()},${turn()})`);
+    return moves.join(" / ");
+  }
+  if (event === "fto" && most) {
+    const faces = ["U", "D", "R", "L", "F", "B", "BL", "BR"];
+    const count = Math.floor(random() * 4) + most - 3;
+    let last = "";
+    while (moves.length < count) {
+      const face = pick(faces);
+      if (face === last) continue;
+      last = face;
+      moves.push(`${face}${pick(["", "'"])}`);
+    }
+    return moves.join(" ");
+  }
+  const made = seededScramble(event, random);
+  if (made === null) throw new Error(`No made-up scramble for ${event}`);
+  moves.push(...made.split(" "));
+  if (most) {
+    const more = seededScramble(event, random)?.split(" ") ?? [];
+    const count = Math.floor(random() * 4) + most - 3;
+    moves.push(...more.slice(0, Math.max(0, count - moves.length)));
+  }
+  for (const turn of orientation[event] ?? [])
+    moves.push(`${turn}${pick(["", "'", "2"])}`);
+  return moves.join(" ");
+}

@@ -1,18 +1,24 @@
 import { beforeAll, expect, test } from "vitest";
 import {
   backToTimer,
-  backWithin,
   closeLevel,
-  depthHere,
+  goBack,
+  goTo,
   leaveTour,
   levelHere,
+  nameHere,
+  nameSteps,
   noteRoute,
   noteTour,
+  noteWindows,
+  onLeave,
   openLevel,
-  parentOf,
+  openRoute,
   replaceRoute,
-  standOnParent,
+  stepBelow,
+  trailHere,
 } from "./navigation";
+import { samePlace } from "./places";
 
 beforeAll(() => {
   (globalThis as { HashChangeEvent?: unknown }).HashChangeEvent ??= class {
@@ -34,6 +40,9 @@ function fakeWindow(start = "") {
       },
     },
     history: {
+      get length() {
+        return entries.length;
+      },
       get state() {
         return entries[index]?.state ?? null;
       },
@@ -73,76 +82,145 @@ function fakeWindow(start = "") {
   };
 }
 
-test("a screen opened from the timer goes back to it in the history", () => {
+const TIMER = { route: "#/", at: 0 };
+const routes = (win: Window) => trailHere(win).steps.map(({ route }) => route);
+/** From the timer through these screens, one after another. */
+function walk(...hashes: string[]) {
   const f = fakeWindow("#/");
-  noteRoute(null, "timer", 0, f.win);
-  f.push("#/settings");
-  const depth = noteRoute("timer", "over", 0, f.win);
-  expect(depth).toBe(1);
-  backToTimer(f.win);
+  noteRoute(null, "timer", [], f.win);
+  for (const [i, hash] of hashes.entries()) {
+    f.push(hash);
+    noteRoute(i === 0 ? "timer" : "over", "over", [], f.win);
+  }
+  return f;
+}
+
+test("back is the screen the person came from, one at a time", () => {
+  const f = walk("#/trainers", "#/train/pll/learn", "#/progress");
+  expect(routes(f.win)).toEqual(["#/", "#/trainers", "#/train/pll/learn"]);
+  goBack(f.win);
+  expect(f.win.location.hash).toBe("#/train/pll/learn");
+  expect(noteRoute("over", "over", [], f.win)).toBe("returned");
+  goBack(f.win);
+  noteRoute("over", "over", [], f.win);
+  expect(stepBelow(f.win)).toEqual(TIMER);
+  goBack(f.win);
   expect(f.at()).toBe(0);
-  expect(f.entries).toHaveLength(2);
+  // Nothing was added on the way: Forward still leads to all of them.
+  expect(f.entries).toHaveLength(4);
+});
+
+test("Algorithms opened from the timer goes back to the timer", () => {
+  const f = walk("#/train");
+  replaceRoute("#/train/pll/learn", f.win);
+  noteRoute("over", "over", [], f.win);
+  expect(stepBelow(f.win)).toEqual(TIMER);
+  goBack(f.win);
   expect(f.win.location.hash).toBe("#/");
-});
-
-test("entries pushed within a screen are all stepped over", () => {
-  const f = fakeWindow("#/");
-  noteRoute(null, "timer", 0, f.win);
-  f.push("#/train");
-  let depth = noteRoute("timer", "over", 0, f.win);
-  f.push("#/train/oll/learn");
-  depth = noteRoute("over", "over", depth, f.win);
-  f.push("#/train/pll/learn");
-  depth = noteRoute("over", "over", depth, f.win);
-  expect(depth).toBe(3);
-  backToTimer(f.win);
-  expect(f.at()).toBe(0);
-});
-
-test("a marked entry keeps its mark when Back or Forward lands on it", () => {
-  const f = fakeWindow("#/");
-  noteRoute(null, "timer", 0, f.win);
-  f.push("#/settings");
-  noteRoute("timer", "over", 0, f.win);
-  f.win.history.back();
-  expect(noteRoute("over", "timer", 1, f.win)).toBe(0);
-  f.win.history.go(1);
-  expect(noteRoute("timer", "over", 0, f.win)).toBe(1);
-});
-
-test("a screen opened by its address replaces itself with the timer", () => {
-  const f = fakeWindow("#/settings");
-  expect(noteRoute(null, "over", 0, f.win)).toBe(0);
-  backToTimer(f.win);
-  expect(f.entries).toHaveLength(1);
-  expect(f.win.location.hash).toBe("#/");
-  expect(f.events).toEqual(["hashchange"]);
-});
-
-test("a section replaced in place keeps the way back", () => {
-  const f = fakeWindow("#/");
-  noteRoute(null, "timer", 0, f.win);
-  f.push("#/settings");
-  noteRoute("timer", "over", 0, f.win);
-  replaceRoute("#/settings/data", f.win);
-  expect(depthHere(f.win)).toBe(1);
   expect(f.entries).toHaveLength(2);
 });
 
-test("Account steps back to Settings in the history when it came from there", () => {
-  const f = fakeWindow("#/");
-  noteRoute(null, "timer", 0, f.win);
-  f.push("#/settings");
-  const depth = noteRoute("timer", "over", 0, f.win);
-  f.push("#/settings/account");
-  noteRoute("over", "over", depth, f.win);
-  backWithin("#/settings", f.win);
+test("a deep screen opened from the timer goes back to the timer", () => {
+  const f = walk("#/settings/account");
+  goBack(f.win);
+  expect(f.at()).toBe(0);
+  expect(f.entries.map(({ hash }) => hash)).toEqual([
+    "#/",
+    "#/settings/account",
+  ]);
+});
+
+test("one of the levels above, or the timer, is reached in one step", () => {
+  const f = walk("#/today", "#/weak", "#/trainers/cross/practice");
+  const [, today] = trailHere(f.win).steps;
+  goTo(today ?? null, f.win);
+  expect(f.win.location.hash).toBe("#/today");
+  f.win.history.go(2);
+  noteRoute("over", "over", [], f.win);
+  backToTimer(f.win);
+  expect(f.at()).toBe(0);
+});
+
+test("a screen opened by its address stands on its own levels", () => {
+  const f = fakeWindow("#/train/pll/drill/c/x");
+  const parents = ["#/train/pll/learn", "#/train/pll/learn/c/x"];
+  expect(noteRoute(null, "over", parents, f.win)).toBe("opened");
+  const stack = [...parents, "#/train/pll/drill/c/x"];
+  expect(f.entries.map(({ hash }) => hash)).toEqual(stack);
+  // A reload adds none.
+  expect(noteRoute(null, "over", parents, f.win)).toBe("returned");
+  expect(f.entries).toHaveLength(3);
+  for (const step of [1, 0]) {
+    goBack(f.win);
+    noteRoute("over", "over", [], f.win);
+    expect(f.win.location.hash).toBe(stack[step]);
+  }
+  // No timer lies under the first: it becomes the timer, and Back leaves the page.
+  goBack(f.win);
+  expect(f.win.location.hash).toBe("#/");
+  expect(f.at()).toBe(0);
+  expect(f.win.history.state).toBeNull();
+});
+
+test("from deep in an address opened cold the timer takes the first level's place", () => {
+  const f = poppingWindow("#/settings/look/shown");
+  noteRoute(null, "over", ["#/settings/look"], f.win);
+  goTo(null, f.win);
+  f.settle();
+  expect(f.at()).toBe(0);
+  expect(f.win.location.hash).toBe("#/");
+});
+
+test("a link to a screen already gone through goes back to it", () => {
+  const f = walk("#/weak", "#/trainers/cross/practice");
+  openRoute("#/weak", f.win);
   expect(f.at()).toBe(1);
-  const g = fakeWindow("#/settings/account");
-  noteRoute(null, "over", 0, g.win);
-  backWithin("#/settings", g.win);
-  expect(g.win.location.hash).toBe("#/settings");
-  expect(g.entries).toHaveLength(1);
+  expect(f.entries).toHaveLength(3);
+  noteRoute("over", "over", [], f.win);
+  openRoute("#/", f.win);
+  expect(f.at()).toBe(0);
+});
+
+test("an open window's entries are stepped over", () => {
+  const f = fakeWindow("#/");
+  noteRoute(null, "timer", [], f.win);
+  // The window stands on an entry of its own (input/window-levels.ts).
+  f.win.history.pushState({ cubehausWindows: 1 }, "");
+  noteWindows(1);
+  f.push("#/trainers/cross/practice");
+  noteRoute("timer", "over", [], f.win);
+  goBack(f.win);
+  expect(f.at()).toBe(0);
+});
+
+test("a level inside a screen is an entry of its own", () => {
+  const f = walk("#/train/pll/learn");
+  const left: string[] = [];
+  const off = onLeave(({ route }) => left.push(route));
+  openLevel("case", "#/train/pll/learn/c/x", f.win);
+  openLevel("case", "#/train/pll/learn/c/x", f.win);
+  off();
+  // Said once, while the list was still drawn.
+  expect(left).toEqual(["#/train/pll/learn"]);
+  expect(f.entries).toHaveLength(3);
+  expect(f.win.location.hash).toBe("#/train/pll/learn/c/x");
+  expect(levelHere(f.win)).toBe("case");
+  expect(routes(f.win)).toEqual(["#/", "#/train/pll/learn"]);
+  expect(closeLevel("case", f.win)).toBe(true);
+  expect(f.at()).toBe(1);
+  expect(levelHere(f.win)).toBe(null);
+  expect(closeLevel("case", f.win)).toBe(false);
+});
+
+test("a step keeps the name its screen gave, or the one the screen over it knows", () => {
+  const f = walk("#/train/pll/learn");
+  nameHere("PLL", f.win);
+  openLevel("case", "#/train/pll/learn/c/x", f.win);
+  expect(stepBelow(f.win)?.name).toBe("PLL");
+  const cold = fakeWindow("#/train/pll/drill/c/x");
+  noteRoute(null, "over", ["#/train/pll/learn/c/x"], cold.win);
+  nameSteps((route) => (route.endsWith("/c/x") ? "Ga" : undefined), cold.win);
+  expect(stepBelow(cold.win)?.name).toBe("Ga");
 });
 
 /** The fake history with popstate listeners, each step back landing a moment later. */
@@ -218,49 +296,48 @@ test("the tour opened by its address or from Settings is replaced by the timer",
   ]);
 });
 
-test("a level inside a screen is an entry of its own, counted to the timer", () => {
+test("a tab of the screen in view, opened by its address, is no step of the way back", () => {
   const f = fakeWindow("#/");
-  noteRoute(null, "timer", 0, f.win);
-  f.push("#/train/pll/learn");
-  noteRoute("timer", "over", 0, f.win);
-  openLevel("case", f.win);
-  openLevel("case", f.win);
-  expect(f.entries).toHaveLength(3);
-  expect(f.win.location.hash).toBe("#/train/pll/learn");
-  expect(levelHere(f.win)).toBe("case");
-  expect(depthHere(f.win)).toBe(2);
-  // Its way back is a step back in the history, to the list's entry.
-  expect(closeLevel("case", f.win)).toBe(true);
-  expect(f.at()).toBe(1);
-  expect(levelHere(f.win)).toBe(null);
-  expect(closeLevel("case", f.win)).toBe(false);
-  // From the level, the timer's way back steps over both entries.
-  openLevel("case", f.win);
-  backToTimer(f.win);
-  expect(f.at()).toBe(0);
+  noteRoute(null, "timer", [], f.win);
+  f.push("#/settings/timer");
+  noteRoute("timer", "over", [], f.win, samePlace);
+  f.push("#/settings/look");
+  noteRoute("over", "over", [], f.win, samePlace);
+  expect(stepBelow(f.win)?.route).toBe("#/");
+  goBack(f.win);
+  expect(f.win.location.hash).toBe("#/");
 });
 
-test("a nested screen straight from the timer stands on its parent", () => {
-  expect(parentOf("#/settings/account")).toBe("#/settings");
-  expect(parentOf("#/settings/account/verify/x")).toBe("#/settings");
-  expect(parentOf("#/settings/look")).toBe(null);
-  expect(parentOf("#/u/someone")).toBe("#/people");
-  expect(parentOf("#/people")).toBe("#/profile");
-  expect(parentOf("#/weak")).toBe("#/today");
-  expect(parentOf("#/progress")).toBe(null);
+test("the same address opened again keeps the way back the entry had", () => {
   const f = fakeWindow("#/");
-  noteRoute(null, "timer", 0, f.win);
-  f.push("#/settings/account");
-  noteRoute("timer", "over", 0, f.win);
-  expect(standOnParent("#/settings", f.win)).toBe(2);
-  expect(f.entries.map((e) => e.hash)).toEqual([
-    "#/",
-    "#/settings",
-    "#/settings/account",
-  ]);
-  // The way back and the system's Back both land on Settings, then the timer.
-  backWithin("#/settings", f.win);
-  expect(f.win.location.hash).toBe("#/settings");
-  backToTimer(f.win);
-  expect(f.at()).toBe(0);
+  noteRoute(null, "timer", [], f.win);
+  f.push("#/settings/timer");
+  noteRoute("timer", "over", [], f.win);
+  // The browser puts a bare entry in the place of the one in view.
+  f.win.history.replaceState(null, "");
+  goBack(f.win);
+  expect(f.win.location.hash).toBe("#/");
+});
+
+test("the same address laid over its own entry goes back over both", () => {
+  const f = fakeWindow("#/");
+  noteRoute(null, "timer", [], f.win);
+  f.push("#/settings/timer");
+  noteRoute("timer", "over", [], f.win);
+  f.push("#/settings/timer");
+  goBack(f.win);
+  expect(f.win.location.hash).toBe("#/");
+});
+
+test("places: tabs are one, a case, a page, the account and Practice's list are their own", () => {
+  expect(samePlace("#/settings", "#/settings/data")).toBe(true);
+  expect(samePlace("#/settings/timer", "#/settings/timer/device")).toBe(false);
+  expect(samePlace("#/settings", "#/settings/account")).toBe(false);
+  expect(samePlace("#/train/pll/learn", "#/train/oll/drill")).toBe(true);
+  expect(samePlace("#/train/pll/learn", "#/train/pll/learn/c/x")).toBe(false);
+  expect(samePlace("#/train", "#/train/paste")).toBe(false);
+  expect(samePlace("#/trainers", "#/trainers/pll/practice")).toBe(false);
+  expect(samePlace("#/trainers/pll/practice", "#/trainers/cross/guide")).toBe(
+    true,
+  );
 });

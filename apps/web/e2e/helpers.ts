@@ -494,3 +494,7 @@ export async function letGo(page: Page) {
       document.activeElement.blur();
   });
 }
+
+/** The screen that was opened has slid in: a finger lands on it, not beside it. */
+export const arrived = (page: Page) =>
+  page.waitForFunction(() => !document.documentElement.dataset.nav);

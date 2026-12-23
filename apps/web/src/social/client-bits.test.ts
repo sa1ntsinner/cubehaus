@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { originAfter } from "./origin";
 import { clampFrame, cropRect, photoProblem } from "./PhotoCrop";
 
 describe("a file picked for a photo", () => {
@@ -53,30 +52,5 @@ describe("the crop frame", () => {
       y: 450,
       side: 300,
     });
-  });
-});
-
-describe("the way back from the profile", () => {
-  it("names the place the profile was opened from", () => {
-    expect(originAfter("#/", "#/progress", "#/profile")).toBe("#/progress");
-    expect(originAfter("#/", "#/settings/account", "#/profile")).toBe(
-      "#/settings/account",
-    );
-    expect(originAfter("#/progress", "#/train", "#/profile")).toBe("#/");
-  });
-
-  it("keeps that place through the profile's own screens", () => {
-    expect(originAfter("#/progress", "#/profile/edit", "#/profile")).toBe(
-      "#/progress",
-    );
-    expect(originAfter("#/progress", "#/people", "#/profile")).toBe(
-      "#/progress",
-    );
-    expect(originAfter("#/progress", "#/u/ann", "#/profile")).toBe(
-      "#/progress",
-    );
-    expect(originAfter("#/progress", "#/profile", "#/people")).toBe(
-      "#/progress",
-    );
   });
 });

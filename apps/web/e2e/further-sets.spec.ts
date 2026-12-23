@@ -69,7 +69,7 @@ test("a VLS algorithm picked is remembered; each Back is one level", async ({
   await expect(page).toHaveURL(/#\/train\/vls\/learn$/);
   await expect(group(page, "none")).toBeVisible();
   await wayBack(page).click();
-  await expect(page).toHaveURL(/#\/trainers$/);
+  await expect(page).toHaveURL(/#\/$/);
 });
 
 test("the second block: one list by where the pair is, drilled with its own setups", async ({

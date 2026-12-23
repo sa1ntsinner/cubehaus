@@ -225,7 +225,7 @@ export function Pair({ app, view, t }: TrainerProps) {
   // Space and Enter check, show or go on from the page, and from a choice or a playback
   // control a pointer pressed, as they do on the timer (input/focus-intent.ts). A control
   // the keyboard walked to keeps its own keys, and so does a field.
-  useEffect(() => {
+  useLayoutEffect(() => {
     function down(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
       const button = main.current;

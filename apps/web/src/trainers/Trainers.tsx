@@ -1,14 +1,7 @@
 import { holdingFaces } from "@cubehaus/cube/holding";
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
-import { backToTimer, depthHere, levelHere, replaceRoute } from "../navigation";
+import { goBack, nameHere, replaceRoute } from "../navigation";
 import { Choice } from "../screens/Choice";
 import { setMarks } from "../screens/set-pictures";
 import { Tabs } from "../screens/Tabs";
@@ -51,19 +44,21 @@ import "./trainers.css";
 import "./behavior.css";
 import { GoalBack } from "../goals/GoalBack";
 import { todayWords } from "../goals/words";
-import { Back } from "../screens/Back";
+import { readyLazy } from "../ready-lazy";
+import { WayBack } from "../screens/WayBack";
 import { practisedFrom } from "../weak/practice-return";
 import { weakWords } from "../weak/words";
-import { trainersFrom, wayBack } from "./trainers-return";
 
-const Guide = lazy(() =>
-  import("./Guide").then(({ Guide }) => ({ default: Guide })),
+const guideScreen = readyLazy(() =>
+  import("./Guide").then(({ Guide }) => Guide),
 );
-// The drill on the real cube is Algorithms' own (screens/Train.tsx): loaded when first
-// asked for, so the other trainers do not carry it.
-const OnCube = lazy(() =>
-  import("./OnCube").then(({ OnCube }) => ({ default: OnCube })),
+const Guide = guideScreen.Component;
+// The drill on the real cube is Algorithms' own (screens/Train.tsx): loaded on its
+// own, so the other trainers do not wait for it.
+const cubeScreen = readyLazy(() =>
+  import("./OnCube").then(({ OnCube }) => OnCube),
 );
+const OnCube = cubeScreen.Component;
 
 /**
  * The trainers (DESIGN.md section 14c): planning the cross and making it without
@@ -97,38 +92,11 @@ export function Trainers({
   const practised = practisedFrom();
   const solveBack = practised && route.startsWith(practised.trainer);
   const [tools, setTools] = useState<HTMLElement | null>(null);
-  // Opened from another screen (Today, Weak spots, Algorithms, Progress), the way back
-  // names it and leads there; from the timer, the timer (trainers-return.ts).
-  const origin = solveBack ? null : trainersFrom();
-  const back = solveBack
-    ? words.mark.backTo(practised.no)
-    : origin?.origin === "menu"
-      ? language === "ru"
-        ? "Практика"
-        : "Practice"
-      : origin?.origin === "today"
-        ? todayWords[language].title
-        : origin?.origin === "weak"
-          ? weakWords[language].title
-          : origin?.origin === "algorithms"
-            ? words.train.title
-            : origin?.origin === "progress"
-              ? words.progress.title
-              : words.timer;
-  const leave = () => {
-    const from = trainersFrom();
-    if (levelHere() === "exercise") {
-      history.back();
-      return;
-    }
-    if (practisedFrom() || !from) {
-      backToTimer();
-      return;
-    }
-    const way = wayBack(from, depthHere());
-    if ("steps" in way) history.go(-way.steps);
-    else replaceRoute(way.replace);
-  };
+  const back = solveBack ? words.mark.backTo(practised.no) : undefined;
+  const ownName = home ? null : exerciseName(route, t);
+  useLayoutEffect(() => {
+    if (ownName && location.hash === route) nameHere(ownName);
+  }, [route, ownName]);
   // PLL's and OLL's way to train, and the set More drills, each remembered.
   const [pllWay, setPllWay] = useStored<Way>(
     app,
@@ -281,13 +249,11 @@ export function Trainers({
     const found = exercises.find((each) => each.id === next);
     if (found) replaceRoute(found.route);
   };
-  const latestLeave = useRef(leave);
-  latestLeave.current = leave;
-  useEffect(() => {
+  useLayoutEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== "Escape") return;
       event.preventDefault();
-      if (!event.repeat) latestLeave.current();
+      if (!event.repeat) goBack();
     }
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -327,23 +293,16 @@ export function Trainers({
         ))}
       </Choice>
     ) : null;
+  // Their code is here before anyone opens them: they come in drawn.
+  useEffect(() => {
+    guideScreen.warm();
+    cubeScreen.warm();
+  }, []);
+
   if (home)
     return (
       <main data-part="practice-home" data-look="page" data-no-timer="">
-        <Back
-          href={origin?.route ?? "#/"}
-          data-action="train-close"
-          onClick={
-            origin
-              ? (e) => {
-                  e.preventDefault();
-                  leave();
-                }
-              : undefined
-          }
-        >
-          {back}
-        </Back>
+        <WayBack data-action="train-close" />
         <PracticeHome
           ru={language === "ru"}
           hidden={view.settings.hiddenMenus}
@@ -367,18 +326,7 @@ export function Trainers({
       >
         <header data-part="trainers-head" data-no-timer={apart}>
           <div data-part="trainers-way">
-            <Back
-              href={origin ? origin.route : "#/"}
-              data-action="train-close"
-              onClick={(click) => {
-                // Back to another screen: over the trainers' own entries, not one step.
-                if (!origin) return;
-                click.preventDefault();
-                leave();
-              }}
-            >
-              {back}
-            </Back>
+            <WayBack data-action="train-close">{back}</WayBack>
             <GoalBack app={app} view={view} route={route} />
           </div>
           <h1>{exerciseName(route, t)}</h1>
@@ -471,7 +419,13 @@ export function Trainers({
           <Attack key={id} {...props} set={id} />
         ) : way === "cube" ? (
           <Suspense
-            fallback={<section data-part="tr-task" data-phase="loading" />}
+            fallback={
+              <section data-part="tr-task" data-phase="loading">
+                <p data-part="tr-note" data-late="" role="status">
+                  {t.loading}
+                </p>
+              </section>
+            }
           >
             <OnCube
               key={set}

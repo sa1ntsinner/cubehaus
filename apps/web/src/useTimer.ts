@@ -27,6 +27,7 @@ import { browserCallOutputs, createCaller } from "./calls";
 import { haptic } from "./feel/haptics";
 import { linkState, listenLink, stopLink } from "./hardware/link";
 import { useTimerButton } from "./input/activation";
+import { endHandBack } from "./input/focus-intent";
 import { bindKeyboard } from "./input/keyboard";
 import { timerCube } from "./input/smart-cube";
 import { bindTouch } from "./input/touch";
@@ -311,7 +312,12 @@ export function useTimer(options: {
           (next.phase === "running" || next.phase === "inspecting")
         )
           setElapsedMs(0);
-        if (next.phase === "stopped") stoppedAt.current = performance.now();
+        if (next.phase === "stopped") {
+          // The quiet time is for the hand that stopped the clock: a fixture's stop,
+          // replayed as the page opens, has none.
+          if (!replaying.current) stoppedAt.current = performance.now();
+          if (previous.phase === "running") endHandBack();
+        }
         // The solve started or inspection ended: the voice says nothing more.
         if (
           previous.inspectionStartedAt !== null &&
@@ -335,7 +341,8 @@ export function useTimer(options: {
       onEffect: (effect) => {
         if (effect.type === "inspectionStarted") caller.inspect(effect.at);
         if (effect.type === "call") caller.call(effect.seconds);
-        if (effect.type === "tooShort") stoppedAt.current = performance.now();
+        if (effect.type === "tooShort" && !replaying.current)
+          stoppedAt.current = performance.now();
         latest.current.onEffect(effect);
       },
     }),
@@ -506,7 +513,7 @@ export function useTimer(options: {
     setElapsedMs(seed.elapsedMs);
   }, [scramble, seed, session, timer]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const phase = () => timer.state.phase;
     const dispatch = (input: TimerInput, source: Source) => {
       if (!fromKeys(input)) return;

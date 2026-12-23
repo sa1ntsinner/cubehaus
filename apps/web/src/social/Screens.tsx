@@ -28,13 +28,13 @@ import "../design/account.css";
 import "../design/profile.css";
 import { signInFrom } from "../account/return-to";
 import { accountWords } from "../account/words";
-import { Back } from "../screens/Back";
+import { goBack } from "../navigation";
 import { ShareButton } from "../screens/ShareButton";
 import { Switch } from "../screens/Switch";
+import { useEscapeBack, WayBack } from "../screens/WayBack";
 import { canShareText } from "../share";
 import type { Text } from "../text";
 import { type Seen, type SocialClient, SocialError } from "./client";
-import { profileOrigin } from "./origin";
 import { PhotoCrop } from "./PhotoCrop";
 import { ProfileView } from "./ProfileView";
 import { Flame, Photo } from "./parts";
@@ -51,25 +51,6 @@ type Props = {
 
 const codeOf = (error: unknown) =>
   error instanceof SocialError ? error.code : "server_error";
-
-/** Escape goes the way the screen's way back goes. */
-function useEscape() {
-  useEffect(() => {
-    const close = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.repeat)
-        return;
-      // A field gives up its own text first; an open dialog closes itself.
-      if (document.querySelector("dialog[open]")) return;
-      document
-        .querySelector<HTMLAnchorElement>(
-          '[data-part="screen-layer"] main a[data-back]',
-        )
-        ?.click();
-    };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, []);
-}
 
 function copyText(text: string) {
   return navigator.clipboard.writeText(text).then(
@@ -115,7 +96,7 @@ function handleFromRoute(route: string): string {
 }
 
 export function SocialScreens(props: Props) {
-  useEscape();
+  useEscapeBack();
   const { route } = props;
   const owner = useSyncExternalStore(
     props.account.subscribe,
@@ -144,7 +125,6 @@ function Profile({ words, account, social, stats }: Props) {
   useEffect(() => {
     void social.load();
   }, [social]);
-  const [origin] = useState(profileOrigin);
   const model = useMemo(
     () =>
       profileModel(
@@ -167,12 +147,6 @@ function Profile({ words, account, social, stats }: Props) {
     const timer = setTimeout(() => setCopied(false), 1600);
     return () => clearTimeout(timer);
   }, [copied]);
-  const back =
-    origin === "#/progress"
-      ? words.progress.title
-      : origin === "#/settings/account"
-        ? accountWords(language).title
-        : words.backToTimer;
   return (
     <main
       data-look="page"
@@ -180,9 +154,7 @@ function Profile({ words, account, social, stats }: Props) {
       data-screen="profile"
       data-no-timer
     >
-      <Back href={origin} data-action="settings-close">
-        {back}
-      </Back>
+      <WayBack data-action="settings-close" />
       <ProfileView
         model={model}
         language={language}
@@ -373,9 +345,7 @@ function ProfileEdit({ words, account, social, stats }: Props) {
         data-screen="account"
         data-no-timer
       >
-        <Back href="#/profile" data-action="settings-close">
-          {t.title}
-        </Back>
+        <WayBack data-action="settings-close" />
         <h1>{t.title}</h1>
         <p data-part="profile-actions">
           <a
@@ -397,9 +367,7 @@ function ProfileEdit({ words, account, social, stats }: Props) {
       data-view="profile-edit"
       data-no-timer
     >
-      <Back href="#/profile" data-action="settings-close">
-        {t.title}
-      </Back>
+      <WayBack data-action="settings-close" />
       <h1>{t.title}</h1>
       <div data-part="profile-photo-row">
         <Photo src={photo} name={name} handle={wanted || null} />
@@ -667,9 +635,7 @@ function People({ words, account, social }: Props) {
       data-view="people"
       data-no-timer
     >
-      <Back href="#/profile" data-action="settings-close">
-        {t.title}
-      </Back>
+      <WayBack data-action="settings-close" />
       <h1>{t.people}</h1>
       {signedIn ? (
         <>
@@ -849,9 +815,7 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
       data-screen="profile"
       data-no-timer
     >
-      <Back href="#/people" data-action="settings-close">
-        {t.people}
-      </Back>
+      <WayBack data-action="settings-close" />
       {(!handle || missing) && (
         <p data-part="profile-missing">
           {missing && missing !== "not_found" ? t.error(missing) : t.missing}
@@ -926,12 +890,7 @@ function UserProfile({ words, social, handle }: Props & { handle: string }) {
                         disabled={pending}
                         onClick={() =>
                           void act(() => social.block(handle)).then((done) => {
-                            if (done)
-                              document
-                                .querySelector<HTMLAnchorElement>(
-                                  '[data-part="screen-layer"] main a[data-back]',
-                                )
-                                ?.click();
+                            if (done) goBack();
                           })
                         }
                       >

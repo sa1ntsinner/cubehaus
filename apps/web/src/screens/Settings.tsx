@@ -37,10 +37,11 @@ import {
   standardSets,
   validHiddenMenus,
 } from "../menu-visibility";
-import { backToTimer, backWithin, replaceRoute } from "../navigation";
+import { goBack, replaceRoute } from "../navigation";
 import type { HostPad } from "../pad/host";
 import { PairingRows } from "../pad/PairingRows";
 import type { SocialClient } from "../social/client";
+import { socialWords } from "../social/words";
 import { PHONE_APP_BETA, PHONE_APP_URL, supportLinks } from "../support-config";
 import { BackupStamp } from "./BackupStamp";
 import { Choice } from "./Choice";
@@ -101,6 +102,7 @@ import { Segmented } from "./Segmented";
 import { Stepper, Switch } from "./Switch";
 import { Tabs } from "./Tabs";
 import { ThemeEditor } from "./ThemeEditor";
+import { WayBack } from "./WayBack";
 import { isWide, watchWide } from "./wide";
 
 const GestureHelp = lazy(() =>
@@ -844,6 +846,8 @@ export function Settings({
   const sections = SETTINGS_SECTIONS.filter((id) => id !== "keys" || bindings);
   const section: SettingsSection =
     sections.find((id) => id === asked) ?? "timer";
+  const accountRoute =
+    route === "#/settings/account" || route.startsWith("#/settings/account/");
   const page = (Object.keys(PAGES) as SettingsPage[]).find(
     (id) => id === sub && PAGES[id] === section,
   );
@@ -864,12 +868,11 @@ export function Settings({
       )
         return;
       event.preventDefault();
-      if (page) backWithin(`#/settings/${section}`);
-      else backToTimer();
+      goBack();
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [view.keymap, page, section]);
+  }, [view.keymap]);
 
   const t = words.settings;
   const values = view.settings;
@@ -1450,8 +1453,6 @@ export function Settings({
   );
   const sectionName = (id: SettingsSection) => t.sections[id];
   const accountTitle = accountWords(words.language).title;
-  const accountRoute =
-    route === "#/settings/account" || route.startsWith("#/settings/account/");
   // The web keeps a cookie; the apps keep a token in the Keychain or the OS keyring.
   if (accountRoute) {
     return (
@@ -1461,9 +1462,7 @@ export function Settings({
         data-screen="account"
         data-no-timer
       >
-        <Back href="#/settings" data-action="settings-close">
-          {t.title}
-        </Back>
+        <WayBack data-action="settings-close" />
         <h1>{accountTitle}</h1>
         <AccountSettings
           key={route}
@@ -1483,10 +1482,7 @@ export function Settings({
         data-screen="page"
         data-no-timer
       >
-        <Back href={`#/settings/${section}`} data-action="settings-back">
-          {/* The section called Timer is not the timer. */}
-          {section === "timer" ? t.title : sectionName(section)}
-        </Back>
+        <WayBack data-action="settings-back" />
         <h1>{t.pages[page]}</h1>
         <div id="settings-panel" data-part="settings-section" data-page={page}>
           {
@@ -1511,9 +1507,7 @@ export function Settings({
       data-layout={wide ? "sidebar" : "tabs"}
       data-no-timer
     >
-      <Back href="#/" data-action="settings-close">
-        {words.backToTimer}
-      </Back>
+      <WayBack data-action="settings-close" />
       <header data-part="settings-heading">
         <h1>{t.title}</h1>
         <AccountPill

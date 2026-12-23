@@ -132,6 +132,16 @@ export function handBack() {
   walkedAt = Number.NEGATIVE_INFINITY;
 }
 
+/**
+ * A solve has been timed since: whatever a press or a sheet left behind before it is over,
+ * and the next control focused is meant (2026-12-22: an Enter on a line right after a solve
+ * was the timer's, because Settings had been closed 0.7 s before).
+ */
+export function endHandBack() {
+  pressed = null;
+  handedAt = Number.NEGATIVE_INFINITY;
+}
+
 /** For tests: forget the last key, press and hand-back. */
 export function resetFocusIntent() {
   walkedAt = Number.NEGATIVE_INFINITY;

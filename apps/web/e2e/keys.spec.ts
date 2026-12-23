@@ -454,7 +454,7 @@ test("copies an older average with both dropped attempts and a clipboard fallbac
   await expect(detail).toHaveCount(0);
 
   await page.locator('[data-total="ao5-best"] button').click();
-  await expect(detail).toHaveAccessibleName("best ao5, 12.00");
+  await expect(detail).toHaveAccessibleName("session best ao5, 12.00");
   await expect(detail.locator("li").last()).toHaveAttribute(
     "data-solve-id",
     "average-5",

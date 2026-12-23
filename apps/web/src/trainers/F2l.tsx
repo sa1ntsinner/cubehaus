@@ -3,7 +3,14 @@ import type { Face } from "@cubehaus/cube";
 import { cubeState } from "@cubehaus/cube";
 import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
 import { SLOTS, type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
 import { F2lDrill } from "./F2lDrill";
@@ -287,7 +294,7 @@ function F2lParts({
 
   // Keys: 1–4 pick a slot in the order the buttons stand, Space or Enter shows the answer
   // or brings the next position.
-  useEffect(() => {
+  useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
       const target = event.target as Element | null;
@@ -438,6 +445,9 @@ function F2lParts({
     return (
       <section data-part="tr-task" data-phase="loading" data-f2l={part}>
         {settings}
+        <p data-part="tr-note" data-late="" role="status">
+          {t.loading}
+        </p>
       </section>
     );
 

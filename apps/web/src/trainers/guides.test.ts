@@ -9,7 +9,7 @@ import {
   SCRAMBLE_TURNS,
 } from "@cubehaus/cube/plan";
 import { describe, expect, it } from "vitest";
-import { type Block, EXAMPLES, GUIDES } from "./guides";
+import { type Block, EXAMPLES, GUIDES, readFor } from "./guides";
 
 const kind = (block: Block) => Object.keys(block)[0];
 
@@ -124,6 +124,21 @@ describe("the guides in two languages", () => {
       for (const code of text.match(/`[^`]+`/g) ?? [])
         expect(code).not.toMatch(/[а-яё]/i);
     }
+  });
+
+  it("say nothing about keys where there are none", () => {
+    for (const language of ["en", "ru"] as const)
+      for (const guide of Object.values(GUIDES[language])) {
+        const said = guide.blocks.flatMap((block) =>
+          "p" in block ? [block.p] : "steps" in block ? [...block.steps] : [],
+        );
+        const touch = said.map((text) => readFor(text, false)).join(" ");
+        const typed = said.map((text) => readFor(text, true)).join(" ");
+        expect(touch).not.toMatch(
+          /any key|digit|Space|Enter|клавиш|пробел|[↑↓←→]/i,
+        );
+        expect(touch + typed).not.toMatch(/\[\[|\]\]/);
+      }
   });
 
   it("link only to pages over https", () => {

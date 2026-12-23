@@ -42,6 +42,15 @@ export const EXAMPLES = {
   },
 } as const satisfies Record<string, Example>;
 
+/**
+ * What a guide says of the keys is written `[[with a keyboard|without one]]`: a phone reads
+ * nothing about keys it does not have.
+ */
+export const readFor = (text: string, keys: boolean): string =>
+  text.replace(/\[\[(.*?)\|(.*?)\]\]/g, (_, typed: string, touched: string) =>
+    keys ? typed : touched,
+  );
+
 export type Block =
   | { h: string }
   | { p: string }
@@ -67,14 +76,14 @@ const enCube: readonly Block[] = [
   {
     steps: [
       "Scramble your cube by the scramble, eyes on the screen.",
-      "Hold Space or the screen and let go: the clock starts at your first look at the cube.",
-      "Recognise the case, solve it with the last U turn, and press any key or tap to stop.",
-      "The case comes up with its picture, your algorithm and your usual time for it. M marks a wrong algorithm or a miss: it does not count as a success.",
-      "Space brings the next scramble; ← and → walk back and forth. After three attempts the line under the time names the slowest cases, and S drills them again.",
+      "Hold [[Space or the screen|the screen]] and let go: the clock starts at your first look at the cube.",
+      "Recognise the case, solve it with the last U turn, and [[press any key or tap|tap]] to stop.",
+      "The case comes up with its picture, your algorithm and your usual time for it. [[M marks a wrong algorithm or a miss: it|A wrong algorithm or a miss can be marked: it]] does not count as a success.",
+      "[[Space brings the next scramble; ← and → walk back and forth.|Next brings the next scramble.]] After three attempts the line under the time names the slowest cases[[, and S drills them again|]].",
     ],
   },
   {
-    p: "These are the attempts Algorithms keeps: the same schedule, the same figures and the same results (R). Mine drills the cases you added in Algorithms, All the whole set; due and weak cases come more often.",
+    p: "These are the attempts Algorithms keeps: the same schedule, the same figures and the same results[[ (R)|]]. Mine drills the cases you added in Algorithms, All the whole set; due and weak cases come more often.",
   },
 ];
 
@@ -284,8 +293,8 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       {
         steps: [
           "Answer without the clock in mind until the answers are right.",
-          "Look-alikes, the usual way: under the picture stand only the cases it is taken for, such as the four G perms, or Ja, Jb, Ra and Rb. Pick one by its digit, or tap it. Cases you have mixed up yourself join them.",
-          "After a wrong answer, the right case and yours stay side by side, with only the stickers that differ left bright. Find them in the picture, then press any key.",
+          "Look-alikes, the usual way: under the picture stand only the cases it is taken for, such as the four G perms, or Ja, Jb, Ra and Rb. [[Pick one by its digit, or tap it.|Tap yours.]] Cases you have mixed up yourself join them.",
+          "After a wrong answer, the right case and yours stay side by side, with only the stickers that differ left bright. Find them in the picture, then [[press any key|tap]].",
           "All asks for the case among all 21, typed by name. Use it once the look-alikes are easy.",
           "Cases that are missed or slow come back more often. The list under the trainer names them.",
         ],
@@ -325,9 +334,9 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       { h: "How to practise" },
       {
         steps: [
-          "Look-alikes, the usual way: under the picture stand only the cases with the same top, such as 18 and 19, and when the top alone is not enough their mirrors, such as 7, 8, 11 and 12. Pick one by its digit, or tap it. Cases you have mixed up yourself join them.",
-          "After a wrong answer, the right case and yours stay side by side, with only the stickers that differ left bright. Press any key to go on.",
-          "All asks for the case among all 57, typed by number and Enter.",
+          "Look-alikes, the usual way: under the picture stand only the cases with the same top, such as 18 and 19, and when the top alone is not enough their mirrors, such as 7, 8, 11 and 12. [[Pick one by its digit, or tap it.|Tap yours.]] Cases you have mixed up yourself join them.",
+          "After a wrong answer, the right case and yours stay side by side, with only the stickers that differ left bright. [[Press any key|Tap]] to go on.",
+          "All asks for the case among all 57, [[typed by number and Enter|picked by its number]].",
         ],
       },
       { h: "Solve" },
@@ -366,7 +375,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         steps: [
           "Scramble your cube by the scramble.",
           "Inspect as on the timer, then hold and let go: the beat starts on the release, and its first tick is your first turn.",
-          "Any key or a touch ends the run. The next scramble is already there.",
+          "[[Any key or a touch|A touch]] ends the run. The next scramble is already there.",
         ],
       },
       { h: "The figure" },
@@ -375,7 +384,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       },
       { h: "Going faster" },
       {
-        p: "After three runs in a row within 70 ticks, the next rate is offered under the figure; ↑ takes it. ↑ and ↓ change the rate, ← and → walk the scrambles, I switches inspection.",
+        p: "After three runs in a row within 70 ticks, the next rate is offered under the figure[[; ↑ takes it. ↑ and ↓ change the rate, ← and → walk the scrambles, I switches inspection|, to pick in the row of rates]].",
       },
     ],
   },
@@ -388,14 +397,14 @@ const ruCube: readonly Block[] = [
   {
     steps: [
       "Запутайте куб по скрамблу, глядя на экран.",
-      "Зажмите пробел или экран и отпустите: время пошло с первого взгляда на куб.",
-      "Узнайте случай, соберите его с последним поворотом U и нажмите любую клавишу или коснитесь экрана.",
-      "Появятся случай, его картинка, ваш алгоритм и ваше обычное время на нём. M отмечает неверный алгоритм или срыв: такая попытка не засчитывается как удачная.",
-      "Пробел даёт следующий скрамбл, ← и → ходят назад и вперёд. После трёх попыток строка под временем называет самые медленные случаи, а S повторяет их.",
+      "Зажмите [[пробел или экран|экран]] и отпустите: время пошло с первого взгляда на куб.",
+      "Узнайте случай, соберите его с последним поворотом U и [[нажмите любую клавишу или коснитесь экрана|коснитесь экрана]].",
+      "Появятся случай, его картинка, ваш алгоритм и ваше обычное время на нём. [[M отмечает неверный алгоритм или срыв|Неверный алгоритм или срыв можно отметить]]: такая попытка не засчитывается как удачная.",
+      "[[Пробел даёт следующий скрамбл, ← и → ходят назад и вперёд.|Кнопка «Дальше» даёт следующий скрамбл.]] После трёх попыток строка под временем называет самые медленные случаи[[, а S повторяет их|]].",
     ],
   },
   {
-    p: "Это те же попытки, что ведут «Алгоритмы»: то же расписание, те же цифры и те же результаты (R). «Мои» — случаи, добавленные в «Алгоритмах», «Все» — весь набор; случаи к повтору и слабые выпадают чаще.",
+    p: "Это те же попытки, что ведут «Алгоритмы»: то же расписание, те же цифры и те же результаты[[ (R)|]]. «Мои» — случаи, добавленные в «Алгоритмах», «Все» — весь набор; случаи к повтору и слабые выпадают чаще.",
   },
 ];
 
@@ -605,8 +614,8 @@ const ru: typeof en = {
       {
         steps: [
           "Пока ответы не станут верными, не думайте о времени.",
-          "«Похожие», обычный способ: под картинкой только те случаи, с которыми её путают, например четыре G или Ja, Jb, Ra и Rb. Выберите цифрой или нажатием. Случаи, которые вы сами путали, добавляются к ним.",
-          "После ошибки верный случай и ваш стоят рядом, яркими остаются только различающиеся наклейки. Найдите их на картинке и нажмите любую клавишу.",
+          "«Похожие», обычный способ: под картинкой только те случаи, с которыми её путают, например четыре G или Ja, Jb, Ra и Rb. [[Выберите цифрой или нажатием.|Выберите нажатием.]] Случаи, которые вы сами путали, добавляются к ним.",
+          "После ошибки верный случай и ваш стоят рядом, яркими остаются только различающиеся наклейки. Найдите их на картинке и [[нажмите любую клавишу|коснитесь экрана]].",
           "«Все» — выбор из всех 21 случаев, название вводится с клавиатуры. Переходите к нему, когда похожие уже не путаются.",
           "Случаи с ошибками и медленные случаи показываются чаще. Они перечислены под тренажёром.",
         ],
@@ -646,9 +655,9 @@ const ru: typeof en = {
       { h: "Как тренироваться" },
       {
         steps: [
-          "«Похожие», обычный способ: под картинкой только случаи с тем же верхом, например 18 и 19, а когда одного верха мало, и их зеркальные, например 7, 8, 11 и 12. Выберите цифрой или нажатием. Случаи, которые вы сами путали, добавляются к ним.",
-          "После ошибки верный случай и ваш стоят рядом, яркими остаются только различающиеся наклейки. Нажмите любую клавишу, чтобы продолжить.",
-          "«Все» — выбор из всех 57 случаев: номер и Enter.",
+          "«Похожие», обычный способ: под картинкой только случаи с тем же верхом, например 18 и 19, а когда одного верха мало, и их зеркальные, например 7, 8, 11 и 12. [[Выберите цифрой или нажатием.|Выберите нажатием.]] Случаи, которые вы сами путали, добавляются к ним.",
+          "После ошибки верный случай и ваш стоят рядом, яркими остаются только различающиеся наклейки. [[Нажмите любую клавишу|Коснитесь экрана]], чтобы продолжить.",
+          "«Все» — выбор из всех 57 случаев: [[номер и Enter|по номеру]].",
         ],
       },
       { h: "Сборка" },
@@ -687,7 +696,7 @@ const ru: typeof en = {
         steps: [
           "Запутайте куб по скрамблу.",
           "Проведите инспекцию, как на таймере, потом зажмите и отпустите: метроном начинает с отпускания, его первый щелчок — ваш первый поворот.",
-          "Любая клавиша или касание заканчивают попытку. Следующий скрамбл уже на экране.",
+          "[[Любая клавиша или касание заканчивают|Касание заканчивает]] попытку. Следующий скрамбл уже на экране.",
         ],
       },
       { h: "Число" },
@@ -696,7 +705,7 @@ const ru: typeof en = {
       },
       { h: "Быстрее" },
       {
-        p: "После трёх попыток подряд не больше чем в 70 щелчков под числом появится следующий темп; ↑ берёт его. ↑ и ↓ меняют темп, ← и → листают скрамблы, I включает и выключает инспекцию.",
+        p: "После трёх попыток подряд не больше чем в 70 щелчков под числом появится следующий темп[[; ↑ берёт его. ↑ и ↓ меняют темп, ← и → листают скрамблы, I включает и выключает инспекцию|, его можно выбрать в ряду темпов]].",
       },
     ],
   },

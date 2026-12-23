@@ -1,6 +1,6 @@
 import type { Browser, CDPSession, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, tourSeen } from "./helpers";
+import { action, arrived, tourSeen } from "./helpers";
 
 // An open case turned like a page (feel/page-turn.ts): a finger drawn sideways on a phone,
 // the arrow keys at a keyboard. The order is the list's, the address names the case, and
@@ -83,6 +83,7 @@ for (const set of [
     const at = Math.min(order.length - 3, 12);
     await list(page).nth(at).locator("button").first().tap();
     await isCase(page, order[at]);
+    await arrived(page);
     const entries = await page.evaluate(() => history.length);
     await draw(cdp, ...left);
     await isCase(page, order[at + 1]);
@@ -111,6 +112,7 @@ test("a drag up scrolls the case, a short drag gives it back, the first has none
   const order = await ids(page);
   await list(page).first().locator("button").first().tap();
   await isCase(page, order[0]);
+  await arrived(page);
   await draw(cdp, { x: 200, y: 460 }, { x: 206, y: 160 });
   await expect
     .poll(() =>
@@ -135,6 +137,8 @@ test("a second finger's swipe does not wait for the first to settle", async ({
   const { context, page, cdp } = await phone(browser, "#/train/pll/learn");
   const order = await ids(page);
   await list(page).nth(2).locator("button").first().tap();
+  await isCase(page, order[2]);
+  await arrived(page);
   for (let i = 0; i < 4; i += 1) await draw(cdp, ...left, { steps: 3 });
   await isCase(page, order[6]);
   await still(page);
@@ -152,6 +156,7 @@ test("In Drills holds on the case and shows on the list after a swipe", async ({
   await add.tap();
   await expect(add).toHaveAttribute("aria-pressed", "true");
   await isCase(page, order[3]);
+  await arrived(page);
   await draw(cdp, ...left);
   await isCase(page, order[4]);
   await draw(cdp, ...right);

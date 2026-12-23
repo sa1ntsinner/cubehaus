@@ -11,10 +11,10 @@ import {
 import type { AppView, createAppState } from "../app-state";
 import { readAlgChoices, writeAlgChoice } from "../db/alg-choices";
 import { ownEntries, savePersonalBatch } from "../db/personal-algs";
-import { Back } from "../screens/Back";
 import { Chevron } from "../screens/Chevron";
 import { isGrouped, loadWholeSet } from "../screens/grouped-sets";
 import { CaseThumb, Held, ROUTE_SETS } from "../screens/Train";
+import { useEscapeBack, WayBack } from "../screens/WayBack";
 import type { Text } from "../text";
 import {
   caseLabels,
@@ -306,16 +306,7 @@ export function Paste({
     }
   };
 
-  // Back to the case's set; a case of a set of groups to its group.
-  const back = !target
-    ? "#/train"
-    : isGrouped(target.set)
-      ? caseRoute(
-          target.set,
-          groupOfCase(target.set, caseOf(target.set, target.caseId)),
-          target.caseId,
-        )
-      : `#/train/${target.set}/learn`;
+  useEscapeBack();
   const targetCase = target ? caseOf(target.set, target.caseId) : undefined;
   const anyKeepable = groups.some((g) => g.shown.some(keepable));
   const anyMain = groups.some((g) =>
@@ -517,9 +508,7 @@ export function Paste({
     <Held.Provider value={faces}>
       <main data-no-timer data-look="page" data-part="paste">
         <nav>
-          <Back href={back} data-action="paste-close">
-            {t.back}
-          </Back>
+          <WayBack data-action="paste-close" />
         </nav>
         <h1>{t.title}</h1>
         {target && (

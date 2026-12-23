@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
 import { Choice } from "../screens/Choice";
 import { Moves } from "../screens/Timer";
+import { dropAttempt, keepAttempt, waitingAttempts } from "./attempt-journal";
 import { exerciseChoice } from "./exercise";
 import { choiceHolding, type FrontChoice, isFrontChoice } from "./fronts";
 import {
@@ -175,6 +176,20 @@ export function useAttempts(app: App, view: AppView, set: LogSet) {
     void store.attempts(set).then((found) => {
       if (stale) return;
       duringLoad.current = null;
+      // Answers the page closed on before the database had them.
+      const stored = new Set(found.map((attempt) => attempt.id));
+      const here = new Set(added.map((attempt) => attempt.id));
+      for (const attempt of waitingAttempts(set)) {
+        if (here.has(attempt.id)) continue;
+        if (stored.has(attempt.id)) dropAttempt(attempt.id);
+        else {
+          found = [...found, attempt];
+          void store
+            .addAttempt(attempt)
+            .then(() => dropAttempt(attempt.id))
+            .catch(() => {});
+        }
+      }
       // X-cross and First Pair can be answered before the history comes back.
       if (added.length === 0) {
         setAttempts(found);
@@ -196,7 +211,12 @@ export function useAttempts(app: App, view: AppView, set: LogSet) {
     (attempt: TrainerAttempt) => {
       duringLoad.current?.push(attempt);
       setAttempts((was) => [...(was ?? []), attempt]);
-      void store?.addAttempt(attempt).catch(() => {});
+      if (!store) return;
+      keepAttempt(attempt);
+      void store
+        .addAttempt(attempt)
+        .then(() => dropAttempt(attempt.id))
+        .catch(() => {});
     },
     [store],
   );

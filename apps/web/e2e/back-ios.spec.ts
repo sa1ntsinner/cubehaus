@@ -44,6 +44,7 @@ const go = (page: Page, hash: string) =>
 const caseView = (page: Page) =>
   page.locator('[data-part="train-learn"][data-open]');
 const cases = (page: Page) => page.locator('[data-part="train-cases"]');
+const wayBack = (page: Page) => page.locator('main [data-look="back"]:visible');
 const onTimer = (page: Page) =>
   expect(page.locator('[data-part="screen-layer"] main')).toHaveCount(0);
 
@@ -52,9 +53,7 @@ const onPractice = (page: Page) =>
 
 async function openCase(page: Page, name = "Ga") {
   await page
-    .locator(
-      '[data-part="train-case-list"] li button[aria-label="' + name + '"]',
-    )
+    .locator(`[data-part="train-case-list"] li button[aria-label="${name}"]`)
     .click();
   await expect(caseView(page)).toBeVisible();
 }
@@ -97,33 +96,30 @@ test("a case on a phone is a level: one way back, and Back comes to the list", a
   await go(page, "#/train/pll/learn");
   await openCase(page);
   // One way back at the top, to the list; the timer's is the list's.
-  const backs = page.locator('main [data-look="back"]:visible');
+  const backs = wayBack(page);
   await expect(backs).toHaveCount(1);
-  await expect(backs).toHaveText("Cases");
+  await expect(backs).toHaveText("PLL");
   // The system's Back closes the case and stays in Algorithms.
   await page.goBack();
   await expect(caseView(page)).toHaveCount(0);
   await expect(cases(page)).toBeVisible();
-  await expect(page.locator('main [data-look="back"]:visible')).toHaveText(
-    "Practice",
-  );
+  await expect(wayBack(page)).toHaveText("Timer");
   // The way back from a case, then the system's Back: no copy of the list in between.
   await openCase(page);
   await backs.click();
   await expect(caseView(page)).toHaveCount(0);
   await page.goBack();
-  await onPractice(page);
+  await onTimer(page);
 });
 
-// Practice, a list, a case, its drill: four steps down and four back, whichever way back
-// is taken (owner, 2026-12-22: "When you swipe back, I would like to return to the cases,
+// A list, a case, its drill: as many steps back as down, whichever way back is taken, and
+// Practice only for the one who came through it (owner, 2026-12-22: "When you swipe back, I would like to return to the cases,
 // not to the timer").
 const drilling = (page: Page) =>
   page.locator('main[data-part="train"][data-mode="drill"]');
 const WAYS = {
   "the browser's Back": (page: Page) => page.goBack().then(() => {}),
-  "the way back": (page: Page) =>
-    page.locator('main [data-look="back"]:visible').tap(),
+  "the way back": (page: Page) => wayBack(page).tap(),
   Escape: (page: Page) => page.keyboard.press("Escape"),
   "the left edge": edgeSwipe,
 };
@@ -175,11 +171,13 @@ for (const [name, back] of Object.entries(WAYS))
       await expect(
         page.locator(`[data-part="train-case-list"] > [data-case-id="${id}"]`),
       ).toBeInViewport();
-      await back(page);
-      await onPractice(page);
       if (start === "a link to the drill" && name === "the browser's Back")
         return;
       await back(page);
+      if (start === "Practice") {
+        await onPractice(page);
+        await back(page);
+      }
       await onTimer(page);
     });
 
@@ -196,32 +194,23 @@ test("a link to a case stands on its list, an exercise on Practice", async ({
   await page.goBack();
   await expect(caseView(page)).toHaveCount(0);
   await expect(cases(page)).toBeVisible();
+  await page.goto("about:blank");
+  await page.goto(`${url}#/trainers/slow/practice`);
+  await expect(wayBack(page)).toHaveText("Practice");
   await page.goBack();
   await onPractice(page);
-  await go(page, "#/");
-  await onTimer(page);
-  await go(page, "#/trainers/slow/practice");
-  await expect(page.locator('main [data-look="back"]:visible')).toHaveText(
-    "Practice",
-  );
-  await page.goBack();
-  await onPractice(page);
-  await page.goBack();
+  await wayBack(page).click();
   await onTimer(page);
 });
 
-test("Practice opened from Today leads back to Today", async ({ browser }) => {
+test("Algorithms opened from Today lead back to Today", async ({ browser }) => {
   const page = await phone(browser);
   await go(page, "#/today");
   await expect(page.locator('main[data-part="today"]')).toBeVisible();
   await go(page, "#/train/pll/learn");
   await expect(cases(page)).toBeVisible();
-  await page.goBack();
-  await onPractice(page);
-  await expect(page.locator('main [data-look="back"]:visible')).toHaveText(
-    "Today",
-  );
-  await page.locator('main [data-look="back"]:visible').click();
+  await expect(wayBack(page)).toHaveText("Today");
+  await wayBack(page).click();
   await expect(page).toHaveURL(/#\/today$/);
 });
 
@@ -235,37 +224,31 @@ test("tabs of one screen are not steps of the history", async ({ browser }) => {
   await expect(page).toHaveURL(/#\/train\/oll\/drill$/);
   // Back leaves Algorithms in one step, as its way back does.
   await page.goBack();
-  await onPractice(page);
-  await page.goBack();
   await onTimer(page);
   await go(page, "#/trainers/pll/practice/recognise");
   await chooseExercise(page, "attack");
   await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/attack$/);
   await page.goBack();
-  await onPractice(page);
-  await page.goBack();
-  await expect(page.locator("main[data-trainers]")).toHaveCount(0);
+  await onTimer(page);
 });
 
-test("a nested screen opened from the timer goes back to its parent", async ({
+test("Account goes back to where it was opened: the timer, or Settings", async ({
   browser,
 }) => {
   const page = await phone(browser);
   await go(page, "#/settings/account");
   const back = page.locator('main[data-screen="account"] [data-look="back"]');
-  await expect(back).toHaveText("Settings");
+  await expect(back).toHaveText("Timer");
   await page.goBack();
-  await expect(page).toHaveURL(/#\/settings$/);
-  await page.goBack();
-  await expect(page.locator('main[data-part="settings"]')).toHaveCount(0);
-  // The way back does the same, and the timer's after it.
+  await onTimer(page);
+  await go(page, "#/settings");
+  await expect(page.locator('main[data-part="settings"]')).toBeVisible();
   await go(page, "#/settings/account");
+  await expect(back).toHaveText("Settings");
   await back.click();
-  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page).toHaveURL(/#\/settings(\/timer)?$/);
   await action(page, "settings-close").click();
-  await expect(page.locator('main[data-part="settings"]')).toHaveCount(0);
-  await page.goBack();
-  await expect(page.locator('main[data-part="settings"]')).toHaveCount(0);
+  await onTimer(page);
 });
 
 test("a swipe from the left edge goes where the way back goes", async ({
@@ -293,12 +276,12 @@ test("a swipe from the left edge goes where the way back goes", async ({
     "style",
     /translate/,
   );
-  // From the list: Practice, and from there the timer.
-  await edgeSwipe(page);
-  await onPractice(page);
+  // From the list: the timer, where it was opened.
   await edgeSwipe(page);
   await onTimer(page);
   // From Settings › Account: Settings.
+  await go(page, "#/settings");
+  await expect(page.locator('main[data-part="settings"]')).toBeVisible();
   await go(page, "#/settings/account");
   await expect(page.locator('main[data-screen="account"]')).toBeVisible();
   await edgeSwipe(page);

@@ -11,6 +11,7 @@ import {
 import {
   type CSSProperties,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -314,7 +315,7 @@ export function Slow({ app, view, t }: TrainerProps) {
   const holdRef = useRef(holdMs);
   holdRef.current = holdMs;
   const loaded = rate !== null && inspect !== null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!loaded) return;
     const unbindKeyboard = bindKeyboard(
       window,

@@ -1,4 +1,4 @@
-import type { HTMLAttributes, MouseEventHandler, ReactNode } from "react";
+import type { HTMLAttributes, MouseEventHandler, ReactNode, Ref } from "react";
 
 type BackProps = {
   /**
@@ -9,6 +9,7 @@ type BackProps = {
   children: ReactNode;
   onClick?: MouseEventHandler<HTMLElement> | undefined;
   title?: string | undefined;
+  ref?: Ref<HTMLElement> | undefined;
 } & Omit<HTMLAttributes<HTMLElement>, "children" | "onClick" | "title"> &
   Record<`data-${string}`, string | boolean | undefined>;
 
@@ -16,20 +17,30 @@ type BackProps = {
  * The way back to the level above (DESIGN.md section 17c, *The way back*): a chevron and
  * the parent's name in the secondary ink, no line and no fill at rest, at the leading top
  * edge with the chevron's drawn edge on the content's line. One control for every screen,
- * window and level that has a parent: a link where the parent has an address of its own,
- * a button where it is a level inside one screen (a case over its list). A swipe from the
- * left edge goes where it goes (feel/screens.ts, `wayBack`).
+ * window and level that has a parent. On a screen it is `WayBack` (screens/WayBack.tsx),
+ * which knows where the person came from; in a window, a button that closes it.
  */
-export function Back({ href, children, ...rest }: BackProps) {
+export function Back({ href, children, ref, ...rest }: BackProps) {
   const word = <span data-part="back-word">{children}</span>;
   if (href !== undefined)
     return (
-      <a data-back="" {...rest} href={href} data-look="back">
+      <a
+        data-back=""
+        {...rest}
+        ref={ref as Ref<HTMLAnchorElement>}
+        href={href}
+        data-look="back"
+      >
         {word}
       </a>
     );
   return (
-    <button type="button" {...rest} data-look="back">
+    <button
+      type="button"
+      {...rest}
+      ref={ref as Ref<HTMLButtonElement>}
+      data-look="back"
+    >
       {word}
     </button>
   );

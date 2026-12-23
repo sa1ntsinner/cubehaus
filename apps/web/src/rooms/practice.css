@@ -350,6 +350,14 @@ main[data-part="cube-room"]:is([data-view="result"], [data-view="review"]) {
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* The whole screen takes the hold, not the column alone (a trackpad on a laptop): under the
+   way back and the scramble, over the page's ground. */
+[data-part="cube-hand"]::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  content: "";
+}
 [data-part="cube-hand"][data-phase="holding"] {
   color: var(--dim);
 }

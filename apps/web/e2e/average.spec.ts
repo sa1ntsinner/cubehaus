@@ -85,7 +85,7 @@ test("a click on ao5 opens its window; a held press, a right click or Shift+Ente
   await expect(picker).toHaveCount(0);
   // Its head switches to the session's best ao5 and back.
   await win.locator('[data-action="average-best"]').click();
-  await expect(win).toHaveAccessibleName(/^best ao5, /);
+  await expect(win).toHaveAccessibleName(/^session best ao5, /);
   await win.locator('[data-action="average-current"]').click();
   await expect(win).toHaveAccessibleName(/^ao5, /);
   await page.keyboard.press("Escape");

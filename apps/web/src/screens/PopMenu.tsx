@@ -1,7 +1,6 @@
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -96,7 +95,7 @@ export function PopMenu({
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
   }, [open, side]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     list.current
       ?.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')

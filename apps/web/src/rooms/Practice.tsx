@@ -3,6 +3,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,12 +12,14 @@ import { backupFileName, handOff } from "../backup-file";
 import { GanCapture } from "../hardware/gan-cube";
 import type { CubeReading } from "../hardware/smart-cube";
 import { strayControl } from "../input/focus-intent";
+import { closeLevel, levelHere, openLevel } from "../navigation";
 import { inPhoneApp } from "../phone-app";
 import { Cube3D } from "../scramble/Cube3D";
 import { Back } from "../screens/Back";
 import { Chevron } from "../screens/Chevron";
 import { PopMenu } from "../screens/PopMenu";
 import { Moves } from "../screens/Timer";
+import { WayBack } from "../screens/WayBack";
 import type { Settings } from "../settings";
 import {
   connectAttempt,
@@ -49,6 +52,9 @@ import "./practice.css";
 
 /** The battery is worth a word from here down. */
 const LOW = 15;
+/** The levels over the first view (navigation.ts, `openLevel`). */
+const HAND = "cube-hand";
+const REVIEWED = "cube-review";
 
 /**
  * Test builds only: `test-scramble` is the scramble, as on the timer, or several in turn
@@ -146,7 +152,11 @@ export function Practice({
 
   const [result, setResult] = useState<{ ms: number; cube: boolean }>();
   const [penalty, setPenalty] = useState(false);
-  const [byHand, setByHand] = useState(false);
+  // Timing by hand and the last solves are levels over this screen: the system's Back and a
+  // swipe from the edge come out of them as the way back does (navigation.ts, `openLevel`).
+  const [byHand, setByHand] = useState(
+    () => typeof window !== "undefined" && levelHere() === HAND,
+  );
   const [reviewing, setReviewing] = useState(false);
   const [tab, setTab] = useState<ReviewTab>("steps");
 
@@ -200,6 +210,7 @@ export function Practice({
       remember((old) => (old.length ? old : rows));
       setFiled({ as: rows, ok: true });
       setTab("session");
+      openLevel(REVIEWED);
       setReviewing(true);
     } catch {
       if (mine === opening.current) setFile("failed");
@@ -401,7 +412,7 @@ export function Practice({
     else return;
     event.preventDefault();
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const down = (event: KeyboardEvent) => press.current(event);
     window.addEventListener("keydown", down);
     return () => window.removeEventListener("keydown", down);
@@ -420,14 +431,33 @@ export function Practice({
 
   const shown = result && time(result.ms + (plus2 ? 2000 : 0));
   const title = t("Smart cube practice", "Тренировка со смарт-кубом");
+  const leaveHand = () => {
+    setByHand(false);
+    if (result) advance();
+  };
   const out = byHand
     ? () => {
-        setByHand(false);
-        if (result) advance();
+        if (!closeLevel(HAND)) leaveHand();
       }
     : reviewing && !result
-      ? () => setReviewing(false)
+      ? () => {
+          if (!closeLevel(REVIEWED)) setReviewing(false);
+        }
       : null;
+  const stepped = useRef(() => {});
+  stepped.current = () => {
+    const level = levelHere();
+    if (byHand !== (level === HAND)) {
+      if (byHand) leaveHand();
+      else setByHand(true);
+    }
+    if (reviewing && level !== REVIEWED) setReviewing(false);
+  };
+  useEffect(() => {
+    const step = () => stepped.current();
+    window.addEventListener("popstate", step);
+    return () => window.removeEventListener("popstate", step);
+  }, []);
   return (
     <main
       ref={main}
@@ -441,7 +471,7 @@ export function Practice({
         {solving ? null : out ? (
           <Back onClick={out}>{t("Smart cube", "Смарт-куб")}</Back>
         ) : (
-          <Back href="#/">{t("Timer", "Таймер")}</Back>
+          <WayBack />
         )}
         {!solving && !byHand && !reviewing && phase !== "asking" && (
           <CubeMenu
@@ -623,9 +653,13 @@ export function Practice({
               waiting={!scramble}
               hand={() => {
                 forgetFile();
+                openLevel(HAND);
                 setByHand(true);
               }}
-              review={() => setReviewing(true)}
+              review={() => {
+                openLevel(REVIEWED);
+                setReviewing(true);
+              }}
               file={file}
               open={(chosen) => void openFile(chosen)}
             />

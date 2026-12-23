@@ -15,6 +15,8 @@
 
 /** Shorter than this a move may still be a tap, which keeps its click. */
 const DRAG_PX = 12;
+/** As near the left edge as feel/screens.ts listens. */
+const EDGE_PX = 24;
 
 /** Whether nothing pans under a finger here: `touch-action` counts up to the nearest scroller. */
 function isStill(from: Element): boolean {
@@ -39,6 +41,10 @@ export function installStillGround(doc: Document): void {
         !(ground instanceof Element) ||
         !start ||
         event.touches.length !== 1 ||
+        // From the left edge the finger may take the whole screen (feel/screens.ts), which
+        // takes its moves itself.
+        (start.clientX <= EDGE_PX &&
+          ground.closest('[data-part="screen-layer"]')) ||
         ground.closest("input, textarea, select") ||
         !isStill(ground)
       )

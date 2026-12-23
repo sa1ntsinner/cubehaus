@@ -1218,9 +1218,9 @@ test("a wide window: the cases keep a grid's width and the open case takes the r
       has: page.locator('button[aria-label="T"]'),
     });
     await expect(list).toBeVisible();
-    expect((await list.boundingBox())?.width ?? 0).toBeLessThanOrEqual(800);
     await list.locator('li button[aria-label="T"]').click();
     const box = await part(page, "train-case").boundingBox();
+    expect((await list.boundingBox())?.width ?? 0).toBeLessThanOrEqual(800);
     const listBox = await list.boundingBox();
     expect(box && listBox && box.x > listBox.x + listBox.width).toBe(true);
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(360);
@@ -1321,6 +1321,8 @@ test("an F2L lesson keeps the slot and its search filters only matching cases", 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // Opened cold, from a link: the lesson stands on its list.
+  await page.goto("about:blank");
   await page.goto("/#/train/f2l/learn/scdb/1/BL");
   await expect(
     part(page, "pair-cards").locator('button[aria-pressed="true"]'),

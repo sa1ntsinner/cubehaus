@@ -253,10 +253,58 @@ dialog[open][data-sheet-held]::backdrop {
   overflow-x: clip;
   background: var(--ground);
 }
+/* Its code still on the way, there is no screen yet: the timer stays in sight. */
+[data-part="screen-layer"]:not(:has(main)) {
+  background: none;
+  pointer-events: none;
+}
 @media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
   [data-part="screen-layer"] > main {
     animation: none;
   }
+}
+
+/* The screen under one that slides, as it was left: a still copy at its own scroll
+   (feel/screens.ts). It lies where the timer lies; when the way back has acted it stands
+   in front for the moment the real one takes to be drawn, and takes no touch. */
+still-copy {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: var(--ground);
+  pointer-events: none;
+}
+still-copy[front] {
+  z-index: 2;
+}
+/* Inside its shadow root (feel/still-copy.ts), where these styles are read again. */
+[data-still="root"] {
+  display: block;
+  height: 100%;
+}
+[data-still="room"] {
+  height: 100%;
+  overflow: hidden;
+}
+[data-still="dim"] {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+}
+/* Put on the page, no part of the picture plays its entrance again: the id that is never
+   there only outweighs every rule that starts one. */
+[data-still="room"]:not(#still),
+[data-still="room"]:not(#still) * {
+  animation: none;
+  transition: none;
+}
+
+/* A screen on its way in or out never makes the page wider than the window. */
+:root[data-nav] #root {
+  overflow-x: clip;
 }
 
 /* Back to the timer by the history (Back, a key) on a touch screen: the screen slides off

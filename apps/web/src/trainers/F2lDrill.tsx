@@ -11,7 +11,14 @@ import type { Face } from "@cubehaus/cube";
 import { cubeState } from "@cubehaus/cube";
 import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
 import { type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { readAlgChoices } from "../db/alg-choices";
 import { pairPreview, pairRow, pairRows } from "../f2l-cards";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
@@ -426,7 +433,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   );
 
   // Keys: Space or Enter shows the ways; then 1 is again and 2 got it (Space too).
-  useEffect(() => {
+  useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
       if (
         event.defaultPrevented ||
@@ -512,6 +519,9 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     return (
       <section data-part="tr-task" data-phase="loading" data-f2l="cases">
         {settings}
+        <p data-part="tr-note" data-late="" role="status">
+          {t.loading}
+        </p>
       </section>
     );
   const slot = task.item.slot;

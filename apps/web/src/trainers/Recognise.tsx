@@ -30,6 +30,7 @@ import {
 } from "react";
 import { groupName } from "../catalogue";
 import { strayControl } from "../input/focus-intent";
+import { openRoute } from "../navigation";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
@@ -358,7 +359,7 @@ export function Recognise({
     [shown, add, set, grouped],
   );
   const onward = useCallback(() => {
-    if (complete) location.hash = "#/weak";
+    if (complete) openRoute("#/weak");
     else draw(shown);
   }, [draw, shown, complete]);
   useEffect(() => {
@@ -375,7 +376,7 @@ export function Recognise({
 
   // Look-alikes: a digit picks an option; after an answer any key goes on. Space and
   // Enter belong to the round, whatever a pointer pressed last (as in Cross).
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (answerMode !== "near") return;
     function key(event: KeyboardEvent) {
       if (
@@ -434,7 +435,7 @@ export function Recognise({
   }, [answerMode, shown, result, answer, onward]);
 
   // Typed answers: a PLL by its name (T, Ja), an OLL by its number and Enter.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (answerMode !== "all") return;
     function key(event: KeyboardEvent) {
       if (
@@ -588,7 +589,11 @@ export function Recognise({
   const phone = usePhone();
   if (!pool || !shown || !cases)
     return (
-      <section data-part="tr-task" data-trainer={set} data-phase="loading" />
+      <section data-part="tr-task" data-trainer={set} data-phase="loading">
+        <p data-part="tr-note" data-late="" role="status">
+          {t.loading}
+        </p>
+      </section>
     );
 
   const whole = recolour(pictureOf(shown.c, shown.auf), shown.colour);

@@ -30,6 +30,7 @@ import { nativeAccount } from "./transport";
 import { accountWords } from "./words";
 import "../design/account.css";
 import { dateFormat, plainYear } from "../intl";
+import { openRoute } from "../navigation";
 import { Group } from "../screens/SettingsGroup";
 import { isWide, watchWide } from "../screens/wide";
 import type { SocialClient } from "../social/client";
@@ -201,7 +202,7 @@ export function AccountSettings({
   useEffect(() => {
     if (!returning) return;
     // A question about this browser's solves is asked here: the person stays for it.
-    if (!state.question && state.status === "synced") location.hash = returning;
+    if (!state.question && state.status === "synced") openRoute(returning);
   }, [returning, state.question, state.status]);
   /** What a provider's sign-in came back with, in the browser or in the app. */
   async function settled(value: string | undefined) {
@@ -221,7 +222,7 @@ export function AccountSettings({
       setEmail(asked.email);
     } else if (result === "cancelled") {
       const back = takeReturn();
-      if (back) location.hash = back;
+      if (back) openRoute(back);
     } else {
       setError(words.errors[result]);
     }
@@ -263,7 +264,7 @@ export function AccountSettings({
         (problem instanceof AccountError && problem.code === "cancelled")
       ) {
         const back = signIn ? takeReturn() : null;
-        if (back) location.hash = back;
+        if (back) openRoute(back);
         return;
       }
       // No connection: a request that never reached the server (fetch's TypeError).

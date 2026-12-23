@@ -405,10 +405,9 @@ test("the palette opens hidden OLL once and a separate result focuses its switch
   await search();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#\/train\/oll\/learn$/);
-  // The set stands on Practice, Practice on the timer.
+  // Opened from the timer, the set goes back to the timer.
   await action(page, "train-close").click();
-  await expect(page).toHaveURL(/#\/trainers$/);
-  await action(page, "train-close").click();
+  await expect(page).toHaveURL(/#\/$/);
   await search();
   await page.locator('[data-action-id="setting.menu-oll"] button').click();
   await expect(page).toHaveURL(/#\/settings\/look\/shown$/);

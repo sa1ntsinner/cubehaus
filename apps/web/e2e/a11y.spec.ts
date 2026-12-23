@@ -481,11 +481,6 @@ test("Escape leaves Progress, Settings and Algorithms and the timer takes the ke
     await page.keyboard.press("Tab");
     expect((await focusState(page)).tag, heading).not.toBe("body");
     await page.keyboard.press("Escape");
-    if (link === "train") {
-      // The algorithms stand on Practice.
-      await expect(page.locator("h1")).toHaveText("Practice");
-      await page.keyboard.press("Escape");
-    }
     await ready(page);
     // On the timer itself, so Space times the next solve at once.
     await expect(page.locator("[data-timer-surface]")).toBeFocused();
@@ -522,9 +517,7 @@ test("a case opened from the keyboard closes on Escape onto its tile", async ({
   await expect(page.locator('[data-part="train-case"] h2')).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(tile).toBeFocused();
-  // A second Escape leaves Algorithms for Practice, a third for the timer.
-  await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/#\/trainers$/);
+  // A second Escape leaves Algorithms for the timer, where they were opened.
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/#\/$/);
 });

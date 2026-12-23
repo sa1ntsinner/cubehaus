@@ -1,5 +1,5 @@
 import { eventInfo } from "@cubehaus/core";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AppState, AppView } from "../app-state";
 import type { GestureId } from "../gesture-hints";
 import { moveInMenu } from "../input/menu";
@@ -95,7 +95,7 @@ export const Sessions = memo(function Sessions({
     [],
   );
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     box.current?.querySelector<HTMLElement>("button")?.focus({
       preventScroll: true,

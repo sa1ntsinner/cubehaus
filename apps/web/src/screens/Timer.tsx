@@ -32,6 +32,7 @@ import { useScrub } from "../input/use-scrub";
 import { dateFormat, plainYear } from "../intl";
 import type { Keymap } from "../keys/keymap";
 import { formatRunning, inspectionDisplay } from "../running";
+import { useFittedScramble } from "../scramble/fit-scramble";
 import { Picture } from "../scramble/Picture.tsx";
 import type { ZoomState } from "../scramble/PictureZoom";
 import {
@@ -472,6 +473,7 @@ export function Timer({
       ? inspectionDisplay(inspectionMs)
       : null;
   const line = useRef<HTMLParagraphElement>(null);
+  useFittedScramble(line, scramble, sizes.scramble);
   // A scramble on five lines or more is offered part by part.
   const long = useLongScramble(line, scramble);
   const pictureVisible =
@@ -1101,7 +1103,7 @@ function attemptDate(at: number, language: "en" | "ru") {
  * The result lands (DESIGN.md section 15): at the stop the figures already on screen stay
  * where they stood, the rest is written out to their right, and the whole number settles
  * on the centre in one move. Only a transform, on the compositor; nothing waits for it,
- * and the next press cancels it. Read once per stop: the width of the figures that ran.
+ * and only the next press cancels it. Read once per stop: the width of the figures that ran.
  */
 function useLanding(
   box: { current: HTMLOutputElement | null },
@@ -1118,6 +1120,10 @@ function useLanding(
     last.current = { phase, time };
     const element = box.current;
     if (!element) return;
+    // The key let go is not the next solve: a quick tap used to cut the move off half way,
+    // and the result jumped the rest.
+    if (phase === "idle" && before.phase === "stopped" && before.time === time)
+      return;
     if (phase !== "stopped") {
       // Its own move, kept: asking the element for its animations made the browser work
       // out styles on every figure the running time showed.

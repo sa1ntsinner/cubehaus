@@ -355,6 +355,10 @@ const en = {
   resetAverages: "Show default statistics",
   count: "Solves",
   best: "best",
+  /** The timer's own figures are the open session's; Progress and the profile show the best of all. */
+  sessionBest: (average?: string) =>
+    average ? `session best ${average}` : "session best",
+  sessionMean: "session mean",
   mean: "mean",
   single: "single",
   ao5: "ao5",
@@ -450,7 +454,7 @@ const en = {
     // The puzzle choice at the bar's far end, in the short labels the switcher uses.
     puzzle: "Puzzle",
     // The trainers (section 14c): the name of their picture in the timer's row.
-    trainers: "Trainers",
+    trainers: "Practice",
     puzzles: {
       "333": "3×3",
       "333oh": "OH",
@@ -1865,6 +1869,9 @@ const ru: Text = {
   resetAverages: "Показать стандартные показатели",
   count: "Сборок",
   best: "лучшее",
+  sessionBest: (average?: string) =>
+    average ? `лучшее ${average} сессии` : "лучшее сессии",
+  sessionMean: "среднее сессии",
   mean: "среднее",
   single: "сингл",
   ao5: "ao5",
@@ -1946,7 +1953,7 @@ const ru: Text = {
     all: "Все",
     twoLook: "2-look",
     puzzle: "Головоломка",
-    trainers: "Тренажёры",
+    trainers: "Практика",
     puzzles: {
       "333": "3×3",
       "333oh": "OH",

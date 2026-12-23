@@ -85,7 +85,8 @@ test("from the keys: ↓ walks the lines, Enter opens one, Escape leads to Today
   await expect(
     page.locator('[data-action="tr-level"][data-level="eight"]'),
   ).toHaveAttribute("aria-checked", "true");
-  await page.goto(`/?state=weak-full&now=${NOW}#/weak`);
+  // One screen at a time: the list it was opened from, then Today.
+  await page.keyboard.press("Escape");
   await expect(page$(page)).toHaveAttribute("data-state", "spots");
   await page.locator("h1").click();
   await page.keyboard.press("Escape");

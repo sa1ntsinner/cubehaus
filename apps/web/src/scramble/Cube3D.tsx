@@ -2,6 +2,7 @@ import { cubeState, type Face } from "@cubehaus/cube";
 import { pieceMask } from "@cubehaus/cube/pieces";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { reducedMotion } from "../feel/spring";
+import { STILL } from "../feel/still-copy";
 import {
   type CubePalette,
   type CubeRenderer,
@@ -291,7 +292,15 @@ export function Cube3D({
     renderer.current = made;
     if (made) element.dataset.renderer = made.kind;
     render.current(performance.now());
+    // A still copy of the screen is being taken (feel/still-copy.ts): its picture is read
+    // from the canvas in this same task, the only one a WebGL canvas keeps it for.
+    const again = () => {
+      cancelAnimationFrame(frame.current);
+      render.current(performance.now());
+    };
+    element.addEventListener(STILL, again);
     return () => {
+      element.removeEventListener(STILL, again);
       cancelAnimationFrame(frame.current);
       frame.current = 0;
       renderer.current = null;

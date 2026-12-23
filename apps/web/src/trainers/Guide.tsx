@@ -7,8 +7,9 @@ import {
 import { holdingFaces } from "@cubehaus/cube/holding";
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { groupName } from "../catalogue";
+import { keysShown } from "../input/hardware-keys";
 import { CaseDiagram } from "../scramble/TrainingDiagrams";
-import { type Block, GUIDES } from "./guides";
+import { type Block, GUIDES, readFor } from "./guides";
 import { SideView } from "./SideView";
 import type { Language, TrainerId, TrainerWords } from "./words";
 
@@ -62,14 +63,16 @@ export function Guide({
     () => holdingFaces(holding) as Record<string, string>,
     [holding],
   );
+  const keys = keysShown();
+  const say = (text: string) => rich(readFor(text, keys));
   const block = (each: Block, index: number) => {
     if ("h" in each) return <h3 key={index}>{each.h}</h3>;
-    if ("p" in each) return <p key={index}>{rich(each.p)}</p>;
+    if ("p" in each) return <p key={index}>{say(each.p)}</p>;
     if ("steps" in each)
       return (
         <ol key={index}>
           {each.steps.map((step) => (
-            <li key={step}>{rich(step)}</li>
+            <li key={step}>{say(step)}</li>
           ))}
         </ol>
       );

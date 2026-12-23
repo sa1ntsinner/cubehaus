@@ -5,13 +5,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import type { AppState, AppView } from "../app-state";
 import { actionKey } from "../keys/keymap";
-import { backToTimer } from "../navigation";
+import { backToTimer, goBack } from "../navigation";
 import { Choice } from "../screens/Choice";
 import { NavIcon } from "../screens/NavIcon";
 import { eventMarks } from "../screens/PuzzleGlyph";
@@ -65,8 +66,8 @@ import { TodayMarks } from "./TodayMarks";
 import { inTurn, storeOf, useToday } from "./useToday";
 import { type TodayWords, todayWords } from "./words";
 import "./today.css";
-import { Back } from "../screens/Back";
 import { Chevron } from "../screens/Chevron";
+import { WayBack } from "../screens/WayBack";
 
 type Language = "en" | "ru";
 /** The plan and its units as stored: the same plan, unit for unit. */
@@ -209,7 +210,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
   // Esc and the screen's own key lead back; Enter starts what is next.
   const latest = useRef({ next, open, editing });
   latest.current = { next, open, editing };
-  useEffect(() => {
+  useLayoutEffect(() => {
     function keys(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat) return;
       const target = event.target as HTMLElement | null;
@@ -223,13 +224,13 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
         if (latest.current.editing) {
           setEditing(false);
           editButton.current?.focus({ preventScroll: true });
-        } else backToTimer();
+        } else goBack();
         return;
       }
       if (typing) return;
       if (actionKey(view.keymap, "today", event)) {
         event.preventDefault();
-        backToTimer();
+        goBack();
         return;
       }
       const onBody =
@@ -381,7 +382,7 @@ export function Today({ app, view }: { app: AppState; view: AppView }) {
       tabIndex={-1}
     >
       <nav>
-        <Back href="#/">{t.back}</Back>
+        <WayBack />
       </nav>
       <header data-part="today-heading">
         <h1>{t.title}</h1>

@@ -51,6 +51,7 @@ import { flushSync } from "react-dom";
 import { type AppState, type AppView, createAppState } from "./app-state";
 import { formatSolveLine } from "./average-copy";
 import { backupFileName, handOff } from "./backup-file";
+import { competitionWords } from "./competition/words";
 import { colourNews, createCrossAssigner, crossHistory } from "./cross-assign";
 import { DbFailure } from "./db/DbFailure";
 import { replayDrillChanges } from "./db/drill-journal";
@@ -76,7 +77,11 @@ import type { Start } from "./feel/unfold";
 import { LEARN_SOLVES, readLearned, writeLearned } from "./first-minute";
 import { canFullscreen, toggleFullscreen } from "./fullscreen";
 import type { GestureId } from "./gesture-hints";
+import { DayAdvice, useDayAdvice } from "./goals/DayAdvice";
 import { noteGoalRoute } from "./goals/goal-return";
+import { TodayRing, todayStanding } from "./goals/TodayRing";
+import { useToday } from "./goals/useToday";
+import { todayWords } from "./goals/words";
 import { handBack } from "./input/focus-intent";
 import { keysShown } from "./input/hardware-keys";
 import { learnGesture, nudge, takeHint } from "./input/hint-store";
@@ -95,9 +100,11 @@ import {
   leaveTour,
   noteRoute,
   noteTour,
-  parentOf,
+  onTrail,
   type Screen,
-  standOnParent,
+  type Step,
+  TIMER,
+  trailHere,
 } from "./navigation";
 import {
   CUBES,
@@ -117,23 +124,8 @@ import {
   writeBackupCopy,
   writeWidgetSnapshot,
 } from "./phone-app";
+import { parentsOf, samePlace } from "./places";
 import { readyLazy } from "./ready-lazy";
-import type { Practice, WindowScroll } from "./screens/SolveWindow";
-import { createSocialClient } from "./social/client";
-import { noteTrainersRoute } from "./trainers/trainers-return";
-import {
-  notePracticeRoute,
-  notePractised,
-  takeComingBack,
-  trainerOf,
-} from "./weak/practice-return";
-import type { NamedCase } from "./weak/spots";
-import "./social/origin";
-import { competitionWords } from "./competition/words";
-import { DayAdvice, useDayAdvice } from "./goals/DayAdvice";
-import { TodayRing, todayStanding } from "./goals/TodayRing";
-import { useToday } from "./goals/useToday";
-import { todayWords } from "./goals/words";
 import { useSiteMove } from "./SiteMove";
 import {
   aheadKey,
@@ -162,6 +154,7 @@ import { InspectionCancel } from "./screens/InspectionCancel";
 import { NavIcon } from "./screens/NavIcon";
 import { Sessions } from "./screens/Sessions";
 import { SolveList } from "./screens/SolveList";
+import type { Practice, WindowScroll } from "./screens/SolveWindow";
 import {
   type CrossLine,
   Timer,
@@ -170,9 +163,11 @@ import {
 } from "./screens/Timer";
 import { TourEntry } from "./screens/TourEntry";
 import { UpdatePrompt } from "./screens/UpdatePrompt";
+import { TrailContext } from "./screens/WayBack";
 import { listed } from "./session-order";
 import { selectedSlots } from "./session-stats";
 import { activeSplitNames, coloursInPlay } from "./settings";
+import { createSocialClient } from "./social/client";
 import { createSocialReader } from "./social/reader";
 import { createLocalStats, type LocalStats } from "./social/stats";
 import { socialWords } from "./social/words";
@@ -192,6 +187,9 @@ import {
   writeTourEntry,
 } from "./tour";
 import { tourWords } from "./tour-words";
+import { setWord } from "./train-state";
+import { routeSet } from "./trainers/practice-stack";
+import { noteTrainersRoute } from "./trainers/trainers-return";
 import { runUpdates } from "./updates";
 import { sessionTimerConfig, useTimer } from "./useTimer";
 import {
@@ -203,6 +201,13 @@ import {
   type ViewSizes,
 } from "./view-size";
 import { keepAwake } from "./wake-lock";
+import {
+  notePracticeRoute,
+  notePractised,
+  takeComingBack,
+  trainerOf,
+} from "./weak/practice-return";
+import type { NamedCase } from "./weak/spots";
 import { weakWords } from "./weak/words";
 import {
   keepWidgetSnapshot,
@@ -388,14 +393,16 @@ export function App({
   // Back to the timer, it wakes as the screen starts to leave, not when it has gone: a
   // Space pressed while Settings slides off times the solve instead of being lost.
   const [waking, setWaking] = useState(false);
-  const [route, setRoute] = useState(() => {
+  // The address and what it stands on go to the screen together (navigation.ts).
+  const [{ route, trail }, setShown] = useState(() => {
+    const shown = (route: string) => ({ route, trail: trailHere() });
     const purpose = new URLSearchParams(location.search).get("account");
     if (
       location.hash.startsWith("#token=") &&
       (purpose === "verify" || purpose === "reset")
     )
-      return `#/settings/account/${purpose}/${location.hash.slice(7)}`;
-    return location.hash;
+      return shown(`#/settings/account/${purpose}/${location.hash.slice(7)}`);
+    return shown(location.hash);
   });
   // A transfer window without an opener offers the file route before holding the
   // database lock. Taking that route or going to the timer then opens the database.
@@ -442,11 +449,20 @@ export function App({
   const warmToday =
     !view.settings.minimalToolbar &&
     !view.settings.hiddenMenus.includes("today");
+  // In the app the code is a file on the phone: no press waits for it. A page on the web
+  // fetches Algorithms and Practice when the finger reaches their pictures, or when one of
+  // the two is open and the other may be next.
+  const warmTrain =
+    view.settings.algorithms && (inPhoneApp() || screenOf(route) === "train");
   useEffect(() => {
     const load = () => {
       loadSettings();
       if (warmProgress) loadProgress();
       if (warmToday) loadToday();
+      if (warmTrain) {
+        loadTrainers();
+        loadTrain();
+      }
     };
     if (typeof requestIdleCallback !== "function") {
       const later = setTimeout(load, 3000);
@@ -454,7 +470,7 @@ export function App({
     }
     const idle = requestIdleCallback(load, { timeout: 10_000 });
     return () => cancelIdleCallback(idle);
-  }, [warmProgress, warmToday]);
+  }, [warmProgress, warmToday, warmTrain]);
   useEffect(() => {
     if (waitForRoute) return;
     let active = true;
@@ -733,9 +749,11 @@ export function App({
       history.replaceState(history.state, "", url);
       shown = url.hash;
     }
-    // Each entry a screen over the timer stands on knows how far back the timer is, so
-    // its way back goes back in the history instead of adding to it (navigation.ts).
-    let depth = noteRoute(null, layerOf(shown), 0);
+    // Each entry a screen over the timer stands on knows the screens under it, so its way
+    // back goes back in the history to the one it was opened from (navigation.ts).
+    noteRoute(null, layerOf(shown), parentsOf(shown));
+    const setRoute = (next: string) =>
+      setShown({ route: next, trail: trailHere() });
     count("open");
     const update = () => {
       const next = location.hash;
@@ -743,12 +761,8 @@ export function App({
       const from = layerOf(shown);
       const to = layerOf(next);
       const same = screenOf(shown) === screenOf(next);
-      noteTrainersRoute(shown, next, depth);
-      depth = noteRoute(from, to, depth);
-      // A nested screen straight from the timer stands on its parent's entry, so Back
-      // goes where its way back does (navigation.ts).
-      const parent = from === "timer" && to === "over" ? parentOf(next) : null;
-      if (parent) depth = standOnParent(parent);
+      const way = noteRoute(from, to, [], window, samePlace);
+      noteTrainersRoute(shown, next, way);
       noteTour(shown, next);
       notePracticeRoute(shown, next);
       noteGoalRoute(next);
@@ -758,7 +772,6 @@ export function App({
         return;
       }
       if (to === "timer") returnTo = true;
-      pushed = from === "timer" && to === "over";
       // Back from a screen over the timer: it slides off unless it already has
       // (feel/screens.ts). Onto one, it slides in once it is on the page (ScreenLayer).
       if (from === "over" && to === "timer") {
@@ -779,7 +792,14 @@ export function App({
     };
     window.addEventListener("hashchange", update);
     update();
-    return () => window.removeEventListener("hashchange", update);
+    // A level opened or closed, or a step named, at the same address.
+    const off = onTrail(() =>
+      setShown((was) => ({ route: was.route, trail: trailHere() })),
+    );
+    return () => {
+      off();
+      window.removeEventListener("hashchange", update);
+    };
   }, []);
 
   // A new person's first visit: the tour over the timer, once per device (tour.ts). It
@@ -927,8 +947,8 @@ export function App({
     view.current?.event ?? null,
   );
   // The screen in view is on the page: a move waiting for it can play (feel/screens.ts).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs each time the screen changes.
-  useLayoutEffect(() => screenShown(), [routeScreen]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs each time the screen or its level changes.
+  useLayoutEffect(() => screenShown(), [routeScreen, trail]);
   const heading =
     route === "#/capture"
       ? hardwareWords(language).capture.title
@@ -982,6 +1002,49 @@ export function App({
   useEffect(() => {
     if (!over) setWaking(false);
   }, [over]);
+  // The code of the levels under the screen in view is here before anyone goes back.
+  useEffect(() => {
+    for (const { route: under } of trail.steps)
+      if (under.startsWith("#/trainers")) loadTrainers();
+      else if (under.startsWith("#/train")) loadTrain();
+      else if (under.startsWith("#/settings")) loadSettings();
+      else if (under === "#/today") loadToday();
+      else if (under === "#/progress") loadProgress();
+  }, [trail]);
+  const nameOf = (step: Step): string => {
+    const ru = words.language === "ru";
+    const { route: to } = step;
+    if (to === TIMER) return words.backToTimer;
+    if (to === "#/today") return todayWords[ru ? "ru" : "en"].title;
+    if (to === "#/weak") return weakWords[ru ? "ru" : "en"].title;
+    if (to === "#/progress") return words.progress.title;
+    if (to === "#/competition") return competitionWords[ru ? "ru" : "en"].title;
+    if (to === "#/rooms/practice") return words.settings.smartCube;
+    if (to.startsWith("#/rooms"))
+      return ru ? "Собирать вместе" : "Solve together";
+    if (to === "#/people") return socialWords(language).people;
+    if (to.startsWith("#/u/")) return `@${decodeURIComponent(to.slice(4))}`;
+    if (to.startsWith("#/profile")) return socialWords(language).title;
+    if (to.startsWith("#/settings/account"))
+      return accountWords(language).title;
+    if (to.startsWith("#/settings")) {
+      const at = to.split("/")[3];
+      const { pages } = words.settings;
+      return at && at in pages
+        ? pages[at as keyof typeof pages]
+        : words.settings.title;
+    }
+    if (to === "#/trainers" || to === "#/trainers/")
+      return words.train.trainers;
+    // A list by its set, a case by its name, an exercise by its own.
+    if (step.name) return step.name;
+    if (to.startsWith("#/train/paste")) return words.paste.title;
+    const set = routeSet(to);
+    return set
+      ? setWord(set)
+      : words.train[to.startsWith("#/trainers") ? "trainers" : "title"];
+  };
+  const ways = { trail, nameOf };
   return (
     <Suspense fallback={null}>
       {!page && (
@@ -1043,7 +1106,9 @@ export function App({
       {(page || over) && (
         <div data-part={page ? undefined : "screen-layer"}>
           <Suspense fallback={null}>
-            {screen()}
+            <TrailContext.Provider value={ways}>
+              {screen()}
+            </TrailContext.Provider>
             {!page && <Arrived />}
           </Suspense>
         </div>
@@ -1118,8 +1183,7 @@ export function App({
 /** Says when the screen over the timer is on the page, its code loaded (feel/screens.ts). */
 function Arrived() {
   useLayoutEffect(() => {
-    screenArrived(pushed);
-    pushed = false;
+    screenArrived();
   }, []);
   return null;
 }
@@ -1209,9 +1273,6 @@ function layerOf(route: string): Screen {
   if (route === "#/capture" || route === "#/move") return "other";
   return screenOf(route) === "timer" ? "timer" : "over";
 }
-
-/** The screen over the timer came from the timer, and slides in when it is on the page. */
-let pushed = false;
 
 function screenOf(route: string) {
   if (roomRoute.test(route)) return "#/competition";
@@ -2296,7 +2357,7 @@ function TimerPage({
   };
   const pickRef = useRef(pickColour);
   pickRef.current = pickColour;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!choosing || !inspecting) return;
     const keys: Record<string, CrossColour> = {
       KeyW: "white",

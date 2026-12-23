@@ -97,12 +97,14 @@ import type { Action } from "../keys/engine";
 import { Help } from "../keys/Help";
 import { standardSets, visibleMenus } from "../menu-visibility";
 import {
-  backToTimer,
-  closeLevel,
-  depthHere,
+  goBack,
   levelHere,
+  nameHere,
+  nameSteps,
   openLevel,
   replaceRoute,
+  stepBelow,
+  trailHere,
 } from "../navigation";
 import { lessonOf, pairInfo } from "../pair-lesson";
 import { matchPair, querySlot } from "../pair-search";
@@ -155,13 +157,7 @@ import { isExercise } from "../trainers/exercise";
 import { LookCells } from "../trainers/LookBoard";
 import { lookFigures } from "../trainers/look-memory";
 import { lookWords } from "../trainers/look-words";
-import {
-  backInPractice,
-  caseRoute,
-  listRoute,
-  PRACTICE,
-  routeCase,
-} from "../trainers/practice-stack";
+import { caseRoute, listRoute, routeCase } from "../trainers/practice-stack";
 import {
   Foot,
   Room,
@@ -217,6 +213,7 @@ import { readOwn } from "../paste/paste-client";
 import type { OwnAlg } from "../paste/paste-work";
 import { Back } from "./Back";
 import { Chevron } from "./Chevron";
+import { WayBack } from "./WayBack";
 
 /**
  * The algorithm trainer: a set (PLL,
@@ -759,7 +756,6 @@ export function Train({
   const parsed = parseTrainRoute(route);
   const { mode, group } = parsed;
   const set = lesson?.set ?? parsed.set;
-  const review = answerOrigin(route);
   const hidden = view.settings.hiddenMenus;
   // The way in from the timer (`#/train`, no set named) opens on the timer's puzzle where
   // it has sets: a 2×2 session opens the 2×2's. A set chosen here names itself in the
@@ -936,25 +932,7 @@ export function Train({
     };
   }, [store, stored, set, opening]);
 
-  // One step back: to the drill whose answer was looked up, from a drilled case to the
-  // case, from the list to Practice, or to the timer where Practice is hidden.
-  const homeless = hidden.includes("trainers");
-  // The drill stands on a case, even once it has gone on to the other cases.
-  const overCase =
-    drillOnly ??
-    (mode === "drill" && levelHere() === "drill"
-      ? readSession(caseKey(set))
-      : null);
-  // A group's cases stand on the set's first list.
-  const overGroups = mode === "learn" && group !== null && isGrouped(set);
-  const leave = () => {
-    if (review) history.back();
-    else if (homeless && !overCase && !overGroups) backToTimer();
-    else backInPractice();
-  };
-  const leaveRef = useRef(leave);
-  leaveRef.current = leave;
-  useEffect(() => {
+  useLayoutEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
       if (event.key === "?" && !event.metaKey && !event.ctrlKey) {
@@ -963,7 +941,7 @@ export function Train({
         return;
       }
       if (event.key !== "Escape") return;
-      leaveRef.current();
+      goBack();
     }
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
@@ -1224,6 +1202,24 @@ export function Train({
           ? t.noEdges
           : id.toUpperCase().replace("-", " ")
         : groupName(of, { pi: "Pi" }[id] ?? id.toUpperCase(), ru);
+  // What this screen is called on the way back of the next one: the case, the group or the
+  // set; and, for a link opened cold, what the levels under it are called.
+  const stepName = (of: string): string | undefined => {
+    const to = lessonOf(of)?.set ?? parseTrainRoute(of).set;
+    if (!of.startsWith("#/train/") || to !== set) return undefined;
+    const id = lessonOf(of)?.id ?? routeCase(of);
+    if (id !== null) return labels.get(id);
+    const at = parseTrainRoute(of).group;
+    return at !== null && isGrouped(set) ? groupTitle(set, at) : setName(set);
+  };
+  const ownName = stepName(route);
+  const nameOfStep = useRef(stepName);
+  nameOfStep.current = stepName;
+  useLayoutEffect(() => {
+    if (location.hash !== route) return;
+    if (ownName) nameHere(ownName);
+    nameSteps((of) => nameOfStep.current(of));
+  }, [route, ownName]);
   const chooseSet = (id: TrainSet) => {
     const tab = familyOf(id);
     if (isFamily(tab)) keepMember(tab, choiceOf(tab, id));
@@ -1312,39 +1308,7 @@ export function Train({
       <ToolsPlace.Provider value={tools}>
         <main data-no-timer data-look="page" data-part="train" data-mode={mode}>
           <header data-part="train-top">
-            <Back
-              href={
-                review?.route ??
-                (overCase
-                  ? caseRoute(set, group, overCase)
-                  : overGroups
-                    ? listRoute(set)
-                    : homeless
-                      ? "#/"
-                      : PRACTICE)
-              }
-              data-action="train-close"
-              onClick={
-                homeless && !review && !overCase && !overGroups
-                  ? undefined
-                  : (event) => {
-                      event.preventDefault();
-                      leave();
-                    }
-              }
-            >
-              {review
-                ? review.set.toUpperCase()
-                : overCase
-                  ? (labels.get(overCase) ?? overCase)
-                  : overGroups
-                    ? setWord(set)
-                    : homeless
-                      ? words.timer
-                      : ru
-                        ? "Практика"
-                        : "Practice"}
-            </Back>
+            <WayBack data-action="train-close" />
             <h1>{t.title}</h1>
             {/* The set in view names the page; its plate opens every puzzle's sets. */}
             <button
@@ -1404,8 +1368,7 @@ export function Train({
               onDrillCase={(id) => {
                 writeSession(caseKey(set), id);
                 // The drill stands on the case, and the way back leads to it.
-                openLevel("drill");
-                replaceRoute(caseRoute(set, group, id, "drill"));
+                openLevel("drill", caseRoute(set, group, id, "drill"));
               }}
               attempts={attempts}
               words={words}
@@ -1609,7 +1572,7 @@ export function TrainKeys({
   /** Where the way back leads: Algorithms unless named (Trainers). */
   back?: string;
 }) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Esc and ? close the list first, before the trainer hears them.
     function key(event: KeyboardEvent) {
       if (event.key !== "Escape" && event.key !== "?") return;
@@ -1896,26 +1859,30 @@ function Learn({
   };
   // On a phone an open case is a level of its own over the list: an entry in the history,
   // so Back, the browser's swipe, the way back and Escape all come to the list
-  // (navigation.ts `openLevel`).
-  // Opened from a drill's answer: the way back is the drill's, whatever is seen meanwhile.
-  const fromAnswer = useRef(
-    open !== null && answerOrigin(location.hash)?.caseId === open,
-  );
-  const leveled = useRef(!!open && levelHere() === "case");
-  // The address names the open case. On a phone a case opened with the list (a link from
-  // another screen) stands over it as one opened by hand does.
+  // (navigation.ts `openLevel`). A case opened by its own address stands on whatever it was
+  // opened from (a drill's answer, a link).
   const named = lesson?.id ?? routeCase(location.hash);
+  const cameTo = useRef(
+    open !== null &&
+      (named === open || answerOrigin(location.hash)?.caseId === open)
+      ? trailHere().here.at
+      : null,
+  );
+  /** The entry in view is the open case's own: closing it is going back. */
+  const caseIsStep = () =>
+    levelHere() === "case" ||
+    (cameTo.current === trailHere().here.at &&
+      (!isWideLearn() ||
+        answerOrigin(location.hash) !== null ||
+        // Beside the list too, a link opened cold stands on the list's own entry.
+        stepBelow()?.route === listRoute(set, groupAt)));
   useLayoutEffect(() => {
     // A link to another case of the list while one is open.
     if (named && cases.some((c) => c.id === named)) setOpen(named);
   }, [named, cases]);
   useLayoutEffect(() => {
-    if (!open || fromAnswer.current || !cases.some((c) => c.id === open))
-      return;
-    if (!isWideLearn() && levelHere() !== "case") {
-      openLevel("case");
-      leveled.current = true;
-    }
+    if (!open || !cases.some((c) => c.id === open)) return;
+    if (answerOrigin(location.hash)?.caseId === open) return;
     if (lessonOf(location.hash)?.id !== open)
       replaceRoute(caseRoute(set, groupAt, open));
   }, [open, set, groupAt, cases]);
@@ -1934,21 +1901,16 @@ function Learn({
   }, [pairSwitch, onPairSwitch]);
   const arrived = useRef<(() => void) | null>(null);
   const choose = (id: string | null, byKey = false) => {
-    if (!id && open && fromAnswer.current && !leveled.current) {
-      history.back();
-      return;
-    }
-    if (!id && open && leveled.current && closeLevel("case")) return;
+    if (!id && open && caseIsStep()) goBack();
+    else show(id, byKey);
+  };
+  const show = (id: string | null, byKey = false) => {
     if (id && id !== open) onView();
     const narrow = matchMedia("(max-width: 899px)").matches;
     if (id && !open) listScroll.current = window.scrollY;
-    if (id && !open && narrow) {
-      openLevel("case");
-      leveled.current = true;
-    }
-    if (id) replaceRoute(caseRoute(set, groupAt, id));
+    if (id && !open && narrow) openLevel("case", caseRoute(set, groupAt, id));
+    else if (id) replaceRoute(caseRoute(set, groupAt, id));
     else if (routeCase(location.hash)) replaceRoute(listRoute(set, groupAt));
-    if (!id) leveled.current = false;
     setShowLesson(false);
     setOpen(id);
     writeSession(caseKey(set), id);
@@ -1988,31 +1950,31 @@ function Learn({
   const turnedTo = useRef<string | null>(null);
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
+  const showRef = useRef(show);
+  showRef.current = show;
   useEffect(() => {
     const popped = () => {
-      const named = routeCase(location.hash);
-      if (levelHere() === "case") {
+      const { hash } = location;
+      // Gone to another screen: this one keeps what it shows until that is here.
+      if (hash !== listRoute(set) && !hash.startsWith(`${listRoute(set)}/`))
+        return;
+      const named = lessonOf(hash)?.id ?? routeCase(hash);
+      if (named) {
         // Forward again onto the case.
-        if (named && named !== open && cases.some((c) => c.id === named)) {
-          leveled.current = true;
-          setOpen(named);
-        }
+        if (named !== open && cases.some((c) => c.id === named)) setOpen(named);
         return;
       }
-      if (!open || !leveled.current) return;
-      leveled.current = false;
-      // A link to another case, opened over this one: the address opens it.
-      if (named && named !== open) return;
+      if (!open || answerOrigin(hash)?.caseId === open) return;
       // Turned past the group it was opened from: the list is the group last seen.
       const group = groupNow.current;
-      chooseRef.current(null);
-      if (group !== null && levelHere() === "group")
+      showRef.current(null);
+      if (group !== null && hash !== listRoute(set))
         replaceRoute(listRoute(set, group));
     };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
   }, [open, cases, set]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     function back(event: KeyboardEvent) {
       if (event.key !== "Escape" || listOpen(event)) return;
@@ -2032,13 +1994,9 @@ function Learn({
   const groupsScroll = useRef(0);
   const groupByKey = useRef(false);
   const groupTitle = useRef<HTMLHeadingElement>(null);
-  // A group opened from the list stands on an entry over the list's: its way back goes
-  // back to that entry, so the history keeps no copy of the list over the group.
-  const groupFromList = useRef(false);
   const toGroup = (id: string, byKey: boolean) => {
     groupsScroll.current = window.scrollY;
     groupByKey.current = byKey;
-    groupFromList.current = true;
     index?.onGroup(id);
   };
   useLayoutEffect(() => {
@@ -2064,21 +2022,13 @@ function Learn({
       )
       ?.focus({ preventScroll: true });
   }, [groupAt]);
-  const leaveGroup = (none: null) => {
-    if (levelHere() === "group" || (groupFromList.current && depthHere() > 1)) {
-      groupFromList.current = false;
-      history.back();
-    } else index?.onGroup(none);
-  };
-  const leaveRef = useRef(leaveGroup);
-  leaveRef.current = leaveGroup;
-  useEffect(() => {
+  useLayoutEffect(() => {
     // With a case open, Escape closes the case first (above).
     if (groupAt === null || open) return;
     function back(event: KeyboardEvent) {
       if (event.key !== "Escape" || listOpen(event)) return;
       event.preventDefault();
-      leaveRef.current?.(null);
+      goBack();
     }
     window.addEventListener("keydown", back, true);
     return () => window.removeEventListener("keydown", back, true);
@@ -2190,7 +2140,7 @@ function Learn({
   );
   const turnRef = useRef(turnPage);
   turnRef.current = turnPage;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     function key(event: KeyboardEvent) {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -2585,11 +2535,13 @@ function Learn({
           data-part="train-case"
           data-case-id={current.id}
         >
-          <Back data-action="train-case-close" onClick={() => choose(null)}>
-            {fromAnswer.current && !leveled.current
-              ? set.toUpperCase()
-              : t.back}
-          </Back>
+          {caseIsStep() ? (
+            <WayBack data-action="train-case-close" />
+          ) : (
+            <Back data-action="train-case-close" onClick={() => choose(null)}>
+              {setWord(set)}
+            </Back>
+          )}
           <div ref={caseRoom} data-part="train-case-room">
             <div ref={pages} data-part="train-case-pages">
               {beside &&
@@ -3597,7 +3549,7 @@ export function Practice({
     [ready, save, moveDrill],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     function keepsActivation(target: EventTarget | null) {
       return (
         target instanceof Element &&

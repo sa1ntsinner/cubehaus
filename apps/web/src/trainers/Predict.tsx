@@ -1,6 +1,6 @@
 import { startOf, type TrainerCaseData } from "@cubehaus/algs/trainer";
 import { holdingFaces } from "@cubehaus/cube/holding";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readAlgChoices } from "../db/alg-choices";
 import { strayControl } from "../input/focus-intent";
 import { type AlgChoices, myAlg } from "../train-state";
@@ -146,7 +146,7 @@ export function Predict({ app, view, t }: TrainerProps) {
     }
     return false;
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     function down(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;

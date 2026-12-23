@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { inDesktopApp } from "./db/native";
 import { installFeel } from "./feel/install";
+import { installPageReturn } from "./feel/page-return";
 import { installScreens } from "./feel/screens";
 import { followTextSize, forcedType } from "./feel/type-size";
 import { closeOnBack } from "./input/back-field";
@@ -10,6 +11,7 @@ import { installFocusIntent } from "./input/focus-intent";
 import { startHardwareKeys } from "./input/hardware-keys";
 import { trackKeyboardInset } from "./input/keyboard-inset";
 import { installWindowLevels } from "./input/window-levels";
+import { followTrail } from "./navigation";
 import { watchOffline } from "./offline";
 import {
   followAppRoute,
@@ -41,6 +43,16 @@ if (
 )
   history.replaceState(null, "", import.meta.env.VITE_FIXTURE_URL);
 
+// Test hooks: thousands of scrambles through the timer's own scramble box
+// (e2e/scramble-lines.spec.ts).
+if (
+  import.meta.env.VITE_TEST_HOOKS === "1" &&
+  new URLSearchParams(location.search).has("test-lines")
+)
+  void import("./testing/scramble-lines").then(({ installScrambleLines }) =>
+    installScrambleLines(window),
+  );
+
 trackKeyboardInset(window);
 // The iPhone's text size, for the parts made to be read (feel/type-size.ts); a test build
 // can set it with `?type=1.35`.
@@ -59,9 +71,12 @@ const ownsEdge =
   inPhoneApp() ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true ||
   window.matchMedia("(display-mode: standalone)").matches;
+followTrail(window);
 installScreens(document, { ownsEdge });
 // Back, its swipe and that edge close the window on top before they leave the page.
 installWindowLevels(window, { ownsEdge });
+// A screen come back to stands where it was left.
+installPageReturn();
 startHardwareKeys();
 // Android: Back closes the comment line or a panel instead of leaving the app.
 if (!inPhoneApp() && window.matchMedia("(pointer: coarse)").matches)

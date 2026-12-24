@@ -1,4 +1,10 @@
-import { type AttemptLike, caseMedian, median, WEAK } from "./schedule";
+import {
+  type AttemptLike,
+  caseMedian,
+  isTimed,
+  median,
+  WEAK,
+} from "./schedule";
 
 /**
  * What Review holds today, in the order that helps most:
@@ -54,7 +60,7 @@ export function reviewQueue(input: {
       continue;
     }
     const recent = mine
-      .filter((a) => !a.missed)
+      .filter(isTimed)
       .slice(-5)
       .map((a) => a.execMs);
     if (setMedian && recent.length >= 3) {

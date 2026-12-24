@@ -50,3 +50,4 @@ export {
   trashMs,
 } from "./store";
 export { installSyncJournal, seedSyncJournal } from "./sync-journal";
+export { UNDONE } from "./undone";

@@ -50,7 +50,7 @@ test("the ceiling's advice comes once, Space still starts while it stands, one p
   await expect(line).toHaveText(/2 solves today, your limit/);
   await expect(line).not.toHaveText(/!/);
   await expect(line.locator('[data-action="advice-trainers"]')).toHaveText(
-    "Trainers",
+    "Practice",
   );
 
   // It stands while Space times another solve, hidden during it, back at rest.

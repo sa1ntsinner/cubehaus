@@ -14,7 +14,6 @@ import { isExercise } from "./exercise";
 import { exerciseName, exercisesOf, stagesOf } from "./exercises";
 import { F2l } from "./F2l";
 import { Pair } from "./Pair";
-import { PracticeHome } from "./PracticeHome";
 import { Predict } from "./Predict";
 import { rememberPractice } from "./practice-start";
 import { Recognise } from "./Recognise";
@@ -43,18 +42,16 @@ import "../design/train.css";
 import "./trainers.css";
 import "./behavior.css";
 import { GoalBack } from "../goals/GoalBack";
-import { todayWords } from "../goals/words";
 import { readyLazy } from "../ready-lazy";
 import { WayBack } from "../screens/WayBack";
 import { practisedFrom } from "../weak/practice-return";
-import { weakWords } from "../weak/words";
 
 const guideScreen = readyLazy(() =>
   import("./Guide").then(({ Guide }) => Guide),
 );
 const Guide = guideScreen.Component;
-// The drill on the real cube is Algorithms' own (screens/Train.tsx): loaded on its
-// own, so the other trainers do not wait for it.
+// The drill on the real cube (screens/Drill.tsx): loaded on its own, so the other
+// trainers do not wait for it.
 const cubeScreen = readyLazy(() =>
   import("./OnCube").then(({ OnCube }) => OnCube),
 );
@@ -64,7 +61,7 @@ const OnCube = cubeScreen.Component;
  * The trainers (DESIGN.md section 14c): planning the cross and making it without
  * looking, planning an xcross, following the first pair, PLL and OLL named at one look
  * or met on the real cube, every PLL in a row against one clock, COLL and the other algorithm sets on the real cube, and slow
- * turning to a metronome. Practice (PracticeHome.tsx) lists them all; an exercise's own
+ * turning to a metronome. Practice (learn/) leads to them all; an exercise's own
  * screen has one line over it: the way back, and one plate that names the exercise and
  * opens its stage's others and the guide. A wide window has room for the stages too.
  */
@@ -81,7 +78,6 @@ export function Trainers({
 }) {
   const language = view.settings.language === "ru" ? "ru" : "en";
   const t = trainerWords[language];
-  const home = route === "#/trainers" || route === "#/trainers/";
   const parsed = parseTrainersRoute(route);
   useEffect(() => {
     if (!isExercise() && !practisedFrom() && location.hash === route)
@@ -93,7 +89,7 @@ export function Trainers({
   const solveBack = practised && route.startsWith(practised.trainer);
   const [tools, setTools] = useState<HTMLElement | null>(null);
   const back = solveBack ? words.mark.backTo(practised.no) : undefined;
-  const ownName = home ? null : exerciseName(route, t);
+  const ownName = exerciseName(route, t);
   useLayoutEffect(() => {
     if (ownName && location.hash === route) nameHere(ownName);
   }, [route, ownName]);
@@ -228,7 +224,9 @@ export function Trainers({
           ? "xcross"
           : (parsed.group ?? "cross")
         : tab === "f2l"
-          ? stage
+          ? parsed.set
+            ? "cube"
+            : stage
           : tab === "more"
             ? set
             : tab === "slow"
@@ -240,9 +238,10 @@ export function Trainers({
       return;
     }
     if (tab === "cross") setCrossStage(next === "xcross" ? "xcross" : "cross");
-    else if (tab === "f2l")
-      setF2lStage(F2L_STAGES.find((each) => each === next) ?? "first");
-    else if (tab === "more") {
+    else if (tab === "f2l") {
+      const stage = F2L_STAGES.find((each) => each === next);
+      if (stage) setF2lStage(stage);
+    } else if (tab === "more") {
       if (isMoreSet(next)) setMoreSet(next);
     } else if (id === "pll" && wayOf("pll")(next)) setPllWay(next);
     else if (id === "oll" && wayOf("oll")(next)) setOllWay(next);
@@ -298,22 +297,6 @@ export function Trainers({
     guideScreen.warm();
     cubeScreen.warm();
   }, []);
-
-  if (home)
-    return (
-      <main data-part="practice-home" data-look="page" data-no-timer="">
-        <WayBack data-action="train-close" />
-        <PracticeHome
-          ru={language === "ru"}
-          hidden={view.settings.hiddenMenus}
-          t={t}
-          faces={holdingFaces(view.settings.holding) as Record<string, string>}
-          weak={weakWords[language].title}
-          plan={todayWords[language].title}
-          library={words.train.title}
-        />
-      </main>
-    );
   return (
     <ToolsPlace.Provider value={tools}>
       <main

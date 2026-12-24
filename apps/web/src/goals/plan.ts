@@ -44,7 +44,7 @@ export const kindChoices: readonly KindChoice[] = [
   { id: "minutes", kind: "minutes" },
 ];
 
-/** The algorithm sets a drill goal can name (Algorithms' sets, each one drilled apart). */
+/** The algorithm sets a drill goal can name (each one drilled apart). */
 export const drillSets = [
   "pll",
   "oll",
@@ -359,7 +359,7 @@ export function workOf(goal: Pick<Work, "kind" | "set">): {
       };
     }
     case "cases":
-      return { route: "#/train" };
+      return { route: "#/trainers" };
     default:
       return { route: "#/" };
   }

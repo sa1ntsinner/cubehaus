@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { pairRows } from "../f2l-cards";
+import { knowledge } from "../learn/know";
 import {
   editCards,
   filterGroups,
@@ -66,7 +67,7 @@ test.each(["ru", "en"] as const)(
         title: "F2L",
         words,
         groups,
-        states: new Map(),
+        know: knowledge([]),
         chosen: new Set([pairRows[0]?.[0]?.id ?? ""]),
         count: 1,
         total: 164,

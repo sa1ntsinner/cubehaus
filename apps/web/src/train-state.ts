@@ -208,7 +208,7 @@ type WithAlgs<A> = {
   swap?: TrainerCaseData["swap"];
 };
 
-const choiceKey = (set: string, caseId: string) => `${set}/${caseId}`;
+export const choiceKey = (set: string, caseId: string) => `${set}/${caseId}`;
 
 type ChoiceAlg = { moves: string; aliases?: readonly string[] };
 

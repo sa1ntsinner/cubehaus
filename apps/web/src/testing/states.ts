@@ -277,6 +277,12 @@ export const namedStates = [
   "train-five-drill",
   "train-five-scramble",
   "train-puzzle-menu",
+  // The path of learn/ (testing/learn-seed.ts): the cross is made, a tenth day, a fast
+  // solver's years as an older build left them, and all of it told to be known.
+  "learn-pairs",
+  "learn-ten",
+  "learn-fast",
+  "learn-known",
 ] as const;
 
 export const eventStates = EVENTS.map(({ id }) => `event-${id}` as const);

@@ -1,4 +1,4 @@
-import { type AttemptLike, median, SLOW, WEAK } from "./schedule";
+import { type AttemptLike, isTimed, median, SLOW, WEAK } from "./schedule";
 
 /**
  * Whether a case has been drilled enough: today, and for good. One rule, plain enough to
@@ -84,7 +84,7 @@ function calendarDay(at: number): number {
 
 /** Which attempts are clean, in order: each judged against the case's own usual times. */
 export function cleanFlags(attempts: readonly AttemptLike[]): boolean[] {
-  const good = attempts.filter((a) => !a.missed);
+  const good = attempts.filter(isTimed);
   const exec =
     good.length < 3 ? null : median(good.slice(-WINDOW).map((a) => a.execMs));
   const timed = good
@@ -113,7 +113,7 @@ export function usualMs(
   const flags = cleanFlags(own);
   return median(
     own
-      .filter((_, i) => flags[i])
+      .filter((a, i) => flags[i] && isTimed(a))
       .slice(-WINDOW)
       .map((a) => a.execMs),
   );
@@ -167,7 +167,7 @@ export function masteryOf(input: {
     else byDay.set(attempt.day, [attempt]);
   }
   const todays = byDay.get(today) ?? [];
-  const cleanOnes = marked.filter((a) => a.clean);
+  const cleanOnes = marked.filter((a) => a.clean && isTimed(a));
   const recent = cleanOnes.slice(-WINDOW).map((a) => a.execMs);
   const medianMs = median(recent);
   const timed = own

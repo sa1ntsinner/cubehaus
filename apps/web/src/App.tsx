@@ -70,6 +70,7 @@ import { tellDesktopLanguage } from "./desktop-language";
 import { followDesktopQuit } from "./desktop-quit";
 import { inMacDesktopApp, writeDesktopWidgetSnapshot } from "./desktop-widgets";
 import { allowHaptics } from "./feel/haptics";
+import { heldTo } from "./feel/hold";
 import { leavePopover } from "./feel/popover";
 import { leaveScreen, screenArrived, screenShown } from "./feel/screens";
 import { leaveSheet } from "./feel/sheet";
@@ -80,8 +81,9 @@ import type { GestureId } from "./gesture-hints";
 import { DayAdvice, useDayAdvice } from "./goals/DayAdvice";
 import { noteGoalRoute } from "./goals/goal-return";
 import { TodayRing, todayStanding } from "./goals/TodayRing";
-import { useToday } from "./goals/useToday";
+import { usePlanned, useToday } from "./goals/useToday";
 import { todayWords } from "./goals/words";
+import { dropDigits, holdDigits } from "./input/early-key";
 import { handBack } from "./input/focus-intent";
 import { keysShown } from "./input/hardware-keys";
 import { learnGesture, nudge, takeHint } from "./input/hint-store";
@@ -96,6 +98,9 @@ import { actionsForEvent, bindActions } from "./keys/actions";
 import type { Action } from "./keys/engine";
 import { actionKey, keysFor, resolveBindings } from "./keys/keymap";
 import { isMacPlatform, keyLabel } from "./keys/label";
+import { learnRoute, WORST_ROUTE } from "./learn/routes";
+import { learnWords } from "./learn/words";
+import { practiceShown } from "./menu-visibility";
 import {
   leaveTour,
   noteRoute,
@@ -299,11 +304,22 @@ const F2lCases = lazy(() =>
 const Training = lazy(() =>
   import("./scramble/Training").then(({ Training }) => ({ default: Training })),
 );
-const trainScreen = readyLazy(() =>
-  import("./screens/Train").then((m) => m.Train),
-);
-const Train = trainScreen.Component;
-const loadTrain = trainScreen.warm;
+const learnScreen = readyLazy(() => import("./learn").then((m) => m.Learn));
+const Learn = learnScreen.Component;
+const loadLearn = learnScreen.warm;
+/** Practice held on the timer: its first set at once (learn/Run.tsx). */
+const practiceHeld = (() => {
+  const held = heldTo(() => {
+    location.hash = WORST_ROUTE;
+  });
+  return {
+    ...held,
+    onPointerDown: (down: Parameters<typeof held.onPointerDown>[0]) => {
+      loadLearn();
+      held.onPointerDown(down);
+    },
+  };
+})();
 // Many algorithms pasted at once (`#/train/paste`, or `…/paste/<set>/<case>` from a case).
 const Paste = lazy(() =>
   import("./paste/Paste").then(({ Paste }) => ({ default: Paste })),
@@ -393,6 +409,8 @@ export function App({
   // Back to the timer, it wakes as the screen starts to leave, not when it has gone: a
   // Space pressed while Settings slides off times the solve instead of being lost.
   const [waking, setWaking] = useState(false);
+  // The address the page came up on: a key can change it before it is marked.
+  const [opened] = useState(() => location.hash);
   // The address and what it stands on go to the screen together (navigation.ts).
   const [{ route, trail }, setShown] = useState(() => {
     const shown = (route: string) => ({ route, trail: trailHere() });
@@ -450,7 +468,7 @@ export function App({
     !view.settings.minimalToolbar &&
     !view.settings.hiddenMenus.includes("today");
   // In the app the code is a file on the phone: no press waits for it. A page on the web
-  // fetches Algorithms and Practice when the finger reaches their pictures, or when one of
+  // fetches Practice when the finger reaches their pictures, or when one of
   // the two is open and the other may be next.
   const warmTrain =
     view.settings.algorithms && (inPhoneApp() || screenOf(route) === "train");
@@ -461,7 +479,7 @@ export function App({
       if (warmToday) loadToday();
       if (warmTrain) {
         loadTrainers();
-        loadTrain();
+        loadLearn();
       }
     };
     if (typeof requestIdleCallback !== "function") {
@@ -738,6 +756,10 @@ export function App({
     // (its code may still be loading), so no blank frame stands between them. Within a
     // screen the change is at once, so a key that follows it lands on what it shows.
     let shown = location.hash;
+    // Pressed as the page came up, before this ran: the timer was on the screen first, and
+    // the way back leads to it.
+    if (layerOf(opened) === "timer" && layerOf(shown) !== "timer")
+      shown = opened;
     const url = new URL(location.href);
     const purpose = url.searchParams.get("account");
     if (
@@ -800,7 +822,7 @@ export function App({
       off();
       window.removeEventListener("hashchange", update);
     };
-  }, []);
+  }, [opened]);
 
   // A new person's first visit: the tour over the timer, once per device (tour.ts). It
   // comes back at #/tour (Settings, the command palette, the help sheet).
@@ -970,9 +992,7 @@ export function App({
                   : routeScreen === "#/weak"
                     ? weakWords[words.language === "ru" ? "ru" : "en"].title
                     : routeScreen === "train"
-                      ? route.startsWith("#/trainers")
-                        ? words.train.trainers
-                        : words.train.title
+                      ? words.train.trainers
                       : null;
   useLayoutEffect(() => {
     document.title = heading ? `${heading} · cubehaus` : "cubehaus";
@@ -992,7 +1012,7 @@ export function App({
             : null;
 
   // One boundary for every screen, so a transition keeps the shown one in place. The
-  // timer stays mounted under Settings, Progress and Algorithms, asleep: it keeps its
+  // timer stays mounted under Settings, Progress and Practice, asleep: it keeps its
   // state (an attempt, inspection, the scramble) and a finger can pull the screen off it
   // (feel/screens.ts).
   const over = routeScreen !== "timer";
@@ -1005,8 +1025,8 @@ export function App({
   // The code of the levels under the screen in view is here before anyone goes back.
   useEffect(() => {
     for (const { route: under } of trail.steps)
-      if (under.startsWith("#/trainers")) loadTrainers();
-      else if (under.startsWith("#/train")) loadTrain();
+      if (under.startsWith("#/trainers") && !learnRoute(under)) loadTrainers();
+      else if (under.startsWith("#/train")) loadLearn();
       else if (under.startsWith("#/settings")) loadSettings();
       else if (under === "#/today") loadToday();
       else if (under === "#/progress") loadProgress();
@@ -1040,9 +1060,8 @@ export function App({
     if (step.name) return step.name;
     if (to.startsWith("#/train/paste")) return words.paste.title;
     const set = routeSet(to);
-    return set
-      ? setWord(set)
-      : words.train[to.startsWith("#/trainers") ? "trainers" : "title"];
+    if (set === "cross") return learnWords[ru ? "ru" : "en"].part.cross;
+    return set ? setWord(set) : words.train.trainers;
   };
   const ways = { trail, nameOf };
   return (
@@ -1159,12 +1178,12 @@ export function App({
         />
       );
     if (trainRoute && trainEnabled)
-      return route.startsWith("#/trainers") ? (
+      return route.startsWith("#/trainers") && !learnRoute(route) ? (
         <Trainers app={app} view={view} words={words} route={route} />
       ) : route.startsWith("#/train/paste") ? (
         <Paste app={app} view={view} words={words} route={route} />
       ) : (
-        <Train app={app} view={view} words={words} route={route} />
+        <Learn app={app} view={view} words={words} route={route} />
       );
     return (
       <Settings
@@ -2083,8 +2102,10 @@ function TimerPage({
   // beside it in that gap met no window, so the average came up after it, stood over the
   // timer, and took the next Space and touch (2026-12-04, the sweeps). The press closes
   // what is coming, the solve it would have gone back to as well, and its click acts on
-  // nothing on the page under it, as a press on a window's backdrop does not.
-  useEffect(() => {
+  // nothing on the page under it, as a press on a window's backdrop does not. It stops
+  // listening as the window goes, not a paint later: a press right after a window has
+  // closed is the page's own.
+  useLayoutEffect(() => {
     if (modal === null) return;
     let swallow: ((click: MouseEvent) => void) | null = null;
     const press = (down: PointerEvent) => {
@@ -3558,6 +3579,14 @@ function TimerPage({
     progress: () => {
       location.hash = "#/progress";
     },
+    practice: () => {
+      holdDigits("#/trainers");
+      void learnScreen.preload().catch(dropDigits);
+      location.hash = "#/trainers";
+    },
+    "practice.run": () => {
+      location.hash = WORST_ROUTE;
+    },
     today: () => {
       location.hash = "#/today";
     },
@@ -3727,6 +3756,7 @@ function TimerPage({
     paused: covered,
   });
   const standing = todayStanding(todayModel);
+  const planned = usePlanned(todayModel);
   const atRest =
     !covered &&
     !inspecting &&
@@ -3740,6 +3770,12 @@ function TimerPage({
       ? `${todayText.title} · ${todayText.of(standing.reached, standing.all)}`
       : todayText.title;
   // The pictures' native tip: the name, and the key where one is bound.
+  // The finger goes down a tenth of a second before the screen is asked for: its code and
+  // what it shows are on their way by then, so it does not slide in empty.
+  const openingPractice = () => {
+    loadLearn();
+    void import("./learn").then((m) => m.homeAhead(app, view)).catch(() => {});
+  };
   const navTip = (name: string, id?: string) => {
     const [binding] = id ? keysFor(view.keymap, id) : [];
     return binding
@@ -3770,37 +3806,25 @@ function TimerPage({
       {!view.settings.minimalToolbar && (
         <>
           {view.settings.algorithms &&
-            !view.settings.hiddenMenus.includes("train") && (
-              <a
-                href="#/train"
-                data-action="train"
-                aria-label={words.train.title}
-                title={navTip(words.train.title)}
-                // Its code starts loading at the first sign of intent.
-                onPointerEnter={loadTrain}
-                onPointerDown={loadTrain}
-                onFocus={loadTrain}
-              >
-                <NavIcon name="train" />
-              </a>
-            )}
-          {view.settings.algorithms &&
-            !view.settings.hiddenMenus.includes("trainers") && (
-              // The trainers, one press away (2026-12-04: inside Algorithms' puzzle choice
-              // the owner did not find them).
+            practiceShown(view.settings.hiddenMenus) && (
+              // One place to learn and to practise (DESIGN.md section 14c).
+              // Held, it goes straight to the set Practice would begin with: for a fast
+              // solver the three worst cases, one press from the timer.
               <a
                 href="#/trainers"
                 data-action="trainers"
                 aria-label={words.train.trainers}
-                title={navTip(words.train.trainers)}
-                onPointerEnter={loadTrainers}
-                onPointerDown={loadTrainers}
-                onFocus={loadTrainers}
+                title={navTip(words.train.trainers, "practice")}
+                draggable={false}
+                onPointerEnter={openingPractice}
+                onFocus={openingPractice}
+                {...practiceHeld}
               >
                 <NavIcon name="trainers" />
               </a>
             )}
-          {!view.settings.hiddenMenus.includes("today") && (
+          {/* Only for a person with a plan; Practice holds the way to make one. */}
+          {planned && !view.settings.hiddenMenus.includes("today") && (
             <a
               href="#/today"
               data-action="today"

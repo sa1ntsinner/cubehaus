@@ -12,6 +12,7 @@ import {
   type TimingMode,
 } from "@cubehaus/core";
 import type { Store, TrainerAttempt } from "@cubehaus/storage";
+import { EVERYTHING, WORST_ROUTE } from "../learn/routes";
 import { LOG } from "../trainers/log";
 import { cubeSetOf, parseTrainersRoute } from "../trainers/route";
 import { runOf } from "../trainers/slow-coach";
@@ -41,6 +42,9 @@ export function activityScreen(hash: string, event: string | null): Context {
   if (!page) return { section: "timer", event };
   if (page === "trainers") {
     if (!item) return { section: "other", event: null };
+    // Practice's own screens (learn/routes.ts): the set of the worst cases is a drill.
+    if (hash === WORST_ROUTE) return { section: "drill", event: "333" };
+    if (hash === EVERYTHING) return { section: "other", event: null };
     // An algorithm set drilled on the real cube is the algorithm drill's, wherever it
     // is opened: the same attempts, counted the same way.
     const cube = cubeSetOf(hash);
@@ -60,6 +64,11 @@ export function activityScreen(hash: string, event: string | null): Context {
     return { section: "other", event: null };
   }
   if (page === "train") {
+    if (item === "cross")
+      return {
+        section: mode === "drill" ? "cross" : "algorithms",
+        event: "333",
+      };
     const puzzle = item ? puzzleOf(item as SetId) : event;
     return mode === "drill" || mode === "review"
       ? { section: "drill", event: puzzle }

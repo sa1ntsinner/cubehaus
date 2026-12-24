@@ -12,6 +12,8 @@ const keys: Record<string, string> = {
   Delete: "Del",
   Escape: "Esc",
   Slash: "/",
+  Comma: ",",
+  Period: ".",
   Equal: "=",
   Minus: "-",
   NumpadAdd: "Num +",

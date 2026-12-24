@@ -8,6 +8,11 @@ import { isTyping } from "./target";
  * takes it: a field loses the focus, which keeps what was written and closes it, as a
  * touch outside does; a panel gets Escape. One closed any other way takes its entry back
  * off. A sheet (a modal <dialog>) closes on Back by itself.
+ *
+ * A link pressed meanwhile waits for that: the step back arrives later than it is asked
+ * for, and one that arrived after the link had opened its screen took the person off it
+ * again (2026-12-23: a tap on a set in Find, now and then lost). Followed over the entry,
+ * the link left it behind, and Back showed the screen with the field twice.
  */
 const KEY = "cubehausBack";
 
@@ -30,6 +35,8 @@ export function closeOnBack(win: Window): () => void {
   const { document, history } = win;
   let guarded = false;
   let ignorePop = false;
+  /** The link pressed while the entry is on its way off. */
+  let pressed: (() => void) | null = null;
   const ours = () =>
     (history.state as Record<string, unknown> | null)?.[KEY] === true;
   const open = (target: EventTarget | null) =>
@@ -52,13 +59,48 @@ export function closeOnBack(win: Window): () => void {
       guarded = false;
       // The address moved on meanwhile (a link): the entry stays behind, harmless.
       if (!ours()) return;
-      ignorePop = true;
-      history.back();
+      takeOff();
     }, 0);
+  };
+  const takeOff = () => {
+    ignorePop = true;
+    history.back();
+  };
+  const click = (event: MouseEvent) => {
+    const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>(
+      'a[href^="#"]',
+    );
+    if (!link || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    if (!ignorePop && !(guarded && ours())) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const { detail, clientX, clientY } = event;
+    pressed = () => {
+      if (link.isConnected)
+        link.dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true,
+            detail,
+            clientX,
+            clientY,
+          }),
+        );
+      else win.location.hash = link.getAttribute("href") ?? "";
+    };
+    if (ignorePop) return;
+    guarded = false;
+    takeOff();
   };
   const pop = () => {
     if (ignorePop) {
       ignorePop = false;
+      const follow = pressed;
+      pressed = null;
+      // After everything else that hears the step back.
+      if (follow) setTimeout(follow, 0);
       return;
     }
     if (!guarded || ours()) return;
@@ -82,9 +124,12 @@ export function closeOnBack(win: Window): () => void {
   document.addEventListener("focusin", focusIn);
   document.addEventListener("focusout", focusOut);
   win.addEventListener("popstate", pop);
+  // Before anything on the page acts on the press.
+  win.addEventListener("click", click, true);
   return () => {
     document.removeEventListener("focusin", focusIn);
     document.removeEventListener("focusout", focusOut);
     win.removeEventListener("popstate", pop);
+    win.removeEventListener("click", click, true);
   };
 }

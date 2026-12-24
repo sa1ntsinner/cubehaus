@@ -28,7 +28,7 @@ test("every external F2L number opens the matching lesson in each of the four sl
       await expect(article).toHaveAttribute("data-case-id", ids[index] ?? "");
       await expect(chosen).toHaveAttribute("data-slot", slot.toLowerCase());
       await expect(
-        article.locator('[data-part="train-case-head"] svg'),
+        article.locator('[data-part="case-stage"] :is(svg, canvas)'),
       ).toBeVisible();
     }
   }

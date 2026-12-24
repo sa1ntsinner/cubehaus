@@ -140,13 +140,27 @@ export const keepable = (s: Shown) =>
 export const addsSomething = (m: ReadMatch) =>
   m.fresh || (m.current !== null && m.seconds < m.current - 0.005);
 
+export const isPlace = (m: ReadMatch, place: Place) =>
+  m.set === place.set && m.caseId === place.caseId;
+
 export const rowKey = (s: Shown) => String(s.row.line);
 
-export function firstPicks(groups: readonly Group[]): Set<string> {
+/**
+ * What is ticked from the start. Opened from one case, a line is meant for it: one that
+ * solves it is ticked, quicker or not, and another case's is left to the person.
+ */
+export function firstPicks(
+  groups: readonly Group[],
+  target: Place | null = null,
+): Set<string> {
   const picks = new Set<string>();
   for (const g of groups)
     for (const s of g.shown)
-      if (keepable(s) && s.match && addsSomething(s.match))
+      if (
+        keepable(s) &&
+        s.match &&
+        (target ? isPlace(s.match, target) : addsSomething(s.match))
+      )
         picks.add(rowKey(s));
   return picks;
 }

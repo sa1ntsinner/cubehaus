@@ -29,8 +29,9 @@ const en = {
   mark: (step: string) => `${step} cost time`,
   markFigure: (solves: number) =>
     solves === 1 ? "in 1 solve" : `in ${solves} solves`,
-  empty: "Weak spots show up after a few drills.",
-  thin: "Too few tries to judge yet: a spot needs five of the same.",
+  empty:
+    "Weak spots show up after some practice: in the cross, in F2L and in cases you mix up.",
+  thin: "Too few tries to judge yet: a spot needs five tries of one case.",
   clear: "Nothing stands out.",
   openTip: (name: string) => `${name} · Enter`,
 };
@@ -57,8 +58,9 @@ const ru: WeakWords = {
   mark: (step: string) => `${step} стоил времени`,
   markFigure: (solves: number) =>
     `в ${solves} ${ruForm(solves, "сборке", "сборках", "сборках")}`,
-  empty: "Слабые места появятся после нескольких тренировок.",
-  thin: "Пока мало попыток: место видно после пяти одинаковых.",
+  empty:
+    "Слабые места появятся после нескольких тренировок: в кресте, в F2L и в случаях, которые вы путаете.",
+  thin: "Пока мало попыток: место видно после пяти попыток одного случая.",
   clear: "Ничего не выделяется.",
   openTip: (name: string) => `${name} · Enter`,
 };

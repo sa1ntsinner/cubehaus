@@ -2,9 +2,10 @@ import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { action, tourSeen } from "./helpers";
 
-// An open case (DESIGN.md section 14a): its setup, then every algorithm of the case on one
-// list with the starred default. The picture, the setup and the chosen algorithm are on
-// the first screen of any phone, and the next step stands under them.
+// An open case (DESIGN.md sections 14a and 14c): every algorithm of the case on one list
+// with the starred default, and in the try its setup in their place. The picture and the
+// chosen algorithm, then the setup, are on the first screen of any phone, and the next
+// step stands under them.
 
 async function phone(
   browser: Browser,
@@ -28,7 +29,7 @@ async function phone(
     .locator("button")
     .first()
     .tap();
-  await expect(setup(page)).toBeVisible();
+  await expect(chosen(page)).toBeVisible();
   return { context, page };
 }
 
@@ -47,7 +48,7 @@ for (const [width, height] of [
     ["ru", "1.35"],
     ["en", ""],
   ] as const)
-    test(`the setup and the chosen algorithm are on the first screen at ${width} × ${height}, ${lang}`, async ({
+    test(`the chosen algorithm, then the setup, are on the first screen at ${width} × ${height}, ${lang}`, async ({
       browser,
     }) => {
       for (const set of ["f2l", "pll"]) {
@@ -56,12 +57,15 @@ for (const [width, height] of [
           { width, height },
           { lang, type, set },
         );
-        const foot = await action(page, "train-drill-case").boundingBox();
+        const next = action(page, "case-try");
+        const foot = await next.boundingBox();
         expect(foot?.height, set).toBeGreaterThanOrEqual(44);
         expect((foot?.y ?? 0) + (foot?.height ?? 0)).toBeLessThanOrEqual(
           height,
         );
-        for (const part of [setup(page), chosen(page)]) {
+        for (const part of [chosen(page), setup(page)]) {
+          if ((await part.count()) === 0) await next.tap();
+          await expect(part).toBeVisible();
           const box = await part.boundingBox();
           expect(box?.height, set).toBeGreaterThanOrEqual(44);
           expect((box?.y ?? 0) + (box?.height ?? 0), set).toBeLessThanOrEqual(
@@ -114,7 +118,7 @@ test("a case's setup and algorithms are one table: the same columns and breaks i
   await context.close();
 });
 
-test("an algorithm is chosen by a tap, the setup follows it, and the starred one gives it back", async ({
+test("an algorithm is chosen by a tap, the setup is the same position, and the starred one gives it back", async ({
   browser,
 }) => {
   const { context, page } = await phone(
@@ -128,10 +132,16 @@ test("an algorithm is chosen by a tap, the setup follows it, and the starred one
     "F2L 6",
   );
   const first = (await algs(page).first().getAttribute("data-value")) ?? "";
+  const setsUpWith = async (value: string) => {
+    await action(page, "case-try").tap();
+    await expect(setup(page)).toHaveAttribute("data-value", value);
+  };
   const starred = page.locator('[data-part="train-star"] > svg');
   await expect(starred).toHaveCount(1);
   await expect(chosen(page)).toHaveAttribute("data-value", first);
+  await action(page, "case-try").tap();
   const from = (await setup(page).getAttribute("data-value")) ?? "";
+  await action(page, "case-show").tap();
 
   const second = "U2 r U' R' U R U r'";
   const wide = page.locator(
@@ -139,27 +149,23 @@ test("an algorithm is chosen by a tap, the setup follows it, and the starred one
   );
   await wide.tap();
   await expect(chosen(page)).toHaveAttribute("data-value", second);
-  await expect(setup(page)).toHaveAttribute(
-    "data-value",
-    "F' U' F U2 F' U F U2",
-  );
-  await expect(setup(page)).not.toHaveAttribute("data-value", from);
   // The star stays where the data puts it.
   await expect(algs(page).first().locator("svg")).toHaveCount(1);
+  // The picture of a pair stands still, whatever solves it, and so does its setup.
+  expect(from).toBe("F' U' F U2 F' U F U'");
+  await setsUpWith(from);
   await setup(page).tap();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     await setup(page).getAttribute("data-value"),
   );
 
-  // Drilled as chosen: the answer names it.
-  await action(page, "train-drill-case").tap();
-  await expect(page).toHaveURL(/\/drill\/c\//);
-  await page.goBack();
+  // Shown again: the choice stands.
+  await action(page, "case-show").tap();
   await expect(chosen(page)).toHaveAttribute("data-value", second);
 
   await algs(page).first().tap();
   await expect(chosen(page)).toHaveAttribute("data-value", first);
-  await expect(setup(page)).toHaveAttribute("data-value", from);
+  await setsUpWith(from);
   await context.close();
 });
 

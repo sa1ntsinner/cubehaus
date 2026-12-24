@@ -3,44 +3,40 @@ import {
   slotMirrored,
   type TrainerCaseData,
 } from "@cubehaus/algs/trainer";
-import { pairAngle, pairPictureAt, pairRow, type pairRows } from "../f2l-cards";
+import { pairPictureAt, pairRow, type pairRows } from "../f2l-cards";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
 import type { Text } from "../text";
 import "../design/pair-cards.css";
 
 type Card = (typeof pairRows)[number][number];
 
+/** One case in each of the four slots: the slots as buttons, the open one pressed. */
 export function PairCards({
   current,
   words,
   faces,
   tabIndex,
   onSelect,
-  turns = 0,
   quick = false,
-  previewAngle,
 }: {
   current: TrainerCaseData;
   words: Text;
   faces?: Record<string, string> | undefined;
   tabIndex?: number | undefined;
+  /** Where a case is only chosen, each slot is its picture. */
   quick?: boolean;
-  previewAngle?: number | undefined;
-  turns?: number | undefined;
   onSelect: (card: Card, slot: F2lSlot, keyboard: boolean) => void;
 }) {
   const row = pairRow(current.id);
   if (!row) return null;
-  const angle = previewAngle ?? (quick ? 0 : pairAngle(current, turns));
   const pictured = (card: Card) => (
     <SlotDiagram
-      stickers={pairPictureAt(card, angle)}
+      stickers={pairPictureAt(card)}
       mirrored={slotMirrored(card.slot.toLowerCase() as F2lSlot)}
       faces={faces}
     />
   );
-  const open = row.find((card) => card.id === current.id);
-  const slots = (
+  return (
     <fieldset
       data-part={quick ? "f2l-cases-slot" : "pair-cards"}
       data-pair-cards=""
@@ -70,15 +66,5 @@ export function PairCards({
         );
       })}
     </fieldset>
-  );
-  // The open case stands large, as every set's does, and the slots are words under it:
-  // the picture itself shows which slot it is.
-  return quick ? (
-    slots
-  ) : (
-    <>
-      <div data-part="train-case-head">{open && pictured(open)}</div>
-      {slots}
-    </>
   );
 }

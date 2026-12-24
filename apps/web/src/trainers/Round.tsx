@@ -77,8 +77,11 @@ export function Foot({
   lead = [],
   figures,
   part = "tr-options",
+  low = false,
   children,
 }: {
+  /** Behind the round plate on a phone on its side as well. */
+  low?: boolean;
   label: string;
   /** Its hook in a wide window. */
   part?: string;
@@ -90,7 +93,9 @@ export function Foot({
 }) {
   const place = useContext(ToolsPlace);
   const first = lead.filter((line): line is Line => line !== null);
-  if (usePhone())
+  const phone = usePhone();
+  const sideways = useSideways();
+  if (phone || (low && sideways))
     return (
       place &&
       createPortal(

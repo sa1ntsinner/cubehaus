@@ -179,6 +179,7 @@ const screens: Screen[] = [
     name: "the xcross trainer's moves",
     open: async (page) => {
       await page.goto(trainer("xcross"));
+      await page.locator('[data-action="tr-primary"]').click();
       await page.locator('[data-action="tr-enter"]').click();
       await expect(part(page, "tr-field")).toBeVisible();
     },

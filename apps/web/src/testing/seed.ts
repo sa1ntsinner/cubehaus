@@ -29,6 +29,7 @@ import { seedBests, seedDrills } from "./bests-history";
 import { history as madeHistory } from "./coach-history";
 import { seedCompetition } from "./competition-seed";
 import { seedAdvice, seedGoals } from "./goals-seed";
+import { seedLearn } from "./learn-seed";
 import { seedMarks } from "./marks-seed";
 import { performanceSolve } from "./performance-data";
 import { seededRandom, seededScramble } from "./seeded-scramble";
@@ -297,7 +298,7 @@ export function parseSeed(search: string): Seed | undefined {
     settings: {
       ...DEFAULT_SETTINGS,
       algorithms:
-        params.get("algorithms") === "1" || state.startsWith("train-"),
+        params.get("algorithms") === "1" || /^(train|learn)-/.test(state),
       theme: customStates.has(state)
         ? "custom"
         : isThemeChoice(theme)
@@ -906,9 +907,14 @@ export async function openSeed(seed: Seed): Promise<DbState> {
   if (seed.state === "competition-rounds") await seedCompetition(store);
   if (seed.state.startsWith("weak-"))
     await seedWeak(store, seed.state, session.id);
+  if (seed.state.startsWith("learn-"))
+    await seedLearn(store, seed.state, session.id);
   if (seed.state.startsWith("advice-"))
     await seedAdvice(store, seed.state, session.id);
   if (seed.state.startsWith("train")) await seedTrainer(store);
+  // These drills show their case as a picture, so its answer is known from the start.
+  if (/^train-(drill|mastery)/.test(seed.state))
+    await store.settings.set("trainers.cube.show", "picture");
   if (seed.state.startsWith("train-angles")) await seedAngles(store);
   if (seed.state.startsWith("train-ollcp")) await seedOllcp(store);
   if (seed.state.startsWith("train-mastery"))

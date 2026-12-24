@@ -2,18 +2,152 @@
 
 ## Unreleased
 
-- Back returns to the screen you came from. Algorithms opened from the timer goes back to the timer, no longer to Practice; opened from Practice, it goes back to Practice.
+- Algorithms and Practice are one place, Practice. It opens on the solve itself: cross, F2L, OLL and PLL, each coloured in as far as you know it, with one button for the next step. The button stays in the part you are in until you know it: open F2L first and it leads you to F2L, not back to the cross. On a computer the part you choose stands open beside the cube.
+- F2L starts with three ideas: put a pair in, join it, take a stuck piece out. Each is a cube that moves, one sentence and a try on your own cube. The cross starts three moves away and grows to six, then with your eyes closed. OLL and PLL say what they are and begin with ten and six short cases.
+- Every case is New, Learning or Known, the same on every screen. Trying it moves it along, a miss brings it back to Learning, and you can tap the word yourself. The words over a set show only those cases, and the button then goes over just them. A whole set, or only the first ten of OLL and six of PLL, can be marked at once from its foot, and undone until you mark something else.
+- A case plays its moves on its own picture, with the letter being turned lit; press a letter to stop there. Try it gives you the set-up for the cube as you left it and asks whether it worked. The clock waits until you have done the case once.
+- When a try does not work, the same case is shown again and you try it again. A wrong answer can be taken back.
+- The button runs a short set that ends by itself: what you are learning, then at most two new cases. It tells you what became of each and what comes next. Leave a lesson half done and it goes on where you were.
+- If you are already fast, Practice opens on your three worst cases, the set you are learning and the exercises you use most, each in its own place. Hold the Practice picture under the timer, or press Shift Q, and the three worst start at once. While you are still learning, Practice has a Weak cases button as soon as some of your cases are slow or go wrong.
+- An F2L case picked on the timer after a bad solve is Learning from then on, so Practice asks for it again.
+- Find has one field for every set, exercise and case: Jb, J perm, OLL 27, Sune, F2L 12 BL, ZBLL T 1-1, xcross.
+- Every set can be practised from a scramble, from its own page.
+- F2L cases keep their first turn of the top written, and the picture stands the way your cube does before it.
+- What you had marked, chosen, added and timed is still there, and old links open what they named. A case that was in your drills is Learning.
+- Today's picture on the timer shows only when you have a plan. Start one from Everything, or with G.
+- Back returns to the screen you came from. A case opened from the first screen of Practice goes back there, and one opened from its list goes back to the list.
 - On a phone every screen slides over the one it was opened from, and the swipe from the left edge shows that screen under your finger the whole way. There is no black screen between them any more.
 - Hold the way back at the top left, or right-click it, for a list of the screens above. The timer is the last one.
 - Back returns a list to the place you left even when you tap a link while the list is still moving.
-- The trainers are called Practice everywhere, as their screen is.
+- On a phone a link pressed while a field has the keys always opens: now and then a set pressed in Find right after typing did not, and Back from it showed Find twice.
+- Back from a case you found by name finds your search still there, and a set you left to look at one of its cases goes on where it was, with the algorithm you chose there.
+- Set pages read cleanly on a small phone: a case's name stands on one line, the two pictures of a WV or Anti-CLL case are the same shape side by side, and the button under a group says which set it is of, like Learn ZBLL T.
+- On a dark page the cases of 2x2, 4x4 and 5x5 you have not learnt are bright enough to be told apart.
+- A try asks for a solved cube only when yours is solved: once the top is mixed, F2L goes on from there, and a PLL ends with the cube solved.
+- The first tries say how to hold the cube, what letters like f and M turn, and when to press Start.
+- F2L for beginners never writes two turns of one side in a row.
+- What you do not know yet is drawn with brighter lines, and a case you have open has one frame.
+- A case you skip does not look answered in the bar, and a skip can be taken back.
+- A weak case has the same time on the first screen of Practice and on its own page, where it was missing once the case had gone back to Learning.
+- On an upright tablet, and on a phone on its side, the button of the next step stands in one place on every screen of Practice.
+- On a case's own page a right try can be taken back as well, and after the third one that day the case stays open instead of giving way to the next.
+- Choosing another algorithm for a case no longer moves the list of algorithms, nor New, Learning and Known on a small phone.
+- A case you marked in another F2L slot is found from the list: it shows the four slots from then on.
+- The page of your own algorithm is called by its case. Change the text after a preview and the old lines go, so only what stands in the field can be kept.
+- A double click on the button that marks many cases marks them and presses nothing else.
+- On a wide screen the case you open stays in sight in its list.
+- Another case pressed in the middle of a try is the case from then on; a miss no longer brings back the one before it. A case opened again is shown first, not asked at once.
+- A word you tap after an answer stands when you take the answer back.
+- With another cross colour chosen for F2L, its lesson and set are drawn on that cross too, and the words name its colours.
+- A set you come back to does not ask again for a case that already went right three times that day.
+- Escape stops the clock on a case's own page, as every key does.
+- On a phone on its side, From a scramble has a Start.
+- Find knows «ф2л», «олл», «плл» and COLL's shapes: COLL Pi.
+- Find names a heading with its set, OLL · Dot, and opens the page at it. Typing cross leads to the cross.
+- Any slot says how to hold the cube.
+- Follow a pair on a phone: Check without an answer says so where the question stood, not under the button.
+- On a phone on its side the end of a cross shows its heading and all five steps.
+- 2×2, COLL, CMLL and OLLCP write the last turn of the top while you learn, as PLL does, and after a try the picture shows what your cube should have come to.
+- `/` on a case found with Find starts a new search instead of adding to the old one.
+- With a list and a case side by side the way back stays on the screen.
+- Cross with eyes closed and the X-cross have Not solved at the left and Solved at the right, as every other answer in Practice.
+- An algorithm that differs from one in the list only by the first turn of the top is known as that one and is not kept twice.
+- The 2×2's OLL and the last centres and edges of 4×4 and 5×5 have their puzzle in their heading.
+- A double click on Start starts the clock and does not stop it.
+- On an upright tablet the pictures of what a lesson begins stand by its words, not on the button.
+- In a lesson of 4×4 or 5×5 moves such as Rw' no longer touch the ones beside them.
+- While you learn F2L, a case's list no longer shows the same line several times.
+- A case you take to another F2L slot leads back to the list in that slot, with your word on it.
+- COLL's pictures in Practice leave the edges' sides grey again: they say nothing about the case, and the set-up may bring others.
+- 4×4 and 5×5 cases are drawn as their set-up makes them, and after a try the picture shows the finished centres, edges or top.
+- One-handed PLLs that end with the cube held on its side are written to their last turn.
+- A ZBLL opened from its list has the colours of the cube its set-up makes.
+- Each algorithm of 4×4's OLL parity has the set-up it takes back.
+- On the smallest phone the clock and the time stand whole over the buttons on a case's own page, a try opens at its top, and after it the moves stand under the name of the case.
+- After marking many cases at once the answer and its Undo are in sight.
+- On a wide window the pages of ZBLL, OLLCP and VLS keep one left edge, down to the ways to get faster.
+- Find puts OLL first when you type OLL, not Follow a pair.
+- COLL, CMLL, OLLCP and the 2×2's OLL say what is left to do after the set-up, not just "solve it".
+- In a low window the first screen of Practice fits for a fast solver; its four parts were cut at the top.
+- Forward in the browser goes into the try that Back left.
+- Try it pressed right after Show me always opens the try; on a busy phone it could close again by itself.
+- A case that went right three times rests until midnight, also in a list you left open overnight.
+- Order of the pairs: the line about the next pair fits the cube on the screen. It often spoke of another way to put in the first pair.
+- Cross, Cross + pair, X-cross and Follow a pair say with the first scramble how to hold the cube, and a solution that begins from another front says to turn it.
+- Two buttons pressed one right after the other on a phone both hear it: Not yet, then Again.
+- X-cross waits for Start inspection, as Cross does: the seconds no longer run while you are still scrambling.
+- In X-cross a double tap does one step, Space never says how a try went, and typing a solution can be left without typing.
+- On an upright tablet the solutions of Cross and X-cross are lines under the cube.
+- Q and a number pressed in one go open that part of Practice. The number no longer reaches the timer, where 2 put +2 on your last solve.
+- In a low window the steps of the cross are pictures you can read, and on an upright tablet Order of the pairs, Free slots and Keyhole stand in the middle with a full button.
+- Follow a pair keeps its cube on small phones, beside the cross.
+- On a phone on its side the F2L exercises have their button at the foot, in one place, and their settings beside their name.
+- While you learn, the F2L exercises never turn the whole cube in a set-up or an answer, and say what a letter such as r turns.
+- The page of a case in another F2L slot says which sides its picture shows, before you read the moves off it.
+- From a scramble says how to hold the cube: with each scramble while you learn, with the first one when you are fast.
+- Time attack says what to do and how to start the clock.
+- An answer taken back after a second miss stands beside the solved case again, not beside a cube that is still moving.
+- Your own algorithm, removed after a try, leaves the list at once; no line stands there twice.
+- Predict PLL: on a phone on its side Next stays on the screen, and the question reads as plainly as on an upright one.
+- Follow a pair: Check pressed too early leaves the piece you are asked about in sight.
+- Find knows more names: OLL parity, Winter Variation, 2-look OLL, Roux, вслепую, первые два слоя.
+- With every case known, the cross on a computer shows what makes it faster, not that heading alone.
+- The metronome names its inspection while it counts, and on a phone on its side it has its buttons.
+- Escape closes a case to its list also after you looked at the page of your own algorithm, or reloaded.
+- Undo for an algorithm you removed comes into sight, with the keyboard on it.
+- An algorithm that differs from one in the list only by the turns of the top before or after it is not kept twice.
+- A try says what the case comes to in every set: the pair with the top one colour in WV and VLS, the second block, the centres, the edges.
+- A number pressed while Practice is still opening opens its part.
+- Order of the pairs lights the way the cube has played and says which was your choice. Free slots names both ways it compares.
+- A cross colour chosen for F2L is that of Any slot, the other F2L exercises and the panel beside the layers too.
+- VLS cases are called the same in a lesson as on their own page.
+- 4×4 and 5×5: Rw, 3Rw, 2R and 3R are explained under the moves while you learn.
+- The 2×2's EG and PBL pictures have air round their stickers.
+- In the F2L exercises the question and the slots stay in place when the answer comes.
+- A set left half way goes on the same day where it was: the same cases, with what already went right in them. The weak cases too.
+- A case you skip leaves its place in the bar empty, after a miss as well.
+- A second tap of a double tap no longer starts the next clock, stops the one just started or jumps over a try.
+- From a scramble, while you learn: it says how to hold the cube, and the answer begins with the turn of the top your cube needs, in the moves its lesson taught.
+- While you learn, every OLL is set up so that the cube is solved again after a right try, and a letter such as M or r is explained on a case's own page too.
+- The F2L exercises that compare ways to put a pair in come once you know half the pairs. Find has them always.
+- In the other three F2L slots everybody is told which sides the picture shows, and choosing a slot does not move the slots.
+- Try it beside a list leaves the list where it was.
+- Find: a set's name alone leads to the set, and «пара» no longer finds «Паритет».
+- An algorithm added from a case is ticked when it solves that case; one that solves another says so and is left unticked.
+- One answer no longer changes the whole first screen of Practice for somebody who knows every case, and the row of the set you are learning is called as on the set's own page.
+- On a phone on its side the time attack has a Start and a Stop.
+- An idea of F2L you skipped cases in goes on with just those, and a lesson you come back to shows what went right as done.
+- Find draws a case as far as you know it, the way its list does, and finds a lesson or a heading by its name.
+- Escape pressed right after a link goes back even when the next screen is not there yet.
+- With a case open, Enter and Space start its try and the up and down arrows choose an algorithm. The list of keys names only those that do something where you are.
+- On a computer the buttons under a case stay in one place from case to case.
+- Back to Practice keeps the part you had chosen.
+- "Not yet" pressed by mistake on a case's own page can be taken back, with the arrow or Z. An answer taken back and not given again leaves the case as it was. It counts nowhere else either: not in the results, the weak spots or the goals of the day.
+- Enter is the filled button also right after you chose a part with the mouse.
+- Practice opens as fast for somebody with algorithms of their own as for anybody else.
+- On a slow phone Practice no longer slides in empty: what it shows is read as the finger comes down.
+- The page of a PLL writes the turn of the top that ends it, as the lesson does, while you are learning.
+- Putting in your first pair no longer marks the cross as Known. Practice still does not send you back to it.
+- F2L in another slot says which sides of the cube its picture shows, and the four slots are drawn beside their letters.
+- On a light page white and yellow stickers you have not learnt can be told from grey ones.
+- The time stays where it is when you press Stop, and how many times are left is said before a try, not after it.
+- A letter such as M is explained again when you miss a case.
+- Find knows a Russian word in any of its forms.
+- While you are learning, a case's page shows only its algorithms: how to set it up is said when you try it. PLL says what headlights are where the word first stands.
+- Exercises say what the moves on them are for: Any slot, and From a scramble while you are learning. Find lists From a scramble for F2L too.
+- A set-up never asks a learner to turn the whole cube with a letter nobody explained.
+- After a cross, F2L does not ask whether the first two layers are solved.
+- With "Mark many at once" open, Enter marks.
+- Back from a set started the moment the app opens leads to the timer.
+- A set-up in the F2L exercises never turns one side twice in a row, and a scramble there does not leave one move alone on its last line.
+- The trainers are called Practice everywhere, as their screen is, and so are the goals of the day, the line under a chosen scramble and the iPhone widget's button that used to say Drill.
 - An answer in a trainer is kept even when the page is closed or reloaded right after it.
 - 2×2: the sets for a swapped bottom layer are called EG-1 and EG-2, and their cases and CLL's have the names cubers use: Sune, Anti-Sune, Pi, U, L, T, H. What you learnt and chose there stays.
-- 2×2 Anti-CLL is a set of its own, in Algorithms and in Practice: every EG-2 case solved with the CLL algorithm you know and R2 F2 R2 after it. Change your CLL algorithm and the Anti-CLL one changes with it. Each case says how much longer it is than EG-2.
+- 2×2 Anti-CLL is a set of its own: every EG-2 case solved with the CLL algorithm you know and R2 F2 R2 after it. Change your CLL algorithm and the Anti-CLL one changes with it. Each case says how much longer it is than EG-2.
 - Blindfolded scrambles no longer end on a turn that the wide turns after it undo, such as L Rw' on a 3x3x3 or Lw 3Rw' on a 5x5x5. A 4x4x4 scramble no longer turns the same layers twice in a row, which happened now and then. Every state and orientation stays as likely as before.
 - Your bests for an event are now counted the same way everywhere: an average is solves in a row inside one session, and solves made in a drill (an easy cross, a set case, a cube left one step from solved) do not count. A best, a badge or a barrier that rested on an average across two sessions or on drill solves may get worse or go. The profile others see and Progress now show the same numbers.
 - The parts of a solve add up to its time to the last digit, in the solve, the reconstruction and Progress.
-- A case has one usual time: the median Results shows is what its page in Algorithms shows too.
+- A case has one usual time: the median Results shows is what its own page shows too.
 - Days in a row are counted in one place, beside the flame. The plan's own run is called the plan streak.
 - When a session's best average is not your PB, the trend says "session best".
 - The profile has sub-11 and the other whole seconds from 18 to 10 as barriers on 3x3x3 and one-handed, writes a ten-minute result in whole seconds as the timer does, and its tables share their columns.
@@ -28,6 +162,7 @@
 - Patterns shows three findings, each a figure and what it is of. Press one to see its chart.
 - The calendar of days, the splits and the cross colours open from the last line of Progress.
 - An average and a reconstruction keep Copy beside Share.
+- A press made right after a window has closed opens what it is on.
 - With a mouse or a trackpad, press and hold anywhere on the empty part of the timer to start, not only on the time. The same in the metronome, the time attacks and a competition.
 - The way back and the title stand in the same place on every screen and in every sheet, on a phone, a tablet and a desktop.
 - Everything that does something looks like a button: Save backup, Start the clock, Check, the drill under the scramble, Archive and Trash in the sessions.

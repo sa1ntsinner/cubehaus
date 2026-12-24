@@ -68,7 +68,8 @@ export type IdeaFacts = {
   insert: "joined" | "split";
   /**
    * How many turns the insert takes at the end: 3 for `X U X'`; otherwise the closing run
-   * after the last moment the pair stands joined on top (at most `MAX_CLOSE`).
+   * after the last moment the pair stands joined on top (at most `MAX_CLOSE`), or 1 for
+   * the turn that closes the slot over a pair joined beside it.
    */
   insertTurns: number;
   /** Joined below the top, then brought up as one before the insert. */
@@ -135,6 +136,9 @@ export function ideaFacts(
   if (!isInsert(turns.slice(n - 3))) {
     if (!close) return null;
     const ready = lastReady(trace);
+    // Joined with the slot held open beside it: the turn that closes the slot seats it.
+    if (ready < 0 && formed === n - 1)
+      return setupFacts(trace, turns, formed, "joined", 1);
     if (ready < 0 || n - ready > MAX_CLOSE) return null;
     return setupFacts(trace, turns, formed, "joined", n - ready);
   }
@@ -162,7 +166,7 @@ function setupFacts(
   if (insert === "joined") {
     // Joined before the insert and kept joined; lifted to the top if it formed lower.
     const at = trace[formed] as PairAt;
-    lift = !top(at.corner) || !top(at.edge);
+    lift = insertTurns > 1 && (!top(at.corner) || !top(at.edge));
   }
   // Split: apart before the insert; its first two turns join them.
   const setupEnd = insert === "joined" ? formed : n - insertTurns;
@@ -246,13 +250,13 @@ export function ideaWords(facts: IdeaFacts): { en: string; ru: string } {
     facts.insert === "joined"
       ? { en: "then insert.", ru: "затем вставьте." }
       : {
-          en: "then insert; the insert joins them.",
-          ru: "затем вставьте: пара соберётся при вставке.",
+          en: "then insert: the two join on the way.",
+          ru: "затем вставьте: пара сложится по ходу.",
         };
   if (parts.length === 0)
     return {
-      en: "Insert as it is; the insert joins them.",
-      ru: "Вставьте как есть: пара соберётся при вставке.",
+      en: "Insert as it is: the two join on the way.",
+      ru: "Вставляйте сразу: пара сложится по ходу.",
     };
   const line = (lang: "en" | "ru") => {
     const text = [...parts.map((p) => p[lang]), tail[lang]].join(", ");

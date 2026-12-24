@@ -21,6 +21,7 @@ import { Foot, giveKeysBack, Room, usePhone, useSideways } from "./Round";
 import {
   chance,
   FrontPick,
+  howToScramble,
   nextSeed,
   ProgressLine,
   Swatch,
@@ -480,6 +481,9 @@ export function Pair({ app, view, t }: TrainerProps) {
         <Room>
           <div data-part="tr-top">
             <TaskScramble text={onScreen.scramble} loading={loading} t={t} />
+            {attempts?.length === 0 && !done && (
+              <p data-part="tr-how">{howToScramble(holding, t)}</p>
+            )}
             {level !== "after" && (
               <p data-part="tr-cross">
                 <span data-part="tr-label">{t.p.cross}</span>
@@ -569,14 +573,22 @@ export function Pair({ app, view, t }: TrainerProps) {
               />
             )}
             <div data-part="tr-aside">
-              <p data-part="tr-ask">
-                {choosing
-                  ? t.p.ask[level]
-                  : stepped
-                    ? t.p.ask[piece]
-                    : level === "pair"
-                      ? t.p.ask.pair
-                      : t.p.ask[onScreen.piece]}
+              {/* Under the drawings a phone has no room for it: what is missing is said
+                  where the question stood, until there is an answer. */}
+              <p
+                data-part="tr-ask"
+                aria-live={phone || sideways ? "polite" : undefined}
+              >
+                {(phone || sideways) && note
+                  ? note
+                  : choosing
+                    ? t.p.ask[level]
+                    : stepped
+                      ? t.p.ask[piece]
+                      : level === "pair"
+                        ? t.p.ask.pair
+                        : t.p.ask[onScreen.piece]}
+                {/* The piece in question stays in sight whatever is said of it. */}
                 {!choosing && (
                   <span data-part="tr-pair-mark">
                     {askCorner &&
@@ -716,7 +728,7 @@ export function Pair({ app, view, t }: TrainerProps) {
               )}
             </div>
             <p data-part="tr-said" role="status">
-              {note}
+              {phone || sideways ? null : note}
             </p>
           </div>
         </Room>

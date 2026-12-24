@@ -78,7 +78,9 @@ describe("F2L notes read from the algorithm on the model", () => {
             false,
           );
         const before = trace[n - k] as PairAt;
-        expect(top(before.corner) && top(before.edge), c.label).toBe(true);
+        // One closing turn: the pair joined with its edge in the open slot beside it.
+        if (k > 1)
+          expect(top(before.corner) && top(before.edge), c.label).toBe(true);
         if (facts.insert === "joined") {
           // Joined before the insert begins, as "join them" says.
           expect(facts.formed, c.label).toBeLessThanOrEqual(n - k);
@@ -127,36 +129,13 @@ describe("F2L notes read from the algorithm on the model", () => {
           ).toBe(true);
         }
       }
-      // Most cases have a clear shape; the rest stay without a note.
-      expect(noted).toBeGreaterThanOrEqual(25);
+      expect(noted).toBe(trainerSet(set).length);
     }, 120_000);
 });
 
-/** The cases whose default had no idea before the scorer chose defaults (3ddedc06). */
-const WITHOUT_IDEA_BEFORE = new Set(
-  ["", "left-", "back-", "back-left-"].flatMap((slot) =>
-    (slot.startsWith("back")
-      ? [
-          "0000",
-          "0011",
-          "0021",
-          "0030",
-          "0100",
-          "0211",
-          "0080",
-          "4081",
-          "4180",
-          "4181",
-          "4280",
-        ]
-      : ["0000", "0011", "0021", "0100", "0211", "0080", "4180", "4280", "4281"]
-    ).map((key) => `f2l-${slot}${key}`),
-  ),
-);
-
-it("no F2L case lost its idea to a default the describer cannot read", async () => {
+it("every F2L case has a sentence of its own", async () => {
   const { loadTrainerSet } = await import("./load-set");
   for (const set of ["f2l", "f2l-left", "f2l-back", "f2l-back-left"] as const)
     for (const c of await loadTrainerSet(set))
-      if (!WITHOUT_IDEA_BEFORE.has(c.id)) expect(c.idea, c.id).not.toBeNull();
+      expect(c.idea, c.id).not.toBeNull();
 });

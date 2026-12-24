@@ -26,6 +26,10 @@ export type AttemptLike = {
   at: number;
 };
 
+/** A right try with a time of its own: one made without the clock has none (0). */
+export const isTimed = (a: Pick<AttemptLike, "missed" | "execMs">) =>
+  !a.missed && a.execMs > 0;
+
 export const SLOW = 1.5;
 export const FAST = 0.8;
 export const WEAK = 1.25;
@@ -46,7 +50,7 @@ export function caseMedian(
   caseId: string,
 ): number | null {
   const clean = attempts
-    .filter((a) => a.caseId === caseId && !a.missed)
+    .filter((a) => a.caseId === caseId && isTimed(a))
     .slice(-WINDOW)
     .map((a) => a.execMs);
   return clean.length < 3 ? null : median(clean);

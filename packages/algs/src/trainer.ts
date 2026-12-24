@@ -1,5 +1,6 @@
 import type { SetId } from "./types";
 
+export { pairFrame } from "./family";
 /**
  * The trainer's sets at run time: verified algorithms, pictures and explanations, with no
  * cube library behind them.
@@ -148,6 +149,7 @@ export {
   caseMedian,
   type Grade,
   gradeOf,
+  isTimed,
   median,
   newCard,
   recall,

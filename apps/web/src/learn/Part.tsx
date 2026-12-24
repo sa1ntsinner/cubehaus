@@ -1,0 +1,2141 @@
+import type { PersonalSet } from "@cubehaus/algs/base";
+import {
+  caseMedian,
+  cllOf,
+  cllPicture,
+  lastSlotPictures,
+  type Start,
+  slotOf,
+  type TrainerCaseData,
+} from "@cubehaus/algs/trainer";
+import {
+  CROSS_COLOURS,
+  type CrossColour,
+  crossColourOfFace,
+  faceOfCrossColour,
+  formatTime,
+  isCrossColour,
+} from "@cubehaus/core";
+import { type FaceLetter, holdingFaces } from "@cubehaus/cube/holding";
+import type { TrainerAttempt } from "@cubehaus/storage";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { algTable } from "../alg-table";
+import type { AppView } from "../app-state";
+import { previewFace } from "../catalogue";
+import { collNote } from "../coll-shapes";
+import { writeAlgChoice } from "../db/alg-choices";
+import {
+  ownEntries,
+  removePersonal,
+  restorePersonal,
+} from "../db/personal-algs";
+import { usePageTurn } from "../feel/page-turn";
+import {
+  closeLevel,
+  goBack,
+  isInList,
+  levelHere,
+  nameHere,
+  nameSteps,
+  noteInList,
+  openLevel,
+  replaceRoute,
+  trailHere,
+} from "../navigation";
+import { lessonOf } from "../pair-lesson";
+import { readOwn } from "../paste/paste-client";
+import type { OwnAlg } from "../paste/paste-work";
+import {
+  AlgChoice,
+  AlgLine,
+  CaseTable,
+  listOpen,
+  SetupLine,
+  startIn,
+  UNDO_MS,
+} from "../screens/AlgChoice";
+import { Back } from "../screens/Back";
+import { Choice } from "../screens/Choice";
+import {
+  Held,
+  isF2l,
+  isLastSlot,
+  Picture,
+  stickersAt,
+} from "../screens/case-picture";
+import {
+  type GroupedSet,
+  isGrouped,
+  loadGroupedSet,
+  loadPlainSet,
+  type SetGroup,
+} from "../screens/grouped-sets";
+import { PairCards } from "../screens/PairCards";
+import { PairLesson } from "../screens/PairLesson";
+import { Segmented } from "../screens/Segmented";
+import { WayBack } from "../screens/WayBack";
+import { readSession, writeSession } from "../session-keep";
+import type { Text } from "../text";
+import {
+  type AlgChoices,
+  caseLabels,
+  caseNickname,
+  chooseAlg,
+  FAMILIES,
+  type Family,
+  familyOf,
+  groupIn,
+  groupMember,
+  learntChoices,
+  memberOf,
+  myAlg,
+  plainSet,
+  setWord,
+  type TrainSet,
+} from "../train-state";
+import { choicesFor, ownOf, withOwn } from "../trainers/algorithms";
+import { isMoreSet } from "../trainers/cube-sets";
+import { exercisesOf } from "../trainers/exercises";
+import { caseRoute, listRoute, routeCase } from "../trainers/practice-stack";
+import { answerOrigin } from "../trainers/trainers-return";
+import { trainerWords } from "../trainers/words";
+import {
+  asideWords,
+  type CubeNow,
+  cubeAfter,
+  cubeNow,
+  cubeWas,
+  holdWords,
+  kindOfSet,
+  Letters,
+  leaves,
+  seenAside,
+  setUpWords,
+  TryPane,
+  toSolved,
+} from "./Acts";
+import { AttemptFoot, useAttempt } from "./Attempt";
+import { caseNote, caseView, pictureNow, plainMoves } from "./algs";
+import { keepsTurn, pictureStart } from "./case-moves";
+import { Faster, f2lFaster } from "./Faster";
+import { Glyph } from "./Glyph";
+import { f2lCrossKey, holdingFor } from "./held-for";
+import {
+  changeTry,
+  keepTry,
+  type ManyMarked,
+  manyMarked,
+  mark,
+  markMany,
+  settled,
+  takeBackTry,
+  tryOf,
+} from "./keep";
+import {
+  dayStart,
+  failed,
+  KNOWS,
+  type Know,
+  type Knowledge,
+  RESTS_AT,
+  rightToday,
+  type Said,
+} from "./know";
+import { MarkMany } from "./MarkMany";
+import { PartTools, usePartKeys } from "./PartTools";
+import { noteOpened, partOf } from "./part-place";
+import { IDEAS, type IdeaId, ideaKnow, ideaMet } from "./parts";
+import { CubePicture, KnowPicture } from "./pictures";
+import { ideaCase } from "./plan";
+import { type App, knowSet, readSets } from "./read";
+import { runRoute } from "./routes";
+import { CaseStage, usePlay } from "./Stage";
+import {
+  firstCases,
+  groupNameOf,
+  groupTitleOf,
+  ROUTE_SETS,
+  titleOf,
+  wallGroups,
+} from "./sets";
+import { alone, type LearnWords, learnWords } from "./words";
+import "../design/sheet.css";
+import "../design/safe-area.css";
+import "../design/train.css";
+import "../design/choice.css";
+import "./learn.css";
+
+/** F2L's pictures and moves on another cross colour (`trainer.f2lCross`). */
+
+/**
+ * A part of what there is to learn (DESIGN.md section 14c): every case of a set, drawn as
+ * far as it is known, in the order it is learnt; over them what has to be understood
+ * first, under them the exercises for speed. A case opens on its own screen: see it, try
+ * it on the cube, say how it went. One filled plate runs the short set of the part.
+ */
+export function parsePart(hash: string): {
+  set: TrainSet;
+  group: string | null;
+} {
+  const [, , set, , group] = hash.split("/");
+  const known = ROUTE_SETS.includes(set as TrainSet)
+    ? (set as TrainSet)
+    : "pll";
+  return { set: known, group: groupIn(known, group) };
+}
+
+const wideLearn = () => matchMedia("(min-width: 900px)");
+const isWideLearn = () => wideLearn().matches;
+/** Each set's case left open (sessionStorage). */
+const caseKey = (set: TrainSet) => `cubehaus.train.case.${set}`;
+function watchWideLearn(change: () => void) {
+  const media = wideLearn();
+  media.addEventListener("change", change);
+  return () => media.removeEventListener("change", change);
+}
+
+/** The list under a case that has gone to another slot of F2L, and that slot's set. */
+let followed: { at: number; set: TrainSet } | null = null;
+const isF2lList = (route: string) =>
+  ROUTE_SETS.some((set) => isF2l(set) && listRoute(set) === route);
+
+type PairSwitch = {
+  set: TrainSet;
+  id: string;
+  listY: number;
+  panelY: number;
+  focus: boolean;
+};
+
+/** A case opened to be tried at once (an address of the old drill of one case). */
+const TRY_KEY = "cubehaus.case.try";
+export const askTry = (id: string) => writeSession(TRY_KEY, id);
+const takeTry = (): string | null => {
+  const id = readSession(TRY_KEY);
+  if (id) writeSession(TRY_KEY, null);
+  return id;
+};
+
+type Removed = {
+  set: TrainSet;
+  caseId: string;
+  moves: string;
+  was: Record<string, string>;
+  main: boolean;
+};
+type Read = {
+  set: TrainSet;
+  tries: readonly TrainerAttempt[];
+  inTurn: ReadonlySet<string>;
+  said: ReadonlyMap<string, Said>;
+  fluent: boolean;
+  /** F2L: a case of another of the four slots was tried or told. */
+  begun: boolean;
+};
+
+export function Part({
+  app,
+  view,
+  words,
+  route,
+}: {
+  app: App;
+  view: AppView;
+  words: Text;
+  route: string;
+}) {
+  const ru = view.settings.language === "ru";
+  const t = learnWords[ru ? "ru" : "en"];
+  const lesson = lessonOf(route);
+  const parsed = parsePart(route);
+  const { group } = parsed;
+  const set = lesson?.set ?? parsed.set;
+  const [loaded, setLoaded] = useState<{
+    set: TrainSet;
+    cases: readonly TrainerCaseData[];
+  }>();
+  // Slot ids are storage keys, not separate lists to navigate. Keep the open number,
+  // scroll position and keyboard across a change of slot.
+  const [pairSwitch, setPairSwitch] = useState<PairSwitch | null>(null);
+  // A set of groups: its index (the first list), then a group's algorithms as asked for.
+  const [index, setIndex] = useState<GroupedSet | null>(null);
+  const [groupData, setGroupData] = useState<
+    ReadonlyMap<string, readonly TrainerCaseData[]>
+  >(new Map());
+  useEffect(() => {
+    let stale = false;
+    if (isGrouped(set))
+      void loadGroupedSet(set).then((found) => {
+        if (stale) return;
+        setGroupData(new Map());
+        setIndex(found);
+      });
+    else
+      void loadPlainSet(set).then((cases) => {
+        if (!stale) setLoaded({ set, cases });
+      });
+    return () => {
+      stale = true;
+    };
+  }, [set]);
+  const store = app.trainer();
+  const stored = app.storedSettings();
+  const [read, setRead] = useState<Read | null>(null);
+  // The algorithm each case is learnt with, when not the best one (`trainer.algs`).
+  const [choices, setChoices] = useState<AlgChoices>({});
+  // The person's own algorithms for the set, stored apart and read for their cases in the
+  // paste worker; `ownRead` reads them again after one is taken away.
+  const [own, setOwn] = useState<{
+    set: TrainSet;
+    algs: readonly OwnAlg[];
+  } | null>(null);
+  const [ownRead, setOwnRead] = useState(0);
+  // An own algorithm just taken away: Undo stands under its case's list for a while.
+  const [removed, setRemoved] = useState<Removed | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const gone = setTimeout(() => setRemoved(null), UNDO_MS);
+    return () => clearTimeout(gone);
+  }, [removed]);
+  useEffect(() => {
+    if (!stored || ownRead < 0) return;
+    let stale = false;
+    void ownEntries(stored)
+      .then((all) => readOwn(all.filter(ownOf(set))))
+      .then((algs) => {
+        if (!stale) setOwn({ set, algs });
+      })
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [stored, set, ownRead]);
+  // F2L on a chosen cross colour: the whole cube turned so that colour is at the bottom,
+  // so every picture recolours by one rotation and each case keeps its slot.
+  const [f2lCross, setF2lCross] = useState<CrossColour | null>(null);
+  const ownCross = crossColourOfFace(holdingFaces(view.settings.holding).D);
+  const cross = f2lCross ?? ownCross;
+  const holding = holdingFor(view.settings.holding, set, cross);
+  const faces = useMemo(() => holdingFaces(holding), [holding]);
+
+  // Only while there is no store: it can be here a moment before the view says the
+  // database is open, and what was read from it must not go and come back.
+  const opening = !store && view.dbState === null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the view is asked once a set.
+  useEffect(() => {
+    let stale = false;
+    if (opening) return;
+    if (!store) {
+      setRead({
+        set,
+        tries: [],
+        inTurn: new Set(),
+        said: new Map(),
+        fluent: false,
+        begun: false,
+      });
+      return;
+    }
+    void settled()
+      .then(() =>
+        Promise.all([
+          // As every screen reads a set, so no two of them disagree.
+          readSets(app, view, isF2l(set) ? FAMILIES.f2l.members : [set]),
+          choicesFor(set, stored, store),
+          stored?.get(f2lCrossKey) ?? null,
+        ]),
+      )
+      .then(([sets, algs, crossWas]) => {
+        const mine = sets.get(set);
+        if (stale || !mine) return;
+        setRead({
+          set,
+          tries: mine.tries,
+          inTurn: mine.inTurn,
+          said: mine.said,
+          fluent: mine.fluent,
+          begun: [...sets.values()].some(
+            (each) =>
+              each.set !== set &&
+              (each.inTurn.size > 0 ||
+                [...each.said.values()].some(({ as }) => as !== "new")),
+          ),
+        });
+        setChoices(algs);
+        setF2lCross(isCrossColour(crossWas) ? crossWas : null);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [store, stored, set, opening]);
+  const here = read?.set === set ? read : null;
+  const know = useMemo(
+    () =>
+      here
+        ? knowSet(set, here.tries, here.inTurn, here.said, here.fluent).know
+        : null,
+    [set, here],
+  );
+
+  const keys = usePartKeys(words, t);
+  useEffect(() => {
+    const part = partOf(set);
+    if (part) noteOpened(part, false);
+  }, [set]);
+
+  // A group is a level over its first list: an entry of its own. Another set is another
+  // face of the one screen: the address is replaced.
+  const toSet = (next: TrainSet) => replaceRoute(listRoute(next));
+  // The case went to another slot: the list it was opened from is met in that slot, with
+  // what was said there on its tile.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked again at every step.
+  useLayoutEffect(() => {
+    if (!followed || trailHere().here.at !== followed.at) return;
+    const { set: to } = followed;
+    followed = null;
+    if (to !== set && familyOf(set) === "f2l") replaceRoute(listRoute(to));
+  }, [set, route]);
+  const grouped = index?.set === set ? index : null;
+  useEffect(() => {
+    if (!grouped || group === null || groupData.has(group)) return;
+    let stale = false;
+    void grouped.loadGroup(group).then((found) => {
+      if (!stale) setGroupData((was) => new Map(was).set(group, found));
+    });
+    return () => {
+      stale = true;
+    };
+  }, [group, grouped, groupData]);
+  // A link that names a case and not its group: the case stands in its group all the same.
+  useLayoutEffect(() => {
+    const id = routeCase(route);
+    const from = id && group === null ? grouped?.groupOf.get(id) : undefined;
+    if (id && from) replaceRoute(caseRoute(set, from, id));
+  }, [route, group, grouped, set]);
+  const openGroup = grouped?.groups.find((g) => g.id === group) ?? null;
+  const groupLoaded = group === null || groupData.has(group);
+  const shipped = useMemo(() => {
+    if (!isGrouped(set)) return loaded?.set === set ? loaded.cases : null;
+    if (!grouped) return null;
+    return openGroup
+      ? (groupData.get(openGroup.id) ?? openGroup.cases)
+      : grouped.listed;
+  }, [set, loaded, grouped, openGroup, groupData]);
+  // The person's own algorithms join their cases' lists after the shipped ones.
+  const ownAlgs = own?.set === set ? own.algs : null;
+  const cases = useMemo(
+    () => (shipped && ownAlgs ? withOwn(shipped, ownAlgs) : shipped),
+    [shipped, ownAlgs],
+  );
+  const ownKeys = useMemo(
+    () => new Set(ownAlgs?.map((a) => `${a.caseId}/${a.moves}`)),
+    [ownAlgs],
+  );
+  const labels = useMemo(
+    () => caseLabels(set, cases ?? [], words.train.skip, words.train.noEdges),
+    [set, cases, words.train.skip, words.train.noEdges],
+  );
+  // What each case shows: the person's own choice, else the algorithm they learnt it with.
+  const tries = here?.tries ?? [];
+  const learnt = useMemo(() => learntChoices({}, set, tries), [set, tries]);
+  const shownChoices = useMemo(
+    () => learntChoices(choices, set, tries),
+    [choices, set, tries],
+  );
+
+  const setName = (id: TrainSet) => titleOf(id, words);
+  // What this screen is called on the way back of the next one: the case, the group or the
+  // set; and, for a link opened cold, what the levels under it are called.
+  const stepName = (of: string): string | undefined => {
+    const to = lessonOf(of)?.set ?? parsePart(of).set;
+    if (!of.startsWith("#/train/") || to !== set) return undefined;
+    const id = lessonOf(of)?.id ?? routeCase(of);
+    if (id !== null) return labels.get(id);
+    const at = parsePart(of).group;
+    return at !== null && isGrouped(set)
+      ? groupTitleOf(set, at, words)
+      : setName(set);
+  };
+  const ownName = stepName(route);
+  const nameOfStep = useRef(stepName);
+  nameOfStep.current = stepName;
+  useLayoutEffect(() => {
+    if (location.hash !== route) return;
+    if (ownName) nameHere(ownName);
+    nameSteps((of) => nameOfStep.current(of));
+  }, [route, ownName]);
+
+  /** Many words tapped at once can be taken back; one is told again by its own row. */
+  const where = `${set}/${group}`;
+  const say = (ids: readonly string[], as: Know, many = false) => {
+    if (!here) return;
+    const said = many
+      ? markMany(app, where, set, ids, as, here)
+      : mark(app, set, ids, as, here.said, here.inTurn).said;
+    setRead({
+      ...here,
+      said: new Map([...here.said, ...ids.map((id) => [id, said] as const)]),
+      inTurn:
+        as === "new"
+          ? new Set([...here.inTurn].filter((id) => !ids.includes(id)))
+          : new Set([...here.inTurn, ...ids]),
+    });
+  };
+  const marked = manyMarked(app, where);
+  const unsay = () => {
+    if (!here || !marked) return;
+    const { ids, was } = marked;
+    const said = new Map(here.said);
+    const inTurn = new Set(here.inTurn);
+    for (const id of ids) {
+      const word = was.said.get(id);
+      if (word) said.set(id, word);
+      else said.delete(id);
+      if (was.inTurn.has(id)) inTurn.add(id);
+      else inTurn.delete(id);
+    }
+    void marked.undo();
+    setRead({ ...here, said, inTurn });
+  };
+  return (
+    <Held.Provider value={faces}>
+      <main
+        data-no-timer=""
+        data-look="page"
+        data-part="train"
+        data-mode="learn"
+      >
+        {cases === null || here === null || know === null ? (
+          // Its name and the way back stand at once; the cases come into their place.
+          <div data-part="train-learn">
+            <section data-part="train-cases">
+              <header data-part="part-head">
+                <div data-part="part-way">
+                  <WayBack data-action="train-close" />
+                </div>
+                <div data-part="part-title">
+                  <h1>{setName(set)}</h1>
+                </div>
+              </header>
+            </section>
+          </div>
+        ) : (
+          <Wall
+            pairSwitch={pairSwitch?.set === set ? pairSwitch : null}
+            onPairSwitch={setPairSwitch}
+            key={lesson ? route : set}
+            set={set}
+            name={
+              openGroup ? groupTitleOf(set, openGroup.id, words) : setName(set)
+            }
+            whole={
+              openGroup ? groupNameOf(set, openGroup.id, words) : setName(set)
+            }
+            cases={cases}
+            index={
+              grouped && {
+                groups: grouped.groups,
+                open: openGroup,
+                loading: !groupLoaded,
+                nameOf: (id) => groupTitleOf(set, id, words),
+                onGroup: (id) => {
+                  location.hash = listRoute(set, id);
+                },
+              }
+            }
+            know={know}
+            fluent={here.fluent}
+            begun={here.begun}
+            holding={holding}
+            onKeys={keys.show}
+            onKnow={say}
+            marked={marked}
+            onUndo={unsay}
+            onTry={(c, worked, ms, setup, retold) => {
+              const attempt = tryOf({
+                set,
+                caseId: c.id,
+                ms,
+                worked,
+                setup,
+                before: here.tries,
+              });
+              // After a word tapped since, it is a new try: the last thing done counts.
+              if (retold && (here.said.get(c.id)?.at ?? 0) <= retold.at) {
+                const { missed, grade } = attempt;
+                const changed = { ...retold, missed, grade };
+                setRead({
+                  ...here,
+                  tries: [...here.tries, changed],
+                  inTurn: new Set([...here.inTurn, c.id]),
+                });
+                void changeTry(app, changed).catch(() => undefined);
+                return changed;
+              }
+              setRead({
+                ...here,
+                tries: [...here.tries, attempt],
+                inTurn: new Set([...here.inTurn, c.id]),
+              });
+              void keepTry(app, attempt).catch(() => undefined);
+              return attempt;
+            }}
+            onTakeBack={(attempt, inTurn) => {
+              setRead({
+                ...here,
+                tries: here.tries.filter((each) => each.id !== attempt.id),
+                inTurn: inTurn
+                  ? here.inTurn
+                  : new Set(
+                      [...here.inTurn].filter((id) => id !== attempt.caseId),
+                    ),
+              });
+              void takeBackTry(app, attempt).catch(() => undefined);
+            }}
+            inTurn={here.inTurn}
+            onView={() => app.activity.note("algorithmsViewed")}
+            attempts={tries}
+            view={view}
+            words={words}
+            t={t}
+            paused={keys.open}
+            labels={labels}
+            choices={shownChoices}
+            onChoose={(c, moves) => {
+              setChoices((was) => chooseAlg(was, set, c, moves, learnt));
+              if (!stored) return;
+              const key = `${set}/${c.id}`;
+              const mine = chooseAlg({}, set, c, moves, learnt)[key];
+              writeAlgChoice(stored, key, mine ?? null);
+              app.activity.note("algorithmsMarked");
+            }}
+            own={ownKeys}
+            undoOwn={
+              removed?.set === set && stored
+                ? {
+                    caseId: removed.caseId,
+                    run: () => {
+                      const { caseId, moves, was, main } = removed;
+                      setRemoved(null);
+                      void restorePersonal(stored, was)
+                        .then(() => {
+                          setOwnRead((n) => n + 1);
+                          if (!main) return;
+                          const key = `${set}/${caseId}`;
+                          setChoices((all) => ({ ...all, [key]: moves }));
+                          writeAlgChoice(stored, key, moves);
+                        })
+                        .catch(() => undefined);
+                    },
+                  }
+                : null
+            }
+            onRemoveOwn={(c, moves) => {
+              if (!stored) return;
+              const key = `${set}/${c.id}`;
+              const main = shownChoices[key] === moves;
+              if (main) {
+                setChoices((was) => {
+                  const next = { ...was };
+                  delete next[key];
+                  return next;
+                });
+                writeAlgChoice(stored, key, null);
+              }
+              void removePersonal(stored, {
+                set: set as PersonalSet,
+                caseId: c.id,
+                moves,
+              })
+                .then((was) => {
+                  setOwnRead((n) => n + 1);
+                  setRemoved({ set, caseId: c.id, moves, was, main });
+                })
+                .catch(() => undefined);
+            }}
+            cross={isF2l(set) ? cross : null}
+            crossOrder={crossOrder(ownCross)}
+            onCross={(next) => {
+              setF2lCross(next);
+              void stored?.set(f2lCrossKey, next);
+            }}
+            onMember={(f, next) => {
+              void stored?.set(FAMILIES[f].key, next);
+              toSet(memberOf(f, next as never));
+            }}
+          />
+        )}
+      </main>
+      {keys.sheet}
+    </Held.Provider>
+  );
+}
+
+function Wall({
+  pairSwitch,
+  onPairSwitch,
+  set,
+  name,
+  whole,
+  cases,
+  know,
+  fluent,
+  begun,
+  holding,
+  onKeys,
+  onKnow,
+  marked,
+  onUndo,
+  onTry,
+  onTakeBack,
+  inTurn,
+  attempts,
+  view,
+  words,
+  t,
+  paused,
+  labels,
+  onView,
+  choices,
+  onChoose,
+  onMember,
+  cross,
+  crossOrder: order,
+  onCross,
+  index,
+  own,
+  onRemoveOwn,
+  undoOwn,
+}: {
+  pairSwitch: PairSwitch | null;
+  onPairSwitch: (value: PairSwitch | null) => void;
+  /** An own algorithm just removed, and the way to put it back. */
+  undoOwn: { caseId: string; run(): void } | null;
+  /** The person's own algorithms, `caseId/moves`. */
+  own: ReadonlySet<string>;
+  onRemoveOwn(c: TrainerCaseData, moves: string): void;
+  /** F2L: the cross colour the pictures are drawn for, and the order a press steps in. */
+  cross: CrossColour | null;
+  crossOrder: readonly CrossColour[];
+  onCross(next: CrossColour): void;
+  /**
+   * A set of groups has two levels: its groups as tiles, then the open group's cases
+   * (`cases`) in the list's place. Null for every other set.
+   */
+  index: {
+    groups: readonly SetGroup[];
+    open: SetGroup | null;
+    /** The open group's algorithms are on their way. */
+    loading: boolean;
+    nameOf(id: string): string;
+    onGroup(id: string): void;
+  } | null;
+  onView(): void;
+  set: TrainSet;
+  /** The set's name, or the open group's. */
+  name: string;
+  /** The same for the step on, which stands alone: `ZBLL T`. */
+  whole: string;
+  cases: readonly TrainerCaseData[];
+  know: Knowledge;
+  /** A solver whose pairs need no lesson: the hands' own spelling, and the clock. */
+  fluent: boolean;
+  /** F2L: something in another slot is known or being learnt. */
+  begun: boolean;
+  /** The cube as its pictures are drawn here. */
+  holding: string;
+  /** The list of keys. */
+  onKeys(): void;
+  /** A word tapped for some cases; gives back the way to undo it. */
+  onKnow(ids: readonly string[], as: Know, many?: boolean): void;
+  marked: ManyMarked | null;
+  onUndo(): void;
+  onTry(
+    c: TrainerCaseData,
+    worked: boolean,
+    ms: number,
+    setup: string,
+    /** The same try, told again after its answer was taken back. */
+    retold: TrainerAttempt | undefined,
+  ): TrainerAttempt;
+  /** An answer is taken back: the case is as it was before it. */
+  onTakeBack(attempt: TrainerAttempt, inTurn: boolean): void;
+  inTurn: ReadonlySet<string>;
+  attempts: readonly TrainerAttempt[];
+  view: AppView;
+  words: Text;
+  t: LearnWords;
+  paused: boolean;
+  /** Each case's name (F2L numbered in the learner's order). */
+  labels: ReadonlyMap<string, string>;
+  choices: AlgChoices;
+  onChoose(c: TrainerCaseData, moves: string): void;
+  /** A family's member: F2L's slot. */
+  onMember(family: Family, choice: string): void;
+}) {
+  const ru = words.language === "ru";
+  const { precision, running } = view.settings;
+  const labelOf = (c: TrainerCaseData) => labels.get(c.id) ?? c.label;
+  /** The case whose algorithm was chosen here, while it is open. */
+  const [switched, setSwitched] = useState<string | null>(null);
+  const family = familyOf(set);
+  // Under its group's heading, or where every name is the set's own word and a number
+  // (`SB 12`), a case's tile is named by its number alone.
+  const numbered =
+    index !== null ||
+    new Set(cases.map((c) => labelOf(c).replace(/ ?\d+$/, ""))).size === 1;
+  const tileLabel = (c: TrainerCaseData) =>
+    numbered ? groupMember(labelOf(c)) : labelOf(c);
+  // The first list of a set of groups: no cases yet.
+  const levelOne = index !== null && index.open === null;
+  const openGroup = index?.open ?? null;
+  const groupAt = openGroup?.id ?? null;
+  const lesson = lessonOf(location.hash);
+  const every = useMemo(
+    () => wallGroups(set, cases, ru, t),
+    [set, cases, ru, t],
+  );
+  // The words over the cases show only those of one word; they change nothing.
+  const [only, setOnly] = useState<Know | null>(() =>
+    shownOnly?.set === set ? shownOnly.only : null,
+  );
+  const groups = useMemo(
+    () =>
+      only
+        ? every
+            .map((group) => ({
+              ...group,
+              cases: group.cases.filter((c) => know.of(c.id) === only),
+            }))
+            .filter((group) => group.cases.length > 0)
+        : every,
+    [every, only, know],
+  );
+  // A trainer's link to a case (`cubehaus.train.open`) opens it here, once; otherwise
+  // the case left open in this set.
+  const [open, setOpen] = useState<string | null>(() => {
+    const asked = readSession("cubehaus.train.open");
+    if (asked) writeSession("cubehaus.train.open", null);
+    const wanted =
+      routeCase(location.hash) ??
+      lesson?.id ??
+      answerOrigin(location.hash)?.caseId ??
+      asked ??
+      pairSwitch?.id ??
+      // Beside the list the case last open is open again; on a phone the list's address
+      // is the list.
+      (isWideLearn() ? readSession(caseKey(set)) : null);
+    return wanted && cases.some((c) => c.id === wanted) ? wanted : null;
+  });
+  const current = cases.find((c) => c.id === open) ?? null;
+  const pairFaces = useContext(Held);
+  const top =
+    trainerWords[ru ? "ru" : "en"].colour[(pairFaces?.U ?? "U") as FaceLetter];
+  // Where the person's own algorithm for a case starts: its picture stands so.
+  const mineAt = (c: TrainerCaseData): Start | undefined =>
+    c.algs[0] ? startIn(set, myAlg(c, choices, set)) : undefined;
+
+  // Narrow, the case takes the list's place: show it from its top, and on the way back
+  // the list where it was left.
+  const listScroll = useRef(pairSwitch?.listY ?? 0);
+  const caseTitle = useRef<HTMLHeadingElement>(null);
+  const wide = useSyncExternalStore(watchWideLearn, isWideLearn);
+  const casePanel = useRef<HTMLElement>(null);
+  /** On a phone what scrolls of the case, between the way back and the next step. */
+  const caseRoom = useRef<HTMLDivElement>(null);
+  const pages = useRef<HTMLDivElement>(null);
+  const openTile = useRef<HTMLButtonElement>(null);
+  const caseTabIndex = wide ? -1 : undefined;
+
+  // Insert the side panel after the open tile.
+  const tabThroughCase = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (!wide || event.key !== "Tab" || event.defaultPrevented) return;
+    const controls = Array.from(
+      // Of the algorithms the marked one alone is a stop; the arrows go through the rest.
+      casePanel.current?.querySelectorAll<HTMLElement>(
+        "button:enabled:not([aria-checked='false']), a[href]",
+      ) ?? [],
+    ).filter((stop) => stop.getClientRects().length > 0);
+    const stops: (EventTarget | null)[] = [openTile.current, ...controls];
+    const at = stops.indexOf(event.target);
+    const next = stops[at + (event.shiftKey ? -1 : 1)];
+    if (at < 0 || !(next instanceof HTMLElement)) return;
+    event.preventDefault();
+    next.focus();
+  };
+  // On a phone an open case is a level of its own over the list: an entry in the history,
+  // so Back, the browser's swipe, the way back and Escape all come to the list
+  // (navigation.ts `openLevel`). A case opened by its own address stands on whatever it was
+  // opened from (a drill's answer, a link).
+  const named = lesson?.id ?? routeCase(location.hash);
+  const cameTo = useRef(
+    open !== null &&
+      !isInList() &&
+      (named === open || answerOrigin(location.hash)?.caseId === open)
+      ? trailHere().here.at
+      : null,
+  );
+  /** The entry in view is the open case's own: closing it is going back. */
+  const caseIsStep = () =>
+    // Opened from another screen (one of the worst on the first one), beside the list too:
+    // closing it leads where the person came from.
+    levelHere() === "case" ||
+    levelHere() === "try" ||
+    cameTo.current === trailHere().here.at;
+  useLayoutEffect(() => {
+    // A link to another case of the list while one is open.
+    if (named && cases.some((c) => c.id === named)) setOpen(named);
+  }, [named, cases]);
+  useLayoutEffect(() => {
+    if (!open || !cases.some((c) => c.id === open)) return;
+    if (answerOrigin(location.hash)?.caseId === open) return;
+    if (lessonOf(location.hash)?.id !== open)
+      replaceRoute(caseRoute(set, groupAt, open));
+  }, [open, set, groupAt, cases]);
+  useLayoutEffect(() => {
+    if (!pairSwitch) return;
+    (isWideLearn() ? window : caseRoom.current)?.scrollTo({
+      top: pairSwitch.panelY,
+    });
+    if (pairSwitch.focus)
+      casePanel.current
+        ?.querySelector<HTMLButtonElement>(
+          '[data-action="train-slot"][aria-pressed="true"]',
+        )
+        ?.focus({ preventScroll: true });
+    onPairSwitch(null);
+  }, [pairSwitch, onPairSwitch]);
+  const arrived = useRef<(() => void) | null>(null);
+  const choose = (id: string | null, byKey = false) => {
+    if (!id && open && caseIsStep()) goBack();
+    // Beside the list another case pressed in the middle of a try.
+    else if (id && id !== open) leaveTry(() => showRef.current(id, byKey));
+    else show(id, byKey);
+  };
+  const show = (id: string | null, byKey = false) => {
+    if (id && id !== open) onView();
+    const narrow = matchMedia("(max-width: 899px)").matches;
+    if (id && !open) listScroll.current = window.scrollY;
+    if (id && !open && narrow) openLevel("case", caseRoute(set, groupAt, id));
+    else if (id) {
+      if (!open) noteInList(true);
+      replaceRoute(caseRoute(set, groupAt, id));
+    } else if (routeCase(location.hash)) replaceRoute(listRoute(set, groupAt));
+    if (!id) noteInList(false);
+    setOpen(id);
+    writeSession(caseKey(set), id);
+    const was = open;
+    // As soon as the other is on the page, and once more after the browser has put back
+    // the entry's own scroll.
+    arrived.current = () => {
+      if (narrow) window.scrollTo({ top: id ? 0 : listScroll.current });
+      // Narrow, the list and the tile that had the keyboard have gone: the keyboard goes
+      // into the case with it. Escape comes back to the tile.
+      if (id && byKey && narrow)
+        caseTitle.current?.focus({ preventScroll: true });
+      // Back on the list, the keyboard is on the case it came from (beside the list too:
+      // the case's column it was in has gone).
+      if (!id && was) {
+        const tile = document.querySelector<HTMLElement>(
+          `[data-part="train-case-list"] [data-case-id="${was}"] button`,
+        );
+        tile?.focus({ preventScroll: true });
+        // Pages may have been turned since: the list shows the case last seen.
+        // (While a screen slides off to the side the window reports itself taller.)
+        const tall = Math.min(window.innerHeight, window.screen.height);
+        const box = tile?.getBoundingClientRect();
+        if (box && (box.top < 0 || box.bottom > tall))
+          window.scrollBy({ top: box.top - (tall - box.height) / 2 });
+      }
+    };
+    if (id !== open) requestAnimationFrame(() => arrived.current?.());
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the page has just changed.
+  useLayoutEffect(() => {
+    arrived.current?.();
+  }, [open]);
+
+  // Opened from Find by one of its headings, the page stands at it.
+  useLayoutEffect(() => {
+    const at = openedAt?.set === set ? openedAt.group : null;
+    openedAt = null;
+    if (at === null) return;
+    const seen = requestAnimationFrame(() =>
+      document
+        .querySelector(`[data-part="train-group"][data-group-id="${at}"]`)
+        ?.scrollIntoView({ block: "start" }),
+    );
+    return () => cancelAnimationFrame(seen);
+  }, [set]);
+
+  // Beside its case the list is laid out narrower: the tile pressed stays in sight, and so
+  // does the one of a case come back to.
+  useLayoutEffect(() => {
+    if (!open || !wide) return;
+    const seen = requestAnimationFrame(() =>
+      openTile.current?.scrollIntoView({ block: "nearest" }),
+    );
+    return () => cancelAnimationFrame(seen);
+  }, [open, wide]);
+
+  /** The group in view, and a case being turned to in another of its groups. */
+  const groupNow = useRef<string | null>(null);
+  const turnedTo = useRef<string | null>(null);
+  const chooseRef = useRef(choose);
+  chooseRef.current = choose;
+  const showRef = useRef(show);
+  showRef.current = show;
+  useEffect(() => {
+    const popped = () => {
+      const { hash } = location;
+      // Gone to another screen: this one keeps what it shows until that is here.
+      if (hash !== listRoute(set) && !hash.startsWith(`${listRoute(set)}/`))
+        return;
+      const named = lessonOf(hash)?.id ?? routeCase(hash);
+      if (named) {
+        // Forward again onto the case.
+        if (named !== open && cases.some((c) => c.id === named)) setOpen(named);
+        return;
+      }
+      if (!open || answerOrigin(hash)?.caseId === open) return;
+      // Turned past the group it was opened from: the list is the group last seen.
+      const group = groupNow.current;
+      showRef.current(null);
+      if (group !== null && hash !== listRoute(set))
+        replaceRoute(listRoute(set, group));
+    };
+    window.addEventListener("popstate", popped);
+    return () => window.removeEventListener("popstate", popped);
+  }, [open, cases, set]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    function back(event: KeyboardEvent) {
+      if (event.key !== "Escape" || listOpen(event)) return;
+      // The sheet that marks many is nearer: it closes first (MarkMany.tsx).
+      if (document.querySelector('[data-part="mark-sheet"]')) return;
+      // While the clock runs every key stops it (Attempt.tsx).
+      if (trying.current.running) return;
+      event.preventDefault();
+      chooseRef.current(null);
+    }
+    // Captured, so it comes before the screen's own Escape, which leaves the page.
+    window.addEventListener("keydown", back, true);
+    return () => window.removeEventListener("keydown", back, true);
+  }, [open]);
+
+  // A group takes the list's place, shown from its top; on the way back the first
+  // list stands where it was left and the keyboard is on the group it came from.
+  const groupId = useId();
+  const groupWas = useRef(groupAt);
+  groupNow.current = groupAt;
+  const groupsScroll = useRef(0);
+  const groupByKey = useRef(false);
+  const groupTitle = useRef<HTMLHeadingElement>(null);
+  const toGroup = (id: string, byKey: boolean) => {
+    groupsScroll.current = window.scrollY;
+    groupByKey.current = byKey;
+    index?.onGroup(id);
+  };
+  useLayoutEffect(() => {
+    const was = groupWas.current;
+    groupWas.current = groupAt;
+    if (was === groupAt || turnedTo.current) {
+      turnedTo.current = null;
+      return;
+    }
+    setOpen(null);
+    if (groupAt !== null) {
+      window.scrollTo({ top: 0 });
+      // The tile that had the keyboard has gone: the keyboard goes into the group.
+      if (groupByKey.current)
+        groupTitle.current?.focus({ preventScroll: true });
+      groupByKey.current = false;
+      return;
+    }
+    window.scrollTo({ top: groupsScroll.current });
+    document
+      .querySelector<HTMLElement>(
+        `[data-part="train-case-list"] [data-group="${was}"] button`,
+      )
+      ?.focus({ preventScroll: true });
+  }, [groupAt]);
+  useLayoutEffect(() => {
+    // With a case open, Escape closes the case first (above).
+    if (groupAt === null || open) return;
+    function back(event: KeyboardEvent) {
+      if (event.key !== "Escape" || listOpen(event)) return;
+      event.preventDefault();
+      goBack();
+    }
+    window.addEventListener("keydown", back, true);
+    return () => window.removeEventListener("keydown", back, true);
+  }, [groupAt, open]);
+
+  // The try of the open case (Attempt.tsx). A right one asks for the case again until it
+  // rests for the day, then the next one comes; a miss shows the moves.
+  const [asked] = useState(takeTry);
+  const [round, setRound] = useState<{
+    id: string | null;
+    n: number;
+    retold?: TrainerAttempt | undefined;
+  }>({ id: asked, n: 0 });
+  /** The answer just given on this case, and the cube before it: it can be taken back. */
+  const [slip, setSlip] = useState<{
+    attempt: TrainerAttempt;
+    cube: CubeNow;
+    /** The case was in turn before the try. */
+    inTurn: boolean;
+  } | null>(null);
+  // Left, a case is over with: opened again it is shown, and nothing told of it is asked anew.
+  const openWas = useRef(open);
+  useLayoutEffect(() => {
+    const left = openWas.current;
+    openWas.current = open;
+    if (left !== null && left !== open) setSwitched(null);
+    if (left !== null && left !== open)
+      setRound((was) => (was.id === left ? { id: null, n: 0 } : was));
+  }, [open]);
+  /** A word tapped after an answer stands, so that answer is no longer taken back. */
+  const tell = (ids: readonly string[], as: Know, many?: boolean) => {
+    if (slip && ids.includes(slip.attempt.caseId)) setSlip(null);
+    onKnow(ids, as, many);
+  };
+  const shown = current
+    ? caseView(
+        set,
+        current,
+        choices,
+        (moves) => own.has(`${current.id}/${moves}`),
+        !fluent,
+      )
+    : null;
+  const played = shown ? toSolved(set, shown.setup, shown.moves) : [];
+  const play = usePlay(`${set}/${open}`, played.length);
+  // A page left open overnight begins the new day's count with the first thing pressed.
+  const day = dayStart(Date.now());
+  const right = useMemo(() => rightToday(attempts, day), [attempts, day]);
+  /** How the last try left the person's cube, whichever case it was. */
+  const [cube, setCube] = useState<CubeNow>(cubeNow);
+  /** What to do once the try over the page has closed: its entry goes first. */
+  const afterTry = useRef<(() => void) | null>(null);
+  const leaveTry = (then: () => void) => {
+    // Pressed twice before the entry has gone: one step back, and the last press counts.
+    if (afterTry.current) {
+      afterTry.current = then;
+      return;
+    }
+    afterTry.current = closeLevel("try") ? then : null;
+    if (!afterTry.current) then();
+  };
+  /** The try's entry; while the last one is still on its way out, after it has gone. */
+  const enterTry = () => {
+    if (afterTry.current) afterTry.current = () => openLevel("try");
+    else openLevel("try");
+  };
+  const stay = () => {};
+  const attempt = useAttempt({
+    key: `${set}/${open}/${round.id === open ? round.n : 0}`,
+    first: round.id !== null && round.id === open ? "try" : "see",
+    timed:
+      current !== null &&
+      (know.of(current.id) === "known" ||
+        attempts.some((each) => each.caseId === current.id && !failed(each))),
+    answered: round.id === open ? round.retold?.execMs : undefined,
+    paused: paused || current === null || !shown?.alg,
+    onPlay: play.play,
+    onStep: play.step,
+    // A try is a level over the case: Back from it comes to the case.
+    onTry: () => {
+      setRound((was) => (was.retold ? { id: was.id, n: was.n } : was));
+      enterTry();
+      play.stop();
+      // A new step begins at its top, however far down the list its button was pressed.
+      caseRoom.current?.scrollTo({ top: 0 });
+    },
+    onSee: () => {
+      leaveTry(stay);
+      play.play();
+    },
+    onSaid: (worked, ms) => {
+      if (!current || !shown) return;
+      const kept = onTry(current, worked, ms, shown.setup, round.retold);
+      setSlip({ attempt: kept, cube, inTurn: inTurn.has(current.id) });
+      play.stop();
+      setCube(
+        worked
+          ? cubeAfter(
+              kindOfSet(set),
+              leaves(set, shown.setup, toSolved(set, shown.setup, shown.moves)),
+            )
+          : cubeWas("mixed"),
+      );
+      // Counted now: the day may have turned since the last answer.
+      const done =
+        (rightToday(attempts, Date.now()).get(current.id) ?? 0) +
+        (worked ? 1 : 0);
+      // Missed: the same case, its moves played, and then once more.
+      if (!worked) {
+        setRound((was) => ({ id: was.id, n: was.n }));
+        attempt.see();
+      } else if (done >= RESTS_AT) {
+        // Enough for today: the case the person chose stays, the next one is theirs to turn to.
+        setRound({ id: null, n: 0 });
+        attempt.leave();
+        leaveTry(stay);
+      } else setRound((was) => ({ id: current.id, n: was.n + 1 }));
+    },
+  });
+  const takeBack =
+    slip &&
+    slip.attempt.caseId === open &&
+    !attempt.running &&
+    !attempt.stopped &&
+    attempt.drill.phase !== "holding"
+      ? () => {
+          setCube(cubeWas(slip.cube));
+          onTakeBack(slip.attempt, slip.inTurn);
+          setSlip(null);
+          setRound((was) => ({
+            id: open,
+            n: was.n + 1,
+            retold: slip.attempt,
+          }));
+          play.stop();
+          enterTry();
+        }
+      : null;
+  // Opened on the entry of a try that is over (a reload in it, a link followed out of it):
+  // the case is shown, so that entry goes and one Back is one step.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as the page opens.
+  useEffect(() => {
+    if (attempt.act === "see") leaveTry(stay);
+  }, []);
+  const takeBackRef = useRef(takeBack);
+  takeBackRef.current = takeBack;
+  const trying = useRef(attempt);
+  trying.current = attempt;
+  useEffect(() => {
+    const popped = () => {
+      // Forward into a try left by Back: it is asked again.
+      if (levelHere() === "try") {
+        if (trying.current.act === "see") trying.current.try();
+        return;
+      }
+      const then = afterTry.current;
+      afterTry.current = null;
+      if (then) then();
+      else if (trying.current.act === "try") trying.current.leave();
+    };
+    window.addEventListener("popstate", popped);
+    return () => window.removeEventListener("popstate", popped);
+  }, []);
+
+  // The pages: the cases in the order of the list the person came from, group after
+  // group (a set of groups: each group a list of its own).
+  const listed = groups.flatMap((g) => g.cases);
+  const neighbour = (
+    step: -1 | 1,
+  ): { c: TrainerCaseData; group: string | null } | null => {
+    if (!current) return null;
+    // A search that leaves the open case out has no order for it: the whole list has.
+    const list = listed.some((c) => c.id === current.id)
+      ? listed
+      : every.flatMap((g) => g.cases);
+    const at = list.findIndex((c) => c.id === current.id);
+    const next = list[at + step];
+    if (next) return { c: next, group: groupAt };
+    if (!index || groupAt === null) return null;
+    const from = index.groups.findIndex((g) => g.id === groupAt);
+    const group = index.groups[from + step];
+    const entry = group?.cases.at(step === 1 ? 0 : -1);
+    return group && entry ? { c: entry, group: group.id } : null;
+  };
+  const [beside, setBeside] = useState(false);
+  const turnPage = (step: -1 | 1) => {
+    const page = neighbour(step);
+    if (!page) return;
+    onView();
+    setOpen(page.c.id);
+    writeSession(caseKey(set), page.c.id);
+    arrived.current = null;
+    if (page.group !== groupAt) turnedTo.current = page.c.id;
+    replaceRoute(caseRoute(set, page.group, page.c.id));
+    caseRoom.current?.scrollTo({ top: 0 });
+  };
+  usePageTurn(
+    pages,
+    {
+      enabled: () => !wide && attempt.act === "see",
+      has: (step) => neighbour(step) !== null,
+      onLive: setBeside,
+      onTurn: turnPage,
+    },
+    current !== null,
+  );
+  // From a try the page turns when the try's own entry is gone, or Back came to the case before.
+  const turnFrom = (step: -1 | 1) => leaveTry(() => turnRef.current(step));
+  const turnFromRef = useRef(turnFrom);
+  turnFromRef.current = turnFrom;
+  const turnRef = useRef(turnPage);
+  turnRef.current = turnPage;
+  useLayoutEffect(() => {
+    if (!open) return;
+    function key(event: KeyboardEvent) {
+      const up = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (!up && event.key !== "ArrowLeft" && event.key !== "ArrowRight")
+        return;
+      // The algorithms go up and down, so these two still turn the case from a row of them.
+      if (
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        listOpen(event) ||
+        (event.target instanceof Element &&
+          event.target.closest(
+            "input:not([type='checkbox']), textarea, dialog, [role='radiogroup']:not([data-part='train-alg-list']), [role='tablist'], [role='combobox']",
+          ))
+      )
+        return;
+      if (up) {
+        // From wherever the keyboard is; on a row of them the row has its own (AlgChoice).
+        const rows = [
+          ...(casePanel.current?.querySelectorAll<HTMLElement>(
+            '[data-part="train-case-pages"] [data-action="train-alg"]',
+          ) ?? []),
+        ].filter((row) => !row.closest('[data-part="page-beside"]'));
+        const at = rows.findIndex(
+          (row) => row.getAttribute("aria-checked") === "true",
+        );
+        const next = rows[at + up];
+        if (at < 0) return;
+        event.preventDefault();
+        next?.click();
+        next?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      event.preventDefault();
+      const onTile = event.target === openTile.current;
+      turnFromRef.current(event.key === "ArrowLeft" ? -1 : 1);
+      requestAnimationFrame(() => {
+        // The tile keeps the keyboard, and the list keeps the open case in sight.
+        if (onTile) openTile.current?.focus({ preventScroll: true });
+        openTile.current?.scrollIntoView({ block: "nearest" });
+      });
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [open]);
+
+  const ideas =
+    set === "f2l"
+      ? IDEAS.map((idea) => ({
+          idea,
+          know: ideaKnow(idea, know),
+        }))
+      : [];
+  // The other three slots are for a person who can make a pair in the first, and for one
+  // who has marked a case there: what was marked is found from the list.
+  const slots =
+    family === "f2l" &&
+    (set !== "f2l" ||
+      fluent ||
+      begun ||
+      IDEAS.every((idea) => ideaMet(idea, know)));
+  const knows = cases.map((c) => know.of(c.id));
+  const words_ = KNOWS.filter((as) => knows.includes(as));
+  const [first] = knows;
+  const all = first && knows.every((each) => each === first) ? first : null;
+  const wordKey = useRef<(as: Know) => void>(() => undefined);
+  wordKey.current = (as) => {
+    if (current) tell([current.id], as);
+  };
+  useLayoutEffect(() => {
+    if (paused) return;
+    function key(event: KeyboardEvent) {
+      if (event.code === "KeyG" && !event.metaKey && !event.ctrlKey && !open) {
+        document
+          .querySelector<HTMLElement>('[data-action="mark-open"]')
+          ?.click();
+        return;
+      }
+      if (
+        event.code === "KeyZ" &&
+        takeBackRef.current &&
+        !event.defaultPrevented &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        event.preventDefault();
+        takeBackRef.current();
+        return;
+      }
+      const as = { Digit1: "new", Digit2: "learning", Digit3: "known" }[
+        event.code
+      ] as Know | undefined;
+      if (
+        !as ||
+        event.defaultPrevented ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        listOpen(event) ||
+        (event.target instanceof Element &&
+          event.target.closest("input, textarea"))
+      )
+        return;
+      event.preventDefault();
+      wordKey.current(as);
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [paused, open]);
+
+  /** All of one case; `live` is the one in view, the others stand beside it. */
+  const pageOf = (c: TrainerCaseData, live: boolean) => {
+    const seen =
+      live && shown
+        ? shown
+        : caseView(
+            set,
+            c,
+            choices,
+            (moves) => own.has(`${c.id}/${moves}`),
+            !fluent,
+          );
+    const at = mineAt(c);
+    const from = pictureStart(set, c, seen.alg);
+    const trying = live && attempt.act === "try";
+    const label = [labelOf(c), caseNickname(set, c, ru)]
+      .filter(Boolean)
+      .join(" ");
+    // One line: how to recognise it, or for F2L what the algorithm does. Words that name a
+    // side follow the picture's turn (recognise-at.ts).
+    const note = caseNote(set, c, cases, choices, ru, top, !fluent);
+    const advice = collNote(set, c);
+    const line = [
+      note,
+      advice && words.train.collNotes[advice],
+      // EG-2 and Anti-CLL name each other on every case both ways can solve.
+      c.swap?.label &&
+        (set === "two-anti" ? words.train.playedAsCll : words.train.withoutEg2)(
+          c.swap.label,
+          c.swap.turns,
+          c.swap.seconds,
+        ),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    // With another algorithm chosen the sentence about the first is not true: its place
+    // stays, so the list under it does not move under the finger that chose. A case
+    // opened with that algorithm has no place to keep.
+    const room =
+      line || switched !== c.id
+        ? ""
+        : caseNote(set, c, cases, {}, ru, top, !fluent);
+    // Another slot's case is drawn from its own corner: said here, before the moves are
+    // read off the picture, and not only once the try has begun.
+    const aside = fluent ? null : asideWords(holding, t, set);
+    const recognise = (aside || line || room) && (
+      <p
+        data-part="train-recognise"
+        data-away={aside || line ? undefined : ""}
+        aria-hidden={aside || line ? undefined : "true"}
+      >
+        {aside && `${aside}. `}
+        {line ||
+          (aside && room ? (
+            <span data-away="" aria-hidden="true">
+              {room}
+            </span>
+          ) : (
+            room
+          ))}
+      </p>
+    );
+    const beside = (
+      <>
+        {/* Anti-CLL: beside it the CLL case it is played as. */}
+        {cllOf(c) && (
+          <Picture
+            set="two-cll"
+            stickers={cllPicture(c, at?.turns, at?.rotation)}
+          />
+        )}
+        {/* Last slot: beside its top, the cube from above the slot, the pair ready. */}
+        {isLastSlot(set) && c.pictures && (
+          <Picture
+            set={set}
+            stickers={lastSlotPictures(c, at?.turns ?? 0).slot}
+          />
+        )}
+      </>
+    );
+    // F2L's own three: the slot, the cross colour the pictures are drawn for, the link.
+    const pairFoot = family === "f2l" && (
+      <div data-part="train-pair-foot">
+        <PairCards
+          current={c}
+          words={words}
+          faces={pairFaces}
+          tabIndex={caseTabIndex}
+          onSelect={(card, slot, focus) => {
+            const under = trailHere().steps.at(-1);
+            if (under && isF2lList(under.route))
+              followed = { at: under.at, set: card.set };
+            writeSession(caseKey(set), null);
+            writeSession(caseKey(card.set), card.id);
+            onPairSwitch({
+              set: card.set,
+              id: card.id,
+              listY: listScroll.current,
+              panelY: wide
+                ? window.scrollY
+                : (caseRoom.current?.scrollTop ?? 0),
+              focus,
+            });
+            onMember("f2l", slot);
+          }}
+        />
+        {cross && (
+          <Choice
+            value={cross}
+            data-look="menu"
+            data-size="compact"
+            data-action="train-cross"
+            data-colour={cross}
+            tabIndex={caseTabIndex}
+            aria-label={words.train.crossOn(words.cross.name[cross])}
+            marks={Object.fromEntries(
+              order.map((colour) => [
+                colour,
+                <CrossMark key={colour} of={colour} />,
+              ]),
+            )}
+            face={
+              <span data-part="choice-value">
+                <CrossMark of={cross} />
+                {alone(words.cross.mark(words.cross.name[cross]))}
+              </span>
+            }
+            onChange={(next) => {
+              const found = order.find((colour) => colour === next);
+              if (found) onCross(found);
+            }}
+          >
+            {order.map((colour) => (
+              <option key={colour} value={colour}>
+                {words.cross.name[colour]}
+              </option>
+            ))}
+          </Choice>
+        )}
+        <PairLesson key={c.id} id={c.id} angle={0} ru={ru} />
+      </div>
+    );
+    const mineOnly = (moves: string) => own.has(`${c.id}/${moves}`);
+    // Learning to put pairs in, every line is written without turning the cube.
+    const spelt = !fluent && family === "f2l";
+    const table = algTable(
+      set,
+      spelt
+        ? {
+            ...c,
+            algs: c.algs.map((alg) =>
+              mineOnly(alg.moves)
+                ? alg
+                : { ...alg, moves: plainMoves(alg.moves) },
+            ),
+          }
+        : c,
+      mineOnly,
+    );
+    // The lesson writes the turn of the top a PLL ends with, so its page does too.
+    const ends = fluent
+      ? undefined
+      : (moves: readonly string[]) => toSolved(set, seen.setup, moves);
+    // How long it takes the person: while they learn, only once the case is known.
+    const usual =
+      fluent || know.of(c.id) === "known" ? caseMedian(attempts, c.id) : null;
+    return (
+      <>
+        <div data-part="train-case-head">
+          {live ? (
+            <CaseStage
+              set={set}
+              c={c}
+              stickers={seen.stickers}
+              setup={seen.setup}
+              moves={toSolved(set, seen.setup, seen.moves)}
+              play={play}
+              solved={attempt.stopped}
+              asked={attempt.act === "try"}
+              label={label}
+            />
+          ) : (
+            <div data-part="case-stage" data-flat="">
+              <KnowPicture
+                set={set}
+                c={c}
+                stickers={seen.stickers}
+                know="known"
+              />
+            </div>
+          )}
+          {!trying && beside}
+        </div>
+        {trying ? (
+          <TryPane
+            attempt={attempt}
+            right={right.get(c.id) ?? 0}
+            t={t}
+            name={label}
+            say={setUpWords(t, kindOfSet(set), cube)}
+            hold={fluent && !seenAside(set) ? null : holdWords(holding, t, set)}
+            kind={kindOfSet(set)}
+            setup={
+              <SetupLine
+                alone
+                setup={seen.setup}
+                words={words}
+                tabIndex={undefined}
+              />
+            }
+            moves={toSolved(set, seen.setup, seen.moves).join(" ")}
+            running={running}
+            format={(ms) => formatTime(ms, { precision })}
+          />
+        ) : (
+          <>
+            <div data-part="train-case-title">
+              <h2 ref={live ? caseTitle : undefined} tabIndex={-1}>
+                {labelOf(c)}
+                {caseNickname(set, c, ru) && (
+                  <span data-part="train-case-nickname">
+                    {" "}
+                    {caseNickname(set, c, ru)}
+                  </span>
+                )}
+                {usual !== null && (
+                  <span data-part="train-case-time" title={words.train.usual}>
+                    {" "}
+                    {formatTime(usual, { precision })}
+                  </span>
+                )}
+              </h2>
+              <KnowChoice
+                value={know.of(c.id)}
+                label={t.knowCase}
+                t={t}
+                onChange={(as) => tell([c.id], as)}
+              />
+            </div>
+            {recognise}
+            {live && family === "f2l" && lesson?.legacy && (
+              <p role="status">
+                {ru
+                  ? "Другая версия ссылки. Открыт ваш ракурс."
+                  : "Different link version. Showing your view."}
+              </p>
+            )}
+            {c.algs.length === 0 && index ? (
+              // The group's algorithms are on their way: their room is kept, so nothing
+              // under them moves when they come.
+              <div data-part="train-algs-wait" aria-hidden="true">
+                <ol data-part="train-algs">
+                  <AlgLine set={set} alg={WAITING_ALG} words={words} />
+                </ol>
+              </div>
+            ) : c.algs.length === 0 ? (
+              <>
+                <p data-part="train-recognise">{words.train.noAlg}</p>
+                {pairFoot}
+              </>
+            ) : (
+              <CaseTable table={table}>
+                {/* The try says what these moves are for; alone over the algorithms they
+                    read as one more to a person who learns. */}
+                {fluent && (
+                  <SetupLine
+                    setup={seen.setup}
+                    words={words}
+                    tabIndex={caseTabIndex}
+                  />
+                )}
+                <AlgChoice
+                  spell={spelt ? plainMoves : undefined}
+                  ends={ends}
+                  made={live ? play.made : 0}
+                  key={`${set}/${c.id}`}
+                  set={set}
+                  c={c}
+                  held={table.held}
+                  choices={choices}
+                  words={words}
+                  from={from}
+                  written={keepsTurn(set)}
+                  tabIndex={caseTabIndex}
+                  playLabel={t.play}
+                  onPlay={live ? play.play : undefined}
+                  onChoose={(moves) => {
+                    setSwitched(c.id);
+                    onChoose(c, moves);
+                  }}
+                  own={
+                    new Set(
+                      c.algs
+                        .filter((a) => own.has(`${c.id}/${a.moves}`))
+                        .map((a) => a.moves),
+                    )
+                  }
+                  onRemove={(moves) => onRemoveOwn(c, moves)}
+                  undo={undoOwn?.caseId === c.id ? undoOwn.run : null}
+                />
+                {!fluent && <Letters moves={seen.moves} t={t} />}
+                {pairFoot}
+              </CaseTable>
+            )}
+          </>
+        )}
+      </>
+    );
+  };
+
+  const tr = trainerWords[ru ? "ru" : "en"];
+  // The drill of the set itself, with its own choices (picture or scramble, recognition
+  // apart, which cases) and its results: every set has it.
+  const drill = {
+    id: "cube",
+    route: `#/trainers/${set}/practice`,
+    name: tr.way.cube,
+  };
+  const speed =
+    set === "oll" || set === "pll"
+      ? exercisesOf(set, tr)
+      : family === "f2l"
+        ? f2lFaster(tr, set, fluent, knows)
+        : plainSet(set) !== set || isMoreSet(set)
+          ? [drill]
+          : [];
+  const started = begun || knows.some((each) => each !== "new");
+  const word = only
+    ? t.only[only]
+    : all === "known"
+      ? t.practiseSet(whole)
+      : started
+        ? t.goOnSet(whole)
+        : t.learnSet(whole);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Tab is delegated from the tile and case controls.
+    <div
+      data-part="train-learn"
+      data-open={current ? "" : undefined}
+      data-ollcp={set === "ollcp" ? "" : undefined}
+      onKeyDown={tabThroughCase}
+    >
+      <section data-part="train-cases">
+        <header data-part="part-head">
+          <div data-part="part-way">
+            <WayBack data-action="train-close" />
+            <PartTools t={t} onKeys={onKeys} />
+          </div>
+          <div data-part="part-title">
+            <h1 ref={groupTitle} tabIndex={-1}>
+              {name}
+            </h1>
+            {!levelOne && words_.length > 1 && (
+              <Segmented
+                options={["all", ...words_] as const}
+                value={only ?? "all"}
+                size="compact"
+                part="know-filter"
+                label={t.filter}
+                name={(as) => (as === "all" ? t.all : t.know[as])}
+                item={(as) => ({
+                  "data-action": "know-filter",
+                  "data-know": as,
+                })}
+                onChange={(as) => {
+                  const next = as === "all" ? null : as;
+                  shownOnly = next && { set, only: next };
+                  setOnly(next);
+                }}
+              />
+            )}
+          </div>
+        </header>
+        {family === "f2l" &&
+          location.hash.startsWith("#/train/f2l/learn/") &&
+          !lesson &&
+          !routeCase(location.hash) && (
+            <p role="status">
+              {ru
+                ? "Случай не найден. Выберите его в списке."
+                : "Case not found. Choose one below."}
+            </p>
+          )}
+        {slots && (
+          <section data-part="slot-row">
+            <h2 data-part="train-group-name">{t.slot}</h2>
+            <Segmented
+              options={SLOTS}
+              value={slotOf(set)}
+              size="compact"
+              part="slot-choice"
+              label={t.slot}
+              name={(slot) => slot.toUpperCase()}
+              item={(slot) => ({
+                "data-action": "train-slot",
+                "data-slot": slot,
+                title: words.train.slotNames[slot],
+              })}
+              onChange={(slot) => leaveTry(() => onMember("f2l", slot))}
+            />
+          </section>
+        )}
+        {ideas.length > 0 && !only && (
+          <section data-part="train-group" data-ideas="" data-named="">
+            <h2 data-part="train-group-name">{t.ideasTitle}</h2>
+            <IdeaTiles ideas={ideas} cases={cases} t={t} />
+          </section>
+        )}
+        {levelOne && (
+          // The groups, each a tile; a group opens in the list's place.
+          <ul data-part="train-case-list" data-level="groups">
+            {index.groups.map((g) => {
+              const of = g.cases.map((c) => know.of(c.id));
+              const state: Know = of.every((each) => each === "known")
+                ? "known"
+                : of.some((each) => each !== "new")
+                  ? "learning"
+                  : "new";
+              return (
+                <li key={g.id} data-group={g.id}>
+                  <button
+                    type="button"
+                    id={`${groupId}-${g.id}`}
+                    data-know={state}
+                    aria-label={`${index.nameOf(g.id)}, ${t.know[state]}`}
+                    onClick={(click) => toGroup(g.id, click.detail === 0)}
+                  >
+                    <KnowPicture
+                      set={set === "vls" ? set : "oll"}
+                      c={g.cases[0] as TrainerCaseData}
+                      stickers={g.stickers}
+                      know={state}
+                      small
+                    />
+                  </button>
+                  {/* The name belongs to the picture: a press on it opens the group too. */}
+                  <label data-part="tile-name" htmlFor={`${groupId}-${g.id}`}>
+                    {index.nameOf(g.id)}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {(levelOne ? [] : groups).map((group) => (
+          <section
+            key={group.id}
+            data-part="train-group"
+            data-group-id={group.id}
+            data-named={group.name ? "" : undefined}
+          >
+            {group.name && (
+              <h2 data-part="train-group-name">
+                {group.id === "2-look" ? (
+                  // What OLL or PLL is, and that these are enough to begin with.
+                  <a
+                    href={`#/train/${set}/learn/i/${set}`}
+                    data-action="lesson"
+                  >
+                    {group.name}
+                    <Glyph name="on" />
+                  </a>
+                ) : (
+                  group.name
+                )}
+              </h2>
+            )}
+            <ul data-part="train-case-list">
+              {group.cases.map((c) => {
+                const state = know.of(c.id);
+                return (
+                  <li key={c.id} data-case-id={c.id}>
+                    <button
+                      type="button"
+                      ref={c.id === open ? openTile : undefined}
+                      aria-label={`${labelOf(c)}, ${t.know[state]}`}
+                      aria-current={c.id === open ? "true" : undefined}
+                      data-know={state}
+                      onClick={(click) => choose(c.id, click.detail === 0)}
+                    >
+                      <KnowPicture
+                        set={set}
+                        c={c}
+                        stickers={
+                          keepsTurn(set) ||
+                          set === "oll" ||
+                          set === "pll" ||
+                          /-l2e$/.test(set)
+                            ? pictureNow(set, c, choices)
+                            : (previewFace(set, c) ??
+                              stickersAt(set, c, mineAt(c)))
+                        }
+                        know={state}
+                        small
+                      />
+                      <span data-part="tile-name" aria-hidden="true">
+                        {tileLabel(c)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+        {speed.length > 0 && !only && (
+          <section
+            data-part="train-group"
+            data-speed=""
+            // On the edge its cases stand on: beside the names, or under its own where none is shown.
+            data-named={
+              !levelOne && groups.some((group) => group.name) ? "" : undefined
+            }
+          >
+            <h2 data-part="train-group-name">{t.faster}</h2>
+            <Faster of={speed} />
+          </section>
+        )}
+        {!only && (
+          <div data-part="wall-foot">
+            <MarkMany
+              key={`${set}/${groupAt}`}
+              all={cases.map((c) => c.id)}
+              first={
+                set === "oll" || set === "pll"
+                  ? firstCases(set, cases).map((c) => c.id)
+                  : []
+              }
+              firstName={
+                set === "oll" || set === "pll" ? t.firstOnly[set] : null
+              }
+              t={t}
+              marked={marked}
+              onMark={(ids, as) => tell(ids, as, true)}
+              onUndo={onUndo}
+            />
+            {/* The paste screen does not read the second block's last pair. */}
+            {set !== "sb" && (
+              <p data-part="train-paste">
+                <a
+                  href="#/train/paste"
+                  data-look="plate"
+                  data-size="compact"
+                  data-action="train-paste"
+                >
+                  {words.paste.open}
+                </a>
+              </p>
+            )}
+          </div>
+        )}
+        <footer data-part="part-foot">
+          <a
+            href={runRoute(set, groupAt, only)}
+            data-look="plate"
+            // Beside an open case its own next step is the filled one.
+            data-weight={current && wide ? undefined : "primary"}
+            data-action="part-go"
+          >
+            {word}
+          </a>
+        </footer>
+      </section>
+      {current && (
+        <article
+          ref={casePanel}
+          data-part="train-case"
+          data-case-id={current.id}
+          data-act={attempt.act}
+          data-phase={attempt.drill.phase}
+        >
+          {caseIsStep() ? (
+            <WayBack data-action="train-case-close" />
+          ) : (
+            <Back data-action="train-case-close" onClick={() => choose(null)}>
+              {setWord(set)}
+            </Back>
+          )}
+          <div ref={caseRoom} data-part="train-case-room">
+            <div ref={pages} data-part="train-case-pages">
+              {beside &&
+                ([-1, 1] as const).map((step) => {
+                  const page = neighbour(step);
+                  return (
+                    page && (
+                      <div
+                        key={step}
+                        data-part="page-beside"
+                        data-step={step}
+                        style={{ top: caseRoom.current?.scrollTop }}
+                        aria-hidden="true"
+                        inert
+                      >
+                        {pageOf(page.c, false)}
+                      </div>
+                    )
+                  );
+                })}
+              {pageOf(current, true)}
+            </div>
+          </div>
+          {/* The one next step, at the foot whichever page is in view. */}
+          {shown?.alg && (
+            <div data-part="train-case-actions">
+              {slip && slip.attempt.caseId === open && (
+                <button
+                  type="button"
+                  data-look="plate"
+                  data-action="answer-undo"
+                  // Its place stays while the clock runs, so no button moves then.
+                  data-away={takeBack ? undefined : ""}
+                  aria-label={t.takeBack(
+                    slip.attempt.missed ? t.notYet : t.worked,
+                  )}
+                  title={t.takeBack(slip.attempt.missed ? t.notYet : t.worked)}
+                  aria-keyshortcuts="Z"
+                  onClick={takeBack ?? undefined}
+                >
+                  <Glyph name="undo" />
+                </button>
+              )}
+              <AttemptFoot attempt={attempt} t={t} />
+            </div>
+          )}
+        </article>
+      )}
+    </div>
+  );
+}
+
+const SLOTS = ["fl", "fr", "bl", "br"] as const;
+/** The word chosen over a set's cases: it stands while the person is in that set. */
+let shownOnly: { set: TrainSet; only: Know } | null = null;
+/** The heading a page is about to be opened at. */
+let openedAt: { set: TrainSet; group: string } | null = null;
+export const openAt = (set: TrainSet, group: string) => {
+  openedAt = { set, group };
+};
+export const showAll = () => {
+  shownOnly = null;
+};
+
+/** One of the three words for a case, or for all of a part. */
+export function KnowChoice({
+  value,
+  label,
+  t,
+  onChange,
+}: {
+  value: Know | null;
+  label: string;
+  t: LearnWords;
+  onChange(as: Know): void;
+}) {
+  return (
+    <Segmented
+      options={KNOWS}
+      value={value}
+      size="compact"
+      part="know-choice"
+      label={label}
+      name={(as) => t.know[as]}
+      item={(as) => ({ "data-action": "know", "data-know": as })}
+      onChange={onChange}
+    />
+  );
+}
+
+/** The three ideas of F2L, each on the case it is shown on. */
+export function IdeaTiles({
+  ideas,
+  cases,
+  now,
+  t,
+}: {
+  ideas: readonly { idea: IdeaId; know: Know }[];
+  cases: readonly TrainerCaseData[];
+  now?: IdeaId;
+  t: LearnWords;
+}) {
+  return (
+    <ol data-part="ideas">
+      {ideas.map(({ idea, know }) => {
+        const c = cases.find((each) => each.id === ideaCase(idea));
+        return (
+          <li key={idea}>
+            <a
+              href={`#/train/f2l/learn/i/${idea}`}
+              data-know={know}
+              data-idea={idea}
+              aria-current={idea === now ? "step" : undefined}
+              aria-label={`${t.ideas[idea]}, ${t.know[know]}`}
+            >
+              {c && (
+                <CubePicture
+                  stickers={pictureNow("f2l", c, {})}
+                  know={know}
+                  small
+                />
+              )}
+              <span>{t.ideas[idea]}</span>
+            </a>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Stands in an algorithm's place, unseen, while a group loads: two lines' worth. */
+const WAITING_ALG = {
+  moves: "R U R' U' R U R' U' R U R' U' R U",
+  auf: 0,
+  metrics: { moves: 14 },
+} as TrainerCaseData["algs"][number];
+
+const CrossMark = ({ of }: { of: CrossColour }) => (
+  <span
+    data-part="cross-swatch"
+    aria-hidden="true"
+    style={{ background: `var(--pz-${faceOfCrossColour(of)})` }}
+  />
+);
+
+/** The cross colours from the person's own: it, its opposite, then the other two pairs. */
+function crossOrder(own: CrossColour): CrossColour[] {
+  const face = faceOfCrossColour(own);
+  const opposite = crossColourOfFace(
+    ({ U: "D", D: "U", F: "B", B: "F", R: "L", L: "R" } as const)[face],
+  );
+  return [
+    own,
+    opposite,
+    ...CROSS_COLOURS.filter((colour) => colour !== own && colour !== opposite),
+  ];
+}

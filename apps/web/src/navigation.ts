@@ -19,6 +19,7 @@ const NAME = "cubehausName";
 export const WINDOWS = "cubehausWindows";
 /** A level inside one screen that has no screen of its own to name it (Time by hand). */
 const LEVEL = "cubehausLevel";
+const IN_LIST = "cubehausInList";
 /** The tour's entry stands right over a timer entry (it was opened from the timer). */
 const TOUR = "cubehausTourOverTimer";
 export const TIMER = "#/";
@@ -230,7 +231,24 @@ export function goTo(step: Step | null, win: Window = window): void {
 
 /** One level up: the screen the one in view was opened from. */
 export function goBack(win: Window = window): void {
-  goTo(stepBelow(win), win);
+  if (unnoted(win)) win.history.back();
+  else goTo(stepBelow(win), win);
+}
+
+/**
+ * A link was followed and the browser has not said so yet: a key pressed right after it
+ * comes first when the page is busy. The screen it was pressed on is one entry back.
+ */
+function unnoted(win: Window): boolean {
+  const { hash } = win.location;
+  const was = kept.get(win);
+  return (
+    was !== undefined &&
+    hash !== "" &&
+    hash !== TIMER &&
+    hash !== was.here.route &&
+    typeof state(win)?.[AT] !== "number"
+  );
 }
 
 /** To the timer, over whatever lies between. */
@@ -275,6 +293,20 @@ export function nameSteps(
   win.history.replaceState({ ...current, [STEPS]: next }, "");
   keep(win, true);
 }
+
+/**
+ * A case pressed in a list beside it shares the list's entry. Said on the entry itself, so
+ * coming back to it from another screen, or a reload, still knows the list is under it.
+ */
+export function noteInList(on: boolean, win: Window = window): void {
+  const current = state(win);
+  if (typeof current?.[AT] !== "number" || (current[IN_LIST] === true) === on)
+    return;
+  const { [IN_LIST]: _, ...rest } = current;
+  win.history.replaceState(on ? { ...rest, [IN_LIST]: true } : rest, "");
+}
+export const isInList = (win: Window = window): boolean =>
+  state(win)?.[IN_LIST] === true;
 
 /** Marks the tour's entry when it was opened from the timer, so closing it goes back. */
 export function noteTour(from: string, to: string, win: Window = window): void {
@@ -338,7 +370,7 @@ export function openLevel(
   if (levelHere(win) === name) return;
   const { steps, here } = read(win);
   for (const hear of leaving) hear(here);
-  const { [NAME]: _, ...rest } = state(win) ?? {};
+  const { [NAME]: _, [IN_LIST]: __, ...rest } = state(win) ?? {};
   win.history.pushState(
     {
       ...rest,

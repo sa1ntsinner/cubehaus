@@ -5,17 +5,20 @@ import { gestureList, type Text } from "../text";
 import "../design/welcome.css";
 
 /**
- * The controls as small moving pictures (DESIGN.md section 18d): on a touch screen's
- * first visit over the timer, and from Settings › Timer as `Controls`. Each picture is a
+ * The controls as small moving pictures (DESIGN.md section 18d), from Settings › Timer as
+ * `Controls`; with Practice on the timer, its two as well. Each picture is a
  * phone or the time with a finger dot that does the gesture; one or two words name what
  * it does, the gesture's full wording is read to a screen reader.
  */
 export function Welcome({
   words,
+  practice,
   closeLabel,
   onClose,
 }: {
   words: Text;
+  /** Practice is on the timer: its icon is held, and an open case is swiped. */
+  practice: boolean;
   closeLabel: string;
   onClose(): void;
 }) {
@@ -36,6 +39,7 @@ export function Welcome({
     how[5],
     how[6],
     how[11],
+    ...words.gestures.algorithms.slice(0, 2).map(([gesture]) => gesture),
   ];
   const name = words.gestures.welcome.words;
   return (
@@ -66,7 +70,8 @@ export function Welcome({
       <ul>
         {/* Up on the time is a phone's alone (DESIGN.md section 18a). */}
         {MINIATURES.map((kind, i) =>
-          kind === "up" && !phone ? null : (
+          (kind === "up" && !phone) ||
+          ((kind === "weak" || kind === "case") && !practice) ? null : (
             <li key={kind} data-mini={kind} style={{ "--i": i } as object}>
               <Glyph kind={kind} />
               <span aria-hidden="true">{name[i]}</span>
@@ -99,6 +104,8 @@ const MINIATURES = [
   "up",
   "scramble",
   "sessions",
+  "weak",
+  "case",
 ] as const;
 type Kind = (typeof MINIATURES)[number];
 
@@ -146,6 +153,36 @@ function Glyph({ kind }: { kind: Kind }) {
           </text>
           <circle data-g="dot" data-row="old" cx="46" cy="40" r="4.5" />
         </>
+      )}
+      {kind === "weak" && (
+        <>
+          <g transform="translate(16.4 14.4) scale(1.3)">
+            <path
+              data-g="line"
+              d="M5.25 7.25h2.5v9.5h-2.5zM16.25 7.25h2.5v9.5h-2.5zM7.75 12h8.5M3.25 10v4M20.75 10v4"
+            />
+          </g>
+          <circle data-g="ring" cx="32" cy="30" r="20" pathLength="1" />
+          <circle data-g="dot" cx="32" cy="30" r="4.5" />
+        </>
+      )}
+      {kind === "case" && (
+        <g data-g="move" style={{ "--dx": "-16px", "--dy": "0px" } as object}>
+          {[0, 1, 2].flatMap((col) =>
+            [0, 1, 2].map((row) => (
+              <rect
+                key={`${col},${row}`}
+                data-g="line"
+                x={18.5 + col * 9.5}
+                y={14.5 + row * 9.5}
+                width="8"
+                height="8"
+                rx="1.5"
+              />
+            )),
+          )}
+          <circle data-g="dot" cx="32" cy="46" r="4.5" />
+        </g>
       )}
       {kind === "sessions" && (
         <>

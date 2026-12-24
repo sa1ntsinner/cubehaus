@@ -1180,8 +1180,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Hide the edge, bring the corner over, then insert; the insert joins them.",
-      "ru": "Спрячьте ребро, подведите угол, затем вставьте: пара соберётся при вставке."
+      "en": "Hide the edge, bring the corner over, then insert: the two join on the way.",
+      "ru": "Спрячьте ребро, подведите угол, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -1478,8 +1478,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Hide the edge, bring the corner over, then insert; the insert joins them.",
-      "ru": "Спрячьте ребро, подведите угол, затем вставьте: пара соберётся при вставке."
+      "en": "Hide the edge, bring the corner over, then insert: the two join on the way.",
+      "ru": "Спрячьте ребро, подведите угол, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -2464,7 +2464,10 @@ export const F2L: readonly TrainerCaseData[] = [
       }
     ],
     "recognise": null,
-    "idea": null,
+    "idea": {
+      "en": "Hide the corner, bring the edge over, join them, then insert.",
+      "ru": "Спрячьте угол, подведите ребро, соберите пару, затем вставьте."
+    },
     "subsets": []
   },
   {
@@ -6247,8 +6250,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Hide the corner, bring the edge over, then insert; the insert joins them.",
-      "ru": "Спрячьте угол, подведите ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Hide the corner, bring the edge over, then insert: the two join on the way.",
+      "ru": "Спрячьте угол, подведите ребро, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -7451,8 +7454,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Hide the edge, bring the corner over, then insert; the insert joins them.",
-      "ru": "Спрячьте ребро, подведите угол, затем вставьте: пара соберётся при вставке."
+      "en": "Hide the edge, bring the corner over, then insert: the two join on the way.",
+      "ru": "Спрячьте ребро, подведите угол, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -7930,8 +7933,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Insert as it is; the insert joins them.",
-      "ru": "Вставьте как есть: пара соберётся при вставке."
+      "en": "Insert as it is: the two join on the way.",
+      "ru": "Вставляйте сразу: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -9042,8 +9045,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Hide the edge, bring the corner over, then insert; the insert joins them.",
-      "ru": "Спрячьте ребро, подведите угол, затем вставьте: пара соберётся при вставке."
+      "en": "Hide the edge, bring the corner over, then insert: the two join on the way.",
+      "ru": "Спрячьте ребро, подведите угол, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -11191,8 +11194,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Hide the corner, bring the edge over, then insert; the insert joins them.",
-      "ru": "Спрячьте угол, подведите ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Hide the corner, bring the edge over, then insert: the two join on the way.",
+      "ru": "Спрячьте угол, подведите ребро, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -12493,8 +12496,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Hide the corner, bring the edge over, then insert; the insert joins them.",
-      "ru": "Спрячьте угол, подведите ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Hide the corner, bring the edge over, then insert: the two join on the way.",
+      "ru": "Спрячьте угол, подведите ребро, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -13469,8 +13472,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Hide the corner, bring the edge over, then insert; the insert joins them.",
-      "ru": "Спрячьте угол, подведите ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Hide the corner, bring the edge over, then insert: the two join on the way.",
+      "ru": "Спрячьте угол, подведите ребро, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -14359,8 +14362,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Insert as it is; the insert joins them.",
-      "ru": "Вставьте как есть: пара соберётся при вставке."
+      "en": "Insert as it is: the two join on the way.",
+      "ru": "Вставляйте сразу: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -16212,8 +16215,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take the edge out, then insert; the insert joins them.",
-      "ru": "Достаньте ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Take the edge out, then insert: the two join on the way.",
+      "ru": "Достаньте ребро, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -17078,8 +17081,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take the edge out, hide the corner, bring the edge over, then insert; the insert joins them.",
-      "ru": "Достаньте ребро, спрячьте угол, подведите ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Take the edge out, hide the corner, bring the edge over, then insert: the two join on the way.",
+      "ru": "Достаньте ребро, спрячьте угол, подведите ребро, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -18357,8 +18360,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take the edge out, hide the corner, bring the edge over, then insert; the insert joins them.",
-      "ru": "Достаньте ребро, спрячьте угол, подведите ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Take the edge out, hide the corner, bring the edge over, then insert: the two join on the way.",
+      "ru": "Достаньте ребро, спрячьте угол, подведите ребро, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -19415,8 +19418,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take the corner out, then insert; the insert joins them.",
-      "ru": "Достаньте угол, затем вставьте: пара соберётся при вставке."
+      "en": "Take the corner out, then insert: the two join on the way.",
+      "ru": "Достаньте угол, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -21352,8 +21355,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take the corner out, then insert; the insert joins them.",
-      "ru": "Достаньте угол, затем вставьте: пара соберётся при вставке."
+      "en": "Take the corner out, then insert: the two join on the way.",
+      "ru": "Достаньте угол, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -21825,8 +21828,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take the corner out, hide the edge, bring the corner over, then insert; the insert joins them.",
-      "ru": "Достаньте угол, спрячьте ребро, подведите угол, затем вставьте: пара соберётся при вставке."
+      "en": "Take the corner out, hide the edge, bring the corner over, then insert: the two join on the way.",
+      "ru": "Достаньте угол, спрячьте ребро, подведите угол, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -24382,8 +24385,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take both out, hide the corner, bring the edge over, then insert; the insert joins them.",
-      "ru": "Достаньте угол и ребро, спрячьте угол, подведите ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Take both out, hide the corner, bring the edge over, then insert: the two join on the way.",
+      "ru": "Достаньте угол и ребро, спрячьте угол, подведите ребро, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   },
@@ -25506,8 +25509,8 @@ export const F2L: readonly TrainerCaseData[] = [
     ],
     "recognise": null,
     "idea": {
-      "en": "Take both out, hide the corner, bring the edge over, then insert; the insert joins them.",
-      "ru": "Достаньте угол и ребро, спрячьте угол, подведите ребро, затем вставьте: пара соберётся при вставке."
+      "en": "Take both out, hide the corner, bring the edge over, then insert: the two join on the way.",
+      "ru": "Достаньте угол и ребро, спрячьте угол, подведите ребро, затем вставьте: пара сложится по ходу."
     },
     "subsets": []
   }

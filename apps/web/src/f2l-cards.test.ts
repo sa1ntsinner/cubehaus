@@ -42,7 +42,11 @@ test("every group shares a view at each AUF, matching the active algorithm", asy
       if (!c) throw Error(active.id);
       for (let turns = 0; turns < 4; turns++) {
         const angle = pairAngle(c, turns);
-        expect(pairPictureAt(active, angle)).toBe(pictureOf(c, turns));
+        // The same picture, and the centre of the top in its colour.
+        const drawn = pictureOf(c, turns);
+        expect(pairPictureAt(active, angle)).toBe(
+          `${drawn.slice(0, 4)}U${drawn.slice(5)}`,
+        );
         const normalized = row.map((card) => {
           const image = pairPictureAt(card, angle);
           const left = card.slot.endsWith("L");

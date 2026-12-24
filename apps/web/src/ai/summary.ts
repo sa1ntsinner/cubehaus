@@ -46,7 +46,7 @@ export function buildSummary(model: ProgressModel): string {
     `Event: ${info.label}`,
     `Solves counted: ${model.count}${
       model.drills
-        ? " (made on drill scrambles, not full solves; the personal bests below are of full solves)"
+        ? " (made on practice scrambles, not full solves; the personal bests below are of full solves)"
         : ""
     }`,
   );

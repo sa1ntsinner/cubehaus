@@ -36,7 +36,7 @@ import { Switch } from "../screens/Switch";
 import { type AlgChoices, myAlg } from "../train-state";
 import { keepAwake } from "../wake-lock";
 import { practiceSet } from "./algorithms";
-import { Foot, StartPlate, usePhone } from "./Round";
+import { Foot, StartPlate, usePhone, useSideways } from "./Round";
 import { SetupRow } from "./Setup";
 import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
 import "./attack.css";
@@ -347,6 +347,8 @@ export function Attack({
   }, [attempt, awake]);
 
   const phone = usePhone();
+  // On its side too: a hold that starts it is seen nowhere.
+  const plates = useSideways() || phone;
   // The plate that starts a run: let go of it and the clock runs, as after a hold.
   const start = (at: number) => {
     dispatch({ type: "press", at: at - holdMs });
@@ -451,6 +453,18 @@ export function Attack({
         >
           {figure}
         </output>
+        {(shown === "wait" || (shown === "run" && pace === "all")) && (
+          // Its room is kept as the clock starts: the pictures under it stand still.
+          <p data-part="atk-how" data-away={running ? "" : undefined}>
+            <span>{a.task}</span>
+            {!plates && (
+              <>
+                <span data-input="keys">{a.holdKey}</span>
+                <span data-input="touch">{a.holdTouch}</span>
+              </>
+            )}
+          </p>
+        )}
         {shown === "result" && done && (
           <p data-part="atk-line">
             <span data-part="atk-per-case">
@@ -491,7 +505,7 @@ export function Attack({
             {a.best(formatTime(other.ms, { precision }))}
           </p>
         )}
-        {!phone && shown === "result" && again}
+        {!plates && shown === "result" && again}
       </div>
       {shown === "run" && pace === "one" && current ? (
         <ol data-part="atk-now" aria-label={a.cases}>
@@ -532,7 +546,7 @@ export function Attack({
           ))}
         </ol>
       )}
-      {phone && (
+      {plates && (
         <div data-part="tr-actions" data-look="plates">
           {shown === "result" ? (
             again

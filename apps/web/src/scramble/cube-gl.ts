@@ -15,6 +15,8 @@ export interface CubePalette {
   /** Each face's colour, as CSS has it and as bytes. */
   faces: Record<Face, { css: string; rgb: Rgb }>;
   body: { css: string; rgb: Rgb };
+  /** A sticker nothing is said of, as the flat pictures draw it. */
+  grey: { css: string; rgb: Rgb };
 }
 export interface CubeScene {
   size: number;
@@ -25,6 +27,8 @@ export interface CubeScene {
    * is drawn most of the way to the body's colour. In the order of `facelets`.
    */
   quiet?: readonly boolean[] | undefined;
+  /** The quiet stickers are grey: nothing is said of them at all. */
+  unsaid?: boolean | undefined;
   palette: CubePalette;
   /** The cube's attitude: model space to the eye's. */
   rotation: Mat3;
@@ -377,7 +381,7 @@ export function cubeGl(canvas: HTMLCanvasElement): CubeRenderer | null {
     const letters = scene.facelets.join("");
     const quiet = scene.quiet;
     const key = quiet
-      ? `${letters}|${quiet.map((q) => (q ? 1 : 0)).join("")}`
+      ? `${letters}|${scene.unsaid ? "x" : ""}${quiet.map((q) => (q ? 1 : 0)).join("")}`
       : letters;
     if (key !== painted || palette !== scene.palette) {
       facelets = letters;
@@ -387,7 +391,11 @@ export function cubeGl(canvas: HTMLCanvasElement): CubeRenderer | null {
       const body = scene.palette.body.rgb;
       for (let tile = 0; tile < scene.facelets.length; tile++) {
         const own = scene.palette.faces[scene.facelets[tile] as Face].rgb;
-        const rgb = quiet?.[tile] ? quietRgb(own, body) : own;
+        const rgb = !quiet?.[tile]
+          ? own
+          : scene.unsaid
+            ? scene.palette.grey.rgb
+            : quietRgb(own, body);
         const first = tiles[tile * 2] as number;
         const end = first + (tiles[tile * 2 + 1] as number);
         for (let vertex = first; vertex < end; vertex++) {

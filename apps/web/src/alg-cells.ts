@@ -30,6 +30,18 @@ export function cellsIn(
   return best;
 }
 
+/**
+ * Moves to a line for the set-up, which stands over the rows in their cells: theirs, or
+ * where that would leave one or two of its moves on a line, even lines of fewer cells.
+ */
+export function evenCells(n: number, cells: number): number {
+  const lonely = (each: number) => n > each && (n % each || each) <= 2;
+  if (!lonely(cells)) return cells;
+  const even = Math.ceil(n / Math.ceil(n / cells));
+  for (let each = even; each < cells; each++) if (!lonely(each)) return each;
+  return even;
+}
+
 /** What a letter of the moves' face takes, in ems. */
 const LETTER = 0.6;
 /** The gap after the longest name, in letters: the least there is, and with room to spare. */
@@ -44,7 +56,7 @@ const CELL_GAP = [0.55, 1.1] as const;
 export function useAlgCells(
   box: RefObject<HTMLElement | null>,
   table: Pick<AlgTable, "signs" | "rows" | "setups">,
-): CSSProperties {
+): CSSProperties & { "--cells": number } {
   const [{ cells, gap }, setCells] = useState({
     cells: 8,
     gap: CELL_GAP[0] as number,
@@ -80,5 +92,5 @@ export function useAlgCells(
   return {
     "--cells": cells,
     "--cell": `${table.signs + gap}ch`,
-  } as CSSProperties;
+  } as CSSProperties & { "--cells": number };
 }

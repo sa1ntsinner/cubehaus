@@ -11,7 +11,7 @@ import {
 // The mark "what cost time" on a solve (DESIGN.md section 7, *The mark*): one key right
 // after a solve, the same key again takes it off; one plate in the solve's window,
 // its only place on every platform; a quiet word under the time; the day's and the week's
-// marks in Today; and a bad F2L case put in Mine from the timer, as Algorithms puts it.
+// marks in Today; and a bad F2L case said to be Learning from the timer, as its page says it.
 
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`);
@@ -273,7 +273,7 @@ test("Today shows no marks line where no solve is marked", async ({ page }) => {
   await expect(part(page, "today-marks")).toHaveCount(0);
 });
 
-test("K opens the F2L cases; the keys pick one into Mine, and the timer is ready for the next solve", async ({
+test("K opens the F2L cases; the keys pick one to learn, and the timer is ready for the next solve", async ({
   page,
 }) => {
   await page.goto("/?state=goals-marks&now=2026-12-10T18:00&algorithms=1");
@@ -284,7 +284,7 @@ test("K opens the F2L cases; the keys pick one into Mine, and the timer is ready
   await expect(sheet).toBeVisible();
   const first = sheet.locator('[data-action="f2l-case"][data-index="0"]');
   await expect(first).toBeFocused();
-  // The seed has F2L 5 and F2L 27 in Mine (front right).
+  // The seed is learning F2L 5 and F2L 27 (front right).
   await expect(
     sheet.locator('[data-action="f2l-case"][data-mine]'),
   ).toHaveCount(2);
@@ -312,7 +312,7 @@ test("K opens the F2L cases; the keys pick one into Mine, and the timer is ready
   await page.keyboard.press("Enter");
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('[data-part="notice"]')).toContainText(
-    "F2L 13 is in Mine",
+    "Learning F2L 13",
   );
   // Back on the timer, Space starts the next solve.
   await keyboardSolve(page);
@@ -324,7 +324,7 @@ test("K opens the F2L cases; the keys pick one into Mine, and the timer is ready
   ).toHaveCount(3);
 });
 
-test("a tap on a case puts it in Mine and Algorithms shows it there; a case in Mine is taken out", async ({
+test("a tap on a case says Learning, and its set shows it so; a case being learnt is New again", async ({
   page,
 }) => {
   await enableAlgorithms(page);
@@ -350,8 +350,8 @@ test("a tap on a case puts it in Mine and Algorithms shows it there; a case in M
   const tile = page.locator(
     `[data-part="train-case-list"] li[data-case-id="${caseId}"]`,
   );
-  await expect(tile).toHaveAttribute("data-learning", "");
-  // From the timer again: the case shows in Mine, and a press takes it out.
+  await expect(tile.locator("button")).toHaveAccessibleName("F2L 3, Learning");
+  // From the timer again: the case shows as being learnt, and a press ends that.
   await page.goto("/");
   await expect(sessionButton(page)).toBeEnabled();
   await page.waitForTimeout(250);

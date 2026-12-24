@@ -1,6 +1,7 @@
 import { readComment, type SolveMark } from "@cubehaus/core";
 import { activityRows } from "./activity";
 import type { Db } from "./db";
+import { counted } from "./undone";
 
 /**
  * What the day's goals are counted from (apps/web goals/). Nothing here is stored for the
@@ -44,7 +45,7 @@ export function createGoalReader(db: Db) {
       });
     },
     /**
-     * Trainer attempts in the span, oldest first, with what says how each went; a Cross
+     * Trainer attempts in the span but the answers taken back, oldest first, with what says how each went; a Cross
      * attempt (`tr-cross`) with its `scramble` too, which keeps the lengths of the plan.
      */
     async attempts(from: number, to: number) {
@@ -61,7 +62,7 @@ export function createGoalReader(db: Db) {
         `SELECT set_id AS setId, case_id AS caseId, mode, missed, grade, at,
             CASE WHEN set_id = 'tr-cross' THEN scramble END AS scramble FROM trainer_attempt
           WHERE rowid IN (SELECT rowid FROM trainer_attempt INDEXED BY trainer_attempt_by_case
-            WHERE at >= ?1 AND at < ?2)
+            WHERE at >= ?1 AND at < ?2) AND ${counted}
           ORDER BY at, id`,
         [from, to],
       );

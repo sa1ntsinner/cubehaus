@@ -45,6 +45,13 @@ const primary = (page: Page) =>
 async function waitForRound(page: Page) {
   await page.waitForFunction(
     () => {
+      const set = document.querySelector('main[data-part="run"]');
+      if (set)
+        // A set opens on a case shown, on a try with the clock, or, for a step proved in
+        // the cross trainer and never tried here, on a try without it.
+        return !!set.querySelector(
+          '[data-action="case-try"], [data-action="case-start"], [data-action="case-done"]',
+        );
       const screen = document.querySelector('main[data-part="train"]');
       const task = screen?.querySelector('[data-part="tr-task"]');
       if (task) return task.getAttribute("data-phase") !== "loading";
@@ -138,9 +145,9 @@ const ROUNDS: [string, string, ((page: Page) => Promise<unknown>)[]][] = [
   [
     "x-cross",
     "#/trainers/xcross/practice",
-    [press('[data-action="tr-enter"]')],
+    [next, press('[data-action="tr-enter"]')],
   ],
-  ["x-cross shown", "#/trainers/xcross/practice", [next]],
+  ["x-cross shown", "#/trainers/xcross/practice", [next, next]],
   ["first pair", "#/trainers/pair/practice", [next]],
   [
     "f2l first",
@@ -159,8 +166,10 @@ const ROUNDS: [string, string, ((page: Page) => Promise<unknown>)[]][] = [
   ],
   ["pll on the cube", "#/trainers/pll/practice/cube", [next, next]],
   ["coll on the cube", "#/trainers/coll/practice", [next, next]],
-  ["pll drill", "#/train/pll/drill", [next, next]],
-  ["f2l drill", "#/train/f2l/drill", [next, next]],
+  ["a set of pll", "#/train/pll/drill", [next, next, next]],
+  ["a set of f2l", "#/train/f2l/drill", [next, next, next]],
+  ["an idea of f2l", "#/train/f2l/learn/i/join", [next, next, next]],
+  ["a step of the cross", "#/train/cross/drill/cross-3", [next, next, next]],
   ["pll in a row", "#/trainers/pll/practice/attack", [next, next]],
   ["slow turning", "#/trainers/slow/practice", [next, next]],
 ];
@@ -185,7 +194,9 @@ for (const size of [
         await toTimer(page);
         await go(page, hash);
         await waitForRound(page);
-        await expect(page.locator('main[data-part="train"]')).toBeVisible();
+        await expect(
+          page.locator('main:is([data-part="train"], [data-part="run"])'),
+        ).toBeVisible();
         for (let at = 0; at <= steps.length; at += 1) {
           if (at > 0) await steps[at - 1]?.(page);
           await settled(page);
@@ -224,7 +235,7 @@ for (const size of [
   { width: 320, height: 568 },
   { width: 390, height: 844 },
 ])
-  test(`a drilled F2L case is worked by its plate, and a drag over it starts nothing, at ${size.width} × ${size.height}`, async ({
+  test(`an F2L case is tried by its plate, and a drag over it starts nothing, at ${size.width} × ${size.height}`, async ({
     browser,
   }) => {
     const { context, page } = await phone(browser, size, { state: "session" });
@@ -234,8 +245,8 @@ for (const size of [
       .locator('[data-part="train-case-list"] > li button')
       .nth(4)
       .tap();
-    await action(page, "train-drill-case").tap();
-    const start = action(page, "tr-start");
+    await action(page, "case-try").tap();
+    const start = action(page, "case-start");
     await expect(start).toBeInViewport({ ratio: 1 });
     await drag(cdp, size, -160);
     await drag(cdp, size, 160);
@@ -276,7 +287,9 @@ test("whatever is taller than its room scrolls under a finger on the surface", a
     await next(page);
     await page.waitForTimeout(300);
     await next(page);
-    const room = page.locator('[data-part="tr-room"]');
+    // In the short set the clock runs now, and any touch stops it.
+    if (hash.endsWith("/drill")) await page.touchscreen.tap(240, 100);
+    const room = page.locator('[data-part="tr-room"], [data-part="run-room"]');
     await expect(room).toBeVisible();
     await page.waitForTimeout(400);
     const over = await room.evaluate(

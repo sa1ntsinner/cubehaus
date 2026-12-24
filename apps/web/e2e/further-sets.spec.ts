@@ -34,7 +34,8 @@ test("ZBLL comes a shape at a time: nothing of it before it is chosen", async ({
   await group(page, "pi").click();
   await expect(page).toHaveURL(/#\/train\/zbll\/learn\/pi$/);
   await expect(cases(page)).toHaveCount(72);
-  await expect(part(page, "train-group-name").nth(1)).toHaveText("Pi 1");
+  await expect(part(page, "part-title").locator("h1")).toHaveText("Pi");
+  await expect(part(page, "train-group-name").first()).toHaveText("Pi 1");
   await cases(page).nth(13).locator("button").first().click();
   await expect(part(page, "train-case").locator("h2")).toHaveText("Pi 2-2");
   await expect(action(page, "train-alg").first()).toBeVisible();
@@ -51,7 +52,6 @@ test("a VLS algorithm picked is remembered; each Back is one level", async ({
   await expect(cases(page)).toHaveCount(27);
   await cases(page).nth(2).locator("button").first().click();
   await expect(part(page, "train-case").locator("h2")).toHaveText("UB UL 3");
-  await expect(action(page, "train-setup")).toBeVisible();
   await expect(page.locator('[data-part="train-star"] > svg')).toHaveCount(1);
   const second = action(page, "train-alg").nth(1);
   const moves = (await second.getAttribute("data-value")) ?? "";
@@ -69,7 +69,7 @@ test("a VLS algorithm picked is remembered; each Back is one level", async ({
   await expect(page).toHaveURL(/#\/train\/vls\/learn$/);
   await expect(group(page, "none")).toBeVisible();
   await wayBack(page).click();
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveURL(/#\/trainers\/all$/);
 });
 
 test("the second block: one list by where the pair is, drilled with its own setups", async ({
@@ -78,16 +78,22 @@ test("the second block: one list by where the pair is, drilled with its own setu
   await start(page);
   await openSet(page, "sb");
   await expect(cases(page)).toHaveCount(65);
+  await expect(
+    cases(page).nth(60).locator('[data-part="case-behind"]'),
+  ).toBeVisible();
+  // The paste screen does not know this set: neither its list nor a case leads there.
+  await expect(action(page, "train-paste")).toHaveCount(0);
   await cases(page).nth(60).locator("button").first().click();
   const open = part(page, "train-case");
   await expect(open.locator("h2")).toHaveText("SB 61");
   // The edge lies at the bottom's back, out of sight: its sticker is drawn beside.
   await expect(open.locator('[data-part="case-behind"]')).toBeVisible();
-  // The paste screen does not know this set.
   await expect(action(page, "train-own-add")).toHaveCount(0);
-  await action(page, "train-drill-case").click();
-  await expect(page).toHaveURL(/#\/train\/sb\/drill\/c\/sb-/);
-  await expect(part(page, "train-picture").locator("svg")).toBeVisible();
+  await action(page, "case-try").click();
+  await expect(action(page, "train-setup")).toHaveAttribute("data-value", /\S/);
+  await expect(
+    open.locator('[data-part="case-stage"] svg').first(),
+  ).toBeVisible();
 });
 
 test("a link to a case finds its group, and opens over another open case", async ({

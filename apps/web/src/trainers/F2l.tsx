@@ -1,7 +1,7 @@
 import { loadBase, loadPairs, pairSets, ranked } from "@cubehaus/algs/base";
 import type { Face } from "@cubehaus/cube";
 import { cubeState } from "@cubehaus/cube";
-import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import { SLOTS, type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
 import {
   useCallback,
@@ -11,6 +11,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { Letters } from "../learn/Acts";
+import { type LearnWords, learnWords } from "../learn/words";
 import { Choice } from "../screens/Choice";
 import { Segmented } from "../screens/Segmented";
 import { F2lDrill } from "./F2lDrill";
@@ -25,6 +27,7 @@ import {
   isHand,
   isSlot,
   keyholeWin,
+  lostShown,
   nextAfter,
   type Option,
   openPosition,
@@ -36,13 +39,21 @@ import {
   styleOf,
   type Verdict,
   verdictOf,
+  waySaid,
 } from "./f2l-base";
 import { f2lAttempt, f2lOrderOf, LOG } from "./log";
 import { Player } from "./Player";
-import { Foot, Room, usePhone } from "./Round";
+import { Foot, Room, usePhone, useSideways } from "./Round";
 import type { F2lPart } from "./route";
 import { SetupRow } from "./Setup";
-import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
+import {
+  chance,
+  type TrainerProps,
+  useAttempts,
+  useF2lHolding,
+  useLearns,
+  useStored,
+} from "./shared";
 import "./f2l.css";
 
 /**
@@ -170,10 +181,8 @@ function F2lParts({
   const [picked, setPicked] = useState<Slot | "late" | null>(null);
   const [shown, setShown] = useState(false);
   const [round, setRound] = useState(0);
-  const holding = holdingWithBottom(
-    view.settings.holding,
-    holdingFaces(view.settings.holding).D as Face,
-  );
+  const holding = useF2lHolding(app, view);
+  const plain = useLearns(view) ?? false;
   const faces = holdingFaces(holding) as Record<Face, Face>;
   const style = styleOf(hand ?? "fast");
 
@@ -238,7 +247,7 @@ function F2lParts({
       if (!task || picked || task.ask.kind !== "first") return;
       const judged =
         slot === "late"
-          ? { verdict: "worse" as Verdict, lost: 0 }
+          ? { verdict: "worse" as Verdict }
           : verdictOf(ranking, slot);
       setPicked(slot);
       setShown(true);
@@ -250,7 +259,7 @@ function F2lParts({
             setup: task.setup,
             open: task.open,
             picked: slot === "late" ? "" : slot,
-            lost: Number.isFinite(judged.lost) ? judged.lost : 0,
+            lost: lostShown(ranking, slot),
             ms: performance.now() - task.shownAt,
             grade:
               slot === "late" || judged.verdict === "worse"
@@ -328,9 +337,12 @@ function F2lParts({
   };
 
   const phone = usePhone();
+  // Low as well as narrow: what comes next stands at the screen's foot.
+  const low = useSideways() || phone;
   const settings = (
     <Foot
       key="foot"
+      low
       label={t.setUp}
       figures={
         phone && part === "first" ? (
@@ -508,7 +520,7 @@ function F2lParts({
               held={task.setup}
               moves={
                 shown && best && task.ask.kind === "first"
-                  ? split(best.moves)
+                  ? split(waySaid(best.moves, plain))
                   : []
               }
               faces={faces}
@@ -520,7 +532,7 @@ function F2lParts({
               // After the answer the cube stands after the best pair; ← plays it back.
               startAt={
                 shown && best && task.ask.kind === "first"
-                  ? split(best.moves).length
+                  ? split(waySaid(best.moves, plain)).length
                   : 0
               }
             />
@@ -537,16 +549,20 @@ function F2lParts({
                 picked={picked}
                 t={t}
                 style={style}
+                plain={plain}
+                letters={
+                  learnWords[view.settings.language === "ru" ? "ru" : "en"]
+                }
               />
             )}
-            {!phone && action && <p>{action}</p>}
+            {!low && action && <p>{action}</p>}
             {!phone && part === "first" && (
               <OrderLine attempts={attempts} t={t} />
             )}
           </div>
         </div>
       </Room>
-      {phone && (
+      {(phone || (low && action)) && (
         <div data-part="tr-actions" data-look="plates">
           {action ?? slotMap}
         </div>
@@ -637,6 +653,8 @@ function Answer({
   picked,
   t,
   style,
+  plain,
+  letters,
 }: {
   task: Task;
   pairs: Pairs;
@@ -644,9 +662,19 @@ function Answer({
   picked: Slot | "late" | null;
   t: TrainerProps["t"];
   style: ReturnType<typeof styleOf>;
+  /** For a person who learns: no turn of the whole cube, and every letter told. */
+  plain: boolean;
+  letters: LearnWords;
 }) {
   const w = t.f2l;
   const ask = task.ask;
+  const told = (...ways: (string | undefined)[]) =>
+    plain && (
+      <Letters
+        moves={ways.flatMap((way) => split(waySaid(way ?? "", plain)))}
+        t={letters}
+      />
+    );
   if (ask.kind === "first") {
     const best = ranking[0];
     const judged =
@@ -665,7 +693,7 @@ function Answer({
           : judged?.verdict === "near"
             ? w.near
             : w.worse(lost);
-    const then = best ? nextAfter(pairs, task.state, best.slot) : null;
+    const then = best ? nextAfter(pairs, task.state, best) : null;
     return (
       <div data-part="f2l-answer">
         <p
@@ -678,26 +706,39 @@ function Answer({
           {ranking.map((option) => (
             <li
               key={option.slot}
-              data-picked={option.slot === picked ? "" : undefined}
+              // The way the cube over it has played; the person's own is said in words.
+              data-picked={option === best ? "" : undefined}
             >
               <span data-part="f2l-order-slot">{option.slot}</span>
-              <span data-part="f2l-moves">{option.moves}</span>
+              <span data-part="f2l-moves">{waySaid(option.moves, plain)}</span>
               <span data-part="f2l-cost">
                 {w.seconds(secondsText(option.cost, digits))}
               </span>
-              {extras(option, w).length > 0 && (
-                <span data-part="f2l-why">{extras(option, w).join(", ")}</span>
-              )}
+              <span data-part="f2l-why">
+                {[
+                  ...extras(
+                    option,
+                    w,
+                    plain
+                      ? split(waySaid(option.moves, plain)).length
+                      : option.reasons.stm,
+                  ),
+                  ...(option.slot === picked && option !== best
+                    ? [w.yours]
+                    : []),
+                ].join(", ")}
+              </span>
             </li>
           ))}
         </ol>
+        {told(...ranking.map((option) => option.moves), then?.follow)}
         {then && (
           <p data-part="f2l-then">
             {w.follow(best?.slot ?? "", then.next, then.setup)}
             {then.follow && (
               <>
                 {": "}
-                <span data-part="f2l-moves">{then.follow}</span>
+                <span data-part="f2l-moves">{waySaid(then.follow, plain)}</span>
               </>
             )}
           </p>
@@ -714,14 +755,30 @@ function Answer({
         : (0).toFixed(digits);
     return (
       <div data-part="f2l-answer">
-        {found.best && (
-          <p data-part="f2l-line">
-            <span data-part="f2l-moves">{found.best.moves}</span>
-            <span data-part="f2l-cost">
-              {w.seconds(secondsText(found.best.cost, digits))}
-            </span>
-          </p>
-        )}
+        <div data-part="f2l-compare">
+          {[
+            {
+              label: w.plain,
+              way: found.saved > 0 ? found.plain : null,
+            },
+            {
+              label: found.best?.requires.length ? w.freeWay : w.plain,
+              way: found.best,
+            },
+          ].map(
+            ({ label, way }) =>
+              way && (
+                <div key={way.moves} data-part="f2l-side-by-side">
+                  <span data-part="f2l-label">{label}</span>
+                  <span data-part="f2l-moves">{waySaid(way.moves, plain)}</span>
+                  <span data-part="f2l-cost">
+                    {w.seconds(secondsText(way.cost, digits))}
+                  </span>
+                </div>
+              ),
+          )}
+        </div>
+        {told(found.best?.moves, found.saved > 0 ? found.plain?.moves : "")}
         <p data-part="f2l-saves">
           {found.movesSaved > 0 && comparable(found.saved)
             ? w.saves(found.movesSaved, "0")
@@ -731,15 +788,6 @@ function Answer({
                 ? w.saves(found.movesSaved, saved)
                 : w.same}
         </p>
-        {found.plain && found.saved > 0 && (
-          <p data-part="f2l-line" data-plain="">
-            <span data-part="f2l-label">{w.plain}</span>
-            <span data-part="f2l-moves">{found.plain.moves}</span>
-            <span data-part="f2l-cost">
-              {w.seconds(secondsText(found.plain.cost, digits))}
-            </span>
-          </p>
-        )}
       </div>
     );
   }
@@ -781,7 +829,7 @@ function Answer({
           <div key={label as string} data-part="f2l-side-by-side">
             <span data-part="f2l-label">{label as string}</span>
             <span data-part="f2l-moves">
-              {(side as { moves: string }).moves}
+              {waySaid((side as { moves: string }).moves, plain)}
             </span>
             <span data-part="f2l-cost">
               {w.seconds(
@@ -791,6 +839,7 @@ function Answer({
           </div>
         ))}
       </div>
+      {told(pair.plain.moves, pair.other.moves)}
       <p data-part="f2l-saves">
         {comparable(pair.saved)
           ? w.close
@@ -802,9 +851,9 @@ function Answer({
   );
 }
 
-function extras(option: Option, w: TrainerProps["t"]["f2l"]) {
-  const list: string[] = [w.moves(option.reasons.stm)];
-  if (option.requires.length > 0) list.push(w.uses(option.requires.join(" ")));
+function extras(option: Option, w: TrainerProps["t"]["f2l"], turns: number) {
+  const list: string[] = [w.moves(turns)];
+  if (option.requires.length > 0) list.push(w.uses(option.requires));
   if (option.pseudo) list.push(w.pseudo);
   return list;
 }

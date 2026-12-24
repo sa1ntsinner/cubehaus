@@ -114,6 +114,21 @@ main[data-part="train"]:has(
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
+/* Before there is a time: what is done and how it starts, as under a drill's scramble. */
+[data-part="atk-how"] {
+  display: grid;
+  justify-items: center;
+  gap: var(--s1);
+  margin: 0;
+  font: 400 calc(15px * var(--ts, 1)) / 1.4 var(--font-ui);
+  text-align: center;
+  text-wrap: balance;
+  color: var(--dim);
+}
+:root[data-keys] [data-part="atk-how"] [data-input="touch"],
+:root:not([data-keys]) [data-part="atk-how"] [data-input="keys"] {
+  display: none;
+}
 [data-part="atk-record"] {
   color: var(--pb);
 }
@@ -316,6 +331,19 @@ main[data-part="train"] [data-part="atk-next"] [data-part="case-diagram"] {
   /* A result takes the left half whole; the choices come back with Again. */
   [data-trainer="attack"][data-shown="result"] > [data-part="atk-controls"] {
     display: none;
+  }
+}
+
+/* Wider ones have the choices there too: they and the start share the line. */
+@media (min-width: 700px) and (max-height: 499px) and (orientation: landscape) {
+  main[data-part="train"]
+    > [data-trainer="attack"][data-trainer][data-part="tr-task"][data-shown="wait"] {
+    & > [data-part="tr-actions"][data-look="plates"] {
+      justify-self: end;
+    }
+    & > [data-part="atk-controls"] {
+      justify-self: start;
+    }
   }
 }
 

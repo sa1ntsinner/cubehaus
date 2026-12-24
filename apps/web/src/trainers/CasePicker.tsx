@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { keepFocusInside } from "../input/tab-loop";
+import { KNOWS, type Know, type Knowledge } from "../learn/know";
 import { matchPair } from "../pair-search";
 import { Back } from "../screens/Back";
 import "../design/sheet.css";
@@ -39,14 +40,6 @@ export type PickGroup = {
     cards: readonly PickCase[];
   }[];
 };
-export type CaseState = "new" | "learning" | "weak" | "known";
-export const CASE_STATES: readonly CaseState[] = [
-  "new",
-  "learning",
-  "weak",
-  "known",
-];
-
 export type PickerWords = {
   cases: string;
   count: (chosen: number, total: number) => string;
@@ -58,7 +51,7 @@ export type PickerWords = {
   emptyHint: string;
   only: string;
   allCases: string;
-  states: Record<CaseState, string>;
+  states: Record<Know, string>;
   show: string;
   hide: string;
 };
@@ -90,31 +83,6 @@ export function groupsOf<
     });
   }
   return [...groups.values()];
-}
-
-/**
- * A case's state from its own attempts, oldest first: none is new; a miss as the last is
- * weak; three right in a row to the last is known; anything else is being learnt.
- */
-export function caseStates(
-  attempts: readonly { caseId: string; grade: string; missed?: boolean }[],
-): Map<string, CaseState> {
-  const runs = new Map<string, { good: number; last: "good" | "miss" }>();
-  for (const attempt of attempts) {
-    const miss = attempt.missed === true || attempt.grade === "again";
-    const was = runs.get(attempt.caseId);
-    runs.set(attempt.caseId, {
-      good: miss ? 0 : (was?.good ?? 0) + 1,
-      last: miss ? "miss" : "good",
-    });
-  }
-  const states = new Map<string, CaseState>();
-  for (const [id, run] of runs)
-    states.set(
-      id,
-      run.last === "miss" ? "weak" : run.good >= 3 ? "known" : "learning",
-    );
-  return states;
 }
 
 /**
@@ -157,7 +125,7 @@ export function writePick(
 export function CasePicker({
   groups,
   chosen,
-  states,
+  know,
   words,
   back,
   title,
@@ -165,7 +133,8 @@ export function CasePicker({
 }: {
   groups: readonly PickGroup[];
   chosen: ReadonlySet<string>;
-  states: ReadonlyMap<string, CaseState>;
+  /** How well each is known, as on its part's own page (learn/know.ts). */
+  know: Pick<Knowledge, "of">;
   words: PickerWords;
   /** The way back's words: the trainer it belongs to. */
   back: string;
@@ -205,7 +174,7 @@ export function CasePicker({
         <PickerSheet
           groups={groups}
           chosen={chosen}
-          states={states}
+          know={know}
           words={words}
           back={back}
           title={title}
@@ -284,7 +253,7 @@ const CardPicture = memo(function CardPicture({
 export function PickerSheet({
   groups,
   chosen: stored,
-  states,
+  know,
   words,
   back,
   title,
@@ -295,7 +264,8 @@ export function PickerSheet({
 }: {
   groups: readonly PickGroup[];
   chosen: ReadonlySet<string>;
-  states: ReadonlyMap<string, CaseState>;
+  /** How well each is known, as on its part's own page (learn/know.ts). */
+  know: Pick<Knowledge, "of">;
   words: PickerWords;
   back: string;
   title: string;
@@ -327,7 +297,7 @@ export function PickerSheet({
     sheet.current?.focus({ preventScroll: true });
   }, []);
   const every = groups.flatMap((g) => g.cases.map((c) => c.id));
-  const stateOf = (id: string) => states.get(id) ?? "new";
+  const stateOf = (id: string) => know.of(id);
   // The states count and choose within the groups in the drill (the slots or sets with
   // a case chosen), not across every group listed.
   const scope = groups
@@ -417,7 +387,7 @@ export function PickerSheet({
           >
             {words.none}
           </button>
-          {CASE_STATES.map((state) => {
+          {KNOWS.map((state) => {
             const ids = scope.filter((id) => stateOf(id) === state);
             return ids.length === 0 ? null : (
               <button

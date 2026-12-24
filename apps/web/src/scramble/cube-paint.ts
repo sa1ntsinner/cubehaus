@@ -83,7 +83,7 @@ function paint(
   height: number,
   scene: CubeScene,
 ): void {
-  const { size, facelets, palette, rotation, turn, quiet } = scene;
+  const { size, facelets, palette, rotation, turn, quiet, unsaid } = scene;
   ctx.clearRect(0, 0, width, height);
   const unit = Math.min(width, height) / 2 / FIT;
   const project = (point: Vec): [number, number] => {
@@ -190,7 +190,9 @@ function paint(
         const colour = !own
           ? body
           : quiet?.[index]
-            ? `rgb(${quietRgb(own.rgb, palette.body.rgb).join(" ")})`
+            ? unsaid
+              ? palette.grey.css
+              : `rgb(${quietRgb(own.rgb, palette.body.rgb).join(" ")})`
             : own.css;
         fill(sticker.outline.map(spin), colour);
         if (shade > 0.005) {

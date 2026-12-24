@@ -9,7 +9,7 @@ import {
 } from "@cubehaus/algs/base";
 import type { Face } from "@cubehaus/cube";
 import { cubeState } from "@cubehaus/cube";
-import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import { type Slot, slotCorner, slotEdge } from "@cubehaus/cube/pieces";
 import {
   useCallback,
@@ -21,16 +21,16 @@ import {
 } from "react";
 import { readAlgChoices } from "../db/alg-choices";
 import { pairPreview, pairRow, pairRows } from "../f2l-cards";
+import { holdWords, Letters } from "../learn/Acts";
+import { addUp } from "../learn/case-moves";
+import { knowledge } from "../learn/know";
+import { readSets, setHolds } from "../learn/read";
+import { learnWords } from "../learn/words";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
 import { Chevron } from "../screens/Chevron";
 import { Choice } from "../screens/Choice";
-import {
-  CasePicker,
-  caseStates,
-  type PickGroup,
-  readPick,
-  writePick,
-} from "./CasePicker";
+import { FAMILIES } from "../train-state";
+import { CasePicker, type PickGroup, readPick, writePick } from "./CasePicker";
 import {
   alignSetup,
   decodeDrill,
@@ -50,13 +50,21 @@ import {
   SLOT_ORDER,
   secondsText,
   styleOf,
+  waySaid,
 } from "./f2l-base";
 import { f2lAttempt, LOG } from "./log";
 import { Player } from "./Player";
 import { pairGroups } from "./pair-picker";
 import { pairPicture } from "./pair-picture";
-import { Foot, giveKeysBack, Room, usePhone } from "./Round";
-import { chance, type TrainerProps, useAttempts, useStored } from "./shared";
+import { Foot, giveKeysBack, Room, usePhone, useSideways } from "./Round";
+import {
+  chance,
+  type TrainerProps,
+  useAttempts,
+  useF2lHolding,
+  useLearns,
+  useStored,
+} from "./shared";
 import { visitCubeCase } from "./trainers-return";
 import "./f2l.css";
 
@@ -82,7 +90,7 @@ const GROUP_NAMES: Record<string, string> = {
   zbls: "ZBLS",
 };
 
-type Item = {
+export type Item = {
   id: string;
   group: string;
   label: string;
@@ -106,7 +114,7 @@ let itemsLoad: Promise<{
   items: Map<string, Item>;
 }> | null = null;
 /** Every case of every group, read once: the four slots, LS and the layer sets. */
-function loadItems() {
+export function loadItems() {
   itemsLoad ??= (async () => {
     const groups: PickGroup[] = [];
     const items = new Map<string, Item>();
@@ -182,24 +190,30 @@ const U_AFTER = ["", "U", "U2", "U'"] as const;
 const pickOf = <T,>(list: readonly T[]) =>
   list[Math.floor(chance() * list.length) % list.length] as T;
 
+/** Two turns of one side in a row are written as the one they are. */
+const oneTurnEach = (...moves: string[]) =>
+  addUp(moves.join(" ").split(" ").filter(Boolean)).join(" ");
+
 /** The case set up from solved: a slot's case as the pair trainer builds it, a last slot one as its best way undone, turned on U. */
-function setUp(item: Item, style: Style, turn: string): Position | null {
+export function setUp(
+  item: Item,
+  style: Style,
+  turn: string,
+  plain = false,
+): Position | null {
   const best = item.ways(style)[0] ?? item.ways("fast")[0];
   if (!best) return null;
+  const moves = waySaid(best.moves, plain);
   // Turned on U after it, so a case met again is met from another side.
 
   if (SLOT_ORDER.includes(item.group as Slot)) {
     // The slots the way goes through stand open, as the case has them.
-    const at = casePosition(item.slot, best.moves, [], chance);
+    const at = casePosition(item.slot, moves, [], chance);
     const open = [...new Set([item.slot, ...best.variant.requires])];
-    const setup = [at.setup, turn].filter(Boolean).join(" ");
+    const setup = oneTurnEach(at.setup, turn);
     return { ...at, setup, state: cubeState(3, setup), open };
   }
-  const setup = [inverse(best.moves), turn]
-    .join(" ")
-    .split(" ")
-    .filter(Boolean)
-    .join(" ");
+  const setup = oneTurnEach(inverse(moves), turn);
   return { setup, state: cubeState(3, setup), open: [item.slot] };
 }
 
@@ -250,10 +264,8 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   const loadedScope = useRef("");
 
   const style = styleOf(hand ?? "fast");
-  const holding = holdingWithBottom(
-    view.settings.holding,
-    holdingFaces(view.settings.holding).D as Face,
-  );
+  const holding = useF2lHolding(app, view);
+  const plain = useLearns(view);
   const faces = useMemo(
     () => holdingFaces(holding) as Record<Face, Face>,
     [holding],
@@ -316,16 +328,34 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
         .map((a) => ({ ...a, caseId: a.caseId.slice("cases:".length) })),
     [attempts],
   );
-  const states = useMemo(() => caseStates(own), [own]);
-  const statesRef = useRef(states);
-  statesRef.current = states;
+  // How well each is known, over every place it is tried in (learn/read.ts).
+  const [know, setKnow] = useState(() => knowledge([]));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again after each attempt of its own.
+  useEffect(() => {
+    let stale = false;
+    void readSets(app, view, FAMILIES.f2l.members).then((sets) => {
+      const all = [...sets.values()];
+      const mine = knowledge(own);
+      if (!stale)
+        setKnow({
+          ...mine,
+          of: (id) =>
+            (all.find(({ set }) => setHolds(set, id))?.know ?? mine).of(id),
+        });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [own]);
+  const knowRef = useRef(know);
+  knowRef.current = know;
   const lastId = useRef<string | null>(null);
   const chosenRef = useRef(chosen);
   chosenRef.current = chosen;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks for the next case; a new choice of cases does too.
   useEffect(() => {
-    if (!loaded || !hand || !pickText) return;
+    if (!loaded || !hand || !pickText || plain === null) return;
     const ids = [...chosenRef.current].filter((id) => loaded.items.has(id));
     if (ids.length === 0) return;
     const day = new Date().setHours(0, 0, 0, 0);
@@ -353,14 +383,16 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     const last = lastId.current;
     const fresh =
       available.length > 1 ? available.filter((id) => id !== last) : available;
-    const weak = fresh.filter((id) => statesRef.current.get(id) === "weak");
+    const missed = fresh.filter(
+      (id) => knowRef.current.memory(id)?.lastWrong === true,
+    );
     for (let tries = 0; tries < 10; tries++) {
       const id =
         delayed.next ??
-        (weak.length > 0 && chance() < 0.33 ? pickOf(weak) : pickOf(fresh));
+        (missed.length > 0 && chance() < 0.33 ? pickOf(missed) : pickOf(fresh));
       const item = loaded.items.get(id) as Item;
       const turn = restored ? (U_AFTER[restored.auf] ?? "") : pickOf(U_AFTER);
-      const position = setUp(item, style, turn);
+      const position = setUp(item, style, turn, plain);
       if (!position) continue;
       lastId.current = id;
       if (!temporary)
@@ -387,7 +419,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
       setShown(false);
       return;
     }
-  }, [loaded, hand, style, round, pickText, scope, temporary]);
+  }, [loaded, hand, style, round, pickText, scope, temporary, plain]);
 
   const ways = useMemo(() => {
     if (!task) return [];
@@ -398,8 +430,11 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
     const available = ranked.length ? ranked : item.ways("fast");
     return preferVariant(available, preferred)
       .slice(0, 3)
-      .map((way) => ({ ...way, moves: alignSetup(way.moves, task.turn) }));
-  }, [task, style, choices]);
+      .map((way) => ({
+        ...way,
+        moves: alignSetup(waySaid(way.moves, plain === true), task.turn),
+      }));
+  }, [task, style, choices, plain]);
   const revealedAt = useRef<number | null>(null);
   const graded = useRef<Task | null>(null);
   const reveal = useCallback(() => {
@@ -465,11 +500,14 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
   }, [shown, grade, reveal]);
 
   const phone = usePhone();
+  // Low as well as narrow: what comes next stands at the screen's foot.
+  const low = useSideways() || phone;
   // One foot, before the first case as after it: without the key it was built anew as the
   // case came, and the case list opened meanwhile closed under the person's hand.
   const settings = (
     <Foot
       key="foot"
+      low
       label={t.setUp}
       lead={[
         loaded
@@ -479,7 +517,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
                 <CasePicker
                   groups={displayGroups}
                   chosen={chosen}
-                  states={states}
+                  know={know}
                   words={t.picker}
                   back={t.tabs.f2l}
                   title={t.tabs.f2l}
@@ -602,10 +640,28 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
               ) : shown ? (
                 task.item.label
               ) : (
-                w.askKey
+                w.askCase
               )}
             </h2>
+            {/* The pictures are right for one hold only, so it is said, as in a lesson. */}
+            {!shown && (
+              <p data-part="f2l-hold">
+                {holdWords(
+                  holding,
+                  learnWords[view.settings.language === "ru" ? "ru" : "en"],
+                )}
+              </p>
+            )}
             <p data-part="f2l-scramble">{task.setup}</p>
+            {plain && (
+              <Letters
+                moves={[task.setup, shown ? (ways[0]?.moves ?? "") : ""]
+                  .join(" ")
+                  .split(" ")
+                  .filter(Boolean)}
+                t={learnWords[view.settings.language === "ru" ? "ru" : "en"]}
+              />
+            )}
             {shown ? (
               <div data-part="f2l-answer">
                 {group !== task.item.label && (
@@ -621,7 +677,7 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
                     </li>
                   ))}
                 </ol>
-                {!phone && <p data-part="f2l-grades">{grades}</p>}
+                {!low && <p data-part="f2l-grades">{grades}</p>}
                 {ways.length > 1 && (
                   <div data-part="f2l-alternates">
                     <button
@@ -650,12 +706,12 @@ export function F2lDrill({ app, view, t }: TrainerProps) {
                 )}
               </div>
             ) : (
-              !phone && <p>{show}</p>
+              !low && <p>{show}</p>
             )}
           </div>
         </div>
       </Room>
-      {phone && (
+      {low && (
         <div data-part="tr-actions" data-look="plates">
           {shown ? grades : show}
         </div>

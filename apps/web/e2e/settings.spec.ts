@@ -320,8 +320,10 @@ test("minimal toolbar keeps Sessions and Settings and can be reversed", async ({
   await toggle.click();
   await action(page, "settings-back").click();
   await action(page, "settings-close").click();
-  for (const target of ["progress", "today", "settings"])
+  for (const target of ["trainers", "progress", "settings"])
     await expect(action(page, target)).toBeVisible();
+  // Today's picture is for a person with a plan.
+  await expect(action(page, "today")).toHaveCount(0);
 });
 test.describe("small touch toolbar", () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 568 } });
@@ -329,7 +331,9 @@ test.describe("small touch toolbar", () => {
     await page.goto("/?algorithms=1");
     await expect(sessionButton(page)).toBeVisible();
     await expect(action(page, "trainers")).toBeVisible();
-    await action(page, "today").tap();
+    await action(page, "trainers").tap();
+    await action(page, "practice-find").tap();
+    await page.locator('[data-entry="today"]').tap();
     await expect(page).toHaveURL(/#\/today$/);
   });
 });
@@ -349,22 +353,16 @@ test("hidden shortcuts and 3×3 sets stay hidden after reload and remain availab
   await page.reload();
   await expect(sessionButton(page)).toBeEnabled();
   await expect(action(page, "today")).toHaveCount(0);
-  await action(page, "train").click();
-  await expect(page).toHaveURL(/#\/train\/coll\/learn$/);
-  await action(page, "train-set-open").click();
-  const sets = page.locator('[data-part="train-set-group"]').first();
-  await expect(sets.locator('[data-set="coll"]')).toBeVisible();
-  await expect(sets.locator('[data-set="pll"]')).toHaveCount(0);
-  await expect(sets.locator('[data-set="oll"]')).toHaveCount(0);
-  await page.goto("/#/trainers");
-  await expect(action(page, "trainer").first()).toBeVisible();
-  await expect(
-    page.locator(
-      '[data-action="trainer"]:is([data-trainer="oll"],[data-trainer="pll"])',
-    ),
-  ).toHaveCount(0);
+  await action(page, "trainers").click();
+  const parts = page.locator("[data-solve-part]");
+  await expect(parts).toHaveCount(2);
+  await expect(page.locator('[data-solve-part="pll"]')).toHaveCount(0);
+  await action(page, "practice-find").click();
+  await expect(page.locator('[data-entry="coll"]')).toBeVisible();
+  for (const section of ["pll", "oll"])
+    await expect(page.locator(`[data-section="${section}"]`)).toHaveCount(0);
   await page.goto("/#/train/oll/learn");
-  await expect(action(page, "train-set-open")).toHaveText("OLL");
+  await expect(page.locator('[data-part="part-title"] h1')).toHaveText("OLL");
   await page.goto("/#/settings/look/shown");
   await page.locator("#setting-menu-pll").click();
   await expect(page.locator("#setting-menu-pll")).toHaveAttribute(

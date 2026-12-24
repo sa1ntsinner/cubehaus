@@ -159,13 +159,16 @@ const en = {
   // Many algorithms pasted at once, each sorted into its case (paste/Paste.tsx).
   paste: {
     title: "Paste algorithms",
+    /** Opened from a case, by its "Add your own…". */
+    ownTitle: "Your own algorithm",
     open: "Paste algorithms",
     field: "Algorithms, one per line",
     placeholder: "One algorithm per line",
     read: "Preview",
     reading: (read: number, total: number) =>
       `Reading line ${read} of ${total}`,
-    forCase: (name: string) => `For ${name}`,
+    /** A line that solves another case than the one the page was opened for. */
+    notFor: (name: string) => `not ${name}`,
     lines: (n: number) => `${n} ${n === 1 ? "line" : "lines"}`,
     picked: (n: number) => `${n} ticked`,
     seconds: (s: string) => `${s} s`,
@@ -358,7 +361,6 @@ const en = {
   /** The timer's own figures are the open session's; Progress and the profile show the best of all. */
   sessionBest: (average?: string) =>
     average ? `session best ${average}` : "session best",
-  sessionMean: "session mean",
   mean: "mean",
   single: "single",
   ao5: "ao5",
@@ -398,8 +400,7 @@ const en = {
     caseTitle: "Choose an F2L case",
     today: "Today",
     week: "This week",
-    added: (name: string) => `${name} is in Mine`,
-    removed: (name: string) => `${name} taken out of Mine`,
+    added: (name: string) => `Learning ${name}`,
   },
   undoReconstruction: "Change reconstruction",
   undoSolve: "Delete solve",
@@ -421,9 +422,6 @@ const en = {
     // The phone app: a long press on a set's word, for the Home Screen widget.
     widgetShow: "Show in widget",
     widgetRemove: "Remove from widget",
-    // The narrowest phone: the sets' list opened from the open set's word.
-    sets: "Sets",
-    modes: { learn: "Learn", drill: "Drill", review: "Review" },
     // The drill's foot: which cases, and the panel of what is set once.
     pool: "Cases",
     drawn: "Which",
@@ -432,27 +430,10 @@ const en = {
     recognised: "Recognised",
     setUp: "Set up",
     shownBy: "Shown as",
+    picture: "Picture",
+    scramble: "Scramble",
     splitLong: "Time recognition",
     open: "Open",
-    // What the drills hold: the choice over the list, and a case's own toggle.
-    inDrills: "In drills",
-    held: {
-      all: "In drills: all",
-      two: "In drills: 2-look",
-      own: "In drills: mine",
-      none: "In drills: none",
-    },
-    heldLong: {
-      all: "All cases",
-      two: "2-look",
-      own: "The ones ticked",
-      none: "None",
-    },
-    all: "All",
-    twoLook: "2-look",
-    // The other puzzle, one word at the bar's far end.
-    // The puzzle choice at the bar's far end, in the short labels the switcher uses.
-    puzzle: "Puzzle",
     // The trainers (section 14c): the name of their picture in the timer's row.
     trainers: "Practice",
     puzzles: {
@@ -489,34 +470,8 @@ const en = {
       "oh-pll": { left: "left", right: "right" },
       "oh-oll": { left: "left", right: "right" },
     },
-    members: {
-      oll: {
-        oll: "Orient the top layer",
-        ollcp: "Orient the top layer and place its corners",
-      },
-      coll: {
-        coll: "Top corners over the first two layers, edges oriented",
-        cmll: "Top corners over two side blocks",
-      },
-      ls: {
-        right: "Last pair in with R U' R'",
-        front: "Last pair in with F' U F",
-      },
-      "two-cll": {
-        solved: "Bottom solved",
-        adj: "Bottom corners swapped side by side",
-        diag: "Bottom corners swapped across",
-        anti: "Bottom corners swapped across, solved with CLL",
-      },
-      "oh-pll": {
-        left: "Algorithms for the left hand",
-        right: "The same in the mirror, for the right hand",
-      },
-      "oh-oll": {
-        left: "Algorithms for the left hand",
-        right: "The same in the mirror, for the right hand",
-      },
-    },
+    /** One-handed sets, after their name. */
+    hands: { left: "left hand", right: "right hand" },
     // OLLCP's group with nothing to orient, and its cases (`Skip 1`).
     skip: "Skip",
     // VLS's group with no top edge up yet, and its cases (`No edges 5`).
@@ -537,44 +492,16 @@ const en = {
       AS: "Keep Antisune and finish with PLL: COLL gains little here. If you learn one case, take AS 4. Learn the rest later, as ZBLL.",
       worth: "If you learn one COLL case of this shape, take this one.",
     },
-    // The 3×3's longer sets, after the ones most people learn.
-    further: "3×3 advanced",
-    add: "Add to drills",
-    remove: "Remove from drills",
-    // The case page's primary, and the drill it opens: its case named, the way on.
-    drillCase: "Drill case",
-    drillingCase: (name: string) => `Drilling ${name}`,
+    drillingCase: (name: string) => `Practising ${name}`,
     drillPool: "All cases",
     moves: (n: number) => `${n} ${n === 1 ? "move" : "moves"}`,
-    picture: "Picture",
-    scramble: "Scramble",
-    nothing: "Choose cases in Learn.",
-    drillAll: "Drill all",
-    mine: "Mine",
+    nothing: "No cases here yet.",
+    drillAll: "Practise all",
+    mine: "Learning, known",
     everyCase: "All",
-    noWeak: "Nothing to review yet.",
-    // What Review holds today, said once before its first case.
-    today: ({
-      due,
-      slow,
-      missed,
-    }: {
-      due: number;
-      slow: number;
-      missed: number;
-    }) =>
-      [
-        due > 0 && `${due} due`,
-        slow > 0 && `${slow} slow`,
-        missed > 0 && `${missed} often missed`,
-      ]
-        .filter(Boolean)
-        .join(", "),
     noAlg: "No algorithm yet.",
     // The algorithm list's last line, and the person's own algorithms in it.
     addOwn: "Add your own…",
-    catalogue: "Default",
-    own: "yours",
     // On each of the person's own lines in the list, and the line left after it.
     removeOwn: "Remove",
     moreAlgs: (n: number) => `${n} more`,
@@ -591,18 +518,12 @@ const en = {
     usual: "median",
     next: "Next",
     missed: "Missed",
-    // The sitting so far, under the time before a hold (drill-session.ts).
-    session: (n: number, mean: string | null) =>
-      `${n} this sitting${mean === null ? "" : ` · mean ${mean}`}`,
-    slowest: "slowest",
     repeatSlow: "Repeat slow",
     repeating: (n: number) => `${n} slow ${n === 1 ? "one" : "ones"} to go`,
-    back: "Cases",
     // A quiet choice at the drill's foot: the first press marks the case recognised.
     holdKey: "Hold Space, release to start",
     holdTouch: "Hold, then lift to start",
-    split: "Split",
-    execution: "execution",
+    firstScramble: "Scramble a solved cube, then solve the case it comes to",
     splitHint: {
       pictureKey: "Space when you know the case, again to stop",
       pictureTouch: "Tap when you know the case, again to stop",
@@ -651,7 +572,7 @@ const en = {
     needs: (n: number) => `An average needs ${n} solves.`,
     trendNeeds: (n: number) => `The trend line needs ${n} solves.`,
     /** Under the average of a session that is mostly drills. */
-    drills: "Solves on drill scrambles. Personal bests leave them out.",
+    drills: "Solves on practice scrambles. Personal bests leave them out.",
     colours: "By cross colour",
     colourNeeds: (n: number) => `An average needs ${n} solves of the colour`,
     none: "Times show here after the first solve.",
@@ -886,7 +807,7 @@ const en = {
       n === 0
         ? `${set}, no case picked`
         : `${set}, ${n} ${n === 1 ? "case" : "cases"}`,
-    line: "Drill",
+    line: "Practice",
     change: "Change",
     find: "Find a case",
     all: "All",
@@ -922,7 +843,7 @@ const en = {
     lineLabel: "Shortest cross by colour",
     alwaysShown: "Cross lengths stay on while the app sets the cross colour",
     /** V outside a cross drill: why nothing came. */
-    solutionDrill: "The cross solution comes with a cross drill",
+    solutionDrill: "The cross solution shows in cross practice",
     // Said once when the plan changes: a block of the colour furthest behind begins, or
     // every colour is close enough to the best to mix.
     nextBlock: (cross: string) => `Next 12: ${cross}`,
@@ -1044,6 +965,8 @@ const en = {
         "Comment",
         "Scramble",
         "Sessions",
+        "Weak cases",
+        "Another case",
       ] as readonly string[],
     },
     deleted: "Deleted.",
@@ -1074,7 +997,6 @@ const en = {
       "row-left": "Swipe a time in the list left to delete it",
       session: "Swipe the session name for the next session",
       drill: "Swipe left for the next case, right for missed",
-      learn: "Swipe a case to add it to drills or remove it",
     },
     /** The rows of the list: what to do, what it does. */
     list: [
@@ -1101,12 +1023,21 @@ const en = {
       scramble: "Scramble",
       list: "Solve list",
       session: "Session name",
-      algorithms: "Algorithms",
+      algorithms: "Practice",
     },
+    /** The hold on the timer's Practice, with a mouse. */
+    practiceClick: [
+      "The three worst cases",
+      "Right-click Practice on the timer",
+    ] as readonly [string, string],
     algorithms: [
-      ["Algorithms: swipe ← after a case", "Next case"],
-      ["Algorithms: swipe → after a case", "Missed"],
-      ["Algorithms: swipe a case in Learn", "Add to drills or remove"],
+      [
+        "Hold the Practice picture under the timer",
+        "Your three worst cases, or the next step",
+      ],
+      ["Swipe an open case ← →", "The next case or the one before"],
+      ["Solve: swipe ← after a case", "Next case"],
+      ["Solve: swipe → after a case", "Missed"],
     ] as readonly (readonly [string, string])[],
   },
   switcher: {
@@ -1438,7 +1369,7 @@ const en = {
     smartCube: "Smart cube",
     trainerMenus: { more: "More sets", slow: "Metronome" },
     minimalToolbar: "Timer only",
-    algorithmsRow: "Algorithms and trainers",
+    algorithmsRow: "Sets and exercises",
     /** What to show: the headings of its three groups. */
     shownGroups: {
       buttons: "Buttons under the timer",
@@ -1693,13 +1624,14 @@ const ru: Text = {
   },
   paste: {
     title: "Вставить алгоритмы",
+    ownTitle: "Свой алгоритм",
     open: "Вставить алгоритмы",
     field: "Алгоритмы, по одному на строку",
     placeholder: "По одному алгоритму на строку",
     read: "Проверить",
     reading: (read: number, total: number) =>
       `Разбираю строку ${read} из ${total}`,
-    forCase: (name: string) => `Для ${name}`,
+    notFor: (name: string) => `не ${name}`,
     lines: (n: number) => `${n} ${plural(n, "строка", "строки", "строк")}`,
     picked: (n: number) => `отмечено: ${n}`,
     seconds: (s: string) => `${s} с`,
@@ -1871,7 +1803,6 @@ const ru: Text = {
   best: "лучшее",
   sessionBest: (average?: string) =>
     average ? `лучшее ${average} сессии` : "лучшее сессии",
-  sessionMean: "среднее сессии",
   mean: "среднее",
   single: "сингл",
   ao5: "ao5",
@@ -1897,18 +1828,17 @@ const ru: Text = {
     },
     which: "Какой случай?",
     practise: {
-      cross: "Отработать крест",
-      f2l: "Отработать F2L",
-      oll: "Отработать OLL",
-      pll: "Отработать PLL",
+      cross: "Тренировать крест",
+      f2l: "Тренировать F2L",
+      oll: "Тренировать OLL",
+      pll: "Тренировать PLL",
     },
-    practiseCase: (name) => `Отработать ${name}`,
+    practiseCase: (name) => `Тренировать ${name}`,
     backTo: (no) => `Сборка ${no}`,
     caseTitle: "Выбрать случай F2L",
     today: "Сегодня",
     week: "Эта неделя",
-    added: (name: string) => `${name} в моих`,
-    removed: (name: string) => `${name} убран из моих`,
+    added: (name: string) => `Учу ${name}`,
   },
   undoReconstruction: "Смена реконструкции",
   undoSolve: "Удаление сборки",
@@ -1926,8 +1856,6 @@ const ru: Text = {
     title: "Алгоритмы",
     widgetShow: "Показывать в виджете",
     widgetRemove: "Убрать из виджета",
-    sets: "Наборы",
-    modes: { learn: "Изучение", drill: "Отработка", review: "Повтор" },
     pool: "Случаи",
     drawn: "Какие",
     start: "Старт",
@@ -1935,25 +1863,11 @@ const ru: Text = {
     recognised: "Узнал случай",
     setUp: "Настроить",
     shownBy: "Показывать",
+    picture: "Картинка",
+    scramble: "Скрамбл",
     splitLong: "Время узнавания",
     open: "Открыть",
-    inDrills: "В отработке",
-    held: {
-      all: "В отработке: все",
-      two: "В отработке: 2-look",
-      own: "В отработке: свои",
-      none: "В отработке: нет",
-    },
-    heldLong: {
-      all: "Все случаи",
-      two: "2-look",
-      own: "Отмеченные",
-      none: "Ни одного",
-    },
-    all: "Все",
-    twoLook: "2-look",
-    puzzle: "Головоломка",
-    trainers: "Практика",
+    trainers: "Тренировка",
     puzzles: {
       "333": "3×3",
       "333oh": "OH",
@@ -1982,34 +1896,7 @@ const ru: Text = {
       "oh-pll": { left: "левая", right: "правая" },
       "oh-oll": { left: "левая", right: "правая" },
     },
-    members: {
-      oll: {
-        oll: "Ориентация верхнего слоя",
-        ollcp: "Ориентация верхнего слоя с расстановкой углов",
-      },
-      coll: {
-        coll: "Углы верха над двумя слоями, рёбра ориентированы",
-        cmll: "Углы верха над двумя боковыми блоками",
-      },
-      ls: {
-        right: "Последняя пара через R U' R'",
-        front: "Последняя пара через F' U F",
-      },
-      "two-cll": {
-        solved: "Низ собран",
-        adj: "Внизу переставлены соседние углы",
-        diag: "Внизу переставлены углы по диагонали",
-        anti: "Внизу переставлены углы по диагонали, решение через CLL",
-      },
-      "oh-pll": {
-        left: "Алгоритмы для левой руки",
-        right: "Те же зеркально, для правой руки",
-      },
-      "oh-oll": {
-        left: "Алгоритмы для левой руки",
-        right: "Те же зеркально, для правой руки",
-      },
-    },
+    hands: { left: "левой рукой", right: "правой рукой" },
     skip: "Скип",
     noEdges: "Без рёбер",
     withoutEg2: (cll: string, turns: number, seconds: number) =>
@@ -2025,41 +1912,15 @@ const ru: Text = {
       AS: "Делайте Антисуне и PLL: COLL даёт мало. Если учить один случай, то AS 4, остальные позже в ZBLL.",
       worth: "Если учить в COLL один случай этой формы, то этот.",
     },
-    further: "3×3, продвинутые",
-    add: "В отработку",
-    remove: "Убрать из отработки",
-    drillCase: "Отработать",
-    drillingCase: (name: string) => `Отработка: ${name}`,
+    drillingCase: (name: string) => `Тренировка: ${name}`,
     drillPool: "Все случаи",
     moves: (n: number) => `${n} ${plural(n, "ход", "хода", "ходов")}`,
-    picture: "Картинка",
-    scramble: "Скрамбл",
-    nothing: "Выберите случаи в разделе «Изучение».",
-    drillAll: "Отработать все",
-    mine: "Мои",
+    nothing: "Здесь пока нет случаев.",
+    drillAll: "Тренировать все",
+    mine: "Учу и знаю",
     everyCase: "Все",
-    noWeak: "Пока нечего повторять.",
-    today: ({
-      due,
-      slow,
-      missed,
-    }: {
-      due: number;
-      slow: number;
-      missed: number;
-    }) =>
-      [
-        due > 0 && `${due} к повтору`,
-        slow > 0 &&
-          `${slow} ${plural(slow, "медленный", "медленных", "медленных")}`,
-        missed > 0 && `${missed} с частыми ошибками`,
-      ]
-        .filter(Boolean)
-        .join(", "),
     noAlg: "Алгоритма пока нет.",
     addOwn: "Добавить свой…",
-    catalogue: "По умолчанию",
-    own: "ваш",
     removeOwn: "Убрать",
     moreAlgs: (n: number) => `Ещё ${n}`,
     ownRemoved: "Убран из ваших алгоритмов.",
@@ -2072,17 +1933,13 @@ const ru: Text = {
     usual: "медиана",
     next: "Дальше",
     missed: "Ошибка",
-    session: (n: number, mean: string | null) =>
-      `${n} за подход${mean === null ? "" : ` · среднее ${mean}`}`,
-    slowest: "медленные",
     repeatSlow: "Повторить медленные",
     repeating: (n: number) =>
       `ещё ${n} ${plural(n, "медленный", "медленных", "медленных")}`,
-    back: "Случаи",
     holdKey: "Зажмите пробел и отпустите для старта",
     holdTouch: "Удерживайте экран и отпустите для старта",
-    split: "Сплит",
-    execution: "исполнение",
+    firstScramble:
+      "Перемешайте собранный куб и соберите случай, который выйдет",
     splitHint: {
       pictureKey: "Пробел, когда узнали случай, ещё раз — стоп",
       pictureTouch: "Коснитесь, когда узнали случай, ещё раз — стоп",
@@ -2344,7 +2201,7 @@ const ru: Text = {
       n === 0
         ? `${set}, случаи не выбраны`
         : `${set}, ${n} ${plural(n, "случай", "случая", "случаев")}`,
-    line: "Отработка",
+    line: "Тренировка",
     change: "Изменить",
     find: "Найти случай",
     all: "Все",
@@ -2500,6 +2357,8 @@ const ru: Text = {
         "Комментарий",
         "Скрамбл",
         "Сессии",
+        "Слабые случаи",
+        "Другой случай",
       ],
     },
     deleted: "Удалено.",
@@ -2526,7 +2385,6 @@ const ru: Text = {
       "row-left": "Смахните время в списке влево, чтобы удалить",
       session: "Смахните название сессии, чтобы перейти к соседней",
       drill: "Смахните влево — следующий случай, вправо — ошибка",
-      learn: "Смахните случай вбок, чтобы добавить его в отработку или убрать",
     },
     list: [
       [
@@ -2551,12 +2409,17 @@ const ru: Text = {
       scramble: "Скрамбл",
       list: "Список сборок",
       session: "Название сессии",
-      algorithms: "Алгоритмы",
+      algorithms: "Тренировка",
     },
+    practiceClick: ["Три худших случая", "Правый щелчок по значку тренировки"],
     algorithms: [
-      ["Алгоритмы: смахните ← после случая", "Следующий случай"],
-      ["Алгоритмы: смахните → после случая", "Ошибка"],
-      ["Алгоритмы: смахните случай в «Изучении»", "В отработку или убрать"],
+      [
+        "Зажмите значок тренировки под таймером",
+        "Три худших случая или следующий шаг",
+      ],
+      ["Смахните открытый случай ← →", "Следующий случай или предыдущий"],
+      ["Сборка: смахните ← после случая", "Следующий случай"],
+      ["Сборка: смахните → после случая", "Ошибка"],
     ],
   },
   switcher: {
@@ -2867,11 +2730,11 @@ const ru: Text = {
     smartCube: "Смарт-куб",
     trainerMenus: { more: "Другие наборы", slow: "Метроном" },
     minimalToolbar: "Только таймер",
-    algorithmsRow: "Алгоритмы и тренажёры",
+    algorithmsRow: "Наборы и упражнения",
     shownGroups: {
       buttons: "Кнопки под таймером",
       timer: "На таймере",
-      practice: "Практика",
+      practice: "Тренировка",
     },
     entry: "Ввод времени",
     startTwoHand: "Две клавиши",
@@ -2940,9 +2803,10 @@ export function gestureMarks(phone: boolean, algorithms = false) {
   return algorithms
     ? [
         ...timer,
+        { kind: "hold", on: "algorithms" } as const,
+        { kind: "sideways", on: "algorithms" } as const,
         { kind: "left", on: "algorithms" } as const,
         { kind: "right", on: "algorithms" } as const,
-        { kind: "sideways", on: "algorithms" } as const,
       ]
     : timer;
 }

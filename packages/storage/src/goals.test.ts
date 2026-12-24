@@ -98,6 +98,18 @@ test("trainer attempts in a span, with what says whether each went right", async
       scramble: "R U F // 7 // 8 // 15 // 8",
     },
   ]);
+  // An answer taken back is no work done; given again it is.
+  const undone = (value: string) => ({
+    sql: `INSERT INTO setting (key, value, updated_at) VALUES ('trainer.undone.2', ?, 1)
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    params: [value],
+  });
+  await db.batch([undone("1")]);
+  expect(
+    (await createGoalReader(db).attempts(100, 500)).map((each) => each.setId),
+  ).toEqual(["tr-cross"]);
+  await db.batch([undone("0")]);
+  expect(await createGoalReader(db).attempts(100, 500)).toHaveLength(2);
 });
 
 test("cases added to learning in a span, not those taken out again", async () => {

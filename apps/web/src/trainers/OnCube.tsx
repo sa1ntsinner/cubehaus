@@ -1,15 +1,10 @@
-import {
-  type SetId,
-  slotOf,
-  type TrainerCaseData,
-} from "@cubehaus/algs/trainer";
+import type { TrainerCaseData } from "@cubehaus/algs/trainer";
 import {
   type CrossColour,
   crossColourOfFace,
-  faceOfCrossColour,
   isCrossColour,
 } from "@cubehaus/core";
-import { holdingFaces, holdingWithBottom } from "@cubehaus/cube/holding";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt, TrainerCase } from "@cubehaus/storage";
 import {
   type ReactNode,
@@ -23,8 +18,14 @@ import type { AppView } from "../app-state";
 import { byShape, groupName, shapeOf } from "../catalogue";
 import { firstCollPick } from "../coll-shapes";
 import { replayDrillChanges } from "../db/drill-journal";
+import { holdWords } from "../learn/Acts";
+import { holdingFor } from "../learn/held-for";
+import { type Knowledge, knowledge } from "../learn/know";
+import { isFluent, readSets } from "../learn/read";
+import { learnWords } from "../learn/words";
 import { goBack } from "../navigation";
-import { CaseThumb, Held, Practice, TrainKeys } from "../screens/Train";
+import { CaseThumb, Held } from "../screens/case-picture";
+import { Practice, TrainKeys } from "../screens/Drill";
 import type { Text } from "../text";
 import {
   type AlgChoices,
@@ -34,13 +35,7 @@ import {
 } from "../train-state";
 import { practisedFrom } from "../weak/practice-return";
 import { choicesFor, practiceSet } from "./algorithms";
-import {
-  CasePicker,
-  caseStates,
-  groupsOf,
-  readPick,
-  writePick,
-} from "./CasePicker";
+import { CasePicker, groupsOf, readPick, writePick } from "./CasePicker";
 import { exerciseCase, exerciseChoice } from "./exercise";
 import { groupAngles } from "./look-memory";
 import { LearnedGroupMenu, usePllGroup } from "./pll-groups";
@@ -53,18 +48,17 @@ import type { TrainerWords } from "./words";
  * Trainers › On the cube (DESIGN.md section 14c): a scramble that sets up one case of
  * the set on the person's own cube, with a random U turn before and after, the hold and
  * release of the drill, then the case, its algorithm and the time against the usual one.
- * It is Algorithms › Drill itself (`Practice` in screens/Train.tsx): the same attempts,
- * schedule and figures, so both places show the same numbers. What differs is only the
- * way in: a scramble rather than a picture unless the person asks for one, remembered
- * apart from Algorithms' (`trainers.cube.show`), and the whole set to drill while none
- * of its cases are the person's own.
+ * The drill is `Practice` in screens/Drill.tsx; its attempts are the ones the case's own
+ * page and the short set keep and read. A scramble rather than a picture unless the person
+ * asks for one (`trainers.cube.show`), and the whole set while none of its cases are kept
+ * in turn.
  */
 const SHOW_KEY = "trainers.cube.show";
-// Shared with Algorithms › Drill: one choice of cases per set, one split.
+// One choice of cases per set, one split, under the names an older build gave them.
 const poolKey = (set: TrainSet) => `trainer.pool.${set}`;
 const SPLIT_KEY = "trainer.split";
 const F2L_CROSS_KEY = "trainer.f2lCross";
-// The trainers' own choice of cases (CasePicker.tsx), a set's apart from Algorithms'.
+// The cases picked for the exercise (CasePicker.tsx).
 const pickKey = (set: TrainSet) => `trainers.pick.${set}`;
 
 type Loaded = {
@@ -76,6 +70,9 @@ type Loaded = {
   split: boolean;
   f2lCross: CrossColour | null;
   pick: string | null;
+  know: Knowledge;
+  /** Not a fluent solver yet: told once what the moves over the time are for. */
+  learns: boolean;
 };
 
 export function OnCube({
@@ -120,7 +117,7 @@ export function OnCube({
 
   useEffect(() => {
     let stale = false;
-    void practiceSet(set as SetId, stored).then((list) => {
+    void practiceSet(set, stored).then((list) => {
       if (!stale) setCases({ set, list });
     });
     return () => {
@@ -128,6 +125,7 @@ export function OnCube({
     };
   }, [set, stored]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once a set, with the database.
   useEffect(() => {
     let stale = false;
     setState(null);
@@ -142,6 +140,8 @@ export function OnCube({
         split: false,
         f2lCross: null,
         pick: null,
+        know: knowledge([]),
+        learns: false,
       });
       return;
     }
@@ -154,27 +154,44 @@ export function OnCube({
       stored?.get(SPLIT_KEY) ?? null,
       stored?.get(F2L_CROSS_KEY) ?? null,
       stored?.get(pickKey(set)) ?? null,
-    ]).then(([rows, attempts, show, pool, choices, split, cross, pick]) => {
-      if (stale) return;
-      setState({
+      readSets(app, view, [set]),
+      isFluent(view),
+    ]).then(
+      ([
         rows,
         attempts,
-        // Off unless asked for: the case is first seen on the cube, not on the screen.
-        byPicture: show === "picture",
-        // With none of the set's cases the person's own, the whole set.
-        whole: pool === "all" || (pool === null && rows.length === 0),
+        show,
+        pool,
         choices,
-        split: split === "on",
-        f2lCross: isCrossColour(cross) ? cross : null,
+        split,
+        cross,
         pick,
-      });
-    });
+        read,
+        fluent,
+      ]) => {
+        if (stale) return;
+        setState({
+          rows,
+          attempts,
+          // Off unless asked for: the case is first seen on the cube, not on the screen.
+          byPicture: show === "picture",
+          // With none of the set's cases the person's own, the whole set.
+          whole: pool === "all" || (pool === null && rows.length === 0),
+          choices,
+          split: split === "on",
+          f2lCross: isCrossColour(cross) ? cross : null,
+          pick,
+          know: read.get(set)?.know ?? knowledge(attempts),
+          learns: !fluent,
+        });
+      },
+    );
     return () => {
       stale = true;
     };
   }, [store, stored, set, opening]);
 
-  // `?` lists the drill's keys, as in Algorithms.
+  // `?` lists the drill's keys.
   useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
@@ -187,19 +204,16 @@ export function OnCube({
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  // The colours as held; F2L on the cross colour chosen in Algorithms.
+  // The colours as held; F2L on the cross colour chosen on its page.
   const ownCross = crossColourOfFace(holdingFaces(view.settings.holding).D);
   const cross = state?.f2lCross ?? ownCross;
-  const holding =
-    slotOf(set as Parameters<typeof slotOf>[0]) !== null && cross !== ownCross
-      ? holdingWithBottom(view.settings.holding, faceOfCrossColour(cross))
-      : view.settings.holding;
+  const holding = holdingFor(view.settings.holding, set, cross);
   const faces = useMemo(() => holdingFaces(holding), [holding]);
 
   const list = cases?.set === set ? cases.list : null;
   const labels = useMemo(
-    () => caseLabels(set, list ?? [], words.train.skip),
-    [set, list, words.train.skip],
+    () => caseLabels(set, list ?? [], words.train.skip, words.train.noEdges),
+    [set, list, words.train.skip, words.train.noEdges],
   );
   const shownChoices = useMemo(
     () =>
@@ -232,10 +246,6 @@ export function OnCube({
         ? firstCollPick(set, list, state.rows.length, state.attempts)
         : null) ?? readPick(pickText, groups),
     [pickText, groups, set, list, state],
-  );
-  const states = useMemo(
-    () => caseStates(state?.attempts ?? []),
-    [state?.attempts],
   );
   const total = list?.length ?? 0;
   // PLL's named group: its cases, each at the angles that show it. The picker: the
@@ -285,10 +295,11 @@ export function OnCube({
         key={`${pinned}/${set}/${state.whole}/${byView ? choice : (pickText ?? "")}`}
         app={app}
         set={set}
-        review={false}
         cases={list}
         rows={state.rows}
         attempts={state.attempts}
+        hold={holdWords(holding, learnWords[ru ? "ru" : "en"])}
+        learns={state.learns}
         words={words}
         ru={ru}
         onOpenCase={(caseId) => {
@@ -320,7 +331,7 @@ export function OnCube({
             <CasePicker
               groups={displayGroups}
               chosen={chosen}
-              states={states}
+              know={state.know}
               words={t.picker}
               back={t.title}
               title={t.sets.short[set] ?? set.toUpperCase()}

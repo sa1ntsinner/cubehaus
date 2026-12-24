@@ -54,7 +54,6 @@ describe("text", () => {
         "recon.tps",
         "settings.languages.en",
         "settings.languages.ru",
-        "train.heldLong.two",
         "train.memberWords.coll.cmll",
         "train.memberWords.coll.coll",
         "train.memberWords.ls.front",
@@ -74,7 +73,6 @@ describe("text", () => {
         "train.slots.br",
         "train.slots.fl",
         "train.slots.fr",
-        "train.twoLook",
       ].sort(),
     );
   });

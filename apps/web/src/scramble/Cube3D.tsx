@@ -32,6 +32,7 @@ import {
   WAITING_MOST,
 } from "./cube-motion";
 import { cubePaint } from "./cube-paint";
+import { type Unsaid, unsaidMask } from "./unsaid";
 
 const FACES = ["U", "L", "F", "R", "B", "D"] as const;
 const TEST = import.meta.env.VITE_TEST_HOOKS === "1";
@@ -85,6 +86,7 @@ function paletteOf(element: Element): CubePalette {
       FACES.map((face) => [face, colour(`--pz-${face}`, "#888")]),
     ) as CubePalette["faces"],
     body: colour("--pz-body", "#111"),
+    grey: colour("--pz-grey", "#9b9ea4"),
   };
 }
 
@@ -103,6 +105,7 @@ export function Cube3D({
   slot,
   faces,
   marked,
+  unsaid,
   view,
   locked = false,
 }: {
@@ -122,6 +125,8 @@ export function Cube3D({
    * sticker steps back toward the body's colour.
    */
   marked?: readonly string[] | undefined;
+  /** What the picture says nothing of: grey, as on the flat pictures (3×3 only). */
+  unsaid?: Unsaid | undefined;
   /** The view it starts from and returns to, when not the home view. */
   view?: Quat | undefined;
   /** Not turned by hand: what is on show is all there is to see. */
@@ -154,8 +159,27 @@ export function Cube3D({
   } | null>(null);
   const markedKey = marked?.join(" ") ?? "";
   const facesKey = faces ? FACES.map((face) => faces[face]).join("") : "";
-  const latest = useRef({ size, scramble, slot, faces, marked, home });
-  latest.current = { size, scramble, slot, faces, marked, home };
+  const unsaidKey = unsaid ? JSON.stringify(unsaid) : "";
+  const latest = useRef({
+    size,
+    scramble,
+    slot,
+    faces,
+    marked,
+    unsaid,
+    unsaidKey,
+    home,
+  });
+  latest.current = {
+    size,
+    scramble,
+    slot,
+    faces,
+    marked,
+    unsaid,
+    unsaidKey,
+    home,
+  };
   const timing = useRef<{ stamps: number[]; cost: number[] }>({
     stamps: [],
     cost: [],
@@ -241,7 +265,7 @@ export function Cube3D({
     if (frozen.current) turn = frozen.current;
 
     const { size, scramble, faces: held, marked: followed } = latest.current;
-    const key = `${size}|${scramble}|${base.join(" ")}|${held ? FACES.map((face) => held[face]).join("") : ""}|${followed?.join(" ") ?? ""}`;
+    const key = `${size}|${scramble}|${base.join(" ")}|${held ? FACES.map((face) => held[face]).join("") : ""}|${followed?.join(" ") ?? ""}|${latest.current.unsaidKey}`;
     if (colours.current?.key !== key) {
       const state = cubeState(size, `${scramble} ${base.join(" ")}`);
       const letters = FACES.flatMap((face) => state[face]);
@@ -249,15 +273,20 @@ export function Cube3D({
         key,
         facelets: held ? letters.map((letter) => held[letter]) : letters,
         quiet:
-          followed?.length && size === 3
-            ? pieceMask(state, followed).map((on) => !on)
-            : undefined,
+          size !== 3
+            ? undefined
+            : latest.current.unsaid
+              ? unsaidMask(state, latest.current.unsaid)
+              : followed?.length
+                ? pieceMask(state, followed).map((on) => !on)
+                : undefined,
       };
     }
     target.draw({
       size,
       facelets: colours.current.facelets,
       quiet: colours.current.quiet,
+      unsaid: latest.current.unsaid !== undefined,
       palette: palette.current,
       rotation: toMatrix(attitude.current),
       turn,
@@ -356,11 +385,23 @@ export function Cube3D({
     render.current(now);
   }, [key, joined]);
 
+  // Another view to rest in: the cube turns to it, as it comes home from a drag.
+  const homeKey = home.join(" ");
+  const restsAt = useRef(homeKey);
+  useEffect(() => {
+    if (restsAt.current === homeKey) return;
+    restsAt.current = homeKey;
+    coast.current = null;
+    if (reducedMotion()) attitude.current = latest.current.home;
+    else homing.current = { from: attitude.current, start: performance.now() };
+    invalidate.current();
+  }, [homeKey]);
+
   // Another colour scheme or other pieces to follow: the same cube, drawn again.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the keys stand for the props.
   useEffect(() => {
     invalidate.current();
-  }, [markedKey, facesKey]);
+  }, [markedKey, facesKey, unsaidKey]);
 
   // The box changed size, the theme its colours, or the picture came into sight: drawn
   // again. Out of sight nothing is drawn at all.

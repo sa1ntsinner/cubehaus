@@ -94,7 +94,7 @@ test("a late PLL scramble never replaces the OLL case picked after it", async ({
   await closeSheet(page);
 
   // One case picked: the line names it.
-  await expect(line(page)).toContainText("Drill: OLL 27");
+  await expect(line(page)).toContainText("Practice: OLL 27");
   const shown = await readyScramble(page);
   const puzzle = await kpuzzle333();
   // Written for the cube as held while solving: the case is on the top as scrambled.
@@ -166,17 +166,20 @@ test("a drill with no case picked keeps the timer from starting", async ({
   await page.keyboard.up("Space");
 });
 
-test("PLL cases start from the trainer's drills, and empty words open the picker", async ({
+test("PLL cases start from what is being learnt, and empty words open the picker", async ({
   page,
 }) => {
-  // T in the trainer's PLL drills.
+  // T is being learnt.
   await page.goto("/#/train/pll/learn");
-  const pick = page
-    .locator('[data-part="train-case-list"] li')
-    .filter({ has: page.locator('button[aria-label="T"]') })
-    .locator('[data-action="train-pick"]');
-  await pick.check();
-  await expect(pick).toBeChecked();
+  await page
+    .locator('[data-part="train-case-list"] li button[aria-label^="T,"]')
+    .first()
+    .click();
+  const learning = page.locator(
+    '[data-part="train-case"] [data-action="know"][data-know="learning"]',
+  );
+  await learning.click();
+  await expect(learning).toHaveAttribute("aria-checked", "true");
   // Back on the timer at once, as a new page: L waits for the history to open, not lost.
   await page.goto("/");
   await readyScramble(page);
@@ -185,7 +188,7 @@ test("PLL cases start from the trainer's drills, and empty words open the picker
   await pickDrill(page, "pll");
   await expect(caseButton(page, "T")).toHaveAttribute("aria-pressed", "true");
   await closeSheet(page);
-  await expect(line(page)).toContainText("Drill: PLL T");
+  await expect(line(page)).toContainText("Practice: PLL T");
   // Nothing picked: the line is still the plate that opens the picker.
   await page.keyboard.press("KeyL");
   await expect(sheet(page)).toBeVisible();
@@ -204,7 +207,7 @@ test("the cross and xcross solutions follow the scramble, back and forth", async
   await choose(sheet(page).locator('[data-action="training-length"]'), "5");
   await choose(sheet(page).locator('[data-action="training-face"]'), "D");
   await closeSheet(page);
-  await expect(line(page)).toContainText("Drill: yellow cross in 5 moves");
+  await expect(line(page)).toContainText("Practice: yellow cross in 5 moves");
 
   const first = await readyScramble(page);
   expect(solveCross(first, "D").length).toBe(5);
@@ -230,7 +233,7 @@ test("the cross and xcross solutions follow the scramble, back and forth", async
   await pickDrill(page, "easy-xcross");
   await choose(sheet(page).locator('[data-action="training-length"]'), "3");
   await closeSheet(page);
-  await expect(line(page)).toContainText("Drill: yellow x-cross in 3 moves");
+  await expect(line(page)).toContainText("Practice: yellow x-cross in 3 moves");
   const xcross = await readyScramble(page);
   expect(solveXCross(xcross, "D")?.length).toBe(3);
   await page.keyboard.press("KeyV");
@@ -241,10 +244,10 @@ test("the cross and xcross solutions follow the scramble, back and forth", async
   await expect(line(page)).toHaveCount(0);
   await readyScramble(page);
   await switchSession(page, "3×3");
-  await expect(line(page)).toContainText("Drill: yellow x-cross in 3 moves");
+  await expect(line(page)).toContainText("Practice: yellow x-cross in 3 moves");
   await expect(scramble(page)).toHaveText(xcross);
   await page.reload();
-  await expect(line(page)).toContainText("Drill: yellow x-cross in 3 moves");
+  await expect(line(page)).toContainText("Practice: yellow x-cross in 3 moves");
 });
 
 test("a search that runs too long ends and leaves the timer working", async ({
@@ -257,7 +260,7 @@ test("a search that runs too long ends and leaves the timer working", async ({
   await page.keyboard.press("KeyL");
   await pickDrill(page, "cross-solved");
   await closeSheet(page);
-  await expect(line(page)).toContainText("Drill: white cross solved");
+  await expect(line(page)).toContainText("Practice: white cross solved");
   await readyScramble(page);
   await page.keyboard.press("KeyV");
   await expect(solution(page)).toHaveAttribute("data-state", "failed");
@@ -286,7 +289,7 @@ test.describe("on a phone", () => {
     await expect(caseButton(page, "T")).toHaveAttribute("aria-pressed", "true");
     await sheet(page).locator('[data-action="dialog-close"]').tap();
     await expect(sheet(page)).toHaveCount(0);
-    await expect(line(page)).toContainText("Drill: PLL T");
+    await expect(line(page)).toContainText("Practice: PLL T");
     const shown = await readyScramble(page);
     const puzzle = await kpuzzle333();
     const t = lastLayerCases().pll.find((c) => c.label === "T")?.id;

@@ -88,7 +88,7 @@ export async function enableAlgorithms(page: Page) {
   await page.evaluate(() => {
     location.hash = "#/";
   });
-  await expect(action(page, "train")).toBeVisible();
+  await expect(action(page, "trainers")).toBeVisible();
 }
 
 export async function setResultEntry(page: Page, mode: "typing" | "timer") {
@@ -445,12 +445,21 @@ export async function tapNewestSolve(page: Page) {
 
 /** Opens one set of the algorithms from the sheet behind the page's set plate. */
 export async function openSet(page: Page, set: string) {
-  await action(page, "train-set-open").click();
-  const sheet = page.locator('[data-part="train-set-sheet"]');
-  await expect(sheet).toBeVisible();
-  await sheet.locator(`[data-action="train-set"][data-set="${set}"]`).click();
-  await expect(sheet).toHaveCount(0);
-  await expect(action(page, "train-set-open")).toHaveAttribute("data-set", set);
+  await page.evaluate(() => {
+    location.hash = "#/trainers/all";
+  });
+  await page
+    .locator(`[data-part="everything-list"] a[href="#/train/${set}/learn"]`)
+    .click();
+  await expect(page.locator('[data-part="part-title"] h1')).toBeVisible();
+}
+
+/** An exercise from Practice's own list of everything; `id` is `<part>-<exercise>`. */
+export async function openExercise(page: Page, id: string) {
+  await action(page, "practice-find").click();
+  await page
+    .locator(`[data-part="everything-list"] [data-entry="${id}"]`)
+    .click();
 }
 
 /** What is set once for a drill stands in a panel behind the foot's round plate. */

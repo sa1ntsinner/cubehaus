@@ -85,3 +85,29 @@ export function useToday(
 
   return { model, reload };
 }
+
+const PLANNED = "cubehaus.planned";
+/**
+ * Whether the person has a plan for their days. Remembered, so that the timer's pictures
+ * stand in their places before the database is read.
+ */
+export function usePlanned(model: TodayModel | null): boolean {
+  const [before] = useState(() => {
+    try {
+      return localStorage.getItem(PLANNED) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const planned = model ? model.goals.length > 0 : before;
+  useEffect(() => {
+    if (!model) return;
+    try {
+      if (planned) localStorage.setItem(PLANNED, "1");
+      else localStorage.removeItem(PLANNED);
+    } catch {
+      // Then it comes with the database.
+    }
+  }, [model, planned]);
+  return planned;
+}

@@ -17,9 +17,10 @@ import {
 } from "react";
 import type { AppState, AppView } from "../app-state";
 import { catalogueGroups } from "../catalogue";
-import { replayDrillChanges, writeDrillChange } from "../db/drill-journal";
 import { pairPreview } from "../f2l-cards";
 import { keepFocusInside } from "../input/tab-loop";
+import { mark } from "../learn/keep";
+import { readSets, type SetKnow } from "../learn/read";
 import { SlotDiagram } from "../scramble/TrainingDiagrams";
 import type { Text } from "../text";
 import { caseLabels, type F2lSlot, setOfSlot } from "../train-state";
@@ -32,12 +33,12 @@ import { Back } from "./Back";
 
 /**
  * A bad F2L case, from the timer (DESIGN.md section 7, *The mark*): the slot's 41 cases as
- * Algorithms draws and groups them, those already in Mine marked. A press or Enter on a
- * case puts it in Mine, exactly as Algorithms does, and the sheet closes back to the timer;
- * a case already in Mine is taken out and the sheet stays. The arrows walk the cases, a
- * typed number goes to that case, Esc leaves. Opened from a solve's window it names that
- * solve's case: a press keeps the case in Mine (adding it if it is not), says which it
- * was, and the sheet goes back to the window.
+ * F2L's page draws and groups them, those being learnt marked. A press or Enter on a case
+ * says Learning, the word on its own page, and the sheet closes back to the timer: a known
+ * case that went badly is asked for again. A case being learnt is New again, and the sheet
+ * stays. The arrows walk the cases, a typed number goes to that case, Esc leaves. Opened
+ * from a solve's window it names that solve's case: a press makes it Learning if it is not,
+ * says which it was, and the sheet goes back to the window.
  */
 export function F2lCases({
   app,
@@ -66,6 +67,7 @@ export function F2lCases({
     set: string;
     list: readonly TrainerCaseData[];
   } | null>(null);
+  const [read, setRead] = useState<SetKnow | null>(null);
   const [mine, setMine] = useState<ReadonlySet<string> | null>(null);
   const trainer = app.trainer();
   const ru = view.settings.language === "ru";
@@ -74,19 +76,25 @@ export function F2lCases({
     [view.settings.holding],
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read as a slot opens.
   useEffect(() => {
     let stale = false;
     setMine(null);
-    void Promise.all([
-      loadTrainerSet(set),
-      trainer
-        ? replayDrillChanges(trainer).then(() => trainer.cases(set))
-        : Promise.resolve([]),
-    ]).then(([list, rows]) => {
-      if (stale) return;
-      setCases({ set, list });
-      setMine(new Set(rows.map((row) => row.caseId)));
-    });
+    void Promise.all([loadTrainerSet(set), readSets(app, view, [set])]).then(
+      ([list, all]) => {
+        const now = all.get(set);
+        if (stale || !now) return;
+        setCases({ set, list });
+        setRead(now);
+        setMine(
+          new Set(
+            list
+              .map((c) => c.id)
+              .filter((id) => now.know.of(id) === "learning"),
+          ),
+        );
+      },
+    );
     return () => {
       stale = true;
     };
@@ -169,7 +177,7 @@ export function F2lCases({
   };
 
   const toggle = (c: TrainerCaseData) => {
-    if (!trainer || !mine) return;
+    if (!trainer || !mine || !read) return;
     const name = nameOf(c);
     if (onNamed && mine.has(c.id)) {
       onNamed({ set, caseId: c.id }, name);
@@ -181,15 +189,16 @@ export function F2lCases({
     if (inMine) next.delete(c.id);
     else next.add(c.id);
     setMine(next);
-    const write = writeDrillChange(trainer, {
+    mark(
+      app,
       set,
-      added: inMine ? [] : [c.id],
-      removed: inMine ? [c.id] : [],
-    }).then(() => app.activity.note("algorithmsMarked"));
-    if (inMine)
-      void write.catch(() => setMine((was) => new Set(was).add(c.id)));
-    else {
-      void write.catch(() => {});
+      [c.id],
+      inMine ? "new" : "learning",
+      read.said,
+      // What was pressed here before is in turn too.
+      new Set([...read.inTurn, ...mine]),
+    );
+    if (!inMine) {
       onAdded(words.mark.added(name));
       onNamed?.({ set, caseId: c.id }, name);
       onClose();

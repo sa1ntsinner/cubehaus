@@ -122,6 +122,23 @@
   --pz-lime: #a6e22e;
   --pz-pink: #ff6fc6;
   --pz-grey: #9b9ea4;
+  /* The inside of a block that is not a whole cube, and the lines of the stickers that are
+     only drawn (learn/pictures.tsx). A line is thin and a phone is dimmed: on a light page
+     each is its colour darkened until it is at least four times as dark as the paper, the
+     two grey ones three; white is nearly black and yellow has a pale inside, or neither
+     could be told from the grey; and the parts and cases that wait step back less. */
+  --pz-inside: #3a3b40;
+  --pz-white-line: #1f2125;
+  --pz-yellow-line: #8a7300;
+  --pz-yellow-wash: rgb(255 213 0 / 0.34);
+  --pz-green-line: #0a8a3d;
+  --pz-red-line: #d3191e;
+  --pz-blue-line: #1557d6;
+  --pz-orange-line: #c25e00;
+  --pz-plain-line: #7e8187;
+  --pz-inside-line: #868990;
+  --pz-waits: 0.9;
+  --pz-unknown: 0.66;
   /* The things the event pictures add to a cube (puzzle-glyph.ts): the hand of One-Handed,
      the sleep mask of the Blindfolded events and its stitched eyes, the pencil of Fewest
      Moves, and Clock's face. */
@@ -132,6 +149,18 @@
 :root[data-theme="dark"] {
   --pz-U: #f4f4f1;
   --pz-body: #202124;
+  --pz-inside: #2b2c30;
+  --pz-white-line: var(--pz-U);
+  --pz-yellow-line: var(--pz-D);
+  --pz-yellow-wash: transparent;
+  --pz-green-line: var(--pz-F);
+  --pz-red-line: var(--pz-R);
+  --pz-blue-line: var(--pz-B);
+  --pz-orange-line: var(--pz-L);
+  --pz-plain-line: rgb(155 158 164 / 0.76);
+  --pz-inside-line: rgb(155 158 164 / 0.73);
+  --pz-waits: 0.8;
+  --pz-unknown: 0.6;
 }
 
 /*

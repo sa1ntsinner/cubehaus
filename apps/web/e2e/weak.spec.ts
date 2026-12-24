@@ -67,7 +67,7 @@ test("the window: 30 days brings back what faded from the week", async ({
   await expect(line(page, "cross:6")).toHaveCount(0);
 });
 
-test("from the keys: ↓ walks the lines, Enter opens one, Escape leads to Today", async ({
+test("from the keys: ↓ walks the lines, Enter opens one, Escape leads to Practice", async ({
   page,
 }) => {
   await openWeak(page);
@@ -85,12 +85,12 @@ test("from the keys: ↓ walks the lines, Enter opens one, Escape leads to Today
   await expect(
     page.locator('[data-action="tr-level"][data-level="eight"]'),
   ).toHaveAttribute("aria-checked", "true");
-  // One screen at a time: the list it was opened from, then Today.
+  // One screen at a time: the list it was opened from, then Practice.
   await page.keyboard.press("Escape");
   await expect(page$(page)).toHaveAttribute("data-state", "spots");
   await page.locator("h1").click();
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/#\/today$/);
+  await expect(page).toHaveURL(/#\/trainers$/);
 });
 
 test("an F2L case opens its slot's drill with that case first", async ({
@@ -173,7 +173,7 @@ test("too little, and nothing at all, are said in a line", async ({ page }) => {
   await openWeak(page, "weak-thin");
   await expect(page$(page)).toHaveAttribute("data-state", "thin");
   await expect(page.locator('[data-part="weak-note"]')).toContainText(
-    "five of the same",
+    "five tries of one case",
   );
   await openWeak(page, "weak-empty", "&lang=ru");
   await expect(page$(page)).toHaveAttribute("data-state", "empty");

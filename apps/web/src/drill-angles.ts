@@ -45,7 +45,7 @@ export function attemptLook(
  * split drill, or the look at a picture before the hold), and execution together.
  */
 const timeOf = (attempt: TrainerAttempt) =>
-  attempt.execMs + (attempt.recogMs ?? 0);
+  attempt.execMs + (attempt.recogMs ?? 0) || null;
 
 /**
  * The drill's traces, oldest first: one per attempt for its case and, where the angle is

@@ -1,5 +1,6 @@
 import { loadTrainerSet } from "@cubehaus/algs/trainer";
 import { expect, test } from "vitest";
+import { evenCells } from "./alg-cells";
 import { algParts, algTable, cellsIn } from "./alg-table";
 
 test("a turn of the cube before the moves stands apart from them", () => {
@@ -22,6 +23,18 @@ test("a case's rows take as few lines as they can, in even halves", () => {
       const cells = at(room, n);
       const last = n % cells || cells;
       expect(n <= cells || last > 2, `${n} in ${room}`).toBe(true);
+    }
+});
+
+test("the setup leaves no move alone under the cells of the rows", () => {
+  // T: fourteen moves over rows of thirteen.
+  expect(evenCells(14, 13)).toBe(7);
+  expect(evenCells(12, 13)).toBe(13);
+  for (let cells = 6; cells <= 14; cells++)
+    for (let n = 6; n <= 24; n++) {
+      const to = evenCells(n, cells);
+      expect(to).toBeLessThanOrEqual(cells);
+      expect(n <= to || (n % to || to) >= 2, `${n} in ${cells}`).toBe(true);
     }
 });
 

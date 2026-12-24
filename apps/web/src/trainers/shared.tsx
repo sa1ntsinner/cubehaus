@@ -1,8 +1,12 @@
 import { frontsOf } from "@cubehaus/algs/cross";
+import { type CrossColour, isCrossColour } from "@cubehaus/core";
 import type { Face } from "@cubehaus/cube";
+import { holdingFaces } from "@cubehaus/cube/holding";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppView, createAppState } from "../app-state";
+import { f2lCrossKey, holdingFor } from "../learn/held-for";
+import { isFluent } from "../learn/read";
 import { Choice } from "../screens/Choice";
 import { Moves } from "../screens/Timer";
 import { dropAttempt, keepAttempt, waitingAttempts } from "./attempt-journal";
@@ -325,6 +329,60 @@ export function TaskScramble({
       <Moves line={text} event="333" upto={null} />
     </p>
   );
+}
+
+/**
+ * How to turn the scramble, for the first task of an exercise: with the timer's own colours,
+ * and then how the picture and the answers hold the cube.
+ */
+export const howToScramble = (holding: string, t: TrainerWords): string => {
+  const { U, F } = holdingFaces(holding);
+  return t.c.say.ready(
+    [t.colour.U, t.colour.F],
+    holding === "UF" ? null : [t.colour[U], t.colour[F]],
+  );
+};
+
+/** The cube as F2L is held: the person's own way, on the cross colour chosen for F2L. */
+export function useF2lHolding(app: App, view: AppView): string {
+  const stored = app.storedSettings();
+  const [cross, setCross] = useState<CrossColour | null>(null);
+  useEffect(() => {
+    let stale = false;
+    stored
+      ?.get(f2lCrossKey)
+      .then((of) => {
+        if (!stale && isCrossColour(of)) setCross(of);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [stored]);
+  return holdingFor(view.settings.holding, "f2l", cross);
+}
+
+/**
+ * Whether the person still learns, by the pace of their solves; null until that is read.
+ * What it decides (how moves are written) waits for it.
+ */
+export function useLearns(view: AppView): boolean | null {
+  const [learns, setLearns] = useState<boolean | null>(null);
+  const opening = view.dbState === null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked once the database is there.
+  useEffect(() => {
+    if (opening) return;
+    let stale = false;
+    void isFluent(view)
+      .catch(() => false)
+      .then((fluent) => {
+        if (!stale) setLearns(!fluent);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [opening]);
+  return learns;
 }
 
 /** Focus goes to the task's main action when the task changes, if it was in the task. */

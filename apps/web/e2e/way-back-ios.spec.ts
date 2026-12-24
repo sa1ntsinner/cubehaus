@@ -52,7 +52,7 @@ const onTimer = async (page: Page) => {
 };
 const entries = (page: Page) => page.evaluate(() => history.length);
 
-const ENTRIES = ["train", "trainers", "today", "progress", "settings"];
+const ENTRIES = ["trainers", "progress", "settings"];
 for (const entry of ENTRIES)
   test(`${entry}, opened from the timer, goes back to the timer`, async ({
     browser,
@@ -80,11 +80,10 @@ for (const entry of ENTRIES)
 
 /** Steps down, each a press, and what the way back says at every depth. */
 const PATHS: Record<string, [selector: string, says: string][]> = {
-  "Practice, Algorithms, a case and its drill": [
+  "Practice, a part and a case": [
     ['[data-action="trainers"]', "Timer"],
-    ['[data-part="practice-links"] a[href="#/train"]', "Practice"],
-    ['[data-part="train-case-list"] li button[aria-label="Ga"]', "PLL"],
-    ['[data-action="train-drill-case"]', "Ga"],
+    ['[data-solve-part="pll"]', "Practice"],
+    ['[data-part="train-case-list"] li button[aria-label^="Ga,"]', "PLL"],
   ],
   "Progress, the profile and the account": [
     ['[data-action="progress"]', "Timer"],
@@ -149,9 +148,7 @@ test("a screen opened by its address goes up its own levels, then to the timer",
   const page = await phone(browser, "#/trainers/slow/practice");
   await expect(back(page)).toHaveText("Practice");
   await back(page).tap();
-  await expect(
-    page.locator('main [data-part="practice-exercises"]'),
-  ).toBeVisible();
+  await expect(page.locator('main[data-part="practice"]')).toBeVisible();
   await expect(back(page)).toHaveText("Timer");
   await back(page).tap();
   await onTimer(page);
@@ -161,9 +158,7 @@ test("held, the way back lists the levels above, the timer last", async ({
   browser,
 }) => {
   const page = await phone(browser);
-  for (const [selector] of PATHS[
-    "Practice, Algorithms, a case and its drill"
-  ] ?? []) {
+  for (const [selector] of PATHS["Practice, a part and a case"] ?? []) {
     await page.locator(`${selector}:visible`).first().tap();
     await expect(back(page)).toBeVisible();
     await still(page);
@@ -174,20 +169,20 @@ test("held, the way back lists the levels above, the timer last", async ({
     if (!box) throw new Error("no way back");
     await page.mouse.move(box.x + 24, box.y + 20);
     await page.mouse.down();
-    await expect(levels).toHaveText(["Ga", "PLL", "Practice", "Timer"]);
+    await expect(levels).toHaveText(["PLL", "Practice", "Timer"]);
     await page.mouse.up();
   };
   await hold();
   // Letting go neither chooses nor presses the link under it.
-  await expect(levels).toHaveCount(4);
-  await expect(back(page)).toHaveText("Ga");
+  await expect(levels).toHaveCount(3);
+  await expect(back(page)).toHaveText("PLL");
   await page.keyboard.press("Escape");
   await expect(levels).toHaveCount(0);
-  await expect(back(page)).toHaveText("Ga");
+  await expect(back(page)).toHaveText("PLL");
   await hold();
   await levels.filter({ hasText: "Practice" }).tap();
   await expect(
-    page.locator('[data-part="screen-layer"] [data-part="practice-exercises"]'),
+    page.locator('[data-part="screen-layer"] main[data-part="practice"]'),
   ).toBeVisible();
   await expect(back(page)).toHaveText("Timer");
   await still(page);
@@ -457,8 +452,11 @@ test("the watch over the frames tells a missing screen from a drawn one", async 
   browser,
 }) => {
   const page = await phone(browser);
-  await action(page, "train").tap();
+  await action(page, "trainers").tap();
   await expect(back(page)).toHaveText("Timer");
+  await still(page);
+  await page.locator('[data-solve-part="pll"]').tap();
+  await expect(back(page)).toHaveText("Practice");
   await still(page);
   await page.locator('[data-part="train-case-list"] li button').first().tap();
   await expect(back(page)).toHaveText("PLL");
@@ -471,7 +469,7 @@ test("the watch over the frames tells a missing screen from a drawn one", async 
   });
   const { bare } = await bareFrames(page, async () => {
     await back(page).tap();
-    await expect(back(page)).toHaveText("Timer");
+    await expect(back(page)).toHaveText("Practice");
   });
   expect(bare.length).toBeGreaterThan(0);
 });
@@ -480,20 +478,23 @@ test("a step back returns to the place on the page it left", async ({
   browser,
 }) => {
   const page = await phone(browser);
-  await action(page, "train").tap();
+  await action(page, "trainers").tap();
   await expect(back(page)).toHaveText("Timer");
+  await still(page);
+  await page.locator('[data-solve-part="pll"]').tap();
+  await expect(back(page)).toHaveText("Practice");
   await still(page);
   await page.evaluate(() => window.scrollTo(0, 400));
   const top = () => page.evaluate(() => Math.round(window.scrollY));
   await expect.poll(top).toBeGreaterThan(200);
   const left = await top();
   await page
-    .locator('[data-part="train-case-list"] li button[aria-label="Ga"]')
+    .locator('[data-part="train-case-list"] li button[aria-label^="Ga,"]')
     .tap();
   await expect(back(page)).toHaveText("PLL");
   await still(page);
   await back(page).tap();
-  await expect(back(page)).toHaveText("Timer");
+  await expect(back(page)).toHaveText("Practice");
   await still(page);
   expect(await top()).toBe(left);
 });

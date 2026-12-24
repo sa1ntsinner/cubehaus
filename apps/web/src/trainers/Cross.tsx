@@ -33,6 +33,7 @@ import { Foot, Room } from "./Round";
 import { SetupRow } from "./Setup";
 import {
   FrontPick,
+  howToScramble,
   InspectionChoice,
   nextSeed,
   ProgressLine,
@@ -625,7 +626,7 @@ export function Cross({
     phase === "ready"
       ? // What to do with the scramble is said until the first attempt is kept.
         attempts?.length === 0
-        ? c.say.ready
+        ? howToScramble(onScreen.holding, t)
         : null
       : phase === "inspect"
         ? pairMode
@@ -867,23 +868,30 @@ export function Cross({
                 )}
               </p>
             )}
+            {phase === "revealed" && fronted && (
+              // Its line is there for every row, so choosing one moves nothing.
+              <p
+                data-part="tr-turn"
+                data-away={holdingShown === onScreen.holding ? "" : undefined}
+              >
+                {t.x.turnTo(t.colour[facesShown.F])}
+              </p>
+            )}
           </div>
         </Room>
         {phase === "answer" ? (
           <div data-part="tr-actions" data-look="plates">
             <button
-              ref={main}
               type="button"
-              data-action="tr-solved"
+              data-action="tr-not-solved"
               data-look="plate"
-              data-weight="primary"
-              aria-keyshortcuts="Y"
-              title="Y"
+              aria-keyshortcuts="N"
+              title="N"
               onClick={() =>
-                record({ cross: true, pair: pairMode ? true : null })
+                record({ cross: false, pair: pairMode ? false : null })
               }
             >
-              {pairMode ? c.both : c.solved}
+              {c.notSolved}
             </button>
             {pairMode && (
               <button
@@ -898,21 +906,26 @@ export function Cross({
               </button>
             )}
             <button
+              // One button from step to step: the keyboard stays on it.
+              key="main"
+              ref={main}
               type="button"
-              data-action="tr-not-solved"
+              data-action="tr-solved"
               data-look="plate"
-              aria-keyshortcuts="N"
-              title="N"
+              data-weight="primary"
+              aria-keyshortcuts="Y"
+              title="Y"
               onClick={() =>
-                record({ cross: false, pair: pairMode ? false : null })
+                record({ cross: true, pair: pairMode ? true : null })
               }
             >
-              {c.notSolved}
+              {pairMode ? c.both : c.solved}
             </button>
           </div>
         ) : (
           <div data-part="tr-actions" data-look="plates">
             <button
+              key="main"
               ref={main}
               type="button"
               data-action="tr-primary"

@@ -558,7 +558,8 @@ test.describe("touch gestures", () => {
     const opener = action(page, "settings-gestures");
     await opener.click();
     const guide = page.locator('dialog[data-part="welcome"]');
-    await expect(guide.locator("li")).toHaveCount(8);
+    // The timer's eight, and Practice's two.
+    await expect(guide.locator("li")).toHaveCount(10);
     await expect(guide.locator("li").first()).toContainText(
       "Hold the screen, let go",
     );
@@ -1047,7 +1048,7 @@ test.describe("the scramble under a finger", () => {
   });
 });
 
-test.describe("touch gestures in Algorithms", () => {
+test.describe("touch gestures in Practice", () => {
   test.use({ hasTouch: true, isMobile: true });
 
   test.beforeEach(async ({ page }) => {
@@ -1055,30 +1056,17 @@ test.describe("touch gestures in Algorithms", () => {
     await enableAlgorithms(page);
   });
 
-  test("a case swiped in Learn goes into the drills and out again", async ({
-    page,
-  }) => {
-    await page.goto("/#/train/pll/learn");
-    const tile = page.locator('[data-part="train-case-list"] > li').nth(2);
-    const pick = tile.locator('[data-action="train-pick"]');
-    await expect(pick).not.toBeChecked();
-    const selector =
-      '[data-part="train-case-list"]:first-of-type > li:nth-child(3)';
-    await swipe(page, selector, { dx: 90, at: { x: 0.3, y: 0.3 } });
-    await expect(pick).toBeChecked();
-    // Let it settle back into its place first.
-    await page.waitForTimeout(400);
-    await swipe(page, selector, { dx: -90, at: { x: 0.7, y: 0.3 } });
-    await expect(pick).not.toBeChecked();
-  });
-
   test("after a case, a swipe left is the next case and right marks it missed", async ({
     page,
   }) => {
-    await page.goto("/#/train/pll/drill");
-    await action(page, "train-drill-all").click();
+    await page.goto("/#/trainers/pll/practice/cube");
     const drill = page.locator('[data-part="train-drill"]');
     await expect(drill).toHaveAttribute("data-phase", "shown");
+    // The hold counts from a scramble on: until there is one the drill cannot start.
+    await expect(drill.locator('[data-part="train-scramble"]')).toHaveAttribute(
+      "data-ready",
+      "true",
+    );
     await page.keyboard.down("Space");
     await page.waitForTimeout(400);
     await page.keyboard.up("Space");

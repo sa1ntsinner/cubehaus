@@ -157,7 +157,8 @@ test.describe("on a desktop", () => {
   }) => {
     await open(page, "xcross");
     const section = task(page, "xcross");
-    await expect(section).toHaveAttribute("data-phase", "plan");
+    await expect(section).toHaveAttribute("data-phase", "ready");
+    await action(page, "tr-primary").click();
     await expect(part(page, "tr-scramble")).not.toBeEmpty();
     const best = ((await section.getAttribute("data-test-best")) as string)
       .split(" ")

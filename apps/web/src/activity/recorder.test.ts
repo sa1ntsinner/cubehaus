@@ -272,4 +272,15 @@ test("a solve timed while the database opens counts once recording is known to b
 });
 test("choosing an exercise does not count as cross practice", () => {
   expect(activityScreen("#/trainers", null).section).toBe("other");
+  expect(activityScreen("#/trainers/all", null).section).toBe("other");
+  expect(activityScreen("#/trainers/worst", null).section).toBe("drill");
+  expect(activityScreen("#/train/pll/drill", null).section).toBe("drill");
+  expect(activityScreen("#/train/cross/learn", null)).toEqual({
+    section: "algorithms",
+    event: "333",
+  });
+  expect(activityScreen("#/train/cross/drill/cross-4", null)).toEqual({
+    section: "cross",
+    event: "333",
+  });
 });

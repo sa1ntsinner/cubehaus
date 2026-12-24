@@ -110,6 +110,19 @@ test("back is the screen the person came from, one at a time", () => {
   expect(f.entries).toHaveLength(4);
 });
 
+test("Back asked for before a new address is noted still goes one screen back", () => {
+  const f = walk("#/trainers");
+  // The link is pressed, and the key comes before the browser says the address changed.
+  f.push("#/train/pll/learn");
+  goBack(f.win);
+  expect(f.win.location.hash).toBe("#/trainers");
+  noteRoute("over", "over", [], f.win);
+  // Asked for twice on the way to the timer, it stops there.
+  goBack(f.win);
+  goBack(f.win);
+  expect(f.at()).toBe(0);
+});
+
 test("Algorithms opened from the timer goes back to the timer", () => {
   const f = walk("#/train");
   replaceRoute("#/train/pll/learn", f.win);
@@ -333,10 +346,14 @@ test("places: tabs are one, a case, a page, the account and Practice's list are 
   expect(samePlace("#/settings", "#/settings/data")).toBe(true);
   expect(samePlace("#/settings/timer", "#/settings/timer/device")).toBe(false);
   expect(samePlace("#/settings", "#/settings/account")).toBe(false);
-  expect(samePlace("#/train/pll/learn", "#/train/oll/drill")).toBe(true);
+  expect(samePlace("#/train/pll/learn", "#/train/oll/learn")).toBe(true);
+  // A short set stands over the list it was started from.
+  expect(samePlace("#/train/pll/learn", "#/train/pll/drill")).toBe(false);
   expect(samePlace("#/train/pll/learn", "#/train/pll/learn/c/x")).toBe(false);
   expect(samePlace("#/train", "#/train/paste")).toBe(false);
   expect(samePlace("#/trainers", "#/trainers/pll/practice")).toBe(false);
+  // What is opened from Find goes back to Find.
+  expect(samePlace("#/trainers/all", "#/trainers/pll/practice")).toBe(false);
   expect(samePlace("#/trainers/pll/practice", "#/trainers/cross/guide")).toBe(
     true,
   );

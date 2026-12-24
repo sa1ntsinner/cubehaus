@@ -1,15 +1,14 @@
-import {
-  antiAlg,
-  cllOf,
-  loadTrainerSet,
-  type SetId,
-  type TrainerCaseData,
-} from "@cubehaus/algs/trainer";
+import { antiAlg, cllOf, type TrainerCaseData } from "@cubehaus/algs/trainer";
 import type { Store } from "@cubehaus/storage";
 import { readAlgChoices } from "../db/alg-choices";
 import { ownEntries } from "../db/personal-algs";
 import { readOwn } from "../paste/paste-client";
 import type { OwnAlg } from "../paste/paste-work";
+import {
+  isGrouped,
+  loadGroupedSet,
+  loadPlainSet,
+} from "../screens/grouped-sets";
 import { type AlgChoices, learntChoices, type TrainSet } from "../train-state";
 
 /** The cases with the person's own algorithms after their shipped ones. */
@@ -64,13 +63,20 @@ export async function choicesFor(
     : choices;
 }
 
-/** Give every drill the same choices as Learn, including pasted algorithms. */
+/** A set whole, with its algorithms: one that comes a group at a time, all its groups. */
+async function wholeSet(set: TrainSet): Promise<readonly TrainerCaseData[]> {
+  if (!isGrouped(set)) return loadPlainSet(set);
+  const { groups, loadGroup } = await loadGroupedSet(set);
+  return (await Promise.all(groups.map((g) => loadGroup(g.id)))).flat();
+}
+
+/** Every exercise has the choices the case's own page has, pasted algorithms included. */
 export async function practiceSet(
-  set: SetId,
+  set: TrainSet,
   stored: Store["settings"] | null,
 ) {
   const [list, own] = await Promise.all([
-    loadTrainerSet(set),
+    wholeSet(set),
     stored
       ? ownEntries(stored)
           .then((all) => readOwn(all.filter(ownOf(set))))

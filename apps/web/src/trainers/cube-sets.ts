@@ -4,8 +4,7 @@ import type { TrainSet } from "../train-state";
 /**
  * The sets behind `More`, in the order of Algorithms' puzzles: everything Algorithms
  * drills with a scramble beyond PLL, OLL (one-handed ones are their hand setting) and
- * the F2L trainer's cases. OLLCP is left to Algorithms, where its 331 cases are chosen a
- * group at a time.
+ * the F2L trainer's cases. The four long ones come a group at a time.
  */
 export const MORE_SETS: readonly TrainSet[] = [
   "coll",
@@ -21,6 +20,10 @@ export const MORE_SETS: readonly TrainSet[] = [
   "four-l2e",
   "five-l2c",
   "five-l2e",
+  "vls",
+  "ollcp",
+  "zbll",
+  "sb",
 ];
 export function moreChoices(
   hidden: readonly MenuId[],

@@ -116,6 +116,14 @@ for (const size of sizes)
             };
           }),
         );
+      // A passkey is added only where the browser has them (client.ts, `passkeysHere`):
+      // WebKit's build for Linux has none, and offers no row that could not work.
+      const passkeys = await page.evaluate(
+        () =>
+          typeof globalThis.PublicKeyCredential === "function" &&
+          !!navigator.credentials,
+      );
+      if (test.info().project.name === "chromium") expect(passkeys).toBe(true);
       expect(rows.map((row) => row.method)).toEqual([
         "email",
         "google",
@@ -123,7 +131,7 @@ for (const size of sizes)
         "github",
         "wca",
         "passkey",
-        "passkey-add",
+        ...(passkeys ? ["passkey-add"] : []),
       ]);
       const first = rows[0];
       for (const row of rows) {

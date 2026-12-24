@@ -33,9 +33,11 @@ import { setTimerButton, useTimerButton } from "../input/activation";
 import {
   type MenuId,
   optionalTrainers,
+  practiceShown,
   shortcuts,
   standardSets,
   validHiddenMenus,
+  withMenu,
 } from "../menu-visibility";
 import { goBack, replaceRoute } from "../navigation";
 import type { HostPad } from "../pad/host";
@@ -344,6 +346,10 @@ function ShortcutSettings({
         <Suspense fallback={null}>
           <Welcome
             words={words}
+            practice={
+              view.settings.algorithms &&
+              practiceShown(view.settings.hiddenMenus)
+            }
             closeLabel={words.gestures.welcome.done}
             onClose={closeGestures}
           />
@@ -411,7 +417,18 @@ function ShortcutSettings({
                 title={group.title[language]}
                 part="bindings"
               >
-                {specs.map(bindingRow)}
+                {specs.map((spec) => (
+                  <Fragment key={spec.id}>
+                    {bindingRow(spec)}
+                    {/* The same without the keyboard: the icon's other button. */}
+                    {spec.id === "practice.run" && (
+                      <li data-setting="practice-held">
+                        <span>{words.gestures.practiceClick[0]}</span>
+                        <span>{words.gestures.practiceClick[1]}</span>
+                      </li>
+                    )}
+                  </Fragment>
+                ))}
               </Group>
             );
           })}
@@ -1052,7 +1069,8 @@ export function Settings({
     ));
   const menuSwitch = (id: MenuId, label: string) => {
     const hidden = values.hiddenMenus;
-    const visible = !hidden.includes(id);
+    const visible =
+      id === "trainers" ? practiceShown(hidden) : !hidden.includes(id);
     const last =
       visible &&
       standardSets.every((each) => each === id || hidden.includes(each));
@@ -1065,9 +1083,7 @@ export function Settings({
             checked={visible}
             onChange={(on) =>
               void app.setSetting("hiddenMenus", (current) => {
-                const next = on
-                  ? current.filter((each) => each !== id)
-                  : [...current, id];
+                const next = withMenu(current, id, on);
                 return validHiddenMenus(next) ? next : current;
               })
             }
@@ -1352,7 +1368,6 @@ export function Settings({
             menuSwitch(
               id,
               {
-                train: words.train.title,
                 trainers: words.train.trainers,
                 today: words.mark.today,
                 progress: words.progress.title,

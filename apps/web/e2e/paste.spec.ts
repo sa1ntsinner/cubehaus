@@ -110,7 +110,7 @@ test("a messy pasted block: each line in its case, two kept and in their lists",
   // In Aa's algorithm list, marked as the person's own.
   await page.locator('[data-action="paste-close"]').click();
   await page
-    .locator('[data-part="train-case-list"] li button[aria-label="Aa"]')
+    .locator('[data-part="train-case-list"] li button[aria-label^="Aa,"]')
     .click();
   const algOf = (moves: string) =>
     page.locator(`[data-action="train-alg"][data-value="${moves}"]`);
@@ -118,7 +118,7 @@ test("a messy pasted block: each line in its case, two kept and in their lists",
   await expect(page.locator('[data-action="train-own-remove"]')).toHaveCount(1);
   await expect(page.locator('[data-action="train-own-add"]')).toBeVisible();
   await page
-    .locator('[data-part="train-case-list"] li button[aria-label="Gd"]')
+    .locator('[data-part="train-case-list"] li button[aria-label^="Gd,"]')
     .click();
   const gd = algOf(GD);
   await expect(gd).toBeVisible();

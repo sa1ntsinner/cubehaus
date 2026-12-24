@@ -17,8 +17,8 @@
   -webkit-touch-callout: none;
 }
 
-/* A case in Learn swipes sideways into the drills or out (input/use-swipe.ts): the page
-   keeps the vertical scroll, the horizontal move is the swipe's. */
-[data-part="train-case-list"] > li {
+/* A case's cube stands at one angle and plays its moves: a finger on it is the page's. Up
+   and down it scrolls, sideways it goes to the next case. */
+[data-part="cube-3d"][data-locked] {
   touch-action: pan-y;
 }

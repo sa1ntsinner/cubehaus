@@ -2,8 +2,8 @@
  * The timer's F2L case sheet (K, or `Which case?` after the F2L mark; DESIGN.md section 7,
  * *The mark*). The sheet covers the screen in the page's column (sheet.css): the way back,
  * the title, the four slots of the focused number, then the cases in the catalogue groups,
- * each a picture over its name. A case in Mine: its name in `ink` after a filled ring, as
- * Algorithms marks a drilled case; the others a hollow ring in `dim`.
+ * each a picture over its name. A case being learnt: its name in `ink` after a filled ring;
+ * the others a hollow ring in `dim`.
  */
 
 dialog[data-part="f2l-cases"] {

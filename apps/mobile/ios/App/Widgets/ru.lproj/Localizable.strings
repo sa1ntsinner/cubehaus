@@ -1,5 +1,5 @@
 "Algorithms" = "Алгоритмы";
-"One set's progress: the cases in your drills. Choose the set in Algorithms: hold its word." = "Прогресс одного набора алгоритмов. Чтобы выбрать набор, зажмите его название в «Алгоритмах».";
+"One set's progress: the cases in your drills. Choose the set in Algorithms: hold its word." = "Прогресс одного набора алгоритмов. Чтобы выбрать набор, откройте поиск в «Тренировке» и зажмите набор.";
 "Times" = "Результаты";
 "The open session's recent results as a line, with the current value." = "Последние результаты открытой сессии на графике.";
 "Line" = "График";
@@ -9,4 +9,4 @@
 "Average of 12" = "Среднее из 12";
 "single" = "сингл";
 "Next: %@" = "Дальше: %@";
-"Drill" = "Отработка";
+"Drill" = "Тренировка";

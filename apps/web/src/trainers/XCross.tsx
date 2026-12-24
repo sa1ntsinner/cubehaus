@@ -13,12 +13,14 @@ import {
 } from "@cubehaus/cube/plan";
 import {
   type FormEvent,
+  type MouseEvent,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { type FingerPress, hearPress } from "../input/double-press";
 import { strayControl } from "../input/focus-intent";
 import { Choice } from "../screens/Choice";
 import { frontsFor, heldFrom, readTyped, slotIn } from "./fronts";
@@ -32,6 +34,7 @@ import { SetupRow } from "./Setup";
 import {
   chance,
   FrontPick,
+  howToScramble,
   InspectionChoice,
   nextSeed,
   ProgressLine,
@@ -67,7 +70,6 @@ type Task = {
   faces: Record<Face, Face>;
   scramble: string;
   level: XLevel;
-  shownAt: number;
 };
 /** An answer: its moves written for `holding`; `slot` named as held there. */
 type Row = {
@@ -79,7 +81,7 @@ type Row = {
 
 /**
  * Planning an xcross in inspection (DESIGN.md section 14c): a scramble, the cube as it is
- * held, an inspection clock; then the person's own solution checked on the model, or the
+ * held, an inspection the person starts once the scramble is made, as in Cross; then the person's own solution checked on the model, or the
  * solver's answers for the cross and each pair, shortest first, played on the cube.
  */
 export function XCross({ app, view, t }: TrainerProps) {
@@ -112,7 +114,12 @@ export function XCross({ app, view, t }: TrainerProps) {
   const recorded = useRef<Task | null>(null);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
-  const [phase, setPhase] = useState<"plan" | "revealed">("plan");
+  const [phase, setPhase] = useState<"ready" | "plan" | "revealed">("ready");
+  /** When the inspection was started, on the press's own clock. */
+  const startedAt = useRef(0);
+  /** The last press of a plate: what takes its place does not hear its second tap. */
+  const finger = useRef<FingerPress>(null);
+  const touch = useRef(false);
   const [entering, setEntering] = useState(false);
   const [text, setText] = useState("");
   const [note, setNote] = useState<string | null>(null);
@@ -140,7 +147,7 @@ export function XCross({ app, view, t }: TrainerProps) {
     if (level === null || cross === null) return;
     let stale = false;
     setTask(null);
-    setPhase("plan");
+    setPhase("ready");
     setEntering(false);
     setText("");
     setNote(null);
@@ -176,7 +183,6 @@ export function XCross({ app, view, t }: TrainerProps) {
             faces: holdingFaces(holding) as Record<Face, Face>,
             scramble: scrambleFor(plan.held, holding),
             level,
-            shownAt: performance.now(),
           });
         },
         () => {
@@ -200,7 +206,7 @@ export function XCross({ app, view, t }: TrainerProps) {
       return;
     }
     const of = (gone: number) => inspectionClock(clockLimit, gone);
-    const tick = () => setLeft(of(performance.now() - task.shownAt));
+    const tick = () => setLeft(of(performance.now() - startedAt.current));
     tick();
     if (STILL) {
       setLeft(of(0));
@@ -234,10 +240,35 @@ export function XCross({ app, view, t }: TrainerProps) {
   // The keys of the loop, set on each render below (they need the task in view).
   const keys = useRef<(event: KeyboardEvent) => boolean>(() => false);
   useLayoutEffect(() => {
+    /** The Space going down was the trainer's: its release presses nothing. */
+    let ours = false;
     function down(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.repeat) return;
+      hear(event);
+      if (event.code === "Space" && !event.repeat)
+        ours = event.defaultPrevented;
+    }
+    // A button activates on the release of Space, and by then the focus may be on one.
+    function up(event: KeyboardEvent) {
+      if (event.code === "Space" && ours) event.preventDefault();
+    }
+    function hear(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const go = event.code === "Space" || event.key === "Enter";
+      const on = event.target instanceof Element ? event.target : null;
+      // Space tapped along never says how it went (as in Cross), and a key held down
+      // presses a button once.
+      if (
+        (event.code === "Space" &&
+          on?.closest(
+            '[data-action="tr-worked"], [data-action="tr-missed"], [data-action="tr-worth"]',
+          )) ||
+        (go && event.repeat && on?.closest('[data-part="tr-actions"]'))
+      ) {
+        event.preventDefault();
+        return;
+      }
+      if (event.repeat) return;
       // A control a pointer pressed (a level, the tabs) gives Space and Enter back to the
       // trainer, as on the timer (input/focus-intent.ts).
       const stray = go ? strayControl(event.target) : null;
@@ -259,7 +290,11 @@ export function XCross({ app, view, t }: TrainerProps) {
       if (keys.current(event)) event.preventDefault();
     }
     window.addEventListener("keydown", down);
-    return () => window.removeEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
   }, []);
 
   const pairName = (slot: Slot, faces: Record<Face, Face>) =>
@@ -281,6 +316,19 @@ export function XCross({ app, view, t }: TrainerProps) {
 
   const best = bestLength(onScreen.plan);
   const firstSlot = rows.find((row) => row.key !== "cross")?.key as Slot;
+  /** One press, one step. */
+  const second = (click: MouseEvent) => {
+    const { again, last } = hearPress(click, finger.current, touch.current);
+    finger.current = last;
+    return again;
+  };
+  const once = (run: (click: MouseEvent) => void) => (click: MouseEvent) => {
+    if (!second(click)) run(click);
+  };
+  const start = (at: number) => {
+    startedAt.current = at;
+    setPhase("plan");
+  };
   const reveal = (
     result: { checked: Checked; holding: string; plan: Plan } | null,
   ) => {
@@ -313,7 +361,7 @@ export function XCross({ app, view, t }: TrainerProps) {
           solution,
           holding,
           best,
-          planMs: performance.now() - onScreen.shownAt,
+          planMs: performance.now() - startedAt.current,
           solved,
           limit: clockLimit,
         },
@@ -321,15 +369,13 @@ export function XCross({ app, view, t }: TrainerProps) {
       ),
     );
   };
+  const typed = entering && text.trim() !== "";
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (loading) return;
-    if (!entering) {
+    // With nothing typed the way to the solutions stays open.
+    if (!typed) {
       reveal(null);
-      return;
-    }
-    if (!text.trim()) {
-      setNote(t.x.empty);
       return;
     }
     // Read from the front the person started from (found, or the one they fixed); with
@@ -402,7 +448,7 @@ export function XCross({ app, view, t }: TrainerProps) {
           scramble: onScreen.scramble,
           solution: null,
           best,
-          planMs: performance.now() - onScreen.shownAt,
+          planMs: performance.now() - startedAt.current,
           solved: (each === "xcross") === worthIt(onScreen.plan),
           limit: clockLimit,
         },
@@ -410,10 +456,11 @@ export function XCross({ app, view, t }: TrainerProps) {
       ),
     );
   };
-  const asking = worth && chose === null;
+  const asking = phase === "plan" && worth && chose === null;
   const answered = phase === "revealed" && !checked && !worth;
-  // The practice loop from the keys alone (section 14c): Space or Enter shows the answers
-  // and goes on, X or C answers Worth it?, Y or N says how the real cube went.
+  // The practice loop from the keys alone (section 14c): Space or Enter starts the
+  // inspection, shows the answers and goes on, X or C answers Worth it?, Y or N says how
+  // the real cube went, which Space never does.
   // While the next task loads the last one stands busy and takes no key.
   keys.current = (event) => {
     if (loading) return false;
@@ -424,6 +471,10 @@ export function XCross({ app, view, t }: TrainerProps) {
       return true;
     }
     const go = event.code === "Space" || event.key === "Enter";
+    if (phase === "ready") {
+      if (go) start(event.timeStamp);
+      return go;
+    }
     if (phase === "plan") {
       if (asking) {
         if (event.code === "KeyX") choose("xcross");
@@ -479,7 +530,8 @@ export function XCross({ app, view, t }: TrainerProps) {
           </div>
           <div data-part="tr-main">
             <div data-part="tr-left">
-              {phase === "plan" && (
+              {phase !== "revealed" && (
+                // Its place is kept before the inspection, so nothing under it moves.
                 <p
                   data-part="tr-clock"
                   role="timer"
@@ -592,16 +644,20 @@ export function XCross({ app, view, t }: TrainerProps) {
             </div>
           </div>
           <div data-part="tr-line">
-            {phase === "plan" ? (
+            {phase !== "revealed" ? (
               <>
                 <p data-part="tr-said" role="status">
-                  {worth
-                    ? chose === null
-                      ? t.x.worth.ask
-                      : (chose === "xcross") === worthIt(onScreen.plan)
-                        ? t.x.worth.right(best, onScreen.plan.cross.length)
-                        : t.x.worth.wrong(best, onScreen.plan.cross.length)
-                    : note}
+                  {phase === "ready"
+                    ? attempts?.length === 0
+                      ? howToScramble(onScreen.holding, t)
+                      : null
+                    : worth
+                      ? chose === null
+                        ? t.x.worth.ask
+                        : (chose === "xcross") === worthIt(onScreen.plan)
+                          ? t.x.worth.right(best, onScreen.plan.cross.length)
+                          : t.x.worth.wrong(best, onScreen.plan.cross.length)
+                      : note}
                 </p>
                 {worth && chose !== null && note && (
                   <p data-part="tr-said" role="status">
@@ -615,12 +671,43 @@ export function XCross({ app, view, t }: TrainerProps) {
                   {verdict()}
                 </p>
                 {answered && <p data-part="tr-said">{t.x.how}</p>}
+                {fronted && (
+                  // Its line is there for every row, so choosing one moves nothing.
+                  <p
+                    data-part="tr-turn"
+                    data-away={
+                      holdingShown === onScreen.holding ? "" : undefined
+                    }
+                  >
+                    {t.x.turnTo(t.colour[facesOf(holdingShown).F])}
+                  </p>
+                )}
               </>
             )}
           </div>
         </Room>
-        <div data-part="tr-actions" data-look="plates">
-          {phase === "plan" ? (
+        <div
+          data-part="tr-actions"
+          data-look="plates"
+          onPointerDown={(down) => {
+            touch.current = down.pointerType === "touch";
+          }}
+        >
+          {phase === "ready" ? (
+            <button
+              key="start"
+              ref={main}
+              type="button"
+              data-action="tr-primary"
+              data-look="plate"
+              data-weight="primary"
+              aria-keyshortcuts="Space"
+              title={t.c.space}
+              onClick={once((click) => start(click.timeStamp))}
+            >
+              {t.c.start}
+            </button>
+          ) : phase === "plan" ? (
             asking ? (
               (["xcross", "plus"] as const).map((each, index) => (
                 <button
@@ -632,7 +719,7 @@ export function XCross({ app, view, t }: TrainerProps) {
                   data-look="plate"
                   aria-keyshortcuts={each === "xcross" ? "X" : "C"}
                   title={each === "xcross" ? "X" : "C"}
-                  onClick={() => choose(each)}
+                  onClick={once(() => choose(each))}
                 >
                   {each === "xcross" ? t.x.worth.xcross : t.x.worth.plus}
                 </button>
@@ -659,18 +746,22 @@ export function XCross({ app, view, t }: TrainerProps) {
                   onPointerDown={
                     entering ? (down) => down.preventDefault() : undefined
                   }
+                  onClick={(click) => {
+                    // Check is never refused, but what takes its place must know of it.
+                    if (second(click) && !typed) click.preventDefault();
+                  }}
                 >
-                  {entering ? t.x.check : t.x.reveal}
+                  {typed ? t.x.check : t.x.reveal}
                 </button>
                 {!entering && (
                   <button
                     type="button"
                     data-action="tr-enter"
                     data-look="plate"
-                    onClick={() => {
+                    onClick={once(() => {
                       setEntering(true);
                       requestAnimationFrame(() => field.current?.focus());
-                    }}
+                    })}
                   >
                     {t.x.enter}
                   </button>
@@ -680,6 +771,19 @@ export function XCross({ app, view, t }: TrainerProps) {
           ) : answered ? (
             <>
               <button
+                type="button"
+                data-action="tr-missed"
+                data-look="plate"
+                aria-keyshortcuts="N"
+                title="N"
+                onClick={once(() => {
+                  record(false, null);
+                  setRound((n) => n + 1);
+                })}
+              >
+                {t.x.missed}
+              </button>
+              <button
                 ref={main}
                 type="button"
                 data-action="tr-worked"
@@ -687,25 +791,12 @@ export function XCross({ app, view, t }: TrainerProps) {
                 data-weight="primary"
                 aria-keyshortcuts="Y"
                 title="Y"
-                onClick={() => {
+                onClick={once(() => {
                   record(true, null);
                   setRound((n) => n + 1);
-                }}
+                })}
               >
                 {t.x.worked}
-              </button>
-              <button
-                type="button"
-                data-action="tr-missed"
-                data-look="plate"
-                aria-keyshortcuts="N"
-                title="N"
-                onClick={() => {
-                  record(false, null);
-                  setRound((n) => n + 1);
-                }}
-              >
-                {t.x.missed}
               </button>
             </>
           ) : (
@@ -717,7 +808,7 @@ export function XCross({ app, view, t }: TrainerProps) {
               data-look="plate"
               data-weight="primary"
               aria-keyshortcuts="Space"
-              onClick={() => setRound((n) => n + 1)}
+              onClick={once(() => setRound((n) => n + 1))}
             >
               {t.next}
             </button>

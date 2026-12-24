@@ -33,7 +33,7 @@
       [data-mode="drill"],
       [data-mode="review"]
     )
-    > :is(header, [data-part="train-bar"], [data-part="train-only"]) {
+    > :is(header, [data-part="train-only"]) {
     flex: none;
   }
   main [data-part="tr-tools"] {
@@ -60,7 +60,8 @@
      second line, out of sight) and the chevron stays: two cut words are worse than one
      arrow. */
   main [data-part="trainers-head"] > [data-part="trainers-way"] {
-    flex-shrink: 1000;
+    /* All of it: the least part of a pixel off the name beside it cuts its last letters. */
+    flex-shrink: 100000;
     min-width: 32px;
     > [data-look="back"] {
       flex: 0 1 auto;
@@ -267,7 +268,16 @@
   main [data-part="tr-room"] [data-part="f2l-case"] {
     display: none;
   }
-  main :is([data-part="f2l-verdict"], [data-part="f2l-saves"]) {
+  main
+    :is(
+      [data-part="f2l-verdict"],
+      [data-part="f2l-saves"],
+      [data-part="f2l-then"]
+    ) {
+    text-align: center;
+  }
+  main [data-part="f2l-answer"] > [data-part="play-letters"] {
+    margin-inline: auto;
     text-align: center;
   }
   main [data-part="f2l-alternates"] {
@@ -601,16 +611,71 @@
     min-height: calc(min(44px, (100vw - 78px) / 6) * 3 + 92px);
   }
 }
-/* A short phone upright: what is answered comes before the picture. */
+/* A short phone upright: the cube stands small beside its cross, so the question and its
+   drawings keep their size. */
 @media (max-width: 699px) and (max-height: 760px) and (orientation: portrait) {
   main
     [data-trainer="pair"]:not([data-phase="revealed"])
-    [data-part="tr-room"]:has([data-part="tr-pickers"])
+    [data-part="tr-room"]:has([data-part="tr-pickers"]) {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    grid-template-areas:
+      "scramble scramble"
+      "how how"
+      "stage cross"
+      "aside aside"
+      "line line";
+    align-content: safe center;
+    align-items: center;
+    gap: var(--s2) var(--s3);
+    > :is([data-part="tr-top"], [data-part="tr-main"]) {
+      display: contents;
+    }
+    [data-part="tr-left"] {
+      display: none;
+    }
+    [data-part="tr-scramble"] {
+      grid-area: scramble;
+    }
+    [data-part="tr-how"] {
+      grid-area: how;
+    }
     [data-part="tr-stage"] {
-    display: none;
+      grid-area: stage;
+      width: 88px;
+      height: 88px;
+      min-height: 0;
+    }
+    [data-part="tr-cross"] {
+      grid-area: cross;
+      justify-content: start;
+      margin: 0;
+    }
+    [data-part="tr-own"] {
+      grid-area: cross;
+      z-index: 1;
+      background: var(--ground);
+    }
+    [data-part="tr-aside"] {
+      grid-area: aside;
+    }
+    [data-part="tr-line"] {
+      grid-area: line;
+    }
   }
 }
 @media (max-width: 699px) and (max-height: 700px) {
+  /* A solution from another front: that is said, in the room of what is always said. */
+  main
+    [data-phase="revealed"]
+    [data-part="tr-line"]:has([data-part="tr-turn"]) {
+    align-content: start;
+    min-height: 72px;
+    > [data-part="tr-turn"][data-away],
+    &:has([data-part="tr-turn"]:not([data-away])) > [data-part="tr-said"] {
+      display: none;
+    }
+  }
   main[data-part="train"]
     [data-part="train-drill"][data-phase="stopped"]
     [data-part="train-picture"]
@@ -621,13 +686,40 @@
     gap: var(--s2);
   }
 }
+/* On its side: what a letter turns stands close under the moves, clear of the buttons. */
+@media (max-height: 430px) {
+  main[data-part="train"]
+    [data-part="train-result"]:has(> [data-part="play-letters"]) {
+    row-gap: 0;
+    > [data-part="play-letters"] {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      column-gap: var(--s4);
+      /* From edge to edge of the screen: three letters are two lines, not three. */
+      --wide: min(
+        720px,
+        100vw -
+        2 *
+        var(--s4) -
+        env(safe-area-inset-left) -
+        env(safe-area-inset-right)
+      );
+      width: var(--wide);
+      max-width: none;
+      margin-top: 0;
+      margin-inline: calc((100% - var(--wide)) / 2);
+      font-size: calc(14px * var(--tt));
+    }
+    /* The name keeps its target; the air over and under it goes to the letters. */
+    [data-part="train-label"] {
+      margin-block: -10px;
+    }
+  }
+}
 /* The narrowest: the picture says the stage, the plate the exercise. */
 @media (max-width: 359px) {
   main [data-part="tr-exercise-stage"] {
-    display: none;
-  }
-  main:not([data-trainers]):has(> [data-part="train-only"])
-    > [data-part="train-bar"] {
     display: none;
   }
   main:not([data-trainers]) > [data-part="train-only"][data-part] {

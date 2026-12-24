@@ -123,6 +123,10 @@ describe("paste rows", () => {
       ORDER,
     );
     expect([...firstPicks(groups)].sort()).toEqual(["1", "2"]);
+    // Opened from a case: its own lines, quicker or not, and no other case's.
+    const at = { set: "pll", caseId: "pll-b" };
+    const two = groupRows([pll(1), pll(2, { caseId: "pll-b" })], ORDER);
+    expect([...firstPicks(two, at)]).toEqual(["2"]);
   });
 
   it("keeps a main line, one per case, and drops the main with the tick", () => {

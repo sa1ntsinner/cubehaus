@@ -83,7 +83,7 @@ const enCube: readonly Block[] = [
     ],
   },
   {
-    p: "These are the attempts Algorithms keeps: the same schedule, the same figures and the same results[[ (R)|]]. Mine drills the cases you added in Algorithms, All the whole set; due and weak cases come more often.",
+    p: "An attempt here counts for the case everywhere: its page shows the same state and the same time[[, and R opens the results|]]. It takes the cases you are learning or know, or the whole set while there are none; weak cases and those you are about to forget come more often.",
   },
 ];
 
@@ -116,7 +116,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         steps: [
           "If you do not plan the whole cross yet, start at ≤5. When 9 of 10 come out solved at a level, go up one. The long ones, 7 and 8, are where the most time is lost.",
           "While you learn, 8 to 12 seconds of inspection is normal. It comes down as planning gets quicker.",
-          "Inspection is 15 seconds, as in a competition, with the calls at 8 and 12. For a cross with its pair take 30 or 60 seconds, or no limit, where the clock counts up; I steps through them. At a limit the clock holds at zero and waits for you. The time you spent looking is kept either way, and the line under the trainer shows it.",
+          "Inspection is 15 seconds, as in a competition, with the calls at 8 and 12. For a cross with its pair take 30 or 60 seconds, or no limit, where the clock counts up; I steps through them. At a limit the clock holds at zero and waits for you. The time you spent looking is kept either way, and the line under the exercise shows it.",
           "After each attempt, play the shortest cross and compare it with yours.",
         ],
       },
@@ -182,7 +182,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
         steps: [
           "Start at Free pair with no time limit. Find the pair the cross solves.",
           "Move to +1, then to the levels by length. Type the solution, or solve on a cube and compare.",
-          "Bring the limit down to 15 seconds only when the plans come out right. With no limit the clock counts up; I steps through the lengths. The time you looked is kept either way: the line under the trainer gives the median plan.",
+          "Bring the limit down to 15 seconds only when the plans come out right. With no limit the clock counts up; I steps through the lengths. The time you looked is kept either way: the line under the exercise gives the median plan.",
           "After each reveal, play the shortest answer and follow the two marked pieces.",
         ],
       },
@@ -296,7 +296,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
           "Look-alikes, the usual way: under the picture stand only the cases it is taken for, such as the four G perms, or Ja, Jb, Ra and Rb. [[Pick one by its digit, or tap it.|Tap yours.]] Cases you have mixed up yourself join them.",
           "After a wrong answer, the right case and yours stay side by side, with only the stickers that differ left bright. Find them in the picture, then [[press any key|tap]].",
           "All asks for the case among all 21, typed by name. Use it once the look-alikes are easy.",
-          "Cases that are missed or slow come back more often. The list under the trainer names them.",
+          "Cases that are missed or slow come back more often. The list under the exercise names them.",
         ],
       },
       { h: "Solve" },
@@ -328,7 +328,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       },
       { h: "The groups" },
       {
-        p: "The trainer can be limited to one group. Learn each group as shapes, not as numbers: the answer comes from the picture.",
+        p: "The exercise can be limited to one group. Learn each group as shapes, not as numbers: the answer comes from the picture.",
       },
       { table: "oll" },
       { h: "How to practise" },
@@ -343,7 +343,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
       ...enCube,
       { h: "What is not here" },
       {
-        p: "Predicting the PLL while finishing the OLL is a separate skill. This trainer does not drill it.",
+        p: "Predicting the PLL while finishing the OLL is a separate skill. This exercise does not train it.",
       },
     ],
   },
@@ -360,7 +360,7 @@ const en: Record<TrainerId, { title: string; blocks: readonly Block[] }> = {
     title: "More sets on the cube",
     blocks: [
       {
-        p: "Every other set Algorithms knows, drilled the same way: F2L in each slot, last slot, CMLL, one-handed PLL and OLL, the 2×2's sets, and the last steps of the 4×4 and the 5×5. Choose the set with the plate at the foot. On the 2×2, EG-2 and Anti-CLL have the same cases: learn EG-2's algorithms, or play the CLL ones you know and R2 F2 R2 after them. Anti-CLL is about two turns and 0.2 s longer on average; on S 4 and O 1 it is more than half a second.",
+        p: "Every other set is practised the same way: F2L in each slot, last slot, CMLL, one-handed PLL and OLL, the 2×2's sets, and the last steps of the 4×4 and the 5×5. Choose the set with the plate at the foot. On the 2×2, EG-2 and Anti-CLL have the same cases: learn EG-2's algorithms, or play the CLL ones you know and R2 F2 R2 after them. Anti-CLL is about two turns and 0.2 s longer on average; on S 4 and O 1 it is more than half a second.",
       },
       ...enCube,
     ],
@@ -404,7 +404,7 @@ const ruCube: readonly Block[] = [
     ],
   },
   {
-    p: "Это те же попытки, что ведут «Алгоритмы»: то же расписание, те же цифры и те же результаты[[ (R)|]]. «Мои» — случаи, добавленные в «Алгоритмах», «Все» — весь набор; случаи к повтору и слабые выпадают чаще.",
+    p: "Попытка здесь считается для случая везде: на его странице то же состояние и то же время[[, а R открывает результаты|]]. Выпадают случаи, которые вы учите или знаете, а пока таких нет, весь набор; слабые и те, что вот-вот забудутся, выпадают чаще.",
   },
 ];
 
@@ -437,7 +437,7 @@ const ru: typeof en = {
         steps: [
           "Если весь крест пока не планируется, начните с уровня ≤5. Когда на уровне собираются 9 из 10, переходите на следующий. Больше всего времени теряется на длинных крестах, 7 и 8.",
           "Пока вы учитесь, инспекция в 8–12 секунд — это нормально. Она сократится, когда планирование ускорится.",
-          "Инспекция длится 15 секунд, как на соревнованиях, с объявлениями на 8 и 12. Для креста с парой возьмите 30 или 60 секунд или инспекцию без лимита, где время идёт вверх; I переключает их. На лимите часы останавливаются на нуле и ждут вас. Время, потраченное на взгляд, сохраняется в любом случае, и строка под тренажёром его показывает.",
+          "Инспекция длится 15 секунд, как на соревнованиях, с объявлениями на 8 и 12. Для креста с парой возьмите 30 или 60 секунд или инспекцию без лимита, где время идёт вверх; I переключает их. На лимите часы останавливаются на нуле и ждут вас. Время, потраченное на взгляд, сохраняется в любом случае, и строка под упражнением его показывает.",
           "После каждой попытки проиграйте кратчайший крест и сравните со своим.",
         ],
       },
@@ -503,7 +503,7 @@ const ru: typeof en = {
         steps: [
           "Начните с уровня «Пара даром» без лимита времени. Найдите пару, которую собирает крест.",
           "Перейдите к «+1», затем к уровням по длине. Вводите решение или собирайте на кубе и сравнивайте.",
-          "Лимит 15 секунд включайте, когда планы начнут сходиться. Без лимита время идёт вверх; I переключает длину инспекции. Время взгляда сохраняется в любом случае: строка под тренажёром даёт медиану плана.",
+          "Лимит 15 секунд включайте, когда планы начнут сходиться. Без лимита время идёт вверх; I переключает длину инспекции. Время взгляда сохраняется в любом случае: строка под упражнением даёт медиану плана.",
           "После показа решений проиграйте кратчайшее и проследите за двумя выделенными деталями.",
         ],
       },
@@ -617,7 +617,7 @@ const ru: typeof en = {
           "«Похожие», обычный способ: под картинкой только те случаи, с которыми её путают, например четыре G или Ja, Jb, Ra и Rb. [[Выберите цифрой или нажатием.|Выберите нажатием.]] Случаи, которые вы сами путали, добавляются к ним.",
           "После ошибки верный случай и ваш стоят рядом, яркими остаются только различающиеся наклейки. Найдите их на картинке и [[нажмите любую клавишу|коснитесь экрана]].",
           "«Все» — выбор из всех 21 случаев, название вводится с клавиатуры. Переходите к нему, когда похожие уже не путаются.",
-          "Случаи с ошибками и медленные случаи показываются чаще. Они перечислены под тренажёром.",
+          "Случаи с ошибками и медленные случаи показываются чаще. Они перечислены под упражнением.",
         ],
       },
       { h: "Сборка" },
@@ -649,7 +649,7 @@ const ru: typeof en = {
       },
       { h: "Группы" },
       {
-        p: "Тренажёр можно ограничить одной группой. Учите группу как фигуры, а не как номера: ответ читается с картинки.",
+        p: "Упражнение можно ограничить одной группой. Учите группу как фигуры, а не как номера: ответ читается с картинки.",
       },
       { table: "oll" },
       { h: "Как тренироваться" },
@@ -664,7 +664,7 @@ const ru: typeof en = {
       ...ruCube,
       { h: "Чего здесь нет" },
       {
-        p: "Предсказание PLL при завершении OLL — отдельный навык. Этот тренажёр его не отрабатывает.",
+        p: "Предсказание PLL при завершении OLL — отдельный навык. Это упражнение его не тренирует.",
       },
     ],
   },
@@ -681,7 +681,7 @@ const ru: typeof en = {
     title: "Другие наборы на кубе",
     blocks: [
       {
-        p: "Все остальные наборы «Алгоритмов» отрабатываются так же: F2L в каждом слоте, последний слот, CMLL, PLL и OLL одной рукой, наборы 2×2 и последние шаги 4×4 и 5×5. Набор выбирается пластиной внизу. На 2×2 у EG-2 и Anti-CLL одни и те же случаи: можно выучить алгоритмы EG-2 или сыграть знакомый CLL и после него R2 F2 R2. Anti-CLL в среднем длиннее на два хода и на 0,2 с, а на S 4 и O 1 больше чем на полсекунды.",
+        p: "Все остальные наборы отрабатываются так же: F2L в каждом слоте, последний слот, CMLL, PLL и OLL одной рукой, наборы 2×2 и последние шаги 4×4 и 5×5. Набор выбирается пластиной внизу. На 2×2 у EG-2 и Anti-CLL одни и те же случаи: можно выучить алгоритмы EG-2 или сыграть знакомый CLL и после него R2 F2 R2. Anti-CLL в среднем длиннее на два хода и на 0,2 с, а на S 4 и O 1 больше чем на полсекунды.",
       },
       ...ruCube,
     ],

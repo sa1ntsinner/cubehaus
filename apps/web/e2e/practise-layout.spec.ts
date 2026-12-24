@@ -7,7 +7,7 @@ import { letGo, sessionButton, tapNewestSolve } from "./helpers";
 // exercise puts it in the mark's list, under the names; for F2L the case named with
 // `Which case?` comes first. The way back (the trainer's own, or the browser's Back)
 // is the same solve's window where it stood, and nothing of the exercise is in the solve.
-// The seed: the newest solve marked F2L, F2L 5 and F2L 27 in Mine (front right).
+// The seed: the newest solve marked F2L, F2L 5 and F2L 27 being learnt (front right).
 const url = "/?state=goals-marks&now=2026-12-10T18:00&algorithms=1";
 
 const solveWindow = (page: Page) =>

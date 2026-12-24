@@ -10,7 +10,7 @@ const FIRST = 5;
 
 /**
  * What to work on (DESIGN.md section 14c): the cases that most want practice now, each
- * with how well it is known, its usual time against the person's own, and each of its
+ * with its usual time against the person's own, and each of its
  * angles (once for each look: H once, Z and E twice) with its time and its misses, so a
  * slow angle is seen at a glance. Read from the memory model, never stored.
  */
@@ -41,9 +41,8 @@ export function LookBoard({
           const diff =
             row.ms !== null && typical !== null ? row.ms - typical : null;
           return (
-            <li key={row.c.id} data-case={row.c.label} data-level={row.level}>
+            <li key={row.c.id} data-case={row.c.label}>
               <span data-part="tr-case-name">{name(row.c.label)}</span>
-              <span data-part="tr-case-level">{t.look.level[row.level]}</span>
               <span data-part="tr-case-time">
                 {row.ms !== null && t.look.time(row.ms)}
                 {diff !== null && Math.abs(diff) >= 50 && (

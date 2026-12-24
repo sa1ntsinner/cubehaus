@@ -54,7 +54,7 @@ export default defineConfig({
       // a scramble's lines, the first-run tour, storage, offline, the theme's first paint, the app's own menu of choices, the reconstruction's field and where the keys go in the solve window. The rest is the same code in both,
       // and Chromium runs it (axe and the keyboard walks too: one engine is enough).
       testMatch:
-        /(ios|gestures|timer|tour|voice|layout|landscape|storage|offline|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery|guide|solve-window-edits|scramble-lines)\.spec\.ts$/,
+        /(ios|gestures|timer|tour|voice|layout|landscape|storage|offline|theme|csp|choice|recon|sweep|sweep-touch|monkey|average|trainers|mastery|guide|solve-window-edits|scramble-lines|learn|learn-walk|practice-back|practice-case|practice-exercises|practice-hands|practice-lesson|practice-sets)\.spec\.ts$/,
       use: { browserName: "webkit" },
       // WebKit keeps an origin's file system outside the profile, shared by every WebKit
       // process on the machine (e2e/fixtures.ts): two workers' tests would open, and clear,

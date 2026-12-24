@@ -164,7 +164,6 @@
     [data-part="keys-help"],
     [data-part="training"],
     [data-part="f2l-cases"],
-    [data-part="train-set-sheet"],
     [data-part="hardware-sheet"],
     [data-part="source-sheet"]
   )[open]:not([data-sheet-held], [data-detents]) {
@@ -218,7 +217,7 @@ dialog[open][data-sheet-held]::backdrop {
 }
 
 /*
- * A screen of its own (Settings, Progress, Algorithms) stands over the timer, which stays
+ * A screen of its own (Settings, Progress, Practice) stands over the timer, which stays
  * mounted under it (App.tsx). On a touch screen the screen slides in from the right over
  * the timer, which steps back a third and dims, and a finger from the left edge takes it
  * back off (feel/screens.ts writes where both stand). At rest the timer under it is hidden.

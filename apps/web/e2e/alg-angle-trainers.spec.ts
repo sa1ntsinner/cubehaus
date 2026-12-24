@@ -19,7 +19,7 @@ async function openCase(page: Page, set: string, label: string) {
   await expect(sessionButton(page)).toBeEnabled();
   await page.goto(`/#/train/${set}/learn`);
   await page
-    .locator(`[data-part="train-case-list"] li button[aria-label="${label}"]`)
+    .locator(`[data-part="train-case-list"] li button[aria-label^="${label},"]`)
     .click();
   await expect(part(page, "train-case")).toBeVisible();
 }
@@ -27,7 +27,7 @@ async function openCase(page: Page, set: string, label: string) {
 const mine = (page: Page) =>
   page.locator('[data-action="train-alg"][aria-checked="true"]');
 const casePicture = (page: Page) =>
-  page.locator('[data-part="train-case-head"] svg[data-part="case-diagram"]');
+  page.locator('[data-part="train-case"] [data-part="case-stage"] svg');
 
 test("2×2 PBL 4: the J perm through R' F R F' leads, its U' drawn in the picture", async ({
   page,
@@ -53,6 +53,10 @@ test("PLL Ja: choosing an algorithm with a turn before it turns the picture and 
   page,
 }) => {
   await openCase(page, "pll", "Ja");
+  // Known, so its picture is in colour and not a line drawing.
+  await page
+    .locator('[data-part="train-case"] [data-action="know"][data-know="known"]')
+    .click();
   const before = await casePicture(page).innerHTML();
   // The bar stands where the default algorithm starts from: on the left or in front, a
   // quarter turn of the top apart. The data decides which.
@@ -91,10 +95,12 @@ test("PLL Ja: choosing an algorithm with a turn before it turns the picture and 
   // The tile in the list stands as the open case does: the same stickers.
   const fills = (svg: ReturnType<Page["locator"]>) =>
     svg
-      .locator("rect")
-      .evaluateAll((rects) => rects.map((r) => r.getAttribute("fill")));
+      .locator('path[fill^="var(--pz"]')
+      .evaluateAll((all) => all.map((each) => each.getAttribute("fill")));
   const tile = page.locator(
-    '[data-part="train-case-list"] li button[aria-label="Ja"] svg',
+    '[data-part="train-case-list"] li button[aria-label^="Ja,"] svg',
   );
-  expect(await fills(tile)).toEqual(await fills(casePicture(page)));
+  const listed = await fills(tile);
+  expect(listed.length).toBeGreaterThan(20);
+  expect(listed).toEqual(await fills(casePicture(page)));
 });

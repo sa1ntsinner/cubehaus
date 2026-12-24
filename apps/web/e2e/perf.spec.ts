@@ -67,7 +67,7 @@ test("the xcross worker and trainer navigation at 6x CPU throttle", async ({
         "/?state=train-learn&test-seed=42#/trainers/xcross/practice",
       );
       const task = page.locator('[data-part="tr-task"][data-trainer="xcross"]');
-      await expect(task).toHaveAttribute("data-phase", "plan");
+      await expect(task).toHaveAttribute("data-phase", "ready");
       const worker = page
         .workers()
         .find((each) => each.url().includes("/plan-worker-"));
@@ -79,7 +79,7 @@ test("the xcross worker and trainer navigation at 6x CPU throttle", async ({
         const previous = await scramble.textContent();
         await choose(page.locator('[data-action="tr-level"]'), level);
         await expect(scramble).not.toHaveText(previous ?? "");
-        await expect(task).toHaveAttribute("data-phase", "plan");
+        await expect(task).toHaveAttribute("data-phase", "ready");
       }
       const draws = await page.evaluate(
         () =>

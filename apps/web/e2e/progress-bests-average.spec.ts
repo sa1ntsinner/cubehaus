@@ -289,7 +289,7 @@ test("drill solves are in no best: left out of the line, or a line of their own 
     .click();
   await expect(top).toHaveAttribute("data-count", "30");
   await expect(note).toHaveText(
-    "Solves on drill scrambles. Personal bests leave them out.",
+    "Solves on practice scrambles. Personal bests leave them out.",
   );
   await expect(page.locator('[data-part="progress-line"]')).toBeAttached();
   await expect(

@@ -31,6 +31,7 @@ import {
 } from "./import-batch";
 import { undoImport } from "./import-undo";
 import { liveSplits } from "./migrations";
+import { counted } from "./undone";
 
 /** How long the trash keeps what was deleted. */
 export const trashMs = 30 * 86_400_000;
@@ -359,7 +360,7 @@ export interface Store {
       id: string,
       change: { missed: boolean; grade: TrainerGrade },
     ): Promise<void>;
-    /** Every attempt of a set, oldest first. */
+    /** Every attempt of a set but the answers taken back, oldest first. */
     attempts(setId: string): Promise<TrainerAttempt[]>;
   };
   settings: {
@@ -2411,7 +2412,7 @@ export function createStore(db: Db, now: () => number = Date.now): Store {
             >(
               `SELECT id, set_id AS setId, case_id AS caseId, mode, auf, scramble,
                 recog_ms AS recogMs, exec_ms AS execMs, missed, grade, at, split
-              FROM trainer_attempt WHERE set_id = ? ORDER BY at, id`,
+              FROM trainer_attempt WHERE set_id = ? AND ${counted} ORDER BY at, id`,
               [setId],
             )
           ).map((row) => ({

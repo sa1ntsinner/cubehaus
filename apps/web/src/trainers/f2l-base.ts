@@ -11,6 +11,8 @@ import {
   type Slot,
   slotsSolved,
 } from "@cubehaus/cube/pieces";
+import { plainMoves } from "../learn/algs";
+import { addUp } from "../learn/case-moves";
 
 /**
  * The F2L trainer's glue to the algorithm base (`@cubehaus/algs/base`, docs/algorithm-base.md):
@@ -97,7 +99,7 @@ export function openPosition(
       moves.push(pick(TRIGGERS[pick(open, random)], random));
     }
     moves.push(pick(U_TURNS, random));
-    const setup = moves.filter(Boolean).join(" ");
+    const setup = addUp(moves.join(" ").split(" ").filter(Boolean)).join(" ");
     const state = cubeState(3, setup);
     const done = slotsSolved(state);
     if (crossSolved(state) && open.every((slot) => !done.includes(slot)))
@@ -137,11 +139,10 @@ export function casePosition(
   const opening = free
     .map((each) => `${pick(U_TURNS, random)} ${pick(TRIGGERS[each], random)}`)
     .join(" ");
-  const setup = [opening, inverse(insertion)]
-    .join(" ")
-    .split(" ")
-    .filter(Boolean)
-    .join(" ");
+  // Two turns of one side in a row are written as the one they are.
+  const setup = addUp(
+    [opening, inverse(insertion)].join(" ").split(" ").filter(Boolean),
+  ).join(" ");
   const state = cubeState(3, setup);
   const done = slotsSolved(state);
   return {
@@ -154,6 +155,13 @@ export function casePosition(
 export type Verdict = "best" | "near" | "worse";
 /** Within this many estimated seconds of the best counts as near it. */
 export const NEAR_SECONDS = 0.3;
+
+/**
+ * A way as this person reads it: one who still learns has met neither `y` nor `d`, and is
+ * told once how to hold the cube, so neither a set-up nor a way turns it in the hands.
+ */
+export const waySaid = (moves: string, plain: boolean) =>
+  plain && moves ? plainMoves(moves) : moves;
 
 /** How a pick compares with the base's order: the best, near it, or worse. */
 export function verdictOf(
@@ -171,9 +179,20 @@ export function verdictOf(
   };
 }
 
-/** What a first pair sets up next: the base's best route from it, if any. */
-export function nextAfter(pairs: Pairs, state: CubeState, slot: Slot) {
-  return continuations(pairs, state, slot)[0] ?? null;
+/**
+ * What a first pair sets up next, if anything. Its slot's best route may begin with other
+ * moves than the ones shown, and then says nothing of the cube they leave.
+ */
+export function nextAfter(
+  pairs: Pairs,
+  state: CubeState,
+  first: Pick<Option, "slot" | "moves">,
+) {
+  return (
+    continuations(pairs, state, first.slot).find(
+      (route) => route.moves === first.moves,
+    ) ?? null
+  );
 }
 
 /** The plain answer (no slot borrowed) and the best with the free slots. */
@@ -222,6 +241,17 @@ export const secondsText = (value: number, digits = 1) =>
 // These are model estimates, not measured splits.
 export const ESTIMATE_DIGITS = 1;
 export const comparable = (gap: number) => Math.abs(gap) <= NEAR_SECONDS + 1e-9;
+/** What a pick lost, as its answer says it: the last twenty are the mean of these. */
+export const lostShown = (
+  ranking: readonly Option[],
+  picked: Slot | "late",
+): number => {
+  const mine = ranking.find((option) => option.slot === picked);
+  const best = ranking[0];
+  return mine && best
+    ? Math.max(0, Number(gapText(mine.cost, best.cost, ESTIMATE_DIGITS)))
+    : 0;
+};
 /** A difference as the shown figures make it: each rounded first, then subtracted. */
 export function gapText(slow: number, fast: number, digits: number) {
   const scale = 10 ** digits;

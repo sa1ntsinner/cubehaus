@@ -358,8 +358,7 @@ path[data-glyph][data-pen="open"] {
 
 /* ---- a tile's menu: a few words under it, on the ground, in the plates' line with 6 px
    of the ground round it, so a tile under it never touches it ---- */
-:is([data-layout="grid"], [data-part="train-set-item"])
-  [data-part="switch-menu"] {
+[data-layout="grid"] [data-part="switch-menu"] {
   position: absolute;
   top: calc(100% - var(--s2));
   left: 50%;
@@ -377,14 +376,11 @@ path[data-glyph][data-pen="open"] {
   translate: calc(-50% + var(--shift, 0px)) var(--lift, 0px);
   animation: var(--menu-enter);
 }
-:is([data-layout="grid"], [data-part="train-set-item"])
-  [data-part="switch-menu"][data-above] {
+[data-layout="grid"] [data-part="switch-menu"][data-above] {
   top: auto;
   bottom: calc(100% - var(--s2));
 }
-:is([data-layout="grid"], [data-part="train-set-item"])
-  [data-part="switch-menu"]
-  > button {
+[data-layout="grid"] [data-part="switch-menu"] > button {
   min-height: var(--menu-item-h);
   padding: 0 var(--s3);
   border-radius: var(--menu-item-radius);
@@ -394,21 +390,17 @@ path[data-glyph][data-pen="open"] {
   text-align: start;
   white-space: nowrap;
 }
-:is([data-layout="grid"], [data-part="train-set-item"])
-  [data-part="switch-menu"]
-  > button:focus-visible {
+[data-layout="grid"] [data-part="switch-menu"] > button:focus-visible {
   background: var(--line);
   color: var(--ink);
 }
 @media (hover: hover) {
-  :is([data-layout="grid"], [data-part="train-set-item"])
-    [data-part="switch-menu"]
-    > button:hover {
+  [data-layout="grid"] [data-part="switch-menu"] > button:hover {
     background: var(--line);
     color: var(--ink);
   }
 }
-:is([data-layout="grid"], [data-part="train-set-item"])
+[data-layout="grid"]
   [data-part="switch-menu"]
   > :is([data-action="switch-delete"], [data-action="switch-forever-confirm"]) {
   color: var(--error);
@@ -432,13 +424,6 @@ path[data-glyph][data-pen="open"] {
     [data-action="switch-forever-cancel"]
   ) {
   align-self: stretch;
-}
-
-/* The phone app: a set's word in Algorithms carries the same menu under it (one action,
-   for the Home Screen widget). */
-[data-part="train-set-item"] {
-  position: relative;
-  display: flex;
 }
 
 /* ---- an open folder: its tiles in rows of their own under the folder's row ---- */
@@ -614,8 +599,7 @@ dialog[data-part="switch"][data-layout="grid"]
   [data-part="switch-band"],
   [data-part="switch-ghost"],
   [data-part="switch-drop-trash"],
-  :is([data-layout="grid"], [data-part="train-set-item"])
-    [data-part="switch-menu"] {
+  [data-layout="grid"] [data-part="switch-menu"] {
     animation: none;
   }
   [data-part="tile-picture"],
@@ -654,9 +638,7 @@ dialog[data-part="switch"][data-layout="grid"]
   [data-layout="grid"] [data-part="switch-label"] {
     font-size: 14px;
   }
-  :is([data-layout="grid"], [data-part="train-set-item"])
-    [data-part="switch-menu"]
-    > button {
+  [data-layout="grid"] [data-part="switch-menu"] > button {
     min-height: 44px;
   }
 }

@@ -1,7 +1,12 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { test as base, expect } from "./fixtures";
-import { enableAlgorithms, keyboardSolve, sessionButton } from "./helpers";
+import {
+  enableAlgorithms,
+  keyboardSolve,
+  openExercise,
+  sessionButton,
+} from "./helpers";
 
 // The activity record (packages/core activity.ts): time counts only for what was done,
 // it outlives a reload, it is in the backup file, and it can be stopped and deleted.
@@ -85,13 +90,13 @@ test("trainer rounds count, sitting idle does not, and the stretch outlives a re
   expect(after).toEqual([row]);
 });
 
-test("the practice menu opens Cross and resumes it after leaving", async ({
+test("Practice opens Cross, and it stands first among what was used last", async ({
   page,
 }) => {
   await expect(sessionButton(page)).toBeEnabled();
   await page.locator('[data-action="trainers"]').click();
-  await expect(page.locator('[data-part="practice-home"]')).toBeVisible();
-  await page.locator('[data-action="trainer"][data-exercise="cross"]').click();
+  await expect(page.locator('[data-part="practice"]')).toBeVisible();
+  await openExercise(page, "cross-cross");
   const cross = page.locator('[data-part="tr-task"][data-trainer="cross"]');
   await expect(cross).toHaveAttribute("data-phase", "ready");
   for (const phase of ["inspect", "execute", "answer"]) {
@@ -102,8 +107,11 @@ test("the practice menu opens Cross and resumes it after leaving", async ({
   await expect(cross).toHaveAttribute("data-phase", "revealed");
   const [row] = await activity(page, "cross", "#/trainers");
   expect(JSON.parse(row?.counts ?? "{}")).toEqual({ right: 1 });
-  await page.locator('[data-action="practice-resume"]').click();
-  await expect(cross).toHaveAttribute("data-phase", "ready");
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("cubehaus.practice.recent") ?? "[]"),
+    ),
+  ).toEqual(["#/trainers/cross/practice/cross"]);
 });
 
 test("the timer still records practice when reached through an unknown hash", async ({

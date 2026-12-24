@@ -110,7 +110,7 @@ export function paletteMatches(
     matches.unshift(
       open(
         `library.${set}`,
-        `${words.train.title} · ${word}`,
+        `${words.train.trainers} · ${word}`,
         `#/train/${set === "ls" || set === "wv" ? "ls-right" : set}/learn`,
       ),
     );
@@ -122,11 +122,16 @@ export function paletteMatches(
         "#/trainers/slow/practice",
       ),
     );
+  // Its names in the older builds: two places that are one now.
+  const practice = actions.find((a) => a.id === "practice");
   if (
-    algorithms &&
-    ["practice", "практика", "тренажеры", "trainers"].includes(needle)
+    practice &&
+    !matches.includes(practice) &&
+    /^(практика|тренажеры|trainers|algorithms|алгоритмы|learn|учить)$/.test(
+      needle,
+    )
   )
-    matches.unshift(open("practice", words.train.trainers, "#/trainers"));
+    matches.unshift(practice);
   for (const item of findSettings(words, needle, { bindings: false })) {
     if (
       !(timed && ["timerInput", "entry"].includes(item.key)) &&

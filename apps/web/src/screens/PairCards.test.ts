@@ -2,12 +2,11 @@ import { loadTrainerSet } from "@cubehaus/algs/trainer";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { pairAngle, pairPictureAt, pairRows } from "../f2l-cards";
-import { SlotDiagram } from "../scramble/TrainingDiagrams";
+import { pairRows } from "../f2l-cards";
 import { texts } from "../text";
 import { PairCards } from "./PairCards";
 
-test("an open case stands large at its algorithm's angle over the four slots", async () => {
+test("an open case offers its four slots, and a choice of cases draws each", async () => {
   const data = await Promise.all(
     (pairRows[0] ?? []).map((c) => loadTrainerSet(c.set)),
   );
@@ -23,15 +22,8 @@ test("an open case stands large at its algorithm's angle over the four slots", a
   for (const card of pairRows.flat()) {
     const current = byId.get(card.id);
     if (!current) throw Error(card.id);
-    const pictures = drawn(current).match(/<svg.*?<\/svg>/g);
-    expect(pictures, card.id).toEqual([
-      renderToStaticMarkup(
-        createElement(SlotDiagram, {
-          stickers: pairPictureAt(card, pairAngle(current)),
-          mirrored: card.slot.endsWith("L"),
-        }),
-      ),
-    ]);
+    // The case's own page draws it; here are the four slots alone.
+    expect(drawn(current)).not.toContain("<svg");
   }
   for (const words of [texts.ru, texts.en]) {
     const current = byId.get(pairRows[12]?.[3]?.id ?? "");

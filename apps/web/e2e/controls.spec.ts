@@ -202,26 +202,32 @@ test("the way back is a finger's target on touch", async ({ browser }) => {
   await context.close();
 });
 
-test("x-cross runs from the keys alone: Space shows the answers, Y and Space go on", async ({
+test("x-cross runs from the keys alone: Space starts and shows the answers, Y goes on", async ({
   page,
 }) => {
   await enableAlgorithms(page);
   await openTrainer(page, "xcross");
   const section = page.locator('[data-part="tr-task"][data-trainer="xcross"]');
-  await expect(section).toHaveAttribute("data-phase", "plan");
+  await expect(section).toHaveAttribute("data-phase", "ready");
   // A level clicked does not keep Space.
   const seven = level(page, "seven");
   if (await seven.isVisible()) await seven.click();
   else await choose(page.locator('[data-action="tr-level"]'), "seven");
-  await expect(section).toHaveAttribute("data-phase", "plan");
+  await expect(section).toHaveAttribute("data-phase", "ready");
   const scramble = await page
     .locator('[data-part="tr-scramble"]')
     .textContent();
   await page.keyboard.press("Space");
+  await expect(section).toHaveAttribute("data-phase", "plan");
+  await page.keyboard.press("Space");
   await expect(section).toHaveAttribute("data-phase", "revealed");
   await expect(page.locator('[data-action="tr-worked"]')).toBeVisible();
+  // Space tapped along does not say how it went.
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(300);
+  await expect(section).toHaveAttribute("data-phase", "revealed");
   await page.keyboard.press("y");
-  await expect(section).toHaveAttribute("data-phase", "plan");
+  await expect(section).toHaveAttribute("data-phase", "ready");
   await expect(page.locator('[data-part="tr-scramble"]')).not.toHaveText(
     scramble as string,
   );

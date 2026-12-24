@@ -76,7 +76,7 @@ const en: TourWords = {
       "Sessions and events. Tap the name for all of them, swipe it for the next.",
     screens: ({ algorithms }) =>
       algorithms
-        ? "Algorithms, trainers, progress with patterns in your times, settings with import and themes."
+        ? "Practice, progress with patterns in your times, settings with import and themes."
         : "Progress with patterns in your times, settings with import and themes.",
   },
   keys: {
@@ -94,7 +94,7 @@ const en: TourWords = {
       "Sessions and events: {switch}. {sessionPrevious} {sessionNext} go through them.",
     screens: ({ algorithms }) =>
       algorithms
-        ? "Algorithms, trainers, progress with patterns in your times, settings with import and themes."
+        ? "Practice, progress with patterns in your times, settings with import and themes."
         : "Progress with patterns in your times, settings with import and themes.",
     commands: () => "{palette} runs any command. {help} lists every key.",
   },
@@ -130,7 +130,7 @@ const ru: TourWords = {
       "Сессии и дисциплины. Нажмите на название — все сессии, смахните — следующая.",
     screens: ({ algorithms }) =>
       algorithms
-        ? "Алгоритмы, тренажёры, прогресс с закономерностями ваших времён, настройки с импортом и темами."
+        ? "Тренировка, прогресс с закономерностями ваших времён, настройки с импортом и темами."
         : "Прогресс с закономерностями ваших времён, настройки с импортом и темами.",
   },
   keys: {
@@ -148,7 +148,7 @@ const ru: TourWords = {
       "Сессии и дисциплины: {switch}. {sessionPrevious} {sessionNext} — листать.",
     screens: ({ algorithms }) =>
       algorithms
-        ? "Алгоритмы, тренажёры, прогресс с закономерностями ваших времён, настройки с импортом и темами."
+        ? "Тренировка, прогресс с закономерностями ваших времён, настройки с импортом и темами."
         : "Прогресс с закономерностями ваших времён, настройки с импортом и темами.",
     commands: () => "{palette} — любая команда. {help} — все клавиши.",
   },

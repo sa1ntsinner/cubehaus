@@ -73,21 +73,32 @@ function timeOf(set: PersonalSet, caseId: string, moves: string) {
   const key = `${set}/${caseId}/${moves}`;
   let found = timed.get(key);
   if (!found) {
-    found = pasteAlgorithms(moves).then(
-      ([row]) =>
-        row?.matches.find((m) => m.set === set && m.caseId === caseId)
-          ?.seconds ?? null,
-    );
+    found = readAs(set, caseId, moves).then((match) => match?.seconds ?? null);
     timed.set(key, found);
   }
   return found;
 }
 
+/** What the paste says of these moves for that case. */
+const readAs = async (set: PersonalSet, caseId: string, moves: string) =>
+  (await pasteAlgorithms(moves))[0]?.matches.find(
+    (m) => m.set === set && m.caseId === caseId,
+  );
+
+/** Seen from above, a case takes the turn before its moves into its picture. */
+const FROM_ABOVE = /^((oh-)?(oll|pll)|ollcp|coll|cmll|zbll|two-)/;
+/** The moves without that turn, nor one of the top at their end: what the case's list writes. */
+const listed = (moves: string) =>
+  moves
+    .replace(/^(?:[Uy](?:2'?|')?\s+)+/, "")
+    .replace(/(?:\s+U(?:2'?|')?)+$/, "");
+
 async function weigh(
-  m: PasteMatch,
+  read: PasteMatch,
   choices: ReadRequest["choices"],
   own: readonly OwnRecord[],
 ): Promise<ReadMatch> {
+  let m = read;
   const c = await entryOf(m.set, m.caseId);
   const families = c ? live(c) : [];
   const variants = families.flatMap((f) =>
@@ -96,6 +107,23 @@ async function weigh(
   const lookup = (moves: string) =>
     variants.find((v) => v.moves === moves) ??
     variants.find((v) => v.aliases?.some((a) => a.moves === moves));
+  // The same line in the list but for that turn is the same algorithm: kept, it would
+  // stand there twice.
+  if (
+    FROM_ABOVE.test(m.set) &&
+    !lookup(m.moves) &&
+    !own.some((o) => o.caseId === m.caseId && o.moves === m.moves)
+  ) {
+    const line = listed(m.moves);
+    const same =
+      variants.find((v) => listed(v.moves) === line) ??
+      own.find(
+        (o) =>
+          o.set === m.set && o.caseId === m.caseId && listed(o.moves) === line,
+      );
+    // Its time and its place are that line's too, not those of the turn pasted with it.
+    if (same) m = (await readAs(m.set, m.caseId, same.moves)) ?? m;
+  }
   const known = lookup(m.moves);
   const id = familyId(m.moves, c);
   const fresh = !known && !families.some((f) => f.id === id);

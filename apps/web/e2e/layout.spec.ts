@@ -645,7 +645,7 @@ test.describe("touch phone timer controls", () => {
     );
     const sessionRow = await sessionButton(page).boundingBox();
     if (!sessionRow) throw new Error("Session has no box");
-    for (const name of ["Algorithms", "Progress", "Settings"]) {
+    for (const name of ["Practice", "Progress", "Settings"]) {
       const link = page.getByRole("link", { name, exact: true });
       await expect(link.locator("svg")).toBeVisible();
       const box = await link.boundingBox();
@@ -706,14 +706,15 @@ test("the account page fits 320 px in both languages", async ({
   }
   await page.close();
 });
-// Algorithms on a phone: no set, mode or tile reaches past the screen's edge, so the page
+// Practice on a phone: no set, case or tile reaches past the screen's edge, so the page
 // never scrolls sideways and the timer asleep under the screen never shows at its edge.
 const trainSets = [
   "pll",
   "oll",
   "coll",
   "f2l",
-  "ls",
+  "ls-right",
+  "zbll",
   "two-oll",
   "two-pbl",
   "two-cll",
@@ -721,7 +722,7 @@ const trainSets = [
 const trainModes = ["learn", "drill"] as const;
 
 for (const width of [320, 393, 430]) {
-  stored.describe(`algorithms at ${width} px`, () => {
+  stored.describe(`practice at ${width} px`, () => {
     stored.use({
       viewport: { width, height: 852 },
       hasTouch: true,
@@ -748,14 +749,19 @@ for (const width of [320, 393, 430]) {
               await page.waitForFunction(
                 (mode) =>
                   document.querySelector(
-                    `main[data-part="train"][data-mode="${mode}"] :is([data-part="train-${mode}"], [data-part="train-empty"])`,
+                    mode === "learn"
+                      ? '[data-part="train-case-list"] li'
+                      : '[data-part="run-see"], [data-part="lesson"], [data-action="case-start"]',
                   ) !== null,
                 mode,
                 { timeout: 5000 },
               );
-              await expect(
-                page.locator('main[data-part="train"]'),
-              ).toHaveAttribute("data-mode", mode);
+              // And until it stands: a set opened from its list slides in over it.
+              await page.waitForFunction(
+                () =>
+                  !document.documentElement.dataset.nav &&
+                  !document.querySelector("still-copy"),
+              );
               await page.evaluate(() =>
                 document.fonts.ready.then(() => undefined),
               );
@@ -766,9 +772,9 @@ for (const width of [320, 393, 430]) {
                 if (scroller && scroller.scrollWidth > width)
                   out.push(`the page is ${scroller.scrollWidth} px wide`);
                 const screen = document.querySelector(
-                  'main[data-part="train"]',
+                  'main:is([data-part="train"], [data-part="run"])',
                 );
-                if (!screen) return ["no Algorithms screen"];
+                if (!screen) return ["no screen"];
                 // A part inside its own sideways scroller may run past the edge; that one
                 // scrolls, not the page.
                 const scrolls = (element: Element) => {

@@ -43,7 +43,9 @@ export function pairPictureAt(
   const offset = slotMirrored(slot)
     ? (state.corner < 4 ? 0 : 1) - angle
     : angle;
-  return slotStickers(turnTop(state, offset), slot);
+  // The centre of the top keeps its colour: it says how the cube is held.
+  const seen = slotStickers(turnTop(state, offset), slot);
+  return `${seen.slice(0, 4)}U${seen.slice(5)}`;
 }
 
 export function pairPreview(id: string) {

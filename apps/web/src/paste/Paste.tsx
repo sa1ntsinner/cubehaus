@@ -11,19 +11,13 @@ import {
 import type { AppView, createAppState } from "../app-state";
 import { readAlgChoices, writeAlgChoice } from "../db/alg-choices";
 import { ownEntries, savePersonalBatch } from "../db/personal-algs";
+import { ROUTE_SETS } from "../learn/sets";
 import { Chevron } from "../screens/Chevron";
+import { CaseThumb, Held } from "../screens/case-picture";
 import { isGrouped, loadWholeSet } from "../screens/grouped-sets";
-import { CaseThumb, Held, ROUTE_SETS } from "../screens/Train";
 import { useEscapeBack, WayBack } from "../screens/WayBack";
 import type { Text } from "../text";
-import {
-  caseLabels,
-  FAMILIES,
-  groupOfCase,
-  setWord,
-  type TrainSet,
-} from "../train-state";
-import { caseRoute } from "../trainers/practice-stack";
+import { caseLabels, FAMILIES, setWord, type TrainSet } from "../train-state";
 import { readPasted } from "./paste-client";
 import type { ReadMatch, ReadRow } from "./paste-work";
 import {
@@ -32,6 +26,7 @@ import {
   firstPicks,
   type Group,
   groupRows,
+  isPlace,
   keepable,
   keepPlan,
   moveRow,
@@ -133,6 +128,12 @@ export function Paste({
   const [saving, setSaving] = useState(false);
   const [cases, setCases] = useState<Cases>(new Map());
   const stop = useRef<(() => void) | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    // The page is for one thing: with a keyboard what is typed or pasted goes in at once.
+    if (matchMedia("(pointer: fine)").matches)
+      field.current?.focus({ preventScroll: true });
+  }, []);
   const seen = useRef(new Set<string>());
   useEffect(() => () => stop.current?.(), []);
 
@@ -144,12 +145,12 @@ export function Paste({
   );
   // A row ticked from the start where it adds something; once shown, the person's ticks rule.
   useEffect(() => {
-    const fresh = firstPicks(groups);
+    const fresh = firstPicks(groups, target);
     const added = [...fresh].filter((key) => !seen.current.has(key));
     for (const g of groups)
       for (const s of g.shown) seen.current.add(rowKey(s));
     if (added.length) setPicks((was) => new Set([...was, ...added]));
-  }, [groups]);
+  }, [groups, target]);
 
   // Each set's cases, for the thumbnails and names: the target's at once, others as they come.
   const sets = useMemo(
@@ -196,6 +197,8 @@ export function Paste({
     });
   const seconds = (value: number) => t.seconds(number(value, 2));
   const rankWords = (m: ReadMatch) => {
+    // Opened from a case, that case's page shows no place and no time to compare with.
+    if (target) return m.rank === 1 ? t.best : null;
     const parts = [m.rank === 1 ? t.best : t.place(m.rank, m.of)];
     if (m.current !== null && !m.mine && !m.main) {
       const gap = m.seconds - m.current;
@@ -220,9 +223,10 @@ export function Paste({
     }`;
   };
 
-  const read = async (event?: FormEvent) => {
-    event?.preventDefault();
-    if (!text.trim()) return;
+  /** The reading under way: a text changed meanwhile ends it. */
+  const reading = useRef(0);
+  const forget = () => {
+    reading.current += 1;
     stop.current?.();
     setRows([]);
     setPicks(new Set());
@@ -230,7 +234,14 @@ export function Paste({
     setMoved(new Map());
     setKept(null);
     setFailed(false);
+    setProgress(null);
     seen.current = new Set();
+  };
+  const read = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!text.trim()) return;
+    forget();
+    const mine = reading.current;
     setProgress({ read: 0, total: text.split(/\r\n?|\n/).length });
     const [choices, own] = stored
       ? await Promise.all([
@@ -238,6 +249,7 @@ export function Paste({
           ownEntries(stored).catch(() => []),
         ])
       : [{}, []];
+    if (mine !== reading.current) return;
     stop.current = readPasted(
       { block: text, choices, own },
       {
@@ -307,6 +319,17 @@ export function Paste({
   };
 
   useEscapeBack();
+  /** A case as its own page names it, with its slot: `F2L 37 · FR`, `PLL T`. */
+  const targetName = (at: { set: string; caseId: string }) => {
+    const title = setTitle(at.set, words);
+    const name = caseName(at.set, at.caseId);
+    if (!name) return title;
+    if (at.set.startsWith("f2l")) return `${name} · ${title.slice(4)}`;
+    const last = title.split(" ").at(-1) ?? "";
+    return name.startsWith(`${last} `)
+      ? title.slice(0, -last.length) + name
+      : `${title} ${name}`;
+  };
   const targetCase = target ? caseOf(target.set, target.caseId) : undefined;
   const anyKeepable = groups.some((g) => g.shown.some(keepable));
   const anyMain = groups.some((g) =>
@@ -348,6 +371,7 @@ export function Paste({
     const m = s.match;
     const c = caseOf(m.set, m.caseId);
     const name = caseName(m.set, m.caseId);
+    const named = name || setTitle(m.set, words);
     const can = keepable(s);
     const on = picks.has(key);
     const main = mains.get(`${m.set}/${m.caseId}`) === key;
@@ -376,7 +400,7 @@ export function Paste({
               type="checkbox"
               checked={on}
               data-action="paste-pick"
-              aria-label={`${t.keep}: ${name || setTitle(m.set, words)}, ${m.moves}`}
+              aria-label={`${t.keep}: ${named}, ${m.moves}`}
               onChange={() => {
                 const next = togglePick(mains, picks, s);
                 setPicks(next.picks);
@@ -404,11 +428,17 @@ export function Paste({
         </span>
         <span data-part="paste-body">
           <span data-part="paste-name">
-            {name || setTitle(m.set, words)}
-            {m.slot && !name.includes(m.slot) ? ` · ${m.slot}` : ""}
+            {named}
+            {m.slot && !named.includes(m.slot) ? ` · ${m.slot}` : ""}
           </span>
           <code data-part="paste-moves">{m.moves}</code>
           <span data-part="paste-facts">
+            {target && !isPlace(m, target) && (
+              <>
+                <b>{t.notFor(caseName(target.set, target.caseId))}</b>
+                {" · "}
+              </>
+            )}
             {[
               words.train.moves(m.moveCount),
               seconds(m.seconds),
@@ -510,7 +540,7 @@ export function Paste({
         <nav>
           <WayBack data-action="paste-close" />
         </nav>
-        <h1>{t.title}</h1>
+        <h1>{target ? t.ownTitle : t.title}</h1>
         {target && (
           <p data-part="paste-for">
             <span data-part="paste-thumb" aria-hidden="true">
@@ -518,17 +548,14 @@ export function Paste({
                 <CaseThumb set={target.set as TrainSet} c={targetCase} />
               )}
             </span>
-            <span>
-              {t.forCase(
-                `${setTitle(target.set, words)} ${caseName(target.set, target.caseId)}`.trim(),
-              )}
-            </span>
+            <span>{targetName(target)}</span>
           </p>
         )}
         <form data-part="paste-form" onSubmit={(event) => void read(event)}>
           {/* No words round the field (owner, 2026-12-16): its name is said to a screen
               reader, what goes in it stands in it while it is empty. */}
           <textarea
+            ref={field}
             id={fieldId}
             aria-label={t.field}
             placeholder={t.placeholder}
@@ -539,13 +566,18 @@ export function Paste({
             autoCapitalize="off"
             autoComplete="off"
             autoCorrect="off"
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setText(event.target.value);
+              // What was read is not what the field says now: nothing of it can be kept.
+              forget();
+            }}
             onKeyDown={keys}
           />
           <button
             type="submit"
             data-look="plate"
-            data-weight="primary"
+            // One bright plate: once there is something to keep, keeping it is the next step.
+            data-weight={anyKeepable || anyMain ? undefined : "primary"}
             data-action="paste-read"
             disabled={!text.trim()}
           >

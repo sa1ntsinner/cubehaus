@@ -15,16 +15,23 @@ test.describe("on a phone", () => {
   test("a list opened further down is there again after a step back", async ({
     page,
   }) => {
-    await page.goto("/?state=history&algorithms=1&lang=en#/train/pll");
+    await page.goto("/?state=history&algorithms=1&lang=en#/train/pll/learn");
     const paste = page.locator('a[href="#/train/paste"]').first();
     await expect(paste).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, 600));
     await expect.poll(() => scrolled(page)).toBeGreaterThan(200);
     const left = await scrolled(page);
+    // The browser tells of a scroll with the next frame, before any finger can follow it.
+    await page.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        ),
+    );
     await paste.evaluate((link: HTMLElement) => link.click());
     await expect(page).toHaveURL(/#\/train\/paste/);
     await page.goBack();
-    await expect(page).toHaveURL(/#\/train\/pll$/);
+    await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
     await expect.poll(() => scrolled(page)).toBe(left);
   });
 
@@ -32,7 +39,9 @@ test.describe("on a phone", () => {
   test("a link followed in the frame of the last scroll keeps the place too", async ({
     page,
   }) => {
+    // By the address an older build gave the list, which opens it under its own.
     await page.goto("/?state=history&algorithms=1&lang=en#/train/pll");
+    await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
     const paste = page.locator('a[href="#/train/paste"]').first();
     await expect(paste).toBeVisible();
     const left = await paste.evaluate((link: HTMLElement) => {
@@ -44,7 +53,7 @@ test.describe("on a phone", () => {
     expect(left).toBeGreaterThan(200);
     await expect(page).toHaveURL(/#\/train\/paste/);
     await page.goBack();
-    await expect(page).toHaveURL(/#\/train\/pll$/);
+    await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
     await expect.poll(() => scrolled(page)).toBe(left);
   });
 
@@ -91,12 +100,12 @@ test("Escape on Account leads to Settings", async ({ page }) => {
 });
 
 test("Escape on Paste algorithms leads back to the set", async ({ page }) => {
-  await page.goto("/?state=history&algorithms=1&lang=en#/train/pll");
+  await page.goto("/?state=history&algorithms=1&lang=en#/train/pll/learn");
   await page.locator('a[href="#/train/paste"]').first().click();
   await expect(page).toHaveURL(/#\/train\/paste/);
   await expect(page.locator("main textarea").first()).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/#\/train\/pll$/);
+  await expect(page).toHaveURL(/#\/train\/pll\/learn$/);
 });
 
 test("the result's move to its place is not cut short by letting the key go", async ({

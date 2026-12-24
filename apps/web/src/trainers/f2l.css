@@ -10,6 +10,8 @@
   [data-part="f2l-stage"] {
     grid-template-columns: minmax(320px, 560px) minmax(0, 360px);
     justify-content: center;
+    /* From one top edge: the answer grows down, and what was asked stays where it was. */
+    align-items: start;
     gap: var(--s7);
     margin-block: var(--s6);
   }
@@ -105,6 +107,17 @@
 [data-part="f2l-answer"] p {
   margin: 0;
 }
+/* What comes next, and what a letter turns, share the edge of the lines over them. */
+[data-part="f2l-then"] {
+  text-wrap: balance;
+  > [data-part="f2l-moves"] {
+    display: inline-block;
+  }
+}
+[data-part="f2l-answer"] > [data-part="play-letters"] {
+  margin: 0;
+  text-align: start;
+}
 [data-part="f2l-verdict"] {
   font-size: calc(18px * var(--ts, 1));
   font-weight: 600;
@@ -182,6 +195,10 @@
   font: 500 calc(18px * var(--ts, 1)) / 1.5 var(--font-mono);
   word-spacing: -0.25ch;
   overflow-wrap: anywhere;
+}
+[data-part="f2l-hold"] {
+  margin: 0;
+  color: var(--dim);
 }
 [data-part="f2l-case"] {
   font-weight: 600;
@@ -267,14 +284,20 @@
 [data-part="f2l-alternates"] > ol {
   width: 100%;
 }
-/* A phone: the question and its answers stand under the cubes, the slots and the press as
-   wide as the screen. */
-@media (max-width: 699px) {
+/* A phone, and a tablet held upright: the question and its answers stand under the cubes,
+   the slots and the press as wide as their column. */
+@media (max-width: 699px), (max-width: 899px) and (min-height: 501px) {
   [data-part="f2l-ask"] {
     text-align: center;
   }
   [data-part="f2l-slots-map"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* The room's edge cuts what hangs past it: the lit row has its air inside. */
+  [data-part="f2l-order"] > li,
+  [data-part="f2l-order"] > li[data-picked] {
+    padding-inline: var(--s2);
+    margin-inline: 0;
   }
   [data-part="f2l-side"] > p {
     margin: 0;
@@ -284,6 +307,20 @@
   }
   [data-part="f2l-side"] > [data-part="tr-progress"] {
     justify-content: center;
+    text-align: center;
+  }
+}
+@media (min-width: 700px) and (max-width: 899px) and (min-height: 501px) {
+  [data-part="f2l-side"] {
+    width: 100%;
+    max-width: 420px;
+    margin-inline: auto;
+  }
+  :is(
+    [data-part="f2l-verdict"],
+    [data-part="f2l-saves"],
+    [data-part="f2l-then"]
+  ) {
     text-align: center;
   }
 }
@@ -314,6 +351,95 @@
   [data-part="f2l-picture"],
   [data-f2l="cases"] [data-part="f2l-picture"] {
     max-width: min(100%, 100dvh);
+  }
+  /* One screen: what comes next at its foot, whatever stands over it. */
+  [data-part="tr-task"][data-f2l] {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 76px);
+    > [data-part="tr-actions"] {
+      margin-top: auto;
+      > [data-weight="primary"] {
+        flex: 0 0 auto;
+        width: auto;
+        min-width: 180px;
+      }
+    }
+  }
+  [data-part="f2l-stage"],
+  [data-f2l="cases"] [data-part="f2l-stage"] {
+    align-items: start;
+  }
+  /* The settings stand by the exercise's name, as on the phone upright. */
+  main [data-part="trainers-head"]:has([data-part="tr-tools"] > *) {
+    gap: var(--s2);
+    > [data-action="tr-exercise"] {
+      margin-inline-start: auto;
+    }
+    > [data-part="tr-tools"] {
+      display: block;
+      flex: none;
+    }
+  }
+  /* The slots only say where the pair goes: what is pressed is at the foot. */
+  :is([data-f2l="free"], [data-f2l="keyhole"]) [data-part="f2l-slots-map"] {
+    gap: var(--s1);
+    > button {
+      height: 30px;
+      font-size: 15px;
+    }
+  }
+  [data-part="f2l-side"] {
+    gap: var(--s2);
+  }
+  [data-part="f2l-saves"] {
+    margin-block: var(--s1) 0;
+  }
+}
+/* The smallest phones on their side: the same two halves in the room of a phone. */
+@media (max-width: 699px) and (max-height: 430px) {
+  main [data-f2l] [data-part="tr-room"] > [data-part="f2l-stage"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s4);
+    width: 100%;
+    max-width: none;
+    margin: 0;
+  }
+  main [data-f2l] [data-part="tr-room"] [data-part="f2l-side"] {
+    display: grid;
+    align-content: start;
+    gap: var(--s2);
+  }
+  main [data-f2l] [data-part="tr-room"] [data-part="f2l-picture"] {
+    max-width: none;
+  }
+  /* One edge for the question, the moves and what they come to. */
+  main
+    [data-f2l]
+    [data-part="f2l-side"]
+    :is(
+      [data-part="f2l-ask"],
+      [data-part="f2l-verdict"],
+      [data-part="f2l-saves"],
+      [data-part="f2l-alternates"]
+    ) {
+    justify-items: start;
+    text-align: start;
+  }
+  /* The one in question is lit on the cube; there is no room to say it twice. */
+  main
+    :is([data-f2l="free"], [data-f2l="keyhole"])
+    [data-part="f2l-side"]
+    > [data-part="f2l-slots-map"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--s1);
+    > button {
+      height: 32px;
+      min-height: 0;
+      font-size: 14px;
+    }
   }
 }
 @media (prefers-reduced-motion: no-preference) {

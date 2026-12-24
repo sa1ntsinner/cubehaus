@@ -1,6 +1,6 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { action, chooseExercise, openSet, tourSeen } from "./helpers";
+import { action, chooseExercise, tourSeen } from "./helpers";
 
 // The way back (DESIGN.md section 17c, *The way back*): one control on every screen, and
 // the system's Back, the browser's swipe, the way back and a swipe from the left edge all
@@ -49,11 +49,11 @@ const onTimer = (page: Page) =>
   expect(page.locator('[data-part="screen-layer"] main')).toHaveCount(0);
 
 const onPractice = (page: Page) =>
-  expect(page.locator('main [data-part="practice-exercises"]')).toBeVisible();
+  expect(page.locator('main[data-part="practice"]')).toBeVisible();
 
 async function openCase(page: Page, name = "Ga") {
   await page
-    .locator(`[data-part="train-case-list"] li button[aria-label="${name}"]`)
+    .locator(`[data-part="train-case-list"] li button[aria-label^="${name},"]`)
     .click();
   await expect(caseView(page)).toBeVisible();
 }
@@ -99,7 +99,7 @@ test("a case on a phone is a level: one way back, and Back comes to the list", a
   const backs = wayBack(page);
   await expect(backs).toHaveCount(1);
   await expect(backs).toHaveText("PLL");
-  // The system's Back closes the case and stays in Algorithms.
+  // The system's Back closes the case and stays on the list.
   await page.goBack();
   await expect(caseView(page)).toHaveCount(0);
   await expect(cases(page)).toBeVisible();
@@ -112,11 +112,11 @@ test("a case on a phone is a level: one way back, and Back comes to the list", a
   await onTimer(page);
 });
 
-// A list, a case, its drill: as many steps back as down, whichever way back is taken, and
+// A list, a case and a try on it: as many steps back as down, whichever way back is taken, and
 // Practice only for the one who came through it (owner, 2026-12-22: "When you swipe back, I would like to return to the cases,
 // not to the timer").
-const drilling = (page: Page) =>
-  page.locator('main[data-part="train"][data-mode="drill"]');
+const trying = (page: Page) =>
+  page.locator('[data-part="train-case"][data-act="try"]');
 const WAYS = {
   "the browser's Back": (page: Page) => page.goBack().then(() => {}),
   "the way back": (page: Page) => wayBack(page).tap(),
@@ -124,8 +124,8 @@ const WAYS = {
   "the left edge": edgeSwipe,
 };
 for (const [name, back] of Object.entries(WAYS))
-  for (const start of ["the timer", "a link to the drill", "Practice"])
-    test(`each step back through a drilled case is one level: ${name}, from ${start}`, async ({
+  for (const start of ["the timer", "an older link to its drill", "Practice"])
+    test(`each step back from a case being tried is one level: ${name}, from ${start}`, async ({
       browser,
       browserName,
     }) => {
@@ -134,7 +134,7 @@ for (const [name, back] of Object.entries(WAYS))
         "this WebKit builds no Touch by hand; real drags are checked in the simulator",
       );
       const page = await phone(browser, true);
-      if (start === "a link to the drill") {
+      if (start === "an older link to its drill") {
         await page.goto("about:blank");
         await page.goto(`${url}#/train/f2l/learn`);
         const id = await page
@@ -146,10 +146,7 @@ for (const [name, back] of Object.entries(WAYS))
       } else {
         if (start === "Practice") {
           await go(page, "#/trainers");
-          await page
-            .locator('main[data-part="practice-home"] a[href="#/train"]')
-            .tap();
-          await openSet(page, "f2l");
+          await page.locator('[data-solve-part="f2l"]').tap();
         } else await go(page, "#/train/f2l/learn");
         await page
           .locator('[data-part="train-case-list"] > li')
@@ -157,24 +154,32 @@ for (const [name, back] of Object.entries(WAYS))
           .locator("button")
           .first()
           .tap();
-        await action(page, "train-drill-case").tap();
+        await page.locator('[data-action="case-try"]').tap();
       }
-      await expect(drilling(page)).toBeVisible();
-      await back(page);
-      await expect(caseView(page)).toBeVisible();
+      await expect(trying(page)).toBeVisible();
       const id = await page
         .locator('[data-part="train-case"]')
         .getAttribute("data-case-id");
       await back(page);
+      if (start !== "an older link to its drill") {
+        // The try is a level over the case it was begun on; the old link was the try itself.
+        await expect(trying(page)).toHaveCount(0);
+        await expect(caseView(page)).toBeVisible();
+        await expect(page.locator('[data-action="case-try"]')).toBeVisible();
+        await back(page);
+      }
       await expect(caseView(page)).toHaveCount(0);
       await expect(cases(page)).toBeVisible();
       await expect(
         page.locator(`[data-part="train-case-list"] > [data-case-id="${id}"]`),
       ).toBeInViewport();
-      if (start === "a link to the drill" && name === "the browser's Back")
+      if (
+        start === "an older link to its drill" &&
+        name === "the browser's Back"
+      )
         return;
       await back(page);
-      if (start === "Practice") {
+      if (start !== "the timer") {
         await onPractice(page);
         await back(page);
       }
@@ -203,7 +208,7 @@ test("a link to a case stands on its list, an exercise on Practice", async ({
   await onTimer(page);
 });
 
-test("Algorithms opened from Today lead back to Today", async ({ browser }) => {
+test("a set opened from Today leads back to Today", async ({ browser }) => {
   const page = await phone(browser);
   await go(page, "#/today");
   await expect(page.locator('main[data-part="today"]')).toBeVisible();
@@ -214,17 +219,10 @@ test("Algorithms opened from Today lead back to Today", async ({ browser }) => {
   await expect(page).toHaveURL(/#\/today$/);
 });
 
-test("tabs of one screen are not steps of the history", async ({ browser }) => {
+test("the ways of one exercise are not steps of the history", async ({
+  browser,
+}) => {
   const page = await phone(browser);
-  await go(page, "#/train/pll/learn");
-  await expect(cases(page)).toBeVisible();
-  await openSet(page, "oll");
-  await expect(page).toHaveURL(/#\/train\/oll\/learn$/);
-  await action(page, "train-mode").filter({ hasText: "Drill" }).click();
-  await expect(page).toHaveURL(/#\/train\/oll\/drill$/);
-  // Back leaves Algorithms in one step, as its way back does.
-  await page.goBack();
-  await onTimer(page);
   await go(page, "#/trainers/pll/practice/recognise");
   await chooseExercise(page, "attack");
   await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/attack$/);

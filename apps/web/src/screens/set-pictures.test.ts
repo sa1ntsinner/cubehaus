@@ -9,11 +9,11 @@ import {
   yFoldOf,
 } from "@cubehaus/algs/trainer";
 import { expect, test } from "vitest";
+import { ROUTE_SETS } from "../learn/sets";
 import type { TrainSet } from "../train-state";
 import { stickersAt } from "./case-picture";
 import { loadGroupedSet } from "./grouped-sets";
 import { SET_PICTURES } from "./set-pictures";
-import { ROUTE_SETS } from "./Train";
 
 /** A set's case with its algorithms, wherever the set keeps them. */
 async function caseOf(set: TrainSet, id: string): Promise<TrainerCaseData> {

@@ -156,7 +156,7 @@ const screens: Screen[] = [
     },
   },
   {
-    name: "algorithms, a case and the sets' table",
+    name: "practice, a case of a set in groups",
     open: async (page) => {
       await page.goto(
         "/?state=session&algorithms=1&lang=en&theme=THEME#/train/vls/learn/ub-ul/c/vls-0110-1020",
@@ -164,8 +164,6 @@ const screens: Screen[] = [
       await expect(
         page.locator('[data-action="train-alg"]').first(),
       ).toBeVisible();
-      await page.locator('[data-action="train-set-open"]').click();
-      await expect(page.locator('[data-part="train-set-sheet"]')).toBeVisible();
     },
   },
   {
@@ -183,7 +181,7 @@ const screens: Screen[] = [
     name: "algorithms, drill",
     open: async (page) => {
       await page.goto(
-        "/?state=train-drill&lang=en&theme=THEME&now=2026-11-22T12:00&test-turn=0#/train/pll/drill",
+        "/?state=train-drill&lang=en&theme=THEME&now=2026-11-22T12:00&test-turn=0#/trainers/pll/practice/cube",
       );
       await expect(
         page.locator('[data-part="train-picture"] svg'),
@@ -452,7 +450,7 @@ test("with reduced motion nothing animates longer than a frame", async ({
   await expect(page.locator('[data-part="progress-average"]')).toBeVisible();
   found.push(...(await long()));
   await page.goto(
-    "/?state=train-drill&lang=en&theme=dark&now=2026-11-22T12:00&test-turn=0#/train/pll/drill",
+    "/?state=train-drill&lang=en&theme=dark&now=2026-11-22T12:00&test-turn=0#/trainers/pll/practice/cube",
   );
   await expect(page.locator('[data-part="train-picture"] svg')).toBeVisible();
   await page.keyboard.down("Space");
@@ -464,7 +462,7 @@ test("with reduced motion nothing animates longer than a frame", async ({
   expect(found).toEqual([]);
 });
 
-test("Escape leaves Progress, Settings and Algorithms and the timer takes the keyboard back", async ({
+test("Escape leaves Progress, Settings and Practice and the timer takes the keyboard back", async ({
   page,
 }) => {
   await page.goto("/?state=session&lang=en&theme=dark&algorithms=1");
@@ -472,7 +470,7 @@ test("Escape leaves Progress, Settings and Algorithms and the timer takes the ke
   for (const [link, heading] of [
     ["progress", "Progress"],
     ["settings", "Settings"],
-    ["train", "Algorithms"],
+    ["trainers", "Practice"],
   ] as const) {
     await page.locator(`[data-action="${link}"]`).focus();
     await page.keyboard.press("Enter");
@@ -496,17 +494,12 @@ test("a case opened from the keyboard closes on Escape onto its tile", async ({
   await expect(page.locator('[data-part="train-case-list"] li')).toHaveCount(
     21,
   );
-  await expect(
-    page
-      .locator('[data-part="train-case-list"] [data-action="train-pick"]')
-      .first(),
-  ).toBeEnabled();
   const tile = page
-    .locator('[data-part="train-case-list"] li button[aria-label="T"]')
+    .locator('[data-part="train-case-list"] li button[aria-label^="T,"]')
     .first();
   await tile.focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator('[data-part="train-case"] h2')).toHaveText("T");
+  await expect(page.locator('[data-part="train-case"] h2')).toContainText("T");
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-part="train-case"]')).toHaveCount(0);
   await expect(tile).toBeFocused();
@@ -517,16 +510,17 @@ test("a case opened from the keyboard closes on Escape onto its tile", async ({
   await expect(page.locator('[data-part="train-case"] h2')).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(tile).toBeFocused();
-  // A second Escape leaves Algorithms for the timer, where they were opened.
+  // A second Escape goes back to where the list was opened from: the timer.
   await page.keyboard.press("Escape");
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.locator('main[data-part="train"]')).toHaveCount(0);
+  await expect(page.locator("main[data-phase]")).toBeVisible();
 });
 
 test("the page title follows the screen and language", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("cubehaus");
   // The trainer is on by default; a stored Off sends its links back to the timer.
-  await expect(page.locator('[data-action="train"]')).toHaveCount(1);
+  await expect(page.locator('[data-action="train"]')).toHaveCount(0);
   await expect(page.locator('[data-action="trainers"]')).toHaveCount(1);
   await page.goto("/#/settings/look/shown");
   await choose(page.locator("#setting-algorithms"), "off");
@@ -539,7 +533,7 @@ test("the page title follows the screen and language", async ({ page }) => {
   await page.evaluate(() => {
     location.hash = "#/train/pll/learn";
   });
-  await expect(page).toHaveTitle("Algorithms · cubehaus");
+  await expect(page).toHaveTitle("Practice · cubehaus");
   await page.evaluate(() => {
     location.hash = "#/settings/look";
   });
@@ -553,7 +547,7 @@ test("the page title follows the screen and language", async ({ page }) => {
   await page.evaluate(() => {
     location.hash = "#/train/pll/learn";
   });
-  await expect(page).toHaveTitle("Алгоритмы · cubehaus");
+  await expect(page).toHaveTitle("Тренировка · cubehaus");
   await page.evaluate(() => {
     location.hash = "#/";
   });

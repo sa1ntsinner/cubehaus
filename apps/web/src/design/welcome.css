@@ -49,6 +49,8 @@ dialog[data-part="welcome"] ul {
 }
 dialog[data-part="welcome"] li {
   display: grid;
+  /* A word wider than its picture goes past it on both sides. */
+  justify-self: center;
   justify-items: center;
   gap: 4px;
   position: relative;
@@ -107,6 +109,29 @@ dialog[data-part="welcome"] [data-action="welcome-close"]:not([data-look]) {
     grid-template-columns: repeat(4, var(--glyph));
     column-gap: 56px;
     row-gap: 12px;
+  }
+}
+
+/* With Practice's two there are ten: smaller, and five in a row where there were four. */
+dialog[data-part="welcome"]:has(li:nth-child(9)) {
+  --glyph: clamp(46px, 8.8vh, 80px);
+}
+@media (min-width: 700px) and (min-height: 600px) {
+  dialog[data-part="welcome"]:has(li:nth-child(9)) {
+    --glyph: 88px;
+    ul {
+      max-width: calc(5 * var(--glyph) + 4 * 48px);
+      column-gap: 48px;
+    }
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  dialog[data-part="welcome"]:has(li:nth-child(9)) {
+    --glyph: 60px;
+    ul {
+      grid-template-columns: repeat(5, var(--glyph));
+      column-gap: 48px;
+    }
   }
 }
 
@@ -183,14 +208,15 @@ dialog[data-part="welcome"] [data-action="welcome-close"]:not([data-look]) {
 }
 
 /* Hold, let go: the ring fills while the finger stays, the finger lifts. */
-[data-mini="start"] {
+[data-mini="start"],
+[data-mini="weak"] {
   --dur: 3.2s;
   --end: 0.5;
 }
-[data-mini="start"] [data-g="dot"] {
+:is([data-mini="start"], [data-mini="weak"]) [data-g="dot"] {
   animation-name: wl-press;
 }
-[data-mini="start"] [data-g="ring"] {
+:is([data-mini="start"], [data-mini="weak"]) [data-g="ring"] {
   stroke-dasharray: 1;
   animation-name: wl-fill;
 }
@@ -282,7 +308,8 @@ dialog[data-part="welcome"] [data-action="welcome-close"]:not([data-look]) {
 [data-mini="left"],
 [data-mini="right"],
 [data-mini="down"],
-[data-mini="up"] {
+[data-mini="up"],
+[data-mini="case"] {
   --dur: 3s;
   --end: 0.46;
 }

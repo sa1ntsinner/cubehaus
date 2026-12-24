@@ -99,3 +99,62 @@ it("compares a paste with the kept execution when the saved pick was merged", as
     current: kept?.seconds,
   });
 });
+
+it("a line that differs from one in the case's list in the first turn of the top alone is that one", async () => {
+  const rows: ReadRow[] = [];
+  const listed = "R U R' U' R' F R2 U' R' U' R U R' F'";
+  await readBlock(
+    { block: `U2 ${listed}\nU' R U R' U R U2 R'`, choices: {}, own: [] },
+    (some) => rows.push(...some),
+    () => false,
+  );
+  const [t, sune] = rows;
+  expect(t?.matches.find((m) => m.set === "pll")).toMatchObject({
+    moves: listed,
+    known: true,
+  });
+  expect(sune?.matches.find((m) => m.set === "oll")?.known).toBe(true);
+  // One of the person's own is met again the same way.
+  const again: ReadRow[] = [];
+  const own = "L' U' L U L F' L2 U L U L' U' L F";
+  await readBlock(
+    {
+      block: `U ${own}`,
+      choices: {},
+      own: [{ set: "pll", caseId: "pll-03210132", moves: own }],
+    },
+    (some) => again.push(...some),
+    () => false,
+  );
+  expect(again[0]?.matches.find((m) => m.set === "pll")).toMatchObject({
+    moves: own,
+    mine: true,
+  });
+});
+
+it("a line that ends with another turn of the top is the listed one too", async () => {
+  const rows: ReadRow[] = [];
+  const listed = "R U R' U' R' F R2 U' R' U' R U R' F'";
+  await readBlock(
+    { block: `U2 ${listed} U'\n${listed} U2`, choices: {}, own: [] },
+    (some) => rows.push(...some),
+    () => false,
+  );
+  expect(rows).toHaveLength(2);
+  for (const row of rows)
+    expect(row.matches.find((m) => m.set === "pll")).toMatchObject({
+      moves: listed,
+      known: true,
+    });
+  // With the time and the place of that line, whatever turn was pasted with it.
+  const plain: ReadRow[] = [];
+  await readBlock(
+    { block: listed, choices: {}, own: [] },
+    (some) => plain.push(...some),
+    () => false,
+  );
+  const as = plain[0]?.matches.find((m) => m.set === "pll");
+  expect(as).toBeDefined();
+  for (const row of rows)
+    expect(row.matches.find((m) => m.set === "pll")).toEqual(as);
+});

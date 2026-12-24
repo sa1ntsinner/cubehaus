@@ -237,6 +237,11 @@
 [data-part="paste-facts"] {
   color: var(--dim);
   font-size: calc(14px * var(--ts, 1));
+  /* The line solves another case than the page is for: seen before the numbers. */
+  > b {
+    color: var(--ink);
+    font-weight: 600;
+  }
 }
 [data-action="paste-main"] {
   grid-area: main;

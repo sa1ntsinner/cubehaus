@@ -136,7 +136,7 @@ const firstScramble = new Promise<void>((resolve) => {
   });
   const late = setTimeout(settle, 8000);
   observer.observe(root, { childList: true, subtree: true });
-  // Opened on another screen (Settings, Progress, Algorithms): no scramble is coming, so
+  // Opened on another screen (Settings, Progress, Practice): no scramble is coming, so
   // the page's own load is the sign.
   if (!/^#?\/?$/.test(location.hash))
     window.addEventListener("load", settle, { once: true });

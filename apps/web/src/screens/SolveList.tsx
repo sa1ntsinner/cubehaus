@@ -1365,7 +1365,7 @@ function Stats({
       {showBest &&
         row(
           "best",
-          text.sessionBest(),
+          text.best,
           "best",
           single(stats.best),
           onBest,
@@ -1373,11 +1373,11 @@ function Stats({
         )}
       {showMean &&
         !slots.includes("mean") &&
-        row("mean", text.sessionMean, "mean", average(stats.mean))}
+        row("mean", text.mean, "mean", average(stats.mean))}
       {columnBests.map(({ name }) =>
         row(
           `${name}-best`,
-          text.sessionBest(text[name]),
+          `${text.best} ${text[name]}`,
           `${name}-best`,
           average(stats[`${name}-best`] ?? NaN),
           onAverage &&

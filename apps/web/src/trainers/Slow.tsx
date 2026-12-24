@@ -41,7 +41,7 @@ import {
   QUICK_RATES,
   stepRate,
 } from "./metronome";
-import { Foot, StartPlate, usePhone } from "./Round";
+import { Foot, StartPlate, usePhone, useSideways } from "./Round";
 import { Setup, SetupRow } from "./Setup";
 import {
   chance,
@@ -441,6 +441,8 @@ export function Slow({ app, view, t }: TrainerProps) {
   }, [attempt, awake]);
 
   const phone = usePhone();
+  // On its side too: a press that starts it is seen nowhere.
+  const plates = useSideways() || phone;
   // The plate that starts: let go of it and the clock runs (or inspection begins), as
   // after a hold.
   const start = (at: number) => {
@@ -489,7 +491,11 @@ export function Slow({ app, view, t }: TrainerProps) {
   const cue = (() => {
     if (phase === "ready") return first && !touch ? s.letGo : "";
     // A phone gets no line telling the finger what to do (owner, 2026-11-24).
-    if (inspecting || phase === "holding") return first && !touch ? s.hold : "";
+    // The large figure counts ticks a moment later: what it counts now has its name.
+    if (inspecting || phase === "holding")
+      return [inspecting ? s.inspection : "", first && !touch ? s.hold : ""]
+        .filter(Boolean)
+        .join(" · ");
     if (!settled) return "";
     if (newest) {
       const result = s.result(
@@ -644,7 +650,7 @@ export function Slow({ app, view, t }: TrainerProps) {
           {options}
         </Foot>
       )}
-      {phone && (
+      {plates && (
         <div data-part="tr-actions" data-look="plates">
           {phase === "running" ? (
             <span data-part="tr-press" data-look="plate" data-weight="primary">

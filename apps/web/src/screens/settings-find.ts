@@ -136,7 +136,12 @@ export function findSettings(
   );
   add("timer", "running", t.running, "digits time скрыть время цифры");
   add("timer", "precision", t.precision, "точность сотые тысячные decimals");
-  add("look", "algorithms", t.algorithmsRow, "алгоритмы тренажеры");
+  add(
+    "look",
+    "algorithms",
+    t.algorithmsRow,
+    "алгоритмы тренажеры algorithms trainers practice тренировка",
+  );
   add("timer", "timer-button", t.timerButton, "кнопка удержание hold button");
   add("look", "theme", t.groups.theme, "тема черный dark light black");
   add("look", "accent", t.accent, "цвет color");
@@ -220,7 +225,6 @@ export function findSettings(
     coll: "COLL",
     f2l: "F2L",
     ls: "LS",
-    train: words.train.title,
     trainers: words.train.trainers,
     today: words.mark.today,
     progress: words.progress.title,

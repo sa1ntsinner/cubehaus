@@ -3,7 +3,7 @@ import { expect, test } from "./fixtures";
 
 // The drill's count and its results (DESIGN.md section 14a, *Enough for today*).
 const at = (state: string, language = "en") =>
-  `/?state=${state}&lang=${language}&theme=dark&now=2026-11-22T12:00#/train/pll/drill`;
+  `/?state=${state}&lang=${language}&theme=dark&now=2026-11-22T12:00#/trainers/pll/practice/cube`;
 const part = (page: Page, name: string) =>
   page.locator(`[data-part="${name}"]`).first();
 const action = (page: Page, name: string) =>
@@ -105,7 +105,7 @@ test("the results say of each case where it stands and why", async ({
   await page.keyboard.press("KeyR");
   await row(page, "T").locator('[data-action="results-open"]').click();
   await expect(page).toHaveURL(/#\/train\/pll\/learn/);
-  await expect(part(page, "train-case").locator("h2")).toHaveText("T");
+  await expect(part(page, "train-case").locator("h2")).toContainText("T");
 });
 
 test("the drill asks only for what is not done, and says when the pool is", async ({
@@ -151,10 +151,12 @@ async function openResults(page: Page) {
 
 async function openDatedDrill(page: Page, state: string) {
   // Open the seeded database before replacing the page's clock.
-  await page.goto(at(state).replace("/drill", "/learn"));
+  await page.goto(at(state).replace(/#.*/, "#/train/pll/learn"));
   await expect(part(page, "train-case-list").first()).toBeVisible();
   await page.clock.install({ time: new Date(2026, 10, 22, 12) });
-  await page.getByRole("tab", { name: "Drill", exact: true }).click();
+  await page.evaluate(() => {
+    location.hash = "#/trainers/pll/practice/cube";
+  });
 }
 
 test("results update at local midnight without leaving the drill", async ({
@@ -325,7 +327,7 @@ test.describe("on a phone", () => {
       await expect(results).toBeVisible();
       await results.locator('[data-action="dialog-close"]').tap();
       await expect(results).toHaveCount(0);
-      await expect(page).toHaveURL(/#\/train\/pll\/drill/);
+      await expect(page).toHaveURL(/#\/trainers\/pll\/practice\/cube/);
     });
 
   for (const size of PHONES)

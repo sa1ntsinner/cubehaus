@@ -1,5 +1,5 @@
 /*
- * Algorithms (screens/Train.tsx; DESIGN.md section 14a): a reference of cases, the page
+ * A set's cases (learn/Part.tsx; DESIGN.md sections 14a and 14c): a reference of cases, the page
  * of one case, and the drill. The case pictures carry the screen: large, on the ground,
  * a name close under each. Lines only where something is pressed (section 17c). Colour
  * only for a result: `pb` faster than the person's usual time, a hollow `error` time for
@@ -28,8 +28,7 @@ main[data-part="train"] {
 }
 /* A phone's head, two words and two plates on one line, keeps its size. */
 @media (max-width: 599px) {
-  main[data-part="train"]
-    > :is([data-part="trainers-head"], [data-part="train-top"]) {
+  main[data-part="train"] > [data-part="trainers-head"] {
     --ts: 1;
   }
 }
@@ -39,7 +38,6 @@ main[data-part="train"]
   outline-offset: -2px;
 }
 /* The set's plate names the page: the title is for screen readers. */
-[data-part="train-top"] > h1,
 [data-part="train-said"] {
   position: absolute;
   width: 1px;
@@ -49,46 +47,9 @@ main[data-part="train"]
   clip-path: inset(50%);
   white-space: nowrap;
 }
-
-/* ---- the frame: the way back and the set, then the two modes and what is drilled ---- */
-[data-part="train-top"],
-[data-part="train-bar"] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s2) var(--s3);
-}
-[data-part="train-bar"] {
-  flex-wrap: wrap;
-  margin-top: var(--s3);
-}
-[data-part="train-filter"] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s2);
-}
-[data-part="train-filter"]:empty {
-  display: none;
-}
-main[data-part="train"] [data-action="train-set-open"] {
-  flex-direction: row;
-  gap: var(--s2);
-  padding-inline-end: 12px;
-  font-weight: 600;
-}
 [data-part="train-set-of"] {
   font-weight: 500;
   color: var(--dim);
-}
-/* The menu plate's up-down chevron (choice.css). */
-[data-action="train-set-open"]::after {
-  content: "";
-  width: 8px;
-  height: 12px;
-  background: var(--gutter);
-  -webkit-mask: var(--chevron-menu) center / contain no-repeat;
-  mask: var(--chevron-menu) center / contain no-repeat;
 }
 @media (min-width: 900px) {
   main[data-part="train"]:not([data-trainers]) {
@@ -101,19 +62,9 @@ main[data-part="train"] [data-action="train-set-open"] {
     grid-column: 1 / -1;
     min-width: 0;
   }
-  [data-part="train-top"],
-  [data-part="train-bar"] {
-    display: contents;
-  }
   main[data-part="train"] [data-part="train-mode-tabs"] {
     justify-self: start;
     margin-inline-start: var(--s4);
-  }
-  [data-part="train-filter"] {
-    grid-column: 4;
-  }
-  [data-part="train-filter"]:empty {
-    display: flex;
   }
 }
 
@@ -170,76 +121,6 @@ main[data-part="train"] [data-part="case-diagram"] {
 main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
   border-radius: 0;
   background: none;
-}
-/* The open case's picture carries the ring of what is chosen; the others keep their
-   colours, which are what a case is told by. */
-@media (min-width: 900px) {
-  main[data-part="train"]
-    [data-part="train-case-list"]
-    > li
-    > button[aria-current="true"]
-    [data-part="case-diagram"] {
-    outline: 2px solid var(--ink);
-    outline-offset: 3px;
-  }
-}
-/* The name puts the case in the drills or takes it out: one real checkbox over the whole
-   name, its mark a dot when the case is drilled and a faint ring when it is not. */
-[data-part="train-pick"] {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  min-height: 44px;
-  padding-top: var(--s2);
-  box-sizing: border-box;
-  font-size: calc(14px * var(--ts, 1));
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-  white-space: nowrap;
-  color: var(--dim);
-  cursor: pointer;
-}
-[data-part="train-pick"]:has(input:checked) {
-  color: var(--ink);
-}
-[data-part="train-pick"] input {
-  appearance: none;
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  border-radius: 8px;
-  cursor: pointer;
-}
-[data-part="train-pick"] input + span::before {
-  content: "";
-  display: inline-block;
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  margin-inline-end: 6px;
-  border: 1px solid var(--gutter);
-  border-radius: 50%;
-  vertical-align: 0.06em;
-  transition:
-    background-color var(--colour-t),
-    border-color var(--colour-t);
-}
-[data-part="train-pick"]:has(input:checked) span::before {
-  border-color: var(--ink);
-  background: var(--ink);
-}
-@media (hover: hover) {
-  [data-part="train-pick"]:hover span::before {
-    border-color: var(--ink);
-  }
-}
-[data-part="train-pick"] input:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
 }
 @media (min-width: 700px) {
   [data-part="train-case-list"] {
@@ -301,7 +182,7 @@ main[data-part="train"] [data-part="case-diagram"][data-shape="slot"] {
     flex-direction: column;
     height: 100dvh;
     padding-block: calc(var(--page-top) + env(safe-area-inset-top))
-      max(var(--s4), env(safe-area-inset-bottom));
+      calc(var(--s4) + env(safe-area-inset-bottom));
     overflow: clip;
   }
   main[data-part="train"] > [data-part="train-learn"][data-open] {
@@ -428,6 +309,15 @@ main[data-part="train"]
   > [data-part="case-diagram"]:not(:only-child) {
   width: min(38vw, 156px, (34dvh - 52px) / min(var(--ts, 1), 1.2));
 }
+/* Two pictures: a square each, side by side. */
+[data-part="train-case-head"]:has(> [data-part="case-diagram"]:nth-child(2)) {
+  align-items: center;
+  > [data-part="case-stage"] {
+    flex: none;
+    width: auto;
+    aspect-ratio: 1;
+  }
+}
 [data-part="train-case-title"] {
   display: flex;
   align-items: baseline;
@@ -449,8 +339,8 @@ main[data-part="train"]
   color: var(--dim);
 }
 [data-part="train-case-time"] {
-  font-size: 22px;
-  font-weight: 600;
+  font-size: 0.78em;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
@@ -607,6 +497,12 @@ main[data-part="train"] [data-action="train-alg-more"] {
 [data-part="train-auf"] {
   color: var(--gutter);
 }
+/* As wide as its letters from the start: Safari does not lay a move out again when only
+   its mark comes, and the mark would cover the move beside it. */
+[data-part="train-alg"] > [data-part="train-auf"],
+[data-cells] > span {
+  justify-self: start;
+}
 [data-part="train-alg"] > [data-part="train-auf"] {
   grid-area: 1 / 1;
 }
@@ -632,8 +528,10 @@ main[data-part="train"] [data-action="train-alg-more"] {
   white-space: nowrap;
   word-spacing: 0;
 }
-/* A turn of the whole cube is no turn of a side. */
-[data-turn="cube"] {
+/* A turn of the whole cube is no turn of a side, and a turn of the top that ends a PLL is
+   made unasked by whoever knows it. */
+[data-turn="cube"],
+[data-turn="top"] {
   color: var(--gutter);
 }
 /* The drill's answer is one algorithm, read as text. Moves sit close; between two groups
@@ -675,16 +573,23 @@ main[data-part="train"] [data-action="train-alg-more"] {
 [data-part="train-case-actions"] > * {
   flex: 1 1 0;
 }
+/* The slip of a moment, beside the next step and not in its way. */
+[data-part="train-case-actions"] > [data-action="answer-undo"] {
+  flex: none;
+  width: var(--plate-h);
+  padding: 0;
+}
 /* What tells the case from its neighbours, or what its algorithm does: under the name. */
 [data-part="train-recognise"] {
   max-width: 52ch;
   margin: var(--s1) 0 0;
   font-size: calc(15px * min(var(--ts, 1), 1.15));
   line-height: 1.4;
+  text-wrap: pretty;
   color: var(--dim);
 }
-/* A short phone: the picture stands beside the name and what tells the case, so the
-   setup and the first algorithms share the screen with them. */
+/* A short phone: the picture stands beside the name, so the setup and the first
+   algorithms share the screen with them. */
 @media (max-width: 599px) and (max-height: 700px) and (orientation: portrait) {
   :is([data-part="train-case-pages"], [data-part="page-beside"]):not(
     :has(> [data-part="train-case-head"] > :nth-child(2))
@@ -701,7 +606,7 @@ main[data-part="train"] [data-action="train-alg-more"] {
       grid-area: auto;
     }
     > [data-part="train-case-head"] {
-      grid-area: 1 / 1 / span 2;
+      grid-area: 1 / 1;
       align-self: center;
       > [data-part="case-diagram"] {
         width: 116px;
@@ -710,17 +615,14 @@ main[data-part="train"] [data-action="train-alg-more"] {
     > [data-part="train-case-title"] {
       grid-area: 1 / 2;
       flex-wrap: wrap;
-      align-self: end;
+      align-self: center;
       row-gap: 0;
       margin-top: 0;
-      &:not(:has(~ [data-part="train-recognise"])) {
-        grid-row: 1 / span 2;
-        align-self: center;
-      }
     }
+    /* What tells the case has the whole line: beside the picture its words would break. */
     > [data-part="train-recognise"] {
-      grid-area: 2 / 2;
-      align-self: start;
+      /* The three words stand over it, as on a taller phone (learn.css). */
+      grid-area: 3 / 1 / auto / -1;
     }
     > [data-part="pair-cards"] {
       grid-row: 3;
@@ -734,6 +636,17 @@ main[data-part="train"] [data-action="train-alg-more"] {
   align-items: center;
   gap: var(--s2);
   margin-top: var(--s5);
+}
+/* The four slots are a line of their own, so what is under them is one too. */
+[data-part="train-pair-foot"] > [data-part="pair-cards"][data-pair-cards] {
+  flex: 1 0 100%;
+  grid-template-columns: repeat(4, minmax(48px, max-content));
+  max-width: none;
+}
+@media (pointer: fine) {
+  main [data-part="train-pair-foot"] > [data-pair-cards] > button {
+    min-height: 40px;
+  }
 }
 main[data-part="train"] [data-part="cross-swatch"] {
   display: inline-block;
@@ -755,31 +668,29 @@ main[data-part="train"] [data-part="cross-swatch"] {
     gap: var(--s7);
     align-items: start;
   }
+  /* From the page's own top to its foot, whatever the case holds, and where the list is
+     scrolled: its plate stands under the hand, in one line with the list's. */
   [data-part="train-learn"][data-open] [data-part="train-case"] {
     position: sticky;
-    top: var(--s5);
+    top: var(--page-top);
     display: flex;
     flex-direction: column;
-    max-height: calc(100dvh - 2 * var(--s5));
-  }
-  /* Under the page's own head, before the list is scrolled: the case ends with the
-     window, so its next step is in sight however long the algorithms run. */
-  @media (min-height: 560px) {
-    [data-part="train-learn"][data-open] [data-part="train-case"] {
-      max-height: calc(100dvh - 2 * var(--s5) - 96px * min(var(--ts, 1), 1.2));
-    }
+    height: calc(100dvh - var(--page-top) - var(--s5));
   }
   /* The next step stays in sight under the case in a low window too. A lit row's ground
      and the focus rings reach past the column, so the room does as well. */
   [data-part="train-case-room"] {
     display: block;
+    flex: 1 1 auto;
     min-height: 0;
     margin-inline: calc(-1 * var(--s3));
     padding-inline: var(--s3);
-    padding-block: var(--s1) var(--s4);
+    padding-block: var(--s1) var(--s5);
     overflow: hidden auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
+    /* What goes on under the foot fades out over it, as the list beside it does. */
+    mask-image: linear-gradient(#000 calc(100% - var(--s5)), rgb(0 0 0 / 0%));
   }
 }
 @media (max-width: 899px) {
@@ -789,13 +700,6 @@ main[data-part="train"] [data-part="cross-swatch"] {
   [data-action="train-case-close"] {
     display: inline-flex;
     margin-bottom: var(--s3);
-  }
-  /* A case open on a phone is a level of its own: one way back at the top, to Cases. The
-     way to the timer, the set and the modes are the list's and come back with it (owner,
-     2026-12-16: "‹ Timer" over "‹ Cases" was two ways back stacked). */
-  main[data-part="train"]:has([data-part="train-learn"][data-open])
-    > :is([data-part="train-top"], [data-part="train-bar"]) {
-    display: none;
   }
   main[data-part="train"] [data-part="train-learn"][data-open] {
     width: 100%;
@@ -870,11 +774,10 @@ main[data-part="train"] [data-part="train-picture"] [data-part="case-diagram"] {
   width: clamp(120px, 28dvh, 240px);
 }
 [data-part="train-scramble"] {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0 1.1ch;
   max-width: 24ch;
+  /* Two even lines, never one move alone on the second. */
+  text-align: center;
+  text-wrap: balance;
   margin: 0;
   font-family: var(--font-mono);
   font-weight: 500;
@@ -1124,10 +1027,6 @@ main[data-part="train"]
   main[data-part="train"]:not([data-trainers]):has([data-part="train-drill"])
     > * {
     grid-column: 1 / -1;
-  }
-  main:has([data-part="train-drill"])
-    > :is([data-part="train-top"], [data-part="train-bar"]) {
-    display: contents;
   }
   [data-part="train-drill"] {
     --drill-top: 64px;

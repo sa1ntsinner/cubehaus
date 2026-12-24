@@ -206,7 +206,9 @@ export function screenOf(hash: string): UsageEvent {
 /** The trainer an address opens (`#/trainers/pll/practice`), or null. */
 export function trainerOf(hash: string): UsageEvent | null {
   const [, first, item = ""] = hash.split(/[/?]/);
-  if (first !== "trainers" || !item) return null;
+  // Everything and the set of the worst cases are Practice's own screens.
+  if (first !== "trainers" || !item || item === "all" || item === "worst")
+    return null;
   const id = (TRAINERS as readonly string[]).includes(item)
     ? item
     : // A slot's set or last slot's drilled on the cube (`f2l-left`) is F2L's; any

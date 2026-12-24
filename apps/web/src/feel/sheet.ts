@@ -19,7 +19,6 @@ export const SHEETS = [
   "palette",
   "keys-help",
   "training",
-  "train-set-sheet",
   "average-window",
   "hardware-sheet",
   "source-sheet",

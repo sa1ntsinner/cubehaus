@@ -21,8 +21,8 @@ const listed = (cases: readonly ReactNode[]): ReactNode[] =>
 const en = {
   results: "Results",
   angles: "By angle",
-  title: "Drill results",
-  close: "Drill",
+  title: "Practice results",
+  close: "Practice",
   // The cases done for today out of those drilled: named, so it is not read as a goal.
   pool: (done: number, of: number) => `Cases for today: ${done} of ${of}`,
   // The results' headline (2026-12-15): what to work on, missed first, then slowest,
@@ -32,7 +32,7 @@ const en = {
     ...listed(cases),
   ],
   allDone: "Every case is done for today.",
-  keep: "Keep drilling",
+  keep: "Keep practising",
   count: (m: Mastery) =>
     m.done
       ? m.verdict === "mastered"
@@ -52,8 +52,9 @@ const en = {
   },
   sortBy: (name: string) => `Sort by ${name.toLowerCase()}`,
   verdict: {
-    new: "New",
-    learning: "Learning",
+    // Not the words of a case's state (learn/words.ts): a known case has its day too.
+    new: "Not tried",
+    learning: "To do today",
     today: "Done today",
     mastered: "Mastered",
     slipping: "Slipping",
@@ -61,12 +62,12 @@ const en = {
   trend: { faster: "faster", steady: "steady", slower: "slower" },
   none: "—",
   noneSaid: "no data",
-  open: (label: string) => `${label} in Learn`,
+  open: (label: string) => `Open ${label}`,
   why: (label: string) => `Why: ${label}`,
   reason(reason: Reason): string {
     switch (reason.kind) {
       case "new":
-        return "Not drilled yet.";
+        return "Not tried yet.";
       case "count":
         return reason.missed
           ? `${reason.clean} of ${reason.target} clean attempts since today's miss; a miss starts the count again.`
@@ -94,7 +95,7 @@ const ru: typeof en = {
   close: "Тренировка",
   pool: (done, of) => `Случаи на сегодня: ${done} из ${of}`,
   workOn: (cases) => ["Подтянуть ", ...listed(cases)],
-  allDone: "На сегодня все случаи отработаны.",
+  allDone: "На сегодня все случаи готовы.",
   keep: "Продолжить",
   count: (m) =>
     m.done
@@ -115,8 +116,8 @@ const ru: typeof en = {
   },
   sortBy: (name) => `Сортировать: ${name.toLowerCase()}`,
   verdict: {
-    new: "Новый",
-    learning: "Изучается",
+    new: "Без попыток",
+    learning: "Осталось сегодня",
     today: "На сегодня хватит",
     mastered: "Освоен",
     slipping: "Забывается",
@@ -124,12 +125,12 @@ const ru: typeof en = {
   trend: { faster: "быстрее", steady: "ровно", slower: "медленнее" },
   none: "—",
   noneSaid: "нет данных",
-  open: (label) => `${label} в «Изучении»`,
+  open: (label) => `Открыть ${label}`,
   why: (label) => `Почему: ${label}`,
   reason(reason) {
     switch (reason.kind) {
       case "new":
-        return "Ещё не отрабатывался.";
+        return "Попыток ещё не было.";
       case "count":
         return reason.missed
           ? `Чистых попыток после сегодняшней ошибки: ${reason.clean} из ${reason.target}; ошибка обнуляет счёт.`

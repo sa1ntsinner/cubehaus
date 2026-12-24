@@ -1,3 +1,4 @@
+import { isTimed } from "@cubehaus/algs/trainer";
 import type { MarkedSolve, SolveMark } from "@cubehaus/core";
 import type { TrainerAttempt } from "@cubehaus/storage";
 import { addDays, dayOfMs, dayRange } from "../goals/model";
@@ -221,7 +222,7 @@ export function f2lSpots(
   }));
   const seen = own.reduce((sum, each) => sum + each.attempts.length, 0);
   const clean = own.flatMap(({ attempts }) =>
-    attempts.filter((attempt) => !attempt.missed).map((a) => a.execMs),
+    attempts.filter(isTimed).map((a) => a.execMs),
   );
   const usual = clean.length >= MIN_USUAL ? median(clean) : null;
   if (usual === null) return { spots: [], judged: 0, seen };
@@ -236,9 +237,7 @@ export function f2lSpots(
         (attempt) => attempt.missed || attempt.execMs > usual * SLOW_FACTOR,
       ).length;
       const missed = tries.filter((attempt) => attempt.missed).length;
-      const medianMs = median(
-        tries.filter((attempt) => !attempt.missed).map((a) => a.execMs),
-      );
+      const medianMs = median(tries.filter(isTimed).map((a) => a.execMs));
       if (!isSpot(misses, tries.length)) continue;
       spots.push({
         kind: "f2l",

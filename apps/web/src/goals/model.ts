@@ -23,7 +23,7 @@ export const UNITS_KEY = "goals.units.v1";
  * - `slow`: slow turning runs;
  * - `look-pll`, `look-oll`: cases named right at one look;
  * - `drill`: algorithm drill attempts not marked missed, of one set (`set`);
- * - `cases`: cases put into learning in Algorithms;
+ * - `cases`: cases put into learning;
  * - `minutes`: active minutes from the activity record;
  * - `inspection`: the day's timed solves inspected no shorter than the target, in whole
  *   seconds: reached when the day's median inspection is at least that long;
@@ -53,7 +53,7 @@ export const goalKinds = [
 ] as const;
 export type GoalKind = (typeof goalKinds)[number];
 
-/** Kinds that open a trainer or Algorithms: they need Algorithms on (Settings). */
+/** Kinds that open a set or an exercise: they need `Sets and exercises` on (Settings). */
 export const algorithmKinds: readonly GoalKind[] = [
   "cross",
   "cross-plan",

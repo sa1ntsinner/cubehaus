@@ -62,6 +62,14 @@
   -webkit-touch-callout: none;
 }
 
+/* Practice under the timer takes a held press as well (feel/hold.ts): its link opens no
+   preview under the finger, which would cancel the hold. */
+[data-action="trainers"] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 body {
   margin: 0;
 }

@@ -173,7 +173,7 @@ test("a scramble shows as ready only under the drill it was made for, not for on
   await choose(sheet(page).locator('[data-action="training-length"]'), "3");
   await page.keyboard.press("Escape");
   await expect(page.locator('[data-part="drill"]')).toContainText(
-    "Drill: white cross in 3 moves",
+    "Practice: white cross in 3 moves",
   );
   const made = await readyScramble(page);
   expect(solveCross(made, FACE.white).length).toBe(3);
@@ -223,7 +223,7 @@ test("a cross drill is made for the colour assigned to it", async ({
     // The length chosen is saved, then the drill asks for its scramble: read it only
     // once the line names the new length, not the one made for the sheet's first.
     await expect(page.locator('[data-part="drill"]')).toContainText(
-      "Drill: cross in 3 moves",
+      "Practice: cross in 3 moves",
     );
     const made = await readyScramble(page);
     const colour = (await mark(page).getAttribute("data-colour")) as Colour;
@@ -256,7 +256,7 @@ test("choosing the cross: a colour key in inspection, then every colour's shorte
   await page.keyboard.press("Escape");
   await expect(sheet(page)).toHaveCount(0);
   await expect(page.locator('[data-part="drill"]')).toContainText(
-    "Drill: choose the cross",
+    "Practice: choose the cross",
   );
   const shown = await readyScramble(page);
   await page.keyboard.down("Space");
@@ -314,12 +314,14 @@ test("F2L pictures turn to another cross colour, remembered", async ({
     '[data-part="train-case"] [data-action="train-cross"]',
   );
   await expect(word).toHaveAttribute("data-colour", "white");
-  await expect(word).toHaveText("white cross");
+  await expect(word).toHaveText("White cross");
+  // The case is new: its picture is drawn in lines of the stickers' colours.
   const fills = () =>
     first
-      .locator("polygon")
-      .evaluateAll((items) => items.map((item) => item.getAttribute("fill")));
+      .locator('path[stroke^="var(--pz"]')
+      .evaluateAll((items) => items.map((item) => item.getAttribute("stroke")));
   const white = await fills();
+  expect(white.length).toBeGreaterThan(20);
   await choose(word, "yellow");
   await expect(word).toHaveAttribute("data-colour", "yellow");
   const yellow = await fills();

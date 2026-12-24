@@ -62,6 +62,26 @@ const right = [
 const still = (page: Page) =>
   expect(page.locator('[data-part="page-beside"]')).toHaveCount(0);
 
+test("a finger drawn over the case's cube goes to the next case and does not turn the cube", async ({
+  browser,
+}) => {
+  const { context, page, cdp } = await phone(browser, "#/train/f2l/learn");
+  const order = await ids(page);
+  await list(page).nth(0).locator("button").first().tap();
+  await isCase(page, order[0]);
+  await arrived(page);
+  const cube = page.locator(
+    '[data-part="train-case"] [data-part="cube-3d"][data-locked]',
+  );
+  const box = await cube.first().boundingBox();
+  if (!box) throw new Error("no cube");
+  const y = box.y + box.height / 2;
+  await draw(cdp, { x: 330, y }, { x: 70, y: y + 4 });
+  await isCase(page, order[1]);
+  await still(page);
+  await context.close();
+});
+
 for (const set of [
   "f2l",
   "pll",
@@ -145,16 +165,20 @@ test("a second finger's swipe does not wait for the first to settle", async ({
   await context.close();
 });
 
-test("In Drills holds on the case and shows on the list after a swipe", async ({
+test("the state said of a case holds on it after a swipe, and shows on the list", async ({
   browser,
 }) => {
   const { context, page, cdp } = await phone(browser, "#/train/pll/learn");
   const order = await ids(page);
   await list(page).nth(3).locator("button").first().tap();
-  const add = page.locator('[data-action="train-add"]').last();
-  await expect(add).toHaveAttribute("aria-pressed", "false");
-  await add.tap();
-  await expect(add).toHaveAttribute("aria-pressed", "true");
+  const learning = page
+    .locator(
+      '[data-part="train-case"] [data-action="know"][data-know="learning"]:not([inert] *)',
+    )
+    .last();
+  await expect(learning).toHaveAttribute("aria-checked", "false");
+  await learning.tap();
+  await expect(learning).toHaveAttribute("aria-checked", "true");
   await isCase(page, order[3]);
   await arrived(page);
   await draw(cdp, ...left);
@@ -162,7 +186,10 @@ test("In Drills holds on the case and shows on the list after a swipe", async ({
   await draw(cdp, ...right);
   await isCase(page, order[3]);
   await still(page);
-  await expect(add).toHaveAttribute("aria-pressed", "true");
+  await expect(learning).toHaveAttribute("aria-checked", "true");
+  await expect(
+    list(page).nth(3).locator('button[data-know="learning"]'),
+  ).toHaveCount(1);
   await context.close();
 });
 

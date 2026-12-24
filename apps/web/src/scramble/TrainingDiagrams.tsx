@@ -200,7 +200,8 @@ export function TwoDiagram({
       }); // L
     }
   }
-  const edge = whole ? apart + 2 * strip : strip + gap;
+  // The body shows round the outermost stickers.
+  const edge = whole ? apart + 2 * strip + 0.18 : strip + gap;
   return (
     <svg
       data-part="case-diagram"
@@ -492,7 +493,13 @@ const centre = (place: number) => ({
  * their side of the face, so it never crosses an edge piece's own arrow.
  */
 /** `weight` thickens it where the top is a small part of the drawing (a 2×2's both layers). */
-function ArrowLine({ arrow, weight = 1 }: { arrow: Arrow; weight?: number }) {
+export function ArrowLine({
+  arrow,
+  weight = 1,
+}: {
+  arrow: Arrow;
+  weight?: number;
+}) {
   let a = centre(arrow.from);
   let b = centre(arrow.to);
   if (arrow.piece === "corner" && (a.x === b.x || a.y === b.y)) {

@@ -228,6 +228,14 @@ const CORNER_NAME = {
     FR: "передний правый",
   },
 } as const;
+const CORNER_OF = {
+  ru: {
+    BL: "заднего левого",
+    BR: "заднего правого",
+    FL: "переднего левого",
+    FR: "переднего правого",
+  },
+} as const;
 /** A corner's two side stickers: the side and the place on it. */
 const CORNER_SIDES: Record<Corner, readonly (readonly [Side, number])[]> = {
   BL: [
@@ -249,7 +257,6 @@ const CORNER_SIDES: Record<Corner, readonly (readonly [Side, number])[]> = {
 };
 const FACING = {
   en: { F: "the front", R: "right", B: "the back", L: "left" },
-  ru: { F: "вперёд", R: "вправо", B: "назад", L: "влево" },
 } as const;
 const isUp = (p: string, i: number) => p[i] === "U";
 const sideUp = (p: string, s: Side, i: number) => sideOf(p, s)[i] === "U";
@@ -387,7 +394,8 @@ function ollFacts(): Fact[] {
         id: `faces-${c}-${s}`,
         holds: (p) => sideUp(p, s, i),
         en: `the ${CORNER_NAME.en[c]} corner faces ${FACING.en[s]}`,
-        ru: `${CORNER_NAME.ru[c]} угол смотрит ${FACING.ru[s]}`,
+        // The corner does not look anywhere: its top colour is on that side.
+        ru: `у ${CORNER_OF.ru[c]} угла цвет верха ${WHERE.ru[s]}`,
         cost: 1.2,
         sides: [s],
       });

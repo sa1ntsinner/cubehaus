@@ -763,6 +763,11 @@
   > [data-part="binding-name"] {
   flex: 1 1 8em;
 }
+/* Not a key but the mouse: said where the keys stand, and not to be changed. */
+[data-setting="practice-held"] > span:last-child {
+  padding-inline-end: var(--s2);
+  color: var(--dim);
+}
 [data-binding] [data-action="binding-change"] {
   position: relative;
   isolation: isolate;

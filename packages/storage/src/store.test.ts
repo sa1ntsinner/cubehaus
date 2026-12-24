@@ -1664,6 +1664,14 @@ test("trainer attempts stay apart from solves and survive a backup", async () =>
     ["t3", 520, 1700, true, false, "good"],
   ]);
   expect(await store.trainer.attempts("oll")).toEqual([]);
+  // An answer taken back counts nowhere until it is given again.
+  await store.settings.setAll({ "trainer.undone.t2": "1" });
+  expect((await store.trainer.attempts("pll")).map((a) => a.id)).toEqual([
+    "t1",
+    "t3",
+  ]);
+  await store.settings.setAll({ "trainer.undone.t2": "0" });
+  expect(await store.trainer.attempts("pll")).toEqual(attempts);
   // A kept attempt's scramble written again (a cross's own length given after Y/N):
   // the rest of the row stays.
   await store.trainer.rewriteAttempt("t3", { scramble: "R U R' U' // 7" });

@@ -467,7 +467,7 @@ export function leaveScreen(apply: () => void, doc: Document = document): void {
 export function screenShown(doc: Document = document): void {
   committed?.();
   warmSoon(doc);
-  const { here } = trailHere();
+  const { here, steps } = trailHere();
   // What lay over the screen in view is gone from the way back.
   for (const at of pictures.keys())
     if (here.route === TIMER || at > here.at) pictures.delete(at);
@@ -481,7 +481,10 @@ export function screenShown(doc: Document = document): void {
     gone = false;
     // Its code still loading, it says itself when it is here (App.tsx, Arrived).
     if (opened && over.querySelector("main")) {
-      doc.defaultView?.scrollTo({ top: 0, behavior: "instant" });
+      // A level inside the screen in view (a try beside its list) is no new page: what
+      // stands round it stays where it was.
+      if (steps.at(-1)?.route !== here.route)
+        doc.defaultView?.scrollTo({ top: 0, behavior: "instant" });
       screenArrived(doc);
     }
     return;

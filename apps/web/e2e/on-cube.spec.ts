@@ -88,10 +88,14 @@ test.describe("on the cube, from the keys", () => {
     await expect(page.locator('[data-part="train-session"]')).toContainText(
       "to go",
     );
-    // The same attempts in Algorithms › Drill's results.
-    await page.goto("/#/train/oll/drill");
-    // None of OLL's cases is the person's own: the drill offers the whole set.
-    await action(page, "train-drill-all").click();
+    // The case's own page knows of the same attempts.
+    await page.goto("/#/train/oll/learn");
+    await expect(
+      page
+        .locator('[data-part="train-case-list"] [data-know="learning"]')
+        .first(),
+    ).toBeVisible();
+    await page.goto("/#/trainers/oll/practice/cube");
     await expect(drill(page)).toHaveAttribute("data-phase", "shown");
     await page.keyboard.press("KeyR");
     const results = page.locator('dialog[data-part="train-results"]');
@@ -267,9 +271,10 @@ test.describe("the inspection's length", () => {
   test("x-cross: 60 seconds counts down from 60", async ({ page }) => {
     await page.goto("/#/trainers/xcross/practice");
     const task = page.locator('[data-part="tr-task"][data-trainer="xcross"]');
-    await expect(task).toHaveAttribute("data-phase", "plan", {
+    await expect(task).toHaveAttribute("data-phase", "ready", {
       timeout: 60_000,
     });
+    await page.locator('[data-action="tr-primary"]').click();
     await page.keyboard.press("KeyI");
     await page.keyboard.press("KeyI");
     await expect(page.locator('[data-part="tr-clock"]')).toHaveText(

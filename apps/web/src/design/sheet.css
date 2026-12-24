@@ -12,7 +12,6 @@ dialog:is(
   [data-part="training"],
   [data-part="f2l-cases"],
   [data-part="case-picker"],
-  [data-part="train-set-sheet"],
   [data-part="train-results"]
 ) {
   position: fixed;
@@ -57,7 +56,6 @@ dialog:is(
     [data-part="training"],
     [data-part="f2l-cases"],
     [data-part="case-picker"],
-    [data-part="train-set-sheet"],
     [data-part="train-results"]
   )
   [data-action="dialog-close"] {
@@ -69,8 +67,7 @@ dialog:is(
 }
 /* Many sessions scroll the switch, and the sets' pictures their chooser: the way back stays
    where it is, on the ground. */
-dialog:is([data-part="switch"], [data-part="train-set-sheet"])
-  > [data-action="dialog-close"] {
+dialog[data-part="switch"] > [data-action="dialog-close"] {
   position: fixed;
   z-index: 2;
 }
@@ -78,7 +75,7 @@ dialog:is([data-part="switch"], [data-part="train-set-sheet"])
    It ends above the column's own top room, so at rest it covers nothing. The dialog
    draws it, under the way back: drawn by the way back itself it would cover the plate's
    own fill. */
-dialog:is([data-part="switch"], [data-part="train-set-sheet"])::after {
+dialog[data-part="switch"]::after {
   content: "";
   position: fixed;
   z-index: 1;
@@ -95,7 +92,6 @@ dialog:is([data-part="switch"], [data-part="train-set-sheet"])::after {
     [data-part="training"],
     [data-part="f2l-cases"],
     [data-part="case-picker"],
-    [data-part="train-set-sheet"],
     [data-part="train-results"]
   ) {
     animation: none;
@@ -109,7 +105,6 @@ dialog:is([data-part="switch"], [data-part="train-set-sheet"])::after {
     [data-part="training"],
     [data-part="f2l-cases"],
     [data-part="case-picker"],
-    [data-part="train-set-sheet"],
     [data-part="train-results"]
   ) {
     /* The way back stands under the safe area at the top (below): so does the room for

@@ -1,0 +1,580 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+
+/**
+ * Learning and practising (DESIGN.md section 14c): each check is something a person comes
+ * to do, from the first day to a fast solver's, by touch on a phone and from the keys on a
+ * desktop.
+ */
+const at = (state: string, hash = "", language = "en") =>
+  `/?state=${state}&algorithms=1&lang=${language}&theme=dark${hash}`;
+const part = (page: Page, name: string) =>
+  page.locator(`[data-part="${name}"]`);
+const action = (page: Page, name: string) =>
+  page.locator(`[data-action="${name}"]`);
+const go = (page: Page) =>
+  page
+    .locator('[data-part="part-foot"]')
+    .locator('> [data-weight="primary"], > :only-child')
+    .first();
+const block = (page: Page, of: string) =>
+  page.locator(`[data-part="part-block"][data-block="${of}"]`);
+const openPractice = async (page: Page) => {
+  await action(page, "trainers").click();
+  await expect(part(page, "practice")).toHaveAttribute("data-for", /./);
+};
+const known = (page: Page, id: string) =>
+  page.locator(`[data-case-id="${id}"] button[data-know]`).first();
+/** A hand still coming down after the stop is no answer: a moment passes first. */
+async function answer(page: Page, worked: boolean) {
+  await page.waitForTimeout(400);
+  await action(page, worked ? "case-worked" : "case-not-yet").click();
+}
+/** The try, by the clock or without it as the first ones are, and what is said of it. */
+async function attempt(page: Page, worked: boolean) {
+  const plain = action(page, "case-done");
+  await expect(plain.or(action(page, "case-start"))).toBeVisible();
+  if (await plain.isVisible()) await plain.click();
+  else {
+    await action(page, "case-start").click();
+    await expect(action(page, "case-stop")).toBeVisible();
+    await page.waitForTimeout(120);
+    await action(page, "case-stop").click();
+  }
+  await answer(page, worked);
+}
+/** The short set to its end, everything right unless `missed` says otherwise. */
+async function toTheEnd(
+  page: Page,
+  missed: (n: number) => boolean = () => false,
+) {
+  for (let n = 0; n < 40; n++) {
+    await expect(
+      action(page, "case-try")
+        .or(action(page, "case-start"))
+        .or(action(page, "case-done"))
+        .or(action(page, "run-on")),
+    ).toBeVisible();
+    if (await action(page, "run-on").isVisible()) return;
+    if (await action(page, "case-try").isVisible())
+      await action(page, "case-try").click();
+    await attempt(page, !missed(n));
+  }
+  throw new Error("The set did not end by itself");
+}
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test("day one: one place, the cross is what to learn, and one press begins it", async ({
+    page,
+  }) => {
+    await page.goto(at("empty"));
+    await expect(action(page, "train")).toHaveCount(0);
+    // Without a plan nothing asks about today.
+    await expect(action(page, "today")).toHaveCount(0);
+    await openPractice(page);
+    await expect(part(page, "practice")).toHaveAttribute("data-for", "learner");
+    // The solve as it stands: the cross under everything.
+    await expect(part(page, "tower").locator("li")).toHaveText([
+      "PLL",
+      "OLL",
+      "F2L",
+      "Cross",
+    ]);
+    await expect(part(page, "tower").locator("[data-now]")).toHaveText("Cross");
+    for (const of of ["pll", "oll", "f2l", "cross"])
+      await expect(block(page, of)).toHaveAttribute("data-filled", "none");
+    await expect(go(page)).toHaveText("Learn the cross");
+    await go(page).click();
+    // What a cross is, and moves that play on the cube over them.
+    await expect(part(page, "lesson").locator("h1")).toContainText(
+      "four white edges",
+    );
+    await action(page, "case-play").click();
+    await expect(part(page, "case-stage")).toHaveAttribute("data-made", "3");
+  });
+
+  test("day one from F2L: the button leads there on the next visit, whether anything was tried or not", async ({
+    page,
+  }) => {
+    const now = part(page, "tower").locator("[data-now]");
+    const open = (name: string) =>
+      part(page, "tower").getByRole("link", { name }).click();
+    await page.goto(at("empty"));
+    await openPractice(page);
+    await expect(go(page)).toHaveText("Learn the cross");
+    // She makes a cross already: F2L is what she opens, and only looks at it.
+    await open("F2L");
+    await expect(part(page, "part-title").locator("h1")).toHaveText("F2L");
+    await page.goBack();
+    await expect(go(page)).toHaveText("Learn F2L");
+    await expect(now).toHaveText("F2L");
+    await page.goto(at("empty"));
+    await openPractice(page);
+    await expect(go(page)).toHaveText("Learn F2L");
+    // The first idea begun and left: a look at PLL after it takes her nowhere else.
+    await go(page).click();
+    await expect(part(page, "lesson").locator("h1")).toContainText("a pair");
+    await page.goBack();
+    await open("PLL");
+    await expect(part(page, "part-title").locator("h1")).toHaveText("PLL");
+    await page.goBack();
+    await expect(go(page)).toHaveText("Learn F2L");
+    await expect(now).toHaveText("F2L");
+  });
+
+  test("the first pair: what it is, how it goes in, then her own cube and the next one", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-pairs"));
+    await openPractice(page);
+    await expect(block(page, "cross")).toHaveAttribute("data-filled", "all");
+    await expect(part(page, "tower").locator("[data-now]")).toHaveText("F2L");
+    await go(page).click();
+    await expect(part(page, "lesson").locator("h1")).toContainText("a pair");
+    const moves = (await part(page, "play-move").allTextContents())
+      .join(" ")
+      .trim();
+    expect(moves).toBe("U R U' R'");
+    await action(page, "case-play").click();
+    await expect(part(page, "case-stage")).toHaveAttribute("data-made", "4");
+    // The pair stands solved a moment, and the case comes back under its own words.
+    await expect(part(page, "case-stage")).not.toHaveAttribute(
+      "data-made",
+      /.*/,
+    );
+    // Her cube: how to set the case up, with the picture still there.
+    await action(page, "case-try").click();
+    await expect(action(page, "train-setup")).toHaveAttribute(
+      "data-value",
+      "F R' F' R",
+    );
+    await expect(part(page, "case-stage")).toBeVisible();
+    await action(page, "case-done").click();
+    await expect(part(page, "try-moves")).toHaveText("U R U' R'");
+    await answer(page, true);
+    // The next one comes by itself: another case, shown before it is asked for.
+    await expect(part(page, "run-see").locator("h1")).toHaveText("F2L 4");
+    await expect(action(page, "case-try")).toBeVisible();
+  });
+
+  test("ten minutes: a set ends by itself, says what became of each case, and what follows", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-ten"));
+    await openPractice(page);
+    await expect(block(page, "f2l")).toHaveAttribute("data-filled", "some");
+    await expect(go(page)).toHaveText("Go on with F2L");
+    await go(page).click();
+    await toTheEnd(page);
+    // The last idea went right, and F2L has cases left: the way on stays in it.
+    await expect(
+      part(page, "ideas").locator('a[data-know="known"]'),
+    ).toHaveCount(2);
+    await expect(go(page)).toHaveText("Go on with F2L");
+    await go(page).click();
+    await expect(
+      page.locator('main[data-set="f2l"] [data-case-now]'),
+    ).toBeVisible();
+    await expect(part(page, "lesson")).toHaveCount(0);
+  });
+
+  test("what do I know so far: the parts, a part's cases and a case say one thing", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-ten"));
+    await openPractice(page);
+    await part(page, "tower").getByRole("link", { name: "F2L" }).click();
+    const tiles = part(page, "train-case-list").locator("li");
+    await expect(tiles.first().locator("button")).toHaveAttribute(
+      "data-know",
+      "known",
+    );
+    const id = (await tiles
+      .filter({ has: page.locator('button[data-know="new"]') })
+      .first()
+      .getAttribute("data-case-id")) as string;
+    await known(page, id).click();
+    const choice = part(page, "train-case").locator(
+      '[data-part="know-choice"] [aria-checked="true"]',
+    );
+    await expect(choice).toHaveAttribute("data-know", "new");
+    // Done once: Learning, here and on the list, without being asked.
+    await action(page, "case-try").click();
+    await attempt(page, true);
+    await expect(action(page, "case-start")).toBeVisible();
+    await action(page, "case-show").click();
+    await expect(choice).toHaveAttribute("data-know", "learning");
+    // Said to be known: known, until it goes wrong.
+    await part(page, "train-case")
+      .locator('[data-action="know"][data-know="known"]')
+      .click();
+    await expect(choice).toHaveAttribute("data-know", "known");
+    await action(page, "case-try").click();
+    await attempt(page, false);
+    await expect(choice).toHaveAttribute("data-know", "learning");
+    await action(page, "train-case-close").click();
+    await expect(known(page, id)).toHaveAttribute("data-know", "learning");
+  });
+
+  test("the short PLL is six cases, first in its list and first in its set", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-ten", "#/train/pll/learn"));
+    await expect(part(page, "train-group-name").first()).toHaveText(
+      "These six first",
+    );
+    const six = await part(page, "train-case-list")
+      .first()
+      .locator("li")
+      .evaluateAll((all) =>
+        all.map((each) => (each as HTMLElement).dataset.caseId),
+      );
+    expect(six).toHaveLength(6);
+    await go(page).click();
+    // What PLL is comes first, on the first of the six.
+    await expect(part(page, "lesson").locator("h1")).toContainText("six");
+    await expect(page.locator("main [data-case-now]")).toHaveAttribute(
+      "data-case-now",
+      six[0] as string,
+    );
+  });
+
+  test("only what is being learnt is asked for again, and nothing more than two new", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-pairs", "#/train/pll/learn"));
+    for (const n of [0, 1, 2]) {
+      await part(page, "train-case-list").locator("li button").nth(n).click();
+      await part(page, "train-case")
+        .locator('[data-action="know"][data-know="learning"]')
+        .click();
+      await action(page, "train-case-close").click();
+    }
+    await expect(go(page)).toHaveText("Go on with PLL");
+    await go(page).click();
+    await toTheEnd(page);
+    // Three being learnt and two new ones: five, and the set is over.
+    await expect(part(page, "run-end").locator("li")).toHaveCount(5);
+  });
+
+  test("a case has one picture: in the list, on its page and in the try", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-ten", "#/train/pll/learn"));
+    const drawn = (scope: string) =>
+      page
+        .locator(`${scope} [data-part="know-picture"] path[fill^="var(--pz"]`)
+        .evaluateAll((all) => all.map((each) => each.getAttribute("fill")));
+    await action(page, "mark-open").click();
+    await action(page, "mark-go").click();
+    for (const n of [1, 5, 12]) {
+      const tile = part(page, "train-case-list").locator("li").nth(n);
+      const id = await tile.getAttribute("data-case-id");
+      const listed = await drawn(`li[data-case-id="${id}"]`);
+      expect(listed.length).toBeGreaterThan(20);
+      await tile.locator("button").click();
+      expect(
+        await drawn('[data-part="train-case"] [data-part="case-stage"]'),
+      ).toEqual(listed);
+      await action(page, "case-try").click();
+      expect(
+        await drawn('[data-part="train-case"] [data-part="case-stage"]'),
+      ).toEqual(listed);
+      // Back from the try is the case, and from the case its list.
+      await action(page, "train-case-close").click();
+      await expect(action(page, "case-try")).toBeVisible();
+      await action(page, "train-case-close").click();
+      await expect(tile).toBeVisible();
+    }
+  });
+
+  for (const size of [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+  ])
+    test(`the first screen is one screen at ${size.width} for a beginner and for a fast solver`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size);
+      for (const [state, language] of [
+        ["empty", "ru"],
+        ["learn-ten", "en"],
+        ["learn-fast", "ru"],
+      ] as const) {
+        await page.goto(at(state, "#/trainers", language));
+        await expect(go(page)).toBeInViewport({ ratio: 1 });
+        const over = await part(page, "practice-room").evaluate((room) => ({
+          down: room.scrollHeight - room.clientHeight,
+          across: document.documentElement.scrollWidth - innerWidth,
+        }));
+        expect(over.down, state).toBeLessThanOrEqual(1);
+        expect(over.across, state).toBeLessThanOrEqual(0);
+      }
+    });
+
+  test("a fast solver: the three worst cases one press from the timer, and the exercises used", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-fast"));
+    await openPractice(page);
+    await expect(part(page, "practice")).toHaveAttribute("data-for", "expert");
+    await expect(part(page, "practice-worst").locator("b")).toHaveText([
+      "Y",
+      "Aa",
+      "Jb",
+    ]);
+    await expect(go(page)).toHaveText("Practise Y, Aa, Jb");
+    // The set in hand, where it was left.
+    await expect(part(page, "practice-hand").locator("h2")).toContainText(
+      "COLL",
+    );
+    // An exercise used has its place among the four.
+    await action(page, "practice-find").click();
+    await page
+      .locator('[data-section="f2l"]')
+      .getByRole("link", { name: "Keyhole" })
+      .click();
+    await expect(page).toHaveURL(/#\/trainers\/f2l\/practice\/keyhole$/);
+    await expect(page.locator("main[data-trainers]")).toBeVisible();
+    await page.goBack();
+    await page.goBack();
+    await expect(
+      part(page, "practice-last").locator(
+        '[data-exercise="#/trainers/f2l/practice/keyhole"]',
+      ),
+    ).toBeVisible();
+    await go(page).click();
+    await expect(action(page, "case-start")).toBeVisible();
+    await toTheEnd(page);
+    await expect(part(page, "run-end").locator("li")).toHaveCount(3);
+  });
+
+  test("a new subset of ZBLL: found, opened and learnt from its first case", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-fast", "#/trainers"));
+    await action(page, "practice-find").click();
+    await part(page, "everything-field").fill("zbll");
+    const found = part(page, "everything-list").getByRole("link");
+    await expect(found).toHaveCount(1);
+    // A finger: the field lets go and the link is pressed in one touch.
+    await found.tap();
+    await page.locator('[data-group="t"] button').click();
+    await go(page).click();
+    await expect(part(page, "run-see")).toBeVisible();
+    await expect(part(page, "run-see").locator("h1")).toHaveText("T 1-1");
+  });
+});
+
+test.describe("from the keys", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("a part chosen beside the layers is chosen on the next visit", async ({
+    page,
+  }) => {
+    await page.goto(at("empty"));
+    await openPractice(page);
+    await expect(part(page, "part-beside")).toHaveAttribute("data-of", "cross");
+    await page.keyboard.press("2");
+    await expect(part(page, "part-beside")).toHaveAttribute("data-of", "f2l");
+    await page.goto(at("empty"));
+    await openPractice(page);
+    await expect(part(page, "part-beside")).toHaveAttribute("data-of", "f2l");
+    await expect(go(page)).toHaveText("Learn F2L");
+  });
+
+  test("the owner's path: Practice, the worst case, the set in hand, a case by its name", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-fast"));
+    await expect(page.locator("main[data-phase]")).toBeVisible();
+    await page.keyboard.press("q");
+    await expect(part(page, "practice")).toHaveAttribute("data-for", "expert");
+    // W is the second of the worst.
+    await page.keyboard.press("w");
+    await expect(part(page, "train-case").locator("h2")).toContainText("Aa");
+    await page.keyboard.press("Escape");
+    await expect(part(page, "practice-worst")).toBeVisible();
+    await page.keyboard.press("z");
+    await expect(part(page, "part-title").locator("h1")).toHaveText("COLL");
+    await page.keyboard.press("Escape");
+    await expect(part(page, "practice-worst")).toBeVisible();
+    await page.keyboard.press("4");
+    await expect(part(page, "part-title").locator("h1")).toHaveText("PLL");
+    await page.keyboard.press("Escape");
+    await expect(part(page, "practice-worst")).toBeVisible();
+    await page.keyboard.press("/");
+    await expect(part(page, "everything-field")).toBeFocused();
+    await page.keyboard.type("oll 27");
+    await expect(
+      page.locator('[data-section="cases"] [data-entry]'),
+    ).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    await expect(part(page, "train-case").locator("h2")).toContainText(
+      "OLL 27",
+    );
+  });
+
+  test("a whole try without the mouse", async ({ page }) => {
+    await page.goto(at("learn-fast", "#/trainers"));
+    await expect(go(page)).toHaveText("Practise Y, Aa, Jb");
+    await page.keyboard.press("Enter");
+    await expect(action(page, "case-start")).toBeVisible();
+    // Held and let go, as on the timer; then pressed to stop, and once more: it worked.
+    await page.keyboard.down("Space");
+    await page.waitForTimeout(700);
+    await page.keyboard.up("Space");
+    await expect(action(page, "case-stop")).toBeVisible();
+    await page.waitForTimeout(150);
+    await page.keyboard.press("Space");
+    await expect(part(page, "try-moves")).toBeVisible();
+    const first = await part(page, "try-moves").textContent();
+    await page.waitForTimeout(400);
+    await page.keyboard.press("Space");
+    await expect(action(page, "case-start")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(150);
+    await page.keyboard.press("Space");
+    await expect(part(page, "try-moves")).not.toHaveText(first as string);
+    // Not yet: the same case is shown again, its moves played.
+    await page.waitForTimeout(400);
+    await page.keyboard.press("m");
+    await expect(part(page, "run-see")).toBeVisible();
+    await expect(part(page, "case-stage")).toHaveAttribute("data-made", /./);
+    await page.keyboard.press("?");
+    await expect(
+      part(page, "keys-sheet").or(page.locator("dialog[open]")),
+    ).toBeVisible();
+  });
+
+  test("the words for a case are the keys 1, 2 and 3", async ({ page }) => {
+    await page.goto(at("learn-pairs", "#/train/pll/learn/c/pll-03210132"));
+    const choice = part(page, "train-case").locator(
+      '[data-part="know-choice"] [aria-checked="true"]',
+    );
+    await expect(choice).toHaveAttribute("data-know", "new");
+    for (const [key, know] of [
+      ["2", "learning"],
+      ["3", "known"],
+      ["1", "new"],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expect(choice).toHaveAttribute("data-know", know);
+      await expect(known(page, "pll-03210132")).toHaveAttribute(
+        "data-know",
+        know,
+      );
+    }
+  });
+});
+
+test.describe("what an older build kept", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("the algorithm chosen, one's own, the results and the ticks are all there", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-fast", "#/train/pll/learn/c/pll-03210132"));
+    // The second algorithm was chosen for the T perm.
+    await expect(
+      part(page, "train-case").locator('[data-action="train-alg"]').nth(1),
+    ).toHaveAttribute("aria-checked", "true");
+    // One of his own stands among them, and only that one can be taken out.
+    await expect(action(page, "train-own-remove")).toHaveCount(1);
+    await expect(
+      part(page, "train-case")
+        .locator('[data-action="train-alg"]')
+        .filter({ hasText: "r' F' r F U' R U R2 F' R U R U' R'" }),
+    ).toBeVisible();
+    // Its results: its usual time, and Known by how it was remembered.
+    await expect(part(page, "train-case-time")).toHaveText(/^\s*\d\.\d\d$/);
+    await expect(known(page, "pll-03210132")).toHaveAttribute(
+      "data-know",
+      "known",
+    );
+    // Twelve of COLL were ticked and six of them known: the others are being learnt.
+    await page.goto(at("learn-fast", "#/train/coll/learn"));
+    await expect(
+      part(page, "train-case-list").locator('button[data-know="learning"]'),
+    ).toHaveCount(6);
+  });
+
+  test("every address opens the thing it named", async ({ page }) => {
+    for (const [old, now, seen] of [
+      ["#/train", "#/trainers", '[data-part="practice"]'],
+      ["#/train/pll", "#/train/pll/learn", '[data-part="train-cases"]'],
+      ["#/train/pll/drill", null, '[data-part="run"]'],
+      ["#/train/pll/review", null, '[data-part="run"]'],
+      [
+        "#/train/pll/drill/c/pll-03210132",
+        "#/train/pll/learn/c/pll-03210132",
+        '[data-part="train-case"][data-act="try"]',
+      ],
+      ["#/train/ollcp/learn/12", null, '[data-part="train-case-list"]'],
+      ["#/train/f2l/learn/scdb/3", null, '[data-part="train-case"]'],
+      ["#/train/f2l/learn/v1/f2l-0120/1", null, '[data-part="train-case"]'],
+      ["#/train/paste", null, "main:not([data-phase])"],
+      ["#/trainers/cross/practice/cross", null, "main[data-trainers]"],
+      ["#/trainers/cross/practice/pair", null, "main[data-trainers]"],
+      ["#/trainers/xcross/practice", null, "main[data-trainers]"],
+      ["#/trainers/f2l/practice/first", null, "main[data-trainers]"],
+      ["#/trainers/f2l/practice/free", null, "main[data-trainers]"],
+      ["#/trainers/f2l/practice/keyhole", null, "main[data-trainers]"],
+      ["#/trainers/f2l/practice/cases", null, "main[data-trainers]"],
+      ["#/trainers/pair/practice", null, "main[data-trainers]"],
+      ["#/trainers/pll/practice", null, "main[data-trainers]"],
+      ["#/trainers/pll/practice/cube", null, "main[data-trainers]"],
+      ["#/trainers/pll/practice/attack", null, "main[data-trainers]"],
+      ["#/trainers/oll/practice", null, "main[data-trainers]"],
+      ["#/trainers/coll/practice", null, "main[data-trainers]"],
+      ["#/trainers/slow/practice", null, "main[data-trainers]"],
+      ["#/trainers/pll/guide", null, '[data-part="tr-guide"]'],
+      ["#/weak", null, '[data-part="weak-heading"]'],
+    ] as const) {
+      await page.goto(at("learn-fast", old));
+      await expect(page.locator(seen).first(), old).toBeVisible();
+      if (now) expect(await page.evaluate(() => location.hash), old).toBe(now);
+    }
+  });
+
+  test("everything there was to practise is under one field, two presses from the timer", async ({
+    page,
+  }) => {
+    await page.goto(at("learn-fast", "#/trainers/all"));
+    await expect(part(page, "everything-list").locator("a")).not.toHaveCount(0);
+    const routes = await part(page, "everything-list")
+      .locator("a")
+      .evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+    for (const route of [
+      "#/trainers/cross/practice/cross",
+      "#/trainers/cross/practice/pair",
+      "#/trainers/xcross/practice",
+      "#/trainers/f2l/practice/first",
+      "#/trainers/f2l/practice/free",
+      "#/trainers/f2l/practice/keyhole",
+      "#/trainers/f2l/practice/cases",
+      "#/trainers/pair/practice",
+      "#/trainers/pll/practice/recognise",
+      "#/trainers/pll/practice/cube",
+      "#/trainers/pll/practice/attack",
+      "#/trainers/pll/practice/predict",
+      "#/trainers/oll/practice/recognise",
+      "#/trainers/oll/practice/cube",
+      "#/trainers/oll/practice/attack",
+      "#/trainers/slow/practice",
+      "#/weak",
+      "#/today",
+      "#/train/coll/learn",
+      "#/train/cmll/learn",
+      "#/train/zbll/learn",
+      "#/train/two-cll/learn",
+      "#/train/two-anti/learn",
+      "#/train/four-parity/learn",
+      "#/train/five-l2e/learn",
+      "#/train/oh-pll/learn",
+    ])
+      expect(routes, route).toContain(route);
+  });
+});

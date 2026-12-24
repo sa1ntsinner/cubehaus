@@ -1,0 +1,99 @@
+import { useLayoutEffect, useState } from "react";
+import { goBack } from "../navigation";
+import type { Text } from "../text";
+import { Glyph } from "./Glyph";
+import { KeysSheet } from "./KeysSheet";
+import { EVERYTHING } from "./routes";
+import type { LearnWords } from "./words";
+
+/** With a mouse, the picture that opens the list of keys: `?` is no secret. */
+export function KeysButton({ t, onOpen }: { t: LearnWords; onOpen(): void }) {
+  return (
+    <button
+      type="button"
+      data-look="icon"
+      data-action="keys-open"
+      aria-label={t.keysOpen}
+      title={t.keysOpen}
+      onClick={onOpen}
+    >
+      <Glyph name="keys" />
+    </button>
+  );
+}
+
+/** At the far end of a head: the keys, and the field that finds everything. */
+export function PartTools({ t, onKeys }: { t: LearnWords; onKeys(): void }) {
+  return (
+    <span data-part="run-tools">
+      <KeysButton t={t} onOpen={onKeys} />
+      <a
+        href={EVERYTHING}
+        data-look="icon"
+        data-action="practice-find"
+        aria-label={t.find}
+        title={t.find}
+      >
+        <Glyph name="find" />
+      </a>
+    </span>
+  );
+}
+
+/**
+ * The keys of a part's page: `Enter` its filled button, `/` find, `?` the list of keys,
+ * `Esc` back. An open case has Enter for itself.
+ */
+export function usePartKeys(words: Text, t: LearnWords) {
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    function key(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey) return;
+      if (event.key === "?") {
+        event.preventDefault();
+        setOpen((was) => !was);
+        return;
+      }
+      if (document.querySelector("dialog[open]")) return;
+      const on = event.target instanceof Element ? event.target : null;
+      if (on?.closest("input, textarea, select")) return;
+      const press = (action: string) => {
+        const door = document.querySelector<HTMLElement>(
+          `main[data-part="train"] [data-action="${action}"]`,
+        );
+        if (!door) return;
+        event.preventDefault();
+        door.click();
+      };
+      if (event.key === "Escape") goBack();
+      else if (event.key === "/" || event.code === "Slash")
+        press("practice-find");
+      else if (
+        event.key === "Enter" &&
+        !on?.closest("a, button, [role=radio]") &&
+        !document.querySelector('[data-part="train-case"]')
+      )
+        press("part-go");
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  return {
+    open,
+    show: () => setOpen(true),
+    sheet: open ? (
+      <KeysSheet
+        words={words}
+        t={t}
+        place={
+          document.querySelector('[data-part="train-case"]')
+            ? "case"
+            : document.querySelector('[data-part="steps"]')
+              ? "cross"
+              : "list"
+        }
+        onClose={() => setOpen(false)}
+      />
+    ) : null,
+  };
+}

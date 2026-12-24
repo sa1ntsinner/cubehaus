@@ -82,16 +82,20 @@ const screens: Screen[] = [
     open: async (page) => {
       await page.goto(at("train-learn", "#/train/pll/learn"));
       await page
-        .locator('[data-part="train-case-list"] li button[aria-label="T"]')
+        .locator('[data-part="train-case-list"] li button[aria-label^="T,"]')
         .click();
-      await expect(page.locator('[data-part="train-case"] h2')).toHaveText("T");
+      await expect(page.locator('[data-part="train-case"] h2')).toContainText(
+        "T",
+      );
     },
   },
   {
     name: "algorithms, a drill's result",
     size: phone,
     open: async (page) => {
-      await page.goto(at("train-drill", "&test-turn=0#/train/pll/drill"));
+      await page.goto(
+        at("train-drill", "&test-turn=0#/trainers/pll/practice/cube"),
+      );
       await expect(part(page, "train-picture").locator("svg")).toBeVisible();
       await page.keyboard.down("Space");
       await page.waitForTimeout(400);
@@ -104,7 +108,7 @@ const screens: Screen[] = [
   {
     name: "algorithms, the drill's results",
     open: async (page) => {
-      await page.goto(at("train-mastery", "#/train/pll/drill"));
+      await page.goto(at("train-mastery", "#/trainers/pll/practice/cube"));
       await expect(part(page, "train-picture").locator("svg")).toBeVisible();
       await page.keyboard.press("KeyR");
       await expect(part(page, "results-table")).toBeVisible();
@@ -114,7 +118,9 @@ const screens: Screen[] = [
     name: "algorithms, the drill's results with a reason open, on a phone",
     size: phone,
     open: async (page) => {
-      await page.goto(at("train-mastery", "&phone#/train/pll/drill"));
+      await page.goto(
+        at("train-mastery", "&phone#/trainers/pll/practice/cube"),
+      );
       await expect(part(page, "train-picture").locator("svg")).toBeVisible();
       await page.locator('[data-action="tr-setup"]').click();
       await page.locator('[data-action="train-results"]').click();
@@ -128,33 +134,67 @@ const screens: Screen[] = [
   {
     name: "algorithms, a pool done for today",
     open: async (page) => {
-      await page.goto(at("train-mastery-done", "#/train/pll/drill"));
+      await page.goto(at("train-mastery-done", "#/trainers/pll/practice/cube"));
       await expect(
         page.locator('[data-part="train-empty"][data-done]'),
       ).toBeVisible();
     },
   },
   {
-    name: "algorithms, review",
+    name: "practice, the first day",
+    size: phone,
     open: async (page) => {
-      await page.goto(at("train-review", "#/train/pll/review"));
-      await expect(page.locator("h1")).toHaveText("Algorithms");
+      await page.goto(at("empty", "&algorithms=1#/trainers"));
+      await expect(part(page, "tower")).toBeVisible();
     },
   },
   {
-    name: "algorithms, the set sheet",
+    name: "practice, a fast solver's",
+    open: async (page) => {
+      await page.goto(at("learn-fast", "#/trainers"));
+      await expect(part(page, "practice-worst")).toBeVisible();
+    },
+  },
+  {
+    name: "practice, the cross",
+    open: async (page) => {
+      await page.goto(at("learn-ten", "#/train/cross/learn"));
+      await expect(part(page, "steps")).toBeVisible();
+    },
+  },
+  {
+    name: "practice, F2L with its ideas",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("learn-ten", "#/train/f2l/learn"));
+      await expect(part(page, "ideas")).toBeVisible();
+    },
+  },
+  {
+    name: "practice, an idea of F2L",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("learn-pairs", "#/train/f2l/learn/i/join"));
+      await expect(part(page, "lesson")).toBeVisible();
+    },
+  },
+  {
+    name: "practice, a set: a try answered for",
+    size: phone,
+    open: async (page) => {
+      await page.goto(at("learn-fast", "#/trainers/worst"));
+      await page.locator('[data-action="case-start"]').click();
+      await page.waitForTimeout(150);
+      await page.locator('[data-action="case-stop"]').click();
+      await expect(page.locator('[data-action="case-worked"]')).toBeVisible();
+    },
+  },
+  {
+    name: "practice, everything",
     size: narrowest,
     open: async (page) => {
-      await page.goto(at("train-learn", "#/train/pll/learn"));
-      // A case open on a phone is a level of its own, without the set row: back to the
-      // list first.
-      await page.locator('[data-part="train-case-list"] li').first().waitFor({
-        state: "attached",
-      });
-      if (await page.locator('[data-part="train-learn"][data-open]').count())
-        await page.locator('[data-action="train-case-close"]').click();
-      await page.locator('[data-action="train-set-open"]').click();
-      await expect(part(page, "train-set-sheet")).toBeVisible();
+      await page.goto(at("learn-ten", "#/trainers/all"));
+      await expect(page.locator("[data-entry]").first()).toBeVisible();
     },
   },
   ...(
@@ -387,7 +427,9 @@ const screens: Screen[] = [
     name: "the xcross trainer with its answers",
     open: async (page) => {
       await page.goto(trainer("xcross"));
-      await page.locator('[data-action="tr-primary"]').click();
+      // The inspection, then its answers.
+      for (let press = 0; press < 2; press++)
+        await page.locator('[data-action="tr-primary"]').click();
       await expect(part(page, "tr-solutions")).toBeVisible();
     },
   },
@@ -396,6 +438,7 @@ const screens: Screen[] = [
     size: phone,
     open: async (page) => {
       await page.goto(trainer("xcross"));
+      await page.locator('[data-action="tr-primary"]').click();
       await page.locator('[data-action="tr-enter"]').click();
       await expect(part(page, "tr-field")).toBeVisible();
     },
@@ -548,7 +591,9 @@ test("the keyboard stays on the page after controls change or go", async ({
   const focused = (selector: string) =>
     expect(page.locator(selector)).toBeFocused();
   // A drill's result: Enter on Missed marks it missed instead of going on.
-  await page.goto(at("train-drill", "&test-turn=0#/train/pll/drill"));
+  await page.goto(
+    at("train-drill", "&test-turn=0#/trainers/pll/practice/cube"),
+  );
   await expect(part(page, "train-picture").locator("svg")).toBeVisible();
   await page.keyboard.down("Space");
   await page.waitForTimeout(400);

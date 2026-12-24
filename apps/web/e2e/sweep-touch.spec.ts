@@ -39,7 +39,7 @@ for (const trainer of ["xcross", "pair", "pll", "oll"]) {
     await page.goBack();
     await expect(page.locator('[data-part="tr-task"]')).toHaveAttribute(
       "data-phase",
-      /^(plan|ask)$/,
+      /^(ready|plan|ask)$/,
     );
     await page.locator('[data-action="train-close"]:visible').tap();
     await expect(page.locator("main[data-phase]")).toHaveAttribute(

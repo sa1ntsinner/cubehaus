@@ -87,7 +87,7 @@ p[data-part="account-row"] > a {
   }
 }
 
-/* ---- the screen's pictures: Algorithms, Progress, Keys, Settings ---- */
+/* ---- the screen's pictures: Practice, Progress, Keys, Settings ---- */
 /* 26 px, the same drawing on every screen; the row keeps the line's quiet ink and steps
    up to `ink` under the pointer or the keyboard's focus. */
 [data-part="nav-icon"] {
@@ -534,7 +534,7 @@ footer
   }
 }
 
-/* A phone with all five pictures (Algorithms, Trainers, Today, Progress, Settings): each a
+/* A phone with all four pictures (Practice, Today, Progress, Settings): each a
    finger wide and no wider, so the session row keeps a free part to hold on (W2). */
 @media (max-width: 699px) and (pointer: coarse) {
   main[data-touch-phone]
